@@ -2,8 +2,9 @@ import { may } from '@orden/chats'
 import { account } from '../../accounts/src/api'
 import { chatsMadeHere } from '../../gates/src/api'
 import { prompt } from '../../ui-kit/src/api'
-import { nameOf, samePath, shownName, spaceHolding, until } from '../../platform/src/api'
+import { nameOf, samePath, shownName, spaceHolding } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
+import { chatsCame } from './server'
 import { headingAbove, sentWords } from './sent-words'
 import { openChat } from './view/open'
 import { store } from './view/source.svelte'
@@ -16,7 +17,7 @@ export async function sendToChat(note: string, quote?: { text: string; heading?:
   }
   await import('./view/host-here')
   const chats = store()
-  await until(() => chats.ready)
+  await chatsCame(chats)
   const { drafts } = chats
   const space = spaceHolding(workspace.spaces, note)
   const ours = (root: string | null) => (space && samePath(root, space.root) ? 0 : 1)

@@ -5,9 +5,11 @@ import type { ChatEntry } from '../shapes'
 
 const CHAT = `c_${'1'.repeat(32)}`
 const entry = { id: CHAT, space: 'space-1', root: null, path: null, name: 'Plans' } as ChatEntry
+let ready = true
 vi.mock('./source.svelte', () => ({
-  store: () => ({ ready: true, entry: (id: string) => (id === CHAT ? entry : null) }),
+  store: () => ({ ready, me: null, entry: (id: string) => (id === CHAT ? entry : null) }),
 }))
+const { account } = await import('../../../accounts/src/api')
 const { host, hostChats } = await import('./host')
 const { openChatLink } = await import('./open')
 const { bodyHtml } = await import('./body')
@@ -51,6 +53,14 @@ test('a chat link opens the chat by what the host says, with no path to go by', 
   undo = hostChats({ opens: () => true, openEntry: (one, message) => opened.push([one.id, message]) })
   await openChatLink(`orden://chat/${CHAT}/m7`)
   expect(opened).toEqual([[CHAT, 'm7']])
+})
+test('a chat link is not waited over with nobody signed in', async () => {
+  const openEntry = vi.fn()
+  undo = hostChats({ opens: () => true, openEntry })
+  ready = false
+  await account.restore()
+  await openChatLink(`orden://chat/c_${'2'.repeat(32)}/m7`)
+  expect(openEntry).not.toHaveBeenCalled()
 })
 test('the host given goes away again when it is taken back', () => {
   hostChats({ activeRoot: () => '/here' })()
