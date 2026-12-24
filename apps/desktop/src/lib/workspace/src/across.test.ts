@@ -3,6 +3,7 @@ import { EditorState } from '@orden/editor'
 import { oneWriteAt, Windows } from '../../platform/src/windows'
 import { NoteDoc } from '../../documents/src/api'
 import { Across, type Desk, saySignedOut } from './across'
+import type { Ended } from '../../accounts/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Absent } from '../../platform/src/api'
 
@@ -589,9 +590,9 @@ test.each([
   ['expired', { kept: false, accountGone: false, pressed: false }],
 ] as const)('a session that ended is said as %s in the words a tab of an older version reads', (how, words) => {
   const say = vi.fn()
-  const forgetWithSession = (clear: (how: 'told' | 'deleted' | 'expired') => void) => clear(how)
-  saySignedOut({ holdsSession: false, forgetWithSession }, { say })
+  const ends = (here: boolean) => ({ forgetWithSession: (clear: Ended) => clear(how, 'a', here) })
+  saySignedOut(ends(false), { say })
   expect(say, 'the device holds a newer session').not.toHaveBeenCalled()
-  saySignedOut({ holdsSession: true, forgetWithSession }, { say })
+  saySignedOut(ends(true), { say })
   expect(say).toHaveBeenCalledWith('signed-out', words)
 })

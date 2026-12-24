@@ -303,7 +303,7 @@ class Holder extends SpaceList {
   private leaveFor(token: string | null, next: string | null | undefined) {
     const { who } = this
     if (!this.token || this.token === token || (who !== null && this.ownerNow(who) === next)) return
-    this.forget(who !== null && this.isGone(who) ? 'deleted' : 'expired')
+    this.forget('expired')
   }
   private entered() {
     this.form.done()
@@ -375,23 +375,27 @@ class Holder extends SpaceList {
     if (this.token && this.owesEngine) await this.asked(this.token)
     this.askLater()
   }
-  private forget(how: End) {
-    const { accountId: user, holdsSession: here } = this
+  private forget(ended: End) {
+    const { who, accountId: user, holdsSession: here } = this
+    const how = who !== null && this.isGone(who) ? 'deleted' : ended
     if (!isNative) amend('orden:left-behind', (was) => ((was() ?? user) === user ? (user ?? '') : ''))
     if (how === 'deleted' && user) this.became.change((names) => ({ ...names, [user]: NOBODY }))
     else this.became.reread()
     this.asking.rest()
     arriving.reset()
-    if (here) {
-      this.store(null)
-      for (const key of [LAST_KNOWN, ...OLD_KEYS]) forget(key)
-    }
     this.settling.leave()
     this.nobody()
     this.forgetSpaces()
     prompt.dismissAll()
-    const cleared = [...this.alsoForget].map((clear) => clear(how, user, here))
-    void Promise.allSettled(cleared).then(() => this.keepOnlyOwed())
+    try {
+      const cleared = [...this.alsoForget].map((clear) => clear(how, user, here))
+      void Promise.allSettled(cleared).then(() => this.keepOnlyOwed())
+    } finally {
+      if (here) {
+        this.store(null)
+        for (const key of [LAST_KNOWN, ...OLD_KEYS]) forget(key)
+      }
+    }
   }
   private keepOnlyOwed() {
     if (isNative) return

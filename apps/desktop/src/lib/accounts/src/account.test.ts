@@ -310,6 +310,32 @@ test('signing out forgets the session, and a listing of its spaces that comes ba
   expect(account).toMatchObject({ signedIn: false, token: null, name: null, spaces: [], listed: false })
   expect(saved()).toBeNull()
 })
+test('a deletion that stopped halfway is finished as one by the next start', async () => {
+  await account.form.verify('123456')
+  let held = new Map<string, string>()
+  account.forgetWithSession(() => (held = new Map(kept)))
+  await account.signOut('deleted')
+  for (const [key, text] of held) kept.set(key, text)
+  server.me = () => [401, { error: 'sign in first' }]
+  await launch()
+  const ends: (string | null)[] = []
+  account.forgetWithSession((how, user) => ends.push(how, user))
+  await account.restore()
+  expect(ends).toEqual(['deleted', US.user.id])
+  expect(saved()).toBeNull()
+})
+test('what is written down about somebody who leaves is written before their session goes, which goes whatever happens', async () => {
+  await account.form.verify('123456')
+  const found: (string | null)[] = []
+  account.forgetWithSession((_how, _user, here) => {
+    found.push(here ? saved() : null)
+    throw new Error('the disk is full')
+  })
+  await expect(account.signOut()).rejects.toThrow('the disk is full')
+  expect(found).toEqual(['session'])
+  expect(saved()).toBeNull()
+  expect(account.signedIn).toBe(false)
+})
 test('the status choice shows only with a space that has chats and somebody else in it (lxorb/orden-issues#1928)', () => {
   const shown = (chats: boolean, people: string[]) => {
     account.spaces = [{ id: 's', chats, people } as unknown as RemoteSpace]

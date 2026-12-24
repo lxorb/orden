@@ -22,7 +22,7 @@ import {
 import { meetAcross, type NoteDoc, unixLines } from '../../documents/src/api'
 import type { Saved } from '../../link-index/src/api'
 import type { FileOp } from '../../file-ops/src/api'
-import type { End } from '../../accounts/src/api'
+import type { Ended } from '../../accounts/src/api'
 
 interface Joined {
   readonly free: Promise<void>
@@ -336,13 +336,10 @@ export class Across {
     this.listAgain()
   }
 }
-export function saySignedOut(
-  account: { readonly holdsSession: boolean; forgetWithSession(clear: (how: End) => void): void },
-  windows: Pick<Windows, 'say'>,
-): void {
-  account.forgetWithSession((how) => {
+export function saySignedOut(account: { forgetWithSession(clear: Ended): void }, windows: Pick<Windows, 'say'>): void {
+  account.forgetWithSession((how, _user, here) => {
     const accountGone = how === 'deleted'
-    if (account.holdsSession) windows.say('signed-out', { kept: accountGone, accountGone, pressed: how !== 'expired' })
+    if (here) windows.say('signed-out', { kept: accountGone, accountGone, pressed: how !== 'expired' })
   })
 }
 export async function startAcross(): Promise<Across> {
