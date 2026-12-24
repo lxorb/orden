@@ -3,11 +3,10 @@ import type { Arriving } from './run.svelte'
 import { droppedLine, withMarks } from './browser-extras'
 import { landSpaces } from './sidebar-landing'
 import { zenSession, type ZenProfile } from './zen-profiles'
-import { zenImport } from './zen-plan'
+import { sidebarImport } from './sidebar-plan'
 
 export async function landZen(profile: ZenProfile, told: Arriving): Promise<Space> {
-  const read = await zenSession(profile)
-  const sidebar = await withMarks(read.sidebar, 'zen', profile.path)
-  const { spaces, lost } = zenImport(sidebar, new Date())
+  const sidebar = await withMarks(await zenSession(profile), 'zen', profile.path)
+  const { spaces, lost } = sidebarImport(sidebar, new Date(), 'Containers stay in Zen')
   return landSpaces(spaces, [...lost, ...droppedLine(sidebar)], 'Zen’s tabs could not be read.', told)
 }

@@ -3,16 +3,17 @@ import type { Space } from '../../workspace/src/api'
 import type { Arriving } from './run.svelte'
 import { arcSidebar } from './arc'
 import { droppedLine, withMarks } from './browser-extras'
-import { BROWSER_NAMES, browserFile, type BrowserProfile } from './browsers'
+import { BROWSER_NAMES, browserFile, browserJson, type BrowserProfile } from './browsers'
 import { chromiumSidebar } from './chromium'
 import { firefoxSidebar } from './firefox'
-import { unmozLz4 } from './mozlz4'
+import { mozJson } from './mozlz4'
+import { parsedJson } from './said'
 import type { Sidebar } from './sidebar'
 import { landSpaces } from './sidebar-landing'
 import { sidebarImport } from './sidebar-plan'
-import { safariSidebar } from './safari'
+import { type SafariFiles, safariSidebar } from './safari'
 import { readSnss, type SnssSession } from './snss'
-import { invoke } from '../../platform/src/api'
+import { invoke, nameOf } from '../../platform/src/api'
 
 interface Read {
   sidebar: Sidebar
@@ -57,9 +58,7 @@ async function readFirefox(profile: BrowserProfile, name: string): Promise<Read 
   }
   let bookmarks: unknown = null
   if (profile.files.includes('places.sqlite')) {
-    bookmarks = await invoke<string>('read_firefox_places', { profile: profile.path })
-      .then((said) => JSON.parse(said) as unknown)
-      .catch(() => null)
+    bookmarks = await browserJson('read_firefox_places', { profile: profile.path })
   }
   const backup = profile.files.find((one) => one.startsWith('bookmarkbackups/'))
   if (!bookmarks && backup) bookmarks = mozJson(await browserFile(profile, backup))
@@ -83,7 +82,7 @@ async function readChromium(profile: BrowserProfile, name: string): Promise<Read
   }
   const [bookmarks, account] = await Promise.all(
     BOOKMARK_FILES.map(async (file) =>
-      profile.files.includes(file) ? jsonOf(await browserFile(profile, file)) : null,
+      profile.files.includes(file) ? jsonIn(await browserFile(profile, file)) : null,
     ),
   )
   if (!session && !bookmarks && !account) return null
@@ -91,28 +90,16 @@ async function readChromium(profile: BrowserProfile, name: string): Promise<Read
     !session && locked
       ? [`${BROWSER_NAMES[profile.browser]} keeps its open tabs locked, so only its bookmarks came.`]
       : []
-  return {
-    sidebar: chromiumSidebar(session, bookmarks, name, account),
-    lost,
-  }
+  return { sidebar: chromiumSidebar(session, bookmarks, name, account), lost }
 }
 async function readArc(profile: BrowserProfile): Promise<Read | null> {
-  const said = await invoke<string>('read_arc_sidebar', { profile: profile.path })
-    .then((text) => JSON.parse(text) as unknown)
-    .catch(() => null)
-  const arc = arcSidebar(said, profile.path.split(/[\\/]/).pop() ?? 'Default')
+  const said = await browserJson('read_arc_sidebar', { profile: profile.path })
+  const arc = arcSidebar(said, nameOf(profile.path))
   if (!arc) return null
   const lost = arc.stayed ? ['Easels and notes stay in Arc'] : []
   return { sidebar: arc.sidebar, lost }
 }
-function jsonOf(bytes: Uint8Array | null): unknown {
-  if (!bytes) return null
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as unknown
-  } catch {
-    return null
-  }
-}
+const jsonIn = (bytes: Uint8Array | null): unknown => bytes && parsedJson(new TextDecoder().decode(bytes))
 const NO_ACCESS = 'no access'
 async function readSafari(name: string): Promise<Read | null> {
   let said: string
@@ -128,28 +115,5 @@ async function readSafari(name: string): Promise<Read | null> {
     }
     return null
   }
-  const files = JSON.parse(said) as {
-    bookmarks?: unknown
-    tabs?: unknown
-    session?: unknown
-  }
-  return {
-    sidebar: safariSidebar(
-      {
-        bookmarks: files.bookmarks ?? null,
-        tabs: files.tabs ?? null,
-        session: files.session ?? null,
-      },
-      name,
-    ),
-    lost: [],
-  }
-}
-function mozJson(bytes: Uint8Array | null): unknown {
-  if (!bytes) return null
-  try {
-    return JSON.parse(new TextDecoder().decode(unmozLz4(bytes))) as unknown
-  } catch {
-    return null
-  }
+  return { sidebar: safariSidebar(JSON.parse(said) as SafariFiles, name), lost: [] }
 }

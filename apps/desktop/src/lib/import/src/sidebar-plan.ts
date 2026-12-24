@@ -4,6 +4,7 @@ import type { Sidebar, SidebarFolder, SidebarSpace, SidebarTab } from './sidebar
 import { zenIcon, zenTint } from './zen-icons'
 import { isWebAddress } from '@orden/scan/web-address'
 import { writeShortcut } from '@orden/scan/shortcut'
+import { nameOf } from '../../platform/src/api'
 import { readIcon, takesTint } from '../../ui-kit/src/api'
 
 export interface SpacePlan {
@@ -99,26 +100,23 @@ function write(rows: readonly Row[], folder: string, plan: SpacePlan, names: Nam
       const path = names.free(inside(`${safeName(row.tab.title)}.url`))
       plan.files.push({ kind: 'note', path, text: shortcutOf(row.tab, now) })
       if (row.tab.essential) plan.bookmarks.push(path)
-      order.push(nameIn(path))
+      order.push(nameOf(path))
       continue
     }
     const name = safeName(row.folder.name)
     if (!row.rows.length) {
       const path = names.free(`${names.free(inside(name))}.md`)
       plan.files.push({ kind: 'note', path, text: '' })
-      order.push(nameIn(path))
+      order.push(nameOf(path))
       continue
     }
     const path = names.free(inside(name))
     const icon = zenIcon(row.folder.icon)
     if (icon) plan.folderIcons[path] = icon
-    order.push(nameIn(path))
+    order.push(nameOf(path))
     write(row.rows, path, plan, names, now)
   }
   plan.order[folder] = order
-}
-function nameIn(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1)
 }
 function shortcutOf(tab: SidebarTab, now: Date): string {
   const home = tab.home && isWebAddress(tab.home) ? tab.home : null

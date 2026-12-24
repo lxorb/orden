@@ -1,11 +1,13 @@
+import { asRecord, isRecord } from '../../platform/src/api'
+import { list, type Said, text } from './said'
 import type { Sidebar } from './sidebar'
-import { WORDS, isObject, list, Made, type Said, text } from './sidebar-made'
+import { BOOKMARKS, dateAt, Made, WORDS } from './sidebar-made'
 import type { SnssSession } from './snss'
 
-const ROOTS: [string, keyof typeof WORDS][] = [
-  ['bookmark_bar', 'bar'],
-  ['other', 'other'],
-  ['synced', 'mobile'],
+const ROOTS: [string, string][] = [
+  ['bookmark_bar', WORDS.bar],
+  ['other', WORDS.other],
+  ['synced', WORDS.mobile],
 ]
 export function chromiumSidebar(
   session: SnssSession | null,
@@ -15,84 +17,41 @@ export function chromiumSidebar(
 ): Sidebar {
   const made = new Made()
   if (session) readWindows(session, made)
-  readBookmarks([rootsOf(account, 'account:'), rootsOf(bookmarks, '')], made)
+  readBookmarks(
+    [account, bookmarks].map((file) => asRecord(asRecord(file).roots)),
+    made,
+  )
   return made.sidebar(name)
 }
-function rootsOf(file: unknown, prefix: string): { roots: Said; prefix: string } | null {
-  return isObject(file) && isObject(file.roots) ? { roots: file.roots, prefix } : null
-}
 function readWindows(session: SnssSession, made: Made) {
-  for (const window of session.windows) {
-    for (const tab of window.tabs) {
-      const group = tab.group === null ? null : `group:${tab.group}`
-      if (group !== null && tab.group !== null) {
-        const named = session.groups.get(tab.group) ?? ''
-        made.folder(group, named || WORDS.group, null)
-      }
-      made.tab({
-        title: tab.title,
-        url: tab.url,
-        icon: null,
-        pinned: tab.pinned,
-        essential: tab.pinned,
-        folder: group,
-        container: 0,
-      })
-    }
+  for (const { title, url, pinned, group } of session.windows.flatMap((window) => window.tabs)) {
+    const folder = group === null ? null : `group:${group}`
+    const named = session.groups.get(group ?? '') ?? ''
+    if (folder) made.folder(folder, named || WORDS.group, null)
+    made.tab({ title, url, pinned, essential: pinned, folder })
   }
 }
 const CUSTOM = 'custom_root'
 const TRASH = 'trash'
-function readBookmarks(files: ({ roots: Said; prefix: string } | null)[], made: Made) {
-  const root = (key: string, name: string, node: Said, prefix: string) => {
-    made.folder('bookmarks', WORDS.bookmarks, null)
-    const id = `bookmark:${key}`
-    made.folder(id, name, 'bookmarks')
-    walk(node, id, prefix, made, 0)
+const EPOCH_GAP = 11_644_473_600_000
+function readBookmarks(files: Said[], made: Made) {
+  const root = (key: string, name: string, node: unknown, file: number) => {
+    const read = (one: Said) => {
+      const id = text(one.guid) ?? text(one.id)
+      return {
+        title: text(one.name),
+        url: one.type === 'url' ? text(one.url) : null,
+        added: dateAt(Number(one.date_added) / 1000 - EPOCH_GAP),
+        key: id && `${file}:${id}`,
+        ...(one.type === 'folder' ? { inside: list(one.children) } : {}),
+      }
+    }
+    made.marks(list(asRecord(node).children), [BOOKMARKS, { key: `bookmark:${key}`, name }], read)
   }
-  for (const [key, word] of ROOTS) {
-    for (const file of files) {
-      const node = file?.roots[key]
-      if (file && isObject(node)) root(key, WORDS[word], node, file.prefix)
+  for (const [key, name] of ROOTS) for (const [at, roots] of files.entries()) root(key, name, roots[key], at)
+  for (const [at, roots] of files.entries()) {
+    for (const [key, node] of Object.entries(asRecord(roots[CUSTOM]))) {
+      if (key !== TRASH && isRecord(node)) root(`${CUSTOM}:${key}`, text(node.name) ?? WORDS.other, node, at)
     }
   }
-  for (const file of files) {
-    const custom = file?.roots[CUSTOM]
-    if (!file || !isObject(custom)) continue
-    for (const [key, node] of Object.entries(custom)) {
-      if (key === TRASH || !isObject(node)) continue
-      root(`${CUSTOM}:${key}`, text(node.name) ?? WORDS.other, node, file.prefix)
-    }
-  }
-}
-const DEEPEST = 64
-function walk(folder: Said, id: string, prefix: string, made: Made, depth: number) {
-  if (depth > DEEPEST) return
-  list(folder.children).forEach((node, at) => {
-    if (node.type === 'url') {
-      const url = text(node.url)
-      if (!url) return
-      made.tab({
-        title: text(node.name) ?? url,
-        url,
-        icon: null,
-        pinned: false,
-        folder: id,
-        container: 0,
-        ...addedOf(node.date_added),
-      })
-    } else if (node.type === 'folder') {
-      const inner = `bookmark:${prefix}${text(node.guid) ?? text(node.id) ?? `${id}/${String(at)}`}`
-      made.folder(inner, text(node.name) ?? WORDS.other, id)
-      walk(node, inner, prefix, made, depth + 1)
-    }
-  })
-}
-const EPOCH_GAP = 11_644_473_600_000_000n
-function addedOf(value: unknown): { added?: Date } {
-  if (typeof value !== 'string' || !/^\d+$/.test(value)) return {}
-  const micro = BigInt(value) - EPOCH_GAP
-  if (micro <= 0n) return {}
-  const when = new Date(Number(micro / 1000n))
-  return Number.isNaN(when.getTime()) ? {} : { added: when }
 }

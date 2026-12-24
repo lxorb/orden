@@ -1,13 +1,13 @@
 import type { Sidebar, SidebarFolder, SidebarSpace, SidebarTab } from './sidebar'
-import { isObject, list, type Said, text } from './sidebar-made'
+import { asRecord, isRecord } from '../../platform/src/api'
+import { list, type Said, text } from './said'
 
 export interface ArcRead {
   sidebar: Sidebar
   stayed: number
 }
 export function arcSidebar(said: unknown, folder: string): ArcRead | null {
-  const sidebar = isObject(said) && isObject(said.sidebar) ? said.sidebar : null
-  const containers = list(sidebar?.containers)
+  const containers = list(asRecord(asRecord(said).sidebar).containers)
   const at = containers.findIndex((one) => 'global' in one)
   const held = containers[at + 1] ?? containers.find((one) => Array.isArray(one.spaces))
   if (!held) return null
@@ -23,13 +23,8 @@ export function arcSidebar(said: unknown, folder: string): ArcRead | null {
   for (const space of list(held.spaces)) {
     const id = text(space.id)
     if (!id || !profileIs(space.profile, folder)) continue
-    spaces.push({
-      id,
-      name: text(space.title) ?? 'Arc',
-      icon: iconOf(space.customInfo),
-      colour: null,
-      container: 0,
-    })
+    const icon = iconOf(space.customInfo)
+    spaces.push({ id, name: text(space.title) ?? 'Arc', icon, colour: null, container: 0 })
     const containers = space.newContainerIDs ?? space.containerIDs
     const pinned = listOf(containers, (marker) => isKey(marker, 'pinned'))
     const open = listOf(containers, (marker) => isKey(marker, 'unpinned'))
@@ -54,16 +49,13 @@ function listOf(value: unknown, wanted: (marker: unknown) => boolean): string | 
   }
   return null
 }
-const isKey = (marker: unknown, key: string): boolean => marker === key || (isObject(marker) && key in marker)
+const isKey = (marker: unknown, key: string): boolean => marker === key || (isRecord(marker) && key in marker)
 function profileIs(profile: unknown, folder: string): boolean {
-  if (!isObject(profile)) return folder === 'Default'
-  if ('default' in profile) return folder === 'Default'
-  const custom = isObject(profile.custom) ? profile.custom._0 : null
-  return isObject(custom) && text(custom.directoryBasename) === folder
+  if (!isRecord(profile) || 'default' in profile) return folder === 'Default'
+  return text(asRecord(asRecord(profile.custom)._0).directoryBasename) === folder
 }
 function iconOf(info: unknown): string | null {
-  const kind = isObject(info) && isObject(info.iconType) ? info.iconType : null
-  if (!kind) return null
+  const kind = asRecord(asRecord(info).iconType)
   const emoji = text(kind.emoji_v2)
   if (emoji) return emoji
   const point = Number(kind.emoji)
@@ -75,13 +67,13 @@ function rows(read: Reading, id: string, space: string | null, folder: string | 
   if (!parent || depth > DEEPEST || read.seen.has(id)) return
   read.seen.add(id)
   const children = Array.isArray(parent.childrenIds)
-    ? parent.childrenIds.map(text).filter((one): one is string => one !== null)
-    : [...read.items.entries()].filter(([, one]) => text(one.parentID) === id).map(([key]) => key)
+    ? parent.childrenIds.flatMap((one) => text(one) ?? [])
+    : [...read.items].flatMap(([key, one]) => (text(one.parentID) === id ? [key] : []))
   for (const child of children) {
     const item = read.items.get(child)
-    const data = isObject(item?.data) ? item.data : null
-    if (!item || !data) continue
-    if (isObject(data.tab)) {
+    if (!item) continue
+    const data = asRecord(item.data)
+    if (isRecord(data.tab)) {
       const url = text(data.tab.savedURL)
       if (!url) continue
       read.tabs.push({
@@ -97,14 +89,8 @@ function rows(read: Reading, id: string, space: string | null, folder: string | 
       })
     } else if ('list' in data && space !== null) {
       if (read.seen.has(child)) continue
-      read.folders.push({
-        id: child,
-        name: text(item.title) ?? 'Folder',
-        icon: null,
-        parent: folder,
-        space,
-        split: false,
-      })
+      const name = text(item.title) ?? 'Folder'
+      read.folders.push({ id: child, name, icon: null, parent: folder, space, split: false })
       rows(read, child, space, child, row, depth + 1)
     } else if ('splitView' in data) {
       rows(read, child, space, folder, row, depth + 1)
