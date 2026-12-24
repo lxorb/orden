@@ -38,6 +38,7 @@ export function unitsIn(text: string, from: number, to: number, indent = ''): Un
 interface Matter {
   open: string
   close: string
+  indent: string
   to: number
   units: Unit[]
 }
@@ -47,7 +48,7 @@ function matterOf(text: string): Matter | null {
   const end = text.indexOf('\n', lines.close)
   const to = end === -1 ? text.length : end + 1
   const units = unitsIn(text, lines.body, lines.close, lines.indent)
-  return { open: text.slice(0, lines.body), close: text.slice(lines.close, to), to, units }
+  return { open: text.slice(0, lines.body), close: text.slice(lines.close, to), indent: lines.indent, to, units }
 }
 interface List {
   lead: string
@@ -80,6 +81,7 @@ export function metUnit(base: string | undefined, older: string, newer: string):
 }
 function keyed(matter: Matter | null): Map<string, string> | null {
   const units = matter?.units.filter((unit) => unit.text.trim()) ?? []
+  if (units.some(({ key, text }) => key === null && /^\s/.test(text))) return null
   const held = new Map(units.map(({ key, text }) => [key ?? text, text]))
   return held.size === units.length ? held : null
 }
@@ -93,7 +95,8 @@ export function metMatter(base: string, older: string, newer: string): Met | nul
   const said = (matter: Matter | null) => matter?.units.map((unit) => unit.text).join('')
   if (said(one) === said(was) || said(other) === said(was) || said(one) === said(other)) return null
   const [before, left, right] = [keyed(was), keyed(one), keyed(other)]
-  if (!before || !left || !right) return null
+  const indents = new Set([one, other].flatMap((matter) => (matter ? [matter.indent] : [])))
+  if (!before || !left || !right || indents.size > 1) return null
   const out: string[] = []
   let taken = false
   for (const key of new Set([...(other ? right : left).keys(), ...left.keys()])) {

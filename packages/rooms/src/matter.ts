@@ -206,12 +206,21 @@ function together(front: Front, unseen: (part: Range) => boolean): Block[] {
   const mixed = standing.some(came) && standing.some((block) => !came(block) && unseen(block.open))
   return down.length || mixed ? [...standing, ...down] : []
 }
+function settle(front: Front, base: string | undefined, older: Unit, newer: Unit) {
+  const met = metUnit(base, older.text, newer.text)
+  const [first, last] = newer.from < older.from ? [newer, older] : [older, newer]
+  if (met !== last.text) front.cut(last)
+  if (met !== first.text || met === last.text) front.cut(first)
+  if (met !== newer.text && met !== older.text) front.text.insert(front.at(first.from), met)
+}
 function mended(front: Front, { gone, knew }: Said, died: Died[], replaced: Set<string>): boolean {
-  const { text, units } = front
+  const { units } = front
   const unseen = (part: Range) => {
     const id = front.idAt(part.from)
     return !!id && !!knew && !front.came(part) && id.clock >= (knew.get(id.client) ?? 0)
   }
+  const apart = (unit: Unit) =>
+    front.blocks.some((block) => front.alive(block.open) && unseen(block.open) && front.within(block).includes(unit))
   for (const unit of units) {
     const pieces = front.of(unit)
     const [first, last] = [pieces[0], pieces.at(-1)]
@@ -239,16 +248,12 @@ function mended(front: Front, { gone, knew }: Said, died: Died[], replaced: Set<
     if (!mine.key || !front.of(mine).every((one) => one.come && one.alive)) continue
     const same = units.filter((unit) => unit.key === mine.key)
     const other = same.find((unit) => front.of(unit).every((one) => one.alive && !one.come))
-    if (!other || !unseen(other)) continue
+    if (!other || !(unseen(other) || apart(other))) continue
     const base = same
       .filter((unit) => unit.from < mine.from)
       .filter((unit) => front.of(unit).every((one) => !one.alive && Y.isDeleted(gone, one.id)))
       .at(-1)
-    const met = metUnit(base?.text, other.text, mine.text)
-    const [first, last] = mine.from < other.from ? [mine, other] : [other, mine]
-    if (met !== last.text) front.cut(last)
-    if (met !== first.text || met === last.text) front.cut(first)
-    if (met !== mine.text && met !== other.text) text.insert(front.at(first.from), met)
+    settle(front, base?.text, other, mine)
     return true
   }
   return false

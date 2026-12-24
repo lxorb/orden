@@ -63,6 +63,7 @@ export class RoomState {
   private pending: Uint8Array[] = []
   private writing: Promise<void> = Promise.resolve()
   private readonly died = diedIn(this.doc)
+  private stored: Died[] = []
   constructor(private readonly storage: RoomStorage) {}
   async load(): Promise<boolean> {
     const snapshot = await this.storage.list<unknown>({ prefix: SNAPSHOT })
@@ -82,6 +83,7 @@ export class RoomState {
       }
     })
     this.died.splice(0, this.died.length, ...(died ?? []))
+    this.stored = [...this.died]
     this.count = held ?? { updates: log.size, bytes: 0 }
     this.next = log.size
     this.version = version
@@ -106,6 +108,7 @@ export class RoomState {
   async clear(): Promise<void> {
     await this.writing
     this.pending = []
+    this.stored = []
     const snapshot = await this.storage.list<unknown>({ prefix: SNAPSHOT })
     const log = await this.storage.list<unknown>({ prefix: LOG })
     await this.storage.delete([...snapshot.keys(), ...log.keys(), COUNT, VERSION, DIED])
@@ -141,9 +144,15 @@ export class RoomState {
         [logKey(this.next++)]: merged,
         [COUNT]: this.count,
         [VERSION]: this.version,
-        [DIED]: this.died,
+        ...this.deaths(),
       })
     })
+  }
+  private deaths(): Record<string, unknown> {
+    const { died, stored } = this
+    if (died.length === stored.length && died.every((one, at) => one === stored[at])) return {}
+    this.stored = [...died]
+    return { [DIED]: this.stored }
   }
   private queued(write: () => Promise<void>): Promise<void> {
     const next = this.writing.then(write)
@@ -161,7 +170,7 @@ export class RoomState {
     const entries: Record<string, unknown> = {
       [COUNT]: { updates: 0, bytes: 0 },
       [VERSION]: this.version,
-      [DIED]: this.died,
+      ...this.deaths(),
     }
     for (const [at, piece] of pieces.entries()) {
       entries[`${SNAPSHOT}${String(at).padStart(DIGITS, '0')}`] = piece
