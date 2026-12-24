@@ -57,6 +57,7 @@ struct Stream {
 }
 #[derive(Default)]
 struct Flow {
+    size: (u16, u16),
     screen: Option<(Vec<u8>, u16, u16)>,
     waiting: Vec<u8>,
     writer: Option<bool>,
@@ -265,6 +266,7 @@ impl Session {
         Ok(())
     }
     pub fn resize(&self, cols: u16, rows: u16) {
+        self.stream.lock().size = (cols, rows);
         self.tell(wire::SIZE, &wire::size(cols, rows));
     }
     pub fn take(&self) {
@@ -347,6 +349,10 @@ fn read(mut reader: TcpStream, stream: &Stream) {
         stream.change(|flow| match heard {
             Ok(_) if flow.ended => {}
             Ok((wire::OUT, bytes)) => flow.waiting.extend_from_slice(&bytes),
+            Ok((wire::SCREEN, screen)) => {
+                flow.waiting.clear();
+                flow.screen = Some((screen, flow.size.0, flow.size.1));
+            }
             Ok((wire::WRITER, body)) => flow.writer = Some(body.first() == Some(&1)),
             Ok((wire::EXIT, body)) => {
                 flow.exit =
@@ -770,7 +776,11 @@ mod tests {
         taken(&second).detach();
         assert_eq!(writer_said(&first_heard), Some(true), "nobody types once the writer left");
         assert!(sized(80), "the shell kept the width of a tab that left");
-        taken(&first).end();
+        let (third, third_heard) = opened(&place, "shared", 80, 24);
+        line(&third, "exit 3");
+        for (tab, heard) in [(&first, &first_heard), (&third, &third_heard)] {
+            assert_eq!(printed_until(tab, heard, "\u{0}never").1, Some(3), "an end was not told");
+        }
     }
     #[cfg(unix)]
     #[test]
