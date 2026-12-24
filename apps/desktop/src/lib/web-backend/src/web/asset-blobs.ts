@@ -5,6 +5,7 @@ import {
   mimeOfPath,
   nameAssetsBy,
   normalise,
+  onePerKey,
   sha256,
   UNKNOWN_TYPE,
 } from '../../../platform/src/api'
@@ -21,7 +22,7 @@ interface Held {
 const held = new Map<string, Held>()
 const named = new Map<string, string>()
 const reading = new Map<string, Promise<Held | null>>()
-const turns = new Map<string, Promise<unknown>>()
+const turn = onePerKey()
 const missed = new WeakSet<Element>()
 let read: (path: string) => Promise<Bytes> = () => Promise.resolve(null)
 async function hold(path: string, bytes: Uint8Array, sum?: string): Promise<Held> {
@@ -73,15 +74,6 @@ function fill(el: Shown): void {
       el.dispatchEvent(new Event('error'))
     }
   })
-}
-function turn(path: string, run: () => Promise<void>): Promise<void> {
-  const mine = (turns.get(path) ?? Promise.resolve()).then(run, run)
-  const settled = mine.catch(() => undefined)
-  turns.set(path, settled)
-  void settled.then(() => {
-    if (turns.get(path) === settled) turns.delete(path)
-  })
-  return mine
 }
 async function gone(path: string): Promise<void> {
   await reading.get(path)

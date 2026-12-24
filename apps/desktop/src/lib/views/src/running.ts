@@ -25,6 +25,7 @@ import {
   joinPath,
   log,
   nameOf,
+  onePerKey,
   shownName,
   quietly,
   readText,
@@ -132,7 +133,7 @@ const HEARD = 'own-change'
 const chains = new Map<string, Chain>()
 const owedChains = new Map<string, Chain>()
 const waiting = new Set<Waiting>()
-const lastRun = new Map<string, Promise<void>>()
+const oneRunAt = onePerKey()
 const keyOf = ({ root, path }: { root: string; path: string }) => `${root}\n${path}`
 const waitingAt = (at: { root: string; path: string }) => [...waiting].find(({ change }) => keyOf(change) === keyOf(at))
 function drop(one: Waiting) {
@@ -189,12 +190,7 @@ function settle(change: OwnChange, chain: Chain) {
   writing(new Promise<void>((done) => (over = done)))
   const quiet = () => {
     one.till = { is: 'turn' }
-    lastRun.set(
-      root,
-      (lastRun.get(root) ?? Promise.resolve())
-        .then(() => runDue(root))
-        .catch((error: unknown) => log('warn', `automations: ${root} - ${String(error)}`)),
-    )
+    oneRunAt(root, () => runDue(root)).catch((error: unknown) => log('warn', `automations: ${root} - ${String(error)}`))
   }
   const again = () => {
     one.till = landing(insideSpace(root, path)) ? { is: 'landed' } : { is: 'quiet', timer: setTimeout(quiet, SETTLE) }
