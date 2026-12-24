@@ -119,7 +119,6 @@ const KEPT = {
   requests: 'space_requests where item',
   invited: 'guest_members where item',
   guests: 'guests where substr(id, 7)',
-  chats: 'chats where ended_at is null and file_id',
   once: 'once_shared where item',
   terms: 'term_sessions where ended_at is null and term',
 }
@@ -146,7 +145,6 @@ async function held(path = 'Held.md'): Promise<string> {
   insert('once_shared', { space_id: space, item: id, at: 1 })
   insert('guests', { id: guest, name: 'Owl', created_at: 1 })
   insert('guest_members', { ...here, guest_id: guest, item: id, role: 'read', joined_at: 1 })
-  insert('chats', { ...here, id: `chat-${id}`, file_id: id, last_seq: 0, topic: '', posting: 'writers', slowmode: 0 })
   insert('term_sessions', { term: id, machine: 'machine', session: `session-${id}`, user_id: 'u', created_at: 1 })
   await drop(id)
   return id
@@ -254,14 +252,12 @@ describe('a note purged from Recently deleted', () => {
     expect(back.json.results[0]).toMatchObject({ refused: 'gone' })
     expect(row(id)).toEqual(TOMBSTONE)
   })
-  test('ends the chat its file opened, then and at the nightly sweep', async () => {
+  test('ends the chat its file opened at the nightly sweep', async () => {
     const id = await heldInARoom('Talk.md', 'one\n')
     insert('chats', { id: 'c_file', space_id: space, file_id: id, created_at: 1 })
     await drop(id)
     await purge(id)
     const open = () => count("chats where id = 'c_file' and ended_at is null")
-    expect(open()).toBe(0)
-    env.db.exec("update chats set ended_at = null where id = 'c_file'")
     await sweepChats(env, Date.now())
     expect(open()).toBe(0)
   })
@@ -366,7 +362,6 @@ describe('a purge the database fails part way', () => {
     ['its versions', /delete from note_versions/],
     ['the blobs it stops using', /insert into unused_blobs/],
     ['what is left in the bucket and the room', /insert or ignore into leftovers/],
-    ['its chat', /update chats set ended_at/],
     ['its form answers', /delete from form_answers/],
     ['its addresses', /delete from blog_paths/],
     ['its terminal session', /update term_sessions set ended_at/],
