@@ -1,13 +1,6 @@
 import type { DialogAnswer, Reach } from '@orden/contracts'
-import { onPage, pagesOf } from '@orden/markdown/pages'
-import {
-  type Canvas,
-  type CanvasNode,
-  type InkStroke,
-  type PageNode,
-  readCanvas,
-  rulingStep,
-} from '@orden/markdown/canvas'
+import { movedBy, pagesOf } from '@orden/markdown/pages'
+import { type Canvas, type CanvasNode, type PageNode, readCanvas, rulingStep } from '@orden/markdown/canvas'
 import {
   INK_STYLES,
   inkOpacity,
@@ -45,6 +38,7 @@ import {
 } from '../../pdf/src/api'
 import { deliver, printSheet, zipOf } from '../../files-out/src/api'
 import { laidOut, localFaces, type Run, type TextCard } from './laid'
+import { strokesOn } from './thumbs'
 import { escapeAll } from '@orden/markdown/html'
 import { stemOf } from '@orden/markdown/shown'
 
@@ -109,7 +103,6 @@ export const pagesOutOf = (
   trusted: open.trusted ?? false,
 })
 const stem = (name: string): string => stemOf(name) || 'Pages'
-const inkOn = (canvas: Canvas, page: PageNode): InkStroke[] => canvas.ink.filter((stroke) => onPage(stroke, page))
 const cardsOn = (canvas: Canvas, page: PageNode): CanvasNode[] =>
   canvas.nodes.filter((node) => node.type !== 'page' && overlaps(node, page))
 const whitened = (palette: Palette): Palette => ({
@@ -159,7 +152,7 @@ export function pageSvg(
   paper: string | null = null,
   ground = true,
 ): string {
-  const strokes = inkOn(out.canvas, page).map((stroke) => moved(stroke, -page.x, -page.y))
+  const strokes = strokesOn(page, out.canvas.ink).map((stroke) => movedBy(stroke, -page.x, -page.y))
   const themed = out.scheme !== undefined
   const palette = themed ? out.palette : whitened(out.palette)
   const paperLook = themed ? paperPalette() : palette
@@ -203,10 +196,6 @@ async function paperBehind(out: PagesOut, page: PageNode): Promise<string | null
   const paper = await paperAt(out, page)
   return paper ? paperPicture(paper.at, paper.number) : null
 }
-const moved = (stroke: InkStroke, byX: number, byY: number): InkStroke => ({
-  ...stroke,
-  points: stroke.points.map((point) => ({ ...point, x: point.x + byX, y: point.y + byY })),
-})
 async function zipped(
   out: PagesOut,
   type: 'svg' | 'png',
@@ -319,7 +308,7 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
       }
       sheet.pushOperators(lib.popGraphicsState())
     }
-    for (const stroke of inkOn(out.canvas, page)) {
+    for (const stroke of strokesOn(page, out.canvas.ink)) {
       const ring = outlineOf(stroke)
       if (ring.length < 2) continue
       const path = ring
