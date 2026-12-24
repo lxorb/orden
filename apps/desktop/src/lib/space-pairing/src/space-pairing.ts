@@ -136,12 +136,12 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     if (root && who) leaveSpaces(who, [root])
   }
   if (who) {
-    leaveSpaces(who, [
-      ...plan.pair.map((one) => one.root),
-      ...paired()
+    leaveSpaces(
+      who,
+      paired()
         .map((one) => one.root)
         .filter((root) => !theirs(root)),
-    ])
+    )
     keepHomes(
       who,
       paired().filter((one) => !theirs(one.root)),

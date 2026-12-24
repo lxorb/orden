@@ -219,6 +219,7 @@ test('the default space of a new device takes the name and the notes of the acco
   expect(pairs).toEqual([{ root: '/Work', spaceId: 'a-Work', shared: false }])
   expect([world.removed, world.made, world.adopted]).toEqual([[], [], []])
   expect(world.seed).toBeNull()
+  expect([leftBy('/Work'), leftBy('/Notes')]).toEqual(['a', null])
 })
 test('a space made on the account is listed right away, so its settings meet the account without waiting for the next round', async () => {
   signedIn('a', [])
