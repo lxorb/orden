@@ -116,6 +116,7 @@ describe('bookmarking', () => {
     const marks = store()
     for (let at = 0; at < MOST_BOOKMARKS + 5; at++) marks.toggle(note(`${at}.md`))
     expect(marks.list).toHaveLength(MOST_BOOKMARKS)
+    expect(mergeBookmarks(marks.list, [note('one more.md')])).toEqual(marks.list)
   })
 })
 describe('what a row stands for', () => {
