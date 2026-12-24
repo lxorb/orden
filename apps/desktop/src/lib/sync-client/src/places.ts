@@ -676,6 +676,7 @@ export interface Settling {
   busy?: (id: string) => boolean
 }
 const ASIDE = '.orden-moving-'
+const ownHidden = (path: string) => path.split(/[\\/]/).some((name) => hiddenName(name) && !name.startsWith(ASIDE))
 function aside(path: string, id: string): string {
   return joined(folderOf(path), `${ASIDE}${hash32(id).toString(36)}`)
 }
@@ -797,7 +798,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   const clears = async (folder: EntryRow) => {
     const tracked = space
       .inside(folder.local_path)
-      .filter((one) => !hiddenPath(one.local_path))
+      .filter((one) => !ownHidden(one.local_path))
       .sort((a, b) => depth(b.local_path) - depth(a.local_path))
     for (const one of [...tracked, folder]) if (await disk.exists(full(one.local_path))) await takes(one)
   }
@@ -830,8 +831,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       (space.inside(entry.local_path).some((one) => busy(one.id)) || (await holdsKept(entry.local_path)))
     )
       continue
-    const mine =
-      inForeignCopy(entry.local_path) || (hiddenPath(entry.local_path) && !nameOf(entry.local_path).startsWith(ASIDE))
+    const mine = inForeignCopy(entry.local_path) || ownHidden(entry.local_path)
     if (mine || !(await disk.exists(full(entry.local_path)))) left(entry)
     else await (entry.kind === 'folder' ? clears(entry) : takes(entry))
   }
