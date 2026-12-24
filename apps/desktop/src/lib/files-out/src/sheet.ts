@@ -116,7 +116,7 @@ export async function wholeSheet({ html, pictures }: Sheet, type = 'text/html'):
   for (const [src, picture] of pictures) data.set(src, picture ? await dataOf(picture) : '')
   return new Blob(placed(html, data), { type })
 }
-const TO_A_FILE = /<a\b[^>]*?\shref="(?!#|\/\/|[a-z][a-z\d+.-]*:)[^"]*"[^>]*>([\s\S]*?)<\/a>/gi
+const TO_A_FILE = /<a(?=\s)[^>]*?\shref="(?!#|\/\/|[a-z][a-z\d+.-]*:)[^"]*"[^>]*>([\s\S]*?)<\/a>/gi
 const onPaper = <One extends Sheet>(sheet: One): One => ({ ...sheet, html: sheet.html.replace(TO_A_FILE, '$1') })
 export async function printSheet(given: Sheet): Promise<void> {
   const sheet = onPaper(given)
