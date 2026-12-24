@@ -33,7 +33,8 @@ export function exportOf(placed: readonly { source: { path: string }; to: string
   return { there, here: pathsAs(placed.map(({ to }) => to)), landed, called }
 }
 const partsOf = (target: string) => target.split('/').filter((part) => part && !/^\.{1,2}$/.test(part))
-function meantBy({ there, called }: Export, from: string, { kind, target }: Written): string | null {
+function meantBy(all: Export, from: string, { kind, target }: Written): string | null {
+  const { there, called } = all
   const parts = partsOf(target)
   const tries: Written[] = [
     { kind: /^\.{1,2}\//.test(target) ? 'markdown' : kind, target },
@@ -49,7 +50,7 @@ function meantBy({ there, called }: Export, from: string, { kind, target }: Writ
     const twins = (called.get(calledAs(found)) ?? []).filter(({ path }) => endsAs(withoutExtension(path), said))
     return reachedIn({ notes: twins, files: [] }, from, one) ?? found
   }
-  return null
+  return isMarkdownPath(target) ? null : meantBy(all, from, { kind, target: `${target}.md` })
 }
 export function rewriteLinks(text: string, { was, now }: { was: string; now: string }, all: Export): string {
   const { here, landed } = all
