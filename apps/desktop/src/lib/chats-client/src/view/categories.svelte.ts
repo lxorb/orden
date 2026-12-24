@@ -52,12 +52,12 @@ export function placeBefore(categories: readonly ChatCategory[], moving: string,
   return prior === undefined ? after - 1 : (prior + after) / 2
 }
 async function makeCategory(space: string | null, name = ''): Promise<void> {
-  if (name && !(space && (await store().makeCategory(space, name)))) busy.failed(`${name} could not be made.`)
+  if (name) await busy.tried(async () => space && store().makeCategory(space, name), `${name} could not be made.`)
 }
 async function renameCategory(id: string, was: string, name = ''): Promise<void> {
   if (!name || name === was) return
   const there = store().categories.some((one) => one.id === id)
-  if (!there || !(await store().changeCategory(id, { name }))) busy.failed(`${was} could not be renamed.`)
+  await busy.tried(async () => there && store().changeCategory(id, { name }), `${was} could not be renamed.`)
 }
 export async function named(asked: Naming | null, typed: string): Promise<void> {
   if (!asked || chatsView.naming !== asked) return
@@ -80,15 +80,14 @@ async function makeChatThere(category: string | null): Promise<void> {
   if (!remote || !space) return
   const name = (await prompt.ask({ title: 'New chat', placeholder: 'Name' }))?.trim()
   if (!name) return
-  const chat = await remote.makeIn(space, name, category)
-  if (!chat) {
-    busy.failed(`${name} could not be made.`)
-    return
-  }
-  await until(() => store().entry(chat) !== null)
-  await store().madeFor(chat, category)
-  const entry = store().entry(chat)
-  if (entry) host().openEntry(entry)
+  await busy.run('Saving', async () => {
+    const chat = await busy.tried(() => remote.makeIn(space, name, category), `${name} could not be made.`)
+    if (!chat) return
+    await until(() => store().entry(chat) !== null)
+    await store().madeFor(chat, category)
+    const entry = store().entry(chat)
+    if (entry) host().openEntry(entry)
+  })
 }
 function startCategory(space: string | null): void {
   if (!host().remote) chatsView.naming = { what: 'new category', space }
@@ -112,17 +111,23 @@ export function listMenu(space: string | null): MenuEntry[] {
     { label: 'New category', icon: Folder, run: () => startCategory(space) },
   ]
 }
+export function placed(id: string, all: readonly ChatCategory[], before: string | null): void {
+  const place = placeBefore(all, id, before)
+  void busy.tried(() => store().changeCategory(id, { place }), 'Not done')
+}
+function categoryGone({ id, name }: ChatCategory): void {
+  void busy.tried(() => store().dropCategory(id), `${name} could not be deleted.`)
+}
 export function categoryMenu(category: ChatCategory, all: readonly ChatCategory[]): MenuEntry[] {
   const at = all.findIndex((one) => one.id === category.id)
-  const move = (before: string | null) =>
-    void store().changeCategory(category.id, { place: placeBefore(all, category.id, before) })
+  const move = (before: string | null) => placed(category.id, all, before)
   return [
     { label: 'New chat', icon: MessageSquare, run: () => makeChatIn(category.id) },
     { label: 'Rename', icon: Pencil, run: () => startRename(category) },
     { label: 'Move up', icon: ArrowUp, disabled: at <= 0, run: () => move(all[at - 1]?.id ?? null) },
     { label: 'Move down', icon: ArrowDown, disabled: at >= all.length - 1, run: () => move(all[at + 2]?.id ?? null) },
     DIVIDER,
-    { label: 'Delete category', icon: Trash, danger: true, run: () => void store().dropCategory(category.id) },
+    { label: 'Delete category', icon: Trash, danger: true, run: () => categoryGone(category) },
   ]
 }
 export function moveRows(entry: ChatEntry, categories: readonly ChatCategory[]): MenuEntry[] {

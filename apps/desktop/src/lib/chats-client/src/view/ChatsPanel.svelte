@@ -20,7 +20,7 @@
     MOVE_ICON,
     moveRows,
     named,
-    placeBefore,
+    placed,
   } from './categories.svelte'
   import { chatsView } from './chats-view.svelte'
   import { unreadCount } from '../unread'
@@ -146,9 +146,7 @@
         void store().fileChat(chat.id, category?.id ?? null, null)
       return
     }
-    if (category && category.id !== moving.id) {
-      void store().changeCategory(moving.id, { place: placeBefore(categories, moving.id, category.id) })
-    }
+    if (category && category.id !== moving.id) placed(moving.id, categories, category.id)
   }
   function seen(node: HTMLElement, on: boolean) {
     const look = (yes: boolean) => {

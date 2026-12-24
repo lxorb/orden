@@ -28,6 +28,12 @@ class Busy {
       }
     }
   }
+  async tried<T>(work: () => Promise<T | null | undefined>, refused: string): Promise<T | null> {
+    const done = await this.run('Saving', work).catch(() => null)
+    if (done) return done
+    this.failed(refused)
+    return null
+  }
   tell(said: string | null) {
     this.told = said
   }

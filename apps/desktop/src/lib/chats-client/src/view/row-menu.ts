@@ -22,7 +22,7 @@ function actsOn(entry: ChatEntry): Acts | null {
     return {
       writable: host().canWrite(path),
       rename: () => (chatsView.naming = { what: 'chat', id: entry.id, was: entry.name ?? 'The chat' }),
-      remove: () => void deleted(path),
+      remove: () => void deleted(entry, path),
     }
   const remote = host().remote
   if (!remote || !entry.file) return null
@@ -42,21 +42,31 @@ export function chatRowMenu(entry: ChatEntry): MenuEntry[] {
     ...(acts.writable ? [DIVIDER, { label: 'Delete', icon: Trash2, danger: true, run: acts.remove }] : []),
   ]
 }
-async function deleted(path: string): Promise<void> {
-  if ((await mayDelete([path])) !== false) await host().remove(path)
+async function deleted(entry: ChatEntry, path: string): Promise<void> {
+  if ((await mayDelete([path])) === false) return
+  await busy.tried(
+    async () => {
+      await host().remove(path)
+      return true
+    },
+    `${entry.name ?? 'The chat'} could not be deleted.`,
+  )
 }
 async function renamedThere(entry: ChatEntry): Promise<void> {
   const name = (await prompt.ask({ title: 'Rename', value: entry.name ?? '', confirmLabel: 'Rename' }))?.trim()
   if (!name || name === entry.name) return
-  if (!(await host().remote?.rename(entry, name))) busy.failed(`${entry.name ?? 'The chat'} could not be renamed.`)
+  await busy.tried(async () => host().remote?.rename(entry, name), `${entry.name ?? 'The chat'} could not be renamed.`)
 }
 async function removedThere(entry: ChatEntry): Promise<void> {
   if (!(await mayDeleteChat(entry))) return
-  if (!(await host().remote?.remove(entry))) busy.failed(`${entry.name ?? 'The chat'} could not be deleted.`)
+  await busy.tried(async () => host().remote?.remove(entry), `${entry.name ?? 'The chat'} could not be deleted.`)
 }
 export async function renamed(id: string, was: string, name: string): Promise<void> {
   if (!name || name === was) return
   const path = store().entry(id)?.path
-  if (path) await host().rename(path, `${name}.chat`)
-  else busy.failed(`${was} could not be renamed.`)
+  await busy.tried(async () => {
+    if (!path) return false
+    await host().rename(path, `${name}.chat`)
+    return true
+  }, `${was} could not be renamed.`)
 }
