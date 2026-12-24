@@ -1,6 +1,6 @@
 import type { Category, Grant, Scope, SiteRule } from '../../../agent-protocol/src/api'
 
-const NEEDS: Partial<Record<Scope, readonly Scope[]>> = {
+const NEEDS: Partial<Record<Scope, readonly [Scope, ...Scope[]]>> = {
   'notes.write': ['notes.read'],
   'chats.write': ['chats.read'],
   'workspace.focus': ['workspace'],
@@ -8,50 +8,6 @@ const NEEDS: Partial<Record<Scope, readonly Scope[]>> = {
   'browser.script': ['browser', 'browser.reader'],
   'browser.storage': ['browser.reader'],
 }
-export const SCOPE_GROUPS = [
-  { id: 'notes', scopes: ['notes.read', 'notes.write'] },
-  { id: 'chats', scopes: ['chats.read', 'chats.write'] },
-  { id: 'workspace', scopes: ['context', 'tree', 'workspace', 'workspace.focus'] },
-  { id: 'browser', scopes: ['browser', 'browser.network'] },
-  { id: 'tabs', scopes: ['browser.reader', 'browser.storage'] },
-  { id: 'scripts', scopes: ['browser.script'] },
-  { id: 'settings', scopes: ['settings'] },
-  { id: 'terminal', scopes: ['terminal'] },
-  { id: 'files', scopes: ['files'] },
-  { id: 'processes', scopes: ['processes'] },
-  { id: 'network', scopes: ['network'] },
-  { id: 'clipboard', scopes: ['clipboard'] },
-  { id: 'questions', scopes: ['ask'] },
-  { id: 'editor', scopes: ['editor'] },
-  { id: 'time', scopes: ['time'] },
-  { id: 'helpers', scopes: ['agents'] },
-] as const satisfies readonly { id: string; scopes: readonly Scope[] }[]
-export type ScopeGroup = (typeof SCOPE_GROUPS)[number]['id']
-const ALL_SCOPES: readonly Scope[] = [
-  'context',
-  'notes.read',
-  'notes.write',
-  'chats.read',
-  'chats.write',
-  'tree',
-  'workspace',
-  'workspace.focus',
-  'browser',
-  'browser.reader',
-  'browser.script',
-  'browser.network',
-  'browser.storage',
-  'settings',
-  'terminal',
-  'files',
-  'processes',
-  'network',
-  'clipboard',
-  'ask',
-  'editor',
-  'time',
-  'agents',
-]
 export const LIMITS = {
   tabs: { min: 1, max: 8, step: 1 },
   calls: { min: 60, max: 1200, step: 60 },
@@ -60,33 +16,18 @@ export const LIMITS = {
 } as const
 export type Limit = keyof typeof LIMITS
 export const LIMIT_NAMES: readonly Limit[] = ['tabs', 'calls', 'navigations', 'memory']
-const holds = (scopes: readonly Scope[], scope: Scope) => scopes.includes(scope)
-const reachable = (scopes: readonly Scope[], scope: Scope) =>
-  (NEEDS[scope] ?? []).length === 0 || (NEEDS[scope] ?? []).some((one) => holds(scopes, one))
 export function withScope(grant: Grant, scope: Scope, on: boolean): Grant {
-  let scopes = grant.scopes.filter((one) => one !== scope)
-  if (on) {
-    scopes.push(scope)
-    const needs = NEEDS[scope] ?? []
-    const first = needs[0]
-    if (first && !needs.some((one) => holds(scopes, one))) return withScope({ ...grant, scopes }, first, true)
-  } else {
-    let orphan = scopes.find((one) => !reachable(scopes, one))
-    while (orphan !== undefined) {
-      const gone = orphan
-      scopes = scopes.filter((one) => one !== gone)
-      orphan = scopes.find((one) => !reachable(scopes, one))
-    }
+  const others = grant.scopes.filter((one) => one !== scope)
+  const scopes = on ? [...others, scope] : others
+  for (const one of scopes) {
+    const needs = NEEDS[one]
+    if (!needs || needs.some((need) => scopes.includes(need))) continue
+    return withScope({ ...grant, scopes }, on ? needs[0] : one, on)
   }
-  return { ...grant, scopes: ALL_SCOPES.filter((one) => holds(scopes, one)) }
+  return { ...grant, scopes }
 }
-export const asks = (grant: Grant, category: Category): boolean => grant.asks[category] ?? true
-const SIDEBAR = 'Orden '
-export const sidebars = (grant: Grant): boolean => grant.client.startsWith(SIDEBAR)
-export const withName = (grant: Grant, name: string): Grant => {
-  const trimmed = name.trim()
-  return trimmed ? { ...grant, name: trimmed } : grant
-}
+export const sidebars = (grant: Grant): boolean => grant.client.startsWith('Orden ')
+export const withName = (grant: Grant, name: string): Grant => ({ ...grant, name: name.trim() || grant.name })
 export function withLimit(grant: Grant, limit: Limit, value: number): Grant {
   const { min, max, step } = LIMITS[limit]
   const stepped = Math.round((value - min) / step) * step + min
@@ -102,13 +43,14 @@ export function withSpace(grant: Grant, space: string, on: boolean): Grant {
 }
 export const reaches = (grant: Grant, space: string): boolean => grant.spaces === 'all' || grant.spaces.includes(space)
 export function withSite(grant: Grant, site: string, rule: SiteRule | null): Grant {
-  const sites = Object.fromEntries(Object.entries(grant.sites).filter(([one]) => one !== site))
-  return { ...grant, sites: rule === null ? sites : { ...sites, [site]: rule } }
+  const sites = Object.entries(grant.sites).filter(([one]) => one !== site)
+  return { ...grant, sites: Object.fromEntries(rule === null ? sites : [...sites, [site, rule]]) }
 }
 export function withoutAlways(grant: Grant, site: string, category: Category): Grant {
-  const left = (grant.always[site] ?? []).filter((one) => one !== category)
-  const always = Object.fromEntries(Object.entries(grant.always).filter(([one]) => one !== site))
-  return { ...grant, always: left.length ? { ...always, [site]: left } : always }
+  const always = Object.entries(grant.always).map(([one, kept]) => {
+    return [one, one === site ? kept.filter((other) => other !== category) : kept] as const
+  })
+  return { ...grant, always: Object.fromEntries(always.filter(([, kept]) => kept.length)) }
 }
 export function withListed(grant: Grant, list: 'scripts' | 'programs', word: string, on: boolean): Grant {
   const trimmed = word.trim()
@@ -117,56 +59,9 @@ export function withListed(grant: Grant, list: 'scripts' | 'programs', word: str
 }
 export function sitesOf(grant: Grant): { site: string; rule: SiteRule | null; always: Category[] }[] {
   const names = [...new Set([...Object.keys(grant.sites), ...Object.keys(grant.always)])].sort()
-  return names.map((site) => ({
-    site,
-    rule: grant.sites[site] ?? null,
-    always: grant.always[site] ?? [],
-  }))
+  return names.map((site) => ({ site, rule: grant.sites[site] ?? null, always: grant.always[site] ?? [] }))
 }
-export function trifecta(grant: Grant): boolean {
-  const reads = holds(grant.scopes, 'notes.read') || holds(grant.scopes, 'context')
-  const browses = holds(grant.scopes, 'browser') || holds(grant.scopes, 'browser.reader')
-  return reads && browses
-}
-export function ownGrant(id: string, client: string, created: number): Grant {
-  return {
-    id,
-    name: client,
-    client,
-    scopes: ALL_SCOPES.filter((one) => !['browser.script', 'browser.storage', 'settings'].includes(one)),
-    spaces: 'all',
-    sites: {},
-    scripts: [],
-    mode: 'unsupervised',
-    asks: {},
-    always: {},
-    programs: [],
-    limits: { tabs: 4, calls: 600, navigations: 60, memory: 0 },
-    created,
-  }
-}
-export function thirdPartyGrant(id: string, client: string, created: number): Grant {
-  const own = ownGrant(id, client, created)
-  return {
-    ...own,
-    scopes: own.scopes.filter(
-      (one) =>
-        ![
-          'context',
-          'browser.reader',
-          'chats.read',
-          'chats.write',
-          'agents',
-          'terminal',
-          'files',
-          'processes',
-          'network',
-          'clipboard',
-          'ask',
-          'editor',
-          'time',
-        ].includes(one),
-    ),
-    mode: 'confirm',
-  }
+export function trifecta({ scopes }: Grant): boolean {
+  const reads = scopes.includes('notes.read') || scopes.includes('context')
+  return reads && (scopes.includes('browser') || scopes.includes('browser.reader'))
 }

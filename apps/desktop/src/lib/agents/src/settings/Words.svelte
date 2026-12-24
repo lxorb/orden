@@ -3,19 +3,19 @@
   import { Hint } from '../../../ui-controls/src/api'
 
   const {
-    words,
+    words = [],
     placeholder,
     hint,
     parse,
     onadd,
     onremove,
   }: {
-    words: readonly string[]
+    words?: readonly string[]
     placeholder: string
     hint?: string
     parse: (typed: string) => Promise<string | null>
     onadd: (word: string) => void
-    onremove: (word: string) => void
+    onremove?: (word: string) => void
   } = $props()
   let refused = $state(false)
   async function add(field: HTMLInputElement) {
@@ -33,7 +33,7 @@
   {#if words.length}
     <div class="list">
       {#each words as word (word)}
-        <button class="orden-tag" title="Remove" onclick={() => onremove(word)}>
+        <button class="orden-tag" title="Remove" onclick={() => onremove?.(word)}>
           {word}<Cross small />
         </button>
       {/each}

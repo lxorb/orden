@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { choices, shownFirst, viaAccount } from './choices'
+import { choices, onThisComputer, shownFirst, viaAccount } from './choices'
 
 describe('the ways in Access offers', () => {
   test('a desktop with an account offers both roads and Other', () => {
@@ -19,9 +19,8 @@ describe('the ways in Access offers', () => {
     expect(shownFirst(choices(true, false), 'chatgpt')).toBe('claude-code')
     expect(shownFirst([], 'claude')).toBeNull()
   })
-  test('Claude and ChatGPT are the account’s, the rest this computer’s or both', () => {
-    expect(
-      ['claude-code', 'codex', 'antigravity', 'claude', 'chatgpt', 'other'].map((one) => viaAccount(one as never)),
-    ).toEqual([false, false, false, true, true, false])
+  test('Claude and ChatGPT are the account’s, Other is both, the rest this computer’s', () => {
+    expect(choices(true, true).filter(viaAccount)).toEqual(['claude', 'chatgpt', 'other'])
+    expect(choices(true, true).filter(onThisComputer)).toEqual(['claude-code', 'codex', 'antigravity', 'other'])
   })
 })

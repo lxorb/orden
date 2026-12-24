@@ -1,12 +1,15 @@
-import type { Grant } from '../../../agent-protocol/src/api'
-import type { AgentsCrate } from './crate'
+import type { Grant } from '../../agent-protocol/src/api'
 
 export type Edit = (grant: Grant) => Grant | null
+interface Kept {
+  read(): Promise<Grant[]>
+  write(was: Grant, now: Grant | null): Promise<Grant[]>
+}
 export class Grants {
   all = $state.raw<readonly Grant[]>([])
   private asked = 0
   private last: Promise<unknown> = Promise.resolve()
-  constructor(private readonly crate: Pick<AgentsCrate, 'read' | 'write'>) {}
+  constructor(private readonly crate: Kept) {}
   named(id: string): string | undefined {
     return this.all.find((one) => one.id === id)?.name
   }

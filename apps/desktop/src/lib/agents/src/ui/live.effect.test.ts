@@ -16,7 +16,7 @@ vi.mock('../../../workspace/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../workspace/src/api')>()),
   openAgentSession: (agent: string) => shown.opened.push(agent),
 }))
-const { FakeSource } = await import('./fake')
+const { FakeCrate } = await import('../fake')
 const { ended, start } = await import('./live.svelte')
 afterEach(() => {
   ended()
@@ -26,9 +26,9 @@ afterEach(() => {
 })
 describe("an agent's question", () => {
   test('is a notification, once, with the agent and what it asks', async () => {
-    const fake = new FakeSource()
-    fake.listen(start(fake))
-    fake.connect('claude-code', 'Claude Code')
+    const fake = new FakeCrate()
+    void fake.hear(start(fake))
+    fake.connect('Claude Code')
     await vi.waitFor(() => expect(fake.grants.named('claude-code')).toBe('Claude Code'))
     const asked = fake.ask('claude-code', 'paying', 'Place order on shop.example')
     flushSync()
@@ -42,18 +42,18 @@ describe("an agent's question", () => {
     ])
   })
   test('opens the agent session in the Ask panel when pressed', () => {
-    const fake = new FakeSource()
-    fake.listen(start(fake))
-    fake.connect('claude-code', 'Claude Code')
+    const fake = new FakeCrate()
+    void fake.hear(start(fake))
+    fake.connect('Claude Code')
     fake.ask('claude-code', 'paying', 'Place order')
     flushSync()
     shown.notices[0]?.opened?.()
     expect(shown.opened).toEqual(['claude-code'])
   })
   test('is taken back once it has been answered', async () => {
-    const fake = new FakeSource()
-    fake.listen(start(fake))
-    fake.connect('claude-code', 'Claude Code')
+    const fake = new FakeCrate()
+    void fake.hear(start(fake))
+    fake.connect('Claude Code')
     const asked = fake.ask('claude-code', 'paying', 'Place order')
     flushSync()
     await fake.answer(asked.id, true, false)
@@ -61,9 +61,9 @@ describe("an agent's question", () => {
     expect(shown.taken).toEqual([`agent-question-${asked.id}`])
   })
   test('is no notification when it is a client asking to pair, which has a bubble', () => {
-    const fake = new FakeSource()
-    fake.listen(start(fake))
-    fake.pair('Codex')
+    const fake = new FakeCrate()
+    void fake.hear(start(fake))
+    fake.ask('', 'pairing', 'Codex')
     flushSync()
     expect(shown.notices).toEqual([])
   })

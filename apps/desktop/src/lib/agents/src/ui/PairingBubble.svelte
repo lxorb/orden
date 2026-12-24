@@ -1,13 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { accentFor } from '../../../theme/src/api'
-  import { initial } from '../../../ui-kit/src/api'
-  import { dur, fly } from '../../../platform/src/api'
+  import { dur, fly, isDesktop, takeKeyboard } from '../../../platform/src/api'
   import { layer } from '../../../ui-kit/src/api'
-  import { takeKeyboard } from '../../../platform/src/api'
-  import { isDesktop } from '../../../platform/src/api'
-  import { theme } from '../../../theme/src/api'
+  import AgentMark from '../settings/AgentMark.svelte'
   import type { Activity } from './activity.svelte'
 
   const { activity }: { activity: Activity } = $props()
@@ -34,12 +30,7 @@
     transition:fly={{ y: -6, duration: dur(120), easing: cubicOut }}
   >
     <p class="what">
-      <span
-        class="orden-badge"
-        style:--badge-fill={accentFor(client, theme.current)}
-        style:--badge-ink="var(--accent-ink)"
-        aria-hidden="true">{initial(client)}</span
-      >
+      <AgentMark name={client} />
       <span class="client">{client} wants to connect</span>
     </p>
     <div class="rows">

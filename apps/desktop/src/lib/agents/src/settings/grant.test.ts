@@ -2,14 +2,11 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Grant, Scope } from '../../../agent-protocol/src/api'
-import { CATEGORY_WORDS } from './words'
+import { CATEGORY_WORDS, SCOPE_GROUPS, SCOPE_WORDS } from './words'
 import {
-  asks,
-  ownGrant,
   reaches,
   sidebars,
   sitesOf,
-  thirdPartyGrant,
   trifecta,
   withEverySpace,
   withLimit,
@@ -21,63 +18,31 @@ import {
   withSpace,
 } from './grant'
 
-const own = () => ownGrant('claude-code', 'Claude Code', 1)
+const own = (): Grant => ({
+  id: 'claude-code',
+  name: 'Claude Code',
+  client: 'Claude Code',
+  scopes: ['context', 'notes.read', 'browser'],
+  spaces: 'all',
+  sites: {},
+  scripts: [],
+  mode: 'unsupervised',
+  asks: {},
+  always: {},
+  programs: [],
+  limits: { tabs: 4, calls: 600, navigations: 60, memory: 0 },
+  created: 1,
+})
 const only = (...scopes: Scope[]): Grant => ({ ...own(), scopes })
-describe('the defaults', () => {
-  it('are Emil’s for his own client: everything but scripts, storage and settings', () => {
-    const grant = own()
-    expect(grant.scopes).toEqual([
-      'context',
-      'notes.read',
-      'notes.write',
-      'chats.read',
-      'chats.write',
-      'tree',
-      'workspace',
-      'workspace.focus',
-      'browser',
-      'browser.reader',
-      'browser.network',
-      'terminal',
-      'files',
-      'processes',
-      'network',
-      'clipboard',
-      'ask',
-      'editor',
-      'time',
-      'agents',
-    ])
-    expect(grant.spaces).toBe('all')
-    expect(grant.mode).toBe('unsupervised')
-    expect(grant.limits).toEqual({ tabs: 4, calls: 600, navigations: 60, memory: 0 })
-    expect(asks(grant, 'paying')).toBe(true)
-  })
-  it('keep somebody else’s tool off the screen, the reader’s tabs and chats, and asking for every write', () => {
-    const grant = thirdPartyGrant('script', 'A script', 1)
-    expect(grant.scopes).not.toContain('context')
-    expect(grant.scopes).not.toContain('browser.reader')
-    expect(grant.scopes).not.toContain('chats.read')
-    expect(grant.scopes).not.toContain('chats.write')
-    expect(grant.scopes).toContain('notes.read')
-    expect(grant.mode).toBe('confirm')
-  })
-  it('are the crate’s own, as grants.rs writes them', () => {
-    const crate = readFileSync(
-      fileURLToPath(new URL('../../../../../src-tauri/crates/agents/src/grants.rs', import.meta.url)),
-      'utf8',
-    )
-    expect(crate).toMatch(/Scope::BrowserScript\s*\|\s*Scope::BrowserStorage\s*\|\s*Scope::Settings\s*\)/)
-    expect(crate).toMatch(/Scope::Context\s*\|\s*Scope::BrowserReader/)
-    expect(crate).toMatch(/tabs: 4,\s*calls: 600,\s*navigations: 60,\s*memory: 0\b/)
-  })
+it('every right of an agent has one switch', () => {
+  expect(SCOPE_GROUPS.flatMap((one) => one.scopes).sort()).toEqual(Object.keys(SCOPE_WORDS).sort())
 })
 describe('a switch means what it says', () => {
   it('brings what a scope needs when it is turned on', () => {
-    expect(withScope(only(), 'notes.write', true).scopes).toEqual(['notes.read', 'notes.write'])
-    expect(withScope(only(), 'workspace.focus', true).scopes).toEqual(['workspace', 'workspace.focus'])
-    expect(withScope(only(), 'browser.storage', true).scopes).toEqual(['browser.reader', 'browser.storage'])
-    expect(withScope(only(), 'browser.script', true).scopes).toEqual(['browser', 'browser.script'])
+    expect(withScope(only(), 'notes.write', true).scopes).toEqual(['notes.write', 'notes.read'])
+    expect(withScope(only(), 'workspace.focus', true).scopes).toEqual(['workspace.focus', 'workspace'])
+    expect(withScope(only(), 'browser.storage', true).scopes).toEqual(['browser.storage', 'browser.reader'])
+    expect(withScope(only(), 'browser.script', true).scopes).toEqual(['browser.script', 'browser'])
     expect(withScope(only('browser.reader'), 'browser.script', true).scopes).toEqual([
       'browser.reader',
       'browser.script',
@@ -94,16 +59,16 @@ describe('a switch means what it says', () => {
     ).toEqual(['browser', 'browser.script'])
     expect(withScope(only('browser', 'browser.network'), 'browser', false).scopes).toEqual([])
   })
-  it('keeps the crate’s order, and never a scope twice', () => {
+  it('never holds a scope twice', () => {
     const grant = withScope(withScope(only('terminal'), 'context', true), 'context', true)
-    expect(grant.scopes).toEqual(['context', 'terminal'])
+    expect(grant.scopes).toEqual(['terminal', 'context'])
   })
 })
 describe('the AI sidebar’s own agents', () => {
   it('are told apart by the name the crate gives them, and ask as their thread’s mode says', () => {
-    expect(sidebars(ownGrant('orden-anthropic', 'Orden Claude', 1))).toBe(true)
+    expect(sidebars({ ...own(), client: 'Orden Claude' })).toBe(true)
     expect(sidebars(own())).toBe(false)
-    expect(sidebars(ownGrant('orden-notes', 'Notes', 1))).toBe(false)
+    expect(sidebars({ ...own(), id: 'orden-notes' })).toBe(false)
   })
 })
 describe('the rest of a grant', () => {
@@ -120,7 +85,6 @@ describe('the rest of a grant', () => {
   })
   it('sets no memory ceiling unless the reader does', () => {
     expect(own().limits.memory).toBe(0)
-    expect(thirdPartyGrant('script', 'A script', 1).limits.memory).toBe(0)
     const set = withLimit(own(), 'memory', 4096)
     expect(set.limits.memory).toBe(4096)
     expect(withLimit(set, 'memory', 0).limits.memory).toBe(0)

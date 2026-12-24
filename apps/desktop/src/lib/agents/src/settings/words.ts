@@ -1,24 +1,24 @@
 import type { Category, Scope, SiteRule } from '../../../agent-protocol/src/api'
-import type { Limit, ScopeGroup } from './grant'
+import type { Limit } from './grant'
 
-export const GROUP_WORDS: Record<ScopeGroup, string> = {
-  notes: 'Notes',
-  chats: 'Chats',
-  workspace: 'Workspace',
-  browser: 'Browser',
-  tabs: 'Your tabs',
-  scripts: 'Scripts',
-  settings: 'Settings',
-  terminal: 'Terminal',
-  files: 'Files',
-  processes: 'Programs',
-  network: 'Web requests',
-  clipboard: 'Clipboard',
-  questions: 'Questions',
-  editor: 'Editor',
-  time: 'Time tracker',
-  helpers: 'Helpers',
-}
+export const SCOPE_GROUPS: readonly { name: string; scopes: readonly Scope[] }[] = [
+  { name: 'Notes', scopes: ['notes.read', 'notes.write'] },
+  { name: 'Chats', scopes: ['chats.read', 'chats.write'] },
+  { name: 'Workspace', scopes: ['context', 'tree', 'workspace', 'workspace.focus'] },
+  { name: 'Browser', scopes: ['browser', 'browser.network'] },
+  { name: 'Your tabs', scopes: ['browser.reader', 'browser.storage'] },
+  { name: 'Scripts', scopes: ['browser.script'] },
+  { name: 'Settings', scopes: ['settings'] },
+  { name: 'Terminal', scopes: ['terminal'] },
+  { name: 'Files', scopes: ['files'] },
+  { name: 'Programs', scopes: ['processes'] },
+  { name: 'Web requests', scopes: ['network'] },
+  { name: 'Clipboard', scopes: ['clipboard'] },
+  { name: 'Questions', scopes: ['ask'] },
+  { name: 'Editor', scopes: ['editor'] },
+  { name: 'Time tracker', scopes: ['time'] },
+  { name: 'Helpers', scopes: ['agents'] },
+]
 export const SCOPE_WORDS: Record<Scope, string> = {
   'notes.read': 'Read notes',
   'notes.write': 'Change notes',

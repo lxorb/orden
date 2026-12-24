@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { Facts } from '../../../ui-kit/src/api'
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { localDate } from '../../../platform/src/api'
-  import { dur, slide } from '../../../platform/src/api'
-  import { whenQuiet } from '../../../platform/src/api'
+  import { dur, localDate, slide, whenQuiet } from '../../../platform/src/api'
+  import { Facts } from '../../../ui-kit/src/api'
   import { workspace } from '../../../workspace/src/api'
   import { ACTIVE_FOR } from '../../../agent-protocol/src/api'
   import { asking } from './asking.svelte'
@@ -54,9 +52,6 @@
     if (own) return own.title || own.url
     return workspace.tabs.find((one) => one.id === tab)?.shown ?? null
   }
-  function timeOf(at: number): string {
-    return localDate(at, { hour: '2-digit', minute: '2-digit' })
-  }
 </script>
 
 <section class="agent" aria-label={name}>
@@ -74,7 +69,7 @@
       class="orden-glyph"
       title={stopped ? 'Continue' : 'Stop'}
       aria-label={stopped ? 'Continue' : 'Stop'}
-      onclick={() => void (stopped ? activity.resume(agent) : activity.stop(agent))}
+      onclick={() => void (stopped ? activity.crate.resume(agent) : activity.crate.stop(agent))}
     >
       {#if stopped}
         <svg viewBox="0 0 13 13"><path d="M4.2 2.8v7.4l6-3.7z" /></svg>
@@ -120,7 +115,7 @@
         <li class="call" class:failed={call.status === 'error'}>
           <span class="word">{wordFor(call.verb)}</span>
           <span class="about">{aboutOf(call, titleOf) ?? ''}</span>
-          <span class="orden-row-meta">{timeOf(call.at)}</span>
+          <span class="orden-row-meta">{localDate(call.at, { hour: '2-digit', minute: '2-digit' })}</span>
         </li>
       {/each}
     </ol>
