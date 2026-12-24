@@ -4,7 +4,7 @@ import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { embedSize, endsAs, findLinks, foldName } from '@orden/markdown/links'
 import { type LinkFormat, linkTo, linkWriting } from '../../link-format/src/api'
 import { grouped, type Paths, rewriting, type Written } from '../../link-index/src/api'
-import { isMarkdownPath, nameOf, withoutExtension } from '../../platform/src/api'
+import { folderOf, isMarkdownPath, nameOf, withoutExtension } from '../../platform/src/api'
 
 const { aboutIn, inTableRow, pathsAs, reachedIn, retargetLinks } = await rewriting()
 export interface Export {
@@ -14,11 +14,13 @@ export interface Export {
   called: ReadonlyMap<string, Paths['notes']>
 }
 const calledAs = (path: string) => foldName(nameOf(withoutExtension(path)))
+const noteOf = (path: string) => path.replace(/\.textbundle\/text\.[^./]+$/i, '.md')
 export function exportOf(placed: readonly { source: { path: string }; to: string }[]): Export {
-  const landed = new Map(placed.map(({ source, to }) => [source.path, to]))
+  const landed = new Map(placed.map(({ source, to }) => [noteOf(source.path), to]))
   for (const { source, to } of placed) {
-    const note = source.path.replace(/\.[^./]+$/, '.md')
-    if (isMarkdownPath(to) && !landed.has(note)) landed.set(note, to)
+    const path = noteOf(source.path)
+    const note = isMarkdownPath(to) ? path.replace(/\.[^./]+$/, '.md') : path
+    if (!landed.has(note)) landed.set(note, to)
   }
   const there = pathsAs([...landed.keys()])
   const called = grouped(there.notes, ({ path }) => [calledAs(path)])
@@ -51,7 +53,9 @@ export function rewriteLinks(text: string, { was, now }: { was: string; now: str
     now,
     (link) => {
       if (!link.target || (link.kind === 'markdown' && isAddress(text.slice(link.targetFrom, link.to)))) return null
-      const meant = meantBy(all, was, link)
+      const beside = joined(folderOf(was), link.target)
+      const held = /\.textbundle\//i.test(beside) && beside !== was && landed.has(noteOf(beside))
+      const meant = held ? noteOf(beside) : meantBy(all, noteOf(was), link)
       const path = meant === null ? undefined : landed.get(meant)
       if (meant === null || path === undefined) return null
       if (link.kind === 'markdown') return path
