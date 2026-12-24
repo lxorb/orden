@@ -478,11 +478,13 @@ class Links {
     const relative = this.relative(path)
     if (!relative || isHiddenPath(relative)) return
     const { told } = this
-    toldHere(told, relative, content, by)
+    const first = () => toldHere(told, relative, content, by)
     if (isNative && told.notes.get(relative)?.path !== relative) {
       unawaited(
         this.told.arrive(relative, async () =>
-          (await isOwnFile(path)) === false ? { away: [relative] } : wordsOf(told, path, relative, content),
+          (await isOwnFile(path)) === false
+            ? { away: [relative] }
+            : { ...(await wordsOf(told, path, relative, content)), first },
         ),
       )
       return
@@ -493,6 +495,7 @@ class Links {
       unawaited(this.told.arrive(relative, () => words))
       return
     }
+    first()
     this.say(words)
     if (isMarkdownPath(relative)) this.words.set(relative, content)
   }
@@ -547,15 +550,12 @@ class Links {
     if (!relative || isHiddenPath(relative)) return
     const { told } = this
     await told.arrive(relative, async () => {
-      if (!folder) {
-        return fileBack(told, path, relative, (content) => {
-          this.heard(path, content, by)
-          if (own) toldHere(told, relative, content, by)
-        })
+      const heard = (content: string) => this.heard(path, content, by)
+      const found = await (folder ? folderBack(path, relative) : fileBack(told, path, relative, heard))
+      const first = () => {
+        for (const note of found?.notes ?? []) tellOwn(told, note)
       }
-      const found = await folderBack(path, relative)
-      if (own) for (const note of found?.notes ?? []) tellOwn(told, note)
-      return found
+      return found && own ? { ...found, first } : found
     })
   }
   notesMoved(
