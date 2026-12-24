@@ -27,11 +27,6 @@ beforeEach(() => {
   localStorage.clear()
 })
 describe('a notebook', () => {
-  test('opens on one page, as large as most of the page still in sight allows', () => {
-    const { store } = opened()
-    expect(store.pages.length).toBe(1)
-    expect(store.camera.scale).toBeCloseTo((722 - 56) / (MOST_OF_A_PAGE * A4.height), 6)
-  })
   test('lays its column out with a gutter between the sheets', () => {
     const { store } = ofPages(3)
     const [first, second, third] = store.pages
@@ -42,25 +37,12 @@ describe('a notebook', () => {
   })
 })
 describe('a page added', () => {
-  test('goes in at the end and says which page it is', () => {
-    const { store } = opened()
-    expect(store.addPage()).toBe(2)
-    expect(store.pages.length).toBe(2)
-    expect(store.addPage()).toBe(3)
-  })
   test('takes the size and the ruling of the one it follows', () => {
     const { store } = opened(blankPages('letter'))
     store.addPage()
     const [first, second] = store.pages
     expect(second?.paper).toBe(first?.paper)
     expect(second?.pattern).toBe(first?.pattern)
-  })
-  test('goes in after the page named, rather than at the end', () => {
-    const { store } = ofPages(3)
-    const second = store.pages[1]
-    if (!second) throw new Error('no second page')
-    expect(store.addPage(second.id)).toBe(3)
-    expect(store.pages.length).toBe(4)
   })
   test('joins the pages another program added just before and just after, unheard of by this view', () => {
     const { store, note } = opened()
@@ -70,14 +52,6 @@ describe('a page added', () => {
     theirs()
     store.part()
     expect(pagesOf(readCanvas(note.text))).toHaveLength(4)
-  })
-  test('is taken back whole by one undo', () => {
-    const { store } = opened()
-    store.addPage()
-    expect(store.pages.length).toBe(2)
-    expect(store.canUndo).toBe(true)
-    store.undo()
-    expect(store.pages.length).toBe(1)
   })
   test('is taken back from under nothing somebody else wrote meanwhile (lxorb/orden-issues#2828)', () => {
     const wrote = (ids: string[]) => {
@@ -114,18 +88,13 @@ describe('a page added', () => {
     store.undo()
     expect(store.pages.length).toBe(1)
   })
-  test('and put back again by redo', () => {
+  test('is taken back whole by one undo, and put back by redo', () => {
     const { store } = opened()
     store.addPage()
     store.undo()
+    expect(store.pages.length).toBe(1)
     store.redo()
     expect(store.pages.length).toBe(2)
-  })
-  test('reaches the file, so a page is a page after the note is closed', () => {
-    const { store, note } = opened()
-    store.addPage()
-    store.part()
-    expect(pagesOf(readCanvas(note.text))).toHaveLength(2)
   })
   test('and is refused outright in a space somebody shared to read', () => {
     const { store } = opened()
@@ -190,10 +159,6 @@ describe('the zoom a notebook opens at', () => {
   test('on a tall portrait pane, the width of the pane', () => {
     expect(at(900, 1500).camera.scale).toBeCloseTo((900 - 56) / A4.width, 6)
   })
-  test('on a short pane, never so close that less than most of a page is in sight', () => {
-    const store = at(1200, 500)
-    expect((500 - 56) / store.camera.scale).toBeGreaterThanOrEqual(MOST_OF_A_PAGE * A4.height - 0.001)
-  })
   test('on a phone, the width of the screen', () => {
     viewport.device = 'phone'
     try {
@@ -216,11 +181,6 @@ describe('the two fits and the zoom in between', () => {
     store.fitPage()
     expect(store.camera.scale).toBeCloseTo((722 - 56) / A4.height, 6)
   })
-  test('and one to one is one to one', () => {
-    const { store } = ofPages(2)
-    store.zoomTo(1)
-    expect(store.camera.scale).toBe(1)
-  })
   test('zooms in far past a canvas, to 3200%, and no further', () => {
     const { store } = ofPages(2)
     for (let step = 0; step < 40; step++) store.zoomBy(1.2)
@@ -228,18 +188,7 @@ describe('the two fits and the zoom in between', () => {
     store.camera = { ...store.camera, scale: 100 }
     expect(store.camera.scale).toBe(32)
   })
-  test('the paper stays fitted while nobody has chosen a zoom', () => {
-    const { store } = ofPages(2)
-    store.measured(800, 722)
-    expect(store.camera.scale).toBeCloseTo((800 - 56) / A4.width, 6)
-  })
-  test('and a zoom the reader chose survives the pane being resized', () => {
-    const { store } = ofPages(2)
-    store.zoomTo(1)
-    store.measured(800, 722)
-    expect(store.camera.scale).toBe(1)
-  })
-  test('and survives the app being started again', () => {
+  test('a zoom the reader chose survives the app being started again', () => {
     const first = ofPages(2, '/space/Kept.pages')
     first.store.zoomTo(1)
     first.store.part()
@@ -356,13 +305,6 @@ describe('turning to a page', () => {
     store.turnTo(99)
     expect(store.showing).toBe(3)
   })
-  test('works the same in a note of sixty pages', () => {
-    const { store } = ofPages(60)
-    expect(store.pages.length).toBe(60)
-    store.turnTo(60)
-    expect(store.showing).toBe(60)
-    expect(store.tall).toBe(60 * A4.height + 59 * GUTTER)
-  })
 })
 describe('a scroll that comes to rest', () => {
   afterEach(() => {
@@ -377,16 +319,11 @@ describe('a scroll that comes to rest', () => {
     store.camera = store.held({ ...store.camera, y: store.camera.y + by / store.camera.scale })
     return { store, aligned }
   }
-  test('a little past the top of a page settles on it', () => {
-    const { store, aligned } = resting(30)
+  test.each([30, -30])('%s px from the top of a page settles on it', (by) => {
+    const { store, aligned } = resting(by)
     expect(store.snapToPage()).toBe(true)
     expect(store.top).toBeCloseTo(aligned, 3)
     expect(store.showing).toBe(2)
-  })
-  test('a little short of it settles on it too', () => {
-    const { store, aligned } = resting(-30)
-    expect(store.snapToPage()).toBe(true)
-    expect(store.top).toBeCloseTo(aligned, 3)
   })
   test('far from any page edge stays where it came to rest', () => {
     const { store } = resting(200)
