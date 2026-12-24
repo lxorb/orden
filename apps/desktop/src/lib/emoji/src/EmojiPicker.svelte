@@ -190,7 +190,7 @@
     padding: var(--space-2);
   }
   .touch .grid {
-    height: clamp(9rem, 100dvh - var(--keyboard, 0px) - 15rem, 22rem);
+    height: clamp(9rem, 100dvh - var(--keyboard) - 15rem, 22rem);
   }
   .touch .cell {
     font-size: var(--touch-icon);

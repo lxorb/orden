@@ -157,7 +157,7 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     height: 100%;
     padding: 7px var(--space-3);
     border-radius: inherit;

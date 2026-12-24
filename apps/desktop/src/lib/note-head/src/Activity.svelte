@@ -61,7 +61,7 @@
     font-family: var(--font-ui);
   }
   .title {
-    margin: 4px var(--row-pad);
+    margin: var(--space-1) var(--row-pad);
     color: var(--muted);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);

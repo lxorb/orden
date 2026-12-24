@@ -136,7 +136,7 @@
   .swatch.active::after {
     content: '';
     position: absolute;
-    inset: -4px;
+    inset: calc(-1 * var(--space-1));
     border-radius: 50%;
   }
   .swatch.active::before,
@@ -176,6 +176,6 @@
   }
   :global([data-touch]) .swatches {
     --swatch-size: var(--touch-target);
-    gap: 12px;
+    gap: var(--space-3);
   }
 </style>

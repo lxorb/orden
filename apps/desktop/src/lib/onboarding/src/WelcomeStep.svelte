@@ -58,7 +58,7 @@
 <style>
   .welcome {
     font-size: clamp(40px, 7vw, 72px);
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     letter-spacing: -0.035em;
     line-height: 1.02;
     text-align: center;

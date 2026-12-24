@@ -191,7 +191,7 @@
     opacity: calc(0.55 + var(--swipe-p) * 0.3);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     transition: opacity var(--dur-fast) var(--ease-out);
   }
   .swipe:global([data-swipe]) .under {

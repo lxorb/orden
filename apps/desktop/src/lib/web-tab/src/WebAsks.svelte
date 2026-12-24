@@ -125,7 +125,7 @@
   }
   .title {
     margin: 0;
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     color: var(--text-strong);
     overflow-wrap: anywhere;
   }

@@ -131,7 +131,7 @@
     border-radius: 999px;
     background: var(--card);
     border: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--text-sm);
     color: var(--text);
     animation: pop 0.45s var(--ease-spring) both;
   }
@@ -146,7 +146,7 @@
   }
   .chip kbd {
     font-family: var(--font-ui);
-    font-size: 12.5px;
+    font-size: var(--text-sm);
     color: var(--muted);
   }
   @keyframes pop {

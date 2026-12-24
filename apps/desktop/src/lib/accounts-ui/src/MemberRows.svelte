@@ -239,7 +239,7 @@
   .bone.under {
     width: 58%;
     height: 8px;
-    margin-top: 4px;
+    margin-top: var(--space-1);
     opacity: 0.7;
   }
   .bone.control {

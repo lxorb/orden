@@ -51,7 +51,7 @@
   .digits {
     position: relative;
     display: inline-flex;
-    gap: 8px;
+    gap: var(--space-2);
   }
   input {
     position: absolute;
@@ -70,7 +70,7 @@
     width: 46px;
     height: 56px;
     font-size: 22px;
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     border-radius: 12px;
     border: 1px solid var(--line-strong);
     background: var(--card, var(--bg));

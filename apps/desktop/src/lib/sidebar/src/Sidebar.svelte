@@ -794,14 +794,14 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    inset-inline-end: -4px;
+    inset-inline-end: calc(-1 * var(--space-1));
     width: 8px;
     z-index: var(--z-lifted);
     cursor: col-resize;
   }
   aside.right .edge {
     inset-inline-end: auto;
-    inset-inline-start: -4px;
+    inset-inline-start: calc(-1 * var(--space-1));
   }
   aside.right .edge::after {
     inset-inline-start: auto;

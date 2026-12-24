@@ -77,7 +77,7 @@
     left: 0;
     right: 0;
     bottom: 7px;
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--muted);
     text-align: center;
   }

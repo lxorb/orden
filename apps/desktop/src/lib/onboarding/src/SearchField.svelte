@@ -23,7 +23,7 @@
 
 <style>
   .search {
-    gap: 8px;
+    gap: var(--space-2);
     height: 42px;
     padding: 0 14px;
     border-radius: 12px;
@@ -40,6 +40,6 @@
     stroke-linecap: round;
   }
   input {
-    font-size: 15px;
+    font-size: var(--text-base);
   }
 </style>

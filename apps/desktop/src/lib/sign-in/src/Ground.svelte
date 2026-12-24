@@ -70,7 +70,7 @@
     border-radius: 12px;
     border: 1px solid var(--line-strong);
     background: var(--card);
-    padding: 0 16px;
+    padding: 0 var(--space-4);
     font: inherit;
     font-size: 16px;
     color: var(--text);
