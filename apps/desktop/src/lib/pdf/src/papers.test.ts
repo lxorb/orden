@@ -188,6 +188,18 @@ describe('a paper moved or deleted', () => {
     expect([...store.records.keys()]).toEqual([`${ROOT}/Physics.pages.pdf`])
   })
 })
+test('a file listed anew where one was just moved away or deleted is read, though the store is still at work', async () => {
+  await read({ [INK]: [[1, 'ink']], [LECTURE]: [[1, 'entropy']] })
+  const moved = `${ROOT}/Moved.pdf`
+  index.paperMoved(INK, moved)
+  index.paperGone(LECTURE)
+  await list({ [INK]: 5, [moved]: 1, [LECTURE]: 2 })
+  expect([...index.papersUnread(ROOT)].map((one) => [one.path, one.modified])).toEqual([
+    [INK, 5],
+    [LECTURE, 2],
+  ])
+  expect(paths('ink')).toEqual([moved])
+})
 test('what is held is told: how many papers, how many characters', async () => {
   const told: unknown[] = []
   await read({ [INK]: [[1, 'ink']] })
