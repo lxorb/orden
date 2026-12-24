@@ -86,33 +86,22 @@ export function spaceMenu(space: Space, leave: () => void): MenuEntry[] {
     leave()
     void run()
   }
+  const row = (offered: boolean, label: string, icon: typeof Archive, run: () => void): MenuEntry[] =>
+    offered ? [{ label, icon, run }] : []
+  const away = workspace.shownSpaces.length > 1 && !workspace.archivedSpaces.has(space.root)
+  const archive = after(() => spaceArchiving().then((one) => one.archiveSpace(space)))
+  const nickname = after(() => import('../../accounts-ui/src/api').then((one) => one.nameHere(space)))
+  const settings = after(() => settingsWindow().show('space', space.root))
+  const trust = after(() => trustAgain(space))
   return trim([
-    { label: 'Settings', icon: Settings, run: after(() => settingsWindow().show('space', space.root)) },
-    ...(canTrustAgain(space)
-      ? [{ label: 'Trust this space again', icon: ShieldCheck, run: after(() => trustAgain(space)) }]
-      : []),
-    ...(theirs || isShared(space.root)
-      ? [
-          {
-            label: 'Nickname',
-            icon: UserPen,
-            run: after(() => import('../../accounts-ui/src/api').then((one) => one.nameHere(space))),
-          },
-        ]
-      : []),
+    ...row(true, 'Settings', Settings, settings),
+    ...row(canTrustAgain(space), 'Trust this space again', ShieldCheck, trust),
+    ...row(theirs || isShared(space.root), 'Nickname', UserPen, nickname),
     DIVIDER,
-    ...(canNudge(space, -1) ? [{ label: 'Move up', icon: ArrowUp, run: () => void nudgeSpace(space, -1) }] : []),
-    ...(canNudge(space, 1) ? [{ label: 'Move down', icon: ArrowDown, run: () => void nudgeSpace(space, 1) }] : []),
+    ...row(canNudge(space, -1), 'Move up', ArrowUp, () => void nudgeSpace(space, -1)),
+    ...row(canNudge(space, 1), 'Move down', ArrowDown, () => void nudgeSpace(space, 1)),
     DIVIDER,
-    ...(workspace.shownSpaces.length > 1 && !workspace.archivedSpaces.has(space.root)
-      ? [
-          {
-            label: 'Archive',
-            icon: Archive,
-            run: after(() => spaceArchiving().then((one) => one.archiveSpace(space))),
-          },
-        ]
-      : []),
+    ...row(away, 'Archive', Archive, archive),
     {
       label: theirs ? 'Leave space' : 'Delete space',
       icon: theirs ? LogOut : Trash2,
