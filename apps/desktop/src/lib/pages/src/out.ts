@@ -37,6 +37,7 @@ import {
   sharpness,
   svgToPng,
 } from '../../pdf/src/api'
+import { quietly } from '../../platform/src/api'
 import { deliver, printSheet, zipOf } from '../../files-out/src/api'
 import { laidOut, type Laid, localFaces, type Run, type TextCard } from './laid'
 import { strokesOn } from './thumbs'
@@ -192,7 +193,7 @@ async function zipped(
   out: PagesOut,
   type: 'svg' | 'png',
   answer: DialogAnswer | undefined,
-  drawn: (page: PageNode, number: number) => Promise<string | Uint8Array | null>,
+  drawn: (page: PageNode, number: number) => Promise<string | Uint8Array>,
 ) {
   const pages = sheetsOf(pagesOf(out.canvas))
   const name = stem(out.name)
@@ -200,7 +201,7 @@ async function zipped(
   for (const [at, page] of pages.entries()) {
     const body = await drawn(page, at + 1)
     const number = String(at + 1).padStart(String(pages.length).length, '0')
-    if (body) entries.push({ path: `${name}/${name} ${number}.${type}`, body })
+    entries.push({ path: `${name}/${name} ${number}.${type}`, body })
   }
   if (!entries.length) return
   return deliver(`${name} pages.zip`, 'zip', 'ZIP', { bytes: await zipOf(entries), mime: 'application/zip' }, answer)
@@ -213,7 +214,7 @@ export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | und
     return inlinedSvg(pageSvg(out, page, number, false, under), out.reach)
   })
 }
-async function sheetPng(out: PagesOut, page: PageNode, number: number): Promise<Uint8Array | null> {
+async function sheetPng(out: PagesOut, page: PageNode, number: number): Promise<Uint8Array> {
   const paper = await paperAt(out, page)
   const svg = await inlinedSvg(pageSvg(out, page, number, true, null, !paper), out.reach)
   const under = paper ? () => paperUnder(paper.at, paper.number) : null
@@ -222,8 +223,7 @@ async function sheetPng(out: PagesOut, page: PageNode, number: number): Promise<
 export async function pagePng(given: PagesOut, number: number): Promise<{ bytes: Uint8Array; page: PageNode } | null> {
   const page = pagesOf(given.canvas)[number - 1]
   if (!page) return null
-  const bytes = await sheetPng(await laidOf(given), page, number)
-  return bytes ? { bytes, page } : null
+  return { bytes: await sheetPng(await laidOf(given), page, number), page }
 }
 export async function exportPagesPng(given: PagesOut, answer: DialogAnswer | undefined) {
   const out = await laidOf(given)
@@ -395,7 +395,8 @@ async function cardPdf(
     card.type === 'text' ? laidSvg(card, laid, palette) : drawnNode(card, palette, { ...out, plain: true }),
     '</svg>',
   ].join('')
-  const png = await svgToPng(await inlinedSvg(svg, out.reach), box.width, box.height).catch(() => null)
+  const drawn = svgToPng(await inlinedSvg(svg, out.reach), box.width, box.height)
+  const png = await (card.type === 'text' ? drawn.catch(quietly) : drawn)
   return png ? { image: await doc.embedPng(png), box } : null
 }
 function laidSvg(card: TextCard, { runs, ticks }: Laid, palette: Palette): string {

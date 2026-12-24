@@ -122,11 +122,13 @@ afterEach(async () => {
   while (held.release.length) await drawNext()
   vi.unstubAllGlobals()
 })
-test('the bytes of a paper are given only where the reach holds it', async () => {
+test('the bytes of a paper are given only where the reach holds it, and one that cannot be read is an error', async () => {
   held.bytes = Promise.resolve(new Uint8Array([1]))
   try {
     expect(await paperBytesOf(AT, () => false)).toBeNull()
     expect(await paperBytesOf(AT, EVERYWHERE)).toEqual(new Uint8Array([1]))
+    held.bytes = Promise.reject(new Error('in use'))
+    await expect(paperBytesOf({ ...AT, note: null }, EVERYWHERE)).rejects.toThrow('nowhere this space can read')
   } finally {
     held.bytes = null
   }

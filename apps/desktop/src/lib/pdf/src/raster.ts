@@ -1,19 +1,21 @@
+import { sayNotice } from '@orden/contracts'
 import { pngOf } from './png-off'
 import { type PaperAt, paperOf, sharpness } from './paper'
 
+const UNDRAWN = 'that page could not be drawn'
 export async function svgToPng(
   svg: string,
   width: number,
   height: number,
   paper: (() => Promise<ImageBitmap | null>) | null = null,
-): Promise<Uint8Array | null> {
+): Promise<Uint8Array> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
   try {
     const image = new Image()
     image.decoding = 'sync'
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve()
-      image.onerror = () => reject(new Error('that page could not be drawn'))
+      image.onerror = () => reject(new Error(UNDRAWN))
       image.src = url
     })
     const sharp = sharpness(width, height, 2)
@@ -28,7 +30,8 @@ export async function svgToPng(
       if (under) drawing.drawImage(under, 0, 0, wide, high)
       drawing.drawImage(image, 0, 0, wide, high)
     })
-    return png && new Uint8Array(await png.arrayBuffer())
+    if (!png) throw new Error(UNDRAWN)
+    return new Uint8Array(await png.arrayBuffer())
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -36,7 +39,9 @@ export async function svgToPng(
 export async function paperUnder(at: PaperAt, number: number): Promise<ImageBitmap | null> {
   let paper = await paperOf(at, number)
   if (paper && !paper.image.width) paper = await paperOf(at, number)
-  return paper?.image.width ? paper.image : null
+  if (paper?.image.width) return paper.image
+  sayNotice('The paper could not be read')
+  return null
 }
 export async function paperPicture(at: PaperAt, number: number): Promise<string | null> {
   const image = await paperUnder(at, number)

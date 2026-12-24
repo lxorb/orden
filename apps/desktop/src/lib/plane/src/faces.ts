@@ -30,7 +30,7 @@ export async function pdfFaces(
     if (!(await paperInReach({ ...at, file }, reach))) continue
     const release = holdPaper({ ...at, file })
     try {
-      const face = await paperPicture({ ...at, file }, page).catch(() => null)
+      const face = await paperPicture({ ...at, file }, page)
       if (face) faces.set(key, face)
     } finally {
       release()
