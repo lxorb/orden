@@ -21,6 +21,7 @@
 
   const { quick = sheet, docked = false }: { quick?: typeof sheet; docked?: boolean } = $props()
   let talk = $state<HTMLElement>()
+  let lines = $state<HTMLElement>()
   let field = $state<HTMLTextAreaElement>()
   const voiceField: Dictates = {
     field: () => field,
@@ -45,9 +46,14 @@
     atEnd = true
   })
   $effect(() => {
-    follows(last?.text.length, quick.working, quick.asked.length, quick.trouble)
     const box = talk
-    if (box && atEnd) box.scrollTop = box.scrollHeight
+    if (!box || !lines) return
+    const grown = new ResizeObserver(() => {
+      if (atEnd) box.scrollTop = box.scrollHeight
+    })
+    grown.observe(box)
+    grown.observe(lines)
+    return () => grown.disconnect()
   })
   function onPaste(event: ClipboardEvent) {
     const text = longPaste(event)
@@ -156,48 +162,50 @@
   {/if}
   {#if turns.length || quick.trouble}
     <div class="talk" bind:this={talk} use:scrollbar onscroll={onScroll}>
-      {#each turns as turn, at (at)}
-        {#if turn.role === 'you'}
-          {#if turn.text}
-            <p class="said" dir="auto" in:fly={rise(6)}>
-              {turn.text}
-            </p>
+      <div class="lines" bind:this={lines}>
+        {#each turns as turn, at (at)}
+          {#if turn.role === 'you'}
+            {#if turn.text}
+              <p class="said" dir="auto" in:fly={rise(6)}>
+                {turn.text}
+              </p>
+            {/if}
+          {:else}
+            <AnswerText
+              text={turn.text}
+              live={quick.running && at === turns.length - 1}
+              {root}
+              {pictures}
+              onleave={() => quick.close()}
+            />
           {/if}
-        {:else}
-          <AnswerText
-            text={turn.text}
-            live={quick.running && at === turns.length - 1}
-            {root}
-            {pictures}
-            onleave={() => quick.close()}
-          />
+        {/each}
+        {#if quick.working}
+          <Thinking />
         {/if}
-      {/each}
-      {#if quick.working}
-        <Thinking />
-      {/if}
-      {#each quick.asked as part (part.id)}
-        <Waiting {part} thread={quick.thread} />
-      {/each}
-      {#if quick.asked.length && workspace.offers('ask')}
-        <div class="acts" in:fade={{ duration: dur(120) }}>
-          {@render onward()}
-        </div>
-      {/if}
-      {#if quick.trouble}
-        <p class="wrong">{quick.trouble}</p>
-      {/if}
-      {#if done}
-        <div class="acts" in:fade={{ duration: dur(120) }}>
-          {#if !docked}
-            {@render act('Add to note', INSERT, () => quick.addToNote(dollarMaths(done.text)))}
-          {/if}
-          {@render act('Copy', copied.what ? DONE : COPY, () => copied.copy(dollarMaths(done.text), true))}
-          {#if workspace.offers('ask')}
+        {#each quick.asked as part (part.id)}
+          <Waiting {part} thread={quick.thread} />
+        {/each}
+        {#if quick.asked.length && workspace.offers('ask')}
+          <div class="acts" in:fade={{ duration: dur(120) }}>
             {@render onward()}
-          {/if}
-        </div>
-      {/if}
+          </div>
+        {/if}
+        {#if quick.trouble}
+          <p class="wrong">{quick.trouble}</p>
+        {/if}
+        {#if done}
+          <div class="acts" in:fade={{ duration: dur(120) }}>
+            {#if !docked}
+              {@render act('Add to note', INSERT, () => quick.addToNote(dollarMaths(done.text)))}
+            {/if}
+            {@render act('Copy', copied.what ? DONE : COPY, () => copied.copy(dollarMaths(done.text), true))}
+            {#if workspace.offers('ask')}
+              {@render onward()}
+            {/if}
+          </div>
+        {/if}
+      </div>
     </div>
   {/if}
 {/snippet}
@@ -319,10 +327,12 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding: var(--quick-inset);
+  }
+  .lines {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding: var(--quick-inset);
   }
   .said {
     align-self: flex-end;
