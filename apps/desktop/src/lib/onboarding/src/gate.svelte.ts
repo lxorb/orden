@@ -1,5 +1,5 @@
 import { account } from '../../accounts/src/api'
-import { amend, isNative, isRecord, stored, storedText } from '../../platform/src/api'
+import { amend, heardElsewhere, isNative, isRecord, stored, storedText } from '../../platform/src/api'
 
 const KEY = 'orden:setup'
 export function aheadOf(native: boolean, read: (key: string) => string | null): 'setup' | null {
@@ -12,6 +12,11 @@ class Gate {
   showing = $state(false)
   guiding = $state(false)
   ahead = $state(aheadOf(isNative, storedText))
+  constructor() {
+    heardElsewhere([KEY], () => {
+      if (this.kept === 'done') this.showing = false
+    })
+  }
   get kept(): unknown {
     return stored(KEY)
   }
@@ -22,7 +27,7 @@ class Gate {
     amend(KEY, (was) => was() ?? 'waiting')
   }
   keep(next: object | 'done') {
-    amend(KEY, () => next)
+    amend(KEY, (was) => (was() === 'done' ? 'done' : next))
   }
   restore() {
     if (isRecord(this.kept)) this.showing = true

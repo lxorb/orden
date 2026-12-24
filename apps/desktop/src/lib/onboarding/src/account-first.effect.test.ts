@@ -44,6 +44,20 @@ test('still waits after a reload, and begins once the account signs in', async (
   await signIn(account)
   expect(gate.showing).toBe(true)
 })
+test('finished in one window, it closes in every other, and a step still taken there does not bring it back (lxorb/orden-issues#2704)', async () => {
+  localStorage.setItem(KEY, JSON.stringify({ trail: ['appearance'], answers: {}, signedIn: true }))
+  const windows = [await fresh(), await fresh()] as const
+  for (const { gate, setup } of windows) {
+    gate.restore()
+    setup.resume()
+  }
+  const [one, other] = windows
+  one.setup.finish()
+  other.setup.next('appearance')
+  expect(localStorage.getItem(KEY)).toBe('"done"')
+  window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+  expect(other.gate.showing).toBe(false)
+})
 test('never comes back to someone who finished it', async () => {
   localStorage.setItem(KEY, '"done"')
   const { account, gate } = await fresh()
