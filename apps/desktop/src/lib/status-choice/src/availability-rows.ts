@@ -5,8 +5,8 @@ import {
   AVAILABILITY_LOOKS,
   type Availability,
   availabilityOf,
-  chooseAvailability,
 } from '../../accounts/src/api'
+import { chooseAvailability } from '../../profiles/src/api'
 import { DIVIDER, type MenuEntry, type MenuItem } from '../../ui-kit/src/api'
 
 export function availabilityRow(one: Availability): MenuItem {

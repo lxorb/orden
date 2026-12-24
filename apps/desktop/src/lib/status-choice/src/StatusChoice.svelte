@@ -6,8 +6,8 @@
     AVAILABILITY_DETAILS,
     AVAILABILITY_LOOKS,
     availabilityOf,
-    chooseAvailability,
   } from '../../accounts/src/api'
+  import { chooseAvailability } from '../../profiles/src/api'
 
   const now = $derived(availabilityOf(account.user))
   onMount(() => void account.reread())

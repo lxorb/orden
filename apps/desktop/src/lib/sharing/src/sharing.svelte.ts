@@ -4,7 +4,6 @@ import {
   ApiError,
   type GivenRole,
   type MemberRole,
-  readSeats,
   type RemoteSpace,
   type Seats,
   type SharedItem,
@@ -21,6 +20,7 @@ import { rooms } from '../../collab/src/api'
 import {
   everyInFront,
   InOrder,
+  isNumber,
   isRecord,
   joinPath,
   Kept,
@@ -261,6 +261,12 @@ export function addressesIn(typed: string): string[] {
   const all = said.split(/[,;\s]+/).filter(Boolean)
   const keys = all.map((one) => one.toLowerCase())
   return all.filter((one, at) => keys.indexOf(one.toLowerCase()) === at)
+}
+const isCount = (value: unknown): value is number => isNumber(value) && Number.isInteger(value) && value >= 0
+export function readSeats(value: unknown): Seats | null {
+  if (!isRecord(value)) return null
+  const { used, most } = value
+  return isCount(used) && isCount(most) && most > 0 ? { used, most } : null
 }
 export function isFull(seats: Seats | null): boolean {
   return seats !== null && seats.used >= seats.most

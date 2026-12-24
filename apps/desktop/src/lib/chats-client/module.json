@@ -4,6 +4,7 @@
   "dependsOn": [
     "contracts",
     "accounts",
+    "profiles",
     "faces",
     "accounts-ui",
     "ai-chat",

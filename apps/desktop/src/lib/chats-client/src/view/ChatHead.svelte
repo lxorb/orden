@@ -6,7 +6,7 @@
   import { menu, viewport } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import Bell from '../Bell.svelte'
-  import { people } from '../../../accounts/src/api'
+  import { people } from '../../../profiles/src/api'
   import type { ChatPage } from './chat.svelte'
   import { Float, Glyph, type Box } from '../../../chat-kit/src/api'
   import { Mascot } from '../../../mascot/src/api'

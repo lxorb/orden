@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { account, changeProfile } from '../../accounts/src/api'
+  import { account } from '../../accounts/src/api'
+  import { changeProfile } from '../../profiles/src/api'
   import { EditRow, EditSheet } from '../../ui-controls/src/api'
 
   const bio = $derived(account.user?.bio ?? '')

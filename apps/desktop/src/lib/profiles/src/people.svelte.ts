@@ -1,8 +1,6 @@
-import { account } from './account.svelte'
+import { account, type Presence, presenceOfMine, wornAvailability } from '../../accounts/src/api'
 import { InOrder } from '../../platform/src/api'
 import { fetchNicks, fetchPeople, fetchPresence, type Person } from './calls'
-import { presenceOfMine, wornAvailability } from './availability'
-import type { Presence } from './face'
 
 const AT_ONCE = 200
 const PRESENCE_EVERY = 60_000

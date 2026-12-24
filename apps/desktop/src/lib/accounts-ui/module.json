@@ -4,6 +4,7 @@
   "dependsOn": [
     "contracts",
     "accounts",
+    "profiles",
     "sign-in",
     "faces",
     "theme",

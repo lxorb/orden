@@ -1,6 +1,6 @@
 import { hub } from './hub.svelte'
 import { Activity, listenForInput, readSystemInput } from './activity'
-import { keepZone } from '../../accounts/src/api'
+import { account } from '../../accounts/src/api'
 import { onTuckedAway } from '../../parting/src/api'
 import { invoke, isDesktop } from './ports'
 
@@ -18,6 +18,12 @@ export function deviceActivity(): Activity {
   })
   made.start()
   return made
+}
+async function keepZone(): Promise<void> {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (!account.user || !zone || account.user.zone === zone) return
+  const { changeProfile } = await import('../../profiles/src/api')
+  await changeProfile({ zone })
 }
 let started = false
 export function startHere(): void {
