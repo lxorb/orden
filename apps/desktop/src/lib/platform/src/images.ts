@@ -6,13 +6,12 @@ import { assetUrl, joinPath } from './tauri'
 import { fetchInTime } from './timing'
 
 export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
-const KEPT = /^(?:https?:)?\/\/(?:www\.|api\.)?(?:nibeditor\.com|orden\.so)\/i\/([\da-f]{64}(?:\.\w+)?)$/i
+export const PICTURE_HOST = String.raw`(?:https?:)?//(?:www\.|api\.)?(?:nibeditor\.com|orden\.so)`
+export const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const AFAR = /^([a-z]+:)?\/\//i
-const HOMES = (BASE ? [BASE] : ['', (globalThis as { location?: Location }).location?.origin ?? '']).map((one) =>
-  one.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-)
-const OWN = new RegExp(`^(?:${HOMES.join('|')})/i/([\\da-f]{64}(?:\\.\\w+)?)$`, 'i')
-const keptName = (read: string): string | undefined => KEPT.exec(read)?.[1] ?? OWN.exec(read)?.[1]
+const HOMES = (BASE ? [BASE] : ['', (globalThis as { location?: Location }).location?.origin ?? '']).map(literal)
+const KEPT = new RegExp(`^(?:${[PICTURE_HOST, ...HOMES].join('|')})/i/([\\da-f]{64}(?:\\.\\w+)?)$`, 'i')
+const keptName = (read: string): string | undefined => KEPT.exec(read)?.[1]
 export const isKeptPicture = (src: string): boolean => keptName(decodeTarget(src)) !== undefined
 export const isRemote = (src: string): boolean =>
   AFAR.test(decodeTarget(src)) || src.startsWith('data:') || isKeptPicture(src)

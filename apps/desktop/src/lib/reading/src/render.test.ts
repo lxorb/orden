@@ -38,6 +38,7 @@ vi.mock('../../link-index/src/api', () => ({
     (_path: string | null, _source: string, finish: (path: string) => string) => (src: string, wikilink: boolean) =>
       wikilink ? finish(`/space/att/${src}`) : null,
 }))
+const { assetUrl } = await import('../../platform/src/api')
 const { readingHtml, unreadableHtml } = await import('./render')
 await import('../../export/src/render')
 const note = (text: string) => ({ text, path: '/space/Notes/Today.md' })
@@ -130,6 +131,6 @@ test('a note the renderer cannot read is shown as the words it is, escaped, rath
 })
 test('a picture the first pass found is drawn once, not looked up again', async () => {
   const html = await readingHtml(note('![[x.png]]\n'), 'light', true)
-  expect(html).toContain('src="/asset/space/att/x.png"')
+  expect(html).toContain(`src="${assetUrl('/space/att/x.png')}"`)
   expect(html).not.toContain('asset:///asset')
 })

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { basename, isMarkdown, join, normalise, parent, spaceOf, under } from './web-paths'
+import { isMarkdownPath } from './space-paths'
+import { basename, join, normalise, parent, spaceOf, under } from './web-paths'
 
 test.each([
   ['Notes\\a.md', '/Notes/a.md'],
@@ -26,5 +27,5 @@ test('a folder holds what is below it, not itself nor a sibling its name begins'
 })
 test('every ending the app opens as a note is markdown, and no other', () => {
   const names = ['a.md', 'a.markdown', 'a.mdown', 'a.mkd', 'A.MD', 'a.txt', 'a.md.bak']
-  expect(names.filter(isMarkdown)).toEqual(names.slice(0, 5))
+  expect(names.filter(isMarkdownPath)).toEqual(names.slice(0, 5))
 })

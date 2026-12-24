@@ -4,13 +4,14 @@ import {
   hiddenUnder,
   isCanvas,
   isDesktop,
-  isMarkdown,
+  isMarkdownPath,
   isPages,
   isPdf,
   normalise,
   parent,
   spaceOf,
 } from '../../../platform/src/api'
+import type { Entry } from '@orden/contracts'
 import { frontOf } from '@orden/markdown/front-matter'
 import {
   holderOf,
@@ -29,15 +30,8 @@ import { keptAway } from '../../../away/src/api'
 import type { KeptScan } from './scans'
 import { KEEP, rowsAt } from './store'
 
-interface Entry {
-  name: string
-  path: string
-  is_dir: boolean
-  modified: number
-  created: number
-  children: Entry[]
-  paper?: boolean
-  evicted?: boolean
+interface Made extends Entry {
+  readonly children: Made[]
 }
 interface TreeOptions {
   showHidden?: boolean
@@ -71,7 +65,7 @@ function chunksOf(
 }
 function listed(path: string): boolean {
   return (
-    isMarkdown(path) ||
+    isMarkdownPath(path) ||
     isPdf(path) ||
     isCanvas(path) ||
     isPages(path) ||
@@ -99,11 +93,11 @@ export async function tree(root: string, options: TreeOptions = {}, raw = false)
     rows.push({ path, modified: one.modified, created: one.modified, size: one.size })
   }
   for (const path of away) present.add(path)
-  const folders = new Map<string, Entry>()
-  const make = (path: string): Entry => {
+  const folders = new Map<string, Made>()
+  const make = (path: string): Made => {
     const existing = folders.get(path)
     if (existing) return existing
-    const entry: Entry = {
+    const entry: Made = {
       name: basename(path) || 'Orden',
       path,
       is_dir: true,
@@ -141,7 +135,7 @@ export async function tree(root: string, options: TreeOptions = {}, raw = false)
       ...(away.has(row.path) ? { evicted: true } : {}),
     })
   }
-  const sort = (entry: Entry) => {
+  const sort = (entry: Made) => {
     entry.children.sort((a, b) => {
       if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1
       return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1
@@ -188,14 +182,14 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
   }
   const read = (path: string) =>
     !kept.has(path) &&
-    (isMarkdown(path) || isWebTarget(path) || ((isCanvas(path) || isPages(path)) && !marked.has(path)))
+    (isMarkdownPath(path) || isWebTarget(path) || ((isCanvas(path) || isPages(path)) && !marked.has(path)))
   for (const path of paths) {
     if (read(path)) continue
     const marks = marked.get(path)
     if (marks) notes.push(markedPlane(relative(path), marks))
     const note = kept.get(path)
     if (note) notes.push({ ...note, path: relative(path) })
-    if (basename(path) !== KEEP && !path.endsWith(PDF_SIDECAR) && !isMarkdown(path)) beside.push(path)
+    if (basename(path) !== KEEP && !path.endsWith(PDF_SIDECAR) && !isMarkdownPath(path)) beside.push(path)
   }
   const learnt: { path: string; modified: number; size: number; plane?: PlaneMarks }[] = []
   for (const chunk of chunksOf(paths, sizes, read)) {
@@ -215,11 +209,11 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
       const at = relative(row.path)
       const mark = turn ? { mark: turn } : {}
       const stamp = { size: row.content.length, mtime: row.modified, ctime: row.created, ...mark }
-      const note = isMarkdown(row.path)
+      const note = isMarkdownPath(row.path)
         ? { ...scanNote(at, row.content), front: frontOf(row.content), stamp }
         : scanShortcut(at, row.content)
       notes.push(note)
-      if (!isMarkdown(row.path)) beside.push(row.path)
+      if (!isMarkdownPath(row.path)) beside.push(row.path)
       if (turn) fresh.push({ path: row.path, turn, note })
     }
     if (fresh.length) await rows.scans?.keep(fresh).catch(() => undefined)

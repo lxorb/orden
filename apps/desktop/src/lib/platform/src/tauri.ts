@@ -1,5 +1,5 @@
 import { needPort, untilLoaded } from '@orden/contracts'
-import { assetRoute, assetStorePath } from './asset-route'
+import { assetPlace, placedAsset } from './asset-route'
 
 interface Host {
   __TAURI_INTERNALS__?: {
@@ -117,22 +117,18 @@ export const isThisWindow = (label: string) => numbered(label) === windowNumber(
 export async function closeWindow(): Promise<void> {
   if (isDesktop) await (await currentWindow()).close()
 }
-interface AssetHolder {
-  url(path: string): string | null
-  path(url: string): string | null
-}
-let holder: AssetHolder | null = null
-export function showAssetsFrom(one: AssetHolder): void {
-  holder = one
+let named: (url: string) => string | null = () => null
+export function nameAssetsBy(name: typeof named): void {
+  named = name
 }
 export function assetUrl(path: string): string {
-  if (!isNative) return holder?.url(path) ?? assetRoute(path)
+  if (!isNative) return assetPlace(path)
   const file = internal.file?.(path) ?? path
   return host().__TAURI_INTERNALS__?.convertFileSrc?.(file) ?? file
 }
 const ASSET_PROTOCOL = /^(?:asset:\/\/localhost\/|https?:\/\/asset\.localhost\/)/i
 export function assetPath(url: string): string | null {
-  if (!isNative) return holder?.path(url) ?? assetStorePath(url)
+  if (!isNative) return placedAsset(url) ?? named(url)
   if (!ASSET_PROTOCOL.test(url)) return null
   try {
     return decodeURIComponent(url.replace(ASSET_PROTOCOL, '').split(/[?#]/)[0] ?? '') || null

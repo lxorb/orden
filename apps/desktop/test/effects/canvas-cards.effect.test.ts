@@ -32,6 +32,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
     })
   }),
 }))
+const { assetUrl } = await import('../../src/lib/platform/src/api')
 const { links, notePicture } = await import('../../src/lib/link-index/src/api')
 const { startup } = await import('../../src/lib/launch/src/api')
 const CanvasNode = (await import('../../src/lib/canvas/src/CanvasNode.svelte')).default
@@ -103,10 +104,9 @@ test('a note drawn before the index landed finds its pictures once it has', asyn
   early.dispatch({ effects: noteIndexEffect(links.index(TRIP)) })
   await idle(50)
   const pictures = [...parent.querySelectorAll('img')].map((one) => one.getAttribute('src') ?? '')
-  expect(pictures.filter((src) => src.includes('.png'))).toEqual([
-    '/asset/space/kept/beach.png',
-    '/asset/space/kept/dune.png',
-  ])
+  expect(pictures.filter((src) => src.includes('.png'))).toEqual(
+    ['/space/kept/beach.png', '/space/kept/dune.png'].map(assetUrl),
+  )
   early.destroy()
 })
 test('a sized picture embed exports as the picture, not its name or its size', () => {
