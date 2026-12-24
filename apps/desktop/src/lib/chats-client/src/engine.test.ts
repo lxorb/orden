@@ -574,7 +574,7 @@ describe('a stopped engine', () => {
         engine.flush(CHAT),
         engine.drop((row) => row.id === 'e9'),
       ])
-      expect([what, asked.length, await kept()]).toEqual([what, 1, before])
+      expect([what, asked.length, engine.lists(CHAT), await kept()]).toEqual([what, 1, false, before])
     }
   })
 })

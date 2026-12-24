@@ -99,7 +99,7 @@ export class ChatEngine {
     return chat
   }
   lists(id: string): boolean {
-    return this.chats.has(id) && this.chats.get(id)?.row?.members !== 0
+    return !this.stopped && this.chats.has(id) && this.chats.get(id)?.row?.members !== 0
   }
   private readonly listing = retrying(() => void this.refresh().catch(() => false))
   readonly refresh = oneAtATime(() => this.relisted())
