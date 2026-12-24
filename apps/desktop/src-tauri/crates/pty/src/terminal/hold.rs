@@ -29,7 +29,6 @@ const PART: usize = 64 * 1024;
 const GREETED_WITHIN: Duration = Duration::from_secs(5);
 const STARTED_WITHIN: Duration = Duration::from_secs(20);
 const PARTING: Duration = Duration::from_secs(3);
-const HEARD_WITHIN: Duration = Duration::from_secs(30);
 const SAID_AGAIN: Duration = Duration::from_millis(500);
 const LINGER: Duration = Duration::from_millis(500);
 const UNSEEN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -397,10 +396,9 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
     let one = alone(&spec.file);
     forget(&spec.file, record.holder);
     drop(one);
-    let until = Instant::now() + HEARD_WITHIN;
     let mut state = holder.lock();
-    while !state.clients.is_empty() && Instant::now() < until {
-        state = holder.wait_for(state, Duration::from_secs(1));
+    while !state.clients.is_empty() {
+        state = holder.wait(state);
     }
     Ok(())
 }
@@ -700,9 +698,13 @@ fn send(holder: &Holder, id: u64, mut out: TcpStream, hi: &wire::Hi, screen: &[u
             holder.part(id);
             return;
         }
-        if matches!(next, Next::Exit(_)) {
-            holder.change(|state| state.told = true);
-            return;
+        match next {
+            Next::Screen(_) => holder.redraw(),
+            Next::Exit(_) => {
+                holder.change(|state| state.told = true);
+                return;
+            }
+            Next::Bytes(_) | Next::Writer(_) => {}
         }
     }
 }

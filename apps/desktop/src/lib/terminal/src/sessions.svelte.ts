@@ -68,6 +68,7 @@ const STEADY = 10_000
 const ENDED_BY_WINDOWS = 0xc0000000
 const STILL_TYPING = 1000
 const STARTING = 20_000
+const ANEW = '\x1bc'
 function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   if (platform() !== 'windows') return undefined
   const build = Number(systemFacts().version?.split('.')[2])
@@ -117,7 +118,7 @@ class Session implements Fronted, Taker {
   private readonly measured = new Promise<void>((go) => (this.measuredNow = go))
   private coming: Promise<History | null> | null = null
   private replaying = false
-  private behind: [Uint8Array, () => void][] | null = null
+  private behind: (() => void)[] | null = null
   private readonly waitingIdle = whenQuiet(() => void this.idle(), RESTING)
   private readonly unwatch: () => void
   private boxed = ''
@@ -720,10 +721,13 @@ class Session implements Fronted, Taker {
     void this.typing.send()
   }
   private screen(screen: Extract<Said, { screen: string }>) {
+    if (this.behind) {
+      this.behind.push(() => this.screen(screen))
+      return
+    }
     this.echo?.reset()
-    this.term.reset()
     this.applied(screen.cols, screen.rows)
-    this.record.retell(screen.screen, () => {
+    this.record.retell(`${ANEW}${screen.screen}`, () => {
       this.landed()
       this.printed()
       this.fit()
@@ -748,7 +752,7 @@ class Session implements Fronted, Taker {
   }
   private through(bytes: Uint8Array, drawn: () => void) {
     if (this.behind) {
-      this.behind.push([bytes, drawn])
+      this.behind.push(() => this.through(bytes, drawn))
       return
     }
     const end = promptEnd(bytes)
@@ -769,7 +773,7 @@ class Session implements Fronted, Taker {
       const rest = bytes.subarray(end)
       if (rest.length) this.through(rest, drawn)
       else drawn()
-      for (const [one, done] of waiting) this.through(one, done)
+      for (const next of waiting) next()
     })
   }
   private async idle() {
