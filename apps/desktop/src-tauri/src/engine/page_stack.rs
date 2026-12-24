@@ -1,5 +1,5 @@
 use orden_base::Held as _;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -13,7 +13,7 @@ const ENABLED: Duration = Duration::from_secs(10);
 const ASKED: Duration = Duration::from_secs(3);
 const PAUSED_WITHIN: Duration = Duration::from_secs(5);
 const MOST_FRAMES: usize = 40;
-static WAITING: Mutex<Option<HashMap<String, SyncSender<Value>>>> = Mutex::new(None);
+static WAITING: Mutex<BTreeMap<String, SyncSender<Value>>> = Mutex::new(BTreeMap::new());
 pub(crate) fn watch(app: &AppHandle, label: &str) {
     let Some(view) = app.get_webview(label) else {
         return;
@@ -24,7 +24,7 @@ pub(crate) fn watch(app: &AppHandle, label: &str) {
         if method != "Debugger.paused" || session.is_some() {
             return;
         }
-        let waiting = WAITING.held().as_mut().and_then(|all| all.remove(&heard_label));
+        let waiting = WAITING.held().remove(&heard_label);
         match waiting {
             Some(waiting) => {
                 let _ = waiting.try_send(params.clone());
@@ -39,12 +39,10 @@ pub(crate) fn watch(app: &AppHandle, label: &str) {
 pub(crate) fn stack(app: &AppHandle, label: &str) -> Option<String> {
     let view = app.get_webview(label)?;
     let (told, heard) = sync_channel(1);
-    WAITING.held().get_or_insert_with(HashMap::new).insert(label.to_owned(), told);
+    WAITING.held().insert(label.to_owned(), told);
     let asked = call(&view, None, "Debugger.pause", &json!({}), ASKED);
     let paused = heard.recv_timeout(PAUSED_WITHIN).ok();
-    if let Some(all) = WAITING.held().as_mut() {
-        all.remove(label);
-    }
+    WAITING.held().remove(label);
     if paused.is_some() {
         for _ in 0..3 {
             if call(&view, None, "Debugger.resume", &json!({}), ASKED).is_ok() {
