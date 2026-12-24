@@ -11,8 +11,7 @@ async function moved(root: string, from: string, to: string): Promise<void> {
   await movedIn(root, from, to, true)
 }
 function spaceOf({ space }: FileStep, thread: Pick<Thread, 'space'>): { id: string; root: string } {
-  const named = space ? spaceNamed(workspace.spaces, space) : undefined
-  const found = named ?? workspace.spaces.find((one) => one.id === thread.space)
+  const found = spaceNamed(workspace.spaces, space ?? thread.space)
   if (!found) throw new Error('its space is not here')
   return found
 }

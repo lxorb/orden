@@ -779,6 +779,18 @@ describe('a call made in the space in front, not the thread’s', () => {
     expect(turns).toBe(2)
     expect(busy.trouble).toBeTruthy()
   })
+  test('a rewind leaves the reader’s note alone where the space it made one in is gone, and says so', async () => {
+    fake.desk = deskWith({ 'Made.md': 'the reader’s own words' })
+    fake.documents = []
+    fake.removed = []
+    busy.troubles.only()
+    const thread = aThread()
+    const said = '{"path":"Made.md","created":true,"space":"gone"}'
+    await message(thread, 'make', [], tool('create_note', { path: 'Made' }, said))
+    await review.rewind(thread, 'make', 'notes', panelOf())
+    expect(fake.removed).toEqual([])
+    expect(busy.trouble).toBeTruthy()
+  })
   test('Undo moves a note back where it was moved', async () => {
     fake.desk = deskWith({ 'B.md': 'x' })
     fake.documents = []

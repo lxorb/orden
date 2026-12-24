@@ -6,7 +6,7 @@
   import { workspace } from '../../../workspace/src/api'
   import type { Thread } from '../../../ai-providers/src/api'
   import type { NoteChanges, FileChange } from '../chat-parts'
-  import { review } from '../chat-parts'
+  import { review, spaceNamed } from '../chat-parts'
   import { eased } from '../motion'
   import Tally from './Tally.svelte'
   import { snippetOf, titleOf } from './words'
@@ -18,9 +18,7 @@
     open = false,
   }: { notes: NoteChanges[]; files: FileChange[]; thread: Thread; open?: boolean } = $props()
   function openMoved(file: FileChange) {
-    const root = workspace.spaces.find(
-      (one) => one.id === file.space || one.name === file.space || one.id === thread.space,
-    )?.root
+    const root = spaceNamed(workspace.spaces, file.space ?? thread.space)?.root
     if (root) void workspace.open(insideSpace(root, file.path))
   }
   const rows = $derived(notes.flatMap((note) => note.changes))
