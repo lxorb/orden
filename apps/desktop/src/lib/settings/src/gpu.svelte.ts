@@ -8,8 +8,9 @@ class Gpu {
   on = $state(true)
   line = $state<string | null>(null)
   private readonly read = door(async () => {
-    this.on = await invoke<boolean>('gpu_chosen')
-    this.line = await invoke<string | null>('gpu_line')
+    const { on, line } = await invoke<{ on: boolean; line: string | null }>('gpu_drawing')
+    this.on = on
+    this.line = line
   })
   ask(): Promise<void> {
     return this.read().catch(() => undefined)

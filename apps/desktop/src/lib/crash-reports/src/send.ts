@@ -38,8 +38,8 @@ export function nativeSending(on: () => boolean, channel: () => string): Sending
     on,
     channel,
     waiting: () => invoke<CrashReport[]>('crash_reports_waiting'),
-    sent: (id) => invoke('crash_report_sent', { id }),
-    unsent: (id) => invoke('crash_report_unsent', { id }),
+    sent: (id) => invoke('crash_report_done', { id, sent: true }),
+    unsent: (id) => invoke('crash_report_done', { id, sent: false }),
     post: (report) => request('/v1/crashes', { body: report }),
   }
 }

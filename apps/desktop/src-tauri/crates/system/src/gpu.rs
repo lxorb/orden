@@ -14,17 +14,18 @@ pub fn accelerated(config: &Path) -> bool {
 fn chosen(config: &Path) -> bool {
     !CHOICE.is(config, "off")
 }
+#[derive(serde::Serialize)]
+pub struct Drawing {
+    on: bool,
+    line: Option<String>,
+}
 #[tauri::command(async)]
-pub fn gpu_chosen(app: tauri::AppHandle<orden_base::Engine>) -> Result<bool, String> {
-    Ok(chosen(&orden_base::paths::config_dir(&app)?))
+pub fn gpu_drawing(app: tauri::AppHandle<orden_base::Engine>) -> Result<Drawing, String> {
+    Ok(Drawing { on: chosen(&orden_base::paths::config_dir(&app)?), line: SEEN.get().cloned() })
 }
 #[tauri::command(async)]
 pub fn gpu_choose(app: tauri::AppHandle<orden_base::Engine>, on: bool) -> Result<(), String> {
     CHOICE.keep(&orden_base::paths::config_dir(&app)?, if on { "on" } else { "off" })
-}
-#[tauri::command(async)]
-pub fn gpu_line() -> Option<String> {
-    SEEN.get().cloned()
 }
 fn software(renderer: &str) -> bool {
     let renderer = renderer.to_lowercase();

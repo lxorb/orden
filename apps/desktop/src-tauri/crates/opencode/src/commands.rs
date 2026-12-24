@@ -242,12 +242,11 @@ pub fn opencode_events_stop(webview: tauri::Webview) {
     feed::stop(webview.label());
 }
 #[tauri::command(async)]
-pub fn opencode_key_set(app: AppHandle, provider: String, key: String) -> Result<(), Failure> {
-    Ok(keys::set(&app, &provider, &key)?)
-}
-#[tauri::command(async)]
-pub fn opencode_key_remove(app: AppHandle, provider: String) -> Result<(), Failure> {
-    Ok(keys::remove(&app, &provider)?)
+pub fn opencode_key(app: AppHandle, provider: String, key: Option<String>) -> Result<(), Failure> {
+    Ok(match key {
+        Some(key) => keys::set(&app, &provider, &key),
+        None => keys::remove(&app, &provider),
+    }?)
 }
 #[tauri::command(async)]
 pub fn opencode_keys(app: AppHandle) -> Result<Vec<String>, Failure> {

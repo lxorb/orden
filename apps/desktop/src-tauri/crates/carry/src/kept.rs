@@ -98,12 +98,8 @@ pub fn kept_refused(app: AppHandle) -> bool {
     settled(&app) == Some(false)
 }
 #[tauri::command]
-pub fn kept_write(webview: Webview, key: String, value: String) {
-    owe(webview, key, Said::Value(value));
-}
-#[tauri::command]
-pub fn kept_forget(webview: Webview, key: String) {
-    owe(webview, key, Said::Gone);
+pub fn kept_write(webview: Webview, key: String, value: Option<String>) {
+    owe(webview, key, value.map_or(Said::Gone, Said::Value));
 }
 pub(crate) fn keep_unless_said(folder: &Path, key: &str, value: String) -> Result<(), String> {
     if key.is_empty() || kept_file(folder, key).exists() {
@@ -216,7 +212,6 @@ mod tests {
     fn the_script_puts_back_and_follows() {
         assert!(SCRIPT.contains(EMPTY));
         assert!(SCRIPT.contains("'kept_write'"));
-        assert!(SCRIPT.contains("'kept_forget'"));
         assert!(SCRIPT.contains("sessionStorage"));
     }
 }

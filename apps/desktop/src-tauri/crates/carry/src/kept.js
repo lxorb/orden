@@ -26,22 +26,22 @@
       if (storage.getItem(key) !== null) remove.call(storage, key)
     }
   }
-  function tell(command, args) {
+  function tell(key, value) {
     const internals = window.__TAURI_INTERNALS__
     if (!internals || typeof internals.invoke !== 'function') return
-    internals.invoke(command, args).catch(() => undefined)
+    internals.invoke('kept_write', { key, value }).catch(() => undefined)
   }
   Storage.prototype.setItem = function (key, value) {
     set.call(this, key, value)
-    if (this === storage) tell('kept_write', { key: String(key), value: String(value) })
+    if (this === storage) tell(String(key), String(value))
   }
   Storage.prototype.removeItem = function (key) {
     remove.call(this, key)
-    if (this === storage) tell('kept_forget', { key: String(key) })
+    if (this === storage) tell(String(key), null)
   }
   Storage.prototype.clear = function () {
     if (this === storage) {
-      for (let at = this.length - 1; at >= 0; at -= 1) tell('kept_forget', { key: this.key(at) })
+      for (let at = this.length - 1; at >= 0; at -= 1) tell(this.key(at), null)
     }
     clear.call(this)
   }

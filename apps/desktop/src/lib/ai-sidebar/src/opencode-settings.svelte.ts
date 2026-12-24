@@ -349,8 +349,7 @@ class Settings {
   private async keyed(provider: string, key: string | null): Promise<void> {
     this.wrong = null
     try {
-      if (key === null) await invoke('opencode_key_remove', { provider })
-      else await invoke('opencode_key_set', { provider, key })
+      await invoke('opencode_key', { provider, key })
       await this.lookKeys()
       await reconfigureOpenCode(modes.opencode)
       this.providers = await opencode.providers()
