@@ -131,9 +131,7 @@ fn asked(
         "write_highlights" => told(write_sidecar(&sidecar_of(&path)?, &args.content)?),
         "file_there" => told(notes::there_or_unsure(&path)),
         "root_there" => told(folder_there(&path)),
-        "write_note" => {
-            told(notes::note_asked(base, &path, &args.path, &args.content, args.arrived, was)?)
-        }
+        "write_note" => told(notes::note_asked(base, &path, &args.content, args.arrived, was)?),
         "write_bytes" => {
             told(notes::bytes_over(&path, &args.path, args.bytes.as_bytes(), was, held)?)
         }

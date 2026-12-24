@@ -10,7 +10,7 @@ const disk = vi.hoisted(() => ({
   odd: new Set<string>(),
 }))
 vi.mock('../../crate/src/native', () => ({
-  invoke: withLook((command: string, args: { path?: string; id?: string; content?: string }) => {
+  invoke: withLook((command: string, args: { path?: string; id?: string; bytes?: Uint8Array }) => {
     switch (command) {
       case 'shortcuts_added':
         return Promise.resolve(disk.waiting.map((one) => ({ ...one })))
@@ -35,8 +35,8 @@ vi.mock('../../crate/src/native', () => ({
       }
       case 'file_there':
         return Promise.resolve(disk.notes.has(args.path ?? ''))
-      case 'write_note':
-        disk.notes.set(args.path ?? '', args.content ?? '')
+      case 'write_bytes':
+        disk.notes.set(args.path ?? '', new TextDecoder().decode(args.bytes))
         return Promise.resolve()
       default:
         return Promise.reject(new Error(`no ${command} here`))

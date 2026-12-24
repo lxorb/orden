@@ -2,6 +2,7 @@ import {
   isRecord,
   isString,
   joinPath,
+  keepOwn,
   KEPT_HOME,
   locksHere,
   log,
@@ -82,9 +83,9 @@ async function leftBehind(add: Add): Promise<number> {
       if (!(await add(task))) return count
       count += 1
       had += `\n${line}`
-      await crate('write_note', { path: marker, content: had })
+      await keepOwn(crate, marker, had)
     }
-    await crate('write_note', { path: marker, content: now })
+    await keepOwn(crate, marker, now)
     return count
   }
   return 0

@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/storage'
 import { brokeAsMeant } from '../../../../../test/invariants'
+import { saved } from '../../../../../test/look'
 
 vi.hoisted(() => vi.stubGlobal('window', Object.assign(new EventTarget(), { __TAURI_INTERNALS__: {} })))
 vi.mock('../../../crate/src/native', () => ({
@@ -27,7 +28,7 @@ providePort('backend.internal', { invoke: internalInvoke })
 type Args = Record<string, unknown>
 const call = <T>(command: string, args: Args = {}) => internalInvoke<T>(command, args)
 const read = (path: string) => call('read_note', { path })
-const put = (path: string, content: string) => call('write_note', { path, content })
+const put = (path: string, content: string, more = {}) => saved(internalInvoke, path, content, more)
 const made = async (name: string) => (await call<{ path: string }>('create_space', { name })).path
 const kept = (name: string) => `/spaces/.orden/${name}/${name}`
 const keeps = async (name: string) => {
@@ -299,7 +300,7 @@ describe('a space written out as Markdown and folders', () => {
     const root = await made('Plans')
     await put(`${root}/Q1: costs/What? Now.md`, 'ship it')
     await put(`${root}/.Inbox.md`, '- [ ] eggs')
-    await call('write_note', { path: `${root}/CON.md`, content: 'device', arrived: true })
+    await put(`${root}/CON.md`, 'device', { arrived: true })
     await call('write_bytes', { path: `${root}/cat.png`, base64: 'AQI=' })
     disk.put('/picked/Plans', null)
     expect(await exportSpaceTo(root, 'Plans', '/picked')).toBe('/picked/Plans 2')

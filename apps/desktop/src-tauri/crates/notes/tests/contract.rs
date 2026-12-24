@@ -227,7 +227,7 @@ fn read(note: &std::path::Path) -> notes::Was {
 const NONE: notes::Was = notes::Was::Nothing(notes::Nothing::None);
 fn write(note: &std::path::Path, words: &str, was: &notes::Was) -> Result<notes::Wrote, String> {
     let spaces = note.parent().expect("a folder");
-    notes::written_if(spaces, note, &note.to_string_lossy(), words, was, notes::held)
+    notes::written_if(spaces, note, words, was, notes::held)
 }
 type Act = fn(&std::path::Path, &notes::Was) -> Result<bool, String>;
 fn acts() -> [(&'static str, Act, Option<&'static [u8]>); 3] {

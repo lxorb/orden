@@ -95,7 +95,7 @@ def main() -> int:
             opened = app.eval(
                 "(async () => { if (!orden.workspace.spaces.length) await orden.workspace.addSpace('Pan');"
                 " const path = `${orden.workspace.activeSpace.root}/Pan board.canvas`;"
-                f" await orden.invoke('write_note', {{ path, content: {json.dumps(board())} }});"
+                f" await orden.invoke('write_note', {{ path, content: {json.dumps(board())}, was: 'none' }});"
                 " await orden.workspace.loadTree(); await orden.workspace.openEntry(path, { activate: true }); return path })()",
                 60,
             )

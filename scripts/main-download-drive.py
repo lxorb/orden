@@ -302,7 +302,7 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
     root = app.space("Saves")
     def exported(stem: str, chosen: str | None) -> str:
         note = str(pathlib.Path(root) / f"{stem}.md")
-        app.eval("await orden.invoke('write_note', { path: %s, content: %s }); return true" % (json.dumps(note), json.dumps(f"the note {stem}")), 30)
+        app.eval("await orden.invoke('write_note', { path: %s, content: %s, was: 'none' }); return true" % (json.dumps(note), json.dumps(f"the note {stem}")), 30)
         app.until(f"void orden.workspace.loadTree(); return orden.workspace.entryAt({json.dumps(note)}) ? true : null", 30, 1)
         app.eval(f"await orden.workspace.openRow({json.dumps(note)}); return true", 30)
         app.until(f"return orden.workspace.active?.path === {json.dumps(note)} ? true : null", 30)

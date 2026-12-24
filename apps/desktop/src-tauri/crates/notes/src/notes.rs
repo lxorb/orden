@@ -212,26 +212,23 @@ pub async fn write_note(
                 let taken = taken.unwrap_or_default();
                 return fresh_unless_was(&target, &top, content.as_bytes(), taken, was.as_ref());
             }
-            let arrived = may_arrive(arrived);
-            note_asked(&spaces_dir(&app)?, &target, &path, &content, arrived, was.as_ref())
+            note_asked(&spaces_dir(&app)?, &target, &content, may_arrive(arrived), was.as_ref())
         })
         .await
 }
 pub(crate) fn note_asked(
     spaces: &Path,
     target: &Path,
-    shown: &str,
     content: &str,
     arrived: bool,
     was: Option<&Was>,
 ) -> Result<Wrote, String> {
+    let blind = || format!("{} came without the words it was written over", target.display());
+    let was = was.ok_or_else(blind)?;
     if !arrived && below(spaces, target).is_some() {
         new_names_judged(target)?;
     }
-    match was {
-        Some(was) => written_if(spaces, target, shown, content, was, held),
-        None => note_written(spaces, target, shown, content),
-    }
+    written_if(spaces, target, content, was, held)
 }
 pub fn fresh_unless_was(
     target: &Path,
@@ -248,14 +245,24 @@ pub fn fresh_unless_was(
 pub fn written_if(
     spaces: &Path,
     target: &Path,
-    shown: &str,
     content: &str,
     was: &Was,
     identity: Identity,
 ) -> Result<Wrote, String> {
-    let shape = |read: Option<&[u8]>| rewritten(read?, content).map(Cow::Owned);
-    let today = || note_written(spaces, target, shown, content);
-    written_over(target, was, identity, content.as_bytes(), shape, today)
+    let new = content.as_bytes();
+    let link = || fs::symlink_metadata(target).is_ok_and(|meta| meta.is_symlink());
+    let shape = |read: Option<&[u8]>| {
+        let same_kind = read.and_then(|read| rewritten(read, content)).map(Cow::Owned);
+        same_kind.or_else(|| link().then_some(Cow::Borrowed(new)))
+    };
+    let unfit = || {
+        if below(&spaces.join(KEPT), target).is_some() {
+            return Ok(Wrote::Changed);
+        }
+        aside_unless_gone(spaces, target)?;
+        Ok(if made_new(target, new)? { Wrote::Landed(None) } else { Wrote::Changed })
+    };
+    written_over(target, was, identity, new, shape, unfit)
 }
 fn written_over<'a>(
     target: &Path,
@@ -293,18 +300,6 @@ fn written_over<'a>(
     };
     let landed = put == Put::Replaced || (put == Put::InPlace && still());
     Ok(if landed { Wrote::Landed(None) } else { Wrote::Changed })
-}
-fn note_written(spaces: &Path, target: &Path, shown: &str, content: &str) -> Result<Wrote, String> {
-    let read = at_most(target, MOST_NOTE_BYTES).ok().flatten();
-    let body = read.and_then(|read| rewritten(&read, content));
-    if body.is_none() && fs::symlink_metadata(target).is_ok_and(|meta| meta.is_file()) {
-        if below(&spaces.join(KEPT), target).is_some() {
-            return Ok(Wrote::Changed);
-        }
-        aside_unless_gone(spaces, target)?;
-    }
-    write_file(target, shown, body.as_deref().unwrap_or(content.as_bytes()))
-        .map(|()| Wrote::Landed(None))
 }
 fn aside_unless_gone(spaces: &Path, target: &Path) -> Result<(), String> {
     crate::trash::set_aside(spaces, target).or_else(|refused| {
@@ -346,11 +341,11 @@ pub fn bytes_over(
     was: Option<&Was>,
     identity: Identity,
 ) -> Result<Wrote, String> {
-    let today = || write_file(target, shown, bytes).map(|()| Wrote::Landed(None));
     let Some(was) = was else {
-        return today();
+        return write_file(target, shown, bytes).map(|()| Wrote::Landed(None));
     };
-    written_over(target, was, identity, bytes, |_| Some(Cow::Borrowed(bytes)), today)
+    let shape = |_: Option<&[u8]>| Some(Cow::Borrowed(bytes));
+    written_over(target, was, identity, bytes, shape, || Ok(Wrote::Changed))
 }
 pub use orden_base::paths::Taken;
 pub fn fresh_written(
@@ -713,7 +708,7 @@ mod tests {
         assert!(matches!(read_as(&odd, none), super::Was::Read { token: Some(_) }));
         assert_eq!(read_as(&a, none), read_as(&b, none));
         let write =
-            |at: &Path, was: &super::Was| super::written_if(dir.path(), at, "", "mine", was, none);
+            |at: &Path, was: &super::Was| super::written_if(dir.path(), at, "mine", was, none);
         let was = read_as(&a, none);
         orden_base::paths::put(&a, "wordz").expect("one byte changed in place");
         assert_eq!(write(&a, &was), Ok(Wrote::Changed));
@@ -850,7 +845,13 @@ mod tests {
     }
     fn write_note(path: String, content: String) -> Result<(), String> {
         let target = Path::new(&path);
-        super::note_written(target.parent().expect("a folder"), target, &path, &content).map(drop)
+        let was = match fs::symlink_metadata(target) {
+            Ok(_) => read_as(target, super::held),
+            Err(_) => super::Was::Nothing(super::Nothing::None),
+        };
+        let spaces = target.parent().expect("a folder");
+        let wrote = super::written_if(spaces, target, &content, &was, super::held)?;
+        (wrote == super::Wrote::Landed(None)).then_some(()).ok_or_else(|| "changed".to_string())
     }
     fn set_aside(dir: &tempfile::TempDir) -> Vec<std::path::PathBuf> {
         let Ok(slots) = fs::read_dir(dir.path().join(orden_base::paths::TRASH)) else {
@@ -937,12 +938,12 @@ mod tests {
         let at = Path::new(&target);
         let save = |words: &str| {
             let was = read_as(at, super::held);
-            super::written_if(dir.path(), at, &target, words, &was, super::held)
+            super::written_if(dir.path(), at, words, &was, super::held)
         };
         assert_eq!(super::words_of(at).as_deref(), Ok("Caf\u{e9}\r\n"));
         assert_eq!(save("Caf\u{e9} \u{20ac}2\n"), Ok(Wrote::Landed(None)));
         assert_eq!(fs::read(&target).expect("the file back"), b"Caf\xe9 \x802\r\n");
-        write_note(target.clone(), "Caf\u{e9}s\n".to_string()).expect("a save that saw nothing");
+        assert_eq!(save("Caf\u{e9}s\n"), Ok(Wrote::Landed(None)));
         assert_eq!(fs::read(&target).expect("the file back"), b"Caf\xe9s\r\n");
         assert!(set_aside(&dir).is_empty());
         for words in ["Caf\u{e9} \u{2615}\n", "Caf\u{e9}\n"] {
@@ -960,7 +961,10 @@ mod tests {
         fs::create_dir_all(&entries).expect("a kept space");
         let entry = entries.join("k1.md");
         orden_base::paths::put(&entry, b"Caf\xe9").expect("a windows-1252 note");
-        let write = |words: &str| super::note_written(dir.path(), &entry, "k1.md", words);
+        let write = |words: &str| {
+            let was = read_as(&entry, super::held);
+            super::written_if(dir.path(), &entry, words, &was, super::held)
+        };
         assert_eq!(write("Caf\u{e9}s"), Ok(super::Wrote::Landed(None)));
         assert_eq!(write("Caf\u{e9} \u{2615}"), Ok(super::Wrote::Changed));
         assert_eq!(fs::read(&entry).expect("the note"), b"Caf\xe9s");

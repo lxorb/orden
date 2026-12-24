@@ -350,8 +350,7 @@ async function written(args: Args, next: Held, aside: boolean): Promise<string |
   }
   if (aside && arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
   if (asked) return writtenOver(args, asked, next, aside)
-  const row = aside ? await rowAt(path, true) : undefined
-  if (row && !isNote(row)) await trashItem(path, 'note', true, arrived === true)
+  if (aside) throw new Error(`${path} came without the words it was written over`)
   await rowsAt(path).write(normalise(path), next)
   return null
 }

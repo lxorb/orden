@@ -1,6 +1,12 @@
-import type { Read } from '@orden/contracts'
+import { type Invoke as Call, type Read, sentWas, wasOf } from '@orden/contracts'
 
 type Invoke = (command: string, args: never) => unknown
+export async function saved(call: Call, path: string, content: string, more = {}): Promise<unknown> {
+  const read = await call<Read>('look_note', { path, ...more })
+  const folder = path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')))
+  if (read.kind === 'gone' && folder) await call('create_folder', { path: folder, ...more })
+  return call('write_note', { path, content, was: sentWas(wasOf(read)), ...more })
+}
 export const tokenOf = (words: string) => `bytes ${words}`
 const asked = (invoke: Invoke, command: string, args: unknown) =>
   Promise.resolve().then(() => invoke(command, args as never))

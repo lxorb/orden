@@ -57,7 +57,7 @@ put(lecture, pdf("Lecture"))
 put(leaflet, pdf("Leaflet"))
 BLANK = json.dumps('{"nodes":[],"edges":[]}')
 made_sketch = run(
-    f"orden.invoke('write_note', {{ path: {json.dumps(str(sketch))}, content: {BLANK} }})"
+    f"orden.invoke('write_note', {{ path: {json.dumps(str(sketch))}, content: {BLANK}, was: 'none' }})"
     ".then(() => 'done', (error) => 'refused: ' + error)"
 )
 if made_sketch != "done":

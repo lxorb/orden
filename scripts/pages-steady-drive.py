@@ -85,14 +85,15 @@ EDITS = """
 const path = orden.workspace.active?.note?.path ?? orden.workspace.active?.path
 if (!path) return false
 for (let n = 0; n < 12; n++) {
-  const doc = JSON.parse(await orden.invoke('read_note', { path }))
+  const was = await orden.invoke('look_note', { path })
+  const doc = JSON.parse(was.text)
   doc.orden ??= { version: 1 }
   doc.orden.ink ??= []
   const x = 60 + (n % 4) * 60, y = 80 + Math.floor(n / 4) * 50
   const points = []
   for (let at = 0; at < 16; at++) points.push(x + at * 8, y + (at % 5) * 4, 0.6, 0, 0, at * 8)
   doc.orden.ink.push({ id: 'steady-' + n, tool: 'pen', color: 'ink', size: 3, points })
-  await orden.invoke('write_note', { path, content: JSON.stringify(doc, null, '\\t') })
+  await orden.invoke('write_note', { path, content: JSON.stringify(doc, null, '\\t'), was })
   await new Promise((go) => setTimeout(go, 350))
 }
 return true

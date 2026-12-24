@@ -14,6 +14,7 @@ import { internalRows } from './rows'
 import { noteOf } from '../../../sync-client/test/note-of'
 import { noteRows, seededStore } from '../../../sync-client/test/sim-device'
 import { testWorld, through } from '../../../sync-client/test/test-world'
+import { saved } from '../../../../../test/look'
 
 const watch = vi.hoisted(() => ({ scans: [] as string[] }))
 vi.mock('../../../crate/src/api', () => ({
@@ -41,8 +42,8 @@ async function kept(root: string) {
   undo.push(mountRoot({ root, web: root, folder }))
   return { bytes, folder }
 }
+const write = (path: string, content: string) => saved(webInvoke, path, content)
 function commandsDisk(): Disk {
-  const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/'))
   return {
     async look(path) {
       const text = await webInvoke<string>('read_note', { path }).catch(() => null)
@@ -52,8 +53,7 @@ function commandsDisk(): Disk {
         : { kind: 'gone' }
     },
     async write(path, text) {
-      await webInvoke('create_folder', { path: folderOf(path) })
-      await webInvoke('write_note', { path, content: text })
+      await write(path, text)
     },
     keep: () => Promise.resolve(true),
     evicted: () => Promise.resolve(false),
@@ -115,12 +115,12 @@ describe('the engine over a space Orden keeps', () => {
     })
     await settled()
     expect(watch.scans).toEqual([])
-    await webInvoke('write_note', { path: `${root}/Work/Ideas.md`, content: 'eggs' })
+    await write(`${root}/Work/Ideas.md`, 'eggs')
     await settled()
     const ideas = here.entryAt(`${root}/Work/Ideas.md`)
     expect(ideas?.kind).toBe('note')
     expect((await noteOf(here, ideas?.id ?? ''))?.text()).toBe('eggs')
-    await webInvoke('write_note', { path: `${root}/Work/Ideas.md`, content: 'eggs and ham' })
+    await write(`${root}/Work/Ideas.md`, 'eggs and ham')
     await settled()
     expect((await noteOf(here, ideas?.id ?? ''))?.text()).toBe('eggs and ham')
     await webInvoke('rename_note', { from: `${root}/Work`, to: `${root}/Done` })
@@ -135,7 +135,7 @@ describe('the engine over a space Orden keeps', () => {
     const root = 'C:\\Orden\\Plans'
     const { folder } = await kept('/internal-s')
     undo.push(mountRoot({ root, web: '/internal-s', folder }))
-    await webInvoke('write_note', { path: '/internal-s/Work/Plan.md', content: 'ship the eggs' })
+    await write('/internal-s/Work/Plan.md', 'ship the eggs')
     const hits = async (words: string) => {
       const found: string[] = []
       const query = parseQuery(words)
@@ -143,7 +143,7 @@ describe('the engine over a space Orden keeps', () => {
       return found
     }
     expect(await hits('eggs')).toEqual([`${root}\\Work\\Plan.md`])
-    await webInvoke('write_note', { path: '/internal-s/Work/Plan.md', content: 'ship the ham' })
+    await write('/internal-s/Work/Plan.md', 'ship the ham')
     await settled()
     expect(await hits('eggs')).toEqual([])
     await webInvoke('rename_note', { from: '/internal-s/Work/Plan.md', to: '/internal-s/Ham.md' })
@@ -168,7 +168,7 @@ describe('the engine over a space Orden keeps', () => {
       tell: () => undefined,
     })
     await settled()
-    await webInvoke('write_note', { path: `${root}/.Inbox.md`, content: '- [ ] buy kumquats' })
+    await write(`${root}/.Inbox.md`, '- [ ] buy kumquats')
     await settled()
     const inbox = await folder.at('.Inbox.md')
     expect(await bytes.readText(inbox?.key ?? '')).toBe('- [ ] buy kumquats')

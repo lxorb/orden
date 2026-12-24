@@ -9,6 +9,7 @@ import { insideOf, MemoryBytes, MemoryCrate } from './memory'
 import { mountRoot } from './roots'
 import { internalRows } from './rows'
 import { internalInvoke } from './route'
+import { saved } from '../../../../../test/look'
 
 const hashing = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>) }))
 vi.mock('../../../platform/src/api', async (load) => {
@@ -30,6 +31,7 @@ vi.mock('./work', () => ({
 vi.mock('../../../crate/src/native', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => crate.invoke(command, args),
 }))
+const write = (path: string, content: string) => saved(webInvoke, path, content)
 const DISK = '/d/Desk'
 const crate = new MemoryCrate('/d')
 const atLanding = (run: (path: string) => unknown) => {
@@ -101,7 +103,7 @@ describe('a space Orden keeps, through the file commands', () => {
     const told: unknown[] = []
     folder.heard((changes) => told.push(...changes))
     await webInvoke('rename_note', { from: `${WEB}/photo.png`, to: `${WEB}/Plan.md` })
-    await webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'words' })
+    await write(`${WEB}/Plan.md`, 'words')
     expect([...bytes.blobs.keys()]).toEqual([expect.stringMatching(/\.md$/)])
     await webInvoke('rename_note', { from: `${WEB}/Plan.md`, to: `${WEB}/Plan` })
     await webInvoke('rename_note', { from: `${WEB}/Plan`, to: `${WEB}/cat.png` })
@@ -125,7 +127,7 @@ describe('a space Orden keeps, through the file commands', () => {
   })
   test('copies under new keys, and deletes a folder with everything in it', async () => {
     const { bytes, folder } = await mounted()
-    await webInvoke('write_note', { path: `${WEB}/Work/Plan.md`, content: 'ship it' })
+    await write(`${WEB}/Work/Plan.md`, 'ship it')
     await webInvoke('create_folder', { path: `${WEB}/Work/Empty` })
     await webInvoke('copy_path', { from: `${WEB}/Work`, to: `${WEB}/Copy` })
     expect(await keyAt(folder, 'Copy/Plan.md')).not.toBe(await keyAt(folder, 'Work/Plan.md'))
@@ -138,7 +140,7 @@ describe('a space Orden keeps, through the file commands', () => {
 describe('the call to the crate, on a desktop', () => {
   test('a path in a kept space is answered by its folder, spelled as the app spells it', async () => {
     const { root } = await mounted()
-    await internalInvoke('write_note', { path: `${root}\\Work\\Plan.md`, content: 'ship it' })
+    await saved(internalInvoke, `${root}\\Work\\Plan.md`, 'ship it')
     const over = { path: `${root}\\Work\\Plan.md`, content: 'mine', was: 'none' }
     expect(await internalInvoke('write_note', over)).toBe('changed')
     const binned = { path: over.path, kind: 'note', was: { token: 'x' } }
@@ -150,8 +152,8 @@ describe('the call to the crate, on a desktop', () => {
     expect(tree.children[0]?.path).toBe(`${root}\\Work`)
     expect(tree.children[0]?.children[0]?.path).toBe(`${root}\\Work\\Plan.md`)
     expect(await internalInvoke('file_stamp', { path: `${root}\\Work\\Plan.md` })).toEqual({
-      modified: 1001,
-      created: 1001,
+      modified: 1002,
+      created: 1002,
       len: 7,
     })
     const times = { path: `${root}\\Work\\Plan.md`, modified: 1_600_000_000_000, created: 1_500_000_000_000 }
@@ -181,7 +183,7 @@ describe('the call to the crate, on a desktop', () => {
   test('Recently deleted lists both, and each item is put back by whoever holds it', async () => {
     const { root } = await mounted()
     crate.trash.push({ id: 'disk-1', kind: 'note', name: 'Old.md', from: '/d/Old.md', trashedAt: 1 })
-    await internalInvoke('write_note', { path: `${root}\\Plan.md`, content: 'x' })
+    await saved(internalInvoke, `${root}\\Plan.md`, 'x')
     const item = await internalInvoke<{ id: string; from: string }>('trash_item', {
       path: `${root}\\Plan.md`,
       kind: 'note',
@@ -293,7 +295,7 @@ test('a folder whose way between a kept space and the disk is cut short is not t
 })
 test('a note moved onto the disk never writes over a file that lands at its name, and stays where it was', async () => {
   const { folder } = await mounted(PLANS)
-  await webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'mine' })
+  await write(`${WEB}/Plan.md`, 'mine')
   atLanding((path) => crate.put(path, 'theirs'))
   const going = internalInvoke('rename_note', { from: `${PLANS}/Plan.md`, to: `${DISK}/Plan.md` })
   await expect(going).rejects.toThrow('something already lives there')
@@ -302,8 +304,7 @@ test('a note moved onto the disk never writes over a file that lands at its name
 })
 test.each(['rename_note', 'copy_path'])('a device name held by a kept space reaches no disk by %s', async (command) => {
   const { folder } = await mounted(PLANS)
-  for (const path of ['nul.md', 'Trip/a.md', 'Trip/CON.md'])
-    await webInvoke('write_note', { path: `${WEB}/${path}`, content: 'mine' })
+  for (const path of ['nul.md', 'Trip/a.md', 'Trip/CON.md']) await write(`${WEB}/${path}`, 'mine')
   const was = await insideOf(folder)
   for (const one of ['nul.md', 'Trip'])
     await expect(internalInvoke(command, { from: `${PLANS}/${one}`, to: `${DISK}/${one}` })).rejects.toThrow('a device')
@@ -312,8 +313,8 @@ test.each(['rename_note', 'copy_path'])('a device name held by a kept space reac
 })
 test('a note written to while it is moved out of a kept space, or into one, stays with its new words, the copy with the old', async () => {
   const { folder } = await mounted(PLANS)
-  await webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'old' })
-  atLanding(() => webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'new' }))
+  await write(`${WEB}/Plan.md`, 'old')
+  atLanding(() => write(`${WEB}/Plan.md`, 'new'))
   await internalInvoke('rename_note', { from: `${PLANS}/Plan.md`, to: `${DISK}/Plan.md` })
   expect(crate.inside(DISK)).toEqual({ 'Plan.md': 'old' })
   expect(await folder.readText('Plan.md')).toBe('new')
@@ -336,7 +337,6 @@ beforeAll(async () => {
 })
 let count = 0
 const fresh = (root: string) => `${root}/Note ${String((count += 1))}.md`
-const write = (path: string, content: string) => webInvoke('write_note', { path, content })
 async function token(path: string): Promise<Token> {
   const read = await webInvoke<{ token?: Token }>('look_note', { path })
   if (!read.token) throw new Error(`${path} gave no token`)

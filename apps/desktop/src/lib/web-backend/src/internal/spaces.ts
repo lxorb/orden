@@ -4,6 +4,7 @@ import { invoke as crate } from '../../../crate/src/api'
 import {
   folderOf,
   joinPath,
+  keepOwn,
   KEPT_HOME,
   lookThrough,
   nameOf,
@@ -43,10 +44,7 @@ async function addLine(name: string, line: string): Promise<void> {
   const had = await lines(name)
   if (had === null) throw new Error(`${name} will not read, so nothing is written over it`)
   if (had.includes(line)) return
-  await crate('write_note', {
-    path: joinPath(await home(), name),
-    content: `${[...had, line].join('\n')}\n`,
-  })
+  await keepOwn(crate, joinPath(await home(), name), `${[...had, line].join('\n')}\n`)
 }
 export async function keptFolders(): Promise<Entry[]> {
   const path = await home()
@@ -68,7 +66,7 @@ async function find(): Promise<Space[]> {
     if ((await readDisk('file_stamp', { path: converting }, crate)).kind !== 'gone') continue
     const root = joinPath(one.path, one.name)
     if (!one.children.some((child) => !child.is_dir && child.name === one.name)) {
-      await crate('write_note', { path: root, content: '' }).catch(() => undefined)
+      await keepOwn(crate, root, '').catch(() => undefined)
     }
     await mounted(root, one.path)
     const was = await lookThrough(crate, joinPath(one.path, FROM))
@@ -143,9 +141,9 @@ export async function makeKept(name: string): Promise<Space> {
 }
 export async function mountKept(folder: string, name: string, from?: string): Promise<string> {
   const root = joinPath(folder, name)
-  await crate('write_note', { path: root, content: '' })
+  await keepOwn(crate, root, '')
   if (from) {
-    await crate('write_note', { path: joinPath(folder, FROM), content: from })
+    await keepOwn(crate, joinPath(folder, FROM), from)
     await crate('delete_note', { path: joinPath(folder, CONVERTING) })
     fromOf.set(root, from)
   }

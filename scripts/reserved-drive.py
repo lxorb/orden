@@ -32,7 +32,7 @@ folder = Path(root)
 plan = folder / "Plan.md"
 arrived = folder / "aux.md"
 for path, words in ((plan, "# Plan\n"), (arrived, "came from elsewhere\n")):
-    put = command("write_note", {"path": str(path), "content": words, "arrived": True})
+    put = command("write_note", {"path": str(path), "content": words, "arrived": True, "was": "none"})
     if put != "done":
         sys.exit(f"::error::the app put no {path.name} in the space: {put}")
 print(f"reserved: a note and one called aux.md put in {root}")
@@ -59,7 +59,7 @@ def kept(what, name, args, made, words=None):
 kept("renamed to nul.md", "rename_note", {"from": str(plan), "to": str(folder / "nul.md")}, folder / "nul.md", "# Plan\n")
 kept("renamed on to 'CON .md'", "rename_note", {"from": str(folder / "nul.md"), "to": str(folder / "CON .md")}, folder / "CON .md", "# Plan\n")
 kept("a folder made called COM¹", "create_folder", {"path": str(folder / "COM¹")}, folder / "COM¹")
-kept("a note first written as lpt1.md", "write_note", {"path": str(folder / "lpt1.md"), "content": "x"}, folder / "lpt1.md", "x")
+kept("a note first written as lpt1.md", "write_note", {"path": str(folder / "lpt1.md"), "content": "x", "was": "none"}, folder / "lpt1.md", "x")
 kept("copied to conin$.md", "copy_path", {"from": str(folder / "CON .md"), "to": str(folder / "conin$.md")}, folder / "conin$.md", "# Plan\n")
 if there(folder / "nul.md") or there(plan):
     failures.append("a note renamed twice still holds a name it left")
@@ -81,7 +81,12 @@ for top in {disk, spaces}:
     for path in top.rglob("*") if top.exists() else []:
         if device(path.name):
             failures.append(f"the disk holds {path} under a device's name")
-words = command("write_note", {"path": str(arrived), "content": "still written\n"})
+at = f"path: {json.dumps(str(arrived))}"
+words = run(
+    f"orden.invoke('look_note', {{ {at} }})"
+    f".then((was) => orden.invoke('write_note', {{ {at}, content: 'still written\\n', was }}))"
+    ".then(() => 'done', (error) => 'refused: ' + error)"
+)
 command("create_folder", {"path": str(folder / "Kept")})
 moved = command("rename_note", {"from": str(arrived), "to": str(folder / "Kept" / "aux.md")})
 reads = text_of(folder / "Kept" / "aux.md")

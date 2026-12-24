@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SpaceLinks } from '@orden/scan/note'
 import { indexed } from '@orden/scan/indexed'
+import { saved } from '../../../../../test/look'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { forgetSeedStore, rememberSeedIn, seedSpaceRoot } from '../../../seeded/src/api'
 import { openerFor } from '../../../workspace/src/openers'
@@ -31,7 +32,8 @@ interface Listed {
   children: Listed[]
 }
 const { words } = rowsAt('/')
-const write = (path: string, content = '', more = {}) => webInvoke('write_note', { path, content, ...more })
+const write = (path: string, content = '', more = {}) =>
+  'was' in more ? webInvoke('write_note', { path, content, ...more }) : saved(webInvoke, path, content, more)
 const read = (path: string) => webInvoke<string>('read_note', { path })
 const rename = (from: string, to: string, more = {}) => webInvoke('rename_note', { from, to, ...more })
 const copy = (from: string, to: string) => webInvoke('copy_path', { from, to })

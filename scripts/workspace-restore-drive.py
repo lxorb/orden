@@ -163,7 +163,7 @@ def of_a_folder(app: Driven) -> None:
     said = app.eval(
         "const ws = orden.workspace; const root = ws.activeSpace.root;"
         " for (const name of ['Plain', 'Kept'])"
-        " await orden.invoke('write_note', { path: `${root}/${name}.md`, content: `# ${name}\\n${name.toLowerCase()} words\\n` });"
+        " await orden.invoke('write_note', { path: `${root}/${name}.md`, content: `# ${name}\\n${name.toLowerCase()} words\\n`, was: 'none' });"
         " await ws.loadTree(); for (const tab of [...ws.tabs]) ws.close(tab.id); await ws.open(`${root}/Plain.md`);"
         " ws.showPanel('tree');"
         " ws.bookmarks.put(root, [{ kind: 'note', path: 'Kept.md', text: '' }]); return ws.active?.path ?? null",

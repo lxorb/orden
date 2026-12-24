@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Planned } from './plan'
+import { saved } from '../../../../test/look'
 
 const { webInvoke } = await import('../../web-backend/src/web/commands')
 const asked: Record<string, unknown>[] = []
@@ -21,7 +22,7 @@ beforeEach(() => {
 })
 describe('what an import wrote, read back from the browser', () => {
   test('a note is there, differs or is gone', async () => {
-    await webInvoke('write_note', { path: '/Brain/Plan.md', content: 'Zürich 📅 2026-10-06\n' })
+    await saved(webInvoke, '/Brain/Plan.md', 'Zürich 📅 2026-10-06\n')
     expect(await verified(note('Zürich 📅 2026-10-06\n'), '/Brain/Plan.md')).toBeNull()
     expect(await verified(note('Zürich 📅 2026-10-07\n'), '/Brain/Plan.md')).toBe(DIFFERS)
     expect(await verified(note('Zürich'), '/Brain/Gone.md')).toBe(UNREAD)

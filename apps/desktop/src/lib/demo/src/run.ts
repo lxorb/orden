@@ -16,20 +16,17 @@ async function shipped(from: string, path: string) {
   const file = await fetch(`${BASE}demo/${from}`)
   await writeBytes(at(path), new Uint8Array(await file.arrayBuffer()))
 }
+const noted = (path: string, content: string) => invoke('write_note', { path, content, was: 'none' })
 export async function seed(): Promise<void> {
   holdDatabases(window)
   for (const { name, notes } of NEIGHBOURS) {
     await invoke('create_space', { name })
-    for (const [path, content] of Object.entries(notes))
-      await invoke('write_note', { path: `/${name}/${path}`, content })
+    for (const [path, content] of Object.entries(notes)) await noted(`/${name}/${path}`, content)
   }
   await invoke('create_space', { name: SPACE })
   for (const folder of ['Research', 'Design', LAUNCH]) await invoke('create_folder', { path: at(folder) })
-  for (const [path, content] of Object.entries(NOTES)) await invoke('write_note', { path: at(path), content })
-  await invoke('write_note', {
-    path: at(CANVAS),
-    content: writeCanvas({ ...emptyCanvas(), nodes: cardsOf(location.origin), edges: [...LINES] }),
-  })
+  const canvas = writeCanvas({ ...emptyCanvas(), nodes: cardsOf(location.origin), edges: [...LINES] })
+  for (const [path, content] of Object.entries({ ...NOTES, [CANVAS]: canvas })) await noted(at(path), content)
   await shipped('spec.pdf', SPEC)
   for (const path of PICTURES) await shipped(path.slice(path.lastIndexOf('/') + 1), path)
 }

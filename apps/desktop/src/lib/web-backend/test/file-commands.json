@@ -32,20 +32,20 @@
   },
   {
     "name": "words written over a note keep its line endings and its byte order mark",
-    "given": { "crlf.md": "one\r\ntwo\r\n", "lf.md": "one\n", "mark.md": "\ufeffone", "seen.md": "\ufeffone\r\n" },
+    "given": { "crlf.md": "one\r\ntwo\r\n", "lf.md": "one\n", "mark.md": "\ufeffone\r\n" },
     "steps": [
-      ["write_note", { "path": "crlf.md", "content": "1\n2\r\n3\n" }],
-      ["write_note", { "path": "lf.md", "content": "1\r\n2\n" }],
-      ["write_note", { "path": "mark.md", "content": "1" }],
-      ["look_note", { "path": "seen.md" }, { "kind": "text", "text": "one\r\n" }],
-      ["write_note", { "path": "seen.md", "content": "1\n2\n", "was": "read" }],
-      ["write_note", { "path": "new.md", "content": "1\r\n2\n" }]
+      ["look_note", { "path": "crlf.md" }, { "kind": "text", "text": "one\r\ntwo\r\n" }],
+      ["write_note", { "path": "crlf.md", "content": "1\n2\r\n3\n", "was": "read" }],
+      ["look_note", { "path": "lf.md" }, { "kind": "text", "text": "one\n" }],
+      ["write_note", { "path": "lf.md", "content": "1\r\n2\n", "was": "read" }],
+      ["look_note", { "path": "mark.md" }, { "kind": "text", "text": "one\r\n" }],
+      ["write_note", { "path": "mark.md", "content": "1\n2\n", "was": "read" }],
+      ["write_note", { "path": "new.md", "content": "1\r\n2\n", "was": "none" }]
     ],
     "after": {
       "crlf.md": "1\r\n2\r\n3\r\n",
       "lf.md": "1\r\n2\n",
-      "mark.md": "\ufeff1",
-      "seen.md": "\ufeff1\r\n2\r\n",
+      "mark.md": "\ufeff1\r\n2\r\n",
       "new.md": "1\r\n2\n"
     }
   },
@@ -61,20 +61,13 @@
   },
   {
     "name": "words written over bytes that are not words set them aside first",
-    "given": { "odd.md": { "base64": "AIGd" }, "seen.md": { "base64": "AIGd" } },
+    "given": { "odd.md": { "base64": "AIGd" } },
     "steps": [
-      ["write_note", { "path": "odd.md", "content": "mine" }],
-      ["look_note", { "path": "seen.md" }, { "kind": "unread" }],
-      ["write_note", { "path": "seen.md", "content": "mine", "was": "read" }]
+      ["look_note", { "path": "odd.md" }, { "kind": "unread" }],
+      ["write_note", { "path": "odd.md", "content": "mine", "was": "read" }]
     ],
-    "after": { "odd.md": "mine", "seen.md": "mine" },
-    "trash": { "odd.md": { "base64": "AIGd" }, "seen.md": { "base64": "AIGd" } }
-  },
-  {
-    "name": "a write makes the folders above it",
-    "given": {},
-    "steps": [["write_note", { "path": "A/B/c.md", "content": "one" }]],
-    "after": { "A/B/c.md": "one" }
+    "after": { "odd.md": "mine" },
+    "trash": { "odd.md": { "base64": "AIGd" } }
   },
   {
     "name": "a change over the file that was read lands",
@@ -152,17 +145,18 @@
     "after": { "Held/in.md": "inside" }
   },
   {
-    "name": "a was of null is none at all, and one that is not understood is refused",
-    "given": { "a.md": "words", "b.md": "words" },
+    "name": "words without what they are written over are refused, and so is a was that is not understood",
+    "given": { "b.md": "words" },
     "steps": [
-      ["write_note", { "path": "a.md", "content": "mine", "was": null }],
+      ["write_note", { "path": "b.md", "content": "mine" }, { "refused": true }],
+      ["write_note", { "path": "c.md", "content": "mine", "was": null }, { "refused": true }],
       ["write_note", { "path": "b.md", "content": "mine", "was": "nothing" }, { "refused": true }],
       ["write_note", { "path": "b.md", "content": "mine", "was": { "token": 5 } }, { "refused": true }],
       ["write_bytes", { "path": "b.md", "bytes": "mine", "was": 5 }, { "refused": true }],
       ["delete_note", { "path": "b.md", "was": "nothing" }, { "refused": true }],
       ["trash_item", { "path": "b.md", "kind": "note", "was": 5 }, { "refused": true }]
     ],
-    "after": { "a.md": "mine", "b.md": "words" }
+    "after": { "b.md": "words" }
   },
   {
     "name": "a file made new steps past one there, or is refused when it must have its own name",
@@ -189,7 +183,7 @@
     "only": "store",
     "given": { "a.md": "one", "Trip/": null },
     "steps": [
-      ["write_note", { "path": "nul.md", "content": "mine" }],
+      ["write_note", { "path": "nul.md", "content": "mine", "was": "none" }],
       ["write_note", { "path": "lpt1.md", "content": "new", "fresh": "lpt1.md" }, "lpt1.md"],
       ["copy_path", { "from": "a.md", "to": "aux.md" }],
       ["rename_note", { "from": "a.md", "to": "con.md" }],
@@ -211,10 +205,10 @@
     "only": "disk",
     "given": { "a.md": "one", "Trip/": null },
     "steps": [
-      ["write_note", { "path": "nul.md", "content": "mine" }, { "refused": true }],
+      ["write_note", { "path": "nul.md", "content": "mine", "was": "none" }, { "refused": true }],
       ["rename_note", { "from": "a.md", "to": "con.md" }, { "refused": true }],
       ["copy_path", { "from": "a.md", "to": "aux.md" }, { "refused": true }],
-      ["write_note", { "path": "aux/a.md", "content": "mine" }, { "refused": true }],
+      ["write_note", { "path": "aux/a.md", "content": "mine", "was": "none" }, { "refused": true }],
       ["rename_note", { "from": "a.md", "to": "aux/a.md" }, { "refused": true }],
       ["copy_path", { "from": "a.md", "to": "aux/a.md" }, { "refused": true }],
       ["create_folder", { "path": "prn/In" }, { "refused": true }],
@@ -393,7 +387,7 @@
     "given": { "Work/a.md": "one", "Work/b.pdf": "two", "Work/b.pdf.highlights.json": "[2]" },
     "steps": [
       ["trash_item", { "path": "Work/a.md", "kind": "note" }, { "kind": "note", "name": "a.md" }],
-      ["write_note", { "path": "Work/a.md", "content": "new" }],
+      ["write_note", { "path": "Work/a.md", "content": "new", "was": "none" }],
       ["restore_trash", { "id": "binned" }, "Work/a 2.md"],
       ["trash_item", { "path": "Work", "kind": "folder" }, { "kind": "folder", "name": "Work" }],
       ["restore_trash", { "id": "binned" }, "Work"],

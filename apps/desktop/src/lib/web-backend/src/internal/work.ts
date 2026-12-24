@@ -11,6 +11,7 @@ import {
   holdIfFree,
   isRecord,
   joinPath,
+  keepOwn,
   log,
   lookedAt,
   lookThrough,
@@ -73,7 +74,6 @@ export function carried(rel: string): boolean {
   if (rel === '.Inbox.md') return true
   return rel.split('/').every((part) => !!part && !part.startsWith('.') && !JUNK.test(part))
 }
-const encoder = new TextEncoder()
 function copyBeside(rel: string, counter: number): string {
   const at = rel.lastIndexOf('/') + 1
   const name = rel.slice(at).replace(/^\./, '')
@@ -454,11 +454,7 @@ function crateDisk(folder: string): WorkDisk {
       return () => void unwatchWorking(root).catch(() => undefined)
     },
     loadSeen: () => lookThrough(crate, joinPath(folder, WORK_KEPT)),
-    saveSeen: (text) =>
-      crate<undefined>('write_bytes', {
-        path: joinPath(folder, WORK_KEPT),
-        bytes: encoder.encode(text),
-      }),
+    saveSeen: (text) => keepOwn(crate, joinPath(folder, WORK_KEPT), text),
   }
 }
 interface Held {

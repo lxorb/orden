@@ -199,6 +199,7 @@ export class MemoryCrate {
         return this.tree(root, (args.options as { showHidden?: boolean }).showHidden === true)
       }
       case 'write_note':
+        if (!was) throw new Error(`${path} came without the words it was written over`)
         this.put(path, args.content as string)
         break
       case 'write_bytes':

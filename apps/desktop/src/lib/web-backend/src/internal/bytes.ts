@@ -1,4 +1,4 @@
-import { type Entry, type Read, sentWas, type WroteOver } from '@orden/contracts'
+import { type Entry, type Read, sentWas, wasOf, type WroteOver } from '@orden/contracts'
 import { HOUSEKEEPING_FOLDERS, isHousekeeping } from '@orden/markdown/housekeeping'
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead, utf8Of } from '../../../platform/src/api'
@@ -78,7 +78,8 @@ export function folderBytes(folder: string): InternalBytes {
     },
     async rewrite(from, key, text) {
       await invoke('copy_path', { from: at(from), to: at(key) })
-      if ((await invoke<WroteOver>('write_note', { path: at(key), content: text })) === 'changed') return null
+      const was = sentWas(wasOf(await look(at(key))))
+      if ((await invoke<WroteOver>('write_note', { path: at(key), content: text, was })) === 'changed') return null
       const made = await mustRead('file_stamp', { path: at(key) }, invoke)
       if (!made) throw new Error(`${at(key)} went as it was written`)
       return made.len

@@ -127,7 +127,7 @@ def walk(app: Driven, _: object) -> None:
     }
     for path, content in files.items():
         written = app.eval(
-            "await orden.invoke('write_note', { path: %s, content: %s }); return true"
+            "await orden.invoke('write_bytes', { path: %s, bytes: new TextEncoder().encode(%s) }); return true"
             % (json.dumps(path), json.dumps(content)),
             30,
         )

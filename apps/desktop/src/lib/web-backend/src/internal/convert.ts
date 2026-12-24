@@ -7,6 +7,7 @@ import {
   locksHere,
   log,
   joinPath,
+  keepOwn,
   KEPT_HOME,
   lookThrough,
   missedBy,
@@ -93,7 +94,7 @@ interface Half {
   why: string
 }
 const noted = (from: string, { folder, backup, why }: Half) =>
-  crate('write_note', { path: joinPath(folder, CONVERTING), content: `${from}\n${backup}\n${why}\n` })
+  keepOwn(crate, joinPath(folder, CONVERTING), `${from}\n${backup}\n${why}\n`)
 async function begun(space: Space, ws: HoldsSpaces): Promise<Half> {
   const home = joinPath(await crate<string>('spaces_root'), KEPT_HOME)
   const taken = ws.spaces.filter((one) => one !== space).map((one) => one.name)
