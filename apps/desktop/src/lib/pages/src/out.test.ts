@@ -56,14 +56,12 @@ describe('a notebook as a PDF', () => {
     const [page] = emptyPages('long').nodes as PageNode[]
     const long = { ...page!, height: 120000, pattern: 'dots' as const }
     const point = (y: number) => ({ x: long.x + 100, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 })
-    const stroke = {
-      id: 'low',
-      tool: 'pen' as const,
-      color: '#000000',
-      size: 4,
-      points: [point(long.y + 119000), point(long.y + 119100)],
-    }
-    const canvas = { ...emptyPages('long'), nodes: [long], ink: [stroke] }
+    const stroke = (id: string, from: number, to: number) => ({
+      ...{ id, tool: 'pen' as const, color: '#000000', size: 4 },
+      points: [point(long.y + from), point(long.y + to)],
+    })
+    const ink = [stroke('low', 119000, 119100), stroke('over a cut', 30000, 45000)]
+    const canvas = { ...emptyPages('long'), nodes: [long], ink }
     const bytes = await pagesPdf({
       canvas,
       palette: {},
@@ -86,7 +84,6 @@ describe('a notebook as a PDF', () => {
     expect(Math.max(...sheets.map((one) => one.getHeight()))).toBeLessThanOrEqual(14400)
     expect(text(0)).toContain('/Pattern cs')
     expect(text(0).length).toBeLessThan(2000)
-    expect(text(0)).not.toMatch(/ l$/m)
-    expect(text(6)).toMatch(/ l$/m)
+    expect([0, 1, 2, 3, 4, 5, 6].filter((at) => / l$/m.test(text(at)))).toEqual([1, 2, 6])
   })
 })

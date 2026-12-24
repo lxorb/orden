@@ -91,8 +91,10 @@ export interface SheetDrawn {
   ink: readonly InkStroke[]
   from: readonly unknown[]
 }
+export const strokesOn = (page: PageNode, all: readonly InkStroke[]): InkStroke[] =>
+  all.filter((stroke) => overlaps(strokeBox(stroke), page))
 export function sheetDrawn(page: PageNode, all: readonly InkStroke[], ...look: readonly unknown[]): SheetDrawn {
-  const ink = all.filter((stroke) => overlaps(strokeBox(stroke), page))
+  const ink = strokesOn(page, all)
   return { ink, from: [page.x, page.y, page.width, page.height, page.file, page.page, ...look, ...ink] }
 }
 export const sameSheet = (one: SheetDrawn, other: SheetDrawn): boolean =>
