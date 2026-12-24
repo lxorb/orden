@@ -283,3 +283,14 @@ test('while the locks do not answer the window shows that it waits, until they d
   await vi.advanceTimersByTimeAsync(2_000)
   expect(shown).toEqual(['waits', 'done'])
 })
+test.each([
+  ['are refused', () => Promise.reject(new DOMException('no', 'SecurityError'))],
+  [
+    'throw',
+    () => {
+      throw new DOMException('no', 'SecurityError')
+    },
+  ],
+])('a window whose locks %s goes on without them', async (_, request) => {
+  expect(await locksHere({ request } as unknown as LockManager)).toBeUndefined()
+})
