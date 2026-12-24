@@ -597,11 +597,13 @@ describe('a folder moved in as a kept space', () => {
     expect(ws.spaces[0]?.root).toBe(kept('Notes 3'))
     expect(backups().filter((path) => path.includes('/Notes '))).toHaveLength(1)
   })
-  test('is listed from the moment it is kept, whatever fails after', async () => {
+  test('is listed and not called a folder from the moment it is kept, whatever fails after', async () => {
     disk.fill('/spaces/Notes', NOTES)
     const { ws } = workspace('Notes')
     ws.loadTree = () => Promise.reject(new Error('in use'))
-    await convertSpace(ws, 's0')
+    busy.clear()
+    await convertAll(ws)
+    expect(busy.trouble).toBeNull()
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: kept('Notes') }])
   })
   test('that cannot be whole is told of once, and again only when the reason is another one', async () => {
