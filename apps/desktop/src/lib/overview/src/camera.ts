@@ -1,25 +1,29 @@
-import { glidedScale, notchedWheel, ZOOM_EASE, ZOOM_FOLLOW } from '../../camera/src/api'
+import { notchedWheel, wheelEase } from '../../camera/src/api'
 import { wheelPixels } from '../../ui-kit/src/api'
-import type { Box } from './layout'
+import type { Box, Point } from './layout'
 
-export interface Camera {
-  x: number
-  y: number
+export interface Camera extends Point {
   zoom: number
 }
 export const NEAREST = 2.5
 export const FARTHEST = 0.15
-export interface Point {
-  x: number
-  y: number
-}
-export function toCanvas(camera: Camera, point: Point): Point {
-  return { x: (point.x - camera.x) / camera.zoom, y: (point.y - camera.y) / camera.zoom }
-}
-export function boxToCanvas(camera: Camera, box: Box): Box {
-  const { x, y } = toCanvas(camera, box)
-  return { x, y, w: box.w / camera.zoom, h: box.h / camera.zoom }
-}
+const readable = (zoom: number) => Math.min(NEAREST, Math.max(FARTHEST, zoom))
+export const isDrag = (dx: number, dy: number): boolean => Math.hypot(dx, dy) > 5
+export const toCanvas = (camera: Camera, point: Point): Point => ({
+  x: (point.x - camera.x) / camera.zoom,
+  y: (point.y - camera.y) / camera.zoom,
+})
+export const boxToCanvas = (camera: Camera, box: Box): Box => ({
+  ...toCanvas(camera, box),
+  w: box.w / camera.zoom,
+  h: box.h / camera.zoom,
+})
+export const boxOnScreen = (camera: Camera, box: Box): Box => ({
+  x: box.x * camera.zoom + camera.x,
+  y: box.y * camera.zoom + camera.y,
+  w: box.w * camera.zoom,
+  h: box.h * camera.zoom,
+})
 export function lookingAt(what: Box, room: Box): Camera {
   const zoom = Math.min(1, room.w / Math.max(what.w, 1), room.h / Math.max(what.h, 1))
   return {
@@ -29,74 +33,43 @@ export function lookingAt(what: Box, room: Box): Camera {
   }
 }
 const FLY_EASE = 0.12
-export function flownToward(camera: Camera, goal: Camera, seconds: number): { camera: Camera; there: boolean } {
+export function flownToward(camera: Camera, goal: Camera, seconds: number): Camera {
   const share = 1 - Math.exp(-Math.min(1 / 30, Math.max(0, seconds)) / FLY_EASE)
-  const near = Math.abs(goal.x - camera.x) + Math.abs(goal.y - camera.y) < 0.5
-  if (near && Math.abs(Math.log(goal.zoom / camera.zoom)) < 0.003) return { camera: { ...goal }, there: true }
-  return {
-    camera: {
-      x: camera.x + (goal.x - camera.x) * share,
-      y: camera.y + (goal.y - camera.y) * share,
-      zoom: camera.zoom * Math.exp(Math.log(goal.zoom / camera.zoom) * share),
-    },
-    there: false,
-  }
+  const [dx, dy, nearer] = [goal.x - camera.x, goal.y - camera.y, Math.log(goal.zoom / camera.zoom)]
+  if (Math.abs(dx) + Math.abs(dy) < 0.5 && Math.abs(nearer) < 0.003) return goal
+  return { x: camera.x + dx * share, y: camera.y + dy * share, zoom: camera.zoom * Math.exp(nearer * share) }
 }
 export function zoomedAt(camera: Camera, point: Point, factor: number): Camera {
-  const zoom = Math.min(NEAREST, Math.max(FARTHEST, camera.zoom * factor))
+  const zoom = readable(camera.zoom * factor)
   const at = toCanvas(camera, point)
   return { x: point.x - at.x * zoom, y: point.y - at.y * zoom, zoom }
 }
-export const moved = (camera: Camera, dx: number, dy: number): Camera => ({
+export const panned = (camera: Camera, dx: number, dy: number): Camera => ({
   ...camera,
   x: camera.x + dx,
   y: camera.y + dy,
 })
-export interface Turn {
-  deltaX: number
-  deltaY: number
-  deltaMode: number
-  ctrlKey: boolean
-  metaKey: boolean
-  x: number
-  y: number
-}
+type Turn = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey' | 'metaKey'>
 const PINCH = 0.01
-const MOST = 40
-export const isNotch = (turn: Turn): boolean => notchedWheel(turn)
 const NOTCH = 0.002
-export const notched = (goal: number, turn: Turn): number =>
-  Math.min(NEAREST, Math.max(FARTHEST, goal * Math.exp(-wheelPixels(turn).y * NOTCH)))
-export function eased(camera: Camera, zoom: number, at: Point, seconds: number, ease = ZOOM_EASE): Camera {
-  return zoomedAt(camera, at, glidedScale(camera.zoom, zoom, seconds, ease) / camera.zoom)
-}
-function fingered(goal: number, turn: Turn): number {
-  const step = Math.max(-MOST, Math.min(MOST, wheelPixels(turn).y))
+const MOST = 40
+export function aimed(goal: number, turn: Turn): { zoom: number; ease: number } {
+  const { y } = wheelPixels(turn)
+  const ease = wheelEase(turn)
+  if (notchedWheel(turn)) return { zoom: readable(goal * Math.exp(-y * NOTCH)), ease }
   const rate = turn.ctrlKey || turn.metaKey ? PINCH : NOTCH
-  return Math.min(NEAREST, Math.max(FARTHEST, goal * Math.exp(-step * rate)))
+  return { zoom: readable(goal * Math.exp(-Math.max(-MOST, Math.min(MOST, y)) * rate)), ease }
 }
-export const aimed = (goal: number, turn: Turn): { zoom: number; ease: number } =>
-  isNotch(turn) ? { zoom: notched(goal, turn), ease: ZOOM_EASE } : { zoom: fingered(goal, turn), ease: ZOOM_FOLLOW }
-export function turned(camera: Camera, turn: Turn): Camera {
-  return zoomedAt(camera, turn, fingered(camera.zoom, turn) / camera.zoom)
-}
-export function pinched(camera: Camera, before: [Point, Point], after: [Point, Point]): Camera {
-  const middle = (two: [Point, Point]) => ({
-    x: (two[0].x + two[1].x) / 2,
-    y: (two[0].y + two[1].y) / 2,
-  })
-  const apart = (two: [Point, Point]) => Math.max(Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y), 1)
-  const from = middle(before)
-  const to = middle(after)
-  const zoomed = zoomedAt(camera, from, apart(after) / apart(before))
-  return moved(zoomed, to.x - from.x, to.y - from.y)
+export type Pair = readonly [Point, Point]
+export function pinched(camera: Camera, before: Pair, after: Pair): Camera {
+  const middle = ([a, b]: Pair) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  const apart = ([a, b]: Pair) => Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1)
+  const [from, to] = [middle(before), middle(after)]
+  return panned(zoomedAt(camera, from, apart(after) / apart(before)), to.x - from.x, to.y - from.y)
 }
 export function showing(camera: Camera, what: Box, room: Box): Camera {
-  const left = what.x * camera.zoom + camera.x
-  const top = what.y * camera.zoom + camera.y
-  const right = left + what.w * camera.zoom
-  const bottom = top + what.h * camera.zoom
-  const dx = left < room.x ? room.x - left : right > room.x + room.w ? room.x + room.w - right : 0
-  const dy = top < room.y ? room.y - top : bottom > room.y + room.h ? room.y + room.h - bottom : 0
-  return moved(camera, dx, dy)
+  const { x, y, w, h } = boxOnScreen(camera, what)
+  const into = (low: number, high: number, from: number, to: number) =>
+    low < from ? from - low : high > to ? to - high : 0
+  return panned(camera, into(x, x + w, room.x, room.x + room.w), into(y, y + h, room.y, room.y + room.h))
 }

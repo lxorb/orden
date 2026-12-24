@@ -1,149 +1,106 @@
-import { portOf, type ScreenPreview } from '@orden/contracts'
+import { portOf } from '@orden/contracts'
 import { links } from '../../link-index/src/api'
 import { picturesDrawn } from '../../platform/src/api'
 import { readingHtml, unreadableHtml } from '../../reading/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
 import { noteBehind, protection } from '../../protect/src/api'
-import { type Scheme, theme } from '../../theme/src/api'
+import { theme } from '../../theme/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { Tab } from '../../documents/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
-import { scrollbackOf, topOf } from './previews'
+import type { Size } from './layout'
 
+export const READ_SCALE = 0.72
 const LINE_HIGH = 18
+const LINE = 120
 const GUESS = { w: 1100, h: 800 }
 const AT_ONCE = 600_000
-interface Made {
-  key: string
-  made: string
+export interface Asked {
+  key: readonly unknown[] | null
+  make: () => Promise<string | null>
 }
-export interface ReadingAsk {
-  text: string
-  scheme: Scheme
-  trusted: boolean
-  key: string
+const kept = new Map<string, { key: Asked['key']; made: string }>()
+const sizes = new Map<string, Size>()
+export const keptOf = (id: string): string => kept.get(id)?.made ?? ''
+const drawnAs = (tab: Tab) => TAB_KINDS[tab.kind].preview
+export const locked = (tab: Tab): boolean => protection.locked(noteBehind(tab))
+export const readsUp = (tab: Tab): boolean => ['reading', 'picture'].includes(drawnAs(tab)) && !locked(tab)
+export function topOf(doc: string, title: string, lines: number): string {
+  let to = doc.indexOf('\n')
+  for (let line = 0; line < lines && to >= 0; line++) to = doc.indexOf('\n', to + 1)
+  const read = doc.slice(0, Math.min(to < 0 ? doc.length : to, (lines + 1) * LINE))
+  const [head = '', ...rest] = read.split('\n')
+  const named = /^#\s+(.*)$/.exec(head.trim())?.[1]?.trim()
+  return named?.toLowerCase() === title.trim().toLowerCase() ? rest.join('\n').replace(/^\s*\n/, '') : read
 }
-export interface PictureAsk {
-  camera: { x: number; y: number; scale: number } | null
-  wide: number
-  tall: number
-  text: string
-  key: string
-}
-const readings = new Map<string, Made>()
-const pictures = new Map<string, Made>()
-const screens = new Map<string, ScreenPreview>()
-const sizes = new Map<string, { w: number; h: number }>()
-export const keptReading = (id: string): string => readings.get(id)?.made ?? ''
-export const keptPicture = (id: string): string => pictures.get(id)?.made ?? ''
-export const keptScreen = (id: string): ScreenPreview | null => screens.get(id) ?? null
-export function readingAsk(tab: Tab, height: number): ReadingAsk {
+function reading(tab: Tab, height: number): Asked {
   const text = topOf(tab.doc, tab.shown, Math.ceil(height / LINE_HIGH))
   const scheme = theme.current
   const trusted = trustsHtmlIn(tab.note)
-  const locks = links.locksSeen()
-  const drawn = picturesDrawn()
   return {
-    text,
-    scheme,
-    trusted,
-    key: `${locks}\u0000${String(drawn)}\u0000${scheme}\u0000${String(trusted)}\u0000${text}`,
+    key: [links.locksSeen(), picturesDrawn(), scheme, trusted, text],
+    make: () => readingHtml({ text, path: tab.path }, scheme, trusted).catch(() => unreadableHtml(text)),
   }
 }
-export async function readingOf(tab: Tab, asked: ReadingAsk): Promise<string> {
-  const known = readings.get(tab.id)
-  if (known?.key === asked.key) return known.made
-  const html = await readingHtml({ text: asked.text, path: tab.path }, asked.scheme, asked.trusted).catch(() =>
-    unreadableHtml(asked.text),
-  )
-  readings.set(tab.id, { key: asked.key, made: html })
-  return html
-}
-export function pictureAsk(tab: Tab, width: number, height: number): PictureAsk {
-  const camera = tab.camera ? { x: tab.camera.x, y: tab.camera.y, scale: tab.camera.scale } : null
-  const wide = Math.round(width)
-  const tall = Math.round(height)
-  return {
-    camera,
-    wide,
-    tall,
-    text: tab.doc,
-    key: `${theme.current}\u0000${String(wide)}x${String(tall)}\u0000${JSON.stringify(camera)}\u0000${tab.doc}`,
-  }
-}
-export async function pictureOf(tab: Tab, asked: PictureAsk): Promise<string> {
-  const known = pictures.get(tab.id)
-  if (known?.key === asked.key) return known.made
+function picture(tab: Tab, { w, h }: Size): Asked | null {
   const port = portOf('canvas.pictures')
-  if (!port.ok) return known?.made ?? ''
-  const path = tab.path
-  const root = workspace.spaces.find((one) => one.id === workspace.spaceOfTab(tab))?.root ?? null
-  const seen = asked.camera || tab.kind === 'pages' || !path ? Promise.resolve(asked.camera) : port.value.view(path)
-  const svg = await seen
-    .catch(() => null)
-    .then((kept) =>
-      port.value.svg({
-        text: asked.text,
-        name: tab.shown,
-        path,
-        root,
-        note: path,
-        look:
-          tab.kind === 'pages'
-            ? { kind: 'top', width: asked.wide, height: asked.tall }
-            : { kind: 'camera', camera: kept, width: asked.wide, height: asked.tall },
-      }),
-    )
-    .catch(() => null)
-  pictures.set(tab.id, { key: asked.key, made: svg ?? '' })
-  return svg ?? ''
+  if (!port.ok) return null
+  const camera = tab.camera ? { x: tab.camera.x, y: tab.camera.y, scale: tab.camera.scale } : null
+  const [width, height, text] = [Math.round(w), Math.round(h), tab.doc]
+  return {
+    key: [theme.current, width, height, camera?.x, camera?.y, camera?.scale, text],
+    make: async () => {
+      const { path, shown: name } = tab
+      const root = workspace.spaces.find((one) => one.id === workspace.spaceOfTab(tab))?.root ?? null
+      const pages = tab.kind === 'pages'
+      const seen = camera ?? (pages || !path ? null : await port.value.view(path).catch(() => null))
+      const look = pages
+        ? ({ kind: 'top', width, height } as const)
+        : ({ kind: 'camera', camera: seen, width, height } as const)
+      return port.value.svg({ text, name, path, root, note: path, look })
+    },
+  }
 }
-export async function screenOf(tab: Tab): Promise<ScreenPreview | null> {
-  const screen = await scrollbackOf(tab)
-  if (screen) screens.set(tab.id, screen)
-  else screens.delete(tab.id)
-  return screen
+function scrollback(tab: Tab): Asked | null {
+  const port = portOf('terminal.previews')
+  if (!port.ok) return null
+  const asked = { id: tab.id, doc: tab.doc, home: tab.note.home }
+  return { key: null, make: async () => (await port.value.scrollback(asked))?.text ?? null }
+}
+export function askOf(tab: Tab, size: Size): Asked | null {
+  const how = drawnAs(tab)
+  if (how === 'reading') return reading(tab, size.h)
+  if (how === 'picture') return picture(tab, size)
+  return how === 'scrollback' ? scrollback(tab) : null
+}
+export async function madeOf(tab: Tab, { key, make }: Asked): Promise<string> {
+  const known = kept.get(tab.id)
+  if (known?.key && key?.every((one, i) => one === known.key?.[i])) return known.made
+  const made = (await make().catch(() => null)) ?? ''
+  kept.set(tab.id, { key, made })
+  return made
 }
 export function sized(id: string, w: number, h: number) {
   if (w > 0 && h > 0) sizes.set(id, { w, h })
 }
-const shut = (tab: Tab) => tab.inPrivate || protection.locked(noteBehind(tab))
+const shut = (tab: Tab) => tab.inPrivate || locked(tab)
 export async function warmed(tabs: readonly Tab[], open: readonly Tab[] = tabs): Promise<void> {
   for (const tab of tabs) {
-    if (shut(tab)) continue
-    const how = TAB_KINDS[tab.kind].preview
-    const { w, h } = sizes.get(tab.id) ?? GUESS
-    if (how === 'reading') await readingOf(tab, readingAsk(tab, h))
-    else if (how === 'picture') await pictureOf(tab, pictureAsk(tab, w, h))
-    else if (how === 'scrollback') await screenOf(tab)
-    else continue
+    const asked = shut(tab) ? null : askOf(tab, sizes.get(tab.id) ?? GUESS)
+    if (!asked) continue
+    await madeOf(tab, asked)
     await new Promise((go) => setTimeout(go, 0))
   }
-  for (const id of [...readings.keys(), ...pictures.keys(), ...screens.keys()]) {
-    if (open.some((tab) => tab.id === id)) continue
-    readings.delete(id)
-    pictures.delete(id)
-    screens.delete(id)
-    sizes.delete(id)
-  }
+  for (const all of [kept, sizes]) for (const id of all.keys()) if (!open.some((tab) => tab.id === id)) all.delete(id)
 }
-export function screensWarmed(tabs: readonly Tab[]): Promise<unknown> {
-  return Promise.all(tabs.filter((tab) => TAB_KINDS[tab.kind].preview === 'scrollback' && !shut(tab)).map(screenOf))
-}
-export function costOf(tab: Tab, kept: number): number {
-  return (
-    1000 +
-    kept +
-    (readings.get(tab.id)?.made.length ?? 0) +
-    (pictures.get(tab.id)?.made.length ?? 0) +
-    (screens.get(tab.id)?.text.length ?? 0)
+export const screensWarmed = (tabs: readonly Tab[]) =>
+  warmed(
+    tabs.filter((tab) => drawnAs(tab) === 'scrollback'),
+    tabs,
   )
-}
+export const costOf = (tab: Tab, face: number): number => 1000 + face + keptOf(tab.id).length
 export function atOnce(costs: readonly number[]): number {
   let spent = 0
-  for (const [index, cost] of costs.entries()) {
-    spent += cost
-    if (spent > AT_ONCE) return index
-  }
-  return costs.length
+  const over = costs.findIndex((cost) => (spent += cost) > AT_ONCE)
+  return over < 0 ? costs.length : over
 }
