@@ -5,20 +5,20 @@ import os
 import pathlib
 import secrets
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh, places
-from native_app import config_of, endpoint, failed
+from native_app import config_of, endpoint, failed, waited
 
 INVOKE = "const i = window.__TAURI_INTERNALS__;"
 START = INVOKE + "return await i.invoke('opencode_start', { config: { enabled_providers: [] }, preset: 'approve' })"
 STATUS = INVOKE + "const s = await i.invoke('opencode_status'); return s.state === 'ready' ? s : null"
 HEALTH = INVOKE + "return await i.invoke('opencode_call', { method: 'GET', path: '/global/health' })"
 MCP = INVOKE + "return await i.invoke('opencode_call', { method: 'GET', path: '/mcp' })"
-STOP = INVOKE + "return await i.invoke('opencode_stop')"
 ENGINE = INVOKE + "return await i.invoke('opencode_engine')"
 CONSENT = INVOKE + "await i.invoke('opencode_background', { on: true }); return true"
 KICK = INVOKE + "try { await i.invoke('opencode_start', { config: { enabled_providers: [] }, preset: 'approve' }); return 'started' } catch (why) { return why }"
@@ -52,6 +52,7 @@ def main() -> int:
         )
     wrong: list[str] = []
     code: int | None = None
+    ready: object = None
     try:
         try:
             app = endpoint(config, process.pid, secret, 90, key=False)
@@ -86,7 +87,6 @@ def main() -> int:
                 second = [str(one) for one in places(args.identifier)["local data"].glob(f"opencode/*/{args.identifier}")]
                 if second:
                     wrong.append(f"the engine's tools started an Orden of their own, in {', '.join(second)}")
-            app.eval(STOP, 30)
             code = process.poll()
     finally:
         ended(process)
@@ -95,7 +95,12 @@ def main() -> int:
                 os.killpg(process.pid, signal.SIGKILL)
             except OSError:
                 pass
+    if isinstance(ready, dict) and "port" in ready and not waited(lambda: closed(ready["port"]), 20):
+        wrong.append("the engine is still running after the app was killed")
     return finish(wrong, code, log)
+def closed(port: int) -> bool:
+    with socket.socket() as line:
+        return line.connect_ex(("127.0.0.1", port)) != 0
 def finish(wrong: list[str], code: int | None, log: pathlib.Path) -> int:
     if wrong:
         print(f"::group::the app ({'still running' if code is None else f'ended with {code}'}), its last {TAIL} lines", flush=True)

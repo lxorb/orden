@@ -6,6 +6,7 @@ interface Client {
   session: { get(of: { path: { id: string } }): Promise<{ data?: Session }> }
 }
 export const Orden = ({ client }: { client: Client }, { server }: { server: unknown }) => {
+  process.stdin.once('end', () => process.exit()).resume()
   const chatOf = async (id: string): Promise<string | undefined> => {
     const { data } = await client.session.get({ path: { id } })
     return data?.metadata?.orden ?? (data?.parentID ? chatOf(data.parentID) : undefined)

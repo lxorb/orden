@@ -99,7 +99,7 @@ impl Running {
             .current_dir(&launch.dirs.root)
             .envs(env_of(&launch, &line.password, &real, user))
             .envs(outside.iter().copied())
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         if let Some(token) = &line.token {
