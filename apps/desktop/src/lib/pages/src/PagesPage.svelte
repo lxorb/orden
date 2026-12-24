@@ -146,8 +146,7 @@
     void paperOf({ file, note: notePath, root, shared }, at, leaving.signal, false, density).then((drawn) => {
       if (leaving.signal.aborted || asking !== tries) return
       if (drawn?.image.width) paper = drawn.image
-      else if (!drawn) paper = null
-      lost = !drawn
+      lost = !drawn && !paper
     })
     return () => leaving.abort()
   })
