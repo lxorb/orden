@@ -185,17 +185,24 @@ pub(crate) fn installed_defaults(text: &str) -> Vec<String> {
         .map(|(_, _, value)| value)
         .collect()
 }
+pub(crate) fn listed_at<'a>(
+    browser: &str,
+    profile: &str,
+    listed: &'a [Profile],
+) -> Result<&'a Profile, String> {
+    let asked = folded(Path::new(profile));
+    listed
+        .iter()
+        .find(|one| folded(Path::new(&one.path)) == asked)
+        .ok_or_else(|| format!("{profile} is not a profile {browser} lists"))
+}
 pub(crate) fn known(
     browser: &str,
     profile: &str,
     file: &str,
     listed: &[Profile],
 ) -> Result<PathBuf, String> {
-    let asked = folded(Path::new(profile));
-    let one = listed
-        .iter()
-        .find(|one| folded(Path::new(&one.path)) == asked)
-        .ok_or_else(|| format!("{profile} is not a profile {browser} lists"))?;
+    let one = listed_at(browser, profile, listed)?;
     if !one.files.iter().any(|name| name == file) {
         return Err(format!("{file} is not a file of that profile"));
     }
