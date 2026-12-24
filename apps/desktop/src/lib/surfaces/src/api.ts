@@ -13,7 +13,7 @@ import { explorerOn } from '../../gates/src/api'
 import { loadHistory } from '../../history/src/api'
 import { loadIconPicker } from '../../icon-picker/src/api'
 import { storedText } from '../../platform/src/api'
-import { held, type IconNode, type Latched, latched } from '../../ui-kit/src/api'
+import { held, type Latched, latched, type MenuItem } from '../../ui-kit/src/api'
 import { loadSpaceMenu, loadSpacePicker, spaceSound } from '../../spaces/src/api'
 
 export interface SurfaceProps {
@@ -23,13 +23,6 @@ export interface SurfaceProps {
 }
 interface Goes {
   ongoto?: ((line: number) => void) | undefined
-}
-interface HeadRow {
-  icon: IconNode
-  label: string
-  checked?: boolean
-  toggles?: boolean
-  run: () => void
 }
 interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
   'agent-rows': Component<{ open: string | null; onopen: (agent: string) => void }>
@@ -54,12 +47,7 @@ interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
   'keys-moved': Component
   links: Component<Goes & { graph?: boolean; depth?: number; onlist?: (() => void) | undefined }>
   'note-head': Component<{ paneId: string; path: string; kind: string }>
-  'note-head-rows': (
-    path: string,
-    kind: string,
-    at: { paneId: string; typed: boolean },
-    done: (run: () => void) => () => void,
-  ) => HeadRow[]
+  'note-head-rows': (path: string, kind: string, typed: boolean, done: (run: () => void) => () => void) => MenuItem[]
   overview: Component
   'pages-navigator': Component
   'pass-fill': Component<{ tab: string; focused: boolean }>

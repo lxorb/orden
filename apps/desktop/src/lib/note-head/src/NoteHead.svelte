@@ -6,17 +6,22 @@
   import { layerHolds, Portal, SHARED_MARK, viewport } from '../../ui-kit/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
   import { pageLock } from '../../page-lock/src/api'
+  import { views } from '../../panes/src/api'
   import { log, spaceHolding } from '../../platform/src/api'
   import { isShared, isSharedItem, LOCK_MARK, shareAsk, syncedIds } from '../../sharing/src/api'
   import Icon from './Icon.svelte'
-  import { menuLeft, typedIn, unlockKeeping } from './focus-back'
+  import { caretBack } from './focus-back'
   import NoteMenu from './NoteMenu.svelte'
   import SharePopover from './SharePopover.svelte'
   import { publishing } from './published.svelte'
+  import type { Tab } from './tabs'
 
   const { paneId, path, kind }: { paneId: string; path: string; kind: string } = $props()
-  type Open = 'share' | 'publish' | 'export' | 'menu' | null
-  let open = $state<Open>(null)
+  type Open = Tab | 'menu' | null
+  const page = $derived(path)
+  const shutOn = (_page: string): Open => null
+  let open = $derived(shutOn(page))
+  const tab = $derived(open === 'menu' ? null : open)
   let typed = $state(false)
   let box = $state<HTMLElement | null>(null)
   let wide = $state(0)
@@ -25,51 +30,43 @@
     pane?.style.setProperty('--head-room', wide ? `calc(${wide}px + 12px + var(--corner-room))` : '0px')
     return () => pane?.style.removeProperty('--head-room')
   })
-  const phone = $derived(viewport.device === 'phone')
   const root = $derived(spaceHolding(workspaceView().spaces, path)?.root ?? null)
   const ids = $derived(syncedIds(path))
-  const published = $derived(publishing.of(ids?.note).published)
   const held = $derived(pageLock.state(path))
   const others = $derived((root !== null && isShared(root)) || isSharedItem(path))
   $effect(() => {
     if (ids) void publishing.look(ids)
   })
-  let was = path
-  $effect(() => {
-    if (path === was) return
-    was = path
-    open = null
-  })
-  function pick(tab: 'share' | 'publish' | 'export') {
-    open = tab
-  }
   $effect(() => {
     if (shareAsk.path !== path) return
     shareAsk.path = null
     open = 'share'
   })
-  function toggleShare() {
-    open = open !== null && open !== 'menu' ? null : 'share'
+  const close = () => {
+    open = null
   }
-  function toggleMenu() {
-    open = open === 'menu' ? null : 'menu'
+  async function unlock() {
+    if (await pageLock.unlock(path, { ask: true })) await caretBack(path, paneId)
   }
   function outside(event: PointerEvent) {
-    if (open !== null && box && !layerHolds(box, event.target as Node)) open = null
-  }
-  function logged(error: unknown) {
-    log('error', `note head failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
+    if (open !== null && box && !layerHolds(box, event.target as Node)) close()
   }
   function keyed(event: KeyboardEvent) {
-    if (event.key === 'Escape' && open !== null) {
-      event.stopPropagation()
-      if (open === 'menu') menuLeft(path, paneId, typed)
-      open = null
-    }
+    if (event.key !== 'Escape' || open === null) return
+    event.stopPropagation()
+    if (open === 'menu') void caretBack(path, paneId, typed)
+    close()
+  }
+  function logged(error: unknown) {
+    log('error', `note menu failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
   }
 </script>
 
 <svelte:window onpointerdowncapture={outside} onkeydowncapture={keyed} />
+
+{#snippet popover(shown: Tab, sheet: boolean)}
+  <SharePopover {path} {kind} tab={shown} ontab={(next: Tab) => (open = next)} {sheet} ondone={close} />
+{/snippet}
 
 <div class="note-head" bind:this={box} data-note-head>
   <div class="row" bind:offsetWidth={wide}>
@@ -78,23 +75,23 @@
         class="chip"
         type="button"
         title={held === 'locked' ? 'Unlock' : 'Unarchive'}
-        onclick={() => void unlockKeeping(path, paneId, { ask: true })}
+        onclick={() => void unlock()}
       >
         <Icon icon={held === 'locked' ? LOCK_MARK : Archive} />{held === 'locked' ? 'Locked' : 'Archived'}
       </button>
     {/if}
-    {#if published}
+    {#if publishing.of(ids?.note).published}
       <button class="chip" type="button" onclick={() => (open = open === 'publish' ? null : 'publish')}>
         <Icon icon={Globe} />Published
       </button>
     {/if}
     <button
       class="act"
-      data-opened={open !== null && open !== 'menu' ? '' : undefined}
+      data-opened={tab ? '' : undefined}
       type="button"
       aria-haspopup="dialog"
-      aria-expanded={open !== null && open !== 'menu'}
-      onclick={toggleShare}
+      aria-expanded={tab !== null}
+      onclick={() => (open = tab ? null : 'share')}
     >
       <Icon icon={others ? SHARED_MARK : LOCK_MARK} />Share
     </button>
@@ -106,45 +103,33 @@
       aria-label="More"
       aria-haspopup="menu"
       aria-expanded={open === 'menu'}
-      onpointerdown={() => (typed = typedIn(paneId))}
-      onclick={toggleMenu}
+      onpointerdown={() => (typed = views.of(paneId)?.hasFocus ?? false)}
+      onclick={() => (open = open === 'menu' ? null : 'menu')}
     >
       <Icon icon={Ellipsis} />
     </button>
   </div>
   {#if open === 'menu'}
-    <svelte:boundary onerror={logged} {failed}>
-      <NoteMenu {paneId} {path} {kind} {typed} onclose={() => (open = null)} />
-    </svelte:boundary>
-  {:else if open !== null && !phone}
-    <svelte:boundary onerror={logged} {failed}>
-      <SharePopover {path} {kind} tab={open} ontab={pick} ondone={() => (open = null)} />
+    <svelte:boundary onerror={logged}>
+      <NoteMenu {paneId} path={page} {kind} {typed} onclose={close} />
+      {#snippet failed(_error: unknown, retry: () => void)}
+        <div class="orden-layer broken" role="alert">
+          <span>This could not be shown</span>
+          <button class="orden-button" type="button" onclick={retry}>Try again</button>
+        </div>
+      {/snippet}
     </svelte:boundary>
   {/if}
-  {#if phone}
+  {#if viewport.device === 'phone'}
     <Portal>
-      <BottomSheet open={open !== null && open !== 'menu'} label="Share" onclose={() => (open = null)}>
-        <svelte:boundary onerror={logged} {failed}>
-          <SharePopover
-            {path}
-            {kind}
-            tab={open === null || open === 'menu' ? 'share' : open}
-            ontab={pick}
-            sheet
-            ondone={() => (open = null)}
-          />
-        </svelte:boundary>
+      <BottomSheet open={tab !== null} label="Share" onclose={close}>
+        {@render popover(tab ?? 'share', true)}
       </BottomSheet>
     </Portal>
+  {:else if tab}
+    {@render popover(tab, false)}
   {/if}
 </div>
-
-{#snippet failed(_error: unknown, retry: () => void)}
-  <div class="orden-layer broken" role="alert">
-    <span>This could not be shown</span>
-    <button class="orden-button" type="button" onclick={retry}>Try again</button>
-  </div>
-{/snippet}
 
 <style>
   .note-head {

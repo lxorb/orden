@@ -17,7 +17,7 @@
   import Icon from './Icon.svelte'
   import { saidOf } from './said'
 
-  const { updates, onpick, onall }: { updates: readonly Update[]; onpick: (at: number) => void; onall: () => void } =
+  const { updates, onstay, onpick }: { updates: readonly Update[]; onstay: () => void; onpick: (at?: number) => void } =
     $props()
   const ICONS: Record<UpdateKind, IconNode> = {
     created: Plus,
@@ -35,7 +35,7 @@
   }
 </script>
 
-<div class="orden-layer activity" role="menu">
+<div class="orden-layer activity" role="menu" tabindex="-1" onpointermove={onstay}>
   <p class="title">Activity</p>
   {#each updates as update (`${update.at}:${update.kind}`)}
     <button class="act" type="button" role="menuitem" onclick={() => onpick(update.at)}>
@@ -44,7 +44,7 @@
       <span class="when">{agoShort(update.at, 'en')}</span>
     </button>
   {/each}
-  <button class="act all" type="button" role="menuitem" onclick={onall}>
+  <button class="act all" type="button" role="menuitem" onclick={() => onpick()}>
     <span class="mark plain"><Icon icon={RotateCcwClock} /></span>
     <span class="what">All updates</span>
     <Icon icon={ChevronRight} />

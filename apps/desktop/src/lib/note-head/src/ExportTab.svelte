@@ -12,7 +12,7 @@
   import Text from 'lucide/dist/esm/icons/text-align-start.mjs'
   import { commandRows, commandRowsLoaded, runCommand } from '@orden/contracts'
   import { EXPORT_FORMATS, EXPORT_VARIANTS, type ExportId, printable } from '../../export-formats/src/api'
-  import { exportKindFor, outsFor } from './outs'
+  import { outsFor } from './outs'
   import { workspace } from '../../workspace/src/api'
   import { copyText } from '../../ui-controls/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -29,34 +29,36 @@
     jpg: ImageIcon,
     svg: Shapes,
   }
-  const FORMATS = new Map<ExportId, { label: string; extension: string }>(
-    [...EXPORT_FORMATS, ...EXPORT_VARIANTS, { id: 'svg' as const, label: 'SVG', extension: 'svg' }].map((one) => [
-      one.id,
-      one,
-    ]),
-  )
-  const exportKind = $derived(exportKindFor(kind))
+  const FORMATS = [...EXPORT_FORMATS, ...EXPORT_VARIANTS, { id: 'svg', label: 'SVG', extension: 'svg' } as const]
   const outs = $derived(outsFor(kind))
   let more = $state(false)
+  const shown = $derived(
+    [...outs.first, ...(more ? outs.rest : [])].flatMap((id) => FORMATS.find((one) => one.id === id) ?? []),
+  )
+  const keys = $derived(shortcuts.hint('app.print'))
   async function run(id: ExportId) {
     ondone()
     await commandRowsLoaded()
     const command = commandRows('export').find((one) => one.id === `export-${id}`)
-    if (command && command.disabled !== true) command.run()
+    if (command && !command.disabled) command.run()
   }
   function copyMarkdown() {
     ondone()
-    const tab = workspace.tabs.find((one) => one.path === path)
-    if (tab && typeof tab.doc === 'string') void copyText(tab.doc)
+    const doc = workspace.tabs.find((one) => one.path === path)?.doc
+    if (doc !== undefined) void copyText(doc)
+  }
+  function print() {
+    ondone()
+    void runCommand('export.print')
   }
 </script>
 
 <div class="rows">
-  {#each more ? [...outs.first, ...outs.rest] : outs.first as id (id)}
-    {@const format = FORMATS.get(id)}
+  {#each shown as { id, label, extension } (id)}
     <button class="orden-row out" type="button" data-export-out={id} onclick={() => void run(id)}>
-      <Icon icon={ICONS[id] ?? FileText} size="md" /><span class="orden-row-label">{format?.label ?? id}</span
-      >{#if format}<span class="ext">.{format.extension}</span>{/if}
+      <Icon icon={ICONS[id] ?? FileText} size="md" /><span class="orden-row-label">{label}</span><span class="ext"
+        >.{extension}</span
+      >
     </button>
   {/each}
   {#if !more && outs.rest.length}
@@ -67,29 +69,17 @@
     </button>
   {/if}
 </div>
-{#if exportKind === 'note' || printable(exportKind)}
+{#if printable(kind)}
   <div class="rows split">
-    {#if exportKind === 'note'}
+    {#if kind === 'note'}
       <button class="orden-row out" type="button" onclick={copyMarkdown}>
         <Icon icon={Copy} size="md" /><span class="orden-row-label">Copy as Markdown</span>
       </button>
     {/if}
-    {#if printable(exportKind)}
-      <button
-        class="orden-row out"
-        type="button"
-        data-export-print
-        onclick={() => {
-          ondone()
-          void runCommand('export.print')
-        }}
-      >
-        <Icon icon={Printer} size="md" /><span class="orden-row-label">Print</span>
-        {#if shortcuts.hint('app.print')}<span class="ext"
-            ><kbd class="orden-keys">{shortcuts.hint('app.print')}</kbd></span
-          >{/if}
-      </button>
-    {/if}
+    <button class="orden-row out" type="button" data-export-print onclick={print}>
+      <Icon icon={Printer} size="md" /><span class="orden-row-label">Print</span>
+      {#if keys}<span class="ext"><kbd class="orden-keys">{keys}</kbd></span>{/if}
+    </button>
   </div>
 {/if}
 
