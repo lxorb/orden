@@ -248,7 +248,7 @@ def made(title, body):
 
 def into():
     at = box(".cm-content")
-    touch((at[0] + at[2]) / 2, min(at[3] - 12, at[1] + 420))
+    touch((at[0] + at[2]) / 2, min(at[3] - 12, 480))
     if not until(10, keyboard):
         raise RuntimeError("the keyboard never came up")
     time.sleep(0.8)
@@ -550,7 +550,7 @@ def quick():
 def marks():
     ev(LOG)
     ev("void (window.cured = false)")
-    for title, body in (("Dashes", ""), ("Code marks", "```\nlet a = \n```")):
+    for title, body in (("Dashes", ""),):
         made(title, body)
         into()
         if body:
@@ -602,6 +602,46 @@ def lists():
     say("   fixed", box(".cm-tooltip-autocomplete"), ev("document.elementsFromPoint(200, 90).slice(0, 4).map((one) => one.tagName + '.' + one.className)"))
 
 
+WATCH = """(() => {
+  window.seenHere = []
+  const say = (what) => window.seenHere.push([Math.round(performance.now()), what])
+  for (const type of ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointercancel', 'mousedown', 'mouseup', 'click', 'contextmenu', 'selectstart', 'focus', 'blur', 'scroll'])
+    document.addEventListener(type, (event) => say(type + (event.defaultPrevented ? ' prevented' : '') + ' ' + (event.target.className ?? event.target.nodeName).toString().slice(0, 24)), true)
+  document.addEventListener('selectionchange', () => { const s = getSelection(); say('selection ' + s.anchorOffset + ' ' + s.focusOffset) })
+  for (const name of ['collapse', 'extend', 'setBaseAndExtent', 'removeAllRanges', 'addRange']) {
+    const was = Selection.prototype[name]
+    Selection.prototype[name] = function (...given) { say('script ' + name); return was.apply(this, given) }
+  }
+  new MutationObserver((all) => say('changed ' + all.slice(0, 4).map((one) => one.type + ' ' + (one.attributeName ?? '') + ' ' + (one.target.className ?? one.target.nodeName).toString().slice(0, 20)).join(', '))).observe(document.querySelector('.cm-editor').parentElement, { subtree: true, childList: true, attributes: true, characterData: true })
+  return true
+})()"""
+
+
+def menus_when_held():
+    made("Held", "heron stands in the reeds and waits for a long time")
+    time.sleep(1)
+    ev(WATCH)
+    ev("""(() => { const one = document.createElement('div'); one.id = 'plain'; one.contentEditable = 'true'; one.textContent = 'plain stands in the reeds'; one.setAttribute('style', 'position:fixed;top:390px;left:20px;width:360px;height:60px;z-index:99999;background:white;color:black;font-size:17px;-webkit-user-select:text'); document.body.append(one); return true })()""")
+    note = "(() => { const view = window.orden, box = view.coordsAtPos(view.state.doc.toString().indexOf('stands') + 3); return [box.left, (box.top + box.bottom) / 2] })()"
+    plain = "(() => { const range = document.createRange(), words = document.querySelector('#plain').firstChild; range.setStart(words, 9); range.setEnd(words, 10); const box = range.getBoundingClientRect(); return [box.left, (box.top + box.bottom) / 2] })()"
+    for place, spot in (("note", note), ("plain", plain), ("note", note), ("plain", plain)):
+        for way in ("held", "twice", "tapped the selection"):
+            ev("(window.seenHere.length = 0, true)")
+            at = ev(spot)
+            if way == "held":
+                touch(at[0], at[1], 1.0)
+            elif way == "twice":
+                finger((at[0], at[1]), (at[0], at[1]), gap=0.08)
+            else:
+                touch(at[0], at[1], 0.05)
+            time.sleep(1.5)
+            tree = json.dumps(s("GET", "/source?format=json"))
+            say(f"   {place} {way}: {ev('getSelection().toString()')!r}", [one for one in ("Copy", "Paste", "Select All", "Look Up", "Cut") if f'"{one}"' in tree])
+            say("      ", ev("window.seenHere.slice(0, 60)"))
+            shot(f"menu-{place}-{way.split()[0]}")
+    ev("document.querySelector('#plain').remove()")
+
+
 def held():
     ev("document.querySelector('#plain')?.remove()")
     made("Held", "heron stands in the reeds and waits for a long time")
@@ -640,7 +680,7 @@ if not until(90, lambda: ev("!!window.ordenApp", 5)):
     shot("dead")
     say("the page never answered")
     sys.exit(1)
-for step in (starts, words, links, lists, quick, marks, held, turns):
+for step in (starts, menus_when_held, marks):
     say(f"== {step.__name__}")
     try:
         step()
