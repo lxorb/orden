@@ -46,7 +46,7 @@ describe('a path in an answer', () => {
   })
   test('is written safely into the mark however it is spelled', () => {
     const html = withPaths('<p><code>/tmp/a&amp;b &#39;c&#39;.md</code></p>', here())
-    expect(html).toContain('data-path="/tmp/a&#38;b &#39;c&#39;.md"')
+    expect(html).toContain('data-path="/tmp/a&amp;b &#39;c&#39;.md"')
     expect(html).toContain('<code>/tmp/a&amp;b &#39;c&#39;.md</code>')
   })
 })

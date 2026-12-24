@@ -1,8 +1,7 @@
-import type { Effort } from '../../../ai-providers/src/api'
+import { FIRST_MODE, lastMove, modeIn, movedKeys, movesAfter } from '../../../ai-providers/src/api'
+import type { Effort, Mode, Provider } from '../../../ai-providers/src/api'
 import { isEffort } from '../chat/effort'
-import type { Provider } from '../../../ai-providers/src/api'
-import { FIRST_MODE, lastMove, type Mode, modeIn, movedKeys, movesAfter } from '../../../ai-providers/src/api'
-import { isNumber, isRecord, isString, Kept } from '../../../platform/src/api'
+import { asRecord, isNumber, isString, Kept } from '../../../platform/src/api'
 import { untrack } from 'svelte'
 
 const FIRST_TASK_MODE: Mode = 'auto'
@@ -21,43 +20,25 @@ interface Prefs {
   models: Record<string, string>
   moved: number
 }
-function read(saved: unknown): Prefs {
-  const out: Prefs = {
-    mode: FIRST_MODE,
-    task: FIRST_TASK_MODE,
-    taskAsk: '',
-    taskOff: [],
-    efforts: {},
-    last: null,
-    open: {},
-    rail: true,
-    models: {},
-    moved: 0,
+function only<T>(saved: unknown, is: (value: unknown) => value is T): Record<string, T> {
+  const pairs = Object.entries(asRecord(saved))
+  return Object.fromEntries(pairs.filter((pair): pair is [string, T] => is(pair[1])))
+}
+function read(value: unknown): Prefs {
+  const saved = asRecord(value)
+  const { taskAsk, taskOff, last, moved } = saved
+  return {
+    mode: modeIn(saved.mode) ?? FIRST_MODE,
+    task: modeIn(saved.task) ?? FIRST_TASK_MODE,
+    taskAsk: isString(taskAsk) ? taskAsk : '',
+    taskOff: TASK_TOOLS.filter((one) => Array.isArray(taskOff) && taskOff.includes(one)),
+    efforts: only(saved.efforts, isEffort),
+    last: isString(last) ? last : null,
+    open: only(saved.open, isString),
+    rail: saved.rail !== false,
+    models: only(saved.models, isString),
+    moved: isNumber(moved) ? moved : 0,
   }
-  if (!isRecord(saved)) return out
-  if (saved.rail === false) out.rail = false
-  if (isNumber(saved.moved)) out.moved = saved.moved
-  out.mode = modeIn(saved.mode) ?? FIRST_MODE
-  out.task = modeIn(saved.task) ?? FIRST_TASK_MODE
-  if (isString(saved.taskAsk)) out.taskAsk = saved.taskAsk
-  if (Array.isArray(saved.taskOff)) {
-    out.taskOff = TASK_TOOLS.filter((one) => (saved.taskOff as unknown[]).includes(one))
-  }
-  if (isRecord(saved.efforts)) {
-    for (const [model, effort] of Object.entries(saved.efforts)) {
-      if (isEffort(effort)) out.efforts[model] = effort
-    }
-  }
-  if (isString(saved.last)) out.last = saved.last
-  if (isRecord(saved.open)) {
-    for (const [space, id] of Object.entries(saved.open)) if (isString(id)) out.open[space] = id
-  }
-  if (isRecord(saved.models)) {
-    for (const [provider, model] of Object.entries(saved.models)) {
-      if (isString(model)) out.models[provider] = model
-    }
-  }
-  return out
 }
 const kept = new Kept('orden:ai-sidebar', read)
 function caughtUp(prefs: Prefs): Prefs {
@@ -88,23 +69,17 @@ export function lastMode(): Mode {
 export function rememberMode(mode: Mode): void {
   remember(() => ({ mode }))
 }
-export function taskMode(): Mode {
-  return held().task
+export interface TaskPrefs {
+  mode: Mode
+  ask: string
+  off: readonly TaskTool[]
 }
-export function rememberTaskMode(mode: Mode): void {
-  remember(() => ({ task: mode }))
+export function taskPrefs(): TaskPrefs {
+  const { task, taskAsk, taskOff } = held()
+  return { mode: task, ask: taskAsk, off: taskOff }
 }
-export function taskAsk(): string {
-  return held().taskAsk
-}
-export function rememberTaskAsk(words: string): void {
-  remember(() => ({ taskAsk: words.trim() ? words : '' }))
-}
-export function taskUses(tool: TaskTool): boolean {
-  return !held().taskOff.includes(tool)
-}
-export function rememberTaskUses(tool: TaskTool, on: boolean): void {
-  remember(({ taskOff }) => ({ taskOff: [...taskOff.filter((one) => one !== tool), ...(on ? [] : [tool])] }))
+export function rememberTask({ mode, ask, off }: TaskPrefs): void {
+  remember(() => ({ task: mode, taskAsk: ask.trim() ? ask : '', taskOff: [...off] }))
 }
 export function effortFor(provider: string, model: string): Effort {
   return held().efforts[modelKey(provider, model)] ?? 'auto'

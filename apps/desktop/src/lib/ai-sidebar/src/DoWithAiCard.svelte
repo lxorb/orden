@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { Hint, Select, TextSetting } from '../../ui-controls/src/api'
-  import { type Mode, MODES, modeWord } from '../../ai-providers/src/api'
-  import { DEFAULT_ASK, rememberTaskAsk, rememberTaskMode, rememberTaskUses } from './chat-parts'
-  import { TASK_TOOLS, type TaskTool, taskAsk, taskMode, taskUses } from './chat-parts'
+  import { Hint, Select, Switch, TextSetting } from '../../ui-controls/src/api'
+  import { MODES, modeIn, modeWord } from '../../ai-providers/src/api'
+  import { DEFAULT_ASK, rememberTask, TASK_TOOLS, type TaskTool, taskPrefs } from './chat-parts'
 
-  let tasked = $state(taskMode())
-  const taskTools = $state(Object.fromEntries(TASK_TOOLS.map((one) => [one, taskUses(one)])))
-  let taskWords = $state(taskAsk())
+  let task = $state.raw(taskPrefs())
+  function change(part: Partial<typeof task>): void {
+    task = { ...task, ...part }
+    rememberTask(task)
+  }
   const TOOL_WORDS: Record<TaskTool, { label: string; hint: string }> = {
     browser: {
       label: 'Use the browser',
@@ -21,10 +22,9 @@
       hint: 'Lets a task done with AI write, move and delete notes other than the task.',
     },
   }
-  function turnTaskTool(tool: TaskTool): void {
-    const on = !taskTools[tool]
-    taskTools[tool] = on
-    rememberTaskUses(tool, on)
+  function turn(tool: TaskTool): void {
+    const off = task.off.filter((one) => one !== tool)
+    change({ off: off.length < task.off.length ? off : [...off, tool] })
   }
 </script>
 
@@ -37,12 +37,12 @@
     {@render hinted('Do with AI', 'Whether a task done with AI asks before each change or makes them on its own.')}
     <div class="orden-setting-value">
       <Select
-        value={tasked}
+        value={task.mode}
         options={MODES.filter((one) => one !== 'plan').map((one) => ({
           value: one,
           label: modeWord(one),
         }))}
-        onchange={(value: string) => rememberTaskMode((tasked = value as Mode))}
+        onchange={(value: string) => change({ mode: modeIn(value) ?? task.mode })}
         label="Do with AI"
         plain
       />
@@ -52,9 +52,9 @@
     label="Instructions"
     hint="What a task done with AI is asked to do. It still ticks the task when done, or asks in a comment."
     rows={3}
-    value={taskWords}
+    value={task.ask}
     placeholder={DEFAULT_ASK}
-    ontext={(text: string) => rememberTaskAsk((taskWords = text))}
+    ontext={(ask: string) => change({ ask })}
   />
 </div>
 
@@ -63,21 +63,9 @@
   {#each TASK_TOOLS as tool (tool)}
     {@const words = TOOL_WORDS[tool]}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="orden-setting setting pressable" onclick={() => turnTaskTool(tool)}>
+    <div class="orden-setting setting pressable" onclick={() => turn(tool)}>
       {@render hinted(words.label, words.hint)}
-      <span
-        class="orden-switch"
-        class:on={taskTools[tool]}
-        role="switch"
-        tabindex="0"
-        aria-checked={taskTools[tool]}
-        aria-label={words.label}
-        onkeydown={(event) => {
-          if (event.key !== ' ' && event.key !== 'Enter') return
-          event.preventDefault()
-          turnTaskTool(tool)
-        }}
-      ></span>
+      <Switch on={!task.off.includes(tool)} label={words.label} onchange={() => turn(tool)} />
     </div>
   {/each}
 </div>

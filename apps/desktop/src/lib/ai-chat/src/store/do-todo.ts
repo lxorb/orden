@@ -2,7 +2,7 @@ import { AGENT_WINDOW_VERBS, TOOL_NAMES } from '../../../agent-protocol/src/api'
 import { occurrenceField, type Todo } from '../../../tasks-model/src/api'
 import { unawaited, pressLoaded } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
-import { DEFAULT_ASK, TASK_TOOLS, type TaskTool, taskAsk, taskMode, taskUses } from './prefs'
+import { DEFAULT_ASK, TASK_TOOLS, taskPrefs, type TaskTool } from './prefs'
 
 const FINISH = [
   'When it is done and you are sure it is, tick it with update_task (done: true) by its id below; if it has an Occurrence below, pass that date as occurrence, or an empty occurrence when it says none.',
@@ -41,7 +41,8 @@ export async function doWithAi(todo: Todo, space: string): Promise<boolean> {
   if (todo.done || space === '') return false
   if (!(await prompt.confirm({ title: todo.title, confirmLabel: 'Do with AI' }))) return false
   const { chat } = await pressLoaded(() => import('./chat.svelte'))
-  const only = reachOf(TASK_TOOLS.filter(taskUses))
-  unawaited(chat.startAside(space, todo.title, taskMode(), askOf(todo, taskAsk()), only).catch(() => undefined))
+  const { mode, ask, off } = taskPrefs()
+  const only = reachOf(TASK_TOOLS.filter((one) => !off.includes(one)))
+  unawaited(chat.startAside(space, todo.title, mode, askOf(todo, ask), only).catch(() => undefined))
   return true
 }

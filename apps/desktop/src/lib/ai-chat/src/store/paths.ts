@@ -1,3 +1,4 @@
+import { attributeText, escapeAll } from '@orden/markdown/html'
 import { insideSpace, joinPath, spaceHolding } from '../../../platform/src/api'
 
 export interface Here {
@@ -63,11 +64,7 @@ function linksTo(said: string, here: Here): boolean {
   if (inSpace || kind === 'home' || here.system === 'windows') return true
   return TOPS.has(path.split('/')[1] ?? '')
 }
-const WRITTEN = /&(amp|lt|gt|quot|#39);/g
-const WRITTEN_AS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }
-const unwritten = (html: string) => html.replace(WRITTEN, (whole, name: string) => WRITTEN_AS[name] ?? whole)
-const written = (text: string) => text.replace(/[&<>"']/g, (one) => `&#${String(one.charCodeAt(0))};`)
-const marked = (said: string, inner: string) => `<span class="chat-path" data-path="${written(said)}">${inner}</span>`
+const marked = (said: string, inner: string) => `<span class="chat-path" data-path="${escapeAll(said)}">${inner}</span>`
 const LEADING = /^(?:[([{“‘]|&quot;|&#39;)+/
 const TRAILING = /(?:[)\]}”’.,;:!?]|&quot;|&#39;)+$/
 function wordsIn(text: string, here: Here): string {
@@ -76,7 +73,7 @@ function wordsIn(text: string, here: Here): string {
     const rest = word.slice(before.length)
     const after = TRAILING.exec(rest)?.[0] ?? ''
     const core = rest.slice(0, rest.length - after.length)
-    const said = unwritten(core)
+    const said = attributeText(core)
     if (!core || /&#?\w+;/.test(said) || !linksTo(said, here)) return word
     return before + marked(said, core) + after
   })
@@ -105,7 +102,7 @@ export function withPaths(html: string, here: Here): string {
       continue
     }
     const inner = html.slice(from, end)
-    const said = unwritten(inner)
+    const said = attributeText(inner)
     const code = whole + inner + '</code>'
     out += !inner.includes('<') && linksTo(said, here) ? marked(said.trim(), code) : code
     from = end + '</code>'.length

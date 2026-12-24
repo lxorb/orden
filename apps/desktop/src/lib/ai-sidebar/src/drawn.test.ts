@@ -12,7 +12,7 @@ describe('withCodeBars', () => {
     expect(html).toMatch(/<pre><code class="language-ts">[\s\S]*let[\s\S]*<\/code><\/pre><\/div>/)
   })
   it('escapes the label it is handed', () => {
-    expect(withCodeBars('<pre><code>x</code></pre>', 'a"b')).toContain('title="a&#34;b"')
+    expect(withCodeBars('<pre><code>x</code></pre>', 'a"b')).toContain('title="a&quot;b"')
   })
   it('tells a finished block its lines, and leaves a streaming one unsized, so each new line patches it in place', () => {
     const block = '```\none\ntwo\n```'

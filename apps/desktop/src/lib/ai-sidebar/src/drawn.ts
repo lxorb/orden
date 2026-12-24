@@ -1,5 +1,5 @@
 import type { RenderOptions } from '@orden/markdown'
-import { escapeAll } from '@orden/markdown/html'
+import { attributeText, escapeAll } from '@orden/markdown/html'
 import { viewHtml } from '../../chat-kit/src/api'
 import { notePicture } from '../../link-index/src/api'
 import { isKeptPicture } from '../../platform/src/api'
@@ -32,7 +32,7 @@ function linesIn(code: string): number {
   return code.endsWith('\n') ? Math.max(lines, 1) : lines + 1
 }
 export function withCodeBars(html: string, copy: string, sized = false): string {
-  const label = copy.replace(/[&<>"]/g, (one) => `&#${one.charCodeAt(0)};`)
+  const label = escapeAll(copy)
   return html.replace(BLOCK, (_, language: string | undefined, code: string) => {
     const named = language ? ` class="language-${language}"` : ''
     const size = sized ? ` style="--lines: ${String(linesIn(code))}"` : ''
@@ -44,15 +44,10 @@ export function withCodeBars(html: string, copy: string, sized = false): string 
     )
   })
 }
-const WRITTEN = /&(amp|lt|gt|quot|#39);/g
-const WRITTEN_AS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }
-function unwritten(attribute: string): string {
-  return attribute.replace(WRITTEN, (whole, name: string) => WRITTEN_AS[name] ?? whole)
-}
 function pictures(html: string, from: string | null, shown: ReadonlySet<string>): string {
   return html.replace(PICTURE, (whole, attributes: string) => {
     const written = /\bsrc="([^"]*)"/.exec(attributes)?.[1] ?? ''
-    const src = unwritten(written)
+    const src = attributeText(written)
     if (!src) return ''
     if (/^data:/i.test(src)) return whole
     const { here, host } = placeOf(src)

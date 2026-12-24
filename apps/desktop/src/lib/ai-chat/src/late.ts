@@ -20,18 +20,7 @@ export { sourcesFor } from './store/citations'
 export { dictation } from './store/dictate.svelte'
 export { mentionAt, mentionOf, ranked, sameMention } from './store/mentions'
 export { lasted, minutes, seconds, tokens } from './store/numbers'
-export {
-  DEFAULT_ASK,
-  railOpen,
-  rememberRail,
-  rememberTaskAsk,
-  rememberTaskMode,
-  rememberTaskUses,
-  TASK_TOOLS,
-  taskAsk,
-  taskMode,
-  taskUses,
-} from './store/prefs'
+export { DEFAULT_ASK, railOpen, rememberRail, rememberTask, TASK_TOOLS, taskPrefs } from './store/prefs'
 export { agentName, FIRST_AGENT, openCodeAgents } from './opencode/agents.svelte'
 export { openCodeSessions } from './opencode/sessions.svelte'
 export { chatToTab } from './store/reveal'
