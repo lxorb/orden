@@ -344,7 +344,8 @@ export function scanText(path: string, text: string): Hit[] {
   if (!kit) {
     let field = { shut: '', from: 0 }
     onEachTag(markup, (name, attrs, at, end) => {
-      if (/\borden-field(?![\w-])/.test(attrs)) field = { shut: `</${name}>`, from: end }
+      if (name !== 'input' && !attrs.endsWith('/') && /\borden-field(?![\w-])/.test(attrs))
+        field = { shut: `</${name}>`, from: end }
       const role = ROLE.exec(attrs)?.[1]
       const kind = role ?? (['button', 'input', 'textarea', 'dialog'].includes(name) ? name : null)
       if (kind) {
