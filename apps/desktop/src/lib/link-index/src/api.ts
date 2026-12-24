@@ -13,3 +13,14 @@ export {
 export { notePicture, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from './note-images'
 export { elsewhere } from './marks-elsewhere.svelte'
 export { pressQueryRow, queryRowsHtml, serveLinks } from './services'
+export const parts = () =>
+  Promise.all([
+    import('./brought'),
+    import('./canvas-rewrite'),
+    import('./leaving'),
+    import('./query-block'),
+    import('./rebased'),
+    import('./retarget'),
+    import('@orden/chats/pointer'),
+    import('@orden/markdown/block-names'),
+  ])

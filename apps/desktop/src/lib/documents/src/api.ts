@@ -18,3 +18,4 @@ export { holdsRetiredTab, isRetiredChat, isRetiredTab } from './retired-tabs'
 export { countText } from './counts'
 export { type Heading, headingAt, headingNames, lineOf, lineOfHeading, movesSection, scanHeadings } from './outline'
 export const sectionMoving = () => import('./sections')
+export const parts = () => import('./sections')

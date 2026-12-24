@@ -25,3 +25,15 @@ export const settling = () => import('./settling')
 export const mirrorHolding = () => import('./holding')
 export const writingDown = () => import('./write-down')
 if ('settling' in account) account.settling.doneBy(async () => (await import('./settling')).settleLocalNotes())
+export const parts = () =>
+  Promise.all([
+    import('./ancestry'),
+    import('./former-aside'),
+    import('./holding'),
+    import('./meeting'),
+    import('./merging'),
+    import('./pass'),
+    import('./returning'),
+    import('./settling'),
+    import('./write-down'),
+  ])

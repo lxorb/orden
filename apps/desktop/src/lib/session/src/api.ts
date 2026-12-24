@@ -23,3 +23,5 @@ export const loadSlots = () => import('./slot')
 export const loadSessionsLeft = () => import('./sessions-left')
 export const loadUnwritten = () => import('./unwritten')
 export const loadWritten = () => import('./written')
+export const parts = () =>
+  Promise.all([import('./sessions-left'), import('./slot'), import('./unwritten'), import('./written')])

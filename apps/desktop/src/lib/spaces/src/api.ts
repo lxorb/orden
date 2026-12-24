@@ -172,3 +172,4 @@ export function chatsUnreadIn(root = workspace.activeSpace?.root): number {
 export function chatsUnreadBesides(spaces: readonly { root: string }[], here: string): number {
   return spaces.reduce((sum, one) => (one.root === here ? sum : sum + chatsUnreadIn(one.root)), 0)
 }
+export const parts = () => Promise.all([import('./kept'), import('./space-archive')])

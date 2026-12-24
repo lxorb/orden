@@ -21,3 +21,4 @@ export const scratchpadPart: SidebarPart = {
   toggle: scratchFromDrawer,
   toTab: () => pad().then((one) => one.asNote()),
 }
+export const parts = () => Promise.all([import('./hits'), import('./pad'), import('./start.svelte')])

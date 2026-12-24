@@ -13,6 +13,10 @@ export const chatPlaces = () =>
 export const chatOpening = () => hosted().then(() => import('./view/open'))
 export const chatsDemo = () => (__ORDEN_APP__ === 'orden' ? hosted().then(() => import('./demo')) : elsewhere())
 export const chatDeleting = () => import('./deleting')
+export const chatsAskedByNotes = () =>
+  __ORDEN_APP__ === 'orden'
+    ? Promise.all([import('./deleting'), import('./leaving'), import('./places-here.svelte')])
+    : elsewhere()
 export const chatsOnAccount = () => import('./account-chats')
 export const chatContext = () => (__ORDEN_APP__ === 'orden' ? import('./context') : elsewhere())
 export const takeOldShares = async () => (await import('./old-shares')).takeOldShares()

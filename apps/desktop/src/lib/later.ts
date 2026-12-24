@@ -2,6 +2,7 @@ import { untilLoaded } from '@orden/contracts'
 import { retireChats } from './accounts/src/api'
 import { writer } from './documents/src/api'
 import { eachInTurn, type Step, startup, type Stops } from './launch/src/api'
+import { noteParts } from './note-parts'
 import { isDesktop, log, platform } from './platform/src/api'
 import { convertAll, keepWorking } from './web-backend/src/api'
 import { oneWindow } from './web-tab/src/api'
@@ -58,8 +59,13 @@ function startRight(stops: Stops): void {
   if (__ORDEN_APP__ === 'orden') {
     void untilLoaded(() => import('./tasks-model/src/api')).then(({ startTodos }) => startTodos())
     void untilLoaded(() => import('./todo-reminders/src/api')).then((one) => one.startTodoReminders())
+    void untilLoaded(() => import('./chats-client/src/api').then((one) => one.chatsAskedByNotes()))
+    void untilLoaded(() => import('./explorer/src/api'))
+    void untilLoaded(() => import('./terminal/src/api'))
   }
   void untilLoaded(() => import('./scratchpad/src/api').then((one) => one.wakeScratchpad()))
+  void untilLoaded(noteParts)
+  void untilLoaded(() => import('./pdf/src/api'))
   void untilLoaded(blankTabs)
   void untilLoaded(() => import('./overview/src/api').then((one) => one.wakeFaces()))
   void untilLoaded(() => import('./auto-tidy/src/api')).then((one) => stops.keep(one.startAutoTidy()))

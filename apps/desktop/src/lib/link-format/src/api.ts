@@ -10,3 +10,4 @@ export {
 } from './link-format'
 export type { Split } from './carve'
 export const carving = () => import('./carve')
+export const parts = () => import('./carve')
