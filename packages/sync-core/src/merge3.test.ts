@@ -197,6 +197,20 @@ describe('mergedOn takes nothing from either side', () => {
   test.each([
     ['a mark at the end', '- see a.example/x\n', '-\n', 'We plan it.\n', 'We plan it.\n'],
     [
+      'a short line that got a word its longer neighbour has',
+      '- pay\n- shop\n',
+      '- pay\n- fresh shop\n',
+      '- shop pay\n- shop bread\n',
+      '- shop pay\n- fresh shop bread\n',
+    ],
+    [
+      'a line both joined with the one above, each cut elsewhere',
+      'ship on Monday after the review\n- plan milk and call Meier\n- eggs\n',
+      'ship on Monday after the review today milk and call Meier\n- eggs\n',
+      'ship on Monday after milk and call Meier\n- eggs\n',
+      'ship on Monday after today milk and call Meier\n- eggs\n',
+    ],
+    [
       'a short line whose one word the line above has too',
       'call Meier about the milk today\n- milk\n',
       'call Meier about the milk again\n- milk and eggs\n',

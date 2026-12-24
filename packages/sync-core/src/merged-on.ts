@@ -64,26 +64,45 @@ function alike(one: Pieces, other: Pieces, sticks = false): readonly Pair[] {
   }
   return pairs
 }
-const LOOKED = 8
-function paired(one: Pieces, other: Pieces, fits: (one: string, other: string) => number): Pair[] {
+type Fits = (one: string, other: string) => number
+function fitted(one: Pieces, other: Pieces, fits: Fits): Pair[] {
+  const wide = other.length + 1
+  const fit = new Float64Array(one.length * wide)
+  const most = new Float64Array((one.length + 1) * wide)
+  for (let at = one.length - 1; at >= 0; at--) {
+    for (let there = other.length - 1; there >= 0; there--) {
+      const here = at * wide + there
+      const some = (fit[here] = fits(one[at]?.text ?? '', other[there]?.text ?? ''))
+      const both = some && some + (most[here + wide + 1] ?? 0)
+      most[here] = Math.max(both, most[here + wide] ?? 0, most[here + 1] ?? 0)
+    }
+  }
+  const out: Pair[] = []
+  let [at, there] = [0, 0]
+  while (at < one.length && there < other.length) {
+    const here = at * wide + there
+    if (fit[here] && most[here] === fit[here] + (most[here + wide + 1] ?? 0)) out.push([at++, there++])
+    else if (most[here] === most[here + wide]) at++
+    else there++
+  }
+  return out
+}
+const LOOKED = 64
+function paired(one: Pieces, other: Pieces, fits: Fits): Pair[] {
   const out: Pair[] = []
   let [at, there] = [0, 0]
   const pairs = alike(one, other)
   const [gone, come] = [new Set(pairs.map(([place]) => place)), new Set(pairs.map(([, place]) => place))]
   const mine = new Set(one.flatMap(({ text }, place) => (gone.has(place) ? [] : [text])))
   const theirs = new Set(other.flatMap(({ text }, place) => (come.has(place) ? [] : [text])))
+  const near: Fits = (left, right) => (theirs.has(left) || mine.has(right) ? 0 : fits(left, right))
   for (const [to, until] of [...pairs, [one.length, other.length] as const]) {
-    for (; there < until && at < to; there++) {
-      const right = other[there]?.text ?? ''
-      let [best, most] = [-1, 0]
-      for (let place = at; place < Math.min(to, at + LOOKED); place++) {
-        const left = one[place]?.text ?? ''
-        const fit = theirs.has(left) || mine.has(right) ? 0 : fits(left, right)
-        if (fit > most) [best, most] = [place, fit]
-      }
-      if (best < 0) continue
-      out.push([best, there])
-      at = best + 1
+    for (; at < to && there < until; at += LOOKED, there += LOOKED) {
+      const [left, right] = [
+        one.slice(at, Math.min(to, at + LOOKED)),
+        other.slice(there, Math.min(until, there + LOOKED)),
+      ]
+      for (const [place, above] of fitted(left, right, near)) out.push([at + place, there + above])
     }
     if (to < one.length && until < other.length) out.push([to, until])
     at = to + 1
@@ -195,6 +214,18 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     said += (said && level.between(last, piece)) + piece.text
     last = piece.text
   }
+  const joined = (at: number, left: string, right: string): string => {
+    const gone = (place: number) => place in was.pieces && !one.held.has(place) && !other.held.has(place)
+    let [from, to] = [at, at]
+    while (level.rows && gone(from - 1)) from--
+    while (level.rows && gone(to + 1)) to++
+    const [mine, theirs] = [new Set(tokens(left)), new Set(tokens(right))]
+    const both = (token: string) => lettersIn(token) && mine.has(token) && theirs.has(token)
+    const taken = was.pieces.slice(from, to + 1).map(({ text }, index) => {
+      return from + index === at ? text : tokens(text).filter(both).join(' ')
+    })
+    return taken.filter(Boolean).join(' ')
+  }
   let [mine, theirs]: [Added[], Added[]] = [[], []]
   let [here, there] = [0, 0]
   for (let at = 0; at <= was.pieces.length; at++) {
@@ -218,7 +249,11 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     if (!said) first = more(piece.gap, gap)
     blank = ''
     if (left.text === text || left.text === right.text) say({ gap, text: right.text })
-    else say({ gap, text: right.text === text ? left.text : level.both(text, left.text, right.text) })
+    else
+      say({
+        gap,
+        text: right.text === text ? left.text : level.both(joined(at, left.text, right.text), left.text, right.text),
+      })
   }
   const around = (which: 'lead' | 'tail') =>
     chosen(
@@ -229,21 +264,30 @@ function merged(level: Level, base: string, local: string, remote: string): stri
 }
 const lettersIn = (text: string) => (/^[\p{L}\p{N}]/u.test(text) ? text.length : 0)
 const lettersOf = (texts: readonly string[]) => texts.reduce((sum, text) => sum + lettersIn(text), 0)
-function akin(one: string, other: string): number {
-  const [mine, theirs] = [one, other].map((text) => tokens(text).filter((token) => token.trim())) as [
-    string[],
-    string[],
-  ]
-  const left = new Map<string, number>()
-  for (const text of mine) left.set(text, (left.get(text) ?? 0) + 1)
-  const shared = theirs.filter((text) => {
-    const many = left.get(text) ?? 0
-    left.set(text, many - 1)
-    return many > 0
-  })
-  const [common, least] = [lettersOf(shared), Math.min(lettersOf(mine), lettersOf(theirs))]
-  if (!least) return Number(shared.length === Math.min(mine.length, theirs.length))
-  return common < least / 2 ? 0 : common
+function likeness(): Fits {
+  const read = new Map<string, { counts: Map<string, number>; size: number; letters: number }>()
+  const readOf = (text: string) => {
+    const known = read.get(text)
+    if (known) return known
+    const list = tokens(text).filter((token) => token.trim())
+    const counts = new Map<string, number>()
+    for (const token of list) counts.set(token, (counts.get(token) ?? 0) + 1)
+    const out = { counts, size: list.length, letters: lettersOf(list) }
+    read.set(text, out)
+    return out
+  }
+  return (one, other) => {
+    const [mine, theirs] = [readOf(one), readOf(other)]
+    let [shared, common] = [0, 0]
+    for (const [token, many] of theirs.counts) {
+      const both = Math.min(many, mine.counts.get(token) ?? 0)
+      shared += both
+      if (both) common += both * lettersIn(token)
+    }
+    const least = Math.min(mine.letters, theirs.letters)
+    if (!least) return Number(shared === Math.min(mine.size, theirs.size))
+    return common < least / 2 ? 0 : common
+  }
 }
 const words: Level = {
   split: tokens,
@@ -284,7 +328,7 @@ const lines: Level = {
   split: linesOf,
   held(base, side) {
     let [at, there] = [0, 0]
-    return [...paired(base, side, akin), [base.length, side.length] as const].flatMap(([to, until]) => {
+    return [...paired(base, side, likeness()), [base.length, side.length] as const].flatMap(([to, until]) => {
       const even = to - at === until - there
       const out = Array.from({ length: even ? to - at : 0 }, (_, one) => [at + one, there + one] as const)
       if (to < base.length && until < side.length) out.push([to, until])
