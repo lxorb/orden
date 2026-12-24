@@ -260,13 +260,8 @@ export const run = {
       const all: CanvasNode[] = []
       const spot = stacked(at)
       for (const file of files) {
-        const made = await (isPdfFile(file) ? run.dropPdf(store, file, spot) : run.dropImage(store, file, spot)).catch(
-          (error: unknown) => {
-            busy.failed(`${file.name}: ${error instanceof Error ? error.message : String(error)}`)
-            return []
-          },
-        )
-        all.push(...made)
+        const dropping = isPdfFile(file) ? run.dropPdf(store, file, spot) : run.dropImage(store, file, spot)
+        all.push(...((await dropping.catch(failing(file.name))) ?? []))
       }
       pickOn(store.note, all)
     })
@@ -275,12 +270,7 @@ export const run = {
     if (store.readOnly) return []
     const label = 'Storing the image'
     const notePath = store.path ?? (await workspace.savedFirst(store.tab))
-    const stored = await busy
-      .run(label, () => storeImage(file, notePath))
-      .catch((error: unknown) => {
-        busy.failed(`${label}: ${error instanceof Error ? error.message : String(error)}`)
-        return null
-      })
+    const stored = await busy.run(label, () => storeImage(file, notePath)).catch(failing(label))
     if (!stored) return []
     const relative = storedFile(store, notePath, stored)
     if (!relative) return []
@@ -322,13 +312,12 @@ export const run = {
         pages = [Number(selected)]
       }
       const notePath = store.path ?? (await workspace.savedFirst(store.tab))
-      const root = canvasRoot(store)
-      if (!root) return []
+      if (!canvasRoot(store)) return []
       const made: CanvasNode[] = []
       const spot = 'x' in where ? stacked(where) : where
       const label = 'Import PDF'
-      try {
-        await busy.run(label, async () => {
+      await busy
+        .run(label, async () => {
           for (const number of pages) {
             const page = await doc.getPage(number)
             const natural = page.getViewport({ scale: PDF_TO_CSS })
@@ -351,14 +340,12 @@ export const run = {
             })
             const stored = await storeImage(image, notePath)
             if (!stored) continue
-            const relative = accountAddress(stored) ?? (notePath && spaceRelative(root, notePath, stored))
+            const relative = storedFile(store, notePath, stored)
             if (!relative) continue
             made.push(fileCard(relative, spot(Math.round(natural.width), Math.round(natural.height))))
           }
         })
-      } catch (error) {
-        busy.failed(`${label}: ${error instanceof Error ? error.message : String(error)}`)
-      }
+        .catch(failing(label))
       return made
     } finally {
       await task.destroy().catch(() => undefined)
@@ -521,6 +508,12 @@ function keepTheCaret() {
   for (const kind of PLACE_CARET) window.addEventListener(kind, swallow, true)
   window.addEventListener('pointerdown', done, true)
 }
+const failing =
+  (what: string) =>
+  (error: unknown): null => {
+    busy.failed(`${what}: ${error instanceof Error ? error.message : String(error)}`)
+    return null
+  }
 const takes = (note: NoteDoc): boolean =>
   workspace.documents.includes(note) &&
   pageLock.editable(note) &&

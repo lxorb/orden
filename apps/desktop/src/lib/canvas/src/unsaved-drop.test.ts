@@ -18,7 +18,25 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return Promise.resolve(undefined)
   }),
 }))
+vi.mock('../../ui-kit/src/prompt.svelte', () => ({ prompt: { choose: () => Promise.resolve('all') } }))
+vi.mock('../../pdf/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+  pdfjs: () => Promise.resolve({}),
+  loading: () => ({
+    promise: Promise.resolve({
+      numPages: 1,
+      getPage: () =>
+        Promise.resolve({
+          getViewport: () => ({ width: 600, height: 800 }),
+          render: () => ({ promise: Promise.resolve() }),
+          cleanup: () => undefined,
+        }),
+    }),
+    destroy: () => Promise.resolve(),
+  }),
+}))
 vi.stubGlobal('localStorage', memoryStorage())
+const sheet = { getContext: () => ({}), toBlob: (done: (blob: Blob) => void) => done(new Blob(['png'])) }
 const { run } = await import('./actions')
 const { CanvasStore } = await import('./store.svelte')
 const { workspace } = await import('../../workspace/src/api')
@@ -53,12 +71,21 @@ test('two pictures dropped on a new canvas at once save it once', async () => {
   expect(new Set(disk.written.filter((one) => one.endsWith('.canvas')))).toEqual(new Set([tab.path]))
   expect(store.canvas.nodes).toHaveLength(2)
 })
-test('a picture that finds no place to be kept says so instead of vanishing', async () => {
+const pdf = () => new File(['%PDF'], 'Lecture.pdf', { type: 'application/pdf' })
+test.each([
+  ['picture', picture],
+  ['PDF', pdf],
+])('a %s that finds no place to be kept says so instead of vanishing', async (_kind, file) => {
   await workspace.newCanvas()
   const tab = workspace.active!
   tab.inPrivate = true
   const store = new CanvasStore(tab)
-  await run.dropFiles(store, [picture()], { x: 0, y: 0 })
+  vi.stubGlobal('document', { createElement: () => ({ ...sheet }) })
+  try {
+    await run.dropFiles(store, [file()], { x: 0, y: 0 })
+  } finally {
+    vi.stubGlobal('document', undefined)
+  }
   expect(store.canvas.nodes).toEqual([])
   expect(busy.trouble).toMatch(/Save/)
 })
