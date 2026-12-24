@@ -52,7 +52,7 @@ describe('a folder brought in', () => {
         '_private/Next.md',
       ])
       const home = noteAt(plan, 'Wiki/Home.md')
-      expect(home).toContain('![](../_attachments/my%20cat.png)')
+      expect(home).toContain('![](/_attachments/my%20cat.png)')
       expect(home).toContain('[map](../_attachments/map.pdf)')
       expect(home).not.toContain('[.')
     },

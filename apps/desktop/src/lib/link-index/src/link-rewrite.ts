@@ -31,9 +31,10 @@ export function retargetLinks(
   text: string,
   source: string,
   to: (link: FoundLink) => string | Placed | null,
+  loose = false,
 ): string | null {
   const edits: Edit[] = []
-  for (const link of findLinks(text)) {
+  for (const link of findLinks(text, loose)) {
     const there = to(link)
     if (there === null) continue
     const written = targetFor(link, source, there)
@@ -55,7 +56,7 @@ export function retargetLinks(
   return appliedEdits(text, quotedInMatter(text, plainInMatter(text, edits)))
 }
 const OTHER_WIKILINKS = /\[\[[^\]\n]*\]\]/g
-function inTableRow(text: string, from: number, to: number): boolean {
+export function inTableRow(text: string, from: number, to: number): boolean {
   const start = text.lastIndexOf('\n', from - 1) + 1
   const end = text.indexOf('\n', to)
   const around = text.slice(start, from) + text.slice(to, end === -1 ? undefined : end)

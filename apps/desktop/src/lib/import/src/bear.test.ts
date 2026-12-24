@@ -107,7 +107,7 @@ describe('a Bear backup', () => {
       file('Trips/Iceland.md', '# Iceland\n'),
       file('Trips.md', '# Trips\n'),
     ])
-    expect(textOf(plan, 'Welcome.md')).toContain('[[Guide#Step one|Start here]] [[Guide#Step two]] [[Iceland]]')
+    expect(textOf(plan, 'Welcome.md')).toContain('[[Guide#Step one|Start here]] [[Guide#Step two]] [[Trips/Iceland]]')
   })
   test('an info.json that does not read is a note like any other', async () => {
     const plan = await readBear([

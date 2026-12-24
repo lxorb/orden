@@ -1,7 +1,7 @@
 import { type Meta, keptText, noteText } from './meta'
 import type { FormatId, ImportPlan, Planned, Trouble } from './plan'
 import { troubleOf } from './trouble'
-import { canvasFollowed, ExportFiles, isCanvas, rewriteLinks } from './rewrite'
+import { canvasFollowed, type Export, exportOf, isCanvas, rewriteLinks } from './rewrite'
 import type { Source } from './sources'
 
 interface Written {
@@ -22,20 +22,19 @@ export interface FolderOptions {
 }
 export async function folderPlan(sources: readonly Source[], options: FolderOptions): Promise<ImportPlan> {
   const placed: { source: Source; to: string; read: Placement['read'] }[] = []
-  const files = new ExportFiles()
   const renamed = new Map<string, string>()
   for (const source of sources) {
     const placement = options.place(source)
     if (!placement.to) continue
     placed.push({ source, to: placement.to, read: placement.read })
-    files.add(source.path, { path: placement.to, name: nameFor(placement.to) })
     if (placement.to !== source.path) renamed.set(source.path, placement.to)
   }
+  const all = exportOf(placed)
   const written: Planned[] = []
   const failed: Trouble[] = []
   for (const one of placed) {
     try {
-      written.push(await plannedOf(one, files, renamed))
+      written.push(await plannedOf(one, all, renamed))
     } catch (error) {
       failed.push({ path: one.source.path, why: troubleOf(error, one.source.path) })
     }
@@ -44,7 +43,7 @@ export async function folderPlan(sources: readonly Source[], options: FolderOpti
 }
 async function plannedOf(
   one: { source: Source; to: string; read: Placement['read'] },
-  files: ExportFiles,
+  all: Export,
   renamed: ReadonlyMap<string, string>,
 ): Promise<Planned> {
   if (!one.read) {
@@ -54,7 +53,7 @@ async function plannedOf(
     return { kind: 'file', path: one.to, bytes: kept, ...timesOf(one.source) }
   }
   const said = await one.read(await one.source.text(), one.source)
-  const body = rewriteLinks(said.text, { was: one.source.path, now: one.to }, files.find, files.reaches)
+  const body = rewriteLinks(said.text, { was: one.source.path, now: one.to }, all)
   return {
     kind: 'note',
     path: one.to,
@@ -63,10 +62,6 @@ async function plannedOf(
   }
 }
 const timesOf = (source: Source) => (source.times ? { times: source.times } : {})
-function nameFor(path: string): string {
-  const name = path.split('/').pop() ?? path
-  return name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '')
-}
 export function isNoteFile(path: string): boolean {
   return /\.(md|markdown|mdown|mkd|txt)$/i.test(path)
 }

@@ -1,6 +1,6 @@
 import { findLinks } from '@orden/markdown/links'
 import { afterEach, expect, test } from 'vitest'
-import { rewriteLinks } from '../src/lib/import/src/rewrite'
+import { exportOf, rewriteLinks } from '../src/lib/import/src/rewrite'
 import { formatLink, LINK_FORMATS, linkTo, linkWriting, setLinkWriting } from '../src/lib/link-format/src/api'
 
 type Target = Parameters<typeof formatLink>[0]
@@ -72,12 +72,12 @@ test('an embed stays one where a wikilink cannot name the note', () => {
   expect(formatLink({ name: 'C# basics', embed: true }, 'wikilink')).toBe('![C# basics](C%23%20basics.md)')
 })
 test('every writer in the app, an import too, follows the setting, which is a wikilink until told otherwise', () => {
-  const find = (target: string) => (target === 'old/Plan.md' ? { path: 'ideas/Plan.md', name: 'Plan' } : null)
+  const all = exportOf([{ source: { path: 'old/Plan.md' }, to: 'ideas/Plan.md' }])
   const imported = () =>
-    rewriteLinks('[the plan](old/Plan.md) [[old/Plan.md]]', { was: 'old/Monday.md', now: 'journal/Monday.md' }, find)
+    rewriteLinks('[the plan](old/Plan.md) [[old/Plan]]', { was: 'old/Monday.md', now: 'journal/Monday.md' }, all)
   expect(linkWriting()).toBe('wikilink')
   expect(linkTo('Plan')).toBe('[[Plan]]')
-  expect(imported()).toBe('[[Plan|the plan]] [[Plan]]')
+  expect(imported()).toBe('[[Plan|the plan]] [[ideas/Plan]]')
   setLinkWriting('relative')
   expect(linkTo('Plan', null, PLAN)).toBe('[Plan](../ideas/Plan.md)')
   expect(imported()).toBe('[the plan](../ideas/Plan.md) [Plan](../ideas/Plan.md)')
