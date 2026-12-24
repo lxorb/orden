@@ -65,7 +65,6 @@ const {
   branchThread,
   chatsOf,
   deleteThread,
-  findParents,
   keepOwed,
   keepThread,
   listThreads,
@@ -669,21 +668,6 @@ describe('a helper’s thread (#1062)', () => {
       expect.objectContaining({ result: expect.objectContaining({ agent: 'h-1', asks: 'Copy Gym.md' }) }),
       { kind: 'notice', code: 'command', text: '↳ check', threads: ['h-2'] },
     ])
-  })
-  test('kept before helpers said whose they were is told its parent, not a fork', async () => {
-    const parent = { ...had(), title: 'Serie 6' }
-    const helper = { ...newThread('space-1', 'a', 'm'), title: '↳ Aufgabe 5' }
-    const deeper = { ...newThread('space-1', 'a', 'm'), title: '↳ Aufgabe 5b' }
-    const fork = { ...newThread('space-1', 'a', 'm'), title: 'Serie 6' }
-    await keepThread({ ...parent, helpers: [helper.id, deeper.id, fork.id] } as Thread)
-    await keepThread({ ...helper, helpers: [deeper.id] } as Thread)
-    await keepThread(deeper)
-    await keepThread(fork)
-    expect(await findParents('space-1')).toBe(2)
-    expect((await readThread('space-1', helper.id))?.parent).toBe(parent.id)
-    expect((await readThread('space-1', deeper.id))?.parent).toBe(helper.id)
-    expect((await readThread('space-1', fork.id))?.parent).toBeUndefined()
-    expect(await findParents('space-1')).toBe(0)
   })
 })
 describe('a chat’s unread mark (#1064)', () => {

@@ -1557,25 +1557,6 @@ describe('the panel’s chats and their helpers (#1062)', () => {
     const chat = await opened()
     await waitFor(() => expect(chat.heads.map((one) => one.title)).toEqual(['↳ Aufgabe 5']))
   })
-  test('take the helpers kept before they said whose they were out of the list, once', async () => {
-    const { keepThread, readThread } = await import('../chat/threads')
-    const parent = await had('work', 'Serie 6', 3_000)
-    const helper = await had('work', '↳ Aufgabe 5', 4_000)
-    const deeper = await had('work', '↳ Aufgabe 5b', 4_500)
-    const subtask = await had('work', 'check the proof', 4_200)
-    const fork = await had('work', 'Serie 6', 5_000)
-    Object.assign(parent, { helpers: [helper.id, deeper.id, subtask.id, fork.id] })
-    Object.assign(helper, { helpers: [deeper.id] })
-    await keepThread(parent)
-    await keepThread(helper)
-    const chat = await opened()
-    await waitFor(() => expect(chat.heads.map((one) => one.title)).toEqual(['Serie 6', 'Serie 6']))
-    expect(chat.heads.map((one) => one.id).sort()).toEqual([parent.id, fork.id].sort())
-    expect((await readThread('work', deeper.id))?.parent).toBe(helper.id)
-    expect((await readThread('work', subtask.id))?.parent).toBe(parent.id)
-    expect(localStorage.getItem('orden:ai-helpers-parented:work')).toBe('true')
-    expect(chat.every).toHaveLength(5)
-  })
 })
 describe('a chat’s unread mark (#1064)', () => {
   test('comes with an answer, goes once seen, and both outlast a restart', async () => {
@@ -2777,44 +2758,6 @@ describe('a chat not written yet', () => {
     expect(draft.attachments[0]?.text).toContain('old question')
     expect(oneHere(id)?.turns).toEqual([])
   })
-  test('of the old ask panel stays there until the disk takes it', async () => {
-    const turns = [{ role: 'you', text: 'What do herons eat?' }]
-    const other = [{ role: 'you', text: 'When do egrets sleep?' }]
-    localStorage.setItem('orden:ask', JSON.stringify({ spaces: { work: turns, home: other } }))
-    refusing.write = true
-    await opened()
-    await settled()
-    expect(localStorage.getItem('orden:ask')).toContain('herons')
-    refusing.write = false
-    const windows = await Promise.all([opened(['work', 'home']), opened(['work', 'home'])])
-    for (const chat of windows)
-      await waitFor(() =>
-        expect(chat.heads.map((one) => one.title).sort()).toEqual(['What do herons eat?', 'When do egrets sleep?']),
-      )
-    expect(localStorage.getItem('orden:ask')).toBeNull()
-  })
-  test('of the old ask panel is not taken over again once it was continued', async () => {
-    const old = JSON.stringify({ spaces: { work: [{ role: 'you', text: 'What do herons eat?' }] } })
-    localStorage.setItem('orden:ask', old)
-    const chat = await opened()
-    await waitFor(() => expect(chat.heads).toHaveLength(1))
-    await chat.rename('Herons', chat.heads[0]?.id)
-    await settled()
-    localStorage.setItem('orden:ask', old)
-    await opened()
-    await waitFor(() => expect(localStorage.getItem('orden:ask')).toBeNull())
-    expect(kept.get('work')?.get('ask-work')?.body).toContain('"title":"Herons"')
-  })
-  test('of the old ask panel is not written over a file that cannot be read', async () => {
-    const old = JSON.stringify({ spaces: { work: [{ role: 'you', text: 'What do herons eat?' }] } })
-    localStorage.setItem('orden:ask', old)
-    kept.set('work', new Map([['ask-work', { head: null, body: '{"title":"Her' }]]))
-    await opened()
-    await waitFor(() => expect(readIds.filter((one) => one === 'ask-work').length).toBeGreaterThan(1))
-    await settled()
-    expect(kept.get('work')?.get('ask-work')?.body).toBe('{"title":"Her')
-    expect(localStorage.getItem('orden:ask')).toBe(old)
-  })
   test('deleted before anything was said in it gives way to one that can be asked in', async () => {
     const chat = await opened()
     const id = chat.thread?.id
@@ -3003,22 +2946,6 @@ describe('a chat not written yet', () => {
     await waitFor(() => expect(kept.get('work')?.get(id)?.body).toContain('Herons fish.'))
     await chat.openThread(id)
     expect(says(chat.thread)).toContain('Herons fish.')
-  })
-  test('given its parent keeps what another window wrote in it', async () => {
-    const chat = await asked()
-    const { id } = chat.thread!
-    await settled()
-    const { head, body } = kept.get('work')!.get(id)!
-    const newer = JSON.parse(body) as Thread
-    newer.turns.push({ id: 'b1', role: 'you', at: 9, parts: [], draft: { text: 'from B', attachments: [] } })
-    kept.get('work')?.set(id, { head, body: JSON.stringify(newer) })
-    const above = { ...newer, id: 'above', title: 'Above', turns: [], helpers: [id] }
-    kept.get('work')?.set('above', { head: { ...above, turns: undefined }, body: JSON.stringify(above) })
-    const { findParents } = await import('../chat/threads')
-    expect(await findParents('work')).toBe(1)
-    await settled()
-    expect(JSON.parse(kept.get('work')?.get(id)?.body ?? '')).toMatchObject({ parent: 'above' })
-    expect(kept.get('work')?.get(id)?.body).toContain('from B')
   })
   test('in another window opens with what that window wrote while it was read here', async () => {
     const thread = await had('work', 'Herons', 1_000)

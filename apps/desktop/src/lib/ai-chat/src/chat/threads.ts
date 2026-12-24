@@ -290,35 +290,6 @@ export async function listEveryThread(spaces: readonly string[]): Promise<Listed
   )
   return each.flat()
 }
-export async function findParents(space: string): Promise<number> {
-  const threads = new Map<string, Thread & { helpers?: unknown }>()
-  for (const head of await listThreads(space)) {
-    const thread = await threadCopy(space, head.id).catch(() => null)
-    if (thread) threads.set(thread.id, thread)
-  }
-  const holders = new Map<string, string[]>()
-  for (const { id, helpers } of threads.values())
-    for (const child of listIn(helpers).filter(isString)) {
-      const above = holders.get(child) ?? []
-      above.push(id)
-      holders.set(child, above)
-    }
-  const depth = (id: string) => holders.get(id)?.length ?? 0
-  let wrote = 0
-  for (const [id, above] of holders) {
-    const child = threads.get(id)
-    if (!child || child.parent || above.includes(id)) continue
-    const parent = above.reduce((best, one) => (depth(one) > depth(best) ? one : best))
-    const title = threads.get(parent)?.title
-    if (title !== undefined && child.title === title && !child.title.startsWith('↳')) continue
-    const now = await latestThread(space, id)
-    if (!now) continue
-    now.parent = parent
-    await keepThread(now)
-    wrote++
-  }
-  return wrote
-}
 export function unreadOf(heads: readonly ThreadHead[]): Set<string> {
   const topOf = topIn(heads)
   const unread = new Set<string>()

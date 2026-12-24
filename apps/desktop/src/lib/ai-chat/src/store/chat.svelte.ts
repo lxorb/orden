@@ -62,7 +62,6 @@ import { tasks } from '../commands/tasks.svelte'
 import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
 import { readOutside, toldTurn } from '../chat/transcript'
-import { adoptOldAsk, findParentsOnce } from './adopted'
 import { cutBy, isLive } from './answer'
 import { ANSWER_BEAT, AnswerWrites, KEEP_AT_MOST, KEEP_QUIET } from './answer-writes'
 import { Answers } from './answers.svelte'
@@ -170,10 +169,8 @@ class Chat implements Panel {
   private arrived = false
   private async arrive(): Promise<void> {
     const { spaces } = this.list
-    for (const space of spaces) await adoptOldAsk(space)
-    if (this.list.spaces !== spaces || !(await this.list.read())) return
+    if (!(await this.list.read())) return
     const heads = this.every
-    unawaited(findParentsOnce(spaces).then((found) => found && this.list.read()))
     if (this.arrived || !spaces.length) return
     this.arrived = true
     const from = await this.wordsBack(heads)
