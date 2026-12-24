@@ -1,17 +1,11 @@
 import type { Turn } from '../../../ai-providers/src/api'
 import { shortcuts } from '../../../shortcuts/src/api'
+import { askingIn } from '../chat-parts'
 
-export function latestAsked(turns: readonly Turn[]): string | null {
-  for (let at = turns.length - 1; at >= 0; at--) {
-    const parts = turns[at]?.parts ?? []
-    for (let one = parts.length - 1; one >= 0; one--) {
-      const part = parts[one]
-      if (part?.kind === 'tool' && part.state === 'asking' && part.result?.approval && !part.result.questions)
-        return part.result.approval
-    }
-  }
-  return null
-}
+export const latestAsked = (turns: readonly Turn[]): string | null =>
+  askingIn(turns)
+    .flatMap(({ result }) => (result?.approval && !result.questions ? [result.approval] : []))
+    .at(-1) ?? null
 export function answerByKeys(
   event: KeyboardEvent,
   turns: readonly Turn[],

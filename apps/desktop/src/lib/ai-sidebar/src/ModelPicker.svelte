@@ -44,6 +44,21 @@
     const given = await opencode.providers().catch(() => null)
     if (given) named = Object.fromEntries(given.all.map((one) => [one.id, one.name]))
   }
+  const sources = $derived(
+    openCode
+      ? groups.map((id) => ({ id, name: named[id] ?? id, mark: null, on: id === group, pick: () => choose(id) }))
+      : providers.map((one) => ({
+          id: one.id,
+          name: one.name,
+          mark: one,
+          on: one.id === provider?.id,
+          pick: () => void chat.chooseModel(one.id, one.model),
+        })),
+  )
+  function choose(id: string) {
+    chosen = id
+    lit.set(0)
+  }
   const levels = $derived<Effort[]>(model ? ordered(model.efforts) : ['auto'])
   const columns = $derived(levels.length <= 5 ? levels.length : Math.ceil(levels.length / 2))
   let query = $state('')
@@ -134,26 +149,11 @@
       onkeydown={onKey}
       transition:fly={rise(6)}
     >
-      {#if openCode && groups.length > 1}
+      {#if sources.length > 1}
         <div class="providers">
-          {#each groups as one (one)}
-            <button
-              class="orden-chip provider"
-              class:is-on={one === group}
-              onclick={() => {
-                chosen = one
-                lit.set(0)
-              }}>{named[one] ?? one}</button
-            >
-          {/each}
-        </div>
-      {:else if !openCode && providers.length > 1}
-        <div class="providers">
-          {#each providers as one (one.id)}
-            <button
-              class="orden-chip provider"
-              class:is-on={one.id === provider?.id}
-              onclick={() => void chat.chooseModel(one.id, one.model)}><ProviderMark account={one} />{one.name}</button
+          {#each sources as one (one.id)}
+            <button class="orden-chip provider" class:is-on={one.on} onclick={one.pick}
+              >{#if one.mark}<ProviderMark account={one.mark} />{/if}{one.name}</button
             >
           {/each}
         </div>

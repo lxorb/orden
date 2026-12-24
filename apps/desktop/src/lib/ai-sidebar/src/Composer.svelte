@@ -190,7 +190,7 @@
         return
       }
       chat.taken()
-      void command.run({ args: '', thread: chat.thread, panel: chat })
+      void run(command)
       return
     }
     const chosen = found[index]
@@ -210,24 +210,20 @@
       caret = at
     })
   }
-  async function runTyped(): Promise<boolean> {
-    const typed = commandIn(chat.text)
-    if (!typed) return false
+  const run = (row: PanelCommand, args = '', typed?: string) =>
+    row.run({ args, thread: chat.thread, panel: chat, ...(typed ? { typed } : {}) })
+  async function runTyped(typed: { name: string; args: string }): Promise<boolean> {
     if (!commands.length) commands = await commandsFor(chat)
     const named = rowNamed(commands, typed.name)
     if (named?.row.available(chat.provider?.kind ?? 'compatible') !== true) return false
     chat.taken()
-    await named.row.run({
-      args: typed.args,
-      thread: chat.thread,
-      panel: chat,
-      ...(named.typed ? { typed: named.typed } : {}),
-    })
+    await run(named.row, typed.args, named.typed)
     return true
   }
   const ready = () => !chat.trouble && (!!chat.text.trim() || chat.chips.length > 0)
   async function submit() {
-    if (await runTyped()) return
+    const typed = commandIn(chat.text)
+    if (typed && (await runTyped(typed))) return
     const { thread } = chat
     chat.trouble = null
     await filesRead
@@ -309,16 +305,15 @@
     }
     if (tooMuch(name, file.size)) return
     reading += file.size
-    const reader = new FileReader()
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : ''
-      if (text.includes('\u0000')) notTaken(name)
-      else addChip({ kind: 'words', id: crypto.randomUUID(), label: file.name, text })
-    }
-    reader.onerror = unread
-    reader.onloadend = () => (reading -= file.size)
-    untilRead(new Promise((done) => reader.addEventListener('loadend', done)))
-    reader.readAsText(file)
+    untilRead(
+      file
+        .text()
+        .then((text) => {
+          if (text.includes('\u0000')) notTaken(name)
+          else addChip({ kind: 'words', id: crypto.randomUUID(), label: file.name, text })
+        }, unread)
+        .finally(() => (reading -= file.size)),
+    )
   }
   function onPaste(event: ClipboardEvent) {
     const files = [...(event.clipboardData?.files ?? [])]
@@ -420,7 +415,7 @@
   })
   async function clearGoal() {
     const named = rowNamed(await commandsFor(chat), 'goal')
-    await named?.row.run({ args: 'clear', thread: chat.thread, panel: chat })
+    if (named) await run(named.row, 'clear')
   }
 </script>
 

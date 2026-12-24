@@ -34,21 +34,16 @@
   whileShown(USAGE_EVERY, () => {
     for (const account of ai.accounts) void usage.look(account)
   })
-  async function ask(account: Provider) {
-    const { kind } = account
-    if (isLocal(kind) || kind === 'chatgpt') await plans.check({ id: account.id, kind })
+  const hasPlan = ({ kind }: Provider) => isLocal(kind) || kind === 'chatgpt'
+  async function ask({ id, kind }: Provider) {
+    if (isLocal(kind) || kind === 'chatgpt') await plans.check({ id, kind })
   }
   $effect(() => {
-    for (const account of ai.accounts) {
-      if (!isLocal(account.kind) && account.kind !== 'chatgpt') void look(account.id)
-    }
+    for (const account of ai.accounts) if (!hasPlan(account)) void look(account.id)
   })
   $effect(() => {
-    for (const account of ai.accounts) {
-      if (isLocal(account.kind) && plans.of(account.id).state === 'in') {
-        void usage.look(account)
-      }
-    }
+    for (const account of ai.accounts)
+      if (isLocal(account.kind) && plans.of(account.id).state === 'in') void usage.look(account)
   })
   async function look(id: string) {
     const found = await hasKey(id).catch((error: unknown) => {
@@ -129,17 +124,12 @@
     }
   }
   function forget(provider: Account) {
-    const { kind } = provider
-    if (!isLocal(kind) && kind !== 'chatgpt') void drop(provider)
+    if (!hasPlan(provider)) void drop(provider)
     ai.remove(provider.id)
   }
-  function engineName(engine: Engine): string {
-    if (engine === 'auto') return 'Auto'
-    if (engine === 'local') return 'This computer'
-    if (engine === 'account') return 'Orden account'
-    if (engine === 'device') return 'This device'
-    return ai.transcriber?.name ?? ''
-  }
+  const ENGINES = { auto: 'Auto', local: 'This computer', account: 'Orden account', device: 'This device' }
+  const engineName = (engine: Engine) =>
+    engine in ENGINES ? ENGINES[engine as keyof typeof ENGINES] : (ai.transcriber?.name ?? '')
   function labelOf(provider: Account): string {
     if (provider.name) return provider.name
     const email = isLocal(provider.kind) ? plans.of(provider.id).account : null

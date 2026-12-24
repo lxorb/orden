@@ -24,7 +24,7 @@ export function ranIn(turns: readonly Turn[]): Ran[] {
     ),
   )
 }
-export function spaceOfCall(part: Tool): string {
+function spaceOfCall(part: Tool): string {
   return text(answerOf(part)?.space) || text(record(part.args).space)
 }
 export function spaceNamed<T extends { id: string; name: string }>(spaces: readonly T[], named: string): T | undefined {

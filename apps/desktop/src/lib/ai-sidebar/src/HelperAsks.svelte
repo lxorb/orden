@@ -1,15 +1,11 @@
 <script lang="ts">
-  import { chat } from './chat-parts'
+  import { askingIn, chat } from './chat-parts'
   import Spawned from './Spawned.svelte'
   import Waiting from './review/Waiting.svelte'
 
   const { id }: { id: string } = $props()
   $effect(() => chat.peek(id))
-  const parts = $derived(
-    (chat.watched[id] ?? []).flatMap((turn) =>
-      turn.parts.flatMap((part) => (part.kind === 'tool' && part.state === 'asking' ? [part] : [])),
-    ),
-  )
+  const parts = $derived(askingIn(chat.watched[id] ?? []))
 </script>
 
 <Spawned threads={[id]} />

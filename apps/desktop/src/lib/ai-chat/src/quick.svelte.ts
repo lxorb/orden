@@ -4,8 +4,9 @@ import { documentOf, type EditorView, type SharedDoc, type Text } from '@orden/e
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { carried, type ContextKind, insertion } from './quick'
-import { type Part, type Thread, type Turn, ai } from '../../ai-providers/src/api'
+import { type Thread, type Turn, ai } from '../../ai-providers/src/api'
 import { textOf } from './chat/transcript'
+import { askingIn } from './store/ended'
 import { noteInFront, SELECTION_CHIP, selectionHere } from './store/around'
 import type { Around } from './store/gather'
 import type { Mention } from './store/mentions'
@@ -56,10 +57,8 @@ class Quick {
     const pending = this.chat.pending[thread.id]
     return pending !== undefined ? [...said, { role: 'you', text: pending.text }] : said
   }
-  get asked(): Extract<Part, { kind: 'tool' }>[] {
-    return this.drawn.flatMap((turn) =>
-      turn.parts.flatMap((part) => (part.kind === 'tool' && part.state === 'asking' ? [part] : [])),
-    )
+  get asked() {
+    return askingIn(this.drawn)
   }
   get running(): boolean {
     const { thread } = this.now

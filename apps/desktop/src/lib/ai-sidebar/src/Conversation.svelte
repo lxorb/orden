@@ -45,10 +45,7 @@
   const running = $derived(chat.running.includes(id))
   const pending = $derived(chat.pending[id])
   const steering = $derived(chat.steering[id] ?? [])
-  const lastModel = $derived.by(() => {
-    for (let at = turns.length - 1; at >= 0; at--) if (turns[at]?.role === 'model') return at
-    return -1
-  })
+  const lastModel = $derived(turns.map((one) => one.role).lastIndexOf('model'))
   const asked = $derived(turns.filter((one) => one.role === 'you').length)
   const working = $derived(chat.working(id))
   const helpers = $derived(id ? askingUnder(chat.every, chat.states, id) : [])
