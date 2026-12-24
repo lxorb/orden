@@ -64,26 +64,19 @@
   let enrolled = $state<boolean | null>(null)
   onMount(() => {
     if (!isDesktop) return
-    void invoke<unknown>('ai_cli_enroll_read').then(
-      (said) => {
-        const { offered, on } = (said ?? {}) as { offered?: unknown; on?: unknown }
-        enrolled = offered === true ? on !== false : null
-      },
-      () => undefined,
-    )
+    void invoke<unknown>('ai_cli_enroll_read').then((said) => {
+      const { offered, on } = (said ?? {}) as { offered?: unknown; on?: unknown }
+      enrolled = offered === true ? on !== false : null
+    })
   })
   let shortcuts = $state(false)
   onMount(() => {
     if (!isDesktop || platform() !== 'macos') return
-    void invoke<boolean>('shortcuts_offered').then(
-      (said) => (shortcuts = said),
-      () => undefined,
-    )
+    void invoke<boolean>('shortcuts_offered').then((said) => (shortcuts = said))
   })
   function enroll() {
-    if (enrolled === null) return
-    enrolled = !enrolled
-    void invoke('ai_cli_enroll_write', { on: enrolled }).catch(() => undefined)
+    const on = !enrolled
+    void invoke('ai_cli_enroll_write', { on }).then(() => (enrolled = on))
   }
   onMount(() => {
     if (settingsWindow().at !== 'access') return
@@ -172,7 +165,7 @@
 
         {#if shortcuts}
           <div class="card">
-            <button class="orden-setting agent" onclick={() => void invoke('open_shortcuts').catch(() => undefined)}>
+            <button class="orden-setting agent" onclick={() => void invoke('open_shortcuts')}>
               <AgentMark name="Apple Shortcuts" />
               <span class="name">
                 Apple Shortcuts
