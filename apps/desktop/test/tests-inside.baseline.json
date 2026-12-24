@@ -1100,7 +1100,6 @@
   "apps/desktop/src/lib/tab-strip/src/to-space.test.ts": 1,
   "apps/desktop/src/lib/tab-strip/src/twins.test.ts": 1,
   "apps/desktop/src/lib/tab-strip/src/unloading.test.ts": 6,
-  "apps/desktop/src/lib/tab-strip/src/wheel.test.ts": 1,
   "apps/desktop/src/lib/tab-strip/test/contract.test.ts": 3,
   "apps/desktop/src/lib/tasks-model/test/board.test.ts": 1,
   "apps/desktop/src/lib/tasks-model/test/contract.test.ts": 1,

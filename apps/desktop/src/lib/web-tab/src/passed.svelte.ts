@@ -1,7 +1,7 @@
 import type { Modifier } from '../../double-tap/src/api'
 import { fullscreen } from '../../ui-kit/src/api'
 import { isRecord } from '../../platform/src/api'
-import { doubleTaps } from '../../shortcuts/src/api'
+import { heard } from '../../shortcuts/src/api'
 import type { Page } from './pages.svelte'
 import { sought } from './seek'
 
@@ -34,7 +34,7 @@ export function readAsk(value: unknown): Ask | null {
 export const addressing = $state<{ asked: { page: Page } | null }>({ asked: null })
 export function answer(tab: string, page: Page, key: Passed): void {
   const tapped = TAPS[key]
-  if (tapped) void doubleTaps().then(({ heard }) => heard(tapped))
+  if (tapped) heard(tapped)
   else if (key === 'address') addressing.asked = { page }
   else if (key === 'escape' && fullscreen.hides) void fullscreen.leave()
   else if (key === 'find' || key === 'next' || key === 'previous') sought(tab, page, key)

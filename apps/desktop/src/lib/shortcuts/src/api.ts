@@ -15,5 +15,5 @@ export {
   showTab,
 } from './registry'
 export { shortcuts } from './shortcuts.svelte'
+export { hear, heard, hearTaps, runTap } from './tapped'
 export const shortcutPresets = () => import('./presets')
-export const doubleTaps = () => import('./tapped')

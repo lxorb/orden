@@ -1,7 +1,6 @@
 import { DoubleTap, type Modifier, tapOf } from '../../double-tap/src/api'
 import { fromPage } from '../../ui-kit/src/api'
-import { ran } from '../../usage/src/api'
-import { type AppContext, offeredHere, SHORTCUTS } from './registry'
+import { type AppContext, offeredHere, ran, SHORTCUTS } from './registry'
 import { shortcuts } from './shortcuts.svelte'
 
 type Hearer = (key: Modifier) => void

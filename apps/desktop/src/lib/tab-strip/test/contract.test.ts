@@ -17,7 +17,7 @@ vi.stubGlobal('localStorage', {
 const { tabMenus, unloadTabs } = await import('../src/api')
 const { placed } = await import('../src/layout')
 const { twins } = await import('../src/twins')
-const { wheelAlong } = await import('../src/wheel')
+const { wheelAlong } = await import('../src/scroll')
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
 function sources(folder: string): string[] {
