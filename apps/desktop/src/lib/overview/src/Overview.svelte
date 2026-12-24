@@ -536,6 +536,7 @@
     if (!out) gone()
   }
   function begin() {
+    webPages().clearWay()
     letLaterGo()
     phase = 'flying'
     document.documentElement.dataset.overview = 'slide'

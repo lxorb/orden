@@ -1328,42 +1328,50 @@ describe('a page something comes over', () => {
     expect(commands()).not.toContain('web_place')
   })
 })
-test('a picture already being taken when the overview opens is not waited for: the page is put out of its place at once', async () => {
-  await built()
-  await settle()
+describe('a page the overview opens over (lxorb/orden-issues#2899)', () => {
+  const AWAY = { tab: 'a', visible: true, pane: { x: -OUT_OF_THE_WAY } }
   let landed = (): void => undefined
-  photographing = new Promise<void>((go) => (landed = go))
-  pages.of('a').shot = null
-  const taking = pages.retake('a', pages.of('a'))
-  calls.length = 0
-  let held = false
-  const holding = pages.holdStill()?.then(() => (held = true))
-  await vi.waitFor(() => expect(held).toBe(true))
-  expect(last('web_place')).toMatchObject({ tab: 'a', visible: true, pane: { x: -OUT_OF_THE_WAY } })
-  landed()
-  await Promise.all([taking, holding])
-  await pages.letGo()
-  await settle()
-  photographing = null
-})
-test('pages held still are out of their place at once, their pictures come after, and they go back as it closes', async () => {
-  await built()
-  await settle()
-  let landed = (): void => undefined
-  photographing = new Promise<void>((go) => (landed = go))
-  pages.of('a').shot = null
-  calls.length = 0
-  await pages.holdStill()
-  await vi.waitFor(() => {
-    expect(last('web_place')).toMatchObject({ tab: 'a', visible: true, pane: { x: -OUT_OF_THE_WAY } })
-    expect(last('web_shot')).toEqual({ tab: 'a', quick: true })
+  beforeEach(async () => {
+    await built()
+    await settle()
+    photographing = new Promise<void>((go) => (landed = go))
+    photo = 'data:image/jpeg;base64,now'
+    pages.of('a').shot = null
+    calls.length = 0
   })
-  landed()
-  await settle()
-  await pages.letGo()
-  await settle()
-  expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
-  photographing = null
+  afterEach(async () => {
+    landed()
+    photographing = null
+    photo = null
+    await pages.letGo()
+    await settle()
+  })
+  test('keeps its place until its picture stands there, and has it back as the overview closes', async () => {
+    const holding = pages.holdStill()
+    await settle()
+    expect(last('web_shot')).toEqual({ tab: 'a', quick: true })
+    expect(commands()).not.toContain('web_place')
+    landed()
+    await holding
+    expect(pages.of('a').shot).toBe('data:image/jpeg;base64,now')
+    expect(last('web_place')).toMatchObject(AWAY)
+    await pages.letGo()
+    expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
+  })
+  test('gives its place up as the overview starts to move, picture or none', async () => {
+    void pages.holdStill()
+    await settle()
+    pages.clearWay()
+    await vi.waitFor(() => expect(last('web_place')).toMatchObject(AWAY))
+  })
+  test('gives its place up when no picture of it can be had', async () => {
+    photo = null
+    const holding = pages.holdStill()
+    landed()
+    await holding
+    expect(pages.of('a').shot).toBeNull()
+    expect(last('web_place')).toMatchObject(AWAY)
+  })
 })
 test('a page glanced at before the overview opens is pictured quick', async () => {
   await built()
@@ -1425,7 +1433,7 @@ describe('where a page stands, in every state it can be in', () => {
     both.flatMap((blank) =>
       (['out', 'leaving', 'in'] as const).flatMap((stand) =>
         both.flatMap((lent) =>
-          both.flatMap((still) =>
+          (['none', 'waits', 'moves'] as const).flatMap((hold) =>
             (['no', 'asked', 'stands'] as const).flatMap((veil) =>
               both.flatMap((dozing) =>
                 both.flatMap((grounded) =>
@@ -1434,7 +1442,7 @@ describe('where a page stands, in every state it can be in', () => {
                     blank,
                     stand,
                     lent,
-                    still,
+                    hold,
                     veil,
                     dozing,
                     grounded,
@@ -1461,10 +1469,10 @@ describe('where a page stands, in every state it can be in', () => {
       )
     }
   })
-  test('a page in its pane is never over a layer, and gives way whole to the overview or once its picture stands in', () => {
+  test('a page in its pane is never over a layer, and gives way whole once its picture stands in or the overview moves', () => {
     for (const one of drawn.filter((each) => each.stand === 'in')) {
       const said = placementOf(one)
-      const covered = one.still || one.veil === 'stands'
+      const covered = { none: false, waits: one.veil !== 'asked', moves: true }[one.hold] || one.veil === 'stands'
       if (covered && one.dozing && !one.lent) expect(said?.visible).toBe(false)
       else if (covered && one.layering === 'hollows') expect(said).toEqual(awayFrom(pane))
       else {
@@ -1475,7 +1483,7 @@ describe('where a page stands, in every state it can be in', () => {
   })
   test('its drawing is followed only while something covers it and it is not held still', () => {
     for (const one of drawn) {
-      const open = one.stand === 'in' && !one.still
+      const open = one.stand === 'in' && one.hold === 'none'
       expect(watchOf(one)).toBe(!open ? 'none' : one.veil !== 'no' ? 'half' : one.room?.shaded ? 'sharp' : 'none')
     }
   })

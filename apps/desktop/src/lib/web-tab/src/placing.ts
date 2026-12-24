@@ -42,12 +42,13 @@ export interface Room extends Over {
 export type Layering = 'cut' | 'hollows'
 export type Stand = 'out' | 'leaving' | 'in'
 export type Veil = 'no' | 'asked' | 'stands'
+export type Hold = 'none' | 'waits' | 'moves'
 export interface Standing {
   room: Room | null
   blank: boolean
   stand: Stand
   lent: boolean
-  still: boolean
+  hold: Hold
   veil: Veil
   dozing: boolean
   grounded: boolean
@@ -72,20 +73,20 @@ export function placementOf(page: Standing): Placement | null {
   if (!room || page.blank || stand === 'leaving') return null
   const { pane, frame, corner } = room
   const here = stand === 'in'
-  const covered = page.still || page.veil === 'stands'
+  const covered = page.veil === 'stands' || page.hold === 'moves' || (page.hold === 'waits' && page.veil !== 'asked')
   const cut = !here ? null : covered ? ALL : page.grounded ? room.shaded : room.cut
   const seen = page.lent || (here && !(page.dozing && cut?.all))
   if (!seen) return { pane, visible: false, away: false, frame: null, cut }
   if (!here || (cut?.all && page.layering === 'hollows')) return awayFrom(pane)
   return { pane, visible: true, away: false, frame, cut, ...(corner && { corner }) }
 }
-export function veilOver(veil: Veil, dimmed: boolean, seen: boolean): Veil {
-  if (!dimmed) return 'no'
+export function veilOver(veil: Veil, covered: boolean, seen: boolean): Veil {
+  if (!covered) return 'no'
   if (veil !== 'no') return veil
   return seen ? 'asked' : 'stands'
 }
-export function watchOf({ room, stand, still, veil }: Pick<Standing, 'room' | 'stand' | 'still' | 'veil'>): Watch {
-  if (stand !== 'in' || still) return 'none'
+export function watchOf({ room, stand, hold, veil }: Pick<Standing, 'room' | 'stand' | 'hold' | 'veil'>): Watch {
+  if (stand !== 'in' || hold !== 'none') return 'none'
   return veil !== 'no' ? 'half' : room?.shaded ? 'sharp' : 'none'
 }
 interface Up {
