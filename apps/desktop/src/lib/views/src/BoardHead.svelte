@@ -93,12 +93,8 @@
     background: color-mix(in srgb, var(--pill, var(--muted)) 30%, transparent);
   }
   .plain {
-    min-width: 0;
-    overflow: hidden;
     color: var(--text-strong);
     font-weight: var(--weight-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .head.circled {
     gap: var(--space-2);
