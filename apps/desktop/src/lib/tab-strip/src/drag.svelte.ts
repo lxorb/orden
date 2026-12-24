@@ -3,17 +3,12 @@ import type { Landing } from '../../panes/src/api'
 import { clampedStart, gathered, moved, type Named, nearestSlot, reorderSlack } from './layout'
 
 export const THRESHOLD = 10
-export interface Press {
-  pointer: number
+export interface Held {
   tabId: string
   ids: readonly string[]
-  plain: boolean
   along: number
-  x: number
-  y: number
   grab: number
   grabY: number
-  finger: boolean
 }
 export interface Frame {
   order: readonly Named[]
@@ -21,27 +16,24 @@ export interface Frame {
   room: number
 }
 export type Ending =
-  | { kind: 'click' }
   | { kind: 'moved'; tabId: string; ids: string[]; from: number; to: number; before: string | null }
   | { kind: 'out'; tabId: string; ids: string[] }
 export class TabDrag {
-  tabId = $state<string | null>(null)
+  held = $state.raw<Held | null>(null)
   out = $state(false)
   pointer = $state({ x: 0, y: 0 })
   private along = $state(0)
   private before = $state<string | null>(null)
-  private press: Press | null = null
   private turned = 0
   constructor(private readonly frame: () => Frame) {}
   get on(): boolean {
-    return this.tabId !== null
+    return this.held !== null
   }
-  get pressing(): Press | null {
-    return this.press
+  get tabId(): string | null {
+    return this.held?.tabId ?? null
   }
   get ids(): string[] {
-    if (this.tabId === null) return []
-    const carried = this.press?.ids ?? []
+    const carried = this.held?.ids ?? []
     return this.frame().order.flatMap((one) => (carried.includes(one.id) ? [one.id] : []))
   }
   private get strip() {
@@ -50,7 +42,7 @@ export class TabDrag {
   }
   get x(): number {
     const { widths, from, before } = this.strip
-    return clampedStart(this.along - (this.press?.grab ?? 0) - before, widths[from] ?? 0, this.frame().room)
+    return clampedStart(this.along - (this.held?.grab ?? 0) - before, widths[from] ?? 0, this.frame().room)
   }
   get slot(): number {
     const { order, widths, from } = this.strip
@@ -67,23 +59,17 @@ export class TabDrag {
     const { order, from } = this.strip
     this.before = order.filter((_, at) => at !== from)[slot]?.id ?? null
   }
-  down(press: Press) {
-    this.press = press
-    this.turned = press.along
+  lift(held: Held) {
+    this.held = held
+    this.along = this.turned = held.along
+    this.aim(this.strip.from)
   }
-  move(along: number, x: number, y: number, inside: boolean): boolean {
-    const press = this.press
-    if (!press) return false
+  move(along: number, x: number, y: number, inside: boolean) {
     this.pointer = { x, y }
     this.along = along
-    if (!this.on) {
-      if (Math.hypot(x - press.x, y - press.y) <= THRESHOLD) return false
-      this.tabId = press.tabId
-      this.aim(this.strip.from)
-    }
     if (!inside) {
       this.out = true
-      return true
+      return
     }
     const { widths, from } = this.strip
     const { slot } = this
@@ -94,23 +80,17 @@ export class TabDrag {
       this.turned = along
     }
     this.out = false
-    return true
   }
   release(): Ending {
-    const { tabId, ids, out } = this
-    let ending: Ending = { kind: 'click' }
-    if (tabId !== null && out) ending = { kind: 'out', tabId, ids }
-    else if (tabId !== null) {
-      const { slot, laid } = this
-      const before = laid.order[slot + 1]?.id ?? null
-      ending = { kind: 'moved', tabId, ids, from: this.strip.from, to: slot, before }
-    }
+    const { ids, out, slot, laid } = this
+    const { from } = this.strip
+    const tabId = this.tabId ?? ''
     this.cancel()
-    return ending
+    if (out) return { kind: 'out', tabId, ids }
+    return { kind: 'moved', tabId, ids, from, to: slot, before: laid.order[slot + 1]?.id ?? null }
   }
   cancel() {
-    this.press = null
-    this.tabId = null
+    this.held = null
     this.out = false
   }
 }

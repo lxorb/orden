@@ -8,7 +8,9 @@
     dragged,
     draggedAiChat,
     draggedBookmark,
+    drags,
     dropOver,
+    type Grip,
     isAiChatDrag,
     isBookmarkDrag,
     isTreeDrag,
@@ -34,7 +36,7 @@
   import { soundMark } from '../../spaces/src/api'
   import { TabMark, chosenIcon, initialOf } from '../../marks/src/api'
   import { askPlace } from '../../save-place/src/api'
-  import { arrival, handOver, keyOf, picks, register, stripOf, TabDrag } from './drag.svelte'
+  import { arrival, handOver, keyOf, picks, register, stripOf, TabDrag, THRESHOLD } from './drag.svelte'
   import {
     type Bounds,
     endOf,
@@ -338,29 +340,21 @@
     workspace.panes.dragging = null
   }
   const chip = $derived.by(() => {
-    if (!drag.out) return null
-    const press = drag.pressing
-    if (!press) return null
+    const { held } = drag
+    if (!drag.out || !held) return null
     const width = widths[sized.findIndex((one) => one.id === drag.tabId)] ?? 0
-    const left = drag.pointer.x - press.grab
+    const left = drag.pointer.x - held.grab
     const target = landing?.kind === 'strip' ? stripOf(landing.paneId) : undefined
-    return { left, top: target ? target.top() : drag.pointer.y - press.grabY, width }
+    return { left, top: target ? target.top() : drag.pointer.y - held.grabY, width }
   })
   const carriedTab = $derived(tabs.find((one) => one.id === drag.tabId) ?? null)
   let carry = $state.raw<Awaited<ReturnType<typeof tabCarrying>> | null>(null)
-  function capture(node: HTMLElement, pointerId: number) {
-    try {
-      node.setPointerCapture(pointerId)
-    } catch {
-      // Nothing to hold on to, and nothing that needs holding.
-    }
-  }
-  function pressed(event: PointerEvent, tab: Tab, at: number) {
+  function pressed(event: PointerEvent, tab: Tab) {
     if (event.button === 1) {
       event.preventDefault()
       return
     }
-    if (event.button !== 0 || drag.pressing) return
+    if (event.button !== 0) return
     if (!carry) {
       void here(tabCarrying()).then((one) => {
         carry = one
@@ -368,83 +362,56 @@
       })
     }
     if (!picks.loaded) void loadPicking()
-    const finger = event.pointerType === 'touch'
-    let plain = false
-    if (!finger && picksWith(event)) {
+    if (event.pointerType === 'touch') return
+    if (picksWith(event)) {
       event.preventDefault()
       const loaded = picks.loaded
-      if (!loaded) {
-        void loadPicking().then((one) => pickWith(one, event, tab))
-        return
-      }
-      if (pickWith(loaded, event, tab) !== tab.id) return
-    } else {
-      plain = picked.has(tab.id)
-      if (!finger && !plain) picking?.chosen.clear()
-      if (!finger) workspace.activate(tab.id)
-    }
-    const node = event.currentTarget as HTMLElement
-    const top = node.closest('.tab')?.getBoundingClientRect().top ?? event.clientY
-    const along = alongOf(event.clientX)
-    drag.down({
-      pointer: event.pointerId,
-      tabId: tab.id,
-      ids: !finger && picked.has(tab.id) ? [...picked] : [tab.id],
-      plain,
-      along,
-      x: event.clientX,
-      y: event.clientY,
-      grab: along - (base[at]?.x ?? 0),
-      grabY: event.clientY - (top + TOP),
-      finger,
-    })
-    if (!finger) capture(node, event.pointerId)
-  }
-  const pressOf = (event: PointerEvent) => (drag.pressing?.pointer === event.pointerId ? drag.pressing : null)
-  function movedTo(event: PointerEvent) {
-    const press = pressOf(event)
-    if (!press || !strip) return
-    if (!(event.buttons & 1)) {
-      released(event)
+      if (loaded) pickWith(loaded, event, tab)
+      else void loadPicking().then((one) => pickWith(one, event, tab))
       return
     }
-    const lifting = !drag.on
-    const up = drag.move(
-      alongOf(event.clientX),
-      event.clientX,
-      event.clientY,
-      holds(
-        strip.getBoundingClientRect(),
-        event.clientX,
-        event.clientY,
-        press.finger ? MAGNETISM.touch : MAGNETISM.mouse,
-      ),
-    )
-    if (!up) return
-    if (lifting) {
-      onMark = false
-      closing?.letGo()
-      strip.querySelector(`.pick[data-tab="${press.tabId}"]`)?.dispatchEvent(new CustomEvent('orden-took-over'))
-    }
-    carry?.follow(drag, paneId)
+    if (!picked.has(tab.id)) picking?.chosen.clear()
+    workspace.activate(tab.id)
   }
+  const carries = (tab: Tab): Grip => ({
+    slop: THRESHOLD,
+    lift(down, node) {
+      const finger = down.pointerType === 'touch'
+      const chosen = !finger && picked.has(tab.id)
+      if (!finger && picksWith(down) && !chosen) return null
+      const along = alongOf(down.clientX)
+      const top = node.closest('.tab')?.getBoundingClientRect().top ?? down.clientY
+      drag.lift({
+        tabId: tab.id,
+        ids: chosen ? [...picked] : [tab.id],
+        along,
+        grab: along - (base[sized.findIndex((one) => one.id === tab.id)]?.x ?? 0),
+        grabY: down.clientY - (top + TOP),
+      })
+      closing?.letGo()
+      const pull = finger ? MAGNETISM.touch : MAGNETISM.mouse
+      return {
+        move({ clientX: x, clientY: y }) {
+          if (!strip) return
+          drag.move(alongOf(x), x, y, holds(strip.getBoundingClientRect(), x, y, pull))
+          carry?.follow(drag, paneId)
+        },
+        drop: released,
+        undone: giveUp,
+      }
+    },
+  })
   function settle(tabId: string) {
     settling = tabId
     setTimeout(() => {
       if (settling === tabId) settling = null
     }, dur(210))
   }
-  function released(event: PointerEvent) {
-    const press = pressOf(event)
-    if (!press) return
+  function released() {
     const from = chip
     const where = workspace.panes.landing
     const ending = drag.release()
     unfollow()
-    if (ending.kind === 'click') {
-      if (press.plain) picking?.chosen.clear()
-      return
-    }
     settle(ending.tabId)
     const many = ending.ids.length > 1 ? picking : null
     if (ending.kind === 'moved') {
@@ -478,22 +445,7 @@
     settle(tabId)
     if (from) flyHome(tabId, from)
   }
-  function lost(event: PointerEvent) {
-    if (pressOf(event)) giveUp()
-  }
-  function keyed(event: KeyboardEvent) {
-    if (!drag.on || event.key !== 'Escape') return
-    event.preventDefault()
-    event.stopPropagation()
-    giveUp()
-  }
-  $effect(() => {
-    if (drag.on && !carriedTab) untrack(giveUp)
-  })
-  onDestroy(() => {
-    if (drag.on) giveUp()
-    closing?.letGo()
-  })
+  onDestroy(() => closing?.letGo())
   const widthOf = (node: HTMLElement) => parseFloat(node.style.width) || 0
   function arrive(node: HTMLElement, { id, x }: { id: string; x: number }) {
     const from = arrival(id)
@@ -608,14 +560,6 @@
       node ? hovering.restOn(tab, node, focused) : hovering.leave(tab.id),
     )
 </script>
-
-<svelte:window
-  onkeydowncapture={keyed}
-  onpointermovecapture={movedTo}
-  onpointerupcapture={released}
-  onpointercancelcapture={lost}
-  onlostpointercapturecapture={lost}
-/>
 
 <div class="strip" bind:clientWidth={whole} in:together|global>
   {#if steps && walking}
@@ -750,6 +694,7 @@
             onclick={(event) => {
               resumes(event, tab.id)
               if (event.detail > 0 && picksWith(event)) return
+              if (event.detail > 0 && picked.has(tab.id)) picking?.chosen.clear()
               workspace.activate(tab.id)
               if (event.target instanceof Element && event.target.closest('.orden-unsaved')) {
                 askPlace(tab.id)
@@ -762,11 +707,12 @@
             }}
             onpointerdown={(event) => {
               onMark = event.target instanceof Element && !!event.target.closest('.face')
-              pressed(event, tab, at)
+              pressed(event, tab)
             }}
             onmousedown={(event) => {
               if (event.button === 0) event.preventDefault()
             }}
+            use:drags={carries(tab)}
             use:longPress={(event) => showMenu(event, tab)}
           >
             <span class="face" class:hidden={!parts.mark} class:unloaded={tab.unloaded}

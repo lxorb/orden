@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest'
-import { TabDrag, THRESHOLD } from './drag.svelte'
+import { TabDrag } from './drag.svelte'
 
 let tabs: string[]
 let width: number
@@ -14,29 +14,15 @@ function pressed(id: string, ids = [id]) {
     room: 800,
   }))
   const along = tabs.indexOf(id) * width + 30
-  drag.down({ pointer: 1, tabId: id, ids, plain: false, along, x: along, y: 20, grab: 30, grabY: 0, finger: false })
+  drag.lift({ tabId: id, ids, along, grab: 30, grabY: 0 })
   return drag
 }
 const to = (drag: TabDrag, along: number, inside = true, y = 20) => drag.move(along, along, y, inside)
 const shown = (drag: TabDrag) => drag.laid.order.map((one) => one.id)
-describe('a press on a tab', () => {
-  test('is a click until it has gone ten pixels', () => {
-    const drag = pressed('a')
-    expect(to(drag, 30 + THRESHOLD)).toBe(false)
-    expect(drag.on).toBe(false)
-    expect(drag.release()).toEqual({ kind: 'click' })
-  })
-  test('then lifts, and the tab is fixed to the pointer where it was grabbed', () => {
-    const drag = pressed('b')
-    expect(to(drag, 130 + THRESHOLD + 1)).toBe(true)
-    expect(drag.on).toBe(true)
-    expect(drag.x).toBe(100 + THRESHOLD + 1)
-  })
-  test('diagonally too: the distance is the straight line', () => {
-    const drag = pressed('a')
-    drag.move(30 + 8, 30 + 8, 20 + 8, true)
-    expect(drag.on).toBe(true)
-  })
+test('a lifted tab is fixed to the pointer where it was grabbed', () => {
+  const drag = pressed('b')
+  to(drag, 141)
+  expect(drag.x).toBe(111)
 })
 describe('a tab carried along the strip', () => {
   test("takes the next slot once past the neighbour's middle", () => {
@@ -79,7 +65,7 @@ describe('a tab carried along the strip', () => {
     to(drag, 30 + 251)
     drag.cancel()
     expect(drag.on).toBe(false)
-    expect(drag.release()).toEqual({ kind: 'click' })
+    expect(shown(drag)).toEqual(tabs)
   })
 })
 describe('tabs that come and go while one is carried', () => {
