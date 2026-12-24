@@ -364,7 +364,7 @@ class Run {
       const gone = before.map((entry) => entry.id).filter((id) => !after.has(id))
       for (const id of [...gone, ...asked(before, action.target)]) {
         this.book.deleted.add(id)
-        this.book.deletedBy.set(id, new Set([...(this.book.deletedBy.get(id) ?? []), device]))
+        this.book.deletedLast.add(id)
       }
       this.trash.set(device, [...(this.trash.get(device) ?? []), ...gone])
       for (const id of gone) {
@@ -377,7 +377,7 @@ class Run {
       const shown = new Set(before.map((entry) => entry.id))
       for (const id of back) {
         if (!shown.has(id)) this.book.restored.add(id)
-        this.book.deletedBy.get(id)?.delete(device)
+        this.book.deletedLast.delete(id)
         for (const marker of this.binned.get(words(id)) ?? []) this.book.retired.delete(marker)
       }
       this.trash.set(

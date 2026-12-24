@@ -16,7 +16,7 @@ export interface Ledger {
   copies: Set<string>
   restored: Set<string>
   deleted: Set<string>
-  deletedBy: Map<string, Set<number>>
+  deletedLast: Set<string>
   joined: Map<string, string>
   named: Map<string, string>
   renamed: Map<string, Set<string>>
@@ -30,7 +30,7 @@ export function ledger(initial: Iterable<string>): Ledger {
     copies: new Set(),
     restored: new Set(),
     deleted: new Set(),
-    deletedBy: new Map(),
+    deletedLast: new Set(),
     joined: new Map(),
     named: new Map(),
     renamed: new Map(),
@@ -139,13 +139,15 @@ export function judge(
     if (!book.deleted.has(id)) failures.push(`${id} is deleted and nobody deleted it`)
   }
   const real = (id: string) => (live.has(id) ? id : (account.aliases?.[id] ?? book.joined.get(id) ?? id))
-  const unwanted = new Set([...book.deletedBy].flatMap(([id, by]) => (by.size ? [real(id)] : [])))
+  const unwanted = new Set([...book.deletedLast].map(real))
   for (const id of new Set([...book.restored].map(real))) {
     if (!live.has(id) && !unwanted.has(id)) failures.push(`${id} was restored and is not there`)
   }
   const given = new Map<string, Set<string>>()
   for (const [id, names] of book.renamed) {
-    given.set(real(id), new Set([...(given.get(real(id)) ?? []), ...[...names].map(stem)]))
+    const first = real(id) === id ? undefined : book.named.get(real(id))
+    const all = first === undefined ? [...names] : [...names, first]
+    given.set(real(id), new Set([...(given.get(real(id)) ?? []), ...all.map(stem)]))
   }
   for (const entry of account.entries) {
     const first = book.named.get(entry.id)
