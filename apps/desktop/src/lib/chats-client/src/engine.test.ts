@@ -278,6 +278,51 @@ describe('three devices in one chat', () => {
     await ana.engine.sync(CHAT)
     expect(ana.engine.rowOf(CHAT)?.readSeq).toBe(5)
   })
+  test('what the disk refuses to let go stays owed until it writes again (lxorb/orden-issues#2755)', async () => {
+    const account = new Account()
+    const ana = await device(account, 'user:ana')
+    await ana.engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'hello', parent: 'nobody' })
+    await vi.waitFor(() => expect(ana.engine.pending(CHAT)[0]?.refused).toBe('gone'))
+    const write = vi.spyOn(ana.cache, 'write').mockRejectedValue(new Error('the disk is full'))
+    const outbox = ana.engine.pending(CHAT)
+    await expect(ana.engine.discard(CHAT, 'm1')).rejects.toThrow('the disk is full')
+    await expect(ana.engine.retry(CHAT, 'm1')).rejects.toThrow('the disk is full')
+    await expect(ana.engine.takeBack(CHAT, { kind: 'delete', id: 'e2', target: 'm1' })).rejects.toThrow()
+    expect(ana.engine.pending(CHAT)).toEqual(outbox)
+    write.mockRestore()
+    await ana.engine.takeBack(CHAT, { kind: 'delete', id: 'e2', target: 'm1' })
+    await settle([ana])
+    expect(await ana.cache.outbox()).toEqual([])
+  })
+  test('a message taken back just as its answer comes keeps its files for the draft (lxorb/orden-issues#2755)', async () => {
+    const account = new Account()
+    const cache = new MemoryCache()
+    const remote = account.remote('user:ana', () => true)
+    const gates: (() => void)[] = []
+    const gate = () => new Promise<void>((go) => gates.push(go))
+    const post: Remote['post'] = async (chat, events) => {
+      const said = await remote.post(chat, events)
+      await gate()
+      return said
+    }
+    const engine = new ChatEngine(cache, { ...remote, post }, () => 'user:ana')
+    engines.push(engine)
+    await engine.refresh()
+    await engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'hello' }, undefined, ['f1'])
+    await vi.waitFor(() => expect(gates).toHaveLength(1))
+    const went: string[] = []
+    engine.listen((change) => change.t === 'outbox' && went.push(...(change.went ?? [])))
+    const write = cache.write.bind(cache)
+    vi.spyOn(cache, 'write').mockImplementationOnce((changes) => gate().then(() => write(changes)))
+    const back = engine.takeBack(CHAT, { kind: 'delete', id: 'e2', target: 'm1' }, true)
+    await vi.waitFor(() => expect(gates).toHaveLength(2))
+    gates[0]?.()
+    await engine.sync(CHAT)
+    gates[1]?.()
+    await back
+    await vi.waitFor(() => expect(engine.pending(CHAT).map((row) => row.id)).toEqual(['e2']))
+    expect(went).toEqual([])
+  })
   test('a row let go while its batch is on the way is not kept again by the answer (lxorb/orden-issues#2158)', async () => {
     const account = new Account()
     const ana = await device(account, 'user:ana')
@@ -297,7 +342,7 @@ describe('three devices in one chat', () => {
     engines.push(engine)
     await engine.queue(CHAT, { kind: 'edit', id: 'e1', target: 'never-placed', body: 'again' })
     await vi.waitFor(() => expect(held).toHaveLength(1))
-    await engine.drop(['e1'])
+    await engine.drop((row) => row.id === 'e1')
     const answered = new Promise<void>((heard) => engine.listen((change) => change.t === 'outbox' && heard()))
     for (const go of held.splice(0)) go()
     await answered
@@ -341,6 +386,7 @@ describe('a stopped engine', () => {
         body: `line ${String(one)}`,
       })
     }
+    await drained()
     online = true
     await engine.flush(CHAT)
     expect(posted).toEqual([50])
@@ -446,7 +492,7 @@ describe('a stopped engine', () => {
         engine.fill(CHAT),
         engine.sync(CHAT),
         engine.flush(CHAT),
-        engine.drop(['e9']),
+        engine.drop((row) => row.id === 'e9'),
       ])
       expect([what, asked.length, await kept()]).toEqual([what, 1, before])
     }
@@ -665,13 +711,13 @@ describe('two windows on one outbox store (lxorb/orden-issues#2179)', () => {
     await first.engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'one', parent: 'nowhere' })
     await first.engine.queue(CHAT, { kind: 'post', id: 'e2', message: 'm2', body: 'two', parent: 'nowhere' })
     const second = await device(account, 'user:ana', cache)
-    await first.engine.drop(['e1'])
+    await first.engine.drop((row) => row.id === 'e1')
     await second.engine.flush(CHAT)
     expect(second.engine.pending(CHAT).map((row) => [row.id, row.refused])).toEqual([
       ['e1', 'gone'],
       ['e2', 'gone'],
     ])
-    await first.engine.drop(['e2'])
+    await first.engine.drop((row) => row.id === 'e2')
     await second.engine.retry(CHAT, 'm2')
     second.online = false
     await second.engine.flush(CHAT)
@@ -717,6 +763,7 @@ describe('an event about a message still on its way (lxorb/orden-issues#2179)', 
           ? { kind: 'edit', id: 'e2', target: 'm1', body: 'first, mended' }
           : { kind: 'post', id: 'e2', message: 'm2', body: 'under it', parent: 'm1' },
       )
+      await drained()
       online = true
       await engine.flush(CHAT)
       expect(slowed, about).toBe(true)
@@ -779,6 +826,7 @@ describe('an event about a message still on its way (lxorb/orden-issues#2179)', 
     await engine.load()
     await engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'first, again' })
     await engine.queue(CHAT, { kind: 'edit', id: 'e2', target: 'm1', body: 'first, mended' })
+    await drained()
     online = true
     await engine.flush(CHAT)
     expect(engine.pending(CHAT).map((row) => [row.id, row.refused])).toEqual([['e1', 'invalid']])
