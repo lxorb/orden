@@ -437,6 +437,7 @@ def round_trip(app: App, desk: Desk, name: str, hole: dict[str, float] | None, o
     time.sleep(1.2)
     how += " " + toggled(app, desk, False, pressed)
     app.until("!document.documentElement.hasAttribute('data-overview')", 8)
+    print(f"[{name}] the overview was gone, or given up on, {time.time() * 1000 - pressed[-1][0]:.0f} ms after it was told to close", flush=True)
     time.sleep(0.8)
     frames = film.stop()
     log = app.eval(TAKE)
