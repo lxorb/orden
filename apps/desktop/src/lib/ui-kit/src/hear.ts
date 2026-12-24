@@ -1,3 +1,5 @@
+import { onDestroy } from 'svelte'
+
 type Events = WindowEventMap & DocumentEventMap
 type Run<E> = ((event: E) => void) | EventListenerObject
 type Ear = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
@@ -19,3 +21,14 @@ export const together =
   }
 export const each = <K extends keyof Events>(types: readonly K[], run: Run<Event>) =>
   Object.fromEntries(types.map((type) => [type, run])) as Record<K, Run<Event>>
+export function whileHere(): <T>(asked: Promise<T>) => Promise<T> {
+  let here = true
+  onDestroy(() => (here = false))
+  return <T>(asked: Promise<T>) =>
+    new Promise<T>((resolve, reject) => {
+      asked.then(
+        (value) => here && resolve(value),
+        (error: unknown) => here && reject(error instanceof Error ? error : new Error(String(error))),
+      )
+    })
+}
