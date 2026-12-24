@@ -479,7 +479,7 @@ export async function readFeed(
       const { id, kind, parent, name, deleted, seq, size, at } = item
       const heardNow = {
         ...{ kind, parent, name, deleted, seq },
-        ...(kind === 'file' ? { file_key: item.hash || null, size } : {}),
+        ...(kind === 'file' ? { file_key: item.hash || null } : {}),
         ...(core.world.lazy && shapeOf(kind) ? { size, mtime: at } : {}),
       }
       const unheard = { id, space_id: space.id, local_path: '', file_key: null, written_hash: null, mtime: null }
