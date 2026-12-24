@@ -3,10 +3,10 @@ import { platform } from './tauri'
 
 const CONTROL = 0x20
 const DELETE = 0x7f
-export function nameable(step: string): string {
+export function nameable(step: string, onDisk = false): string {
   if (/^\.{0,2}$/.test(step)) return step
   const kept = platform() === 'windows' ? step.replace(/[. ]+$/, '') : step
-  return isReserved(kept) || !kept ? `_${kept}` : kept
+  return !kept || (onDisk && isReserved(kept)) ? `_${kept}` : kept
 }
 export function insideOnly(said: string): string | null {
   const folded = said.replace(/\\/g, '/').trim()

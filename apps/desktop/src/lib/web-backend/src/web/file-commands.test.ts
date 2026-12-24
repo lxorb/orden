@@ -18,6 +18,7 @@ type Step = [command: string, args: Record<string, unknown>, answer?: unknown]
 interface Case {
   name: string
   spaces?: true
+  only?: 'store' | 'disk'
   given: Files
   steps: Step[]
   after: Files
@@ -34,7 +35,7 @@ interface Listed {
   children: Listed[]
 }
 const TABLE = new URL('../../test/file-commands.json', import.meta.url)
-const cases = JSON.parse(readFileSync(TABLE, 'utf8')) as Case[]
+const cases = (JSON.parse(readFileSync(TABLE, 'utf8')) as Case[]).filter((one) => one.only !== 'disk')
 const rules = JSON.parse(readFileSync(new URL('../../test/rules.json', import.meta.url), 'utf8')) as Rules
 const PATHS = new Set(['path', 'root', 'from', 'to', 'fresh'])
 const encoder = new TextEncoder()

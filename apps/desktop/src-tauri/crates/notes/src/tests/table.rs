@@ -19,11 +19,21 @@ const FIELDS: [&str; 8] =
     ["token", "id", "from", "path", "trashedAt", "taken_at", "modified", "created"];
 type Files = BTreeMap<String, Value>;
 
+#[derive(Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Only {
+    #[default]
+    Neither,
+    Store,
+    Disk,
+}
 #[derive(Deserialize)]
 struct Case {
     name: String,
     #[serde(default)]
     spaces: bool,
+    #[serde(default)]
+    only: Only,
     given: Files,
     steps: Vec<Vec<Value>>,
     after: Files,
@@ -173,7 +183,8 @@ fn bare(roots: [&Path; 2], said: Value) -> Value {
 #[test]
 fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
     let cases: Vec<Case> = serde_json::from_str(TABLE).expect("the table");
-    for Case { name, spaces, given, steps, after, trash } in cases {
+    let here = cases.into_iter().filter(|one| one.only != Only::Store);
+    for Case { name, spaces, given, steps, after, trash, .. } in here {
         let dir = tempfile::tempdir().expect("a temp folder");
         let own = tempfile::tempdir().expect("a folder of settings");
         for kept in ["history", "themes"] {

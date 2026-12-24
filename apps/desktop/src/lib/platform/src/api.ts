@@ -56,6 +56,7 @@ export {
   insideSpace,
   isHiddenPath,
   isMarkdownPath,
+  filesOnDisk,
   isPicturePath,
   KEPT_HOME,
   keptShaped,

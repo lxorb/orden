@@ -1,7 +1,17 @@
 import type { Read, WroteOver } from '@orden/contracts'
 import { invoke as crate } from '../../../crate/src/api'
-import { folderOf, joinPath, log, mustRead, normalise, samePath, withinSpace } from '../../../platform/src/api'
-import { besideOf, named, webInvoke } from '../web/commands'
+import {
+  folderOf,
+  joinPath,
+  log,
+  mustRead,
+  nameOf,
+  normalise,
+  refusedOnDisk,
+  samePath,
+  withinSpace,
+} from '../../../platform/src/api'
+import { besideOf, webInvoke } from '../web/commands'
 import { TAKEN } from '../web/store'
 import { arrivingFrom, below, whole } from './bytes'
 import type { Arriving, Coming } from './folder'
@@ -33,10 +43,7 @@ function keptSide({ mount: { folder, web }, inside }: NonNullable<ReturnType<typ
       return { bytes, modified: seen.modified, made: seen.made, drop: () => folder.remove(path, seen.modified) }
     },
     empty: (rest) => webInvoke('remove_empty_folder', { path: at(rest) }),
-    async bring(coming) {
-      for (const { rest, take } of coming) if (!take) named(at(rest))
-      await folder.bring(inside, coming)
-    },
+    bring: (coming) => folder.bring(inside, coming),
   }
 }
 function diskSide(path: string): Side {
@@ -60,6 +67,8 @@ function diskSide(path: string): Side {
     },
     empty: (rest) => crate('remove_empty_folder', { path: at(rest) }),
     async bring(coming) {
+      const refused = refusedOnDisk(coming.map(({ rest }) => nameOf(at(rest))))
+      if (refused) throw refused
       const folder = !coming[0]?.take
       const top = folder ? joinPath(folderOf(path), `.${crypto.randomUUID()}.orden.tmp`) : path
       const wrote: string[] = []

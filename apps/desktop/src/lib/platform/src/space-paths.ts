@@ -160,6 +160,7 @@ export function keptShaped(root: string): boolean {
   const name = parts.at(-1)
   return parts.length > 2 && parts.at(-3) === KEPT_HOME && !!name && parts.at(-2) === name
 }
+export const filesOnDisk = (root: string): boolean => isNative && !keptShaped(root)
 export function coveredBy(keys: ReadonlySet<string>, at: string): string | null {
   if (!keys.size) return null
   for (let path = at; ;) {

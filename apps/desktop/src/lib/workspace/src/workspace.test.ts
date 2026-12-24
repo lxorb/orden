@@ -2885,13 +2885,7 @@ describe('following a link to a note the space has not got', () => {
     expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/space/notes.txt'])
   })
   test('and writes nothing at all for a link that climbs out of the space', async () => {
-    for (const target of [
-      '../../../.bashrc',
-      '..\\..\\Desktop\\evil',
-      'notes/../../x',
-      'C:/Windows/System32/x',
-      'NUL',
-    ]) {
+    for (const target of ['../../../.bashrc', '..\\..\\Desktop\\evil', 'notes/../../x', 'C:/Windows/System32/x']) {
       sent.length = 0
       workspace.tabs = []
       await workspace.followLink(asked(target))
