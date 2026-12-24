@@ -153,3 +153,10 @@ test('calls a server sends without numbering them stay two calls', () => {
     { id: 'b', name: 'read_note', args: { path: 'b.md' } },
   ])
 })
+test('one call whose every piece carries an id of its own stays one call', () => {
+  const reader = completions.reader(null)
+  const pieces = [{ name: 'read_note' }, { arguments: '{"path":' }, { arguments: '"a.md"}' }]
+  for (const [at, one] of pieces.entries())
+    reader.heard({ choices: [{ delta: { tool_calls: [{ index: 0, id: `t${String(at)}`, function: one }] } }] })
+  expect(reader.answer().calls).toEqual([{ id: 't0', name: 'read_note', args: { path: 'a.md' } }])
+})
