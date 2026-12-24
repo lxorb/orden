@@ -340,6 +340,7 @@ macro_rules! desktop_commands {
             orden_extensions::extensions::extensions_update,
             orden_extensions::extensions::extensions_page,
             orden_extensions::extensions::extensions_named,
+            orden_extensions::extensions::press::extension_press,
             orden_extensions::extensions::popup::extension_popup_open,
             orden_extensions::extensions::popup::extension_popup_place,
             orden_extensions::extensions::popup::extension_popup_close,

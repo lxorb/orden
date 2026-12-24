@@ -189,6 +189,15 @@ class Extensions {
     void removing.catch((error: unknown) => (this.failed = saidBy(error)))
     await this.moved(removing)
   }
+  async press(one: Extension, tab: string): Promise<string | null> {
+    try {
+      if (one.action && (await invoke<boolean>('extension_press', { id: one.id, tab }))) return null
+    } catch (error) {
+      this.change(one.id, { problem: saidBy(error) })
+      return null
+    }
+    return this.optionsOf(one.id)
+  }
   async optionsOf(id: string): Promise<string | null> {
     return invoke<string>('extensions_page', { id, options: true }).catch(() => null)
   }

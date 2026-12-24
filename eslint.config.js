@@ -586,6 +586,21 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/desktop/src-tauri/crates/extensions/src/extensions/press_*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.serviceworker,
+        ...globals.webextensions,
+        ...Object.fromEntries(
+          ['ORDEN_SAYS', 'ORDEN_HELD', 'ORDEN_WINDOW', 'ORDEN_TAB', 'ORDEN_ADDRESS', 'ORDEN_MESSAGE'].map((one) => [
+            one,
+            'readonly',
+          ]),
+        ),
+      },
+    },
+  },
+  {
     files: ['**/*.test.ts', '**/test/**/*.ts'],
     rules: {
       '@typescript-eslint/require-await': 'off',
