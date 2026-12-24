@@ -151,6 +151,7 @@ interface Realm {
 }
 export class Device {
   readonly kept = new Map<string, string>()
+  readonly stored = new Set<string>()
   readonly server = new Server()
   readonly lives: Life[] = []
   readonly log: string[] = []
@@ -186,6 +187,7 @@ export class Device {
       if (this.gone() || (kept.get(key) ?? null) === value) return
       if (value === null) kept.delete(key)
       else kept.set(key, value)
+      if (key === 'orden:session' && value !== null) this.stored.add(value)
       const from = this.here.getStore()
       for (const realm of this.realms.values()) {
         if (realm === from) continue
