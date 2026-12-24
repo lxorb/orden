@@ -781,12 +781,10 @@ fn ready(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         trace::mark("window placement");
         let building = orden_system::appearance::own_frame(engine::ui_window(app, &config)?);
         if let Some(at) = orden_placement::placement::away() {
-            let window = orden_placement::placement::built_away(building, at)?;
-            orden_crashes::stall::watch_page(handle, window.as_ref(), "the window's");
+            orden_placement::placement::built_away(building, at)?;
         } else if uris::launched_quietly(handle) {
             let window = building.visible(false).build()?;
             orden_placement::top_edge::mind(&window.as_ref().window());
-            orden_crashes::stall::watch_page(handle, window.as_ref(), "the window's");
         } else {
             let colour = orden_system::ground::remembered(handle);
             let at_once = colour.is_some() && !cfg!(target_os = "macos");
@@ -796,7 +794,6 @@ fn ready(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             };
             let window = orden_placement::placement::settled(building.visible(at_once))?;
             orden_placement::top_edge::mind(&window.as_ref().window());
-            orden_crashes::stall::watch_page(handle, window.as_ref(), "the window's");
             if !at_once {
                 #[cfg(target_os = "macos")]
                 orden_system::lights::hold(&window);
