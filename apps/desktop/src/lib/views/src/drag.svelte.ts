@@ -1,5 +1,5 @@
 import type { Row, Value } from '@orden/bases'
-import { carryThumb, isThumbCarrying } from '../../ui-kit/src/api'
+import { drags, type Grip } from '../../ui-kit/src/api'
 
 export interface Point {
   x: number
@@ -13,117 +13,8 @@ export interface Taken {
 export const takenBy = (property: string | undefined, from: Taken | undefined): Taken | null =>
   from?.property === property ? (from ?? null) : null
 type Take = (row: Row, at: Point, place: HTMLElement, from: Taken | undefined) => void
-const SLOP = 4
-const HOLD = 350
-const THUMB_SLOP = SLOP * 2
-function keepThumb(event: TouchEvent) {
-  if (isThumbCarrying() && event.cancelable) event.preventDefault()
-}
-const listening = new WeakMap<HTMLElement, number>()
-export function holdsThumb(node: HTMLElement) {
-  const list = node.parentElement ?? node
-  const rows = listening.get(list) ?? 0
-  if (rows === 0) list.addEventListener('touchmove', keepThumb, { passive: false })
-  listening.set(list, rows + 1)
-  node.style.setProperty('-webkit-touch-callout', 'none')
-  return {
-    destroy() {
-      const left = (listening.get(list) ?? 1) - 1
-      listening.set(list, left)
-      if (left === 0) list.removeEventListener('touchmove', keepThumb)
-    },
-  }
-}
-type PullState = 'pressed' | 'lifted' | 'moved'
-export interface Pull {
-  state: () => PullState
-  cancel: () => void
-}
-let running: Pull | null = null
-export function pull(
-  down: PointerEvent,
-  {
-    slop = SLOP,
-    hold = false,
-    lift,
-    move,
-    end,
-  }: {
-    slop?: number
-    hold?: boolean
-    lift?: () => void
-    move: (event: PointerEvent) => void
-    end: (event: PointerEvent | null, was: PullState) => void
-  },
-): Pull | null {
-  if (down.isPrimary) running?.cancel()
-  if (running) return null
-  const thumb = hold && down.pointerType === 'touch'
-  let state: PullState = 'pressed'
-  const listening = new AbortController()
-  const { signal } = listening
-  const rise = () => {
-    state = 'lifted'
-    if (thumb) carryThumb(true)
-    lift?.()
-  }
-  const held = thumb ? setTimeout(rise, HOLD) : undefined
-  const finish = (event: PointerEvent | null, holding = false) => {
-    if (signal.aborted) return
-    listening.abort()
-    running = null
-    clearTimeout(held)
-    if (state !== 'pressed') {
-      if (thumb) carryThumb(false)
-      const click = new AbortController()
-      const over = () => setTimeout(() => click.abort(), 0)
-      window.addEventListener('click', swallow, { capture: true, once: true, signal: click.signal })
-      if (!holding) over()
-      else
-        for (const next of ['pointerup', 'pointercancel', 'pointerdown'])
-          window.addEventListener(next, over, { capture: true, signal: click.signal })
-    }
-    end(event, state)
-  }
-  const own = (heard: (event: PointerEvent) => void) => (event: PointerEvent) => {
-    if (event.pointerId === down.pointerId) heard(event)
-  }
-  const moved = own((event) => {
-    const far = Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY)
-    if (state === 'pressed') {
-      if (thumb && far > THUMB_SLOP) finish(null)
-      if (thumb || far < slop) return
-      rise()
-    }
-    event.preventDefault()
-    if (!thumb || far > THUMB_SLOP) state = 'moved'
-    move(event)
-  })
-  const escaped = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape') return
-    event.preventDefault()
-    event.stopPropagation()
-    finish(null, true)
-  }
-  window.addEventListener('pointermove', moved, { passive: false, signal })
-  window.addEventListener(
-    'pointerup',
-    own((event) => finish(event)),
-    { signal },
-  )
-  window.addEventListener(
-    'pointercancel',
-    own(() => finish(null)),
-    { signal },
-  )
-  window.addEventListener('keydown', escaped, { capture: true, signal })
-  running = { state: () => state, cancel: () => finish(null, true) }
-  return running
-}
-function swallow(event: MouseEvent) {
-  event.preventDefault()
-  event.stopPropagation()
-}
+export const SLOP = 4
+export const HOLD = 350
 class Dragging {
   row = $state.raw<Row | null>(null)
   label = $state('')
@@ -194,72 +85,53 @@ export interface Carry {
   from?: Taken
 }
 export function draggable(node: HTMLElement, start: Carry) {
-  let carry = start
-  let pulling: Pull | null = null
-  let frame = 0
-  const thumb = holdsThumb(node)
-  const aim = (at: Point) => {
-    dragging.x = at.x
-    dragging.y = at.y
-  }
-  const move = (event: PointerEvent) => {
-    const at = { x: event.clientX, y: event.clientY }
-    aim(at)
-    const target = targetAt(at)
-    if (target !== dragging.over) {
-      dragging.over?.classList.remove('is-taking')
-      target?.classList.add('is-taking')
-      dragging.over = target
-    }
-    cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(() => nudge(at))
-  }
-  const down = (event: PointerEvent) => {
-    if (carry.disabled || event.button !== 0) return
-    if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
-    const next = pull(event, {
-      hold: true,
-      move,
-      lift() {
-        aim({ x: event.clientX, y: event.clientY })
-        dragging.row = carry.row
-        dragging.label = carry.label
-        node.classList.add('is-carried')
-      },
-      end(up, was) {
-        pulling = null
-        cancelAnimationFrame(frame)
-        if (was === 'pressed') return
-        const { over, row } = dragging
-        node.classList.remove('is-carried')
-        over?.classList.remove('is-taking')
-        dragging.row = null
-        dragging.over = null
-        if (up && was === 'moved' && over && row)
-          takers.get(over)?.(row, { x: up.clientX, y: up.clientY }, over, carry.from)
-      },
-    })
-    if (next) pulling = next
-  }
-  const menu = (event: Event) => {
-    if (pulling?.state() === 'lifted') pulling.cancel()
-    if (pulling?.state() !== 'moved') return
-    event.preventDefault()
-    event.stopImmediatePropagation()
-  }
-  node.addEventListener('pointerdown', down)
-  node.addEventListener('contextmenu', menu, true)
-  return {
-    update(next: Carry) {
-      carry = next
-    },
-    destroy() {
-      thumb.destroy()
-      node.removeEventListener('pointerdown', down)
-      node.removeEventListener('contextmenu', menu, true)
-      pulling?.cancel()
-    },
-  }
+  const grip = (carry: Carry): Grip | null =>
+    carry.disabled
+      ? null
+      : {
+          slop: SLOP,
+          hold: HOLD,
+          lift(down) {
+            let frame = 0
+            const aim = (at: PointerEvent) => {
+              dragging.x = at.clientX
+              dragging.y = at.clientY
+            }
+            const aimOver = (target: HTMLElement | null) => {
+              if (target === dragging.over) return
+              dragging.over?.classList.remove('is-taking')
+              target?.classList.add('is-taking')
+              dragging.over = target
+            }
+            const done = () => {
+              cancelAnimationFrame(frame)
+              node.classList.remove('is-carried')
+              aimOver(null)
+              dragging.row = null
+            }
+            aim(down)
+            dragging.row = carry.row
+            dragging.label = carry.label
+            node.classList.add('is-carried')
+            return {
+              move(event) {
+                aim(event)
+                const at = { x: event.clientX, y: event.clientY }
+                aimOver(targetAt(at))
+                cancelAnimationFrame(frame)
+                frame = requestAnimationFrame(() => nudge(at))
+              },
+              drop(event) {
+                const { over } = dragging
+                done()
+                if (over) takers.get(over)?.(carry.row, { x: event.clientX, y: event.clientY }, over, carry.from)
+              },
+              undone: done,
+            }
+          },
+        }
+  const held = drags(node, grip(start))
+  return { update: (next: Carry) => held.update(grip(next)), destroy: held.destroy }
 }
 export function placeAmong(items: readonly Element[], at: Point, across = false): number {
   for (let index = 0; index < items.length; index++) {

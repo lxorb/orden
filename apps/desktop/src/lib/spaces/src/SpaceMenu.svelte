@@ -2,14 +2,24 @@
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import type { SharedItem } from '../../accounts/src/api'
   import { FileMark, fileMark } from '../../marks/src/api'
-  import { arrive, letGo, LIST_STEP, longPress, menu, roving, SharedMark, viewport } from '../../ui-kit/src/api'
+  import {
+    arrive,
+    letGo,
+    LIST_STEP,
+    longPress,
+    menu,
+    roving,
+    SharedMark,
+    spendClick,
+    viewport,
+  } from '../../ui-kit/src/api'
   import RowMore from './RowMore.svelte'
   import { newSpace, spaceMenu } from './api'
   import SpaceList from './SpaceList.svelte'
   import { spacePicker } from './space-picker.svelte'
   import { SpaceTyping } from '../../space-pick/src/api'
   import { sharedWithYou } from '../../sharing/src/api'
-  import { spendClick, trap } from '../../ui-controls/src/api'
+  import { trap } from '../../ui-controls/src/api'
   import { type Space, workspace } from '../../workspace/src/api'
 
   const { close }: { close: () => void } = $props()

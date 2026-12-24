@@ -135,7 +135,6 @@ export function swipeRow(node: HTMLElement, acts: SwipeActs) {
     pointermove: move,
     pointerup: up,
     pointercancel: cancel,
-    'orden-took-over': cancel,
   })
   return {
     update(next: SwipeActs) {
