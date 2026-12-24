@@ -1,5 +1,5 @@
 import './lib/backend-ports'
-import './lib/platform/src/api'
+import { invoke } from './lib/platform/src/api'
 import './lib/no-workspace-ports'
 import './lib/theme-ports'
 import '@orden/themes'
@@ -12,3 +12,4 @@ if (!target) throw new Error('quick-add.html has no #app to mount into')
 theme.init(false)
 const { default: Window } = await loadQuickAddWindow()
 export default mount(Window, { target })
+void invoke('page_ready').catch(() => undefined)

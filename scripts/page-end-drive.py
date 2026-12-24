@@ -2,7 +2,6 @@ from __future__ import annotations
 import ctypes
 import json
 import sys
-import time
 from collections.abc import Callable
 from typing import Any
 from devtools import WINDOW, Session, crash, targets
@@ -115,11 +114,11 @@ def walk(app: Driven, args: Any) -> None:
         end()
         if app.until("return orden.workspace && !window.__before ? true : null", 60) is not True:
             app.wrong.append(f"the window's own page never came back after {how}")
-    window_ended("its renderer ended", lambda: crash(debug, *WINDOW))
+    for when in ("ended", "ended again once it was back"):
+        window_ended(f"its renderer {when}", lambda: crash(debug, *WINDOW))
     print(f"the window came back with the web tab: {app.eval(f'return orden.workspace.tabs.some((one) => one.id === {json.dumps(tab)})')}", flush=True)
     if sys.platform != "win32":
         return
-    time.sleep(10)
     def engine_lets_go() -> None:
         if not let_go(app.pid):
             raise SystemExit("no page's process could be ended")

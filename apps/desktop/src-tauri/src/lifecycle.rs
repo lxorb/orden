@@ -55,6 +55,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         }
         RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => {
             launch::page_gone(app, &label);
+            crate::own_page::over(&label);
             app.state::<orden_agents::endpoint::Waiting>().forget(&label);
             change(app, |quit| quit.gone(&label));
             orden_crashes::crashes::window_gone(&label);
