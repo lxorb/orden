@@ -1,21 +1,20 @@
 import type { CommandExtension } from '@orden/contracts'
+import { account } from '../../accounts/src/api'
+import { accountName, vendorName } from './accounts'
+import type { Provider } from './providers'
+import { ai } from './store.svelte'
 
-interface AccountRow {
-  id: string
-  label: string
-  active: boolean
-}
-let listing: (() => AccountRow[]) | null = null
-let choosing: ((id: string) => void) | null = null
-export function accountsAre(rows: () => AccountRow[], choose: (id: string) => void): void {
-  listing = rows
-  choosing = choose
-}
+export const transcriberNow = (): Provider | null => ai.transcriber
+export const canTranscribe = (): boolean => !!ai.transcriber || !!account.me
 export function accountRows(): CommandExtension[] {
-  return (listing?.() ?? []).map((one) => ({
-    id: `ai-account:${one.id}`,
-    label: `AI account: ${one.label}`,
-    checked: one.active,
-    run: () => choosing?.(one.id),
-  }))
+  return ai.vendors.flatMap((vendor) => {
+    const mine = ai.accountsOf(vendor)
+    if (mine.length < 2) return []
+    return mine.map((one) => ({
+      id: `ai-account:${one.id}`,
+      label: `AI account: ${vendorName(vendor, ai.accounts)}, ${accountName(one)}`,
+      checked: ai.isActive(one.id),
+      run: () => ai.activate(one.id),
+    }))
+  })
 }

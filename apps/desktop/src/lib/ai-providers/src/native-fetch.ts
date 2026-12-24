@@ -1,6 +1,7 @@
 import { base64 } from '@orden/pass/bytes'
 import { Channel } from '../../crate/src/api'
 import { invoke } from '../../platform/src/api'
+import { reason, record } from './read'
 
 interface Head {
   status: number
@@ -9,53 +10,45 @@ interface Head {
 const NO_BODY = new Set([101, 204, 205, 304])
 let next = Math.floor(Math.random() * 2 ** 31)
 const bytesOf = (text: string) => Uint8Array.from(atob(text), (one) => one.charCodeAt(0))
-const stopped = (signal: AbortSignal): unknown =>
-  signal.reason ?? new DOMException('The request was stopped.', 'AbortError')
+const failure = (error: unknown) => new TypeError(reason(error), { cause: error })
 export async function nativeFetch(url: string, init: RequestInit): Promise<Response> {
   const { signal, ...rest } = init
-  if (signal?.aborted) throw stopped(signal)
   const request = new Request(url, rest)
   const sent = request.body ? new Uint8Array(await request.arrayBuffer()) : null
+  signal?.throwIfAborted()
   const id = (next = (next + 1) >>> 0)
-  let finished = false
+  let open = true
   let control: ReadableStreamDefaultController<Uint8Array> | null = null
+  let refuse: (why: unknown) => void = () => undefined
+  const refused = new Promise<never>((_, no) => (refuse = no))
+  refused.catch(() => undefined)
+  const close = (why?: unknown) => {
+    open = false
+    signal?.removeEventListener('abort', aborted)
+    if (why === undefined) control?.close()
+    else control?.error(why)
+  }
+  const halt = (why: unknown) => {
+    if (!open) return
+    close(why)
+    refuse(why)
+    void invoke('ai_fetch_stop', { id }).catch(() => undefined)
+  }
+  const aborted = () => halt(signal?.reason)
   const body = new ReadableStream<Uint8Array>({
     start: (held) => {
       control = held
     },
-    cancel: () => stop(),
+    cancel: () => halt(new DOMException('The request was stopped.', 'AbortError')),
   })
-  const done = (error?: unknown) => {
-    if (finished) return
-    finished = true
-    signal?.removeEventListener('abort', aborted)
-    if (error === undefined) control?.close()
-    else control?.error(error)
-  }
-  const stop = () => {
-    if (finished) return
-    done(new DOMException('The request was stopped.', 'AbortError'))
-    void invoke('ai_fetch_stop', { id }).catch(() => undefined)
-  }
-  let refuse: (reason: unknown) => void = () => undefined
-  const refused = new Promise<never>((_, no) => (refuse = no))
-  refused.catch(() => undefined)
-  function aborted() {
-    const reason = signal ? stopped(signal) : null
-    if (!finished) {
-      void invoke('ai_fetch_stop', { id }).catch(() => undefined)
-      done(reason)
-    }
-    refuse(reason)
-  }
   signal?.addEventListener('abort', aborted, { once: true })
   const output = new Channel<unknown>()
   output.onmessage = (value) => {
-    if (finished || typeof value !== 'object' || value === null) return
-    const said = value as { data?: unknown; end?: unknown; error?: unknown }
-    if (typeof said.data === 'string') control?.enqueue(bytesOf(said.data))
-    else if (said.end === true) done()
-    else if (typeof said.error === 'string') done(new TypeError(said.error))
+    const { data, end, error } = record(value)
+    if (!open) return
+    if (typeof data === 'string') control?.enqueue(bytesOf(data))
+    else if (end === true) close()
+    else if (typeof error === 'string') close(new TypeError(error))
   }
   const asked = invoke<Head>('ai_fetch', {
     id,
@@ -65,14 +58,14 @@ export async function nativeFetch(url: string, init: RequestInit): Promise<Respo
     body: sent ? base64(sent) : null,
     output,
   }).catch((error: unknown) => {
-    done(error)
-    throw new TypeError(error instanceof Error ? error.message : String(error), { cause: error })
+    if (open) close(error)
+    throw failure(error)
   })
-  const head = await Promise.race([asked, refused])
+  const { status, headers } = await Promise.race([refused, asked])
   try {
-    return new Response(NO_BODY.has(head.status) ? null : body, { status: head.status, headers: head.headers })
+    return new Response(NO_BODY.has(status) ? null : body, { status, headers })
   } catch (error) {
-    stop()
-    throw new TypeError(error instanceof Error ? error.message : String(error), { cause: error })
+    halt(error)
+    throw failure(error)
   }
 }

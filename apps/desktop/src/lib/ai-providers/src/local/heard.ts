@@ -1,4 +1,4 @@
-import { isRecord } from '../../../platform/src/api'
+import { record } from '../read'
 import { sseJson } from '../stream'
 
 export interface Limit {
@@ -6,7 +6,7 @@ export interface Limit {
   until: number | null
   untilWords: string | null
 }
-export interface ToolHeard {
+interface ToolHeard {
   id: string
   name: string
   args?: unknown
@@ -19,28 +19,34 @@ export interface Counted {
   reasoning?: number
   window?: number
 }
-type TurnEnd = 'end' | 'stopped' | 'error'
 export interface Heard {
   text?: string
   thinking?: string
   tool?: ToolHeard
   usage?: Counted
-  ended?: TurnEnd
+  ended?: 'end' | 'stopped' | 'error'
   compacted?: boolean
   model?: string
   limit?: Limit
   trouble?: string
   signedOut?: boolean
 }
-export function eventIn(line: string): Record<string, unknown> | null {
-  const value = sseJson(line)
-  return isRecord(value) ? value : null
+export interface Standing {
+  state: 'missing' | 'out' | 'in' | 'unknown'
+  program: string | null
+  plan: string | null
+  account: string | null
 }
-export function saysSignedOut(words: string): boolean {
-  return /not logged in|please run \/login|not signed in|invalid api key|401|unauthori[sz]ed|oauth token (?:has )?expired/i.test(
-    words,
-  )
-}
-export function saysLimit(words: string): boolean {
-  return /usage limit|hit your (?:usage )?limit|limit reached|rate limit/i.test(words)
+export type SignIn = Pick<Standing, 'state'> & Partial<Standing>
+export const REACHED: Limit = { state: 'reached', until: null, untilWords: null }
+const SIGNED_OUT =
+  /not logged in|please run \/login|not signed in|invalid api key|401|unauthori[sz]ed|oauth token (?:has )?expired/i
+const LIMITED = /usage limit|hit your (?:usage )?limit|limit reached|rate limit/i
+export const eventIn = (line: string): Record<string, unknown> => record(sseJson(line))
+export function troubled(words: string, signedOut = false, limited = false, untilWords: string | null = null): Heard {
+  return {
+    trouble: words,
+    ...(signedOut || SIGNED_OUT.test(words) ? { signedOut: true } : {}),
+    ...(limited || LIMITED.test(words) ? { limit: { ...REACHED, untilWords } } : {}),
+  }
 }

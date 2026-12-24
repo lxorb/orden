@@ -1,4 +1,4 @@
-import { type SessionState, STATE_WORDS } from '../../ai-providers/src/api'
+import { type SessionState, STATES } from '../../ai-providers/src/api'
 
 export interface Marks {
   unread: boolean
@@ -7,5 +7,5 @@ export interface Marks {
 export function rowName(title: string, marks: Marks): string {
   let name = title || 'Untitled'
   if (marks.unread) name = `${name}, unread`
-  return `${name}, ${STATE_WORDS[marks.state].toLowerCase()}`
+  return `${name}, ${STATES[marks.state].word.toLowerCase()}`
 }

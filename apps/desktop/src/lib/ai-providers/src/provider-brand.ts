@@ -1,7 +1,8 @@
 import { siteBrand } from '../../ui-kit/src/api'
-import type { Provider, ProviderKind } from './providers'
+import { KINDS, MAKERS, type ProviderKind } from './kinds'
+import type { Provider } from './providers'
 
-const MAKERS: readonly [RegExp, string][] = [
+const NAMES: readonly [RegExp, string][] = [
   [/claude|anthropic|opus|sonnet|haiku/i, 'claude'],
   [/\bgpt|chatgpt|codex|\bo[1-9](?:\b|-)|openai/i, 'openai'],
   [/gemini|gemma/i, 'googlegemini'],
@@ -13,19 +14,10 @@ const MAKERS: readonly [RegExp, string][] = [
   [/minimax/i, 'minimax'],
   [/sonar|perplexity/i, 'perplexity'],
 ]
-const KINDS: Partial<Record<ProviderKind, string>> = {
-  anthropic: 'claude',
-  'claude-code': 'claude',
-  openai: 'openai',
-  chatgpt: 'openai',
-  codex: 'openai',
-  gemini: 'googlegemini',
-  'gemini-cli': 'googlegemini',
-}
+const brandIn = (names: typeof NAMES, name: string) => names.find(([words]) => words.test(name))?.[1] ?? null
+const brandOf = (kind: ProviderKind) => MAKERS[KINDS[kind].maker].brand
 export function providerBrand(kind: ProviderKind | null | undefined, model: string): string | null {
-  const name = model.split('/').at(-1) ?? model
-  for (const [words, brand] of MAKERS) if (words.test(name)) return brand
-  return kind ? (KINDS[kind] ?? null) : null
+  return brandIn(NAMES, model.split('/').at(-1) ?? model) ?? (kind ? brandOf(kind) : null)
 }
 const HOSTS: Readonly<Record<string, string>> = {
   googleapis: 'googlegemini',
@@ -44,7 +36,7 @@ const SERVERS: readonly [RegExp, string][] = [
   [/vllm/i, 'vllm'],
   [/hugging ?face/i, 'huggingface'],
   [/google/i, 'googlegemini'],
-  ...MAKERS,
+  ...NAMES,
 ]
 const KNOWN: ReadonlySet<string> = new Set([
   ...Object.values(HOSTS),
@@ -53,19 +45,10 @@ const KNOWN: ReadonlySet<string> = new Set([
   'nvidia',
 ])
 export function accountBrand(account: Pick<Provider, 'kind' | 'baseUrl' | 'name'>): string | null {
-  if (account.kind !== 'compatible') return KINDS[account.kind] ?? null
-  const port = portOf(account.baseUrl)
+  if (account.kind !== 'compatible') return brandOf(account.kind)
   const site = siteBrand(account.baseUrl)
   const host = site === null ? null : (HOSTS[site] ?? site)
   if (host !== null && KNOWN.has(host)) return host
-  if (PORTS[port]) return PORTS[port]
-  for (const [words, brand] of SERVERS) if (words.test(account.name)) return brand
-  return host
-}
-function portOf(address: string | undefined): string {
-  try {
-    return new URL(address ?? '').port
-  } catch {
-    return ''
-  }
+  const port = /^https?:\/\/[^/]*:(\d+)/i.exec(account.baseUrl ?? '')?.[1] ?? ''
+  return PORTS[port] ?? brandIn(SERVERS, account.name) ?? host
 }

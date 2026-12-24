@@ -1,6 +1,7 @@
 import { isRecord } from '../../../platform/src/api'
-import { list, record, text } from '../read'
-import { type Counted, eventIn, type Heard, type Limit, saysLimit, saysSignedOut, type ToolHeard } from './heard'
+import type { ModelInfo } from '../chat/types'
+import { effortsOf, list, number, record, text, textIn } from '../read'
+import { type Counted, eventIn, type Heard, type Limit, type SignIn, troubled } from './heard'
 
 const OWN = /^mcp__orden__/
 export function claudeReader(): (line: string) => Heard {
@@ -8,7 +9,12 @@ export function claudeReader(): (line: string) => Heard {
   let counted: Counted = {}
   return (line) => {
     const event = eventIn(line)
-    if (!event || event.parent_tool_use_id) return {}
+    if (event.parent_tool_use_id) return {}
+    const { content } = record(event.message)
+    const blockOf = (type: string) =>
+      list(content)
+        .map(record)
+        .find((one) => one.type === type)
     switch (event.type) {
       case 'system':
         if (event.subtype === 'compact_boundary') return { compacted: true }
@@ -16,15 +22,16 @@ export function claudeReader(): (line: string) => Heard {
       case 'stream_event':
         return streamEvent(record(event.event))
       case 'assistant': {
-        const blocks = list(record(event.message).content).map(record)
-        const tool = toolUse(blocks)
-        if (tool) return { tool }
-        const words = streamed ? '' : textOf(blocks)
+        const tool = blockOf('tool_use')
+        if (tool) return { tool: { id: text(tool.id), name: text(tool.name).replace(OWN, ''), args: tool.input ?? {} } }
+        const words = streamed ? '' : textIn(content)
         return words ? { text: words } : {}
       }
       case 'user': {
-        const tool = toolResult(list(record(event.message).content).map(record))
-        return tool ? { tool } : {}
+        const tool = blockOf('tool_result')
+        if (!tool) return {}
+        const words = text(tool.content) || textIn(tool.content)
+        return { tool: { id: text(tool.tool_use_id), name: '', done: { text: words, error: tool.is_error === true } } }
       }
       case 'rate_limit_event':
         return isRecord(event.rate_limit_info) ? { limit: limitIn(event.rate_limit_info) } : {}
@@ -35,76 +42,70 @@ export function claudeReader(): (line: string) => Heard {
     }
   }
   function streamEvent(inner: Record<string, unknown>): Heard {
-    if (inner.type === 'message_start') {
-      streamed = false
-      const { usage, model } = record(inner.message)
-      counted = isRecord(usage) ? countsIn(usage) : {}
-      return { ...named(model), ...(counted.input ? { usage: { ...counted } } : {}) }
-    }
-    if (inner.type === 'message_delta') {
-      const output = record(inner.usage).output_tokens
-      if (typeof output !== 'number') return {}
-      counted = { ...counted, output }
-      return { usage: { ...counted } }
-    }
     const delta = record(inner.delta)
-    if (inner.type !== 'content_block_delta') return {}
-    const thinking = delta.type === 'thinking_delta' && text(delta.thinking)
-    if (thinking) return { thinking }
-    const words = delta.type === 'text_delta' && text(delta.text)
-    if (!words) return {}
-    streamed = true
-    return { text: words }
+    switch (inner.type) {
+      case 'message_start': {
+        streamed = false
+        const { usage, model } = record(inner.message)
+        counted = isRecord(usage) ? countsIn(usage) : {}
+        return { ...named(model), ...(counted.input ? { usage: counted } : {}) }
+      }
+      case 'message_delta': {
+        const output = record(inner.usage).output_tokens
+        if (typeof output !== 'number') return {}
+        counted = { ...counted, output }
+        return { usage: counted }
+      }
+      case 'content_block_delta':
+        if (delta.type === 'thinking_delta' && text(delta.thinking)) return { thinking: text(delta.thinking) }
+        if (delta.type !== 'text_delta' || !text(delta.text)) return {}
+        streamed = true
+        return { text: text(delta.text) }
+      default:
+        return {}
+    }
   }
   function result(event: Record<string, unknown>): Heard {
-    const window = windowIn(record(event.modelUsage))
-    const usage: Heard = window ? { usage: { ...counted, window } } : {}
+    const windows = Object.values(record(event.modelUsage)).map((one) => number(record(one).contextWindow))
+    const window = windows.find((one) => one > 0)
+    const usage = window ? { usage: { ...counted, window } } : {}
     if (event.is_error !== true) return { ...usage, ended: 'end' }
-    const words = text(event.result) || (typeof event.subtype === 'string' ? event.subtype : 'error')
-    return {
-      ...usage,
-      ended: 'error',
-      trouble: words,
-      ...(saysSignedOut(words) ? { signedOut: true } : {}),
-      ...(saysLimit(words) ? { limit: { state: 'reached', until: null, untilWords: null } } : {}),
-    }
+    return { ...usage, ended: 'error', ...troubled(text(event.result) || text(event.subtype) || 'error') }
   }
 }
-type Block = Record<string, unknown>
 function named(model: unknown): Heard {
-  if (typeof model !== 'string' || !model) return {}
-  return { model: model.replace(/\[[^\]]*\]$/, '') }
-}
-const textOf = (blocks: readonly Block[]) => blocks.map((one) => (one.type === 'text' ? text(one.text) : '')).join('')
-function toolUse(blocks: readonly Block[]): ToolHeard | null {
-  for (const { type, id, name, input } of blocks)
-    if (type === 'tool_use' && typeof id === 'string' && typeof name === 'string')
-      return { id, name: name.replace(OWN, ''), args: input ?? {} }
-  return null
-}
-function toolResult(blocks: readonly Block[]): ToolHeard | null {
-  for (const { type, tool_use_id: id, content, is_error: error } of blocks)
-    if (type === 'tool_result' && typeof id === 'string') {
-      const words = text(content) || textOf(list(content).map(record))
-      return { id, name: '', done: { text: words, error: error === true } }
-    }
-  return null
+  return text(model) ? { model: text(model).replace(/\[[^\]]*\]$/, '') } : {}
 }
 function countsIn(usage: Record<string, unknown>): Counted {
-  const number = (key: string) => (typeof usage[key] === 'number' ? usage[key] : 0)
-  const cached = number('cache_read_input_tokens')
-  const input = number('input_tokens') + cached + number('cache_creation_input_tokens')
-  return { input, cached, output: number('output_tokens') }
+  const cached = number(usage.cache_read_input_tokens)
+  const input = number(usage.input_tokens) + cached + number(usage.cache_creation_input_tokens)
+  return { input, cached, output: number(usage.output_tokens) }
 }
-function windowIn(usage: Record<string, unknown>): number | null {
-  for (const one of Object.values(usage)) {
-    const window = record(one).contextWindow
-    if (typeof window === 'number' && window > 0) return window
+function limitIn({ status, resetsAt }: Record<string, unknown>): Limit {
+  const state = status === 'rejected' ? 'reached' : status === 'allowed_warning' ? 'near' : 'fine'
+  return { state, until: number(resetsAt) * 1000 || null, untilWords: null }
+}
+export function claudeStanding(out: string, _: string, fine: boolean): SignIn {
+  const status = eventIn(out)
+  if (status.loggedIn !== true) return { state: fine && !Object.keys(status).length ? 'unknown' : 'out' }
+  const [plan, method] = [text(status.subscriptionType), text(status.authMethod)]
+  const keyed = method && method !== 'claude.ai' ? 'API key' : null
+  return {
+    state: 'in',
+    plan: plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : keyed,
+    account: text(status.email) || null,
   }
-  return null
 }
-function limitIn(info: Record<string, unknown>): Limit {
-  const state = info.status === 'rejected' ? 'reached' : info.status === 'allowed_warning' ? 'near' : 'fine'
-  const until = typeof info.resetsAt === 'number' ? info.resetsAt * 1000 : null
-  return { state, until, untilWords: null }
+export function claudeModels(listed: unknown): ModelInfo[] {
+  return list(record(listed).models)
+    .map(record)
+    .filter((one) => text(one.value))
+    .map((one) => ({
+      id: text(one.value),
+      name: text(one.displayName) || text(one.value),
+      window: [one.value, one.resolvedModel].some((name) => text(name).endsWith('[1m]')) ? 1_000_000 : null,
+      efforts: effortsOf(list(one.supportedEffortLevels)),
+      images: true,
+      fast: false,
+    }))
 }

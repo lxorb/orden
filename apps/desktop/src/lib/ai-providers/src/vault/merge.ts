@@ -1,6 +1,6 @@
 import { isRecord, isString } from '../../../platform/src/api'
-import { type Accounts, accountsIn, entries, type Entry, keyed, renamed } from '../accounts'
-import { type Vendor, written } from '../accounts'
+import { type Accounts, accountsIn, entries, type Entry, renamed, written } from '../accounts'
+import { keyed, type Vendor } from '../kinds'
 import { fingerprint } from './crypto'
 import type { Removed } from './removed'
 
