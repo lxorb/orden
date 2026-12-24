@@ -1,17 +1,24 @@
 import { describe, expect, test } from 'vitest'
-import { EDGE, placeCard, STOPS, stopAfter } from './guide'
+import { EDGE, PATIENCE, placeCard, STOPS, stopAfter, walked } from './guide'
 
 const card = { width: 320, height: 160 }
 describe('the guide behind Show me around', () => {
-  test('passes over a stop whose part is not on screen, and ends after the last', () => {
-    const missing = new Set(['press', 'write'])
-    const walked: number[] = []
-    for (let at = -1; at < STOPS.length;) {
-      at = stopAfter(at, (stop) => !missing.has(stop.does))
-      walked.push(at)
-    }
-    const read = STOPS.flatMap((stop, index) => (stop.does === 'read' ? [index] : []))
-    expect(walked).toEqual([...read, STOPS.length])
+  test('waits for a part this window has and has not drawn yet, a while and no longer, and passes only over one it does not have (lxorb/orden-issues#2698)', () => {
+    const now = { notes: true, writing: false, bars: true, left: false, right: false }
+    const late = () => false
+    const there = () => true
+    const start = { at: 0, to: stopAfter(0, now), since: 0 }
+    expect(walked(start, now, late, PATIENCE)).toEqual(start)
+    expect(walked(start, now, there, PATIENCE)).toMatchObject({ at: 1, to: null })
+    const pressed = { at: 1, to: null, since: 0 }
+    expect(walked(pressed, now, there, 1)).toMatchObject({ at: 1, to: null })
+    const writing = { ...now, writing: true }
+    expect(walked(pressed, writing, late, 1)).toMatchObject({ at: 1, to: 2 })
+    expect(walked(pressed, writing, there, 1)).toMatchObject({ at: 2, to: null })
+    expect(walked(pressed, writing, late, PATIENCE + 1)).toMatchObject({ at: 3, to: null })
+    expect(stopAfter(0, { ...now, notes: false })).toBe(4)
+    expect(stopAfter(3, { ...now, bars: false })).toBe(STOPS.length - 1)
+    expect(stopAfter(STOPS.length - 1, now)).toBe(STOPS.length)
   })
   test('keeps the card inside the window, and off the part it lights wherever a side has room', () => {
     for (const width of [480, 700, 1280, 1920]) {
