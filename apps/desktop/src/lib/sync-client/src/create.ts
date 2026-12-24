@@ -170,7 +170,11 @@ export function moved(core: Core, space: SpaceState, from: string, to: string): 
 function keptName(space: SpaceState, entry: EntryRow, from: string, to: string): string {
   const had = space.shown().entries.get(entry.id)?.name
   const name = nameOf(to)
-  const taken = (one: string) => heldByAnother(space, joined(folderOf(to), one), entry)
+  const taken = (one: string) => {
+    const path = joined(folderOf(to), one)
+    const shown = space.shownKeys().get(space.key(path)) ?? []
+    return heldByAnother(space, path, entry) || shown.some((id) => id !== entry.id)
+  }
   return had !== undefined && (freePath(nameOf(from), taken) === name || placedAs(space, entry.id, name)) ? had : name
 }
 function placedAs(space: SpaceState, id: string, name: string): boolean {
