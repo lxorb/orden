@@ -7,7 +7,7 @@ export type Said =
   | { kind: 'world'; lang: string; smart: boolean }
   | { kind: 'task'; id: string; entry: Entry; open: boolean }
   | { kind: 'added'; id: string; ok: boolean }
-export function talking(heard: (said: Said) => void): { say(said: Said): void; close(): void } {
+export function talking(heard: (said: Said) => void): { say: (said: Said) => void; close: () => void } {
   const channel = new BroadcastChannel(CHANNEL)
   channel.onmessage = (event: MessageEvent<Said>) => heard(event.data)
   return { say: (said) => channel.postMessage(said), close: () => channel.close() }

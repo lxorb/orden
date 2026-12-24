@@ -39,8 +39,8 @@
     ['regexp', 'Regular expression', Regex],
   ] as const
   const STEPS = [
-    ['Previous', 'edit.find-previous', -1, 'M3.2 8.2 6.5 4.9l3.3 3.3'],
-    ['Next', 'edit.find-next', 1, 'M3.2 4.9 6.5 8.2l3.3-3.3'],
+    ['Previous', 'edit.find-previous', -1, undefined],
+    ['Next', 'edit.find-next', 1, 'matrix(1 0 0 -1 0 13.1)'],
   ] as const
   const AS_TYPED = { type: 'text', spellcheck: false, autocapitalize: 'off', autocorrect: 'off' } as const
   let field = $state<HTMLInputElement>()
@@ -121,7 +121,7 @@
         <span class="tally" aria-live="polite">{tally}</span>
       {/if}
 
-      {#each STEPS as [name, command, by, path] (name)}
+      {#each STEPS as [name, command, by, transform] (name)}
         <button
           class="orden-glyph act"
           {@attach shortcuts.tip(name, command)}
@@ -129,7 +129,7 @@
           disabled={!count}
           onclick={() => onstep(by)}
         >
-          <svg viewBox="0 0 13 13" aria-hidden="true"><path d={path} /></svg>
+          <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M3.2 8.2 6.5 4.9l3.3 3.3" {transform} /></svg>
         </button>
       {/each}
 
