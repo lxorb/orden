@@ -139,8 +139,9 @@ def two_accounts_one_name(browser) -> None:
     seen = page.evaluate(
         """async (token) => {
           const who = await (await fetch('/v1/me', { headers: { authorization: `Bearer ${token}` } })).json()
-          await window.ordenApp.account.arrive(token, who)
-          window.ordenApp.account.settling.done()
+          const { account } = window.ordenApp
+          await account.arrive(account.question(), token, who)
+          account.settling.done()
           await new Promise(requestAnimationFrame)
           const { files, tabs } = window.ordenApp.workspace
           return [...files, ...tabs].map((one) => one.path).filter(Boolean)

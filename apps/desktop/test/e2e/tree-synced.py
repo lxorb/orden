@@ -28,7 +28,7 @@ MOVE = """async ([names, from, into]) => {
 ARRIVE = """async (token) => {
   const { account } = window.ordenApp
   const who = await (await fetch('/v1/me', { headers: { authorization: `Bearer ${token}` } })).json()
-  await account.arrive(token, who)
+  await account.arrive(account.question(), token, who)
   await account.settling.done()
 }"""
 Held = dict[str, dict[str, str]]

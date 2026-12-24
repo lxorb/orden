@@ -418,7 +418,7 @@ def main() -> int:
             native.until(f"return performance.getEntriesByName({json.dumps(harness.LAUNCHED)}).length > 0 && !!window.ordenApp", "[native] the launch")
             note("drive", "step", "native signs in")
             native.eval(
-                f"const account = window.ordenApp.account; await account.arrive({json.dumps(token)}, {json.dumps(who)});"
+                f"const account = window.ordenApp.account; await account.arrive(account.question(), {json.dumps(token)}, {json.dumps(who)});"
                 " account.settling.done(); return true"
             )
             native.until(MERGED, "[native] the v2 runner")
