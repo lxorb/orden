@@ -331,6 +331,9 @@ class Rules {
       for (const one of along) if (!state.entries.get(one.parent ?? '')?.deleted) set(state, one, one, device)
       return placement(op, entry)
     }
+    if (to.parent !== entry.parent) {
+      entry.changesBy = { ...entry.changesBy, [`${PUT}${device ?? ''}`]: state.cursor + 1 }
+    }
     laid(entry, { ...to, name: heldName(to.name) })
     stamp(state, entry, entry.by)
     return { op: op.op, refused: 'gone' }

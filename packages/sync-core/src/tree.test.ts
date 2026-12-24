@@ -179,6 +179,19 @@ describe('tree', () => {
       ['other', 'f'],
     ])
   })
+  test('a folder delete leaves a restored note that another device had put there while it was deleted (lxorb/orden-issues#3016)', () => {
+    const state = treeState()
+    mkdir(state, 'f', 'Work')
+    create(state, 'n', 'Ideas.md')
+    const before = state.cursor
+    applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: before }, OWNER)
+    const seen = state.cursor
+    const moved = applyOp(state, { op: opId(), t: 'move', id: 'n', parent: 'f', seen: before }, PHONE)
+    expect(moved).toMatchObject({ refused: 'gone' })
+    applyOp(state, { op: opId(), t: 'restore', id: 'n', seen }, OWNER)
+    expect(applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, OWNER)).toMatchObject({ refused: 'edited' })
+    expect(state.entries.get('n')).toMatchObject({ deleted: false, parent: 'f' })
+  })
   test('the account’s own bookkeeping is nobody’s word against a delete', () => {
     const row = { id: 'f', kind: 'folder', parent: null, name: 'Before', deleted: false, seq: 5, docSeq: 0 } as const
     const state = treeState([row])
