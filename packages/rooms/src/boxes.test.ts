@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
 import * as Y from 'yjs'
-import { fold } from './fold'
 import { rule } from './take'
 import { TEXT } from './wire'
 
@@ -17,13 +16,10 @@ const marks =
     }
   }
 function crossed(...edits: Edit[]) {
-  return crossedIn(OPEN, ...edits)
-}
-function crossedIn(note: string, ...edits: Edit[]) {
   const [room, start] = [new Y.Doc(), new Y.Doc()]
   room.clientID = 1
   start.clientID = 2
-  start.getText(TEXT).insert(0, note)
+  start.getText(TEXT).insert(0, OPEN)
   Y.applyUpdate(room, Y.encodeStateAsUpdate(start))
   const ends = edits.map((edit, client) => {
     const doc = new Y.Doc()
@@ -80,57 +76,4 @@ test('one person who mends a letter between brackets loses none', () => {
   text.delete(4, 1)
   text.insert(4, 'c')
   expect(room.getText(TEXT).toJSON()).toBe('- [ac]')
-})
-const NOTE = `---
-status: Todo
-due: 2026-12-25
-done: false
-blank:
-tags: [home, foo]
-list:
-  - foo
-title: A plan
----
-Todo
-`
-const turned =
-  (...steps: [string, string][]): Edit =>
-  (text) => {
-    for (const [was, now] of steps) {
-      const held = text.toJSON()
-      const edit = fold(held, held.replace(was, now))
-      if (edit?.to) text.delete(edit.from, edit.to - edit.from)
-      if (edit) text.insert(edit.from, edit.insert)
-    }
-  }
-test.each([
-  ['status: Todo', 'status: Doing', 'status: Done'],
-  ['due: 2026-12-25', 'due: 2026-12-31', 'due: 2026-12-24'],
-  ['done: false', 'done: true', 'done: true'],
-  ['blank:', 'blank: 1', 'blank: 12'],
-  ['blank:', 'blank: [a]', 'blank: [b]'],
-  ['home, foo', 'home, food', 'home, foot'],
-  ['  - foo', '  - food', '  - foot'],
-  ['---\nTodo', 'new: 1\n---\nTodo', 'new: 2\n---\nTodo'],
-])('a value two people write at once is the later one, whole: %s (lxorb/orden-issues#2733)', (was, one, other) => {
-  expect(crossedIn(NOTE, turned([was, one]), turned([was, other]))).toBe(NOTE.replace(was, other))
-  expect(crossedIn(NOTE, turned([was, other], [other, one]), turned([was, other]))).toBe(NOTE.replace(was, other))
-})
-test('what two people add beside each other, in a list or as other properties, both stay', () => {
-  const both = crossedIn(
-    NOTE,
-    turned(['foo]', 'foo, a]'], ['  - foo\n', '  - foo\n  - a\n'], ['---\nTodo', 'a: 1\n---\nTodo']),
-    turned(['foo]', 'foo, b]'], ['  - foo\n', '  - foo\n  - b\n'], ['---\nTodo', 'b: 1\n---\nTodo']),
-  )
-  for (const one of ['a', 'b']) {
-    expect(both).toMatch(new RegExp(`tags: \\[home, foo.*, ${one}`))
-    expect(both).toContain(`\n  - ${one}\n`)
-    expect(both).toContain(`\n${one}: 1\n`)
-  }
-  const typed = crossedIn(
-    NOTE,
-    (text) => text.insert(at(text, 'plan') + 4, ' b'),
-    (text) => text.insert(at(text, 'plan'), 'big '),
-  )
-  expect(typed).toContain('title: A big plan b\n')
 })

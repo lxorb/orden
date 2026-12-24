@@ -21,6 +21,7 @@ export interface Carrying {
   parted?(): void
 }
 interface Meeting {
+  knew: Uint8Array
   asked?: Uint8Array
   answer?: Uint8Array
   waiting: Uint8Array[]
@@ -35,8 +36,8 @@ class CarryingDoor extends RoomDoor {
     super(opening, doc, [ROOM_V2, ...(device === undefined ? [] : [`${DEVICE_PROTOCOL}${device}`])])
   }
   protected override question(): Uint8Array {
-    this.meeting = this.carrying.pending() ? { waiting: [] } : null
-    return this.meeting ? syncStep1Of(this.carrying.confirmedSv()) : super.question()
+    this.meeting = this.carrying.pending() ? { knew: this.carrying.confirmedSv(), waiting: [] } : null
+    return this.meeting ? syncStep1Of(this.meeting.knew) : super.question()
   }
   protected override sending(): boolean {
     return !this.meeting
@@ -63,7 +64,7 @@ class CarryingDoor extends RoomDoor {
     this.meeting = null
     if (meeting) {
       for (const update of meeting.waiting) take(this.doc, update, ROOM)
-      this.socket.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, meeting.asked)))
+      this.socket.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, meeting.asked), meeting.knew))
     }
     super.together()
     this.carrying.live(true)

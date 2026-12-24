@@ -28,17 +28,18 @@ function framed(kind: number, write: (encoder: encoding.Encoder) => void): Uint8
   write(encoder)
   return encoding.toUint8Array(encoder)
 }
-const synced = (kind: number, bytes: Uint8Array): Uint8Array =>
+const synced = (kind: number, bytes: Uint8Array, knew?: Uint8Array): Uint8Array =>
   framed(SYNC, (encoder) => {
     encoding.writeVarUint(encoder, kind)
     encoding.writeVarUint8Array(encoder, bytes)
+    if (knew) encoding.writeVarUint8Array(encoder, knew)
   })
 export const syncStep1Of = (sv: Uint8Array): Uint8Array => synced(STEP1, sv)
 export const syncStep1 = (doc: Y.Doc): Uint8Array => syncStep1Of(Y.encodeStateVector(doc))
-export const syncStep2Of = (update: Uint8Array): Uint8Array => synced(STEP2, update)
-export const syncUpdate = (update: Uint8Array): Uint8Array => synced(UPDATE, update)
+export const syncStep2Of = (update: Uint8Array, knew?: Uint8Array): Uint8Array => synced(STEP2, update, knew)
+export const syncUpdate = (update: Uint8Array, knew?: Uint8Array): Uint8Array => synced(UPDATE, update, knew)
 export type SyncMessage =
-  { kind: 'step1'; sv: Uint8Array } | { kind: 'step2'; update: Uint8Array } | { kind: 'update'; update: Uint8Array }
+  { kind: 'step1'; sv: Uint8Array } | { kind: 'step2' | 'update'; update: Uint8Array; knew?: Uint8Array }
 export function readSync(message: Uint8Array): SyncMessage | null {
   try {
     const decoder = decoding.createDecoder(message)
@@ -46,9 +47,9 @@ export function readSync(message: Uint8Array): SyncMessage | null {
     const kind = decoding.readVarUint(decoder)
     const bytes = decoding.readVarUint8Array(decoder)
     if (kind === STEP1) return { kind: 'step1', sv: bytes }
-    if (kind === STEP2) return { kind: 'step2', update: bytes }
-    if (kind === UPDATE) return { kind: 'update', update: bytes }
-    return null
+    if (kind !== STEP2 && kind !== UPDATE) return null
+    const knew = decoding.hasContent(decoder) ? { knew: decoding.readVarUint8Array(decoder) } : {}
+    return { kind: kind === STEP2 ? 'step2' : 'update', update: bytes, ...knew }
   } catch {
     return null
   }
@@ -90,10 +91,10 @@ function applied(
     return null
   }
   const sync = readSync(message)
-  if (sync?.kind === 'step1') return syncStep2Of(Y.encodeStateAsUpdate(doc, sync.sv))
+  if (sync?.kind === 'step1') return syncStep2Of(Y.encodeStateAsUpdate(doc, sync.sv), Y.encodeStateVector(doc))
   if (!sync) return null
   if (!room) return take(doc, sync.update, origin)
-  const decided = rule(doc, sync.update, origin)
+  const decided = rule(doc, sync.update, origin, sync.knew)
   return decided && syncUpdate(decided)
 }
 function only(update: Uint8Array, kept: (client: number) => boolean): Uint8Array {

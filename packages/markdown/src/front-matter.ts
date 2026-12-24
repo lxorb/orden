@@ -1,5 +1,6 @@
 import { endingOf, oneEdit, type TextEdit } from './edits'
 import { frontMatterLines, isKeyLine, valueEnd } from './front-matter-lines'
+import { wholeUnits } from './matter'
 import { flowItems, listItem, scalar, uncommented, unquoted, type Value, valueWritten, writtenListItem } from './yaml'
 
 export { oneLine } from './yaml'
@@ -141,6 +142,10 @@ export function frontMatterEntry(source: string, key: string, indent = ''): stri
     .join('\n')
 }
 export function frontMatterEdit(source: string, key: string, said: Value | null): TextEdit | null {
+  const edit = keyEdit(source, key, said)
+  return edit && (wholeUnits(source, [edit])[0] ?? null)
+}
+function keyEdit(source: string, key: string, said: Value | null): TextEdit | null {
   const value = said === null ? null : valueWritten(said)
   const nl = endingOf(source)
   const block = frontMatterBlock(source)

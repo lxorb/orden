@@ -1,6 +1,7 @@
 import * as Y from 'yjs'
-import { oneWriting } from './cells'
+import { oneMark } from './boxes'
 import { fold } from './fold'
+import { diedIn, oneMatter } from './matter'
 import { buriedOf, planeOf } from './plane'
 
 export const MINE = 'mine'
@@ -131,18 +132,21 @@ export function take(doc: Y.Doc, update: Uint8Array, origin: unknown): null {
   doc.transact(() => fill(doc, ended), MINE)
   return null
 }
-export function rule(doc: Y.Doc, update: Uint8Array, origin: unknown): Uint8Array | null {
+export function rule(doc: Y.Doc, update: Uint8Array, origin: unknown, knew?: Uint8Array): Uint8Array | null {
   let said: Uint8Array | null = null
   const saying = (one: Uint8Array) => {
     said = one
   }
+  diedIn(doc)
+  const heard = { gone: Y.decodeUpdate(update).ds, knew: knew ? Y.decodeStateVector(knew) : null }
   doc.on('update', saying)
   try {
     const decided = doc.transact((turn) => {
       const ended = endedBy(doc, update, turn)
       stand(doc, ended)
       fill(doc, ended)
-      return oneWriting(turn) || ended.length > 0
+      const settled = [oneMark(turn), oneMatter(turn, heard)]
+      return settled.includes(true) || ended.length > 0
     }, origin)
     return decided ? said : null
   } finally {

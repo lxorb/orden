@@ -1,3 +1,4 @@
+import { type Died, diedIn } from '@orden/rooms'
 import { MAX_NOTE_BYTES } from '../notes'
 import * as Y from 'yjs'
 
@@ -5,6 +6,7 @@ const SNAPSHOT = 'state:'
 const LOG = 'log:'
 const COUNT = 'count'
 const VERSION = 'version'
+const DIED = 'died'
 export const MOST_DOCUMENT_BYTES = 2 * MAX_NOTE_BYTES
 export const TOO_LARGE_IN_A_ROOM = 'this note is as large as a note in a room may get'
 const CHUNK = 96 * 1024
@@ -60,12 +62,14 @@ export class RoomState {
   private size = 0
   private pending: Uint8Array[] = []
   private writing: Promise<void> = Promise.resolve()
+  private readonly died = diedIn(this.doc)
   constructor(private readonly storage: RoomStorage) {}
   async load(): Promise<boolean> {
     const snapshot = await this.storage.list<unknown>({ prefix: SNAPSHOT })
     const log = await this.storage.list<unknown>({ prefix: LOG })
     const held = await this.storage.get<Count>(COUNT)
     const version = versionIn(await this.storage.get<unknown>(VERSION))
+    const died = await this.storage.get<Died[]>(DIED)
     if (!snapshot.size && !log.size) return false
     this.doc.transact(() => {
       const parts = inOrder(SNAPSHOT, snapshot)
@@ -77,6 +81,7 @@ export class RoomState {
         if (update) Y.applyUpdate(this.doc, update)
       }
     })
+    this.died.splice(0, this.died.length, ...(died ?? []))
     this.count = held ?? { updates: log.size, bytes: 0 }
     this.next = log.size
     this.version = version
@@ -103,7 +108,7 @@ export class RoomState {
     this.pending = []
     const snapshot = await this.storage.list<unknown>({ prefix: SNAPSHOT })
     const log = await this.storage.list<unknown>({ prefix: LOG })
-    await this.storage.delete([...snapshot.keys(), ...log.keys(), COUNT, VERSION])
+    await this.storage.delete([...snapshot.keys(), ...log.keys(), COUNT, VERSION, DIED])
   }
   async seed(fill: (doc: Y.Doc) => void): Promise<void> {
     this.doc.transact(() => fill(this.doc))
@@ -136,6 +141,7 @@ export class RoomState {
         [logKey(this.next++)]: merged,
         [COUNT]: this.count,
         [VERSION]: this.version,
+        [DIED]: this.died,
       })
     })
   }
@@ -155,6 +161,7 @@ export class RoomState {
     const entries: Record<string, unknown> = {
       [COUNT]: { updates: 0, bytes: 0 },
       [VERSION]: this.version,
+      [DIED]: this.died,
     }
     for (const [at, piece] of pieces.entries()) {
       entries[`${SNAPSHOT}${String(at).padStart(DIGITS, '0')}`] = piece
