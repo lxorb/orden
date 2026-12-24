@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { FULL_SCREEN_TURNED, type Resizable, WindowState } from './window-state.svelte'
+import { type Resizable, WindowState } from './window-state.svelte'
 
 class FakeWindow implements Resizable {
   maximized = false
@@ -63,6 +63,20 @@ describe('whether the window is maximised', () => {
     expect(state.maximized).toBe(false)
     stop()
   })
+  test('of two readings under way the later one holds, whichever is answered last', async () => {
+    const { window, state, stop } = await following()
+    const answers: ((on: boolean) => void)[] = []
+    window.isMaximized = () => new Promise((done) => void answers.push(done))
+    window.resize(true)
+    const toggled = state.toggle(window)
+    await settled()
+    answers.at(-1)?.(false)
+    await toggled
+    for (const answer of answers) answer(true)
+    await settled()
+    expect(state.maximized).toBe(false)
+    stop()
+  })
   test('stops listening when the bar goes', async () => {
     const { window, state, stop } = await following()
     expect(window.listeners).toBe(1)
@@ -113,12 +127,12 @@ describe('whether the window is full screen', () => {
       window.resize(false, true)
       await settled()
       window.fullscreen = false
-      page.dispatchEvent(new Event(FULL_SCREEN_TURNED))
+      page.dispatchEvent(new Event('orden-full-screen'))
       await settled()
       expect(state.fullscreen).toBe(false)
       stop()
       window.fullscreen = true
-      page.dispatchEvent(new Event(FULL_SCREEN_TURNED))
+      page.dispatchEvent(new Event('orden-full-screen'))
       await settled()
       expect(state.fullscreen).toBe(false)
     } finally {
