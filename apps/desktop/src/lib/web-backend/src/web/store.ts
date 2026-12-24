@@ -224,7 +224,7 @@ export function shaped(over: Held | undefined, content: string): string {
   const body = crlf ? content.replace(/\r?\n/g, '\r\n') : content
   return over.content.startsWith(MARK) && !body.startsWith(MARK) ? MARK + body : body
 }
-const stillAs = (row: Row | undefined, seen: Held): boolean =>
+export const stillAs = (row: Row | undefined, seen: Held): boolean =>
   !!row &&
   ('content' in seen ? 'content' in row && row.content === seen.content : 'data' in row && row.data === seen.data)
 function asKept(path: string, held: Held): Held {
