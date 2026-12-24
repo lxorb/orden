@@ -11,7 +11,7 @@ import {
   whenQuiet,
   inTurn,
   invoke,
-  locksWork,
+  locksHere,
   onceAFrame,
   log,
   stands,
@@ -661,8 +661,8 @@ class Chat implements Panel {
   private askSoon(id?: string): void {
     this.askingAgain ??= setTimeout(() => this.askAgain(), ANSWER_BEAT)
     if (id)
-      void locksWork().then((works) => {
-        if (works) this.awaitFreed(id)
+      void locksHere().then((locks) => {
+        if (locks) this.awaitFreed(id)
       })
   }
   private askAgain(): void {
@@ -970,9 +970,9 @@ class Chat implements Panel {
   private awaitFreed(id: string): void {
     if (this.awaiting.has(id)) return
     this.awaiting.add(id)
-    void answerFreed(id).then(() => {
+    void answerFreed(id).then((freed) => {
       this.awaiting.delete(id)
-      void this.readAgain(id)
+      if (freed) void this.readAgain(id)
     })
   }
   private yielded(thread: Thread, send?: Queued): void {

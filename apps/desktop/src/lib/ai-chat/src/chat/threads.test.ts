@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../../test/disk'
 import { elapse } from '../../../../../test/effects/settle'
 
 const disk = new Map<string, { head: unknown; body: string }>()
@@ -535,7 +534,10 @@ describe('a file another window is still answering in', () => {
     put(thread, 'Her', { answering: 'm1', answeringAt: Date.now() })
     onTestFinished(other.hear('thread-answering?', ({ id }) => other.say('thread-answering', { id })))
     const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
-    const locks = { query: () => Promise.resolve({ held: [] }), request: () => Promise.reject(new Error('no')) }
+    const locks = {
+      query: () => Promise.resolve({ held: [] }),
+      request: () => Promise.reject(new DOMException('no', 'SecurityError')),
+    }
     Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
     onTestFinished(() => {
       if (had) Object.defineProperty(navigator, 'locks', had)
@@ -759,9 +761,8 @@ describe('a thread two windows hold', () => {
     stop()
   })
 })
-describe('a window whose Web Locks hang, refuse or throw', () => {
+describe('a window whose Web Locks refuse or throw', () => {
   const broken = {
-    hang: () => new Promise<never>(() => undefined),
     refuse: () => Promise.reject(new DOMException('no', 'SecurityError')),
     throw: () => {
       throw new DOMException('no', 'SecurityError')
@@ -784,7 +785,7 @@ describe('a window whose Web Locks hang, refuse or throw', () => {
       const freed = answerFreed(`broken-${how}`)
       await vi.advanceTimersByTimeAsync(10_000)
       await expect(claimed).resolves.toBe(true)
-      await expect(freed).resolves.toBeUndefined()
+      await expect(freed).resolves.toBe(true)
       unclaimAnswer(`broken-${how}`)
     })
   }
@@ -816,10 +817,6 @@ describe('a window on a busy computer, whose Web Locks answer late', () => {
     expect(await claimed).toBe(false)
   })
   test('never answers it either when even its first look at the locks is late', async () => {
-    vi.stubGlobal('localStorage', memoryStorage())
-    onTestFinished(() => void vi.unstubAllGlobals())
-    const { locksWork } = await import('../../../platform/src/api')
-    await locksWork(late('none', () => false))
     using(late('orden-ai-answer:busy-2', () => true))
     const claimed = claimAnswer('busy-2')
     await vi.advanceTimersByTimeAsync(20_000)

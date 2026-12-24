@@ -59,6 +59,11 @@ export function locksOf() {
         })
       })
     },
+    query: () =>
+      Promise.resolve({
+        held: [...holders.keys()].map((name) => ({ name })),
+        pending: [...waiting].flatMap(([name, queue]) => queue.map(() => ({ name }))),
+      }),
   } as unknown as LockManager
   return {
     manager,

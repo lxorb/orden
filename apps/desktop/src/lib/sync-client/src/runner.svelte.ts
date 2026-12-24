@@ -587,6 +587,7 @@ class Runner {
   async walkBack(alive: () => boolean): Promise<boolean> {
     const walked = await this.usingStore(async () => {
       const lead = await leadSync(undefined, account.user?.id)
+      if (!lead) return false
       try {
         for (let tries = 0; alive(); tries += 1) {
           if (await this.rollBack().catch(() => false)) return alive()
@@ -594,7 +595,7 @@ class Runner {
         }
         return false
       } finally {
-        lead?.release()
+        lead.release()
       }
     })
     return walked ?? false
