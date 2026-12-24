@@ -2,13 +2,13 @@ use orden_base::Held as _;
 use serde::Serialize;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 use orden_base::carry::copy_whole;
 use orden_base::paths::{
-    self, cannot, config_dir, lies, made, write_atomically, Place, SPACES_KEPT, SPACES_OUTSIDE,
+    self, cannot, config_dir, lies_in, made, same_bytes, write_atomically, SPACES_KEPT,
+    SPACES_OUTSIDE,
 };
 
 const TAKEN: &str = "spaces-taken-in";
@@ -127,10 +127,7 @@ fn spaces_outside(folder: &Path, own: &Path) -> Vec<(PathBuf, PathBuf, bool)> {
         }
         out.push((space, own.to_path_buf(), false));
     }
-    out.retain(|(from, _, _)| match lies(from, own) {
-        Place::In => false,
-        Place::Out | Place::Unsure => true,
-    });
+    out.retain(|(from, _, _)| !lies_in(from, own));
     out
 }
 fn lines_in_file(path: &Path) -> Vec<String> {
@@ -186,38 +183,11 @@ fn copied_alike(from: &Path, to: &Path) -> Result<(), String> {
         }
         return Ok(());
     }
-    if bytes_alike(from, to)? {
-        Ok(())
-    } else {
-        Err(format!("{} did not copy as it was", from.display()))
+    match same_bytes(from, to) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(format!("{} did not copy as it was", from.display())),
+        Err(error) => Err(cannot("compare", from, &error)),
     }
-}
-fn bytes_alike(one: &Path, other: &Path) -> Result<bool, String> {
-    let open = |path: &Path| fs::File::open(path).map_err(|error| cannot("read", path, &error));
-    let (mut first, mut second) = (open(one)?, open(other)?);
-    let (mut a, mut b) = (vec![0; 1 << 16], vec![0; 1 << 16]);
-    loop {
-        let got = read_full(&mut first, &mut a).map_err(|error| cannot("read", one, &error))?;
-        let also = read_full(&mut second, &mut b).map_err(|error| cannot("read", other, &error))?;
-        if a.get(..got) != b.get(..also) {
-            return Ok(false);
-        }
-        if got == 0 {
-            return Ok(true);
-        }
-    }
-}
-fn read_full(file: &mut fs::File, buffer: &mut [u8]) -> std::io::Result<usize> {
-    let mut at = 0;
-    while at < buffer.len() {
-        match file.read(&mut buffer[at..]) {
-            Ok(0) => break,
-            Ok(read) => at += read,
-            Err(error) if error.kind() == ErrorKind::Interrupted => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(at)
 }
 #[cfg(test)]
 mod tests {

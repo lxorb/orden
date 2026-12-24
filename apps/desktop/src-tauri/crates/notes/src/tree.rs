@@ -7,7 +7,7 @@ use crate::space_watch::identity::drive_identity;
 use orden_base::clock;
 use orden_base::paths::{
     cannot, held_paper, is_base, is_canvas, is_chat, is_html, is_markdown, is_pages, is_pdf,
-    is_shortcut, is_term, lies, paper_of, space_root, spaces_dir, walked_in_spaces, Place, Seen,
+    is_shortcut, is_term, lies_in, paper_of, space_root, spaces_dir, walked_in_spaces, Seen,
     MAX_DEPTH,
 };
 
@@ -178,10 +178,7 @@ fn room(left: &mut usize) -> Result<(), String> {
     Ok(())
 }
 fn in_the_space(space: &Path, child: &Path) -> bool {
-    fs::canonicalize(child).is_ok_and(|real| match lies(space, &real) {
-        Place::In => true,
-        Place::Out | Place::Unsure => false,
-    })
+    fs::canonicalize(child).is_ok_and(|real| lies_in(space, &real))
 }
 fn sort_children(children: &mut [Entry]) {
     children.sort_by_cached_key(|entry| (!entry.is_dir, entry.name.to_lowercase()));

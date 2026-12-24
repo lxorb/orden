@@ -7,6 +7,7 @@ use tauri::AppHandle;
 
 use crate::notes::{move_entry, respelled};
 use crate::trash::folder_deleted;
+use orden_base::letters::within;
 use orden_base::paths::{self, a_space, cannot, is_reserved, judged_space, same_entry};
 use orden_base::trees::trees_of;
 
@@ -89,39 +90,19 @@ fn space_at(path: &Path) -> Space {
     }
 }
 pub(crate) fn folder_name(input: &str) -> Option<String> {
-    let cleaned: String = input
-        .chars()
-        .map(
-            |letter| {
-                if letter.is_control() || r#"<>:"/\|?*"#.contains(letter) {
-                    ' '
-                } else {
-                    letter
-                }
-            },
-        )
+    let refused = |one: char| one.is_control() || r#"<>:"/\|?*"#.contains(one);
+    let at_the_ends = |one: char| one == '.' || one.is_whitespace();
+    let words: Vec<_> = input
+        .split(|one: char| refused(one) || one.is_whitespace())
+        .filter(|word| !word.is_empty())
         .collect();
-    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    let trimmed = collapsed.trim_matches(|letter: char| letter == '.' || letter.is_whitespace());
-    if trimmed.is_empty() {
-        return None;
+    let whole = words.join(" ");
+    let short: String = whole.trim_matches(at_the_ends).chars().take(MAX_NAME).collect();
+    let name = within(&short, MOST_NAME_BYTES).trim_matches(at_the_ends);
+    if is_reserved(name) {
+        return Some(format!("{name} space"));
     }
-    let mut capped = String::new();
-    for letter in trimmed.chars().take(MAX_NAME) {
-        if capped.len() + letter.len_utf8() > MOST_NAME_BYTES {
-            break;
-        }
-        capped.push(letter);
-    }
-    let capped =
-        capped.trim_matches(|letter: char| letter == '.' || letter.is_whitespace()).to_string();
-    if capped.is_empty() {
-        return None;
-    }
-    if is_reserved(&capped) {
-        return Some(format!("{capped} space"));
-    }
-    Some(capped)
+    (!name.is_empty()).then(|| name.to_owned())
 }
 #[cfg(test)]
 mod tests {
