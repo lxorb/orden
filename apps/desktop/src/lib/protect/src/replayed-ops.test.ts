@@ -58,3 +58,15 @@ test('a note renamed onto a deleted note’s name while its lock is still being 
   expect(protection.ways(ROOT)).toEqual({ 'Diary.md': 'device' })
   expect(protection.agentsMay(DIARY)).toBe(false)
 })
+test('a locked note put back is locked before its versions are, and stays so if the app ends between the two', async () => {
+  const protection = new Protection()
+  protection.set(ROOT, DIARY, 'password')
+  const going = protection.gone(DIARY, ROOT, 'trash-1')
+  await vi.waitFor(() => expect(rehomes).toHaveLength(1))
+  rehomes.shift()?.()
+  await going
+  void protection.cameBack(DIARY, ROOT, 'trash-1')
+  await vi.waitFor(() => expect(rehomes).toHaveLength(1))
+  expect(new Protection().locked(DIARY)).toBe(true)
+  expect(JSON.parse(localStorage.getItem('orden:protected-buried-history') ?? '{}')).toHaveProperty('trash-1')
+})
