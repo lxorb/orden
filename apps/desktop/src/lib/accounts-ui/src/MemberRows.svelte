@@ -9,6 +9,7 @@
   import { showProfile } from './card.svelte'
   import { ADMIN, ROLES } from './roles'
 
+  const LOOK_AGAIN = 10_000
   const { store, manages, titled = true }: { store: typeof shareStore; manages: boolean; titled?: boolean } = $props()
   const who = $derived(store.who)
   const whole = $derived(store.item === null)
@@ -21,6 +22,12 @@
   function name(person: Person): string {
     return person.email ? called({ name: person.name, email: person.email }) : (person.name ?? '')
   }
+  $effect(() => {
+    const clock = setInterval(() => {
+      if (document.visibilityState !== 'hidden') void store.lookAgain()
+    }, LOOK_AGAIN)
+    return () => clearInterval(clock)
+  })
   let opened = $state<string | null>(null)
   function seen(person: Member): (string | null)[] {
     return [

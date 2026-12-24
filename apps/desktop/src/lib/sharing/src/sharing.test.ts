@@ -1102,6 +1102,21 @@ describe('a sheet opened on another file while the first is still being read', (
     await both
     expect(share.who?.members.map((one) => one.email)).toEqual(['bob@example.com'])
   })
+  test('is read again while it is open, but an answer asked for before a change is dropped', async () => {
+    world.holding = false
+    await share.look(local('Notes'), PLAN)
+    world.sharingOf['note-1'] = shareOf('cy@example.com', 'https://orden.test/plan')
+    await share.lookAgain()
+    expect(share.who?.members.map((one) => one.email)).toEqual(['cy@example.com'])
+    world.holding = true
+    const again = share.lookAgain()
+    world.holding = false
+    await share.remove(member('cy@example.com'))
+    const left = share.who
+    await land()
+    await again
+    expect(share.who).toBe(left)
+  })
   test('and a list read again after a change had already happened is dropped as well', async () => {
     world.holding = false
     await share.look(local('Notes'), PLAN)

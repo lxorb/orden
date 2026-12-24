@@ -273,6 +273,7 @@ class Share {
   who = $state.raw<Sharing | null>(null)
   working = $state<string | null>(null)
   private sheet = 0
+  private changes = 0
   error = $state<string | null>(null)
   email = $state('')
   role = $state<MemberRole>('write')
@@ -299,6 +300,13 @@ class Share {
       this.item = item
       return this.run((asking) => api.sharing(asking.me, asking.id, asking.item), 'sheet')
     })
+  }
+  async lookAgain(): Promise<void> {
+    const { me } = account
+    const { spaceId: id, item, sheet, changes } = this
+    if (!me || !id || !this.who || this.busy) return
+    const who = await api.sharing(me, id, item ?? '').catch(() => null)
+    if (who && changes === this.changes) this.landed(sheet, who)
   }
   async linkUrl(): Promise<string | null> {
     const held = this.who?.link
@@ -396,6 +404,7 @@ class Share {
     if (this.working !== null) return false
     const asking: Asking = { me, id, item: this.item ?? '' }
     const sheet = this.sheet
+    this.changes += 1
     this.working = about
     this.error = null
     try {
