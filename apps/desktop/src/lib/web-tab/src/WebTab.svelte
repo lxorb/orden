@@ -389,7 +389,7 @@
       extensions.open(one.id, tab.id)
       return
     }
-    const options = await extensions.optionsOf(one.id)
+    const options = await extensions.press(one, tab.id)
     if (options) workspace.openPage(options, 'front', tab.id)
   }
   const site = $derived(siteOf(page.url))

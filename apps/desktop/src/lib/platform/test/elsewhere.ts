@@ -94,6 +94,7 @@ export const ELSEWHERE: readonly string[] = [
   'extension_popup_close',
   'extension_popup_open',
   'extension_popup_place',
+  'extension_press',
   'extensions_install',
   'extensions_list',
   'extensions_named',

@@ -7,6 +7,7 @@ let refuse = false
 const builds: (string | null)[] = []
 const lists: Promise<unknown[]>[] = []
 const installs: Promise<unknown>[] = []
+const presses: Promise<unknown>[] = []
 vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     asked.push({ command, args })
@@ -19,6 +20,8 @@ vi.mock('../../platform/src/tauri', () => ({
         asks: { said: ['sidebar', 'unknown'], apis: ['dns'] },
       })
     }
+    if (command === 'extension_press') return presses.shift()
+    if (command === 'extensions_page') return Promise.resolve('chrome-extension://a/options.html')
     if (command === 'extension_popup_open') {
       const said = builds.shift() ?? null
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
@@ -332,4 +335,17 @@ describe('every answer to an install shows', () => {
     expect(await extensions.install(link)).toBe(false)
     expect(extensions.failed).toBe('the engine fell over')
   })
+})
+
+test('a button without a popup presses its extension, and opens its options only when nothing there hears it', async () => {
+  await extensions.load()
+  const one = readExtension(row({ id: 'a', popup: null }))
+  if (!one) throw new Error('no extension')
+  asked.length = 0
+  presses.push(Promise.resolve(true), Promise.resolve(false), Promise.reject(new Error('it did not start')))
+  expect(await extensions.press(one, 't1')).toBeNull()
+  expect(asked).toEqual([{ command: 'extension_press', args: { id: 'a', tab: 't1' } }])
+  expect(await extensions.press(one, 't1')).toBe('chrome-extension://a/options.html')
+  expect(await extensions.press(one, 't1')).toBeNull()
+  expect(extensions.list[0]?.problem).toBe('it did not start')
 })

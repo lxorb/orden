@@ -17,6 +17,7 @@ pub mod library;
 pub mod link;
 mod manifest;
 pub mod popup;
+pub mod press;
 mod unzip;
 
 mod chromium;
@@ -444,11 +445,12 @@ async fn amo_update(app: &AppHandle, one: &Kept) -> Result<bool, String> {
 pub async fn extensions_page(app: AppHandle, id: String, options: bool) -> Result<String, String> {
     orden_base::lane::off_the_runtime(move || page_of(&app, &id, options)).await
 }
+fn found(app: &AppHandle, id: &str) -> Result<(Kept, PathBuf), String> {
+    let found = listed(app).into_iter().find(|(one, _)| one.id == id);
+    found.ok_or_else(|| "that extension is not installed".to_owned())
+}
 fn page_of(app: &AppHandle, id: &str, options: bool) -> Result<String, String> {
-    let (one, folder) = listed(app)
-        .into_iter()
-        .find(|(one, _)| one.id == id)
-        .ok_or("that extension is not installed")?;
+    let (one, folder) = found(app, id)?;
     page_for(&one, &manifest::read(&folder)?, options)
 }
 fn page_for(one: &Kept, about: &About, options: bool) -> Result<String, String> {

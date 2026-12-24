@@ -36,7 +36,7 @@ impl Drop for Page {
         }
     }
 }
-fn closed(view: &Webview) {
+pub fn closed(view: &Webview) {
     devtools::let_go_of(view.label());
     let _ = view.close();
 }
@@ -330,7 +330,7 @@ fn said_by_load(said: Option<&Value>) -> Result<(), String> {
     });
     why.map_or(Ok(()), |why| Err(format!("Extensions.loadUnpacked: {why}")))
 }
-fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Option<Webview> {
+pub fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Option<Webview> {
     let window = app.get_window("main")?;
     let address: tauri::Url = address.parse().ok()?;
     let only = address.clone();

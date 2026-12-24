@@ -44,7 +44,7 @@
         <li class:off={!one.enabled}>
           <button
             class="orden-row name"
-            disabled={!one.enabled || !runs(one) || (!one.popup && !one.options)}
+            disabled={!one.enabled || !runs(one) || (!one.action && !one.options)}
             title={one.problem ? `${one.name}: ${one.problem}` : one.name}
             onclick={() => onpress(one)}
           >
