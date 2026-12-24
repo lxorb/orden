@@ -239,6 +239,7 @@ macro_rules! desktop_commands {
             orden_crashes::crashes::crash_drill,
             orden_carry::kept::kept_write,
             orden_carry::kept::kept_forget,
+            orden_carry::kept::kept_refused,
             orden_system::gpu::gpu_line,
             orden_web::page_scale::page_scale_seen,
             orden_web::page_scale::interface_zoom_chosen,

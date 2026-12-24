@@ -56,3 +56,18 @@ test('a check takes only what it names, and a record drops the entries that do n
   expect(recordOf({ a: 'one', b: 2, c: 'three' }, isString)).toEqual({ a: 'one', c: 'three' })
   expect([recordOf({ a: true, b: 'no' }, isBoolean), recordOf(['a'], isString)]).toEqual([{ a: true }, {}])
 })
+test('what the disk refused is told once, and what it took is not', async () => {
+  vi.resetModules()
+  const { providePort } = await import('@orden/contracts')
+  const { askWhetherKept } = await import('./stored')
+  const said: string[] = []
+  let refused = false
+  providePort('shell.notice', { say: (words: string) => said.push(words) })
+  providePort('backend.web', { invoke: () => Promise.resolve(refused as never) })
+  await askWhetherKept()
+  expect(said).toEqual([])
+  refused = true
+  await askWhetherKept()
+  await askWhetherKept()
+  expect(said).toHaveLength(1)
+})

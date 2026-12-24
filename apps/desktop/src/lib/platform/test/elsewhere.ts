@@ -122,6 +122,7 @@ export const ELSEWHERE: readonly string[] = [
   'interface_zoom_chosen',
   'keep_after_move',
   'kept_forget',
+  'kept_refused',
   'kept_write',
   'keyboard_back',
   'keyboard_here',

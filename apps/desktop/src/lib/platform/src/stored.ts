@@ -1,6 +1,7 @@
 import './former-keys'
 import { sayNotice } from '@orden/contracts'
 import { log } from './log'
+import { invoke } from './tauri'
 
 export function parsed(text: string | null, change?: (key: string, value: unknown) => unknown): unknown {
   if (text === null) return null
@@ -52,6 +53,9 @@ function lost() {
   told = true
   sayNotice('Storage would take no more, so some of what this machine knows is not kept.')
   log('warn', 'storage would take no more, so some of what this machine knows is not kept')
+}
+export async function askWhetherKept(): Promise<void> {
+  if (await invoke<boolean>('kept_refused')) lost()
 }
 export function heardElsewhere(keys: readonly string[], heard: (key: string | null) => void): () => void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
