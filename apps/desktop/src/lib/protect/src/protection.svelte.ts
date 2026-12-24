@@ -189,7 +189,10 @@ export class Protection {
     this.ownedBy(accountId)
     const newer = (one: Hashed, other: Hashed | null | undefined) => !other || (one.at ?? 0) > (other.at ?? 0)
     if (theirs) {
-      this.keepPasswords((all) => (newer(theirs, all[accountId]) ? { ...all, [accountId]: theirs } : all))
+      this.keepPasswords((all) => {
+        const mine = all[accountId]
+        return mine && newer(mine, theirs) ? all : { ...all, [accountId]: theirs }
+      })
     }
     const mine = this.passwords[accountId]
     return mine !== undefined && newer(mine, theirs)
