@@ -76,17 +76,18 @@ const ICON_CHAR = new RegExp(
 )
 const SHAPE = /<(path|circle|ellipse|line|polyline|polygon|rect)\b/g
 const PATH_STRING = /(?<!d=)['"`]M\s?-?[\d.]+[\s,]*-?[\d.]+[\s,]*[-\d.\s,]*[lLhHvVcCaAzZqQsStTmM]/g
-const ROLE = /\brole=["'{]?(dialog|alertdialog|menu|listbox|radiogroup|tablist|switch)\b/
+const ROLE = /\brole=["'{]?(dialog|alertdialog|menu|listbox|radio|tablist|switch)\b/
+const BUTTON =
+  /orden-(button|glyph|row|action|setting|pill|tile|chip|task-chip|switch|checkbox|segmented|badge|keytip|edit-row|text|picture)\b/
 const CONTROL_KIT: Record<string, RegExp> = {
-  button:
-    /orden-(button|glyph|row|action|setting|pill|tile|chip|task-chip|switch|checkbox|segmented|badge|keytip|edit-row|text|picture)\b/,
+  button: BUTTON,
+  radio: BUTTON,
   input: /orden-(field|title-field|checkbox|switch|slider|edit-row|setting)\b/,
   textarea: /orden-(field|title-field|edit-row)\b/,
   dialog: /orden-(layer|screen)\b/,
   alertdialog: /orden-(layer|screen)\b/,
-  menu: /orden-row\b/,
-  listbox: /orden-row\b/,
-  radiogroup: /orden-segmented\b|use:segmented/,
+  menu: /orden-(layer|screen|row)\b/,
+  listbox: /orden-(layer|screen|row)\b/,
   tablist: /orden-segmented\b|use:segmented/,
   switch: /orden-switch\b/,
 }
