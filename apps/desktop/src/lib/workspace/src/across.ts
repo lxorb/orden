@@ -30,7 +30,7 @@ interface Joined {
 }
 interface Apart {
   readonly free: Promise<void>
-  hands(words: string): Promise<'taken' | 'waits' | 'none'>
+  hands(): Promise<'taken' | 'waits' | 'none'>
 }
 export interface Desk {
   readonly documents: readonly NoteDoc[]
@@ -132,7 +132,7 @@ export class Across {
       const said = await oneWriteAt(path, (turn) => this.attempt(note, path, write, turn, alone))
       if (said === null || !('hands' in said)) return said
       const { text: words, revision } = note
-      const handed = await said.hands(words)
+      const handed = await said.hands()
       if (this.elsewhere(note, path)) return null
       if (handed === 'waits') {
         void said.free.then(() => this.desk.owed(note))

@@ -71,27 +71,38 @@ function askedAbout(engine: Engine, id: string, mine: string): boolean {
   const against = engine.core.held.get(id)?.against
   return against?.t === 'file' && against.local === mine
 }
-export function meetWords(
-  engine: Engine,
-  id: string,
-  doc: Doc,
-  mine: string,
-  base: Base,
-): Promise<'joined' | 'asked' | 'waits'> {
+export interface Words {
+  readonly mine: string
+  readonly base: Base
+}
+const joinedTo = new WeakMap<object, Doc>()
+export interface Hand {
+  words(doc: Doc): Words | null
+  taken?(mine: string): void
+}
+export const handOf = (note: Held, engine: Engine, id: string): Hand => ({
+  words: (doc) => (joinedTo.get(note) === doc ? null : { mine: note.text, base: baseOf(note, engine, id) }),
+  taken: (words) => void givenLast.set(note, { to: engine, id, words }),
+})
+export function meetWords(engine: Engine, id: string, doc: Doc, hand: Hand): Promise<'joined' | 'asked' | 'waits'> {
   return engine.core.use(async () => {
     await engine.foldWritten(id)
-    if (mine === doc.text()) return 'joined'
-    if (!engine.core.isHeld(id)) await agree(engine, id, { live: ELSEWHERE, text: mine }, doc, base)()
-    if (!engine.core.isHeld(id)) return 'joined'
+    const words = hand.words(doc)
+    if (!words) return 'joined'
+    const { mine, base } = words
+    const kept = engine.core.isHeld(id) ? NOTHING : agree(engine, id, { live: ELSEWHERE, text: mine }, doc, base)
+    if (!engine.core.isHeld(id)) hand.taken?.(mine)
+    await kept()
+    if (!engine.core.isHeld(id) || mine === doc.text()) return 'joined'
     return askedAbout(engine, id, mine) ? 'asked' : 'waits'
   }, engine.core.spaceOf(id))
 }
 export type Handed = 'taken' | 'waits' | 'none'
-export function handed(engine: Engine, id: string, mine: string, base: Base): Promise<Handed> {
+export function handed(engine: Engine, id: string, hand: Hand): Promise<Handed> {
   return engine.core.use(async () => {
     const doc = engine.joins(id) ? await engine.core.doc(id) : null
     if (!doc) return 'none'
-    if ((await meetWords(engine, id, doc, mine, base)) === 'waits') return 'waits'
+    if ((await meetWords(engine, id, doc, hand)) === 'waits') return 'waits'
     await engine.written(doc)
     return 'taken'
   }, engine.core.spaceOf(id))
@@ -112,13 +123,14 @@ export async function attach(
   const gone = () => parted || !holds()
   const join = () => {
     unbind = bind(note.live, text)
+    joinedTo.set(note, doc)
     askedLast.delete(note)
     givenLast.delete(note)
   }
   const together = async (): Promise<void> => {
-    const [base, disk] = [baseOf(note, engine, id), note.onDisk]
     await engine.foldWritten(id)
     if (gone() || unbind || !engine.joins(id)) return
+    const [base, disk] = [baseOf(note, engine, id), note.onDisk]
     const mine = note.text
     const kept = engine.core.isHeld(id) ? NOTHING : agree(engine, id, note, doc, base)
     if (!engine.core.isHeld(id) || mine === doc.text()) join()
@@ -147,6 +159,7 @@ export async function attach(
     parted = true
     for (const stop of hearing) stop()
     unbind?.()
+    if (joinedTo.get(note) === doc) joinedTo.delete(note)
     doc.replaced = null
     void engine.letGo(id)
   }

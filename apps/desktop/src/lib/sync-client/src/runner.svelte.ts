@@ -47,11 +47,13 @@ import {
   attach,
   attachPlane,
   type Attached,
-  type Base,
   handed,
+  type Hand,
   type Handed,
+  handOf,
   meetWords,
   type PlaneJoin,
+  type Words,
 } from './binding'
 import { type Apart, type Joined, Mirrors } from './mirrors'
 import { LiveRelay } from './relay'
@@ -1328,8 +1330,11 @@ class Runner {
     this.leaderId = null
     clearInterval(this.beat)
     this.beat = undefined
-    for (const answer of [...this.asked.values()]) answer(null)
+    this.unanswered()
     this.mirrors.clear()
+  }
+  private unanswered() {
+    for (const answer of [...this.asked.values()]) answer(null)
   }
   private lookedAt() {
     if (!this.engine && this.leaderId && document.visibilityState !== 'hidden') {
@@ -1412,6 +1417,7 @@ class Runner {
       this.hear('sync-leader', (said) => {
         this.leaderIs(said.from)
         this.say('sync-hello')
+        this.unanswered()
         this.mirrors.restart()
       }),
       this.hear('live-down', (said) => {
@@ -1598,7 +1604,7 @@ class Runner {
       const engine = this.current
       const { id } = said.args as Record<string, unknown>
       const words = wordsIn(said.args)
-      return engine && words && typeof id === 'string' ? await this.handed(engine, id, words.mine, words.base) : null
+      return engine && words && typeof id === 'string' ? await this.handed(engine, id, { words: () => words }) : null
     }
     if (said.what === 'live-meet' && typeof said.from === 'string') {
       return await this.liveMeet(said.from, said.args)
@@ -1674,11 +1680,11 @@ class Runner {
     if (bound?.bound()) return { free: this.mirrors.freed(id), landing: (...file) => engine.landing(id, ...file) }
     if (bound?.waits()) return this.mirrors.waiting(id, note, () => engine.saves(id))
     if (!engine.joins(id)) return null
-    return this.mirrors.apart(id, note, engine, (mine, base) => this.handed(engine, id, mine, base))
+    return this.mirrors.apart(id, () => this.handed(engine, id, handOf(note, engine, id)))
   }
-  private async handed(engine: Engine, id: string, mine: string, base: Base): Promise<Handed> {
+  private async handed(engine: Engine, id: string, hand: Hand): Promise<Handed> {
     await this.binding
-    return this.current === engine ? handed(engine, id, mine, base) : 'none'
+    return this.current === engine ? handed(engine, id, hand) : 'none'
   }
   private followOpen(): () => void {
     return $effect.root(() => {
@@ -1715,7 +1721,7 @@ class Runner {
     await this.binding
     const doc = engine.core.docs.get(id)
     if (this.current !== engine || !doc?.live || !engine.core.pinned.has(id) || !engine.joins(id)) return null
-    const met = words ? await meetWords(engine, id, doc, words.mine, words.base) : 'joined'
+    const met = words ? await meetWords(engine, id, doc, { words: () => words }) : 'joined'
     if (met !== 'joined') return met
     this.relay.follow((one) => this.liveOf(engine, one))
     const live = this.liveOf(engine, id)
@@ -1918,7 +1924,7 @@ function signedIn(): boolean {
 }
 type On = { note: LiveNote } | { surface: PlaneSurface } | { relay: true }
 const RELAY = 'relay:'
-function wordsIn(args: unknown): { mine: string; base: Base } | null {
+function wordsIn(args: unknown): Words | null {
   const { mine, base, asked } = (args ?? {}) as Record<string, unknown>
   if (typeof mine !== 'string' || typeof base !== 'string') return null
   return { mine, base: { base, asked: typeof asked === 'string' ? asked : null } }

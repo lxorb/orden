@@ -17,7 +17,7 @@ import { Across } from '../../workspace/src/across'
 import { NoteDoc } from '../../documents/src/api'
 import { type Absent, judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
 import { Windows } from '../../platform/src/windows'
-import { attach, meetWords } from './binding'
+import { attach, handed, handOf, meetWords } from './binding'
 import { inline } from './classify'
 import { HERE } from './docs'
 import { Engine, relative } from './engine'
@@ -376,6 +376,30 @@ describe('an open note', () => {
     part?.()
     card?.release()
   })
+  test('a note that joins while a save hands it over keeps what is typed after', async () => {
+    const one = await device()
+    const path = `${ROOT}/Plan.md`
+    const before = one.disk.files.get(path) ?? ''
+    const note = new NoteDoc({ kind: 'note', path, name: 'Plan.md', text: before, dirty: false }, () => undefined)
+    const type = (insert: string) => {
+      const end = note.live.text.length
+      note.live.edit([{ from: end, to: end, insert }], { userEvent: 'input.type' })
+    }
+    type('abc')
+    const reads = vi.spyOn(one.engine, 'foldWritten')
+    let read: () => void = () => undefined
+    reads.mockImplementationOnce(() => new Promise((done) => (read = done)))
+    const handing = handed(one.engine, PLAN, handOf(note, one.engine, PLAN))
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledOnce())
+    const part = await attach(one.engine, PLAN, note, () => true)
+    expect(part?.bound()).toBe(true)
+    type('def')
+    read()
+    expect(await handing).toBe('taken')
+    expect(note.text).toBe(`${before}abcdef`)
+    expect(one.engine.core.docs.get(PLAN)?.text()).toBe(`${before}abcdef`)
+    part?.()
+  })
   test('words from another device that land between the read and the join stay, here and there', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
@@ -401,7 +425,8 @@ describe('an open note', () => {
     const path = `${ROOT}/Plan.md`
     one.disk.files.set(path, `${read}From there.\n`)
     const doc = await one.engine.hold(PLAN)
-    const meets = (mine: string, base: string) => meetWords(one.engine, PLAN, doc!, mine, { base, asked: null })
+    const meets = (mine: string, base: string) =>
+      meetWords(one.engine, PLAN, doc!, { words: () => ({ mine, base: { base, asked: null } }) })
     expect(await meets(read, read)).toBe('joined')
     expect(doc?.text()).toBe(`${read}From there.\n`)
     expect(await meets(`Typed. ${read}`, read)).toBe('joined')

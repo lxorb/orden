@@ -396,6 +396,56 @@ describe('two notes a window opens at once', () => {
     expect(b.text).toBe('then B meanwhile typed')
     expect(lives.get('b')?.getText(TEXT).toJSON()).toBe('then B meanwhile typed')
   })
+  test('a window hands its words over before it joins or not at all, never while it joins', async () => {
+    const live = new Y.Doc()
+    live.getText(TEXT).insert(0, 'A')
+    const asked: string[] = []
+    let answers: () => void = () => undefined
+    const window = new Mirrors({
+      say: () => undefined,
+      ask: (what) => {
+        asked.push(what)
+        if (what === 'live-hand') return Promise.resolve('taken')
+        return new Promise((done) => (answers = () => done({ gen: 1, whole: Y.encodeStateAsUpdate(live) })))
+      },
+      who: () => ({ name: 'Firefox', accent: 'green', id: 'u1', person: 'Emil' }),
+      scheme: () => 'light',
+    })
+    const note = noteOf('ka', 'A')
+    const before = window.away(ID, note).hands()
+    window.follow([{ key: 'ka', path: 'Notes/plan.md', note }], () => ID)
+    const during = window.away(ID, note).hands()
+    expect(await before).toBe('taken')
+    await settled()
+    expect(asked).toEqual(['live-hand', 'live-meet'])
+    answers()
+    expect(await during).toBe('taken')
+    expect(window.joined(note)).not.toBeNull()
+    expect(asked).toEqual(['live-hand', 'live-meet'])
+  })
+  test('a window that joined and must join again meets on the file, not on words it once handed over', async () => {
+    const live = new Y.Doc()
+    live.getText(TEXT).insert(0, 'given')
+    const bases: unknown[] = []
+    const window = new Mirrors({
+      say: () => undefined,
+      ask: (what, args) => {
+        if (what === 'live-hand') return Promise.resolve('taken')
+        bases.push(args.base)
+        return Promise.resolve({ gen: bases.length, whole: Y.encodeStateAsUpdate(live) })
+      },
+      who: () => ({ name: 'Firefox', accent: 'green', id: 'u1', person: 'Emil' }),
+      scheme: () => 'light',
+    })
+    const note = Object.assign(noteOf('ka', 'given'), { onDisk: 'read' })
+    await window.away(ID, note).hands()
+    window.follow([{ key: 'ka', path: 'Notes/plan.md', note }], () => ID)
+    await settled()
+    note.onDisk = 'saved since'
+    window.again(ID)
+    await settled()
+    expect(bases).toEqual(['given', 'saved since'])
+  })
 })
 function copyOf(doc: Y.Doc | undefined): Y.Doc {
   const out = new Y.Doc()

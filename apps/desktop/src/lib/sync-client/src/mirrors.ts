@@ -16,7 +16,7 @@ import {
 } from '../../collab-rooms/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import type { Scheme } from '../../theme/src/api'
-import { askedLast, type Base, baseOf, givenLast, type Handed } from './binding'
+import { askedLast, baseOf, givenLast, type Handed } from './binding'
 import { MINE } from './docs'
 import type { Landing } from './ingest'
 import { turn } from './kinds'
@@ -59,9 +59,16 @@ export interface Joined {
 }
 export interface Apart {
   readonly free: Promise<void>
-  hands(words: string): Promise<Handed>
+  hands(): Promise<Handed>
 }
 type Shown = { note: LiveNote; surface?: never } | { surface: PlaneSurface; note?: never }
+const lanes = new WeakMap<LiveNote, Promise<unknown>>()
+function inTurn<T>(note: LiveNote, run: () => Promise<T>): Promise<T> {
+  const mine = (lanes.get(note) ?? Promise.resolve()).then(run)
+  const settled = mine.catch(() => undefined)
+  lanes.set(note, settled)
+  return mine
+}
 export class Mirror {
   readonly doc = new Y.Doc()
   readonly awareness = new Awareness(this.doc)
@@ -82,6 +89,7 @@ export class Mirror {
     readonly shown: Shown,
     private readonly line: Line,
     private readonly settled: () => void,
+    private readonly leader: object,
   ) {
     this.note = shown.note ?? null
     this.surface = shown.surface ?? null
@@ -111,7 +119,7 @@ export class Mirror {
     if (this.asking || this.joined) return
     this.asking = true
     try {
-      await this.meeting()
+      await (this.note ? inTurn(this.note, () => this.meeting()) : this.meeting())
     } finally {
       this.asking = false
       this.waiting = []
@@ -122,6 +130,7 @@ export class Mirror {
     return this.left
   }
   private async meeting(): Promise<void> {
+    if (this.gone()) return
     if (this.surface) {
       await this.meetPlane(this.surface)
       return
@@ -130,12 +139,13 @@ export class Mirror {
     if (!note) return
     const mine = note.text
     const disk = note.onDisk
-    const said = await this.line.ask('live-meet', { id: this.id, mine, ...baseOf(note) })
+    const said = await this.line.ask('live-meet', { id: this.id, mine, ...baseOf(note, this.leader, this.id) })
     const met = metOf(said)
     this.waits = said === 'asked' || said === 'waits'
     if (said === 'asked') askedLast.set(note, { disk, words: mine })
     if (this.gone() || !met) return
     askedLast.delete(note)
+    givenLast.delete(note)
     this.metWith(met)
     turn('words', this.doc, mine, note.text, MINE)
     const text = this.doc.getText(TEXT)
@@ -293,22 +303,19 @@ export class Mirrors {
       },
     }
   }
-  apart(id: string, note: LiveNote, to: object, hand: (mine: string, base: Base) => Promise<Handed>): Apart {
-    return {
-      free: this.freed(id),
-      hands: async (mine) => {
-        const said = await hand(mine, baseOf(note, to, id))
-        if (said === 'taken') givenLast.set(note, { to, id, words: mine })
-        return said
-      },
-    }
+  apart(id: string, hands: () => Promise<Handed>): Apart {
+    return { free: this.freed(id), hands }
   }
   away(id: string, note: LiveNote): Apart {
-    return this.apart(id, note, this.leader, async (mine, base) => {
-      const said = await this.line.ask('live-hand', { id, mine, ...base })
+    const hand = async (): Promise<Handed> => {
+      if (this.held.get(note.key)?.joined) return 'taken'
+      const [to, mine] = [this.leader, note.text]
+      const said = await this.line.ask('live-hand', { id, mine, ...baseOf(note, to, id) })
+      if (said === 'taken') givenLast.set(note, { to, id, words: mine })
       if (said === 'taken' || said === 'waits' || said === 'none') return said
       throw new Error('the syncing window did not answer')
-    })
+    }
+    return this.apart(id, () => inTurn(note, hand))
   }
   private leader = {}
   private readonly questions = new Map<string, { freed: Promise<void>; free: () => void }>()
@@ -348,10 +355,11 @@ export class Mirrors {
     this.said = ''
   }
   private join(key: string, id: string, shown: Shown) {
-    const mirror = new Mirror(key, id, shown, this.line, () => {
+    const settled = () => {
       if (mirror.joined) this.free(id)
       this.tell(true)
-    })
+    }
+    const mirror = new Mirror(key, id, shown, this.line, settled, this.leader)
     this.held.set(key, mirror)
     void mirror.meet()
   }
