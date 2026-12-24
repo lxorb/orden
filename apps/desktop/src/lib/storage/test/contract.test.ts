@@ -319,3 +319,48 @@ test('two keys another window is writing stay one until the table has them', asy
   await recorded()
   expect(localStorage.getItem('orden-together:other')).toBeNull()
 })
+test.each([
+  ['get', 'refused'],
+  ['put', 'told'],
+  ['complete', 'told'],
+] as const)(
+  'when the time for an answer ends at the %s, the answer is %s, as the table has it',
+  async (moment, said) => {
+    const { recorded, storage } = await started()
+    const late = new AbortController()
+    const ends = <Heard extends EventTarget>(at: Heard, name: string): Heard => {
+      at.addEventListener(name, () => late.abort(new Error('late')))
+      return at
+    }
+    const spies = [vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late.signal)] as { mockRestore: () => void }[]
+    if (moment === 'complete') {
+      const begin = Reflect.get(IDBDatabase.prototype, 'transaction')
+      spies.push(
+        vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...given) {
+          return ends(begin.apply(this, given), moment)
+        }),
+      )
+    } else {
+      const ask = Reflect.get(IDBObjectStore.prototype, moment) as (one: unknown) => IDBRequest
+      spies.push(
+        vi.spyOn(IDBObjectStore.prototype, moment).mockImplementation(function (this: IDBObjectStore, one: unknown) {
+          return ends(ask.call(this, one), 'success')
+        }),
+      )
+    }
+    storage.setItem(`orden:${moment}`, 'Lato')
+    const answer = await recorded().then(
+      () => 'told',
+      () => 'refused',
+    )
+    for (const spy of spies) spy.mockRestore()
+    localStorage.clear()
+    const after = await started()
+    await after.start()
+    expect([late.signal.aborted, answer, after.storage.getItem(`orden:${moment}`)]).toEqual([
+      true,
+      said,
+      said === 'told' ? 'Lato' : null,
+    ])
+  },
+)

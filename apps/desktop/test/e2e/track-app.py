@@ -82,7 +82,8 @@ def a_timer_starts_switches_and_stops(browser: Any) -> None:
     fits(DRIVE, page, "Now")
     page.evaluate(
         "() => { const put = IDBObjectStore.prototype.put; window.ordenDiskBack = () => { IDBObjectStore.prototype.put = put };"
-        " IDBObjectStore.prototype.put = function (...given) { const asked = put.apply(this, given); this.transaction.abort(); return asked } }"
+        " const full = new WeakSet(); IDBObjectStore.prototype.put = function (...given) { const tx = this.transaction;"
+        " if (!full.has(tx)) { full.add(tx); queueMicrotask(() => tx.abort()) } return put.apply(this, given) } }"
     )
     page.locator("[data-track-stop]").tap()
     page.locator("[data-own-notice]", has_text="Time records were not kept.").wait_for()

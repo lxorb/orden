@@ -23,37 +23,37 @@ interface Keyed extends Row {
 }
 function inTable<Result>(
   mode: IDBTransactionMode,
-  run: (rows: IDBObjectStore) => IDBRequest<Result> | null,
-): Promise<Result | undefined> {
+  ask: (rows: IDBObjectStore) => readonly IDBRequest<Result>[],
+  write: (rows: IDBObjectStore, answers: readonly Result[]) => void = () => undefined,
+): Promise<readonly Result[]> {
   return new Promise((resolve, reject) => {
-    let running: IDBTransaction | null = null
-    const refused = (error: DOMException | null) => reject(error ?? new Error(`${DATABASE} took the change back`))
     const over = AbortSignal.timeout(HEARD_WITHIN)
-    over.addEventListener('abort', () => {
-      refused(over.reason as DOMException)
-      running?.abort()
-    })
+    const unheard = () => reject(over.reason as DOMException)
+    over.addEventListener('abort', unheard)
     const opening = indexedDB.open(DATABASE, 1)
     opening.onupgradeneeded = () => opening.result.createObjectStore(ROWS, { keyPath: 'key' })
-    opening.onerror = () => refused(opening.error)
+    opening.onerror = () => reject(opening.error ?? new Error(`${DATABASE} did not open`))
     opening.onsuccess = () => {
       const db = opening.result
-      if (over.aborted) {
-        db.close()
-        return
-      }
       const tx = db.transaction(ROWS, mode, { durability: 'strict' })
-      running = tx
-      const asked = run(tx.objectStore(ROWS))
+      const rows = tx.objectStore(ROWS)
+      const asked = ask(rows)
+      const answers = () => asked.map((one) => one.result)
+      asked.at(-1)?.addEventListener('success', () => {
+        if (over.aborted) {
+          tx.abort()
+          return
+        }
+        over.removeEventListener('abort', unheard)
+        write(rows, answers())
+      })
       tx.oncomplete = () => {
-        running = null
         db.close()
-        resolve(asked?.result)
+        resolve(answers())
       }
       tx.onabort = () => {
-        running = null
         db.close()
-        refused(tx.error)
+        reject(tx.error ?? new Error(`${DATABASE} took the change back`))
       }
     }
   })
@@ -130,18 +130,18 @@ async function landed(): Promise<Recorded> {
   const going = [...owed]
   const groupsGoing = [...whole]
   const landing = new Map<string, Row>()
-  const write = (rows: IDBObjectStore) => {
-    for (const [key, mine] of going) {
-      const there = rows.get(key) as IDBRequest<Keyed | undefined>
-      there.onsuccess = () => {
-        const row = lands(mine, there.result ?? NEVER)
-        landing.set(key, row)
-        rows.put({ key, ...row })
-      }
-    }
-    return null
-  }
-  if (going.length) await inTable('readwrite', write)
+  if (going.length)
+    await inTable(
+      'readwrite',
+      (rows) => going.map(([key]) => rows.get(key) as IDBRequest<Keyed | undefined>),
+      (rows, there) => {
+        for (const [at, [key, mine]] of going.entries()) {
+          const row = lands(mine, there[at] ?? NEVER)
+          landing.set(key, row)
+          rows.put({ key, ...row })
+        }
+      },
+    )
   for (const [key, mine] of going) if (owed.get(key) === mine) owed.delete(key)
   for (const group of groupsGoing) {
     put(settles(group))
@@ -176,8 +176,8 @@ export const takeBack = (older: Promise<Older | null>): Promise<void> =>
     throw error
   })
 async function taking(older: Promise<Older | null>): Promise<void> {
-  const reading = inTable('readonly', (rows) => rows.getAll() as IDBRequest<Keyed[]>)
-  const [rows = [], left] = await Promise.all([reading, older])
+  const reading = inTable('readonly', (rows) => [rows.getAll() as IDBRequest<Keyed[]>])
+  const [[rows = []], left] = await Promise.all([reading, older])
   const table = new Map(rows.map(({ key, text, at }) => [key, { text, at }]))
   put(putsBack(names(), get, table))
   if (left) takeOlder(left)
