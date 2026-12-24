@@ -72,6 +72,7 @@ export default {
         'src/lib/ai-chat/src/review/index.ts',
         'src-tauri/crates/web/src/web_tint.js',
       ],
+      vitest: { config: ['vitest*.config.ts', 'test/test-ends/ends.config.ts'] },
       ignoreDependencies: ['katex', 'axe-core'],
     },
     'apps/cli': {
