@@ -115,6 +115,7 @@ const { invoke } = await import('../src/lib/platform/src/api')
 providePort('backend.web', { invoke: invoke as never })
 vi.mock('../src/lib/sharing/src/api', () => ({
   canWriteAt: (path: string) => !odd.readOnly.has(path),
+  canWriteWordsAt: (path: string) => !odd.readOnly.has(path),
   trustsHtmlAt: (path: string | null) => path === null || !odd.theirs.has(path),
 }))
 const { links, serveLinks } = await import('../src/lib/link-index/src/api')

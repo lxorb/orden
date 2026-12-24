@@ -1,4 +1,4 @@
-import { canWriteAt, mayLeaveShared, sharedWithYou } from '../../sharing/src/api'
+import { canWriteAt, canWriteWordsAt, mayLeaveShared, sharedWithYou } from '../../sharing/src/api'
 import { untrack } from 'svelte'
 import { type Confirming, modes, noteId } from '../../modes/src/api'
 import {
@@ -2742,7 +2742,7 @@ class Workspace {
     this.saving.wordsNow()
   }
   async restoreVersion(text: string, tab: Tab): Promise<boolean> {
-    if (tab.path !== null && !(await this.takesWritesAt(tab.path))) return false
+    if (tab.path !== null && !(await this.takesWordsAt(tab.path))) return false
     this.saving.restoreVersion(text, tab.note)
     return true
   }
@@ -2996,8 +2996,11 @@ class Workspace {
   takesWritesAt(...paths: string[]): Promise<boolean> {
     return Promise.resolve(this.takesWritesOf(paths).length === paths.length)
   }
-  private takesWritesOf(paths: readonly string[]): string[] {
-    const writable = paths.filter((path) => canWriteAt(path))
+  takesWordsAt(...paths: string[]): Promise<boolean> {
+    return Promise.resolve(this.takesWritesOf(paths, canWriteWordsAt).length === paths.length)
+  }
+  private takesWritesOf(paths: readonly string[], may = canWriteAt): string[] {
+    const writable = paths.filter((path) => may(path))
     if (writable.length < paths.length) {
       notice.say(SHARED_TO_READ)
     }

@@ -56,11 +56,11 @@ function pathsOf(named: unknown): string[] | null {
 }
 const NO_GATE: WriteGate = { refuses: () => 'unguarded', holdsSpaceAt: () => false }
 const UNCLEAR = /(?:^|[\\/])\.{1,2}(?:[\\/]|$)/
-function judged(paths: string[], gate: WriteGate): WriteRefused | null {
+function judged(paths: string[], gate: WriteGate, act: 'words' | 'place'): WriteRefused | null {
   if (!paths.length) return new WriteRefused('', 'unclear')
   for (const path of paths) {
     if (!path || UNCLEAR.test(path)) return new WriteRefused(path, 'unclear')
-    const why = gate.refuses(path)
+    const why = gate.refuses(path, act)
     if (why) return new WriteRefused(path, why)
   }
   return null
@@ -74,7 +74,9 @@ function refusal(command: string, args: Args | undefined): WriteRefused | null |
   const judge = (found: unknown) => {
     const paths = pathsOf(found)
     if (!gate.ok) return new WriteRefused(paths?.[0] ?? '', 'unguarded')
-    return paths === null ? new WriteRefused('', 'unclear') : judged(paths, gate.value)
+    return paths === null
+      ? new WriteRefused('', 'unclear')
+      : judged(paths, gate.value, command === 'write_note' ? 'words' : 'place')
   }
   return asked instanceof Promise ? asked.then(judge) : judge(asked)
 }

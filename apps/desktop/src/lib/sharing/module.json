@@ -10,6 +10,7 @@
     "ui-kit",
     "sync-mirror",
     "file-ops",
-    "documents"
+    "documents",
+    "sync-core"
   ]
 }

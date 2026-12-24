@@ -1,6 +1,6 @@
 import { type Base, BUTTON, groupName, type Row, type Value } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
-import { canWriteAt } from '../../sharing/src/api'
+import { canWriteAt, canWriteWordsAt } from '../../sharing/src/api'
 import { rootedAt } from '../../platform/src/api'
 import { homeOf } from './templates'
 import { workspace } from '../../workspace/src/api'
@@ -46,10 +46,10 @@ function walkOf(live: LiveView): string[] {
   return [...seen]
 }
 export function kitFor(live: LiveView, file: string | null, compact: boolean): Kit {
-  const writes = (row: Row) => canWriteAt(notePath(row))
+  const writes = (row: Row) => canWriteWordsAt(notePath(row))
   const reachable = () => {
     const at = live.writtenAt
-    return at === null || canWriteAt(at)
+    return at === null || canWriteWordsAt(at)
   }
   const kit: Kit = {
     live,

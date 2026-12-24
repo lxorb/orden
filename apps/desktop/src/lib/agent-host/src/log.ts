@@ -9,7 +9,7 @@ import {
   onDisk,
   permitted,
   placeOf,
-  writableAt,
+  wordsAt,
 } from '../../agent-verbs/src/api'
 import { judgedForWriting, Refused } from '../../reader-verbs/src/api'
 import { madeOrAdded } from './notes'
@@ -56,7 +56,7 @@ export async function attachAgentLog(call: Call) {
   }
   const place = placeOf(call)
   const relative = markdownNote(judgedForWriting(place, need(call, 'note')))
-  writableAt(place, onDisk(place, relative))
+  wordsAt(place, onDisk(place, relative))
   const read: unknown[] = await invoke('agents_log', { day }).catch(() => [])
   const lines = read.filter(isLine).filter((one) => one.agent === agent)
   if (!lines.length) {

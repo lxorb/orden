@@ -186,6 +186,7 @@ serveSyncStore({
   remoteIdFor: (root) => world.mirrors[root] ?? null,
   roleKept: (root) => world.kept[root] ?? null,
   idOf: (path) => world.notes[path] ?? null,
+  pathOf: (id) => Object.keys(world.notes).find((path) => world.notes[path] === id) ?? null,
 })
 providePort('workspace.view', {
   ...workspaceView(),
@@ -212,6 +213,7 @@ import {
   canShareItem,
   canTrustAgain,
   canWriteAt,
+  canWriteWordsAt,
   isShared,
   hasOwnLink,
   isSharedItem,
@@ -380,10 +382,36 @@ describe('what may be done in a space', () => {
     world.mirrors = { Theirs: 'space-1', Mine: 'space-2' }
     account.spaces = [remote('space-1', 'read', true), remote('space-2', 'owner')]
     const gate = needPort('writes.gate')
-    expect(gate.refuses('Theirs/plan.md')).toBe('read')
-    expect(gate.refuses('Theirs')).toBe('read')
-    expect(gate.refuses('Mine/plan.md')).toBeNull()
-    expect(gate.refuses('/elsewhere/loose.md')).toBeNull()
+    expect(gate.refuses('Theirs/plan.md', 'words')).toBe('read')
+    expect(gate.refuses('Theirs', 'words')).toBe('read')
+    expect(gate.refuses('Mine/plan.md', 'words')).toBeNull()
+    expect(gate.refuses('/elsewhere/loose.md', 'words')).toBeNull()
+  })
+})
+describe('a page of a space shared to read, given to write', () => {
+  test('takes words, and those below a folder given with it, though neither may be moved or deleted', async () => {
+    world.mirrors = { Theirs: 'space-1' }
+    account.spaces = [remote('space-1', 'read', true)]
+    world.notes = {
+      'Theirs/plan.md': 'n1',
+      'Theirs/next.md': 'n2',
+      'Theirs/Work/Work.md': 'n3',
+      'Theirs/Work/draft.md': 'n4',
+      'Theirs/seen.md': 'n5',
+    }
+    const of = (id: string, path: string, role = 'write', folder = false): SharedItem => ({
+      ...sharedFile(id, path, 'Ada', role),
+      space: { id: 'space-1', name: 'Theirs' },
+      folder,
+    })
+    world.shared = [of('n1', 'plan.md'), of('n3', 'Work/Work.md', 'write', true), of('n5', 'seen.md', 'read')]
+    expect(canWriteWordsAt('Theirs/plan.md')).toBe(false)
+    await sharedWithYou.load()
+    const words = [...Object.keys(world.notes), 'Theirs/Work/new.md'].filter(canWriteWordsAt)
+    expect(words).toEqual(['Theirs/plan.md', 'Theirs/Work/Work.md', 'Theirs/Work/draft.md'])
+    expect(Object.keys(world.notes).filter(canWriteAt)).toEqual([])
+    const gate = needPort('writes.gate')
+    expect([gate.refuses('Theirs/plan.md', 'words'), gate.refuses('Theirs/plan.md', 'place')]).toEqual([null, 'read'])
   })
 })
 describe('what may be done before the account has listed its spaces', () => {
@@ -391,8 +419,8 @@ describe('what may be done before the account has listed its spaces', () => {
     world.mirrors = { Notes: 'space-1', Theirs: 'space-2' }
     world.kept = { Theirs: 'read' }
     const gate = needPort('writes.gate')
-    expect(gate.refuses('Notes/plan.md')).toBe('unguarded')
-    expect(gate.refuses('Theirs/plan.md')).toBe('read')
+    expect(gate.refuses('Notes/plan.md', 'words')).toBe('unguarded')
+    expect(gate.refuses('Theirs/plan.md', 'words')).toBe('read')
     expect(gate.holdsSpaceAt('Theirs')).toBe(true)
     expect(gate.holdsSpaceAt('Theirs/plan.md')).toBe(false)
   })

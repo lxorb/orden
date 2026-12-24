@@ -23,6 +23,7 @@ import {
   permitted,
   placeOf,
   tabsInReach,
+  wordsAt,
   writableAt,
 } from '../../agent-verbs/src/api'
 import { judgedForWriting, type Place, placeFor, readable, Refused } from '../../reader-verbs/src/api'
@@ -141,7 +142,7 @@ export async function captureToNote(call: Call) {
       ? await freshPath(place, within, stemOf(page.title || page.url))
       : markdownNote(judgedForWriting(place, named))
   const path = onDisk(place, relative)
-  writableAt(place, path)
+  wordsAt(place, path)
   await permitted(call, null, `Capture ${page.url} into ${shownPath(relative)}`)
   const embed = page.file ? await attachment(place, path, page.file) : null
   const words = await wordsFor(page, shape, embed)

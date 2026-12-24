@@ -70,6 +70,11 @@ type FileStep = import('../../file-undo/src/api').FileStep
 function store(action: FileAction): PutsBack & DoesAgain & { loaded: number } {
   const undone = new FileActions()
   undone.stack = [action]
+  const gated = async (...paths: string[]) => {
+    const takes = !paths.some(inShut)
+    if (!takes) told.push('gate')
+    return takes
+  }
   const kept = {
     undone,
     documentAt: () => null,
@@ -102,11 +107,8 @@ function store(action: FileAction): PutsBack & DoesAgain & { loaded: number } {
     loadTree: async () => {
       kept.loaded += 1
     },
-    takesWritesAt: async (...paths: string[]) => {
-      const takes = !paths.some(inShut)
-      if (!takes) told.push('gate')
-      return takes
-    },
+    takesWritesAt: gated,
+    takesWordsAt: gated,
     tabsBack: () => Promise.resolve(),
     move: async (from: string, into: string) => {
       told.push(`move ${from} -> ${into}`)
@@ -308,6 +310,28 @@ describe('an undo or a redo where the gate refuses to write', () => {
     shut.add('/ro')
     await redo(ws)
     expect([did(), told, ws.undone.canRedo]).toEqual([[], ['gate'], true])
+  })
+  test('a step of a rename and of words asks for each part what that part changes, to undo and to redo', async () => {
+    shut.add('/ro')
+    const rename = (root: string): FileStep => ({
+      kind: 'rename',
+      from: `${root}/c.md`,
+      to: `${root}/d.md`,
+      folder: false,
+    })
+    const words: FileStep = { kind: 'replace', notes: [{ path: '/ro/a.md', content: 'a', after: 'b', edits: [] }] }
+    const refused: boolean[] = []
+    for (const root of ['/s', '/ro']) {
+      const ws = store({ kind: 'many', steps: [rename(root), words] })
+      ws.takesWordsAt = async () => true
+      disk.set('/ro/a.md', 'b')
+      await undoLastFileAction(ws)
+      refused.push(told.splice(0).includes('gate'))
+      ws.undone.ahead = [{ kind: 'many', steps: [rename(root), words] }]
+      await redo(ws)
+      refused.push(told.includes('gate'))
+    }
+    expect(refused).toEqual([false, false, true, true])
   })
 })
 describe('a new folder taken back', () => {

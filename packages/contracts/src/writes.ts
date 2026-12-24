@@ -17,7 +17,7 @@ export class WriteRefused extends Error {
 }
 export class SomeUnwritten extends Error {}
 export interface WriteGate {
-  refuses(path: string): 'read' | 'unguarded' | null
+  refuses(path: string, act: 'words' | 'place'): 'read' | 'unguarded' | null
   holdsSpaceAt(path: string): boolean
 }
 interface ArrivedWrites {

@@ -1,5 +1,5 @@
 import { type EditorState, type EditorView, typedOver } from '@orden/editor'
-import { canWriteAt } from '../../../sharing/src/api'
+import { canWriteAt, canWriteWordsAt } from '../../../sharing/src/api'
 import { isMarkdownPath } from '../../../platform/src/api'
 import { views } from '../../../panes/src/api'
 import { HERE } from '@orden/contracts'
@@ -30,7 +30,7 @@ export async function appendTo(path: string, text: string): Promise<boolean> {
   return before !== null && workspace.writeNoteText(path, before, before + text)
 }
 export function mayRecordInto(path: string): boolean {
-  return canWriteAt(path) && viewFor(path)?.state.readOnly !== true
+  return canWriteWordsAt(path) && viewFor(path)?.state.readOnly !== true
 }
 export function notePathOpen(): string | null {
   const open = workspace.active

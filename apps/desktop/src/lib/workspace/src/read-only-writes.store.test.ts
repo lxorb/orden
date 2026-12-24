@@ -4,6 +4,7 @@ import type { NoteJump } from '@orden/editor'
 const held = vi.hoisted(() => {
   ;(globalThis as { window?: unknown }).window = {
     __TAURI_INTERNALS__: {},
+    addEventListener: () => undefined,
     __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'linux' },
   }
   return { disk: null as import('../../../../test/disk').Disk | null, checked: true, sent: [] as string[] }
@@ -15,12 +16,14 @@ vi.mock('../../crate/src/api', () => ({
   },
 }))
 const THEIRS = '/notes/Theirs'
+let given: string | null = null
 vi.mock('../../sharing/src/api', async (original) => {
   const real = await original<typeof import('../../sharing/src/api')>()
   return {
     ...real,
     canWriteAt: (path: string) =>
       (!held.checked || (path !== THEIRS && !path.startsWith(`${THEIRS}/`))) && real.canWriteAt(path),
+    canWriteWordsAt: (path: string) => !held.checked || path === given || !path.startsWith(THEIRS),
   }
 })
 vi.mock('../../gates/src/api', () => ({
@@ -34,7 +37,8 @@ let why: 'read' | 'unguarded' = 'read'
 const { WRITES } = await import('../../platform/src/api')
 const { providePort } = await import('@orden/contracts')
 providePort('writes.gate', {
-  refuses: (path) => (path === THEIRS || path.startsWith(`${THEIRS}/`) ? why : null),
+  refuses: (path, act) =>
+    act === 'words' && path === given ? null : path === THEIRS || path.startsWith(`${THEIRS}/`) ? why : null,
   holdsSpaceAt: (path) => path === THEIRS || path === '/notes/Mine',
 })
 const { notice } = await import('../../ui-kit/src/api')
@@ -88,6 +92,7 @@ beforeEach(async () => {
   workspace.activeSpaceId = 'theirs'
   why = 'read'
   held.checked = true
+  given = null
   await workspace.loadTree()
   notice.only()
 })
@@ -178,4 +183,17 @@ test('a space whose role is not known is told as shared to read, by the check be
   }
   expect(told).toEqual([SHARED_TO_READ, SHARED_TO_READ])
   expect([...disk.files.keys()].filter((one) => one.startsWith(`${THEIRS}/`))).toEqual([NOTE])
+})
+test('a page given to write in a space shared to read takes words, an undo of them and an older version, and stays where it is', async () => {
+  given = NOTE
+  expect(await workspace.writeNoteText(NOTE, 'Words', 'Other words')).toBe(true)
+  expect(disk.files.get(NOTE)).toBe('Other words')
+  await workspace.undoFileAction()
+  expect(disk.files.get(NOTE)).toBe('Words')
+  await workspace.open(NOTE)
+  expect(await workspace.restoreVersion('Before', workspace.active!)).toBe(true)
+  expect(notice.now).toBeNull()
+  await workspace.rename(NOTE, 'b.md')
+  expect(notice.now).toBe(SHARED_TO_READ)
+  expect(disk.files.has(NOTE)).toBe(true)
 })

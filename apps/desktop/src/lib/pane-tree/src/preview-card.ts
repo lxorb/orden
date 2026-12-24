@@ -3,7 +3,7 @@ import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { pickedLink } from '../../link-format/src/api'
 import { links, notePicture } from '../../link-index/src/api'
 import { modes } from '../../modes/src/api'
-import { canWriteAt, trustsHtmlAt } from '../../sharing/src/api'
+import { canWriteWordsAt, trustsHtmlAt } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { insideSpace } from '../../platform/src/api'
 import { followHref, workspace } from '../../workspace/src/api'
@@ -19,7 +19,7 @@ export async function mountPreview(
   const glance = await workspace.glance(path)
   if (!glance) return null
   const { live } = glance.note
-  const locked = note.readOnly || !canWriteAt(path)
+  const locked = note.readOnly || !canWriteWordsAt(path)
   const view = createEditor({
     parent: host,
     shared: live,

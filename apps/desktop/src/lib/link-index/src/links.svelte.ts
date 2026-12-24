@@ -1022,8 +1022,8 @@ class Links {
     const root = (from === null ? null : this.spaceOf(from)) ?? this.root
     if (root === null) return null
     const absolute = insideSpace(root, relative)
-    const { canWriteAt } = await import('../../sharing/src/api')
-    if (!canWriteAt(absolute)) return null
+    const { canWriteWordsAt } = await import('../../sharing/src/api')
+    if (!canWriteWordsAt(absolute)) return null
     const { namedBlock } = await import('@orden/markdown/block-names')
     const named: { id: string | null } = { id: null }
     const naming = (now: string) => {

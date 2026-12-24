@@ -27,6 +27,7 @@ export {
   placeOf,
   sharedSource,
   tabsInReach,
+  wordsAt,
   writableAt,
 } from './spaces'
 export { byPath, namedTab, tabsOwnSpace, tabWithId } from './tab-target'

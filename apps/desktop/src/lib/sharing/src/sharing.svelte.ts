@@ -36,6 +36,7 @@ import {
   without,
 } from '../../platform/src/api'
 import { covers, headsFolder } from './subtree'
+import { roleFor } from '@orden/sync-core'
 import type { NoteDoc } from '../../documents/src/api'
 import { keeping } from '../../file-ops/src/api'
 import {
@@ -156,13 +157,28 @@ export function canShareItem(path: string | null | undefined): boolean {
   const space = spaceAt(path)
   return !!space && canShare(space) && !!idOf(path)
 }
-function refuses(path: string): 'read' | 'unguarded' | null {
+function pageRoleAt(path: string): SpaceRole | null {
+  const at = syncedIds(path)
+  if (!at) return null
+  const held = sharedWithYou.items.filter((one) => {
+    if (one.space.id !== at.space) return false
+    const root = one.id === at.note ? path : one.folder ? syncStore()?.pathOf(one.id) : null
+    return !!root && covers(root, path, one.folder)
+  })
+  return held.some((one) => one.role === 'write') ? 'write' : held.length ? 'read' : null
+}
+function refuses(path: string, act: 'words' | 'place'): 'read' | 'unguarded' | null {
   const space = spaceAt(path)
-  const role = space ? roleOf(space.root) : 'owner'
+  const whole = space ? roleOf(space.root) : 'owner'
+  const page = act === 'words' && whole === 'read' ? pageRoleAt(path) : null
+  const role = roleFor(act, { whole, page })
   return role === 'read' ? 'read' : role === null ? 'unguarded' : null
 }
 export function canWriteAt(path: string): boolean {
-  return refuses(path) === null
+  return refuses(path, 'place') === null
+}
+export function canWriteWordsAt(path: string): boolean {
+  return refuses(path, 'words') === null
 }
 providePort('writes.gate', {
   refuses,
@@ -174,7 +190,7 @@ export function canWriteIn(
   if (!note) return true
   if (note.reads) return false
   if (note.shared !== null) return sharedWithYou.mayWrite(note.shared)
-  return note.path === null || canWriteAt(note.path)
+  return note.path === null || canWriteWordsAt(note.path)
 }
 export function reachedByOthers(path: string | null): boolean {
   return reachedAs(path) !== null

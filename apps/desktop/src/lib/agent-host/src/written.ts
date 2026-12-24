@@ -1,4 +1,4 @@
-import { type Call, onDisk, writableAt, writerOf } from '../../agent-verbs/src/api'
+import { type Call, onDisk, wordsAt, writerOf } from '../../agent-verbs/src/api'
 import { type Place, readable, Refused, unlocked } from '../../reader-verbs/src/api'
 import { type Changed, changeText, type Make } from '../../file-writes/src/api'
 import { fileThere, type Reached } from '../../platform/src/api'
@@ -26,7 +26,7 @@ export class Writing {
     if (note.tab !== undefined) return new Writing({ ...note, reached: null })
     const path = onDisk(note.place, note.relative)
     unlocked(path, note.relative)
-    writableAt(note.place, path)
+    wordsAt(note.place, path)
     const reached = await readable(call, path, note.relative).catch(async (error: unknown) => {
       if (await fileThere(path)) throw error
       return null

@@ -265,6 +265,7 @@ vi.mock('../src/lib/sharing/src/api', () => {
     reachedByOthersIn: (root: string) =>
       root === '/s/Home' || [...othersWrite].some((path) => path.startsWith(`${root}/`)),
     canWriteAt: (path: string) => ![...readOnly].some((root) => path.startsWith(`${root}/`)),
+    canWriteWordsAt: (path: string) => ![...readOnly].some((root) => path.startsWith(`${root}/`)),
     roleOf: (root: string) => (readOnly.has(root) ? 'read' : 'owner'),
   }
 })

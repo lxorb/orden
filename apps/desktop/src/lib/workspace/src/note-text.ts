@@ -1,4 +1,4 @@
-import { canWriteAt } from '../../sharing/src/api'
+import { canWriteAt, canWriteWordsAt } from '../../sharing/src/api'
 import { type Cause, type Entry, SomeUnwritten } from '@orden/contracts'
 import { todayOf } from '@orden/markdown/days'
 import { oneEdit } from '@orden/markdown/edits'
@@ -88,7 +88,7 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
   if (!notes.length) return nothing
   const { protection } = await import('../../protect/src/api')
   const writable = notes.filter(
-    (change) => canWriteAt(change.path) && (keeping.throughLocks === true || !protection.locked(change.path)),
+    (change) => canWriteWordsAt(change.path) && (keeping.throughLocks === true || !protection.locked(change.path)),
   )
   if (!writable.length) return nothing
   const several = writable.length > 1

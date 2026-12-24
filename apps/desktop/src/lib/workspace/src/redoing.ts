@@ -4,10 +4,20 @@ import { copyAgain, type Copies } from './copying'
 import { unixLines } from '../../documents/src/api'
 import { changeText, type Make } from '../../file-writes/src/api'
 import { type FileAction, type FileStep, type Rewrote, stepsOf } from '../../file-undo/src/api'
-import { bookmarksTurned, eachStep, type Inside, putBack, type PutsBack, stayed, undoOf, writesOf } from './undoing'
+import {
+  bookmarksTurned,
+  eachStep,
+  type Inside,
+  putBack,
+  type PutsBack,
+  stayed,
+  taken,
+  type Takes,
+  undoOf,
+} from './undoing'
 import { services } from './services'
 
-export interface DoesAgain extends Copies {
+export interface DoesAgain extends Copies, Takes {
   move(from: string, intoFolder: string, how?: 'carries'): Promise<void>
   rename(path: string, name: string): Promise<void>
   remove(path: string, isFolder: boolean): Promise<void>
@@ -16,16 +26,13 @@ export interface DoesAgain extends Copies {
   fileCame: PutsBack['fileCame']
   readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }
   loadTree(): Promise<void>
-  takesWritesAt(...paths: string[]): Promise<boolean>
 }
 export async function redoLastFileAction(ws: DoesAgain, only?: FileAction): Promise<void> {
   const action = ws.undone.next
   if (!action || (only && only !== action)) return
   const redo = () =>
     eachStep(stepsOf(action), (step) => again(ws, step, action).catch(notAgain(step)), services().redoOutside)
-  const left = (await ws.takesWritesAt(...writesOf(action)))
-    ? await ws.undone.within(() => ws.undone.batch(redo))
-    : stepsOf(action)
+  const left = (await taken(ws, action)) ? await ws.undone.within(() => ws.undone.batch(redo)) : stepsOf(action)
   if (action.kind === 'many') action.steps = [...left]
   if (left.length) stayed(ws.undone, 'next', (step) => ws.redoFileAction(step))
   else ws.undone.giveUp(action)

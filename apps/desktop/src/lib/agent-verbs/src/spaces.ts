@@ -1,6 +1,6 @@
 import { threadSpaceOf } from '../../automation/src/api'
 import { insideSpace, notePath, relativeTo, spaceHolding } from '../../platform/src/api'
-import { canWriteAt, reachedAs, reachedByOthersIn } from '../../sharing/src/api'
+import { canWriteAt, canWriteWordsAt, reachedAs, reachedByOthersIn } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Call, maybe } from './call'
@@ -64,8 +64,10 @@ export function markdownNote(path: string): string {
   if (note === null) throw new Refused('bad_arguments', `${path} is not a markdown note`)
   return note
 }
-export function writableAt(place: Place, path: string): void {
-  if (!canWriteAt(path)) {
+export const writableAt = (place: Place, path: string) => heldTo(canWriteAt, place, path)
+export const wordsAt = (place: Place, path: string) => heldTo(canWriteWordsAt, place, path)
+function heldTo(may: (path: string) => boolean, place: Place, path: string): void {
+  if (!may(path)) {
     throw new Refused('read_only', `${place.space.name} is shared with you to read`)
   }
 }

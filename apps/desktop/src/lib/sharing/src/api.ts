@@ -5,6 +5,7 @@ export {
   canTrustAgain,
   canWriteAt,
   canWriteIn,
+  canWriteWordsAt,
   hasOwnLink,
   isShared,
   isSharedItem,

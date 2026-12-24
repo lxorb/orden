@@ -46,7 +46,17 @@ import { asOne, noted, saidBesideLinks, turnBack } from './halves'
 import { failed } from './notices.svelte'
 import { services } from './services'
 
-export interface PutsBack extends HoldsOpen {
+export interface Takes {
+  takesWritesAt(...paths: string[]): Promise<boolean>
+  takesWordsAt(...paths: string[]): Promise<boolean>
+}
+export async function taken(ws: Takes, action: FileAction): Promise<boolean> {
+  const steps = stepsOf(action)
+  const words = steps.filter((step) => step.kind === 'replace').flatMap(writesOf)
+  const places = steps.filter((step) => step.kind !== 'replace').flatMap(writesOf)
+  return (await ws.takesWritesAt(...places)) && (await ws.takesWordsAt(...words))
+}
+export interface PutsBack extends HoldsOpen, Takes {
   readonly undone: FileActions
   readonly archive: Archive
   tabsBack(tabs: readonly LeftTab[]): Promise<void>
@@ -72,14 +82,13 @@ export interface PutsBack extends HoldsOpen {
   loadTree(): Promise<void>
   readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }
   bin(path: string, isFolder: boolean, how?: Binning): Promise<Kept | null>
-  takesWritesAt(...paths: string[]): Promise<boolean>
   savedUnder(paths: readonly string[]): Promise<void>
 }
 export async function undoLastFileAction(ws: PutsBack, only?: FileAction): Promise<void> {
   const action = ws.undone.last
   if (!action || (only && !startsAs(action, only))) return
   const steps = [...stepsOf(action)].reverse()
-  const left = (await ws.takesWritesAt(...writesOf(action)))
+  const left = (await taken(ws, action))
     ? await eachStep(steps, (step) => undoOne(ws, step), services().undoOutside)
     : steps
   ws.undone.drop(left.reverse())
@@ -94,7 +103,7 @@ export function stayed(undone: FileActions, on: 'last' | 'next', again: (step: F
     stands: () => undone[on] === step,
   })
 }
-export function writesOf(action: FileAction): string[] {
+function writesOf(action: FileStep): string[] {
   switch (action.kind) {
     case 'move':
     case 'rename':
@@ -102,8 +111,6 @@ export function writesOf(action: FileAction): string[] {
     case 'delete':
     case 'create':
       return [action.path]
-    case 'many':
-      return action.steps.flatMap(writesOf)
     case 'keep':
     case 'archive':
     case 'unarchive':

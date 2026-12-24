@@ -423,6 +423,7 @@ describe('a step cut short by a quit', () => {
       fileCame: () => Promise.resolve(),
       tabsBack: () => Promise.resolve(),
       takesWritesAt: () => Promise.resolve(true),
+      takesWordsAt: () => Promise.resolve(true),
     } as unknown as Parameters<Awaited<ReturnType<typeof undoing>>['undoLastFileAction']>[0]
     return {
       undo: async () => (await undoing()).undoLastFileAction(undoes),
