@@ -1,9 +1,3 @@
-<script module lang="ts">
-  import { spaceMoving } from '../../workspace/src/api'
-
-  const { mayCarry, movingOf, moveToSpace, spacesFor } = await spaceMoving()
-</script>
-
 <script lang="ts">
   import { tick as laidOut, untrack } from 'svelte'
   import { chorded, layer, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
@@ -12,6 +6,7 @@
   import { zoomGlide } from '../../camera/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { spaceSets, tabOverview, workspace } from '../../workspace/src/api'
+  import { mayCarry, movingOf, moveToSpace, spacesFor } from '../../workspace/src/late'
   import { TabMark } from '../../marks/src/api'
   import { webPages, whenLoaded } from '@orden/contracts'
   import { isDraft, type Tab } from '../../documents/src/api'

@@ -1,7 +1,6 @@
 import { flushSync } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { sidebarParts } from '../../../ai-chat/src/api'
 import { draw, press } from '../../test/stage.svelte'
 
 const { workspace } = await import('../../../workspace/src/api')
@@ -46,7 +45,7 @@ test('an agent change to a protected note shows none of its words while the note
   expect(target.textContent).toContain('what nobody may read')
 })
 test('y and n answer the change that is lit though the agent made another above it', async () => {
-  const { review } = await sidebarParts()
+  const { review } = await import('../chat-parts')
   const kept = vi.spyOn(review, 'keep').mockReturnValue(undefined)
   const notes = writable(changed('one', 'two'))
   const read = fromStore(notes)

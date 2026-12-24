@@ -1,7 +1,6 @@
 import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
-import { sidebarParts } from '../../ai-chat/src/api'
 import { ai } from '../../ai-providers/src/api'
 import { runEntry, shortcuts } from '../../shortcuts/src/api'
 import { draw, model, panel, press } from '../test/stage.svelte'
@@ -37,7 +36,7 @@ describe('the approve and deny keys answer only the chat drawn where they are pr
     return [...answered]
   }
   beforeEach(async () => {
-    const { crateAnswers, side } = await sidebarParts()
+    const { crateAnswers, side } = await import('./chat-parts')
     vi.spyOn(crateAnswers, 'answer').mockImplementation(async (id, yes) => {
       answered.push([id, yes])
       return true
