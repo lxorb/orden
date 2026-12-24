@@ -38,10 +38,7 @@
     onaccepted()
     moving = setTimeout(ondone, 900)
   }
-  function changeEmail() {
-    account.step = 'email'
-    account.error = null
-  }
+  const changeEmail = () => account.changeEmail()
   function send() {
     if (typed && !account.busy) void account.requestCode()
   }
