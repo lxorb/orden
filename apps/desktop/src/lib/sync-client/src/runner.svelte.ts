@@ -319,14 +319,6 @@ class Runner {
       lead.release()
     }
   }
-  private async rooted(engine: Engine): Promise<void> {
-    await followRoots(engine.core)
-    unawaited(
-      engine.formerAsides().catch((error: unknown) => {
-        log('warn', `sync: files left at a hidden name were not looked for - ${String(error)}`)
-      }),
-    )
-  }
   runs(engine: Engine) {
     this.current = engine
     if (isNative()) return
@@ -346,7 +338,7 @@ class Runner {
       return null
     }
     this.runs(engine)
-    await this.rooted(engine)
+    await followRoots(engine.core)
     if (!isNative()) {
       const store = await openIndex(user.id).catch(() => null)
       if (store) this.indexing = new Indexing(engine, readingFor(signInOf(user.id), deviceId), store)
@@ -472,7 +464,7 @@ class Runner {
     }
     this.local = true
     this.current = engine
-    await this.rooted(engine)
+    await followRoots(engine.core)
     const from = this.carriedFrom
     const carried = new Map(this.carrying)
     this.carrying.clear()
@@ -770,6 +762,9 @@ class Runner {
             this.watched?.follow()
             this.watched?.caughtUp(id)
           }
+          await engine.formerAsides(space).catch((error: unknown) => {
+            log('warn', `sync: files left at a hidden name were not looked for - ${String(error)}`)
+          })
           const passed = await engine.pass(id)
           await this.awayHeard(engine, true)
           if (passed?.finished) await this.indexHeard(engine)

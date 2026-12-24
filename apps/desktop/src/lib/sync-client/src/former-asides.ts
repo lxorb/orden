@@ -43,27 +43,27 @@ async function shownAgain(space: SpaceState, from: string, taken: Set<string>): 
   taken.add(space.key(to))
   return to
 }
-export async function formerAsidesShown(engine: Engine): Promise<void> {
+export async function formerAsidesShown(engine: Engine, space: SpaceState): Promise<void> {
   const { core } = engine
-  for (const space of core.spaces.values()) {
-    if (!core.firsts.has(space.id) || core.asidesShown.has(space.id)) continue
-    const { disk } = space
-    const listed = await disk.holds(space.row.root)
-    if (!listed) continue
-    const paths = listed.flatMap((path) => relative(space.row.root, path, core.world.foldsCase) ?? [])
-    const taken = new Set(paths.map((path) => space.key(path)))
-    let all = true
-    const asides = paths.filter((path) => FORMER_ASIDE.test(nameOf(path)))
-    for (const from of asides.sort((a, b) => b.length - a.length)) {
-      try {
-        const full = space.full(await core.use(() => shownAgain(space, from, taken), space))
-        for (const path of [full, ...((await disk.holds(full)) ?? [])])
-          await engine.foreign(path, await disk.folder(path))
-      } catch (error) {
-        all = false
-        log('warn', `sync: ${space.full(from)} could not be shown again - ${String(error)}`)
-      }
+  const { disk } = space
+  const { root } = space.row
+  const listed = await disk.holds(root)
+  if (!listed) return
+  const paths = listed.flatMap((path) => relative(root, path, core.world.foldsCase) ?? [])
+  const taken = new Set(paths.map((path) => space.key(path)))
+  let all = true
+  const asides = paths.filter((path) => FORMER_ASIDE.test(nameOf(path)))
+  for (const from of asides.sort((a, b) => b.length - a.length)) {
+    try {
+      const full = space.full(await core.use(() => shownAgain(space, from, taken), space))
+      for (const path of [full, ...((await disk.holds(full)) ?? [])])
+        await engine.foreign(path, await disk.folder(path))
+    } catch (error) {
+      all = false
+      log('warn', `sync: ${space.full(from)} could not be shown again - ${String(error)}`)
     }
-    if (all) await core.use(() => core.showedAsides(space.id), space)
   }
+  await core.use(async () => {
+    if (all && space.row.root === root) await core.showedAsides(space.id)
+  }, space)
 }

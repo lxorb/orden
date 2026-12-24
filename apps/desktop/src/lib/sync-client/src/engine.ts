@@ -123,9 +123,10 @@ export class Engine implements AskedEngine {
       }
     }
   }
-  async formerAsides(): Promise<void> {
+  async formerAsides(space: SpaceState): Promise<void> {
+    if (this.core.asidesShown.has(space.id)) return
     const { formerAsidesShown } = await import('./former-asides')
-    await formerAsidesShown(this)
+    await formerAsidesShown(this, space)
   }
   retryFiles(): void {
     restNoLonger(this.core)

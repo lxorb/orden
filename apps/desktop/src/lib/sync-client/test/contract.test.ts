@@ -1792,8 +1792,13 @@ test('a file an earlier version left at a hidden name is seen again, once, and n
   disk.bytes.set(`${FRESH}/.orden-moving-4abc`, Uint8Array.of(0x25, 0x50, 0x44, 0x46, 0x2d, 0xff))
   disk.folders.add(`${FRESH}/.orden-moving-5abc`)
   disk.files.set(`${FRESH}/.orden-moving-5abc/.orden-moving-6abc`, 'inside')
+  const spaceOf = (one: FreshDevice['engine']) => {
+    const space = one.core.spaces.get('sim')
+    if (!space) throw new Error('the space is gone')
+    return space
+  }
   const engine = await restarted(device, device.engine)
-  await engine.formerAsides()
+  await engine.formerAsides(spaceOf(engine))
   await engine.pass('sim')
   const shown = {
     '(moving 1abc).md': '# Words',
@@ -1808,6 +1813,23 @@ test('a file an earlier version left at a hidden name is seen again, once, and n
   const held = [...(engine.core.spaces.get('sim')?.entries.values() ?? [])].map((one) => one.local_path)
   expect(held).toEqual(expect.arrayContaining(Object.keys(shown)))
   const looks = vi.spyOn(disk, 'holds')
-  await (await restarted(device, engine)).formerAsides()
+  const again = await restarted(device, engine)
+  await again.formerAsides(spaceOf(again))
   expect(looks).not.toHaveBeenCalledWith(FRESH)
+})
+test('a space whose folder moves while its hidden files are looked for is looked at again where it is now', async () => {
+  const device = await freshDevice(new ReferenceAccount(new Clock(), []), 'here', { 'Trip.md': 'trip' })
+  const { disk, engine } = device
+  const { core } = engine
+  expect(await firstPass(core, device.space(), null)).toBe(true)
+  const holds = vi.spyOn(disk, 'holds').mockImplementationOnce(() => {
+    core.rootMoved(device.space().id, '/moved/here')
+    return Promise.resolve([])
+  })
+  disk.files.set('/moved/here/.orden-moving-1abc-Plan.md', 'plan')
+  await engine.formerAsides(device.space())
+  expect(disk.files.has('/moved/here/Plan.md')).toBe(false)
+  await engine.formerAsides(device.space())
+  expect(holds).toHaveBeenCalledWith('/moved/here')
+  expect(disk.files.get('/moved/here/Plan.md')).toBe('plan')
 })

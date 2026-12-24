@@ -2,10 +2,14 @@ import '../../sync-ports'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { crate, crateStore } from './memory-crate'
-const folder = vi.hoisted((): { listed: [] | null; typed: (path: string, words: string) => void } => ({
-  listed: [],
-  typed: () => undefined,
-}))
+const folder = vi.hoisted(
+  (): {
+    listed: [] | null
+    typed: (path: string, words: string) => void
+    holds: Record<string, string>
+    files: Map<string, string>
+  } => ({ listed: [], typed: () => undefined, holds: {}, files: new Map() }),
+)
 vi.mock('./store', (original) => crateStore(original as never))
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
@@ -30,6 +34,8 @@ vi.mock('./app-world', async () => {
   return {
     appWorld: () => {
       const disk = new MemoryDisk()
+      for (const [path, words] of Object.entries(folder.holds)) disk.files.set(path, words)
+      folder.files = disk.files
       folder.typed = (path, words) => void disk.typed(path, words)
       return testWorld(disk, { list: () => Promise.resolve(folder.listed), now: () => Date.now() })
     },
@@ -115,6 +121,43 @@ describe('the engine kept signed out', () => {
       folder.listed = []
       await runner.stop()
       workspace.changeSpaces(() => [])
+    }
+  })
+  test('shows a file left at a hidden name once its space had its first pass: long ago, just now, or at the second try (lxorb/orden-issues#2923)', async () => {
+    const { workspace } = await import('../../workspace/src/api')
+    const root = '/Spaces/Notes'
+    const [hidden, shown] = [`${root}/.orden-moving-1abc-Trip.md`, `${root}/Trip.md`]
+    workspace.changeSpaces(() => [{ id: 'w1', name: 'Notes', root }])
+    try {
+      for (const first of ['long ago', 'just now', 'at the second try']) {
+        const local = new MemoryStore('local')
+        crate.mems.set('local', local)
+        if (first === 'long ago') {
+          await local
+            .open()
+            .write([put('spaces', spaceRow('local-5', root, 1)), put('meta', { key: 'first:local-5', value: 1 })])
+        }
+        folder.holds = { [hidden]: 'trip' }
+        folder.listed = first === 'at the second try' ? null : []
+        await runner.startLocal()
+        await runner.passNow()
+        if (first === 'at the second try') {
+          expect([...folder.files.keys()]).toEqual([hidden])
+          folder.listed = []
+          await runner.passNow()
+        }
+        expect([first, ...folder.files]).toEqual([first, [shown, 'trip']])
+        folder.files.set(hidden, 'later')
+        await runner.passNow()
+        expect(folder.files.has(hidden)).toBe(true)
+        await runner.stop()
+      }
+    } finally {
+      folder.holds = {}
+      folder.listed = []
+      await runner.stop()
+      workspace.changeSpaces(() => [])
+      crate.mems.delete('local')
     }
   })
   test('with something no pass can send, an hour without a change brings few passes, and a change one at once (lxorb/orden-issues#2833)', async () => {
