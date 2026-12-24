@@ -5,7 +5,6 @@ import { type EditorView, inCell } from '@orden/editor'
 import type { Command } from './commands'
 import { type MenuItem, prompt } from '../../ui-kit/src/api'
 import { shownName, isMarkdownPath } from '../../platform/src/api'
-import { canWriteAt } from '../../sharing/src/api'
 import { pageLock } from '../../page-lock/src/api'
 import { carvable, mergeable, workspace } from '../../workspace/src/api'
 
@@ -18,9 +17,8 @@ async function merge(from: string) {
 export function composerCommands(view?: EditorView): (Command & MenuItem)[] {
   const { active, activeSpace } = workspace
   const typed = !view?.state.readOnly && pageLock.editable(active?.note) ? (active?.path ?? null) : null
-  const merges =
-    typed !== null && mergeable(activeSpace?.root ?? null, typed, canWriteAt) && mergeTargets(typed).length > 0
-  const carved = view && typed !== null && carvable(typed, canWriteAt) && !inCell(view) ? view.state : null
+  const merges = typed !== null && mergeable(activeSpace?.root ?? null, typed) && mergeTargets(typed).length > 0
+  const carved = view && typed !== null && carvable(typed) && !inCell(view) ? view.state : null
   return [
     {
       id: 'merge-into',

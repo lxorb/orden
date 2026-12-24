@@ -19,7 +19,6 @@ import {
   writeNoteNew,
 } from '../../platform/src/api'
 import type { Retargeting } from '../../link-index/src/api'
-import type { HoldCheck } from '@orden/sync-core'
 import { keptAway } from '../../away/src/api'
 import type { Bookmark, Entry, Read } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
@@ -34,6 +33,7 @@ import {
   type FileStep,
   type Kept,
   type Outside,
+  type Rewrote,
   runsBy,
 } from '../../file-undo/src/api'
 import { type LeftTab, tabMoved } from '../../session/src/api'
@@ -158,11 +158,9 @@ async function undoOne(ws: PutsBack, action: Inside): Promise<FileStep | null> {
         await ws.fileGone(action.path, 'file', kept?.trashId ?? kept?.back)
         break
       }
-      case 'keep': {
-        const { moving } = await import('./list-landing.svelte')
-        moving(() => ws.bookmarks.turn(action.root, action.after, action.before))
+      case 'keep':
+        await bookmarksTurned(ws, action.root, action.after, action.before)
         break
-      }
       case 'merge':
         await unmerge(ws, action)
         break
@@ -187,15 +185,19 @@ async function undoOne(ws: PutsBack, action: Inside): Promise<FileStep | null> {
         break
     }
   } catch (error) {
-    log('warn', `undo: ${action.kind} ${shownOf(action)} not taken back - ${String(error)}`)
+    log('warn', `undo: ${action.kind} ${writesOf(action).slice(0, 2).join(' -> ')} not taken back - ${String(error)}`)
     return action
   }
   return null
 }
-function shownOf(action: FileAction): string {
-  if (action.kind === 'delete' || action.kind === 'create' || action.kind === 'copy') return action.path
-  if (action.kind === 'move' || action.kind === 'rename') return `${action.from} -> ${action.to}`
-  return ''
+export async function bookmarksTurned(
+  ws: Pick<PutsBack, 'bookmarks'>,
+  root: string,
+  from: Bookmark[],
+  to: Bookmark[],
+): Promise<void> {
+  const { moving } = await import('./list-landing.svelte')
+  moving(() => ws.bookmarks.turn(root, from, to))
 }
 export async function takeBack(ws: PutsBack, action: Extract<FileAction, { kind: 'import' }>): Promise<void> {
   if ((await undoOne(ws, action)) === null) ws.undone.giveUp(action)
@@ -324,50 +326,32 @@ export async function heldIn(path: string): Promise<Pick<Kept, 'notes' | 'folder
   const notes: NonNullable<Kept['notes']> = []
   const folders: string[] = []
   let size = 0
-  const walk = async (entry: Entry): Promise<boolean> => {
-    for (const one of entry.children) {
-      if (one.is_dir) {
-        folders.push(one.path)
-        if (!(await walk(one))) return false
-        continue
-      }
-      if (CLUTTER.test(one.name)) continue
-      const content = await readText(one.path)
-      if (content === null) return false
-      size += content.length
-      if (size > HELD) return false
-      const id = sync.tracked(one.path)?.id
-      notes.push({ path: one.path, content, ...(id ? { id } : {}) })
+  for (const one of allUnder(listed)) {
+    if (one.is_dir) {
+      folders.push(one.path)
+      continue
     }
-    return true
+    if (CLUTTER.test(one.name)) continue
+    const content = await readText(one.path)
+    if (content === null || (size += content.length) > HELD) return null
+    const id = sync.tracked(one.path)?.id
+    notes.push({ path: one.path, content, ...(id ? { id } : {}) })
   }
-  return (await walk(listed)) ? { notes, folders } : null
+  return { notes, folders }
 }
-export async function accountHoldsAll(
-  path: string,
-  holds: (path: string, how: HoldCheck) => Promise<boolean>,
-): Promise<boolean> {
+const allUnder = (entry: Entry): Entry[] => entry.children.flatMap((one) => [one, ...allUnder(one)])
+export async function accountHoldsAll(path: string): Promise<boolean> {
   const options = { papers: true, every: true, showHidden: true }
   const listed = await invoke<Entry>('read_tree', { root: path, options }).catch(() => null)
   if (!listed) return false
+  const under = allUnder(listed)
+  const files = under.filter((one) => !one.is_dir && !CLUTTER.test(one.name))
+  if ([listed, ...under].some((one) => one.unlisted)) return false
+  if (under.some((one) => one.name.startsWith('.')) || !files.every((one) => isMarkdownPath(one.name))) return false
+  const { sync } = await import('../../sync-store/src/api')
   const budget = { left: HOLDS_READ }
-  const walk = async (entry: Entry): Promise<boolean> => {
-    if (entry.unlisted) return false
-    for (const one of entry.children) {
-      if (one.name.startsWith('.')) return false
-      if (one.is_dir) {
-        if (!(await walk(one))) return false
-      } else if (CLUTTER.test(one.name)) {
-        continue
-      } else if (!isMarkdownPath(one.name)) {
-        return false
-      } else if (!(await holds(one.path, { modified: one.modified, budget }))) {
-        return false
-      }
-    }
-    return true
-  }
-  return walk(listed)
+  for (const { path, modified } of files) if (!(await sync.holds(path, { modified, budget }))) return false
+  return true
 }
 const HOLDS_READ = 16_000_000
 const CLUTTER = /^(~\$.*|thumbs\.db|desktop\.ini|Icon\r)$/i
@@ -403,12 +387,13 @@ export async function putWordsBack(ws: HoldsOpen, action: Extract<FileAction, { 
     delete note.down
   }
 }
-async function saysAgain(ws: PutsBack, path: string, after: string, before: string): Promise<boolean> {
+async function saysAgain(ws: PutsBack, path: string, after: string, before: string) {
   const [was, words] = [unixLines(after), unixLines(before)]
-  return (await changeText(ws, path, (now) => (now === was || now === words ? words : null))).kind !== 'left'
+  const { kind } = await changeText(ws, path, (now) => (now === was || now === words ? words : null))
+  if (kind === 'left') throw new Error(`${path} has been written in since`)
 }
 type Replaced = Extract<FileAction, { kind: 'replace' }>
-export function undoOf(changes: readonly { path: string; before: string; after: string }[]): Replaced {
+export function undoOf(changes: readonly Rewrote[]): Replaced {
   const notes: { path: string; content: string; after: string }[] = []
   for (const one of changes) {
     const held = notes.find((note) => samePath(note.path, one.path))
@@ -421,7 +406,7 @@ export function undoOf(changes: readonly { path: string; before: string; after: 
   })
   return { kind: 'replace', notes: edits }
 }
-async function linksBack(ws: PutsBack, changes: readonly { path: string; before: string; after: string }[]) {
+async function linksBack(ws: PutsBack, changes: readonly Rewrote[]) {
   const left: Replaced = { kind: 'replace', notes: [] }
   for (const note of undoOf(changes).notes) {
     await putWordsBack(ws, { kind: 'replace', notes: [note] }).catch((error: unknown) => {
@@ -465,32 +450,24 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
   return left
 }
 async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) {
-  if (!(await saysAgain(ws, action.into, action.intoAfter, action.intoContent))) {
-    throw new Error(`${action.into} has been written in since the merge`)
-  }
-  const from = await putBack(ws, {
-    kind: 'delete',
-    path: action.from,
-    content: action.fromContent,
-    ...(action.back ? { back: action.back } : {}),
-  })
+  await saysAgain(ws, action.into, action.intoAfter, action.intoContent)
+  const { fromContent: content, back } = action
+  const from = await putBack(ws, { kind: 'delete', path: action.from, content, back })
   const others = (path: string) => !samePath(path, action.into) && !samePath(path, action.from)
-  const relinks = samePath(from, action.from) ? (action.relinks ?? []).filter((one) => others(one.path)) : []
+  const relinks = samePath(from, action.from) ? action.relinks.filter((one) => others(one.path)) : []
   const left = await linksBack(ws, relinks)
   const restored = relinks.filter((one) => !left?.notes.some((note) => samePath(note.path, one.path)))
-  const rest = action.relinked?.filter(others).filter((path) => !restored.some((one) => samePath(one.path, path)))
-  if (!rest || rest.length) await ws.retarget(action.into, from, rest ? { only: rest } : {})
+  const only = action.relinked.filter(others).filter((path) => !restored.some((one) => samePath(one.path, path)))
+  if (only.length) await ws.retarget(action.into, from, { only })
 }
 async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split' | 'extract' }>) {
   const untouched = await stillSaying(ws, action.created, action.createdContent)
-  if (!(await saysAgain(ws, action.from, action.fromAfter, action.fromContent))) {
-    throw new Error(`${action.from} has been written in since it was carved`)
-  }
+  await saysAgain(ws, action.from, action.fromAfter, action.fromContent)
   if (untouched) {
     await removeTaking(action.created, untouched)
     await ws.fileGone(action.created, 'file')
   }
   const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)
-  const relinks = (action.relinks ?? []).filter((one) => others(one.path))
+  const relinks = action.relinks.filter((one) => others(one.path))
   return linksBack(ws, relinks)
 }

@@ -2,6 +2,11 @@ import type { Bookmark } from '@orden/contracts'
 import type { Edit } from '@orden/scan/search/replace'
 import type { LeftTab } from '../../session/src/api'
 
+export interface Rewrote {
+  path: string
+  before: string
+  after: string
+}
 export type FileAction = FileStep | { kind: 'many'; steps: FileStep[] }
 export type FileStep =
   | {
@@ -9,7 +14,7 @@ export type FileStep =
       from: string
       to: string
       rewrote?: boolean
-      wrote?: { path: string; before: string; after: string }[]
+      wrote?: Rewrote[]
       follows?: boolean
       nests?: boolean
       carries?: boolean
@@ -36,9 +41,9 @@ export type FileStep =
       into: string
       intoContent: string
       intoAfter: string
-      relinked?: string[]
-      relinks?: { path: string; before: string; after: string }[]
-      back?: string
+      relinked: string[]
+      relinks: Rewrote[]
+      back: string
     }
   | {
       kind: 'split' | 'extract'
@@ -47,8 +52,7 @@ export type FileStep =
       fromAfter: string
       created: string
       createdContent: string
-      relinked?: string[]
-      relinks?: { path: string; before: string; after: string }[]
+      relinks: Rewrote[]
     }
   | {
       kind: 'replace'

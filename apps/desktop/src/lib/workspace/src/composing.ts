@@ -14,10 +14,9 @@ import {
   readText,
   removeTaking,
 } from '../../platform/src/api'
-import { canWriteAt } from '../../sharing/src/api'
 import { UNTITLED, unixLines } from '../../documents/src/api'
 import { changeText, type HoldsOpen, turned, unwritten, writeNewNote } from '../../file-writes/src/api'
-import type { FileActions } from '../../file-undo/src/api'
+import type { FileActions, Rewrote } from '../../file-undo/src/api'
 import { carvable, mergeable } from './note-text'
 
 export interface Composes extends HoldsOpen {
@@ -43,14 +42,14 @@ function keptLike(ws: Composes, from: string, to: string): void {
 export async function mergeInto(ws: Composes, from: string, into: string): Promise<void> {
   if (samePath(from, into)) return
   const root = ws.activeSpace?.root ?? null
-  if (!mergeable(root, from, canWriteAt) || !mergeable(root, into, canWriteAt)) return
+  if (!mergeable(root, from) || !mergeable(root, into)) return
   const words = (path: string) => ws.documentAt(path)?.text ?? readText(path)
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
   if (fromContent === null || intoContent === null) return
   const coming = (await links.rebased(fromContent, from, into)) ?? fromContent
   const { merged } = await carving()
   const wrote = await changeText(ws, into, (now) => merged(now, coming), { keep: true }).catch(unwritten)
-  const relinks: { path: string; before: string; after: string }[] = []
+  const relinks: Rewrote[] = []
   const stop = async (why: string) => {
     const { putWordsBack, undoOf } = await import('./undoing')
     const step = undoOf([{ path: into, ...wrote }, ...relinks])
@@ -105,7 +104,7 @@ async function carve(
   cut: (named?: string) => Split | null,
   kind: 'split' | 'extract',
 ) {
-  if (!carvable(path, canWriteAt)) return
+  if (!carvable(path)) return
   const wanted = cut()
   if (!wanted) return
   const folder = folderOf(path)
@@ -116,6 +115,7 @@ async function carve(
   const created = await asked(() => writeNewNote(joinPath(folder, file), carved.taken))
   if (created === null) return
   keptLike(ws, path, created)
+  const relinks: Rewrote[] = []
   const wrote = await changeText(ws, path, turned(before, carved.kept), { keep: true }).catch(unwritten)
   if (wrote.kind !== 'written' && wrote.kind !== 'deferred') {
     ws.undone.record({
@@ -125,12 +125,11 @@ async function carve(
       fromAfter: wrote.after,
       created,
       createdContent: carved.taken,
+      relinks,
     })
     throw new Error(`${path} was not written: ${wrote.why}`)
   }
-  const relinked: string[] = []
-  const relinks: { path: string; before: string; after: string }[] = []
-  await ws.retarget(path, created, { part: carved.taken, touched: relinked, wrote: relinks })
+  await ws.retarget(path, created, { part: carved.taken, wrote: relinks })
   const now = (one: string, was: string) =>
     [...relinks].reverse().find((each) => samePath(each.path, one))?.after ?? was
   ws.undone.record({
@@ -140,7 +139,6 @@ async function carve(
     fromAfter: ws.documentAt(path)?.text ?? now(path, wrote.after),
     created,
     createdContent: now(created, carved.taken),
-    relinked,
     relinks,
   })
   await ws.loadTree()

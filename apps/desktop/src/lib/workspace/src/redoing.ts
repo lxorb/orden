@@ -2,7 +2,7 @@ import type { Bookmark } from '@orden/contracts'
 import { folderOf, invoke, log, nameOf, quietly } from '../../platform/src/api'
 import { copyAgain, type Copies } from './copying'
 import type { FileAction } from '../../file-undo/src/api'
-import { eachStep, type Inside, putBack, type PutsBack, stayed, stepsOf, writesOf } from './undoing'
+import { bookmarksTurned, eachStep, type Inside, putBack, type PutsBack, stayed, stepsOf, writesOf } from './undoing'
 import { services } from './services'
 
 export interface DoesAgain extends Copies {
@@ -68,12 +68,10 @@ async function again(ws: DoesAgain, action: Inside): Promise<void> {
       ws.undone.record({ kind: 'create', path })
       break
     }
-    case 'keep': {
-      const { moving } = await import('./list-landing.svelte')
-      moving(() => ws.bookmarks.turn(action.root, action.before, action.after))
+    case 'keep':
+      await bookmarksTurned(ws, action.root, action.before, action.after)
       ws.undone.record(action)
       break
-    }
     case 'copy':
       await copyAgain(ws, action)
       break
