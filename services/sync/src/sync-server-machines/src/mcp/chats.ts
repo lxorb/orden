@@ -177,20 +177,15 @@ async function searchChats(env: Env, token: TokenRow, who: Whoever, args: Record
   const query = words(args, 'query')
   if (!query) return 'Search for what?'
   if (query.length > LONGEST_SEARCH) return `A search is at most ${LONGEST_SEARCH} characters.`
-  const all = await chatsOf(env, who)
-  const picked = await searchable(env, who, all)
-  const names = new Map(all.map((one) => [one.id, one.name]))
+  const names = new Map((await chatsOf(env, who, null)).map((one) => [one.id, one.name]))
+  const picked = (await searchable(env, who)).filter((one) => names.has(one.chat))
   const asked: Record<string, string> = { q: query, zone: await zoneOf(env, token.user_id) }
-  const hits = (await searched(env, who, (key) => asked[key], picked))
-    .slice(0, whole(args, 'limit', 20, MOST_FOUND))
-    .map((one) => ({ chat: names.get(one.chat) ?? one.chat, message: one.message }))
+  const found = await searched(env, who, (key) => asked[key], picked)
+  const hits = found.slice(0, whole(args, 'limit', 20, MOST_FOUND))
+  const reading = await readingOf(env, who, [...new Set(hits.map((one) => one.chat))])
   return hitsText(
-    hits,
-    await readingOf(
-      env,
-      who,
-      picked.map((one) => one.chat),
-    ),
+    hits.map((one) => ({ chat: names.get(one.chat) ?? one.chat, message: one.message })),
+    reading,
   )
 }
 async function sent(env: Env, reached: Reached, event: Post | Record<string, unknown>) {
