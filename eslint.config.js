@@ -7,6 +7,7 @@ import { dirname, resolve, sep } from 'node:path'
 import { check as checkModules, LATE, moduleOf, ROOT } from './scripts/modules.mjs'
 import { floatingCommand } from './scripts/floating-command.mjs'
 import { droppedLoads } from './scripts/dropped-loads.mjs'
+import { handRetry } from './scripts/hand-retry.mjs'
 import { deepLists } from './scripts/deep-lists.mjs'
 import { eventClock } from './scripts/event-clock.mjs'
 import { privateReach } from './scripts/private-reach.mjs'
@@ -617,6 +618,7 @@ export default tseslint.config(
           'turn-writes': turnWrites,
           'private-reach': privateReach,
           'floating-command': floatingCommand,
+          'hand-retry': handRetry,
           'deep-lists': deepLists,
           'event-clock': eventClock,
           'stoppable-awaits': stoppableAwaits,
@@ -644,6 +646,16 @@ export default tseslint.config(
   {
     files: ENGINE_FILES,
     rules: { 'orden/stoppable-awaits': 'error', '@typescript-eslint/return-await': ['error', 'always'] },
+  },
+  {
+    files: ['apps/desktop/src/**/*.{ts,svelte}'],
+    ignores: [
+      '**/*.test.ts',
+      '**/test/**',
+      'apps/desktop/src/lib/platform/src/**',
+      'apps/desktop/src/lib/sync-client/src/**',
+    ],
+    rules: { 'orden/hand-retry': 'error' },
   },
   {
     files: ['**/*.effect.test.ts', 'apps/desktop/test/effects/**/*.ts'],
