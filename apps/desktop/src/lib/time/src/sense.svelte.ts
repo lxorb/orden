@@ -1,6 +1,6 @@
 import { timePlaces } from '@orden/contracts'
 import { untrack } from 'svelte'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { heldForLife, invoke, isDesktop } from '../../platform/src/api'
 import { timeOn } from '../../gates/src/api'
 import { readingsIn, SAMPLE_EVERY } from './minutes'
 import { appIcons } from './app-icons.svelte'
@@ -21,15 +21,10 @@ const tracker = new Tracker({
 })
 let lastInput = Date.now()
 let leading = false
-const locks = 'locks' in navigator ? navigator.locks : null
-if (locks) {
-  void locks.request('orden-time-sense', () => {
-    leading = true
-    return new Promise<never>(() => undefined)
-  })
-} else {
+heldForLife('orden-time-sense', () => {
   leading = true
-}
+  return new Promise<never>(() => undefined)
+})
 function spaceInFront(): Place | null {
   const space = timePlaces().space
   return space && { key: space.key, name: space.name }

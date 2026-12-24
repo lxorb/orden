@@ -1,16 +1,6 @@
 import { unixLines } from '../../documents/src/api'
 import { type Draft, readClosed, readDraft, unwritten, wordsOnly } from './session'
-import {
-  forget,
-  ifFree,
-  amend,
-  locksHere,
-  livingWindows,
-  locksWork,
-  log,
-  isNumber,
-  isRecord,
-} from '../../platform/src/api'
+import { forget, ifFree, amend, locksHere, livingWindows, log, isNumber, isRecord } from '../../platform/src/api'
 import { leftLately, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
 import { keysLeft, leftSession } from './written'
 import { mergedOver } from './unwritten'
@@ -65,10 +55,10 @@ function stack(closed: unknown[], found: Draft[]): unknown[] {
 export async function takeSessionsLeft(
   mine: number,
   take: (drafts: Draft[]) => Promise<void>,
-  locks = locksHere(),
+  locks?: LockManager,
   now = Date.now(),
 ): Promise<boolean> {
-  const telling = (await locksWork(locks)) ? locks : undefined
+  const telling = await locksHere(locks)
   const living = new Set((await livingWindows()).map(ownSlot))
   let waiting = false
   for (const key of await keysLeft(mine)) {

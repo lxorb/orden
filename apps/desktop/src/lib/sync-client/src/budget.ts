@@ -1,4 +1,4 @@
-import { locksHere, locksWork } from '../../platform/src/api'
+import { lockManager, locksHere } from '../../platform/src/api'
 
 const BYTES_PER_CHARACTER = 6
 const SHARE = 0.2
@@ -28,12 +28,12 @@ function holdWindow(locks: LockManager): Promise<void> {
   return holding
 }
 export function holdThisWindow(): void {
-  const locks = typeof navigator !== 'undefined' && 'locks' in navigator ? navigator.locks : undefined
+  const locks = lockManager()
   if (locks) void holdWindow(locks)
 }
 export async function aloneHere(): Promise<boolean> {
-  const locks = locksHere()
-  if (!locks || !(await locksWork(locks))) return false
+  const locks = await locksHere()
+  if (!locks) return false
   await holdWindow(locks)
   const state = await locks.query().catch(() => null)
   if (!state) return false

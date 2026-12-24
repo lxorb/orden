@@ -4,7 +4,6 @@ import {
   joinPath,
   KEPT_HOME,
   locksHere,
-  locksWork,
   log,
   lookThrough,
   nameOf,
@@ -91,8 +90,8 @@ async function leftBehind(add: Add): Promise<number> {
   return 0
 }
 async function exclusive<T>(run: () => Promise<T>): Promise<T> {
-  const locks = locksHere()
-  if (!locks || !(await locksWork(locks))) return run()
+  const locks = await locksHere()
+  if (!locks) return run()
   return locks.request('orden:shortcuts-added', run) as Promise<T>
 }
 let said = ''

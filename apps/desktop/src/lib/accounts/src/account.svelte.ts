@@ -19,7 +19,7 @@ import {
   stored,
   storedText,
   waited,
-  locksWork,
+  locksHere,
   without,
 } from '../../platform/src/api'
 import { busy, Left, prompt } from '../../ui-kit/src/api'
@@ -39,8 +39,6 @@ const JOINING = 'orden:guest-joining'
 const NOBODY = ''
 const idsIn = (saved: unknown): readonly string[] =>
   Array.isArray(saved) ? saved.filter((one): one is string => typeof one === 'string') : []
-const locks = (): LockManager | null =>
-  typeof navigator !== 'undefined' && 'locks' in navigator ? navigator.locks : null
 type Known = Person & { id: string }
 interface Held {
   token: string
@@ -338,7 +336,7 @@ class Holder {
       }
     } catch (error) {
       if (!rejected(error)) return false
-      if (await locksWork()) await locks()?.request(JOINING, () => undefined)
+      await (await locksHere())?.request(JOINING, () => undefined)
       if (this.token !== token) return true
       if (this.holdsSession) this.forget('expired')
       else this.goWithDevice()
@@ -390,7 +388,7 @@ class Holder {
     const email = this.email.trim()
     const turn = () => this.verified(email, code)
     this.busy = true
-    const joining = (await locksWork()) ? locks() : null
+    const joining = await locksHere()
     return joining ? await joining.request(JOINING, turn) : await turn()
   }
   private async verified(email: string, code: string): Promise<boolean> {
@@ -477,8 +475,10 @@ class Holder {
     this.letGoOfSettling()
     this.settlingHere = who
     keep(UNSETTLED, who)
-    void locks()?.request(SETTLING, () =>
-      this.settlingHere ? new Promise<void>((done) => (this.letGo = done)) : Promise.resolve(),
+    void locksHere().then((locks) =>
+      locks?.request(SETTLING, () =>
+        this.settlingHere ? new Promise<void>((done) => (this.letGo = done)) : Promise.resolve(),
+      ),
     )
   }
   private letGoOfSettling() {
@@ -493,7 +493,7 @@ class Holder {
       if (!unsettled() || !this.settleBy) this.settled()
       else await this.settleBy()
     }
-    const held = locks()
+    const held = await locksHere()
     if (held && unsettled()) await held.request(SETTLING, turn)
     else await turn()
   }

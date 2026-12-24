@@ -1,28 +1,24 @@
-import { unawaited } from '@orden/contracts'
-import { keep, storedText } from './stored'
-import { waited } from './timing'
+import { log } from './log'
 
-const ANSWERS_WITHIN = 2_000
-const OR_ALMOST = 100
-const ANSWERED = 'orden:locks-answered'
-const answeredBefore = () => storedText(ANSWERED) === '1'
-function answeredNow(): void {
-  if (!answeredBefore()) keep(ANSWERED, '1', true)
-}
-export const locksHere = () => (globalThis.navigator as Navigator | undefined)?.locks
-const probed = new WeakMap<LockManager, Promise<boolean>>()
-export function locksWork(locks: LockManager | undefined = locksHere()): Promise<boolean> {
-  if (!locks) return Promise.resolve(false)
-  const known = probed.get(locks)
-  if (known) return known
-  const works = () => {
-    answeredNow()
-    probed.set(locks, Promise.resolve(true))
+const usable = new WeakMap<LockManager, Promise<LockManager | undefined>>()
+const barred = (error: unknown) => error instanceof DOMException && error.name === 'SecurityError'
+async function asked(locks: LockManager): Promise<LockManager | undefined> {
+  const overdue = setTimeout(() => log('warn', 'locks: no answer for 10 s, so what needs one waits'), 10_000)
+  try {
+    await locks.request(`orden:probe:${crypto.randomUUID()}`, { ifAvailable: true }, () => undefined)
+    return locks
+  } catch (error) {
+    return barred(error) ? undefined : locks
+  } finally {
+    clearTimeout(overdue)
   }
-  const answer = ifFree(locks, `orden:probe:${crypto.randomUUID()}`, () => Promise.resolve(), works)
-  const asked = answer.then((held) => held === 'held')
-  probed.set(locks, asked)
-  return asked
+}
+export const lockManager = () => (globalThis.navigator as Navigator | undefined)?.locks
+export function locksHere(locks = lockManager()): Promise<LockManager | undefined> {
+  if (!locks) return Promise.resolve(undefined)
+  const known = usable.get(locks) ?? asked(locks)
+  usable.set(locks, known)
+  return known
 }
 export type Held = 'held' | 'taken' | 'broken'
 export interface Turn {
@@ -86,18 +82,13 @@ async function heldBy(locks: LockManager, key: string): Promise<string | undefin
   const { held = [] } = await locks.query()
   return held.find((one) => one.name === key)?.clientId
 }
-export function stillHeld(name: string): () => Promise<boolean> {
-  const locks = locksHere()
-  if (!locks) return () => Promise.resolve(true)
-  const first = heldBy(locks, name).catch(() => undefined)
-  return () =>
-    Promise.race([
-      Promise.all([heldBy(locks, name), first]).then(
-        ([now, then]) => !then || now === then,
-        () => true,
-      ),
-      waited(ANSWERS_WITHIN).then(() => true),
-    ])
+export function stillHeld(locks: LockManager, name: string): () => Promise<boolean> {
+  const by = () => heldBy(locks, name).catch(() => undefined)
+  const first = by()
+  return async () => {
+    const [now, then] = await Promise.all([by(), first])
+    return !then || now === then
+  }
 }
 function watch(locks: LockManager, key: string, waiting: () => boolean, take: (from: string) => Promise<unknown>) {
   let silent = 0
@@ -152,17 +143,19 @@ export type TurnState =
   | { readonly at: 'waiting' }
   | { readonly at: 'running'; readonly stand: 'held' | 'lockless' | 'lost' | 'late'; readonly writes: number }
   | { readonly at: 'over'; readonly answered: boolean }
-export type TurnEvent = 'granted' | 'refused' | 'lost' | 'write' | 'wrote' | 'limit' | 'done'
+export type TurnEvent = 'granted' | 'lockless' | 'refused' | 'lost' | 'write' | 'wrote' | 'limit' | 'done'
 export const WAITING: TurnState = { at: 'waiting' }
 export function next(state: TurnState, event: TurnEvent): TurnState {
   if (state.at === 'over') return state
   if (state.at === 'waiting') {
-    if (event === 'granted') return { at: 'running', stand: 'held', writes: 0 }
-    return event === 'refused' ? { at: 'running', stand: 'lockless', writes: 0 } : state
+    if (event === 'refused') return { at: 'over', answered: false }
+    if (event !== 'granted' && event !== 'lockless') return state
+    return { at: 'running', stand: event === 'granted' ? 'held' : 'lockless', writes: 0 }
   }
   const { stand, writes } = state
   switch (event) {
     case 'granted':
+    case 'lockless':
     case 'refused':
       return state
     case 'lost':
@@ -208,13 +201,16 @@ function oneTurn<T>(
         if (most !== undefined) clock = setTimeout(() => tell('limit'), most)
       }
       if (state.at === 'over' && !state.answered) reject(new Unanswered(key))
-      if (was.at === 'waiting') begin()
+      if (was.at === 'waiting') leftTheLine()
       return true
     }
-    const begin = () => {
+    const leftTheLine = () => {
       clearTimeout(patient)
       clearTimeout(watching)
       begun()
+      if (state.at === 'running') begin()
+    }
+    const begin = () => {
       const turn: Turn = {
         write: async (work) => {
           if (state.at === 'running' && state.stand === 'held' && !(await still())) tell('lost')
@@ -238,7 +234,7 @@ function oneTurn<T>(
     const granted = () => {
       if (!waiting()) return undefined
       const quiet = answerFor(key)
-      still = stillHeld(key)
+      if (locks) still = stillHeld(locks, key)
       return new Promise<void>((free) => {
         letGo = () => {
           quiet()
@@ -257,9 +253,8 @@ function oneTurn<T>(
       if (!locks || !turnLine()) return
       watch(locks, key, waiting, (from) => takeFrom(locks, key, from, waiting, granted, () => tell('lost')))
     }, ASK_EVERY)
-    const refused = () => tell('lost') || tell('refused')
-    if (locks) void (async () => locks.request(key, granted))().catch(refused)
-    else refused()
+    if (locks) void (async () => locks.request(key, granted))().catch(() => tell('lost') || tell('refused'))
+    else tell('lockless')
   })
 }
 export async function inTurn<T>(
@@ -269,9 +264,7 @@ export async function inTurn<T>(
   writing?: number,
   reading = writing,
 ): Promise<T> {
-  const found = locksHere()
-  const locks = found && (await locksWork(found)) ? found : undefined
-  const ended = await oneTurn(locks, name(), run, patience, writing, reading)
+  const ended = await oneTurn(await locksHere(), name(), run, patience, writing, reading)
   if ('value' in ended) return ended.value
   return inTurn(name, run, patience, writing, ended.late && reading ? reading * 2 : reading)
 }
@@ -280,76 +273,51 @@ export const freed = (name: string): Promise<void> =>
     () => name,
     () => Promise.resolve(),
   )
-export function ifFree(
-  locks: LockManager,
-  name: string,
-  work: () => Promise<unknown>,
-  heard?: () => void,
-): Promise<Held> {
+export function ifFree(locks: LockManager, name: string, work: () => Promise<unknown>): Promise<Held> {
   return new Promise((resolve) => {
-    let answered = false
-    const answer = (held: Held) => {
-      answered = true
-      clearTimeout(timer)
-      resolve(held)
-    }
-    let timer = setTimeout(() => {
-      if (!answeredBefore()) timer = setTimeout(() => answer('broken'), OR_ALMOST)
-    }, ANSWERS_WITHIN)
-    try {
-      locks
-        .request(name, { ifAvailable: true }, (lock) => {
-          heard?.()
-          if (answered) return undefined
-          answer(lock ? 'held' : 'taken')
-          return lock ? work() : undefined
-        })
-        .catch(() => {
-          if (!answered) answer('broken')
-        })
-    } catch {
-      answer('broken')
-    }
+    void (async () =>
+      locks.request(name, { ifAvailable: true }, (lock) => {
+        resolve(lock ? 'held' : 'taken')
+        return lock ? work() : undefined
+      }))().catch(() => resolve('broken'))
   })
 }
 export function heldForLife(name: string, run: () => Promise<unknown>, signal?: AbortSignal): void {
-  let started = false
   const go = async () => {
-    if (started || signal?.aborted) return
-    started = true
-    await run()
-  }
-  const locks = locksHere()
-  if (!locks) {
-    void go()
-    return
+    if (!signal?.aborted) await run()
   }
   void (async () => {
-    let works = await locksWork(locks)
-    if (!works) {
-      await waited(ANSWERS_WITHIN)
-      works = await locksWork(locks)
-    }
-    if (works) await locks.request(name, signal ? { signal } : {}, go)
-    else unawaited(go())
-  })().catch(() => void go())
+    const locks = await locksHere()
+    await (locks ? locks.request(name, signal ? { signal } : {}, go) : go())
+  })().catch(() => undefined)
 }
 export async function heldUntilTaken(name: string, held: () => void, steal: boolean): Promise<void> {
   const forLife = () => {
     held()
     return new Promise<never>(() => undefined)
   }
-  const locks = locksHere()
+  const locks = await locksHere()
   if (!locks) return forLife()
-  await Promise.resolve()
-    .then(() => locks.request(name, { steal }, forLife))
-    .catch(() => undefined)
+  await locks.request(name, { steal }, forLife).catch(() => undefined)
 }
-export async function holdIfFree(name: string): Promise<(() => void) | null> {
-  const locks = locksHere()
-  if (!locks || !(await locksWork(locks))) return () => undefined
-  let release = (): unknown => undefined
-  const holding = new Promise((done) => (release = () => done(undefined)))
-  const held = await ifFree(locks, name, () => holding)
-  return held === 'taken' ? null : () => void release()
+async function hold(name: string, options: LockOptions): Promise<(() => void) | null> {
+  const { signal } = options
+  const over = new Promise<undefined>((done) => {
+    if (signal?.aborted) done(undefined)
+    signal?.addEventListener('abort', () => done(undefined), { once: true })
+  })
+  const locks = await Promise.race([locksHere(), over])
+  if (signal?.aborted) return null
+  if (!locks) return () => undefined
+  return new Promise((resolve, reject) => {
+    void (async () =>
+      locks.request(name, options, (lock) => {
+        if (lock) return new Promise<void>((release) => resolve(release))
+        resolve(null)
+        return undefined
+      }))().catch(reject)
+  })
 }
+export const holdIfFree = (name: string) => hold(name, { ifAvailable: true })
+export const holdWhenFree = (name: string, signal?: AbortSignal) =>
+  hold(name, signal ? { signal } : {}).catch(() => null)

@@ -16,7 +16,7 @@ export async function own(id: string): Promise<Owner | 'taken'> {
   here.add(id)
   let release = (): void => undefined
   const holding = new Promise<void>((done) => (release = done))
-  const locks = locksHere()
+  const locks = await locksHere()
   const answer = locks ? await ifFree(locks, `orden:recording:${id}`, () => holding) : 'broken'
   const letGo = () => {
     here.delete(id)

@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { fakeLocks } from './fake-locks'
 import { leadSync } from '../src/lib/sync-client/src/lead'
-import { heldForLife, holdIfFree, ifFree, inTurn, locksWork } from '../src/lib/platform/src/locks'
+import { heldForLife, holdIfFree, inTurn } from '../src/lib/platform/src/locks'
 import { aloneHere } from '../src/lib/sync-client/src/budget'
 import { oneWriteAt } from '../src/lib/platform/src/windows'
 import { loadSlots } from '../src/lib/session/src/api'
 
 const { takeSlot } = await loadSlots()
 const denied = () => new DOMException('denied', 'SecurityError')
-const hangs = () => new Promise(() => undefined)
 const BROKEN = {
   missing: undefined,
   refusing: { request: () => Promise.reject(denied()), query: () => Promise.reject(denied()) },
@@ -18,9 +17,14 @@ const BROKEN = {
     },
     query: () => Promise.resolve({ held: [], pending: [] }),
   },
-  hanging: { request: hangs, query: hangs },
 }
-type Run = (lock: unknown) => unknown
+function late(by: number, locks: LockManager): LockManager {
+  const request = async (...asked: Parameters<LockManager['request']>) => {
+    await new Promise((later) => setTimeout(later, by))
+    return locks.request(...asked)
+  }
+  return { request, query: () => locks.query() } as unknown as LockManager
+}
 const using = (locks: unknown) => vi.stubGlobal('navigator', { locks })
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -49,15 +53,42 @@ test.each(Object.entries(BROKEN))(
     lead?.release()
   },
 )
-test('locks that never answer hold up many files once, not each', async () => {
-  using({ request: hangs })
-  let wrote = 0
-  const all = (async () => {
-    for (let one = 0; one < 8; one += 1) await oneWriteAt(`/slow-${one}.md`, () => Promise.resolve((wrote += 1)))
-  })()
-  await vi.advanceTimersByTimeAsync(4_000)
-  expect(wrote).toBe(8)
-  await all
+test.each([0, 2_500, 60_000])(
+  'of two windows whose locks answer after %i ms, only the one that holds the lock leads, claims, runs and writes',
+  async (by) => {
+    const locks = fakeLocks()
+    const did: string[] = []
+    let writing = 0
+    const opened = [0, 1].map((window) => {
+      using(late(by, locks))
+      const lead = leadSync()
+      heldForLife('orden:life', () => (did.push(`${window} lives`), new Promise<void>(() => undefined)))
+      const claim = holdIfFree('orden:claim')
+      const wrote = oneWriteAt('/a.md', async () => {
+        writing += 1
+        expect(writing).toBe(1)
+        await new Promise((later) => setTimeout(later, 10))
+        writing -= 1
+      })
+      void lead.then(() => did.push(`${window} leads`))
+      void claim.then((release) => release && did.push(`${window} claims`))
+      return { lead, wrote }
+    })
+    await vi.advanceTimersByTimeAsync(3 * by + 1_000)
+    expect(did.sort()).toEqual(['0 claims', '0 leads', '0 lives'])
+    await Promise.all(opened.map((one) => one.wrote))
+    const first = await opened[0]?.lead
+    first?.release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(did).toContain('1 leads')
+  },
+)
+test('a window that gives up its lead while the locks have not answered gives up at once', async () => {
+  using(late(60_000, fakeLocks()))
+  const giving = new AbortController()
+  const lead = leadSync(giving.signal)
+  giving.abort()
+  expect([await lead, await leadSync(giving.signal)]).toEqual([null, null])
 })
 test('a name one window holds is not free to the next until it lets go, and a turn that throws is over', async () => {
   using(fakeLocks())
@@ -81,29 +112,14 @@ test('two spellings of one file are one turn', async () => {
   const names = request.mock.calls.map(([name]) => name).filter((name) => name.startsWith('orden:file:'))
   expect([names.length, new Set(names).size]).toEqual([2, 1])
 })
-test('a main thread busy past the timer does not make working locks look broken for good', async () => {
-  const slow = (late: number) =>
-    ({
-      request: (_name: string, ...rest: unknown[]) =>
-        new Promise((resolve) => setTimeout(() => resolve((rest.at(-1) as Run)({})), late)),
-    }) as unknown as LockManager
-  const works = locksWork(slow(2_001))
-  const free = ifFree(slow(2_001), 'orden:window:1', () => Promise.resolve())
-  await vi.advanceTimersByTimeAsync(5_000)
-  expect([await works, await free]).toEqual([true, 'held'])
-  const slower = slow(4_000)
-  const looked = locksWork(slower)
-  await vi.advanceTimersByTimeAsync(2_500)
-  expect(await looked).toBe(false)
-  await vi.advanceTimersByTimeAsync(2_000)
-  expect(await locksWork(slower)).toBe(true)
-  const hub = slow(4_000)
-  using(hub)
-  const requested = vi.spyOn(hub, 'request')
-  const run = vi.fn(() => new Promise<void>(() => undefined))
-  heldForLife('orden:hub', run)
-  await vi.advanceTimersByTimeAsync(3_000)
+test('a request the locks refuse leaves nobody leading and ends the turn', async () => {
+  const gone = () => Promise.reject(new DOMException('the page is gone', 'InvalidStateError'))
+  using({ request: gone, query: gone })
+  const run = vi.fn(() => Promise.resolve())
+  heldForLife('orden:life', run)
+  expect(await leadSync()).toBeNull()
+  await expect(holdIfFree('orden:claim')).rejects.toThrow('gone')
+  await expect(oneWriteAt('/a.md', run)).rejects.toThrow('did not answer')
   expect(run).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(10_000)
-  expect(requested.mock.calls.map(([name]) => name)).toContain('orden:hub')
+  expect(vi.getTimerCount()).toBe(0)
 })
