@@ -16,6 +16,7 @@ import { wrote } from './project'
 import type { EntryRow } from './store'
 import type { FeedItem } from '@orden/sync-core'
 import type { Looks } from './root-disk'
+import { Turn, unlessOver } from './turn'
 import { type InList, wordsToKeep } from './world'
 
 export interface V1Space extends SeenRoot {
@@ -45,7 +46,7 @@ export async function firstPass(
     if (!space) return false
     const row = await earlyOf()
     const stands = async () => (await earlyOf())?.at === row?.at
-    const passed = await attempt(core, space, v1, ids, row?.value ?? {}, stands)
+    const passed = await unlessOver(attempt(core, space, v1, ids, row?.value ?? {}, stands), false)
     if (core.life !== life || (passed !== 'again' && (passed || (await stands())))) return passed === true
   }
 }
@@ -57,9 +58,9 @@ async function attempt(
   early: Early,
   stands: () => Promise<boolean>,
 ): Promise<boolean | 'again'> {
-  const { life, world } = core
-  const here = () => core.life === life && core.spaces.get(space.id) === space
-  const alive = async () => (await stands()) && here()
+  const { world } = core
+  const standing = async () => (await stands()) && core.spaces.get(space.id) === space
+  let turn = new Turn(core, space, standing)
   const full = (path: string) => world.join(space.row.root, path)
   const nowAt = placesAfter(early, (path) => space.key(path))
   const byPerson = (path: string) => !!v1?.notes[path]?.removed || nowAt(path) === null
@@ -82,7 +83,8 @@ async function attempt(
   }
   const lookNow = async () => {
     const look = await space.disk.lookedAt(listing)
-    if (!look || !(await alive())) return null
+    if (!look) return null
+    await turn.stillStands()
     const tracked = Object.keys(v1?.notes ?? {}).filter((path) => !touched(path))
     const found = tracked.filter((path) => look.seen.shown.has(space.key(path)))
     const holding = holdsDocuments(look.seen.everything.flatMap((one) => (one.dir ? [] : [one.path])))
@@ -90,16 +92,17 @@ async function attempt(
     return mark && { ...look.seen, mark }
   }
   if (!(await lookNow())) return false
-  if ((await world.account.ask('prepare', {}, space.id)) === null || !(await alive())) return false
+  await turn.ask('prepare', {})
   for (const { id, seq, kind, local_path } of space.entries.values()) {
     if (seq === null && kind !== 'folder' && local_path) carried.set(space.key(local_path), id)
   }
   core.startOver(space.id)
   space = core.spaces.get(space.id) ?? space
+  turn = new Turn(core, space, standing)
   await core.commit()
   const items = new Map<string, FeedItem>()
   const heard = (item: FeedItem) => items.set(item.id, item)
-  if (!(await readFeed(core, space, here, heard))) return false
+  await readFeed(turn, heard)
   const look = await lookNow()
   if (!look) return false
   const { everything, mark } = look
@@ -110,8 +113,7 @@ async function attempt(
     const holder = one.dir ? null : holderOf(one.path)
     return holder === null || !notes.has(space.key(holder))
   })
-  const acts = await doneEarly(core, space, early, items, (path) => v1?.notes[path]?.hash, alive)
-  if (!acts) return false
+  const acts = await doneEarly(turn, early, items, (path) => v1?.notes[path]?.hash)
   if (acts.size && space.outbox.length) return 'again'
   told(core, space, items, acts)
   const wanted = space.paths()
@@ -227,11 +229,10 @@ async function attempt(
   const older = replaced && copies.length ? await world.said?.(copies) : undefined
   if (older === null) return false
   const newer = needs.filter((one) => !older?.has(one.entry.id))
-  const reconciled = await pullWhole(core, space, newer, alive, async (one, update, seq) => {
+  await pullWhole(turn, newer, async (one, update, seq) => {
     if (replaced && one.tracked) one.tracked = { ...one.tracked, hash: '' }
     await reconcile(core, space, one, update, seq)
   })
-  if (!reconciled) return false
   for (const { path, entry } of missing) {
     const by = byPerson(path) ? 'person' : absent
     if (!v1 || !by) continue
@@ -270,7 +271,8 @@ async function attempt(
     )
     await made(core, space, { path: copy, folder: false })
   }
-  if (!(await space.disk.here()) || !(await alive())) return false
+  if (!(await space.disk.here())) return false
+  await turn.stillStands()
   core.firstDone(space.id)
   await core.commit()
   return true

@@ -9,6 +9,7 @@ import type { SpaceState } from './places'
 import { carriedKey } from './records'
 import { loserKeptHere } from './rejoin'
 import { get, scan, type SyncStore } from './store'
+import { Turn, unlessOver } from './turn'
 import { wordsToKeep } from './world'
 
 export const LOCAL_STORE = 'local'
@@ -67,24 +68,24 @@ export async function localFirst(
   return core.life === life
 }
 export async function localPass(core: Core, space: SpaceState): Promise<Passed> {
-  const life = core.life
-  const alive = () => core.life === life
   const passed = unpassed()
+  await unlessOver(passing(new Turn(core, space), passed), undefined)
+  return passed
+}
+async function passing(turn: Turn, passed: Passed): Promise<void> {
+  const { core, space } = turn
   core.flush()
-  await core.commit()
-  if (!alive()) return passed
+  await turn.commit()
   for (let round = 0; round < ROUNDS && space.outbox.some((one) => !round || one.record.t === 'op'); round += 1) {
     await applied(core, space)
-    await core.commit()
-    if (!alive()) return passed
+    await turn.commit()
   }
   await settleDisk(core, space)
   if (await space.disk.here()) await unfiled(core, space)
-  await core.commit()
-  if (!alive()) return passed
+  await turn.commit()
   passed.pushed = await confirmed(core, space)
-  passed.finished = alive()
-  return passed
+  turn.goesOn()
+  passed.finished = true
 }
 const makes = (op: Op) => op.t === 'create' || op.t === 'mkdir'
 function applying(core: Core, space: SpaceState) {

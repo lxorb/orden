@@ -7,6 +7,7 @@ import { holdsDocument, shapeOf, unixLines } from './kinds'
 import type { Outboxed, SpaceState } from './places'
 import type { RootDisk } from './root-disk'
 import type { EntryRow } from './store'
+import { Over, type Turn } from './turn'
 import { ChangedSince } from './world'
 
 const LARGEST = 64 * 1024 * 1024
@@ -190,13 +191,8 @@ export async function holdUnread(core: Core, space: SpaceState, making: Making):
     readRefused(core, entry)
   }
 }
-export async function bringMade(
-  core: Core,
-  space: SpaceState,
-  alive: () => boolean,
-  room: Room,
-  making: Making,
-): Promise<boolean> {
+export async function bringMade(turn: Turn, room: Room, making: Making): Promise<void> {
+  const { core, space } = turn
   const due = space.outbox
     .filter((one) => goes(space, one, making))
     .slice(0, OPS_BATCH)
@@ -206,7 +202,7 @@ export async function bringMade(
     })
   const asked = due.flatMap(({ op }) => (op.hash && !rests(core, op.id) ? [op.hash] : []))
   const kept = (stalled(room) ? null : await keptOf(core, space, asked)) ?? new Set<string>()
-  if (!alive()) return false
+  turn.goesOn()
   let sent = 0
   for (const { one, op } of due) {
     if (sent >= LARGEST) break
@@ -228,7 +224,7 @@ export async function bringMade(
     }
     readFine(core, op.id)
     const there = await raised(core, space, entry, read, room, kept)
-    if (!alive()) return false
+    turn.goesOn()
     if (!there) {
       making.held.add(op.id)
       continue
@@ -243,7 +239,6 @@ export async function bringMade(
       await core.commit()
     }
   }
-  return true
 }
 export async function lostBytes(core: Core, space: SpaceState, ops: readonly Op[]): Promise<Map<string, string>> {
   const lost = new Map<string, string>()
@@ -257,9 +252,10 @@ export async function lostBytes(core: Core, space: SpaceState, ops: readonly Op[
   for (const [id, hash] of lost) if (kept?.has(hash)) lost.delete(id)
   return lost
 }
-export async function settleFiles(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
+export async function settleFiles(turn: Turn, room: Room): Promise<void> {
+  const { core, space } = turn
   const blobs = core.world.blobs
-  if (!blobs || !(await space.disk.here())) return true
+  if (!blobs || !(await space.disk.here())) return
   const sent = async (entry: EntryRow, hash: string): Promise<Replaced | null> => {
     if (stalled(room) || resting(core, entry.id, hash, room)) return null
     const kept = await keptOf(core, space, [hash])
@@ -269,7 +265,8 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       rest(core, entry.id, hash, 'refused')
     }
     if (!read || typeof read === 'string' || read.hash !== hash) return null
-    if (!(await raised(core, space, entry, read, room, kept)) || !alive()) return null
+    if (!(await raised(core, space, entry, read, room, kept))) return null
+    turn.goesOn()
     const answer = await blobs.replace(space.id, entry.id, hash, entry.file_key ?? '')
     if (answer) space.put(entry, { size: read.bytes.byteLength })
     else room.unanswered.set(entry.id, hash)
@@ -305,7 +302,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       await holdFile(core, entry, here.hash)
     } else if (changedHere) {
       const answer = await sent(entry, here.hash)
-      if (!alive()) return false
+      turn.goesOn()
       if (!answer) continue
       if ('ok' in answer) {
         core.refusedBytes.delete(entry.id)
@@ -343,7 +340,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       if (stalled(room) || resting(core, entry.id, coming, room)) continue
       const bytes = await blobs.down(space.id, entry.id)
       const hash = bytes instanceof Uint8Array ? await blobs.hash(bytes) : ''
-      if (!alive()) return false
+      turn.goesOn()
       if (bytes === null || (bytes !== 'gone' && coming && hash !== coming)) {
         room.unanswered.set(entry.id, coming)
         continue
@@ -367,12 +364,12 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       await core.commit()
     }
   }
-  return true
 }
-export async function recoverLost(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
+export async function recoverLost(turn: Turn, room: Room): Promise<void> {
+  const { core, space } = turn
   const blobs = core.world.blobs
-  if (!blobs?.have || core.world.now() - space.lostCheckedAt < LOST_EVERY) return true
-  if (!(await space.disk.here())) return true
+  if (!blobs?.have || core.world.now() - space.lostCheckedAt < LOST_EVERY) return
+  if (!(await space.disk.here())) return
   space.lostCheckedAt = core.world.now()
   const inStep = [...space.entries.values()].filter(
     (entry) =>
@@ -388,18 +385,18 @@ export async function recoverLost(core: Core, space: SpaceState, alive: () => bo
   for (let from = 0; from < inStep.length; from += ASKED_AT_ONCE) {
     const batch = inStep.slice(from, from + ASKED_AT_ONCE)
     const kept = await blobs.have(space.id, [...new Set(batch.map((entry) => entry.file_key ?? ''))])
-    if (!alive()) return false
-    if (kept === null) return true
+    turn.goesOn()
+    if (kept === null) return
     for (const entry of batch) {
       if (entry.file_key === null || kept.has(entry.file_key)) continue
       const here = await readBytes(core, space, entry.local_path)
       if (!here || typeof here === 'string' || here.hash !== entry.file_key) continue
       const stored = await blobs.up(here.hash, here.bytes, space.id)
-      if (!alive() || stored === null) return false
+      turn.goesOn()
+      if (stored === null) throw new Over()
       if (taken(core, entry, here.hash, stored, room)) core.refusedBytes.delete(entry.id)
     }
   }
-  return true
 }
 function rests(core: Core, id: string): boolean {
   const refused = core.refusedBytes.get(id)

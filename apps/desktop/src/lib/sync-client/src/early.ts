@@ -8,11 +8,11 @@ import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
 import { folderOf, joined, type SpaceState } from './places'
 import type { Looks } from './root-disk'
 import type { EntryRow } from './store'
+import { Over, type Turn } from './turn'
 import type { World } from './world'
 
 const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
 type Key = (path: string) => string
-type Alive = () => boolean | Promise<boolean>
 interface Stood {
   hash: string
   id: string | null
@@ -180,13 +180,12 @@ function accountHolds(space: SpaceState, items: ReadonlyMap<string, FeedItem>): 
   return held.sort((a, b) => b.path.length - a.path.length)
 }
 export async function doneEarly(
-  core: Core,
-  space: SpaceState,
+  turn: Turn,
   early: Early,
   items: ReadonlyMap<string, FeedItem>,
   synced: (path: string) => string | undefined,
-  alive: Alive,
-): Promise<ReadonlyMap<string, Done> | null> {
+): Promise<ReadonlyMap<string, Done>> {
+  const { core, space } = turn
   const key = (path: string) => space.key(path)
   const full = (path: string) => core.world.join(space.row.root, path)
   const account = accountHolds(space, items)
@@ -205,8 +204,8 @@ export async function doneEarly(
     if (shapeOf(entry.kind)) documents.push({ entry, item })
     else words.set(id, item.hash)
   }
-  const pulled = await wordsThere(core, space, documents, alive)
-  return pulled ? judged(early, account, key, standing, new Map([...words, ...pulled]), synced) : null
+  const pulled = await wordsThere(turn, documents)
+  return judged(early, account, key, standing, new Map([...words, ...pulled]), synced)
 }
 export function told(
   core: Core,
@@ -235,50 +234,34 @@ export function told(
   deletes(true)
 }
 export async function wordsThere(
-  core: Core,
-  space: SpaceState,
+  turn: Turn,
   documents: readonly { entry: EntryRow; item: Pick<FeedItem, 'epoch'> }[],
-  alive: Alive,
-): Promise<ReadonlyMap<string, string> | null> {
+): Promise<ReadonlyMap<string, string>> {
   const words = new Map<string, string>()
-  const pulled = await pullWhole(core, space, documents, alive, async ({ entry }, update) => {
+  await pullWhole(turn, documents, async ({ entry }, update) => {
     const now = fileOfUpdates(shapeOf(entry.kind) ?? 'words', update)
-    words.set(entry.id, await core.world.digest(unixLines(now)))
+    words.set(entry.id, await turn.core.world.digest(unixLines(now)))
   })
-  return pulled ? words : null
+  return words
 }
 export async function pullWhole<T extends { entry: EntryRow; item: Pick<FeedItem, 'epoch'> }>(
-  core: Core,
-  space: SpaceState,
+  turn: Turn,
   needs: readonly T[],
-  alive: Alive,
   each: (one: T, update: Uint8Array, seq: number) => Promise<void>,
-): Promise<boolean> {
+): Promise<void> {
   for (let at = 0; at < needs.length; at += PULL_BATCH) {
     let batch = needs.slice(at, at + PULL_BATCH)
     while (batch.length) {
-      const reply = await core.world.account.ask(
-        'pull',
-        {
-          docs: batch.map((one) => ({
-            id: one.entry.id,
-            epoch: one.item.epoch ?? 1,
-            sv: EMPTY_SV,
-          })),
-          part: true,
-        },
-        space.id,
-      )
-      if (reply === null || !(await alive())) return false
+      const docs = batch.map((one) => ({ id: one.entry.id, epoch: one.item.epoch ?? 1, sv: EMPTY_SV }))
+      const reply = await turn.ask('pull', { docs, part: true })
       const answered = new Map((pullResponseOf(reply)?.docs ?? []).map((doc) => [doc.id, doc]))
       for (const one of batch) {
         const whole = answered.get(one.entry.id)
         if (whole && 'update' in whole) await each(one, whole.update, whole.seq)
       }
       const left = batch.filter((one) => !answered.has(one.entry.id))
-      if (left.length === batch.length) return false
+      if (left.length === batch.length) throw new Over()
       batch = left
     }
   }
-  return true
 }

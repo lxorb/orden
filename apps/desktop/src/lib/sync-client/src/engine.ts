@@ -310,8 +310,7 @@ export class Engine implements AskedEngine {
     if (!entries.length) return true
     const ids = new Set(entries.map((one) => one.id))
     for (const id of ids) this.core.asked.add(id)
-    const life = this.core.life
-    if (!(await pullNow(this.core, space, ids, () => this.core.life === life))) return false
+    if (!(await pullNow(this.core, space, ids))) return false
     for (const one of entries) {
       if (one.local_path || this.core.isHeld(one.id)) continue
       const doc = await this.core.doc(one.id)

@@ -9,6 +9,7 @@ import { settleDisk } from './pass'
 import { MemoryDisk } from './memory-disk'
 import { SpaceState, Unsent } from './places'
 import type { EntryRow } from './store'
+import { Turn } from './turn'
 import { entryRow, spaceRow } from '../test/sim-device'
 
 const ROOT = '/r'
@@ -76,7 +77,7 @@ describe('a file at the place its own entry wants, with no entry holding it', ()
   test('is that entry’s file, not a stranger the next scan names " 2" (#1630)', async () => {
     const { entry, space, core, downs, held } = fixture('{"v":1}')
     space.put(entry, { file_key: 'hash:{"v":1}' })
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(entry.local_path).toBe('App.application')
     expect(entry.written_hash).toBe('hash:{"v":1}')
     expect(space.knownAt('App.application')).toBe(entry)
@@ -87,7 +88,7 @@ describe('a file at the place its own entry wants, with no entry holding it', ()
   test('with other bytes is left alone, to be kept beside it as a file of its own', async () => {
     const { entry, space, core, downs, held } = fixture('{"v":1, "host":"other"}')
     space.put(entry, { file_key: 'hash:{"v":1}' })
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(entry.local_path).toBe('')
     expect(held.size).toBe(0)
     expect(downs).toEqual([])
@@ -104,7 +105,7 @@ describe('a file changed on another device', () => {
     space.put(entry, { local_path: 'App.application', written_hash: 'hash:old', file_key: 'hash:new' })
     core.world.blobs.down = () => Promise.resolve(new TextEncoder().encode('older'))
     const room = { full: false, unanswered: new Map<string, string>() }
-    expect(await settleFiles(core as never, space, () => true, room)).toBe(true)
+    await settleFiles(new Turn(core as never, space), room)
     expect(disk.hashed(disk.bytes.get(`${ROOT}/App.application`) ?? new Uint8Array())).toBe('hash:old')
     expect(entry.file_key).toBe('hash:new')
     expect([...room.unanswered]).toEqual([['a', 'hash:new']])
@@ -117,10 +118,10 @@ describe('a file changed on another device', () => {
       await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('edited here'))
       return down(spaceId, id)
     }
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     const kept = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(kept ?? new Uint8Array())).toBe('edited here')
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(held.has('a')).toBe(true)
   })
   test('is not put back once a person deleted it while its bytes came down', async () => {
@@ -136,7 +137,7 @@ describe('a file changed on another device', () => {
       space.changed()
       return down(spaceId, id)
     }
-    await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect([...disk.bytes.keys()]).toEqual([])
     expect(entry.local_path).toBe('')
   })
@@ -157,7 +158,7 @@ describe('a file changed on another device', () => {
         space.changed()
         return down(spaceId, id)
       }
-      await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })
+      await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
       await settleDisk(core as never, space)
       expect([...disk.bytes.keys()]).toEqual([`${ROOT}/App.application`])
       expect(entry.local_path).toBe('')
@@ -171,7 +172,7 @@ describe('a file changed on another device', () => {
       await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('made here'))
       return down(spaceId, id)
     }
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     const kept = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(kept ?? new Uint8Array())).toBe('made here')
     expect(entry.written_hash).not.toBe('hash:old')
@@ -185,7 +186,7 @@ describe('a file changed on another device', () => {
       await disk.writeBytes(path, new TextEncoder().encode('made here'))
       return write(path, one, was)
     }
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     const kept = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(kept ?? new Uint8Array())).toBe('made here')
     expect(entry.written_hash).not.toBe('hash:from the account')
@@ -199,10 +200,10 @@ describe('a file changed on another device, in a space whose folder is not there
     Object.assign(space, { rootId: 'disk' })
     Object.assign(core.world, { drives: true, rootIdentity: () => Promise.resolve(on.there ? 'disk' : null) })
     const room = { full: false, unanswered: new Map() }
-    expect(await settleFiles(core as never, space, () => true, room)).toBe(true)
+    await settleFiles(new Turn(core as never, space), room)
     expect(downs).toEqual([])
     on.there = true
-    expect(await settleFiles(core as never, space, () => true, room)).toBe(true)
+    await settleFiles(new Turn(core as never, space), room)
     expect(downs).toEqual(['a'])
     const written = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(written ?? new Uint8Array())).toBe('new')
@@ -223,10 +224,10 @@ describe('a look for files the account lost, in a space whose folder is not ther
     })
     Object.assign(core.world, { drives: true, rootIdentity: () => Promise.resolve(on.there ? 'disk' : null) })
     const room = { full: false, unanswered: new Map() }
-    expect(await recoverLost(core as never, space, () => true, room)).toBe(true)
+    await recoverLost(new Turn(core as never, space), room)
     expect(asked).toEqual([])
     on.there = true
-    expect(await recoverLost(core as never, space, () => true, room)).toBe(true)
+    await recoverLost(new Turn(core as never, space), room)
     expect(asked).toEqual([['hash:{"v":1}']])
   })
 })
@@ -248,7 +249,7 @@ describe('a file changed here in a space this account can only read', () => {
     new TextDecoder().decode((await disk.readBytes(path)) ?? new Uint8Array())
   test('sends nothing, goes to the trash, says so, and the account’s file comes back', async () => {
     const { disk, space, core, downs, sent, trashed, said } = changed('read')
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(sent).toEqual([])
     expect(trashed).toEqual([`${ROOT}/App.application`])
     expect(await text(disk, `${ROOT}/App.application`)).toBe('old')
@@ -258,7 +259,7 @@ describe('a file changed here in a space this account can only read', () => {
   test('and when the account refuses it before this device knew, it is said all the same', async () => {
     const { disk, space, core, sent, answers, trashed, said } = changed('write')
     answers.replaced = { refused: 'role' }
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(sent).toEqual(['up hash:edited here', 'replace a hash:edited here'])
     expect(trashed).toEqual([`${ROOT}/App.application`])
     expect(await text(disk, `${ROOT}/App.application`)).toBe('old')
@@ -272,7 +273,7 @@ describe('a file changed here whose bytes the account says it lacks', () => {
     await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('edited here'))
     answers.replaced = { lost: true }
     core.touched.add('a')
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(core.touched.has('a')).toBe(true)
   })
 })
@@ -281,7 +282,7 @@ test('a file changed here counts as unsent, so signing out asks first, until the
   Object.assign(entry, { local_path: 'App.application', file_key: 'hash:old', written_hash: 'hash:old' })
   const core = Object.assign(bare, { spaces: new Map([['s', space]]), firsts: new Set(['s']) })
   const save = (words: string) => disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode(words))
-  const pass = () => settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })
+  const pass = () => settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
   const asked = vi.spyOn(prompt, 'choose').mockResolvedValue('stay')
   const kept = vi.spyOn(needPort('sync.workspace'), 'lookSpace').mockResolvedValue([])
   workspace.changeSpaces(() => [{ id: '1', name: 'r', root: ROOT }])
@@ -331,7 +332,7 @@ describe('a file changed here whose delete is heard from the account (#2247)', (
     await settleDisk(core as never, space, true)
     expect(await read(disk)).toBe('edited here')
     expect(entry.local_path).toBe('App.application')
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(sent).toEqual(['up hash:edited here', 'replace a hash:edited here'])
     expect(entry.file_key).toBe('hash:edited here')
     await settleDisk(core as never, space, true)
@@ -340,13 +341,13 @@ describe('a file changed here whose delete is heard from the account (#2247)', (
   test('that the account has let go of for good stays on the disk', async () => {
     const { disk, space, core, answers } = heard('edited here')
     answers.replaced = { gone: true }
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     await settleDisk(core as never, space, true)
     expect(await read(disk)).toBe('edited here')
   })
   test('with the bytes it had is taken off the disk, as the delete said', async () => {
     const { disk, entry, space, core, sent } = heard('old')
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(sent).toEqual([])
     await settleDisk(core as never, space, true)
     expect(await read(disk)).toBeNull()
@@ -361,7 +362,7 @@ describe('a file that comes down into a folder not yet where the app shows it (l
     const folder = { ...row('w', 'Plans', 'Work', ''), kind: 'folder', file_key: null, written_hash: null }
     Object.assign(entry, { parent: 'w' })
     const space = new SpaceState(spaceRow('s', ROOT, 9), [folder, entry], [], 'd', core.world as never)
-    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(entry.local_path).toBe('Work/App.application')
     expect([...disk.folders].sort()).toEqual([ROOT, `${ROOT}/Work`])
   })

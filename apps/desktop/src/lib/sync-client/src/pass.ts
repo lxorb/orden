@@ -56,6 +56,7 @@ import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/syn
 import { keepLosers, loserKeptHere, rejoin } from './rejoin'
 import type { EntryRow } from './store'
 import { FULL, Refused } from './transport'
+import { Turn, unlessOver } from './turn'
 import { ChangedSince } from './world'
 
 export interface Passed extends Room {
@@ -67,78 +68,68 @@ export const unpassed = (): Passed => ({ pulled: 0, pushed: 0, finished: false, 
 const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
 const ROUNDS = 4
 export async function pass(core: Core, space: SpaceState): Promise<Passed> {
-  const life = core.life
-  const alive = () => core.life === life
   const passed = unpassed()
+  await unlessOver(passing(new Turn(core, space), passed), undefined)
+  return passed
+}
+async function passing(turn: Turn, passed: Passed): Promise<void> {
+  const { core, space } = turn
   core.flush()
   unstackedNames(core, space)
-  await core.commit()
-  if (!alive()) return passed
-  if (!(await sendKeeps(core, space, alive, passed))) return passed
-  if (!(await sendOps(core, space, alive, passed))) return passed
-  if (!(await readFeed(core, space, alive))) return passed
+  await turn.commit()
+  await sendKeeps(turn, passed)
+  await sendOps(turn, passed)
+  await readFeed(turn)
   const unsettled = await settleDisk(core, space, true).then(
     () => null,
     (error: unknown) => ({ error }),
   )
-  if (!alive()) return passed
-  if (!(await settleFiles(core, space, alive, passed))) return passed
-  if (!(await recoverLost(core, space, alive, passed))) return passed
+  turn.goesOn()
+  await settleFiles(turn, passed)
+  await recoverLost(turn, passed)
   await owedFolded(core, space, true)
-  await core.commit()
-  if (!alive()) return passed
+  await turn.commit()
   for (let round = 0; round < ROUNDS; round += 1) {
-    const pulled = await pullDocs(core, space, alive)
-    if (pulled === null) return passed
+    const pulled = await pullDocs(turn)
     passed.pulled += pulled
     if (!pulled) break
   }
   await mergeDays(core, space)
-  if (!alive()) return passed
-  const pushed = await pushDocs(core, space, alive)
-  if (pushed === null) return passed
-  passed.pushed = pushed
+  turn.goesOn()
+  passed.pushed = await pushDocs(turn)
   restUnanswered(core, space, passed)
   await owedFolded(core, space, false)
   await core.commit()
   if (unsettled) throw unsettled.error
   passed.finished = !passed.unanswered.size
-  return passed
 }
-async function ask(core: Core, space: SpaceState, route: Parameters<Core['world']['account']['ask']>[0], body: object) {
-  return await core.world.account.ask(route, body, space.id)
-}
-async function sendKeeps(
-  core: Core,
-  space: SpaceState,
-  alive: () => boolean,
-  room: { full: boolean },
-): Promise<boolean> {
+async function sendKeeps(turn: Turn, room: Room): Promise<void> {
+  const { space } = turn
   for (const one of [...space.outbox]) {
     if (one.record.t !== 'keep') continue
     try {
-      const reply = await ask(core, space, 'keep', one.record.keep)
-      if (!alive() || reply === null) return false
+      await turn.ask('keep', one.record.keep)
     } catch (error) {
-      if (error instanceof Refused && error.status === FULL) {
-        room.full = true
-        return alive()
-      }
-      if (!(error instanceof Refused) || !error.told || error.status === 401) throw error
+      if (!(error instanceof Refused)) throw error
+      const full = error.status === FULL
+      if (full) room.full = true
+      else if (!error.told || error.status === 401) throw error
+      turn.goesOn()
+      if (full) return
       if (!(await loserKeptHere(space, one.record))) continue
-      if (!alive()) return false
+      turn.goesOn()
     }
     space.outbox = space.outbox.filter((other) => other !== one)
-    await core.commit()
+    await turn.commit()
   }
-  return alive()
 }
-async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
+async function sendOps(turn: Turn, room: Room): Promise<void> {
+  const { core, space } = turn
   const making: Making = { ready: new Set(), held: new Set(), looked: new Set() }
   for (let round = 0; round < 1000; round += 1) {
-    if (!(await bringMade(core, space, alive, room, making))) return false
+    await bringMade(turn, room, making)
     await holdUnread(core, space, making)
-    if (!space.outbox.some((one) => goes(space, one, making))) return true
+    if (!space.outbox.some((one) => goes(space, one, making))) return
     const waiting = space.outbox.filter((one) => one.record.t === 'op' && !one.record.sent)
     const folded = fitted(
       space,
@@ -184,19 +175,17 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       space.reword(one, withBase({ t: 'op', op: named, sent: true }, base))
     }
     space.changed()
-    await core.commit(true)
-    if (!alive()) return false
+    await turn.commit(true)
     if (!batch.length) continue
     const sent = batch.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : []))
     let reply: unknown
     try {
-      reply = await ask(core, space, 'ops', { ops: sent })
+      reply = await turn.ask('ops', { ops: sent })
     } catch (error) {
       if (!(error instanceof Refused) || !unplaced(space, batch, error)) throw error
       await core.commit()
       continue
     }
-    if (!alive() || reply === null) return false
     const answer = opsResponseOf(reply)
     if (!answer) throw new Error('the account answered the ops with something else')
     const gone = new Set(answer.results.flatMap((one) => ('refused' in one && one.refused === 'gone' ? [one.op] : [])))
@@ -282,23 +271,16 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     }
     leave()
     space.changed()
-    await core.commit()
-    if (!alive()) return false
-    for (const { one, op } of unread) if (!(await deletedAsRead(core, space, one, op, alive))) return false
+    await turn.commit()
+    for (const { one, op } of unread) await deletedAsRead(turn, one, op)
     if (!restored.size) continue
     space.outbox = space.outbox.filter((other) => !restored.has(other))
     space.changed()
     await core.commit()
   }
-  return true
 }
-async function deletedAsRead(
-  core: Core,
-  space: SpaceState,
-  sent: Outboxed,
-  op: Op & { t: 'delete' },
-  alive: () => boolean,
-): Promise<boolean> {
+async function deletedAsRead(turn: Turn, sent: Outboxed, op: Op & { t: 'delete' }): Promise<void> {
+  const { core, space } = turn
   const { seen } = sent.row
   const inside = (id: string) => [...space.entries.values()].filter((one) => one.parent === id && !one.deleted)
   const under = (one: EntryRow): EntryRow[] => [one, ...inside(one.id).flatMap(under)]
@@ -307,9 +289,9 @@ async function deletedAsRead(
     .flatMap(under)
     .filter((entry) => entry.written_hash && shapeOf(entry.kind))
     .map((entry) => ({ entry, item: { epoch: core.epochs.get(entry.id) ?? 1 } }))
-  const words = await wordsThere(core, space, documents, alive)
-  if (!words || !alive()) return false
-  if (!space.outbox.includes(sent)) return true
+  const words = await wordsThere(turn, documents)
+  turn.goesOn()
+  if (!space.outbox.includes(sent)) return
   const went = new Set([...space.gone.values()].flatMap((one) => [...one.paths.keys()]))
   const had = (one: EntryRow) =>
     listedOnly(core, space, one)
@@ -328,8 +310,7 @@ async function deletedAsRead(
     refused(core, space, op, 'edited', null)
   }
   space.changed()
-  await core.commit()
-  return alive()
+  await turn.commit()
 }
 function deleting(space: SpaceState, id: string): boolean {
   return space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete' && record.op.id === id)
@@ -451,17 +432,11 @@ export function madeAnew(core: Core, space: SpaceState, op: Op, ready: Ready | n
   refusals.get(core)?.delete(id)
   if (holdsDocument(ready.kind)) core.readsAgain(id)
 }
-export async function readFeed(
-  core: Core,
-  space: SpaceState,
-  alive: () => boolean,
-  heard?: (item: FeedItem) => void,
-): Promise<boolean> {
+export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Promise<void> {
+  const { core, space } = turn
   let since = core.filesHeard.has(space.id) ? space.row.cursor : 0
   for (let page = 0; page < 10_000; page += 1) {
-    const reply = await ask(core, space, 'feed', { since })
-    if (!alive() || reply === null) return false
-    const read = feedPageOf(reply)
+    const read = feedPageOf(await turn.ask('feed', { since }))
     if (!read) throw new Error('the account answered the feed with something else')
     if (read.device !== undefined) core.mine.add(read.device)
     const wanted = core.wanted(space.id)
@@ -512,11 +487,9 @@ export async function readFeed(
       core.heardFiles(space.id)
     }
     space.changed()
-    await core.commit()
-    if (!alive()) return false
-    if (whole) return true
+    await turn.commit()
+    if (whole) return
   }
-  return true
 }
 function sure(space: SpaceState): void {
   for (const id of space.unsure) {
@@ -563,18 +536,13 @@ function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!keptHere(core, space, entry)) return false
   return core.wanted(space.id).has(entry.id) || !core.hasDoc(entry.id)
 }
-export async function pullNow(
-  core: Core,
-  space: SpaceState,
-  ids: ReadonlySet<string>,
-  alive: () => boolean,
-): Promise<boolean> {
-  for (let round = 0; round <= 2 * ids.size; round += 1) {
-    const pulled = await pullDocs(core, space, alive, ids)
-    if (pulled === null) return false
-    if (!pulled) break
+export async function pullNow(core: Core, space: SpaceState, ids: ReadonlySet<string>): Promise<boolean> {
+  const turn = new Turn(core, space)
+  const pulling = async () => {
+    for (let round = 0; round <= 2 * ids.size; round += 1) if (!(await pullDocs(turn, ids))) break
+    return true
   }
-  return true
+  return await unlessOver(pulling(), false)
 }
 async function cameBackUnsent(core: Core, space: SpaceState): Promise<void> {
   for (const id of [...core.binned.keys()]) {
@@ -591,12 +559,8 @@ export async function unfiled(core: Core, space: SpaceState): Promise<void> {
     if (doc) await project(core, space, entry, doc)
   }
 }
-async function pullDocs(
-  core: Core,
-  space: SpaceState,
-  alive: () => boolean,
-  only?: ReadonlySet<string>,
-): Promise<number | null> {
+async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<number> {
+  const { core, space } = turn
   if (!(await space.disk.here())) return 0
   await cameBackUnsent(core, space)
   await unfiled(core, space)
@@ -624,9 +588,7 @@ async function pullDocs(
         sv: doc && !anew.has(entry.id) ? doc.confirmedSv() : EMPTY_SV,
       })
     }
-    const reply = await ask(core, space, 'pull', { docs: asking, part: true })
-    if (!alive() || reply === null) return null
-    const answer = pullResponseOf(reply)
+    const answer = pullResponseOf(await turn.ask('pull', { docs: asking, part: true }))
     if (!answer) throw new Error('the account answered the pull with something else')
     const filing: Promise<void>[] = []
     for (const one of answer.docs) {
@@ -667,8 +629,7 @@ async function pullDocs(
       filing.push(files())
     }
     await Promise.all(filing)
-    await core.commit()
-    if (!alive()) return null
+    await turn.commit()
   }
   return brought
 }
@@ -775,7 +736,8 @@ function refusedAgain(core: Core, entry: EntryRow, why: DocRefusal): void {
   held.set(entry.id, one)
   if (why === 'large' && one.times === 1) trouble(core, `${shownName(entry.name)} is too large to sync`)
 }
-async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Promise<number | null> {
+async function pushDocs(turn: Turn): Promise<number> {
+  const { core, space } = turn
   const due = [...space.entries.values()].filter((entry) => pushable(core, entry))
   let pushed = 0
   let at = 0
@@ -816,12 +778,9 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
         at: doc.pendingAt,
       })
     }
-    await core.commit()
+    await turn.commit()
     if (!going.length) continue
-    if (!alive()) return null
-    const reply = await ask(core, space, 'push', { docs: going })
-    if (!alive() || reply === null) return null
-    const answer = pushResponseOf(reply)
+    const answer = pushResponseOf(await turn.ask('push', { docs: going }))
     if (!answer) throw new Error('the account answered the push with something else')
     for (const one of answer.docs) {
       const doc = docs.get(one.id)
@@ -857,8 +816,7 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
         await newEpoch(core, space, entry, doc, one.epoch)
       }
     }
-    await core.commit()
-    if (!alive()) return null
+    await turn.commit()
   }
   return pushed
 }
@@ -879,10 +837,8 @@ export async function readOnly(core: Core, space: SpaceState, entry: EntryRow, d
   await project(core, space, entry, doc)
 }
 async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, epoch: number): Promise<void> {
-  const reply = await ask(core, space, 'pull', {
-    docs: [{ id: doc.id, epoch, sv: EMPTY_SV }],
-    part: true,
-  })
+  const asked = { docs: [{ id: doc.id, epoch, sv: EMPTY_SV }], part: true }
+  const reply = await core.world.account.ask('pull', asked, space.id)
   const answer = reply === null ? null : pullResponseOf(reply)
   const whole = answer?.docs.find((one) => one.id === doc.id)
   if (!whole || !('update' in whole)) return

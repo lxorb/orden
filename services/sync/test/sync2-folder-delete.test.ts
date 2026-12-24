@@ -14,10 +14,11 @@ test('a folder deleted while a new note in it is listed and not pulled goes but 
   await a.engine.foreign(`${a.root}/f/new.md`)
   await a.engine.created(`${a.root}/f/new.md`, false, 'new from A\n')
   await passed(a)
-  const { readFeed } = (await import(
-    /* @vite-ignore */ new URL('../../../apps/desktop/src/lib/sync-client/src/pass.ts', import.meta.url).href
-  )) as { readFeed: (core: unknown, space: unknown, go: () => boolean) => Promise<unknown> }
-  await readFeed(b.engine.core, b.engine.core.spaces.get(at.space), () => true)
+  const client = (file: string): Promise<unknown> =>
+    import(/* @vite-ignore */ new URL(`../../../apps/desktop/src/lib/sync-client/src/${file}.ts`, import.meta.url).href)
+  const { readFeed } = (await client('pass')) as { readFeed: (turn: object) => Promise<void> }
+  const { Turn } = (await client('turn')) as { Turn: new (core: unknown, space: unknown) => object }
+  await readFeed(new Turn(b.engine.core, b.engine.core.spaces.get(at.space)))
   expect(onDisk(b)['f/new.md']).toBeUndefined()
   for (const path of [...b.disk.files.keys()]) {
     if (path.includes('/f/')) await b.disk.remove(path)
