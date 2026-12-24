@@ -14,30 +14,30 @@
   } from '../../../theme/src/api'
   import { pullsAway, Swatches, trap } from '../../../ui-controls/src/api'
   import { layer, scrollbar, segmented, viewport } from '../../../ui-kit/src/api'
+  import { tokensOn } from '../gallery/css'
   import { store } from '../gallery/store.svelte'
   import { SCHEME_CHOICES, SCHEME_NAMES } from './schemes'
-  import { type Look, lookOf } from './looks'
   import Mini from './Mini.svelte'
   import { picking } from './picking.svelte'
 
   const SIDES: Scheme[] = ['light', 'dark']
+  const LOOK = '.orden-look'
   let tokens = $state<string | null>(null)
-  void import('@orden/themes/tokens.css?raw').then((one) => (tokens = one.default))
+  void import('@orden/themes/tokens.css?raw').then(
+    (one) => (tokens = `${LOOK} { --wallpaper-picture: initial; }\n${tokensOn(LOOK, one.default)}`),
+  )
   const custom = $derived(picking.open ? (document.getElementById('orden-custom-css')?.textContent ?? '') : '')
   type Info = (typeof theme.all)[number]
-  function looksOf(one: Info): Look[] {
-    if (tokens === null) return []
-    const sheets = [tokens, one.css ?? '', custom]
-    return SIDES.filter((side) => one.variants.includes(side)).map((side) =>
-      lookOf(sheets, side, {
-        ...(paintsOver(one.css ?? '', accentSetting()) ? {} : accentTokens(theme.accent, side)),
-        ...(one.pictured === true ? dimOf(one.id) : {}),
-      }),
-    )
-  }
-  function dimOf(id: string): Record<string, string> {
-    const dim = theme.keptFor(id, 'dim')
-    return typeof dim === 'number' ? { '--orden-dim': `${dim}%` } : {}
+  function sidesOf(one: Info) {
+    const accented = !paintsOver(one.css ?? '', accentSetting())
+    const dim = one.pictured === true ? theme.keptFor(one.id, 'dim') : undefined
+    return SIDES.filter((side) => one.variants.includes(side)).map((scheme) => ({
+      scheme,
+      worn: {
+        ...(accented ? accentTokens(theme.accent, scheme) : {}),
+        ...(typeof dim === 'number' ? { '--orden-dim': `${dim}%` } : {}),
+      },
+    }))
   }
   const shown = $derived.by(() => {
     const term = picking.query.trim().toLowerCase()
@@ -174,6 +174,7 @@
     tabindex="-1"
     transition:arriving
   >
+    <svelte:element this={"style"}>{tokens}</svelte:element>
     {#if viewport.touch}<div class="grip" aria-hidden="true"></div>{/if}
 
     <div class="head">
@@ -261,7 +262,11 @@
           }}
           onclick={() => choose(one.id)}
         >
-          <Mini looks={looksOf(one)} pictured={one.pictured === true} />
+          <Mini
+            css={`${one.css ?? ''}\n${custom}`}
+            sides={tokens === null ? [] : sidesOf(one)}
+            pictured={one.pictured === true}
+          />
           <span class="name">{one.name}</span>
         </button>
       {/each}

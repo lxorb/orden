@@ -14,8 +14,6 @@
   } from '../../theme-looks/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
 
-  const STYLE_ID = 'orden-theme-miniatures'
-  const PALETTE_ID = 'orden-theme-palettes'
   const SWATCHES = [
     '--bg',
     '--surface',
@@ -35,31 +33,15 @@
   const WAITING = [0, 1, 2, 3, 4, 5]
   let hovered = $state<string | null>(null)
   let previewing = $state<Scheme | null>(null)
-  const sample = $derived(sampleHtml())
-  const fullSample = $derived(sampleHtml(true))
+  let miniature = $state('')
   $effect.pre(() => layer(store.open, () => store.close()))
+  $effect(() => {
+    if (store.open && !miniature) void miniatureCss().then((css) => (miniature = css))
+  })
   function leavePreview() {
     store.opened = null
     previewing = null
   }
-  function inject(id: string, css: string) {
-    let style = document.getElementById(id)
-    if (!css) {
-      style?.remove()
-      return
-    }
-    if (!style) {
-      style = document.createElement('style')
-      style.id = id
-      document.head.append(style)
-    }
-    if (style.textContent !== css) style.textContent = css
-  }
-  $effect(() => {
-    if (!store.open || document.getElementById(STYLE_ID)) return
-    void miniatureCss().then((css) => inject(STYLE_ID, css))
-  })
-  $effect(() => inject(PALETTE_ID, store.open ? paletteCss(store.themes) : ''))
   function schemeOf(one: StoreTheme, wanted?: Scheme | null): Scheme {
     const shows = wanted ?? theme.current
     if (!one.variants.includes(shows)) return one.variants[0] ?? shows
@@ -91,6 +73,7 @@
       aria-label={store.chosen?.name ?? 'Themes'}
       transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
     >
+      <svelte:element this={"style"}>{`${miniature}\n${paletteCss(store.themes)}`}</svelte:element>
       <header role="presentation">
         {#if store.chosen}
           <BackButton />
@@ -147,7 +130,7 @@
               >
                 <div class="frame {FRAME}" data-palette={one.id} data-theme={schemeOf(one)}>
                   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                  <div class="orden-mini-page">{@html sample}</div>
+                  <div class="orden-mini-page">{@html sampleHtml()}</div>
                 </div>
 
                 <div class="label">
@@ -191,7 +174,7 @@
     <div class="shown">
       <div class="frame big {FRAME}" data-palette={one.id} data-theme={scheme} style:--mini-page="{FULL_HEIGHT}px">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        <div class="orden-mini-page">{@html fullSample}</div>
+        <div class="orden-mini-page">{@html sampleHtml(true)}</div>
       </div>
 
       {#if one.variants.length > 1}
