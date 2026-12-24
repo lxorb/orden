@@ -71,7 +71,7 @@ answered = run(
     """new Promise((settle) => {
   const internals = window.__TAURI_INTERNALS__
   window.fetch = () => Promise.reject(new Error('refused by the drive'))
-  internals.invoke('pdf_supported').then(
+  internals.invoke('spaces_root').then(
     () => settle('answered'),
     (error) => settle('refused: ' + error),
   )
