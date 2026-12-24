@@ -3,7 +3,7 @@ export { account, left, sweepLeaving } from './account'
 export {
   accountById,
   auth,
-  type Code,
+  enter,
   EXPIRED,
   forgetExpired,
   presentUser,
@@ -11,6 +11,6 @@ export {
   second,
   sendCode,
   sessions,
+  type Verified,
   verifyCode,
-  withCode,
 } from './auth'

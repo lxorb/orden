@@ -421,6 +421,18 @@ describe('what the settings show', () => {
     expect(await clientsOf(session)).toEqual([])
     expect((await rpc(tokens.json.access_token, 'ping')).status).toBe(401)
   })
+  test('takes no new one through an address that left the account while the program was being let in', async () => {
+    const session = await signIn(env, EMAIL)
+    env.db
+      .prepare("insert into user_addresses (email, user_id, created_at) select 'second@b.dev', id, 1 from users")
+      .run()
+    env.beforeBatch(/insert into oauth_codes/, async () => {
+      const gone = await call(env, '/v1/account/addresses/second', { token: session, method: 'DELETE' })
+      expect(gone.status).toBe(200)
+    })
+    expect((await consent({ email: 'second@b.dev' })).answer.text).toContain('That code has expired')
+    expect(count('oauth_codes')).toBe(0)
+  })
   test('is empty too when every other session is ended while a program is being let in', async () => {
     const session = await signIn(env, EMAIL)
     const { ask } = await allowed()

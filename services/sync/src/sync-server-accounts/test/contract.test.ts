@@ -36,8 +36,8 @@ describe('signing in with a code', () => {
     if ('error' in right) throw new Error(right.error)
     expect(right.user.email).toBe('a@b.dev')
     expect(await accountById(env, right.user.id)).toMatchObject({ email: 'a@b.dev' })
-    expect(await sessionFor(env, right.user, right.code)).not.toBeNull()
-    expect(await sessionFor(env, right.user, right.code)).toBeNull()
+    expect(await sessionFor(env, right)).not.toBeNull()
+    expect(await sessionFor(env, right)).toBeNull()
     expect(await verifyCode(env, 'a@b.dev', code)).toMatchObject({ status: 400 })
   })
   test('an address that is not an email gets no code', async () => {
@@ -53,8 +53,9 @@ describe('signing in with a code', () => {
 })
 describe('sessions', () => {
   test('a session token names its user, and anything else is nobody', async () => {
-    const { user, code } = await verified('c@b.dev')
-    const session = await sessionFor(env, user, code, 'laptop')
+    const right = await verified('c@b.dev')
+    const { user } = right
+    const session = await sessionFor(env, right, 'laptop')
     if (!session) throw new Error('no session was made')
     expect(session.user).toMatchObject(presentUser(user))
     expect(session.user).not.toHaveProperty('created_at')

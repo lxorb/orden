@@ -130,6 +130,15 @@ describe('a second address (#2029)', () => {
     expect((await swap()).status).toBe(409)
     expect(env.db.prepare('select email from users').get()).toEqual({ email: 'ann@example.com' })
   })
+  test('opens the account no more once it was taken away, not even for a sign-in under way', async () => {
+    await confirmed('ann@work.example', 'second')
+    env.beforeBatch(/insert into sessions/, async () => {
+      const gone = await call(env, '/v1/account/addresses/second', { token, method: 'DELETE' })
+      expect(gone.status).toBe(200)
+    })
+    await expect(signIn(env, 'ann@work.example')).rejects.toThrow('that code has expired')
+    expect(env.db.prepare('select count(*) as many from sessions').get()).toEqual({ many: 1 })
+  })
   test('that belongs to another account is refused, before the code and after it', async () => {
     const bob = await signIn(env, 'bob@example.com')
     const asked = await call<Addresses>(env, '/v1/account/addresses/code', {

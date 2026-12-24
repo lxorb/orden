@@ -7,9 +7,8 @@ import {
   machineOf,
   sameRedirect,
   type Env,
-  type User,
 } from '../../../sync-server/src/api'
-import { type Code, EXPIRED, sendCode, verifyCode, withCode } from '../../../sync-server-accounts/src/api'
+import { enter, EXPIRED, sendCode, type Verified, verifyCode } from '../../../sync-server-accounts/src/api'
 import { type Client, clientFor, clientWasUsed } from './clients'
 import { codeStep, emailStep, page, refusal } from './consent'
 import {
@@ -130,10 +129,10 @@ async function grant(
   context: Context<{ Bindings: Env }>,
   client: Client,
   ask: Ask,
-  { user, code: spent }: { user: User; code: Code },
+  verified: Verified,
   write: boolean,
 ): Promise<Response | null> {
-  if (!(await roomToConnect(context.env, user.id, client.id))) {
+  if (!(await roomToConnect(context.env, verified.user.id, client.id))) {
     return page(
       context.env,
       refusal('That is as many apps as one account connects. Disconnect one in Orden first.'),
@@ -149,13 +148,13 @@ async function grant(
   ).bind(
     await sha256(code),
     client.id,
-    user.id,
+    verified.user.id,
     ask.redirect_uri,
     ask.code_challenge,
     readOnly ? 1 : 0,
     now() + CODE_TTL,
   )
-  if (!(await withCode(context.env, spent, [], [row]))) return null
+  if (!(await enter(context.env, verified, [row]))) return null
   await clientWasUsed(context.env, client.id)
   return backToClient(context.env, context.req.url, ask, { code })
 }

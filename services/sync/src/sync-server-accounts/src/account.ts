@@ -110,7 +110,8 @@ account.post('/delete/verify', async (context) => {
   if ('error' in right) return context.json({ error: right.error }, right.status)
   const ticket = randomToken()
   const row = cacheRow(context.env, TICKETS, await sha256(ticket), user.id, TICKET_FOR)
-  if (!(await withCode(context.env, right, [], [row]))) return context.json({ error: TOOK_TOO_LONG }, 400)
+  const mine = sessionStands(await sessionIn(context.req.header('authorization')), user.id)
+  if (!(await withCode(context.env, right, [mine], [row]))) return context.json({ error: TOOK_TOO_LONG }, 400)
   return context.json({ ticket })
 })
 account.delete('/', async (context) => {

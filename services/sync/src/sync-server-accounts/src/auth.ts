@@ -110,23 +110,19 @@ export async function signingIn(env: Env, address: string, held: string | null =
   await claimWhatWasGuested(env, user, held)
   return user
 }
-export async function sessionFor(env: Env, user: User, code: Code, device = ''): Promise<Session | null> {
+export async function sessionFor(env: Env, verified: Verified, device = ''): Promise<Session | null> {
+  const { user } = verified
   const token = randomToken()
-  const made = await withCode(
-    env,
-    code,
-    [basis(`exists (select 1 from users where id = ? and ${NOT_ERASING})`, user.id)],
-    [
-      env.DB.prepare(
-        'update users set delete_after = null, delete_warned_at = null where id = ? and delete_after is not null',
-      ).bind(user.id),
-      env.DB.prepare(
-        `insert into sessions (token_hash, user_id, created_at, expires_at, id, name, last_used_at)
+  const made = await enter(env, verified, [
+    env.DB.prepare(
+      'update users set delete_after = null, delete_warned_at = null where id = ? and delete_after is not null',
+    ).bind(user.id),
+    env.DB.prepare(
+      `insert into sessions (token_hash, user_id, created_at, expires_at, id, name, last_used_at)
          values (?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(await sha256(token), user.id, now(), now() + SESSION_TTL, newId(), device, now()),
-      env.DB.prepare('delete from sessions where expires_at < ?').bind(now()),
-    ],
-  )
+    ).bind(await sha256(token), user.id, now(), now() + SESSION_TTL, newId(), device, now()),
+    env.DB.prepare('delete from sessions where expires_at < ?').bind(now()),
+  ])
   if (!made) return null
   const profile = await ownProfile(env, user.id)
   return {
@@ -176,11 +172,15 @@ export async function verifyCode(
   address: string,
   code: string,
   guest: string | null = null,
-): Promise<{ user: User; code: Code } | Refused> {
+): Promise<Verified | Refused> {
   const right = await rightCode(env, address, code)
   return 'error' in right ? right : { code: right, user: await signingIn(env, address, guest) }
 }
 export const EXPIRED: Refused = { error: 'that code has expired - ask for a new one', status: 400 }
+export interface Verified {
+  readonly user: User
+  readonly code: Code
+}
 export interface Code {
   readonly email: string
   readonly hash: string
@@ -188,7 +188,7 @@ export interface Code {
 export async function withCode(
   env: Env,
   { email, hash }: Code,
-  on: readonly Basis[],
+  on: readonly [Basis, ...Basis[]],
   statements: readonly D1PreparedStatement[],
 ): Promise<D1Result[] | null> {
   const spent = env.DB.prepare('delete from login_codes where email = ?').bind(email)
@@ -198,6 +198,20 @@ export async function withCode(
 interface Refused {
   error: string
   status: 400 | 429
+}
+export async function enter(
+  env: Env,
+  { user, code }: Verified,
+  statements: readonly D1PreparedStatement[],
+): Promise<D1Result[] | null> {
+  const theirs = basis(
+    `exists (select 1 from users where id = ? and ${NOT_ERASING}
+       and (email = ? or id = (select user_id from user_addresses where email = ?)))`,
+    user.id,
+    code.email,
+    code.email,
+  )
+  return await withCode(env, code, [theirs], statements)
 }
 export async function rightCode(env: Env, address: string, code: string): Promise<Code | Refused> {
   const entered = code.replace(/\D/g, '')
@@ -250,7 +264,7 @@ auth.post('/verify', async (context) => {
   const verified = await verifyCode(context.env, normaliseEmail(email ?? ''), code ?? '', held)
   if ('error' in verified) return context.json({ error: verified.error }, verified.status)
   const device = deviceIn(said((name) => context.req.header(name), 'device'))
-  const session = await sessionFor(context.env, verified.user, verified.code, device)
+  const session = await sessionFor(context.env, verified, device)
   return session ? context.json(session) : context.json({ error: EXPIRED.error }, EXPIRED.status)
 })
 auth.post('/second', (context) => context.json({ error: NO_SECOND_FACTOR }, 410))
