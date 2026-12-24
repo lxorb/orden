@@ -148,7 +148,7 @@ export class NoteDoc {
     }
   }
   get dirty(): boolean {
-    return this.waits === null && this.revision !== this.landed
+    return this.waits === null && (this.ahead !== null || this.revision !== this.landed)
   }
   landedAt(revision: number): Cause | null | undefined {
     const led = this.led && this.led.at <= revision ? this.led : null
@@ -170,10 +170,10 @@ export class NoteDoc {
     if (!this.takingIn && !(arrived && !this.quiet)) this.own = true
   }
   get holdsOwn(): boolean {
-    return this.own
+    return this.own || this.ahead !== null
   }
   arrivedOnly(content: string): boolean {
-    return !this.own && content === this.text
+    return !this.holdsOwn && content === this.text
   }
   get text(): string {
     const [at, of] = [this.revision, this.live.text]
@@ -207,7 +207,7 @@ export class NoteDoc {
   private show() {
     this.words = this.text
   }
-  private ahead: (() => void) | null = null
+  private ahead = $state.raw<(() => void) | null>(null)
   wentAhead(print: () => void) {
     this.ahead = print
     this.changed(this)
