@@ -44,6 +44,30 @@ describe('the record of what can be undone', () => {
     await undone.moved('/s/A.md', '/s/B.md')
     expect(undone.last).toEqual({ kind: 'create', path: '/s/B.md' })
   })
+  test('an archived row and what an undo put back are followed too', async () => {
+    const undone = new FileActions()
+    const archived = { kind: 'archive' as const, root: '/s', archived: ['Old'], restored: ['Old/Plan.md'], closed: [] }
+    undone.record(archived, { kind: 'delete', path: '/s/Old/Trip', content: '', restored: ['/s/Old/Trip/a.md'] })
+    await undone.moved('/s/Old', '/s/Older')
+    await undone.moved('/s', '/t')
+    expect(undone.last).toMatchObject({
+      steps: [
+        { root: '/t', archived: ['Older'], restored: ['Older/Plan.md'] },
+        { path: '/t/Older/Trip', restored: ['/t/Older/Trip/a.md'] },
+      ],
+    })
+  })
+  test('what was put back from Recently deleted is neither undone nor done again', () => {
+    const undone = new FileActions()
+    const made: FileStep = { kind: 'create', path: '/s/A.md', content: 'a', trashId: 't1' }
+    undone.record(made)
+    undone.drop()
+    undone.forget('t1')
+    expect(undone.canRedo).toBe(false)
+    undone.record({ kind: 'delete', path: '/s/A.md', content: 'a', trashId: 't2' })
+    undone.forget('t2')
+    expect(undone.last).toBeUndefined()
+  })
   test('two edits of the same words in a row join into one step', async () => {
     const undone = new FileActions()
     const replace = (content: string, after: string): FileStep => ({

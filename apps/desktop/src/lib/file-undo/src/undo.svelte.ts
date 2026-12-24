@@ -203,12 +203,15 @@ export class FileActions {
     if (step?.kind === 'delete' && samePath(step.path, path)) step.trashId = id
   }
   forget(trashId: string) {
-    const kept = (action: FileAction) => action.kind !== 'delete' || action.trashId !== trashId
-    this.stack = this.stack.flatMap((action): FileAction[] => {
-      if (action.kind !== 'many') return kept(action) ? [action] : []
-      const steps = action.steps.filter(kept)
-      return steps.length ? [{ kind: 'many' as const, steps }] : []
-    })
+    const kept = (step: FileStep) => !('trashId' in step) || step.trashId !== trashId
+    const left = (actions: readonly FileAction[]) =>
+      actions.flatMap((action): FileAction[] => {
+        if (action.kind !== 'many') return kept(action) ? [action] : []
+        const steps = action.steps.filter(kept)
+        return steps.length ? [{ kind: 'many' as const, steps }] : []
+      })
+    this.stack = left(this.stack)
+    this.ahead = left(this.ahead)
   }
   get label(): string | null {
     return labelOf(this.last)
