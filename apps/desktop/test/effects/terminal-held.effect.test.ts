@@ -112,7 +112,6 @@ async function connected() {
   return tab
 }
 test('a shell still running after a restart is attached to, not replaced by its saved screen', async () => {
-  const resets = vi.spyOn(Terminal.prototype, 'reset')
   stillHeld = true
   const tab = reopened('pwsh', 'k-held')
   await sessionOf(tab).attach(place, false)
@@ -121,8 +120,7 @@ test('a shell still running after a restart is attached to, not replaced by its 
   expect(calls('terminal_history_read')).toHaveLength(0)
   expect(written.join('')).not.toContain('saved-before')
   said({ screen: 'vim on its own screen', cols: 100, rows: 30 })
-  await vi.waitFor(() => expect(written).toContain('vim on its own screen'))
-  expect(resets).toHaveBeenCalledTimes(1)
+  await vi.waitFor(() => expect(written).toContain('\x1bcvim on its own screen'))
 })
 test('a shell whose session is gone comes back from its saved screen and starts again', async () => {
   const tab = reopened('pwsh', 'k-gone')
