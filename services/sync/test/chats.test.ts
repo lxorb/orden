@@ -1133,6 +1133,26 @@ describe('chats', () => {
       expect(await across('linkReader')).toEqual([other, thesis])
       expect(await across('stranger')).toEqual([])
     })
+    test('finds a pinned message, a mention and who wrote it however many messages came after', async () => {
+      await ask('writer', '/v1/me', { name: 'Lucile' }, 'PATCH')
+      const chat = await newChat()
+      const plan = 'the plan https://example.org'
+      const old = postOf(plan, { mentions: [`user:${ids.reader}`] })
+      const after = postOf('and on')
+      await send('writer', chat, old)
+      await send('owner', chat, { kind: 'pin', id: id(), target: old.message, on: true }, after)
+      logs
+        .of(chat)
+        .state.db.prepare(
+          `with recursive n(i) as (select 10 union all select i + 1 from n where i < 2100)
+           insert into messages (seq, id, author, at, body, json)
+             select i, 'after' || i, author, at, body, json from n, messages where messages.id = ?`,
+        )
+        .run(after.message)
+      for (const q of ['has:pin', 'mentions:me', 'from:@Lucile', 'has:link', 'plan after:2000-01-01'])
+        expect(await find(chat, q), q).toEqual([plan])
+      for (const q of ['plan before:2000-01-01', 'plan in:elsewhere']) expect(await find(chat, q), q).toEqual([])
+    })
     test('an edited message is found by its new words and not its old', async () => {
       const chat = await newChat()
       const post = postOf('draft wording')
