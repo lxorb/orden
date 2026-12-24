@@ -25,6 +25,25 @@ export function lands({ row, whence }: Owed, there: Row): Row {
   if (there.at < row.at) return row
   return whence === 'found' ? there : { ...row, at: there.at + 1 }
 }
+export interface Older {
+  readonly values: Readonly<Record<string, string>>
+  readonly gone: readonly string[]
+  readonly written: Readonly<Record<string, number>>
+}
+export const TAKEN = 'orden-older-taken'
+export function taken({ values, gone, written }: Older, names: readonly string[], get: Get, table: Rows): Rows {
+  const before = JSON.parse(table.get(TAKEN)?.text ?? '{}') as Older['written']
+  const best = newest(names, get, table)
+  const said = [...Object.entries(values), ...gone.map((key) => [key, null] as const)]
+  const news = said.flatMap(([key, text]): [string, Row][] => {
+    const here = rowIn(get, key)
+    const at = Math.max(here.at, (best.get(key) ?? NEVER).at)
+    const since = (written[key] ?? 0) > (before[key] ?? Infinity)
+    const known = here.text === text || here.at <= (table.get(key) ?? NEVER).at
+    return !isOurs(key) && (at === NEVER.at || (since && known)) ? [[key, { text, at: at + 1 }]] : []
+  })
+  return new Map([...news, [TAKEN, { text: JSON.stringify({ ...before, ...written }), at: NEVER.at }]])
+}
 type Texts = readonly (readonly [name: string, text: string | null])[]
 export const counted = (key: string, { at }: Row): Texts => [[COUNT + key, String(at)]]
 const setsOne = ([key, row]: readonly [string, Row]): Texts =>
@@ -36,9 +55,11 @@ export function sets(rows: Rows, whole: string): Texts {
 export const settles = (whole: string): Texts => [[TOGETHER + whole, null]]
 const puts = (there: Row, here: Row): boolean =>
   there.at > here.at || (there.at === here.at && there.text !== here.text)
-export function putsBack(names: readonly string[], get: Get, table: Rows): Texts {
+function newest(names: readonly string[], get: Get, table: Rows): Rows {
   const together = groupsIn(names).flatMap((whole) => JSON.parse(get(TOGETHER + whole) ?? '[]') as [string, Row][])
-  const newest = new Map<string, Row>()
-  for (const [key, row] of [...table, ...together]) if (row.at > (newest.get(key) ?? NEVER).at) newest.set(key, row)
-  return [...newest].filter(([key, row]) => puts(row, rowIn(get, key))).flatMap(setsOne)
+  const best = new Map<string, Row>()
+  for (const [key, row] of [...table, ...together]) if (row.at > (best.get(key) ?? NEVER).at) best.set(key, row)
+  return best
 }
+export const putsBack = (names: readonly string[], get: Get, table: Rows): Texts =>
+  [...newest(names, get, table)].filter(([key, row]) => puts(row, rowIn(get, key))).flatMap(setsOne)

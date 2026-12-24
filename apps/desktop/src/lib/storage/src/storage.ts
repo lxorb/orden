@@ -6,6 +6,7 @@ import {
   lands,
   NEVER,
   next,
+  type Older,
   type Owed,
   putsBack,
   type Row,
@@ -13,6 +14,8 @@ import {
   type Rows,
   sets,
   settles,
+  TAKEN,
+  taken,
 } from './row'
 
 const DATABASE = 'orden-kept'
@@ -74,6 +77,7 @@ const page = Math.random().toString(36).slice(2)
 let groups = 0
 const whole = new Set<string>()
 const owed = new Map<string, Owed>()
+let unseen = false
 let refused: { error: unknown } | null = null
 let told: (error: unknown) => void = () => undefined
 export function whenRefused(tell: (error: unknown) => void): void {
@@ -140,6 +144,7 @@ async function landed(): Promise<Recorded> {
           landing.set(key, row)
           rows.put({ key, ...row })
         }
+        if (unseen) rows.delete(TAKEN)
       },
     )
   for (const [key, mine] of going) if (owed.get(key) === mine) owed.delete(key)
@@ -157,34 +162,34 @@ function raise(key: string, row: Row): void {
     refuse(error)
   }
 }
-export interface Older {
-  readonly values: Readonly<Record<string, string>>
-  readonly gone: readonly string[]
-}
-function takeOlder({ values, gone }: Older): void {
-  const said: [string, string | null][] = [...Object.entries(values), ...gone.map((key): [string, null] => [key, null])]
-  for (const [key, text] of said) {
-    const here = rowIn(get, key)
-    if (here.at !== NEVER.at && here.text !== text) continue
-    if (text === null) drop(key)
-    else say(key, text)
-  }
-}
 export const takeBack = (older: Promise<Older | null>): Promise<void> =>
   taking(older).catch((error: unknown) => {
     refuse(error)
     throw error
   })
 async function taking(older: Promise<Older | null>): Promise<void> {
-  const reading = inTable('readonly', (rows) => [rows.getAll() as IDBRequest<Keyed[]>])
-  const [[rows = []], left] = await Promise.all([reading, older])
-  const table = new Map(rows.map(({ key, text, at }) => [key, { text, at }]))
+  const [copy] = await Promise.allSettled([older])
+  const left = copy.status === 'fulfilled' ? copy.value : null
+  unseen = copy.status === 'rejected' || left !== null
+  let table: Rows = new Map()
+  await inTable(
+    left ? 'readwrite' : 'readonly',
+    (rows) => [rows.getAll() as IDBRequest<Keyed[]>],
+    (rows, [there = []]) => {
+      table = new Map(there.map(({ key, text, at }) => [key, { text, at }]))
+      if (!left) return
+      const news = taken(left, names(), get, table)
+      for (const [key, row] of news) rows.put({ key, ...row })
+      table = new Map([...table, ...news])
+    },
+  )
+  unseen = copy.status === 'rejected'
   put(putsBack(names(), get, table))
-  if (left) takeOlder(left)
   for (const key of keysCounted(names())) {
     const row = rowIn(get, key)
     if (row.at > (table.get(key) ?? NEVER).at) owed.set(key, { row, whence: 'found' })
   }
   for (const group of groupsIn(names())) whole.add(group)
   send()
+  if (copy.status === 'rejected') throw copy.reason
 }

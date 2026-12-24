@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
 import { expect, test, vi } from 'vitest'
 import {
   counted,
@@ -266,35 +267,133 @@ test('without its table the app starts with what the browser holds, says so, and
   open.mockRestore()
   await expect(recorded()).resolves.toBeDefined()
 })
+function nothingYet() {
+  localStorage.clear()
+  vi.stubGlobal('indexedDB', new IDBFactory())
+}
 test('an older version left a copy: it is taken for what this version never wrote', async () => {
-  const { recorded, storage } = await started()
+  nothingYet()
+  const { recorded, storage, start } = await started()
   storage.setItem('orden:size', '14')
   await recorded()
   localStorage.setItem('orden:font', 'Lato')
   localStorage.setItem('orden:gone', 'still')
-  const { takeBack } = await import('../src/api')
-  await takeBack(Promise.resolve({ values: { 'orden:font': 'Inter', 'orden:size': '12' }, gone: ['orden:gone'] }))
+  await start(
+    Promise.resolve({
+      values: { 'orden:font': 'Inter', 'orden:size': '12' },
+      gone: ['orden:gone'],
+      written: { 'orden:font': 1, 'orden:size': 1, 'orden:gone': 1 },
+    }),
+  )
   expect(['orden:font', 'orden:size', 'orden:gone'].map((key) => localStorage.getItem(key))).toEqual([
     'Inter',
     '14',
     null,
   ])
 })
+const FONT = 'orden:font'
+const fontAt = (at: number, text = 'older'): Older => ({ values: { [FONT]: text }, gone: [], written: { [FONT]: at } })
+async function startsWith(older: Older | null) {
+  const life = await started()
+  await life.start(Promise.resolve(older))
+  return life
+}
 test('a copy that was taken once never wins over what was recorded since', async () => {
-  const older = Promise.resolve({ values: { 'orden:font': 'older' }, gone: [] })
-  const before = await started()
-  await before.start(older)
-  before.storage.setItem('orden:font', 'newer')
+  nothingYet()
+  const before = await startsWith(fontAt(1))
+  before.storage.setItem(FONT, 'newer')
   await before.recorded()
   localStorage.clear()
-  localStorage.setItem('orden:font', 'before')
-  const after = await started()
-  await after.start(older)
-  await after.recorded()
+  localStorage.setItem(FONT, 'before')
+  await (await startsWith(fontAt(1))).recorded()
   localStorage.clear()
-  const later = await started()
-  await later.start()
-  expect(later.storage.getItem('orden:font')).toBe('newer')
+  expect((await startsWith(null)).storage.getItem(FONT)).toBe('newer')
+})
+test.each<[string, (older: Older) => void]>([
+  [
+    'the browser has it',
+    ({ values, gone }) => {
+      for (const [key, text] of Object.entries(values)) localStorage.setItem(key, text)
+      for (const key of gone) localStorage.removeItem(key)
+    },
+  ],
+  ['the browser is behind', () => undefined],
+  ['the browser forgot everything', () => localStorage.clear()],
+])('what an older version wrote after its copy was taken is taken, once: %s', async (_name, ran) => {
+  const KEYS = [FONT, 'orden:size', 'orden:old', 'orden:new']
+  const copy = (at: number): Older => ({
+    values: { [FONT]: 'older', 'orden:new': 'older' },
+    gone: ['orden:old'],
+    written: { [FONT]: at, 'orden:new': at, 'orden:old': at },
+  })
+  const has = async (older: Older) => {
+    const life = await startsWith(older)
+    return { ...life, has: KEYS.map((key) => life.storage.getItem(key)) }
+  }
+  nothingYet()
+  const first = await startsWith({ values: { 'orden:old': 'x' }, gone: [], written: { [FONT]: 1, 'orden:old': 1 } })
+  for (const key of KEYS.slice(0, 3)) first.storage.setItem(key, 'this')
+  await first.recorded()
+  ran(copy(2))
+  const second = await has(copy(2))
+  expect(second.has).toEqual(['older', 'this', null, 'older'])
+  second.storage.setItem(FONT, 'since')
+  second.storage.setItem('orden:old', 'since')
+  await second.recorded()
+  await startsWith(null)
+  localStorage.clear()
+  expect((await has(copy(2))).has).toEqual(['since', 'this', 'since', 'older'])
+  expect((await has(copy(3))).has).toEqual(['older', 'this', null, 'older'])
+})
+test('a file of a later copy is taken only when it is newer than that file was before', async () => {
+  const copy = (text: string, written: Older['written']): Older => ({
+    values: Object.fromEntries(Object.keys(written).map((key) => [key, text])),
+    gone: [],
+    written,
+  })
+  nothingYet()
+  await startsWith(copy('first', { [FONT]: 2, 'orden:size': 2 }))
+  await startsWith(copy('second', { [FONT]: 3 }))
+  const { storage } = await startsWith(copy('third', { [FONT]: 1, 'orden:size': 3 }))
+  expect([FONT, 'orden:size'].map(storage.getItem)).toEqual(['second', 'third'])
+})
+test.each([
+  ['while the table is away', false],
+  ['while the table is away', true],
+  ['before the table is back', false],
+  ['before the table is back', true],
+  ['while the copy cannot be read', false],
+  ['while the copy cannot be read', true],
+])('a copy is not taken over what was written %s, one was taken before: %s', async (when, before) => {
+  nothingYet()
+  if (before) await startsWith(fontAt(1, 'first'))
+  const { start, storage, recorded, refused } = await started()
+  if (when === 'while the copy cannot be read') {
+    localStorage.clear()
+    await expect(start(Promise.reject(new Error('unread')))).rejects.toThrow('unread')
+    expect(storage.getItem(FONT)).toBe(before ? 'first' : null)
+    storage.setItem(FONT, 'since')
+  } else {
+    const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new Error('no table')
+    })
+    await expect(start(Promise.resolve(fontAt(2)))).rejects.toThrow('no table')
+    storage.setItem(FONT, 'since')
+    await expect(recorded()).rejects.toThrow('no table')
+    open.mockRestore()
+  }
+  if (when !== 'while the table is away') await recorded()
+  expect(refused).toHaveBeenCalled()
+  expect((await startsWith(fontAt(2))).storage.getItem(FONT)).toBe('since')
+})
+test('what an older version wrote stays over two keys that a stop left half written', async () => {
+  nothingYet()
+  await (await startsWith(fontAt(1))).recorded()
+  const both = [FONT, 'orden:size'].map((key) => [key, { text: 'both', at: 5 }])
+  localStorage.setItem('orden-together:stopped', JSON.stringify(both))
+  localStorage.setItem(FONT, 'way back')
+  const { storage } = await startsWith(fontAt(2, 'way back'))
+  expect([FONT, 'orden:size'].map(storage.getItem)).toEqual(['way back', 'both'])
 })
 test('a start that cannot put everything back says so and leaves the older copy', async () => {
   const before = await started()

@@ -1,12 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 pub(crate) const FOLDER: &str = "kept";
-static GIVEN: AtomicBool = AtomicBool::new(false);
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 enum Said {
@@ -48,6 +46,7 @@ pub(crate) fn forget_now(folder: &Path, key: &str) -> Result<(), String> {
 pub struct Kept {
     pub(crate) values: BTreeMap<String, String>,
     gone: Vec<String>,
+    written: BTreeMap<String, u64>,
 }
 pub(crate) fn read_back(folder: &Path) -> std::io::Result<Kept> {
     let mut kept = Kept::default();
@@ -56,31 +55,39 @@ pub(crate) fn read_back(folder: &Path) -> std::io::Result<Kept> {
         let Some(key) = entry.file_name().to_str().and_then(kept_key) else {
             continue;
         };
+        let written = orden_base::clock::at(entry.metadata()?.modified()?);
+        kept.written.insert(key.clone(), written);
         match serde_json::from_slice::<Said>(&std::fs::read(entry.path())?) {
             Ok(Said::Value(value)) => {
                 kept.values.insert(key, value);
             }
             Ok(Said::Gone) => kept.gone.push(key),
-            Err(_) => {}
+            Err(_) => orden_base::logs::note("warn", &format!("kept: {key} is broken, left out")),
         }
     }
     Ok(kept)
 }
-#[tauri::command(async)]
-pub fn kept_left(app: AppHandle) -> Option<Kept> {
-    let folder = kept_folder(&app).ok().filter(|folder| folder.is_dir())?;
-    if GIVEN.swap(true, Ordering::Relaxed) {
-        return None;
+fn left(folder: &Path) -> Result<Option<Kept>, String> {
+    match read_back(folder) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        kept => kept.map(Some).map_err(|error| error.to_string()),
     }
-    read_back(&folder).ok()
+}
+pub(crate) fn taken(config: &Path) -> Result<(), String> {
+    crate::old_engine::carried(config)?;
+    orden_base::carry::delete(config.join(FOLDER)).map_err(|error| error.to_string())
+}
+#[tauri::command(async)]
+pub fn kept_left(app: AppHandle) -> Result<Option<Kept>, String> {
+    left(&kept_folder(&app)?)
 }
 #[tauri::command(async)]
 pub fn kept_taken(app: AppHandle) -> Result<(), String> {
-    orden_base::carry::delete(&kept_folder(&app)?).map_err(|error| error.to_string())
+    taken(&orden_base::paths::config_dir(&app)?)
 }
 #[cfg(test)]
 mod tests {
-    use super::{kept_file, kept_key, read_back, write_down, Said};
+    use super::{kept_file, kept_key, left, read_back, write_down, Said};
     use std::path::Path;
 
     #[test]
@@ -114,7 +121,26 @@ mod tests {
         assert_eq!(kept.values.get("orden:font").map(String::as_str), Some("Lato"));
         assert_eq!(kept.values.get("orden:draft").map(String::as_str), Some("words"));
         assert_eq!(kept.gone, vec!["orden:old".to_string()]);
-        std::fs::create_dir(kept_file(folder, "orden:unread")).expect("a folder");
-        assert!(read_back(folder).is_err());
+        let file = std::fs::File::options()
+            .write(true)
+            .open(kept_file(folder, "orden:old"))
+            .expect("opened");
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1)).expect("set");
+        let again = read_back(folder).expect("read").written;
+        assert_eq!(again.get("orden:old"), Some(&1000));
+        assert_eq!(again.get("orden:font"), kept.written.get("orden:font"));
+    }
+    #[test]
+    fn a_copy_that_cannot_be_read_is_told_from_one_that_is_not_there() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let copy = folder.path().join("kept");
+        assert_eq!(left(&copy), Ok(None));
+        write_down(&copy, "orden:font", &Said::Value("Lato".into())).expect("written");
+        orden_base::paths::put(kept_file(&copy, "orden:size"), b"{").expect("put");
+        let kept = left(&copy).expect("read").expect("a copy");
+        assert!(kept.values.keys().eq(["orden:font"]));
+        assert!(kept.gone.is_empty() && kept.written.contains_key("orden:size"));
+        std::fs::create_dir(kept_file(&copy, "orden:unread")).expect("a folder");
+        assert!(left(&copy).is_err());
     }
 }

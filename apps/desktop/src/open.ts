@@ -7,7 +7,7 @@ interface Internals {
 const internals = (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__
 async function olderCopy(): Promise<Older | null> {
   if (!internals) return null
-  return internals.invoke<Older | null>('kept_left').catch(() => null)
+  return internals.invoke<Older | null>('kept_left')
 }
 async function start(): Promise<void> {
   const older = olderCopy()

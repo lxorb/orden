@@ -88,9 +88,12 @@ pub fn old_engine_databases_carried(app: tauri::AppHandle) {
         }
     }
 }
+pub(crate) fn carried(config: &Path) -> Result<(), String> {
+    orden_base::paths::made(config)?;
+    orden_base::paths::write_atomically(&config.join(CARRIED), b"")
+}
 fn carry(config: &Path, homes: &[Home]) {
-    let done = config.join(CARRIED);
-    if done.exists() {
+    if config.join(CARRIED).exists() {
         return;
     }
     let Some(values) = homes.iter().find_map(left_in) else {
@@ -101,8 +104,8 @@ fn carry(config: &Path, homes: &[Home]) {
     for (key, value) in values {
         whole &= crate::kept::keep_unless_said(&folder, &key, value).is_ok();
     }
-    if whole && orden_base::paths::made(config).is_ok() {
-        let _ = orden_base::paths::write_atomically(&done, b"");
+    if whole {
+        let _ = carried(config);
     }
 }
 fn left_in(home: &Home) -> Option<Values> {
@@ -456,6 +459,25 @@ mod tests {
         carry(&config, &homes);
         assert!(!crate::kept::read_back(&folder).unwrap().values.contains_key("orden:session"));
         let _ = orden_base::carry::delete(&config);
+    }
+    #[test]
+    fn a_key_that_can_never_be_kept_does_not_carry_the_rest_again() {
+        let config = scratch("long");
+        let former = scratch("long-webkit");
+        webkit_store(
+            &former.join(format!("WebsiteData/LocalStorage/{}", super::WEBKIT_LEGACY)),
+            &[("orden:session", "years ago"), (&"long".repeat(64), "never")],
+        );
+        let homes = [Home { chromium: None, databases: None, webkit: Some(former.clone()) }];
+        let folder = config.join(crate::kept::FOLDER);
+        carry(&config, &homes);
+        assert!(crate::kept::read_back(&folder).unwrap().values.contains_key("orden:session"));
+        assert!(!config.join(CARRIED).exists());
+        crate::kept::taken(&config).unwrap();
+        carry(&config, &homes);
+        assert!(!folder.exists());
+        let _ = orden_base::carry::delete(&config);
+        let _ = orden_base::carry::delete(&former);
     }
     #[test]
     fn the_newer_home_is_read_and_the_former_one_only_without_it() {
