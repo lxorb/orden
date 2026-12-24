@@ -11,11 +11,10 @@ import {
 } from '../../platform/src/api'
 import { syncStore } from '@orden/contracts'
 import { landed } from '../../file-ops/src/api'
-import { fitted, lockable, type Way } from './protection.svelte'
+import { fitted, isWay, lockable, type Way } from './protection.svelte'
 
 const MOST_BURIED = 1000
 const HISTORY_AWAY = '/.orden-locked-history'
-const isWay = (value: unknown): value is Way => value === 'password' || value === 'device'
 const inSpace = (at: string) => at === '' || lockable(fitted(at))
 function waysIn(saved: unknown): Record<string, Way> | null {
   const ways = Object.entries(isRecord(saved) ? saved : {})

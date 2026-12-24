@@ -11,14 +11,16 @@ interface Told<Own> {
 }
 type Held<Own> = Own & Folded & Told<Own>
 const differ = (one: object, other: object) => unlike({ ...one }, { ...other }).length > 0
+const parts = (own: object, field: string): Record<string, unknown> => ({ ...(own as Record<string, object>)[field] })
 export abstract class SharedBySpace<Own extends object, Went = never> extends KeptByPath<Held<Own>, Own, Went> {
   protected readonly readers: boolean = false
+  private readonly folding: Folding<Own>
   private readonly telling = new Map<string, Promise<void>>()
   constructor(
     key: string,
     private readonly own: (one: Record<string, unknown>) => Own,
     empty: Own,
-    private readonly folding: Folding<Own>,
+    folding: Omit<Folding<Own>, 'same'> & Partial<Folding<Own>>,
     lying: Lying<Own, Went>,
     pace?: Pace,
   ) {
@@ -34,6 +36,9 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
       lying,
       pace,
     )
+    const same = (one: Own, other: Own) =>
+      Object.keys(empty).every((field) => !unlike(parts(one, field), parts(other, field)).length)
+    this.folding = { same, ...folding }
   }
   protected abstract send(calls: Calls, by: By, spaceId: string, own: Own, was: Said): Promise<Said>
   protected abstract heard(root: string, said: Said): Partial<Own>

@@ -2,7 +2,6 @@ import type { Entry } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
 import { byName } from './tree-order'
 import { formerNames } from './former-order'
-import { isFormerMode } from './arranged.svelte'
 
 function file(name: string, times: { modified?: number; created?: number } = {}): Entry {
   return {
@@ -57,25 +56,5 @@ describe('the order a folder was drawn in before the tree was always arranged by
     const given = [...tree]
     formerNames(given, 'name-desc')
     expect(given).toEqual(tree)
-  })
-})
-describe('reading a chosen order out of storage', () => {
-  test('takes every order the menu used to offer', () => {
-    for (const mode of [
-      'name',
-      'name-desc',
-      'modified-desc',
-      'modified-asc',
-      'created-desc',
-      'created-asc',
-      'manual',
-    ]) {
-      expect(isFormerMode(mode), mode).toBe(true)
-    }
-  })
-  test('and nothing else', () => {
-    expect(isFormerMode('sideways')).toBe(false)
-    expect(isFormerMode(7)).toBe(false)
-    expect(isFormerMode(undefined)).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import { turned } from '@orden/contracts'
+import { turned, unlike } from '@orden/contracts'
 import { isBoolean, isNumber, isRecord, isString } from '../../platform/src/api'
 import { NOWHERE } from './by-path'
 import type { By, Calls, Said } from './pushing'
@@ -89,9 +89,6 @@ export function graphSettingsOf(value: unknown): GraphSettings {
     depth: Math.round(held(value.depth, SHALLOWEST, DEEPEST, DEFAULT_GRAPH.depth)),
   }
 }
-function sameGraph(one: GraphSettings, other: GraphSettings): boolean {
-  return JSON.stringify(one) === JSON.stringify(other)
-}
 interface Settings {
   settings: GraphSettings
 }
@@ -105,10 +102,9 @@ export class SpaceGraphSettings extends SharedBySpace<Settings> {
         fold: (theirs, mine, unsent, base) =>
           base
             ? { settings: graphSettingsOf(turned({ ...mine.settings }, { ...base.settings }, { ...theirs.settings })) }
-            : unsent || sameGraph(theirs.settings, DEFAULT_GRAPH)
+            : unsent || !unlike({ ...theirs.settings }, { ...DEFAULT_GRAPH }).length
               ? mine
               : theirs,
-        same: (one, other) => sameGraph(one.settings, other.settings),
       },
       NOWHERE,
       { saving: SETTLING, sending: SETTLING },

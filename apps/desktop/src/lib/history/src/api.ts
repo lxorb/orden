@@ -1,22 +1,11 @@
 import { settingsWindow } from '@orden/contracts'
 import type { Reached } from '../../platform/src/api'
+import type { UpdateKind } from './updates'
 import type { Version } from './versions'
 
 export { recovery } from './recovery.svelte'
 export type { Version } from './versions'
-export type UpdateKind =
-  | 'created'
-  | 'edited'
-  | 'renamed'
-  | 'locked'
-  | 'unlocked'
-  | 'archived'
-  | 'unarchived'
-  | 'shared'
-  | 'unshared'
-  | 'published'
-  | 'unpublished'
-  | 'restored'
+export type { UpdateKind } from './updates'
 export interface Update {
   at: number
   kind: UpdateKind

@@ -1,7 +1,7 @@
 import { syncStore, unawaited } from '@orden/contracts'
 import { account, request, type SignIn } from '../../accounts/src/api'
 import { isNumber, isRecord, isString, Kept, readEach, recordOf } from '../../platform/src/api'
-import { hashedOf, isOver, protectedMap, type Way, protection } from './protection.svelte'
+import { hashedOf, isOver, protectedMap, protection, same, type Way } from './protection.svelte'
 
 interface Remote {
   password: unknown
@@ -31,8 +31,6 @@ export function heldThere(root: string): Record<string, Way> | null {
 const queued = new Map<string, Promise<void>>()
 const stirred = new Kept('orden:protected-stirred', (saved) => recordOf(saved, isNumber))
 const stirredOf = (root: string): number => stirred.now[root] ?? 0
-const alike = (one: Record<string, Way>, other: Record<string, Way>) =>
-  Object.keys(one).length === Object.keys(other).length && Object.entries(one).every(([key, way]) => other[key] === way)
 const stir = (root: string): void => stirred.change((all) => ({ ...all, [root]: (all[root] ?? 0) + 1 }))
 export function pushWays(root: string): Promise<void> {
   stir(root)
@@ -69,13 +67,13 @@ async function pushNow(root: string): Promise<void> {
     () => null,
   )
   stir(root)
-  const now = alike(ways, protection.ways(root))
+  const now = same(ways, protection.ways(root))
   protection.said(root, answer !== null && now, ways)
   if (!answer) return
   const held = protectedMap(answer.spaces[spaceId])
   if (now) keepBase(root, spaceId, held)
   const accountId = account.user?.id
-  if (now && accountId && !alike(held, ways)) protection.adopt(root, held, accountId)
+  if (now && accountId && !same(held, ways)) protection.adopt(root, held, accountId)
 }
 export async function pushPassword(token = account.signIn, accountId = account.user?.id ?? null): Promise<void> {
   const password = protection.password

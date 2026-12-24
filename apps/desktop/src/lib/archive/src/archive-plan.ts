@@ -1,11 +1,7 @@
 import { coveredBy } from '../../platform/src/api'
 
-function under(path: string, folder: string): boolean {
-  return path === folder || path.startsWith(`${folder}/`)
-}
 export function toArchive(paths: readonly string[], keys: ReadonlySet<string>): string[] {
-  const fresh = [...new Set(paths)].filter((path) => path && coveredBy(keys, path) === null)
-  return fresh.filter((path) => !fresh.some((other) => other !== path && under(path, other)))
+  return standing(new Set(paths.filter((path) => path && coveredBy(keys, path) === null)))
 }
 export function standing(keys: ReadonlySet<string>): string[] {
   return [...keys].filter((path) => {

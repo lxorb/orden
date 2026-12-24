@@ -24,10 +24,6 @@ interface Looks {
   icons: Record<string, string>
   colors: Record<string, string>
 }
-function same(one: Record<string, string>, other: Record<string, string>): boolean {
-  const keys = Object.keys(one)
-  return keys.length === Object.keys(other).length && keys.every((key) => one[key] === other[key])
-}
 interface Worn {
   icon: string
   tint: string | null
@@ -52,7 +48,6 @@ export class FolderIcons extends SharedBySpace<Looks, Record<string, Worn>> {
           icons: folderIconMap(turned(mine.icons, base?.icons ?? {}, theirs.icons)),
           colors: folderIconMap(turned(mine.colors, base?.colors ?? {}, theirs.colors), LONGEST_TINT),
         }),
-        same: (one, other) => same(one.icons, other.icons) && same(one.colors, other.colors),
       },
       {
         read: (saved) => readEach(saved, wornIn),
