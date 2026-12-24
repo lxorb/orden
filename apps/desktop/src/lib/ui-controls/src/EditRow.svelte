@@ -45,7 +45,7 @@
     justify-content: flex-end;
     align-items: center;
     gap: var(--space-3);
-    min-width: 0;
+    min-width: min(9rem, 100%);
   }
   :global([data-device='phone']) .end {
     flex: 1 0 100%;
