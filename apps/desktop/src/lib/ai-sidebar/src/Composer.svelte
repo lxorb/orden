@@ -219,11 +219,13 @@
     })
     return true
   }
+  const ready = () => !chat.trouble && (!!chat.text.trim() || chat.chips.length > 0)
   async function submit() {
     if (await runTyped()) return
     const { thread } = chat
+    chat.trouble = null
     await filesRead
-    if (chat.thread !== thread) return
+    if (chat.thread !== thread || !ready()) return
     chat.chips = sentChips()
     chat.submit(around())
   }
