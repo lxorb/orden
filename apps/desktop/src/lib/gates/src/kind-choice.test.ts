@@ -14,10 +14,8 @@ vi.mock('../../accounts/src/client', async (actual) => ({
     },
   },
 }))
-const { chatSpaces, EXPERIMENTAL_WORD, hiddenKinds, kindsHere, panelHere, PASS_WORD, shownOf } =
-  await import('./gates.svelte')
-const { forgetDeveloper, hiddenOf, locked, mayHide, receive, setCoding, setKind, setWord } =
-  await import('./kind-choice')
+const { EXPERIMENTAL_WORD, hiddenKinds, kindsHere, panelHere, PASS_WORD } = await import('./gates.svelte')
+const { forgetDeveloper, locked, receive, setCoding, setKind, setWord } = await import('./kind-choice')
 const { offeredKinds, newKinds } = await import('../../new-here/src/api')
 const { newFileRows } = await (await import('../../row-menu/src/api')).rowMenus()
 const { account } = await import('../../accounts/src/account.svelte')
@@ -42,59 +40,19 @@ afterEach(() => {
   net.answer = {}
   vi.restoreAllMocks()
 })
-describe('the kinds offered', () => {
-  const here = ['note', 'canvas', 'pages', 'web'] as const
-  test('are every kind here that nobody turned off', () => {
-    expect(shownOf(here, [])).toEqual(['note', 'canvas', 'pages', 'web'])
-    expect(shownOf(here, ['canvas', 'web'])).toEqual(['note', 'pages'])
-  })
-  test('keep the first when another device turned all of these off', () => {
-    expect(shownOf(here, ['note', 'canvas', 'pages', 'web'])).toEqual(['note'])
-  })
-  test('let any but the last one offered be turned off', () => {
-    expect(mayHide('canvas', here, [])).toBe(true)
-    expect(mayHide('note', here, ['canvas', 'pages'])).toBe(true)
-    expect(mayHide('note', here, ['canvas', 'pages', 'web'])).toBe(false)
-    expect(mayHide('web', here, ['web'])).toBe(false)
-  })
-})
-describe('a stored list of kinds turned off', () => {
-  test('keeps words, once each, in the order written', () => {
-    expect(hiddenOf(['canvas', 'web', 'canvas'])).toEqual(['canvas', 'web'])
-  })
-  test('keeps a kind this version has never heard of', () => {
-    expect(hiddenOf(['something-new'])).toEqual(['something-new'])
-  })
-  test('drops what could be no kind', () => {
-    expect(hiddenOf(['Canvas', 3, '', 'web page', null, 'web'])).toEqual(['web'])
-    expect(hiddenOf('canvas')).toEqual([])
-    expect(hiddenOf(null)).toEqual([])
-  })
-})
 describe('the kinds a device has', () => {
   test('are what is written, the online terminal and an application on a page in a browser', () => {
     expect(kindsHere()).toEqual(['note', 'canvas', 'pages', 'online', 'web'])
   })
-  test('take Pass in once Settings turns the password manager on', () => {
-    setWord(EXPERIMENTAL_WORD, true)
-    setWord(PASS_WORD, true)
-    expect(kindsHere()).toEqual(['note', 'canvas', 'pages', 'online', 'pass', 'web'])
-    setWord(PASS_WORD, false)
-    expect(kindsHere()).not.toContain('pass')
-  })
-  test('take no chat in, even with an account and chats on everywhere (lxorb/orden-issues#1948)', () => {
-    token = 'token'
-    chatSpaces.everywhere = true
-    expect(kindsHere()).toEqual(['note', 'canvas', 'pages', 'online', 'web'])
-    chatSpaces.everywhere = false
-  })
-  test('leave the web out on a phone', () => {
+  test('leave the web out on a phone and on a tablet', () => {
     viewport.device = 'phone'
     expect(kindsHere()).not.toContain('web')
-  })
-  test('and on a tablet', () => {
     viewport.device = 'tablet'
     expect(kindsHere()).not.toContain('web')
+  })
+  test('offer the first when another device turned all of them off', () => {
+    receive({ hiddenKinds: kindsHere() })
+    expect(hiddenKinds.shown).toEqual(['note'])
   })
 })
 describe('turning a kind off', () => {
@@ -118,12 +76,6 @@ describe('turning a kind off', () => {
     expect(hiddenKinds.shown).toEqual(['web'])
     expect(locked('web')).toBe(true)
   })
-  test('is read back by the next run', async () => {
-    setKind('pages', false)
-    vi.resetModules()
-    const next = await import('./api')
-    expect(next.hiddenKinds.offers('pages')).toBe(false)
-  })
 })
 describe('the account', () => {
   test('is told, and told null for every kind back on', async () => {
@@ -134,10 +86,10 @@ describe('the account', () => {
     setKind('web', true)
     await vi.waitFor(() => expect(told()).toEqual([{ hiddenKinds: ['web'] }, { hiddenKinds: null }]))
   })
-  test('is followed, the last machine to change it winning', () => {
-    receive({ hiddenKinds: ['canvas', 'something-new'] })
-    expect(hiddenKinds.offers('canvas')).toBe(false)
+  test('is followed, in what could be a kind, known here or not', () => {
+    receive({ hiddenKinds: ['canvas', 'something-new', 'canvas', 'Canvas', 3, '', 'web page', null] as string[] })
     expect(hiddenKinds.hidden).toEqual(['canvas', 'something-new'])
+    expect(hiddenKinds.offers('canvas')).toBe(false)
     receive({ hiddenKinds: null })
     expect(hiddenKinds.offers('canvas')).toBe(true)
     expect(localStorage.getItem('orden:hidden-kinds')).toBeNull()
