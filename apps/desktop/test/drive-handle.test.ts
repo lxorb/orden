@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 
 const APP = readFileSync(join(import.meta.dirname, '../src/App.svelte'), 'utf8')
 const CONFIG = readFileSync(join(import.meta.dirname, '../vite.config.ts'), 'utf8')
-const START = readFileSync(join(import.meta.dirname, '../src/lib/start.ts'), 'utf8')
+const LATER = readFileSync(join(import.meta.dirname, '../src/lib/later.ts'), 'utf8')
 describe('the handle a drive reads the app through', () => {
   test('it is behind the constant that says a build may be driven', () => {
     expect(APP).toContain('if (__DRIVEABLE__)')
@@ -23,9 +23,9 @@ describe('the handle a drive reads the app through', () => {
     }
   })
   test('a build that may be driven sends no usage and no crash reports to the real server', () => {
-    expect(START).toContain('const reporting = !import.meta.env.DEV && !__DRIVEABLE__')
-    expect(START).toContain('one.watchUsage(reporting)')
-    expect(START).toContain('one.watchCrashes(reporting)')
-    expect(START.match(/\.watch(Usage|Crashes)\(/gu)).toHaveLength(2)
+    expect(LATER).toContain('const reporting = !import.meta.env.DEV && !__DRIVEABLE__')
+    expect(LATER).toContain('one.watchUsage(reporting)')
+    expect(LATER).toContain('one.watchCrashes(reporting)')
+    expect(LATER.match(/\.watch(Usage|Crashes)\(/gu)).toHaveLength(2)
   })
 })

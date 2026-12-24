@@ -116,8 +116,7 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
     guarded('features.ts', 'quick-add.show')
   })
   test('still forgets the secrets of the chat services gone, as the whole Orden does', async () => {
-    const start = readFileSync(join(LIB, 'start.ts'), 'utf8')
-    expect(start).toContain("\n  void startup\n    .turn('right')\n    .then(() => retireChats())\n")
+    expect(readFileSync(join(LIB, 'later.ts'), 'utf8')).toContain('\n  void retireChats()\n')
     const { retireChats } = await import('../src/lib/accounts/src/api')
     expect(typeof (await retireChats()).forgetRetiredChatsHere).toBe('function')
   })
