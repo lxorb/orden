@@ -288,8 +288,13 @@
 
 <style>
   .held {
+    flex: none;
     height: auto;
     line-height: 1;
+  }
+  .held > :global(svg) {
+    width: var(--icon-md);
+    height: var(--icon-md);
   }
   .held:hover {
     background: var(--surface-hover);

@@ -1005,7 +1005,8 @@ select option {
   background: var(--surface-press);
   color: var(--text-strong);
 }
-.orden-glyph.is-worded {
+.orden-glyph:where(.is-worded) {
+  flex: 0 1 auto;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
