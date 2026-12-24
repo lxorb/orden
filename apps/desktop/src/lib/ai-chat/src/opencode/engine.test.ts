@@ -426,7 +426,10 @@ describe('an answer always ends (lxorb/orden-issues#1743)', () => {
     let works = false
     let tell: (event: Event) => void = () => undefined
     const cuts: boolean[] = []
-    const { engine } = wired((hear) => (tell = hear), {
+    const script = (hear: typeof tell) => {
+      tell = hear
+    }
+    const { engine } = wired(script, {
       busy: () => Promise.resolve(works),
       abort: () => {
         cuts.push(works)
