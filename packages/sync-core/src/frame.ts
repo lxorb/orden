@@ -1,3 +1,4 @@
+import { decodeStateVector, encodeStateVector } from 'yjs'
 import type { RoomNews } from './wire'
 
 export type Framed = string | number | boolean | null | Uint8Array | readonly unknown[] | object
@@ -87,11 +88,12 @@ export function unframe(bytes: Uint8Array): unknown {
 }
 const ACK = 100
 const EPOCH = 101
-export function ackFrame(seq: number, sv: Uint8Array): Uint8Array {
-  const out = new Uint8Array(1 + 8 + sv.length)
+export function ackFrame(seq: number, sv: Uint8Array, gone: Uint8Array = new Uint8Array()): Uint8Array {
+  const out = new Uint8Array(1 + 8 + sv.length + gone.length)
   out[0] = ACK
   new DataView(out.buffer).setFloat64(1, seq)
   out.set(sv, 9)
+  out.set(gone, 9 + sv.length)
   return out
 }
 export function epochFrame(epoch: number, epochBase: string): Uint8Array {
@@ -101,15 +103,17 @@ export function epochFrame(epoch: number, epochBase: string): Uint8Array {
   out.set(body, 1)
   return out
 }
+function ackIn(bytes: Uint8Array): RoomNews | null {
+  const seq = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(1)
+  if (!Number.isSafeInteger(seq) || seq < 0) return null
+  const sv = encodeStateVector(decodeStateVector(bytes.subarray(9)))
+  const gone = bytes.slice(9 + sv.length)
+  return { t: 'ack', seq, sv, ...(gone.length ? { gone } : {}) }
+}
 export function roomNews(bytes: Uint8Array): RoomNews | null {
-  if (bytes[0] === ACK) {
-    if (bytes.length < 9) return null
-    const seq = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(1)
-    if (!Number.isSafeInteger(seq) || seq < 0) return null
-    return { t: 'ack', seq, sv: bytes.slice(9) }
-  }
-  if (bytes[0] !== EPOCH) return null
+  if (bytes[0] !== ACK && bytes[0] !== EPOCH) return null
   try {
+    if (bytes[0] === ACK) return ackIn(bytes)
     const body: unknown = JSON.parse(
       new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes.subarray(1)),
     )

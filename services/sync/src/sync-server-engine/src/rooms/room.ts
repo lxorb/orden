@@ -306,6 +306,8 @@ export class NoteRoom implements DurableObject {
     this.ctx.acceptWebSocket(server)
     const { writes, who, v2 = false, device = '', login = '', item = false } = joining
     attach(server, { mayWrite: writes, who, v2, device, login, item })
+    const { epoch = 0, epochBase = '' } = this.held ?? {}
+    if (v2 && epoch) server.send(epochFrame(epoch, epochBase))
     if (!(await this.settleInTime(server, held, joining))) return
     if (who) {
       this.ctx.waitUntil(
@@ -508,7 +510,7 @@ export class NoteRoom implements DurableObject {
     })
     if (answer) socket.send(answer)
     if (isCatchUp(said) && speaksV2(socket) && this.held?.snapshot === this.state.seq) {
-      socket.send(ackFrame(this.state.seq, Y.encodeStateVector(this.state.doc)))
+      socket.send(this.acking())
     }
   }
   async webSocketClose(socket: WebSocket) {
@@ -843,7 +845,7 @@ export class NoteRoom implements DurableObject {
   private async keepDocument(held: Held): Promise<void> {
     await this.state.flushAll()
     const { doc, seq, changedAt } = this.state
-    const sv = Y.encodeStateVector(doc)
+    const ack = this.acking()
     if (held.snapshot !== seq) {
       await this.env.NOTES.put(snapshotKey(held.noteId), Y.encodeStateAsUpdateV2(doc), {
         httpMetadata: { contentType: 'application/octet-stream' },
@@ -857,8 +859,13 @@ export class NoteRoom implements DurableObject {
       held.snapshot = seq
     }
     await this.ctx.storage.put('note', held)
-    this.send(ackFrame(seq, sv), null, speaksV2)
+    this.send(ack, null, speaksV2)
     this.settlingDevice = undefined
+  }
+  private acking(): Uint8Array {
+    const { doc, seq } = this.state
+    const sv = Y.encodeStateVector(doc)
+    return ackFrame(seq, sv, Y.encodeStateAsUpdateV2(doc, sv))
   }
   private fileText(held: Held, row: Note | null): Promise<string> {
     return noteText(this.env, held.spaceId, { id: held.noteId, hash: row?.hash ?? '' })

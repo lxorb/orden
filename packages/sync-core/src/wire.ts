@@ -148,7 +148,8 @@ export interface KeepRequest {
   device: string
 }
 export const ROOM_V2 = 'orden.v2'
-export type RoomNews = { t: 'ack'; seq: number; sv: Uint8Array } | { t: 'epoch'; epoch: number; epochBase: string }
+export type RoomNews =
+  { t: 'ack'; seq: number; sv: Uint8Array; gone?: Uint8Array } | { t: 'epoch'; epoch: number; epochBase: string }
 export const NEW_EPOCH = 4001
 export const NOW_READS = 4002
 const SHUT_OUT = 1008

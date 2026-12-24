@@ -1,5 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
+import * as Y from 'yjs'
 import { isName } from './api'
 import {
   ackFrame,
@@ -91,13 +92,17 @@ describe('the envelope', () => {
   })
 })
 describe("the room's v2 messages", () => {
-  test('an ACK carries its version and state vector', () => {
-    expect(roomNews(ackFrame(41, bytes(1, 2, 3)))).toEqual({
-      t: 'ack',
-      seq: 41,
-      sv: bytes(1, 2, 3),
-    })
-    expect(roomNews(ackFrame(2 ** 40, bytes()))).toEqual({ t: 'ack', seq: 2 ** 40, sv: bytes() })
+  test('an ACK carries its version, its state vector and what is gone, and each side reads one without the last', () => {
+    const doc = new Y.Doc()
+    doc.getText('t').insert(0, 'words')
+    doc.getText('t').delete(1, 2)
+    const sv = Y.encodeStateVector(doc)
+    const gone = Y.encodeStateAsUpdateV2(doc, sv)
+    expect(roomNews(ackFrame(41, sv, gone))).toEqual({ t: 'ack', seq: 41, sv, gone })
+    expect(roomNews(ackFrame(2 ** 40, sv))).toEqual({ t: 'ack', seq: 2 ** 40, sv })
+    const asBefore = ackFrame(41, sv, gone).slice(9)
+    expect(Y.decodeStateVector(asBefore)).toEqual(Y.decodeStateVector(sv))
+    expect(Y.diffUpdateV2(Y.encodeStateAsUpdateV2(doc), asBefore)).toEqual(gone)
     expect(roomNews(bytes(100, 1, 2))).toBeNull()
   })
   test('an EPOCH carries the epoch and its base', () => {
