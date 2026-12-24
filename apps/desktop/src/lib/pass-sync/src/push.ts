@@ -295,10 +295,7 @@ async function metItem(
 ): Promise<Sent> {
   if (error !== STALE) return 'stuck'
   const current = itemRowIn(said)
-  if (current && !current.deleted) {
-    world.gone.delete(refOf(at))
-    return await mergedItem(world, sent, current, at)
-  }
+  if (current && !current.deleted) return await mergedItem(world, sent, current, at)
   if (!current && said !== null) return 'stuck'
   world.gone.add(refOf(at))
   return 'again'
