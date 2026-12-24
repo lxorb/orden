@@ -1161,7 +1161,7 @@ class Worker:
         shutil.copytree(ready, self.state, dirs_exist_ok=True)
     def migrated(self) -> Path:
         said = hashlib.sha256(ROLLED_OUT.encode())
-        for one in [SERVICE / "package.json", *sorted((SERVICE / "migrations").iterdir())]:
+        for one in [SERVICE / "node_modules" / "wrangler" / "package.json", *sorted((SERVICE / "migrations").iterdir())]:
             said.update(one.name.encode() + b"\0" + one.read_bytes() + b"\0")
         ready = Path(tempfile.gettempdir()) / f"orden-migrated-{said.hexdigest()[:16]}"
         if ready.exists():
