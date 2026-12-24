@@ -35,7 +35,7 @@ export async function oweTogether(owing: readonly Owing[]): Promise<void> {
     return { result: undefined }
   })
 }
-export async function owers(which: (kind: string) => boolean): Promise<readonly string[]> {
+async function owers(which: (kind: string) => boolean): Promise<readonly string[]> {
   const found = await within(database, STORE, 'readonly', (tx) => {
     const whos = new Set<string>()
     const asked = tx.objectStore(STORE).index(BY).openKeyCursor()
@@ -50,7 +50,7 @@ export async function owers(which: (kind: string) => boolean): Promise<readonly 
   })
   return [...found]
 }
-export async function disown(which: (kind: string) => boolean, who: string): Promise<void> {
+async function disown(which: (kind: string) => boolean, who: string): Promise<void> {
   await within(database, STORE, 'readwrite', (tx) => {
     const rows = tx.objectStore(STORE)
     const asked = rows.index(BY).openKeyCursor()
@@ -64,6 +64,12 @@ export async function disown(which: (kind: string) => boolean, who: string): Pro
     return { result: undefined }
   })
 }
+export const keptUntilGone = (which: (kind: string) => boolean) => ({
+  accounts: () => owers(which),
+  forget: async (who: string, gone: boolean) => {
+    if (gone) await disown(which, who)
+  },
+})
 export function owed<T>(kind: string) {
   const owing = (who: string, key: string, next: (was: T | undefined) => T | undefined): Owing => ({
     by: [kind, who, key],
