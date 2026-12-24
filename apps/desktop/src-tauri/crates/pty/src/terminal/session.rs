@@ -64,7 +64,6 @@ struct Flow {
     unseen: usize,
     exit: Option<i64>,
     ended: bool,
-    told: bool,
 }
 impl Flow {
     fn over(&self) -> bool {
@@ -306,10 +305,13 @@ impl Session {
         self.quiet();
         let _ = self.input.send(None);
     }
-    pub fn told_by(&self, until: Instant) {
+    pub fn over(&self) -> bool {
+        self.stream.lock().exit.is_some()
+    }
+    pub fn over_by(&self, until: Instant) {
         let left = || until.saturating_duration_since(Instant::now());
         let mut flow = self.stream.lock();
-        while !flow.told && !left().is_zero() {
+        while flow.exit.is_none() && !left().is_zero() {
             flow = self
                 .stream
                 .changed
@@ -324,11 +326,7 @@ impl Started {
         let Self { reader, writer, queue, stream } = self;
         let sending = Arc::clone(&stream);
         orden_base::lane::aside(move || send(&sending, &sink));
-        let telling = Arc::clone(&stream);
-        orden_base::lane::aside(move || {
-            write(writer, &queue);
-            telling.change(|flow| flow.told = true);
-        });
+        orden_base::lane::aside(move || write(writer, &queue));
         orden_base::lane::aside(move || {
             read(reader, &stream);
             ended(&|session: &Session| Arc::ptr_eq(&session.stream, &stream));
