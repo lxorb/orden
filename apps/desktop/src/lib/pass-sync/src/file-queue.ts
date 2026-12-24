@@ -48,9 +48,6 @@ async function changed(rows: QueueRows, next: (all: FileWaiting[]) => FileWaitin
   const after = next(await waitingFiles(rows))
   return [WAITING, after.length ? after : null]
 }
-export function filesKept(rows: QueueRows, vault: string, item: string): Promise<Meta> {
-  return changed(rows, (all) => all.filter((one) => one.item !== item || one.gone !== vault))
-}
 export function queuedUploads(rows: QueueRows, item: string, files: ReadonlyMap<string, number>): Promise<Meta> {
   return changed(rows, (all) => [...all, ...[...files].map(([file, parts]) => ({ item, file, parts, gone: null }))])
 }

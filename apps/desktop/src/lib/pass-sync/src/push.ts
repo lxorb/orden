@@ -3,7 +3,7 @@ import type { Attachment } from '@orden/pass/types'
 import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
 import { refOf, type ItemRef, type ItemRow, type KeyringRow, type VaultRow } from './local'
-import { filesKept, forgottenItemFiles, queuedUploads, unsentFiles } from './file-queue'
+import { forgottenItemFiles, queuedUploads, unsentFiles } from './file-queue'
 import { mergedEnvelope } from './merge'
 import { accountHolds, mergedRow } from './one-place'
 import { keptAnew, keptUnsent } from './own-vault'
@@ -301,8 +301,7 @@ async function revived(world: SyncWorld, sent: ItemRow, current: WireItem): Prom
   return await world.exclusive(async () => {
     const now = await world.rows.item(sent.vault, sent.id)
     if (!now?.pending || !now.deleted) return { answer: 'sent' }
-    const files = await filesKept(world.rows, sent.vault, sent.id)
-    const meta = [...itemBaseMeta(sent.vault, sent.id, baseOf(current)), files]
+    const meta = itemBaseMeta(sent.vault, sent.id, baseOf(current))
     return { change: { items: [{ ...current, pending: false }], meta }, answer: 'sent' }
   })
 }

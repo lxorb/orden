@@ -68,8 +68,8 @@ describe('an attachment the account will not take now', () => {
   })
   test('for the role is sent once the role allows it', async () => {
     const vault = { role: 'viewer' }
-    const item = { vault: 'v', attachments: [{ id: 'a-f' }] }
-    const held = { vaults: new Map([['v', { vault }]]), items: new Map([['a', { item }]]) }
+    const item = { id: 'a', vault: 'v', attachments: [{ id: 'a-f' }] }
+    const held = { vaults: new Map([['v', { vault }]]), places: new Map([['v a', { item }]]) }
     const refused = [{ ...waiting('a'), refused: 'your role in this vault does not allow that' }]
     const { world, rows, sent } = worldWith(refused, () => Promise.resolve(), held)
     await pushedFiles(world)
@@ -90,6 +90,19 @@ describe('an attachment the account will not take now', () => {
     const { world } = worldWith([waiting('a')], () => Promise.reject(new RangeError('broken')))
     await expect(pushedFiles(world)).rejects.toThrow(RangeError)
   })
+})
+test.each([
+  ['its item no longer lists it', [{ id: 'a', attachments: [] }], 1],
+  ['its item lists it again', [{ id: 'a', attachments: [{ id: 'a-f' }] }], 0],
+  ['its item is not on this device any more', [], 0],
+])('an attachment is deleted at the account only while it is known to be off: %s', async (_when, items, times) => {
+  const held = { places: new Map(items.map((item) => [`v ${item.id}`, { item }])) }
+  const { world, rows } = worldWith([{ ...waiting('a'), gone: 'v' }], () => Promise.resolve(), held)
+  const files = await world.files?.()
+  const remove = vi.spyOn(files!.api, 'remove')
+  await pushedFiles(world)
+  expect(remove).toHaveBeenCalledTimes(times)
+  expect(await waitingFiles(rows)).toEqual([])
 })
 test('a file part still arriving when the next person signs in is not handed over', async () => {
   let current = 'ada'

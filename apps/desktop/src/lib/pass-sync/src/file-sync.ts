@@ -56,13 +56,16 @@ async function madeAnew(world: SyncWorld, files: WorldFiles, one: FileWaiting): 
     return { change: { ...change, files: copy.files, dropFiles, meta }, answer: 'again' }
   })
 }
-async function mayNow(world: SyncWorld, one: FileWaiting): Promise<boolean> {
-  if ((await world.rows.items()).some((it) => it.id === one.item && it.pending)) return false
-  if (one.refused !== NOT_YOUR_ROLE) return one.refused === undefined
-  return await world.whole((held) => {
-    const item = held?.items.get(one.item)?.item
-    const listed = item?.attachments.some((it) => it.id === one.file) === true
-    return Promise.resolve({ answer: listed && mayEdit(held?.vaults.get(item.vault)?.vault) })
+async function dueNow(world: SyncWorld, one: FileWaiting): Promise<'send' | 'wait' | 'drop'> {
+  if ((await world.rows.items()).some((it) => it.id === one.item && it.pending)) return 'wait'
+  if (one.gone === null && one.refused !== NOT_YOUR_ROLE) return one.refused === undefined ? 'send' : 'wait'
+  return await world.whole<'send' | 'wait' | 'drop'>((held) => {
+    if (!held) return Promise.resolve({ answer: 'wait' })
+    const places = [...held.places.values()].filter(({ item }) => item.id === one.item)
+    const listing = places.filter(({ item }) => item.attachments.some((it) => it.id === one.file))
+    if (one.gone !== null) return Promise.resolve({ answer: places.length && !listing.length ? 'send' : 'drop' })
+    const isAllowed = listing.some(({ item }) => mayEdit(held.vaults.get(item.vault)?.vault))
+    return Promise.resolve({ answer: isAllowed ? 'send' : 'wait' })
   })
 }
 export async function pushedFiles(world: SyncWorld): Promise<FilesSent> {
@@ -70,9 +73,10 @@ export async function pushedFiles(world: SyncWorld): Promise<FilesSent> {
   if (!files) return 'sent'
   let all: FilesSent = 'sent'
   for (const one of await waitingFiles(world.rows)) {
-    if (!(await mayNow(world, one))) continue
+    const due = await dueNow(world, one)
+    if (due === 'wait') continue
     try {
-      await sentOne(world, files, one)
+      if (due === 'send') await sentOne(world, files, one)
       await settled(world, one)
     } catch (error) {
       if (error instanceof TypeError) all = 'stuck'
