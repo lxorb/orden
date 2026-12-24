@@ -347,6 +347,9 @@ class Chat implements Panel {
   private settledRead(thread: Thread): Thread {
     const { state } = this.settled(thread)
     if (state !== undefined) thread.state = state
+    const { goal } = thread
+    if (goal?.state === 'pursuing' && !thread.elsewhere && !tasks.of(thread.id).some((one) => one.kind === 'goal'))
+      goal.state = 'paused'
     return thread
   }
   move(thread: Thread, event: SessionEvent): void {

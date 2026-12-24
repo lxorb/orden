@@ -2200,6 +2200,13 @@ describe('where a chat stands', () => {
     finish()
     await waitFor(() => expect(chat.running).toEqual([]))
   })
+  test('a goal a relaunch found under way is paused, since nothing works toward it', async () => {
+    const goal = { condition: 'Inbox is empty', state: 'pursuing' as const, started: 1, turns: 2, tokens: 3 }
+    const thread = await working({ goal: { ...goal, budget: { turns: 30 } } })
+    const chat = await opened()
+    await chat.openThread(thread.id, false)
+    expect([chat.thread?.goal?.state, chat.head?.goal?.state]).toEqual(['paused', 'paused'])
+  })
   test('a chat another window is answering in is at work, not interrupted', async () => {
     const thread = await working({ answering: 'a1' })
     const over = await new Promise<() => void>((held) => {
