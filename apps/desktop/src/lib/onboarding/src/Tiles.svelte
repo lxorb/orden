@@ -49,9 +49,13 @@
   .scroll {
     max-height: min(40vh, 330px);
     overflow-y: auto;
-    padding: 4px 4px 28px;
     margin: calc(-1 * var(--space-1));
-    mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+    --fade: calc(var(--space-5) + var(--space-1));
+    mask-image: linear-gradient(black calc(100% - var(--fade)), transparent);
+  }
+  .scroll .grid {
+    width: auto;
+    margin: var(--space-1) var(--space-1) var(--fade);
   }
   @media (max-width: 640px) {
     .grid {

@@ -124,7 +124,7 @@
     place-items: center;
     flex: none;
     color: var(--success);
-    font-size: 13.5px;
+    font-size: var(--text-row);
     font-weight: var(--weight-strong);
     white-space: nowrap;
   }
@@ -172,49 +172,6 @@
   .setup :global(button.o-row:not([role='radio'])) {
     cursor: pointer;
   }
-  .setup :global(.o-card) {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    border-radius: 16px;
-    border: 1.5px solid transparent;
-    cursor: pointer;
-    background: var(--card);
-    box-shadow:
-      var(--shadow-sm),
-      0 8px 24px rgb(16 24 40 / 0.08);
-    color: var(--text);
-    font-family: inherit;
-    font-weight: 500;
-    line-height: inherit;
-    transition:
-      border-color 0.25s var(--ease-out),
-      transform 0.25s var(--ease-out);
-  }
-  .setup :global(.o-card:hover) {
-    transform: translateY(-2px);
-  }
-  .setup :global(.o-card[aria-checked='true']) {
-    border-color: var(--accent);
-  }
-  .setup :global(.o-ring) {
-    border-radius: 50%;
-    border: 1.5px solid var(--line-strong);
-    display: grid;
-    place-items: center;
-  }
-  .setup :global([aria-checked='true'] .o-ring) {
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-  .setup :global([aria-checked='true'] .o-ring::after) {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #fff;
-  }
   .setup :global(.o-ico) {
     width: 30px;
     height: 30px;
@@ -227,7 +184,7 @@
   .setup :global(.o-toggle) {
     width: 44px;
     height: 26px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--line-strong);
     position: relative;
     margin-inline-start: auto;
