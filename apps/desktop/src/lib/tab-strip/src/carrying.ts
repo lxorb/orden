@@ -5,7 +5,7 @@ import { isUnsaved, type Tab } from '../../documents/src/api'
 import { canWriteAt, mayCarryBetween } from '../../sharing/src/api'
 import type { Landing } from '../../panes/src/api'
 import type { Bounds } from './layout'
-import { keyOf, stripOf, type TabDrag } from './drag.svelte'
+import { stripOf, type TabDrag } from './drag.svelte'
 import { droppedOnBookmarks, overBookmarks } from './bookmark-drop'
 import { droppedOnChat } from './chat-drop'
 import { droppedOnSpace, overSpaces } from './space-drop'
@@ -27,7 +27,7 @@ export function follow(drag: TabDrag, paneId: string) {
   const tabId = drag.tabId
   if (!tabId) return
   const where = drag.out ? landingAt(drag.pointer.x, drag.pointer.y, tabId, paneId) : null
-  if (keyOf(workspace.panes.landing) !== keyOf(where)) workspace.panes.landing = where
+  workspace.panes.land(where)
   overList(tabId, drag.out && !where ? drag.pointer : null)
   const carried = drag.out ? tabId : null
   if ((workspace.panes.dragging?.tabId ?? null) !== carried) {

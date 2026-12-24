@@ -126,14 +126,11 @@ class Sets {
     this.aside = without(this.aside, key)
     this.on = key
     const { frame, focusedId } = set ? this.tidy(set) : { frame: pane(identifier()), focusedId: '' }
-    ws.panes.swapping = true
-    ws.panes.restore(frame, focusedId)
-    ws.panes.fills = set?.fills && paneIn(frame, set.fills) ? set.fills : null
+    ws.panes.swapped(() => ws.panes.restore(frame, focusedId, set?.fills ?? null))
     ws.previewTabId = set?.preview ?? null
     ws.heldTabId = set?.held ?? null
   }
   private async settle(left: string, to: string, coming: Aside | undefined) {
-    setTimeout(() => (workspace.panes.swapping = false))
     await tick()
     const front = workspace.active?.kind
     if (coming && typeof document !== 'undefined' && (front === 'note' || (front === 'web' && coming.inPage))) {
@@ -226,7 +223,6 @@ class Sets {
     const ws = workspace
     const { frame, focusedId } = this.tidy(ws.panes)
     ws.panes.restore(frame, focusedId)
-    if (ws.panes.fills !== null && !paneIn(frame, ws.panes.fills)) ws.panes.fills = null
   }
   private fresh(tabs: readonly Tab[]): Aside {
     const made = pane(identifier())

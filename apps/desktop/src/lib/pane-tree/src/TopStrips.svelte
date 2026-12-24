@@ -17,7 +17,11 @@
 </script>
 
 {#if split}
-  <div class="split" class:sliding={workspace.panes.sliding === split.id} style:grid-template-columns={tracks(split)}>
+  <div
+    class="split"
+    class:sliding={workspace.panes.sliding?.split === split.id}
+    style:grid-template-columns={tracks(split)}
+  >
     {#each split.parts as part, at (part.frame.id)}
       {#if at > 0}<span></span>{/if}
       <TopStrips frame={part.frame} start={start && at === 0} end={end && at === split.parts.length - 1} />

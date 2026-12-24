@@ -12,6 +12,7 @@
     const fills = workspace.panes.fills ?? alone.pane
     return split && fills ? split.parts.findIndex((one) => paneIn(one.frame, fills)) : -1
   })
+  const sliding = $derived(workspace.panes.sliding?.split === split?.id ? workspace.panes.sliding : null)
   let host = $state<HTMLElement>()
   let wide = $state(0)
   let tall = $state(0)
@@ -21,7 +22,6 @@
     const [low, high] = dividerReach(split, at, room)
     return [Math.round(low * 100), Math.round(high * 100)]
   }
-  let held = $state<number | null>(null)
   const slides = (split: Split, divider: number): Grip => ({
     cursor: split.along === 'row' ? 'col-resize' : 'row-resize',
     lift() {
@@ -31,12 +31,8 @@
         const room = box && (split.along === 'row' ? box.width : box.height)
         if (room) workspace.panes.resize(split.id, at(box, room), room, divider)
       }
-      const drop = () => {
-        held = null
-        workspace.panes.settle()
-      }
-      held = divider
-      workspace.panes.sliding = split.id
+      const drop = () => workspace.panes.settle()
+      workspace.panes.sliding = { split: split.id, at: divider }
       return {
         move: ({ clientX, clientY }) =>
           put((box, room) => (split.along === 'row' ? clientX - box.left : clientY - box.top) / room),
@@ -92,7 +88,7 @@
   <div
     class="split"
     class:down={split.along === 'column'}
-    class:sliding={workspace.panes.sliding === split.id}
+    class:sliding
     bind:this={host}
     bind:clientWidth={wide}
     bind:clientHeight={tall}
@@ -104,7 +100,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
         <div
           class="divider"
-          class:held={held === at - 1}
+          class:held={sliding?.at === at - 1}
           role="separator"
           aria-orientation={split.along === 'row' ? 'vertical' : 'horizontal'}
           aria-label="Pane size"

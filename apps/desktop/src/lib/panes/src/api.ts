@@ -22,7 +22,7 @@ export {
   type Toward,
   tracks,
 } from './pane-tree'
-export { type Around, closeAfterLabel, closedAround, type Landing, Panes } from './panes.svelte'
+export { type Around, closedAround, type Landing, Panes } from './panes.svelte'
 export { successor, Walk } from './recency'
 export { giveTabShown, whileShown } from '../../platform/src/api'
 export { type ShownTab, views, viewShowing, WhenShown } from './views.svelte'

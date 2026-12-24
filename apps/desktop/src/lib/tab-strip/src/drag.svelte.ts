@@ -105,12 +105,6 @@ export function register(paneId: string, strip: Strip): () => void {
     if (strips[paneId] === strip) strips = without(strips, paneId)
   }
 }
-export const keyOf = (where: Landing | null): string =>
-  !where
-    ? ''
-    : where.kind === 'strip'
-      ? `strip:${where.paneId}:${where.before ?? ''}`
-      : `pane:${where.paneId}:${where.zone}`
 export function stripOf(paneId: string): Strip | undefined {
   return strips[paneId]
 }

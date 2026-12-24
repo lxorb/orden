@@ -24,7 +24,7 @@ import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
 import { closeWindow, invoke, isDesktop, reload } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
-import { type Toward, type Around, closeAfterLabel } from '../../panes/src/api'
+import { type Toward, type Around } from '../../panes/src/api'
 import type { UsageVia } from '@orden/sync-core'
 
 const askedAgain = new Set<() => boolean>()
@@ -172,7 +172,7 @@ const APP_ENTRIES: Shortcut[] = [
   app('file', 'app.reopen', 'Reopen closed tab', 'Mod-Shift-t', () => void workspace.reopenClosed(), {
     off: () => !workspace.closed.any,
   }),
-  app('file', 'app.close-right', closeAfterLabel, null, () => closeAroundActive('right'), {
+  app('file', 'app.close-right', 'Close tabs to the right', null, () => closeAroundActive('right'), {
     off: () => !workspace.closesAround(workspace.activeTabId ?? '', 'right'),
   }),
   app('file', 'app.close-all', 'Close all tabs', null, () => closeAroundActive('all'), {

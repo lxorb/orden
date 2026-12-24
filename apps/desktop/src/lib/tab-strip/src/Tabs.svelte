@@ -33,7 +33,7 @@
   import { soundMark } from '../../spaces/src/api'
   import { TabMark, chosenIcon, initialOf } from '../../marks/src/api'
   import { askPlace } from '../../save-place/src/api'
-  import { arrival, handOver, keyOf, picks, register, stripOf, TabDrag, THRESHOLD } from './drag.svelte'
+  import { arrival, handOver, picks, register, stripOf, TabDrag, THRESHOLD } from './drag.svelte'
   import {
     type Bounds,
     endOf,
@@ -325,10 +325,6 @@
     if (event.detail === 0) return null
     return 'pointerType' in event && event.pointerType === 'touch' ? 'touch' : 'mouse'
   }
-  function unfollow() {
-    workspace.panes.landing = null
-    workspace.panes.dragging = null
-  }
   const chip = $derived.by(() => {
     const { held } = drag
     if (!drag.out || !held) return null
@@ -401,7 +397,7 @@
     const from = chip
     const where = workspace.panes.landing
     const ending = drag.release()
-    unfollow()
+    workspace.panes.dropped()
     settle(ending.tabId)
     const many = ending.ids.length > 1 ? picking : null
     if (ending.kind === 'moved') {
@@ -429,7 +425,7 @@
     const tabId = drag.tabId
     const from = chip
     drag.cancel()
-    unfollow()
+    workspace.panes.dropped()
     if (!tabId) return
     carry?.overList(tabId, null)
     settle(tabId)
@@ -484,7 +480,7 @@
     event.stopPropagation()
     if (event.dataTransfer && ours(event.dataTransfer)) event.dataTransfer.dropEffect = 'move'
     const where = landingAt(event.clientX)
-    if (keyOf(workspace.panes.landing) !== keyOf(where)) workspace.panes.landing = where
+    workspace.panes.land(where)
   }
   function dropped(event: DragEvent) {
     const transfer = event.dataTransfer
@@ -492,7 +488,6 @@
     event.preventDefault()
     event.stopPropagation()
     const where = landingAt(event.clientX)
-    workspace.panes.landing = null
     workspace.panes.dropped()
     const mark = workspace.bookmarks.indexOf(bookmarkDrag.of(transfer)?.mark ?? null)
     if (mark !== null) {
@@ -618,7 +613,7 @@
       const box = event.currentTarget.getBoundingClientRect()
       if (incoming === null || inside(box, event.clientX, event.clientY)) return
 
-      workspace.panes.landing = null
+      workspace.panes.land(null)
     }}
     ondrop={dropped}
     onkeydown={renameKey}

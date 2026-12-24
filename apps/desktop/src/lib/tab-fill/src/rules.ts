@@ -1,14 +1,6 @@
 import { holdsKeys } from '../../ui-kit/src/api'
-export interface Filling {
-  fills: string | null
-  focusedId: string
-  showing: string | null
-}
 export function mayFill(showing: string | null, touch: boolean): boolean {
   return showing !== null && !touch
-}
-export function stillFills(panes: Filling): boolean {
-  return panes.fills !== null && panes.fills === panes.focusedId && panes.showing !== null
 }
 export interface Holder {
   closest(selector: string): unknown

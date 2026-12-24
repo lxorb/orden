@@ -38,6 +38,46 @@ describe('the panes of a window', () => {
     await Promise.resolve()
     expect(panes.swapping).toBe(false)
   })
+  test('a pane fills the window while it is worked in and shows something, and not again by itself', () => {
+    const tabs = ['a', 'b'].map((id) => ({ id, paneId: id, essential: null }))
+    function filled() {
+      const panes = new Panes(() => undefined)
+      const [left, right] = [pane('a', 'a'), pane('b', 'b')]
+      panes.restore(
+        { kind: 'split', id: 's', along: 'row', parts: [left, right].map((frame) => ({ share: 0.5, frame })) },
+        'a',
+      )
+      panes.fills = 'a'
+      return panes
+    }
+    const ends: ((panes: Panes) => unknown)[] = [
+      (panes) => panes.focus('b'),
+      (panes) => panes.split('row', 'a'),
+      (panes) => panes.deselect('a'),
+      (panes) => panes.left('a', tabs.slice(1)),
+      (panes) => panes.restore(pane('a', null), 'a'),
+      (panes) => panes.restore(pane('c', 'c'), 'c'),
+    ]
+    for (const end of ends) {
+      const panes = filled()
+      end(panes)
+      expect(panes.fills).toBeNull()
+      panes.focus('a')
+      panes.activate('a', 'a')
+      expect(panes.fills).toBeNull()
+    }
+    const holds: ((panes: Panes) => unknown)[] = [
+      (panes) => panes.focus('a'),
+      (panes) => panes.activate('a', 'c'),
+      (panes) => panes.left('b', tabs.slice(0, 1)),
+      (panes) => panes.collapse(),
+    ]
+    for (const hold of holds) {
+      const panes = filled()
+      hold(panes)
+      expect(panes.fills).toBe('a')
+    }
+  })
   test('folding every pane into one keeps the one kept as it was, its stacked tabs too', () => {
     const panes = new Panes(() => undefined)
     const first = panesIn(panes.frame)[0]?.id ?? ''

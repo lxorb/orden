@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onDestroy, type Snippet, tick, untrack } from 'svelte'
+  import { onDestroy, type Snippet, tick } from 'svelte'
   import { GRACE, overlays } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import { chromeComes } from './chrome'
-  import { atEdge, EDGE, escapeLeaves, mayHide, stillFills } from './rules'
+  import { atEdge, EDGE, escapeLeaves, mayHide } from './rules'
 
   const { children }: { children: Snippet } = $props()
   const GOES_AFTER = GRACE
@@ -44,15 +44,6 @@
       if (!event.defaultPrevented && escapeLeaves(holder)) unfill()
     })
   }
-  $effect(() => {
-    const panes = workspace.panes
-    const holds = stillFills({
-      fills: panes.fills,
-      focusedId: panes.focusedId,
-      showing: panes.focused.activeTabId,
-    })
-    if (!holds) untrack(unfill)
-  })
   $effect(() =>
     overlays.watch(() => {
       if (shown && overlays.depth === 0) letGo()

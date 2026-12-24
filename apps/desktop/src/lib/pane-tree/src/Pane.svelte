@@ -116,14 +116,11 @@
   const parked = new Parked<Tab>((one) => untrack(() => one.paneId === pane.id && workspace.tabs.includes(one)))
   const shownKept = $derived(tab && !stacking && keepsAlive(tab) ? tab.id : null)
   let recent: Tab[] = []
-  let drawn: Tab[] = []
   const kept = $derived.by(() => {
     const able = stacking ? [] : held.filter(keepsAlive)
     const last = able.filter((one) => one.id === shownKept)
     recent = [...last, ...recent.filter((one) => able.includes(one) && !last.includes(one))]
-    const keep = recent.slice(0, KEPT)
-    drawn = [...drawn.filter((one) => keep.includes(one)), ...keep.filter((one) => !drawn.includes(one))]
-    return drawn
+    return recent.slice(0, KEPT).sort((one, other) => (one.id < other.id ? -1 : 1))
   })
   $effect(() => {
     parked.keepOnly(held)
@@ -211,19 +208,18 @@
   function over(event: DragEvent & { currentTarget: HTMLElement }) {
     const at = landingOf(event)
     if (!at) {
-      if (workspace.panes.landing?.paneId === pane.id) workspace.panes.landing = null
+      if (landing?.paneId === pane.id) workspace.panes.land(null)
       return
     }
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-    workspace.panes.landing = at
+    workspace.panes.land(at)
   }
   function drop(event: DragEvent & { currentTarget: HTMLElement }) {
     const landing = landingOf(event)
     if (!landing) return
     event.preventDefault()
     const paths = dragged(event.dataTransfer)
-    workspace.panes.landing = null
     workspace.panes.dropped()
     if (paths.length) void workspace.dropNotes(paths, landing)
   }
@@ -249,7 +245,7 @@
     const box = event.currentTarget.getBoundingClientRect()
     if (landing?.paneId !== pane.id || inside(box, event.clientX, event.clientY)) return
 
-    workspace.panes.landing = null
+    workspace.panes.land(null)
   }}
   ondrop={drop}
 >

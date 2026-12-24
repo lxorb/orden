@@ -30,10 +30,9 @@ export interface Dragging {
 }
 export class Panes {
   frame = $state<Frame>(pane(identifier()))
-  private inUse = $state('')
+  private front = $state.raw<{ pane: string; fills: boolean }>({ pane: '', fills: false })
   wide = $state(0)
   tall = $state(0)
-  fills = $state<string | null>(null)
   swapping = false
   swapped(run: () => void) {
     this.swapping = true
@@ -41,10 +40,13 @@ export class Panes {
     unawaited(tick().then(() => (this.swapping = false)))
   }
   used: string[] = []
-  sliding = $state<string | null>(null)
+  sliding = $state.raw<{ split: string; at: number } | null>(null)
   steady = $state<number | null>(null)
   dragging = $state.raw<Dragging | null>(null)
   landing = $state.raw<Landing | null>(null)
+  land(where: Landing | null) {
+    if (keyOf(this.landing) !== keyOf(where)) this.landing = where
+  }
   dragged(what: Dragging, ended?: () => void) {
     this.dropped()
     this.dragging = what
@@ -65,14 +67,24 @@ export class Panes {
   }
   readonly all: Pane[] = $derived(panesIn(this.frame))
   readonly count: number = $derived(this.all.length)
-  readonly focused: Pane = $derived(paneInUse(this.frame, this.inUse))
+  readonly focused: Pane = $derived(paneInUse(this.frame, this.front.pane))
   readonly focusedId: string = $derived(this.focused.id)
+  get fills(): string | null {
+    const { pane, fills } = this.front
+    return fills && pane === this.focusedId ? pane : null
+  }
+  set fills(pane: string | null) {
+    this.front = { pane: pane ?? this.focusedId, fills: pane !== null }
+  }
+  private work(pane: string) {
+    this.front = { pane, fills: false }
+  }
   at(id: string): Pane | null {
     return paneIn(this.frame, id)
   }
   focus(id: string) {
     if (id === this.focusedId || !paneIn(this.frame, id)) return
-    this.inUse = id
+    this.work(id)
     this.changed()
   }
   focusNext() {
@@ -100,7 +112,7 @@ export class Panes {
     if (!this.splittable(along, id)) return null
     const made = pane(identifier())
     this.frame = withSplit(this.frame, id, along, made, identifier(), near)
-    this.inUse = made.id
+    this.work(made.id)
     this.changed()
     return paneIn(this.frame, made.id)
   }
@@ -143,6 +155,7 @@ export class Panes {
     if (!one || one.activeTabId === tabId) return
     one.activeTabId = tabId
     if (tabId) this.usedNow(tabId)
+    else if (this.fills === id) this.fills = null
     this.changed()
   }
   deselect(id: string) {
@@ -171,17 +184,16 @@ export class Panes {
     this.frame = this.focused
     this.changed()
   }
-  restore(frame: Frame, focusedId: string) {
-    this.frame = frame
-    this.inUse = focusedId
+  restore(frame: Frame, focusedId: string, fills = this.fills) {
+    if (frame !== this.frame) this.frame = frame
+    this.front = { pane: focusedId, fills: fills === focusedId && this.at(focusedId)?.activeTabId !== null }
   }
 }
+const keyOf = (where: Landing | null): string | null =>
+  where && `${where.kind} ${where.paneId} ${where.kind === 'strip' ? (where.before ?? '') : where.zone}`
 export type Around = 'others' | 'right' | 'all'
 export function closedAround<T extends { readonly id: string }>(strip: readonly T[], id: string, which: Around): T[] {
   const at = strip.findIndex((one) => one.id === id)
   if (at < 0) return []
   return which === 'all' ? [...strip] : which === 'right' ? strip.slice(at + 1) : strip.filter((one) => one.id !== id)
-}
-export function closeAfterLabel(): string {
-  return 'Close tabs to the right'
 }

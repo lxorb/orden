@@ -1,29 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { atEdge, EDGE, escapeLeaves, type Holder, mayFill, mayHide, stillFills } from './rules'
+import { atEdge, EDGE, escapeLeaves, type Holder, mayFill, mayHide } from './rules'
 
 describe('filling the window', () => {
   test('is for a pane that shows something, on a desktop', () => {
     expect(mayFill('tab', false)).toBe(true)
     expect(mayFill(null, false)).toBe(false)
     expect(mayFill('tab', true)).toBe(false)
-  })
-})
-describe('a fill', () => {
-  const filled = { fills: 'left', focusedId: 'left', showing: 'one' }
-  test('holds while its pane is worked in and shows something', () => {
-    expect(stillFills(filled)).toBe(true)
-  })
-  test('holds through another tab of the same pane coming to the front', () => {
-    expect(stillFills({ ...filled, showing: 'two' })).toBe(true)
-  })
-  test('ends when another pane is worked in', () => {
-    expect(stillFills({ ...filled, focusedId: 'right' })).toBe(false)
-  })
-  test('ends when its pane shows nothing', () => {
-    expect(stillFills({ ...filled, showing: null })).toBe(false)
-  })
-  test('is not one where nothing fills', () => {
-    expect(stillFills({ ...filled, fills: null })).toBe(false)
   })
 })
 function on(inPane: boolean, tagName = 'DIV', isContentEditable = false): Holder {
