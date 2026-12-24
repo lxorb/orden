@@ -132,7 +132,7 @@ function brokenBy(local: string, remote: string, merges: readonly string[]): Bro
   }
   return null
 }
-export function distance(one: string, other: string): number {
+function distance(one: string, other: string): number {
   return edits(one, other, 'operations').reduce((sum, edit) => sum + (edit.to - edit.from) + edit.insert.length, 0)
 }
 function resolved(base: string, analysis: Analysis, settle: (meeting: Meeting) => Settle, merged: string): string {

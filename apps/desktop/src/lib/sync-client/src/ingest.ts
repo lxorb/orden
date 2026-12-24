@@ -1,4 +1,5 @@
-import { distance } from '@orden/sync-core'
+import { appliedEdits } from '@orden/markdown/edits'
+import { wordEdits } from '@orden/rooms/diff'
 import { log } from '../../platform/src/api'
 import { judgedAnew, UNPROVEN } from './arrived'
 import type { Core, Stamp } from './core'
@@ -49,14 +50,16 @@ export async function foldedOut(core: Core, space: SpaceState, entry: EntryRow):
   if (doc) await project(core, space, entry, doc)
   return owed
 }
-async function knownOf(core: Core, id: string): Promise<string[]> {
-  const written = await core.written(id)
-  return [...(written === null ? [] : [written]), ...core.sentTo(id)]
-}
-function nearest(known: readonly string[], file: string): string {
-  return known
-    .map((text) => ({ text, far: distance(text, file) }))
-    .reduce((one, other) => (other.far < one.far ? other : one)).text
+const shared = (text: string, other: string): string =>
+  wordEdits(text, other).reduceRight((left, { from, to }) => left.slice(0, from) + left.slice(to), text)
+export function agreed(one: string, other: string, file: string): string {
+  const edits = wordEdits(file, one).flatMap((mine) =>
+    wordEdits(file, other).flatMap((theirs) => {
+      const [from, to] = [Math.max(mine.from, theirs.from), Math.min(mine.to, theirs.to)]
+      return from > to ? [] : [{ from, to, insert: shared(mine.insert, theirs.insert) }]
+    }),
+  )
+  return appliedEdits(file, edits)
 }
 export type Landing = 'go' | 'again' | 'asked' | 'unread'
 export function landing(
@@ -67,7 +70,8 @@ export function landing(
   words: string | null,
 ): Promise<Landing> {
   return core.oneAt(`fold:${entry.id}`, async () => {
-    const knows = async () => disk === null || (await knownOf(core, entry.id)).includes(disk)
+    const knows = async () =>
+      disk === null || (await core.written(entry.id)) === disk || core.sentTo(entry.id).includes(disk)
     if (await knows()) {
       if (words !== null && words !== disk) await sending(core, space, entry.id, words)
       return 'go'
@@ -96,11 +100,12 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
     return false
   }
   if (!entry.local_path || core.isHeld(entry.id)) return false
-  if (unproven(entry) || (await core.written(entry.id)) === null) {
+  const { local_path: path, written_hash: before } = entry
+  const written = unproven(entry) ? null : await core.written(entry.id)
+  if (written === null) {
     await judgedAnew(core, space, [entry])
     return !unproven(entry)
   }
-  const { local_path: path, written_hash: before } = entry
   const full = core.world.join(space.row.root, path)
   const stamp = core.stampWaiting.get(entry.id)
   const seen = await space.disk.look(full)
@@ -112,15 +117,11 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const file = unixLines(read)
   const doc = await core.doc(entry.id)
   if (!doc) return false
-  const written = await core.written(entry.id)
-  if (written === null) {
-    core.readsAgain(entry.id)
-    return false
-  }
   const answer = core.answers.get(entry.id)
   const asked = answer && !answer.landed ? answer.asked : null
-  const known = [written, ...core.sentTo(entry.id), ...(asked === null ? [] : [asked])]
-  if (![...known, doc.text()].includes(file)) {
+  const known = [asked ?? written, ...core.sentTo(entry.id)]
+  const foreign = ![written, ...known].includes(file)
+  if (foreign && file !== doc.text()) {
     if (!readable(doc.shape, file)) {
       await unsynced(core, space, entry, full, read)
       return false
@@ -141,20 +142,20 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
     return true
   }
   const ours = doc.text()
-  const ancestor = nearest(known, file)
   readFine(core, entry.id)
   if (file === written) {
     if (digest !== before) space.put(entry, { written_hash: digest })
     stampTaken(core, space, entry, stamp)
     return file !== ours
   }
-  if (file === ancestor || file === ours) return landed()
+  if (!foreign || file === ours) return landed()
+  const ancestor = doc.shape === 'words' ? known.reduce((one, other) => agreed(one, other, file)) : (asked ?? written)
   if (ancestor === ours) {
     doc.write((live) => turn(doc.shape, live, ancestor, file, MINE))
     doc.flush()
     return landed()
   }
-  if (answer && ancestor === asked) {
+  if (answer && asked !== null) {
     typedSince(core, space, doc, answer, ancestor, file)
     return landed()
   }
