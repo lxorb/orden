@@ -48,7 +48,7 @@ describe('what another window keeps', () => {
     expect(heard).toHaveBeenCalledTimes(2)
     vi.stubGlobal('window', undefined)
   })
-  test('what a deleted file looked like is in one of its two lists after every single write', () => {
+  test('what a file looked like is in one of the lists after every single write, deleted, back and in another space', () => {
     const meta = new ItemMetaStore(() => '/s')
     meta.set('/s/Mine.md', { icon: 'rocket' })
     const put = localStorage.setItem.bind(localStorage)
@@ -60,6 +60,9 @@ describe('what another window keeps', () => {
     expect(new ItemMetaStore(() => '/s').itemsOf('/s')).toEqual({})
     meta.cameBack('/s/Mine.md', '/s', 'mine')
     expect(new ItemMetaStore(() => '/s').itemsOf('/s')).toMatchObject({ 'Mine.md': { icon: 'rocket' } })
+    const both = new ItemMetaStore((path) => (path.startsWith('/t/') ? '/t' : '/s'))
+    both.moved('/s/Mine.md', '/t/Mine.md', '/s', '/t')
+    expect(both.itemsOf('/t')).toMatchObject({ 'Mine.md': { icon: 'rocket' } })
     expect(written.mock.calls.length).toBeGreaterThan(3)
   })
   test('what a deleted file looked like there comes back here, also after one was deleted here', () => {

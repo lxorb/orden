@@ -51,13 +51,16 @@ export abstract class KeptByPath<T extends Own & Folded, Own extends object, Wen
       this.shift(root, was, now)
       return
     }
-    const went = this.lift(root, was)
+    const went = this.wentFrom(root, was)
     if (went !== null && now !== null) this.land(there, now, went, 'across')
+    this.lift(root, was)
   }
   gone(path: string, root: string | null, back?: string): void {
     const at = root === null ? '' : relativeTo(root, path)
     if (root === null || !at || !back) return
-    this.lift(root, at, (went) => this.buried.change((all) => withNewest(all, back, went, MOST_BURIED)))
+    const went = this.wentFrom(root, at)
+    if (went !== null) this.buried.change((all) => withNewest(all, back, went, MOST_BURIED))
+    this.lift(root, at)
   }
   cameBack(path: string, root: string | null, back: string): void {
     const at = root === null ? '' : relativeTo(root, path)
@@ -72,15 +75,17 @@ export abstract class KeptByPath<T extends Own & Folded, Own extends object, Wen
       return cut ? { ...cut.left, ...this.lying?.lay({ ...held, ...cut.left }, now, cut.went, 'within') } : {}
     })
   }
-  private lift(root: string, at: string, first: (went: Went) => void = () => undefined): Went | null {
-    let went: Went | null = null
-    this.mine(root, (held) => {
-      const cut = this.lying?.cut(held, at, root)
-      went = cut?.went ?? null
-      if (cut) first(cut.went)
-      return cut?.left ?? {}
-    })
-    return went
+  private wentFrom(root: string, at: string): Went | null {
+    return (
+      this.lying?.cut(
+        untrack(() => this.held(root)),
+        at,
+        root,
+      )?.went ?? null
+    )
+  }
+  private lift(root: string, at: string): void {
+    this.mine(root, (held) => this.lying?.cut(held, at, root)?.left ?? {})
   }
   private land(root: string, at: string, went: Went, how: Landing): void {
     this.mine(root, (held) => this.lying?.lay(held, at, went, how) ?? {})
