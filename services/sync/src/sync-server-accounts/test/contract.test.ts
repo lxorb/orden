@@ -48,6 +48,7 @@ describe('sessions', () => {
   test('a session token names its user, and anything else is nobody', async () => {
     const user = await signingIn(env, 'c@b.dev')
     const session = await sessionFor(env, user, 'laptop')
+    if (!session) throw new Error('no session was made')
     expect(session.user).toMatchObject(presentUser(user))
     expect(session.user).not.toHaveProperty('created_at')
     const who = await requireWhoever(env, `Bearer ${session.token}`)

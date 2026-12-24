@@ -101,9 +101,8 @@ describe('verifying a code', () => {
   })
   test('a code spent by a request alongside gives no second session', async () => {
     const code = await requestCode('a@b.dev')
-    const spentElsewhere = env.losing(/delete from login_codes where email = \?/)
+    env.justBefore(/delete from login_codes where email = \?/, () => env.db.exec('delete from login_codes'))
     const second = await verify('a@b.dev', code)
-    expect(spentElsewhere()).toBe(1)
     expect(second.status).toBe(400)
     expect(second.json.token).toBeUndefined()
   })

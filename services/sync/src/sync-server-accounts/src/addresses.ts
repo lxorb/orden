@@ -151,8 +151,8 @@ addresses.post('/', async (context) => {
     return context.json({ error: 'say primary or second' }, 400)
   }
   if (email === user.email) return context.json({ error: YOURS }, 409)
-  const refused = await spendCode(env, email, code, TOOK_TOO_LONG)
-  if (refused) return context.json({ error: refused.error }, refused.status)
+  const spent = await spendCode(env, email, code, TOOK_TOO_LONG)
+  if ('error' in spent) return context.json({ error: spent.error }, spent.status)
   const second = await secondOf(env, user.id)
   const to =
     as === 'second' ? { email: user.email, second: email } : { email, second: second === email ? null : second }

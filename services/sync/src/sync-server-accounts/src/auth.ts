@@ -75,10 +75,9 @@ export async function requireWhoever(env: Env, header: string | undefined): Prom
 export function accountById(env: Env, id: string): Promise<User | null> {
   return env.DB.prepare('select id, email, name, created_at from users where id = ?').bind(id).first<User>()
 }
-const BY_ADDRESS = `select id, email, name, created_at from users
-  where email = ?1 or id = (select user_id from user_addresses where email = ?1)`
+const HELD_BY = 'from users where email = ?1 or id = (select user_id from user_addresses where email = ?1)'
 async function accountFor(env: Env, address: string): Promise<User> {
-  const held = () => env.DB.prepare(BY_ADDRESS).bind(address).first<User>()
+  const held = () => env.DB.prepare(`select id, email, name, created_at ${HELD_BY}`).bind(address).first<User>()
   const known = await held()
   if (known) return known
   const user: User = { id: newId(), email: address, name: null, created_at: now() }
@@ -106,18 +105,24 @@ export async function signingIn(env: Env, address: string, held: string | null =
   await claimWhatWasGuested(env, user, held)
   return user
 }
-export async function sessionFor(env: Env, user: User, device = ''): Promise<Session> {
+export async function sessionFor(
+  env: Env,
+  user: User,
+  device = '',
+  leaving: number | null = null,
+): Promise<Session | null> {
   const token = randomToken()
-  const [kept] = await env.DB.batch([
+  const [kept, made] = await env.DB.batch([
     env.DB.prepare(
-      'update users set delete_after = null, delete_warned_at = null where id = ? and delete_after is not null',
-    ).bind(user.id),
+      'update users set delete_after = null, delete_warned_at = null where id = ? and delete_after = ?',
+    ).bind(user.id, leaving),
     env.DB.prepare(
       `insert into sessions (token_hash, user_id, created_at, expires_at, id, name, last_used_at)
-       values (?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(await sha256(token), user.id, now(), now() + SESSION_TTL, newId(), device, now()),
+       select ?, id, ?, ?, ?, ?, ? from users where id = ? and delete_after is null`,
+    ).bind(await sha256(token), now(), now() + SESSION_TTL, newId(), device, now(), user.id),
     env.DB.prepare('delete from sessions where expires_at < ?').bind(now()),
   ])
+  if (!made?.meta.changes) return null
   const profile = await ownProfile(env, user.id)
   return {
     token,
@@ -166,15 +171,27 @@ export async function verifyCode(
   address: string,
   code: string,
   guest: string | null = null,
-): Promise<{ user: User } | Refused> {
-  const refused = await spendCode(env, address, code, WRONG_CODE)
-  return refused ?? { user: await signingIn(env, address, guest) }
+): Promise<{ user: User; leaving: number | null } | Refused> {
+  const spent = await spendCode(env, address, code, WRONG_CODE)
+  return 'error' in spent ? spent : { ...spent, user: await signingIn(env, address, guest) }
 }
+export function endCodes(env: Env, userId: string): D1PreparedStatement {
+  return env.DB.prepare(
+    `delete from login_codes
+      where email in (select email from users where id = ?1 union select email from user_addresses where user_id = ?1)`,
+  ).bind(userId)
+}
+const EXPIRED: Refused = { error: 'that code has expired - ask for a new one', status: 400 }
 interface Refused {
   error: string
   status: 400 | 429
 }
-export async function spendCode(env: Env, address: string, code: string, late: string): Promise<Refused | null> {
+export async function spendCode(
+  env: Env,
+  address: string,
+  code: string,
+  late: string,
+): Promise<{ leaving: number | null } | Refused> {
   const entered = code.replace(/\D/g, '')
   if (!isEmail(address) || entered.length !== 6) {
     return { error: WRONG_CODE, status: 400 }
@@ -183,7 +200,7 @@ export async function spendCode(env: Env, address: string, code: string, late: s
     .bind(address)
     .first<{ code_hash: string; salt: string; expires_at: number; attempts: number }>()
   if (!pending || pending.expires_at < now()) {
-    return { error: 'that code has expired - ask for a new one', status: 400 }
+    return EXPIRED
   }
   if (pending.attempts >= MAX_ATTEMPTS) {
     return { error: 'too many tries - ask for a new code', status: 429 }
@@ -202,8 +219,13 @@ export async function spendCode(env: Env, address: string, code: string, late: s
   if (!equals(await sha256(pending.salt + entered), pending.code_hash)) {
     return { error: WRONG_CODE, status: 400 }
   }
-  const spent = await env.DB.prepare('delete from login_codes where email = ?').bind(address).run()
-  return spent.meta.changes ? null : { error: late, status: 400 }
+  const spent = await env.DB.prepare(
+    `delete from login_codes where email = ?1 and code_hash = ?2
+     returning (select delete_after ${HELD_BY}) as leaving`,
+  )
+    .bind(address, pending.code_hash)
+    .first<{ leaving: number | null }>()
+  return spent ?? { error: late, status: 400 }
 }
 export const auth = new Hono<App>()
 const EMAIL_LIMIT = 320
@@ -226,7 +248,8 @@ auth.post('/verify', async (context) => {
   const verified = await verifyCode(context.env, normaliseEmail(email ?? ''), code ?? '', held)
   if ('error' in verified) return context.json({ error: verified.error }, verified.status)
   const device = deviceIn(said((name) => context.req.header(name), 'device'))
-  return context.json(await sessionFor(context.env, verified.user, device))
+  const session = await sessionFor(context.env, verified.user, device, verified.leaving)
+  return session ? context.json(session) : context.json({ error: EXPIRED.error }, EXPIRED.status)
 })
 auth.post('/second', (context) => context.json({ error: NO_SECOND_FACTOR }, 410))
 export const second = new Hono<App>()

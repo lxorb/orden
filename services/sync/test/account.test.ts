@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { KEPT_FOR, sweepLeaving } from '../src/sync-server-accounts/src/account'
+import { sessionFor, verifyCode } from '../src/sync-server-accounts/src/auth'
 import { NO_SECOND_FACTOR } from '../src/sync-server/src/api'
 import { type Answer, call, file, joined, mail, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
 
@@ -61,11 +62,13 @@ const held = (email = ME) =>
   env.db.prepare('select delete_after, delete_warned_at from users where email = ?').get(email) as
     { delete_after: number | null; delete_warned_at: number | null } | undefined
 const many = (table: string) => (env.db.prepare(`select count(*) as many from ${table}`).get() as { many: number }).many
-async function signInSaying(email: string): Promise<LeavingView> {
-  const logged = await mail(() => call(env, '/v1/auth/code', { body: { email } }))
-  const code = /(\d{3}) (\d{3})/.exec(logged)
-  return (await call<LeavingView>(env, '/v1/auth/verify', { body: { email, code: `${code?.[1]}${code?.[2]}` } })).json
+async function codeFor(email: string): Promise<string> {
+  const code = /(\d{3}) (\d{3})/.exec(await mail(() => call(env, '/v1/auth/code', { body: { email } })))
+  return `${code?.[1]}${code?.[2]}`
 }
+const enter = (email: string, code: string | undefined) =>
+  call<LeavingView>(env, '/v1/auth/verify', { body: { email, code } })
+const signInSaying = async (email: string) => (await enter(email, await codeFor(email))).json
 const wrong = (code: string) => code.replace(/^./, (digit) => String((Number(digit) + 1) % 10))
 const me = (as = token) => call<LeavingView>(env, '/v1/me', { token: as })
 const idOf = async (as = token) => (await me(as)).json.user?.id ?? ''
@@ -277,6 +280,24 @@ describe('thirty days to change its mind', () => {
     await sweepLeaving(env, Date.now() + KEPT_FOR + A_DAY)
     expect((await me(session.token)).status).toBe(200)
     expect((await signInSaying(ME)).deletionCancelled).toBeUndefined()
+  })
+  test('a code mailed before the deletion, to either address, cannot cancel it, and one asked for after it can', async () => {
+    const second = 'second@example.com'
+    env.db.prepare('insert into user_addresses (email, user_id, created_at) values (?, ?, 1)').run(second, await idOf())
+    const ticket = await ticketFor()
+    const codes = [await codeFor(ME), await codeFor(second)]
+    const day = (await confirm(ticket)).json.deleteAfter
+    expect([(await enter(ME, codes[0])).status, (await enter(second, codes[1])).status]).toEqual([400, 400])
+    expect([held()?.delete_after, many('sessions')]).toEqual([day, 0])
+    expect((await signInSaying(second)).deletionCancelled).toBe(true)
+  })
+  test('a sign-in whose code was taken just before the deletion makes no session and does not cancel it', async () => {
+    const ticket = await ticketFor()
+    const taken = await verifyCode(env, ME, await codeFor(ME))
+    if ('error' in taken) throw new Error(taken.error)
+    const day = (await confirm(ticket)).json.deleteAfter
+    expect(await sessionFor(env, taken.user, '', taken.leaving)).toBeNull()
+    expect([held()?.delete_after, many('sessions')]).toEqual([day, 0])
   })
   test('an old ticket does not ask again after the sign-in', async () => {
     const ticket = await ticketFor()
