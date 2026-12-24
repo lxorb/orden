@@ -252,7 +252,7 @@ mod tests {
         };
         assert_eq!(words(&was), ["/notes/a.md", "words"]);
         let taken = kept_folder(root.path(), "/notes/c.md");
-        fs::write(&taken, "in the way").expect("a file");
+        orden_base::paths::put(&taken, "in the way").expect("a file");
         assert!(rehome_in(root.path(), "/notes/a.md", "/notes/c.md").is_err());
         assert_eq!(words(&was), ["/notes/a.md", "words"]);
         let moments = [
