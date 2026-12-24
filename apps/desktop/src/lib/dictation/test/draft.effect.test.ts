@@ -14,7 +14,7 @@ vi.mock('../src/capture', () => ({
   },
 }))
 vi.mock('../src/recorder/transcribe', () => ({ heardPiece: () => Promise.resolve({ text: world.said, language: '' }) }))
-const { engines } = await import('../src/engines.svelte')
+const { engines } = await import('../src/api')
 const { default: Draft } = await import('./Draft.svelte')
 function opened(draft: { text: string }) {
   const drawn = mount(Draft, { target: document.body, props: { draft } })
