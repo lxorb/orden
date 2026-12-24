@@ -21,9 +21,9 @@ function outsideMedia(css: string): string {
     at = end + 1
   }
 }
-const rules = [
-  ...outsideMedia(readFileSync(SHEET, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).matchAll(/([^{}]+)\{([^{}]*)\}/g),
-].map(([, selectors = '', body = '']) => ({
+const css = readFileSync(SHEET, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+const onScreen = css.replace(/@media screen \{([\s\S]*?)\n\}/g, '$1')
+const rules = [...outsideMedia(onScreen).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors = '', body = '']) => ({
   selectors: selectors
     .split(',')
     .map((one) => one.trim())

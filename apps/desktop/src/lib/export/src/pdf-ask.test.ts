@@ -118,11 +118,13 @@ test('every way out takes the words in front when it was pressed, though another
   }
 })
 describe('the preview of the first page', () => {
-  const html = '<html><head><style>@media print { a { color: red } }</style></head><body>@media print</body></html>'
+  const html =
+    '<html><head><style>@media print { a { color: red } } @media screen { b { color: red } }</style></head><body>@media print</body></html>'
   test('is the paper turned as chosen, and shows the page as it prints', () => {
     const shown = previewOf(html, { width: 8.5, height: 11, margin: 1, landscape: true })
     expect([shown.width, shown.height]).toEqual([1056, 816])
     expect(shown.html).toContain('@media all { a')
+    expect(shown.html).toContain('@media print { b')
     expect(shown.html).toContain('padding: 1in')
     expect(shown.html).toContain('<body>@media print</body>')
   })
