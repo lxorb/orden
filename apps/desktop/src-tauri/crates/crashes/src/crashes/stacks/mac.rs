@@ -54,8 +54,7 @@ pub struct Walking;
 pub fn walking() -> Walking {
     Walking
 }
-pub fn start() {}
-pub fn mark_main() {
+pub fn start() {
     if unsafe { libc::pthread_main_np() } != 0 {
         let _ = MAIN.set(unsafe { libc::pthread_self() });
     }

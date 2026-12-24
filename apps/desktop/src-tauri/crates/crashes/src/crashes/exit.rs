@@ -103,19 +103,18 @@ pub struct Before {
 }
 pub fn after_last_run(dir: &Path, before: &Before) -> Vec<Report> {
     let mut found = Vec::new();
-    let stub = native::stub_path(dir);
+    let stub = dir.join(native::STUB);
     let crashed = std::fs::read_to_string(&stub).ok().and_then(|text| native::read_stub(&text));
     let _ = std::fs::remove_file(&stub);
-    if let Some(crash) = crashed {
-        let mut report = crash.report;
+    if let Some(mut report) = crashed {
         if let Some(facts) = report::facts() {
-            report.app = facts.app.clone();
+            let crashed = std::mem::replace(&mut report.app, facts.app.clone()).version;
+            if !crashed.is_empty() {
+                report.app.version = crashed;
+            }
             report.system = facts.system.clone();
             let from = before.last.as_ref().map_or(0, |last| last.started);
-            report.log = report::log_tail(&facts.log, Some((from, crash.at)));
-        }
-        if !crash.version.is_empty() {
-            report.app.version = crash.version;
+            report.log = report::log_tail(&facts.log, Some((from, report.at)));
         }
         found.push(report);
     }
@@ -176,9 +175,7 @@ pub fn begin(dir: &Path, version: &str) {
     say(Event::Began(Marker { path: marker(dir), says: mine }));
 }
 pub fn alive() {
-    let crumbs = report::crumbs();
-    let last = crumbs[crumbs.len().saturating_sub(MOST_CRUMBS)..].to_vec();
-    say(Event::Alive(orden_base::clock::now(), last));
+    say(Event::Alive(orden_base::clock::now(), report::crumbs(MOST_CRUMBS)));
 }
 pub fn reported() {
     say(Event::Reported);

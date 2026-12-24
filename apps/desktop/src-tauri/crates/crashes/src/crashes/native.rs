@@ -1,9 +1,10 @@
-use std::path::{Path, PathBuf};
+use std::fmt::Write as _;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::OnceLock;
 
-use super::report::{self, Crumb, Report};
-use super::stacks::{self, Frame, Place, Thread, MOST_FRAMES};
+use super::report::{self, App, Crumb, Report};
+use super::stacks::{self, Frame, Thread, MOST_FRAMES};
 
 pub const STUB: &str = "native-crash.txt";
 const ROOM: usize = 12 * 1024;
@@ -39,38 +40,16 @@ impl Out<'_> {
             self.push(&[kept]);
         }
     }
-    fn number(&mut self, mut value: u64) {
-        let mut digits = [0u8; 20];
-        let mut at = digits.len();
-        loop {
-            at -= 1;
-            digits[at] = b'0' + u8::try_from(value % 10).unwrap_or(0);
-            value /= 10;
-            if value == 0 {
-                break;
-            }
-        }
-        self.push(&digits[at..]);
-    }
-    fn hex(&mut self, mut value: u64) {
-        let mut digits = [0u8; 16];
-        let mut at = digits.len();
-        loop {
-            at -= 1;
-            digits[at] = b"0123456789abcdef"[usize::try_from(value & 0xf).unwrap_or(0)];
-            value >>= 4;
-            if value == 0 {
-                break;
-            }
-        }
-        self.push(b"0x");
-        self.push(&digits[at..]);
-    }
-    fn line(&mut self, key: &[u8], value: &[u8]) {
-        self.push(key);
-        self.push(b" ");
+    fn line(&mut self, key: &str, value: &[u8]) {
+        let _ = write!(self, "{key} ");
         self.clean(value);
         self.push(b"\n");
+    }
+}
+impl std::fmt::Write for Out<'_> {
+    fn write_str(&mut self, said: &str) -> std::fmt::Result {
+        self.push(said.as_bytes());
+        Ok(())
     }
 }
 fn written(
@@ -91,41 +70,27 @@ fn written(
     #[allow(unsafe_code)]
     let room = unsafe { std::slice::from_raw_parts_mut(room, ROOM) };
     let mut out = Out { room, len: 0 };
-    out.push(b"orden-crash 1\nat ");
-    out.number(orden_base::clock::now());
-    out.push(b"\n");
-    out.line(b"version", VERSION.get().map_or(&b""[..], |one| one.as_bytes()));
-    out.line(b"what", what);
-    out.push(b"code ");
-    out.hex(code);
-    out.push(b"\n");
+    let _ = write!(out, "orden-crash 1\nat {}\n", orden_base::clock::now());
+    out.line("version", VERSION.get().map_or(&b""[..], |one| one.as_bytes()));
+    out.line("what", what);
+    let _ = writeln!(out, "code {code:#x}");
     if let Some(address) = address {
-        out.push(b"address ");
-        out.hex(address);
-        out.push(b"\n");
+        let _ = writeln!(out, "address {address:#x}");
     }
-    out.line(b"thread", thread);
-    out.line(b"main", if main { b"1" } else { b"0" });
-    let mut place = Place::new();
+    out.line("thread", thread);
+    let _ = writeln!(out, "main {}", u8::from(main));
     for ip in ips {
-        place.module_len = 0;
-        place.symbol_len = 0;
-        place.base = 0;
-        stacks::place_of(*ip, &mut place);
+        let place = stacks::place_of(*ip);
         out.push(b"frame ");
         out.clean(place.module());
-        out.push(b"\t");
-        out.hex(u64::try_from(ip.wrapping_sub(place.base)).unwrap_or(0));
-        out.push(b"\t");
+        let _ = write!(out, "\t{:#x}\t", ip.wrapping_sub(place.base));
         out.clean(place.symbol());
         out.push(b"\n");
     }
-    crate::stall::each_doing_now(|one| out.line(b"doing", one.as_bytes()));
+    crate::stall::each_doing_now(|one| out.line("doing", one.as_bytes()));
     if let Some(crumbs) = report::crumbs_now() {
         for crumb in crumbs.iter().rev().take(MOST_CRUMBS).rev() {
-            out.push(b"crumb ");
-            out.number(crumb.at);
-            out.push(b"\t");
+            let _ = write!(out, "crumb {}\t", crumb.at);
             out.clean(crumb.what.as_bytes());
             out.push(b"\n");
         }
@@ -148,6 +113,7 @@ mod here {
     use std::sync::OnceLock;
 
     use super::{room_bytes, written, MOST_FRAMES};
+    use crate::crashes::stacks::{place_of, trace_into};
 
     const SIGNALS: [c_int; 6] =
         [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT, libc::SIGTRAP];
@@ -160,9 +126,7 @@ mod here {
             return;
         };
         let _ = PATH.set(path);
-        let mut place = crate::crashes::stacks::Place::new();
-        crate::crashes::stacks::place_of(install as fn(&Path) as usize, &mut place);
-        let _ = OWN.set(place.base);
+        let _ = OWN.set(place_of(install as fn(&Path) as usize).base);
         let _ = BEFORE.get_or_init(|| {
             SIGNALS
                 .iter()
@@ -252,35 +216,20 @@ mod here {
     }
     fn skipped(ips: &[usize]) -> usize {
         let own = OWN.get().copied().unwrap_or(0);
-        let base = |ip: usize| {
-            let mut place = crate::crashes::stacks::Place::new();
-            crate::crashes::stacks::place_of(ip, &mut place);
-            place.base
-        };
-        let mut start = 0;
-        while start < ips.len() && base(ips[start]) != own {
-            start += 1;
-        }
-        while start < ips.len() && base(ips[start]) == own {
-            start += 1;
-        }
-        start += 1;
-        if start >= ips.len() {
-            0
-        } else {
-            start
-        }
+        let mut above = ips.iter().enumerate().skip_while(|(_, ip)| place_of(**ip).base != own);
+        above.find(|(_, ip)| place_of(**ip).base != own).map_or(0, |(at, _)| {
+            if at + 1 < ips.len() {
+                at + 1
+            } else {
+                0
+            }
+        })
     }
-    #[cfg(target_os = "linux")]
     fn thread_name(into: &mut [u8; 32]) -> usize {
         unsafe {
+            #[cfg(target_os = "linux")]
             libc::prctl(libc::PR_GET_NAME, into.as_mut_ptr());
-        }
-        into.iter().position(|one| *one == 0).unwrap_or(0)
-    }
-    #[cfg(target_os = "macos")]
-    fn thread_name(into: &mut [u8; 32]) -> usize {
-        unsafe {
+            #[cfg(target_os = "macos")]
             libc::pthread_getname_np(libc::pthread_self(), into.as_mut_ptr().cast(), into.len());
         }
         into.iter().position(|one| *one == 0).unwrap_or(0)
@@ -295,7 +244,7 @@ mod here {
     }
     extern "C" fn caught(signal: c_int, info: *mut libc::siginfo_t, _context: *mut c_void) {
         let mut ips = [0usize; MOST_FRAMES];
-        let len = crate::crashes::stacks::trace_into(&mut ips);
+        let len = trace_into(&mut ips);
         let from = skipped(&ips[..len]);
         let mut name = [0u8; 32];
         let named = thread_name(&mut name);
@@ -423,11 +372,6 @@ mod here {
         }
     }
 }
-pub struct Stub {
-    pub at: u64,
-    pub version: String,
-    pub report: Report,
-}
 pub fn exception_name(code: u64) -> Option<&'static str> {
     Some(match code {
         0xC000_0005 => "EXCEPTION_ACCESS_VIOLATION",
@@ -447,24 +391,23 @@ pub fn exception_name(code: u64) -> Option<&'static str> {
 fn parsed_hex(said: &str) -> Option<u64> {
     u64::from_str_radix(said.trim().strip_prefix("0x")?, 16).ok()
 }
-pub fn read_stub(text: &str) -> Option<Stub> {
+pub fn read_stub(text: &str) -> Option<Report> {
     let mut lines = text.lines();
     if lines.next()? != "orden-crash 1" {
         return None;
     }
-    let mut at = 0;
-    let mut version = String::new();
+    let mut report =
+        Report { v: 1, id: report::fresh_id(), kind: "crash".to_owned(), ..Report::default() };
     let mut what = String::new();
     let mut code = 0;
     let mut address = None;
-    let mut thread = Thread::default();
+    let mut thread = Thread { crashed: Some(true), ..Thread::default() };
     let mut doing = Vec::new();
-    let mut crumbs = Vec::new();
     for line in lines {
         let (key, value) = line.split_once(' ').unwrap_or((line, ""));
         match key {
-            "at" => at = value.parse().unwrap_or(0),
-            "version" => value.clone_into(&mut version),
+            "at" => report.at = value.parse().unwrap_or(0),
+            "version" => report.app = App { version: value.to_owned(), ..App::default() },
             "what" => value.clone_into(&mut what),
             "code" => code = parsed_hex(value).unwrap_or(0),
             "address" => address = parsed_hex(value),
@@ -484,13 +427,13 @@ pub fn read_stub(text: &str) -> Option<Stub> {
             "doing" => doing.push(value.to_owned()),
             "crumb" => {
                 if let Some((when, said)) = value.split_once('\t') {
-                    crumbs.push(Crumb { at: when.parse().unwrap_or(0), what: said.to_owned() });
+                    let at = when.parse().unwrap_or(0);
+                    report.breadcrumbs.push(Crumb { at, what: said.to_owned() });
                 }
             }
             _ => {}
         }
     }
-    thread.crashed = Some(true);
     let named = if what == "exception" {
         exception_name(code).map_or_else(|| format!("exception {code:#x}"), str::to_owned)
     } else {
@@ -498,30 +441,18 @@ pub fn read_stub(text: &str) -> Option<Stub> {
     };
     let place =
         thread.frames.first().map(|frame| format!(" in {}", frame.module)).unwrap_or_default();
-    let summary = match address {
+    report.summary = match address {
         Some(address) if what != "SIGABRT" => format!("{named} at {address:#x}{place}"),
         _ => format!("{named}{place}"),
     };
-    let report = Report {
-        v: 1,
-        id: report::fresh_id(),
-        kind: "crash".to_owned(),
-        at,
-        summary,
-        doing: (!doing.is_empty()).then(|| doing.join(" < ")),
-        threads: vec![thread],
-        breadcrumbs: crumbs,
-        ..Report::default()
-    };
-    Some(Stub { at, version, report })
-}
-pub fn stub_path(dir: &Path) -> PathBuf {
-    dir.join(STUB)
+    report.doing = (!doing.is_empty()).then(|| doing.join(" < "));
+    report.threads = vec![thread];
+    Some(report)
 }
 #[cfg(test)]
 mod tests {
-    use super::{exception_name, install, read_stub, STUB};
-    use crate::crashes::stacks::{place_of, Place};
+    use super::{install, read_stub, STUB};
+    use crate::crashes::stacks::place_of;
     use std::path::Path;
 
     const CHILD: &str = "ORDEN_CRASH_TEST_CHILD";
@@ -548,10 +479,8 @@ mod tests {
     fn a_forced_native_crash_leaves_a_report_the_next_launch_reads() {
         if let Some(dir) = std::env::var_os(CHILD) {
             let dir = Path::new(&dir);
-            let mut place = Place::new();
             let at = crash_here as fn() as usize;
-            place_of(at, &mut place);
-            orden_base::paths::put(dir.join("expected"), format!("{}", at - place.base))
+            orden_base::paths::put(dir.join("expected"), format!("{}", at - place_of(at).base))
                 .expect("written");
             quietly();
             install(dir, "9.9.9");
@@ -572,20 +501,20 @@ mod tests {
             .expect("the child ran");
         assert!(!status.success());
         let text = std::fs::read_to_string(dir.path().join(STUB)).expect("the crash was written");
-        let stub = read_stub(&text).expect("a stub");
-        assert_eq!(stub.version, "9.9.9");
+        let report = read_stub(&text).expect("a stub");
+        assert_eq!(report.app.version, "9.9.9");
         assert!(
-            stub.report.summary.starts_with("SIGSEGV")
-                || stub.report.summary.starts_with("SIGBUS")
-                || stub.report.summary.starts_with("EXCEPTION_ACCESS_VIOLATION"),
+            ["SIGSEGV", "SIGBUS", "EXCEPTION_ACCESS_VIOLATION"]
+                .iter()
+                .any(|one| report.summary.starts_with(one)),
             "{}",
-            stub.report.summary
+            report.summary
         );
         let expected: usize = std::fs::read_to_string(dir.path().join("expected"))
             .expect("expected")
             .parse()
             .expect("a number");
-        let first = &stub.report.threads[0].frames[0];
+        let first = &report.threads[0].frames[0];
         let offset = usize::from_str_radix(first.offset.trim_start_matches("0x"), 16).expect("hex");
         assert!(
             (expected..expected + 2048).contains(&offset),
@@ -594,26 +523,25 @@ mod tests {
     }
     #[test]
     fn a_crash_written_in_its_handler_is_read_back_as_a_report() {
-        let stub = read_stub(
+        let report = read_stub(
             "orden-crash 1\nat 1791065463685\nversion 0.20.1-1184\nwhat SIGSEGV\ncode 0x1\naddress 0x10\nthread main\nmain 1\nframe orden\t0x1a2b\t\nframe libc.so.6\t0x29d90\t__libc_start_main\ndoing web_open\ncrumb 1791065463000\tweb_open\n",
         )
         .expect("a stub");
-        assert_eq!(stub.version, "0.20.1-1184");
-        assert_eq!(stub.report.summary, "SIGSEGV at 0x10 in orden");
-        assert_eq!(stub.report.doing.as_deref(), Some("web_open"));
-        let thread = &stub.report.threads[0];
+        assert_eq!(report.app.version, "0.20.1-1184");
+        assert_eq!(report.summary, "SIGSEGV at 0x10 in orden");
+        assert_eq!(report.doing.as_deref(), Some("web_open"));
+        let thread = &report.threads[0];
         assert_eq!(thread.crashed, Some(true));
         assert_eq!(thread.main, Some(true));
         assert_eq!(thread.frames.len(), 2);
         assert_eq!(thread.frames[1].symbol.as_deref(), Some("__libc_start_main"));
-        assert_eq!(stub.report.breadcrumbs[0].what, "web_open");
+        assert_eq!(report.breadcrumbs[0].what, "web_open");
         assert!(read_stub("something else").is_none());
     }
     #[test]
     fn a_windows_exception_is_named() {
-        assert_eq!(exception_name(0xC000_0005), Some("EXCEPTION_ACCESS_VIOLATION"));
-        let stub = read_stub("orden-crash 1\nat 5\nwhat exception\ncode 0xc00000fd\nthread main\nmain 1\nframe orden.exe\t0x10\t\n")
+        let report = read_stub("orden-crash 1\nat 5\nwhat exception\ncode 0xc00000fd\nthread main\nmain 1\nframe orden.exe\t0x10\t\n")
             .expect("a stub");
-        assert_eq!(stub.report.summary, "EXCEPTION_STACK_OVERFLOW in orden.exe");
+        assert_eq!(report.summary, "EXCEPTION_STACK_OVERFLOW in orden.exe");
     }
 }
