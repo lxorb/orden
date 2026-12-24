@@ -41,6 +41,7 @@ import {
   FIRST_MODE,
   type Mode,
   type ModelInfo,
+  type NoticeCode,
   type Stop,
   type Thread,
   type Turn,
@@ -355,6 +356,13 @@ class Chat implements Panel {
   answered(thread: Thread): void {
     thread.answered = Date.now()
     void this.changedHead(thread)
+  }
+  line(thread: Thread, text: string, code: NoticeCode = 'command', threads: readonly string[] = []): void {
+    const among = threads.length ? { threads: [...threads] } : {}
+    thread.turns.push(toldTurn({ kind: 'notice', code, text, ...among }))
+    thread.updated = Date.now()
+    this.answered(thread)
+    this.touched(thread)
   }
   saw(id: string): Promise<void> {
     return this.change(id, (thread) => putFields(thread, { seen: Date.now() }))
@@ -1114,8 +1122,7 @@ class Chat implements Panel {
       return
     }
     const why = root ? 'you can only read this space' : 'no such space'
-    const { hostOf } = await pressLoaded(() => import('../commands/host'))
-    hostOf(this).line(thread, `Save as a note: ${why}`)
+    this.line(thread, `Save as a note: ${why}`)
   }
   archive(id = this.open?.id): void {
     void this.setArchived(id, true)

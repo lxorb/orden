@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ModelInfo, Thread } from '../../../ai-providers/src/chat/types'
-import type { Host } from '../commands/host'
-import type { Ended } from '../commands/types'
+import type { Ended, Panel } from '../commands/types'
 import type { Provider } from '../../../ai-providers/src/providers'
 
 const written = vi.hoisted(() => [] as string[])
@@ -64,7 +63,7 @@ const host = {
   adopt: adopted,
   touched: vi.fn(),
   line: vi.fn(),
-} as unknown as Host
+} as unknown as Panel
 const top = (): Tree => ({
   ...newThread('Notes', CLAUDE.id, 'opus', 'auto', 'full'),
   id: `top-${crypto.randomUUID()}`,

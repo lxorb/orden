@@ -2,7 +2,6 @@ import { type ChatsPort, portOf } from '@orden/contracts'
 import { chatsOn } from '../../../gates/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { ai, type Thread } from '../../../ai-providers/src/api'
-import type { Host } from './host'
 import type { Panel } from './types'
 
 const MOST_CHATS = 8
@@ -21,12 +20,6 @@ function chatsPort(): ChatsPort | null {
   const port = portOf('chats')
   return port.ok ? port.value : null
 }
-function answerOf(turn: { parts: readonly { kind: string; text?: string }[] } | null): string {
-  const texts = (turn?.parts ?? [])
-    .filter((one) => one.kind === 'text' && one.text?.trim())
-    .map((one) => one.text?.trim() ?? '')
-  return texts.at(-1) ?? ''
-}
 async function askReply(
   panel: Panel,
   thread: Thread,
@@ -38,50 +31,39 @@ async function askReply(
   if (!chats) return null
   const part = await chats.part(chat, 'unread-or-newest')
   const asked = wishes.trim() ? `${wishes.trim()}\n\n${REPLY}` : `Write my reply. ${REPLY}`
-  const drafted = panel.turnWith(thread, asked, part ? [part] : []).then(async (ended) => {
-    const answer = answerOf(ended.turn)
+  const drafted = panel.turnWith(thread, asked, part ? [part] : []).then(async ({ turn }) => {
+    const texts = (turn?.parts ?? []).flatMap((one) => (one.kind === 'text' ? [one.text.trim()] : []))
+    const answer = texts.filter(Boolean).at(-1)
     if (answer) await chats.offer(chat, answer, parent)
-    return answer !== ''
+    return !!answer
   })
   return { drafted }
 }
 export async function draftReply(...asked: Parameters<typeof askReply>): Promise<boolean> {
   return (await (await askReply(...asked))?.drafted) ?? false
 }
-async function chatInFront(): Promise<string | null> {
-  const tab = workspace.active
-  if (tab?.kind !== 'channel' || !tab.path) return null
-  return (await chatsPort()?.chatAt(tab.path)) ?? null
-}
-function chatsOff(host: Host, thread: Thread): boolean {
-  if (chatsOn()) return false
-  host.line(thread, 'Chats are off. The owner or an admin of a space turns them on in its settings.')
-  return true
-}
-export async function reply(host: Host, thread: Thread, args: string): Promise<void> {
-  if (chatsOff(host, thread)) return
-  const chat = await chatInFront()
-  if (!chat) {
-    host.line(thread, 'Open a chat first')
-    return
+const whereOn =
+  (run: (panel: Panel, thread: Thread, args: string, chats: ChatsPort | null) => Promise<unknown>) =>
+  async (panel: Panel, thread: Thread, args: string): Promise<void> => {
+    if (chatsOn()) await run(panel, thread, args, chatsPort())
+    else panel.line(thread, 'Chats are off. The owner or an admin of a space turns them on in its settings.')
   }
-  await draftReply(host.panel, thread, chat, args)
-}
-export async function catchup(host: Host, thread: Thread, args: string): Promise<void> {
-  if (chatsOff(host, thread)) return
-  const chats = chatsPort()
+export const reply = whereOn(async (panel, thread, args, chats) => {
+  const tab = workspace.active
+  const chat = tab?.kind === 'channel' && tab.path ? await chats?.chatAt(tab.path) : null
+  if (chat) await draftReply(panel, thread, chat, args)
+  else panel.line(thread, 'Open a chat first')
+})
+export const catchup = whereOn(async (panel, thread, args, chats) => {
   if (!chats) return
   const named = args.trim().replace(/^#/, '').toLowerCase()
   const wanted = (await chats.list())
     .filter((one) => (named ? one.name?.toLowerCase() === named : one.unread > 0 || one.mentions > 0))
     .slice(0, MOST_CHATS)
   const parts = (await Promise.all(wanted.map((one) => chats.part(one.id, 'unread')))).filter((one) => one !== null)
-  if (!parts.length) {
-    host.line(thread, 'Nothing unread')
-    return
-  }
-  await host.panel.turnWith(thread, CATCHUP, parts)
-}
+  if (parts.length) await panel.turnWith(thread, CATCHUP, parts)
+  else panel.line(thread, 'Nothing unread')
+})
 export async function askOrden(chat: string, question: string, parent?: string): Promise<boolean> {
   const [{ chat: panel }, { revealChat }] = await Promise.all([
     import('../store/chat.svelte'),

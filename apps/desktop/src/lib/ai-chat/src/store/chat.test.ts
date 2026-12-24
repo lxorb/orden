@@ -1621,9 +1621,8 @@ describe('a chat’s unread mark (#1064)', () => {
     expect([...chat.unread]).toEqual([parent.id])
     await chat.saw(parent.id)
     expect(chat.unread.size).toBe(0)
-    const { hostOf } = await import('../commands/host')
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1)
-    hostOf(chat).line(chat.threadOf(parent.id)!, '↳ done')
+    chat.line(chat.threadOf(parent.id)!, '↳ done')
     expect([...chat.unread]).toEqual([parent.id])
   })
   test('archiving a chat takes its mark down, and a listed one keeps its own until seen (#2050)', async () => {

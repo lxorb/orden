@@ -1,6 +1,6 @@
 import { frontMatterList, frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
-import { isEffort } from '../chat/effort'
-import { type Effort, type Mode, modeIn } from '../../../ai-providers/src/api'
+import { effortNamed } from '../chat/effort'
+import { type Effort, type Mode, modeIn, present } from '../../../ai-providers/src/api'
 
 export type NoteKind = 'command' | 'agent' | 'output-style'
 export const NOTE_KEYS: readonly NoteKind[] = ['command', 'agent', 'output-style']
@@ -16,9 +16,6 @@ export interface NoteCommand {
   arguments: string[]
   tools: string[]
 }
-function withMode(mode: Mode | null): { mode?: Mode } {
-  return mode ? { mode } : {}
-}
 export function commandName(value: string): string {
   return value
     .trim()
@@ -29,18 +26,16 @@ export function commandName(value: string): string {
 }
 export function rolesOf(path: string, text: string): NoteCommand[] {
   const body = stripFrontMatter(text).trim()
-  const value = (name: string) => frontMatterValue(text, name) ?? undefined
-  const effort = value('effort')?.toLowerCase()
-  const mode = value('mode')?.toLowerCase()
-  const description = value('description')
-  const model = value('model')
+  const value = (name: string) => frontMatterValue(text, name)
   const shared = {
     path,
     body,
-    ...(description ? { description } : {}),
-    ...(model ? { model } : {}),
-    ...(isEffort(effort) ? { effort } : effort === 'extra' ? { effort: 'xhigh' as const } : {}),
-    ...withMode(modeIn(mode)),
+    ...present({
+      description: value('description'),
+      model: value('model'),
+      effort: effortNamed(value('effort') ?? ''),
+      mode: modeIn(value('mode')?.toLowerCase()),
+    }),
     arguments: frontMatterList(text, 'arguments').map(commandName).filter(Boolean),
     tools: frontMatterList(text, 'tools'),
   }

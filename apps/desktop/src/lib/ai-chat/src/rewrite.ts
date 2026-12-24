@@ -30,7 +30,7 @@ export function rewriteMessages(verb: Verb, language: string, selection: string)
     { role: 'user', content: selection },
   ]
 }
-const LANGUAGES: readonly { id: string; name: string }[] = [
+export const LANGUAGES: readonly { id: string; name: string }[] = [
   { id: 'id', name: 'Bahasa Indonesia' },
   { id: 'ms', name: 'Bahasa Melayu' },
   { id: 'jv', name: 'Basa Jawa' },
@@ -73,9 +73,6 @@ const LANGUAGES: readonly { id: string; name: string }[] = [
   { id: 'zh-Hant', name: '繁體中文' },
   { id: 'zh-Hant-HK', name: '繁體中文（香港）' },
 ]
-export function languageNames(): { id: string; name: string }[] {
-  return [...LANGUAGES]
-}
 export function defaultLanguage(system: string): string {
   let full: Intl.Locale
   try {
@@ -87,9 +84,7 @@ export function defaultLanguage(system: string): string {
   const tried = [system, `${language}-${script}-${region}`, `${language}-${script}`, `${language}-${region}`, language]
   return tried.map((one) => LANGUAGES.find((known) => known.id === one)?.id).find(Boolean) ?? 'en'
 }
-export function nameOfLanguage(id: string): string {
-  return languageNames().find((one) => one.id === id)?.name ?? 'English'
-}
+export const nameOfLanguage = (id: string): string => LANGUAGES.find((one) => one.id === id)?.name ?? 'English'
 export function stillThere(
   text: string,
   place: { from: number; to: number },

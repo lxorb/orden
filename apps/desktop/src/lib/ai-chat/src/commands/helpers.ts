@@ -4,65 +4,58 @@ import { within } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { branchThread, newThread } from '../chat/threads'
 import { helpers } from '../helpers/helpers.svelte'
-import type { Mode, Thread } from '../../../ai-providers/src/api'
+import type { Thread } from '../../../ai-providers/src/api'
 import { textOf } from '../chat/transcript'
-import type { Host } from './host'
 import { tasks, type TaskKind } from './tasks.svelte'
-import type { Ended } from './types'
+import type { Ended, Panel } from './types'
 
 const AT_ONCE = 3
-function helperOf(parent: Thread, title: string, copy: boolean, mode?: Mode, own = false): Thread {
+const freshOf = ({ space, provider, model, effort, mode }: Thread, title: string): Thread => ({
+  ...newThread(space, provider, model, effort, mode),
+  title,
+})
+function copyOf(parent: Thread, title: string): Thread {
   const last = parent.turns.at(-1)
-  const made =
-    copy && last
-      ? branchThread(parent, last.id, title)
-      : {
-          ...newThread(parent.space, parent.provider, parent.model, parent.effort, mode ?? parent.mode),
-          title,
-        }
-  if (mode) made.mode = mode
-  if (own) delete made.parent
-  else made.parent = parent.id
-  return made
+  return last ? branchThread(parent, last.id, title) : freshOf(parent, title)
 }
 async function helped(
-  host: Host,
+  panel: Panel,
   parent: Thread,
   helper: Thread,
   text: string,
   signal: AbortSignal,
 ): Promise<Ended | null> {
   helpers.startedUnder(parent, helper)
-  host.adopt(helper)
+  panel.adopt(helper)
   try {
-    return await host.turn(helper, text, { signal })
+    return await panel.turn(helper, text, { signal })
   } catch {
     return null
   } finally {
     helpers.endedUnder(helper)
   }
 }
-const run = (host: Host, parent: Thread, helper: Thread, kind: TaskKind, text: string, label = text) =>
+const run = (panel: Panel, parent: Thread, helper: Thread, kind: TaskKind, text: string, label = text) =>
   tasks.during({ thread: parent.id, kind, label, helper: helper.id }, (signal) =>
-    helped(host, parent, helper, text, signal),
+    helped(panel, parent, helper, text, signal),
   )
-async function told(host: Host, parent: Thread, helper: Thread, kind: TaskKind, text: string, label = text) {
-  host.touched(parent)
-  const ended = await run(host, parent, helper, kind, text, label)
+async function told(panel: Panel, parent: Thread, made: Thread, kind: TaskKind, text: string, label = text) {
+  const helper = { ...made, parent: parent.id }
+  panel.touched(parent)
+  const ended = await run(panel, parent, helper, kind, text, label)
   const failed = !ended || ended.stop === 'error'
   const words = failed ? (ended?.error ?? 'The model did not answer.') : textOf(ended.turn?.parts).trim()
-  if (ended?.stop === 'stopped') host.line(parent, '', 'stopped', [helper.id])
-  else host.line(parent, `↳ ${label}\n\n${words}`, undefined, [helper.id])
+  if (ended?.stop === 'stopped') panel.line(parent, '', 'stopped', [helper.id])
+  else panel.line(parent, `↳ ${label}\n\n${words}`, undefined, [helper.id])
 }
-export function fork(host: Host, parent: Thread, prompt: string): void {
-  const copy = helperOf(parent, parent.title, true, undefined, true)
-  host.touched(parent)
-  if (prompt) void run(host, parent, copy, 'fork', prompt)
-  else host.adopt(copy)
+export function fork(panel: Panel, parent: Thread, prompt: string): void {
+  const copy = copyOf(parent, parent.title)
+  panel.touched(parent)
+  if (prompt) void run(panel, parent, copy, 'fork', prompt)
+  else panel.adopt(copy)
 }
-export async function subtask(host: Host, parent: Thread, task: string): Promise<void> {
-  await told(host, parent, helperOf(parent, task.slice(0, 80), true), 'subtask', task)
-}
+export const subtask = (panel: Panel, parent: Thread, task: string): Promise<void> =>
+  told(panel, parent, copyOf(parent, task.slice(0, 80)), 'subtask', task)
 const TAG_WORD = new RegExp(String.raw`^#${TAG_NAME}$`, 'u')
 export function batchTargets(instruction: string): { folders: string[]; tags: string[] } {
   const words = instruction.split(/\s+/).map((one) => one.replace(/^@/, '').replace(/[.,;:]+$/, ''))
@@ -73,14 +66,16 @@ export function batchTargets(instruction: string): { folders: string[]; tags: st
 }
 const MOST_NOTES = 1_000
 const EVERY_PATH = 1_000_000
-function inFolder(relative: string, folder: string): boolean {
-  const wanted = folder
-    .replace(/\\/g, '/')
-    .replace(/^(\.?\/)+/, '')
+const slashed = (path: string) => path.replace(/\\/g, '/')
+const inFolder = (relative: string, folder: string): boolean =>
+  slashed(relative)
     .toLowerCase()
-  return relative.replace(/\\/g, '/').toLowerCase().startsWith(wanted)
-}
-async function batchNotes(root: string, targets: { folders: string[]; tags: string[] }) {
+    .startsWith(
+      slashed(folder)
+        .replace(/^(\.?\/)+/, '')
+        .toLowerCase(),
+    )
+async function batchNotes(root: string, { folders, tags }: ReturnType<typeof batchTargets>) {
   const { searched } = await import('../../../search/src/api')
   const paths = new Set<string>()
   const ask = async (of: Query[], most: number, keep: (path: string) => boolean) => {
@@ -92,62 +87,54 @@ async function batchNotes(root: string, targets: { folders: string[]; tags: stri
   }
   const inOne = (path: string) => {
     const relative = within(root, path)
-    return relative !== null && targets.folders.some((folder) => inFolder(relative, folder))
+    return relative !== null && folders.some((folder) => inFolder(relative, folder))
   }
-  const folders = await ask(
-    targets.folders.map((text): Query => ({ kind: 'path', text, fold: true })),
-    EVERY_PATH,
-    inOne,
-  )
-  const tags = await ask(
-    targets.tags.map((tag): Query => ({ kind: 'tag', tag })),
-    MOST_NOTES,
-    () => true,
-  )
-  return { notes: [...paths].sort(), unfinished: UNFINISHED[endedAs(folders, tags)] }
+  const named = folders.map((text): Query => ({ kind: 'path', text, fold: true }))
+  const tagged = tags.map((tag): Query => ({ kind: 'tag', tag }))
+  const ended = endedAs(await ask(named, EVERY_PATH, inOne), await ask(tagged, MOST_NOTES, () => true))
+  return { notes: [...paths].sort(), unfinished: UNFINISHED[ended] }
 }
-function linkOf(path: string, root: string): string {
-  const relative = path.startsWith(root) ? path.slice(root.length).replace(/^[\\/]+/, '') : path
-  return relative.replace(/\\/g, '/').replace(/\.md$/i, '')
-}
-export async function batch(host: Host, parent: Thread, instruction: string): Promise<void> {
+export async function batch(panel: Panel, parent: Thread, instruction: string): Promise<void> {
   const root = workspace.spaces.find((one) => one.id === parent.space)?.root ?? workspace.activeSpace?.root
   const targets = batchTargets(instruction)
   if (!root || (!targets.folders.length && !targets.tags.length)) {
-    host.line(parent, 'Name a folder or a tag')
+    panel.line(parent, 'Name a folder or a tag')
     return
   }
   const { notes, unfinished } = await batchNotes(root, targets)
+  const left = notes.values()
   let done = 0
-  let next = 0
   const started: string[] = []
-  const one = async (signal: AbortSignal): Promise<void> => {
-    while (next < notes.length && !signal.aborted) {
-      const link = linkOf(notes[next++] ?? '', root)
-      const helper = helperOf(parent, `${instruction.slice(0, 60)}, ${link}`, false, parent.mode)
+  const worker = async (signal: AbortSignal): Promise<void> => {
+    for (const path of left) {
+      if (signal.aborted) return
+      const link = slashed(within(root, path) ?? path).replace(/\.md$/i, '')
+      const helper = { ...freshOf(parent, `${instruction.slice(0, 60)}, ${link}`), parent: parent.id }
       started.push(helper.id)
-      const text = `${instruction}\n\nWork on this one note only: [[${link}]]`
-      const ended = await helped(host, parent, helper, text, signal)
+      const ended = await helped(
+        panel,
+        parent,
+        helper,
+        `${instruction}\n\nWork on this one note only: [[${link}]]`,
+        signal,
+      )
       if (ended && ended.stop !== 'error' && ended.stop !== 'stopped') done++
     }
   }
-  host.touched(parent)
+  panel.touched(parent)
   await tasks.during({ thread: parent.id, kind: 'batch', label: instruction }, (signal) =>
-    Promise.all(Array.from({ length: Math.min(AT_ONCE, notes.length) }, () => one(signal))),
+    Promise.all(Array.from({ length: AT_ONCE }, () => worker(signal))),
   )
   const said = [`↳ ${instruction}`, `✓ ${done}/${notes.length}`, ...(unfinished === null ? [] : [unfinished])]
-  host.line(parent, said.join('\n\n'), undefined, started)
+  panel.line(parent, said.join('\n\n'), undefined, started)
 }
-export function researchPrompt(question: string): string {
-  return [
+export const researchPrompt = (question: string): string =>
+  [
     `Research this question: ${question}`,
     'Search the web and read the pages with your browser tools, in tabs of your own; follow the best sources and cross-check what they say.',
     'Then write a report as one new note under Research/ with create_note, named after the question:',
     'a short answer first, then the findings, each claim with a numbered citation, and the sources as a numbered list of links at the end.',
     'Answer here with the note’s name and the short answer.',
   ].join(' ')
-}
-export async function research(host: Host, parent: Thread, question: string): Promise<void> {
-  const helper = helperOf(parent, question.slice(0, 80), false, parent.mode)
-  await told(host, parent, helper, 'research', researchPrompt(question), question)
-}
+export const research = (panel: Panel, parent: Thread, question: string): Promise<void> =>
+  told(panel, parent, freshOf(parent, question.slice(0, 80)), 'research', researchPrompt(question), question)

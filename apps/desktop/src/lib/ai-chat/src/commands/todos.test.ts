@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { Thread } from '../../../ai-providers/src/chat/types'
-import type { Host } from '../commands/host'
+import type { Panel } from './types'
 
 vi.mock('../../../tasks-model/src/api', () => ({
   listed: () => ({
@@ -11,17 +11,11 @@ vi.mock('../../../tasks-model/src/api', () => ({
     ],
   }),
 }))
-const { planDay, showTasks } = await import('./todos')
-function host(said = '') {
-  const ask = vi.fn(() => Promise.resolve(said))
-  const lines: { text: string; code?: string }[] = []
-  const sent: { text: string; once: unknown }[] = []
-  const fake = {
-    panel: { send: (text: string, _thread: Thread, once: unknown) => sent.push({ text, once }) },
-    line: (_thread: Thread, text: string, code?: string) => lines.push({ text, ...(code ? { code } : {}) }),
-    ask,
-  }
-  return { fake: fake as unknown as Host, lines, sent, ask }
+const { planPrompt, showTasks } = await import('./todos')
+function host() {
+  const lines: { text: string; code?: string | undefined }[] = []
+  const fake = { line: (_thread: Thread, text: string, code?: string) => lines.push({ text, code }) }
+  return { fake: fake as unknown as Panel, lines }
 }
 const thread = { id: 't' } as Thread
 const shown = (lines: { text: string }[]) =>
@@ -41,11 +35,7 @@ describe('/tasks', () => {
   })
 })
 describe('/today', () => {
-  test('asks the model to plan in Auto mode, with what the reader added', () => {
-    const { fake, sent } = host()
-    planDay(fake, thread, 'gym at six')
-    expect(sent[0]?.text).toMatch(/^Plan my day\./)
-    expect(sent[0]?.text).toMatch(/gym at six$/)
-    expect(sent[0]?.once).toEqual({ mode: 'auto' })
+  test('asks the model to plan, with what the reader added', () => {
+    expect(planPrompt('gym at six')).toMatch(/^Plan my day\.[^]*gym at six$/)
   })
 })

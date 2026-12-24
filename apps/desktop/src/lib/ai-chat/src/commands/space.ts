@@ -1,77 +1,57 @@
 import { workspace } from '../../../workspace/src/api'
 import type { Thread } from '../../../ai-providers/src/api'
 import { found, foundNamed, fromOthers, rootOfSpace } from './found'
-import type { Host } from './host'
 import { type Held, STYLES } from './instructions'
-import { commandName } from './notes'
+import { commandName, type NoteKind } from './notes'
+import type { CommandContext, Panel } from './types'
 
-export function mention({ panel }: Host, thing: string): void {
-  panel.text = `@${thing.trim().replace(/^@/, '')}`
+export function mention({ panel, args }: CommandContext): void {
+  panel.text = `@${args.trim().replace(/^@/, '')}`
 }
-function listed(names: readonly string[], chosen?: string, prefix = ''): string {
-  return names.map((name) => `${name === chosen ? '● ' : ''}${prefix}${name}`).join('  ') || '∅'
-}
-export async function skills(host: Host, thread: Thread | null, args: string): Promise<void> {
+const listed = (names: readonly string[], chosen?: string): string =>
+  names.map((name) => `${name === chosen ? '● ' : ''}${name}`).join('  ') || '∅'
+export async function skills({ panel, thread, args }: CommandContext): Promise<void> {
   const notes = (await found()).filter((one) => one.kind === 'command')
   const name = commandName(args)
-  const one = name ? notes.find((note) => note.name === name) : null
-  if (one) {
-    await workspace.open(one.path)
-    return
-  }
-  if (thread)
-    host.line(
-      thread,
-      listed(
-        notes.map((note) => note.name),
-        undefined,
-        '/',
-      ),
-    )
+  const one = name && notes.find((note) => note.name === name)
+  if (one) await workspace.open(one.path)
+  else if (thread) panel.line(thread, listed(notes.map((note) => `/${note.name}`)))
 }
-async function inThreadSpace(thread: Thread) {
+async function namesIn(thread: Thread, kind: NoteKind): Promise<string[]> {
   const root = rootOfSpace(thread.space)
-  return root ? await found(root) : []
+  return root ? (await found(root)).filter((one) => one.kind === kind).map((one) => one.name) : []
 }
-export async function agents(host: Host, open: Thread, args: string): Promise<void> {
-  const held = open as Held
+export async function agents(panel: Panel, open: Thread, args: string): Promise<void> {
+  const held: Held = open
   const name = commandName(args)
   if (!name) {
-    const profiles = (await inThreadSpace(open)).filter((one) => one.kind === 'agent').map((one) => one.name)
-    host.line(open, listed(profiles, held.agent))
+    panel.line(open, listed(await namesIn(open, 'agent'), held.agent))
     return
   }
-  if (name === 'none' || name === 'default') {
-    delete held.agent
-    host.touched(open)
-    return
+  if (name === 'none' || name === 'default') delete held.agent
+  else {
+    const root = rootOfSpace(open.space)
+    const profile = root ? await foundNamed('agent', name, root) : null
+    if (!profile) {
+      panel.line(open, 'No such agent')
+      return
+    }
+    held.agent = profile.name
+    if (profile.model) panel.modelNamed(profile.model, open)
+    if (profile.effort) panel.setEffort(profile.effort, open)
+    if (profile.mode && !(await fromOthers(profile.path))) panel.setMode(profile.mode, open)
   }
-  const root = rootOfSpace(open.space)
-  const profile = root ? await foundNamed('agent', name, root) : null
-  if (!profile) {
-    host.line(open, 'No such agent')
-    return
-  }
-  held.agent = profile.name
-  if (profile.model) host.panel.modelNamed(profile.model, open)
-  if (profile.effort) host.panel.setEffort(profile.effort, open)
-  if (profile.mode && !(await fromOthers(profile.path))) host.panel.setMode(profile.mode, open)
-  host.touched(open)
+  panel.touched(open)
 }
-export async function outputStyle(host: Host, open: Thread, args: string): Promise<void> {
-  const held = open as Held
+export async function outputStyle(panel: Panel, open: Thread, args: string): Promise<void> {
+  const held: Held = open
   const name = commandName(args)
-  const notes = (await inThreadSpace(open)).filter((one) => one.kind === 'output-style').map((one) => one.name)
-  const all = [...Object.keys(STYLES), ...notes]
-  if (!name) {
-    host.line(open, listed(all, held.style ?? 'default'))
-    return
-  }
-  if (!all.includes(name)) {
-    host.line(open, 'No such style')
+  const all = [...Object.keys(STYLES), ...(await namesIn(open, 'output-style'))]
+  if (!name || !all.includes(name)) {
+    panel.line(open, name ? 'No such style' : listed(all, held.style ?? 'default'))
     return
   }
   if (name === 'default') delete held.style
   else held.style = name
-  host.touched(open)
+  panel.touched(open)
 }

@@ -1,208 +1,197 @@
 import { settingsWindow } from '@orden/contracts'
-import { isEffort } from '../chat/effort'
-import { type Effort, type Mode, type Thread, noMoreThan } from '../../../ai-providers/src/api'
+import { effortNamed } from '../chat/effort'
+import { noMoreThan, present } from '../../../ai-providers/src/api'
+import type { Mode, Provider, ProviderKind, Thread } from '../../../ai-providers/src/api'
 import { sign, doctor, status, usage } from './account'
-import { availability } from './available'
 import { catchup, reply } from './chats'
 import { autocompact, copy, exportThread, listJobs, recap } from './conversation'
 import { foundNow, fromOthers } from './found'
 import { batch, fork, research, subtask } from './helpers'
-import { type Host, hostOf, sendHere } from './host'
 import { expand, type NoteCommand } from './notes'
 import { goal, loop } from './running'
 import { agents, mention, outputStyle, skills } from './space'
-import { ROWS, takenNames } from './table'
 import { tasks } from './tasks.svelte'
-import { planDay, showTasks } from './todos'
-import type { CommandContext, Panel, PanelCommand } from './types'
-import { explain, review, rewrite, summarize } from './words'
+import { planPrompt, showTasks } from './todos'
+import type { CommandContext, Panel, PanelCommand, Way } from './types'
+import { explainPrompt, reviewPrompt, rewrite, summarizePrompt } from './words'
 import { message } from '../../../ui-kit/src/api'
 
-interface ReviewCommands {
-  rewind(context: CommandContext): void | Promise<void>
-  changes(context: CommandContext): void | Promise<void>
+interface Asked extends CommandContext {
+  here: () => Thread
 }
-const REVIEW = import.meta.glob<ReviewCommands>('../review/commands.ts')
-const loadReview = Object.values(REVIEW)[0]
-async function reviewCommand(which: keyof ReviewCommands, context: CommandContext): Promise<void> {
-  if (loadReview) await (await loadReview())[which](context)
+type Run = (asked: Asked) => unknown
+interface Row {
+  name: string
+  args: string
+  synonyms: string[]
+  description: string
+  run: Run
 }
-function threadOf(context: CommandContext): Thread {
-  return context.thread ?? context.panel.ensure()
+function row(usage: string, synonyms: string[], description: string, run: Run): Row {
+  const [name = '', ...args] = usage.split(' ')
+  return { name, args: args.join(' '), synonyms, description, run }
 }
-async function report(host: Host, context: CommandContext, said: Promise<string>): Promise<void> {
-  const thread = threadOf(context)
-  const words = await said
-  host.line(thread, words)
-}
-export function effortIn(args: string): Effort | 'next' {
-  const word = args.trim().toLowerCase()
-  if (word === 'extra' || word === 'x-high') return 'xhigh'
-  if (word === 'none') return 'off'
-  return isEffort(word) ? word : 'next'
-}
+const reviewing = () => import('../review/commands')
 function onOff(args: string): boolean | undefined {
   const word = args.trim().toLowerCase()
   return word === 'on' ? true : word === 'off' ? false : undefined
 }
-type Run = (context: CommandContext, host: Host) => unknown
-function inMode(mode: Mode): Run {
-  return ({ args, panel }) => {
+const inThread =
+  (run: (panel: Panel, thread: Thread, args: string) => unknown): Run =>
+  ({ panel, here, args }) =>
+    run(panel, here(), args)
+const withWords =
+  (run: (panel: Panel, thread: Thread, args: string) => unknown): Run =>
+  async ({ panel, here, args }) => {
+    const thread = here()
+    if (args) await run(panel, thread, args)
+  }
+const inMode =
+  (mode: Mode): Run =>
+  ({ args, panel }) => {
     panel.setMode(mode)
     if (args) panel.send(args)
   }
-}
-function given(run: (host: Host, thread: Thread, args: string) => Promise<void>): Run {
-  return async (context, host) => {
-    const thread = threadOf(context)
-    if (context.args) await run(host, thread, context.args)
+const asking =
+  (prompt: (args: string) => string, once?: Way): Run =>
+  ({ args, panel, here }) =>
+    panel.send(prompt(args), here(), once)
+const telling =
+  (words: (provider: Provider | null, thread: Thread | null) => Promise<string>): Run =>
+  async ({ panel, thread, here }) => {
+    const to = here()
+    panel.line(to, await words(panel.provider, thread))
   }
+const settings = (page: Parameters<ReturnType<typeof settingsWindow>['show']>[0]) => () => settingsWindow().show(page)
+async function named({ panel, thread }: Asked): Promise<void> {
+  if (thread?.turns.length) await panel.rename((await recap(thread)) || undefined, thread.id)
 }
-const RUNS: Record<string, Run> = {
-  new: async ({ args, panel }) => {
+const ROWS: readonly Row[] = [
+  row('new [name]', ['clear', 'reset'], 'New thread', async ({ args, panel }) => {
     panel.newThread()
     if (args) await panel.rename(args)
-  },
-  resume: ({ args, panel }) => panel.showThreads(args),
-  rename: async ({ args, thread, panel }, host) => {
-    if (args || !thread?.turns.length) await panel.rename(args || undefined)
-    else await panel.rename((await recap(host, thread)) || undefined, thread.id)
-  },
-  recap: async ({ thread, panel }, host) => {
-    if (thread?.turns.length) await panel.rename((await recap(host, thread)) || undefined, thread.id)
-  },
-  branch: ({ args, panel }) => panel.branch(args || undefined),
-  fork: ({ args, thread }, host) => {
-    if (thread) fork(host, thread, args)
-  },
-  rewind: (context) => reviewCommand('rewind', context),
-  compact: ({ args, panel }) => panel.compact(args || undefined),
-  autocompact: (context, host) => autocompact(host, threadOf(context), context.args),
-  context: ({ panel }) => panel.openContext(),
-  btw: async ({ args, thread, panel }) => {
+  }),
+  row('resume [name]', ['continue', 'history'], 'Open a past thread', ({ args, panel }) => panel.showThreads(args)),
+  row('rename [name]', ['title'], 'Rename the thread', (asked) =>
+    asked.args || !asked.thread?.turns.length ? asked.panel.rename(asked.args || undefined) : named(asked),
+  ),
+  row('recap', [], 'One line about the thread', named),
+  row('branch [name]', [], 'Branch from here', ({ args, panel }) => panel.branch(args || undefined)),
+  row('fork [prompt]', [], 'Copy it into the background', ({ args, thread, panel }) => {
+    if (thread) fork(panel, thread, args)
+  }),
+  row('rewind', ['undo', 'checkpoint'], 'Go back to a message', async (asked) => (await reviewing()).rewind(asked)),
+  row('compact [focus]', [], 'Summarize the older turns', ({ args, panel }) => panel.compact(args || undefined)),
+  row('autocompact [auto|<tokens>|off]', [], 'When it compacts', inThread(autocompact)),
+  row('context [all]', [], 'What fills the window', ({ panel }) => panel.openContext()),
+  row('btw [question]', ['side'], 'A side chat beside this one', async ({ args, here }) => {
     const { side } = await import('../quick.svelte')
-    side.aside(thread ?? panel.ensure())
+    side.aside(here())
     if (args && side.open) {
       side.question = args
       await side.ask()
     }
-  },
-  copy: async ({ args, thread }) => {
-    if (thread) await copy(thread, args)
-  },
-  export: async ({ args, thread, panel }) => {
-    if (thread) await exportThread(panel, thread, args)
-    else await panel.exportThread()
-  },
-  archive: ({ panel }) => panel.archive(),
-  delete: ({ panel }) => panel.remove(),
-  stop: ({ thread, panel }) => {
+  }),
+  row('copy [n]', [], 'Copy an answer', ({ args, thread }) => thread && copy(thread, args)),
+  row('export [note]', ['save'], 'Save as a note', ({ args, thread, panel }) =>
+    thread ? exportThread(panel, thread, args) : panel.exportThread(),
+  ),
+  row('archive', [], 'Archive the thread', ({ panel }) => panel.archive()),
+  row('delete', [], 'Delete the thread', ({ panel }) => panel.remove()),
+  row('stop', [], 'Stop everything it runs', ({ thread, panel }) => {
     panel.stop()
     if (thread) tasks.stop(thread.id)
-  },
-  jobs: (context, host) => listJobs(host, threadOf(context)),
-  focus: ({ panel }) => panel.toggleFolded(),
-  help: ({ panel }) => {
-    panel.text = '/'
-  },
-  model: ({ args, panel }) => {
+  }),
+  row('jobs', ['ps', 'bashes'], 'Background work', inThread(listJobs)),
+  row('focus', [], 'Fold tools and thinking', ({ panel }) => panel.toggleFolded()),
+  row('help', [], 'Commands and keys', ({ panel }) => (panel.text = '/')),
+  row('model [name]', ['models'], 'Choose the model', ({ args, panel }) => {
     if (!args || !panel.modelNamed(args)) panel.openModels()
-  },
-  effort: ({ args, panel }) => panel.setEffort(effortIn(args)),
-  fast: ({ args, panel }) => panel.setFast(onOff(args)),
-  'output-style': (context, host) => outputStyle(host, threadOf(context), context.args),
-  approve: inMode('approve'),
-  plan: inMode('plan'),
-  auto: inMode('auto'),
-  full: inMode('full'),
-  agents: (context, host) => agents(host, threadOf(context), context.args),
-  permissions: () => settingsWindow().show('agents'),
-  goal: (context, host) => goal(host, threadOf(context), context.args),
-  loop: (context, host) => loop(host, threadOf(context), context.args),
-  subtask: given(subtask),
-  bg: ({ args, panel }) => {
+  }),
+  row('effort [level|auto]', ['reasoning', 'think'], 'How hard it thinks', ({ args, panel }) =>
+    panel.setEffort(effortNamed(args) ?? 'next'),
+  ),
+  row('fast [on|off]', [], 'The faster tier', ({ args, panel }) => panel.setFast(onOff(args))),
+  row('output-style [style]', ['personality', 'style'], 'How answers read', inThread(outputStyle)),
+  row('approve [task]', ['ask'], 'Approve mode', inMode('approve')),
+  row('plan [task]', [], 'Plan mode', inMode('plan')),
+  row('auto [task]', ['agent'], 'Auto mode', inMode('auto')),
+  row('full [task]', ['yolo', 'bypass'], 'Full permissions', inMode('full')),
+  row('agents [name]', ['subagents'], 'Agent profile', inThread(agents)),
+  row('permissions', ['approvals', 'allowed-tools'], 'What the agent may do', settings('agents')),
+  row('goal [condition|pause|resume|clear]', [], 'Work toward a goal', inThread(goal)),
+  row('loop [interval] [prompt]', ['proactive'], 'Run again and again', inThread(loop)),
+  row('subtask <task>', [], 'A helper in the background', withWords(subtask)),
+  row('bg [prompt]', ['background'], 'Send, and start another', ({ args, panel }) => {
     if (args) panel.send(args)
     panel.newThread()
-  },
-  batch: given(batch),
-  'deep-research': given(research),
-  mention: ({ args }, host) => mention(host, args),
-  'add-space': ({ args }, host) => mention(host, args),
-  skills: ({ args, thread }, host) => skills(host, thread, args),
-  mcp: () => settingsWindow().show('agents'),
-  shorter: () => rewrite('shorter'),
-  longer: () => rewrite('longer'),
-  fix: () => rewrite('grammar'),
-  translate: ({ args }) => rewrite('translate', args),
-  explain: ({ thread }, host) => explain(host, thread),
-  summarize: ({ args, thread }, host) => summarize(host, thread, args),
-  review: ({ args, thread }, host) => review(host, thread, args),
-  diff: (context) => reviewCommand('changes', context),
-  tasks: (context, host) => showTasks(host, threadOf(context), context.args),
-  today: ({ args, thread }, host) => planDay(host, thread, args),
-  catchup: (context, host) => catchup(host, threadOf(context), context.args),
-  reply: (context, host) => reply(host, threadOf(context), context.args),
-  status: (context, host) => report(host, context, status(context.thread, host.panel.provider)),
-  usage: (context, host) => report(host, context, usage(context.thread, host.panel.provider)),
-  login: (_context, host) => sign(host.panel.provider, false),
-  logout: (_context, host) => sign(host.panel.provider, true),
-  doctor: (context, host) => report(host, context, doctor(host.panel.provider)),
-  config: () => settingsWindow().show('ai'),
-  keybindings: () => settingsWindow().show('shortcuts'),
-  theme: async () => (await import('../../../theme-looks/src/api')).pickTheme(),
-  vim: async () => {
-    const { modes } = await import('../../../modes/src/api')
-    modes.toggle('vim')
-  },
-  voice: ({ args, panel }) => panel.voice(onOff(args)),
-}
-async function guarded(host: Host, context: CommandContext, run: Run | undefined): Promise<void> {
-  try {
-    await run?.(context, host)
-  } catch (error) {
-    if (context.thread) host.line(context.thread, message(error, 'The model did not answer.'))
-  }
-}
-function noteRow(note: NoteCommand, host: Host): PanelCommand {
-  const onceIn = async (thread: Thread) => {
+  }),
+  row('batch <instruction>', [], 'One instruction over many notes', withWords(batch)),
+  row('deep-research <question>', ['research'], 'A cited report', withWords(research)),
+  row('mention <thing>', ['add', 'attach'], 'Attach something', mention),
+  row('add-space <space>', ['add-dir'], 'Reach another space', mention),
+  row('skills [name]', ['commands', 'prompts'], 'Your own commands', skills),
+  row('mcp', ['tools'], 'Tools', settings('agents')),
+  row('shorter', [], 'Shorter', () => rewrite('shorter')),
+  row('longer', [], 'Longer', () => rewrite('longer')),
+  row('fix', ['grammar'], 'Fix grammar', () => rewrite('grammar')),
+  row('translate [language]', [], 'Translate', ({ args }) => rewrite('translate', args)),
+  row('explain', [], 'Explain', asking(explainPrompt)),
+  row('summarize [note]', [], 'Summarize', asking(summarizePrompt, { mode: 'auto' })),
+  row('review [note|changes]', ['code-review'], 'Review', asking(reviewPrompt, { mode: 'auto' })),
+  row('diff', ['changes'], 'What it changed', async (asked) => (await reviewing()).changes(asked)),
+  row('tasks [filter|words]', [], 'To-dos', inThread(showTasks)),
+  row('today [wishes]', ['plan-day'], 'Plan my day', asking(planPrompt, { mode: 'auto' })),
+  row('catchup [chat]', [], 'What I missed in chats', inThread(catchup)),
+  row('reply [wishes]', [], 'A reply for this chat', inThread(reply)),
+  row('status', [], 'Status', telling(status)),
+  row('usage', ['cost', 'stats', 'rate-limit-options'], 'Usage', telling(usage)),
+  row('login', [], 'Sign in', ({ panel }) => sign(panel.provider, false)),
+  row('logout', [], 'Sign out', ({ panel }) => sign(panel.provider, true)),
+  row('doctor', ['checkup', 'debug-config'], 'Check the setup', telling(doctor)),
+  row('config', ['settings'], 'Settings', settings('ai')),
+  row('keybindings', ['keymap'], 'Shortcuts', settings('shortcuts')),
+  row('theme', [], 'Switch theme', async () => (await import('../../../theme-looks/src/api')).pickTheme()),
+  row('vim', [], 'Vim keys', async () => (await import('../../../modes/src/api')).modes.toggle('vim')),
+  row('voice [on|off]', [], 'Dictate', ({ args, panel }) => panel.voice(onOff(args))),
+]
+const TAKEN = new Set(ROWS.flatMap((one) => [one.name, ...one.synonyms]))
+const FAST: readonly ProviderKind[] = ['anthropic', 'openai', 'codex']
+const asked = (context: CommandContext, panel: Panel): Asked => ({
+  ...context,
+  panel,
+  here: () => context.thread ?? panel.ensure(),
+})
+const noteRow = (note: NoteCommand, panel: Panel): PanelCommand => ({
+  name: note.name,
+  synonyms: [],
+  ...present({ args: note.arguments.map((one) => `<${one}>`).join(' '), description: note.description }),
+  source: note.path,
+  available: () => true,
+  run: async (context) => {
+    const thread = asked(context, panel).here()
     const theirs = note.mode ? await fromOthers(note.path) : false
     const mode = note.mode && theirs ? noMoreThan(note.mode, thread.mode) : note.mode
-    return {
-      ...(note.model ? { model: note.model } : {}),
-      ...(note.effort ? { effort: note.effort } : {}),
-      ...(mode ? { mode } : {}),
-    }
-  }
-  return {
-    name: note.name,
-    synonyms: [],
-    ...(note.arguments.length ? { args: note.arguments.map((one) => `<${one}>`).join(' ') } : {}),
-    ...(note.description ? { description: note.description } : {}),
-    source: note.path,
-    available: () => true,
-    run: async (context) => {
-      const { args } = context
-      const thread = threadOf(context)
-      const once = await onceIn(thread)
-      sendHere(host, thread, expand(note, args), Object.keys(once).length ? once : undefined)
-    },
-  }
-}
+    const once = present({ model: note.model, effort: note.effort, mode })
+    panel.send(expand(note, context.args), thread, Object.keys(once).length ? once : undefined)
+  },
+})
 export function commands(panel: Panel): readonly PanelCommand[] {
-  const host = hostOf(panel)
-  const ready = { review: !!loadReview }
-  const builtIn = ROWS.map((row): PanelCommand => ({
-    name: row.name,
-    synonyms: [...row.synonyms],
-    ...(row.args ? { args: row.args } : {}),
-    description: row.description,
+  const builtIn = ROWS.map(({ name, synonyms, args, description, run }): PanelCommand => ({
+    name,
+    synonyms,
+    ...present({ args }),
+    description,
     source: 'orden',
-    available: (kind) => availability(row.name, kind, ready),
-    run: (context) => guarded(host, context, RUNS[row.name]),
+    available: (kind) => name !== 'fast' || FAST.includes(kind) || 'No faster tier here',
+    async run(context) {
+      try {
+        await run(asked(context, panel))
+      } catch (error) {
+        if (context.thread) panel.line(context.thread, message(error, 'The model did not answer.'))
+      }
+    },
   }))
-  const taken = takenNames()
-  const own = foundNow()
-    .filter((one) => one.kind === 'command' && !taken.has(one.name))
-    .map((one) => noteRow(one, host))
-  return [...builtIn, ...own]
+  const own = foundNow().filter((one) => one.kind === 'command' && !TAKEN.has(one.name))
+  return [...builtIn, ...own.map((one) => noteRow(one, panel))]
 }

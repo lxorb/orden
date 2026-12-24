@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { defaultLanguage, languageNames, nameOfLanguage, rewriteMessages, stillThere, VERBS } from './rewrite'
+import { defaultLanguage, LANGUAGES, nameOfLanguage, rewriteMessages, stillThere, VERBS } from './rewrite'
 
 describe('the verbs', () => {
   test('are the four, with the two about length first', () => {
@@ -36,7 +36,7 @@ describe('what one rewrite sends', () => {
 })
 describe('the language a translation goes into', () => {
   test('is offered as the languages the app itself has', () => {
-    const ids = languageNames().map((one) => one.id)
+    const ids = LANGUAGES.map((one) => one.id)
     expect(ids).toContain('en')
     expect(ids).toContain('de')
     expect(ids).not.toContain('system')
