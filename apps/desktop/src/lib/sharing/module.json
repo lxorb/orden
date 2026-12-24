@@ -6,13 +6,10 @@
     "accounts",
     "collab",
     "platform",
-    "protect",
     "ui-controls",
     "ui-kit",
     "sync-mirror",
     "file-ops",
-    "documents",
-    "gates",
-    "glyphs"
+    "documents"
   ]
 }

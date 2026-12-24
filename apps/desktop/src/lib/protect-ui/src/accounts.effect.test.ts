@@ -1,25 +1,25 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { settle } from '../../../../../test/effects/settle'
+import { settle } from '../../../../test/effects/settle'
 
-vi.mock('../../../protect/src/password', async (original) => {
-  const real = await original<typeof import('../../../protect/src/password')>()
+vi.mock('../../protect/src/password', async (original) => {
+  const real = await original<typeof import('../../protect/src/password')>()
   return { ...real, hashPassword: (words: string) => real.hashPassword(words, { n: 16, r: 1, p: 1 }) }
 })
 
 const owner = vi.hoisted(() => ({ can: false }))
-vi.mock('../../../protect/src/device', () => ({
+vi.mock('../../owner-check/src/device', () => ({
   deviceCan: () => Promise.resolve(owner.can),
   deviceName: () => 'Windows Hello',
   deviceSays: () => Promise.resolve(true),
 }))
-const { account } = await import('../../../accounts/src/api')
-const { busy } = await import('../../../ui-kit/src/busy.svelte')
-const { workspace } = await import('../../../workspace/src/api')
-const { unlocks } = await import('../../../protect/src/unlocked.svelte')
-const { hashPassword } = await import('../../../protect/src/password')
+const { account } = await import('../../accounts/src/api')
+const { busy } = await import('../../ui-kit/src/busy.svelte')
+const { workspace } = await import('../../workspace/src/api')
+const { unlocks } = await import('../../protect/src/unlocked.svelte')
+const { hashPassword } = await import('../../protect/src/password')
 const { protect, unlockAt } = await import('./unlocking')
-const PromptSheet = (await import('../../../surfaces/src/PromptSheet.svelte')).default
+const PromptSheet = (await import('../../surfaces/src/PromptSheet.svelte')).default
 const LockScreen = (await import('./LockScreen.svelte')).default
 const protection = workspace.protection
 let shown: ReturnType<typeof mount>[] = []

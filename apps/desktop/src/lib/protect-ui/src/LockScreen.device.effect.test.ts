@@ -1,9 +1,9 @@
 import { mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { settle } from '../../../../../test/effects/settle'
+import { settle } from '../../../../test/effects/settle'
 
 const owner = vi.hoisted(() => ({ can: true, says: true, asked: 0 }))
-vi.mock('../../../protect/src/device', () => ({
+vi.mock('../../owner-check/src/device', () => ({
   deviceCan: () => Promise.resolve(owner.can),
   deviceName: () => 'Touch ID',
   deviceSays: () => {
@@ -11,8 +11,8 @@ vi.mock('../../../protect/src/device', () => ({
     return Promise.resolve(owner.can && owner.says)
   },
 }))
-const { workspace } = await import('../../../workspace/src/api')
-const { unlocks } = await import('../../../protect/src/unlocked.svelte')
+const { workspace } = await import('../../workspace/src/api')
+const { unlocks } = await import('../../protect/src/unlocked.svelte')
 const LockScreen = (await import('./LockScreen.svelte')).default
 const ROOT = '/space'
 const NOTE = `${ROOT}/Diary.md`

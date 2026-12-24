@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const asked = vi.hoisted(() => ({ answer: true, titles: [] as string[] }))
-vi.mock('../../../ui-kit/src/prompt.svelte', () => ({
+vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
     confirm: (options: { title: string }) => {
       asked.titles.push(options.title)
@@ -9,9 +9,9 @@ vi.mock('../../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
-const { workspace } = await import('../../../workspace/src/api')
-const { hiddenKinds } = await import('../../../gates/src/api')
-const { unlocks } = await import('../../../protect/src/unlocked.svelte')
+const { workspace } = await import('../../workspace/src/api')
+const { hiddenKinds } = await import('../../gates/src/api')
+const { unlocks } = await import('../../protect/src/unlocked.svelte')
 const { protectEntries } = await import('./entries')
 const { protect, unprotect } = await import('./unlocking')
 const ROOT = '/space'

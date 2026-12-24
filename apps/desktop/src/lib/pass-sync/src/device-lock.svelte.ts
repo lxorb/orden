@@ -3,11 +3,10 @@ import { WrongSecret } from '@orden/pass/crypto'
 import { openForDevice, sealForDevice } from '@orden/pass/device'
 import type { KdfParams } from '@orden/pass/kdf'
 import { secrets } from '../../platform/src/api'
-import { ownerCheck } from '../../protect/src/api'
+import { deviceCan, deviceSays } from '../../owner-check/src/api'
 import { clearPinTries, readDevice, settled, spendPinTry, writeDevice, type DeviceRow } from './local'
 import type { LockWay } from './settings'
 
-export const { deviceCan, deviceName, deviceSays } = await ownerCheck()
 type Root = Uint8Array<ArrayBuffer>
 type Keychain = Awaited<ReturnType<typeof secrets>>
 export const PIN_TRIES = 5

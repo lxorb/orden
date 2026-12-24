@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
-const { workspace } = await import('../../../workspace/src/api')
-const { hiddenKinds } = await import('../../../gates/src/api')
-const { unlocks } = await import('../../../protect/src/unlocked.svelte')
+const { workspace } = await import('../../workspace/src/api')
+const { hiddenKinds } = await import('../../gates/src/api')
+const { unlocks } = await import('../../protect/src/unlocked.svelte')
 const { protectEntries } = await import('./entries')
-const { generalPane } = await import('../../../settings/src/general-pane')
+const { generalPane } = await import('../../settings/src/general-pane')
 const ROOT = '/space'
 const DIARY = `${ROOT}/Diary.md`
 const PLANS = `${ROOT}/Plans.md`
