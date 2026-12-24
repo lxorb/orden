@@ -1,0 +1,95 @@
+import '../../sync-ports'
+import { hash32 } from '@orden/sync-core'
+import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
+import { expect, test, vi } from 'vitest'
+import { freshDevice, restarted } from '../test/sim-device'
+import type { Engine } from './engine'
+import { firstPass } from './migrate'
+
+const at = vi.hoisted(() => ({ list: (): unknown[] => [] }))
+vi.mock('../../crate/src/api', async (original) => ({
+  ...(await original<typeof import('../../crate/src/api')>()),
+  scanSpace: () => Promise.resolve(at.list()),
+}))
+const { scanned } = await import('./watching')
+const ROOT = '/fresh/here'
+const places = (engine: Engine) =>
+  Object.fromEntries(
+    [...(engine.core.spaces.get('sim')?.entries.values() ?? [])]
+      .filter((one) => one.local_path && !one.deleted)
+      .map((one) => [one.id, one.local_path]),
+  )
+async function closed(files: Record<string, string>, change: Record<string, string | null>) {
+  const account = new ReferenceAccount(new Clock(), [])
+  const device = await freshDevice(account, 'here', files)
+  const { disk } = device
+  at.list = () => [
+    ...[...disk.folders].filter((path) => path !== ROOT).map((path) => ({ path, dir: true, mtime: 0, size: 0 })),
+    ...[...disk.files].map(([path, text]) => ({ path, dir: false, mtime: hash32(text), size: text.length })),
+  ]
+  let { engine } = device
+  const look = () => scanned({ engine, ready: () => true, changed: () => undefined }, ROOT)
+  expect(await firstPass(engine.core, device.space(), null)).toBe(true)
+  await engine.pass('sim')
+  await look()
+  const before = places(engine)
+  engine = await restarted(device, engine)
+  for (const [from, to] of Object.entries(change)) {
+    if (to === null) await disk.typed(`${ROOT}/${from}`, `${disk.files.get(`${ROOT}/${from}`) ?? ''} more`)
+    else await disk.move(`${ROOT}/${from}`, `${ROOT}/${to}`)
+  }
+  await look()
+  const after = places(engine)
+  await engine.pass('sim')
+  const seen = (await account.view()).entries
+  expect(new Set(seen.map((one) => one.id))).toEqual(new Set(Object.keys(after)))
+  return Object.entries(before)
+    .map(([id, path]) => `${path} -> ${after[id] ?? 'gone'}`)
+    .sort()
+}
+const WORK = { 'Work/a.md': 'first', 'Work/Sub/b.md': 'second', 'c.md': 'third' }
+test.each([
+  [
+    'a folder renamed',
+    WORK,
+    { Work: 'Job' },
+    ['Work -> Job', 'Work/Sub -> Job/Sub', 'Work/Sub/b.md -> Job/Sub/b.md', 'Work/a.md -> Job/a.md', 'c.md -> c.md'],
+  ],
+  [
+    'a folder renamed and a note in it changed',
+    WORK,
+    { 'Work/a.md': null, Work: 'Job' },
+    ['Work -> Job', 'Work/Sub -> Job/Sub', 'Work/Sub/b.md -> Job/Sub/b.md', 'Work/a.md -> Job/a.md', 'c.md -> c.md'],
+  ],
+  [
+    'a folder renamed, and one in it too',
+    WORK,
+    { 'Work/Sub': 'Work/Deep', Work: 'Job' },
+    ['Work -> Job', 'Work/Sub -> Job/Deep', 'Work/Sub/b.md -> Job/Deep/b.md', 'Work/a.md -> Job/a.md', 'c.md -> c.md'],
+  ],
+  [
+    'a note renamed',
+    WORK,
+    { 'c.md': 'Work/d.md' },
+    [
+      'Work -> Work',
+      'Work/Sub -> Work/Sub',
+      'Work/Sub/b.md -> Work/Sub/b.md',
+      'Work/a.md -> Work/a.md',
+      'c.md -> Work/d.md',
+    ],
+  ],
+  ['notes of the same words', { 'a.md': 'same', 'b.md': 'same' }, { 'a.md': 'x.md' }, ['a.md -> x.md', 'b.md -> b.md']],
+  [
+    'two notes of the same words',
+    { 'a.md': 'same', 'b.md': 'same' },
+    { 'a.md': 'x.md', 'b.md': 'y.md' },
+    ['a.md -> gone', 'b.md -> gone'],
+  ],
+  ['an empty note', { 'a.md': '', 'b.md': 'words' }, { 'a.md': 'x.md' }, ['a.md -> gone', 'b.md -> b.md']],
+] as [string, Record<string, string>, Record<string, string | null>, string[]][])(
+  '%s while the app was closed',
+  async (_what, files, change, now) => {
+    expect(await closed(files, change)).toEqual(now)
+  },
+)

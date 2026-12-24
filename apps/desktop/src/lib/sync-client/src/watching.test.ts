@@ -20,7 +20,12 @@ const withDisks = (how: Watching): Watching => {
       if (absent) await how.engine.missing(path, absent)
     }
   }
-  Object.assign(how.engine, { rooted: () => Promise.resolve(true), drive: () => Promise.resolve(true), missed })
+  Object.assign(how.engine, {
+    rooted: () => Promise.resolve(true),
+    drive: () => Promise.resolve(true),
+    lostOf: () => Promise.resolve(new Set()),
+    missed,
+  })
   return how
 }
 const watchFolders = (how: Watching) => watchAll(withDisks(how))
