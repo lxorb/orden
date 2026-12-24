@@ -1,4 +1,4 @@
-import { isReport } from '@orden/online/wire'
+import { isReport, KEYS_WAIT } from '@orden/online/wire'
 import type { Source } from './source'
 
 export type Takes = 'now' | 'later' | 'never'
@@ -9,6 +9,7 @@ interface Line {
 }
 export class Typing {
   private outgoing: { data: string; binary: boolean }[] = []
+  private typedAt = 0
   private sending = false
   private begun = false
   private atPrompt = false
@@ -20,6 +21,8 @@ export class Typing {
     this.atPrompt = at
   }
   push(data: string, binary = false) {
+    if (!this.sending) this.forget()
+    this.typedAt = Date.now()
     this.outgoing.push({ data, binary })
     if (!binary && !isReport(data)) {
       this.begun = !['\r', '\x03', '\x15'].includes(data.at(-1) ?? '\r')
@@ -27,11 +30,15 @@ export class Typing {
     }
     void this.send()
   }
+  private forget() {
+    if (Date.now() - this.typedAt >= KEYS_WAIT) this.outgoing = []
+  }
   async send() {
     if (this.sending || !this.outgoing.length) return
     this.sending = true
     let seen: unknown
     while (seen !== this.line.spawning) await (seen = this.line.spawning)
+    this.forget()
     while (this.outgoing.length && this.line.source && this.line.takes === 'now') {
       const binary = this.outgoing[0]?.binary ?? false
       const next = this.outgoing.findIndex((one) => one.binary !== binary)
@@ -40,6 +47,7 @@ export class Typing {
       const left = await this.line.source.write(all, binary)
       if (left) this.outgoing.unshift({ data: left, binary })
       if (left === all) break
+      this.typedAt = Date.now()
     }
     if (!this.line.source || this.line.takes === 'never') this.outgoing = []
     this.sending = false

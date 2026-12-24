@@ -61,6 +61,7 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
   protected abstract helloFrame(): Out
   protected abstract read(data: string | ArrayBuffer): In | null
   protected abstract final(frame: In): boolean
+  protected abstract anew(frame: In): boolean
   protected typing(_frame: Out): boolean {
     return false
   }
@@ -206,7 +207,7 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
   private hear(data: string | ArrayBuffer): void {
     const frame = this.read(data)
     if (!frame) return
-    if (frame.t === 'hold') this.hello()
+    if (this.anew(frame)) this.hello()
     if (this.final(frame)) this.stopped = true
     this.heard(frame)
   }
@@ -253,6 +254,7 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
 }
 export class Link extends Channel<Exclude<Heard, Opened>, ClientFrame> {
   private since: number | null = null
+  private booting = false
   private size: { cols: number; rows: number }
   constructor(term: string, world: LinkWorld, heard: (what: Heard) => void, cols: number, rows: number) {
     super(term, world, heard)
@@ -285,6 +287,13 @@ export class Link extends Channel<Exclude<Heard, Opened>, ClientFrame> {
   }
   protected final(frame: Exclude<Heard, Opened>): boolean {
     return frame.t === 'refused' && endsLine(frame.error)
+  }
+  protected anew(frame: Exclude<Heard, Opened>): boolean {
+    const booted = this.booting && frame.t === 'machine' && frame.state === 'awake'
+    if (frame.t === 'machine') this.booting = frame.state === 'starting'
+    if (!booted && frame.t !== 'hold') return false
+    this.since = null
+    return true
   }
   protected override typing(frame: ClientFrame): boolean {
     return frame.t === 'in'

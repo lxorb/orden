@@ -166,7 +166,7 @@ describe('the socket to an online session', () => {
     socket.sent.length = 0
     expect(link.take()).toBe(true)
     socket.events.heard(text({ t: 'hold' }))
-    expect(socket.sent).toEqual([text({ t: 'take' }), text({ t: 'hello', cols: 80, rows: 24, since: 5, hold: true })])
+    expect(socket.sent).toEqual([text({ t: 'take' }), text({ t: 'hello', cols: 80, rows: 24, hold: true })])
   })
   test('closing says it leaves, so the session is free at once', async () => {
     const found = fakeWorld()
