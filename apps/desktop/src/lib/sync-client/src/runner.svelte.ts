@@ -1012,7 +1012,7 @@ class Runner {
     const to = op.op === 'moved' ? within(root, op.to) : null
     const idAt = (path: string) => this.tracked(path)?.id ?? null
     const world = appWorld(() => null, this.telling)
-    return doing(space, root, await actOf(world, root, from, to, idAt), run)
+    return doing(space, root, await actOf(world, root, op.kind, from, to, idAt), run)
   }
   private async does(op: SyncFileOp, run: () => Promise<unknown>): Promise<void> {
     const engine = this.current
