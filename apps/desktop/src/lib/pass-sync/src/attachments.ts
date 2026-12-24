@@ -1,4 +1,5 @@
-import { openFile, partsOf, sealFile } from '@orden/pass/files'
+import { newKey, WrongSecret } from '@orden/pass/crypto'
+import { openFile, partsOf, sealFile, sealFileKey } from '@orden/pass/files'
 import type { Attachment } from '@orden/pass/types'
 import { fileApi, FileRefused, type FileApi } from './file-api'
 import { readFileParts, writeFileParts, type FilePartRow } from './local'
@@ -44,19 +45,20 @@ export async function sealedAttachment({ id: item, itemKey }: Owner, picked: Pic
   }
 }
 const inOrder = (rows: FilePartRow[]) => rows.sort((a, b) => a.part - b.part).map((one) => one.bytes)
+function ifUnreadable(error: unknown): null {
+  if (error instanceof WrongSecret) return null
+  throw error
+}
 export async function copiedAttachment(
   one: Attachment,
   parts: FilePartRow[],
   from: Owner,
   to: Owner,
-): Promise<SealedAttachment | null> {
-  if (parts.length !== partsOf(one.size)) return null
-  try {
-    const bytes = await openFile(from.itemKey, from.id, one.id, one.key, inOrder(parts), one.size)
-    return await sealedAttachment(to, { id: newId(), name: one.name, type: one.type, bytes })
-  } catch {
-    return null
-  }
+): Promise<SealedAttachment> {
+  const id = newId()
+  const bytes = await openFile(from.itemKey, from.id, one.id, one.key, inOrder(parts), one.size).catch(ifUnreadable)
+  if (bytes) return await sealedAttachment(to, { id, name: one.name, type: one.type, bytes })
+  return { attachment: { ...one, id, key: await sealFileKey(to.itemKey, to.id, id, newKey()) }, files: [] }
 }
 async function fetchedParts(
   remote: FileApi,

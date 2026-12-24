@@ -73,10 +73,10 @@ async function copyOf(
     const { copiedAttachment } = await import('./attachments')
     const parts = (await (await world.files?.())?.parts(item, one.id)) ?? []
     const made = await copiedAttachment(one, parts, { id: item, itemKey }, to)
-    if (!made) continue
     attachments.push(made.attachment)
     copy.files.push(...made.files)
-    copy.waiting.push({ item: to.id, file: made.attachment.id, parts: made.files.length, gone: null })
+    if (made.files.length)
+      copy.waiting.push({ item: to.id, file: made.attachment.id, parts: made.files.length, gone: null })
   }
   copy.put.envelope = { ...envelope, folder: null, attachments }
   return copy

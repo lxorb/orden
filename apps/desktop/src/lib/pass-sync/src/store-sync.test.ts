@@ -161,7 +161,7 @@ describe('the store under sync', () => {
     expect(await store.adoptAccountPass(ACCOUNT)).toBe(true)
     expect(store.items.map((one) => one.content.title)).toEqual(['Mail'])
   })
-  test('keeps an unsent item, or only its unsent file, in an own vault when a vault goes, and waits while locked', async () => {
+  test('keeps an unsent item, or only its unsent files, in an own vault when a vault goes, whole or not at all', async () => {
     const store = await opened()
     store.fileSource = () => Promise.resolve(null)
     const shared = await store.createVault({ name: 'Family' })
@@ -170,6 +170,8 @@ describe('the store under sync', () => {
     const { attachments } = await store.attach(note.id, scan)
     const known = await store.create(shared.id, { ...blank('login'), title: 'Bank' })
     await store.attach(known.id, { ...scan, id: 'scan-2', bytes: new Uint8Array([7]) })
+    await store.attach(known.id, { ...scan, id: 'scan-3', name: 'damaged.pdf' })
+    await inPassTurn(() => Promise.resolve({ change: { dropFiles: [{ item: known.id, file: 'scan-3' }] } }))
     const sent = (await readItems()).filter((one) => one.id === known.id)
     const bases = sent.flatMap((one) => itemBaseMeta(one.vault, one.id, one))
     const items = sent.map((one) => ({ ...one, pending: false }))
@@ -193,6 +195,10 @@ describe('the store under sync', () => {
     store.lock()
     expect(await pulled()).toBe('deferred')
     expect(await store.unlock({ password: MINE })).toBe(true)
+    const sealing = vi.spyOn(crypto.subtle, 'encrypt').mockRejectedValueOnce(new Error('no memory'))
+    await expect(pulled()).rejects.toThrow('no memory')
+    sealing.mockRestore()
+    expect(await store.fileBytes(known.id, 'scan-2')).toEqual(new Uint8Array([7]))
     expect(await pulled()).toBe('pulled')
     expect(store.vaults.map((one) => one.name).sort()).toEqual(['Personal', 'Work'])
     const copy = store.items.find((one) => one.id !== note.id)
@@ -204,6 +210,8 @@ describe('the store under sync', () => {
     const copied = copy.attachments[0]?.id ?? ''
     expect(await store.fileBytes(note.id, file)).toEqual(new Uint8Array([4, 2]))
     expect(await store.fileBytes(copy.id, copied)).toEqual(new Uint8Array([7]))
+    expect(copy.attachments.map((one) => one.name)).toEqual(['scan.pdf', 'damaged.pdf'])
+    await expect(store.fileBytes(copy.id, copy.attachments[1]?.id ?? '')).rejects.toThrow('has not reached')
     expect(await readMeta('files-waiting')).toEqual([
       { item: note.id, file, parts: 1, gone: null },
       { item: copy.id, file: copied, parts: 1, gone: null },

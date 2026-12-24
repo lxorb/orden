@@ -36,6 +36,7 @@ const number = only((value): value is number => typeof value === 'number' && Num
 const id = where(string, (value) => value !== '')
 const text = orElse(string, '')
 const zero = orElse(number, 0)
+const size: Reader<number> = (value) => Math.max(0, Math.trunc(zero(value)))
 const list = <T>(read: Reader<T>) => orRead(listOf(read), [])
 const word =
   <T extends string>(words: readonly T[], fallback: T, unknown = fallback): Reader<T> =>
@@ -111,7 +112,7 @@ const enveloped = shaped({
   trashed: maybe(number),
   pinned: orElse(flag, false),
   monitored: orElse(flag, true),
-  attachments: list(shaped({ id, name: text, type: text, size: zero, key: text })),
+  attachments: list(shaped({ id, name: text, type: text, size, key: text })),
   created: zero,
   modified: orElse(number, undefined),
   used: maybe(number),

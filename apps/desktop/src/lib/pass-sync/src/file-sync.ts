@@ -47,7 +47,7 @@ async function madeAnew(world: SyncWorld, files: WorldFiles, one: FileWaiting): 
     const { copiedAttachment } = await import('./attachments')
     const own = { id: one.item, itemKey }
     const copy = await copiedAttachment(listed, await files.parts(one.item, one.file), own, own)
-    if (!copy) return { answer: 'stuck' }
+    if (!copy.files.length) return { answer: 'stuck' }
     const attachments = item.attachments.map((it) => (it === listed ? copy.attachment : it))
     const envelope = { ...envelopeOf(item), attachments }
     const { change } = await sealPuts(world.rows, held, [{ vault: item.vault, id: item.id, envelope }])

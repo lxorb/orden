@@ -125,6 +125,11 @@ describe('envelopeIn', () => {
       used: null,
     })
   })
+  it('reads a size no file can have as one it can', () => {
+    const attachments = [-1, 1.5, 7].map((size) => ({ id: 'a', size }))
+    const read = envelopeIn({ content: { kind: 'note' }, attachments })
+    expect(read?.attachments.map((one) => one.size)).toEqual([0, 1, 7])
+  })
   it('refuses the wrong type, another version and missing content', () => {
     for (const bad of [
       {},
