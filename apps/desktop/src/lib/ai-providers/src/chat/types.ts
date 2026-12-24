@@ -69,6 +69,7 @@ export interface Attachment {
   untrusted?: boolean
 }
 export interface Draft {
+  id?: string
   text: string
   attachments: Attachment[]
   web?: boolean
