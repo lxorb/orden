@@ -221,6 +221,9 @@
   }
   async function submit() {
     if (await runTyped()) return
+    const { thread } = chat
+    await filesRead
+    if (chat.thread !== thread) return
     chat.chips = sentChips()
     chat.submit(around())
   }
@@ -280,6 +283,10 @@
   }
   let drawing = 0
   let reading = 0
+  let filesRead: Promise<unknown> = Promise.resolve()
+  function untilRead(one: Promise<unknown>) {
+    filesRead = Promise.all([filesRead, one])
+  }
   const notTaken = (name: string, why = 'a chat takes pictures, and text files up to 2 MB') =>
     (chat.trouble = `${name} was not added: ${why}.`)
   function tooMuch(name: string, size: number): boolean {
@@ -296,12 +303,13 @@
       const held = chat.chips.filter((one) => one.kind === 'picture').length
       if (held + drawing >= MOST_CHAT_PICTURES) return notTaken(name, 'a message takes up to 20 pictures')
       drawing++
-      void chatPicture(file)
-        .then((image) => {
+      untilRead(
+        chatPicture(file).then((image) => {
+          drawing--
           if (image) addChip({ kind: 'picture', id: crypto.randomUUID(), label: name, image })
           else unread()
-        })
-        .finally(() => drawing--)
+        }),
+      )
       return
     }
     if (tooMuch(name, file.size)) return
@@ -314,6 +322,7 @@
     }
     reader.onerror = unread
     reader.onloadend = () => (reading -= file.size)
+    untilRead(new Promise((done) => reader.addEventListener('loadend', done)))
     reader.readAsText(file)
   }
   function onPaste(event: ClipboardEvent) {
