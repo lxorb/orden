@@ -31,7 +31,7 @@ async function opened(typed?: string): Promise<NoteDoc> {
   await workspace.loadTree()
   await workspace.open(PATH)
   const note = workspace.active!.note
-  await note.seen
+  await note.lastSeenIn()
   if (typed) note.replace(typed)
   return note
 }

@@ -358,10 +358,7 @@ export async function startAcross(): Promise<Across> {
     joined: (note) => sync.joinedOf(note),
     noteSaved: (path, text, by) => links.noteSaved(path, text, by),
     look: (path) => look(path),
-    gone: async (note, path) => {
-      await note.seen
-      return workspace.goneFrom(note.seenIn, path)
-    },
+    gone: async (note, path) => workspace.goneFrom(await note.lastSeenIn(), path),
     keepVersion,
     pause: () => waited(RENAME_NEWS),
   })
