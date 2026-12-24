@@ -11,8 +11,9 @@ interface Server {
   lost: 'asked' | 'answer' | 'refused' | null
   sent: number
   drops: boolean
-  refuses: boolean
+  refuses: number
   role: string
+  remote: string
   listed: (() => void) | null
   answering: Promise<void> | null
 }
@@ -22,8 +23,9 @@ const server = vi.hoisted((): Server => ({
   lost: null,
   sent: 0,
   drops: false,
-  refuses: false,
+  refuses: 0,
   role: 'owner',
+  remote: 'remote',
   listed: null,
   answering: null,
 }))
@@ -45,7 +47,7 @@ vi.mock('../../accounts/src/api', () => {
     server.meanwhile = server.lost = null
     await server.answering
     if (lost === 'asked') throw new Error('offline')
-    if (server.refuses) throw new Refused({ error: 'that is too much' }, 400)
+    if (server.refuses) throw new Refused({ error: 'that is too much' }, server.refuses)
     if (lost === 'refused') throw new Refused({ error: 'that has changed since', ...server.held })
     meanwhile?.()
     const names = Object.keys(written)
@@ -60,12 +62,11 @@ vi.mock('../../accounts/src/api', () => {
     account: {
       signIn: {},
       get spaces() {
-        return [{ id: 'remote', role: server.role }]
+        return [{ id: server.remote, role: server.role }]
       },
       loadSpaces: () => Promise.resolve(server.listed?.()),
     },
     fromServer: (error: unknown) => error instanceof Refused,
-    turnedDown: (error: unknown) => error instanceof Refused,
     api: {
       saveSpacePart: (_token: string, _id: string, _part: string, { was, ...written }: Wire) =>
         save(written, was as Wire),
@@ -77,7 +78,7 @@ const { Archive, Bookmarks, Excluded, FolderIcons, SpaceGraphSettings } = await 
 const { Arranged } = await import('../../tree/src/api')
 const ROOT = '/s'
 const DEFAULT_GRAPH = new SpaceGraphSettings(() => ROOT).here
-serveSyncStore({ remoteIdFor: () => 'remote' })
+serveSyncStore({ remoteIdFor: () => server.remote })
 interface Store {
   adopt: (root: string, heard: object, account: string) => Promise<void>
 }
@@ -206,8 +207,10 @@ beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()
   server.sent = 0
-  server.drops = server.refuses = false
+  server.drops = false
+  server.refuses = 0
   server.role = 'owner'
+  server.remote = 'remote'
   server.listed = null
   return () => vi.useRealTimers()
 })
@@ -287,7 +290,7 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
   })
   test('is not asked again unchanged once the account refused it, and what is changed after it is', async () => {
     server.held = structuredClone(kind.first)
-    server.refuses = true
+    server.refuses = 400
     const here = start(kind)
     await here.adopt()
     here.turn(0)
@@ -299,7 +302,7 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
     here.turn(1)
     await settled()
     expect(server.sent).toBe(2)
-    server.refuses = false
+    server.refuses = 0
     here.turn(2)
     await settled()
     expect([0, 1, 2].map(kind.on)).toEqual([true, true, true])
@@ -461,3 +464,21 @@ test.each(['icons', 'arranged'] as const)(
     expect([server.sent, Object.keys(map(part))]).toEqual([2, ['c']])
   },
 )
+test.each([
+  ['the person may not write there', 403, 'remote'],
+  ['the space is not there', 404, 'remote'],
+  ['the value is wrong for the space that was in this folder before', 400, 'another'],
+])('what was refused because %s is asked again with the next listing', async (_, status, remote) => {
+  const { store, turn } = kinds.icons!.open()
+  server.held = structuredClone(kinds.icons!.first)
+  await store.adopt(ROOT, server.held, 'me')
+  server.refuses = status
+  turn(0)
+  await elapse(2000)
+  expect(server.sent).toBe(1)
+  server.refuses = 0
+  server.remote = remote
+  await store.adopt(ROOT, server.held, 'me')
+  await elapse(2000)
+  expect([server.sent, kinds.icons!.on(0)]).toEqual([2, true])
+})
