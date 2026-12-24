@@ -140,15 +140,17 @@ def carried(
     start = screen(row["x"] + row["width"] / 2, row["y"] + row["height"] / 2)
     def midway() -> None:
         print(f"[carry {name}] midway: {ask(MIDWAY)}", flush=True)
+    def said_past(quiet: str) -> dict[str, Any]:
+        return heard(until(f"const said = {TITLES}; return said.includes({json.dumps(quiet)}) ? null : said", 10) or ask(f"return {TITLES}"))
     dragged(start, screen(*zone_of(pane)), midway)
-    said = heard(until(f"return {TITLES}", 10))
+    said = said_past('"files":null')
     print(f"[carry {name}] the page heard {said}", flush=True)
     missed = wrong_drop(said)
     wrong += [f"[carry {name}] {one}" for one in missed]
     if missed:
         print(f"[carry {name}] where the note is: {ask(where(note, root))}", flush=True)
     dragged(start, screen(*field_of(pane)))
-    said = heard(until(f"return {TITLES}", 10))
+    said = said_past('"field":""')
     print(f"[carry {name}] a field that takes words only got {into_field(said)}", flush=True)
     if WORDS.strip() not in str(said.get("field") or ""):
         unverified.append(f"[carry {name}] a field with no drop of its own was not given the note's words")

@@ -8,20 +8,17 @@ import json
 import os
 import pathlib
 import re
-import secrets
-import shutil
 import statistics
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.request
 from typing import Any, Callable
 import numpy
 from PIL import Image
-from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, shells_ended
+from fresh_app import ended
+from native_app import Answer, App, Driven, run, shells_ended
 import devtools
 
 drive = importlib.import_module("overview-drive")
@@ -77,7 +74,6 @@ SPACES = (("Reading", 3, 1, False), ("Writing", 4, 1, False), ("Research", 6, 4,
 TRACED = ["devtools.timeline", "blink", "cc", "viz", "gpu", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.frame"]
 if sys.platform == "win32":
     hover = importlib.import_module("hover-drive")
-    KEYS = {"Right": 0x27, "Left": 0x25, "Down": 0x28, "Tab": 0x09}
     LINES = (
         "$ids = @(IDS); Get-CimInstance Win32_Process | Where-Object { $ids -contains $_.ProcessId }"
         " | ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }"
@@ -88,14 +84,6 @@ if sys.platform == "win32":
         " $lines = foreach ($one in $_.CounterSamples) { if ($one.CookedValue -gt 0) { \"$ms`t$($one.InstanceName)`t$($one.CookedValue)\" } };"
         " if ($lines) { Add-Content -LiteralPath 'PATH' -Value $lines } } } catch { Add-Content -LiteralPath 'PATH' -Value 'none' }"
     )
-    def point(x: int, y: int) -> None:
-        hover.move(x, y)
-    def button(down: bool) -> None:
-        hover.u32.mouse_event(0x2 if down else 0x4, 0, 0, 0, 0)
-    def key(name: str) -> None:
-        hover.u32.keybd_event(KEYS[name], 0, 0, 0)
-        time.sleep(0.03)
-        hover.u32.keybd_event(KEYS[name], 0, 2, 0)
     def family(root: int) -> set[int]:
         return hover.family(root)
     def spent(pid: int) -> float:
@@ -155,18 +143,6 @@ if sys.platform == "win32":
             return found or None
 elif sys.platform == "darwin":
     import Quartz
-    KEYS = {"Right": 124, "Left": 123, "Down": 125, "Tab": 48}
-    def where() -> tuple[float, float]:
-        at = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
-        return at.x, at.y
-    def point(x: int, y: int) -> None:
-        drive.mouse(Quartz.kCGEventMouseMoved, x, y)
-    def button(down: bool) -> None:
-        drive.mouse(Quartz.kCGEventLeftMouseDown if down else Quartz.kCGEventLeftMouseUp, *where())
-    def key(name: str) -> None:
-        for down in (True, False):
-            drive.posted(Quartz.CGEventCreateKeyboardEvent(None, KEYS[name], down))
-            time.sleep(0.03)
     def table_of(fields: str) -> list[list[str]]:
         said = subprocess.run(["ps", "-A", "-o", fields], capture_output=True, text=True, check=False).stdout
         return [line.split(None, len(fields.split(",")) - 1) for line in said.splitlines() if line.strip()]
@@ -216,12 +192,6 @@ elif sys.platform == "darwin":
         def rows(self) -> list[tuple[float, int, str, float]] | None:
             return None
 else:
-    def point(x: int, y: int) -> None:
-        drive.xdo("mousemove", str(x), str(y))
-    def button(down: bool) -> None:
-        drive.xdo("mousedown" if down else "mouseup", "1")
-    def key(name: str) -> None:
-        drive.xdo("key", name)
     def stat(pid: int) -> list[str]:
         try:
             return (pathlib.Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()
@@ -269,6 +239,14 @@ else:
             pass
         def rows(self) -> list[tuple[float, int, str, float]] | None:
             return None
+def point(x: int, y: int) -> None:
+    (hover if sys.platform == "win32" else drive.HAND).move(x, y)
+def button(down: bool) -> None:
+    drive.HAND.press(down)
+def key(name: str) -> None:
+    drive.HAND.key(name, True)
+    time.sleep(0.03)
+    drive.HAND.key(name, False)
 PROBE = """
 (() => {
   if (window.__perf) return true
@@ -429,7 +407,7 @@ def heavy_page(number: int, images: int) -> bytes:
         parts.append(f"<h2>Section {section + 1}</h2><p>{words}.</p><img src=/img/{(number + section) % images}.jpg alt=''><table>{cells}</table>")
     parts.append("</body></html>")
     return "".join(parts).encode()
-def site_of(images: int = 6) -> http.server.ThreadingHTTPServer:
+def pages_of(images: int = 6) -> Answer:
     noise = numpy.random.default_rng(2279)
     pictures = []
     for index in range(images):
@@ -438,24 +416,14 @@ def site_of(images: int = 6) -> http.server.ThreadingHTTPServer:
         kept = io.BytesIO()
         Image.fromarray(made).save(kept, "JPEG", quality=92)
         pictures.append(kept.getvalue())
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def log_message(self, *_: Any) -> None:
-            pass
-        def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-            asked = self.path.strip("/").split("/")
-            if len(asked) == 2 and asked[0] == "img":
-                body, kind = pictures[int(asked[1].split(".")[0]) % images], "image/jpeg"
-            else:
-                body, kind = heavy_page(int(asked[-1]) if asked[-1].isdigit() else 0, images), "text/html; charset=utf-8"
-            self.send_response(200)
-            self.send_header("content-type", kind)
-            self.send_header("content-length", str(len(body)))
-            self.send_header("cache-control", "max-age=3600")
-            self.end_headers()
-            self.wfile.write(body)
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    return site
+    def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
+        named = asked.path.strip("/").split("/")
+        if len(named) == 2 and named[0] == "img":
+            body, kind = pictures[int(named[1].split(".")[0]) % images], "image/jpeg"
+        else:
+            body, kind = heavy_page(int(named[-1]) if named[-1].isdigit() else 0, images), "text/html; charset=utf-8"
+        return 200, {"content-type": kind, "cache-control": "max-age=3600"}, body
+    return answer
 def stats(values: list[float]) -> dict[str, Any]:
     kept = sorted(one for one in values if one is not None)
     if not kept:
@@ -512,7 +480,7 @@ def watched_box(left: float, top: float, width: float, height: float, most: tupl
     wide, high = min(width, most[0]), min(height, most[1])
     return int(middle[0] - wide / 2), int(middle[1] - high / 2), int(middle[0] + wide / 2), int(middle[1] + high / 2)
 class Session:
-    def __init__(self, app: App, desk: Any, root: int, out: pathlib.Path) -> None:
+    def __init__(self, app: Driven, desk: Any, root: int, out: pathlib.Path) -> None:
         self.app, self.desk, self.root, self.out = app, desk, root, out
         self.names: dict[int, tuple[str, str]] = {}
         self.pings: list[tuple[float, float]] = []
@@ -582,7 +550,7 @@ class Session:
             left, right, y = box[0] + (box[2] - box[0]) // 4, box[0] + 3 * (box[2] - box[0]) // 4, (box[1] + box[3]) // 2
         return left, y, min(right, left + 640), y + 8
     def focus_note(self) -> None:
-        self.desk.forward()
+        self.app.front()
         spot = self.app.eval(
             "(() => { const ws = orden.workspace; const ones = ws.panes.all.map((one) => [one, document.querySelector(`[data-pane=\"${one.id}\"]`)])"
             ".filter(([, node]) => node).map(([pane, node]) => [pane, node, node.getBoundingClientRect()]).sort((a, b) => a[2].x - b[2].x || a[2].y - b[2].y);"
@@ -593,12 +561,12 @@ class Session:
         time.sleep(0.4)
         if isinstance(spot, dict):
             x, y = self.on_screen(spot["x"], spot["y"])
-            self.desk.click(x, y)
+            drive.HAND.pressed(x, y)
         time.sleep(0.4)
     def opened(self, pressed: list[tuple[float, str]], up: bool, band: tuple[int, int, int, int]) -> tuple[float, str, dict[str, Any]]:
         film = Band(band)
         time.sleep(0.3)
-        how = drive.toggled(self.app, self.desk, up, pressed)
+        how = drive.toggled(self.app, up, pressed)
         at = pressed[-1][0]
         time.sleep(max(0.0, (at + OPENS) / 1000 - time.time()))
         return at, how, filmed(film.stop(), at, at + OPENS)
@@ -647,7 +615,7 @@ class Session:
         middle = ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
         start = time.time() * 1000
         for notches in (1, 1, 1, -1, -1, -1):
-            drive.Desk.wheel(*middle, notches)
+            drive.HAND.turned(*middle, notches)
             time.sleep(0.35)
         time.sleep(0.8)
         phases["zoom"] = [start, time.time() * 1000]
@@ -655,7 +623,7 @@ class Session:
         bar = float(self.app.eval("document.querySelector('header[data-chrome=\"top\"]')?.getBoundingClientRect().bottom ?? 0") or 0)
         floor = (box[0] + round(28 * scale), round(box[1] + (bar + 160) * scale))
         start = time.time() * 1000
-        drive.Desk.drag(floor, (floor[0], floor[1] - round(320 * scale)), [])
+        drive.HAND.drag(floor, (floor[0], floor[1] - round(320 * scale)), [])
         time.sleep(0.6)
         phases["pan"] = [start, time.time() * 1000]
         close_at, close_how, close_film = self.opened(pressed, False, band)
@@ -684,7 +652,7 @@ class Session:
         cards = self.app.eval(CARDS)
         card = next((one for one in cards if one["name"] == chosen), None) if isinstance(cards, list) else None
         if not card:
-            drive.toggled(self.app, self.desk, False, pressed)
+            drive.toggled(self.app, False, pressed)
             time.sleep(1.5)
             self.app.eval("window.__perf.stop()")
             return {"round": number, "error": f"no card to click for {chosen}"}
@@ -703,7 +671,7 @@ class Session:
         page = self.app.eval("window.__perf.stop()", 60)
         shut = self.app.eval(drive.shown(True))
         if shut is True:
-            drive.toggled(self.app, self.desk, False, [])
+            drive.toggled(self.app, False, [])
             time.sleep(1.5)
         return {"round": number, "how": how, "card": chosen, "at": at, "film": seen, "closed": shut is False, "page": page if isinstance(page, dict) else {"error": page}}
     def idle(self) -> dict[str, Any]:
@@ -1027,10 +995,7 @@ def passed(session: Session, name: str, gpu_spans: dict[str, list[list[float]]])
         print(f"[{name}] click {one['round']}: {one.get('card')} {one.get('film') or one.get('error')}", flush=True)
     looked = looked_at(rounds)
     return {"meta": meta, "summary": summary(looked, clicks, plain), "plain": plain, "rounds": looked["rounds"], "clicks": [{key: value for key, value in one.items() if key != "page"} for one in clicks], "raw": rounds, "raw_clicks": clicks}
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
+def options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", default=pathlib.Path("out"), type=pathlib.Path)
     parser.add_argument("--first-frame-ms", default=150.0, type=float)
     parser.add_argument("--frame-ms", default=16.0, type=float)
@@ -1038,69 +1003,47 @@ def main() -> int:
     parser.add_argument("--report-only", action="store_true")
     parser.add_argument("--limits", action="store_true", help="fail past this platform's limits in LIMITS; a platform without them only reports")
     parser.add_argument("--burden", type=float, default=0.0, help="busy the page this many ms on every overview frame and key, to prove the limits fail")
-    args = parser.parse_args()
-    if "probe" not in args.identifier and os.environ.get("GITHUB_ACTIONS") != "true":
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     calm()
     said_screen = widened(1920, 1080)
     print(f"screen: {said_screen}", flush=True)
     time.sleep(5)
-    site = site_of()
-    url = f"http://127.0.0.1:{site.server_address[1]}/"
-    config = config_of(args.identifier)
-    fresh(config, real=os.environ.get("GITHUB_ACTIONS") == "true")
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-overview-perf-"))
-    drive.Desk.moving()
-    log = open(args.out / "app.log", "wb")
-    env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces), "ORDEN_CEF_DEBUG_PORT": str(DEBUG_PORT)}
-    process = subprocess.Popen([str(args.exe)], env=env, cwd=str(args.exe.parent), stdout=log, stderr=subprocess.STDOUT)
-    desk = drive.Desk(process.pid)
+    url = app.site(pages_of()).url
+    app.moving()
+    app.output = open(args.out / "app.log", "wb")
+    app.env["ORDEN_CEF_DEBUG_PORT"] = str(DEBUG_PORT)
+    app.start()
+    desk = drive.Desk(app.pid)
+    desk.app = app
     said: dict[str, Any] = {"exe": str(args.exe), "screen": said_screen, "passes": {}, "not_measured": []}
-    try:
-        app = endpoint(config, process.pid, secret, 30)
-        desk.app = app
-        app.up()
-        until = time.monotonic() + 60
-        while time.monotonic() < until and not desk.found():
-            time.sleep(0.25)
-        if not desk.found():
-            raise SystemExit("the app put up no window")
-        desk.placed()
-        desk.forward()
-        time.sleep(3)
-        said["engine"] = app.eval("navigator.userAgent")
-        left = shells_ended(app.eval)
-        if left:
-            raise SystemExit(f"the shells {left} left by an earlier drive did not end")
-        said["content"] = built(app, url)
-        print(f"content: {said['content']}", flush=True)
-        if app.eval(PROBE) is not True:
-            raise SystemExit("the page probe was not put in")
-        if args.burden:
-            app.eval(f"return ({BURDEN.strip()})({args.burden})")
-        session = Session(app, desk, process.pid, args.out)
-        gpu = Gpu(1800, args.out)
-        time.sleep(3)
-        said["idle"] = session.idle()
-        spans: dict[str, list[list[float]]] = {"idle": [said["idle"]["window"]], "rounds": []}
-        said["passes"]["window"] = passed(session, "window", spans)
-        filled(desk)
-        time.sleep(3)
-        said["passes"]["full screen"] = passed(session, "full screen", spans)
-        said["trace"] = session.traced()
-        time.sleep(5)
-        said["rest"] = session.idle()
-        kinds = session.kinds(family(process.pid) | set(session.names))
-        said["gpu"] = gpu_of(gpu.rows(), kinds, spans, exes())
-        left = shells_ended(app.eval)
-    finally:
-        ended(process)
-        log.close()
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
+    drive.windowed(app, desk)
+    said["engine"] = app.eval("navigator.userAgent")
+    left = shells_ended(app.eval)
+    if left:
+        raise SystemExit(f"the shells {left} left by an earlier drive did not end")
+    said["content"] = built(app, url)
+    print(f"content: {said['content']}", flush=True)
+    if app.eval(PROBE) is not True:
+        raise SystemExit("the page probe was not put in")
+    if args.burden:
+        app.eval(f"return ({BURDEN.strip()})({args.burden})")
+    session = Session(app, desk, app.pid, args.out)
+    gpu = Gpu(1800, args.out)
+    time.sleep(3)
+    said["idle"] = session.idle()
+    spans: dict[str, list[list[float]]] = {"idle": [said["idle"]["window"]], "rounds": []}
+    said["passes"]["window"] = passed(session, "window", spans)
+    filled(desk)
+    time.sleep(3)
+    said["passes"]["full screen"] = passed(session, "full screen", spans)
+    said["trace"] = session.traced()
+    time.sleep(5)
+    said["rest"] = session.idle()
+    kinds = session.kinds(family(app.pid) | set(session.names))
+    said["gpu"] = gpu_of(gpu.rows(), kinds, spans, exes())
+    left = shells_ended(app.eval)
+    ended(app.process)
     cpu: dict[str, dict[str, Any]] = {}
     for kind, row in said["idle"]["cpu"].items():
         cpu.setdefault(kind, {})["idle"] = row["percent"]
@@ -1135,20 +1078,21 @@ def main() -> int:
     (args.out / "table.md").write_text(written, encoding="utf-8")
     print(written, flush=True)
     if left:
-        print(f"::error::the shells {left} did not end, so they would run on beside the drives after this one", flush=True)
+        app.wrong.append(f"the shells {left} did not end, so they would run on beside the drives after this one")
     if args.limits:
         limits = LIMITS.get(label())
         if limits is None:
             print(f"{label()}: no limits, reported only", flush=True)
-            return 1 if left else 0
+            return
         wrong = held(said, limits, OVER_PLAIN[label()])
-        for one in wrong:
-            print(f"::error::{label()}: {one}", flush=True)
+        app.wrong += [f"{label()}: {one}" for one in wrong]
         print(f"{label()}: {'within' if not wrong else 'past'} its limits", flush=True)
-        return 1 if wrong or left else 0
+        return
     wrong = judged(said, args)
+    if not args.report_only:
+        app.wrong += wrong
+        return
     for one in wrong:
-        print(f"::{'warning' if args.report_only else 'error'}::{one}", flush=True)
-    return 1 if left or (wrong and not args.report_only) else 0
+        print(f"::warning::{one}", flush=True)
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, options, lambda _: True)

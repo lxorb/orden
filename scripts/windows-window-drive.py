@@ -2,18 +2,15 @@ from __future__ import annotations
 import argparse
 import ctypes
 import json
-import os
 import pathlib
-import secrets
 import statistics
 import subprocess
-import tempfile
 import threading
 import time
 from ctypes import wintypes
 from typing import Any
-from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint
+from fresh_app import ended
+from native_app import Driven, run
 
 u32 = ctypes.WinDLL("user32", use_last_error=True)
 shcore = ctypes.WinDLL("shcore")
@@ -128,14 +125,12 @@ def within(frame: Frame, area: Frame) -> bool:
         and frame[1] + frame[3] <= area[1] + area[3] + 1
     )
 class Drive:
-    def __init__(self, exe: pathlib.Path, identifier: str, out: pathlib.Path) -> None:
-        self.exe, self.config, self.out = exe, config_of(identifier), out
-        self.spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-window-"))
+    def __init__(self, app: Driven, out: pathlib.Path) -> None:
+        assert app.config is not None
+        self.app, self.config, self.out = app, app.config, out
         self.process: subprocess.Popen[bytes]
-        self.app: App
         self.seen: list[tuple[float, Frame]] = []
         self.firsts: list[float] = []
-        self.problems: list[str] = []
         self.case = ""
     def watch(self, process: subprocess.Popen[bytes], began: float, seen: list[tuple[float, Frame]]) -> None:
         while process.poll() is None and time.monotonic() - began < 60:
@@ -147,22 +142,14 @@ class Drive:
             time.sleep(0.001)
     def start(self, case: str) -> Frame:
         self.case = case
-        secret = secrets.token_hex(32)
-        self.config.mkdir(parents=True, exist_ok=True)
-        (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True, "pid": 0}))
+        self.app.arm()
         print(f"{case}: {screen()}, kept {self.kept()}", flush=True)
         self.seen = []
         began = time.monotonic()
-        self.process = subprocess.Popen(
-            [str(self.exe)],
-            env={**os.environ, "ORDEN_SPACES_DIR": str(self.spaces)},
-            cwd=str(self.exe.parent),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        self.process = self.app.spawn()
         watching = threading.Thread(target=self.watch, args=(self.process, began, self.seen))
         watching.start()
-        self.app = endpoint(self.config, self.process.pid, secret)
+        self.app.reach(self.process.pid)
         self.app.until("return true", 60)
         watching.join(70)
         print(f"  frames {self.seen}", flush=True)
@@ -188,10 +175,9 @@ class Drive:
         path = self.config / "window.json"
         return path.read_text() if path.exists() else None
     def keep(self, **place: Any) -> None:
-        self.config.mkdir(parents=True, exist_ok=True)
         (self.config / "window.json").write_text(json.dumps(place))
     def wrong(self, what: str) -> None:
-        self.problems.append(f"{self.case}: {what}")
+        self.app.wrong.append(f"{self.case}: {what}")
         print(f"  FAILED: {what}", flush=True)
     def same(self, what: str, got: Frame, wanted: Frame) -> None:
         print(f"  {what}: {got}, wanted {wanted}", flush=True)
@@ -276,23 +262,11 @@ def driven(drive: Drive) -> None:
         drive.first("first at scale step 4 on 1600x1200")
         drive.quit()
         zoom(0)
-def main() -> None:
-    asked = argparse.ArgumentParser()
-    asked.add_argument("--exe", type=pathlib.Path, required=True)
-    asked.add_argument("--identifier", required=True)
-    asked.add_argument("--out", type=pathlib.Path, default=pathlib.Path("windows-window"))
-    args = asked.parse_args()
+def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
-    drive = Drive(args.exe.resolve(), args.identifier, args.out.resolve())
-    fresh(drive.config)
-    try:
-        driven(drive)
-    finally:
-        if hasattr(drive, "process") and drive.process.poll() is None:
-            ended(drive.process)
-    if drive.firsts:
-        print(f"first frame after {statistics.median(drive.firsts):.3f} s (median), {drive.firsts}", flush=True)
-    print("\n".join(drive.problems) or "every window opened where it should", flush=True)
-    raise SystemExit(1 if drive.problems else 0)
+    app.output = open(args.out / "app.log", "wb")
+    drive = Drive(app, args.out.resolve())
+    driven(drive)
+    print(f"first frame after {statistics.median(drive.firsts):.3f} s (median), {drive.firsts}", flush=True)
 if __name__ == "__main__":
-    main()
+    run(walk, lambda parser: parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("windows-window")))

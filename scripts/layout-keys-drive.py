@@ -1,24 +1,17 @@
 from __future__ import annotations
 import argparse
 import ctypes
-import http.server
 import importlib
 import json
-import os
 import pathlib
-import plistlib
-import secrets
-import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh  # noqa: E402
-from native_app import LAUNCHED, config_of, endpoint, forward  # noqa: E402
+from native_app import Driven, run  # noqa: E402
 
 pk = importlib.import_module("parity-keys-drive")
 PLATFORM, MAC = pk.PLATFORM, pk.MAC
@@ -180,85 +173,25 @@ class Check:
                 if letter in one:
                     self.shortcut(side, letter, one[letter])
         self.drive.reset()
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
+def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--layout", choices=["qwerty", "latin", "second", "ru"], default="latin")
-    args = parser.parse_args()
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    if MAC:
-        info = plistlib.loads((args.exe.parent.parent / "Info.plist").read_bytes())
-        if info.get("CFBundleShortVersionString") != "99.0.0":
-            raise SystemExit(f"{args.exe} is not a probe build: it would fetch the real update")
-    elif PLATFORM == "windows":
-        from probe_app import refuse_updating
-        refuse_updating(args.exe)
-    args.out.mkdir(parents=True, exist_ok=True)
-    wrote_rc = pk.prepared_linux()
+def walk(app: Driven, args: argparse.Namespace) -> None:
+    pk.prepared(app, args.out)
     name, hkl = chosen(args.layout)
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), pk.Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/keys"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-layout-spaces-"))
-    said = open(args.out / "app.log", "wb")
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=said, stderr=subprocess.STDOUT)
-    rows: list[dict[str, Any]] = []
-    try:
-        app = endpoint(config, process.pid, secret, 30)
-        if app.until(LAUNCHED, 90) is not True:
-            raise SystemExit("the app never finished its launch")
-        if PLATFORM == "windows":
-            from ctypes import wintypes
-            from probe_app import main_window
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            hwnd = main_window(process.pid)
-            desk = wintypes.RECT()
-            user32.SystemParametersInfoW(0x30, 0, ctypes.byref(desk), 0)
-            user32.ShowWindow(hwnd, 9)
-            user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(1280, desk.right - desk.left), min(800, desk.bottom - desk.top), 0x0004)
-            user32.PostMessageW(hwnd, 0x50, 0, ctypes.c_void_p(hkl))
-        forward(app, process.pid)
-        drive = pk.Drive(app, process.pid, url, args.out)
-        drive.build()
-        forward(app, process.pid)
-        if PLATFORM == "windows":
-            user32.PostMessageW(hwnd, 0x50, 0, ctypes.c_void_p(hkl))
-            time.sleep(0.5)
-        check = Check(drive, name)
-        check.run(name)
-        rows = check.rows
-        drive.screen.shot().save(args.out / "end.png")
-    finally:
-        ended(process, gentle=True)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-        if wrote_rc:
-            pk.openbox_rc().unlink(missing_ok=True)
-            subprocess.run(["openbox", "--reconfigure"], capture_output=True, check=False)
-    (args.out / "results.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
+    pk.begun(app)
+    drive = pk.Drive(app, app.pid, app.site(pk.answer, pk.HEARD).url + "keys", args.out)
+    drive.build()
+    app.front()
+    if PLATFORM == "windows":
+        from probe_app import main_window
+        ctypes.WinDLL("user32", use_last_error=True).PostMessageW(main_window(app.pid), 0x50, 0, ctypes.c_void_p(hkl))
+        time.sleep(0.5)
+    check = Check(drive, name)
+    check.run(name)
+    drive.screen.shot().save(args.out / "end.png")
     lines = ["| layout | side | check | platform | ok | said |", "|---|---|---|---|---|---|"]
-    lines += [f"| {one['layout']} | {one['side']} | {one['check']} | {one['platform']} | {'n/a' if one['ok'] is None else 'yes' if one['ok'] else 'NO'} | {json.dumps(one['said'], ensure_ascii=False)[:300]} |" for one in rows]
-    print("\n".join(lines), flush=True)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a", encoding="utf-8") as out:
-            out.write(f"\n### Layout keys, {name}, {PLATFORM}\n\n" + "\n".join(lines) + "\n")
-    wrong = [one for one in rows if one["ok"] is False]
-    for one in wrong:
-        print(f"::error::[{one['layout']} {one['side']}] {one['check']}", flush=True)
-    judged = [one for one in rows if one["ok"] is not None]
-    if not judged:
-        print("::error::no shortcut could be judged", flush=True)
-        return 1
-    return 1 if wrong else 0
+    lines += [f"| {one['layout']} | {one['side']} | {one['check']} | {one['platform']} | {'n/a' if one['ok'] is None else 'yes' if one['ok'] else 'NO'} | {json.dumps(one['said'], ensure_ascii=False)[:300]} |" for one in check.rows]
+    pk.told(app, args.out, f"Layout keys, {name}", check.rows, "\n".join(lines), "layout")
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, asked)

@@ -1,18 +1,11 @@
 from __future__ import annotations
-import argparse
-import base64
 import json
-import os
 import pathlib
-import secrets
-import shutil
-import subprocess
 import sys
-import tempfile
 import time
 from typing import Any
-from fresh_app import ended, fresh
-from native_app import config_of, endpoint
+from heavy_paper import typed
+from native_app import Driven, Hand, Point, run, to_screen
 
 SPAN = """
 (() => {
@@ -57,17 +50,6 @@ UNDER = """
   return null
 })()
 """
-LOOKED = """
-(() => ({
-  pages: document.querySelectorAll('.pages').length,
-  sheets: document.querySelectorAll('.pages .sheet').length,
-  canvases: document.querySelectorAll('.pages .sheet canvas').length,
-  layers: document.querySelectorAll('.pages .sheet .words').length,
-  spans: document.querySelectorAll('.pages .sheet .words span').length,
-  tab: orden.workspace.active ? [orden.workspace.active.kind, orden.workspace.active.path] : null,
-  errors: (window.__errors ?? []).slice(0, 5),
-}))()
-"""
 HEAR = """
 (() => {
   window.__heard = []
@@ -77,37 +59,7 @@ HEAR = """
 })()
 """
 HEARD = "(() => { const said = window.__heard.splice(0); return said.length > 24 ? [...said.slice(0, 12), '…', ...said.slice(-12)] : said })()"
-INNER = (
-    "const i = window.__TAURI_INTERNALS__;"
-    "const at = await i.invoke('plugin:window|inner_position', { label: 'main' });"
-    "const scale = await i.invoke('plugin:window|scale_factor', { label: 'main' });"
-    "return { x: at.x, y: at.y, scale, ratio: devicePixelRatio }"
-)
-STILL = 250
-def long_paper(pages: int = 120, lines: int = 70) -> bytes:
-    w, h = 595, 842
-    words = "the kestrel hangs above the field while the river turns slowly under a grey and patient sky"
-    objects: dict[int, bytes] = {1: b"<</Type/Catalog/Pages 2 0 R>>", 3: b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"}
-    kids = []
-    for at in range(pages):
-        page, content = 4 + at * 2, 5 + at * 2
-        kids.append(f"{page} 0 R")
-        stream = "\n".join(f"BT /F1 7 Tf 36 {h - 40 - row * 11} Td (P{at + 1} L{row + 1}: {words}) Tj ET" for row in range(lines)).encode("latin-1")
-        objects[page] = f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]/Resources<</Font<</F1 3 0 R>>>>/Contents {content} 0 R>>".encode("latin-1")
-        objects[content] = b"<</Length %d>>stream\n" % len(stream) + stream + b"\nendstream"
-    objects[2] = f"<</Type/Pages/Kids[{' '.join(kids)}]/Count {pages}>>".encode("latin-1")
-    out = bytearray(b"%PDF-1.4\n")
-    places: dict[int, int] = {}
-    for number in sorted(objects):
-        places[number] = len(out)
-        out += b"%d 0 obj" % number + objects[number] + b"endobj\n"
-    table = len(out)
-    size = max(objects) + 1
-    out += b"xref\n0 %d\n0000000000 65535 f \n" % size
-    for number in range(1, size):
-        out += b"%010d 00000 n \n" % places[number]
-    out += b"trailer<</Root 1 0 R/Size %d>>\nstartxref\n%d\n%%%%EOF\n" % (size, table)
-    return bytes(out)
+STILL, STRETCH = 250, 1.15
 SCROLL = """
 const [frames, step, hide] = %s
 document.getElementById('no-words')?.remove()
@@ -144,35 +96,12 @@ document.getElementById('no-words')?.remove()
 const sorted = [...gaps].sort((a, b) => a - b)
 return { mean: gaps.reduce((sum, one) => sum + one, 0) / gaps.length, p95: sorted[Math.floor(sorted.length * 0.95)], long: gaps.filter((one) => one > 50).length, most: sorted.at(-1), moved: from - rise(), built }
 """
-def paper() -> bytes:
-    w, h = 595, 842
-    lines = [f"BT /F1 9 Tf 40 {h - 60 - row * 12} Td (Line {row + 1}: the kestrel hangs above the field.) Tj ET" for row in range(60)]
-    stream = "\n".join(lines).encode("latin-1")
-    objects = {
-        1: b"<</Type/Catalog/Pages 2 0 R>>",
-        2: b"<</Type/Pages/Kids[4 0 R]/Count 1>>",
-        3: b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
-        4: f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]/Resources<</Font<</F1 3 0 R>>>>/Contents 5 0 R>>".encode("latin-1"),
-        5: b"<</Length %d>>stream\n" % len(stream) + stream + b"\nendstream",
-    }
-    out = bytearray(b"%PDF-1.4\n")
-    places: dict[int, int] = {}
-    for number in sorted(objects):
-        places[number] = len(out)
-        out += b"%d 0 obj" % number + objects[number] + b"endobj\n"
-    table = len(out)
-    out += b"xref\n0 6\n0000000000 65535 f \n"
-    for number in range(1, 6):
-        out += b"%010d 00000 n \n" % places[number]
-    out += b"trailer<</Root 1 0 R/Size 6>>\nstartxref\n%d\n%%%%EOF\n" % table
-    return bytes(out)
-class Windows:
+class Pointers:
     def __init__(self) -> None:
         import ctypes
         from ctypes import wintypes
         self.ctypes = ctypes
         self.user32 = ctypes.WinDLL("user32", use_last_error=True)
-        self.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
         class PointerInfo(ctypes.Structure):
             _fields_ = [
                 ("pointerType", wintypes.DWORD),
@@ -221,29 +150,6 @@ class Windows:
         self.user32.CreateSyntheticPointerDevice.argtypes = [wintypes.DWORD, wintypes.ULONG, wintypes.DWORD]
         self.user32.InjectSyntheticPointerInput.argtypes = [wintypes.HANDLE, ctypes.POINTER(TypeInfo), ctypes.c_uint32]
         self.devices: dict[int, Any] = {}
-    def drag(self, start: tuple[float, float], end: tuple[float, float]) -> None:
-        user32 = self.user32
-        user32.SetCursorPos(round(start[0]), round(start[1]))
-        time.sleep(0.2)
-        user32.mouse_event(0x0002, 0, 0, 0, 0)
-        for step in range(1, 13):
-            user32.SetCursorPos(round(start[0] + (end[0] - start[0]) * step / 12), round(start[1] + (end[1] - start[1]) * step / 12))
-            time.sleep(0.03)
-        user32.mouse_event(0x0004, 0, 0, 0, 0)
-        time.sleep(0.4)
-    def wheel(self, at: tuple[float, float], turn: int, ctrl: bool = False) -> None:
-        user32 = self.user32
-        user32.SetCursorPos(round(at[0]), round(at[1]))
-        time.sleep(0.2)
-        if ctrl:
-            user32.keybd_event(0x11, 0, 0, 0)
-            time.sleep(0.05)
-        for _ in range(3):
-            user32.mouse_event(0x0800, 0, 0, turn, 0)
-            time.sleep(0.08)
-        if ctrl:
-            user32.keybd_event(0x11, 0, 0x0002, 0)
-        time.sleep(0.5)
     def _device(self, kind: int) -> Any:
         if kind not in self.devices:
             made = self.user32.CreateSyntheticPointerDevice(kind, 1, 1)
@@ -251,7 +157,7 @@ class Windows:
                 raise OSError(f"CreateSyntheticPointerDevice({kind}) failed: {self.ctypes.get_last_error()}")
             self.devices[kind] = made
         return self.devices[kind]
-    def _send(self, kind: int, at: tuple[float, float], flags: int) -> None:
+    def _send(self, kind: int, at: Point, flags: int) -> None:
         one = self.TypeInfo()
         one.type = kind
         info = one.u.penInfo.pointerInfo if kind == 3 else one.u.touchInfo.pointerInfo
@@ -270,7 +176,7 @@ class Windows:
             box.left, box.top, box.right, box.bottom = round(at[0]) - 2, round(at[1]) - 2, round(at[0]) + 2, round(at[1]) + 2
         if not self.user32.InjectSyntheticPointerInput(self._device(kind), self.ctypes.byref(one), 1):
             raise OSError(f"InjectSyntheticPointerInput failed: {self.ctypes.get_last_error()}")
-    def stroke(self, kind: int, start: tuple[float, float], end: tuple[float, float], hold: float = 0) -> None:
+    def stroke(self, kind: int, start: Point, end: Point, hold: float = 0) -> None:
         down = 0x2 | 0x4 | 0x2000
         if kind == 3:
             self._send(kind, start, 0x2 | 0x20000)
@@ -290,194 +196,122 @@ class Windows:
             time.sleep(0.05)
             self._send(kind, end, 0x20000)
         time.sleep(0.5)
-    def pen(self, start: tuple[float, float], end: tuple[float, float]) -> None:
-        self.stroke(3, start, end)
-    def finger(self, start: tuple[float, float], end: tuple[float, float], hold: float = 0) -> None:
-        self.stroke(2, start, end, hold)
-class Mac:
-    def __init__(self) -> None:
-        import Quartz
-        self.q = Quartz
-    def _post(self, kind: int, at: tuple[float, float]) -> None:
-        event = self.q.CGEventCreateMouseEvent(None, kind, at, self.q.kCGMouseButtonLeft)
-        self.q.CGEventPost(self.q.kCGHIDEventTap, event)
-    def drag(self, start: tuple[float, float], end: tuple[float, float]) -> None:
-        q = self.q
-        self._post(q.kCGEventMouseMoved, start)
-        time.sleep(0.2)
-        self._post(q.kCGEventLeftMouseDown, start)
-        for step in range(1, 13):
-            self._post(q.kCGEventLeftMouseDragged, (start[0] + (end[0] - start[0]) * step / 12, start[1] + (end[1] - start[1]) * step / 12))
-            time.sleep(0.03)
-        self._post(q.kCGEventLeftMouseUp, end)
-        time.sleep(0.4)
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, _: object) -> None:
     if sys.platform not in ("win32", "darwin"):
-        print("this drive is for the Windows and macOS builds; the Linux engines are driven by test/e2e/pages-words.py")
-        return 0
-    engine: Any = Windows() if sys.platform == "win32" else Mac()
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-words-spaces-"))
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
-    wrong: list[str] = []
-    unverified: list[str] = []
-    try:
-        app = endpoint(config, process.pid, secret)
-        if not app.until("!!orden.workspace && !!orden.workspace.activeSpace", 90):
-            raise SystemExit("the app never had a space")
-        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }); return true")
-        time.sleep(2)
-        root = app.eval("orden.workspace.activeSpace.root.replace(/[\\\\/]+$/, '')")
-        if not isinstance(root, str):
-            raise SystemExit(f"no space root: {root}")
-        pdf = f"{root}/Words.pdf"
-        put = app.eval(
-            f"orden.invoke('write_bytes', {{ path: {json.dumps(pdf)}, bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(paper()).decode())}), (one) => one.charCodeAt(0)) }})"
-            ".then(() => 'done', (error) => 'refused: ' + error)"
-        )
-        if put != "done":
-            raise SystemExit(f"the app put no PDF in the space: {put}")
-        app.eval("window.__errors = []; addEventListener('error', (e) => window.__errors.push(String(e.message))); addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason && (e.reason.stack || e.reason)).slice(0, 400))); return true")
-        app.eval("await orden.workspace.loadTree(); return true")
+        raise SystemExit("this drive is for the Windows and macOS builds; the Linux engines are driven by test/e2e/pages-words.py")
+    app.start()
+    hand, root = Hand(), pathlib.Path(app.space("Notes"))
+    def warn(words: str) -> None:
+        print(f"::warning::{words}", flush=True)
+    def opened(name: str, paper: bytes, first: str) -> None:
+        pdf = app.written(root / name, paper)
         app.eval(f"await orden.workspace.openPdf({json.dumps(pdf)}, 1); return true")
-        if not app.until("document.querySelectorAll('.pages .sheet .words span').length >= 60", 60):
-            raise SystemExit(f"the notebook never showed the PDF's words: {app.eval(LOOKED)}")
-        time.sleep(1)
-        inner = app.eval(INNER)
-        touchy = app.eval("'ontouchstart' in window")
-        print(f"engine: {app.eval('navigator.userAgent')}; touch events: {touchy}; window: {inner}", flush=True)
-        def screen(x: float, y: float) -> tuple[float, float]:
-            if sys.platform == "darwin":
-                return inner["x"] / inner["scale"] + x, inner["y"] / inner["scale"] + y
-            return inner["x"] + x * inner["ratio"], inner["y"] + y * inner["ratio"]
-        def line(number: int) -> dict[str, float]:
-            box = app.eval(SPAN % json.dumps(f"Line {number}:"))
-            if not isinstance(box, dict):
-                raise SystemExit(f"no words for line {number}: {box}")
-            return box
-        def chosen() -> str:
-            said = app.eval("String(getSelection())")
-            return said if isinstance(said, str) else ""
-        def menu() -> list[str]:
-            rows = app.eval("[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((one) => one.innerText.trim())")
-            return rows if isinstance(rows, list) else []
-        def shut_menu() -> None:
-            app.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); getSelection().removeAllRanges(); return true")
-            time.sleep(0.3)
-        app.eval(HEAR)
-        box = line(3)
-        middle = box["y"] + box["height"] / 2
-        said = ""
-        for attempt in range(3):
-            engine.drag(screen(box["x"] + 1, middle), screen(box["x"] + box["width"] + 4, middle))
-            said = chosen()
-            print(f"the mouse dragged over line 3 ({attempt + 1}): {said!r}; heard {app.eval(HEARD)}; menu {menu()}", flush=True)
-            if said:
-                break
+        if app.until(SPAN % json.dumps(first), 60) is None:
+            raise SystemExit(f"the notebook never showed the words of {name}")
+    opened("Words.pdf", typed([[f"Line {row}: the kestrel hangs above the field." for row in range(1, 61)]]), "Line 60:")
+    screen = to_screen(app)
+    print(f"engine: {app.eval('navigator.userAgent')}", flush=True)
+    def line(number: int) -> tuple[dict[str, float], float]:
+        box = app.eval(SPAN % json.dumps(f"Line {number}:"))
+        if not isinstance(box, dict):
+            raise SystemExit(f"no words for line {number}: {box}")
+        return box, box["y"] + box["height"] / 2
+    def drag(start: Point, end: Point) -> str:
+        hand.move(*start)
+        time.sleep(0.2)
+        hand.press(True)
+        hand.glide(start, end)
+        hand.press(False)
+        return chosen()
+    def chosen() -> str:
+        return str(app.until("String(getSelection()) || null", 2) or "")
+    def menu() -> list[str]:
+        rows = app.until("const rows = [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((one) => one.innerText.trim()); return rows.length ? rows : null", 2)
+        return rows if isinstance(rows, list) else []
+    def shut_menu() -> None:
+        app.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); getSelection().removeAllRanges(); return true")
+        app.until("document.querySelector('[role=menu]') ? null : true", 2)
+    app.eval(HEAR)
+    box, middle = line(3)
+    said = drag(screen(box["x"] + 1, middle), screen(box["x"] + box["width"] + 4, middle))
+    print(f"the mouse dragged over line 3: {said!r}; heard {app.eval(HEARD)}", flush=True)
+    if "Line 3: the kestrel hangs above the field." not in said:
+        app.wrong.append(f"a mouse drag over a line of the PDF chose {said!r}")
+    shut_menu()
+    if sys.platform == "win32":
+        try:
+            pointers = Pointers()
+            box, middle = line(8)
+            pointers.stroke(3, screen(box["x"] + 1, middle), screen(box["x"] + box["width"] - 1, middle))
+            said, rows = chosen(), menu()
+            print(f"a pen over line 8: {said!r}; menu {rows}; heard {app.eval(HEARD)}", flush=True)
+            if "Line 8: the kestrel hangs above the field." not in said:
+                app.wrong.append(f"a pen in Select over a line of the PDF chose {said!r}")
+            if not any(one.startswith("Copy") for one in rows):
+                app.wrong.append(f"after a pen chose words its menu has no Copy: {rows}")
             shut_menu()
-        if "Line 3: the kestrel hangs above the field." not in said:
-            wrong.append(f"a mouse drag over a line of the PDF chose {said!r}")
-        shut_menu()
-        if isinstance(engine, Windows):
-            try:
-                box = line(8)
-                middle = box["y"] + box["height"] / 2
-                engine.pen(screen(box["x"] + 1, middle), screen(box["x"] + box["width"] - 1, middle))
-                said, rows = chosen(), menu()
-                print(f"a pen over line 8: {said!r}; menu {rows}; heard {app.eval(HEARD)}", flush=True)
-                if "Line 8: the kestrel hangs above the field." not in said:
-                    wrong.append(f"a pen in Select over a line of the PDF chose {said!r}")
-                if not any(one.startswith("Copy") for one in rows):
-                    wrong.append(f"after a pen chose words its menu has no Copy: {rows}")
-                shut_menu()
-                box = line(10)
-                middle = box["y"] + box["height"] / 2
-                start = box["x"] + box["width"] * 0.38
-                engine.finger(screen(start, middle), screen(box["x"] + box["width"] - 1, middle), hold=0.9)
-                said, rows = chosen(), menu()
-                print(f"a finger held on 'kestrel' and dragged: {said!r}; menu {rows}; heard {app.eval(HEARD)}", flush=True)
-                if "kestrel" not in said or "Line 10" in said:
-                    wrong.append(f"a finger held on a word chose {said!r}")
-                elif "hangs above" not in said:
-                    unverified.append(f"a finger held on a word chose {said!r}; dragging on did not reach further, as this engine hands the touch to its own selection")
-                if not any(one.startswith("Copy") for one in rows):
-                    wrong.append(f"after a finger chose words its menu has no Copy: {rows}")
-                shut_menu()
-            except OSError as error:
-                unverified.append(f"pen and touch could not be made on this machine: {error}")
-        else:
-            unverified.append("a Mac has no pen or touch to make from outside the app; only the mouse was driven")
-        if isinstance(engine, Windows):
-            sheet = "(() => { const b = document.querySelector('.pages .sheet').getBoundingClientRect(); return { top: b.top, width: b.width } })()"
-            host = app.eval("(() => { const b = document.querySelector('.pages').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } })()")
-            before = app.eval(sheet)
-            engine.wheel(screen(host["x"], host["y"]), -120)
-            after = app.eval(sheet)
-            print(f"a mouse wheel over the notebook, with two-finger pans heard: {before} -> {after}", flush=True)
-            if after["top"] >= before["top"]:
-                wrong.append(f"a mouse wheel no longer scrolls a notebook: {before} -> {after}")
-            before = after
-            engine.wheel(screen(host["x"], host["y"]), 120, ctrl=True)
-            after = app.eval(sheet)
-            print(f"Ctrl and the wheel, as a touchpad's pinch comes: {before} -> {after}", flush=True)
-            if after["width"] <= before["width"]:
-                wrong.append(f"Ctrl and the wheel no longer zoom a notebook: {before} -> {after}")
-        for wanted in (8, 16, 32):
-            first = app.eval(CLOSE)
-            for _ in range(40):
-                now = app.eval(CLOSE)
-                if now["wide"] >= first["wide"] * wanted / 2:
-                    break
-                app.eval(ZOOM_IN % 3)
-                time.sleep(0.05)
-            time.sleep(1.2)
-            seen = app.eval(CLOSE)
-            stretch = seen["shown"] / seen["pixels"] if seen["pixels"] else 99
-            print(f"zoomed in about {wanted}x: the close-up is {seen['pixels']} pixels for {seen['shown']:.0f} on screen ({stretch:.2f}x)", flush=True)
-            if stretch > 1.15:
-                wrong.append(f"zoomed in about {wanted}x the words are stretched {stretch:.2f}x")
-        under = app.eval(UNDER)
-        if isinstance(under, dict):
-            middle = under["y"]
-            engine.drag(screen(under["left"], middle), screen(under["right"], middle))
-            said = chosen()
-            print(f"zoomed in, the mouse dragged over {under['text'][:30]!r}: {said[:40]!r}", flush=True)
-            if not said.strip() or said not in under["text"]:
-                wrong.append(f"zoomed in, a drag over words chose {said!r}")
-        else:
-            unverified.append(f"no words under the middle of the page zoomed in: {under}")
-        long = f"{root}/Long.pdf"
-        put = app.eval(
-            f"orden.invoke('write_bytes', {{ path: {json.dumps(long)}, bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(long_paper()).decode())}), (one) => one.charCodeAt(0)) }})"
-            ".then(() => 'done', (error) => 'refused: ' + error)"
-        )
-        app.eval("await orden.workspace.loadTree(); return true")
-        app.eval(f"await orden.workspace.openPdf({json.dumps(long)}, 1); return true")
-        if put != "done" or not app.until("[...document.querySelectorAll('.pages .sheet .words span')].some((one) => one.textContent.startsWith('P1 L1:'))", 60):
-            unverified.append(f"the long PDF was not shown ({put}): {app.eval(LOOKED)}")
-        else:
-            time.sleep(1.5)
-            for step, hide in ((40, False), (40, True), (-40, False), (-40, True)):
-                got = app.eval(SCROLL % json.dumps([300, step, hide]))
-                print(f"a 120-page PDF scrolled {step:+d}px a frame {'without' if hide else 'with'} its words: mean {got['mean']:.1f} ms, p95 {got['p95']:.1f} ms, {got['long']} frames over 50 ms, the longest {got['most']:.0f} ms, moved {got['moved']:.0f}, {got['built']} word nodes laid out", flush=True)
-                if got["built"] and got["most"] < STILL:
-                    wrong.append(f"words were laid out for {got['built']} nodes while a long PDF scrolled")
-    finally:
-        ended(process)
-        shutil.rmtree(spaces, ignore_errors=True)
-    for one in unverified:
-        print(f"::warning::{one}", flush=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+            box, middle = line(10)
+            pointers.stroke(2, screen(box["x"] + box["width"] * 0.38, middle), screen(box["x"] + box["width"] - 1, middle), hold=0.9)
+            said, rows = chosen(), menu()
+            print(f"a finger held on 'kestrel' and dragged: {said!r}; menu {rows}; heard {app.eval(HEARD)}", flush=True)
+            if "kestrel" not in said or "Line 10" in said:
+                app.wrong.append(f"a finger held on a word chose {said!r}")
+            elif "hangs above" not in said:
+                warn(f"a finger held on a word chose {said!r}; dragging on did not reach further, as this engine hands the touch to its own selection")
+            if not any(one.startswith("Copy") for one in rows):
+                app.wrong.append(f"after a finger chose words its menu has no Copy: {rows}")
+            shut_menu()
+        except OSError as error:
+            warn(f"pen and touch could not be made on this machine: {error}")
+        sheet = "const b = document.querySelector('.pages .sheet').getBoundingClientRect(); return { top: b.top, width: b.width }"
+        host = app.eval("const b = document.querySelector('.pages').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }")
+        hand.move(*screen(host["x"], host["y"]))
+        time.sleep(0.2)
+        before = app.eval(sheet)
+        hand.wheel(-3)
+        after = app.until(f"const was = {json.dumps(before['top'])}; const now = (() => {{ {sheet} }})(); return now.top < was ? now : null", 5)
+        print(f"a mouse wheel over the notebook, with two-finger pans heard: {before} -> {after}", flush=True)
+        if after is None:
+            app.wrong.append(f"a mouse wheel no longer scrolls a notebook: it stayed at {before}")
+        before = app.eval(sheet)
+        hand.key("Control_L", True)
+        time.sleep(0.05)
+        hand.wheel(3)
+        time.sleep(0.2)
+        hand.key("Control_L", False)
+        after = app.until(f"const was = {json.dumps(before['width'])}; const now = (() => {{ {sheet} }})(); return now.width > was ? now : null", 5)
+        print(f"Ctrl and the wheel, as a touchpad's pinch comes: {before} -> {after}", flush=True)
+        if after is None:
+            app.wrong.append(f"Ctrl and the wheel no longer zoom a notebook: it stayed at {before}")
+    else:
+        warn("a Mac has no pen or touch to make from outside the app; only the mouse was driven")
+    for wanted in (8, 16, 32):
+        first = app.eval(CLOSE)
+        for _ in range(40):
+            if app.eval(CLOSE)["wide"] >= first["wide"] * wanted / 2:
+                break
+            app.eval(ZOOM_IN % 3)
+            time.sleep(0.05)
+        app.until(f"const seen = {CLOSE.strip()}; return seen.pixels && seen.shown / seen.pixels <= {STRETCH} ? true : null", 5)
+        seen = app.eval(CLOSE)
+        stretch = seen["shown"] / seen["pixels"] if seen["pixels"] else 99
+        print(f"zoomed in about {wanted}x: the close-up is {seen['pixels']} pixels for {seen['shown']:.0f} on screen ({stretch:.2f}x)", flush=True)
+        if stretch > STRETCH:
+            app.wrong.append(f"zoomed in about {wanted}x the words are stretched {stretch:.2f}x")
+    under = app.until(UNDER, 5)
+    if isinstance(under, dict):
+        said = drag(screen(under["left"], under["y"]), screen(under["right"], under["y"]))
+        print(f"zoomed in, the mouse dragged over {under['text'][:30]!r}: {said[:40]!r}", flush=True)
+        if not said.strip() or said not in under["text"]:
+            app.wrong.append(f"zoomed in, a drag over words chose {said!r}")
+    else:
+        warn("no words under the middle of the page zoomed in")
+    words = "the kestrel hangs above the field while the river turns slowly under a grey and patient sky"
+    opened("Long.pdf", typed([[f"P{page} L{row}: {words}" for row in range(1, 71)] for page in range(1, 121)], 7, 36, 40, 11), "P1 L1:")
+    for step, hide in ((40, False), (40, True), (-40, False), (-40, True)):
+        got = app.eval(SCROLL % json.dumps([300, step, hide]), 60)
+        print(f"a 120-page PDF scrolled {step:+d}px a frame {'without' if hide else 'with'} its words: mean {got['mean']:.1f} ms, p95 {got['p95']:.1f} ms, {got['long']} frames over 50 ms, the longest {got['most']:.0f} ms, moved {got['moved']:.0f}, {got['built']} word nodes laid out", flush=True)
+        if got["built"] and got["most"] < STILL:
+            app.wrong.append(f"words were laid out for {got['built']} nodes while a long PDF scrolled")
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk)

@@ -8,19 +8,15 @@ import os
 import pathlib
 import plistlib
 import re
-import secrets
 import shutil
 import subprocess
 import sys
-import tempfile
-import threading
 import time
 from typing import Any, Callable
 from PIL import Image, ImageChops, ImageGrab, ImageStat
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh  # noqa: E402
-from native_app import App, config_of, endpoint, forward  # noqa: E402
+from native_app import App, Driven, run, waited  # noqa: E402
 import tab_press  # noqa: E402
 
 PLATFORM = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
@@ -85,37 +81,19 @@ file.addEventListener('change', () => answer('file', 'chose'))
 file.addEventListener('cancel', () => answer('file', 'cancelled'))
 document.getElementById('pick').addEventListener('change', (e) => answer('pick', e.target.value))
 </script>"""
-HEARD: dict[str, tuple[float, dict[str, Any]]] = {}
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        body, kind = (b"saved words\n", "text/plain") if self.path.startswith("/saved") else (PAGE, "text/html; charset=utf-8")
-        self.send_response(200)
-        self.send_header("content-type", kind)
-        if self.path.startswith("/saved"):
-            self.send_header("content-disposition", 'attachment; filename="saved.txt"')
-        self.send_header("content-length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-    def do_POST(self) -> None:  # noqa: N802 - the standard library's name
-        body = self.rfile.read(int(self.headers.get("content-length") or 0))
-        try:
-            said = json.loads(body)
-            HEARD[str(said.get("who"))] = (time.monotonic(), said)
-        except ValueError:
-            pass
-        self.send_response(204)
-        self.end_headers()
+class Heard(list[Any]):
+    def append(self, said: Any) -> None:
+        super().append((time.monotonic(), said))
+HEARD = Heard()
+def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str | list[str]], bytes]:
+    if asked.path.startswith("/saved"):
+        return 200, {"content-type": "text/plain", "content-disposition": 'attachment; filename="saved.txt"'}, b"saved words\n"
+    return 200, {}, PAGE
 def page_said(who: str = "main", after: float | None = None, seconds: float = 2.5) -> dict[str, Any]:
     after = time.monotonic() if after is None else after
-    until = time.monotonic() + seconds
-    while time.monotonic() < until:
-        at, said = HEARD.get(who, (0.0, {}))
-        if at > after:
-            return said
-        time.sleep(0.05)
-    return HEARD.get(who, (0.0, {}))[1]
+    newest = lambda: next((one for one in HEARD[::-1] if one[1].get("who") == who), (0.0, {}))  # noqa: E731
+    waited(lambda: newest()[0] > after, seconds, 0.05)
+    return newest()[1]
 SPECIAL_WIN = {"Tab": 0x09, "ArrowRight": 0x27, "ArrowDown": 0x28, "ArrowLeft": 0x25, "F11": 0x7A, "Escape": 0x1B, "Quote": 0xDE, "Space": 0x20, "Return": 0x0D}
 EXTENDED_WIN = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x2D, 0x2E, 0x24, 0x23}
 MODS_WIN = {"Ctrl": 0x11, "Shift": 0x10, "Alt": 0x12, "Meta": 0x5B}
@@ -531,8 +509,10 @@ return {{ one, two, three, web, left, right: right.id, keep: [...before, one, tw
         time.sleep(1.5)
         self.page_box()
         print("a page left with a dialog open was replaced by a fresh one", flush=True)
+    def pane(self) -> Any:
+        return self.js("(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? all[0][1].sent.pane : null })()")
     def page_box(self) -> None:
-        pane = self.js("(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? all[0][1].sent.pane : null })()")
+        pane = self.pane()
         if not isinstance(pane, dict):
             raise SystemExit(f"the page has no place: {pane}")
         right = self.screen.at(pane["x"] + pane["width"] - 14, pane["y"] + pane["height"] * 0.6)
@@ -556,14 +536,17 @@ return {{ one, two, three, web, left, right: right.id, keep: [...before, one, tw
         while near(self.screen.colour(image, x - 1, y), MAGENTA) and x > 0:
             x -= 1
         left = x
-        self.page_left, self.page_top = self.screen.css(left, top)
+        drawn_from = self.screen.css(left, top)
+        self.inset = (drawn_from[0] - pane["x"], drawn_from[1] - pane["y"])
         self.zoom = 1.0
         field = self.screen.colour(image, *self.in_page(150, 46))
-        print(f"the page's place {pane}; drawn from {(round(self.page_left), round(self.page_top))} in the window; its field {field}", flush=True)
+        print(f"the page's place {pane}; drawn from {(round(drawn_from[0]), round(drawn_from[1]))} in the window; its field {field}", flush=True)
         if near(field, MAGENTA):
             raise SystemExit("the page's field is not where the drive looks for it")
     def in_page(self, x: float, y: float) -> tuple[float, float]:
-        return self.screen.at(self.page_left + x * self.zoom, self.page_top + y * self.zoom)
+        if isinstance(pane := self.pane(), dict):
+            self.corner = (pane["x"] + self.inset[0], pane["y"] + self.inset[1])
+        return self.screen.at(self.corner[0] + x * self.zoom, self.corner[1] + y * self.zoom)
     def word_at(self, word: str) -> tuple[float, float] | None:
         box = self.js(f"{TEXT_AT}({json.dumps(word)})")
         if not isinstance(box, dict):
@@ -1390,7 +1373,6 @@ return true
         self.focus_note("Keyline")
         note_at = self.word_at("Lodestar")
         self.show(self.ids["web"])
-        page_at = self.in_page(99, 104)
         try:
             sense = Reader(self.pid)
         except Exception as error:  # noqa: BLE001 - any failure to reach the accessibility layer is reported
@@ -1404,6 +1386,7 @@ return true
         found_note = sense.find("Lodestar words")
         self.judged(9, "the page's button is in the app window's tree", (found_web, found_web is not None), (found_note, found_note is not None))
         self.show(self.ids["web"])
+        page_at = self.in_page(99, 104)
         print(f"the page's button is at {[round(n) for n in page_at]} on the screen", flush=True)
         hit_web = sense.at(*page_at, "Pressable")
         self.show(self.ids["two"])
@@ -1604,17 +1587,17 @@ OPENBOX = """<?xml version="1.0"?>
 """
 def openbox_rc() -> pathlib.Path:
     return pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / "openbox" / "rc.xml"
-def prepared_linux() -> bool:
-    if PLATFORM != "linux":
-        return False
-    wrote = False
+def rc_gone() -> None:
+    openbox_rc().unlink(missing_ok=True)
+    subprocess.run(["openbox", "--reconfigure"], capture_output=True, check=False)
+def prepared_linux(app: Driven) -> None:
     rc = openbox_rc()
     if shutil.which("openbox") and not rc.exists():
         rc.parent.mkdir(parents=True, exist_ok=True)
+        app.ends.append(rc_gone)
         rc.write_text(OPENBOX, encoding="utf-8")
         said = subprocess.run(["openbox", "--reconfigure"], capture_output=True, text=True, check=False)
         print(f"openbox without its desktop keys: {said.returncode}", flush=True)
-        wrote = True
     if shutil.which("setxkbmap"):
         said = subprocess.run(["setxkbmap", "-layout", "us", "-variant", "intl"], capture_output=True, text=True, check=False)
         print(f"setxkbmap us intl: {said.returncode} {said.stderr.strip()}", flush=True)
@@ -1625,84 +1608,60 @@ def prepared_linux() -> bool:
             capture_output=True, text=True, timeout=10, check=False,
         )
         print(f"AT-SPI asked on: {said.returncode} {(said.stdout + said.stderr).strip()}", flush=True)
-    return wrote
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--out", required=True, type=pathlib.Path)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def prepared(app: Driven, out: pathlib.Path) -> None:
     if MAC:
-        info = plistlib.loads((args.exe.parent.parent / "Info.plist").read_bytes())
+        info = plistlib.loads((app.exe.parent.parent / "Info.plist").read_bytes())
         if info.get("CFBundleShortVersionString") != "99.0.0":
-            raise SystemExit(f"{args.exe} is not a probe build: it would fetch the real update")
+            raise SystemExit(f"{app.exe} is not a probe build: it would fetch the real update")
     elif PLATFORM == "windows":
         from probe_app import refuse_updating
-        refuse_updating(args.exe)
-    args.out.mkdir(parents=True, exist_ok=True)
-    wrote_rc = prepared_linux()
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/keys"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-keys-spaces-"))
-    said = open(args.out / "app.log", "wb")
-    reading = {"ACCESSIBILITY_ENABLED": "1"} if PLATFORM == "linux" else {}
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, **reading, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=said, stderr=subprocess.STDOUT)
-    rows: list[dict[str, Any]] = []
-    try:
-        app = endpoint(config, process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        if PLATFORM == "windows":
-            from ctypes import wintypes
-            from probe_app import main_window
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            hwnd = main_window(process.pid)
-            desk = wintypes.RECT()
-            user32.SystemParametersInfoW(0x30, 0, ctypes.byref(desk), 0)
-            user32.ShowWindow(hwnd, 9)
-            user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(1280, desk.right - desk.left), min(800, desk.bottom - desk.top), 0x0004)
-        forward(app, process.pid)
-        time.sleep(22)
-        app.eval("document.querySelector('.orden-screen.sheet[role=\"dialog\"] button[data-lands]')?.click(); return true")
-        drive = Drive(app, process.pid, url, args.out)
-        drive.build()
-        forward(app, process.pid)
-        drive.reader()
-        drive.shortcuts()
-        drive.page_first()
-        drive.focus_moves()
-        drive.web_return()
-        drive.bar_popups()
-        drive.dead_keys()
-        drive.menu_regressions()
-        drive.page_ui()
-        rows = drive.rows
-        drive.screen.shot().save(args.out / "end.png")
-    finally:
-        ended(process, gentle=True)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-        if wrote_rc:
-            openbox_rc().unlink(missing_ok=True)
-            subprocess.run(["openbox", "--reconfigure"], capture_output=True, check=False)
-    (args.out / "results.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(table(rows), flush=True)
+        refuse_updating(app.exe)
+    else:
+        prepared_linux(app)
+    out.mkdir(parents=True, exist_ok=True)
+    app.output = open(out / "app.log", "wb")
+def begun(app: Driven) -> None:
+    app.start()
+    app.gentle = True
+    if PLATFORM == "windows":
+        from ctypes import wintypes
+        from probe_app import main_window
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        hwnd = main_window(app.pid)
+        desk = wintypes.RECT()
+        user32.SystemParametersInfoW(0x30, 0, ctypes.byref(desk), 0)
+        user32.ShowWindow(hwnd, 9)
+        user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(1280, desk.right - desk.left), min(800, desk.bottom - desk.top), 0x0004)
+        app.front()
+def told(app: Driven, out: pathlib.Path, title: str, rows: list[dict[str, Any]], text: str, named: str = "item") -> None:
+    (out / "results.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(text, flush=True)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
-        with open(summary, "a", encoding="utf-8") as out:
-            out.write(f"\n### Keys, {PLATFORM}\n\n{table(rows)}\n")
-    wrong = [one for one in rows if one["ok"] is False]
-    for one in wrong:
-        print(f"::error::[{one['item']}] {one['check']}", flush=True)
-    print(f"{len(wrong)} not ok, {sum(1 for one in rows if one['ok'] is None)} not measured, {len(rows)} checks", flush=True)
-    return 1 if wrong else 0
+        with open(summary, "a", encoding="utf-8") as into:
+            into.write(f"\n### {title}, {PLATFORM}\n\n{text}\n")
+    app.wrong += [f"[{one[named]}] {one['check']}" for one in rows if one["ok"] is False]
+    if all(one["ok"] is None for one in rows):
+        app.wrong.append("nothing could be judged")
+    print(f"{len(app.wrong)} not ok, {sum(1 for one in rows if one['ok'] is None)} not measured, {len(rows)} checks", flush=True)
+def walk(app: Driven, args: argparse.Namespace) -> None:
+    if PLATFORM == "linux":
+        app.env["ACCESSIBILITY_ENABLED"] = "1"
+    prepared(app, args.out)
+    begun(app)
+    drive = Drive(app, app.pid, app.site(answer, HEARD).url + "keys", args.out)
+    drive.build()
+    app.front()
+    drive.reader()
+    drive.shortcuts()
+    drive.page_first()
+    drive.focus_moves()
+    drive.web_return()
+    drive.bar_popups()
+    drive.dead_keys()
+    drive.menu_regressions()
+    drive.page_ui()
+    drive.screen.shot().save(args.out / "end.png")
+    told(app, args.out, "Keys", drive.rows, table(drive.rows))
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument("--out", required=True, type=pathlib.Path))

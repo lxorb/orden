@@ -526,8 +526,7 @@ def main() -> int:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     args.out.mkdir(parents=True, exist_ok=True)
     service(args.out)
-    site = perf.site_of()
-    url = f"http://127.0.0.1:{site.server_address[1]}/"
+    url = Site(perf.pages_of()).url
     fresh(config_of(args.identifier))
     run = Run(args, url)
     rng = random.Random(args.seed)

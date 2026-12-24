@@ -8,31 +8,11 @@ import sys
 import threading
 import time
 from typing import Any
+from heavy_paper import typed
 from native_app import Driven, run, to_screen, waited
 
 WIDTH, HEIGHT = 1100, 720
 SETTLE = 25.0
-def a_pdf(words: str) -> bytes:
-    stream = f"BT /F1 24 Tf 72 700 Td ({words}) Tj ET".encode()
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R"
-        b" /Resources << /Font << /F1 5 0 R >> >> >>",
-        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    ]
-    out = bytearray(b"%PDF-1.4\n")
-    starts = []
-    for number, body in enumerate(objects, 1):
-        starts.append(len(out))
-        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
-    table = len(out)
-    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
-    for start in starts:
-        out += b"%010d 00000 n \n" % start
-    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
-    return bytes(out)
 class Windows:
     jobs: queue.Queue[Any] | None = None
     def __init__(self, pid: int) -> None:
@@ -430,7 +410,7 @@ def walk(app: Driven, _: object) -> None:
         return said if isinstance(said, int) else -1
     def dropped(name: str, selector: str, along: float = 0.5) -> tuple[str, str]:
         path = outside / f"{name}.pdf"
-        path.write_bytes(a_pdf(f"Dropped on the {name}"))
+        path.write_bytes(typed([[f"Dropped on the {name}"]], 24, 72, 120))
         boxes: list[Any] = [None]
         def still() -> Any:
             boxes.append(app.eval(BOX.format(selector=json.dumps(selector), along=along)))

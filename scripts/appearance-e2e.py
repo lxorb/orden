@@ -1,221 +1,86 @@
 from __future__ import annotations
 import argparse
 import ctypes
-import json
-import os
 import pathlib
-import secrets
-import shutil
-import subprocess
 import sys
 import time
-import urllib.request
-import native_app
+from typing import Any
 from fresh_app import ended
-from probe_app import identifier_of, main_window, run_probe
+from native_app import Driven, pictured, run, waited
+from probe_app import main_window
 
-HERE = pathlib.Path(__file__).resolve().parent
-ROOT = HERE.parent
-WORK = ROOT / "target" / "appearance-e2e"
-SHOTS = WORK / "shots"
+SHOTS = pathlib.Path(__file__).resolve().parent.parent / "target" / "appearance-e2e" / "shots"
 DWMWA_SYSTEMBACKDROP_TYPE = 38
-DWMSBT_DISABLE = 1
 DWMSBT_TABBEDWINDOW = 4
-failures: list[str] = []
-def say(what: str) -> None:
-    print(f"  {what}", flush=True)
-def wrong(what: str) -> None:
-    failures.append(what)
-    print(f"  FAIL {what}", flush=True)
-user32 = ctypes.windll.user32 if sys.platform == "win32" else None
-dwmapi = ctypes.windll.dwmapi if sys.platform == "win32" else None
+FRAME = "document.documentElement.dataset.frame"
+CONTROLS = "!!document.querySelector('header .controls')"
+PANE = (
+    "const rows = [...document.querySelectorAll('.orden-setting')].map((one) => one.textContent.replace(/\\s+/g, ' ').trim());"
+    " return rows.length ? rows.filter((one) => /Frame|Translucency|Material/.test(one)) : null"
+)
+KEPT = "const kept = JSON.parse(localStorage.getItem('orden:modes') || '{}'); kept.frame = 'system'; localStorage.setItem('orden:modes', JSON.stringify(kept)); return true"
 class Rect(ctypes.Structure):
-    _fields_ = [
-        ("left", ctypes.c_long),
-        ("top", ctypes.c_long),
-        ("right", ctypes.c_long),
-        ("bottom", ctypes.c_long),
-    ]
-def window_of(pid: int, patience: float = 60) -> int:
-    until = time.monotonic() + patience
-    while time.monotonic() < until:
-        found = main_window(pid)
-        if found:
-            return found
-        time.sleep(0.2)
-    raise SystemExit(f"process {pid} has no window")
+    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
 def frame_of(hwnd: int) -> int:
-    assert user32
-    whole = Rect()
-    client = Rect()
-    user32.GetWindowRect(hwnd, ctypes.byref(whole))
-    user32.GetClientRect(hwnd, ctypes.byref(client))
+    whole, client = Rect(), Rect()
+    ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(whole))
+    ctypes.windll.user32.GetClientRect(hwnd, ctypes.byref(client))
     return (whole.bottom - whole.top) - (client.bottom - client.top)
-def backdrop_of(hwnd: int) -> int:
-    assert dwmapi
+def backed(hwnd: int) -> bool:
     held = ctypes.c_int(0)
-    dwmapi.DwmGetWindowAttribute(
-        ctypes.c_void_p(hwnd),
-        ctypes.c_uint(DWMWA_SYSTEMBACKDROP_TYPE),
-        ctypes.byref(held),
-        ctypes.sizeof(held),
-    )
-    return held.value
-def endpoint_of(identifier: str) -> pathlib.Path:
-    return pathlib.Path(os.environ["APPDATA"]) / identifier / "automation.json"
-def profile_of(identifier: str) -> pathlib.Path:
-    return pathlib.Path(os.environ["LOCALAPPDATA"]) / identifier
-def allow_eval(path: pathlib.Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"port": 0, "secret": secrets.token_hex(32), "eval": True}),
-        encoding="utf-8",
-    )
-def started(app: pathlib.Path) -> subprocess.Popen[bytes]:
-    spaces = WORK / "spaces"
-    spaces.mkdir(parents=True, exist_ok=True)
-    return run_probe(app, env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)})
-def waited_for(path: pathlib.Path, pid: int, patience: float = 90) -> dict:
-    up = native_app.endpoint(path.parent, pid, seconds=patience)
-    return {"port": up.port, "secret": up.secret, "pid": up.pid}
-def asked(held: dict, verb: str, args: dict) -> dict:
-    body = json.dumps({"verb": verb, "args": args, "rest": []}).encode()
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{held['port']}/",
-        data=body,
-        headers={"authorization": f"Bearer {held['secret']}", "content-type": "application/json"},
-    )
-    with urllib.request.urlopen(request, timeout=30) as answer:
-        return json.loads(answer.read().decode())
-def ran(held: dict, code: str) -> object:
-    answer = asked(held, "eval", {"code": code, "yes": True})
-    if not answer.get("ok"):
-        wrong(f"the window would not run {code!r}: {answer.get('error')}")
-        return None
-    return answer.get("value")
-def pressed(held: dict, command: str) -> None:
-    answer = asked(held, "commands.run", {"id": command})
-    if not answer.get("ok"):
-        wrong(f"the {command} command would not run: {answer.get('error')}")
-        return
-    time.sleep(1.5)
-def frame_said(held: dict) -> str:
-    return str(ran(held, "document.documentElement.dataset.frame") or "")
-def shot(pid: int, name: str) -> None:
-    SHOTS.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [
-            shutil.which("powershell") or "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(HERE / "capture-window.ps1"),
-            "-ProcessId",
-            str(pid),
-            "-Out",
-            str(SHOTS / f"{name}.png"),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
-    )
-    say(f"photographed {name}.png")
-def drive(app: pathlib.Path, given: str | None) -> None:
-    identifier = identifier_of(app, given)
-    endpoint = endpoint_of(identifier)
-    shutil.rmtree(profile_of(identifier), ignore_errors=True)
-    allow_eval(endpoint)
-    process = started(app)
-    try:
-        held = waited_for(endpoint, process.pid)
-        say(f"{identifier} is up on port {held['port']}, pid {held.get('pid')}")
-        time.sleep(3.0)
-        hwnd = window_of(process.pid)
-        say(f"its window is {hwnd}")
-        bare = frame_of(hwnd)
-        if frame_said(held) != "orden":
-            wrong(f"a window came up saying its frame is {frame_said(held)!r}")
-        else:
-            say(f"Orden's own frame: {bare}px between the window and its client area")
-        if not ran(held, "!!document.querySelector('header .controls')"):
-            wrong("Orden draws its own frame and none of its own window buttons")
-        if backdrop_of(hwnd) == DWMSBT_TABBEDWINDOW:
-            wrong("the window came up with a material behind it, which is not the default")
-        shot(process.pid, "01-orden-frame")
-        if asked(held, "commands.run", {"id": "window-frame"}).get("ok"):
-            wrong("the window-frame command runs on Windows, where the frame is always Orden's own")
-        time.sleep(1.0)
-        if frame_of(hwnd) != bare or frame_said(held) != "orden":
-            wrong(f"the frame changed to {frame_said(held)!r}, {frame_of(hwnd) - bare}px more")
-        pressed(held, "theme:glass")
-        if backdrop_of(hwnd) == DWMSBT_TABBEDWINDOW:
-            wrong("glass put a material behind the window")
-        else:
-            say("glass: no material behind the window")
-        ground = ran(held, "getComputedStyle(document.body).backgroundColor")
-        if ground == "rgba(0, 0, 0, 0)":
-            wrong("the window's ground is transparent under glass")
-        else:
-            say(f"and the app's own ground is {ground}")
-        shot(process.pid, "03-glass")
-        ran(held, "(orden.settings.show('appearance'), true)")
-        time.sleep(1.0)
-        pane = ran(
-            held,
-            "(() => { const rows = [...document.querySelectorAll('.orden-setting')]"
-            ".map((one) => one.textContent.replace(/\\s+/g, ' ').trim());"
-            " return JSON.stringify(rows.filter((one) => /Frame|Translucency|Material/.test(one))) })()",
-        )
-        say(f"the pane shows {pane}")
-        if pane is None or any(word in str(pane) for word in ("Frame", "Translucency", "Material")):
-            wrong(f"the Appearance pane should show no Frame, Translucency or Material row: {pane}")
-        shot(process.pid, "03b-the-pane")
-        ran(held, "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))")
-        time.sleep(0.8)
-        pressed(held, "theme:default")
-        ran(
-            held,
-            "(() => { const kept = JSON.parse(localStorage.getItem('orden:modes') || '{}'); kept.frame = 'system';"
-            " localStorage.setItem('orden:modes', JSON.stringify(kept)); return true })()",
-        )
-        time.sleep(1.5)
-    finally:
-        ended(process, gentle=True)
-    endpoint.unlink(missing_ok=True)
-    allow_eval(endpoint)
-    time.sleep(1.5)
-    process = started(app)
-    try:
-        held = waited_for(endpoint, process.pid)
-        time.sleep(3.5)
-        hwnd = window_of(process.pid)
-        if frame_said(held) != "orden" or frame_of(hwnd) != bare:
-            wrong(f"a kept choice of the system's frame came back on Windows: {frame_said(held)!r}, {frame_of(hwnd)}px")
-        else:
-            say("after a restart a kept choice of the system's frame is let be")
-        if not ran(held, "!!document.querySelector('header .controls')"):
-            wrong("after a restart Orden draws none of its own window buttons")
-        shot(process.pid, "04-remembered")
-    finally:
-        ended(process, gentle=True)
-def main() -> int:
+    ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(hwnd), ctypes.c_uint(DWMWA_SYSTEMBACKDROP_TYPE), ctypes.byref(held), ctypes.sizeof(held))
+    return held.value == DWMSBT_TABBEDWINDOW
+def walk(app: Driven, _: argparse.Namespace) -> None:
     if sys.platform != "win32":
-        print("this drive reads the Windows compositor", flush=True)
-        return 0
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--app", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier")
-    said = parser.parse_args()
-    shutil.rmtree(SHOTS, ignore_errors=True)
-    drive(said.app.resolve(), said.identifier)
-    if failures:
-        print("\n%d thing(s) wrong:" % len(failures))
-        for one in failures:
-            print(f"  - {one}")
-        return 1
-    print("\nthe frame is always Orden's own, and glass puts no material behind the window")
-    return 0
+        raise SystemExit("this drive reads the Windows compositor")
+    app.gentle = True
+    def asked(command: str) -> dict[str, Any]:
+        return app.answer("", verb="commands.run", args={"id": command})
+    def themed(command: str) -> None:
+        if not (said := asked(command)).get("ok"):
+            app.wrong.append(f"the {command} command would not run: {said.get('error')}")
+        time.sleep(1.5)
+    def seen(when: str, name: str) -> tuple[int, int]:
+        hwnd = waited(lambda: main_window(app.pid) or None, 60)
+        if not hwnd:
+            raise SystemExit(f"{when} the app has no window")
+        if app.until(f"{FRAME} === 'orden' || null", 10) is not True:
+            app.wrong.append(f"{when} the window says its frame is {app.eval(FRAME)!r}")
+        if app.until(CONTROLS, 10) is not True:
+            app.wrong.append(f"{when} Orden draws its own frame and none of its own window buttons")
+        pictured(app.pid, SHOTS / f"{name}.png")
+        return hwnd, frame_of(hwnd)
+    app.start()
+    hwnd, bare = seen("at the first start", "01-orden-frame")
+    print(f"Orden's own frame: {bare}px between the window and its client area", flush=True)
+    if backed(hwnd):
+        app.wrong.append("the window came up with a material behind it, which is not the default")
+    if asked("window-frame").get("ok"):
+        app.wrong.append("the window-frame command runs on Windows, where the frame is always Orden's own")
+    time.sleep(1)
+    if frame_of(hwnd) != bare or app.eval(FRAME) != "orden":
+        app.wrong.append(f"the frame changed to {app.eval(FRAME)!r}, {frame_of(hwnd) - bare}px more")
+    themed("theme:glass")
+    if backed(hwnd):
+        app.wrong.append("glass put a material behind the window")
+    ground = app.eval("getComputedStyle(document.body).backgroundColor")
+    print(f"under glass the app's own ground is {ground}", flush=True)
+    if not isinstance(ground, str) or ground == "rgba(0, 0, 0, 0)":
+        app.wrong.append(f"the window's ground is transparent under glass, or was not said: {ground}")
+    pictured(app.pid, SHOTS / "03-glass.png")
+    app.eval("orden.settings.show('appearance'); return true")
+    if (pane := app.until(PANE, 15)) != []:
+        app.wrong.append(f"the Appearance pane should show no Frame, Translucency or Material row: {pane}")
+    pictured(app.pid, SHOTS / "03b-the-pane.png")
+    app.eval("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true")
+    themed("theme:default")
+    if (said := app.eval(KEPT)) is not True:
+        raise SystemExit(f"the choice of the system's frame was not kept: {said}")
+    time.sleep(1.5)
+    ended(app.process, gentle=True)
+    app.start()
+    _, now = seen("after a restart that kept the system's frame", "04-remembered")
+    if now != bare:
+        app.wrong.append(f"a kept choice of the system's frame came back on Windows: {now}px, not {bare}px")
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk)

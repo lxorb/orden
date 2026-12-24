@@ -1,18 +1,10 @@
 from __future__ import annotations
 import argparse
 import json
-import os
 import pathlib
-import secrets
-import signal
 import socket
-import subprocess
-import sys
-import tempfile
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh, places
-from native_app import config_of, endpoint, failed, waited
+from fresh_app import ended, places
+from native_app import Driven, failed, left_ended, run, waited
 
 INVOKE = "const i = window.__TAURI_INTERNALS__;"
 START = INVOKE + "return await i.invoke('opencode_start', { config: { enabled_providers: [] }, preset: 'approve' })"
@@ -24,92 +16,64 @@ CONSENT = INVOKE + "await i.invoke('opencode_background', { on: true }); return 
 KICK = INVOKE + "try { await i.invoke('opencode_start', { config: { enabled_providers: [] }, preset: 'approve' }); return 'started' } catch (why) { return why }"
 LANDED = INVOKE + "const e = await i.invoke('opencode_engine'); return e.installed ? e : null"
 TAIL = 80
+UNPACKED = "--appimage-extract-and-run"
 def tail(log: pathlib.Path) -> str:
     try:
         lines = log.read_bytes().decode("utf-8", "replace").splitlines()
     except OSError as why:
         return f"(no output: {why})"
     return "\n".join(lines[-TAIL:]) or "(no output)"
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True)
-    parser.add_argument("--identifier", required=True)
-    args, rest = parser.parse_known_args()
-    if "probe" not in args.identifier and os.environ.get("GITHUB_ACTIONS") != "true":
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    config = config_of(args.identifier)
-    fresh(config, real=os.environ.get("GITHUB_ACTIONS") == "true")
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-opencode-spaces-"))
-    env = {key: value for key, value in os.environ.items() if key != "ORDEN_OPENCODE_BIN"}
-    env["ORDEN_SPACES_DIR"] = str(spaces)
-    alone = {} if sys.platform == "win32" else {"start_new_session": True}
-    log = pathlib.Path(tempfile.mkdtemp(prefix="orden-opencode-app-")) / "app.log"
-    with log.open("wb") as said:
-        process = subprocess.Popen(
-            [args.exe, *rest], env=env, cwd=str(pathlib.Path(args.exe).parent), stdout=said, stderr=subprocess.STDOUT, **alone
-        )
-    wrong: list[str] = []
-    code: int | None = None
+def walk(app: Driven, args: argparse.Namespace) -> None:
+    app.env.pop("ORDEN_OPENCODE_BIN", None)
+    log = app.folder("opencode-app") / "app.log"
+    app.output = log.open("wb")
+    app.arm()
+    process = app.spawn(*[UNPACKED] * args.unpacked)
     ready: object = None
     try:
-        try:
-            app = endpoint(config, process.pid, secret, 90, key=False)
-        except SystemExit as why:
-            app = None
-            wrong.append(str(why))
-            code = process.poll()
-        if app is not None:
-            engine = app.until(ENGINE, 90, 1)
-            print(f"opencode_engine said {json.dumps(engine)}", flush=True)
-            if isinstance(engine, dict) and not engine.get("installed"):
-                app.eval(CONSENT, 30)
-                print(f"opencode_start before the download said {json.dumps(app.eval(KICK, 30))}", flush=True)
-                landed = app.until(LANDED, 900, 2)
-                print(f"after the download opencode_engine said {json.dumps(landed)}", flush=True)
-                if failed(landed):
-                    wrong.append(f"the app did not download OpenCode {engine.get('version')} from {engine.get('source')}")
-            started = app.until(START, 90, 1)
-            print(f"opencode_start said {json.dumps(started)}", flush=True)
-            ready = app.until(STATUS, 60, 0.5)
-            if failed(ready):
-                wrong.append(f"the app's engine did not get ready: {json.dumps(started)}")
-            else:
-                health = app.eval(HEALTH, 30)
-                print(f"the engine's health: {json.dumps(health)}", flush=True)
-                if not (isinstance(health, dict) and health.get("status") == 200 and (health.get("body") or {}).get("healthy") is True):
-                    wrong.append(f"the app's engine is not healthy: {json.dumps(health)}")
-                mcp = app.eval(MCP, 30)
-                print(f"the engine's MCP servers: {json.dumps(mcp)}", flush=True)
-                if not (isinstance(mcp, dict) and ((mcp.get("body") or {}).get("orden") or {}).get("status") == "connected"):
-                    wrong.append(f"Orden's own tools did not reach the engine: {json.dumps(mcp)}")
-                second = [str(one) for one in places(args.identifier)["local data"].glob(f"opencode/*/{args.identifier}")]
-                if second:
-                    wrong.append(f"the engine's tools started an Orden of their own, in {', '.join(second)}")
-            code = process.poll()
-    finally:
-        ended(process)
-        if sys.platform != "win32":
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except OSError:
-                pass
-    if outlives(ready):
-        wrong.append("the engine is still running after the app was killed")
-    return finish(wrong, code, log)
-def outlives(engine: object) -> bool:
-    return isinstance(engine, dict) and "port" in engine and not waited(lambda: closed(engine["port"]), 20)
-def closed(port: int) -> bool:
-    with socket.socket() as line:
-        return line.connect_ex(("127.0.0.1", port)) != 0
-def finish(wrong: list[str], code: int | None, log: pathlib.Path) -> int:
-    if wrong:
+        app.reach(process.pid, key=False)
+        ready = opened(app, args.identifier)
+    except SystemExit as why:
+        app.wrong.append(str(why))
+    code = process.poll()
+    ended(process)
+    left_ended(process.pid)
+    if isinstance(ready, dict) and "port" in ready and not waited(lambda: closed(ready["port"]), 20):
+        app.wrong.append("the engine is still running after the app was killed")
+    if app.wrong:
         print(f"::group::the app ({'still running' if code is None else f'ended with {code}'}), its last {TAIL} lines", flush=True)
         print(tail(log), flush=True)
         print("::endgroup::", flush=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+def closed(port: int) -> bool:
+    with socket.socket() as line:
+        return line.connect_ex(("127.0.0.1", port)) != 0
+def opened(app: Driven, identifier: str) -> object:
+    engine = app.until(ENGINE, 90, 1)
+    print(f"opencode_engine said {json.dumps(engine)}", flush=True)
+    if isinstance(engine, dict) and not engine.get("installed"):
+        app.eval(CONSENT, 30)
+        print(f"opencode_start before the download said {json.dumps(app.eval(KICK, 30))}", flush=True)
+        landed = app.until(LANDED, 900, 2)
+        print(f"after the download opencode_engine said {json.dumps(landed)}", flush=True)
+        if failed(landed):
+            app.wrong.append(f"the app did not download OpenCode {engine.get('version')} from {engine.get('source')}")
+    started = app.until(START, 90, 1)
+    print(f"opencode_start said {json.dumps(started)}", flush=True)
+    ready = app.until(STATUS, 60, 0.5)
+    if failed(ready):
+        app.wrong.append(f"the app's engine did not get ready: {json.dumps(started)}")
+        return None
+    health = app.eval(HEALTH, 30)
+    print(f"the engine's health: {json.dumps(health)}", flush=True)
+    if not (isinstance(health, dict) and health.get("status") == 200 and (health.get("body") or {}).get("healthy") is True):
+        app.wrong.append(f"the app's engine is not healthy: {json.dumps(health)}")
+    mcp = app.eval(MCP, 30)
+    print(f"the engine's MCP servers: {json.dumps(mcp)}", flush=True)
+    if not (isinstance(mcp, dict) and ((mcp.get("body") or {}).get("orden") or {}).get("status") == "connected"):
+        app.wrong.append(f"Orden's own tools did not reach the engine: {json.dumps(mcp)}")
+    second = [str(one) for one in places(identifier)["local data"].glob(f"opencode/*/{identifier}")]
+    if second:
+        app.wrong.append(f"the engine's tools started an Orden of their own, in {', '.join(second)}")
+    return ready
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument(UNPACKED, dest="unpacked", action="store_true"), real=lambda _: True)

@@ -3,19 +3,14 @@ import argparse
 import base64
 import io
 import json
-import os
 import pathlib
-import secrets
-import shutil
-import socket
-import subprocess
 import sys
 import tempfile
 import time
 from typing import Any
-from fresh_app import ended, fresh
+from devtools import Session, targets
 from heavy_paper import BENCH_BODY, REFERENCE, heavy_paper
-from native_app import config_of, endpoint
+from native_app import Driven, free_port, run, waited
 
 OPEN_LIMIT = 8000
 BLOCK_LIMIT = 500
@@ -109,27 +104,30 @@ const box = document.querySelector('.pages .sheet').getBoundingClientRect()
 const host = document.querySelector('.pages').getBoundingClientRect()
 return { x: box.x, y: box.y, width: box.width, height: box.height, hx: host.x, hy: host.y, hw: host.width, hh: host.height }
 """
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-def page_session(port: int) -> Any:
-    from devtools import Session, targets
-    seen: list[str] = []
-    until = time.monotonic() + 60
-    while time.monotonic() < until:
+def page_session(port: int) -> Session:
+    def found() -> Session | None:
         try:
             pages = [one for one in targets(port) if one.get("type") == "page"]
         except OSError:
-            pages = []
-        seen = [one.get("url", "") for one in pages]
+            return None
         for one in pages:
             tools = Session(one)
             if tools.value("!!window.__steady") is True:
                 return tools
             tools.close()
-        time.sleep(0.5)
-    raise SystemExit(f"the probe's DevTools on port {port} never showed the app's page; pages: {seen}")
+        return None
+    if (tools := waited(found, 60, 0.5)) is None:
+        raise SystemExit(f"the probe's DevTools on port {port} never showed the app's page")
+    return tools
+ZOOMS = """
+const host = document.querySelector('.pages'), box = host.getBoundingClientRect()
+for (let step = 0; step < 24; step++) {
+  host.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: step < 16 ? -120 : 120, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true, cancelable: true }))
+  await new Promise((go) => setTimeout(go, 60))
+}
+return true
+"""
+GRAPHICS = "const gl = document.createElement('canvas').getContext('webgl'), info = gl?.getExtension('WEBGL_debug_renderer_info'); return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : String(!!gl)"
 class Recording:
     def __init__(self, tools: Any) -> None:
         self.tools = tools
@@ -179,180 +177,6 @@ def black_frames(frames: list[bytes], sheet: dict, css_width: float) -> tuple[in
             if len(kept) < 3:
                 kept.append(png)
     return black, worst, kept
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--shots", type=pathlib.Path, default=pathlib.Path(tempfile.gettempdir()) / "pages-steady")
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    if sys.platform not in ("win32", "darwin"):
-        print("this drive is for the Windows and macOS builds; the Linux engines are driven by test/e2e/pages-pdf-steady.py")
-        return 0
-    windows = sys.platform == "win32"
-    args.shots.mkdir(parents=True, exist_ok=True)
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-steady-spaces-"))
-    env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces)}
-    debug = free_port()
-    if windows:
-        env["ORDEN_CEF_DEBUG_PORT"] = str(debug)
-    process = subprocess.Popen([str(args.exe)], env=env, cwd=str(args.exe.parent))
-    wrong: list[str] = []
-    unverified: list[str] = []
-    tools = None
-    try:
-        app = endpoint(config, process.pid, secret, 60)
-        if not app.until("return !!orden.workspace && !!orden.workspace.activeSpace", 90):
-            raise SystemExit("the app never had a space")
-        time.sleep(2)
-        print(f"engine: {app.eval('return navigator.userAgent')}", flush=True)
-        print(f"graphics: {app.eval('const gl = document.createElement(\"canvas\").getContext(\"webgl\"); const info = gl && gl.getExtension(\"WEBGL_debug_renderer_info\"); return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : String(!!gl)')}", flush=True)
-        root = app.eval("return orden.workspace.activeSpace.root.replace(/[\\\\/]+$/, '')")
-        if not isinstance(root, str):
-            raise SystemExit(f"no space root: {root}")
-        pdf = f"{root}/Heavy.pdf"
-        made = heavy_paper()
-        put = app.eval(
-            f"return orden.invoke('write_bytes', {{ path: {json.dumps(pdf)}, bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(made).decode())}), (one) => one.charCodeAt(0)) }})"
-            ".then(() => 'done', (error) => 'refused: ' + error)"
-        )
-        if put != "done":
-            raise SystemExit(f"the app put no PDF in the space: {put}")
-        app.eval("await orden.workspace.loadTree(); return true")
-        benches = [app.eval(BENCH_BODY) for _ in range(5)]
-        bench = min(one for one in benches if isinstance(one, (int, float))) if any(isinstance(one, (int, float)) for one in benches) else REFERENCE
-        slower = max(1, bench / REFERENCE)
-        open_limit, block_limit = OPEN_LIMIT * slower, BLOCK_LIMIT * slower
-        print(f"the fixed work took {bench:.1f} ms against {REFERENCE:.1f}: opening may take {open_limit:.0f} ms, the window may be held {block_limit:.0f} ms", flush=True)
-        app.eval(WATCH)
-        if windows:
-            tools = page_session(debug)
-        recording = Recording(tools) if tools else None
-        if tools:
-            tools.call("Profiler.enable")
-            tools.call("Profiler.setSamplingInterval", {"interval": 500})
-            tools.call("Profiler.start")
-        started = app.eval("return performance.now()")
-        app.eval(f"void orden.workspace.openPdf({json.dumps(pdf)}, 1); return true")
-        opened = app.until("return document.querySelectorAll('.pages .sheet').length === 2", 120)
-        drawn_ok = opened and app.until(DRAWN, 180)
-        drawn = app.eval("return performance.now()")
-        time.sleep(1.5)
-        opening = app.eval(SINCE % started)
-        if tools:
-            profile = tools.call("Profiler.stop", seconds=60).get("profile")
-            if profile:
-                (args.shots / "open.cpuprofile").write_text(json.dumps(profile), encoding="utf-8")
-                print(f"open profile: {heaviest(profile)}", flush=True)
-        print(f"paper marks: {app.eval(MARKS % started)}", flush=True)
-        print(f"open: both pages drawn {drawn_ok} after {drawn - started:.0f} ms; {opening}", flush=True)
-        if not drawn_ok:
-            wrong.append("the notebook never drew both pages")
-        elif drawn - started > open_limit:
-            wrong.append(f"opening the notebook took {drawn - started:.0f} ms to draw its pages")
-        if isinstance(opening, dict) and opening["blocked"] > block_limit:
-            wrong.append(f"opening the notebook held the window {opening['blocked']:.0f} ms")
-        app.eval("document.querySelector('.pages').focus(); return true")
-        sheet = app.eval(SHEET)
-        css = app.eval("return innerWidth")
-        before = app.eval(INKED)
-        from_edit = app.eval("return performance.now()")
-        if recording:
-            recording.start()
-        if tools:
-            tools.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "d", "text": "d", "code": "KeyD", "windowsVirtualKeyCode": 68})
-            tools.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "d", "code": "KeyD", "windowsVirtualKeyCode": 68})
-            for n in range(12):
-                x0 = sheet["x"] + 60 + (n % 4) * 60
-                y0 = max(sheet["hy"] + 80, sheet["y"] + 80) + (n // 4) * 50
-                tools.call("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x0, "y": y0, "button": "left", "buttons": 1, "clickCount": 1, "pointerType": "pen", "force": 0.6})
-                for step in range(1, 16):
-                    tools.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x0 + step * 8, "y": y0 + (step % 5) * 4, "button": "left", "buttons": 1, "pointerType": "pen", "force": 0.6})
-                    recording.pump(0.008) if recording else time.sleep(0.008)
-                tools.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x0 + 120, "y": y0 + 8, "button": "left", "buttons": 0, "clickCount": 1, "pointerType": "pen"})
-                recording.pump(0.35) if recording else time.sleep(0.35)
-        else:
-            app.eval(EDITS)
-        if recording:
-            recording.pump(1.2)
-        else:
-            time.sleep(1.2)
-        after = app.eval(INKED)
-        editing = app.eval(SINCE % from_edit)
-        if not (isinstance(after, int) and isinstance(before, int) and after - before == 12):
-            unverified.append(f"the twelve strokes written to the notebook were not all read back: {before} -> {after}")
-        dark = app.eval(DARK)
-        print(f"edit: {after - before if isinstance(after, int) and isinstance(before, int) else after} strokes; {editing}; dark share of drawn canvases {dark}", flush=True)
-        if isinstance(editing, dict):
-            if editing["bare"]:
-                wrong.append(f"while editing, {editing['bare']} frames showed a page without its paper")
-            if editing["blocked"] > block_limit:
-                wrong.append(f"editing held the window {editing['blocked']:.0f} ms")
-        if isinstance(dark, list) and any(one > 25 for one in dark):
-            wrong.append(f"a page's paper canvas is mostly black after edits: {dark}")
-        if recording:
-            frames = recording.stop()
-            black, worst, kept = black_frames(frames, sheet, css)
-            for at, png in enumerate(kept):
-                (args.shots / f"black-edit-{at}.png").write_bytes(png)
-            print(f"edit frames: {len(frames)}, {black} mostly black (worst {worst:.0%})", flush=True)
-            if black:
-                wrong.append(f"while editing, {black} of {len(frames)} frames showed the notebook black")
-        from_zoom = app.eval("return performance.now()")
-        if recording:
-            recording.start()
-        if tools:
-            tools.call("Profiler.start")
-            middle = (sheet["hx"] + sheet["hw"] / 2, sheet["hy"] + sheet["hh"] / 2)
-            for step in range(24):
-                tools.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": middle[0], "y": middle[1], "deltaX": 0, "deltaY": -120 if step < 16 else 120, "modifiers": 2})
-                recording.pump(0.06) if recording else time.sleep(0.06)
-        else:
-            app.eval(
-                "const host = document.querySelector('.pages'); const box = host.getBoundingClientRect();"
-                "for (let step = 0; step < 24; step++) { host.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: step < 16 ? -120 : 120, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true, cancelable: true }));"
-                " await new Promise((go) => setTimeout(go, 60)) } return true"
-            )
-        if recording:
-            recording.pump(1.5)
-        else:
-            time.sleep(1.5)
-        zooming = app.eval(SINCE % from_zoom)
-        scale = app.eval("return document.querySelector('.pages .sheet').getBoundingClientRect().width")
-        print(f"zoom: the first page is {scale} wide; {zooming}", flush=True)
-        if tools:
-            profile = tools.call("Profiler.stop", seconds=60).get("profile")
-            if profile:
-                (args.shots / "zoom.cpuprofile").write_text(json.dumps(profile), encoding="utf-8")
-                print(f"zoom profile: {heaviest(profile)}", flush=True)
-        if isinstance(zooming, dict):
-            if zooming["bare"]:
-                wrong.append(f"while zooming, {zooming['bare']} frames showed a page without its paper")
-            if zooming["blocked"] > block_limit:
-                wrong.append(f"zooming held the window {zooming['blocked']:.0f} ms")
-        if recording:
-            frames = recording.stop()
-            black, worst, kept = black_frames(frames, sheet, css)
-            for at, png in enumerate(kept):
-                (args.shots / f"black-zoom-{at}.png").write_bytes(png)
-            print(f"zoom frames: {len(frames)}, {black} mostly black (worst {worst:.0%})", flush=True)
-            if black:
-                wrong.append(f"while zooming, {black} of {len(frames)} frames showed the notebook black")
-    finally:
-        if tools:
-            tools.close()
-        ended(process)
-        shutil.rmtree(spaces, ignore_errors=True)
-    for one in unverified:
-        print(f"::warning::{one}", flush=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
 def heaviest(profile: dict, count: int = 12) -> list[str]:
     nodes = {node["id"]: node for node in profile.get("nodes", [])}
     self_time: dict[int, int] = {}
@@ -366,5 +190,111 @@ def heaviest(profile: dict, count: int = 12) -> list[str]:
         name = f"{frame.get('functionName') or '(anonymous)'} {pathlib.PurePosixPath(frame.get('url', '')).name}:{frame.get('lineNumber', 0)}"
         named[name] = named.get(name, 0) + hits * every
     return [f"{ms:.0f} ms {name}" for name, ms in sorted(named.items(), key=lambda one: -one[1])[:count]]
+def judged(app: Driven, what: str, said: Any, block_limit: float) -> None:
+    if not isinstance(said, dict):
+        app.wrong.append(f"{what} was not measured: {said}")
+        return
+    if said["bare"]:
+        app.wrong.append(f"{what}, {said['bare']} frames showed a page without its paper")
+    if said["blocked"] > block_limit:
+        app.wrong.append(f"{what}, the window was held {said['blocked']:.0f} ms")
+def walk(app: Driven, args: argparse.Namespace) -> None:
+    if sys.platform not in ("win32", "darwin"):
+        raise SystemExit("this drive is for the Windows and macOS builds; the Linux engines are driven by test/e2e/pages-pdf-steady.py")
+    shots: pathlib.Path = args.shots
+    shots.mkdir(parents=True, exist_ok=True)
+    debug = free_port()
+    if sys.platform == "win32":
+        app.env["ORDEN_CEF_DEBUG_PORT"] = str(debug)
+    app.start()
+    print(f"engine: {app.eval('navigator.userAgent')}; graphics: {app.eval(GRAPHICS)}", flush=True)
+    pdf = app.written(pathlib.Path(app.space("Notes")) / "Heavy.pdf", heavy_paper())
+    bench = min(app.eval(BENCH_BODY) for _ in range(5))
+    slower = max(1, bench / REFERENCE)
+    open_limit, block_limit = OPEN_LIMIT * slower, BLOCK_LIMIT * slower
+    print(f"the fixed work took {bench:.1f} ms against {REFERENCE:.1f}: opening may take {open_limit:.0f} ms, the window may be held {block_limit:.0f} ms", flush=True)
+    app.eval(WATCH)
+    tools = page_session(debug) if sys.platform == "win32" else None
+    recording = Recording(tools) if tools else None
+    def rest(seconds: float) -> None:
+        recording.pump(seconds) if recording else time.sleep(seconds)
+    def profiled(name: str) -> None:
+        if tools and (profile := tools.call("Profiler.stop", seconds=60).get("profile")):
+            (shots / f"{name}.cpuprofile").write_text(json.dumps(profile), encoding="utf-8")
+            print(f"{name} profile: {heaviest(profile)}", flush=True)
+    def seen_black(name: str) -> None:
+        if not recording:
+            return
+        frames = recording.stop()
+        black, worst, kept = black_frames(frames, sheet, css)
+        for at, png in enumerate(kept):
+            (shots / f"black-{name}-{at}.png").write_bytes(png)
+        print(f"{name} frames: {len(frames)}, {black} mostly black (worst {worst:.0%})", flush=True)
+        if black:
+            app.wrong.append(f"{name}: {black} of {len(frames)} frames showed the notebook black")
+    if tools:
+        app.ends.append(tools.close)
+        tools.call("Profiler.enable")
+        tools.call("Profiler.setSamplingInterval", {"interval": 500})
+        tools.call("Profiler.start")
+    started = app.eval("performance.now()")
+    app.eval(f"void orden.workspace.openPdf({json.dumps(pdf)}, 1); return true")
+    drawn_ok = app.until(DRAWN, 180) is True
+    drawn = app.eval("performance.now()")
+    time.sleep(1.5)
+    opening = app.eval(SINCE % started)
+    profiled("open")
+    print(f"paper marks: {app.eval(MARKS % started)}", flush=True)
+    print(f"open: both pages drawn {drawn_ok} after {drawn - started:.0f} ms; {opening}", flush=True)
+    if not drawn_ok:
+        raise SystemExit("the notebook never drew both pages")
+    if drawn - started > open_limit:
+        app.wrong.append(f"opening the notebook took {drawn - started:.0f} ms to draw its pages")
+    judged(app, "opening the notebook", {**opening, "bare": 0}, block_limit)
+    app.eval("document.querySelector('.pages').focus(); return true")
+    sheet, css, before = app.eval(SHEET), app.eval("innerWidth"), app.eval(INKED)
+    from_edit = app.eval("performance.now()")
+    if tools and recording:
+        recording.start()
+        for kind in ("keyDown", "keyUp"):
+            tools.call("Input.dispatchKeyEvent", {"type": kind, "key": "d", "code": "KeyD", "windowsVirtualKeyCode": 68, **({"text": "d"} if kind == "keyDown" else {})})
+        def pen(kind: str, x: float, y: float, **more: Any) -> None:
+            tools.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "pointerType": "pen", **more})
+        for n in range(12):
+            x0 = sheet["x"] + 60 + (n % 4) * 60
+            y0 = max(sheet["hy"] + 80, sheet["y"] + 80) + (n // 4) * 50
+            pen("mousePressed", x0, y0, buttons=1, clickCount=1, force=0.6)
+            for step in range(1, 16):
+                pen("mouseMoved", x0 + step * 8, y0 + (step % 5) * 4, buttons=1, force=0.6)
+                rest(0.008)
+            pen("mouseReleased", x0 + 120, y0 + 8, buttons=0, clickCount=1)
+            rest(0.35)
+    else:
+        app.eval(EDITS, 60)
+    rest(1.2)
+    after = app.eval(INKED)
+    editing, dark = app.eval(SINCE % from_edit), app.eval(DARK)
+    print(f"edit: the notebook's strokes went from {before} to {after}; {editing}; dark share of drawn canvases {dark}", flush=True)
+    if after - before != 12:
+        print(f"::warning::the twelve strokes written to the notebook were not all read back: {before} -> {after}", flush=True)
+    judged(app, "while editing", editing, block_limit)
+    if any(one > 25 for one in dark):
+        app.wrong.append(f"a page's paper canvas is mostly black after edits: {dark}")
+    seen_black("edit")
+    from_zoom = app.eval("performance.now()")
+    if tools and recording:
+        recording.start()
+        tools.call("Profiler.start")
+        for step in range(24):
+            tools.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": sheet["hx"] + sheet["hw"] / 2, "y": sheet["hy"] + sheet["hh"] / 2, "deltaX": 0, "deltaY": -120 if step < 16 else 120, "modifiers": 2})
+            rest(0.06)
+    else:
+        app.eval(ZOOMS)
+    rest(1.5)
+    zooming = app.eval(SINCE % from_zoom)
+    print(f"zoom: the first page is {app.eval(SHEET)['width']} wide; {zooming}", flush=True)
+    profiled("zoom")
+    judged(app, "while zooming", zooming, block_limit)
+    seen_black("zoom")
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument("--shots", type=pathlib.Path, default=pathlib.Path(tempfile.gettempdir()) / "pages-steady"))

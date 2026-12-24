@@ -15,7 +15,6 @@ from typing import Any, Callable
 import mss
 import numpy
 from PIL import Image, ImageDraw
-from fresh_app import ended
 from native_app import App, Driven, forward, run, waited
 
 grabber = getattr(mss, "MSS", None) or mss.mss
@@ -740,7 +739,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     base = app.site(lambda asked: (200, {}, HOVER if asked.path.startswith("/hover") else MOTION)).url
     app.output = open(args.out / "app.log", "wb")
     app.start()
-    app.ends.append(lambda: ended(app.process, gentle=True))
+    app.gentle = True
     rows: list[dict[str, Any]] = []
     window = Window(app.pid, app)
     if not waited(lambda: window.found() or None, 90):

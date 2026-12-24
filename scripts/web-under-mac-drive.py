@@ -2,13 +2,8 @@ from __future__ import annotations
 import argparse
 import http.server
 import json
-import os
 import pathlib
 import plistlib
-import secrets
-import shutil
-import subprocess
-import tempfile
 import threading
 import time
 from typing import Any
@@ -23,8 +18,8 @@ from ApplicationServices import (
 )
 from PIL import Image, ImageChops, ImageGrab, ImageStat
 from carry_page import PAGE as CARRY_PAGE, carried
-from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, known
+from fresh_app import ended
+from native_app import App, Driven, box, known, run, waited
 import overview_pick
 
 COLOUR = (255, 0, 255)
@@ -54,28 +49,12 @@ document.getElementById('drop').addEventListener('dragover', (e) => e.preventDef
 document.getElementById('drop').addEventListener('drop', (e) => e.preventDefault())
 setInterval(say, 400)
 </script>"""
-HEARD: dict[str, Any] = {}
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        page = CARRY_PAGE if self.path.startswith("/carry") else PAGE
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(page)))
-        self.end_headers()
-        self.wfile.write(page)
-    def do_POST(self) -> None:  # noqa: N802 - the standard library's name
-        body = self.rfile.read(int(self.headers.get("content-length") or 0))
-        try:
-            HEARD.update(json.loads(body))
-        except ValueError:
-            pass
-        self.send_response(204)
-        self.end_headers()
+SAID: list[Any] = []
+def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str | list[str]], bytes]:
+    return 200, {}, CARRY_PAGE if asked.path.startswith("/carry") else PAGE
 def heard(seconds: float = 1.2) -> dict[str, Any]:
     time.sleep(seconds)
-    return dict(HEARD)
+    return SAID[-1] if SAID else {}
 def post(kind: int, at: tuple[float, float], button: int = Quartz.kCGMouseButtonLeft) -> None:
     event = Quartz.CGEventCreateMouseEvent(None, kind, at, button)
     Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
@@ -286,45 +265,29 @@ def inner_of(app: App, pid: int) -> Any:
     if seen is not None and isinstance(said, dict) and (said["x"], said["y"]) != (seen["x"], seen["y"]):
         print(f"::warning::the app says its window is at {said}, the screen shows it at {seen}", flush=True)
     return seen or said
-def moves_as_before(exe: pathlib.Path, identifier: str, secret: str, env: dict[str, str]) -> Any:
-    process = subprocess.Popen([str(exe)], env=env, cwd=str(exe.parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        app = endpoint(config_of(identifier), process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }); return true")
-        time.sleep(2)
-        app.eval("window.__moves = 0; addEventListener('pointermove', () => window.__moves++, true); return true")
-        inner = inner_of(app, process.pid)
-        if not isinstance(inner, dict):
-            return inner
+def moves_as_before(app: Driven) -> Any:
+    app.start()
+    app.eval("window.__moves = 0; addEventListener('pointermove', () => window.__moves++, true); return true")
+    inner = inner_of(app, app.pid)
+    if isinstance(inner, dict):
         for step in range(8):
             point((inner["x"] + 400 + step * 20, inner["y"] + 300 + step * 5))
         time.sleep(0.5)
-        return app.eval("window.__moves")
-    finally:
-        ended(process, gentle=True)
+    heard_moves = app.eval("window.__moves") if isinstance(inner, dict) else inner
+    ended(app.process, gentle=True)
+    return heard_moves
 def carried_in(app: App, pid: int, url: str, name: str) -> tuple[list[str], list[str]]:
     inner = inner_of(app, pid)
     if not isinstance(inner, dict):
         return [f"[carry {name}] where the window is was not said: {inner}"], []
     screen = lambda x, y: (inner["x"] + x, inner["y"] + y)  # noqa: E731
     return carried(app.eval, screen, dragged, url, name)
-def carried_alone(exe: pathlib.Path, identifier: str, secret: str, env: dict[str, str], url: str, out: pathlib.Path, name: str) -> tuple[list[str], list[str]]:
-    process = subprocess.Popen([str(exe)], env=env, cwd=str(exe.parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        app = endpoint(config_of(identifier), process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }); return true")
-        time.sleep(3)
-        said = carried_in(app, process.pid, url, name)
-        shot().save(out / f"carried-{name}.png")
-        return said
-    finally:
-        ended(process, gentle=True)
+def carried_alone(app: Driven, url: str, out: pathlib.Path, name: str) -> tuple[list[str], list[str]]:
+    app.start()
+    said = carried_in(app, app.pid, url, name)
+    shot().save(out / f"carried-{name}.png")
+    ended(app.process, gentle=True)
+    return said
 MEASURED: list[str] = []
 def measure(name: str, value: Any) -> None:
     MEASURED.append(f"{name}: {value}")
@@ -425,227 +388,190 @@ def peek(app: App, pid: int, ratio: float, out: pathlib.Path, as_before: Any) ->
     stays = app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && !one.sent.away)") is True
     measure("the page stays live under the left peek", stays)
     return wrong, []
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--out", required=True, type=pathlib.Path)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, args: argparse.Namespace) -> None:
     info = plistlib.loads((args.exe.parent.parent / "Info.plist").read_bytes())
     if info.get("CFBundleShortVersionString") != "99.0.0":
         raise SystemExit(f"{args.exe} is not a probe build: it would fetch the real update")
     args.out.mkdir(parents=True, exist_ok=True)
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/under"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-under-spaces-"))
-    env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces)}
-    as_before = moves_as_before(args.exe, args.identifier, secret, env)
+    site = app.site(answer, SAID).url
+    url = site + "under"
+    as_before = moves_as_before(app)
     print(f"moves the app's page heard with no page under it: {as_before}", flush=True)
-    carry_url = url.replace("/under", "/carry")
-    beside_wrong, beside_unverified = carried_alone(args.exe, args.identifier, secret, env, carry_url, args.out, "beside")
-    said = open(args.out / "app.log", "wb")
-    process = subprocess.Popen([str(args.exe)], env=env, cwd=str(args.exe.parent), stdout=said, stderr=subprocess.STDOUT)
+    beside_wrong, beside_unverified = carried_alone(app, site + "carry", args.out, "beside")
+    app.output = open(args.out / "app.log", "wb")
     wrong: list[str] = []
     unverified: list[str] = []
-    try:
-        app = endpoint(config_of(args.identifier), process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }); return true")
-        time.sleep(3)
-        screen = NSScreen.mainScreen().frame()
-        ratio = shot().width / screen.size.width
-        shot().save(args.out / "start.png")
-        app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
-        until = time.monotonic() + 40
-        while time.monotonic() < until:
-            if app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible)") is True:
-                break
-            time.sleep(0.5)
-        time.sleep(3)
-        shot().save(args.out / "built.png")
-        pane = app.eval(
-            "(() => { const all = orden.pages.each().map(([, one]) => one.sent)"
-            ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
-        )
-        if not isinstance(pane, dict):
-            raise SystemExit(f"the page was never shown: {pane}")
-        inner = inner_of(app, process.pid)
-        if not isinstance(inner, dict):
-            raise SystemExit(f"where the window is was not said: {inner}")
-        hole = (
-            inner["x"] + pane["x"],
-            inner["y"] + pane["y"],
-            inner["x"] + pane["x"] + pane["width"],
-            inner["y"] + pane["y"] + pane["height"],
-        )
-        print(f"hole on the screen, in points: {hole}; {ratio} pixels a point", flush=True)
-        at = lambda x, y: (hole[0] + x, hole[1] + y)  # noqa: E731
-        middle = (hole[0] + pane["width"] * 0.75, hole[1] + pane["height"] * 0.45)
-        app.eval("document.documentElement.style.opacity = '0'; return true")
-        time.sleep(1)
-        bare = shot()
-        bare.save(args.out / "bare.png")
-        print(f"the page with the window's HTML at no opacity: {colour_at(bare, middle, ratio)}", flush=True)
-        top = page_edge(bare, middle, (0, -1), ratio)[1]
-        left = page_edge(bare, (middle[0], hole[3] - 40), (-1, 0), ratio)[0]
-        if (left, top) != hole[:2] and abs(left - hole[0]) < 40 and abs(top - hole[1]) < 40:
-            print(f"the page itself begins at {(left, top)}, not at the pane's corner {hole[:2]}", flush=True)
-            hole = (left, top, hole[2], hole[3])
-        app.eval("document.documentElement.style.opacity = ''; return true")
-        time.sleep(1)
-        image = shot()
-        image.save(args.out / "page.png")
-        if not near(colour_at(image, middle, ratio), COLOUR):
-            wrong.append(f"the page is not drawn in its hole: {colour_at(image, middle, ratio)} at {middle}")
-        app.eval(
-            "window.__layerHit = 0; const one = document.createElement('div'); one.className = 'orden-layer'; one.id = 'drive-layer';"
-            f"Object.assign(one.style, {{ position: 'fixed', left: '{pane['x'] + pane['width'] * 0.75 - 60}px',"
-            f" top: '{pane['y'] + pane['height'] * 0.45 - 60}px', width: '120px', height: '120px',"
-            " background: 'rgb(0,160,0)', zIndex: 9999 }); one.addEventListener('click', () => window.__layerHit++);"
-            " document.body.append(one); return true"
-        )
-        time.sleep(1)
-        image = shot()
-        image.save(args.out / "layer.png")
-        beside = (middle[0] + 100, middle[1])
-        if not near(colour_at(image, middle, ratio), LAYER):
-            wrong.append(f"the app's layer is not drawn over the page: {colour_at(image, middle, ratio)}")
-        if not near(colour_at(image, beside, ratio), COLOUR):
-            wrong.append(f"the page is not drawn beside the app's layer: {colour_at(image, beside, ratio)}")
-        if app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && !one.sent.away)") is not True:
-            wrong.append("the page steps behind its picture for a layer over part of it, though the engine cuts the layer out of the page")
-        press(at(500, 120))
-        before = len(heard(0.6).get("log", []))
-        press(middle)
-        hits = app.eval("window.__layerHit")
-        log = heard().get("log", [])
-        if hits != 1:
-            wrong.append(f"a click on the app's layer over the page was not the app's: {hits}")
-        if any(one[0] == "click" for one in log[before:]):
-            wrong.append("a click on the app's layer reached the page under it")
-        cut = "Math.max(0, ...orden.pages.each().flatMap(([, one]) => one.sent?.cut?.hollows ?? []).map((one) => one.x + one.width))"
-        right = app.until(f"(() => {{ const right = {cut}; return right > {pane['width'] * 0.75 + 61} ? right : null }})()", 5) or app.eval(cut)
-        if isinstance(right, (int, float)) and right > 0:
-            beside = (hole[0] + right + 24, middle[1])
-        press(beside)
-        reached = any(one[0] == "click" for one in heard().get("log", [])[before:])
-        if not reached:
-            wrong.append("a click on the page beside the app's layer was not heard by the page")
-        app.eval("document.getElementById('drive-layer')?.remove(); return true")
-        time.sleep(1)
-        low = pane["height"] - 90
-        app.eval(
-            "window.__noticeHit = 0; const row = document.createElement('div'); row.dataset.notices = ''; row.id = 'drive-notices';"
-            f"Object.assign(row.style, {{ position: 'fixed', left: '{pane['x'] + pane['width'] - 420}px',"
-            f" top: '{pane['y'] + low}px', width: '400px', height: '70px', zIndex: 9999 }});"
-            "const card = document.createElement('div');"
-            "Object.assign(card.style, { width: '400px', height: '70px', background: 'rgb(0,160,0)', borderRadius: '8px' });"
-            "card.addEventListener('click', () => window.__noticeHit++); row.append(card); document.body.append(row); return true"
-        )
-        time.sleep(1.5)
-        image = shot()
-        image.save(args.out / "notice.png")
-        card = (hole[0] + pane["width"] - 220, hole[1] + low + 35)
-        for name, there in (("beside", at(200, low + 35)), ("below", at(200, pane["height"] - 10))):
-            if not near(colour_at(image, there, ratio), COLOUR):
-                wrong.append(f"the page is not drawn {name} the notice: {colour_at(image, there, ratio)}")
-        if not near(colour_at(image, card, ratio), LAYER):
-            wrong.append(f"the notice is not drawn over the page: {colour_at(image, card, ratio)}")
-        if app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible)") is not True:
-            wrong.append("the page steps behind its picture for a notice over part of it")
-        before = len(heard(0.6).get("log", []))
-        press(card)
-        if app.eval("window.__noticeHit") != 1:
-            wrong.append("a click on the notice over the page was not the app's")
-        if any(one[0] == "click" for one in heard().get("log", [])[before:]):
-            wrong.append("a click on the notice reached the page under it")
-        press(at(200, low + 35))
-        if not any(one[0] == "click" for one in heard().get("log", [])[before:]):
-            wrong.append("a click on the page beside the notice was not heard by the page")
-        app.eval("document.getElementById('drive-notices')?.remove(); return true")
-        time.sleep(1)
-        wrong += see_through(app, pane, hole, ratio, args.out)
-        wrong += first_frame(app, pane, hole, ratio, args.out)
-        press(at(120, 60))
-        typed("under")
-        now = heard()
-        print(f"typed: {now.get('value')!r}; heard {now.get('log', [])[-12:]}", flush=True)
-        if now.get("value") != "under":
-            wrong.append(f"what was typed did not arrive in the page's field: {now.get('value')!r}")
-        if not any(one[0] == "click" and one[1] == "field" for one in now.get("log", [])):
-            wrong.append("a click on the page's field was not heard")
-        moves = heard(0.5).get("moves") or 0
-        for step in range(6):
-            point(at(200 + step * 4, 60))
-        time.sleep(0.5)
-        beam = beam_now()
-        moved = (heard(0.5).get("moves") or 0) - moves
-        print(f"moves the page heard over its field: {moved}; the I-beam: {beam}", flush=True)
-        if not as_before:
-            unverified.append("this machine hands no page the moves it posts, with no page under the app too: hover and the cursor are not read")
-        elif not moved:
-            wrong.append("the page under the app heard no pointer moves over it")
-        elif beam is None:
-            unverified.append("the system's cursor could not be read")
-        elif not beam:
-            wrong.append("the cursor over the page's field is not the I-beam")
-        press(at(150, 150), right=True)
-        if not any(one[0] == "contextmenu" for one in heard().get("log", [])):
-            wrong.append("a right click on the page was not heard")
-        post(Quartz.kCGEventLeftMouseDown, at(600, 500))
-        post(Quartz.kCGEventLeftMouseUp, at(600, 500))
-        time.sleep(0.4)
-        scrolled_down(at(600, 500))
-        scrolled = heard(1.5).get("scrolled")
-        print(f"scrolled: {scrolled}", flush=True)
-        if not isinstance(scrolled, (int, float)) or scrolled <= 0:
-            wrong.append(f"the wheel over the page did not scroll it: {scrolled}")
-        dragged(at(80, 260), at(400, 300))
-        log = heard().get("log", [])
-        if not any(one[0] == "drop" and one[1] == "drop" for one in log):
-            wrong.append(f"a drag inside the page was not dropped: {log[-8:]}")
-        asked = AXUIElementSetAttributeValue(AXUIElementCreateApplication(process.pid), "AXManualAccessibility", True)
-        print(f"accessibility asked for as an assistive app asks: {asked}", flush=True)
-        named = named_at(at(150, 150))
-        until = time.monotonic() + 8
-        while time.monotonic() < until and "Pressable" not in (named or ""):
-            time.sleep(0.5)
-            named = named_at(at(150, 150))
-        print(f"accessibility at the button: {named!r}; at the app's own sidebar: {named_at((inner['x'] + 60, inner['y'] + 150))!r}", flush=True)
-        if named is None:
-            unverified.append("this process may not ask the accessibility hit test")
-        elif "Pressable" not in named:
-            wrong.append(f"the accessibility hit test does not find the page's button: {named!r}")
-        wrong += beside_wrong
-        unverified += beside_unverified
-        wrong += overview(app, hole, ratio, args.out)
-        wrong += picks(app, inner, hole, ratio, args.out)
-        peeked, unseen = peek(app, process.pid, ratio, args.out, as_before)
-        wrong += peeked
-        unverified += unseen
-    finally:
-        ended(process, gentle=True)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-    hiding = [one for one in wrong if one.startswith("[overview] frame ")]
-    for one in hiding:
-        known(2214, one)
-    wrong = [one for one in wrong if one not in hiding]
+    app.start()
+    screen = NSScreen.mainScreen().frame()
+    ratio = shot().width / screen.size.width
+    shot().save(args.out / "start.png")
+    box(app, app.opened(url))
+    time.sleep(3)
+    shot().save(args.out / "built.png")
+    pane = app.eval(
+        "(() => { const all = orden.pages.each().map(([, one]) => one.sent)"
+        ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
+    )
+    if not isinstance(pane, dict):
+        raise SystemExit(f"the page was never shown: {pane}")
+    inner = inner_of(app, app.pid)
+    if not isinstance(inner, dict):
+        raise SystemExit(f"where the window is was not said: {inner}")
+    hole = (
+        inner["x"] + pane["x"],
+        inner["y"] + pane["y"],
+        inner["x"] + pane["x"] + pane["width"],
+        inner["y"] + pane["y"] + pane["height"],
+    )
+    print(f"hole on the screen, in points: {hole}; {ratio} pixels a point", flush=True)
+    at = lambda x, y: (hole[0] + x, hole[1] + y)  # noqa: E731
+    middle = (hole[0] + pane["width"] * 0.75, hole[1] + pane["height"] * 0.45)
+    app.eval("document.documentElement.style.opacity = '0'; return true")
+    time.sleep(1)
+    bare = shot()
+    bare.save(args.out / "bare.png")
+    print(f"the page with the window's HTML at no opacity: {colour_at(bare, middle, ratio)}", flush=True)
+    top = page_edge(bare, middle, (0, -1), ratio)[1]
+    left = page_edge(bare, (middle[0], hole[3] - 40), (-1, 0), ratio)[0]
+    if (left, top) != hole[:2] and abs(left - hole[0]) < 40 and abs(top - hole[1]) < 40:
+        print(f"the page itself begins at {(left, top)}, not at the pane's corner {hole[:2]}", flush=True)
+        hole = (left, top, hole[2], hole[3])
+    app.eval("document.documentElement.style.opacity = ''; return true")
+    time.sleep(1)
+    image = shot()
+    image.save(args.out / "page.png")
+    if not near(colour_at(image, middle, ratio), COLOUR):
+        wrong.append(f"the page is not drawn in its hole: {colour_at(image, middle, ratio)} at {middle}")
+    app.eval(
+        "window.__layerHit = 0; const one = document.createElement('div'); one.className = 'orden-layer'; one.id = 'drive-layer';"
+        f"Object.assign(one.style, {{ position: 'fixed', left: '{pane['x'] + pane['width'] * 0.75 - 60}px',"
+        f" top: '{pane['y'] + pane['height'] * 0.45 - 60}px', width: '120px', height: '120px',"
+        " background: 'rgb(0,160,0)', zIndex: 9999 }); one.addEventListener('click', () => window.__layerHit++);"
+        " document.body.append(one); return true"
+    )
+    time.sleep(1)
+    image = shot()
+    image.save(args.out / "layer.png")
+    beside = (middle[0] + 100, middle[1])
+    if not near(colour_at(image, middle, ratio), LAYER):
+        wrong.append(f"the app's layer is not drawn over the page: {colour_at(image, middle, ratio)}")
+    if not near(colour_at(image, beside, ratio), COLOUR):
+        wrong.append(f"the page is not drawn beside the app's layer: {colour_at(image, beside, ratio)}")
+    if app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && !one.sent.away)") is not True:
+        wrong.append("the page steps behind its picture for a layer over part of it, though the engine cuts the layer out of the page")
+    press(at(500, 120))
+    before = len(heard(0.6).get("log", []))
+    press(middle)
+    hits = app.eval("window.__layerHit")
+    log = heard().get("log", [])
+    if hits != 1:
+        wrong.append(f"a click on the app's layer over the page was not the app's: {hits}")
+    if any(one[0] == "click" for one in log[before:]):
+        wrong.append("a click on the app's layer reached the page under it")
+    cut = "Math.max(0, ...orden.pages.each().flatMap(([, one]) => one.sent?.cut?.hollows ?? []).map((one) => one.x + one.width))"
+    right = app.until(f"(() => {{ const right = {cut}; return right > {pane['width'] * 0.75 + 61} ? right : null }})()", 5) or app.eval(cut)
+    if isinstance(right, (int, float)) and right > 0:
+        beside = (hole[0] + right + 24, middle[1])
+    press(beside)
+    reached = any(one[0] == "click" for one in heard().get("log", [])[before:])
+    if not reached:
+        wrong.append("a click on the page beside the app's layer was not heard by the page")
+    app.eval("document.getElementById('drive-layer')?.remove(); return true")
+    time.sleep(1)
+    low = pane["height"] - 90
+    app.eval(
+        "window.__noticeHit = 0; const row = document.createElement('div'); row.dataset.notices = ''; row.id = 'drive-notices';"
+        f"Object.assign(row.style, {{ position: 'fixed', left: '{pane['x'] + pane['width'] - 420}px',"
+        f" top: '{pane['y'] + low}px', width: '400px', height: '70px', zIndex: 9999, pointerEvents: 'none' }});"
+        "const card = document.createElement('div');"
+        "Object.assign(card.style, { width: '400px', height: '70px', background: 'rgb(0,160,0)', borderRadius: '8px', pointerEvents: 'auto' });"
+        "card.addEventListener('click', () => window.__noticeHit++); row.append(card); document.body.append(row); return true"
+    )
+    time.sleep(1.5)
+    image = shot()
+    image.save(args.out / "notice.png")
+    card = (hole[0] + pane["width"] - 220, hole[1] + low + 35)
+    for name, there in (("beside", at(200, low + 35)), ("below", at(200, pane["height"] - 10))):
+        if not near(colour_at(image, there, ratio), COLOUR):
+            wrong.append(f"the page is not drawn {name} the notice: {colour_at(image, there, ratio)}")
+    if not near(colour_at(image, card, ratio), LAYER):
+        wrong.append(f"the notice is not drawn over the page: {colour_at(image, card, ratio)}")
+    if app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible)") is not True:
+        wrong.append("the page steps behind its picture for a notice over part of it")
+    before = len(heard(0.6).get("log", []))
+    press(card)
+    if app.eval("window.__noticeHit") != 1:
+        wrong.append("a click on the notice over the page was not the app's")
+    if any(one[0] == "click" for one in heard().get("log", [])[before:]):
+        wrong.append("a click on the notice reached the page under it")
+    press(at(200, low + 35))
+    if not any(one[0] == "click" for one in heard().get("log", [])[before:]):
+        wrong.append("a click on the page beside the notice was not heard by the page")
+    app.eval("document.getElementById('drive-notices')?.remove(); return true")
+    time.sleep(1)
+    wrong += see_through(app, pane, hole, ratio, args.out)
+    wrong += first_frame(app, pane, hole, ratio, args.out)
+    press(at(120, 60))
+    typed("under")
+    now = heard()
+    print(f"typed: {now.get('value')!r}; heard {now.get('log', [])[-12:]}", flush=True)
+    if now.get("value") != "under":
+        wrong.append(f"what was typed did not arrive in the page's field: {now.get('value')!r}")
+    if not any(one[0] == "click" and one[1] == "field" for one in now.get("log", [])):
+        wrong.append("a click on the page's field was not heard")
+    moves = heard(0.5).get("moves") or 0
+    for step in range(6):
+        point(at(200 + step * 4, 60))
+    time.sleep(0.5)
+    beam = beam_now()
+    moved = (heard(0.5).get("moves") or 0) - moves
+    print(f"moves the page heard over its field: {moved}; the I-beam: {beam}", flush=True)
+    if not as_before:
+        unverified.append("this machine hands no page the moves it posts, with no page under the app too: hover and the cursor are not read")
+    elif not moved:
+        wrong.append("the page under the app heard no pointer moves over it")
+    elif beam is None:
+        unverified.append("the system's cursor could not be read")
+    elif not beam:
+        wrong.append("the cursor over the page's field is not the I-beam")
+    press(at(150, 150), right=True)
+    if not any(one[0] == "contextmenu" for one in heard().get("log", [])):
+        wrong.append("a right click on the page was not heard")
+    post(Quartz.kCGEventLeftMouseDown, at(600, 500))
+    post(Quartz.kCGEventLeftMouseUp, at(600, 500))
+    time.sleep(0.4)
+    scrolled_down(at(600, 500))
+    scrolled = heard(1.5).get("scrolled")
+    print(f"scrolled: {scrolled}", flush=True)
+    if not isinstance(scrolled, (int, float)) or scrolled <= 0:
+        wrong.append(f"the wheel over the page did not scroll it: {scrolled}")
+    dragged(at(80, 260), at(400, 300))
+    log = heard().get("log", [])
+    if not any(one[0] == "drop" and one[1] == "drop" for one in log):
+        wrong.append(f"a drag inside the page was not dropped: {log[-8:]}")
+    asked = AXUIElementSetAttributeValue(AXUIElementCreateApplication(app.pid), "AXManualAccessibility", True)
+    print(f"accessibility asked for as an assistive app asks: {asked}", flush=True)
+    waited(lambda: "Pressable" in (named_at(at(150, 150)) or ""), 8)
+    named = named_at(at(150, 150))
+    print(f"accessibility at the button: {named!r}; at the app's own sidebar: {named_at((inner['x'] + 60, inner['y'] + 150))!r}", flush=True)
+    if named is None:
+        unverified.append("this process may not ask the accessibility hit test")
+    elif "Pressable" not in named:
+        wrong.append(f"the accessibility hit test does not find the page's button: {named!r}")
+    wrong += beside_wrong
+    unverified += beside_unverified
+    wrong += overview(app, hole, ratio, args.out)
+    wrong += picks(app, inner, hole, ratio, args.out)
+    peeked, unseen = peek(app, app.pid, ratio, args.out, as_before)
+    wrong += peeked
+    unverified += unseen
+    for one in wrong:
+        if one.startswith("[overview] frame "):
+            known(2214, one)
+        else:
+            app.wrong.append(one)
     for one in unverified:
         print(f"::warning::{one}", flush=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    (args.out / "wrong.json").write_text(json.dumps({"wrong": wrong, "unverified": unverified, "measured": MEASURED}, indent=1), encoding="utf-8")
-    print(f"{len(wrong)} wrong", flush=True)
-    return 1 if wrong else 0
+    (args.out / "wrong.json").write_text(json.dumps({"wrong": app.wrong, "unverified": unverified, "measured": MEASURED}, indent=1), encoding="utf-8")
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument("--out", required=True, type=pathlib.Path))

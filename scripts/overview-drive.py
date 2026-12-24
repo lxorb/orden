@@ -1,26 +1,19 @@
 
 from __future__ import annotations
 import argparse
-import http.server
 import json
-import os
 import pathlib
 import re
-import secrets
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from typing import Any
 import mss
 import numpy
 from PIL import Image, ImageStat
-from fresh_app import ended, fresh
-from native_app import App, endpoint, press
+from native_app import App, Driven, Hand, press, run, waited
 import overview_pick
-
 COLOUR = (255, 0, 255)
 PAGE = b"<!doctype html><title>one colour</title><style>html,body{margin:0;height:100%;background:#ff00ff}</style>"
 WIDTH, HEIGHT = 1280, 800
@@ -29,15 +22,6 @@ CELLS = (16, 10)
 FAR, STILL = 24.0, 1.5
 WIDE = 10
 MOST = 0.6
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(PAGE)))
-        self.end_headers()
-        self.wfile.write(PAGE)
 if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
@@ -45,17 +29,9 @@ if sys.platform == "win32":
     from probe_app import main_window  # noqa: E402
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-    VK_MENU, KEYUP, WHEEL = 0x12, 0x2, 0x800
-    LEFTDOWN, LEFTUP = 0x2, 0x4
     class Desk:
         def __init__(self, pid: int) -> None:
             self.pid, self.hwnd = pid, 0
-        @staticmethod
-        def config(identifier: str) -> pathlib.Path:
-            return pathlib.Path(os.environ["APPDATA"]) / identifier
-        @staticmethod
-        def moving() -> None:
-            user32.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(1), 0x3)
         def found(self) -> bool:
             self.hwnd = main_window(self.pid)
             return bool(self.hwnd)
@@ -72,67 +48,11 @@ if sys.platform == "win32":
             origin = wintypes.POINT(0, 0)
             user32.ClientToScreen(self.hwnd, ctypes.byref(origin))
             return origin.x, origin.y, origin.x + rect.right, origin.y + rect.bottom
-        def forward(self) -> None:
-            front = user32.GetForegroundWindow()
-            theirs = user32.GetWindowThreadProcessId(front, None)
-            ours = ctypes.windll.kernel32.GetCurrentThreadId()
-            user32.AttachThreadInput(ours, theirs, True)
-            user32.SetForegroundWindow(self.hwnd)
-            user32.BringWindowToTop(self.hwnd)
-            user32.AttachThreadInput(ours, theirs, False)
-        @staticmethod
-        def click(x: int, y: int) -> None:
-            user32.SetCursorPos(x, y)
-            time.sleep(0.1)
-            user32.mouse_event(LEFTDOWN, 0, 0, 0, 0)
-            time.sleep(0.05)
-            user32.mouse_event(LEFTUP, 0, 0, 0, 0)
-            time.sleep(0.3)
-        @staticmethod
-        def alt_alt() -> float:
-            scan = user32.MapVirtualKeyW(VK_MENU, 0)
-            done = 0.0
-            for _ in range(2):
-                user32.keybd_event(VK_MENU, scan, 0, 0)
-                time.sleep(0.03)
-                user32.keybd_event(VK_MENU, scan, KEYUP, 0)
-                done = time.time() * 1000
-                time.sleep(0.06)
-            return done
-        @staticmethod
-        def wheel(x: int, y: int, notches: int) -> None:
-            user32.SetCursorPos(x, y)
-            user32.mouse_event(WHEEL, 0, 0, ctypes.c_uint32((120 * notches) & 0xFFFFFFFF).value, 0)
-        @staticmethod
-        def drag(start: tuple[int, int], end: tuple[int, int], pressed: list[tuple[float, str]]) -> None:
-            user32.SetCursorPos(*start)
-            time.sleep(0.1)
-            pressed.append((time.time() * 1000, "pan"))
-            user32.mouse_event(LEFTDOWN, 0, 0, 0, 0)
-            for step in range(1, 21):
-                user32.SetCursorPos(start[0] + (end[0] - start[0]) * step // 20, start[1] + (end[1] - start[1]) * step // 20)
-                time.sleep(0.03)
-            user32.mouse_event(LEFTUP, 0, 0, 0, 0)
 elif sys.platform == "darwin":
     import Quartz
-    def posted(made: Any) -> None:
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, made)
-    def mouse(kind: int, x: float, y: float) -> None:
-        posted(Quartz.CGEventCreateMouseEvent(None, kind, (x, y), Quartz.kCGMouseButtonLeft))
-    def option(down: bool) -> None:
-        made = Quartz.CGEventCreateKeyboardEvent(None, 58, down)
-        Quartz.CGEventSetType(made, Quartz.kCGEventFlagsChanged)
-        Quartz.CGEventSetFlags(made, Quartz.kCGEventFlagMaskAlternate if down else 0)
-        posted(made)
     class Desk:  # type: ignore[no-redef]
         def __init__(self, pid: int) -> None:
             self.pid, self.app, self.bounds = pid, None, None
-        @staticmethod
-        def config(identifier: str) -> pathlib.Path:
-            return pathlib.Path.home() / "Library" / "Application Support" / identifier
-        @staticmethod
-        def moving() -> None:
-            pass
         def found(self) -> bool:
             seen = [
                 dict(one["kCGWindowBounds"])
@@ -155,54 +75,12 @@ elif sys.platform == "darwin":
             self.found()
             got = self.bounds or {"X": 0, "Y": 0, "Width": 0, "Height": 0}
             return int(got["X"]), int(got["Y"]), int(got["X"] + got["Width"]), int(got["Y"] + got["Height"])
-        def forward(self) -> None:
-            self.said("set_focus", "")
-        @staticmethod
-        def click(x: int, y: int) -> None:
-            mouse(Quartz.kCGEventMouseMoved, x, y)
-            time.sleep(0.1)
-            mouse(Quartz.kCGEventLeftMouseDown, x, y)
-            time.sleep(0.05)
-            mouse(Quartz.kCGEventLeftMouseUp, x, y)
-            time.sleep(0.3)
-        @staticmethod
-        def alt_alt() -> float:
-            done = 0.0
-            for _ in range(2):
-                option(True)
-                time.sleep(0.03)
-                option(False)
-                done = time.time() * 1000
-                time.sleep(0.06)
-            return done
-        @staticmethod
-        def wheel(x: int, y: int, notches: int) -> None:
-            mouse(Quartz.kCGEventMouseMoved, x, y)
-            made = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 1, notches)
-            Quartz.CGEventSetLocation(made, (x, y))
-            posted(made)
-        @staticmethod
-        def drag(start: tuple[int, int], end: tuple[int, int], pressed: list[tuple[float, str]]) -> None:
-            mouse(Quartz.kCGEventMouseMoved, *start)
-            time.sleep(0.1)
-            pressed.append((time.time() * 1000, "pan"))
-            mouse(Quartz.kCGEventLeftMouseDown, *start)
-            for step in range(1, 21):
-                mouse(Quartz.kCGEventLeftMouseDragged, start[0] + (end[0] - start[0]) * step // 20, start[1] + (end[1] - start[1]) * step // 20)
-                time.sleep(0.03)
-            mouse(Quartz.kCGEventLeftMouseUp, *end)
 else:
     def xdo(*words: str) -> str:
         return subprocess.run(["xdotool", *words], capture_output=True, text=True, check=False).stdout
     class Desk:  # type: ignore[no-redef]
         def __init__(self, pid: int) -> None:
             self.pid, self.window = pid, ""
-        @staticmethod
-        def config(identifier: str) -> pathlib.Path:
-            return pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / identifier
-        @staticmethod
-        def moving() -> None:
-            pass
         @staticmethod
         def geometry(window: str) -> dict[str, int]:
             said = dict(line.split("=", 1) for line in xdo("getwindowgeometry", "--shell", window).split() if "=" in line)
@@ -225,31 +103,34 @@ else:
         def box(self) -> Box:
             got = self.geometry(self.window)
             return got["X"], got["Y"], got["X"] + got["WIDTH"], got["Y"] + got["HEIGHT"]
-        def forward(self) -> None:
-            xdo("windowactivate", self.window)
-        @staticmethod
-        def click(x: int, y: int) -> None:
-            xdo("mousemove", str(x), str(y))
-            xdo("click", "1")
-            time.sleep(0.3)
-        @staticmethod
-        def alt_alt() -> float:
-            xdo("key", "--delay", "60", "Alt_L", "Alt_L")
-            return time.time() * 1000
-        @staticmethod
-        def wheel(x: int, y: int, notches: int) -> None:
-            xdo("mousemove", str(x), str(y))
-            xdo("click", "4" if notches > 0 else "5")
-        @staticmethod
-        def drag(start: tuple[int, int], end: tuple[int, int], pressed: list[tuple[float, str]]) -> None:
-            xdo("mousemove", str(start[0]), str(start[1]))
-            time.sleep(0.1)
-            pressed.append((time.time() * 1000, "pan"))
-            xdo("mousedown", "1")
-            for step in range(1, 21):
-                xdo("mousemove", str(start[0] + (end[0] - start[0]) * step // 20), str(start[1] + (end[1] - start[1]) * step // 20))
-                time.sleep(0.03)
-            xdo("mouseup", "1")
+class Pointer(Hand):
+    def pressed(self, x: int, y: int) -> None:
+        self.move(x, y)
+        time.sleep(0.1)
+        self.press(True)
+        time.sleep(0.05)
+        self.press(False)
+        time.sleep(0.3)
+    def alt_alt(self) -> float:
+        done = 0.0
+        for _ in range(2):
+            self.key("Alt_L", True)
+            time.sleep(0.03)
+            self.key("Alt_L", False)
+            done = time.time() * 1000
+            time.sleep(0.06)
+        return done
+    def turned(self, x: int, y: int, notches: int) -> None:
+        self.move(x, y)
+        self.wheel(notches)
+    def drag(self, start: tuple[int, int], end: tuple[int, int], pressed: list[tuple[float, str]]) -> None:
+        self.move(*start)
+        time.sleep(0.1)
+        pressed.append((time.time() * 1000, "pan"))
+        self.press(True)
+        self.glide(start, end, 20)
+        self.press(False)
+HAND = Pointer()
 class Film:
     def __init__(self, box: Box) -> None:
         self.box, self.frames, self.going = box, [], True
@@ -288,9 +169,9 @@ TAKE = "(() => { const got = window.__ov; window.__ov = null; return { ...got, p
 TOGGLE = "button.orden-glyph.overview"
 def shown(up: bool) -> str:
     return f"document.querySelector('{TOGGLE}')?.getAttribute('aria-pressed') === '{json.dumps(up)}'"
-def toggled(app: App, desk: Desk, up: bool, pressed: list[tuple[float, str]]) -> str:
+def toggled(app: App, up: bool, pressed: list[tuple[float, str]]) -> str:
     what = "open" if up else "close"
-    pressed.append((desk.alt_alt(), what))
+    pressed.append((HAND.alt_alt(), what))
     time.sleep(0.6)
     if app.until(shown(up), 2.5) is True:
         return "keys"
@@ -413,30 +294,30 @@ def judged(name: str, frames: list[tuple[float, Image.Image]], log: dict[str, An
                 break
     (folder / "log.json").write_text(json.dumps({"times": times, "steps": steps, "pressed": pressed, **log}, indent=1), encoding="utf-8")
     return wrong
-def round_trip(app: App, desk: Desk, name: str, hole: dict[str, float] | None, out: pathlib.Path, scale: float) -> list[str]:
-    desk.forward()
+def round_trip(app: Driven, desk: Desk, name: str, hole: dict[str, float] | None, out: pathlib.Path, scale: float) -> list[str]:
+    app.front()
     box = desk.box()
     middle = ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
-    desk.click(box[0] + round(60 * scale), box[3] - round(90 * scale))
+    HAND.pressed(box[0] + round(60 * scale), box[3] - round(90 * scale))
     time.sleep(0.5)
     app.eval(LOG)
     pressed: list[tuple[float, str]] = []
     film = Film(box)
     time.sleep(0.4)
-    how = toggled(app, desk, True, pressed)
+    how = toggled(app, True, pressed)
     time.sleep(1.6)
     app.until(f"{SEE_THROUGH} === 'clear'", 8)
     bar = float(app.eval("document.querySelector('header[data-chrome=\"top\"]')?.getBoundingClientRect().bottom ?? 0") or 0)
     ground = str(app.eval(SEE_THROUGH))
     floor = (box[0] + round(28 * scale), round(box[1] + (bar + 160) * scale))
-    desk.drag(floor, (floor[0], floor[1] - round(320 * scale)), pressed)
+    HAND.drag(floor, (floor[0], floor[1] - round(320 * scale)), pressed)
     time.sleep(0.5)
     for notches in (1, 1, 1, -1, -1, -1):
         pressed.append((time.time() * 1000, "wheel"))
-        desk.wheel(*middle, notches)
+        HAND.turned(*middle, notches)
         time.sleep(0.35)
     time.sleep(1.2)
-    how += " " + toggled(app, desk, False, pressed)
+    how += " " + toggled(app, False, pressed)
     app.until("!document.documentElement.hasAttribute('data-overview')", 8)
     print(f"[{name}] the overview was gone, or given up on, {time.time() * 1000 - pressed[-1][0]:.0f} ms after it was told to close", flush=True)
     time.sleep(0.8)
@@ -458,7 +339,7 @@ SEE_THROUGH = """(() => {
 def barred(name: str, ground: str) -> list[str]:
     print(f"[{name}] the bar over the overview: {ground}", flush=True)
     return [] if ground == "clear" else [f"[{name}] the bar over the overview is not see-through: {ground}"]
-def picks(app: App, desk: Desk, hole: dict[str, float], out: pathlib.Path, scale: float) -> list[str]:
+def picks(app: Driven, desk: Desk, hole: dict[str, float], out: pathlib.Path, scale: float) -> list[str]:
     tabs = app.eval(overview_pick.TABS)
     if not isinstance(tabs, dict) or not tabs.get("mate"):
         return [f"no note beside the web tab to pick: {tabs}"]
@@ -470,22 +351,22 @@ def picks(app: App, desk: Desk, hole: dict[str, float], out: pathlib.Path, scale
     wrong: list[str] = []
     rows: list[dict[str, Any]] = []
     for name, chosen, left, page in steps:
-        desk.forward()
+        app.front()
         box = desk.box()
         pressed: list[tuple[float, str]] = []
-        how = toggled(app, desk, True, pressed)
+        how = toggled(app, True, pressed)
         time.sleep(1.8)
         at = app.eval(overview_pick.bubble(chosen["name"]))
         if not isinstance(at, dict):
             wrong.append(f"[{name}] no window of {chosen['name']} in the overview, opened by {how}: {at}")
-            toggled(app, desk, False, pressed)
+            toggled(app, False, pressed)
             time.sleep(1.5)
             continue
         app.eval(overview_pick.LOG)
         film = Film(box)
         time.sleep(0.3)
         clicked = time.time() * 1000
-        desk.click(box[0] + round(at["x"] * scale), box[1] + round(at["y"] * scale))
+        HAND.pressed(box[0] + round(at["x"] * scale), box[1] + round(at["y"] * scale))
         time.sleep(2.2)
         frames = film.stop()
         log = app.eval(overview_pick.TAKE)
@@ -496,86 +377,46 @@ def picks(app: App, desk: Desk, hole: dict[str, float], out: pathlib.Path, scale
         time.sleep(1)
     (out / "picks.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
     return wrong
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--out", required=True, type=pathlib.Path)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def windowed(app: Driven, desk: Desk) -> None:
+    if not waited(desk.found, 60):
+        raise SystemExit("the app put up no window")
+    desk.placed()
+    app.front()
+def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/"
-    config = Desk.config(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-overview-spaces-"))
-    Desk.moving()
-    said = open(args.out / "app.log", "wb")
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=said, stderr=subprocess.STDOUT)
-    desk = Desk(process.pid)
-    wrong: list[str] = []
-    try:
-        app = endpoint(config, process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        while time.monotonic() < until and not desk.found():
-            time.sleep(0.25)
-        if not desk.found():
-            raise SystemExit("the app put up no window")
-        desk.placed()
-        desk.forward()
-        time.sleep(3)
-        app.eval(
-            "for (const one of document.querySelectorAll('button'))"
-            " if (one.textContent.trim() === 'Keep running') one.click();"
-            " for (const tab of [...orden.workspace.tabs]) orden.workspace.close(tab.id, false); return true"
-        )
-        time.sleep(1)
-        app.eval(
-            "for (const name of ['One', 'Two', 'Three'])"
-            " orden.workspace.openBlank(name, `# ${name}\\n\\n` + `Some words of ${name}. `.repeat(40));"
-            " orden.workspace.split('row'); return true"
-        )
-        time.sleep(2)
-        scale = float(app.eval("devicePixelRatio") or 1)
-        still = app.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
-        if still is not False:
-            wrong.append(f"the window asks for no movement ({still}), so nothing would be filmed moving")
-        print(f"the engine: {app.eval('navigator.userAgent')}; pages under the app: {app.eval('orden.pages.under')}", flush=True)
-        wrong += round_trip(app, desk, "notes", None, args.out, scale)
-        wrong += round_trip(app, desk, "notes-again", None, args.out, scale)
-        app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
-        until = time.monotonic() + 40
-        while time.monotonic() < until:
-            if app.eval("orden.pages.each().some(([, page]) => page.sent && page.sent.visible && page.live)") is True:
-                break
-            time.sleep(0.5)
-        time.sleep(3)
-        hole = app.eval(
-            "(() => { const all = orden.pages.each().map(([, page]) => page.sent)"
-            ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
-        )
-        print(f"pages under the app: {app.eval('orden.pages.under')}", flush=True)
-        if not isinstance(hole, dict):
-            wrong.append(f"the web tab's page was never shown: {hole}")
-        else:
-            print(f"the page's hole: {hole}", flush=True)
-            wrong += round_trip(app, desk, "web", hole, args.out, scale)
-            wrong += round_trip(app, desk, "web-again", hole, args.out, scale)
-            wrong += picks(app, desk, hole, args.out, scale)
-    finally:
-        ended(process, gentle=True)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
+    url = app.site(PAGE).url
+    app.moving()
+    app.output = open(args.out / "app.log", "wb")
+    app.start()
+    desk, wrong = Desk(app.pid), app.wrong
+    desk.app = app
+    windowed(app, desk)
+    app.eval("for (const tab of [...orden.workspace.tabs]) orden.workspace.close(tab.id, false); return true")
+    app.eval(
+        "for (const name of ['One', 'Two', 'Three'])"
+        " orden.workspace.openBlank(name, `# ${name}\\n\\n` + `Some words of ${name}. `.repeat(40));"
+        " orden.workspace.split('row'); return true"
+    )
+    drawn = "const all = [...document.querySelectorAll('[data-pane]')]; return (all.length > 1 && all.every((one) => one.querySelector('.cm-content'))) || null"
+    if app.until(drawn) is not True:
+        raise SystemExit("the notes side by side never came up")
+    scale = float(app.eval("devicePixelRatio") or 1)
+    still = app.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    if still is not False:
+        wrong.append(f"the window asks for no movement ({still}), so nothing would be filmed moving")
+    print(f"the engine: {app.eval('navigator.userAgent')}; pages under the app: {app.eval('orden.pages.under')}", flush=True)
+    wrong += round_trip(app, desk, "notes", None, args.out, scale)
+    wrong += round_trip(app, desk, "notes-again", None, args.out, scale)
+    app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
+    hole = app.until("return orden.pages.each().map(([, page]) => page).find((page) => page.sent?.visible && page.live)?.sent.pane ?? null", 40)
+    print(f"pages under the app: {app.eval('orden.pages.under')}", flush=True)
+    if not isinstance(hole, dict) or "x" not in hole:
+        wrong.append(f"the web tab's page was never shown: {hole}")
+    else:
+        print(f"the page's hole: {hole}", flush=True)
+        wrong += round_trip(app, desk, "web", hole, args.out, scale)
+        wrong += round_trip(app, desk, "web-again", hole, args.out, scale)
+        wrong += picks(app, desk, hole, args.out, scale)
     (args.out / "wrong.json").write_text(json.dumps(wrong, indent=1), encoding="utf-8")
-    print(f"{len(wrong)} wrong", flush=True)
-    return 1 if wrong else 0
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument("--out", required=True, type=pathlib.Path))

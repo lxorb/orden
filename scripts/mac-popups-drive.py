@@ -18,7 +18,6 @@ from ApplicationServices import (
     kAXValueCFRangeType,
 )
 from Foundation import NSDictionary
-from fresh_app import ended
 from native_app import Driven, box, run, to_screen, waited
 
 PAGE = b"""<!doctype html><title>pops</title>
@@ -367,7 +366,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         raise SystemExit(front)
     app.output = open(args.out / "app.log", "wb")
     app.start()
-    app.ends.append(lambda: ended(app.process, gentle=True))
+    app.gentle = True
     web = json.dumps(app.opened(site.url + "pops"))
     drive = Drive(app, json.loads(web))
     app.ends.append(lambda: drive.inputs.pick(drive.typing))

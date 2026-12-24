@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from heavy_paper import typed
 from linux_app import run
 
 OUT = Path(sys.argv[1])
@@ -15,27 +16,6 @@ def until(code, seconds=20):
             return said
         time.sleep(0.25)
     return None
-def pdf(title):
-    stream = f"BT /F1 24 Tf 72 720 Td ({title}) Tj ET".encode()
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R"
-        b" /Resources << /Font << /F1 5 0 R >> >> >>",
-        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    ]
-    out = bytearray(b"%PDF-1.4\n")
-    offsets = []
-    for number, body in enumerate(objects, 1):
-        offsets.append(len(out))
-        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
-    table = len(out)
-    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
-    for at in offsets:
-        out += b"%010d 00000 n \n" % at
-    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
-    return bytes(out)
 def mark(path):
     return run(
         f"(() => {{ const row = document.querySelector('.row[data-path=\"' + CSS.escape({json.dumps(path)}) + '\"]');"
@@ -53,8 +33,8 @@ def put(path, bytes_):
     )
     if said != "done":
         sys.exit(f"::error::the app put no {path.name} in the space: {said}")
-put(lecture, pdf("Lecture"))
-put(leaflet, pdf("Leaflet"))
+put(lecture, typed([["Lecture"]], 24, 72, 120))
+put(leaflet, typed([["Leaflet"]], 24, 72, 120))
 BLANK = json.dumps('{"nodes":[],"edges":[]}')
 made_sketch = run(
     f"orden.invoke('write_note', {{ path: {json.dumps(str(sketch))}, content: {BLANK}, was: 'none' }})"

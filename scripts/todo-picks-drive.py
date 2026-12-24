@@ -1,198 +1,115 @@
 from __future__ import annotations
-import argparse
-import ctypes
 import json
-import os
-import pathlib
-import secrets
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
-from ctypes import wintypes
+from native_app import Driven, Hand, Point, run, to_screen, waited
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from probe_app import main_window  # noqa: E402
-from fresh_app import ended, fresh  # noqa: E402
-from native_app import App, config_of, endpoint  # noqa: E402
-
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-LEFT_DOWN, LEFT_UP, RIGHT_DOWN, RIGHT_UP, KEY_UP = 0x2, 0x4, 0x8, 0x10, 0x2
-DELETE, ESCAPE = 0x2E, 0x1B
-KEYS = {"Control": 0x11, "Shift": 0x10, "Alt": 0x12}
 TITLES = ["Pick one", "Pick two", "Pick three", "Pick four"]
+KEYS = {"Control": "Control_L", "Shift": "Shift_L"}
 HEARD = """
 window.__heard = []
-for (const kind of ['pointerdown', 'mousedown', 'click', 'auxclick', 'contextmenu']) addEventListener(kind, (e) => {
-  const at = e.target instanceof Element ? e.target : null
-  __heard.push([kind, at ? at.tagName + '.' + [...at.classList].join('.') : '', e.ctrlKey, e.shiftKey, e.altKey, e.defaultPrevented])
-}, true)
-for (const kind of ['click', 'mousedown', 'keydown']) addEventListener(kind, (e) => {
-  __heard.push(['bubbled ' + kind, e.defaultPrevented, e.key ?? '', document.activeElement?.tagName ?? ''])
-})
-addEventListener('keydown', (e) => __heard.push(['keydown', e.key, e.code, e.target instanceof Element ? e.target.tagName + '.' + [...e.target.classList].join('.') : '', e.defaultPrevented]), true)
+const named = (at) => at instanceof Element ? [at.tagName, ...at.classList].join('.') : ''
+for (const kind of ['pointerdown', 'click', 'contextmenu', 'keydown'])
+  addEventListener(kind, (e) => __heard.push([kind, e.key ?? '', named(e.target), e.ctrlKey, e.shiftKey]), true)
 return true
 """
-def client_origin(hwnd: int) -> tuple[int, int]:
-    origin = wintypes.POINT(0, 0)
-    user32.ClientToScreen(hwnd, ctypes.byref(origin))
-    return origin.x, origin.y
-def forward(hwnd: int) -> None:
-    front = user32.GetForegroundWindow()
-    theirs = user32.GetWindowThreadProcessId(front, None)
-    ours = ctypes.windll.kernel32.GetCurrentThreadId()
-    user32.AttachThreadInput(ours, theirs, True)
-    user32.SetForegroundWindow(hwnd)
-    user32.BringWindowToTop(hwnd)
-    user32.AttachThreadInput(ours, theirs, False)
-def at(app: App, hwnd: int, scope: str, title: str) -> tuple[int, int] | None:
-    box = app.eval(
-        "const row = [...document.querySelectorAll(%s)].find((one) => one.textContent.trim() === %s);"
-        "if (!row) return null; row.scrollIntoView({ block: 'nearest' }); const b = row.getBoundingClientRect();"
-        "return { x: b.left + Math.min(40, b.width / 2), y: b.top + b.height / 2, ratio: devicePixelRatio }"
-        % (json.dumps(f"{scope} [data-todo] .title"), json.dumps(title))
-    )
-    if not isinstance(box, dict) or "x" not in box:
-        return None
-    left, top = client_origin(hwnd)
-    return int(left + box["x"] * box["ratio"]), int(top + box["y"] * box["ratio"])
-def key(code: int) -> None:
-    user32.keybd_event(code, 0, 0, 0)
-    time.sleep(0.05)
-    user32.keybd_event(code, 0, KEY_UP, 0)
-    time.sleep(0.5)
-def click(point: tuple[int, int], held: list[str], right: bool = False) -> None:
-    for one in held:
-        user32.keybd_event(KEYS[one], 0, 0, 0)
-        time.sleep(0.05)
-    user32.SetCursorPos(*point)
-    time.sleep(0.15)
-    user32.mouse_event(RIGHT_DOWN if right else LEFT_DOWN, 0, 0, 0, 0)
-    time.sleep(0.06)
-    user32.mouse_event(RIGHT_UP if right else LEFT_UP, 0, 0, 0, 0)
-    time.sleep(0.2)
-    for one in reversed(held):
-        user32.keybd_event(KEYS[one], 0, KEY_UP, 0)
-        time.sleep(0.05)
-    time.sleep(0.5)
-def picked(app: App, scope: str) -> list[str]:
-    said = app.eval(
-        "return [...document.querySelectorAll(%s)].map((one) => one.textContent.trim())"
-        % json.dumps(f"{scope} [data-todo].is-picked .title")
-    )
-    return said if isinstance(said, list) else []
-def titles(app: App, scope: str) -> list[str]:
-    said = app.eval("return [...document.querySelectorAll(%s)].map((one) => one.textContent.trim())" % json.dumps(f"{scope} [data-todo] .title"))
-    return said if isinstance(said, list) else []
-def acts(app: App, hwnd: int, scope: str, wrong: list[str]) -> None:
-    point = at(app, hwnd, scope, "Pick four")
-    if not point:
-        wrong.append(f"no row Pick four in {scope}")
-        return
-    key(ESCAPE)
-    app.eval("window.__heard = []; return true")
-    click(point, [], right=True)
-    menu = app.eval("return [...document.querySelectorAll('.menu [role=menuitem]')].map((one) => one.textContent.trim())")
-    print(f"{scope}: a right click shows the menu {menu}; heard {json.dumps(app.eval('return window.__heard'))}", flush=True)
-    if not isinstance(menu, list) or "Open" not in menu or not any(one.startswith("Delete") for one in menu):
-        wrong.append(f"a right click on a todo in {scope} showed {menu}")
-    key(ESCAPE)
-    point = at(app, hwnd, scope, "Pick three")
-    if point:
-        click(point, [])
-        click(point, [])
-        focused = app.eval("return document.activeElement?.closest('[data-todo]')?.textContent.trim() ?? document.activeElement?.tagName")
-        app.eval("window.__heard = []; return true")
-        key(DELETE)
-        time.sleep(1)
-        left = titles(app, scope)
-        print(f"{scope}: Delete with {focused} focused leaves {left}; picked {picked(app, scope)}; heard {json.dumps(app.eval('return window.__heard'))}", flush=True)
-        if "Pick three" in left:
-            wrong.append(f"the Delete key on a focused todo in {scope} kept it: {left}")
-def tried(app: App, hwnd: int, scope: str, wrong: list[str]) -> None:
-    for mod in ["Control", "Shift"]:
-        app.eval("document.activeElement?.blur(); window.__heard = []; return true")
-        key(ESCAPE)
-        first, last = ("Pick one", "Pick three") if mod == "Control" else ("Pick two", "Pick four")
-        app.eval("window.__heard = []; return true")
-        for title, held in [(first, []), (first, []), (last, [mod])]:
-            point = at(app, hwnd, scope, title)
-            if not point:
-                wrong.append(f"no row {title} in {scope}")
-                return
-            click(point, held)
-        now = picked(app, scope)
-        heard = app.eval("return window.__heard")
-        print(f"{scope}: {mod} clicks on {first} and {last} pick {now}; heard {json.dumps(heard)}", flush=True)
-        order = titles(app, scope)
-        ends = sorted([order.index(first), order.index(last)]) if first in order and last in order else [0, -1]
-        wanted = [first, last] if mod == "Control" else order[ends[0] : ends[1] + 1]
-        if sorted(now) != sorted(wanted):
-            wrong.append(f"{mod} clicks in {scope} picked {now}, not {wanted}")
-def main() -> int:
-    if sys.platform != "win32":
-        raise SystemExit("this drive is Windows only")
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-picks-"))
-    (spaces / "Picks").mkdir()
-    (spaces / "Picks" / "A note.md").write_text("# A note\n\nWords.\n", encoding="utf-8")
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
-    wrong: list[str] = []
-    try:
-        app = endpoint(config, process.pid, secret)
-        if app.until("return !!orden.workspace.activeSpace", 120) is not True:
-            raise SystemExit("::error::the app never opened a space")
-        hwnd = main_window(process.pid)
-        user32.SetWindowPos(hwnd, None, 0, 0, 1280, 800, 0x0004)
-        time.sleep(2)
-        forward(hwnd)
-        app.eval(HEARD)
-        app.eval("orden.workspace.showPanel('tasks'); return true")
-        if app.until("return !!document.querySelector('[data-todos-panel] [data-todos-add]') || null", 60) is not True:
-            raise SystemExit("::error::the todos panel never came up")
-        made = app.eval(
+PLACE = """
+const row = [...document.querySelectorAll(%s)].find((one) => one.textContent.trim() === %s)
+if (!row) return null
+row.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+const was = row.getBoundingClientRect()
+await new Promise((done) => setTimeout(done, 120))
+const b = row.getBoundingClientRect()
+return b.x === was.x && b.y === was.y && b.width ? { x: b.x + Math.min(40, b.width / 2), y: b.y + b.height / 2 } : null
+"""
+MENU = "[...document.querySelectorAll('.menu [role=menuitem]')].map((one) => one.textContent.trim())"
+class Todos:
+    def __init__(self, app: Driven, scope: str) -> None:
+        self.app, self.scope, self.hand = app, scope, Hand()
+        self.screen = to_screen(app)
+    def rows(self, which: str = "") -> list[str]:
+        said = self.app.eval(f"return [...document.querySelectorAll({json.dumps(f'{self.scope} [data-todo]{which} .title')})].map((one) => one.textContent.trim())")
+        return said if isinstance(said, list) else []
+    def at(self, title: str) -> Point:
+        found = self.app.until(PLACE % (json.dumps(f"{self.scope} [data-todo] .title"), json.dumps(title)), 10)
+        if not isinstance(found, dict):
+            raise SystemExit(f"no row {title} stands still in {self.scope}: {self.rows()}")
+        return self.screen(found["x"], found["y"])
+    def cleared(self) -> None:
+        self.hand.tap("Escape")
+        if waited(lambda: not self.rows(".is-picked"), 5) is not True:
+            raise SystemExit(f"Escape left {self.rows('.is-picked')} picked in {self.scope}")
+        self.app.eval("window.__heard = []; return true")
+    def opened_and_closed(self, title: str) -> None:
+        for wanted in (True, False):
+            self.hand.click(*self.at(title))
+            shown = (
+                f"const row = [...document.querySelectorAll({json.dumps(f'{self.scope} [data-todo]')})].find((one) => one.querySelector('.title').textContent.trim() === {json.dumps(title)});"
+                f" return row?.querySelector('.body').ariaExpanded === {json.dumps(str(wanted).lower())}"
+            )
+            if self.app.until(shown, 5) is not True:
+                raise SystemExit(f"a click on {title} in {self.scope} did not {'open' if wanted else 'close'} it")
+    def heard(self) -> str:
+        return json.dumps(self.app.eval("return window.__heard"))
+    def picked(self, mod: str, first: str, last: str) -> None:
+        self.app.eval("document.activeElement?.blur(); return true")
+        self.cleared()
+        self.opened_and_closed(first)
+        at = self.at(last)
+        self.hand.key(KEYS[mod], True)
+        self.hand.click(*at)
+        self.hand.key(KEYS[mod], False)
+        order = self.rows()
+        ends = sorted((order.index(first), order.index(last)))
+        wanted = sorted([first, last] if mod == "Control" else order[ends[0] : ends[1] + 1])
+        landed = waited(lambda: sorted(self.rows(".is-picked")) == wanted, 5)
+        now = self.rows(".is-picked")
+        print(f"{self.scope}: {mod} clicks on {first} and {last} pick {now}; heard {self.heard()}", flush=True)
+        if not landed:
+            self.app.wrong.append(f"{mod} clicks in {self.scope} picked {now}, not {wanted}")
+    def acted(self) -> None:
+        self.cleared()
+        self.hand.click(*self.at("Pick four"), right=True)
+        whole = self.app.until(f"const menu = {MENU}; return menu.includes('Open') && menu.some((one) => one.startsWith('Delete'))", 5)
+        menu = self.app.eval(f"return {MENU}")
+        print(f"{self.scope}: a right click shows the menu {menu}; heard {self.heard()}", flush=True)
+        if whole is not True:
+            self.app.wrong.append(f"a right click on a todo in {self.scope} showed {menu}")
+        self.hand.tap("Escape")
+        if self.app.until(f"return !{MENU}.length", 5) is not True:
+            raise SystemExit(f"Escape left the menu of a todo in {self.scope} open")
+        self.opened_and_closed("Pick three")
+        self.hand.tap("Delete")
+        gone = waited(lambda: "Pick three" not in self.rows(), 5)
+        print(f"{self.scope}: Delete leaves {self.rows()}; heard {self.heard()}", flush=True)
+        if not gone:
+            self.app.wrong.append(f"the Delete key on a focused todo in {self.scope} kept it: {self.rows()}")
+    def tried(self) -> None:
+        self.picked("Control", "Pick one", "Pick three")
+        self.picked("Shift", "Pick two", "Pick four")
+        self.acted()
+def walk(app: Driven, _: object) -> None:
+    app.start()
+    app.space("Picks")
+    app.eval(HEARD)
+    app.eval("orden.workspace.showPanel('tasks'); return true")
+    if app.until("return !!document.querySelector('[data-todos-panel] [data-todos-add]') || null", 60) is not True:
+        raise SystemExit("the todos panel never came up")
+    panel = Todos(app, "[data-todos-panel]")
+    def made(title: str) -> None:
+        app.eval(
             "const field = document.querySelector('[data-todos-panel] [data-todos-add]');"
-            "for (const title of %s) { field.value = title; field.dispatchEvent(new Event('input', { bubbles: true }));"
-            "field.form.requestSubmit(); await new Promise((done) => setTimeout(done, 300)) } return true"
-            % json.dumps(TITLES)
+            f"field.value = {json.dumps(title)}; field.dispatchEvent(new Event('input', {{ bubbles: true }})); field.form.requestSubmit(); return true"
         )
-        print(f"made the todos: {made}", flush=True)
-        app.until("return document.querySelectorAll('[data-todos-panel] [data-todo]').length >= 4 || null", 30)
-        tried(app, hwnd, "[data-todos-panel]", wrong)
-        acts(app, hwnd, "[data-todos-panel]", wrong)
-        made = app.eval(
-            "const field = document.querySelector('[data-todos-panel] [data-todos-add]');"
-            "field.value = 'Pick three'; field.dispatchEvent(new Event('input', { bubbles: true }));"
-            "field.form.requestSubmit(); await new Promise((done) => setTimeout(done, 300)); return true"
-        )
-        forward(hwnd)
-        app.eval("document.activeElement?.blur(); return true")
-        for key in [0x11, 0x10, 0x59]:
-            user32.keybd_event(key, 0, 0, 0)
-            time.sleep(0.05)
-        for key in [0x59, 0x10, 0x11]:
-            user32.keybd_event(key, 0, KEY_UP, 0)
-            time.sleep(0.05)
-        app.until("return !!document.querySelector('[data-todos-board] [data-todo]') || null", 30)
-        time.sleep(1)
-        tried(app, hwnd, "[data-todos-board]", wrong)
-        acts(app, hwnd, "[data-todos-board]", wrong)
-    finally:
-        ended(process)
-        shutil.rmtree(spaces, ignore_errors=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+        if not waited(lambda: title in panel.rows(), 10):
+            raise SystemExit(f"the todo {title} was not made: {panel.rows()}")
+    for title in TITLES:
+        made(title)
+    panel.tried()
+    made("Pick three")
+    app.front()
+    app.eval("document.activeElement?.blur(); return true")
+    panel.hand.tap("Control_L", "Shift_L", "y")
+    if app.until("return !!document.querySelector('[data-todos-board] [data-todo]') || null") is not True:
+        raise SystemExit("Ctrl+Shift+Y opened no board of todos")
+    Todos(app, "[data-todos-board]").tried()
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk)

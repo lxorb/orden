@@ -4,14 +4,11 @@ import ctypes
 import importlib
 import io
 import json
-import os
 import pathlib
 import secrets
 import shutil
 import subprocess
 import sys
-import tempfile
-import threading
 import time
 from typing import Any, Callable
 import http.server
@@ -19,8 +16,7 @@ from PIL import Image
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 keys = importlib.import_module("parity-keys-drive")
-from fresh_app import ended, fresh  # noqa: E402
-from native_app import config_of, endpoint, forward  # noqa: E402
+from native_app import Driven, run  # noqa: E402
 
 PLATFORM = keys.PLATFORM
 keys.SPECIAL_WIN.update({"Menu": 0x5D, "F10": 0x79})
@@ -82,22 +78,13 @@ def picture() -> bytes:
     Image.new("RGB", SIZE, BLUE).save(out, "PNG")
     return out.getvalue()
 PICTURE = picture()
-class Handler(keys.Handler):
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        path = self.path.split("?")[0]
-        if path == "/pic.png":
-            body, kind = PICTURE, "image/png"
-        elif path == "/frame":
-            body, kind = b"<!doctype html><body style='margin:0'><img src='/pic.png' style='display:block;width:80px;height:60px'>", "text/html; charset=utf-8"
-        elif path == "/linked":
-            body, kind = b"<!doctype html><title>linked</title>linked", "text/html; charset=utf-8"
-        else:
-            body, kind = PAGE, "text/html; charset=utf-8"
-        self.send_response(200)
-        self.send_header("content-type", kind)
-        self.send_header("content-length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str | list[str]], bytes]:
+    path = asked.path.split("?")[0]
+    if path == "/pic.png":
+        return 200, {"content-type": "image/png"}, PICTURE
+    if path == "/frame":
+        return 200, {}, b"<!doctype html><body style='margin:0'><img src='/pic.png' style='display:block;width:80px;height:60px'>"
+    return 200, {}, b"<!doctype html><title>linked</title>linked" if path == "/linked" else PAGE
 class Clipboard:
     def __init__(self) -> None:
         if PLATFORM == "windows":
@@ -425,72 +412,16 @@ class Menus(keys.Drive):
         self.show(self.ids["web"])
         self.saved("Save link as saves the linked page into Orden's downloads", link, "Save link as")
         self.highlight()
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--out", required=True, type=pathlib.Path)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    if PLATFORM == "windows":
-        from probe_app import refuse_updating
-        refuse_updating(args.exe)
+def walk(app: Driven, args: argparse.Namespace) -> None:
     if PLATFORM == "linux" and not shutil.which("xclip"):
         raise SystemExit("the drive reads the clipboard with xclip")
-    args.out.mkdir(parents=True, exist_ok=True)
-    wrote_rc = keys.prepared_linux()
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/menu"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-menu-spaces-"))
-    log = open(args.out / "app.log", "wb")
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=log, stderr=subprocess.STDOUT)
-    rows: list[dict[str, Any]] = []
-    try:
-        app = endpoint(config, process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        if PLATFORM == "windows":
-            from ctypes import wintypes
-            from probe_app import main_window
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            hwnd = main_window(process.pid)
-            desk = wintypes.RECT()
-            user32.SystemParametersInfoW(0x30, 0, ctypes.byref(desk), 0)
-            user32.ShowWindow(hwnd, 9)
-            user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(1280, desk.right - desk.left), min(800, desk.bottom - desk.top), 0x0004)
-        forward(app, process.pid)
-        time.sleep(22)
-        app.eval("document.querySelector('.orden-screen.sheet[role=\"dialog\"] button[data-lands]')?.click(); return true")
-        drive = Menus(app, process.pid, url, args.out)
-        drive.build()
-        forward(app, process.pid)
-        drive.run()
-        rows = drive.rows
-        drive.screen.shot().save(args.out / "end.png")
-    finally:
-        ended(process, gentle=True)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-        if wrote_rc:
-            keys.openbox_rc().unlink(missing_ok=True)
-            subprocess.run(["openbox", "--reconfigure"], capture_output=True, check=False)
-    (args.out / "results.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(keys.table(rows), flush=True)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a", encoding="utf-8") as out:
-            out.write(f"\n### Page menu, {PLATFORM}\n\n{keys.table(rows)}\n")
-    wrong = [one for one in rows if one["ok"] is False]
-    for one in wrong:
-        print(f"::error::[{one['item']}] {one['check']}", flush=True)
-    print(f"{len(wrong)} not ok, {sum(1 for one in rows if one['ok'] is None)} not measured, {len(rows)} checks", flush=True)
-    return 1 if wrong else 0
+    keys.prepared(app, args.out)
+    keys.begun(app)
+    drive = Menus(app, app.pid, app.site(answer, keys.HEARD).url + "menu", args.out)
+    drive.build()
+    app.front()
+    drive.run()
+    drive.screen.shot().save(args.out / "end.png")
+    keys.told(app, args.out, "Page menu", drive.rows, keys.table(drive.rows))
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument("--out", required=True, type=pathlib.Path))

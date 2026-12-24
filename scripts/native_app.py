@@ -1,23 +1,28 @@
 from __future__ import annotations
 import argparse
+import base64
+import contextlib
 import ctypes
 import http.server
+import io
 import json
 import os
 import pathlib
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from typing import IO, Any
-from fresh_app import ended, fresh, places
+from fresh_app import ended, fresh, places, reports_of
 import crash_told
 
 def config_of(identifier: str) -> pathlib.Path:
@@ -41,7 +46,7 @@ class App:
     def __init__(self, port: int, secret: str, patience: float = 20, pid: int = 0, config: pathlib.Path | None = None) -> None:
         self.port, self.secret, self.patience, self.pid, self.config = port, secret, patience, pid, config
     def answer(self, code: str, seconds: float | None = None, verb: str = "eval", args: dict[str, Any] | None = None) -> dict[str, Any]:
-        body = json.dumps({"verb": verb, "args": args or {"code": code, "yes": True}, "rest": []}).encode()
+        body = json.dumps({"verb": verb, "args": {"code": code, "yes": True} if args is None else args, "rest": []}).encode()
         asked = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/",
             data=body,
@@ -188,13 +193,16 @@ def state(config: pathlib.Path, pid: int) -> str:
     else:
         told.append("it wrote no startup steps")
     return "; ".join(told)
+def left(identifier: str) -> str:
+    log = places(identifier)["logs"] / "orden.log"
+    told = log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:] if log.exists() else [f"there is no {log}"]
+    return "\n".join(told + [one.read_text(encoding="utf-8", errors="replace") for one in reports_of(identifier).glob("*.json")])
 def unanswered(app: App) -> str:
     said = app.answer("return true", 40)
     if app.config is None:
         return f"asked with 40 s of patience it said {said}"
-    log = places(app.config.name)["logs"] / "orden.log"
-    print("::group::the app never answered: the end of its log, and where its threads are", flush=True)
-    print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]) if log.exists() else f"there is no {log}", flush=True)
+    print("::group::the app never answered: what it left, and where its threads are", flush=True)
+    print(left(app.config.name), flush=True)
     if sys.platform != "linux":
         print(stacks(app.pid), flush=True)
     print("::endgroup::", flush=True)
@@ -427,7 +435,7 @@ BOX = (
     " return one?.shown && one.sent?.visible && !one.sent.away && one.sent.pane.x + one.sent.pane.width <= innerWidth + 1 ? one.sent.pane : null"
 )
 Point = tuple[float, float]
-Answer = Callable[[http.server.BaseHTTPRequestHandler], tuple[int, dict[str, str], bytes | Iterator[bytes]]]
+Answer = Callable[[http.server.BaseHTTPRequestHandler], tuple[int, dict[str, str | list[str]], bytes | Iterator[bytes]]]
 def free_port() -> int:
     with socket.socket() as one:
         one.bind(("127.0.0.1", 0))
@@ -442,7 +450,8 @@ class Site:
                 status, headers, body = (200, {}, page) if isinstance(page, bytes) else page(self)
                 self.send_response(status)
                 for name, value in {"content-type": "text/html; charset=utf-8", **({"content-length": str(len(body))} if isinstance(body, bytes) else {}), **headers}.items():
-                    self.send_header(name, value)
+                    for one in value if isinstance(value, list) else [value]:
+                        self.send_header(name, one)
                 self.end_headers()
                 for part in [body] if isinstance(body, bytes) else body:
                     self.wfile.write(part)
@@ -456,6 +465,21 @@ class Site:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
     def heard(self, kind: str, since: int = 0, seconds: float = 5) -> bool:
         return bool(waited(lambda: any(one["kind"] == kind for one in self.said[since:]), seconds, 0.05))
+def pictured(pid: int, out: pathlib.Path) -> str:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    took = subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(pathlib.Path(__file__).resolve().parent / "capture-window.ps1"), "-ProcessId", str(pid), "-Out", str(out)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if took.returncode or not out.exists():
+        raise SystemExit(f"the capture of {pid} failed: {took.stderr.strip()}")
+    return took.stdout.strip()
+def left_ended(group: int) -> None:
+    if sys.platform != "win32":
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(group, signal.SIGKILL)
 class Driven(App):
     def __init__(self, exe: pathlib.Path, identifier: str, real: bool = False) -> None:
         real = real and os.environ.get("GITHUB_ACTIONS") == "true"
@@ -463,11 +487,12 @@ class Driven(App):
             raise SystemExit(f"{identifier} is not a probe identifier")
         super().__init__(0, secrets.token_hex(32), config=config_of(identifier))
         fresh(config_of(identifier), real=real)
-        self.written = places(identifier)["logs"] / "orden.log"
-        self.before = self.written.stat().st_size if self.written.is_file() else 0
-        self.exe, self.cwd, self.wrong = exe, exe.parent, list[str]()
+        self.logged = places(identifier)["logs"] / "orden.log"
+        self.before = self.logged.stat().st_size if self.logged.is_file() else 0
+        self.exe, self.cwd, self.wrong, self.known = exe, exe.parent, list[str](), [identifier]
         self.under: list[str] = []
         self.output: IO[bytes] | None = None
+        self.gentle = False
         self.ends: list[Callable[[], object]] = []
         self.env = {**os.environ, "ORDEN_SPACES_DIR": str(self.folder("spaces"))}
     def folder(self, name: str) -> pathlib.Path:
@@ -478,16 +503,29 @@ class Driven(App):
         made = Site(page, said)
         self.ends.append(made.server.shutdown)
         return made
+    def moving(self) -> None:
+        if sys.platform != "win32":
+            return
+        user32, was = ctypes.WinDLL("user32", use_last_error=True), ctypes.c_int(0)
+        user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(was), 0)
+        user32.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(1), 0x3)
+        self.ends.append(lambda: user32.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(was.value), 0x3))
+    def beside(self, exe: pathlib.Path, identifier: str) -> Driven:
+        other = Driven(exe, identifier)
+        self.ends += other.ends
+        self.known += other.known
+        other.ends, other.wrong, other.known = self.ends, self.wrong, self.known
+        return other
     def arm(self) -> None:
         assert self.config is not None
         (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": self.secret, "eval": True}), encoding="utf-8")
     def spawn(self, *args: str) -> subprocess.Popen[bytes]:
         process = subprocess.Popen([*self.under, str(self.exe), *args], env=self.env, cwd=str(self.cwd), stdout=self.output, stderr=self.output, start_new_session=sys.platform != "win32")
-        self.ends.append(lambda: ended(process))
+        self.ends += [lambda: left_ended(process.pid), lambda: ended(process, gentle=self.gentle)]
         return process
-    def reach(self, pid: int) -> None:
+    def reach(self, pid: int, key: bool = True) -> None:
         assert self.config is not None
-        up = endpoint(self.config, pid, self.secret, self.patience)
+        up = endpoint(self.config, pid, self.secret, self.patience, key=key)
         self.port, self.pid = up.port, up.pid
     def after(self, pid: int) -> int | None:
         assert self.config is not None
@@ -496,27 +534,38 @@ class Driven(App):
         except (OSError, ValueError):
             return None
         return up if up not in (0, pid) else None
-    def start(self, *args: str) -> None:
+    def start(self, *args: str, born: Callable[[int], object] = lambda _: None) -> None:
         self.arm()
         self.process = self.spawn(*args)
+        born(self.process.pid)
         self.reach(self.process.pid)
         self.front()
         self.launched()
         mine = self.process
-        self.ends.append(lambda: shells_ended(self.eval, 5) if mine.poll() is None else None)
+        self.ends.append(lambda: shells_ended(lambda code: self.eval(code, 3), 5) if mine.poll() is None else None)
     def space(self, name: str) -> str:
         self.eval(f"if (!orden.workspace.spaces.length) await orden.workspace.addSpace({json.dumps(name)}); return true", 60)
         root = self.until("const ws = orden.workspace, root = ws.activeSpace?.root; return root && ws.tree && ws.tree.path === root ? root : null", 60)
         if not isinstance(root, str):
             raise SystemExit(f"the app showed no space: {root}")
         return root
+    def written(self, path: pathlib.Path, words: str | bytes) -> str:
+        if isinstance(words, str):
+            verb, content = "write_note", f"content: {json.dumps(words)}, was: 'none'"
+        else:
+            verb, content = "write_bytes", f"bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(words).decode())}), (one) => one.charCodeAt(0))"
+        said = self.eval(f"return await orden.invoke('{verb}', {{ path: {json.dumps(str(path))}, {content} }}) !== 'changed'", 30)
+        listed = self.until(f"void orden.workspace.loadTree(); return orden.workspace.entryAt({json.dumps(str(path))}) ? true : null", 30, 1)
+        if said is not True or listed is not True:
+            raise SystemExit(f"the app wrote no {path} into the space: {said}, listed {listed}")
+        return str(path)
     def log(self) -> tuple[pathlib.Path, int]:
         folder = self.eval("return await window.__TAURI_INTERNALS__.invoke('own_place', { which: 'log' })", 20)
         if not isinstance(folder, str):
             raise SystemExit(f"the app named no log: {folder}")
         return pathlib.Path(folder), pathlib.Path(folder).stat().st_size if pathlib.Path(folder).is_file() else 0
     def unloaded(self) -> list[str]:
-        said = self.written.read_bytes()[self.before :].decode("utf-8", "replace") if self.written.is_file() else ""
+        said = self.logged.read_bytes()[self.before :].decode("utf-8", "replace") if self.logged.is_file() else ""
         return [line for line in said.splitlines() if "a part of the app did not load" in line]
     def spells(self, asked: list[str]) -> None:
         if (said := self.eval(f"await window.__TAURI_INTERNALS__.invoke('spell_languages', {{ languages: {json.dumps(asked)} }}); return true", 30)) is not True:
@@ -557,8 +606,8 @@ def to_screen(app: App) -> Callable[[float, float], Point]:
     return lambda x, y: (inner["x"] + x * inner["ratio"], inner["y"] + y * inner["ratio"])
 def middle(box: dict[str, float]) -> Point:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-WINDOWS_KEYS = {"Control_L": 0x11, "Tab": 0x09, "Alt_L": 0x12, "Escape": 0x1B, "Shift_L": 0x10, "F6": 0x75}
-MAC_KEYS = {"F6": 97}
+WINDOWS_KEYS = {"Control_L": 0x11, "Shift_L": 0x10, "Tab": 0x09, "Alt_L": 0x12, "Escape": 0x1B, "Delete": 0x2E, "apostrophe": 0xDE, "Left": 0x25, "Right": 0x27, "F6": 0x75}
+MAC_KEYS = {"Tab": 48, "Alt_L": 58, "Left": 123, "Right": 124, "F6": 97}
 class Hand:
     def __init__(self) -> None:
         if sys.platform == "win32":
@@ -577,7 +626,7 @@ class Hand:
         elif sys.platform == "darwin":
             import Quartz
             self.Q = Quartz
-            self.at = (0.0, 0.0)
+            self.at, self.held = (0.0, 0.0), False
         else:
             self.x = ctypes.CDLL("libX11.so.6")
             self.t = ctypes.CDLL("libXtst.so.6")
@@ -603,35 +652,39 @@ class Hand:
             self.u.SetCursorPos(round(x), round(y))
         elif sys.platform == "darwin":
             self.at = (x, y)
-            self.Q.CGEventPost(self.Q.kCGHIDEventTap, self.Q.CGEventCreateMouseEvent(None, self.Q.kCGEventMouseMoved, (x, y), self.Q.kCGMouseButtonLeft))
+            self.Q.CGEventPost(self.Q.kCGHIDEventTap, self.Q.CGEventCreateMouseEvent(None, self.Q.kCGEventLeftMouseDragged if self.held else self.Q.kCGEventMouseMoved, (x, y), self.Q.kCGMouseButtonLeft))
         else:
             self.t.XTestFakeMotionEvent(self.d, -1, round(x), round(y), 0)
             self.x.XFlush(self.d)
-    def press(self, down: bool) -> None:
+    def press(self, down: bool, right: bool = False) -> None:
         if sys.platform == "win32":
-            self._send(0, dx=0, dy=0, data=0, flags=0x2 if down else 0x4, time=0, extra=0)
+            self._send(0, dx=0, dy=0, data=0, flags=(0x2 if down else 0x4) << (2 if right else 0), time=0, extra=0)
         elif sys.platform == "darwin":
-            Q = self.Q
-            Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, Q.kCGEventLeftMouseDown if down else Q.kCGEventLeftMouseUp, self.at, Q.kCGMouseButtonLeft))
+            Q, self.held = self.Q, down and not right
+            kinds = (Q.kCGEventRightMouseUp, Q.kCGEventRightMouseDown) if right else (Q.kCGEventLeftMouseUp, Q.kCGEventLeftMouseDown)
+            Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, kinds[down], self.at, Q.kCGMouseButtonRight if right else Q.kCGMouseButtonLeft))
         else:
-            self.t.XTestFakeButtonEvent(self.d, 1, down, 0)
+            self.t.XTestFakeButtonEvent(self.d, 3 if right else 1, down, 0)
             self.x.XFlush(self.d)
-    def wheel(self) -> None:
+    def wheel(self, notches: int = -1) -> None:
         if sys.platform == "win32":
-            self._send(0, dx=0, dy=0, data=(-120) & 0xFFFFFFFF, flags=0x800, time=0, extra=0)
+            self._send(0, dx=0, dy=0, data=(120 * notches) & 0xFFFFFFFF, flags=0x800, time=0, extra=0)
         elif sys.platform == "darwin":
-            self.Q.CGEventPost(self.Q.kCGHIDEventTap, self.Q.CGEventCreateScrollWheelEvent(None, self.Q.kCGScrollEventUnitLine, 1, -3))
+            self.Q.CGEventPost(self.Q.kCGHIDEventTap, self.Q.CGEventCreateScrollWheelEvent(None, self.Q.kCGScrollEventUnitLine, 1, 3 * notches))
         else:
-            for down in (True, False):
-                self.t.XTestFakeButtonEvent(self.d, 5, down, 0)
+            for down in (True, False) * abs(notches):
+                self.t.XTestFakeButtonEvent(self.d, 4 if notches > 0 else 5, down, 0)
             self.x.XFlush(self.d)
     def key(self, letter: str, down: bool, held: int = 0) -> None:
         if sys.platform == "win32":
             vk = WINDOWS_KEYS.get(letter) or ord(letter.upper())
             self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=0 if down else 0x2, time=0, extra=0)
         elif sys.platform == "darwin":
-            code = MAC_KEYS.get(letter) or "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
+            code = MAC_KEYS[letter] if letter in MAC_KEYS else "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
             one = self.Q.CGEventCreateKeyboardEvent(None, code, down)
+            if letter == "Alt_L":
+                self.Q.CGEventSetType(one, self.Q.kCGEventFlagsChanged)
+                held = self.Q.kCGEventFlagMaskAlternate if down else 0
             self.Q.CGEventSetFlags(one, held)
             self.Q.CGEventPost(self.Q.kCGHIDEventTap, one)
         else:
@@ -648,10 +701,15 @@ class Hand:
         else:
             for name, down in (("Control_L", True), ("v", True), ("v", False), ("Control_L", False)):
                 self.key(name, down)
-    def click(self, x: float, y: float) -> None:
+    def tap(self, *keys: str) -> None:
+        for one in keys:
+            self.key(one, True)
+        for one in reversed(keys):
+            self.key(one, False)
+    def click(self, x: float, y: float, right: bool = False) -> None:
         self.move(x, y)
-        self.press(True)
-        self.press(False)
+        self.press(True, right)
+        self.press(False, right)
     def under(self) -> str:
         if sys.platform != "win32":
             return "not read here"
@@ -675,11 +733,16 @@ def run(walk: Callable[[Driven, argparse.Namespace], object], more: Callable[[ar
     parser.add_argument("--identifier", required=True)
     more(parser)
     args = parser.parse_args()
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     app = Driven(args.exe, args.identifier, real(args))
     try:
         walk(app, args)
     except SystemExit as why:
         app.wrong.append(str(why))
+    except Exception as why:
+        traceback.print_exc()
+        app.wrong.append(f"the drive broke off: {type(why).__name__}: {why}")
     finally:
         for end in reversed(app.ends):
             try:
@@ -689,5 +752,8 @@ def run(walk: Callable[[Driven, argparse.Namespace], object], more: Callable[[ar
         app.wrong += app.unloaded()
         for one in app.wrong:
             print(f"::error::{one}", flush=True)
+        if app.wrong:
+            for one in app.known:
+                print(f"::group::what {one} left\n{left(one)}\n::endgroup::", flush=True)
     print("wrong" if app.wrong else "nothing was wrong", flush=True)
     raise SystemExit(1 if app.wrong else 0)

@@ -2,21 +2,17 @@ from __future__ import annotations
 import argparse
 import ctypes
 import json
-import os
 import pathlib
-import secrets
 import statistics
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from ctypes import wintypes as W
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint
+from native_app import App, Driven, run
 IDLE_CPU = 8.0
 HOVER_FRAMES = 8.0
 EVENT_FRAMES = 2.0
@@ -337,28 +333,11 @@ def judged(said: dict[str, Any]) -> list[str]:
     if said["main_thread_p99_ms"] > PING_FRAMES * frame:
         wrong.append(f"the window's thread answers after {said['main_thread_p99_ms']:.1f} ms (p99) while the pointer moves, over a frame")
     return wrong
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    args = parser.parse_args()
-    if "probe" not in args.identifier and os.environ.get("GITHUB_ACTIONS") != "true":
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, _: argparse.Namespace) -> None:
     clear_screen()
-    config = config_of(args.identifier)
-    fresh(config, real=os.environ.get("GITHUB_ACTIONS") == "true")
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-hover-spaces-"))
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
-    try:
-        said = measure(endpoint(config, process.pid, secret, 20), process.pid)
-    finally:
-        ended(process)
+    app.start()
+    said = measure(app, app.pid)
     print(json.dumps({key: round(value, 2) if isinstance(value, float) else value for key, value in said.items() if key != "gpu"}))
-    wrong = judged(said)
-    for one in wrong:
-        print(f"::error::{one}")
-    return 1 if wrong else 0
+    app.wrong += judged(said)
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, real=lambda _: True)

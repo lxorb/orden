@@ -1,42 +1,23 @@
 from __future__ import annotations
 import argparse
-import http.server
 import json
-import os
 import pathlib
-import secrets
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from typing import Any
-from fresh_app import ended, fresh
-from native_app import config_of, endpoint, waited
+from drive_scheme import clicked
+from native_app import Driven, box, run, waited
 
 PAGE = b"""<!doctype html><title>scheme</title><p>a page
 <script>
 const media = matchMedia('(prefers-color-scheme: dark)')
-const say = () => fetch('/heard', { method: 'POST', body: media.matches ? 'dark' : 'light' }).catch(() => {})
+const say = () => fetch('/heard', { method: 'POST', body: JSON.stringify(media.matches ? 'dark' : 'light') }).catch(() => {})
 media.addEventListener('change', say)
 setInterval(say, 500)
 say()
 </script>"""
-PAGE_SAID: dict[str, str] = {}
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(PAGE)))
-        self.end_headers()
-        self.wfile.write(PAGE)
-    def do_POST(self) -> None:  # noqa: N802 - the standard library's name
-        PAGE_SAID["scheme"] = self.rfile.read(int(self.headers.get("content-length") or 0)).decode()
-        self.send_response(204)
-        self.end_headers()
 LISTEN = """(() => { const i = window.__TAURI_INTERNALS__; window.__schemeHeard = [];
   const handler = i.transformCallback((event) => window.__schemeHeard.push(event && event.payload));
   return i.invoke('plugin:event|listen', { event: 'tauri://theme-changed', target: { kind: 'Any' }, handler })
@@ -52,9 +33,6 @@ STATE = """(async () => {
     background: getComputedStyle(document.body).backgroundColor,
   }
 })()"""
-def chose(scheme: str) -> str:
-    return f"""localStorage.setItem('orden:theme-scheme', '{scheme}');
-  dispatchEvent(new StorageEvent('storage', {{ key: 'orden:theme-scheme', newValue: '{scheme}' }})); return true"""
 class Mac:
     def wear(self, scheme: str) -> None:
         dark = "true" if scheme == "dark" else "false"
@@ -167,85 +145,54 @@ def system() -> Mac | Windows | Portal:
     if sys.platform == "win32":
         return Windows()
     return Portal()
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("system-scheme"))
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     desk = system()
+    app.ends.append(desk.close)
     was = desk.worn()
+    app.ends.append(lambda: desk.wear(was))
     desk.wear("light")
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-scheme-spaces-"))
-    log = open(args.out / "app.log", "wb")
-    process = subprocess.Popen(
-        [str(args.exe)],
-        env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)},
-        cwd=str(args.exe.parent),
-        stdout=log,
-        stderr=subprocess.STDOUT,
-    )
-    wrong: list[str] = []
+    site = app.site(PAGE)
+    app.output = open(args.out / "app.log", "wb")
+    app.start()
     seen: list[dict[str, Any]] = []
-    try:
-        app = endpoint(config, process.pid, secret, 20)
-        app.up()
-        print(f"listening for the window's theme: {app.eval(LISTEN)}", flush=True)
-        app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
-        time.sleep(4)
-        for worn, chosen in [
-            ("light", "system"),
-            ("dark", "system"),
-            ("dark", "light"),
-            ("dark", "light, reloaded"),
-            ("light", "dark"),
-            ("light", "dark, reloaded"),
-            ("light", "system"),
-            ("dark", "system"),
-        ]:
-            scheme, _, reloaded = chosen.partition(", ")
-            want = worn if scheme == "system" else scheme
-            if desk.worn() != worn:
-                desk.wear(worn)
-            if reloaded:
-                app.eval("window.__stale = true; setTimeout(() => location.reload(), 100); return true")
-                app.until("!window.__stale && globalThis.orden?.workspace ? true : null", 60)
-            else:
-                app.eval(chose(scheme))
-            if scheme != "system":
-                PAGE_SAID.clear()
-                app.eval(f"orden.workspace.openPage({json.dumps(url + scheme)}); return true")
-            def agreed() -> Any:
-                state = app.eval(STATE)
-                said = [state.get("app"), state.get("media"), PAGE_SAID.get("scheme")] if isinstance(state, dict) else []
-                return state if said == [want] * 3 else None
-            state = waited(agreed, 20) or app.eval(STATE)
-            state = state if isinstance(state, dict) else {"error": state}
-            state.update(system=worn, chosen=chosen, page=PAGE_SAID.get("scheme"))
-            seen.append(state)
-            print(f"the system wears {worn} and Orden {chosen}: {json.dumps(state)}", flush=True)
-            for part in ["app", "media", "native", "page"]:
-                if state.get(part) != want:
-                    wrong.append(f"the system wears {worn}, Orden {chosen}, and {part} is {state.get(part)}")
-    finally:
-        ended(process)
-        site.shutdown()
-        desk.wear(was)
-        desk.close()
-        shutil.rmtree(spaces, ignore_errors=True)
-    (args.out / "seen.json").write_text(json.dumps({"seen": seen, "wrong": wrong}, indent=1), encoding="utf-8")
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+    print(f"listening for the window's theme: {app.eval(LISTEN)}", flush=True)
+    box(app, app.opened(site.url))
+    for worn, chosen in [
+        ("light", "system"),
+        ("dark", "system"),
+        ("dark", "light"),
+        ("dark", "light, reloaded"),
+        ("light", "dark"),
+        ("light", "dark, reloaded"),
+        ("light", "system"),
+        ("dark", "system"),
+    ]:
+        scheme, _, reloaded = chosen.partition(", ")
+        want = worn if scheme == "system" else scheme
+        if desk.worn() != worn:
+            desk.wear(worn)
+        if reloaded:
+            app.reload()
+        else:
+            clicked(app, scheme)
+        if scheme != "system":
+            site.said.clear()
+            box(app, app.opened(site.url + scheme))
+        def agreed() -> Any:
+            state = app.eval(STATE)
+            said = [state.get("app"), state.get("media"), state.get("native"), site.said[-1:]] if isinstance(state, dict) else []
+            return state if said == [want, want, want, [want]] else None
+        since = time.monotonic()
+        state = waited(agreed, 20) or app.eval(STATE)
+        state = state if isinstance(state, dict) else {"error": state}
+        state.update(system=worn, chosen=chosen, ms=round((time.monotonic() - since) * 1000), page=site.said[-1] if site.said else None)
+        seen.append(state)
+        print(f"the system wears {worn} and Orden {chosen}: {json.dumps(state)}", flush=True)
+        for part in ["app", "media", "native", "page"]:
+            if state.get(part) != want:
+                cause = " (known, #3113)" if sys.platform == "win32" and (part, scheme, want, state.get(part)) == ("native", "system", "dark", "light") else ""
+                app.wrong.append(f"the system wears {worn}, Orden {chosen}, and {part} is {state.get(part)}{cause}")
+    (args.out / "seen.json").write_text(json.dumps({"seen": seen, "wrong": app.wrong}, indent=1), encoding="utf-8")
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("system-scheme")))

@@ -1,31 +1,26 @@
 from __future__ import annotations
 import argparse
 import ctypes
-import http.server
 import json
-import os
 import pathlib
-import secrets
-import shutil
-import subprocess
-import sys
-import tempfile
 import threading
 import time
+from collections.abc import Callable
 from ctypes import wintypes
 from typing import Any
 from PIL import Image, ImageChops, ImageGrab, ImageStat
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from carry_page import PAGE as CARRY_PAGE, carried  # noqa: E402
-from probe_app import main_window, refuse_updating  # noqa: E402
-from fresh_app import ended, fresh  # noqa: E402
-from native_app import App, config_of, endpoint, stacks
+from carry_page import PAGE as CARRY_PAGE, carried
+from fresh_app import ended
+from native_app import Driven, Hand, box, paced, run, stacks, to_screen, waited
+from probe_app import main_window, refuse_updating
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 COLOUR = (255, 0, 255)
 LAYER = (0, 160, 0)
 WIDTH, HEIGHT = 1280, 800
+FILMED = 1.8
+IDC_IBEAM = 32513
+Spot = tuple[int, int]
 PAGE = b"""<!doctype html><title>under</title>
 <style>
 html,body{margin:0;background:#ff00ff;height:400vh;font:20px sans-serif}
@@ -38,7 +33,7 @@ html,body{margin:0;background:#ff00ff;height:400vh;font:20px sans-serif}
 <div id=drag draggable=true></div><div id=drop></div>
 <script>
 window.__log = []
-const said = () => { document.title = 'under ' + JSON.stringify({ v: document.getElementById('field').value, y: Math.round(scrollY), log: __log.slice(-24) }) }
+const said = () => { document.title = 'under ' + JSON.stringify({ v: document.getElementById('field').value, y: Math.round(scrollY), n: __log.length, log: __log.slice(-24) }) }
 const log = (e) => { __log.push([e.type, (e.target && e.target.id) || '', e.pointerType || '']); said() }
 addEventListener('scroll', said)
 addEventListener('input', said, true)
@@ -48,75 +43,31 @@ addEventListener('contextmenu', (e) => e.preventDefault())
 document.getElementById('drop').addEventListener('dragover', (e) => e.preventDefault())
 document.getElementById('drop').addEventListener('drop', (e) => e.preventDefault())
 </script>"""
-MOUSEEVENTF_MOVE = 0x1
-MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x2, 0x4
-MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP = 0x8, 0x10
-MOUSEEVENTF_WHEEL = 0x800
-KEYEVENTF_KEYUP = 0x2
-VK_MENU = 0x12
-IDC_IBEAM = 32513
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        page = CARRY_PAGE if self.path.startswith("/carry") else PAGE
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(page)))
-        self.end_headers()
-        self.wfile.write(page)
 def client_box(hwnd: int) -> tuple[int, int, int, int]:
     rect = wintypes.RECT()
     user32.GetClientRect(hwnd, ctypes.byref(rect))
     origin = wintypes.POINT(0, 0)
     user32.ClientToScreen(hwnd, ctypes.byref(origin))
     return origin.x, origin.y, origin.x + rect.right, origin.y + rect.bottom
-def forward(hwnd: int) -> None:
-    front = user32.GetForegroundWindow()
-    theirs = user32.GetWindowThreadProcessId(front, None)
-    ours = ctypes.windll.kernel32.GetCurrentThreadId()
-    user32.AttachThreadInput(ours, theirs, True)
-    user32.SetForegroundWindow(hwnd)
-    user32.BringWindowToTop(hwnd)
-    user32.AttachThreadInput(ours, theirs, False)
-def press(x: int, y: int, down: int = MOUSEEVENTF_LEFTDOWN, up: int = MOUSEEVENTF_LEFTUP) -> None:
-    user32.SetCursorPos(x, y)
-    time.sleep(0.15)
-    user32.mouse_event(down, 0, 0, 0, 0)
-    time.sleep(0.06)
-    user32.mouse_event(up, 0, 0, 0, 0)
-    time.sleep(0.4)
-def typed(text: str) -> None:
-    for letter in text:
-        key = user32.VkKeyScanW(ord(letter)) & 0xFF
-        user32.keybd_event(key, 0, 0, 0)
-        time.sleep(0.03)
-        user32.keybd_event(key, 0, KEYEVENTF_KEYUP, 0)
-        time.sleep(0.05)
-    time.sleep(0.4)
-def dragged(start: tuple[int, int], end: tuple[int, int], midway: Any = None) -> None:
-    user32.SetCursorPos(*start)
-    time.sleep(0.2)
-    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-    time.sleep(0.2)
-    steps = 20
-    for step in range(1, steps + 1):
-        x = start[0] + (end[0] - start[0]) * step // steps
-        y = start[1] + (end[1] - start[1]) * step // steps
-        user32.SetCursorPos(x, y)
-        time.sleep(0.03)
-    time.sleep(0.3)
-    if midway:
-        midway()
-    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-    time.sleep(0.6)
-def alt_twice() -> None:
-    for _ in range(2):
-        user32.keybd_event(VK_MENU, 0, 0, 0)
-        time.sleep(0.03)
-        user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
-        time.sleep(0.06)
-class POINTER_INFO(ctypes.Structure):  # noqa: N801 - the system's name
+def placed(app: Driven, shorter: int = 0) -> int:
+    hwnd, desk = main_window(app.pid), wintypes.RECT()
+    user32.SystemParametersInfoW(0x30, 0, ctypes.byref(desk), 0)
+    user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(WIDTH, desk.right - desk.left), min(HEIGHT, desk.bottom - desk.top) - shorter, 0x0004)
+    app.front()
+    return hwnd
+def still(seconds: float = 5) -> Image.Image:
+    shots = [ImageGrab.grab().convert("RGB")]
+    def rests() -> bool:
+        shots.append(ImageGrab.grab().convert("RGB"))
+        if ImageChops.difference(shots[-2], shots[-1]).getbbox():
+            del shots[:-1]
+        return len(shots) > 4
+    waited(rests, seconds, 0.1)
+    return shots[-1]
+def drawn(spot: Spot, colour: tuple[int, int, int]) -> Image.Image:
+    waited(lambda: near(colour_at(ImageGrab.grab(), *spot), colour), 5, 0.1)
+    return still()
+class POINTER_INFO(ctypes.Structure):
     _fields_ = [
         ("pointerType", wintypes.DWORD), ("pointerId", wintypes.UINT), ("frameId", wintypes.UINT),
         ("pointerFlags", wintypes.DWORD), ("sourceDevice", wintypes.HANDLE), ("hwndTarget", wintypes.HWND),
@@ -125,7 +76,7 @@ class POINTER_INFO(ctypes.Structure):  # noqa: N801 - the system's name
         ("dwTime", wintypes.DWORD), ("historyCount", wintypes.UINT), ("InputData", ctypes.c_int32),
         ("dwKeyStates", wintypes.DWORD), ("PerformanceCount", ctypes.c_uint64), ("ButtonChangeType", ctypes.c_int),
     ]
-class POINTER_TOUCH_INFO(ctypes.Structure):  # noqa: N801 - the system's name
+class POINTER_TOUCH_INFO(ctypes.Structure):
     _fields_ = [
         ("pointerInfo", POINTER_INFO), ("touchFlags", wintypes.DWORD), ("touchMask", wintypes.DWORD),
         ("rcContact", wintypes.RECT), ("rcContactRaw", wintypes.RECT), ("orientation", wintypes.UINT), ("pressure", wintypes.UINT),
@@ -143,13 +94,11 @@ def tapped(x: int, y: int) -> bool:
     touch.rcContact = wintypes.RECT(x - 2, y - 2, x + 2, y + 2)
     touch.orientation = 90
     touch.pressure = 32000
-    for flags in (0x10000 | 0x2 | 0x4, 0x20000 | 0x2 | 0x4, 0x40000):
-        touch.pointerInfo.pointerFlags = flags
+    for one in paced(3, 0.05):
+        touch.pointerInfo.pointerFlags = (0x10000 | 0x2 | 0x4, 0x20000 | 0x2 | 0x4, 0x40000)[one]
         if not user32.InjectTouchInput(1, ctypes.byref(touch)):
             print(f"a touch was not injected: {ctypes.get_last_error()}", flush=True)
             return False
-        time.sleep(0.05)
-    time.sleep(0.6)
     return True
 class CURSORINFO(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD), ("hCursor", wintypes.HANDLE), ("ptScreenPos", wintypes.POINT)]
@@ -178,24 +127,19 @@ def colour_at(image: Image.Image, x: int, y: int) -> tuple[int, int, int]:
     return (round(patch[0]), round(patch[1]), round(patch[2]))
 def near(one: tuple[int, int, int], other: tuple[int, int, int], by: int = 40) -> bool:
     return all(abs(one[k] - other[k]) < by for k in range(3))
-def named_at(x: int, y: int) -> str:
-    import comtypes.client  # noqa: PLC0415 - the drive's own, on Windows
+def named_at(x: int, y: int) -> str | None:
+    import comtypes.client
     comtypes.client.GetModule("UIAutomationCore.dll")
-    from comtypes.gen import UIAutomationClient as uia  # noqa: PLC0415
+    from comtypes.gen import UIAutomationClient as uia
     client = comtypes.client.CreateObject(uia.CUIAutomation, interface=uia.IUIAutomation)
-    found = "nothing"
-    for _ in range(8):
+    def found() -> str | None:
         at = client.ElementFromPoint(wintypes.POINT(x, y))
         if at and at.CurrentName == "Pressable":
             return f"at the point: {at.CurrentControlType}:{at.CurrentName}"
         top = client.ElementFromHandle(user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(x, y)), 2))
-        named = client.CreatePropertyCondition(uia.UIA_NamePropertyId, "Pressable")
-        button = top.FindFirst(uia.TreeScope_Descendants, named) if top else None
-        if button:
-            return f"under the window: {button.CurrentControlType}:{button.CurrentName}"
-        found = f"only {at.CurrentControlType}:{at.CurrentClassName}" if at else "nothing"
-        time.sleep(2)
-    return found
+        button = top.FindFirst(uia.TreeScope_Descendants, client.CreatePropertyCondition(uia.UIA_NamePropertyId, "Pressable")) if top else None
+        return f"under the window: {button.CurrentControlType}:{button.CurrentName}" if button else None
+    return waited(found, 16, 1)
 class Film:
     def __init__(self, box: tuple[int, int, int, int]) -> None:
         self.box, self.frames, self.going = box, [], True
@@ -231,28 +175,28 @@ def opened_at(log: list[list[Any]], at: float) -> float | None:
         else:
             break
     return best
-def overview(app: App, hwnd: int, hole: tuple[int, int, int, int], out: pathlib.Path, by_keys: bool) -> list[str]:
+def overview(app: Driven, hand: Hand, hwnd: int, hole: tuple[int, int, int, int], out: pathlib.Path, by_keys: bool) -> list[str]:
     name = "keys" if by_keys else "button"
-    wrong: list[str] = []
-    forward(hwnd)
+    app.front()
     app.eval(OPENING)
     film = Film(client_box(hwnd))
-    time.sleep(0.4)
-    toggle = "document.querySelector('button.orden-glyph.overview')?.click()"
+    waited(lambda: len(film.frames) > 2, 5, 0.05)
     for _ in range(2):
         if by_keys:
-            alt_twice()
+            for one in paced(4, 0.04):
+                hand.key("Alt_L", one % 2 == 0)
         else:
-            app.eval(toggle)
-        time.sleep(1.8)
+            app.eval("document.querySelector('button.orden-glyph.overview')?.click()")
+        time.sleep(FILMED)
     frames = film.stop()
     log = app.eval(OPENED) or []
+    wrong: list[str] = []
     folder = out / f"overview-{name}"
     folder.mkdir(parents=True, exist_ok=True)
     smalls = [one.convert("L").resize((160, 100)) for _, one in frames]
     for index, (_, one) in enumerate(frames):
         one.convert("RGB").resize((one.width // 2, one.height // 2)).save(folder / f"{index:03d}.jpg", quality=80)
-    d = lambda a, b: ImageStat.Stat(ImageChops.difference(a, b)).mean[0]  # noqa: E731
+    d = lambda a, b: ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
     for i in range(1, len(smalls) - 1):
         a, b, across = d(smalls[i - 1], smalls[i]), d(smalls[i], smalls[i + 1]), d(smalls[i - 1], smalls[i + 1])
         if min(a, b) > 10 and across < min(a, b) / 2:
@@ -270,236 +214,123 @@ def overview(app: App, hwnd: int, hole: tuple[int, int, int, int], out: pathlib.
             wrong.append(f"[overview {name}] frame {index}: the page is drawn over the overview, {open:.2f} out")
     print(f"[overview {name}] {len(frames)} frames, open {[None if o is None else round(o, 2) for o in opens]}", flush=True)
     return wrong
-def carried_alone(exe: pathlib.Path, identifier: str, secret: str, env: dict[str, str], url: str, out: pathlib.Path) -> list[str]:
-    said = open(out / "carry-app.log", "wb")
-    process = subprocess.Popen([str(exe)], env=env, cwd=str(exe.parent), stdout=said, stderr=subprocess.STDOUT)
-    try:
-        app = endpoint(config_of(identifier), process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        hwnd = 0
-        while time.monotonic() < until and not hwnd:
-            hwnd = main_window(process.pid)
-            time.sleep(0.25)
-        if not hwnd:
-            return ["[carry under] no window"]
-        user32.ShowWindow(hwnd, 9)
-        desk = wintypes.RECT()
-        user32.SystemParametersInfoW(0x30, 0, ctypes.byref(desk), 0)
-        user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(WIDTH, desk.right - desk.left), min(HEIGHT, desk.bottom - desk.top), 0x0004)
-        forward(hwnd)
-        time.sleep(3)
-        scale = float(app.eval("devicePixelRatio") or 1)
-        left, top, _, _ = client_box(hwnd)
-        def screen(x: float, y: float) -> tuple[int, int]:
-            return left + round(x * scale), top + round(y * scale)
-        def dragged_to(start: tuple[float, float], end: tuple[float, float], midway: Any = None) -> None:
-            dragged((round(start[0]), round(start[1])), (round(end[0]), round(end[1])), midway)
-            if midway:
-                print(f"carry: under the pointer as it was let go: {window_at(round(end[0]), round(end[1]))}", flush=True)
-        missed, unsure = carried(app.eval, screen, dragged_to, url, "under")
-        ImageGrab.grab().save(out / "carried.png")
-        for one in unsure:
-            print(f"::warning::{one}", flush=True)
-        return missed
-    finally:
-        ended(process, gentle=True)
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--out", required=True, type=pathlib.Path)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def dragged(hand: Hand, start: tuple[float, float], end: tuple[float, float], midway: Callable[[], object] = lambda: None) -> None:
+    hand.move(*start)
+    hand.press(True)
+    hand.glide(start, end, 20)
+    time.sleep(0.3)
+    midway()
+    hand.press(False)
+def walk(app: Driven, args: argparse.Namespace) -> None:
     refuse_updating(args.exe)
     args.out.mkdir(parents=True, exist_ok=True)
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/under"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-under-spaces-"))
-    user32.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(1), 0x3)
-    env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces)}
-    said = open(args.out / "app.log", "wb")
-    process = subprocess.Popen([str(args.exe)], env=env, cwd=str(args.exe.parent), stdout=said, stderr=subprocess.STDOUT)
-    wrong: list[str] = []
+    app.moving()
+    app.output = open(args.out / "app.log", "wb")
+    app.start()
+    hwnd, hand = placed(app), Hand()
+    url = app.site(lambda asked: (200, {}, CARRY_PAGE if asked.path.startswith("/carry") else PAGE)).url
+    tab = app.opened(f"{url}under")
     try:
-        app = endpoint(config_of(args.identifier), process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        hwnd = 0
-        while time.monotonic() < until and not hwnd:
-            hwnd = main_window(process.pid)
-            time.sleep(0.25)
-        if not hwnd:
-            raise SystemExit("no window")
-        user32.ShowWindow(hwnd, 9)
-        desk = wintypes.RECT()
-        user32.SystemParametersInfoW(0x30, 0, ctypes.byref(desk), 0)
-        user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(WIDTH, desk.right - desk.left), min(HEIGHT, desk.bottom - desk.top), 0x0004)
-        forward(hwnd)
-        time.sleep(3)
-        ImageGrab.grab().save(args.out / "start.png")
-        app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
-        until = time.monotonic() + 40
-        while time.monotonic() < until:
-            if app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible)") is True:
-                break
-            time.sleep(0.5)
-        time.sleep(3)
-        ImageGrab.grab().save(args.out / "built.png")
-        answering = app.eval("1 + 1")
-        if answering != 2:
-            hung = user32.IsHungAppWindow(hwnd)
-            (args.out / "stacks.txt").write_text(stacks(process.pid), encoding="utf-8")
-            raise SystemExit(f"the window stopped answering once the page was built (hung: {hung}, alive: {process.poll() is None})")
-        pane = app.eval(
-            "(() => { const all = orden.pages.each().map(([, one]) => one.sent)"
-            ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
-        )
-        if not isinstance(pane, dict):
-            raise SystemExit(f"the page was never shown: {pane}")
-        scale = float(app.eval("devicePixelRatio") or 1)
-        left, top, _, _ = client_box(hwnd)
-        hole = (
-            left + round(pane["x"] * scale),
-            top + round(pane["y"] * scale),
-            left + round((pane["x"] + pane["width"]) * scale),
-            top + round((pane["y"] + pane["height"]) * scale),
-        )
-        print(f"hole on the screen: {hole}", flush=True)
-        at = lambda x, y: (hole[0] + round(x * scale), hole[1] + round(y * scale))  # noqa: E731
-        print("grounds:", app.eval(
-            "({ html: document.documentElement.hasAttribute('data-underlay'),"
-            " painters: [...document.querySelectorAll('[data-underlay]')].map((one) => one.tagName + '.' + one.className.split(' ')[0]),"
-            " hole: (() => { const one = document.querySelector('.hole'); return one && { under: one.classList.contains('under'),"
-            " ground: getComputedStyle(one).backgroundColor } })() })"
-        ), flush=True)
-        app.eval("document.documentElement.style.opacity = '0'; return true")
-        time.sleep(1)
-        bare = ImageGrab.grab()
-        bare.save(args.out / "bare.png")
-        print(f"the page with the window's HTML at no opacity: {colour_at(bare, (hole[0] + hole[2]) // 2, (hole[1] + hole[3]) // 2)}", flush=True)
-        app.eval("document.documentElement.style.opacity = ''; return true")
-        time.sleep(1)
-        def told() -> dict:
-            title = app.eval("orden.pages.each().map(([, one]) => one.title).find((one) => (one || '').startsWith('under ')) || ''")
-            try:
-                return json.loads(str(title)[len("under "):])
-            except ValueError:
-                return {"v": None, "y": None, "log": []}
-        heard = lambda: told()["log"]  # noqa: E731
-        live = lambda: app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible)") is True  # noqa: E731
-        shot = ImageGrab.grab()
-        shot.save(args.out / "page.png")
-        middle = at(600, 470)
-        if not near(colour_at(shot, *middle), COLOUR):
-            wrong.append(f"the page is not drawn in its hole: {colour_at(shot, *middle)} at {middle}")
-        app.eval(
-            "const one = document.createElement('div'); one.className = 'orden-layer'; one.id = 'drive-layer';"
-            f"Object.assign(one.style, {{ position: 'fixed', left: '{pane['x'] + 600 - 60}px',"
-            f" top: '{pane['y'] + 470 - 60}px', width: '120px', height: '120px',"
-            " background: 'rgb(0,160,0)', zIndex: 9999 }); document.body.append(one); return true"
-        )
-        time.sleep(1)
-        shot = ImageGrab.grab()
-        shot.save(args.out / "layer.png")
-        beside = at(500, 470)
-        if not near(colour_at(shot, *middle), LAYER):
-            wrong.append(f"the app's layer is not drawn over the page: {colour_at(shot, *middle)}")
-        if not near(colour_at(shot, *beside), COLOUR):
-            wrong.append(f"the page is not drawn beside the app's layer: {colour_at(shot, *beside)}")
-        if not live():
-            wrong.append("the page steps behind its picture for a layer over part of it")
-        app.eval("document.getElementById('drive-layer')?.remove(); return true")
-        time.sleep(1)
-        low = pane["height"] - 90
-        app.eval(
-            "const row = document.createElement('div'); row.dataset.notices = ''; row.id = 'drive-notices';"
-            f"Object.assign(row.style, {{ position: 'fixed', left: '{pane['x'] + pane['width'] - 420}px',"
-            f" top: '{pane['y'] + low}px', width: '400px', height: '70px', zIndex: 9999, pointerEvents: 'none' }});"
-            "const card = document.createElement('div');"
-            "Object.assign(card.style, { width: '400px', height: '70px', background: 'rgb(0,160,0)', borderRadius: '8px', pointerEvents: 'auto' });"
-            "row.append(card); document.body.append(row); return true"
-        )
-        time.sleep(1.5)
-        shot = ImageGrab.grab()
-        shot.save(args.out / "notice.png")
-        card = at(pane["width"] - 220, low + 35)
-        for name, x, y in (("beside", 200, low + 35), ("below", 200, pane["height"] - 10)):
-            if not near(colour_at(shot, *at(x, y)), COLOUR):
-                wrong.append(f"the page is not drawn {name} the notice: {colour_at(shot, *at(x, y))}")
-        if not near(colour_at(shot, *card), LAYER):
-            wrong.append(f"the notice is not drawn over the page: {colour_at(shot, *card)}")
-        if not live():
-            wrong.append("the page steps behind its picture for a notice over part of it")
-        app.eval("document.getElementById('drive-notices')?.remove(); return true")
-        time.sleep(1)
-        user32.SetCursorPos(*at(200, 60))
-        time.sleep(0.5)
-        user32.SetCursorPos(*at(210, 62))
-        time.sleep(0.5)
-        beam = user32.LoadCursorW(None, IDC_IBEAM)
-        print(f"under the pointer: {window_at(*at(210, 62))}", flush=True)
-        if not cursor_shown():
-            print("no cursor is shown on this machine, so which one the page asked for is not seen", flush=True)
-        elif cursor_now() != beam:
-            wrong.append(f"the cursor over the page's field is not the I-beam: {cursor_now():#x}, {beam:#x}")
-        press(*at(120, 60))
-        typed("under")
-        value = told()["v"]
-        print(f"typed: {value!r}; heard {heard()}", flush=True)
-        if value != "under":
-            wrong.append(f"what was typed did not arrive in the page's field: {value!r}")
-        log = heard()
-        if not any(one[0] == "click" and one[1] == "field" for one in log):
-            wrong.append("a click on the page's field was not heard")
-        press(*at(150, 150), MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP)
-        if not any(one[0] == "contextmenu" for one in heard()):
-            wrong.append("a right click on the page was not heard")
-        user32.SetCursorPos(*at(600, 500))
-        time.sleep(0.3)
-        user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, ctypes.c_uint32(-360 & 0xFFFFFFFF).value, 0)
-        time.sleep(1.2)
-        scrolled = told()["y"]
-        print(f"scrolled: {scrolled}", flush=True)
-        if not isinstance(scrolled, (int, float)) or scrolled <= 0:
-            wrong.append(f"the wheel over the page did not scroll it: {scrolled}")
-        named = named_at(*at(150, 150))
-        print(f"UI Automation at the button: {named!r}", flush=True)
-        if "Pressable" not in named:
-            wrong.append(f"UI Automation does not find the page's button: {named!r}")
-        if tapped(*at(150, 150)):
-            log = heard()
-            print(f"after a tap: {log[-4:]}", flush=True)
-            if not any(one[0] == "pointerdown" and one[2] == "touch" for one in log):
-                wrong.append(f"a touch on the page was not heard as one: {log[-6:]}")
-        press(*at(120, 60))
-        wrong += overview(app, hwnd, hole, args.out, True)
-        dragged(at(80, 260), at(400, 300))
-        log = heard()
-        if not any(one[0] == "drop" and one[1] == "drop" for one in log):
-            wrong.append(f"a drag inside the page was not dropped: {log[-8:]}")
-        user32.SetCursorPos(*at(600, 500))
-        user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, 2000, 0)
-        time.sleep(1)
-        wrong += overview(app, hwnd, hole, args.out, False)
-        ended(process, gentle=True)
-        wrong += carried_alone(args.exe, args.identifier, secret, env, url.replace("/under", "/carry"), args.out)
-    finally:
-        ended(process, gentle=True)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    (args.out / "wrong.json").write_text(json.dumps(wrong, indent=1), encoding="utf-8")
-    print(f"{len(wrong)} wrong", flush=True)
-    return 1 if wrong else 0
+        pane = box(app, tab)
+    except SystemExit:
+        if app.eval("return 1 + 1") != 2:
+            (args.out / "stacks.txt").write_text(stacks(app.pid), encoding="utf-8")
+            app.wrong.append(f"the window stopped answering once the page was built (hung: {user32.IsHungAppWindow(hwnd)})")
+        raise
+    screen = to_screen(app)
+    def at(x: float, y: float) -> Spot:
+        across, down = screen(pane["x"] + x, pane["y"] + y)
+        return round(across), round(down)
+    hole = (*at(0, 0), *at(pane["width"], pane["height"]))
+    page = f"orden.pages.of({json.dumps(tab)})"
+    def told() -> dict[str, Any]:
+        try:
+            return json.loads(str(app.eval(f"return {page}.title"))[len("under ") :])
+        except ValueError:
+            return {"v": None, "y": None, "n": 0, "log": []}
+    def heard(look: Callable[[list[Any]], bool]) -> bool:
+        return bool(waited(lambda: any(look(one) for one in told()["log"]), 5))
+    def in_the_field() -> None:
+        before = told()["n"]
+        hand.click(*at(120, 60))
+        waited(lambda: told()["n"] >= before + 3, 5)
+    def lives() -> bool:
+        return app.eval(f"return {page}.live && {page}.sent.visible") is True
+    middle = at(600, 470)
+    shot = drawn(middle, COLOUR)
+    shot.save(args.out / "page.png")
+    if not near(colour_at(shot, *middle), COLOUR):
+        app.wrong.append(f"the page is not drawn in its hole: {colour_at(shot, *middle)} at {middle}")
+    def laid(name: str, make: str, on: Spot, around: dict[str, Spot]) -> None:
+        app.eval(f"{make}; one.id = 'drive-layer'; document.body.append(one); return true")
+        shot = drawn(on, LAYER)
+        shot.save(args.out / f"{name}.png")
+        if not near(colour_at(shot, *on), LAYER):
+            app.wrong.append(f"the {name} is not drawn over the page: {colour_at(shot, *on)}")
+        for where, spot in around.items():
+            if not near(colour_at(shot, *spot), COLOUR):
+                app.wrong.append(f"the page is not drawn {where} the {name}: {colour_at(shot, *spot)}")
+        if not lives():
+            app.wrong.append(f"the page steps behind its picture for a {name} over part of it")
+        app.eval("document.getElementById('drive-layer').remove(); return true")
+        drawn(on, COLOUR)
+    laid(
+        "layer",
+        "const one = document.createElement('div'); one.className = 'orden-layer';"
+        f"Object.assign(one.style, {{ position: 'fixed', left: '{pane['x'] + 540}px', top: '{pane['y'] + 410}px', width: '120px', height: '120px', background: 'rgb(0,160,0)', zIndex: 9999 }})",
+        middle,
+        {"beside": at(500, 470)},
+    )
+    low = pane["height"] - 90
+    laid(
+        "notice",
+        "const one = document.createElement('div'); one.dataset.notices = '';"
+        f"Object.assign(one.style, {{ position: 'fixed', left: '{pane['x'] + pane['width'] - 420}px', top: '{pane['y'] + low}px', width: '400px', height: '70px', zIndex: 9999, pointerEvents: 'none' }});"
+        "const card = document.createElement('div');"
+        "Object.assign(card.style, { width: '400px', height: '70px', background: 'rgb(0,160,0)', borderRadius: '8px', pointerEvents: 'auto' }); one.append(card)",
+        at(pane["width"] - 220, low + 35),
+        {"beside": at(200, low + 35), "below": at(200, pane["height"] - 10)},
+    )
+    hand.glide(at(200, 60), at(210, 62), 2)
+    beam = user32.LoadCursorW(None, IDC_IBEAM)
+    if not cursor_shown():
+        print("no cursor is shown on this machine, so which one the page asked for is not seen", flush=True)
+    elif not waited(lambda: cursor_now() == beam, 5):
+        app.wrong.append(f"the cursor over the page's field is not the I-beam: {cursor_now():#x}, {beam:#x}, under it {window_at(*at(210, 62))}")
+    in_the_field()
+    if not heard(lambda one: one[:2] == ["click", "field"]):
+        app.wrong.append("a click on the page's field was not heard")
+    for one in paced(5, 0.05):
+        hand.tap("under"[one])
+    if not waited(lambda: told()["v"] == "under", 5):
+        app.wrong.append(f"what was typed did not arrive in the page's field: {told()}")
+    hand.click(*at(150, 150), right=True)
+    if not heard(lambda one: one[0] == "contextmenu"):
+        app.wrong.append("a right click on the page was not heard")
+    hand.move(*at(600, 500))
+    hand.wheel()
+    if not waited(lambda: (told()["y"] or 0) > 0, 5):
+        app.wrong.append(f"the wheel over the page did not scroll it: {told()['y']}")
+    named = named_at(*at(150, 150))
+    print(f"UI Automation at the button: {named!r}", flush=True)
+    if not named:
+        app.wrong.append("UI Automation does not find the page's button")
+    if tapped(*at(150, 150)) and not heard(lambda one: one[0] == "pointerdown" and one[2] == "touch"):
+        app.wrong.append(f"a touch on the page was not heard as one: {told()['log'][-6:]}")
+    in_the_field()
+    app.wrong += overview(app, hand, hwnd, hole, args.out, True)
+    dragged(hand, at(80, 260), at(400, 300))
+    if not heard(lambda one: one[:2] == ["drop", "drop"]):
+        app.wrong.append(f"a drag inside the page was not dropped: {told()['log'][-8:]}")
+    hand.move(*at(600, 500))
+    app.wrong += overview(app, hand, hwnd, hole, args.out, False)
+    ended(app.process, gentle=True)
+    app.start()
+    placed(app)
+    missed, unsure = carried(app.eval, to_screen(app), lambda start, end, midway=lambda: None: dragged(hand, start, end, midway), f"{url}carry", "under")
+    ImageGrab.grab().save(args.out / "carried.png")
+    for one in unsure:
+        print(f"::warning::{one}", flush=True)
+    app.wrong += missed
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument("--out", required=True, type=pathlib.Path))

@@ -24,18 +24,15 @@ import importlib
 import json
 import os
 import pathlib
-import secrets
-import shutil
 import statistics
 import subprocess
 import sys
-import tempfile
 import time
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh  # noqa: E402
-from native_app import SHELL_ROWS, App, at_prompt, config_of, endpoint, shells_ended  # noqa: E402
+from fresh_app import ended  # noqa: E402
+from native_app import SHELL_ROWS, App, Driven, at_prompt, run, shells_ended  # noqa: E402
 import tab_press  # noqa: E402
 
 perf = importlib.import_module("overview-perf-drive")
@@ -150,8 +147,9 @@ def press(keys: list[str]) -> None:
     else:
         subprocess.run(["xdotool", "key", "+".join({"tab": "Tab", "pagedown": "Next"}.get(one, one) for one in keys)], check=False)
 class Switches:
-    def __init__(self, app: App, desk: Any, out: pathlib.Path) -> None:
+    def __init__(self, app: Driven, desk: Any, out: pathlib.Path) -> None:
         self.app, self.desk, self.out = app, desk, out
+        self.at = (0, 0)
     def tabs(self) -> list[dict[str, Any]]:
         said = self.app.eval(TABS)
         return said if isinstance(said, list) else []
@@ -175,7 +173,8 @@ class Switches:
         except tab_press.Unpressable as error:
             print(f"::error::{error}", flush=True)
             return str(error)
-        perf.point(*self.screen(x, y))
+        self.at = self.screen(x, y)
+        perf.point(*self.at)
         time.sleep(0.3)
         return None
     def go(self, how: str) -> None:
@@ -189,7 +188,7 @@ class Switches:
             press(["ctrl", "tab"])
     def one(self, how: str, start: dict[str, Any], to: dict[str, Any], strip: list[dict[str, Any]]) -> dict[str, Any]:
         self.activate(start)
-        self.desk.forward()
+        self.app.front()
         away = self.screen(*self.rest())
         perf.point(*away)
         time.sleep(0.4)
@@ -203,7 +202,7 @@ class Switches:
         self.go(how)
         press([MARK])
         if how == "click":
-            perf.point(*away)
+            self.leave(away)
         time.sleep(WATCH)
         frames = band.stop()
         extra = self.app.eval("return { ipc: window.__perf.ipc || [], focus: window.__perf.focusAtKey || [], replies: window.__perf.replies || [] }") or {}
@@ -233,6 +232,11 @@ class Switches:
             "pictures": sum(1 for one in [*page.get("invokes", []), *extra.get("ipc", [])] if one[0] == "web_shot"),
             "replies": sorted(([one["name"], one["size"], one["read"], one["parse"]] for one in extra.get("replies", [])), key=lambda one: -one[3]),
         }
+    def leave(self, away: tuple[int, int]) -> None:
+        x, y = self.at
+        for step in range(1, 9):
+            perf.point(round(x + (away[0] - x) * step / 8), round(y + (away[1] - y) * step / 8))
+            time.sleep(0.01)
     def rest(self) -> tuple[float, float]:
         pane = self.app.eval(PANE)
         return pane["x"] + pane["w"] * 0.6, pane["y"] + pane["h"] * 0.6
@@ -250,10 +254,7 @@ class Switches:
             return "outside the new tab" if grew else "nowhere seen"
         return "outside the new tab" if grew or typed_terminal else "not in the app, so in the page or lost"
 def content(app: App, url: str) -> None:
-    app.eval(
-        "for (const one of document.querySelectorAll('button')) if (one.textContent.trim() === 'Keep running') one.click();"
-        " for (const tab of [...orden.workspace.tabs]) orden.workspace.close(tab.id, false); return true"
-    )
+    app.eval("for (const tab of [...orden.workspace.tabs]) orden.workspace.close(tab.id, false); return true")
     time.sleep(1)
     app.eval(perf.NOTE + "for (let i = 1; i <= 2; i++) orden.workspace.openBlank('Note ' + i, note('Note ' + i, 31 * i)); return true")
     time.sleep(1)
@@ -318,83 +319,56 @@ def heaviest(got: list[dict[str, Any]]) -> str:
 def median(values: list[Any]) -> float | None:
     got = [one for one in values if isinstance(one, (int, float))]
     return round(statistics.median(got), 1) if got else None
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
+def options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", default=pathlib.Path("out-tabs"), type=pathlib.Path)
     parser.add_argument("--fail-over", type=float, help="fail when a switch's median first frame is later than this many ms")
     parser.add_argument("--rounds", type=int, default=3, help="how many times each switch is made")
-    args = parser.parse_args()
-    if "probe" not in args.identifier and os.environ.get("GITHUB_ACTIONS") != "true":
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     perf.calm()
-    site = perf.site_of()
-    url = f"http://127.0.0.1:{site.server_address[1]}/"
-    config = config_of(args.identifier)
-    fresh(config, real=os.environ.get("GITHUB_ACTIONS") == "true")
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-tab-switch-"))
-    log = open(args.out / "app.log", "wb")
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=log, stderr=subprocess.STDOUT)
-    desk = perf.drive.Desk(process.pid)
+    url = app.site(perf.pages_of()).url
+    app.output = open(args.out / "app.log", "wb")
+    app.start()
+    desk = perf.drive.Desk(app.pid)
+    desk.app = app
     rows: list[dict[str, Any]] = []
-    left: list[str] | None = None
-    app: App | None = None
-    try:
-        app = endpoint(config, process.pid, secret, 30)
-        desk.app = app
-        app.up()
-        until = time.monotonic() + 60
-        while time.monotonic() < until and not desk.found():
-            time.sleep(0.25)
-        desk.placed()
-        desk.forward()
-        time.sleep(3)
-        content(app, url)
-        if app.eval(perf.PROBE) is not True:
-            raise SystemExit("the page probe was not put in")
-        app.eval(IPC)
-        runner = Switches(app, desk, args.out)
-        strip = runner.tabs()
-        print(f"tabs: {[(one['kind'], one['name']) for one in strip]}", flush=True)
-        for how, name, start, to in cases(strip):
-            got = []
-            for _ in range(args.rounds):
+    perf.drive.windowed(app, desk)
+    content(app, url)
+    if app.eval(perf.PROBE) is not True:
+        raise SystemExit("the page probe was not put in")
+    app.eval(IPC)
+    runner = Switches(app, desk, args.out)
+    strip = runner.tabs()
+    print(f"tabs: {[(one['kind'], one['name']) for one in strip]}", flush=True)
+    for how, name, start, to in cases(strip):
+        got = []
+        for _ in range(args.rounds):
+            one = runner.one(how, start, to, strip)
+            if not one.get("arrived") and not one.get("focus_at_key"):
+                print(f"{how} {name}: the app saw neither the switch nor the key, so the round is made again", flush=True)
                 one = runner.one(how, start, to, strip)
-                if not one.get("arrived") and not one.get("focus_at_key"):
-                    print(f"{how} {name}: the app saw neither the switch nor the key, so the round is made again", flush=True)
-                    one = runner.one(how, start, to, strip)
-                got.append(one)
-            row = {
-                "how": how, "switch": name if how == "click" else f"{name} to {sorted({one.get('to', '?') for one in got})}",
-                "first": median([one.get("first") for one in got]),
-                "firsts": [one.get("first") for one in got],
-                "settled": median([one.get("settled") for one in got]),
-                "arrived": sum(1 for one in got if one.get("arrived")),
-                "landed": sorted({one.get("landed", one.get("error", "")) for one in got}),
-                "focus": sorted({one.get("focus") or "" for one in got}),
-                "loaf_ms": median([one.get("loaf_ms") for one in got]),
-                "invokes": median([one.get("invokes") for one in got]),
-                "web": sorted({name for one in got for name in one.get("web", [])}),
-                "web_ms": median([one.get("web_ms") for one in got]),
-                "focus_at_key": sorted({focus for one in got for focus in one.get("focus_at_key", []) or ["no keydown seen"]}),
-                "shoots": median([one.get("shoots") for one in got]),
-                "heaviest": heaviest(got),
-                "rounds": got,
-            }
-            rows.append(row)
-            print(f"{how:12} {name:28} first {row['first']} settled {row['settled']} arrived {row['arrived']}/{args.rounds} key {row['landed']} loaf {row['loaf_ms']} invokes {row['invokes']} shoots {row['shoots']}", flush=True)
-        left = shells_ended(app.eval)
-    finally:
-        if app is not None and left is None and process.poll() is None:
-            shells_ended(app.eval, 5)
-        ended(process)
-        log.close()
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
+            got.append(one)
+        row = {
+            "how": how, "switch": name if how == "click" else f"{name} to {sorted({one.get('to', '?') for one in got})}",
+            "first": median([one.get("first") for one in got]),
+            "firsts": [one.get("first") for one in got],
+            "settled": median([one.get("settled") for one in got]),
+            "arrived": sum(1 for one in got if one.get("arrived")),
+            "landed": sorted({one.get("landed", one.get("error", "")) for one in got}),
+            "focus": sorted({one.get("focus") or "" for one in got}),
+            "loaf_ms": median([one.get("loaf_ms") for one in got]),
+            "invokes": median([one.get("invokes") for one in got]),
+            "web": sorted({name for one in got for name in one.get("web", [])}),
+            "web_ms": median([one.get("web_ms") for one in got]),
+            "focus_at_key": sorted({focus for one in got for focus in one.get("focus_at_key", []) or ["no keydown seen"]}),
+            "shoots": median([one.get("shoots") for one in got]),
+            "heaviest": heaviest(got),
+            "rounds": got,
+        }
+        rows.append(row)
+        print(f"{how:12} {name:28} first {row['first']} settled {row['settled']} arrived {row['arrived']}/{args.rounds} key {row['landed']} loaf {row['loaf_ms']} invokes {row['invokes']} shoots {row['shoots']}", flush=True)
+    left = shells_ended(app.eval)
+    ended(app.process)
     (args.out / "tabs.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
     lines = [
         "| how | switch | first ms | each first ms | settled ms | arrived | key landed | focus at the key | LoAF ms | web_* calls | web_* ms | shoots | heaviest IPC reply |",
@@ -425,8 +399,6 @@ def main() -> int:
             print(f"::warning::{named}: no first frame was filmed, so it is not judged", flush=True)
         elif row["first"] > args.fail_over:
             wrong.append(f"{named}: median first frame {row['first']} ms, over {args.fail_over} ms")
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+    app.wrong += wrong
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, options, lambda _: True)

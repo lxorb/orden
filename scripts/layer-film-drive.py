@@ -1,22 +1,14 @@
 from __future__ import annotations
 import argparse
-import http.server
-import json
-import os
 import pathlib
-import secrets
-import shutil
-import subprocess
-import sys
-import tempfile
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 import mss
 import psutil
 from PIL import Image
-from fresh_app import ended, fresh
-from native_app import INNER, App, config_of, endpoint, forward
+from native_app import App, Driven, Hand, Point, box, run, to_screen, waited
 
 COLOUR = (200, 30, 30)
 PICTURE = (255, 0, 255)
@@ -43,16 +35,6 @@ ESCAPE = (
     " at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true })()"
 )
 SPOT, BITS = 10, 6
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        body = STILL_PAGE if "still" in self.path else PAGE
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
 PANE = (
     "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible && !one.sent.away);"
     " return all[0] ? all[0][1].sent.pane : null })()"
@@ -83,19 +65,7 @@ def logging(selector: str, spot: tuple[float, float]) -> str:
         " if (Date.now() - started < 6000) requestAnimationFrame(go); else spot.remove() };"
         "requestAnimationFrame(go); return true"
     )
-def moved_to(x: float, y: float) -> None:
-    x, y = round(x), round(y)
-    if sys.platform == "win32":
-        import ctypes
-        ctypes.WinDLL("user32", use_last_error=True).SetCursorPos(x, y)
-    else:
-        import Quartz
-        made = Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, (x, y), Quartz.kCGMouseButtonLeft)
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, made)
-def screen(inner: dict[str, float], x: float, y: float) -> tuple[float, float]:
-    if sys.platform == "darwin":
-        return inner["x"] / inner["scale"] + x, inner["y"] / inner["scale"] + y
-    return inner["x"] + x * inner["ratio"], inner["y"] + y * inner["ratio"]
+Screen = Callable[[float, float], Point]
 Frame = tuple[float, Image.Image, list[tuple[int, int, int]]]
 class Film(threading.Thread):
     def __init__(self, box: dict[str, int], strip: tuple[float, float, float, float] | None = None, spots: tuple[tuple[float, float], ...] = ()) -> None:
@@ -184,20 +154,20 @@ def judged(
         return [f"{name}: the page is drawn over the layer in {len(bad)} screen frames ({span} ms)"]
     return []
 def filmed(
-    app: App, inner: dict[str, float], selector: str, strip: dict[str, float], spot: tuple[float, float], start: Any
+    app: App, screen: Screen, selector: str, strip: dict[str, float], spot: tuple[float, float], start: Callable[[], object]
 ) -> tuple[list[Frame], list[list[Any]]]:
-    left, top = screen(inner, min(strip["x"], spot[0]), spot[1])
-    right, bottom = screen(inner, max(strip["x"] + strip["width"], spot[0] + (BITS + 2) * SPOT), strip["y"] + strip["height"])
-    box = {"left": round(left), "top": round(top), "width": max(1, round(right - left)), "height": max(1, round(bottom - top))}
+    left, top = screen(min(strip["x"], spot[0]), spot[1])
+    right, bottom = screen(max(strip["x"] + strip["width"], spot[0] + (BITS + 2) * SPOT), strip["y"] + strip["height"])
+    area = {"left": round(left), "top": round(top), "width": max(1, round(right - left)), "height": max(1, round(bottom - top))}
     def inside(x: float, y: float) -> tuple[float, float]:
-        at = screen(inner, x, y)
-        return at[0] - box["left"], at[1] - box["top"]
+        at = screen(x, y)
+        return at[0] - area["left"], at[1] - area["top"]
     cut = (*inside(strip["x"], strip["y"]), *inside(strip["x"] + strip["width"], strip["y"] + strip["height"]))
-    film = Film(box, cut, tuple(inside(spot[0] + (k + 0.5) * SPOT, spot[1] + SPOT / 2) for k in range(BITS + 2)))
+    film = Film(area, cut, tuple(inside(spot[0] + (k + 0.5) * SPOT, spot[1] + SPOT / 2) for k in range(BITS + 2)))
     app.eval(STILL)
     app.eval(logging(selector, spot))
     film.start()
-    time.sleep(0.3)
+    waited(lambda: len(film.frames) > 5, 5, 0.02)
     start()
     time.sleep(3)
     frames = film.stop()
@@ -217,12 +187,12 @@ def delays(frames: list[Frame], log: list[list[Any]], strip: dict[str, float], a
     on_screen = "never" if seen is None else f"{round(seen - asked)} ms"
     return f"app {round(drawn[0][0] - asked)} ms, screen {on_screen}"
 def rounds(
-    app: App, pid: int, inner: dict[str, float], pane: dict[str, float], middle: tuple[float, float], over: str, out: pathlib.Path, took: dict[str, list[str]]
+    app: Driven, hand: Hand, screen: Screen, pane: dict[str, float], middle: tuple[float, float], over: str, out: pathlib.Path, took: dict[str, list[str]]
 ) -> list[str]:
     wrong: list[str] = []
     strip = {"x": 0, "y": middle[1], "width": pane["x"] + min(pane["width"], 520), "height": 3}
-    forward(app, pid)
-    moved_to(*screen(inner, *middle))
+    app.front()
+    hand.move(*screen(*middle))
     time.sleep(1)
     def to_the_edge() -> None:
         app.eval(
@@ -230,7 +200,7 @@ def rounds(
             f" {{ clientX: 1, clientY: {middle[1]}, pointerType: 'mouse', bubbles: true }})); return true"
         )
     spot = (pane["x"] + pane["width"] - (BITS + 3) * SPOT, pane["y"] - 2 * SPOT)
-    frames, log = filmed(app, inner, SIDE, strip, spot, to_the_edge)
+    frames, log = filmed(app, screen, SIDE, strip, spot, to_the_edge)
     came = app.eval("!!document.querySelector('.column.peek')") is True
     print(f"[peek over {over}] the sidebar came out: {came}, the page live beside it: {app.eval(LIVE)}", flush=True)
     asked = app.eval("return window.__asked")
@@ -244,17 +214,16 @@ def rounds(
         side = app.eval(f"(() => {{ const box = {SIDE}.getBoundingClientRect(); return [box.x, box.width] }})()")
         if isinstance(side, list) and side[0] + side[1] + 80 < pane["x"] + pane["width"]:
             with mss.mss() as grabber:
-                at = screen(inner, side[0] + side[1] + 80, middle[1])
+                at = screen(side[0] + side[1] + 80, middle[1])
                 one = grabber.grab({"left": round(at[0]), "top": round(at[1]), "width": 1, "height": 1})
                 if not near(one.pixel(0, 0), COLOUR):
                     wrong.append(f"peek: the page is not drawn beside the sidebar: {one.pixel(0, 0)}")
-    moved_to(*screen(inner, *middle))
+    hand.move(*screen(*middle))
     app.eval(
         "window.dispatchEvent(new PointerEvent('pointermove',"
         f" {{ clientX: {middle[0]}, clientY: {middle[1]}, pointerType: 'mouse', bubbles: true }})); return true"
     )
-    time.sleep(1.5)
-    if app.eval("!!document.querySelector('.column.peek')") is True:
+    if app.until("return !document.querySelector('.column.peek')", 5) is not True:
         wrong.append(f"peek over {over}: the sidebar stayed out after the pointer went back")
     if over == "web" and app.until(LIVE, 4) is not True:
         wrong.append("peek: the page is not live again once the sidebar went")
@@ -271,7 +240,7 @@ def rounds(
                 " width: '160px', height: '160px', background: 'rgb(0,160,0)', borderRadius: '10px', zIndex: 9999 });"
                 f"window.__asked = Date.now(); document.body.append(one); {motion} return true"
             )
-        frames, log = filmed(app, inner, "document.getElementById('film-layer')", strip, spot, put)
+        frames, log = filmed(app, screen, "document.getElementById('film-layer')", strip, spot, put)
         asked = app.eval("return window.__asked")
         took.setdefault(f"{name} over {over}", []).append(delays(frames, log, strip, asked if isinstance(asked, (int, float)) else None))
         if over == "web":
@@ -307,8 +276,8 @@ def longest_still(frames: list[Frame]) -> int:
     if since is not None and frames:
         worst = max(worst, frames[-1][0] - since)
     return round(worst)
-def palette_cost(app: App, pid: int, over: str, beat: tuple[float, float] | None = None) -> str:
-    idle = cpu(pid, 3)
+def palette_cost(app: Driven, over: str, beat: Point | None = None) -> str:
+    idle = cpu(app.pid, 3)
     app.eval(PALETTE)
     if app.until("!!document.querySelector('.orden-screen.palette')", 5) is not True:
         return f"{over}: the palette never came up"
@@ -316,80 +285,41 @@ def palette_cost(app: App, pid: int, over: str, beat: tuple[float, float] | None
     film = Film({"left": round(beat[0]) - 2, "top": round(beat[1]) - 2, "width": 4, "height": 4}) if beat else None
     if film:
         film.start()
-    busy = cpu(pid, 4)
+    busy = cpu(app.pid, 4)
     stale = longest_still(film.stop()) if film else None
     app.eval(ESCAPE)
     app.until("!document.querySelector('.orden-screen.palette')", 3)
     time.sleep(1)
     return f"{over}: idle {idle}% of a core, palette up {busy}%" + ("" if stale is None else f", the page under it still for {stale} ms at most")
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--out", required=True, type=pathlib.Path)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/film"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-film-spaces-"))
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
-    wrong: list[str] = []
-    try:
-        app = endpoint(config, process.pid, secret)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        forward(app, process.pid)
-        time.sleep(2)
-        app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
-        if app.until(PANE, 40) is None:
-            raise SystemExit("the page was never shown")
-        app.eval("if (orden.workspace.panel) orden.workspace.toggleSidebar('left'); return true")
-        pane = app.until(f"(() => {{ const pane = {PANE}; return pane && pane.x < 20 ? pane : null }})()")
-        if pane is None:
-            raise SystemExit(f"the sidebar never shut: {app.eval(PANE)}")
-        time.sleep(2)
-        forward(app, process.pid)
-        time.sleep(0.5)
-        inner = app.eval(INNER)
-        middle = (pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2)
-        took: dict[str, list[str]] = {}
-        for over in ("web", "note"):
-            if over == "note":
-                app.eval("orden.workspace.openBlank('Film', 'words'); return true")
-                time.sleep(2)
-            wrong += rounds(app, process.pid, inner, pane, middle, over, args.out, took)
-        for name, said in took.items():
-            print(f"[input to first drawn] {name}: {', '.join(said)}", flush=True)
-        costs = [palette_cost(app, process.pid, "note")]
-        app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
-        app.until(LIVE, 40)
-        time.sleep(3)
-        shown = app.eval(PANE)
-        beat = screen(inner, shown["x"] + 20, shown["y"] + 20) if isinstance(shown, dict) else None
+    app.start()
+    site = app.site(lambda asked: (200, {}, STILL_PAGE if "still" in asked.path else PAGE)).url
+    tab = app.opened(f"{site}film")
+    box(app, tab)
+    app.eval("if (orden.workspace.panel) orden.workspace.toggleSidebar('left'); return true")
+    pane = app.until(f"(() => {{ const pane = {PANE}; return pane && pane.x < 20 ? pane : null }})()")
+    if pane is None:
+        raise SystemExit(f"the sidebar never shut: {app.eval(PANE)}")
+    hand, screen = Hand(), to_screen(app)
+    middle = (pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2)
+    took: dict[str, list[str]] = {}
+    for over in ("web", "note"):
+        if over == "note":
+            app.eval("orden.workspace.openBlank('Film', 'words'); return true")
+            if app.until(f"return !({LIVE}) && !!document.querySelector('.cm-content')") is not True:
+                raise SystemExit("the note never took the page's place")
+        app.wrong += rounds(app, hand, screen, pane, middle, over, args.out, took)
+    for name, said in took.items():
+        print(f"[input to first drawn] {name}: {', '.join(said)}", flush=True)
+    costs = [palette_cost(app, "note")]
+    for kind in ("busy", "still"):
+        shown = box(app, app.opened(f"{site}{'film' if kind == 'busy' else 'still'}"))
+        beat = screen(shown["x"] + 20, shown["y"] + 20) if kind == "busy" else None
         for mode in ("signal", "picture"):
             app.eval(f"globalThis.ordenDrewPicture = {'true' if mode == 'picture' else 'false'}; return true")
-            costs.append(palette_cost(app, process.pid, f"web, busy page, {mode}", beat))
-        app.eval(f"orden.workspace.openPage({json.dumps(url.replace('/film', '/still'))}); return true")
-        time.sleep(4)
-        for mode in ("signal", "picture"):
-            app.eval(f"globalThis.ordenDrewPicture = {'true' if mode == 'picture' else 'false'}; return true")
-            costs.append(palette_cost(app, process.pid, f"web, still page, {mode}"))
-        for one in costs:
-            print(f"[cpu, a page under the palette for 4 s] {one}", flush=True)
-    finally:
-        ended(process)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+            costs.append(palette_cost(app, f"web, {kind} page, {mode}", beat))
+    for one in costs:
+        print(f"[cpu, a page under the palette for 4 s] {one}", flush=True)
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument("--out", required=True, type=pathlib.Path))

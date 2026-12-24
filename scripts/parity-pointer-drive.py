@@ -20,6 +20,7 @@ from typing import Any, Callable
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from fresh_app import ended, fresh
+from heavy_paper import typed
 from native_app import INNER, App, config_of, endpoint, forward
 import tab_press
 
@@ -1354,7 +1355,7 @@ def main() -> int:
         drive.setup()
         def pdf_of(kind: str) -> pathlib.Path:
             path = outside / f"Dropped on the {kind}.pdf"
-            path.write_bytes(drops.a_pdf(f"Dropped on the {kind}"))
+            path.write_bytes(typed([[f"Dropped on the {kind}"]], 24, 72, 120))
             return path
         reached = drive.control()
         steps: list[tuple[str, Callable[[], None]]] = []

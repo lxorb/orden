@@ -212,17 +212,27 @@ jobs:
 
       - name: The drives that need a probe
         id: run-all
-        run: python apps/desktop/test/e2e/run-all.py --jobs 1 --only essential-web-data.py,full-window-native.py,launch.py,drags.py
+        run: python apps/desktop/test/e2e/run-all.py --jobs 1 --only launch.py,drags.py
+
+      - name: A web page keeps its own web data in the Essentials
+        id: essential-web-data-drive
+        if: ${{ !cancelled() }}
+        run: python scripts/essential-web-data-drive.py --exe "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
+
+      - name: A web page fills the window in one step
+        id: full-window-drive
+        if: ${{ !cancelled() }}
+        run: python scripts/full-window-drive.py --exe "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
 
       - name: The window's look
         id: appearance-e2e
         if: ${{ !cancelled() }}
-        run: python scripts/appearance-e2e.py --app "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
+        run: python scripts/appearance-e2e.py --exe "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
 
       - name: The recorder
         id: recorder-e2e
         if: ${{ !cancelled() }}
-        run: python scripts/recorder-e2e.py --app "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
+        run: python scripts/recorder-e2e.py --exe "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
 
       - name: The failed drives
         id: failed
@@ -297,7 +307,7 @@ jobs:
       - name: Capture by process
         id: capture-e2e
         if: ${{ !cancelled() }}
-        run: python scripts/capture-e2e.py --app "$SYNCED_EXE" --identifier "$SYNCED" --app "$OTHER_EXE" --identifier "$OTHER"
+        run: python scripts/capture-e2e.py --exe "$SYNCED_EXE" --identifier "$SYNCED" --other "$OTHER_EXE" --other-identifier "$OTHER"
 
       - name: Sidebar rows under a real pointer
         id: sidebar-hover-drive

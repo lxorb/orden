@@ -5,7 +5,7 @@ from native_app import press
 ACCOUNT = "[data-region=foot] button.who"
 MENU = "[role=menu] [role=menuitem]"
 PICKER = "[role=dialog][aria-label='Themes']"
-NAMES = {"light": "Light", "dark": "Dark"}
+NAMES = {"light": "Light", "dark": "Dark", "system": "System"}
 SCHEME = "document.documentElement.dataset.theme"
 CLOSE = (
     "(() => { const at = document.activeElement || document;"
@@ -16,7 +16,8 @@ GONE = f"!document.querySelector({json.dumps(PICKER)})"
 def mode(scheme):
     return f"{PICKER} .modes button[aria-label='{NAMES[scheme]}']"
 def kept(scheme):
-    return f"{SCHEME} === {json.dumps(scheme)} && !!document.querySelector({json.dumps(mode(scheme) + '[aria-checked=true]')})"
+    picked = f"!!document.querySelector({json.dumps(mode(scheme) + '[aria-checked=true]')})"
+    return picked if scheme == "system" else f"{SCHEME} === {json.dumps(scheme)} && {picked}"
 def themes_row(run):
     at = run(
         "[...document.querySelectorAll(%s)].find((one) => one.textContent.trim() === 'Themes')?.dataset.at ?? null"
@@ -77,7 +78,8 @@ def clicked(app, want):
         return
     press(app, ACCOUNT, f"!!document.querySelector({json.dumps(MENU)})")
     press(app, MENU, f"!{GONE}", words="Themes")
-    press(app, mode(want), kept(want))
+    if app.eval(kept(want)) is not True:
+        press(app, mode(want), kept(want))
     app.eval(CLOSE)
     if app.until(GONE, 4) is not True:
         raise SystemExit("Escape left the picker open")

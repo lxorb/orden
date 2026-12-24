@@ -3,22 +3,14 @@ import argparse
 import http.server
 import importlib
 import json
-import os
 import pathlib
-import plistlib
-import secrets
-import shutil
-import subprocess
 import sys
-import tempfile
-import threading
 import time
 import mss
 from typing import Any, Callable
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh  # noqa: E402
-from native_app import LAUNCHED, config_of, endpoint, forward  # noqa: E402
+from native_app import Driven, run  # noqa: E402
 import tab_press  # noqa: E402
 
 pk = importlib.import_module("parity-keys-drive")
@@ -27,17 +19,10 @@ BLINK = b"<div id=blink style='position:fixed;right:24px;bottom:24px;width:60px;
 PAGE = pk.PAGE.replace(b"</script>", b"</script>" + BLINK, 1)
 WHITE = b"<!doctype html><title>white</title><p>Seconds left: 0</p>"
 PAINTED = b"<!doctype html><title>painted</title><style>html{background:#fff}</style><p>Seconds left: 0</p>"
-class Handler(pk.Handler):
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        if self.path.startswith("/saved"):
-            super().do_GET()
-            return
-        body = WHITE if self.path.startswith("/white") else PAINTED if self.path.startswith("/painted") else PAGE
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str | list[str]], bytes]:
+    if asked.path.startswith("/saved"):
+        return pk.answer(asked)
+    return 200, {}, WHITE if asked.path.startswith("/white") else PAINTED if asked.path.startswith("/painted") else PAGE
 BOX = "((s) => { const all = [...document.querySelectorAll(s)].filter((one) => { const b = one.getBoundingClientRect(); return b.width > 0 && b.height > 0 }); const one = all.at(-1); if (!one) return null; const b = one.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, typing: !!one.querySelector('input, textarea, [contenteditable=true]'), holds: one.contains(document.activeElement), focus: document.hasFocus() } })"
 TYPED = "((s) => { const one = [...document.querySelectorAll(s)].at(-1); const field = one && one.querySelector('input, textarea'); return field ? field.value : null })"
 PLACED = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent); return all.map(([id, one]) => ({ id, visible: !!one.sent.visible, away: !!one.sent.away, all: !!(one.sent.cut && one.sent.cut.all), hollows: one.sent.cut ? (one.sent.cut.hollows || []).length : 0, pictured: !!one.shot, grounded: !!one.grounded })) })()"
@@ -330,73 +315,16 @@ class Layers:
         three = self.drive.ids["three"]
         self.case("tab hover card", ".card.orden-bubble", hover(f'[data-tab="{three}"]'), away, takes="none")
         self.on_white()
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--out", required=True, type=pathlib.Path)
-    args = parser.parse_args()
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
-    if MAC:
-        info = plistlib.loads((args.exe.parent.parent / "Info.plist").read_bytes())
-        if info.get("CFBundleShortVersionString") != "99.0.0":
-            raise SystemExit(f"{args.exe} is not a probe build")
-    elif PLATFORM == "windows":
-        from probe_app import refuse_updating
-        refuse_updating(args.exe)
-    args.out.mkdir(parents=True, exist_ok=True)
-    wrote_rc = pk.prepared_linux()
-    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{site.server_address[1]}/keys"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-layers-spaces-"))
-    said = open(args.out / "app.log", "wb")
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=said, stderr=subprocess.STDOUT)
-    try:
-        app = endpoint(config, process.pid, secret, 30)
-        if app.until(LAUNCHED, 90) is not True:
-            raise SystemExit("the app never finished its launch")
-        if PLATFORM == "windows":
-            import ctypes
-            from ctypes import wintypes
-            from probe_app import main_window
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            hwnd = main_window(process.pid)
-            desk = wintypes.RECT()
-            user32.SystemParametersInfoW(0x30, 0, ctypes.byref(desk), 0)
-            user32.ShowWindow(hwnd, 9)
-            user32.SetWindowPos(hwnd, None, desk.left, desk.top, min(1280, desk.right - desk.left), min(800, desk.bottom - desk.top), 0x0004)
-        forward(app, process.pid)
-        drive = pk.Drive(app, process.pid, url, args.out)
-        drive.build()
-        forward(app, process.pid)
-        Layers(drive).run()
-        drive.screen.shot().save(args.out / "end.png")
-    finally:
-        ended(process, gentle=True)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
-        if wrote_rc:
-            pk.openbox_rc().unlink(missing_ok=True)
-            subprocess.run(["openbox", "--reconfigure"], capture_output=True, check=False)
-    (args.out / "results.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
+def walk(app: Driven, args: argparse.Namespace) -> None:
+    pk.prepared(app, args.out)
+    pk.begun(app)
+    drive = pk.Drive(app, app.pid, app.site(answer, pk.HEARD).url + "keys", args.out)
+    drive.build()
+    app.front()
+    Layers(drive).run()
+    drive.screen.shot().save(args.out / "end.png")
     lines = ["| overlay | check | platform | ok | said |", "|---|---|---|---|---|"]
     lines += [f"| {one['overlay']} | {one['check']} | {one['platform']} | {'n/a' if one['ok'] is None else 'yes' if one['ok'] else 'NO'} | {json.dumps(one['said'], ensure_ascii=False)[:300]} |" for one in rows]
-    print("\n".join(lines), flush=True)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a", encoding="utf-8") as out:
-            out.write(f"\n### Layers over a web tab, {PLATFORM}\n\n" + "\n".join(lines) + "\n")
-    wrong = [one for one in rows if one["ok"] is False]
-    for one in wrong:
-        print(f"::error::[{one['overlay']}] {one['check']}", flush=True)
-    return 1 if wrong else 0
+    pk.told(app, args.out, "Layers over a web tab", rows, "\n".join(lines), "overlay")
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, lambda parser: parser.add_argument("--out", required=True, type=pathlib.Path))

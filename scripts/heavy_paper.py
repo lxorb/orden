@@ -16,6 +16,26 @@ BENCH_BODY = """
 """
 def stream_object(head: str, data: bytes) -> bytes:
     return f"<<{head}/Length {len(data)}>>stream\n".encode("latin-1") + data + b"\nendstream"
+def bound(objects: dict[int, bytes]) -> bytes:
+    out = bytearray(b"%PDF-1.4\n")
+    places: dict[int, int] = {}
+    for number in sorted(objects):
+        places[number] = len(out)
+        out += b"%d 0 obj" % number + objects[number] + b"endobj\n"
+    table = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    for number in range(1, len(objects) + 1):
+        out += b"%010d 00000 n \n" % places[number]
+    out += b"trailer<</Root 1 0 R/Size %d>>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
+    return bytes(out)
+def typed(pages: list[list[str]], size: int = 9, left: int = 40, top: int = 60, step: int = 12) -> bytes:
+    objects = {1: b"<</Type/Catalog/Pages 2 0 R>>", 3: b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"}
+    for at, lines in enumerate(pages):
+        words = "\n".join(f"BT /F1 {size} Tf {left} {842 - top - row * step} Td ({line}) Tj ET" for row, line in enumerate(lines))
+        objects[4 + at * 2] = f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R>>>>/Contents {5 + at * 2} 0 R>>".encode("latin-1")
+        objects[5 + at * 2] = stream_object("", words.encode("latin-1"))
+    objects[2] = f"<</Type/Pages/Kids[{' '.join(f'{4 + at * 2} 0 R' for at in range(len(pages)))}]/Count {len(pages)}>>".encode("latin-1")
+    return bound(objects)
 def picture(width: int, height: int) -> bytes:
     rows = bytearray()
     for y in range(height):
@@ -51,14 +71,4 @@ def heavy_paper() -> bytes:
         7: stream_object("/Filter/FlateDecode", zlib.compress(second)),
         8: stream_object(f"/Type/XObject/Subtype/Image/Width {wide}/Height {tall}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode", image),
     }
-    out = bytearray(b"%PDF-1.4\n")
-    places: dict[int, int] = {}
-    for number in sorted(objects):
-        places[number] = len(out)
-        out += b"%d 0 obj" % number + objects[number] + b"endobj\n"
-    table = len(out)
-    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
-    for number in range(1, len(objects) + 1):
-        out += b"%010d 00000 n \n" % places[number]
-    out += b"trailer<</Root 1 0 R/Size %d>>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
-    return bytes(out)
+    return bound(objects)

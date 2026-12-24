@@ -2,7 +2,6 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
-import secrets
 import subprocess
 import sys
 import threading
@@ -10,8 +9,8 @@ import time
 from typing import Any
 import Quartz
 from AppKit import NSScreen
-from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, keyed, pulled_until
+from fresh_app import ended
+from native_app import Driven, keyed, pulled_until, run
 
 Frame = tuple[int, int, int, int]
 NORMAL = (1180, 760)
@@ -69,12 +68,11 @@ def windows(pid: int) -> dict[int, Frame]:
             found[int(one["kCGWindowNumber"])] = tuple(round(at[key]) for key in ("X", "Y", "Width", "Height"))
     return found
 class Drive:
-    def __init__(self, exe: pathlib.Path, identifier: str, out: pathlib.Path) -> None:
-        self.exe, self.config, self.out = exe, config_of(identifier), out
+    def __init__(self, app: Driven, out: pathlib.Path) -> None:
+        assert app.config is not None
+        self.app, self.config, self.out = app, app.config, out
         self.process: subprocess.Popen[bytes]
-        self.app: App
         self.seen: list[tuple[float, Frame]] = []
-        self.problems: list[str] = []
         self.case = ""
     def watch(self, process: subprocess.Popen[bytes], began: float, seen: list[tuple[float, Frame]]) -> None:
         while process.poll() is None and time.monotonic() - began < 60 and process is self.process:
@@ -91,7 +89,7 @@ class Drive:
         print(f"{case}: closed {windows(self.process.pid)}, kept {self.kept()}", flush=True)
         watching = threading.Thread(target=self.watch, args=(self.process, time.monotonic(), self.seen))
         watching.start()
-        subprocess.run(["open", str(self.exe.parents[2])], check=True)
+        subprocess.run(["open", str(self.app.exe.parents[2])], check=True)
         watching.join(70)
         self.app.until("return true", 60)
         return self.came_up()
@@ -103,14 +101,13 @@ class Drive:
         return self.seen[-1][1] if self.seen else (0, 0, 0, 0)
     def start(self, case: str) -> Frame:
         self.case = case
-        secret = secrets.token_hex(32)
-        (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True, "pid": 0}))
+        self.app.arm()
         print(f"{case}: kept {self.kept()}", flush=True)
         self.seen = []
-        self.process = subprocess.Popen([str(self.exe)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.process = self.app.spawn()
         watching = threading.Thread(target=self.watch, args=(self.process, time.monotonic(), self.seen))
         watching.start()
-        self.app = endpoint(self.config, self.process.pid, secret)
+        self.app.reach(self.process.pid)
         self.app.until("return true", 60)
         watching.join(70)
         return self.came_up()
@@ -122,7 +119,7 @@ class Drive:
     def keep(self, **place: Any) -> None:
         (self.config / "window.json").write_text(json.dumps(place))
     def wrong(self, what: str) -> None:
-        self.problems.append(f"{self.case}: {what}")
+        self.app.wrong.append(f"{self.case}: {what}")
         print(f"  FAILED: {what}", flush=True)
     def same(self, what: str, got: Frame, wanted: Frame) -> None:
         print(f"  {what}: {got}, wanted {wanted}", flush=True)
@@ -240,21 +237,13 @@ def driven(drive: Drive) -> None:
         drive.same("first", drive.start(f"first with the Dock {side}"), beside)
         drive.quit()
     dock("bottom")
-def main() -> None:
-    asked = argparse.ArgumentParser()
-    asked.add_argument("--screen", action="store_true")
-    asked.add_argument("--exe", type=pathlib.Path)
-    asked.add_argument("--identifier")
-    asked.add_argument("--out", type=pathlib.Path, default=pathlib.Path("mac-window"))
-    args = asked.parse_args()
-    if args.screen:
-        print(json.dumps(screen_now()))
-        return
+def walk(app: Driven, args: argparse.Namespace) -> None:
+    app.exe = app.exe.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
-    drive = Drive(args.exe.resolve(), args.identifier, args.out)
-    fresh(drive.config)
-    driven(drive)
-    print("\n".join(drive.problems) or "every window opened where it should", flush=True)
-    raise SystemExit(1 if drive.problems else 0)
+    app.output = open(args.out / "app.log", "wb")
+    driven(Drive(app, args.out))
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--screen"]:
+        print(json.dumps(screen_now()))
+    else:
+        run(walk, lambda parser: parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("mac-window")))
