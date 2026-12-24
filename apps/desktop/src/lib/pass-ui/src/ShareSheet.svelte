@@ -26,7 +26,7 @@
   const { ui }: { ui: PassUi } = $props()
   const SETTLE = 500
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  const asked = $derived(ui.sheet?.kind === 'share' ? ui.sheet : null)
+  const asked = $derived(ui.asked('share'))
   class Opening {
     readonly vault: string | null
     members = $state.raw<Member[]>([])
@@ -51,7 +51,6 @@
   const heirs = $derived(
     now.members.filter((one) => one.state === 'active' && one.role !== 'owner' && one.email !== me),
   )
-  const close = () => (ui.sheet = null)
   const nameOf = (member: Member) => member.name || member.email
   const changeable = (member: Member) => managing && member.role !== 'owner' && member.email !== me
   async function reread(here: Opening, id: string) {
@@ -223,7 +222,7 @@
   {/if}
 {/snippet}
 
-<Sheet open={asked !== null} title={vault ? `Share ${vault.name}` : 'Share'} onclose={close}>
+<Sheet open={asked !== null} title={vault ? `Share ${vault.name}` : 'Share'} onclose={ui.close}>
   {#snippet mark()}
     {#if vault}<VaultMark color={vault.color} icon={vault.icon} mark={vault.mark} />{/if}
   {/snippet}

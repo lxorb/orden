@@ -3,6 +3,7 @@
   import { message } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { type AliasAsk, aliasOptions, type AliasOptions, defaultAsk, FIELD_ICONS } from '../../pass-sync/src/api'
+  import { arrived } from './arrived'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
   import SwitchRow from './SwitchRow.svelte'
@@ -28,26 +29,23 @@
   let mailbox = $state('')
   $effect(() => {
     if (!fresh) return
-    let current = true
     looking = true
-    void aliasOptions()
-      .then((found) => {
-        if (!current || !found) return
+    return arrived(
+      aliasOptions(),
+      (found) => {
+        looking = false
+        if (!found) return
         options = found.options
         const first = defaultAsk(found.account, found.options, found.options.prefix)
         prefix = first.prefix
         suffix = first.suffix
         mailbox = first.mailboxes[0] ?? ''
-      })
-      .catch((error: unknown) => {
-        if (current) wrong = message(error, 'The alias service could not be reached.')
-      })
-      .finally(() => {
-        if (current) looking = false
-      })
-    return () => {
-      current = false
-    }
+      },
+      (error) => {
+        looking = false
+        wrong = message(error, 'The alias service could not be reached.')
+      },
+    )
   })
   const cleanPrefix = $derived(
     prefix

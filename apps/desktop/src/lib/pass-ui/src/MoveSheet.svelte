@@ -6,12 +6,11 @@
   import VaultMark from './VaultMark.svelte'
 
   const { ui }: { ui: PassUi } = $props()
-  const asked = $derived(ui.sheet?.kind === 'move' ? ui.sheet : null)
-  const close = () => (ui.sheet = null)
+  const asked = $derived(ui.asked('move'))
   function moved(vault: string, folder: string | null) {
     if (!asked) return
     const { ids } = asked
-    close()
+    ui.close()
     orSaid(pass.move(ids, vault, folder).then(() => (ui.picked = null)))
   }
 </script>
@@ -19,7 +18,7 @@
 <Sheet
   open={asked !== null}
   title={(asked?.ids.length ?? 0) === 1 ? 'Move 1 item' : `Move ${asked?.ids.length ?? 0} items`}
-  onclose={close}
+  onclose={ui.close}
 >
   <div class="targets">
     {#each pass.vaults.filter(mayEdit) as vault (vault.id)}
