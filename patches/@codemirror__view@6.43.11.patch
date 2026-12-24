@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c853faf6d 100644
+index 1021312cb249ef4c52559c82500ce061e9d66b17..98f9017dfa8868ace7d353d2e84fcc226b018356 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1662,9 +1662,18 @@ class ViewUpdate {
@@ -111,7 +111,133 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
          for (let cur = start;;) {
              this.findPointBefore(parent, cur);
              let oldLen = this.text.length;
-@@ -4764,6 +4808,17 @@ class MouseSelection {
+@@ -4320,7 +4364,7 @@ function applyDOMChange(view, domChange) {
+     }
+ }
+ function applyDOMChangeInner(view, change, newSel, lastKey = -1) {
+-    if (browser.ios && view.inputState.flushIOSKey(change))
++    if (view.inputState.settleKey(change))
+         return true;
+     let sel = view.state.selection.main;
+     // Android browsers don't fire reasonable key events for enter,
+@@ -4495,10 +4539,10 @@ class InputState {
+         this.lastScrollTop = 0;
+         this.lastScrollLeft = 0;
+         this.lastWheelEvent = 0;
+-        // On iOS, some keys need to have their default behavior happen
+-        // (after which we retroactively handle them and reset the DOM) to
+-        // avoid messing up the virtual keyboard state.
+-        this.pendingIOSKey = undefined;
++        // Patched (pnpm patch): the one key press whose effect on the page is awaited, on
++        // iOS (whose virtual keyboard gets confused when such a key is prevented) and on
++        // Chrome Android. Written by awaitKey, settleKey and dropKey alone.
++        this.waitingKey = null;
+         // Set to a time stap by scroll events when touch isn't active on
+         // iOS, to work around an issue where Safari will abort the scroll
+         // momentum if we set scrollTop
+@@ -4552,6 +4596,8 @@ class InputState {
+     handleEvent(event) {
+         if (!eventBelongsToEditor(this.view, event) || this.ignoreDuringComposition(event))
+             return;
++        if (this.waitingKey && !event.synthetic && this.followsKey(event))
++            this.settleKey(null, event.key || event.inputType);
+         if (event.type == "keydown" && this.keydown(event))
+             return;
+         if (this.view.updateState != 0 /* UpdateState.Idle */)
+@@ -4607,7 +4653,7 @@ class InputState {
+         // dispatch it.
+         if (browser.android && browser.chrome && !event.synthetic &&
+             (event.keyCode == 13 || event.keyCode == 8)) {
+-            this.view.observer.delayAndroidKey(event.key, event.keyCode);
++            this.awaitKey(event.key, event.keyCode, undefined, true);
+             return true;
+         }
+         // Preventing the default behavior of Enter on iOS makes the
+@@ -4624,22 +4670,75 @@ class InputState {
+             if (mods.shiftKey && browser.ios && !/^(off|none)$/.test(this.view.contentDOM.autocapitalize) &&
+                 iosVirtualKeyboardOpen(this.view.win))
+                 mods.shiftKey = false;
+-            this.pendingIOSKey = { key: event.key, keyCode: event.keyCode, mods };
+-            setTimeout(() => this.flushIOSKey(), 50);
++            this.awaitKey(event.key, event.keyCode, mods, true);
+             return true;
+         }
+         if (event.keyCode != 229)
+             this.view.observer.forceFlush();
+         return false;
+     }
+-    flushIOSKey(change) {
+-        let key = this.pendingIOSKey;
+-        if (!key || this.view.observer.pendingRecords().length)
++    // Patched (pnpm patch): a waiting key is run once, and before any input that
++    // follows it. Chrome does all that a key does within the task of its events, and iOS
++    // sends it before the next key event, so an event that is not part of the press
++    // itself follows it.
++    awaitKey(key, keyCode, mods, pressed) {
++        let { observer, win } = this.view;
++        this.waitingKey = { key, keyCode, mods, pressed, signalled: !pressed,
++            // Only run the key handler when no changes are detected if
++            // this isn't coming right after another change, in which case
++            // it is probably part of a weird chain of updates, and should
++            // be ignored if it returns the DOM to its previous state.
++            force: browser.ios || observer.lastChange < Date.now() - 50,
++            // Chrome Android, especially in combination with GBoard, often
++            // surrounds the effect of enter or backspace with a bunch of
++            // composition events that, when interrupted, cause text duplication
++            // or other kinds of corruption, so back off for a moment.
++            frame: browser.ios ? -1 : win.requestAnimationFrame(() => this.settleKey()) };
++    }
++    followsKey(event) {
++        if (event.type == "keydown")
++            return event.keyCode != 229;
++        if (event.type == "keyup")
++            return browser.ios && event.keyCode == this.waitingKey.keyCode;
++        if (event.type == "compositionstart")
++            return true;
++        if (event.type != "beforeinput")
++            return false;
++        let key = this.waitingKey, own = PendingKeys.find(key => key.inputType == event.inputType);
++        if (own)
++            return !browser.ios && (own.key != key.key || key.signalled);
++        // The virtual keyboard may correct the word before the key
++        return !this.view.state.selection.main.empty || !event.getTargetRanges().some(range => !range.collapsed);
++    }
++    dropKey() {
++        if (this.waitingKey)
++            this.view.win.cancelAnimationFrame(this.waitingKey.frame);
++        this.waitingKey = null;
++    }
++    // Every key that waited goes through here: run by what it did (`change`), by
++    // what is still unread in the DOM, or, when it did nothing, by itself.
++    settleKey(change, next) {
++        let key = this.waitingKey;
++        if (!key)
++            return false;
++        if (!change) {
++            if (browser.android) {
++                this.lastKeyCode = key.keyCode;
++                this.lastKeyTime = Date.now();
++            }
++            this.view.observer.forceFlush(this.view.observer.delayedAndroidKey);
++            if (this.waitingKey != key)
++                return true;
++        }
++        else if (!(key.key == "Enter" ? change.insert.lines > 1 : change.from < change.to)) {
+             return false;
+-        // This looks like an autocorrection before Enter
+-        if (key.key == "Enter" && change && change.from < change.to && /^\S+$/.test(change.insert.toString()))
++        }
++        this.dropKey();
++        // applyDOMChangeInner goes on to run the key that such a change stands for.
++        // Since backspace beforeinput is sometimes signalled spuriously,
++        // Enter always takes precedence.
++        if (browser.android && (change || !key.force || /^(Enter|insertParagraph|insertLineBreak)$/.test(next) && key.key != "Enter" && !key.pressed))
+             return false;
+-        this.pendingIOSKey = undefined;
+         return dispatchKey(this.view.contentDOM, key.key, key.keyCode, key.mods);
+     }
+     ignoreDuringComposition(event) {
+@@ -4764,6 +4863,17 @@ class MouseSelection {
              return this.destroy();
          if (this.dragging || this.dragging == null && dist(this.startEvent, event) < 10)
              return;
@@ -129,38 +255,142 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
          this.select(this.lastEvent = event);
          let sx = 0, sy = 0;
          let left = 0, top = 0, right = this.view.win.innerWidth, bottom = this.view.win.innerHeight;
-@@ -7369,7 +7424,9 @@ class DOMObserver {
-                     this.clearDelayedAndroidKey();
-                     this.view.inputState.lastKeyCode = key.keyCode;
-                     this.view.inputState.lastKeyTime = Date.now();
+@@ -5250,6 +5360,9 @@ observers.focus = view => {
+     updateForFocusChange(view);
+ };
+ observers.blur = view => {
++    // Patched (pnpm patch): the end of this key goes elsewhere.
++    if (browser.ios)
++        view.inputState.dropKey();
+     view.observer.clearSelectionRange();
+     updateForFocusChange(view);
+ };
+@@ -5289,6 +5402,8 @@ observers.compositionend = view => {
+         }, 50);
+     }
+ };
++// Patched (pnpm patch): have handleEvent see every end of a key.
++observers.keyup = () => { };
+ observers.contextmenu = view => {
+     view.inputState.lastContextMenu = Date.now();
+ };
+@@ -5318,7 +5433,11 @@ handlers.beforeinput = (view, event) => {
+     // seems to do nothing at all on Chrome).
+     let pending;
+     if (browser.chrome && browser.android && (pending = PendingKeys.find(key => key.inputType == event.inputType))) {
+-        view.observer.delayAndroidKey(pending.key, pending.keyCode);
++        // Patched (pnpm patch): the same press as the keydown just before it
++        if (view.inputState.waitingKey)
++            view.inputState.waitingKey.signalled = true;
++        else
++            view.inputState.awaitKey(pending.key, pending.keyCode, undefined, false);
+         if (pending.key == "Backspace" || pending.key == "Delete") {
+             let startViewHeight = ((_b = window.visualViewport) === null || _b === void 0 ? void 0 : _b.height) || 0;
+             setTimeout(() => {
+@@ -7110,8 +7229,6 @@ class DOMObserver {
+         this.delayedFlush = -1;
+         this.resizeTimeout = -1;
+         this.queue = [];
+-        this.delayedAndroidKey = null;
+-        this.flushingAndroidKey = -1;
+         this.lastChange = 0;
+         this.scrollTargets = [];
+         this.intersection = null;
+@@ -7352,57 +7469,20 @@ class DOMObserver {
+         this.queue.length = 0;
+         this.selectionChanged = false;
+     }
+-    // Chrome Android, especially in combination with GBoard, not only
+-    // doesn't reliably fire regular key events, but also often
+-    // surrounds the effect of enter or backspace with a bunch of
+-    // composition events that, when interrupted, cause text duplication
+-    // or other kinds of corruption. This hack makes the editor back off
+-    // from handling DOM changes for a moment when such a key is
+-    // detected (via beforeinput or keydown), and then tries to flush
+-    // them or, if that has no effect, dispatches the given key.
+-    delayAndroidKey(key, keyCode) {
+-        var _a;
+-        if (!this.delayedAndroidKey) {
+-            let flush = () => {
+-                let key = this.delayedAndroidKey;
+-                if (key) {
+-                    this.clearDelayedAndroidKey();
+-                    this.view.inputState.lastKeyCode = key.keyCode;
+-                    this.view.inputState.lastKeyTime = Date.now();
 -                    let flushed = this.flush();
-+                    // Patched (pnpm patch): flush would leave the DOM to a flush set for
-+                    // later, which would then apply this key a second time.
-+                    let flushed = this.forceFlush();
-                     if (!flushed && key.force)
-                         dispatchKey(this.dom, key.key, key.keyCode);
-                 }
-@@ -7402,7 +7459,7 @@ class DOMObserver {
+-                    if (!flushed && key.force)
+-                        dispatchKey(this.dom, key.key, key.keyCode);
+-                }
+-            };
+-            this.flushingAndroidKey = this.view.win.requestAnimationFrame(flush);
+-        }
+-        // Since backspace beforeinput is sometimes signalled spuriously,
+-        // Enter always takes precedence.
+-        if (!this.delayedAndroidKey || key == "Enter")
+-            this.delayedAndroidKey = {
+-                key, keyCode,
+-                // Only run the key handler when no changes are detected if
+-                // this isn't coming right after another change, in which case
+-                // it is probably part of a weird chain of updates, and should
+-                // be ignored if it returns the DOM to its previous state.
+-                force: this.lastChange < Date.now() - 50 || !!((_a = this.delayedAndroidKey) === null || _a === void 0 ? void 0 : _a.force)
+-            };
+-    }
+-    clearDelayedAndroidKey() {
+-        this.win.cancelAnimationFrame(this.flushingAndroidKey);
+-        this.delayedAndroidKey = null;
+-        this.flushingAndroidKey = -1;
++    // Patched (pnpm patch): hold off reading the DOM while such a key waits.
++    get delayedAndroidKey() {
++        return browser.android && this.view.inputState ? this.view.inputState.waitingKey : null;
+     }
+     flushSoon() {
+         if (this.delayedFlush < 0)
+             this.delayedFlush = this.view.win.requestAnimationFrame(() => { this.delayedFlush = -1; this.flush(); });
+     }
+-    forceFlush() {
++    forceFlush(key = null) {
+         if (this.delayedFlush >= 0) {
              this.view.win.cancelAnimationFrame(this.delayedFlush);
              this.delayedFlush = -1;
          }
 -        this.flush();
-+        return this.flush();
++        return this.flush(true, key);
      }
      pendingRecords() {
          for (let mut of this.observer.takeRecords())
-@@ -7634,6 +7691,10 @@ class EditContextManager {
-             if ((browser.mac || browser.android) && change.from == head - 1 &&
-                 /^\. ?$/.test(e.text) && view.contentDOM.getAttribute("autocorrect") == "off")
-                 change = { from, to, insert: Text.of([e.text.replace(".", " ")]) };
-+            // Patched (pnpm patch): this is what the waiting key did, so nothing waits any more.
-+            let waiting = view.observer.delayedAndroidKey;
-+            if (waiting && (waiting.key == "Enter" ? change.insert.lines > 1 : change.to > change.from))
-+                view.observer.clearDelayedAndroidKey();
-             this.pendingContextChange = change;
-             if (!view.state.readOnly) {
-                 let newLen = this.to - this.from + (change.to - change.from + change.insert.length);
-@@ -7976,12 +8037,21 @@ class EditorView {
+@@ -7444,11 +7524,11 @@ class DOMObserver {
+         return change;
+     }
+     // Apply pending changes, if any
+-    flush(readSelection = true) {
++    flush(readSelection = true, key = null) {
+         // Completely hold off flushing when pending keys are set—the code
+         // managing those will make sure processRecords is called and the
+         // view is resynchronized after
+-        if (this.delayedFlush >= 0 || this.delayedAndroidKey)
++        if (this.delayedFlush >= 0 || this.delayedAndroidKey != key)
+             return false;
+         if (readSelection)
+             this.readSelectionRange();
+@@ -7535,7 +7615,7 @@ class DOMObserver {
+         clearTimeout(this.parentCheck);
+         clearTimeout(this.resizeTimeout);
+         this.win.cancelAnimationFrame(this.delayedFlush);
+-        this.win.cancelAnimationFrame(this.flushingAndroidKey);
++        this.view.inputState.dropKey();
+         if (this.editContext) {
+             this.view.contentDOM.editContext = null;
+             this.editContext.destroy();
+@@ -7676,6 +7756,7 @@ class EditContextManager {
+             view.dispatch({ effects: setEditContextFormatting.of(Decoration.set(deco)) });
+         };
+         this.handlers.compositionstart = () => {
++            view.inputState.settleKey();
+             if (view.inputState.composing < 0) {
+                 view.inputState.composing = 0;
+                 view.inputState.compositionFirstChange = true;
+@@ -7976,12 +8057,20 @@ class EditorView {
          // apply it after the given transactions.
          let pendingKey = this.observer.delayedAndroidKey, domChange = null;
          if (pendingKey) {
@@ -178,7 +408,6 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
 +                // Only try to apply DOM changes if the transactions didn't
 +                // change the doc or selection.
 +                if (this.state.doc.eq(state.doc) && this.state.selection.eq(state.selection)) {
-+                    this.observer.clearDelayedAndroidKey();
 +                    domChange = read;
 +                }
 +                else {
@@ -188,21 +417,34 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
          }
          else {
              this.observer.clear();
-@@ -8042,7 +8112,12 @@ class EditorView {
+@@ -8042,8 +8131,15 @@ class EditorView {
                  if (dispatchFocus && this.state == dispatchFocus.startState)
                      this.dispatch(dispatchFocus);
                  if (domChange) {
 -                    if (!applyDOMChange(this, domChange) && pendingKey.force)
+-                        dispatchKey(this.contentDOM, pendingKey.key, pendingKey.keyCode);
 +                    // Patched (pnpm patch): the update forgot the last key, by which
 +                    // applyDOMChange knows the second line break of an Enter.
 +                    this.inputState.lastKeyCode = pendingKey.keyCode;
 +                    this.inputState.lastKeyTime = Date.now();
 +                    // A further update may have drawn over the change by now.
-+                    if (!this.state.doc.eq(state.doc) || !applyDOMChange(this, domChange) && pendingKey.force)
-                         dispatchKey(this.contentDOM, pendingKey.key, pendingKey.keyCode);
++                    if (this.state.doc.eq(state.doc))
++                        applyDOMChange(this, domChange);
++                    else
++                        pendingKey.force = true;
                  }
              });
-@@ -9163,7 +9238,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
+     }
+@@ -8061,6 +8157,8 @@ class EditorView {
+             this.viewState.state = newState;
+             return;
+         }
++        // Patched (pnpm patch): the key was meant for the state that goes.
++        this.inputState.dropKey();
+         this.updateState = 2 /* UpdateState.Updating */;
+         let hadFocus = this.hasFocus;
+         try {
+@@ -9163,7 +9261,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
  let currentKeyEvent = null;
  function runHandlers(map, event, view, scope) {
      currentKeyEvent = event;
@@ -213,7 +455,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
      let charCode = codePointAt(name, 0), isChar = codePointSize(charCode) == name.length && name != " ";
      let prefix = "", handled = false, prevented = false, stopPropagation = false;
      if (storedPrefix && storedPrefix.view == view && storedPrefix.scope == scope) {
-@@ -9552,9 +9629,13 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9552,9 +9652,13 @@ const cursorLayer = /*@__PURE__*/layer({
      above: true,
      markers(view) {
          let { state } = view, conf = state.facet(selectionConfig);
@@ -228,7 +470,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
              if (r.empty || conf.drawRangeCursor && !(prim && browser.ios && conf.iosSelectionHandles)) {
                  let className = prim ? "cm-cursor cm-cursor-primary" : "cm-cursor cm-cursor-secondary";
                  let cursor = r.empty ? r : EditorSelection.cursor(r.head, r.assoc);
-@@ -9570,7 +9651,8 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9570,7 +9674,8 @@ const cursorLayer = /*@__PURE__*/layer({
          let confChange = configChanged(update);
          if (confChange)
              setBlinkRate(update.state, dom);
@@ -238,7 +480,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
      },
      mount(dom, view) {
          setBlinkRate(view.state, dom);
-@@ -9583,9 +9665,9 @@ function setBlinkRate(state, dom) {
+@@ -9583,9 +9688,9 @@ function setBlinkRate(state, dom) {
  const selectionLayer = /*@__PURE__*/layer({
      above: false,
      markers(view) {
@@ -250,7 +492,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
                  for (let marker of RectangleMarker.forRange(view, "cm-selectionBackground", r))
                      markers.push(marker);
              }
-@@ -10294,13 +10376,15 @@ const tooltipConfig = /*@__PURE__*/Facet.define({
+@@ -10294,13 +10399,15 @@ const tooltipConfig = /*@__PURE__*/Facet.define({
      combine: values => {
          var _a, _b, _c;
          return ({
@@ -268,7 +510,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
  const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
      constructor(view) {
          this.view = view;
-@@ -10425,8 +10509,10 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10425,8 +10532,10 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
                  // Safari always sets offsetParent to null, even if a fixed
                  // element is positioned relative to a transformed parent. So
                  // we use this kludge to try and detect this.
@@ -280,7 +522,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
              }
              else {
                  // More conforming browsers will set offsetParent to the
-@@ -10463,7 +10549,6 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10463,7 +10572,6 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
          };
      }
      writeMeasure(measured) {
@@ -288,7 +530,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
          if (measured.makeAbsolute) {
              this.madeAbsolute = true;
              this.position = "absolute";
-@@ -10485,7 +10570,7 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10485,7 +10593,7 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
              }
              let arrow = tooltip.arrow ? tView.dom.querySelector(".cm-tooltip-arrow") : null;
              let arrowHeight = arrow ? 7 /* Arrow.Size */ : 0;
@@ -297,7 +539,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..108b0b4fde8fa0f74f72e56aa426db2c
              let offset = tView.offset || noOffset, ltr = this.view.textDirection == Direction.LTR;
              let left = size.width > space.right - space.left
                  ? (ltr ? space.left : space.right - size.width)
-@@ -10498,16 +10583,22 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10498,16 +10606,22 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
                  above == (space.bottom - pos.bottom > pos.top - space.top))
                  above = this.above[i] = !above;
              let spaceVert = (above ? pos.top - space.top : space.bottom - pos.bottom) - arrowHeight;
