@@ -1,6 +1,6 @@
 import type { Thread, Turn } from '../../../ai-providers/src/api'
 import { without } from '../../../platform/src/api'
-import type { Ended, Way } from '../commands/types'
+import type { Ended, Once } from '../commands/types'
 import type { Around } from './gather'
 import type { Mention } from './mentions'
 
@@ -9,8 +9,7 @@ export interface Queued {
   text: string
   chips: Mention[]
   around: Around
-  once?: Way
-  signal?: AbortSignal
+  once?: Once
   settle?: (ended: Ended) => void
   at: 'gathering' | 'leaving' | 'taken' | 'steering' | 'next' | 'back'
 }
