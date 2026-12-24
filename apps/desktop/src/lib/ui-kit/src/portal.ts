@@ -20,10 +20,18 @@ export function layerHolds(held: Pick<Element, 'contains'> | null | undefined, t
   }
   return false
 }
+export function leaveField(held: Element): void {
+  const at = document.activeElement
+  if (at instanceof HTMLElement && held.contains(at)) at.blur()
+}
+function takeOff(node: HTMLElement): void {
+  leaveField(node)
+  node.remove()
+}
 export function portal(node: HTMLElement) {
   if (node.parentElement) origins.set(node, node.parentElement)
   document.body.append(node)
-  return { destroy: () => node.remove() }
+  return { destroy: () => takeOff(node) }
 }
 export interface Hanging {
   side?: 'below' | 'above'
@@ -154,7 +162,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
       cancelAnimationFrame(frame)
       for (const one of moved) window.removeEventListener(one, soon, { capture: true })
       sized?.disconnect()
-      node.remove()
+      takeOff(node)
     },
   }
 }

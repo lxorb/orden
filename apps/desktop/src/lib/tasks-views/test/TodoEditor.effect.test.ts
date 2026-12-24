@@ -71,6 +71,16 @@ describe('the todo editor, while the todo changes elsewhere', () => {
     flushSync()
     expect(onchange).toHaveBeenCalledWith({ title: 'Call Ann today' })
   })
+  test('writes what is being typed when it goes while the caret is still in it', () => {
+    const { onchange, field } = editor(todo({}))
+    const title = field('Title')
+    title.focus()
+    title.value = 'Call Ann today'
+    title.dispatchEvent(new Event('input', { bubbles: true }))
+    close?.()
+    close = undefined
+    expect(onchange).toHaveBeenCalledWith({ title: 'Call Ann today' })
+  })
   test('follows a change elsewhere after a blur that only trimmed what was typed', () => {
     const { props, onchange, field } = editor(todo({}))
     const title = field('Title')
