@@ -38,22 +38,25 @@ async function accountAt(env: Env, email: string): Promise<string | null> {
   const row = await env.DB.prepare('select id from users where email = ?').bind(email).first<{ id: string }>()
   return row?.id ?? null
 }
-async function closeRooms(env: Env, seats: Held, [space, item, person]: Place, role: 'none' | 'read'): Promise<void> {
+export async function seatChanged(
+  env: Env,
+  seats: Held,
+  [space, item, person]: Place,
+  role: Given | 'none',
+): Promise<void> {
   const who = seats === 'guest_members' ? person : await accountAt(env, person)
   if (!who) return
   await Promise.all([
     roomsRevoked(env, space, [who], role, item),
     askHub(env, who, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' }),
+    askHub(env, who, 'chats', { 'x-orden-space': space }),
   ])
 }
 export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
   const gone = await dropSeat(env, seats, place)
   if (seats === 'guest_members') await forgetEmptyGuest(env, place[2])
-  await closeRooms(env, seats, place, 'none')
+  await seatChanged(env, seats, place, 'none')
   return gone
-}
-export async function narrowed(env: Env, seats: Held, place: Place, was: Given | undefined, role: Given) {
-  if (was === 'write' && role === 'read') await closeRooms(env, seats, place, 'read')
 }
 export async function admit(env: Env, place: Place, role: Given, changesRole = false): Promise<boolean> {
   const { meta } = await env.DB.prepare(
