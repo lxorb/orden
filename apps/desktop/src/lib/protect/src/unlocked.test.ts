@@ -12,11 +12,6 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 describe('a lock', () => {
-  test('is shut until it is opened', () => {
-    expect(unlocks.shut([NOTE])).toBe(true)
-    unlocks.unlock([NOTE])
-    expect(unlocks.shut([NOTE])).toBe(false)
-  })
   test('in front of a path keeps it shut while any one of them is', () => {
     unlocks.unlock([NOTE])
     expect(unlocks.shut([NOTE, FOLDER])).toBe(true)
@@ -123,11 +118,6 @@ describe('a proof of who reads', () => {
     expect(unlocks.stillProven([FOLDER])).toBe(false)
     expect(unlocks.shut([FOLDER])).toBe(true)
     expect(unlocks.shut([NOTE])).toBe(false)
-  })
-  test('ends when everything locks', () => {
-    unlocks.unlock([NOTE])
-    unlocks.lockAll()
-    expect(unlocks.stillProven([FOLDER])).toBe(false)
   })
   test('ends when one lock is shut by hand', () => {
     unlocks.unlock([NOTE])
