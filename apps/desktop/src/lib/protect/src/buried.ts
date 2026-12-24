@@ -213,7 +213,8 @@ export async function returning(
     const one = comingBack(back, root, at, at, false)
     if (!one) return land()
     const held = locks.held(root)
-    const ways = Object.fromEntries(Object.entries(one.ways).filter(([key]) => !(key in held)))
+    const laid = crossings.now[back]?.ways ?? {}
+    const ways = Object.fromEntries(Object.entries(one.ways).filter(([key]) => !(key in held) || key in laid))
     if (here) noted(back, { ...one, ways, unless: back })
     locks.lay(root, ways)
     let place: string | null
