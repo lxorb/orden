@@ -1,9 +1,10 @@
 import { isRecord } from '../../../platform/src/api'
-import { type Part, record, sseJson, text, type Turn } from '../../../ai-providers/src/api'
+import { type Part, present, record, sseJson, text, type Turn } from '../../../ai-providers/src/api'
 
 export type FileChange =
   | { id: string; kind: 'moved'; from: string; path: string; space?: string }
   | { id: string; kind: 'trashed'; path: string; space?: string }
+export type FileStep = FileChange | { id: string; kind: 'made'; path: string; space?: string }
 type Tool = Extract<Part, { kind: 'tool' }>
 export function verbOf(name: string): string {
   return name.replace(/^mcp__orden__/, '')
@@ -34,24 +35,26 @@ export function spaceNamed<T extends { id: string; name: string }>(spaces: reado
     spaces.find((one) => one.name.toLowerCase() === folded)
   )
 }
-export function fileChangeOf({ key, part }: Ran): FileChange | null {
-  const verb = verbOf(part.verb)
+export function fileStepOf({ key, part }: Ran): FileStep | null {
   const said = answerOf(part)
-  const space = spaceOfCall(part)
-  const where = space ? { space } : {}
-  if (verb === 'move_file') {
-    const from = text(said?.from)
-    const to = text(said?.to)
-    return from && to && from !== to ? { id: key, kind: 'moved', from, path: to, ...where } : null
+  const path = text(said?.path)
+  const what = { id: key, path, ...present({ space: spaceOfCall(part) }) }
+  switch (verbOf(part.verb)) {
+    case 'move_file': {
+      const from = text(said?.from)
+      const to = text(said?.to)
+      return from && to && from !== to ? { ...what, kind: 'moved', from, path: to } : null
+    }
+    case 'trash_file':
+      return path && said?.trashed === true ? { ...what, kind: 'trashed' } : null
+    case 'create_note':
+      return path && said?.created === true ? { ...what, kind: 'made' } : null
+    default:
+      return null
   }
-  if (verb === 'trash_file' && said?.trashed === true) {
-    const path = text(said.path)
-    return path ? { id: key, kind: 'trashed', path, ...where } : null
-  }
-  return null
 }
 export function fileChangesOf(turns: readonly Turn[], done: ReadonlySet<string>): FileChange[] {
   return ranIn(turns)
-    .map(fileChangeOf)
-    .filter((one): one is FileChange => one !== null && !done.has(one.id))
+    .map(fileStepOf)
+    .filter((one): one is FileChange => one !== null && one.kind !== 'made' && !done.has(one.id))
 }

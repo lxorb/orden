@@ -335,7 +335,7 @@ describe('a rewind', () => {
       fake.away = fake.returning = false
     }
     expect(busy.trouble).toBeTruthy()
-    expect(review.plan(thread, 'make')?.made).toHaveLength(1)
+    expect(review.plan(thread, 'make')?.steps).toHaveLength(1)
   })
   test('and puts back nothing in a folder shared to be read, telling so', async () => {
     const thread = await madeNote()
@@ -397,7 +397,7 @@ describe('a rewind', () => {
         },
       ],
     )
-    expect(review.plan(thread, 'make')?.made).toEqual([])
+    expect(review.plan(thread, 'make')?.steps).toEqual([])
     await review.rewind(thread, 'make', 'both', panelOf())
     expect(fake.removed).toEqual([])
     expect(fake.desk.fileOf('Projects.md')).toBe('my own words')
@@ -847,7 +847,7 @@ describe('a change', () => {
     ])
     const [first] = review.changes(thread)
     if (!first) throw new Error('changed')
-    expect(await review.undo([first])).toBe(1)
+    await review.undo([first])
     expect(fake.desk.panes['u.md']?.text).toBe('alpha OMEGA')
     expect(review.said).toBe('and 1 after it')
     expect(review.changes(thread)).toHaveLength(1)

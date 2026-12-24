@@ -111,7 +111,7 @@ describe('the rewind plan', () => {
       ]),
     ]
     const plan = planFor({ turns }, 'm1', [])
-    expect(plan?.made).toEqual([expect.objectContaining({ path: 'Plan.md', space: 'Work' })])
+    expect(plan?.steps).toEqual([{ id: 'a1:0', kind: 'made', path: 'Plan.md', space: 'Work' }])
     expect(plan?.lasting).toBe(false)
     expect(plan?.choices[0]).toBe('both')
     const clicked = [you('m1', 10), model('a1', 11, [tool('browser_click', { ref: 'e1' })])]
@@ -133,7 +133,7 @@ describe('the rewind plan', () => {
       ]),
     ]
     expect(fileChangesOf(turns, new Set())).toEqual([])
-    expect(planFor({ turns }, 'm1', [])?.made ?? []).toEqual([])
+    expect(planFor({ turns }, 'm1', [])?.steps).toEqual([])
   })
   test('takes a note moved or deleted since back, rather than calling it lasting', () => {
     const turns = [
@@ -147,12 +147,12 @@ describe('the rewind plan', () => {
     const plan = planFor({ turns }, 'm1', [])
     expect(plan?.lasting).toBe(false)
     expect(plan?.choices[0]).toBe('both')
-    expect(plan?.files).toEqual([
-      { id: 'a1:0', kind: 'moved', from: 'Plan.md', path: 'Old/Plan.md' },
+    expect(plan?.steps).toEqual([
       { id: 'a1:1', kind: 'trashed', path: 'Herons.md', space: 'Work' },
+      { id: 'a1:0', kind: 'moved', from: 'Plan.md', path: 'Old/Plan.md' },
     ])
     expect(fileChangesOf(turns, new Set(['a1:1']))).toHaveLength(1)
-    expect(planFor({ turns }, 'm1', [], new Set(['a1:0', 'a1:1']))?.files).toEqual([])
+    expect(planFor({ turns }, 'm1', [], new Set(['a1:0', 'a1:1']))?.steps).toEqual([])
   })
   test('tells apart calls a server gave the same id, in one answer, in the next and in another thread', () => {
     const call = (verb: string, text: string) => ({ ...tool(verb, {}, text), id: 'call_0' })
@@ -168,9 +168,9 @@ describe('the rewind plan', () => {
     expect(fileChangesOf(turns, done).map((one) => one.path)).toEqual(['D.md', 'B.md', 'D.md'])
     expect(fileChangesOf(other, done)).toHaveLength(2)
     const plan = planFor({ turns }, 'm1', [], done)
-    expect(plan?.files).toEqual(fileChangesOf(turns, done))
-    expect(plan?.made).toHaveLength(2)
-    expect(planFor({ turns: other }, 'm3', [], new Set(plan?.made.map((one) => one.id)))?.made).toHaveLength(1)
+    const ids = plan?.steps.flatMap((one) => (one.kind === 'edits' ? [] : [one.id])) ?? []
+    expect(ids).toEqual(['a2:2', 'a2:1', 'a2:0', 'a1:2', 'a1:1'])
+    expect(planFor({ turns: other }, 'm3', [], new Set(ids))?.steps).toHaveLength(3)
   })
 })
 describe('an edited message', () => {

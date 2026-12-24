@@ -1,20 +1,12 @@
 import type { Thread, Turn } from '../../../ai-providers/src/api'
 import { type Change, changesSince, checkpoints } from './changes'
-import { answerOf, type FileChange, fileChangeOf, type Ran, ranIn, spaceOfCall, verbOf } from './files'
+import { answerOf, type FileStep, fileStepOf, type Ran, ranIn, verbOf } from './files'
 
 export type Choice = 'both' | 'conversation' | 'notes' | 'summarize-from' | 'summarize-to'
-export interface Made {
-  id: string
-  path: string
-  space?: string
-}
-export type Step =
-  { kind: 'edits'; changes: Change[] } | { kind: 'file'; file: FileChange } | { kind: 'made'; made: Made }
+export type Step = { kind: 'edits'; changes: Change[] } | FileStep
 export interface Plan {
   turn: Turn
   changes: Change[]
-  made: Made[]
-  files: FileChange[]
   steps: Step[]
   lasting: boolean
   choices: Choice[]
@@ -23,14 +15,10 @@ const LOOKS =
   /^(read_|list_|search_|get_|pdf_highlights$|approval_status$|agent_status$|browser_(snapshot|read|find|screenshot|console|network|tabs|wait|downloads)$)/
 const EDITS = new Set(['edit_note', 'write_note', 'append_note', 'add_picture', 'set_property', 'set_task'])
 const MOVES = new Set(['move_file', 'trash_file'])
-function madeBy({ key, part }: Ran): Made | null {
-  if (verbOf(part.verb) !== 'create_note') return null
-  const said = answerOf(part)
-  if (said?.created !== true) return null
-  const path = said.path
-  if (typeof path !== 'string' || !path) return null
-  const space = spaceOfCall(part)
-  return space ? { id: key, path, space } : { id: key, path }
+function lasts({ part }: Ran): boolean {
+  const verb = verbOf(part.verb)
+  const onCanvas = verb === 'add_picture' && Array.isArray(answerOf(part)?.made)
+  return onCanvas || !(LOOKS.test(verb) || EDITS.has(verb) || MOVES.has(verb))
 }
 export function planFor(
   thread: Pick<Thread, 'turns'>,
@@ -43,30 +31,14 @@ export function planFor(
   const found = marks[at]
   if (!found) return null
   const since = changesSince(changes, thread.turns, turn)
-  const made: Made[] = []
-  const files: FileChange[] = []
-  const acts: { at: number; step: Step }[] = []
+  const acts: { at: number; step: FileStep }[] = []
   let lasting = false
   for (const ran of ranIn(thread.turns.slice(thread.turns.indexOf(found)))) {
-    const verb = verbOf(ran.part.verb)
-    const onCanvas = verb === 'add_picture' && Array.isArray(answerOf(ran.part)?.made)
-    if (LOOKS.test(verb) || (EDITS.has(verb) && !onCanvas)) continue
-    const file = madeBy(ran)
-    const moved = fileChangeOf(ran)
-    const at = ran.part.at ?? 0
-    if (file) {
-      if (!done.has(file.id)) {
-        made.push(file)
-        acts.push({ at, step: { kind: 'made', made: file } })
-      }
-    } else if (moved) {
-      if (!done.has(moved.id)) {
-        files.push(moved)
-        acts.push({ at, step: { kind: 'file', file: moved } })
-      }
-    } else if (!MOVES.has(verb)) lasting = true
+    const step = fileStepOf(ran)
+    if (!step) lasting ||= lasts(ran)
+    else if (!done.has(step.id)) acts.push({ at: ran.part.at ?? 0, step })
   }
-  const notes = since.length > 0 || made.length > 0 || files.length > 0
+  const notes = since.length > 0 || acts.length > 0
   const choices: Choice[] = [
     ...(notes ? (['both'] as const) : []),
     'conversation',
@@ -74,15 +46,7 @@ export function planFor(
     'summarize-from',
     ...(at > 0 ? (['summarize-to'] as const) : []),
   ]
-  return {
-    turn: found,
-    changes: since,
-    made,
-    files,
-    steps: stepsBack(acts, since),
-    lasting,
-    choices,
-  }
+  return { turn: found, changes: since, steps: stepsBack(acts, since), lasting, choices }
 }
 function stepsBack(acts: readonly { at: number; step: Step }[], changes: readonly Change[]): Step[] {
   const steps: Step[] = []

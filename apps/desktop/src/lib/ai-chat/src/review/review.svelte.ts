@@ -4,10 +4,9 @@ import { carryIntoEditors, type SharedDoc, StateEffect } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
 import { onTracks, putBackIn, trackedAgents, tracksAside, tracksOf, undoSomeIn } from '../../../agent-docs/src/late'
 import { busy } from '../../../ui-kit/src/api'
-import { asked, insideSpace, notePath, withinSpace, dur, missingFrom, onceAFrame } from '../../../platform/src/api'
+import { withinSpace, dur, onceAFrame } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
-import { writeIfAbsent } from '../../../file-writes/src/api'
 import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
 import { forgetCutCompaction } from '../chat/threads'
 import { readOutside, SUMMED_OUTSIDE, toldTurn } from '../chat/transcript'
@@ -27,9 +26,9 @@ import {
   reviewedAt,
   reviewedTurns,
 } from './changes'
-import { markUnmade, redoFile, rootOf, undoFile } from './file-ops'
-import { type FileChange, fileChangesOf } from './files'
-import { type Choice, type Made, planFor, type Plan, type Step } from './plan'
+import { redoFile, undoFile } from './file-ops'
+import { type FileChange, fileChangesOf, type FileStep } from './files'
+import { type Choice, planFor, type Plan, type Step } from './plan'
 import { summarized } from './summary'
 import { engineOf } from '../store/setup'
 
@@ -40,22 +39,19 @@ export interface ReviewPanel {
   unfill(thread: Thread, text: string): void
   touched(thread: Thread): void
 }
-type Taken =
-  | { kind: 'edits'; token: string; agents: string[] }
-  | { kind: 'made'; id: string; path: string; words: string }
-  | { kind: 'file'; file: FileChange }
+type Taken = { kind: 'edits'; token: string; agents: string[] } | FileStep
 interface Redo {
   thread: string
   taken: Taken[]
   turns: Turn[] | null
   compaction?: Thread['compaction']
 }
-interface Went {
-  more: number
-  short: boolean
+class Went {
+  more = 0
+  short = false
 }
-function saidShort(): void {
-  busy.failed('Part of this could not be undone')
+function saidShort({ short }: Pick<Went, 'short'>): void {
+  if (short) busy.failed('Part of this could not be undone')
 }
 const FADE = 170
 function keyOf(note: NoteDoc): string {
@@ -154,41 +150,42 @@ class Review {
       this.draw()
     }, dur(FADE))
   }
-  async undo(changes: readonly Edit[], token?: string): Promise<number> {
-    return this.told(await this.take(changes, token))
+  async undo(changes: readonly Edit[]): Promise<void> {
+    const went = new Went()
+    await this.take(changes, went)
+    this.told(went)
   }
-  private told({ more, short }: Went): number {
+  private told({ more, short }: Went): void {
     if (more) this.say(more === 1 ? 'and 1 after it' : `and ${more} after it`)
-    if (short) saidShort()
-    return more
+    saidShort({ short })
   }
-  private async take(changes: readonly Edit[], token?: string): Promise<Went> {
-    let more = 0
-    let short = false
+  private async take(changes: readonly Edit[], went: Went, token?: string): Promise<void> {
     const where = changes.map((change) => {
       const now = [...tracksOf(change.agent)].find(([, track]) => track.ids.includes(change.id))
       return { ...change, path: now?.[0] ?? change.path }
     })
     for (const { agent, path, changes: group } of inNotes(where)) {
       const asked = new Set(group.map((one) => one.id))
-      const went = await undoSomeIn({ id: agent, name: agent }, path, asked, token).catch(
+      const gone = await undoSomeIn({ id: agent, name: agent }, path, asked, token).catch(
         (error: unknown): string[] => {
           console.warn(`no edits taken back in ${path}: ${String(error)}`)
           return []
         },
       )
-      more += went.filter((id) => !asked.has(id)).length
-      if ([...asked].some((id) => !went.includes(id))) short = true
+      went.more += gone.filter((id) => !asked.has(id)).length
+      went.short ||= [...asked].some((id) => !gone.includes(id))
     }
-    return { more, short }
   }
   async undoAll(thread: Reviewed & Thread, files: readonly FileChange[]): Promise<void> {
-    const back = await this.filesBack(thread, files)
-    const { more, short } = await this.take(this.shown(thread))
-    this.told({ more, short: short || !back })
+    const went = new Went()
+    await this.filesBack(thread, files, went)
+    await this.take(this.shown(thread), went)
+    this.told(went)
   }
   async undoFiles(thread: Thread, files: readonly FileChange[]): Promise<void> {
-    if (!(await this.filesBack(thread, files))) saidShort()
+    const went = new Went()
+    await this.filesBack(thread, files, went)
+    saidShort(went)
   }
   keepAll(thread: Reviewed, files: readonly FileChange[]): void {
     this.keep(this.shown(thread, true))
@@ -197,13 +194,16 @@ class Review {
   keepFiles(files: readonly FileChange[]): void {
     for (const one of files) this.filesDone.add(one.id)
   }
-  private async filesBack(thread: Thread, files: readonly FileChange[]): Promise<boolean> {
-    let whole = true
+  private async filesBack(thread: Thread, files: readonly FileStep[], went: Went): Promise<FileStep[]> {
+    const gone: FileStep[] = []
     for (const one of [...files].reverse()) {
-      if (await undoFile(one, thread)) this.filesDone.add(one.id)
-      else whole = false
+      const back = await undoFile(one, thread)
+      if (back === false) went.short = true
+      if (!back) continue
+      this.filesDone.add(one.id)
+      gone.push(one)
     }
-    return whole
+    return gone
   }
   private judge(agent: string, path: string): string | null {
     const provider = providerOf(agent)
@@ -279,13 +279,6 @@ class Review {
       else this.marked.delete(note)
     }
   }
-  openRewind(thread: Thread, panel: ReviewPanel, turn: string | null = null): void {
-    this.listing = null
-    this.sheet = { thread, panel, turn }
-  }
-  closeRewind(): void {
-    this.sheet = null
-  }
   async rewind(thread: Thread, turn: string, choice: Choice, panel: ReviewPanel): Promise<void> {
     await alone(thread, panel, (signal) => this.back(thread, turn, choice, panel, signal))
     this.sheet = null
@@ -334,38 +327,16 @@ class Review {
   }
   private async stepsBack(thread: Thread, steps: readonly Step[]): Promise<Taken[]> {
     const taken: Taken[] = []
-    let short = false
+    const went = new Went()
     for (const step of steps) {
       if (step.kind === 'edits') {
         const token = crypto.randomUUID()
-        const went = await this.take(step.changes, token)
-        short ||= went.short
+        await this.take(step.changes, went, token)
         taken.push({ kind: 'edits', token, agents: [...new Set(step.changes.map((one) => one.agent))] })
-      } else if (step.kind === 'file') {
-        if (await this.filesBack(thread, [step.file])) taken.push(step)
-        else short = true
-      } else {
-        const gone = await this.unmake(thread, step.made)
-        if (gone === 'stayed') short = true
-        else if (gone) {
-          this.filesDone.add(step.made.id)
-          taken.push({ kind: 'made', id: step.made.id, ...gone })
-        }
-      }
+      } else taken.push(...(await this.filesBack(thread, [step], went)))
     }
-    if (short) saidShort()
+    saidShort(went)
     return taken
-  }
-  private async unmake(thread: Thread, one: Made): Promise<{ path: string; words: string } | 'stayed' | null> {
-    const root = rootOf(one, thread)
-    if (!root) return 'stayed'
-    const path = insideSpace(root, notePath(one.path) ?? one.path)
-    const words = await workspace.noteText(path).catch(() => null)
-    if (words !== null) await workspace.remove(path, false).catch(() => undefined)
-    if (!(await missingFrom(root, path))) return 'stayed'
-    if (words === null) return null
-    markUnmade(path)
-    return { path, words }
   }
   canRedo(thread: Pick<Thread, 'id'> | null): boolean {
     return !!thread && this.redo?.thread === thread.id
@@ -376,11 +347,11 @@ class Review {
   private async again(thread: Thread, panel: ReviewPanel): Promise<void> {
     const redo = this.redo
     if (redo?.thread !== thread.id) return
-    let short = false
+    const went = new Went()
     try {
       const left = [...redo.taken]
       for (let one = left.at(-1); one; one = left.at(-1)) {
-        short = (await this.doAgain(one, thread)) || short
+        if (!(await this.doAgain(one, thread))) went.short = true
         left.pop()
         this.redo = { ...redo, taken: [...left] }
       }
@@ -393,27 +364,19 @@ class Review {
         panel.touched(thread)
         await rewound(thread)
       }
-      if (short) saidShort()
+      saidShort(went)
     } catch (error) {
       console.warn(`a Redo stopped: ${String(error)}`)
-      saidShort()
+      saidShort({ short: true })
     }
   }
   private async doAgain(one: Taken, thread: Thread): Promise<boolean> {
-    if (one.kind === 'file') {
-      await redoFile(one.file, thread)
-      this.filesDone.delete(one.file.id)
-      return false
+    if (one.kind !== 'edits') {
+      const back = await redoFile(one, thread)
+      if (back) this.filesDone.delete(one.id)
+      return back
     }
-    if (one.kind === 'made') {
-      if ((await workspace.noteText(one.path).catch(() => null)) !== null) return true
-      if (!(await asked(() => writeIfAbsent(one.path, one.words)))) return true
-      await workspace.fileCame(one.path, 'file', null)
-      await workspace.loadTree()
-      this.filesDone.delete(one.id)
-      return false
-    }
-    let short = false
+    let whole = true
     for (const agent of one.agents) {
       for (const [path, track] of tracksOf(agent)) {
         if (!track.holds(one.token)) continue
@@ -421,10 +384,10 @@ class Review {
           console.warn(`no edits put back in ${path}: ${String(error)}`)
           return []
         })
-        if (!back.length) short = true
+        whole &&= back.length > 0
       }
     }
-    return short
+    return whole
   }
   private forgetRedo(): void {
     const redo = this.redo

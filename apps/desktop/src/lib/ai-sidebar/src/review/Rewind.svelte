@@ -61,7 +61,7 @@
     lit = Math.max(0, at)
     picked = null
   }
-  const close = () => review.closeRewind()
+  const close = () => (review.sheet = null)
   $effect(() => layer(focused, close, undefined, null))
   $effect(() => layer(focused && picked !== null && sheet.turn === null, toList, undefined, null))
   function keys(event: KeyboardEvent) {

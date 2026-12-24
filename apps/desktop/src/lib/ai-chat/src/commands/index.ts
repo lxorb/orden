@@ -31,7 +31,7 @@ function row(usage: string, synonyms: string[], description: string, run: Run): 
   const [name = '', ...args] = usage.split(' ')
   return { name, args: args.join(' '), synonyms, description, run }
 }
-const reviewing = () => import('../review/commands')
+const reviewing = () => import('../review/index')
 function onOff(args: string): boolean | undefined {
   const word = args.trim().toLowerCase()
   return word === 'on' ? true : word === 'off' ? false : undefined
@@ -86,7 +86,9 @@ const ROWS: readonly Row[] = [
   row('fork [prompt]', [], 'Copy it into the background', ({ args, thread, panel }) => {
     if (thread) fork(panel, thread, args)
   }),
-  row('rewind', ['undo', 'checkpoint'], 'Go back to a message', async (asked) => (await reviewing()).rewind(asked)),
+  row('rewind', ['undo', 'checkpoint'], 'Go back to a message', async ({ thread, panel }) =>
+    (await reviewing()).openRewind(thread, panel),
+  ),
   row('compact [focus]', [], 'Summarize the older turns', ({ args, panel }) => panel.compact(args || undefined)),
   row('autocompact [auto|<tokens>|off]', [], 'When it compacts', inThread(autocompact)),
   row('context [all]', [], 'What fills the window', ({ panel }) => panel.openContext()),
@@ -145,7 +147,7 @@ const ROWS: readonly Row[] = [
   row('explain', [], 'Explain', asking(explainPrompt)),
   row('summarize [note]', [], 'Summarize', asking(summarizePrompt, { mode: 'auto' })),
   row('review [note|changes]', ['code-review'], 'Review', asking(reviewPrompt, { mode: 'auto' })),
-  row('diff', ['changes'], 'What it changed', async (asked) => (await reviewing()).changes(asked)),
+  row('diff', ['changes'], 'What it changed', async ({ thread }) => (await reviewing()).listChanges(thread)),
   row('tasks [filter|words]', [], 'To-dos', inThread(showTasks)),
   row('today [wishes]', ['plan-day'], 'Plan my day', asking(planPrompt, { mode: 'auto' })),
   row('catchup [chat]', [], 'What I missed in chats', inThread(catchup)),
