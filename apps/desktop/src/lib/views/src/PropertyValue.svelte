@@ -22,10 +22,11 @@
   } = $props()
   const uid = $props.id()
   const offered = $derived(choices?.filter((one) => !property.items.includes(one)) ?? [])
-  function commitOnEnter(event: KeyboardEvent) {
+  function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    if (event.key === 'Escape') event.currentTarget.value = property.value
     if (event.key !== 'Enter') return
     event.preventDefault()
-    if (event.currentTarget instanceof HTMLElement) event.currentTarget.blur()
+    event.currentTarget.blur()
   }
   const day = $derived(property.value.slice(0, 10))
   const clock = $derived(property.value.slice(11, 16))
@@ -59,6 +60,7 @@
         list={offered.length ? `${uid}-offered` : undefined}
         use:focusOnMount
         onkeydown={(event) => {
+          if (event.key === 'Escape') event.currentTarget.value = ''
           if (event.key !== 'Enter') return
           event.preventDefault()
           addItem(event.currentTarget)
@@ -115,7 +117,7 @@
       readonly={!writable}
       aria-label={property.key}
       use:focusOnMount
-      onkeydown={commitOnEnter}
+      onkeydown={onFieldKey}
       onchange={(event) => onwrite(event.currentTarget.value || null)}
     />
   {/if}

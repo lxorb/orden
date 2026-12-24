@@ -106,6 +106,22 @@ test('a cell being edited stays with its row and its words while the rows are so
   expect(words()).toEqual(['b.md', '0', 'a.md', '1'])
   expect(on()).toBe('1')
 })
+test.each([
+  ['Enter', [{ path: 'a.md', change: { note: { price: 7 } } }]],
+  ['Escape', []],
+])('%s ends the editing of a cell and gives the focus back to it', async (key, writes) => {
+  await shown(NOTES, [priced('a.md', 1), priced('b.md', 2)])
+  edit(1)
+  const box = field()
+  if (!box) throw new Error('no field')
+  box.value = '7'
+  box.addEventListener('blur', () => box.value !== '1' && box.dispatchEvent(new Event('change', { bubbles: true })))
+  box.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  await settle()
+  expect(field()).toBeNull()
+  expect(written()).toEqual(writes)
+  expect(document.activeElement).toBe(target.querySelector('.cell.on'))
+})
 test('a cell being edited keeps its words when its row leaves the table, and then nothing is chosen', async () => {
   await shown(NOTES, [priced('a.md', 1), priced('b.md', 2)])
   edit(1)

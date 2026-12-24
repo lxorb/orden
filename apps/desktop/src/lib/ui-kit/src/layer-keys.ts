@@ -37,8 +37,8 @@ export function keyElsewhere(event: Event, host?: Element | null): boolean {
 }
 type Hears = (event: KeyboardEvent) => void
 export function tabKeys(front: () => boolean, pressed: Hears, released?: Hears): Attachment<HTMLElement> {
-  const nowhere = (event: Event) => event.target === document.body
   return (host) => {
+    const nowhere = ({ target }: Event) => target !== host && target instanceof Node && target.contains(host)
     const stops = [
       on(host, 'keydown', (event) => {
         if (!keyElsewhere(event, host)) pressed(event)

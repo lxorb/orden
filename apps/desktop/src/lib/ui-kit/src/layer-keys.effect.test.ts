@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest'
 
-const { keyElsewhere } = await import('./layer-keys')
+const { keyElsewhere, tabKeys } = await import('./layer-keys')
 afterEach(() => {
   document.body.replaceChildren()
 })
@@ -120,5 +120,21 @@ describe('a key pressed in a layer', () => {
     press(at('.row'), 'q')
     press(at('.in'), 'q')
     expect(held).toEqual([false, true])
+  })
+})
+describe('a view in front', () => {
+  test('hears each key once, from itself, from inside it and from all it lies in, and none from beside it', () => {
+    const at = built(`
+      <div class="pane" tabindex="-1"><div class="host" tabindex="-1"><span class="row"></span></div></div>
+      <div class="beside" tabindex="-1"></div>`)
+    const heard: string[] = []
+    const stop = tabKeys(
+      () => true,
+      (event) => heard.push((event.target as Element).className),
+    )(at('.host') as HTMLElement)
+    for (const one of ['.host', '.row', '.pane', '.beside']) struck(at(one), 'z', { ctrlKey: true })
+    struck(document.body, 'z', { ctrlKey: true })
+    if (stop) stop()
+    expect(heard).toEqual(['host', 'row', 'pane', ''])
   })
 })
