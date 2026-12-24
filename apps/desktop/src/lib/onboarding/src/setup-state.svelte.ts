@@ -1,34 +1,31 @@
-import { unawaited } from '@orden/contracts'
 import type { Importer } from '@orden/contracts'
 import { bringing, mcpImporting } from './bring'
-import { BROWSERS, type Preset, type PresetSetting } from './catalog'
-import { type Answers, firstStep, markdownStyleFor, onLinux, type Reach, shows, type Step, stepAfter } from './flow'
+import { BROWSERS, PLANS, type Preset, type PresetSetting } from './catalog'
+import { signInKind } from './connect'
+import { type Answers, hidesMarks, onLinux, type Reach, shows, type Step, stepAfter } from './flow'
 import { gate } from './gate.svelte'
-import { heardBefore, progressIn } from './kept'
+import { progressIn } from './kept'
 import { account } from '../../accounts/src/api'
+import { swipeChoice } from '../../back-swipe/src/api'
+import { setCoding } from '../../gates/src/api'
 import { modes } from '../../modes/src/api'
 import { isMobile, isNative, platform } from '../../platform/src/api'
 import { visitorOf } from '../../showcase/src/api'
+import { tabCycle } from '../../tab-cycle/src/api'
+import { fitTabs, iconTabs } from '../../tab-strip/src/api'
 import { stepped } from '../../usage/src/api'
 
-interface Issue {
-  id: number
-  text: string
-}
-const blank = (): Answers => ({ browser: null, notes: null, code: null })
+const importerOf = (browser: string | null): Importer | null =>
+  BROWSERS.find((one) => one.id === browser)?.importer ?? null
 class Setup {
-  answers = $state<Answers>(blank())
+  answers = $state<Answers>({ browser: null, notes: null, code: null })
   forward = $state(true)
-  issues = $state.raw<Issue[]>([])
-  here = $state<ReadonlySet<Importer>>(new Set())
+  issues = $state.raw<readonly string[]>([])
   signedIn = $state(false)
-  signIns = $state(false)
-  phone = $state(isMobile)
-  linux = $state(onLinux(isNative ? platform() : null, typeof window === 'undefined' ? null : visitorOf(window)))
-  connected = $state(false)
+  linux = onLinux(isNative ? platform() : null, typeof window === 'undefined' ? null : visitorOf(window))
   mcp = $state.raw<Awaited<ReturnType<typeof mcpImporting>>>(null)
+  private here = $state.raw<ReadonlySet<Importer>>(new Set())
   private trail = $state.raw<readonly Step[]>([])
-  private told = 0
   get step(): Step {
     return this.trail.at(-1) ?? 'account'
   }
@@ -38,49 +35,30 @@ class Setup {
     if (kept) this.begin(kept.signedIn, kept.answers, kept.trail)
     else this.begin(account.signedIn)
   }
-  begin(signedIn: boolean, answers = blank(), trail?: readonly Step[]) {
+  begin(signedIn: boolean, answers: Answers = { browser: null, notes: null, code: null }, trail?: readonly Step[]) {
     this.signedIn = signedIn
     this.answers = answers
-    this.assumeCoding()
-    this.trail = trail ?? [firstStep(this.answers, this.reach)]
+    if (this.linux && answers.code === null) this.code(true)
+    this.trail = trail ?? [stepAfter(null, this.answers, this.reach)]
     this.keep()
     stepped(`setup-${this.step}`)
   }
-  private assumeCoding() {
-    if (!this.linux || this.answers.code !== null) return
-    this.answers = { ...this.answers, code: 'yes' }
-    void settleCoding(true, true)
-  }
   async look() {
-    unawaited(
-      mcpImporting()
-        .catch(() => null)
-        .then((mcp) => (this.mcp = mcp)),
-    )
-    if (__AI__) {
-      const { signInKind } = await import('./connect')
-      this.signIns = (['claude', 'chatgpt', 'gemini'] as const).some((one) => signInKind(one))
-    }
-    if (this.phone) {
-      if (__AI__) {
-        const { ai } = await import('../../ai-providers/src/api')
-        this.connected = ai.accounts.length > 0
-      }
-    } else {
-      this.here = await bringing().here()
-    }
+    if (isMobile) return
+    const mcp = mcpImporting().catch(() => null)
+    const here = bringing()
+      .here()
+      .catch(() => this.here)
+    await Promise.all([mcp.then((found) => (this.mcp = found)), here.then((found) => (this.here = found))])
   }
   get reach(): Reach {
     return {
       signedIn: this.signedIn,
-      importable: (id) => {
-        const importer = BROWSERS.find((one) => one.id === id)?.importer ?? null
+      importable: (browser) => {
+        const importer = importerOf(browser)
         return importer !== null && this.here.has(importer)
       },
-      signIns: this.signIns,
-      phone: this.phone,
-      heard: heardBefore(),
-      connected: this.connected,
+      signIns: PLANS.some((one) => signInKind(one.id) !== null),
       mcpFound: this.mcp !== null,
       linux: this.linux,
     }
@@ -95,23 +73,26 @@ class Setup {
     this.answers = { ...this.answers, ...change }
     this.keep()
   }
+  code(writes: boolean) {
+    if (this.answers.code === null) modes.set('quietMarks', !writes)
+    setCoding(writes)
+    this.answers = { ...this.answers, code: writes ? 'yes' : 'no' }
+  }
   next(from: Step) {
     if (from !== this.step) return
-    const step = stepAfter(this.step, this.answers, this.reach)
-    this.forward = true
-    this.trail = [...this.trail, step]
-    this.keep()
-    stepped(`setup-${step}`)
+    this.go([...this.trail, stepAfter(from, this.answers, this.reach)], true)
+    stepped(`setup-${this.step}`)
   }
   back() {
-    const earlier = this.earlier
-    if (!earlier.length) return
-    this.trail = earlier
-    this.forward = false
+    if (this.canGoBack) this.go(this.earlier, false)
+  }
+  private go(trail: readonly Step[], forward: boolean) {
+    this.trail = trail
+    this.forward = forward
     this.keep()
   }
   tell(text: string | null) {
-    if (text) this.issues = [...this.issues, { id: ++this.told, text }]
+    if (text) this.issues = [...this.issues, text]
   }
   finish() {
     gate.finish()
@@ -129,36 +110,23 @@ class Setup {
   }
 }
 export const setup = new Setup()
-export function presetOf(browser: string | null): Preset | null {
-  return BROWSERS.find((one) => one.id === browser)?.preset ?? null
+export function applyPreset(preset: Preset | null) {
+  const set: Record<PresetSetting, (on: boolean) => void> = {
+    fitTabs: (on) => fitTabs.set(on),
+    iconTabs: (on) => iconTabs.set(on),
+    byUse: (on) => tabCycle.setByUse(on),
+    swipe: (on) => swipeChoice.set(on),
+  }
+  for (const [setting, on] of settingsIn(preset)) set[setting](on)
 }
-async function switches() {
-  const [{ fitTabs, iconTabs }, { tabCycle }, { swipeChoice }] = await Promise.all([
-    import('../../tab-strip/src/api'),
-    import('../../tab-cycle/src/api'),
-    import('../../back-swipe/src/api'),
-  ])
-  return {
-    fitTabs: { on: fitTabs.on, set: (on: boolean) => fitTabs.set(on) },
-    iconTabs: { on: iconTabs.on, set: (on: boolean) => iconTabs.set(on) },
-    byUse: { on: tabCycle.byUse, set: (on: boolean) => tabCycle.setByUse(on) },
-    swipe: { on: swipeChoice.on, set: (on: boolean) => swipeChoice.set(on) },
-  } satisfies Record<PresetSetting, unknown>
-}
-export async function applyPreset(preset: Preset): Promise<void> {
-  const all = await switches()
-  for (const [setting, on] of Object.entries(preset) as [PresetSetting, boolean][]) all[setting].set(on)
-}
-export async function currentSettings(): Promise<Preset> {
-  const { fitTabs, iconTabs, byUse, swipe } = await switches()
-  return { fitTabs: fitTabs.on, iconTabs: iconTabs.on, byUse: byUse.on, swipe: swipe.on }
-}
+export const settingsIn = (preset: Preset | null) => Object.entries(preset ?? {}) as [PresetSetting, boolean][]
+export const currentSettings = (): Preset => ({
+  fitTabs: fitTabs.on,
+  iconTabs: iconTabs.on,
+  byUse: tabCycle.byUse,
+  swipe: swipeChoice.on,
+})
 export function settleMarkdown(app: string | null) {
-  const style = markdownStyleFor(app)
-  if (style) modes.set('quietMarks', style === 'clean')
-}
-export async function settleCoding(writes: boolean, first: boolean): Promise<void> {
-  const { setCoding } = await import('../../gates/src/api')
-  if (first) modes.set('quietMarks', !writes)
-  setCoding(writes)
+  const hides = hidesMarks(app)
+  if (hides !== null) modes.set('quietMarks', hides)
 }

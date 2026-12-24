@@ -35,7 +35,7 @@ describe('the log in during setup', () => {
   })
 })
 describe('a code taken in', () => {
-  function entering(answer: () => Promise<boolean>, props: { phone?: boolean } = {}) {
+  function entering(answer: () => Promise<boolean>, props: { phone?: string } = {}) {
     setup.begin(false)
     account.email = 'me@example.com'
     account.step = 'code'
@@ -71,7 +71,7 @@ describe('a code taken in', () => {
     vi.useFakeTimers()
     const code = account.verify.bind(account)
     try {
-      entering(() => Promise.resolve(true), { phone: true })
+      entering(() => Promise.resolve(true), { phone: 'Orden Notes' })
       await elapse(2000)
       expect(gate.showing).toBe(false)
       expect(localStorage.getItem('orden:setup')).toBe('"done"')

@@ -6,32 +6,27 @@
   import Screen from './Screen.svelte'
   import { setup } from './setup-state.svelte'
 
-  const NAME = 'Orden'
-  const HOLE = '\uE000'
-  const [before = '', after = ''] = $derived(`Welcome to ${HOLE}`.split(/\u2068?\uE000\u2069?/u))
-  let sent = $state<Record<number, 'sending' | 'sent'>>({})
+  const sent = $state<Record<number, 'sending' | 'sent' | undefined>>({})
   async function report(id: number, text: string) {
-    if (sent[id]) return
-    sent = { ...sent, [id]: 'sending' }
-    try {
-      await feedback.send(text)
-      sent = { ...sent, [id]: 'sent' }
-    } catch {
-      sent = Object.fromEntries(Object.entries(sent).filter(([one]) => Number(one) !== id))
-    }
+    sent[id] = 'sending'
+    const kept = await feedback.send(text).then(
+      () => true,
+      () => false,
+    )
+    sent[id] = kept ? 'sent' : undefined
   }
 </script>
 
 {#snippet head()}
   <LogoTile size={112} assemble class="rise" />
-  <div class="welcome rise">{before}<em>{NAME}</em>{after}</div>
+  <div class="welcome rise">Welcome to <em>Orden</em></div>
   <div class="rise"><Mascot mood="waving" size={40} /></div>
 {/snippet}
 
 <Screen {head} primary={{ label: modes.tourSeen ? 'Continue' : 'Show me around', onclick: () => setup.showAround() }}>
   {#if setup.issues.length}
     <div class="o-list issues rise">
-      {#each setup.issues as issue (issue.id)}
+      {#each setup.issues as issue, id (id)}
         <div class="o-row">
           <span class="warn" aria-hidden="true">
             <svg viewBox="0 0 14 14"
@@ -40,16 +35,16 @@
               /></svg
             >
           </span>
-          <span class="text">{issue.text}</span>
-          {#if sent[issue.id] === 'sent'}
+          <span class="text">{issue}</span>
+          {#if sent[id] === 'sent'}
             <span class="o-done" role="status">Report received</span>
           {:else}
             <button
               class="orden-chip o-end"
               type="button"
-              disabled={sent[issue.id] === 'sending'}
-              aria-busy={sent[issue.id] === 'sending'}
-              onclick={() => void report(issue.id, issue.text)}
+              disabled={!!sent[id]}
+              aria-busy={!!sent[id]}
+              onclick={() => void report(id, issue)}
             >
               Send feedback
             </button>

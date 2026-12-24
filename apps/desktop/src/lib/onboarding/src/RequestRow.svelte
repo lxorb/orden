@@ -18,18 +18,15 @@
   async function ask() {
     const app = name
     sending = true
-    try {
-      await feedback.askFor(app)
-      received.add(app)
-    } catch {
-      return
-    } finally {
-      sending = false
-    }
+    await feedback.askFor(app).then(
+      () => received.add(app),
+      () => null,
+    )
+    sending = false
   }
 </script>
 
-<div class="row">
+<div class="o-row">
   <Logo {name} {icon} {colour} size={28} />
   <span class="name">{name}</span>
   {#if received.has(name)}
@@ -44,13 +41,6 @@
 </div>
 
 <style>
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 13px 16px;
-    font-size: 15px;
-  }
   .name {
     font-weight: 600;
     min-width: 0;
