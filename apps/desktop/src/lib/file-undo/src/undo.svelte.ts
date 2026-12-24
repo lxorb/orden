@@ -90,6 +90,7 @@ export interface Copied {
   folder: boolean
   from?: string
 }
+import { underWay } from '../../parting/src/api'
 import { shownName, folderOf, nameOf, samePath } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 const KEPT = 20
@@ -158,7 +159,7 @@ export class FileActions {
     }
     if (joins) return run()
     this.#waiting += 1
-    const going = this.#queue.then(run, run)
+    const going = underWay(this.#queue.then(run, run))
     const done = () => {
       this.#waiting -= 1
     }

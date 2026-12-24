@@ -2,10 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { FileActions, type FileStep, joinLast } from '../src/api'
+import { stillWriting, written } from '../../parting/src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
-  test('reaches no app module but the platform, the file ops and the session', () => {
+  test('reaches no app module but the platform, the file ops, the quit and the session', () => {
     const reached = readdirSync(SRC)
       .filter((name) => name.endsWith('.ts') && !name.includes('.test.'))
       .flatMap((name) =>
@@ -13,6 +14,7 @@ describe('the module stands on its own', () => {
       )
     expect([...new Set(reached)].sort()).toEqual([
       '../../file-ops/src/api',
+      '../../parting/src/api',
       '../../platform/src/api',
       '../../session/src/api',
     ])
@@ -104,4 +106,13 @@ describe('what can be done again', () => {
     const two = { ...replace('/s/Later.md'), notes: [...replace('/s/Later.md').notes, ...replace('/s/Other.md').notes] }
     expect(undoneOnce(rename, two)).toBeUndefined()
   })
+})
+test('the quit waits for a whole step, also between two of its writes', async () => {
+  let go = () => undefined as void
+  const over = new FileActions().step(() => new Promise<void>((done) => (go = done)))
+  await Promise.resolve()
+  expect(stillWriting()).toBe(true)
+  go()
+  await Promise.all([over, written()])
+  expect(stillWriting()).toBe(false)
 })
