@@ -288,7 +288,7 @@ export async function paperBytesOf(at: PaperAt, reach: Reach): Promise<Uint8Arra
 async function fromAccount(at: PaperAt): Promise<Uint8Array | null> {
   const id = at.shared ?? (at.note && isPagesTarget(at.note) ? await accountIdOf(at.note) : null)
   if (!id) return null
-  const { paperFromAccount } = await (await import('../../sync-client/src/api')).papersCarrying()
+  const { paperFromAccount } = await import('../../sync-client/src/api')
   return await paperFromAccount(id, at.shared ? null : at.note)
 }
 async function accountIdOf(note: string): Promise<string | null> {
