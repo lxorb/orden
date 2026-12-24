@@ -24,6 +24,7 @@ import {
 import { atNextSeq, changesBy, placedOn, TAKEN_SEQ } from '../notes'
 import { allows, atLeast, reachedSpace, refusal, spaceOf } from '../spaces/space'
 import { deviceOf } from './device'
+import { blobKey, BYTES, fileAnswer } from './file-answer'
 import { blobSizes, revive } from './ops'
 
 const ONE_REQUEST = 64 * 1024 * 1024
@@ -32,13 +33,9 @@ export const WRONG_BYTES = 'those bytes are not that hash'
 const TOO_BIG = 'that file is too big'
 const SAY_WHICH_SPACE = 'say which space'
 const DECLARED = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'application/pdf'])
-export const BYTES = 'application/octet-stream'
 function typeOf(header: string | undefined): string {
   const type = (header ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
   return DECLARED.has(type) ? type : BYTES
-}
-export function blobKey(hash: string): string {
-  return `blobs/${hash}`
 }
 const NAMED = new TextEncoder().encode(DIAGRAM_NAMED)
 export function spellsADiagramName(bytes: ArrayBuffer): boolean {
@@ -114,21 +111,6 @@ export async function storeBlob(
   }
   if ((await env.NOTES.head(blobKey(hash))) === null) await put()
   return true
-}
-export function fileAnswer(
-  object: R2ObjectBody,
-  hash: string,
-  cache = 'private, max-age=31536000, immutable',
-): Response {
-  return new Response(object.body, {
-    headers: {
-      'content-type': BYTES,
-      'content-length': String(object.size),
-      'cache-control': cache,
-      etag: `"${hash}"`,
-      'x-content-type-options': 'nosniff',
-    },
-  })
 }
 export async function held(env: Env, user: string, hash: string): Promise<{ mine: boolean; there: boolean }> {
   const row = await env.DB.prepare('select max(user_id = ?) as mine, count(*) as rows from blobs where hash = ?')
@@ -236,8 +218,7 @@ v2Files.get('/:space/:id', atLeast('read', 'space'), async (context) => {
   const space = spaceOf(context)
   const file = await fileIn(context.env, space.id, context.req.param('id'))
   if (!file || file.deleted) return context.json({ error: NO_SUCH_FILE }, 404)
-  const object = await context.env.NOTES.get(blobKey(file.hash))
-  return object ? fileAnswer(object, file.hash) : context.json({ error: NO_SUCH_FILE }, 404)
+  return (await fileAnswer(context, file.hash)) ?? context.json({ error: NO_SUCH_FILE }, 404)
 })
 v2Files.put('/:space/:id', atLeast('write', 'space'), async (context) => {
   const space = spaceOf(context)

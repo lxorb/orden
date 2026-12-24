@@ -27,7 +27,8 @@ import {
 } from '../../../sync-server/src/api'
 import { addNote, cleanPath, MAX_NOTE_BYTES, noteAt, NoteTaken, presentNote, reachedNote } from '../notes'
 import { deviceOf } from '../sync2/device'
-import { blobKey, fileAnswer, NO_SUCH_FILE } from '../sync2/files'
+import { fileAnswer } from '../sync2/file-answer'
+import { NO_SUCH_FILE } from '../sync2/files'
 import { allows, refusal } from './space'
 
 const ID_LIMIT = 64
@@ -115,9 +116,7 @@ sharedBelow.get('/:noteId/file', async (context) => {
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
   const { src = '', plain } = context.req.query()
   const file = await fileFor(context.env, who, found, src, plain === '1')
-  const object = file ? await context.env.NOTES.get(blobKey(file.hash)) : null
-  if (!file || !object) return context.json({ error: NO_SUCH_FILE }, 404)
-  return fileAnswer(object, file.hash, 'private, no-cache')
+  return (file ? await fileAnswer(context, file.hash) : null) ?? context.json({ error: NO_SUCH_FILE }, 404)
 })
 sharedBelow.post('/:noteId/notes', async (context) => {
   const who = context.get('who')

@@ -133,6 +133,25 @@ describe('a file replaced', () => {
     })
     expect(phone.json.moved.hash).toBe(await hashOf(second))
   })
+  test('are what the same address answers next, and are not sent again to who holds them', async () => {
+    const [first, second] = [bytes(100, 1), bytes(100, 2)]
+    for (const one of [first, second]) await upload(one)
+    const id = ((await place('picture.bin', await hashOf(first))).results[0] as { id: string }).id
+    const asks = (held = '') =>
+      call(env, `/v2/files/${space}/${id}`, { token, headers: held ? { 'if-none-match': `W/"${held}"` } : {} })
+    const before = await asks()
+    expect(before.headers.get('cache-control')).toBe('private, no-cache')
+    expect(before.headers.get('etag')).toBe(`"${await hashOf(first)}"`)
+    const same = await asks(await hashOf(first))
+    expect([same.status, same.text, same.headers.get('etag')]).toEqual([304, '', `"${await hashOf(first)}"`])
+    const body = { hash: await hashOf(second), base: await hashOf(first) }
+    await call(env, `/v2/files/${space}/${id}`, { method: 'PUT', token, body })
+    const after = await asks(await hashOf(first))
+    expect([after.status, after.text]).toEqual([200, new TextDecoder().decode(second)])
+    const stranger = await signIn(env, 'stranger@example.com')
+    const theirs = { token: stranger, headers: { 'if-none-match': `"${await hashOf(second)}"` } }
+    expect((await call(env, `/v2/files/${space}/${id}`, theirs)).status).toBe(404)
+  })
   test("by another device stand against a delete that had not seen them, though this one's came since", async () => {
     const other = await signIn(env, 'files@example.com')
     const versions = [bytes(100, 1), bytes(100, 2), bytes(100, 3)]

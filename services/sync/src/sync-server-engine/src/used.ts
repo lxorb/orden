@@ -11,7 +11,7 @@ import {
   versionKey,
 } from '../../sync-server/src/api'
 import { readSpaceFiles } from './spaces/files'
-import { blobKey } from './sync2/files'
+import { blobKey } from './sync2/file-answer'
 import { deleteById } from './sync2/ops'
 import { noteText } from './text'
 

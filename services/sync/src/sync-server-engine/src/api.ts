@@ -46,10 +46,8 @@ export {
   refusal,
 } from './spaces/space'
 export { deviceOf, programDevice } from './sync2/device'
+export { blobKey, BYTES, fileAnswer } from './sync2/file-answer'
 export {
-  blobKey,
-  BYTES,
-  fileAnswer,
   held,
   homePicture,
   keptPicture,

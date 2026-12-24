@@ -29,7 +29,6 @@ import {
   onceShared,
   reachedSpace,
   refusal,
-  blobKey,
   fileAnswer,
   NO_SUCH_FILE,
   deviceOf,
@@ -463,8 +462,7 @@ const chatFile = inChat(async (context, reached) => {
     (await env.DB.prepare('select 1 as yes from chat_files where chat_id = ? and hash = ?')
       .bind(reached.chat, hash)
       .first())
-  const object = named ? await env.NOTES.get(blobKey(hash)) : null
-  return object ? fileAnswer(object, hash) : context.json({ error: NO_SUCH_FILE }, 404)
+  return (named ? await fileAnswer(context, hash) : null) ?? context.json({ error: NO_SUCH_FILE }, 404)
 })
 chats.get('/:chat/files/:hash', chatFile)
 chats.route('/', safety)

@@ -49,6 +49,7 @@ import { allows, atLeast, keepMarks, reachedItem, reachedSpace, refusal, spaceOf
 import { ingestInto, sharedTreeMoved, writtenPastRoom } from './rooms'
 import { noteKind, readsAs } from './rooms/kind'
 import { deviceOf } from './sync2/device'
+import { fileAnswer } from './sync2/file-answer'
 import { createByPath, deleteById, moveByPath, revive } from './sync2/ops'
 import { DOCUMENT_KINDS, kindOfName } from './sync2/tree'
 import { copyText, noteText } from './text'
@@ -436,17 +437,7 @@ notes.get('/notes/:id/paper', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
   if (!found) return context.json({ error: NO_SUCH_NOTE }, 404)
   const hash = found.note.paper
-  const object = hash ? await context.env.NOTES.get(`blobs/${hash}`) : null
-  if (!hash || !object) return context.json({ error: NO_PAPER }, 404)
-  return new Response(object.body, {
-    headers: {
-      'content-type': 'application/pdf',
-      'content-length': String(object.size),
-      'cache-control': 'private, max-age=31536000, immutable',
-      etag: `"${hash}"`,
-      'x-content-type-options': 'nosniff',
-    },
-  })
+  return (hash ? await fileAnswer(context, hash, 'application/pdf') : null) ?? context.json({ error: NO_PAPER }, 404)
 })
 notes.put('/notes/:id/paper', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))

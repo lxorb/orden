@@ -1091,6 +1091,7 @@ describe('chats', () => {
       const read = await ask('linkReader', `/v2/chats/${chat}/files/${hash}`)
       expect(read.status).toBe(200)
       expect(read.text).toBe('\u0001\u0002\u0003\u0004')
+      expect(read.headers.get('cache-control')).toContain('immutable')
       expect(await fetched('stranger', chat, hash)).toBe(404)
       await send('writer', chat, remove(post.message))
       expect(await fetched('owner', chat, hash)).toBe(404)
