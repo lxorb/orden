@@ -81,14 +81,12 @@
     carrySizes(surface, sizes)
     placeHead(surface)
     const { element } = (page = pageOf(surface, source.text))
-    const place = () => {
-      if (kept) hold(kept)
-      else show(tab.anchor ?? 0)
-    }
-    place()
+    if (kept) hold(kept)
+    else show(tab.anchor ?? 0)
     requestAnimationFrame(() => {
       if (mine !== latest) return
-      place()
+      if (kept) keep()
+      else show(tab.anchor ?? 0)
       undrawn?.()
       const stops = [inlineFiles(element, workspace.rootHolding(tab.path)), basesIn(element, tab.path)]
       undrawn = () => {
@@ -118,6 +116,7 @@
   const style = $derived(`--measure: ${modes.width}rem; --leading-content: ${modes.lineHeight}`)
   const direction = $derived(modes.rtl ? 'rtl' : 'ltr')
   function show(offset: number) {
+    held = null
     if (scroller && page) showOffset(scroller, page, offset)
   }
   let held: Spot | null = null
@@ -228,6 +227,7 @@
     const found = page.element.querySelector(`[id="${CSS.escape(said)}"]`)
     if (found) {
       const block = said.startsWith('^') ? found.closest('p, li, blockquote') : null
+      held = null
       ;(block ?? found).scrollIntoView({ block: 'start' })
       return
     }
@@ -281,6 +281,7 @@
     const box = scroller
     if (!here || !box) return
     const top = here.getBoundingClientRect().top - box.getBoundingClientRect().top
+    held = null
     box.scrollTop += top - box.clientHeight / 2
   }
   function typed(what: string) {

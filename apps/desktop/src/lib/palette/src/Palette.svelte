@@ -18,6 +18,7 @@
   import { frecency, MOST_PLACES, pieces, ranked } from '../../matching/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { fade, isDesktop, LAYER, relativeTo, samePath, scale } from '../../platform/src/api'
+  import { noteBehind, protection } from '../../protect/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { theme } from '../../theme/src/api'
@@ -119,13 +120,13 @@
     const holding = workspace.rootHolding(path)
     return holding !== null && workspace.archive.coverIn(holding, path) !== null
   }
-  const writing = $derived(workspace.active?.kind === 'note' ? view : undefined)
+  const text = $derived.by(() => {
+    const tab = open ? workspace.active : null
+    return tab?.kind === 'note' && !protection.locked(noteBehind(tab)) ? tab.doc : null
+  })
   const wantsHeadings = $derived(mode === 'headings' || (mode === 'everything' && term.length >= 3))
   const headings = $derived(
-    headingCandidates(
-      open && wantsHeadings && writing ? scanHeadings(writing.state.doc.toString()) : [],
-      mode === 'headings',
-    ),
+    headingCandidates(wantsHeadings && text !== null ? scanHeadings(text) : [], mode === 'headings'),
   )
   const taken = $derived(new Set(workspace.files.map((one) => relativeTo(root, one.path).toLowerCase())))
   const makes = $derived(
@@ -153,9 +154,10 @@
     }
     if (mode === 'headings') return ranked(term, headings, MOST_PLACES)
     if (mode === 'line') {
-      const line = writing ? lineAsked(term, writing.state.doc.lines) : null
-      if (line === null || !writing) return []
-      const label = writing.state.doc.line(line + 1).text.trim()
+      const lines = text?.split('\n') ?? []
+      const line = lineAsked(term, lines.length)
+      if (line === null) return []
+      const label = lines[line]?.trim() ?? ''
       return [{ name: 'place', key: null, kind: 'place', label, line, hint: String(line + 1) }]
     }
     return term
