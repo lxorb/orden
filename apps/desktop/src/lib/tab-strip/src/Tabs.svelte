@@ -565,7 +565,7 @@
   {#if steps && walking}
     <div class="steps">
       <button
-        class="step"
+        class="orden-glyph step"
         {@attach shortcuts.tip('Back', 'app.back')}
         aria-label="Back"
         disabled={!walking.canGoBack}
@@ -577,7 +577,7 @@
         <svg viewBox="0 0 12 12"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
       </button>
       <button
-        class="step"
+        class="orden-glyph step"
         {@attach shortcuts.tip('Forward', 'app.forward')}
         aria-label="Forward"
         disabled={!walking.canGoForward}
@@ -793,7 +793,7 @@
 
       {#if plus}
         <button
-          class="new"
+          class="orden-glyph new"
           {@attach shortcuts.tip('New tab', 'app.new-kind')}
           aria-label="New tab"
           style:transform="translateX({layout.end + PLUS_GAP}px)"
@@ -812,7 +812,7 @@
 
   {#if linkable}
     <button
-      class="link"
+      class="orden-glyph link"
       class:on={pane?.linked}
       title={pane?.linked ? 'Scroll on its own' : 'Scroll together'}
       aria-label={pane?.linked ? 'Scroll on its own' : 'Scroll together'}
@@ -1217,15 +1217,6 @@
     stroke-width: 1.4;
     stroke-linecap: round;
   }
-  .new,
-  .step,
-  .link {
-    width: var(--row-height);
-    height: var(--row-height);
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-row);
-  }
   .new:hover,
   .link:hover,
   .step:hover:not(:disabled) {
@@ -1240,16 +1231,11 @@
   :is(.new, .step, .link) svg {
     width: var(--icon-md);
     height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
   }
   .new {
     position: absolute;
     inset-inline-start: var(--lead);
     top: calc(50% - var(--row-height) / 2);
-    padding: 0;
     pointer-events: auto;
   }
   .steps {
@@ -1262,24 +1248,16 @@
     width: var(--row-height-sm);
     height: var(--row-height-sm);
   }
-  .step svg {
-    stroke-width: 1.5;
-    stroke-linejoin: round;
-  }
   .drag {
     flex: 0 1000 var(--space-5);
     min-width: 0;
   }
   .link {
-    flex: none;
     align-self: center;
     margin-inline-start: var(--space-1);
   }
   .link.on {
     color: var(--accent);
     background: var(--surface-selected);
-  }
-  .link svg {
-    stroke-width: 1.3;
   }
 </style>

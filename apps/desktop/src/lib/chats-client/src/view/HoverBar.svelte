@@ -27,7 +27,7 @@
     {#each quick as emoji (emoji)}
       <button
         type="button"
-        class="one emoji"
+        class="orden-glyph one emoji"
         aria-label={`React with ${emoji}`}
         use:tip={() => `React with ${emoji}`}
         onclick={() => page.react(message, emoji)}>{emoji}</button
@@ -35,24 +35,32 @@
     {/each}
     <button
       type="button"
-      class="one"
+      class="orden-glyph one"
       aria-label="Add reaction"
       use:tip={() => 'Add reaction'}
       onclick={(event) => page.pickReaction(message, boxOf(event.currentTarget))}><Glyph name="react" /></button
     >
-    <button type="button" class="one" aria-label="Reply" use:tip={() => 'Reply'} onclick={() => page.reply(message.id)}
-      ><Glyph name="reply" /></button
+    <button
+      type="button"
+      class="orden-glyph one"
+      aria-label="Reply"
+      use:tip={() => 'Reply'}
+      onclick={() => page.reply(message.id)}><Glyph name="reply" /></button
     >
   {/if}
   <button
     type="button"
-    class="one"
+    class="orden-glyph one"
     aria-label="Forward"
     use:tip={() => 'Forward'}
     onclick={() => void forward(page, message)}><Glyph name="forward" /></button
   >
-  <button type="button" class="one" aria-label="More" use:tip={() => 'More'} onclick={(event) => onmenu(event, message)}
-    ><Glyph name="more" /></button
+  <button
+    type="button"
+    class="orden-glyph one"
+    aria-label="More"
+    use:tip={() => 'More'}
+    onclick={(event) => onmenu(event, message)}><Glyph name="more" /></button
   >
 </div>
 
@@ -68,16 +76,10 @@
   }
   .one {
     --glyph-size: 16px;
-    display: grid;
-    place-items: center;
     width: 28px;
     height: 28px;
-    padding: 0;
-    border: none;
     border-radius: var(--radius-sm);
-    background: none;
     color: var(--muted-strong);
-    cursor: default;
     transition:
       background var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-spring);

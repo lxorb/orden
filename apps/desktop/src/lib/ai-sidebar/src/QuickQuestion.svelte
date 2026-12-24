@@ -89,7 +89,7 @@
 {/snippet}
 
 {#snippet drop(title: string, label: string, run: () => void)}
-  <button class="drop" {title} aria-label={label} onclick={run}><Cross small /></button>
+  <button class="orden-glyph drop" {title} aria-label={label} onclick={run}><Cross small /></button>
 {/snippet}
 
 {#snippet chip(name: string, kind: ContextKind, remove: () => void, quoted = kind === 'selection')}
@@ -307,32 +307,13 @@
     content: '\201D';
   }
   .drop {
-    flex: none;
-    display: grid;
-    place-items: center;
     width: 18px;
     height: 18px;
-    padding: 0;
-    border: none;
     border-radius: var(--radius-sm);
-    background: none;
-    color: var(--muted);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .drop :global(svg) {
     width: 8px;
     height: 8px;
-  }
-  @media (hover: hover) {
-    .drop:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
-  .drop:active {
-    background: var(--surface-press);
   }
   .talk {
     min-height: 0;

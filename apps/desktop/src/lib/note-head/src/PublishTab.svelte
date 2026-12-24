@@ -51,7 +51,7 @@
   <div class="orden-field url">
     <span class="addr orden-one-line">{published.url.replace(/^https?:\/\//, '')}</span>
     <button
-      class="icon"
+      class="orden-glyph icon"
       type="button"
       title="Copy link"
       aria-label="Copy link"
@@ -59,7 +59,7 @@
     >
       <Icon icon={Copy} />
     </button>
-    <a class="icon" href={published.url} target="_blank" rel="noopener" title="Open" aria-label="Open">
+    <a class="orden-glyph icon" href={published.url} target="_blank" rel="noopener" title="Open" aria-label="Open">
       <Icon icon={ExternalLink} />
     </a>
   </div>
@@ -132,16 +132,9 @@
     font-size: var(--text-sm);
   }
   .icon {
-    flex: none;
-    display: grid;
-    place-items: center;
     width: 28px;
     height: 26px;
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
     color: var(--muted-strong);
-    cursor: default;
   }
   @media (hover: hover) {
     .icon:hover {
