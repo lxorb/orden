@@ -206,6 +206,22 @@ impl ChatStore {
         batch.commit()?;
         Ok(())
     }
+    fn forget_shown(&mut self) -> Result<bool, Failed> {
+        waits_for_disk(&self.conn, true)?;
+        let batch = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        batch.execute_batch(
+            "delete from messages; delete from chats; insert into words (words) values ('delete-all');",
+        )?;
+        let waiting = batch.query_row(
+            "select exists (select 1 from outbox) or exists (select 1 from drafts)",
+            [],
+            |row| row.get(0),
+        )?;
+        batch.commit()?;
+        self.conn.execute_batch("vacuum")?;
+        self.conn.query_row("pragma wal_checkpoint(truncate)", [], |_| Ok(()))?;
+        Ok(waiting)
+    }
     fn close(self) -> Result<(), String> {
         self.conn.close().map_err(|(_, error)| format!("the chats' store would not close: {error}"))
     }
@@ -474,6 +490,14 @@ fn with_chats<T>(
     let path = chats_path(app, account)?;
     let stores = app.state::<super::Stores>();
     let mut held = stores.1.lock();
+    in_store(&mut held, path, account, act)
+}
+fn in_store<T>(
+    held: &mut Option<(String, PathBuf, ChatStore)>,
+    path: PathBuf,
+    account: &str,
+    act: impl FnOnce(&mut ChatStore) -> Result<T, Failed>,
+) -> Result<T, String> {
     if held.as_ref().is_none_or(|(open, ..)| open != account) {
         if let Some((_, _, other)) = held.take() {
             other.close()?;
@@ -510,22 +534,23 @@ pub fn chat_store_write(
     with_chats(&app, &account, |store| store.write(&changes))
 }
 #[tauri::command(async)]
-pub fn chat_store_forget(app: AppHandle, account: String) -> Result<(), String> {
+pub fn chat_store_forget(app: AppHandle, account: String, all: bool) -> Result<(), String> {
     let path = chats_path(&app, &account)?;
-    {
-        let stores = app.state::<super::Stores>();
-        let mut held = stores.1.lock();
-        if held.as_ref().is_some_and(|(open, ..)| *open == account) {
-            if let Some((_, _, open)) = held.take() {
-                open.close()?;
-            }
+    let files = files_of(&path);
+    let stores = app.state::<super::Stores>();
+    let mut held = stores.1.lock();
+    let waiting = !all && in_store(&mut held, path, &account, ChatStore::forget_shown)?;
+    if !waiting && held.as_ref().is_some_and(|(open, ..)| *open == account) {
+        if let Some((_, _, open)) = held.take() {
+            open.close()?;
         }
     }
-    for one in files_of(&path) {
-        match fs::remove_file(&one) {
+    let [.., aside] = &files;
+    for one in if waiting { std::slice::from_ref(aside) } else { &files } {
+        match fs::remove_file(one) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(cannot("delete", &one, &error)),
+            Err(error) => return Err(cannot("delete", one, &error)),
         }
     }
     Ok(())
@@ -585,6 +610,25 @@ mod tests {
         assert_eq!(seqs(&around), [8, 9, 10, 11]);
         let other = ask(&mut store, json!({ "t": "window", "chat": "d", "limit": 3 }));
         assert_eq!(seqs(&other), Vec::<i64>::new());
+    }
+    #[test]
+    fn after_a_sign_out_the_store_holds_only_the_words_not_sent_yet() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut store = opened(&dir.path().join("a.chats.db"));
+        let shown: Vec<Json> = (1..=200).map(|seq| message("c", seq, "harbour")).collect();
+        write(&mut store, Json::Array(shown));
+        write(&mut store, json!([{ "t": "draft", "chat": "c", "text": "unsent", "at": 1 }]));
+        assert!(matches!(store.forget_shown(), Ok(true)));
+        let held: Vec<u8> = std::fs::read_dir(dir.path())
+            .expect("the folder")
+            .flat_map(|one| std::fs::read(one.expect("a file").path()).expect("its bytes"))
+            .collect();
+        let holds = |word: &str| held.windows(word.len()).any(|part| part == word.as_bytes());
+        assert_eq!([holds("unsent"), holds("harbour")], [true, false]);
+        write(&mut store, json!([{ "t": "undraft", "chat": "c" }, message("c", 1, "harbour")]));
+        let found = ask(&mut store, json!({ "t": "search", "words": ["harbour"], "limit": 9 }));
+        assert_eq!(seqs(&found), [1]);
+        assert!(matches!(store.forget_shown(), Ok(false)));
     }
     #[test]
     fn replies_are_a_window_of_their_own() {

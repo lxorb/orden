@@ -23,7 +23,7 @@ registerSidebarPart({
   unreadIn: (root) => (chatsOn() && account.accountId ? unreadIn(chats.list, root, Date.now()) : 0),
   holdsIn: (root) => chatsOn() && !!account.accountId && holdsIn(chats.list, root),
 })
-account.forgetWithSession((how) => void chats.forget(how === 'deleted'))
+account.forgetWithSession((how, user) => void chats.forget(how === 'deleted', user ?? undefined))
 hub.on('chat', (frame) => chats.poked(frame.said))
 hub.on('chats', () => chats.relisted())
 hub.opened(reached)

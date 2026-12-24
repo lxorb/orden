@@ -6,15 +6,16 @@ import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { unawaited, untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { isNative, amend, stored } from '../../platform/src/api'
-import { type ChatCache, isMain, leave, type RowChange } from './cache'
+import { isNative, amend, forget, stored } from '../../platform/src/api'
+import { type ChatCache, isMain, type RowChange } from './cache'
 import { Counts } from './counts'
+import { type Departures, departures } from './departures'
 import { Drafts } from './drafts'
 import { ChatEngine } from './engine'
 import { ChatFiles } from './files.svelte'
 import { heldFiles } from './held-files.svelte'
 import { Once } from './once'
-import { forgetMoves, ownPointersHere, ownPointersOf } from './places'
+import { forgetMoves, OWN_POINTERS, ownPointersHere, ownPointersOf } from './places'
 import { Pointed } from './pointed'
 import { chatName } from './pointers'
 import { chatsAsked, linksTo, MOST_HITS, searchCopy, withMore } from './search'
@@ -73,7 +74,10 @@ class Store {
     this.sends.add(hear)
     return () => this.sends.delete(hear)
   })
-  constructor(private readonly on: Grounds) {
+  constructor(
+    private readonly on: Grounds,
+    private readonly departures: Departures | null,
+  ) {
     this.files = new ChatFiles(on.server, () => on.me())
   }
   get accountId(): string | null {
@@ -110,6 +114,7 @@ class Store {
     this.stop()
     if (!id) return
     const user = this.me?.startsWith('user:') === true
+    await this.departures?.arrives(id, user)
     const cache = await this.on.cache(id, user)
     const where = await this.on.places()
     if (this.wanted !== id || this.account !== null) return
@@ -165,21 +170,20 @@ class Store {
     this.ready = true
     await pointed?.look()
   }
-  async forget(accountGone = false): Promise<void> {
-    const cache = this.here?.cache
-    const who = this.wanted
+  async forget(accountGone = false, who = this.wanted): Promise<void> {
+    if (who) this.departures?.leaves(who, accountGone)
     if (accountGone && who) {
       this.held.get(who)?.letGo()
       this.held.delete(who)
       heldFiles.forget(who)
-      unawaited(untilLoaded(() => import('./voice')).then((voice) => voice.dropLeft(who)))
+      for (const key of [BLOCKED, OWN_POINTERS]) forget(`${key}:${who}`)
     }
     const saved = this.here?.drafts.save()
     this.wanted = null
     this.stop()
     this.files.forget(true)
     await saved
-    if (cache) await leave(cache, accountGone).catch(() => undefined)
+    await this.departures?.settle()
   }
   private stop(): void {
     void this.here?.drafts.save()
@@ -552,5 +556,5 @@ class Store {
   }
 }
 export type ChatsStore = Store
-export const storeOn = (on: Grounds): ChatsStore => new Store(on)
-export const chats = storeOn(onAccount)
+export const storeOn = (on: Grounds): ChatsStore => new Store(on, null)
+export const chats = new Store(onAccount, departures)

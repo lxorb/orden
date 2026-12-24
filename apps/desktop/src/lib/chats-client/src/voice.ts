@@ -88,7 +88,7 @@ export async function finishLeft(who: string): Promise<void> {
       .finally(free)
   }
 }
-export const dropLeft = (who: string): Promise<void> => drop(pieces, who, () => true).catch(waits)
+export const dropLeft = (who: string): Promise<void> => drop(pieces, who, () => true)
 export function wordsInVoice(bytes: ArrayBuffer): Promise<string> {
   const voice = portOf('voice')
   return voice.ok ? voice.value.wordsIn(bytes) : Promise.reject(new Error(voice.error.message))

@@ -104,6 +104,17 @@ function wired(change: CacheChange): Row {
       return change
   }
 }
+const underWay = new Map<string, Promise<void>>()
+async function written(account: string, changes: readonly CacheChange[]): Promise<void> {
+  const left = filesLeft(account, changes)
+  if (left.length) await oweTogether(left)
+  await invoke('chat_store_write', { account, changes: changes.map(wired) })
+  const taken = filesTaken(account, changes)
+  if (!taken.length) return
+  await oweTogether(taken).catch((error: unknown) =>
+    log('warn', `chats: the files of a waiting message are not marked as its own: ${String(error)}`),
+  )
+}
 export function nativeCache(account: string): ChatCache {
   const read = async (ask: Row): Promise<unknown> => {
     const answers = await invoke<unknown[]>('chat_store_read', { account, asks: [ask] })
@@ -131,17 +142,17 @@ export function nativeCache(account: string): ChatCache {
         text: str(row.text),
         at: num(row.at),
       })),
-    write: async (changes) => {
-      if (!changes.length) return
-      const left = filesLeft(account, changes)
-      if (left.length) await oweTogether(left)
-      await invoke('chat_store_write', { account, changes: changes.map(wired) })
-      const taken = filesTaken(account, changes)
-      if (!taken.length) return
-      await oweTogether(taken).catch((error: unknown) =>
-        log('warn', `chats: the files of a waiting message are not marked as its own: ${String(error)}`),
+    write: (changes) => {
+      const done = changes.length ? written(account, changes) : Promise.resolve()
+      underWay.set(
+        account,
+        Promise.allSettled([underWay.get(account), done]).then(() => undefined),
       )
+      return done
     },
-    forget: () => invoke('chat_store_forget', { account }),
+    forget: async (all) => {
+      await underWay.get(account)
+      await invoke('chat_store_forget', { account, all })
+    },
   }
 }

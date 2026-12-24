@@ -50,8 +50,13 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   isNative: true,
-  invoke: (command: string, asked: { account: string; asks?: Row[]; changes?: Row[] }) => {
-    if (command === 'chat_store_forget') world.files.delete(asked.account)
+  invoke: (command: string, asked: { account: string; all?: boolean; asks?: Row[]; changes?: Row[] }) => {
+    if (command === 'chat_store_forget') {
+      if (world.full) return Promise.reject(new Error('disk full'))
+      const { outbox, drafts, chats } = world.files.get(asked.account) ?? {}
+      if (asked.all || !(outbox?.size || drafts?.size)) world.files.delete(asked.account)
+      else chats?.clear()
+    }
     const file = world.files.get(asked.account) ?? {
       chats: new Map<string, Row>(),
       outbox: new Map<string, Row>(),
@@ -145,6 +150,14 @@ describe('signing out (lxorb/orden-issues#2158)', () => {
     await chats.forget()
     expect(world.files.has('ana')).toBe(false)
   })
+  test('the disk took no change of, is finished once it does (lxorb/orden-issues#2970)', async () => {
+    await signedIn('ana')
+    world.full = true
+    await chats.forget()
+    expect(world.files.has('ana')).toBe(true)
+    world.full = false
+    await vi.waitFor(() => expect(world.files.has('ana')).toBe(false), 5000)
+  })
   test('of an account that is deleted, leaves nothing of it behind, though words were waiting, while a plain sign-out of it keeps them', async () => {
     await (await import('./api')).wakeChats()
     await wroteOffline()
@@ -167,7 +180,8 @@ describe('signing out (lxorb/orden-issues#2158)', () => {
     await chats.forget(true)
     world.full = false
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(world.files.has('gone')).toBe(false)
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(world.files.has('gone')).toBe(false))
   })
   test('of an account that is deleted, leaves nothing of it behind, though the answer to a post comes after', async () => {
     await (await import('./api')).wakeChats()

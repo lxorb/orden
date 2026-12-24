@@ -85,9 +85,9 @@ class KeptCache extends MemoryCache {
     if (owing.length) await oweTogether(owing)
     await super.write(changes)
   }
-  override async forget(): Promise<void> {
-    await drop(unsent, this.who, () => true)
-    await drop(drafts, this.who, () => true)
-    await super.forget()
+  override async forget(all: boolean): Promise<void> {
+    if (all) await drop(unsent, this.who, () => true)
+    if (all) await drop(drafts, this.who, () => true)
+    await super.forget(all)
   }
 }
