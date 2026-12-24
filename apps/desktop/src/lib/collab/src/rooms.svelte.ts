@@ -1,3 +1,4 @@
+import { workspaceView } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { untrack } from 'svelte'
 import { documentOf, type EditorView } from '@orden/editor'
@@ -234,6 +235,7 @@ class Rooms {
         else note.unlanded()
       },
       again: () => this.rebuild(key),
+      keeps: () => note.shared !== null && workspaceView().keepOwn(note.shared, 'can only be read by you now'),
     }
   }
   private lentWords({ key, note }: Open, engine: Engine): LentWords {
@@ -299,6 +301,9 @@ class Rooms {
       demoted: () => {
         log('info', `live: ${noteId} may do something else here now`)
         void demotedFrom(note, leave, again)
+      },
+      writes: () => {
+        if (note) note.reads = false
       },
     }
   }

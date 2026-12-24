@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { type Canvas, emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
-import { isEdit, readingFrame, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
+import { isEdit, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import { ackFrame, NOW_READS } from '@orden/sync-core'
 import * as Y from 'yjs'
 import type { PlaneSurface } from '@orden/markdown/plane'
@@ -149,7 +149,9 @@ describe('a note shared alone', () => {
     const note = shared('# One\n')
     const server = new Server(held)
     typed(note, 'typed ')
+    note.reads = true
     await joined(server)
+    expect(note.reads).toBe(false)
     expect(words(note)).toBe(kept)
     expect(server.words).toBe(kept)
   })
@@ -188,18 +190,6 @@ describe('a note shared alone', () => {
     await joined(anew)
     expect(words(back)).toBe('mine # One\ntheirs\n')
     expect(anew.words).toBe(words(back))
-  })
-  test('shows a reader the words of the room, not its own that nobody took', async () => {
-    const note = shared('refused # One\n', { read: '# One\n' })
-    const server = new Server('# One\n')
-    const socket = sockets.latest()
-    socket.arrive()
-    socket.wire.heard(readingFrame())
-    socket.wire.heard(syncStep1(server.doc))
-    carry(socket, server)
-    await until(() => rooms.carries('note-1'), 'the room to catch up')
-    expect(words(note)).toBe('# One\n')
-    expect(note.dirty).toBe(false)
   })
 })
 describe('a canvas shared alone', () => {

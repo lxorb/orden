@@ -59,7 +59,7 @@ function carry(socket: sockets.FakeSocket, server: Server) {
 function joining(file: Canvas, theirs: Canvas) {
   const surface = new Surface(file)
   const server = new Server(theirs)
-  const carrying = new LentPlane(null, { stored: () => undefined, again: () => undefined })
+  const carrying = new LentPlane(null, { stored: () => undefined, again: () => undefined, keeps: () => false })
   const room = new CarriedPlaneRoom({
     carrying,
     ...sockets.entering(),
