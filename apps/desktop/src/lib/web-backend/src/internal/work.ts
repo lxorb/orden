@@ -120,7 +120,6 @@ export class Mirror {
   private turn: Promise<unknown> = Promise.resolve()
   private readonly saving = afterQuiet(() => this.save(), SAVE_AFTER, 5 * SAVE_AFTER)
   private stops: (() => void)[] = []
-  private stopped = false
   private root: RootId | null = null
   private told = new Map<string, string>()
   constructor(
@@ -128,8 +127,7 @@ export class Mirror {
     private readonly disk: WorkDisk,
   ) {}
   private queue(run: () => Promise<void>): Promise<void> {
-    const next = () => (this.stopped ? undefined : run())
-    const mine = this.turn.then(next, next)
+    const mine = this.turn.then(run, run)
     this.turn = mine.catch((error: unknown) => {
       log('warn', `working folder ${this.disk.root}: ${String(error)}`)
     })
@@ -157,23 +155,19 @@ export class Mirror {
       if (!path) return []
       return one.kind === 'renamed' ? [{ ...one, path, from: from ?? '' }] : [{ ...one, path }]
     }
-    const unwatch = await this.disk.watch((news) => {
-      void this.queue(() =>
-        news.scan ? this.settle(null) : this.heard(news.changes.flatMap(inWork), this.renamedInWork),
-      )
-    })
-    if (this.halted()) unwatch()
-    else this.stops.push(unwatch)
+    this.stops.push(
+      await this.disk.watch((news) => {
+        void this.queue(() =>
+          news.scan ? this.settle(null) : this.heard(news.changes.flatMap(inWork), this.renamedInWork),
+        )
+      }),
+    )
     await this.queue(() => this.settle(null)).catch(() => undefined)
   }
   async stop(): Promise<void> {
-    this.stopped = true
     for (const stop of this.stops.splice(0)) stop()
     await this.turn
     await this.save()
-  }
-  private halted(): boolean {
-    return this.stopped
   }
   settled(): Promise<void> {
     return this.turn.then(() => undefined)
@@ -382,32 +376,25 @@ export class Mirror {
     }
     if (touched.size) await this.settle(touched)
   }
-  private async renamed(from: string, to: string, kept: (was: Was) => Promise<boolean>, move: () => Promise<unknown>) {
+  private async renamed(from: string, to: string, move: (was: Was) => Promise<unknown>) {
     const was = this.seen[from]
-    if (!was || !carried(from) || !carried(to) || this.seen[to] || !(await kept(was))) return false
-    const moved = await move().then(
+    if (!was || !carried(from) || !carried(to) || this.seen[to]) return false
+    const moved = await move(was).then(
       () => true,
       () => false,
     )
     if (moved) this.moveSeen(from, to)
     return moved
   }
-  private readonly renamedInStore = (from: string, to: string, dir: boolean) => {
-    const kept = async (was: Was) => {
-      if (dir) return true
-      const there = await this.disk.look(from)
-      return typeof there === 'object' && there?.size === was.size && there.mtime === was.mtime
-    }
-    return this.renamed(from, to, kept, () => this.disk.rename(from, to))
-  }
-  private readonly renamedInWork = (from: string, to: string) => {
-    const kept = async (was: Was) => {
-      const entry = this.folder.atNow(from)
-      const same = entry?.modified === was.modified || (!!was.hash && (await this.over(was.hash)(entry)))
-      return same && (this.folder.atNow(to) ?? entry) === entry
-    }
-    return this.renamed(from, to, kept, () => this.folder.move(from, to))
-  }
+  private readonly renamedInStore = (from: string, to: string, dir: boolean) =>
+    this.renamed(from, to, async (was) => {
+      const there = dir ? null : await this.disk.look(from)
+      const same = typeof there === 'object' && there?.size === was.size && there.mtime === was.mtime
+      if (!dir && !same) throw new ChangedSince(from)
+      await this.disk.rename(from, to)
+    })
+  private readonly renamedInWork = (from: string, to: string) =>
+    this.renamed(from, to, () => this.folder.move(from, to))
   private moveSeen(from: string, to: string) {
     for (const rel of Object.keys(this.seen)) {
       if (rel !== from && !rel.startsWith(`${from}/`)) continue
