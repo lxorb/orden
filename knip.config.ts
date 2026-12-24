@@ -75,7 +75,7 @@ export default {
         'src-tauri/crates/web/src/web_tint.js',
       ],
       vitest: { config: ['vitest*.config.ts', 'test/test-ends/ends.config.ts'] },
-      ignoreDependencies: ['katex', 'axe-core'],
+      ignoreDependencies: ['axe-core'],
     },
     'apps/cli': {
       ignoreBinaries: ['screencapture'],
