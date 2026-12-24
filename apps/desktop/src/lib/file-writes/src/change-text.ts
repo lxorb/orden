@@ -3,6 +3,7 @@ import { oneEdit } from '@orden/markdown/edits'
 import { applied, appliedToFile, type Edit, reverse } from '@orden/scan/search/replace'
 import { inEditorCount, type NoteDoc, unixLines, wroteHere } from '../../documents/src/api'
 import { links } from '../../link-index/src/api'
+import { underWay } from '../../parting/src/api'
 import { keepVersion, look, oneWriteAt, saidElsewhere, writeNoteOver } from '../../platform/src/api'
 
 export interface HoldsOpen {
@@ -41,7 +42,9 @@ export function hearWrites(one: Hearing): () => void {
   }
 }
 const TRIES = 10
-export async function changeText(
+export const changeText = (...asked: Parameters<typeof textChanged>): Promise<Changed> =>
+  underWay(textChanged(...asked))
+async function textChanged(
   ws: HoldsOpen,
   path: string,
   make: Make,
