@@ -164,6 +164,11 @@ jobs:
       - name: Ten thousand seeds
         run: pnpm --filter @orden/desktop sim:long
 
+      - name: Ten thousand seeds that begin with a folder deleted here and renamed there
+        env:
+          SIM_MIX: bin
+        run: pnpm --filter @orden/desktop sim:long
+
   smoke:
     needs: plan
     if: ${{ contains(needs.plan.outputs.jobs, ' smoke ') }}

@@ -42,8 +42,25 @@ export interface Options {
   mix?: 'words' | Crowd
 }
 export type Walk = Omit<Options, 'device'>
-export type Crowd = 'tree' | 'order' | 'web'
+export type Crowd = 'tree' | 'order' | 'web' | 'bin'
+const BINNED: readonly Step[] = [
+  { t: 'act', device: 0, action: { t: 'mkdir', folder: null, name: 'Work' } },
+  { t: 'pass', device: 0 },
+  { t: 'wait', ticks: 40 },
+  { t: 'pass', device: 1 },
+  { t: 'wait', ticks: 40 },
+  { t: 'act', device: 0, action: { t: 'create', folder: 0, name: 'Notes.md', words: 'mk7001z' } },
+  { t: 'act', device: 0, action: { t: 'delete', target: 0 } },
+  { t: 'pass', device: 0 },
+  { t: 'wait', ticks: 40 },
+  { t: 'act', device: 1, action: { t: 'rename', target: 0, name: 'Old' } },
+  { t: 'pass', device: 1 },
+  { t: 'wait', ticks: 40 },
+  { t: 'pass', device: 0 },
+  { t: 'wait', ticks: 40 },
+]
 export function crowded(seed: number, mix: Crowd): Walk {
+  if (mix === 'bin') return { seed, mix: 'tree', devices: 4, steps: 60, script: BINNED }
   return { seed, mix, devices: 3 + (seed % 6), steps: 80 }
 }
 export interface Report {
