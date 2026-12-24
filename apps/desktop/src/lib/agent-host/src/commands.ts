@@ -1,7 +1,6 @@
-import { type AgentScope as Scope, commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
+import { commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
 import { appCommands, type Command } from '../../commands/src/api'
-import { type AgentAnswer, isExport, keptFromAgents, NOTE_TREE, NOTE_WRITES, undoes } from '../../automation/src/api'
-import { readable, seen } from '../../reader-verbs/src/api'
+import { isExport, keptFromAgents, touchedBy } from '../../automation/src/api'
 import { protection } from '../../protect/src/api'
 import { views } from '../../panes/src/api'
 import { nothingLockedWaits } from './deleted'
@@ -10,19 +9,17 @@ import { workspace } from '../../workspace/src/api'
 import type { Category } from '../../agent-protocol/src/api'
 import {
   askCrate,
-  permitted,
-  readersOwn,
   type Call,
   done,
+  frontInReach,
   inTime,
   maybe,
   need,
   needScope,
-  Refused,
-  frontInReach,
-  agentReach,
-  placeFor,
+  permitted,
+  readersOwn,
 } from '../../agent-verbs/src/api'
+import { agentReach, placeFor, readable, Refused } from '../../reader-verbs/src/api'
 
 const SETTINGS = new Set([
   'window-frame',
@@ -115,19 +112,11 @@ const MOVES_VIEW = new Set([
 function movesTheView(id: string): boolean {
   return MOVES_VIEW.has(id) || /^(view|space|layout)[.:]/.test(id)
 }
-function scopesOf(id: string): readonly Scope[] | null {
-  if (movesTheView(id)) return []
-  if (isExport(id)) return ['notes.read']
-  if (categoryOf(id)) return ['workspace']
-  if (NOTE_TREE.has(id)) return ['tree']
-  if (NOTE_WRITES.has(id) || /^(edit|format|paragraph)\./.test(id)) return ['notes.write']
-  return null
-}
 function categoryOf(id: string): Category | null {
   if (id === 'share' || id === 'share-note') return 'publishing'
   return SETTINGS.has(id) || /^(theme|scheme|accent):/.test(id) ? 'settings' : null
 }
-export async function runCommand(call: Call): Promise<AgentAnswer> {
+export async function runCommand(call: Call) {
   placeFor(call, null)
   const id = need(call, 'id')
   const reached = await frontInReach(call)
@@ -150,19 +139,20 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   }
   const path = maybe(call, 'path')
   if (path === null && isExport(id)) readersOwn(call, `${id} opens a file dialog unless given a path`)
-  const scopes = scopesOf(id)
-  if (scopes === null) readersOwn(call, `${id} is the reader's to press`)
-  for (const scope of scopes ?? []) needScope(call, scope, id)
-  if (path !== null && !isExport(id)) throw new Refused('bad_arguments', `${id} opens no file dialog to take a path`)
-  if (undoes(id)) await everySpaceInReach(call, id)
-  if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
-  await keptOut(call, id, scopes ?? [])
+  const touched = touchedBy(id)
   const category = categoryOf(id)
+  const scope = touched?.scope ?? (category ? 'workspace' : null)
+  if (scope) needScope(call, scope, id)
+  else if (!movesTheView(id)) readersOwn(call, `${id} is the reader's to press`)
+  if (path !== null && !isExport(id)) throw new Refused('bad_arguments', `${id} opens no file dialog to take a path`)
+  if (touched?.everywhere) await everySpaceInReach(call, id)
+  if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
+  await keptOut(call, id)
   const ofApp = category === 'settings' && id !== 'source'
   const on = ofApp ? call : { ...call, args: { ...call.args, tab: workspace.active?.id } }
   await permitted(on, category, found.label)
   sameFront(front, id)
-  await keptOut(call, id, scopes ?? [])
+  await keptOut(call, id)
   inTime(call, `${id} ran`)
   if (path === null) {
     found.run(undefined, agentReach(call))
@@ -179,15 +169,12 @@ function sameFront(was: readonly unknown[], id: string): void {
     throw new Refused('failed', `${id} did not run: what is in front changed while it waited`)
   }
 }
-async function keptOut(call: Call, id: string, scopes: readonly Scope[]): Promise<void> {
-  const kept = keptFromAgents(id, {
-    front: seen(workspace.active?.path ?? ''),
-    space: protection.agentsMayAllOf(workspace.activeSpace?.root ?? ''),
-    everywhere: protection.agentsMayAllOf(),
-  })
+async function keptOut(call: Call, id: string): Promise<void> {
+  const kept = keptFromAgents(id, protection, workspace)
   if (kept) throw new Refused('protected', kept)
   const note = workspace.active?.path
-  if (note && (isExport(id) || scopes.includes('notes.write'))) await readable(call, note, 'The note in front')
+  const touched = touchedBy(id)
+  if (note && touched && touched.scope !== 'tree') await readable(call, note, 'The note in front')
 }
 async function everySpaceInReach(call: Call, id: string): Promise<void> {
   const agent = call.caller.agent
@@ -196,7 +183,7 @@ async function everySpaceInReach(call: Call, id: string): Promise<void> {
   }
   await nothingLockedWaits(null)
 }
-async function withPath(call: Call, found: Command, path: string): Promise<AgentAnswer> {
+async function withPath(call: Call, found: Command, path: string) {
   const { caller } = call
   const reach = async (write: boolean) => {
     if (caller.agent === null) return path
