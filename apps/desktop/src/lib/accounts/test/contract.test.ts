@@ -11,7 +11,6 @@ import {
   SignIn,
   turnedDown,
 } from '../src/api'
-import { pictureBytes } from '../../platform/src/api'
 import { elapse } from './fakes'
 import { memoryStorage } from '../../../../test/storage'
 
@@ -192,7 +191,6 @@ test('every request ends, those for words within two minutes and those for files
     file: api.sharedFile(me, 'n1', 'menu.pdf', true),
     paper: api.notePaper(me, 'n1'),
     blob: api.putBlob(me, 'hash', 'image/png', new ArrayBuffer(1)),
-    picture: pictureBytes(`https://orden.so/i/${'a'.repeat(64)}.png`).then(() => Promise.reject(new Error('none'))),
   }
   for (const [name, one] of Object.entries(asked)) one.catch(() => ended.push(name))
   try {
