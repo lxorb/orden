@@ -63,6 +63,7 @@ describe('the files of an item', () => {
   test('are listed with their size, saved by Download and taken off by Remove', async () => {
     const made = await pass.create(vault, { ...blank('note'), title: 'Passport' })
     const item = await pass.attach(made.id, {
+      id: 'passport-1',
       name: 'passport.pdf',
       type: 'application/pdf',
       bytes: new Uint8Array(2048).fill(1),

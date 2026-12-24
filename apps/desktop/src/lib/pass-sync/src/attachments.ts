@@ -5,6 +5,7 @@ import { readFileParts, writeFileParts, type FilePartRow } from './local'
 import { newId } from './rows'
 
 export interface Picked {
+  id: string
   name: string
   type: string
   bytes: Uint8Array
@@ -28,7 +29,7 @@ interface SealedAttachment {
   files: FilePartRow[]
 }
 export async function sealedAttachment({ id: item, itemKey }: Owner, picked: Picked): Promise<SealedAttachment> {
-  const id = newId()
+  const { id } = picked
   const sealed = await sealFile(itemKey, item, id, picked.bytes)
   const parts = sealed.parts.length
   return {
@@ -52,7 +53,7 @@ export async function copiedAttachment(
   if (parts.length !== partsOf(one.size)) return null
   try {
     const bytes = await openFile(from.itemKey, from.id, one.id, one.key, inOrder(parts), one.size)
-    return await sealedAttachment(to, { name: one.name, type: one.type, bytes })
+    return await sealedAttachment(to, { id: newId(), name: one.name, type: one.type, bytes })
   } catch {
     return null
   }
