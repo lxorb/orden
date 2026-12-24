@@ -7,8 +7,7 @@ const calls = vi.hoisted(() => ({
   logged: [] as string[],
   kept: new Map<string, string>(),
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string) => {
     calls.asked.push(command)
     return Promise.resolve(command === 'old_engine_databases' ? calls.said : null)

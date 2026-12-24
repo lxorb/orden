@@ -5,8 +5,7 @@ import { titling, typing } from './terminal'
 
 let front: string | null = null
 const asked: string[] = []
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   platform: () => 'windows',
@@ -53,17 +52,6 @@ Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     return this.classList.contains('tabs') ? STRIP : 0
   },
 })
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    pause: () => undefined,
-    play: () => undefined,
-    finished: Promise.resolve(),
-    currentTime: 0,
-    startTime: 0,
-    playState: 'finished',
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 Element.prototype.getAnimations = () => []
 Element.prototype.scrollIntoView = () => undefined
 const { workspace } = await import('../../src/lib/workspace/src/api')

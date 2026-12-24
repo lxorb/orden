@@ -19,26 +19,21 @@ import {
 const reached: string[] = []
 const given: { name: string; blob: Blob }[] = []
 const disk = vi.hoisted(() => new Map<string, string>())
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   fileBytes: (path: string) => Promise.resolve(new TextEncoder().encode(disk.get(path) ?? '')),
 }))
-vi.mock('../../web-backend/src/api', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../web-backend/src/api', () => ({
   diskPathOf: (path: string) => {
     reached.push(`disk ${path}`)
     return Promise.resolve(path)
   },
 }))
 vi.mock('../../downloads/src/api', () => ({
-  downloadStarted: () => undefined,
   giveOut: (name: string, blob: Blob) => {
     given.push({ name, blob })
     return Promise.resolve(name)
   },
-  chooseSaveTarget: async (file: string) => (await import('@tauri-apps/plugin-dialog')).save({ defaultPath: file }),
-  savedTo: () => Promise.resolve(),
 }))
 const shown = vi.hoisted(() => [] as string[])
 vi.mock('@tauri-apps/plugin-dialog', () => ({

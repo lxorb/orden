@@ -1,6 +1,5 @@
 import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const sent: { command: string; args: Record<string, unknown> }[] = []
 let listed: { name: string; path: string }[] = []
@@ -47,8 +46,7 @@ vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owne
 vi.mock('../../sync-store/src/api', () => ({
   sync: { ending: () => Promise.resolve({ owe: () => undefined, tell: () => Promise.resolve() }) },
 }))
-vi.mock('../../left-spaces/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../left-spaces/src/api')>()),
+vi.mock('../../left-spaces/src/api', () => ({
   leftByAnother: (root: string) => {
     const now = filtering
     filtering = null
@@ -56,7 +54,6 @@ vi.mock('../../left-spaces/src/api', async (importOriginal) => ({
     return theirs.has(root)
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { applySpaceOrder, loadSpaces, moveSpace } = await import('./spaces')
 const { keepHomes } = await import('../../left-spaces/src/api')
 const { addSpace, adoptSpace, deleteSpace, renameSpace } = await import('./space-changes')

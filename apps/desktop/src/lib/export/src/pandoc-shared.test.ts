@@ -2,8 +2,7 @@ import { providePort, WriteRefused } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
 
 const ran: string[] = []
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   invoke: (command: string, args?: { output?: string }) => {
     if (command !== 'run_pandoc') return Promise.resolve(false)

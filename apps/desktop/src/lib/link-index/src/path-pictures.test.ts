@@ -21,8 +21,7 @@ const landing = (path: string) =>
 const rootOf = (path: string) => [ROOT, OTHER].find((root) => path.startsWith(`${root}/`)) ?? null
 const heldAt = (path: string) => ({ root: rootOf(landing(path)), written: rootOf(path), path: landing(path) })
 const delivered = vi.hoisted(() => [] as unknown[])
-vi.mock('../../files-out/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../files-out/src/api')>()),
+vi.mock('../../files-out/src/api', () => ({
   deliver: (...args: unknown[]) => {
     delivered.push(args[3])
     return Promise.resolve('/out/Day.html')
@@ -34,8 +33,7 @@ const NOTES: Record<string, string> = {
   'Journal/Middle.md': '# Middle\n\nmiddle words\n\n![[Secret]]\n',
 }
 const FILES = ['trips/cat.png', 'home/cat.png']
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   assetPath: (url: string) =>
     /^(?:asset:\/\/localhost\/|https?:\/\/asset\.localhost\/)/i.test(url)
       ? decodeURIComponent(url.replace(/^[a-z]+:\/\/(asset\.)?localhost\//i, ''))

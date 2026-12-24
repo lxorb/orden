@@ -4,8 +4,7 @@ import type { Planned } from './plan'
 
 const { webInvoke } = await import('../../web-backend/src/web/commands')
 const asked: Record<string, unknown>[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'read_file') asked.push(args)
     return webInvoke(command, args)

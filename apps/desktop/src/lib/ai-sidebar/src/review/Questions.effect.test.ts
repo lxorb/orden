@@ -4,8 +4,7 @@ import { settle } from '../../../../../test/effects/settle'
 import type { Question } from '../../../ai-providers/src/api'
 
 const said = vi.hoisted(() => ({ calls: [] as unknown[][], fails: false }))
-vi.mock('../../../opencode-client/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../../opencode-client/src/api')>()),
+vi.mock('../../../opencode-client/src/api', () => ({
   opencode: {
     answer: (...args: unknown[]) => {
       said.calls.push(['answer', ...args])

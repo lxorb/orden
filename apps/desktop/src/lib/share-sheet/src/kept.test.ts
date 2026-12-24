@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { KEPT, keepShared, lastShared, pathTo, placeFor, placeRows, type SharePlace, spaceFor } from './kept'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))

@@ -5,8 +5,7 @@ import { settle } from '../../../../test/effects/settle'
 
 const BOX = '/home/me/Box'
 const disk: string[] = []
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: { path: string; paths: string[] }) => {
     if (command === 'explorer_list') return Promise.resolve(listing(args.path, args.path === BOX ? disk : []))
     if (command === 'explorer_facts') return Promise.reject(new Error('no facts here'))

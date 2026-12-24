@@ -1,23 +1,17 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
+import { code, walk } from '../../../../test/files'
 import { type Across, draftFile, hasWords, holdsWords, isDraft, NoteDoc, Tab, unixLines } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
 const ROOT = join(HERE, '../../../../..')
 const ENDINGS = ['', '.ts', '.svelte.ts', '.svelte', '/index.ts']
-function sources(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name)
-    if (statSync(path).isDirectory()) return sources(path)
-    return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
-  })
-}
 const note = (text: string, path: string | null = null) =>
   new NoteDoc({ kind: 'note', path, name: 'Untitled', text, dirty: false }, () => undefined)
 test('the module stands on its own nothing under src reaches past a module api, and no workspace file at all', () => {
-  const reaching = sources(SRC).flatMap((file) =>
+  const reaching = walk(SRC, code).flatMap((file) =>
     [...readFileSync(file, 'utf8').matchAll(/(?:from |import\()'(\.[^']*)'/g)].flatMap((found) => {
       const target = resolve(dirname(file), found[1] ?? '')
       if (target.startsWith(SRC)) return []
@@ -124,7 +118,7 @@ describe('an open document', () => {
   })
   test('an open note’s file is written by nothing but Saving', async () => {
     const LIB = join(HERE, '..')
-    const all = sources(LIB).map((path) => ({ at: relative(LIB, path), text: readFileSync(path, 'utf8') }))
+    const all = walk(LIB, code).map((path) => ({ at: relative(LIB, path), text: readFileSync(path, 'utf8') }))
     expect(all.filter((one) => /\.writing\(\w+, /.test(one.text)).map((one) => one.at)).toEqual([
       'workspace/src/saving.svelte.ts',
     ])
@@ -140,7 +134,7 @@ describe('an open document', () => {
   })
   test('the writer of open notes has one holder, met in one place', () => {
     const LIB = join(HERE, '..')
-    const all = sources(LIB).map((path) => ({ at: relative(LIB, path), text: readFileSync(path, 'utf8') }))
+    const all = walk(LIB, code).map((path) => ({ at: relative(LIB, path), text: readFileSync(path, 'utf8') }))
     const calling = (name: string) =>
       all.filter((one) => one.text.includes(`${name}(`) && !one.at.startsWith('documents/')).map((one) => one.at)
     expect(calling('meetAcross')).toEqual(['workspace/src/across.ts'])

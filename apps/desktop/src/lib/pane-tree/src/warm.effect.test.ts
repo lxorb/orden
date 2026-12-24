@@ -1,13 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    finished: Promise.resolve(),
-    playState: 'finished',
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 Element.prototype.scrollIntoView = () => undefined
 const { registerSurfaces: registerTabSurfaces, tabSurfaces } = await import('../../surfaces/src/api')
 const { workspace } = await import('../../workspace/src/api')

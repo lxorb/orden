@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 type Heard = (event: { key: string | null }) => void
 const windows: Heard[][] = []
@@ -23,7 +22,7 @@ function told(key: string, except: number) {
 }
 beforeEach(() => {
   windows.length = 0
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.stubGlobal('document', {
     documentElement: { style: { setProperty: () => undefined }, dataset: {} },
     addEventListener: () => undefined,

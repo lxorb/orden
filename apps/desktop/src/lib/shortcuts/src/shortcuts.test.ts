@@ -4,9 +4,7 @@ import { parseCombination, sameCombination } from '../../ui-kit/src/keys'
 import { BROWSER_KEYS, BY_ID, offeredHere, SHORTCUTS, SYSTEM_KEYS } from './registry'
 import { presetKeys } from './preset-ids'
 import { PRESETS } from './presets'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 let shortcuts: typeof import('./shortcuts.svelte').shortcuts
 const keyboard = (id: string) => PRESETS.find((one) => one.id === id)!

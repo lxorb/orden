@@ -1,45 +1,15 @@
-import { withLook } from '../look'
+import { disk, machine } from '../machine'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { root, watch } from './runes.svelte'
 
-const notes = new Map<string, string>()
-const text = (value: unknown) => (typeof value === 'string' ? value : '')
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    const path = text(args?.path)
-    switch (command) {
-      case 'read_note':
-        return notes.get(path) ?? ''
-      case 'write_note':
-        notes.set(path, text(args?.content))
-        return undefined
-      case 'list_spaces':
-        return [{ name: 'space', path: '/space' }]
-      case 'read_tree':
-        return {
-          name: 'space',
-          path: '/space',
-          is_dir: true,
-          modified: 0,
-          created: 0,
-          children: [],
-        }
-      default:
-        return undefined
-    }
-  }),
-}))
+vi.mock('../../src/lib/platform/src/tauri', () => machine())
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
 const open = () => workspace.tabs.map((tab) => tab.shown)
 beforeEach(() => {
-  notes.clear()
-  notes.set('/space/One.md', '# One')
-  notes.set('/space/Two.md', '# Two')
+  disk.reset()
+  disk.files.set('/space/One.md', '# One').set('/space/Two.md', '# Two')
   workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []

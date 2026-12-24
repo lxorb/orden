@@ -1,10 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const copied: string[] = []
-vi.mock('../../ui-controls/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-controls/src/api')>()),
+vi.mock('../../ui-controls/src/api', () => ({
   copyText: (words: string) => Promise.resolve(void copied.push(words)),
 }))
 const { workspace } = await import('../../workspace/src/api')

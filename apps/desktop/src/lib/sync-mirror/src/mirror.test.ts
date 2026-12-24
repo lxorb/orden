@@ -292,12 +292,10 @@ const fake = vi.hoisted(() => {
     unreadable,
   }
 })
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook(fake.invoke),
 }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   api: fake.api,
 }))
 const { newMirror, readMirror } = await import('./mirror')

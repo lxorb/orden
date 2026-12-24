@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
-import { memoryStorage } from '../../../../test/disk'
 
 const said = vi.hoisted(() => ({
   told: [] as string[],
@@ -11,7 +10,6 @@ vi.mock('@orden/editor', async (importOriginal) => {
   const real = await importOriginal<typeof import('@orden/editor')>()
   const setters = Object.keys(real).filter((name) => /^set[A-Z]|^remeasure$/.test(name))
   return {
-    ...real,
     ...Object.fromEntries(
       setters.map((name) => [name, (_view: unknown, ...rest: unknown[]) => said.told.push([name, ...rest].join(' '))]),
     ),
@@ -23,8 +21,7 @@ vi.mock('@orden/editor', async (importOriginal) => {
     },
   }
 })
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   platform: () => 'linux',
   currentWindow: async () => ({ setAlwaysOnTop: async (on: boolean) => said.told.push(`on top ${on}`) }),
@@ -42,7 +39,6 @@ vi.mock('../../documents/src/api', () => ({
 }))
 vi.mock('../../spelling/src/api', () => ({
   tellEngine: (languages: string[]) => said.told.push(`engine ${languages.join()}`),
-  inForceNow: (chosen: string[]) => chosen,
 }))
 const KEY = 'orden:modes'
 type Modes = typeof import('../src/api').modes
@@ -108,7 +104,7 @@ const EVERY: Record<keyof Settings, Tried> = {
   tourSeen: { to: true, account: true },
 }
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   const put = (target: Record<string, string>, name: string, value: string) => {
     said.told.push(`${name} ${value}`)
     return Reflect.set(target, name, value)

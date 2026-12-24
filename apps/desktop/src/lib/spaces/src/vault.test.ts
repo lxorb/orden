@@ -4,8 +4,7 @@ import type { RemoteSpace } from '../../accounts/src/api'
 
 const disk = new Map<string, string>()
 const held: { vault: string | null | undefined; told: number; down: boolean } = { vault: null, told: 0, down: false }
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isVault: async (root: string) => disk.has(`${root}/.vault.json`) || disk.has(`${root}/.obsidian/app.json`),
   vaultTemplates: async (root: string) => {
     const text = disk.get(`${root}/.vault.json`) ?? disk.get(`${root}/.obsidian/templates.json`) ?? '{}'

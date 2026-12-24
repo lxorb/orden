@@ -9,14 +9,12 @@ const held = vi.hoisted(() => {
   }
   return { disk: null as import('../../../../test/disk').Disk | null }
 })
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => held.disk!.invoke(command, args),
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 const { notice } = await import('../../ui-kit/src/api')
 const { links } = await import('../../link-index/src/api')

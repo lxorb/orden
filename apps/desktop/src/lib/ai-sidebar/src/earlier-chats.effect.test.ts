@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { draw, listed, panel } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
-vi.mock('../../gates/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   opencodeOn: () => true,
 }))
 localStorage.setItem('orden:opencode-since', '1000')

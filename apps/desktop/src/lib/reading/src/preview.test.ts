@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { scanNote } from '@orden/scan/note'
-import { withLook } from '../../../../test/look'
+import { disk, machine } from '../../../../test/machine'
 
 const ROOT = '/space'
 const FIXTURE = `---
@@ -48,28 +47,10 @@ const BODIES: Record<string, string> = {
   'ideas/Later.md': '# Later\n\nSoon.\n',
 }
 const FILES = ['shot.png']
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    const path = typeof args?.path === 'string' ? args.path : ''
-    switch (command) {
-      case 'scan_links':
-        return {
-          notes: Object.entries(BODIES).map(([one, content]) => scanNote(one, content)),
-          files: FILES,
-        }
-      case 'read_note': {
-        const doc = BODIES[path.slice(ROOT.length + 1)]
-        if (doc === undefined) throw new Error(`no such note: ${path}`)
-        return doc
-      }
-      default:
-        return undefined
-    }
-  }),
-}))
-vi.mock('../../link-index/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../link-index/src/api')>()),
+for (const [path, words] of Object.entries(BODIES)) disk.files.set(`${ROOT}/${path}`, words)
+disk.files.set(`${ROOT}/shot.png`, '')
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../link-index/src/api', () => ({
   notePicture: (src: string) => `asset://${src}`,
   picturesOf: () => () => null,
 }))

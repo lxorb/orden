@@ -7,8 +7,7 @@ vi.mock('@tauri-apps/api/event', () => ({
     return Promise.resolve(() => (heard = null))
   },
 }))
-vi.mock('../../../platform/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../../platform/src/api')>()),
+vi.mock('../../../platform/src/api', () => ({
   isDesktop: true,
 }))
 const { crateAnswers } = await import('./approvals')

@@ -1,15 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { idle } from './settle'
 
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
-  isNative: false,
   invoke: () => Promise.resolve(undefined),
 }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => undefined) }))
-vi.mock('../../src/lib/windows/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/windows/src/api')>()),
+vi.mock('../../src/lib/windows/src/api', () => ({
   hearHere: () => Promise.resolve(() => undefined),
 }))
 const { workspace } = await import('../../src/lib/workspace/src/api')

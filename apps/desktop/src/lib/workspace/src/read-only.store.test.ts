@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 import { firstStart } from '../../../../test/window-lives'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 disk.spaces = ['/s']
 disk.folders.add('/s')
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 await firstStart(workspace)
 const { isDraft, isUnsaved } = await import('../../documents/src/api')

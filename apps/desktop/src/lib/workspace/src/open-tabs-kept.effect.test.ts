@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { Disk, memoryStorage } from '../../../../test/disk'
+import { Disk } from '../../../../test/disk'
 import { endLife, firstStart, nothingKept } from '../../../../test/window-lives'
 
 const disk = new Disk()
@@ -13,7 +13,6 @@ Object.assign(window, {
   __TAURI_INTERNALS__: { invoke },
   __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'android' },
 })
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('BroadcastChannel', undefined)
 let { acrossStarting, essentials, workspace } = await import('./api')
 const ROOT = '/spaces/One'

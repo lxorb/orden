@@ -14,8 +14,7 @@ const world = vi.hoisted(() => ({
   cuts: false,
 }))
 const { asked } = world
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   invoke: (command: string, args: Record<string, unknown>) => {
@@ -34,8 +33,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   },
 }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => undefined) }))
-vi.mock('../../src/lib/windows/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/windows/src/api')>()),
+vi.mock('../../src/lib/windows/src/api', () => ({
   hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
     world.hears.set(name, tell)
     return Promise.resolve(() => undefined)

@@ -9,9 +9,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
   const later = <T>(token: string, value: T) =>
     new Promise<T>((done) => server.held.push({ token, go: () => done(value) }))
   return {
-    ...original,
     api: {
-      ...original.api,
       sessions: original.through((token) =>
         later(token, {
           sessions: [{ id: `s-${token}`, name: `Laptop of ${token}`, createdAt: 0, lastUsedAt: null, current: true }],

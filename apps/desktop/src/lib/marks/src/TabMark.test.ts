@@ -6,10 +6,8 @@ import type { TabKind } from '../../documents/src/api'
 
 const chosen: Record<string, string | null> = {}
 const marks: Record<string, string | null> = {}
-vi.mock('./chosen-icon', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./chosen-icon')>()),
+vi.mock('./chosen-icon', () => ({
   chosenIcon: (path: string) => chosen[path] ?? null,
-  chosenTint: () => null,
   faviconFor: (path: string) => marks[path] ?? null,
   wearsChosen: (path: string | null) => !!path && !!chosen[path],
 }))

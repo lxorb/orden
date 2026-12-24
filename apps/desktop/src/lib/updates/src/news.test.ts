@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const SHIPPED = [
   { version: '1.0.0', bugs: 5, added: ['A start'] },
@@ -11,7 +10,7 @@ let news: typeof import('./news')
 const fetched: string[] = []
 beforeEach(async () => {
   fetched.length = 0
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.stubGlobal('fetch', (url: string) => {
     fetched.push(url)
     return Promise.reject(new Error('offline'))

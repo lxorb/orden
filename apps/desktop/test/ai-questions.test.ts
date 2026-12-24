@@ -5,12 +5,7 @@ import { callerOf } from '../src/lib/automation/src/api'
 
 const unshown: string[] = []
 vi.mock('../src/lib/notify/src/api', () => ({
-  show: () => undefined,
   unshow: (tag: string) => unshown.push(tag),
-}))
-vi.mock('../src/lib/ai-providers/src/keys', async (original) => ({
-  ...(await original<typeof import('../src/lib/ai-providers/src/keys')>()),
-  readKey: () => Promise.resolve('sk-test'),
 }))
 const { asking } = await import('../src/lib/agents/src/ui/asking.svelte')
 const { askReader } = await import('../src/lib/agent-host/src/ask')

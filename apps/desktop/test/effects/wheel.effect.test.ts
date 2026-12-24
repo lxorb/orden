@@ -8,8 +8,7 @@ import { focusEditor, focusShown, workspace } from '../../src/lib/workspace/src/
 import { elapse, settle } from './settle'
 
 const on = vi.hoisted(() => ({ desktop: false }))
-vi.mock('../../src/lib/platform/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../src/lib/platform/src/api')>()),
+vi.mock('../../src/lib/platform/src/api', () => ({
   get isDesktop() {
     return on.desktop
   },

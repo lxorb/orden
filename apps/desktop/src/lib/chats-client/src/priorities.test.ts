@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { type Heard, Priorities } from './priorities.svelte'
 
 const said = (words: string, at: number, mine = false): Heard => ({
@@ -8,7 +8,6 @@ const said = (words: string, at: number, mine = false): Heard => ({
   mine,
   at,
 })
-beforeEach(() => localStorage.clear())
 describe('chat priorities', () => {
   test('off by default, and nothing is asked while off', async () => {
     const priorities = new Priorities()

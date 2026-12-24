@@ -1,21 +1,17 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { describe, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 theirs.add('/home/me/Orden/Shared')
 
 const carried: { sources: string[]; folder: string; how: string }[] = []
-vi.mock('./changes', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./changes', () => ({
   carry: (_view: unknown, sources: string[], folder: string, how: string) => {
     carried.push({ sources, folder, how })
     return Promise.resolve()
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
-  workspace: { spaces: [{ root: '/home/me/Orden/Work' }], undone: { record: vi.fn() } },
-  SHARED_TO_READ: 'This folder is shared with you to read',
+  workspace: { spaces: [{ root: '/home/me/Orden/Work' }] },
 }))
 const { dragged, explorerDragged, isExplorerDrag, isTreeDrag, landing } = await import('../../ui-kit/src/api')
 const { dropHow, dropInto, over, startDrag } = await import('./drag')

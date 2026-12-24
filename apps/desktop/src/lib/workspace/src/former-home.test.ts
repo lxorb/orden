@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const asked = vi.hoisted(() => [] as { command: string; args?: unknown }[])
 const homes = vi.hoisted(() => ({
   said: [] as { from: string; to: string }[] | null,
@@ -11,8 +9,7 @@ const homes = vi.hoisted(() => ({
   dumped: null as string | null,
 }))
 const relaunched = () => asked.filter((one) => one.command === 'restart').length
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: unknown) => {
     asked.push({ command, args })
     if (command === 'keep_after_move') {

@@ -2,8 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const machine = vi.hoisted(() => ({ name: 'iPhone' }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   deviceName: () => machine.name,
 }))
 const { viewport } = await import('../../ui-kit/src/api')

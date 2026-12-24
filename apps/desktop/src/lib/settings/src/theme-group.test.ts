@@ -2,12 +2,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { places } = await import('./places')
 const PANEL = readFileSync(join(import.meta.dirname, 'SettingsPanel.svelte'), 'utf8')
 const snippet = (name: string) => {

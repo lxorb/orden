@@ -14,7 +14,6 @@ const asked: { embeds: string[]; from: (string | null)[]; pictures: string[] } =
 }
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    spaceOf: () => null,
     reachedOf: (from: string | null, link: { target: string }) => {
       asked.from.push(from)
       const wanted = link.target.toLowerCase().replace(/\.md$/, '')

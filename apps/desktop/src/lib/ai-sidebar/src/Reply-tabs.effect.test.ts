@@ -8,7 +8,6 @@ vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await impor
 vi.mock('./drawn', async (importOriginal) => {
   const real = await importOriginal<typeof import('./drawn')>()
   return {
-    ...real,
     answerHtml: (...args: Parameters<typeof real.answerHtml>) => {
       drawing.count++
       return real.answerHtml(...args)

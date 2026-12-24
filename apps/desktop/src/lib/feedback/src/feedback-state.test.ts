@@ -7,13 +7,11 @@ interface Service {
 }
 const api = vi.hoisted((): Service => ({ answer: null, fails: null, sent: [] }))
 vi.mock('../../accounts/src/api', () => ({
-  account: { token: null },
   request: (path: string, options: { body: unknown }) => {
     api.sent.push({ path, body: options.body })
     return api.fails ? Promise.reject(api.fails) : Promise.resolve(api.answer)
   },
 }))
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { feedback } = await import('./feedback.svelte')
 const { log } = await import('../../platform/src/api')
 beforeEach(() => {

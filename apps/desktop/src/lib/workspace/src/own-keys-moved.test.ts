@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const held = vi.hoisted(() => ({
   texts: new Map<string, string>(),
@@ -26,8 +25,7 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 const timed: unknown[] = []
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: { path: string; modified?: number; created?: number }) => {
     if (command === 'file_stamp')
       return Promise.resolve({ modified: 1_600_000_000_000, created: 1_500_000_000_000, len: 1 })
@@ -35,7 +33,6 @@ vi.mock('../../platform/src/tauri', async (original) => ({
     return Promise.reject(new Error(`${command} is not here`))
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 vi.mock('./note-text', () => ({
   noteText: (_ws: unknown, path: string) => Promise.resolve(held.unread ? null : (held.texts.get(path) ?? null)),
   writeUnasked: (_ws: unknown, changes: readonly { path: string; after: string }[]) => {

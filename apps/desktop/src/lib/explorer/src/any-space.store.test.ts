@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { Disk, memoryStorage } from '../../../../test/disk'
+import { Disk } from '../../../../test/disk'
 
 const d = new Disk()
 let stuck = ''
@@ -34,7 +34,6 @@ vi.stubGlobal('window', {
   __TAURI_INTERNALS__: { invoke },
   __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'linux' },
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { failed, fileClipboard, workspace } = await import('../../workspace/src/api')
 const { carry, trash } = await import('./api')
 const { modes } = await import('../../modes/src/api')

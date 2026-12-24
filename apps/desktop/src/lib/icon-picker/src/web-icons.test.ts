@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { scanNote, scanShortcut } from '@orden/scan/note'
-import { memoryStorage } from '../../../../test/disk'
-import { withLook } from '../../../../test/look'
+import { disk, machine } from '../../../../test/machine'
 
 const KEPT = 'data:image/png;base64,iVBORw0KGgo='
 const CHAT = 'c_3f9a0c1e5b7d4f2a8c6e0b1d3f5a7c9e'
@@ -14,35 +12,8 @@ const SPACE: Record<string, string> = {
   '/space/Server.term': '{"v":1,"machine":"m_1","session":"s_1","icon":"site:a.dev"}\n',
   '/space/Plain.chat': `{"v":1,"chat":"${CHAT}"}\n`,
 }
-let notes: Record<string, string> = { ...SPACE }
-const pathOf = (args?: Record<string, unknown>) => (typeof args?.path === 'string' ? args.path : '')
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
-    const path = pathOf(args)
-    if (command === 'scan_links') {
-      const held = Object.keys(notes).map((one) => one.slice('/space/'.length))
-      return {
-        notes: held.flatMap((one) => {
-          const text = notes[`/space/${one}`] ?? ''
-          if (one.endsWith('.md')) return [scanNote(one, text)]
-          return one.endsWith('.url') ? [scanShortcut(one, text)] : []
-        }),
-        files: held.filter((one) => !/\.(md|chat|term)$/.test(one)),
-      }
-    }
-    if (command === 'write_note') {
-      notes[path] = typeof args?.content === 'string' ? args.content : ''
-      return undefined
-    }
-    if (command !== 'read_note') return undefined
-    const doc = notes[path]
-    if (doc === undefined) throw new Error(`no such note: ${path}`)
-    return doc
-  }),
-}))
-vi.mock('../../sync-store/src/api', () => ({ sync: { pushIcon: () => Promise.resolve() } }))
-vi.stubGlobal('localStorage', memoryStorage())
+const notes = disk.files
+vi.mock('../../platform/src/tauri', () => machine())
 const { keepWebIcons } = await import('./web-icons')
 const { workspace } = await import('../../workspace/src/api')
 const { links } = await import('../../link-index/src/api')
@@ -55,26 +26,15 @@ const keep = (site: string) => {
   return Promise.resolve(site === 'a.dev' ? KEPT : null)
 }
 async function scanned() {
-  const at = (path: string) => ({
-    name: path.split('/').pop() ?? path,
-    path,
-    is_dir: false,
-    modified: 0,
-    created: 0,
-    children: [],
-  })
-  workspace.tree = {
-    name: 'space',
-    path: '/space',
-    is_dir: true,
-    modified: 0,
-    created: 0,
-    children: Object.keys(notes).map(at),
-  }
+  workspace.tree = disk.listing('/space')
   await links.build('/space')
 }
+function put(files: Record<string, string>) {
+  disk.reset()
+  for (const [path, words] of Object.entries(files)) notes.set(path, words)
+}
 async function fresh() {
-  notes = { ...SPACE }
+  put(SPACE)
   asked.length = 0
   workspace.changeSpaces(() => [
     { id: 's', name: 'space', root: '/space' },
@@ -100,10 +60,10 @@ describe('web icons chosen before they were kept (#2257)', () => {
     expect(workspace.iconFor('s')).toBe(KEPT)
     expect(workspace.itemMeta.of('/space/notes/Plan.md')?.[ICON_KEY]).toBe(KEPT)
     expect(workspace.folderIcons.iconOf('/space/Work')).toBe(KEPT)
-    expect(notes['/space/Docs.url']).toContain(`Orden-Chosen-Icon=${KEPT}\r\n`)
-    expect(notes['/space/Docs.url']).not.toContain('site:')
-    expect(JSON.parse(notes['/space/Team.chat'] ?? '')).toEqual({ v: 1, chat: CHAT, icon: KEPT })
-    expect(JSON.parse(notes['/space/Server.term'] ?? '')).toEqual({
+    expect(notes.get('/space/Docs.url')).toContain(`Orden-Chosen-Icon=${KEPT}\r\n`)
+    expect(notes.get('/space/Docs.url')).not.toContain('site:')
+    expect(JSON.parse(notes.get('/space/Team.chat') ?? '')).toEqual({ v: 1, chat: CHAT, icon: KEPT })
+    expect(JSON.parse(notes.get('/space/Server.term') ?? '')).toEqual({
       v: 1,
       machine: 'm_1',
       session: 's_1',
@@ -113,15 +73,15 @@ describe('web icons chosen before they were kept (#2257)', () => {
   test('stay as they were while the site has no picture to keep, and every other icon is left alone', async () => {
     await keepWebIcons('/space', keep)
     expect(workspace.iconFor('o')).toBe('site:gone.dev')
-    expect(notes['/space/Away.url']).toBe(SPACE['/space/Away.url'])
-    expect(notes['/space/Starred.md']).toBe(SPACE['/space/Starred.md'])
-    expect(notes['/space/Plain.chat']).toBe(SPACE['/space/Plain.chat'])
+    expect(notes.get('/space/Away.url')).toBe(SPACE['/space/Away.url'])
+    expect(notes.get('/space/Starred.md')).toBe(SPACE['/space/Starred.md'])
+    expect(notes.get('/space/Plain.chat')).toBe(SPACE['/space/Plain.chat'])
     expect(workspace.itemMeta.of('/space/notes/Kept.md')?.[ICON_KEY]).toBe('anchor')
     expect(workspace.folderIcons.iconOf('/space/Home')).toBe('house')
   })
   test('are done once every site had a picture', async () => {
     workspace.applyIcon('/other', null, null)
-    notes['/space/Away.url'] = SHORTCUT
+    notes.set('/space/Away.url', SHORTCUT)
     await scanned()
     expect(await keepWebIcons('/space', keep)).toBe(true)
     asked.length = 0
@@ -133,22 +93,22 @@ describe('web icons chosen before they were kept (#2257)', () => {
     workspace.applyIcon('/other', null, null)
     workspace.itemMeta.forget('/space')
     workspace.folderIcons.forget('/space')
-    notes = { ...SPACE, '/space/Away.url': SHORTCUT }
+    put({ ...SPACE, '/space/Away.url': SHORTCUT })
     await scanned()
     workspace.activeSpaceId = 'o'
     expect(await keepWebIcons('/space', keep)).toBe(false)
-    expect(notes['/space/Team.chat']).toBe(SPACE['/space/Team.chat'])
+    expect(notes.get('/space/Team.chat')).toBe(SPACE['/space/Team.chat'])
     workspace.activeSpaceId = 's'
     await scanned()
     await keepWebIcons('/space', keep)
-    expect(JSON.parse(notes['/space/Team.chat'] ?? '')).toEqual({ v: 1, chat: CHAT, icon: KEPT })
+    expect(JSON.parse(notes.get('/space/Team.chat') ?? '')).toEqual({ v: 1, chat: CHAT, icon: KEPT })
   })
   test('ask for no site at all where none is worn', async () => {
     workspace.applyIcon('/space', null, null)
     workspace.applyIcon('/other', null, null)
     workspace.itemMeta.forget('/space')
     workspace.folderIcons.forget('/space')
-    notes = { '/space/Starred.md': SPACE['/space/Starred.md'] ?? '' }
+    put({ '/space/Starred.md': SPACE['/space/Starred.md'] ?? '' })
     await scanned()
     expect(await keepWebIcons('/space', keep)).toBe(true)
     expect(asked).toEqual([])

@@ -2,8 +2,8 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
 
-vi.mock('../../src/lib/platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../src/lib/platform/src/tauri', () =>
+  machine({
     isDesktop: false,
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'scratchpad_path') return Promise.resolve(PAD)

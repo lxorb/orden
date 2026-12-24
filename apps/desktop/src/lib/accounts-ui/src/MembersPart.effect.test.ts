@@ -15,7 +15,6 @@ const store = vi.hoisted(() => ({
 vi.mock('../../sharing/src/api', () => ({
   members: store,
   managesSpace: () => store.manages,
-  whoIs: (person: { guest?: string | null; email?: string | null }) => `person:${person.guest ?? person.email ?? ''}`,
 }))
 vi.mock('./shell-parts', () => ({ membersRoot: () => '/space' }))
 const MembersPart = (await import('./MembersPart.svelte')).default

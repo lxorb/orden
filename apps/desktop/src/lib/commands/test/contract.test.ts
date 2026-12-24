@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { commandRowsLoaded, registerCommand, registerCommandRows } from '@orden/contracts'
 
-vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined, length: 0 })
 const { appCommands, paletteCommands, runRow } = await import('../src/api')
 const SRC = join(import.meta.dirname, '../src')
 const row = (id: string, label: string) => ({ id, label, run: () => undefined })

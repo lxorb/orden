@@ -1,6 +1,6 @@
 import { providePort, webPages } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { withLook } from '../../../../test/look'
+import { disk as drive, machine } from '../../../../test/machine'
 
 const FILES: Record<string, string> = {
   '/Work/Plan.md': '---\nicon: rocket\nicon-color: violet\n---\n# Plan\n',
@@ -17,8 +17,6 @@ const FILES: Record<string, string> = {
   '/Home/Written.md': '# Written\n\nWords.\n',
 }
 const KEPT: Record<string, Record<string, string>> = {}
-const PAPERS = new Set(['/Home/Lecture.pages.pdf'])
-const asked: string[] = []
 const index: {
   root: string
   icons: Record<string, string>
@@ -30,31 +28,19 @@ const index: {
   tints: {},
   bare: new Set(['Empty.md', 'Box/Box.md', 'Lone/Lone.md']),
 }
-const reads: string[] = []
+const { files } = drive
+for (const [path, words] of Object.entries(FILES)) files.set(path, words)
+files.set('/Home/Lecture.pages.pdf', '%PDF')
+const reads = () => drive.asked('read_note')
+const asked = () => [...drive.asked('file_stamp'), ...drive.asked('path_exists')]
 const relative = (path: string) => (path.startsWith(`${index.root}/`) ? path.slice(index.root.length + 1) : path)
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: withLook((command: string, args: { path?: string; root?: string } = {}) => {
-    if (command === 'file_stamp' || command === 'path_exists') {
-      asked.push(String(args.path))
-      const there = PAPERS.has(String(args.path))
-      return Promise.resolve(command === 'path_exists' ? there : there ? {} : null)
-    }
-    if (command !== 'read_note') return Promise.resolve(undefined)
-    reads.push(String(args.path))
-    const held = FILES[String(args.path)]
-    return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
-  }),
-}))
-vi.mock('../../link-index/src/api', async (original) => ({
-  ...(await original<typeof import('../../link-index/src/api')>()),
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../link-index/src/api', () => ({
   links: {
     rootOf: () => index.root,
     iconOf: (path: string) => index.icons[relative(path)] ?? null,
     tintOf: (path: string) => index.tints[relative(path)] ?? null,
     saysNothing: (path: string) => index.bare.has(relative(path)),
-    faviconOf: () => null,
-    shortcutOf: () => null,
   },
 }))
 const live: Record<string, string> = {}
@@ -87,7 +73,6 @@ vi.mock('../../workspace/src/api', () => ({
     get activeSpace() {
       return { root: index.root }
     },
-    folderIcons: { iconOf: () => null, tintOf: () => null },
     itemMeta: { of: (path: string) => KEPT[path] ?? null },
     tabs,
     entryAt: (path: string) =>
@@ -117,7 +102,7 @@ async function settled<T>(ask: () => T): Promise<T> {
   return ask()
 }
 beforeEach(() => {
-  reads.length = 0
+  drive.sent.length = 0
 })
 describe("a note's own metadata (#1210)", () => {
   test('is the icon and colour it wears, over what its front matter still says', () => {
@@ -138,7 +123,7 @@ describe('two spaces with a tab each', () => {
     expect(chosenIcon(work.path ?? '')).toBe('rocket')
     expect(chosenTint(work.path ?? '')).toBe('violet')
     expect(await settled(() => chosenIcon(home.path ?? ''))).toBe('house')
-    expect(reads).toEqual(['/Home/Plan.md'])
+    expect(reads()).toEqual(['/Home/Plan.md'])
   })
   test('and the same while Home is open', async () => {
     open('/Home')
@@ -151,7 +136,7 @@ describe('two spaces with a tab each', () => {
     await settled(() => chosenIcon(home.path ?? ''))
     chosenIcon(home.path ?? '')
     chosenTint(home.path ?? '')
-    expect(reads).toEqual(['/Home/Plan.md'])
+    expect(reads()).toEqual(['/Home/Plan.md'])
   })
   test('a website of another space wears the mark its file wrote down', async () => {
     open('/Work')
@@ -183,15 +168,15 @@ describe('a chat', () => {
     open('/Work')
     expect(await settled(() => chosenIcon('/Work/Team.chat'))).toBe('rocket')
     expect(chosenTint('/Work/Team.chat')).toBe('violet')
-    expect(reads).toEqual(['/Work/Team.chat'])
+    expect(reads()).toEqual(['/Work/Team.chat'])
   })
   test('and one that chose nothing wears nothing, read once however often it is asked', async () => {
     open('/Work')
     chosenIcon('/Home/Plain.chat')
-    await vi.waitFor(() => expect(reads).toEqual(['/Home/Plain.chat']))
+    await vi.waitFor(() => expect(reads()).toEqual(['/Home/Plain.chat']))
     expect(chosenIcon('/Home/Plain.chat')).toBeNull()
     expect(chosenTint('/Home/Plain.chat')).toBeNull()
-    expect(reads).toEqual(['/Home/Plain.chat'])
+    expect(reads()).toEqual(['/Home/Plain.chat'])
   })
   test('a pointer written again is what its mark says next', async () => {
     open('/Work')
@@ -204,25 +189,25 @@ describe('a chat', () => {
 describe('a notebook made from a PDF', () => {
   test('in the open space is known from its listing, with nothing asked of the disk', () => {
     open('/Work')
-    asked.length = 0
+    drive.sent.length = 0
     expect(holdsPaper('/Work/Made.pages')).toBe(true)
     expect(holdsPaper('/Work/Blank.pages')).toBe(false)
-    expect(asked).toEqual([])
+    expect(asked()).toEqual([])
   })
   test('in another space is asked of the disk, once', async () => {
     open('/Work')
-    asked.length = 0
+    drive.sent.length = 0
     holdsPaper('/Home/Lecture.pages')
     await vi.waitFor(() => expect(holdsPaper('/Home/Lecture.pages')).toBe(true))
     holdsPaper('/Home/Lecture.pages')
-    expect(asked.filter((one) => one === '/Home/Lecture.pages.pdf')).toHaveLength(1)
+    expect(asked().filter((one) => one === '/Home/Lecture.pages.pdf')).toHaveLength(1)
   })
   test('and one started blank there wears its own mark', async () => {
     open('/Work')
-    asked.length = 0
+    drive.sent.length = 0
     holdsPaper('/Home/Sketch.pages')
-    await vi.waitFor(() => expect(asked).toContain('/Home/Sketch.pages.pdf'))
-    await vi.waitFor(() => expect(reads).toContain('/Home/Sketch.pages'))
+    await vi.waitFor(() => expect(asked()).toContain('/Home/Sketch.pages.pdf'))
+    await vi.waitFor(() => expect(reads()).toContain('/Home/Sketch.pages'))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(holdsPaper('/Home/Sketch.pages')).toBe(false)
   })
@@ -262,14 +247,14 @@ describe('a notebook made from a PDF', () => {
     sourceMark('note', '/Home/Blank.md')
     sourceMark('note', '/Home/Written.md')
     await vi.waitFor(() => expect(sourceMark('note', '/Home/Blank.md').mark).toBe('file'))
-    await vi.waitFor(() => expect(reads).toContain('/Home/Written.md'))
+    await vi.waitFor(() => expect(reads()).toContain('/Home/Written.md'))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(sourceMark('note', '/Home/Written.md').mark).toBe('note')
   })
   test('a file that is not a notebook is never asked about', () => {
     open('/Work')
-    asked.length = 0
+    drive.sent.length = 0
     expect(holdsPaper('/Home/Plan.md')).toBe(false)
-    expect(asked).toEqual([])
+    expect(asked()).toEqual([])
   })
 })

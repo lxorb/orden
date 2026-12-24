@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/storage'
 import {
   forget,
   isBoolean,
@@ -15,19 +16,15 @@ import {
   stringList,
 } from './stored'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 test('what is not JSON reads as nothing', () => {
   expect([parsed('{"a":1}'), parsed(null), parsed('{"a":'), parsed('')]).toEqual([{ a: 1 }, null, null, null])
 })
 test('a write says whether storage took it, and what is not there reads as nothing', () => {
-  const store = new Map([['list', '[1,2]']])
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      if (value.length > 8) throw new Error('quota exceeded')
-      store.set(key, value)
-    },
-  })
+  vi.stubGlobal('localStorage', memoryStorage(new Map([['list', '[1,2]']]), 8))
   expect([keep('k', 'small'), keep('k', 'a value too long for this storage')]).toEqual([true, false])
   expect([storedText('k'), stored('list'), storedText('missing'), stored('missing')]).toEqual([
     'small',
@@ -40,7 +37,8 @@ test('a browser that refuses storage outright keeps nothing and throws nothing',
   const refuses = () => {
     throw new Error('site data is blocked')
   }
-  vi.stubGlobal('localStorage', { getItem: refuses, setItem: refuses, removeItem: refuses })
+  for (const one of ['getItem', 'setItem', 'removeItem'] as const)
+    vi.spyOn(localStorage, one).mockImplementation(refuses)
   expect([storedText('k'), stored('k'), keep('k', 'v')]).toEqual([null, null, false])
   expect(() => forget('k')).not.toThrow()
 })

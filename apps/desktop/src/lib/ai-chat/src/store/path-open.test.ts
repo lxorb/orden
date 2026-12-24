@@ -5,8 +5,7 @@ const opened: [string, unknown][] = []
 const revealed: [string, unknown][] = []
 const shown: { label: string; run: () => void }[][] = []
 vi.mock('@tauri-apps/api/path', () => ({ homeDir: () => Promise.resolve('/Users/me') }))
-vi.mock('../../../platform/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../../platform/src/api')>()),
+vi.mock('../../../platform/src/api', () => ({
   isDesktop: true,
   platform: () => 'macos',
 }))
@@ -17,13 +16,11 @@ vi.mock('../../../files-out/src/api', () => ({
 vi.mock('../../../link-index/src/api', () => ({
   links: { holdsFile: (path: string) => path === `${ROOT}/Projects/roadmap.md` },
 }))
-vi.mock('../../../ui-kit/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../../ui-kit/src/api')>()),
+vi.mock('../../../ui-kit/src/api', () => ({
   viewport: { drawer: false },
   menu: { show: (_: unknown, rows: { label: string; run: () => void }[]) => void shown.push(rows) },
 }))
-vi.mock('../../../workspace/src/api', async () => ({
-  ...(await import('../../../workspace/src/new-tab')),
+vi.mock('../../../workspace/src/api', () => ({
   opensLink: (press: MouseEvent) => press.button === 0 || press.button === 1,
   workspace: {
     spaces: [{ root: ROOT }],

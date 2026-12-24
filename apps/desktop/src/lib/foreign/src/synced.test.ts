@@ -15,12 +15,10 @@ const fake = vi.hoisted((): Fake => ({
   user: { id: 'u1' },
   answers: {},
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   stored: () => fake.saved,
 }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: {
     get user() {
       return fake.user

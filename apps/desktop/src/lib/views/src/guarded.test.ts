@@ -1,8 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { readBase } from '@orden/bases'
-import { beforeEach, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
+import { beforeEach, expect, test } from 'vitest'
 const theirs = new SpaceRoles()
 
 const { LiveView } = await import('./live.svelte')

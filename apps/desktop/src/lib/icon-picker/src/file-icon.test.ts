@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { readCanvas } from '@orden/markdown/canvas'
-import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
 const BOARD = `${JSON.stringify({ nodes: [], edges: [] }, null, '\t')}\n`
@@ -22,8 +21,7 @@ const SPACE: Record<string, string> = {
 let notes: Record<string, string> = { ...SPACE }
 const pathOf = (args?: Record<string, unknown>) => (typeof args?.path === 'string' ? args.path : '')
 const sent: { command: string; path: string; content: string }[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = pathOf(args)
@@ -39,7 +37,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return doc
   }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { setFileIcon } = await import('./file-icon')
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()

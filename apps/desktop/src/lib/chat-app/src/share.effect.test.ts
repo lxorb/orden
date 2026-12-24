@@ -15,12 +15,10 @@ vi.mock('../../accounts/src/api', () => ({
     user: { id: 'ada' },
   },
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   method: () => () => 'eA==',
 }))
-vi.mock('../../share-sheet/src/shown', async (original) => ({
-  ...(await original<typeof import('../../share-sheet/src/shown')>()),
+vi.mock('../../share-sheet/src/shown', () => ({
   sayShared: (words: string, onopen?: () => void) => {
     world.said.push(words)
     onopen?.()

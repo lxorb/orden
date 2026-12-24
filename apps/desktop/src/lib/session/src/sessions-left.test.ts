@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { asDrafts, takeSessionsLeft } from './sessions-left'
 import type { Draft } from './session'
 import { LEAVING_GRACE } from './slot'
 
 function stored(entries: Record<string, string>): Storage {
-  const storage = memoryStorage()
-  for (const [key, value] of Object.entries(entries)) storage.setItem(key, value)
+  const storage = memoryStorage(new Map(Object.entries(entries)))
   vi.stubGlobal('localStorage', storage)
   return storage
 }

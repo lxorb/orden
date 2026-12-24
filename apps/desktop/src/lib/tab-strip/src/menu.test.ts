@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { tabMenu, trailMenu } = await import('./menu')
 const { workspace } = await import('../../workspace/src/api')
 type Tab = import('../../workspace/src/api').Tab

@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
-vi.mock('../../platform/src/tauri', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 const opened = vi.hoisted(() => [] as unknown[])
@@ -68,7 +65,8 @@ describe('the file explorer, under Experimental', () => {
     expect(field().get()).toBe(true)
     expect(offered()).toContain('explorer')
     expect(lettered()).toBe('explorer')
-    expect(await pressed()).toBe(true)
+    await pressed()
+    await vi.waitFor(() => expect(opened).toEqual(['explorer']))
   })
   test('keeps what else the reader chose when it is turned on and off', () => {
     localStorage.setItem(KINDS_KEY, JSON.stringify([EXPERIMENTAL_WORD, 'canvas']))

@@ -5,7 +5,6 @@ const broken = vi.hoisted(() => [] as Invariant[])
 vi.mock('../src/lib/platform/src/invariant', async (original) => {
   const real = await original<{ stands: (holds: boolean, name: Invariant) => boolean }>()
   return {
-    ...real,
     stands: (holds: boolean, name: Invariant) => {
       if (!holds) broken.push(name)
       return real.stands(holds, name)

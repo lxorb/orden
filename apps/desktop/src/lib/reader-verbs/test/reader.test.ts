@@ -1,21 +1,20 @@
 import { agentVerbNames } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
+const late = vi.hoisted(() => ({ letGo: undefined as (() => void) | undefined }))
 vi.mock('../../tasks-model/src/api', async (actual) => {
   const real = await actual<typeof import('../../tasks-model/src/api')>()
   const { MemoryTodoDisk } = await import('../../tasks-model/test/fakes')
   const disk = new MemoryTodoDisk()
   const later = new MemoryTodoDisk()
-  let letGo: () => void = () => undefined
-  const gate = new Promise<void>((done) => (letGo = done))
+  const gate = new Promise<void>((done) => (late.letGo = done))
   const store = new real.TodoStore({
     openDisk: (owner) => (owner === 'later' ? gate.then(() => later) : Promise.resolve(disk)),
     now: () => Date.now(),
     channel: () => null,
   })
   await store.opened({ owner: null, server: null })
-  return { ...real, todos: store, letGo: () => letGo() }
+  return { todos: store }
 })
 const { readerPort, Refused } = await import('../src/api')
 const reader = await readerPort()
@@ -45,14 +44,12 @@ describe('the reader port, with no agent verb anywhere', () => {
 })
 describe('a todo changed while the todos are still opening', () => {
   test('waits for them and is changed', async () => {
-    const model = (await import('../../tasks-model/src/api')) as typeof import('../../tasks-model/src/api') & {
-      letGo: () => void
-    }
+    const { todos } = await import('../../tasks-model/src/api')
     const added = (await reader.addTask({ text: 'Water the plants' })) as { id: string }
-    const opening = model.todos.opened({ owner: 'later', server: null })
-    await vi.waitFor(() => expect(model.todos.todos).toEqual([]))
+    const opening = todos.opened({ owner: 'later', server: null })
+    await vi.waitFor(() => expect(todos.todos).toEqual([]))
     const changing = reader.updateTask({ at: added.id, done: true })
-    model.letGo()
+    late.letGo?.()
     await opening
     expect(await changing).toMatchObject({ id: added.id, done: true })
   })

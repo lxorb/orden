@@ -2,11 +2,9 @@ import '../../no-workspace-ports'
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
-import { memoryStorage } from '../../../../test/disk'
 import { call, signIn, testEnv, worker } from '../test/service'
 import { newMirror, notePass } from './api'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { seed, webInvoke } = await import('../../web-backend/src/web/commands')
 providePort('backend.web', { invoke: webInvoke })
 const { pull, push } = await notePass()

@@ -5,9 +5,10 @@ import { providePort } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { firstStart } from '../../../../test/window-lives'
+import { memoryStorage } from '../../../../test/storage'
 const theirs = new SpaceRoles()
 
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const { fakeLocks } = await import('../../../../test/fake-locks')
 const d = new Disk()
 const held = { refuse: 0, trash: false, air: null as Promise<void> | null, read: null as Promise<void> | null }

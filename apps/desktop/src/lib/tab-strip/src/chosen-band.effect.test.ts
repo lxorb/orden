@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 
-vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, seen: {}, following: null } }))
 const { workspace } = await import('../../workspace/src/api')
 const picking = await import('./picking.svelte')
 const { picks } = await import('./drag.svelte')

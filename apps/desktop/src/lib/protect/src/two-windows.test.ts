@@ -1,5 +1,4 @@
-import { beforeEach, expect, test, vi } from 'vitest'
-import '../test/storage'
+import { expect, test, vi } from 'vitest'
 
 const page = new EventTarget()
 vi.stubGlobal('window', page)
@@ -7,7 +6,6 @@ const { Protection, STORAGE_KEY } = await import('./protection.svelte')
 const ROOT = '/space'
 const DIARY = `${ROOT}/Diary.md`
 const told = (key: string) => page.dispatchEvent(Object.assign(new Event('storage'), { key }))
-beforeEach(() => localStorage.clear())
 test('a lock set in another window shuts the note to agents here', () => {
   const main = new Protection()
   const second = new Protection()

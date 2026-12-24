@@ -9,24 +9,18 @@ const answer = vi.hoisted(() => {
   })
   return { held: () => given, release: () => release() }
 })
-vi.mock('../../src/lib/accounts/src/client', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/lib/accounts/src/client')>()
-  return {
-    ...real,
-    api: {
-      ...real.api,
-      writeNote: async (_token: string, id: string, path: string) => {
-        await answer.held()
-        return { note: { id, path, version: 2, hash: 'h2' } }
-      },
+vi.mock('../../src/lib/accounts/src/client', async () => ({
+  api: {
+    writeNote: async (_token: string, id: string, path: string) => {
+      await answer.held()
+      return { note: { id, path, version: 2, hash: 'h2' } }
     },
-  }
-})
+  },
+}))
 const OLD = '/Notes'
 const NEW = '/Renamed'
 const NOTE = 'together.md'
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {

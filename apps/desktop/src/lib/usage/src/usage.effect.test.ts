@@ -22,8 +22,7 @@ async function aWindow() {
   return { usageChoice, ...tally, ...queue, ApiError }
 }
 const asRelease = () =>
-  vi.doMock('./queue', async (actual) => ({
-    ...(await actual<typeof import('./queue')>()),
+  vi.doMock('./queue', () => ({
     release: () => 'unstable' as const,
   }))
 const today = () => dayOf(Date.now())

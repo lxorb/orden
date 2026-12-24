@@ -5,8 +5,7 @@ interface Kept {
   about: Record<string, unknown>
 }
 const crate = vi.hoisted((): { kept: Kept } => ({ kept: { about: { pi: { colour: '4' } } } }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   invoke: (command: string, args: { kept: Kept }) => {
     if (command === 'remote_keep') crate.kept = args.kept

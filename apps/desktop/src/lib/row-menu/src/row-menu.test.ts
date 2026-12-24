@@ -1,16 +1,8 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { providePort } from '@orden/contracts'
 const theirs = new SpaceRoles()
 
-vi.stubGlobal('localStorage', memoryStorage())
-const shareable = { yes: false }
-vi.mock('../../sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/api')>()),
-  canShareItem: () => shareable.yes,
-  shareThisFile: () => undefined,
-}))
 providePort('archive', {
   archive: () => Promise.resolve(),
   unarchive: () => Promise.resolve(),
@@ -48,7 +40,6 @@ beforeEach(() => {
   workspace.activeSpaceId = 's'
   workspace.tree = tree
   workspace.clearSelection()
-  shareable.yes = false
   theirs.clear()
   workspace.archive.forget('/s')
 })
@@ -155,7 +146,6 @@ describe('a file with nowhere of its own to write an icon', () => {
 })
 describe('a file the account could share', () => {
   test('is shared, protected and given a cover from the note header, not from the sidebar', () => {
-    shareable.yes = true
     expect(labels(loose)).toEqual(NOTE)
     expect(labels(nested)).toEqual(NOTE)
     expect(labels(paper)).toEqual(PAPER)

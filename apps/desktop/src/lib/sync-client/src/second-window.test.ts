@@ -2,11 +2,9 @@ import 'fake-indexeddb/auto'
 import '../../sync-ports'
 import { afterAll, expect, test, vi } from 'vitest'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
-import { memoryStorage } from '../../../../test/disk'
 import { testWorld } from '../test/test-world'
 
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
 }))
@@ -14,8 +12,7 @@ const disk = vi.hoisted(() => ({
   heard: (_news: SpaceNews): void => undefined,
   listed: (): Promise<unknown[]> => Promise.resolve([]),
 }))
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   scanSpace: () => disk.listed(),
   watchSpaces: (_roots: string[], heard: (news: SpaceNews) => void) => {
     disk.heard = heard
@@ -23,12 +20,10 @@ vi.mock('../../crate/src/api', async (original) => ({
   },
 }))
 const opening = vi.hoisted(() => ({ store: (): unknown => null, world: (): unknown => null }))
-vi.mock('./store', async (original) => ({
-  ...(await original<typeof import('./store')>()),
+vi.mock('./store', () => ({
   openSyncStore: () => Promise.resolve(opening.store()),
 }))
 vi.mock('./app-world', () => ({ appWorld: () => opening.world() }))
-vi.stubGlobal('localStorage', memoryStorage())
 const page = { addEventListener: () => undefined, removeEventListener: () => undefined }
 vi.stubGlobal('window', page)
 vi.stubGlobal('document', { ...page, hidden: false, visibilityState: 'visible' })

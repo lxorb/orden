@@ -5,10 +5,8 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { tick } from 'svelte'
 import { stillWriting, written } from '../../parting/src/api'
 import type { OwnChange } from '../../rows/src/api'
-import { memoryStorage } from '../../../../test/disk'
 import { noteRowsOf } from '@orden/scan/rows'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/s/Shared'
 const SPACE = { id: 'shared', name: 'Shared', root: ROOT }
 const { files, notes, moved, told, disk } = vi.hoisted(() => ({
@@ -67,8 +65,7 @@ vi.mock('../../rows/src/api', async () => ({
     watchOwn: (listener: typeof heardChange) => (heardChange = listener),
   },
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: async () => undefined,
   fileThere: async (path: string) => notes.has(path.slice(ROOT.length + 1)),
   readText: async (path: string) => files.get(path) ?? null,

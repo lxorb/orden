@@ -1,15 +1,8 @@
 import '../../sync-ports'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import type { Engine } from './engine'
+import { idIn, runner } from './runner.svelte'
 
-vi.stubGlobal('localStorage', {
-  length: 0,
-  key: () => null,
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
-})
-const { idIn, runner } = await import('./runner.svelte')
 function engine(role: string | null, entry: { id: string } | null, inside = true): Engine {
   return {
     placed: () => (inside ? { space: { row: { role } }, path: 'Notepad.application' } : null),

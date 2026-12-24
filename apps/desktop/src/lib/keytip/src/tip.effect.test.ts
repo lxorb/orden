@@ -1,9 +1,7 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { computed } from '../../../../test/effects/runes.svelte'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { shortcuts } = await import('../../shortcuts/src/shortcuts.svelte')
 const { POINTING, viewport } = await import('../../ui-kit/src/api')

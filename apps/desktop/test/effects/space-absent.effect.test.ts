@@ -1,10 +1,8 @@
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { machine } from '../machine'
-import { memoryStorage } from '../disk'
 
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
-vi.stubGlobal('localStorage', memoryStorage())
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 test('a set out of sight stays when its space leaves the list', async () => {
   workspace.changeSpaces(() => [

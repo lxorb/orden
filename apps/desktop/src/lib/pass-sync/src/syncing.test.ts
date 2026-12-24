@@ -14,9 +14,6 @@ const server = vi.hoisted(() => ({
   backfill: vi.fn(() => Promise.resolve({ changed: false, whole: true })),
   renew: vi.fn(() => Promise.resolve(false)),
 }))
-vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
-vi.mock('../../gates/src/api', () => ({ passOn: () => true }))
-vi.mock('../../sync-client/src/hub.svelte', () => ({ hub: { device: 'device' } }))
 vi.mock('./device-rows', () => ({ deviceRows: {} }))
 vi.mock('./sync', () => ({ PassApi: vi.fn() }))
 vi.mock('./synced', () => ({ invitesOf: () => Promise.resolve([]) }))

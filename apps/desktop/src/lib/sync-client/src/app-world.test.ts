@@ -23,7 +23,6 @@ vi.mock('../../platform/src/tauri', () => ({
     return host.desktop
   },
   platform: () => 'web',
-  joinPath: (dir: string, name: string) => `${dir}/${name}`,
   invoke: withLook((command: string, args?: { path?: string; from?: string; to?: string; raw?: boolean }) => {
     const path = args?.path ?? ''
     if (['read_note', 'file_there', 'path_exists'].includes(command)) asked.push({ command, raw: args?.raw })
@@ -105,8 +104,7 @@ vi.mock('../../platform/src/tauri', () => ({
   }),
 }))
 vi.mock('../../accounts/src/client', () => ({ api: {}, BASE: '' }))
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   scanSpace: () => Promise.reject(new Error('could not put back /s/.Plan.md.7-0.orden.aside')),
 }))
 const { appWorld } = await import('./api')

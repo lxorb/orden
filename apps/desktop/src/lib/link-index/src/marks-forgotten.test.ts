@@ -1,8 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 const reads: ((text: string) => void)[] = []
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string) =>
     command === 'read_note'
       ? new Promise<string>((done) => reads.push(done))

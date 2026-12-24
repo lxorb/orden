@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { type Dial, DEFAULT_GRAPH, DIALS, graphSettingsOf, MOST_GROUPS, SpaceGraphSettings } from './graph.svelte'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 let graph: SpaceGraphSettings
 beforeEach(() => {

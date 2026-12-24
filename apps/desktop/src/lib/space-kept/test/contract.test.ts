@@ -1,20 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ArchivedSpaces, DIALS, isTile, ItemMetaStore, sameBookmark, SpaceGraphSettings } from '../src/api'
 
-const kept = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => kept.get(key) ?? null,
-  setItem: (key: string, text: string) => void kept.set(key, text),
-  removeItem: (key: string) => void kept.delete(key),
-  key: (at: number) => [...kept.keys()][at] ?? null,
-  clear: () => kept.clear(),
-  get length() {
-    return kept.size
-  },
-})
 beforeEach(() => {
   vi.useFakeTimers()
-  localStorage.clear()
 })
 afterEach(() => {
   vi.clearAllTimers()

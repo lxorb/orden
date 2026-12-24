@@ -1,8 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 const listen = vi.hoisted(() => vi.fn(() => true))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   frameWord: () => Promise.resolve(''),
   method: (name: string) => (name === 'listen' ? listen : undefined),
 }))

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { settle } from '../../../../test/effects/settle'
 import type { AccountDouble, Me } from '../test/fakes'
 
@@ -17,8 +16,7 @@ const answer = <T>(value: () => Promise<T>): Promise<T> => {
   return new Promise<T>((done, fail) => held.push(() => void value().then(done, fail)))
 }
 const no = () => Promise.reject(new Error('the service said no'))
-vi.mock('./client', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./client', () => ({
   api: {
     connector: (me: Me) => {
       server.asked.push('connector')
@@ -65,7 +63,6 @@ async function release() {
   for (const one of held) one()
   await settle()
 }
-vi.stubGlobal('localStorage', memoryStorage())
 let connectors: typeof import('./connectors.svelte').connectors
 await import('./connectors.svelte')
 beforeEach(async () => {

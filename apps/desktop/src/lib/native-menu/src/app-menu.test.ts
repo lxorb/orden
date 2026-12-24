@@ -1,9 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { commandRowsLoaded, registerCommandRows } from '@orden/contracts'
 import type { MenuGroup, MenuAction, MenuRow } from '../../ui-kit/src/api'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 registerCommandRows('export', async () => (await import('../../export/src/api')).exportCommands)
 await commandRowsLoaded()

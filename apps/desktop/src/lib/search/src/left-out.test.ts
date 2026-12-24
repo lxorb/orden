@@ -5,8 +5,7 @@ import type { Query } from '@orden/scan/search/query'
 const NOTE = '/space/Garden.md'
 let path = NOTE
 let lines: string[] = []
-vi.mock('../../web-backend/src/api', async (original) => ({
-  ...(await original<typeof import('../../web-backend/src/api')>()),
+vi.mock('../../web-backend/src/api', () => ({
   searchInWorker: async (
     _root: string,
     query: Query,
@@ -18,15 +17,6 @@ vi.mock('../../web-backend/src/api', async (original) => ({
       hits: new Matcher(query).hits({ path, relative: path, name: path, body: lines.join('\n') }, 9),
       loose: [],
     }),
-}))
-vi.mock('../../pdf/src/api', async (original) => ({
-  ...(await original<typeof import('../../pdf/src/api')>()),
-  papers: async () => ({ papersFor: async () => undefined, searchPapers: () => [] }),
-}))
-vi.mock('../../away/src/api', () => ({ keptAway: { search: async () => true } }))
-vi.mock('../../scratchpad/src/api', async (original) => ({
-  ...(await original<typeof import('../../scratchpad/src/api')>()),
-  scratchpadHits: async () => [],
 }))
 const { workspace } = await import('../../workspace/src/api')
 const { search } = await import('./api')

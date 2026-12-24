@@ -81,8 +81,7 @@ const world = vi.hoisted(() => {
     use: (device: Device) => (here = device),
   }
 })
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook(world.invoke),
 }))
 const { call, signIn, testEnv, worker } = await import('../test/service')

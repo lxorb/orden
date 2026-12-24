@@ -10,14 +10,10 @@ const store = vi.hoisted(() => ({
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: store }))
 serveSyncStore(store)
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isNative: false,
-  isDesktop: false,
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(),
 }))
-vi.mock('./http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./http')>()),
+vi.mock('./http', () => ({
   noteReachOf: (_chat: string, _space: string, note: string) => {
     asked.reached.push(note)
     return Promise.resolve({ missing: [{ who: 'user:bo', name: 'Bo', role: 'write' }], share: true })

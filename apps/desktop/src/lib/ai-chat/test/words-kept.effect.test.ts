@@ -28,10 +28,8 @@ const engine = vi.hoisted(() => ({
   answer: () => Promise.resolve(new Response()),
 }))
 const { waitFor } = vi
-vi.mock('../../workspace/src/api', () => ({ workspace: place, agentMarks: { open: null } }))
-vi.mock('../../sharing/src/api', () => ({ reachedByOthers: () => false, reachedByOthersIn: () => false }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../workspace/src/api', () => ({ workspace: place }))
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
   isDesktop: true,
   invoke: async (command: string, { id, body }: { id: string; body: string }) => {
@@ -44,10 +42,9 @@ vi.mock('../../platform/src/api', async (original) => ({
     return command === 'ai_thread_read' ? (shelf.get(id) ?? null) : null
   },
 }))
-vi.mock('../../ai-providers/src/api', async (original) => {
+vi.mock('../../ai-providers/src/api', async () => {
   const provider = { id: 'p', kind: 'compatible', model: 'm', name: 'Fake', baseUrl: 'http://fake' }
   return {
-    ...(await original<object>()),
     ai: { providerFor: () => provider, provider: () => (engine.provided ? provider : null) },
     providerFetch: async (url: string, { body }: { body?: string }) => {
       if (url.includes('/models')) return Response.json({ data: [{ id: 'm' }] })

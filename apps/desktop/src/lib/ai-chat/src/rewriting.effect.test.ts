@@ -6,8 +6,7 @@ const completed = vi.hoisted(() => ({
   stream: (_: string): void => undefined,
   end: (_?: Error): void => undefined,
 }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../ai-providers/src/api')>()),
+vi.mock('../../ai-providers/src/api', () => ({
   complete: ({ stream }: { stream: (piece: string) => void }) => {
     completed.count++
     completed.stream = stream

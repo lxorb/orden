@@ -7,7 +7,6 @@ import { NoteDoc } from '../../documents/src/api'
 import { type Windows, windows } from '../../platform/src/api'
 import { acrossStarting, workspace } from '../../workspace/src/api'
 import { get, MemoryDisk, MemoryStore, runner } from '../src/api'
-import { memoryStorage } from '../../../../test/disk'
 import { noteOf } from './note-of'
 import { owesWords, settled } from './owes'
 import { testWorld } from './test-world'
@@ -91,7 +90,6 @@ export function pagesAndTheEngine({ others, follower, opening, worlds, joining }
     joining.real = false
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
   })
   const space = async (words: string) => {
     await cleared()

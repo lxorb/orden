@@ -14,7 +14,7 @@ import {
   labelOf,
   offeredBy,
 } from './offer'
-import { freshAnswer, memoryStorage } from '../../../../test/disk'
+import { freshAnswer } from '../../../../test/disk'
 
 const TEN = EXPORT_FORMATS.map((format) => format.id)
 const VARIANTS = EXPORT_VARIANTS.map((variant) => variant.id)
@@ -99,13 +99,11 @@ describe('the rows themselves', () => {
   })
 })
 const CANVAS = '{"nodes":[],"edges":[]}'
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../pdf/src/api', () => ({
   pageSizes: () => Promise.resolve([{ width: 794, height: 1123 }]),
 }))
 const written = vi.hoisted(() => new Map<string, string>())
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args?: { path?: string; content?: string }) => {
     const path = args?.path ?? ''
     if (command === 'write_note') {
@@ -118,7 +116,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return held === undefined ? Promise.reject(new Error(`no ${path}`)) : Promise.resolve(held)
   }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')

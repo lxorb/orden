@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('document', {
   documentElement: {
     style: { setProperty: () => undefined },
@@ -17,8 +15,7 @@ const api = vi.hoisted(() => {
     saveSettings: async () => ({ settings: {} }),
   }
 })
-vi.mock('../../accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   api,
 }))
 const KEY = 'orden:modes'

@@ -1,11 +1,9 @@
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 disk.folders.add('/spaces/One').add('/spaces/Two')
 disk.files.set('/spaces/One/Trip.md', '# Trip\n')
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: '' })
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 test('a launch never comes back on an archived space, though the window was left on it', async () => {

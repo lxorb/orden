@@ -4,16 +4,12 @@ import { awayFromSegment } from './geometry'
 
 type Ring = { x: number; y: number }[]
 const traced = vi.hoisted(() => ({ rings: [] as { x: number; y: number }[][] }))
-vi.mock('./ink', async (original) => {
-  const ink = await original<typeof import('./ink')>()
-  return {
-    ...ink,
-    traceInk: (ring: Ring, sink: { ring?: Ring }) => {
-      sink.ring = ring
-      traced.rings.push(ring)
-    },
-  }
-})
+vi.mock('./ink', () => ({
+  traceInk: (ring: Ring, sink: { ring?: Ring }) => {
+    sink.ring = ring
+    traced.rings.push(ring)
+  },
+}))
 class Path {
   ring: Ring = []
   parts: Path[] = []

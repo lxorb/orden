@@ -13,8 +13,7 @@ const secrets = new Map<string, string>()
 const told: string[] = []
 const machine = { readable: true, standing: { state: 'missing' } as { state: string; program?: string }, starts: true }
 let made = 0
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   openExternal: () => Promise.resolve(),
 }))
@@ -36,7 +35,6 @@ vi.mock('../../ai-providers/src/api', () => ({
       const at = accounts.findIndex((held) => held.id === id)
       if (at !== -1) accounts.splice(at, 1)
     },
-    written: () => Promise.resolve(),
   },
   readSecret: (id: string) =>
     machine.readable ? Promise.resolve(secrets.get(id) ?? null) : Promise.reject(new Error('locked')),

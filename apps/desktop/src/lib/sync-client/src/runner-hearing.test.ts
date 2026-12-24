@@ -3,21 +3,16 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { Disk } from './api'
 
 const here = vi.hoisted((): { files: Set<string>; disk: unknown } => ({ files: new Set<string>(), disk: null }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   onDisk: (path: string) => Promise.resolve(here.files.has(path) ? 'there' : 'gone'),
 }))
-vi.mock('./store', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./store', () => ({
   openSyncStore: async (id: string) => new (await import('./api')).MemoryStore(id).open(),
-  forgetSyncStore: () => Promise.resolve(),
 }))
 vi.mock('./app-world', async () => {
   const { testWorld } = await import('../test/test-world')
   return { appWorld: () => testWorld(here.disk as Disk) }
 })
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { MemoryDisk, runner } = await import('./api')
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
@@ -51,7 +46,7 @@ afterEach(async () => {
   await runner.stop()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
+  localStorage.clear()
   Object.assign(account, { user: null })
   here.files.clear()
 })

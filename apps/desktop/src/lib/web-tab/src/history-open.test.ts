@@ -1,7 +1,5 @@
-import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { describe, expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { isOwnPage } = await import('@orden/scan/own-pages')
 const { openHistory } = await import('./history-open')

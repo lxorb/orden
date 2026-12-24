@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { settings } = await import('./window.svelte')
 const { workspace } = await import('../../workspace/src/api')
 describe('the settings window', () => {

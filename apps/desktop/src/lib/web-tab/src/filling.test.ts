@@ -12,8 +12,7 @@ const frame = {
     return Promise.resolve()
   },
 }
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   currentWindow: () => Promise.resolve(frame),
 }))
 const { filling } = await import('./filling.svelte')

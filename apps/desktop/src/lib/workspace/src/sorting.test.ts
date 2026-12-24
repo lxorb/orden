@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { serveSyncStore } from '../../../../test/sync-store'
 
 const sent = vi.hoisted(() => [] as string[])
 vi.mock('../../accounts/src/api', () => ({
-  account: { signIn: {}, spaces: [], loadSpaces: () => Promise.resolve() },
+  account: { signIn: {} },
   api: {
     saveSpacePart: (_by: unknown, _id: string, _part: string, { sort }: { sort: string }) => {
       sent.push(sort)

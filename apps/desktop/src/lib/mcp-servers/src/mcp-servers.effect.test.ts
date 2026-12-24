@@ -96,8 +96,7 @@ const back = vi.hoisted(() => {
   }
   return state
 })
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     back.calls.push({ command, args: structuredClone(args) })
     if (back.missing) return Promise.reject(new Error(`Command ${command} not found`))

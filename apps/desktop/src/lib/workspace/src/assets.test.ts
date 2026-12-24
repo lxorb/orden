@@ -1,18 +1,14 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const api = vi.hoisted(() => ({ BASE: '' }))
 const asset = vi.hoisted(() => ({ relative: null as string | null, asked: [] as Record<string, unknown>[] }))
-vi.mock('../../accounts/src/client', async (original) => ({
-  ...(await original<object>()),
-  api: { putBlob: () => new Promise(() => undefined) },
+vi.mock('../../accounts/src/client', () => ({
   get BASE() {
     return api.BASE
   },
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: async (command: string, args?: { name?: string }) => {
     if (command === 'save_asset') {
       if (args?.name === 'full.pages') throw new Error('No space left on device')
@@ -27,7 +23,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   },
 }))
 vi.stubGlobal('location', { href: 'https://orden.so/s/notes' })
-vi.stubGlobal('localStorage', memoryStorage())
 const { accountAddress, assetFolder, storeAttachment, storeBeside, storeImage } = await import('./assets')
 const { account, usage } = await import('../../accounts/src/api')
 const { imageUrl } = await import('../../platform/src/api')

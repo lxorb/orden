@@ -1,8 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { Excluded, excludedPaths, MOST_EXCLUDED } from './excluded.svelte'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 const at = (relative: string) => `${ROOT}/${relative}`
 let excluded: Excluded

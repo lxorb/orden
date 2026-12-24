@@ -1,8 +1,6 @@
 import { SpaceRoles } from '../../../../../test/roles'
-import { memoryStorage } from '../../../../../test/disk'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { newThread } from '../chat/threads'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const TEXTS: Record<string, string> = {
@@ -24,12 +22,10 @@ vi.mock('../../../workspace/src/api', () => ({
       { id: 'own', root: '/own' },
       { id: 'team', root: '/team' },
     ],
-    leftOutOf: () => [],
     noteText: (path: string) => Promise.resolve(TEXTS[path] ?? ''),
   },
 }))
-vi.mock('../../../search/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../search/src/api')>()),
+vi.mock('../../../search/src/api', () => ({
   searched: (space: string) => {
     asked.push(space)
     const hits = Object.keys(TEXTS)

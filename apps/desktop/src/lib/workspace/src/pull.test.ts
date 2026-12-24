@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const refreshing = vi.hoisted(() => ({ calls: 0, answer: (): Promise<void> => Promise.resolve() }))
 vi.mock('./refresh', () => ({
   refreshHere: () => {
@@ -10,8 +8,7 @@ vi.mock('./refresh', () => ({
   },
 }))
 const screen = vi.hoisted(() => ({ typing: false }))
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+vi.mock('../../ui-kit/src/api', () => ({
   viewport: screen,
 }))
 import { CLAIM } from './drawer.svelte'

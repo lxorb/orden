@@ -1,8 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { plainWords } from '@orden/markdown/escapes'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 interface World {
@@ -58,8 +56,7 @@ vi.mock('../../workspace/src/api', () => ({
   },
   unread: { say: (path: string) => void world.done.push(`could not read ${path}`) },
 }))
-vi.mock('../../platform/src/tauri', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: { path?: string }) => {
     world.asked.push(command)
     if (command === 'read_file') {
@@ -71,7 +68,6 @@ vi.mock('../../platform/src/tauri', async (actual) => ({
     return Promise.resolve(world.waiting.length ? { id: world.waiting.length, what: world.waiting.shift() } : null)
   },
 }))
-vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     listen: (event: string, handler: () => void) => {

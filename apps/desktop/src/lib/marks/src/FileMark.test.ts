@@ -8,7 +8,6 @@ const brands: Record<string, string> = {}
 vi.mock('./chosen-icon', () => ({
   chosenIcon: (path: string) => chosen[path] ?? null,
   chosenTint: (path: string) => tints[path] ?? null,
-  faviconFor: () => null,
   sourceMark: (mark: string, path: string | undefined, url?: string) => ({
     mark: mark === 'pages' && path !== undefined && papers.has(path) ? 'pdf' : mark,
     icon: mark === 'web' && url ? (brands[url] ?? null) : null,

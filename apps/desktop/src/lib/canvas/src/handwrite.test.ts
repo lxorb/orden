@@ -2,8 +2,7 @@ import { EditorState, type EditorView, type TransactionSpec } from '@orden/edito
 import { describe, expect, test, vi } from 'vitest'
 
 const stored = vi.hoisted(() => [] as { name: string; text: string }[])
-vi.mock('../../workspace/src/api', async (original) => ({
-  ...(await original<typeof import('../../workspace/src/api')>()),
+vi.mock('../../workspace/src/api', () => ({
   storeBeside: (bytes: ArrayBuffer, _note: string, name: string) => {
     stored.push({ name, text: new TextDecoder().decode(bytes) })
     return Promise.resolve(`assets/${name}`)

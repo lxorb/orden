@@ -8,7 +8,6 @@ vi.mock('./tauri', () => ({
   get isNative() {
     return state.native
   },
-  joinPath: (root: string, name: string) => `${root}/${name}`,
   invoke: (command: string, args?: { path?: string; root?: string }) => {
     const key = `${command} ${args?.path ?? args?.root ?? ''}`
     return state.answers.has(key)

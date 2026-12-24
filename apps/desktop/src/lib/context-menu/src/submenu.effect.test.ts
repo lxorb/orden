@@ -4,17 +4,6 @@ import { type IconNode, menu, type MenuEntry, SUBMENU_DELAY } from '../../ui-kit
 
 const ContextMenu = (await import('./ContextMenu.svelte')).default
 const { elapse } = await import('../../../../test/effects/settle')
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    pause: () => undefined,
-    play: () => undefined,
-    finished: Promise.resolve(),
-    currentTime: 0,
-    startTime: 0,
-    playState: 'finished',
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 const ICON: IconNode = [['circle', { cx: '12', cy: '12', r: '9' }]]
 let shown: Record<string, unknown> | null = null
 let made: string[] = []

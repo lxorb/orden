@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { serveSyncStore } from '../../../../test/sync-store'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { ArchivedSpaces } = await import('../../space-kept/src/api')
 interface Space {
   id: string
