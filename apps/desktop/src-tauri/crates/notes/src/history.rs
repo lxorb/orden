@@ -9,10 +9,13 @@ use orden_base::carry::{entries_of, rename_new};
 use orden_base::clock;
 use orden_base::one_app::DataFolder;
 use orden_base::paths::{
-    self, cannot, config_dir, data_dir, folded, kept_folder, lies_in, made, made_private,
+    cannot, config_dir, data_dir, folded, folder_key, kept_folder, lies_in, made, made_private,
     space_root, spaces_dir, write_atomically, HIGHLIGHTS, ORIGIN,
 };
 use orden_base::{logs, pours};
+
+use crate::space_watch::says_gone;
+use crate::tree::written_here;
 
 const KEEP: usize = 40;
 static KEEPING: orden_base::Slow<()> = orden_base::Slow::new(());
@@ -25,27 +28,17 @@ pub struct Snapshot {
 const OLD_SOURCE: &str = "by";
 #[tauri::command(async)]
 pub fn snapshot_note(app: AppHandle, path: String, content: String) -> Result<(), String> {
-    keep_in(&versions_of(&history_dir(&app)?, &path)?, &path, &content)
+    keep_in(&history_dir(&app)?, &path, &content)
 }
-const WRITTEN_BY_HAND: [fn(&Path) -> bool; 8] = [
-    paths::is_markdown,
-    paths::is_canvas,
-    paths::is_pages,
-    paths::is_base,
-    paths::is_chat,
-    paths::is_term,
-    paths::is_shortcut,
-    |path| path.to_string_lossy().ends_with(HIGHLIGHTS),
-];
 pub fn finish_pours(app: &AppHandle) {
     if app.try_state::<DataFolder>().is_some_and(|folder| folder.unheld().is_some()) {
         return;
     }
     let keeper = app.clone();
     let keep = move |target: &Path, bytes: &[u8]| {
-        let by_hand = WRITTEN_BY_HAND.iter().any(|is| is(target));
+        let path = target.to_string_lossy().into_owned();
+        let by_hand = written_here(target) || path.ends_with(HIGHLIGHTS);
         if let (true, Ok(words)) = (by_hand, std::str::from_utf8(bytes)) {
-            let path = target.to_string_lossy().into_owned();
             snapshot_note(keeper.clone(), path, words.to_owned())?;
         }
         Ok(space_root(&spaces_dir(&keeper)?, target))
@@ -60,11 +53,12 @@ pub fn finish_pours(app: &AppHandle) {
     }
     orden_base::lane::aside(|| pours::finish(&pours::left(|_| true)));
 }
-pub(crate) fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
+pub(crate) fn keep_in(root: &Path, path: &str, content: &str) -> Result<(), String> {
     if content.trim().is_empty() {
         return Ok(());
     }
     let _one = KEEPING.slowly();
+    let dir = &home_of(root, path)?;
     let mut existing = snapshot_files(dir)?;
     let last = existing.last();
     if last.is_some_and(|one| fs::read_to_string(one).is_ok_and(|body| body == content)) {
@@ -92,20 +86,30 @@ fn drop_version(snapshot: &Path) -> bool {
 }
 #[tauri::command(async)]
 pub fn list_snapshots(app: AppHandle, path: String) -> Result<Vec<Snapshot>, String> {
-    listed(&versions_of(&history_dir(&app)?, &path)?)
+    listed(&history_dir(&app)?, &path)
 }
-pub(crate) fn listed(dir: &Path) -> Result<Vec<Snapshot>, String> {
-    let mut snapshots: Vec<Snapshot> = snapshot_files(dir)?
-        .into_iter()
-        .filter_map(|file| {
-            let taken_at = moment(&file)?;
+pub(crate) fn listed(root: &Path, path: &str) -> Result<Vec<Snapshot>, String> {
+    let _one = KEEPING.slowly();
+    let place = kept_folder(root, path);
+    let mut snapshots = Vec::new();
+    for home in homes(root)? {
+        if !is_of(&home, path).unwrap_or_else(|| home == place && home.is_dir()) {
+            continue;
+        }
+        snapshots.extend(snapshot_files(&home)?.into_iter().filter_map(|file| {
             Some(Snapshot {
-                taken_at,
+                taken_at: moment(&file)?,
                 size: fs::metadata(&file).map_or(0, |one| one.len()),
                 path: file.to_string_lossy().to_string(),
             })
-        })
-        .collect();
+        }));
+    }
+    snapshots.sort_by_key(|one| one.taken_at);
+    let mut after = 0;
+    for one in &mut snapshots {
+        one.taken_at = one.taken_at.max(after);
+        after = one.taken_at.saturating_add(1);
+    }
     snapshots.reverse();
     Ok(snapshots)
 }
@@ -153,46 +157,53 @@ pub fn rehome_snapshots(app: AppHandle, from: String, to: String) -> Result<usiz
     rehome_in(&history_dir(&app)?, &from, &to)
 }
 pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> Result<usize, String> {
-    let (mut moved, mut left) = (0, 0);
-    for note in entries_of(root).map_err(|error| cannot("read", root, &error))? {
-        let note = note.path();
-        let Ok(was) = fs::read_to_string(note.join(ORIGIN)) else {
-            continue;
-        };
-        let Some(rest) = was.strip_prefix(from) else {
-            continue;
-        };
-        if !rest.is_empty() && !rest.starts_with(['/', '\\']) {
-            continue;
-        }
-        let now = format!("{to}{rest}");
-        let there = kept_folder(root, &now);
-        let whole = there == note || rename_new(&note, &there).is_ok();
-        let named = there.exists() && write_atomically(&there.join(ORIGIN), now.as_bytes()).is_ok();
-        if named && (whole || joined(&note, &there)) {
-            moved += 1;
-        } else {
-            left += 1;
+    let _one = KEEPING.slowly();
+    let mut moved = HashSet::new();
+    let mut left = Ok(());
+    for home in homes(root)? {
+        match readdressed(&home, from, to) {
+            Ok(Some(now)) => {
+                let _ = rename_new(&home, &kept_folder(root, &now));
+                moved.insert(now);
+            }
+            Ok(None) => {}
+            Err(error) => left = Err(error),
         }
     }
-    if left > 0 {
-        return Err(format!("{left} of the histories kept for {from} are still there"));
-    }
-    Ok(moved)
+    left.map(|()| moved.len())
 }
-fn joined(note: &Path, there: &Path) -> bool {
-    for version in snapshot_files(note).unwrap_or_default() {
-        let Some(mut at) = moment(&version) else {
-            continue;
-        };
-        let mut to = there.join(format!("{at}.md"));
-        while rename_new(&version, &to).is_err() && to.exists() {
-            at += 1;
-            to = there.join(format!("{at}.md"));
+fn readdressed(home: &Path, from: &str, to: &str) -> Result<Option<String>, String> {
+    let origin = home.join(ORIGIN);
+    let was = match fs::read_to_string(&origin) {
+        Err(error) if says_gone(&error) => return Ok(None),
+        was => was.map_err(|error| cannot("read", &origin, &error))?,
+    };
+    let below = |rest: &&str| rest.is_empty() || rest.starts_with(['/', '\\']);
+    let Some(rest) = was.strip_prefix(from).filter(below) else {
+        return Ok(None);
+    };
+    let now = format!("{to}{rest}");
+    write_atomically(&origin, now.as_bytes())?;
+    Ok(Some(now))
+}
+fn homes(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = entries_of(root).map_err(|error| cannot("read", root, &error))?;
+    Ok(entries.iter().map(fs::DirEntry::path).collect())
+}
+fn is_of(home: &Path, path: &str) -> Option<bool> {
+    let origin = fs::read_to_string(home.join(ORIGIN)).ok()?;
+    Some(folder_key(&origin) == folder_key(path))
+}
+fn home_of(root: &Path, path: &str) -> Result<PathBuf, String> {
+    let mut home = kept_folder(root, path);
+    for beside in 1_u32.. {
+        if !home.exists() || is_of(&home, path).unwrap_or_else(|| home.is_dir()) {
+            break;
         }
+        home = root.join(format!("{}-{beside}", folder_key(path)));
     }
-    snapshot_files(note).is_ok_and(|left| left.is_empty())
-        && orden_base::carry::delete(note).is_ok()
+    made(&home)?;
+    Ok(home)
 }
 fn moment(file: &Path) -> Option<u64> {
     file.file_stem().and_then(OsStr::to_str).and_then(|stem| stem.parse::<u64>().ok())
@@ -211,11 +222,6 @@ pub(crate) fn version_in(root: &Path, path: &str) -> Result<String, String> {
 fn history_dir(app: &AppHandle) -> Result<PathBuf, String> {
     made_private(config_dir(app)?.join("history"))
 }
-pub(crate) fn versions_of(root: &Path, path: &str) -> Result<PathBuf, String> {
-    let dir = kept_folder(root, path);
-    made(&dir)?;
-    Ok(dir)
-}
 fn snapshot_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files: Vec<PathBuf> = entries_of(dir)
         .map_err(|error| cannot("read", dir, &error))?
@@ -228,56 +234,54 @@ fn snapshot_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{
-        clock, keep_in, kept_folder, listed, rehome_in, snapshot_files, stale, versions_of, DAY,
-        KEEP,
-    };
-    use std::fs;
-    use std::path::Path;
+    use super::*;
+    use orden_base::paths::put;
 
-    #[test]
-    fn versions_stand_in_the_order_they_were_kept_whatever_the_clock_or_another_note_says() {
-        let root = tempfile::tempdir().expect("a temp folder");
-        let [was, now] = ["/notes/a.md", "/notes/b.md"].map(|note| {
-            let dir = versions_of(root.path(), note).expect("a history");
-            let later = clock::now() + DAY;
-            orden_base::paths::put(dir.join(format!("{later}.md")), note).expect("a version");
-            keep_in(&dir, note, "words").expect("kept");
-            dir
-        });
-        let words = |dir: &Path| {
-            let files = snapshot_files(dir).expect("the files");
-            files.iter().map(|one| fs::read_to_string(one).expect("it")).collect::<Vec<_>>()
-        };
-        assert_eq!(words(&was), ["/notes/a.md", "words"]);
-        let taken = kept_folder(root.path(), "/notes/c.md");
-        orden_base::paths::put(&taken, "in the way").expect("a file");
-        assert!(rehome_in(root.path(), "/notes/a.md", "/notes/c.md").is_err());
-        assert_eq!(words(&was), ["/notes/a.md", "words"]);
-        let moments = [
-            now.join("1000000000001.md"),
-            was.join("1000000000001.md"),
-            was.join("1000000000002.md"),
-        ];
-        for at in &moments {
-            orden_base::paths::put(at, at.to_string_lossy().as_bytes()).expect("a version");
-        }
-        assert_eq!(rehome_in(root.path(), "/notes/a.md", "/notes/b.md"), Ok(1));
-        assert_eq!(words(&now)[..3], moments.map(|at| at.to_string_lossy().into_owned()));
-        assert_eq!(words(&now).len(), 7);
-        assert!(!was.exists());
+    const A: &str = "/notes/a.md";
+    const B: &str = "/notes/b.md";
+    const C: &str = "/notes/c.md";
+    fn version(root: &Path, note: &str, at: u64) {
+        let home = home_of(root, note).expect("a history");
+        put(home.join(format!("{at}.md")), format!("{note} {at}")).expect("a version");
+    }
+    fn words(root: &Path, note: &str) -> Vec<String> {
+        let kept = listed(root, note).expect("the listing");
+        assert!(kept.is_sorted_by(|one, next| one.taken_at > next.taken_at));
+        kept.iter().map(|one| version_in(root, &one.path).expect("a version")).collect()
     }
     #[test]
-    fn versions_kept_at_once_are_all_kept() {
+    fn versions_stand_in_the_order_they_were_kept_whatever_the_clock_says() {
         let dir = tempfile::tempdir().expect("a temp folder");
-        let (here, later) = (dir.path(), clock::now() + DAY);
-        orden_base::paths::put(here.join(format!("{later}.md")), "ahead").expect("a version");
+        let (root, later) = (dir.path(), clock::now() + DAY);
+        keep_in(root, A, "first").expect("kept");
+        version(root, A, later);
+        keep_in(root, A, "last").expect("kept");
+        assert_eq!(words(root, A), ["last", &format!("{A} {later}"), "first"]);
         std::thread::scope(|all| {
             for at in 0..8 {
-                all.spawn(move || keep_in(here, "/notes/a.md", &at.to_string()).expect("kept"));
+                all.spawn(move || keep_in(root, A, &at.to_string()).expect("kept"));
             }
         });
-        assert_eq!(snapshot_files(here).expect("the files").len(), 9);
+        assert_eq!(words(root, A).len(), 11);
+    }
+    #[test]
+    fn a_history_goes_with_its_note_whatever_stands_where_its_folder_would_go() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let root = dir.path();
+        keep_in(root, A, "one").expect("kept");
+        version(root, A, 7);
+        put(kept_folder(root, C), "in the way").expect("a file");
+        assert_eq!(rehome_in(root, A, C), Ok(1));
+        assert_eq!(words(root, A), [""; 0]);
+        keep_in(root, A, "new").expect("kept");
+        version(root, C, 7);
+        keep_in(root, C, "two").expect("kept");
+        assert_eq!(words(root, A), ["new"]);
+        assert_eq!(rehome_in(root, C, B), Ok(1));
+        assert_eq!((words(root, B).len(), words(root, C).len()), (4, 0));
+        assert!([A, C].iter().all(|note| words(root, B)[2..].contains(&format!("{note} 7"))));
+        assert_eq!(rehome_in(root, "/notes", "/moved"), Ok(2));
+        assert_eq!((words(root, "/moved/a.md").len(), words(root, "/moved/b.md").len()), (1, 4));
     }
     #[test]
     fn the_sweep_drops_what_the_table_the_browser_is_held_to_says() {
@@ -303,48 +307,19 @@ mod tests {
         }
     }
     #[test]
-    fn a_version_names_no_agent_even_one_an_older_app_named() {
+    fn a_version_names_no_agent_and_the_name_an_older_app_kept_beside_it_goes_with_it() {
         let dir = tempfile::tempdir().expect("a temp folder");
-        let here = dir.path();
-        keep_in(here, "/notes/a.md", "before the agent").expect("kept");
-        let first = snapshot_files(here).expect("the files").remove(0);
-        orden_base::paths::put(first.with_extension("by"), "Claude Code").expect("an old name");
-        keep_in(here, "/notes/a.md", "saved").expect("a save");
-        let said = serde_json::to_string(&listed(here).expect("read")).expect("the listing");
-        assert!(!said.contains("Claude Code"));
+        let root = dir.path();
+        keep_in(root, A, "first").expect("kept");
+        let mut kept = listed(root, A).expect("the listing");
+        let said = serde_json::to_string(&kept).expect("the listing");
         assert!(!said.contains("source"));
-    }
-    #[test]
-    fn the_names_older_apps_kept_beside_versions_go_with_them() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let here = dir.path();
-        keep_in(here, "/notes/a.md", "first").expect("kept");
-        let first = snapshot_files(here).expect("the files").remove(0);
-        orden_base::paths::put(first.with_extension("by"), "Claude Code").expect("an old name");
+        let beside = PathBuf::from(kept.remove(0).path).with_extension(OLD_SOURCE);
+        put(&beside, "an agent").expect("an old name");
         for at in 0..KEEP {
-            keep_in(here, "/notes/a.md", &format!("save {at}")).expect("a save");
+            keep_in(root, A, &format!("save {at}")).expect("a save");
         }
-        let left = fs::read_dir(here)
-            .expect("the folder")
-            .flatten()
-            .filter(|entry| entry.path().extension().is_some_and(|one| one == "by"))
-            .count();
-        assert_eq!(left, 0);
-        assert_eq!(listed(here).expect("read").len(), KEEP);
-    }
-    #[test]
-    fn snapshots_come_back_oldest_first_and_nothing_else_does() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let here = dir.path();
-        orden_base::paths::put(here.join("1700000000002.md"), "second").expect("a snapshot");
-        orden_base::paths::put(here.join("1700000000001.md"), "first").expect("an older snapshot");
-        orden_base::paths::put(here.join("origin.txt"), "/notes/a.md").expect("the origin");
-        let files = snapshot_files(here).expect("the files");
-        let names: Vec<String> = files
-            .iter()
-            .filter_map(|path| path.file_name())
-            .map(|name| name.to_string_lossy().to_string())
-            .collect();
-        assert_eq!(names, ["1700000000001.md", "1700000000002.md"]);
+        assert!(!beside.exists());
+        assert_eq!(words(root, A).len(), KEEP);
     }
 }
