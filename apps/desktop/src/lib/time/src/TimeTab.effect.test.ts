@@ -1,15 +1,17 @@
 import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
+import { SvelteMap } from 'svelte/reactivity'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-const { time } = await import('./api')
+const { time, loadTimePanel, loadTimeTab } = await import('./api')
 const { length } = await import('./look')
 const { midnightOf } = await import('../../platform/src/api')
 const { undoToast } = await import('../../undo-toast/src/api')
 const { overlays } = await import('../../ui-kit/src/api')
-const TimeTab = (await import('./TimeTab.svelte')).default
-const TimePanel = (await import('./TimePanel.svelte')).default
+const TimeTab = (await loadTimeTab()).default
+const TimePanel = (await loadTimePanel()).default
 const Blocks = (await import('./Blocks.svelte')).default
+const Day = (await import('./track/Day.svelte')).default
 const H = 3_600_000
 const M = 60_000
 let target: HTMLElement
@@ -673,4 +675,50 @@ test('Enter takes the activity that is lit though another came above it, and not
   press('ArrowDown')
   press('Enter')
   expect(time.running.map((one) => one.activity)).toEqual([bake.id])
+})
+test('a day of Track is turned by a finger let go of alone, and is always the day its page is told', async () => {
+  const told = new SvelteMap([['day', '2026-05-13']])
+  const props = {
+    now: Date.now(),
+    onmanage: vi.fn(),
+    onday: (day: string) => void told.set('day', day),
+    get day() {
+      return told.get('day') ?? ''
+    },
+  }
+  const wide = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+  const made = mount(Day, { target, props, intro: false })
+  close = () => void unmount(made)
+  flushSync()
+  wide.mockRestore()
+  const days = () => [told.get('day'), target.querySelector<HTMLElement>('[data-track-day]')?.dataset.trackDay]
+  const touch = (kind: string, x: number) => {
+    const on = target.querySelector('[data-track-day]')
+    const event = new Event(kind, { bubbles: true, cancelable: true })
+    on?.dispatchEvent(Object.assign(event, { touches: kind === 'touchend' ? [] : [{ clientX: x, clientY: 40 }] }))
+    flushSync()
+  }
+  const drag = () => {
+    touch('touchstart', 100)
+    touch('touchmove', 140)
+    touch('touchmove', 300)
+  }
+  const rests = () => vi.waitFor(() => expect(target.querySelector('.beside')).toBeNull())
+  drag()
+  touch('touchcancel', 300)
+  await rests()
+  expect(days()).toEqual(['2026-05-13', '2026-05-13'])
+  drag()
+  touch('touchend', 300)
+  drag()
+  expect(days()).toEqual(['2026-05-12', '2026-05-12'])
+  touch('touchend', 300)
+  await rests()
+  expect(days()).toEqual(['2026-05-11', '2026-05-11'])
+  told.set('day', '2026-05-12')
+  flushSync()
+  told.set('day', '2026-05-13')
+  flushSync()
+  await rests()
+  expect(days()).toEqual(['2026-05-13', '2026-05-13'])
 })
