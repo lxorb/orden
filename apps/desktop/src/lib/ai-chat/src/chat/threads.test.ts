@@ -9,7 +9,6 @@ let carrying: Promise<void> = Promise.resolve()
 let slowly: Promise<void> = Promise.resolve()
 vi.mock('../../../platform/src/tauri', () => ({
   isNative: true,
-  isDesktop: true,
   invoke: async (command: string, args: Record<string, unknown>) => {
     const key = `${String(args.space)}/${String(args.id)}`
     switch (command) {
@@ -35,6 +34,7 @@ vi.mock('../../../platform/src/tauri', () => ({
     }
   },
 }))
+const beside = vi.hoisted(() => ({}) as { other: import('../../../platform/src/windows').Windows })
 vi.mock('../../../platform/src/windows', async (original) => {
   const { Windows } = await original<typeof import('../../../platform/src/windows')>()
   const ends: {
@@ -54,11 +54,11 @@ vi.mock('../../../platform/src/windows', async (original) => {
     return line
   }
   const [mine, theirs] = [end(), end()]
-  return { Windows, windows: new Windows(() => mine), other: new Windows(() => theirs) }
+  beside.other = new Windows(() => theirs)
+  return { windows: new Windows(() => mine) }
 })
-const { other } = (await import('../../../platform/src/windows')) as unknown as {
-  other: typeof import('../../../platform/src/api').windows
-}
+await import('../../../platform/src/windows')
+const { other } = beside
 const { answerFreed, claimAnswer, unclaimAnswer } = await import('./claims')
 const { headOf, threadIn } = await import('./thread-file')
 const {

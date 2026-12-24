@@ -20,8 +20,7 @@ vi.mock('../../../ui-kit/src/api', () => ({
   viewport: { drawer: false },
   menu: { show: (_: unknown, rows: { label: string; run: () => void }[]) => void shown.push(rows) },
 }))
-vi.mock('../../../workspace/src/api', async () => ({
-  ...(await import('../../../workspace/src/new-tab')),
+vi.mock('../../../workspace/src/api', () => ({
   opensLink: (press: MouseEvent) => press.button === 0 || press.button === 1,
   workspace: {
     spaces: [{ root: ROOT }],

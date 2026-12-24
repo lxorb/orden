@@ -43,7 +43,10 @@ function onReal(factory: Factory) {
         parts.push(name)
       } else Object.defineProperty(own, name, change)
     }
-    if (!inside) parts.forEach((name) => own[name])
+    if (inside) return own
+    const gone = Object.keys(over).filter((name) => !(name in real))
+    if (gone.length) throw new Error(`the mocked module has no ${gone.join(', ')}`)
+    parts.forEach((name) => own[name])
     return own
   }
 }

@@ -4,6 +4,7 @@ import { emptyCanvas, readCanvas } from '@orden/markdown/canvas'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Said } from '../../platform/src/api'
+import type { Windows } from '../../platform/src/windows'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { noteOf } from '../test/note-of'
 import { forgiven, owesWords, settled } from '../test/owes'
@@ -11,11 +12,17 @@ import { freshDevice } from '../test/sim-device'
 import { testWorld } from '../test/test-world'
 import { locksOf } from '../test/window-pair'
 
+const beside = vi.hoisted(() => ({}) as Record<'other' | 'third', Windows>)
 vi.mock('../../platform/src/windows', async (original) => {
   const real = await original<typeof import('../../platform/src/windows')>()
   const end = (await import('../test/window-pair')).lineHub()
-  const [windows, other, third] = [end(), end(), end()].map((line) => new real.Windows(() => line))
-  return { windows, other, third }
+  const window = () => {
+    const line = end()
+    return new real.Windows(() => line)
+  }
+  const windows = window()
+  Object.assign(beside, { other: window(), third: window() })
+  return { windows }
 })
 const opening = vi.hoisted(() => ({
   open: (_account: string): Promise<unknown> => Promise.reject(new Error('the store refused')),
@@ -60,9 +67,8 @@ vi.mock('./binding', async (original) => {
     },
   }
 })
-const channel = await import('../../platform/src/windows')
-const { windows } = channel
-const { other, third } = channel as unknown as Record<'other' | 'third', typeof windows>
+const { windows } = await import('../../platform/src/windows')
+const { other, third } = beside
 const { MemoryDisk, MemoryStore, runner } = await import('./api')
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')

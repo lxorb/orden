@@ -160,7 +160,6 @@ vi.mock('../../sync-store/src/api', () => ({
 vi.mock('../../spaces/src/api', () => ({
   deleteSpace: async ({ id }: { id: string }) => void asked.push(id),
 }))
-vi.mock('../../web-backend/src/api', () => ({ ownKeys: async () => ({ ownKeysTaken: () => null }) }))
 vi.mock('../../ui-kit/src/api', () => ({
   viewport: { drawer: false },
 }))

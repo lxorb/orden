@@ -27,12 +27,8 @@ vi.mock('../../pass-sync/src/store.svelte', () => ({ pass: fake.pass }))
 vi.mock('../../accounts/src/api', () => ({
   account: fake.account,
 }))
-vi.mock('../../pass-sync/src/api', async () => ({
-  ...(await import('../../pass-sync/src/words')),
-  ...(await import('../../pass-sync/src/share-rules')),
-  ...(await import('../../pass-sync/src/icons')),
+vi.mock('../../pass-sync/src/api', () => ({
   pass: fake.pass,
-  LINK_LIVES: (await import('../../pass-sync/src/link-make')).LINK_LIVES,
   createLink: fake.createLink,
   links: fake.links,
   removeLink: fake.removeLink,

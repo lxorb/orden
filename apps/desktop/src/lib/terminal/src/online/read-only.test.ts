@@ -4,10 +4,6 @@ const readOnly = new SpaceRoles()
 
 const written = vi.hoisted(() => [] as { path: string; text: string }[])
 vi.mock('../../../file-writes/src/api', () => ({
-  writeFile: (path: string, text: string) => {
-    written.push({ path, text })
-    return Promise.resolve()
-  },
   writeNewNote: (path: string, text: string) => {
     written.push({ path, text })
     return Promise.resolve(path)
@@ -19,7 +15,7 @@ vi.mock('../../../accounts/src/account.svelte', async (importOriginal) => {
   return real
 })
 vi.mock('./machine.svelte', () => ({
-  machine: { refresh: () => Promise.resolve(), known: { allowed: true }, refused: null },
+  machine: { refresh: () => Promise.resolve() },
 }))
 vi.mock('./calls', () => ({
   termSession: () => Promise.resolve({ v: 1, machine: 'm_1', session: 's_1' }),

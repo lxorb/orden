@@ -39,12 +39,7 @@ vi.mock('../../pass-sync/src/store.svelte', () => ({ pass: fake.pass }))
 vi.mock('../../accounts/src/api', () => ({
   account: fake.account,
 }))
-vi.mock('../../pass-sync/src/api', async () => ({
-  ...(await import('../../pass-sync/src/words')),
-  ...(await import('../../pass-sync/src/share-rules')),
-  ...(await import('../../pass-sync/src/icons')),
-  ...(await import('../../pass-sync/src/copied')),
-  emailOf: (await import('../../pass-sync/src/share')).emailOf,
+vi.mock('../../pass-sync/src/api', () => ({
   pass: fake.pass,
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({ prompt: fake.prompt }))

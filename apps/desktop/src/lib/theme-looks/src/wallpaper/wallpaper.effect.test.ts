@@ -20,7 +20,7 @@ const faked = vi.hoisted(() => ({
     keptFor: (owner: string, id: string) => unknown
   },
 }))
-vi.mock('../../../theme/src/api', async (real) => {
+vi.mock('../../../theme/src/api', async () => {
   const { reactive } = await import('../../../../../test/effects/runes.svelte')
   const current: 'dark' | 'light' = 'dark'
   faked.theme = reactive({
@@ -36,7 +36,7 @@ vi.mock('../../../theme/src/api', async (real) => {
     },
     keptFor: (owner: string, id: string) => (owner === 'wallpaper' ? faked.kept.get(id) : undefined),
   })
-  return { ...(await real<object>()), theme: faked.theme }
+  return { theme: faked.theme }
 })
 vi.mock('./render', () => ({
   decode: async () => ({ image: {}, width: 800, height: 600 }),

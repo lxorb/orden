@@ -145,8 +145,6 @@ vi.mock('../src/lib/workspace/src/api', async () => {
   const picturesFound = () => import('../src/lib/workspace/src/pictures-found')
   return {
     workspace,
-    agentMarks: { opened: {}, on: {} },
-    picturesFound,
     uploadsPictures: () => pictures.signedIn,
     keepPicture,
     storeBeside: async (bytes: ArrayBuffer, note: string, name: string) => {
@@ -250,9 +248,6 @@ vi.mock('../src/lib/sharing/src/api', () => {
   const reachedAs = (path: string | null) =>
     path?.startsWith('/s/Home/') ? 'space' : path !== null && othersWrite.has(path) ? 'note' : null
   return {
-    trustsHtmlAt: () => true,
-    isShared: (root: string) => root === '/s/Home',
-    reachedByOthers: (path: string | null) => reachedAs(path) !== null,
     reachedAs,
     reachedByOthersIn: (root: string) =>
       root === '/s/Home' || [...othersWrite].some((path) => path.startsWith(`${root}/`)),
@@ -282,7 +277,7 @@ vi.mock('../src/lib/link-index/src/api', () => {
     hearSaves = () => undefined
     hearIndexed = () => undefined
   }
-  return { links: new Links(), spaceLinks: () => new Links() }
+  return { spaceLinks: () => new Links() }
 })
 vi.mock('@orden/scan/search/query', () => ({
   parseQuery: (text: string) => ({ text }),
@@ -327,7 +322,9 @@ const docs = {
 vi.mock('../src/lib/agent-docs/src/api', () => ({
   agentDocs: () => Promise.resolve({ notes: docs }),
 }))
-vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
+vi.mock('../src/lib/automation/src/agent-events', async () => ({
+  hearAgents: (await import('../src/lib/automation/test/fakes')).hearAgents,
+}))
 providePort('agents.reader', {
   knows: () => Promise.resolve(false),
   waiting: () => Promise.resolve(0),
@@ -440,12 +437,10 @@ vi.mock('../src/lib/history/src/api', () => ({
   versionsOf: () => Promise.resolve([{ at: 1_000, size: 9, path: '/h/1', by: '' }]),
   versionText: () => Promise.resolve('old words'),
 }))
-vi.mock('../src/lib/sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 const papersRead = vi.hoisted(() => [] as string[])
 vi.mock('../src/lib/pdf/src/api', async (original) => {
   const real = await original<typeof import('../src/lib/pdf/src/api')>()
   return {
-    openDocument: (path: string) => Promise.reject(new Error(`no PDF at ${path}`)),
     paperBytesOf: async (...[at, reach]: Parameters<typeof real.paperBytesOf>) => {
       if (await real.paperInReach(at, reach)) papersRead.push(at.file)
       return null
@@ -453,7 +448,7 @@ vi.mock('../src/lib/pdf/src/api', async (original) => {
   }
 })
 vi.mock('../src/lib/terminal/src/shells.svelte', () => ({
-  shells: { ask: () => Promise.resolve([]), chosen: { id: 'pwsh', name: 'PowerShell' } },
+  shells: { chosen: { id: 'pwsh', name: 'PowerShell' } },
 }))
 vi.mock('../src/lib/tasks-model/src/api', async (original) => {
   const real = await original<typeof import('../src/lib/tasks-model/src/api')>()
@@ -476,7 +471,7 @@ vi.mock('../src/lib/rows/src/rows.svelte', async () => {
       .flatMap(([at, text]) => noteRowsOf({ root, name }, at.slice(root.length + 1), text))
       .filter((row) => row.kind !== 'task')
   }
-  return { rows: { shown: of, ready: true, readSoon: () => Promise.resolve(true), of } }
+  return { rows: { of } }
 })
 await import('./agent-verbs-wired')
 const { answerTheCrate } = await import('../src/lib/agent-host/src/api')

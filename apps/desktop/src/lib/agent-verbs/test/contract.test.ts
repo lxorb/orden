@@ -18,7 +18,9 @@ import {
   writerOf,
 } from '../src/api'
 
-vi.mock('../../automation/src/agent-events', () => import('../../automation/test/fakes'))
+vi.mock('../../automation/src/agent-events', async () => ({
+  hearAgents: (await import('../../automation/test/fakes')).hearAgents,
+}))
 const READER = { agent: null }
 function agent(scopes: string[], mode: 'unsupervised' | 'confirm' | 'autonomous' = 'confirm') {
   return {

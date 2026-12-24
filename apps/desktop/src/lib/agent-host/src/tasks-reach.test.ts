@@ -23,7 +23,7 @@ const added: unknown[] = []
 vi.mock('../../workspace/src/api', () => ({
   workspace: { spaces: [spaceA, spaceB], activeSpace: spaceA, tabs: [] },
 }))
-vi.mock('./notes', () => ({ at: vi.fn(), made: vi.fn(), noteOf: vi.fn() }))
+vi.mock('./notes', () => ({ made: vi.fn(), noteOf: vi.fn() }))
 vi.mock('./docs', () => ({ notes: {} }))
 vi.mock('../../tasks-model/src/api', () => ({
   todos: {

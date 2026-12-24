@@ -35,7 +35,9 @@ vi.mock('../src/lib/workspace/src/api', () => ({
 const { clipboard } = await import('../src/lib/agent-host/src/clipboard')
 const { askReader } = await import('../src/lib/agent-host/src/ask')
 const { asking } = await import('../src/lib/agents/src/api')
-vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
+vi.mock('../src/lib/automation/src/agent-events', async () => ({
+  hearAgents: (await import('../src/lib/automation/test/fakes')).hearAgents,
+}))
 providePort('agents.reader', {
   knows: (agent, id, thread) => Promise.resolve(asking.knows(agent, id, thread)),
   waiting: (agent) => Promise.resolve(asking.of(agent).length),

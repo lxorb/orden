@@ -6,24 +6,23 @@ import { seededStore, spaceRows } from '../test/sim-device'
 import { testWorld, through } from '../test/test-world'
 import { locksOf } from '../test/window-pair'
 import { Engine } from './engine'
+import type { Windows } from '../../platform/src/windows'
 import type { World } from './api'
 
+const beside = vi.hoisted(() => ({}) as { other: Windows })
 vi.mock('../../platform/src/windows', async (original) => {
   const real = await original<typeof import('../../platform/src/windows')>()
   const [mine, theirs] = (await import('../test/window-pair')).linePair()
-  return { windows: new real.Windows(() => mine), other: new real.Windows(() => theirs) }
+  beside.other = new real.Windows(() => theirs)
+  return { windows: new real.Windows(() => mine) }
 })
 const given = vi.hoisted(() => ({ store: (): unknown => null, world: (): unknown => null }))
 vi.mock('./store', () => ({
   openSyncStore: () => Promise.resolve(given.store()),
-  forgetSyncStore: () => Promise.resolve(),
 }))
 vi.mock('./app-world', () => ({ appWorld: () => given.world() }))
-vi.mock('./index-store', () => ({
-  openIndex: () => Promise.reject(new Error('no index here')),
-}))
-const channel = await import('../../platform/src/windows')
-const { other } = channel as unknown as { other: typeof channel.windows }
+await import('../../platform/src/windows')
+const { other } = beside
 const { MemoryDisk, MemoryStore, runner } = await import('./api')
 const { keptAway } = await import('../../away/src/api')
 const { account } = await import('../../accounts/src/api')

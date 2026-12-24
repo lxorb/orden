@@ -28,7 +28,6 @@ vi.mock('../../rows/src/rows.svelte', () => ({
     of: () => [],
   },
 }))
-vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 const { basesAre, idsLeftOut } = await import('./running')
 basesAre(['/s/Notes/Bugs.base', '/s/Notes/Reading.base'])
 const copied = async (path: string, text: string) => (await idsLeftOut(path))?.(path, text) ?? null

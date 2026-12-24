@@ -98,7 +98,9 @@ vi.mock('../src/lib/platform/src/tauri', () => ({
     return Promise.resolve(answers[command] ?? null)
   },
 }))
-vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
+vi.mock('../src/lib/automation/src/agent-events', async () => ({
+  hearAgents: (await import('../src/lib/automation/test/fakes')).hearAgents,
+}))
 providePort('agents.reader', {
   knows: () => Promise.resolve(false),
   waiting: () => Promise.resolve(0),
