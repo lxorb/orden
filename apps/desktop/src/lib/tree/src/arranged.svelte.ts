@@ -1,6 +1,5 @@
-import { turned } from '@orden/contracts'
 import { isName } from '@orden/sync-core'
-import { type By, type Calls, NOWHERE, type Said, SharedBySpace } from '../../space-kept/src/api'
+import { SharedBySpace } from '../../space-kept/src/api'
 import {
   folderOf,
   insideItsSpace,
@@ -8,6 +7,7 @@ import {
   relativeTo,
   samePath,
   isRecord,
+  readPaths,
   recordOf,
   stored,
   without,
@@ -21,25 +21,13 @@ export const MOST_ARRANGED = 200
 export const MOST_NAMES = 500
 const isFolderKey = (key: string): boolean => key === '' || insideItsSpace(key)
 function namesIn(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  const out: string[] = []
-  for (const one of value) {
-    if (out.length >= MOST_NAMES) break
-    if (isName(one) && !out.includes(one)) out.push(one)
-  }
-  return out
+  return Array.isArray(value) ? [...new Set(value.filter(isName))].slice(0, MOST_NAMES) : []
 }
-export function arrangedMap(value: unknown): Record<string, string[]> {
-  if (!isRecord(value)) return {}
-  const out: Record<string, string[]> = {}
-  for (const [folder, names] of Object.entries(value)) {
-    if (Object.keys(out).length >= MOST_ARRANGED) break
-    if (!isFolderKey(folder)) continue
-    const kept = namesIn(names)
-    if (kept.length) out[folder] = kept
-  }
-  return out
+function listIn(value: unknown): string[] | null {
+  const names = namesIn(value)
+  return names.length ? names : null
 }
+export const arrangedMap = (value: unknown) => readPaths(value, listIn, MOST_ARRANGED, isFolderKey)
 type Folders = Record<string, string[]>
 const sameNames = (one: readonly string[], other: readonly string[]): boolean =>
   one.length === other.length && one.every((name, at) => name === other[at])
@@ -74,27 +62,23 @@ export class Arranged extends SharedBySpace<Lists, Folders> {
   constructor(private readonly root: () => string | null) {
     super(
       STORAGE_KEY,
-      (one) => ({ folders: arrangedMap(one.folders) }),
-      { folders: {} },
+      { folders: ['arranged', arrangedMap] },
       {
-        fold: (theirs, mine, _, base) => ({
-          folders: arrangedMap(turned(mine.folders, base?.folders ?? {}, theirs.folders)),
-        }),
-      },
-      {
-        read: arrangedMap,
-        cut: ({ folders }, at, root) => {
-          const { left, went } = parted(folders, at, root)
-          return Object.keys(went).length ? { left: { folders: left }, went } : null
+        sending: SETTLING,
+        lying: {
+          read: arrangedMap,
+          cut: ({ folders }, at, root) => {
+            const { left, went } = parted(folders, at, root)
+            return Object.keys(went).length ? { left: { folders: left }, went } : null
+          },
+          lay: ({ folders }, at, went) => ({
+            folders: Object.entries(went).reduce(
+              (held, [rest, names]) => withNames(held, landed(at, rest), names),
+              folders,
+            ),
+          }),
         },
-        lay: ({ folders }, at, went) => ({
-          folders: Object.entries(went).reduce(
-            (held, [rest, names]) => withNames(held, landed(at, rest), names),
-            folders,
-          ),
-        }),
       },
-      { sending: SETTLING },
     )
   }
   of(root: string): Folders {
@@ -193,15 +177,6 @@ export class Arranged extends SharedBySpace<Lists, Folders> {
       return names ? { folders: { ...folders, [owner]: names } } : {}
     })
   }
-  adopt(root: string, theirs: unknown, accountId: string, readOnly = false): Promise<void> {
-    return this.meets(root, { arranged: theirs }, accountId, readOnly)
-  }
-  protected heard(_root: string, { arranged }: Said) {
-    return { folders: arrangedMap(arranged) }
-  }
-  protected send(calls: Calls, by: By, spaceId: string, { folders }: Lists, was: Said) {
-    return calls.saveArranged(by, spaceId, folders, was)
-  }
 }
 const placingKey = (root: string, at: string): string => `${root}\u0000${at}`
 export const SORT_KEY = 'orden:sorting'
@@ -224,12 +199,8 @@ export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
   constructor() {
     super(
       SORT_KEY,
-      (one) => ({ mode: modeOf(one.mode) }),
-      { mode: FIRST_MODE },
-      {
-        fold: (theirs, mine, unsent) => (unsent || theirs.mode === FIRST_MODE ? mine : theirs),
-      },
-      NOWHERE,
+      { mode: ['sort', modeOf] },
+      { fold: (theirs, mine, unsent) => (unsent || theirs.mode === FIRST_MODE ? mine : theirs) },
     )
     if (isRecord(stored(SORT_KEY))) return
     for (const [root, mode] of Object.entries(recordOf(stored(BEFORE), isFormerMode))) {
@@ -242,13 +213,7 @@ export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
   settle(root: string) {
     this.mine(root, () => ({ mode: 'manual' }))
   }
-  adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
-    if (theirs !== undefined) void this.meets(root, { sort: theirs }, accountId, readOnly)
-  }
-  protected heard(_root: string, { sort }: Said) {
-    return { mode: modeOf(sort) }
-  }
-  protected send(calls: Calls, by: By, spaceId: string, { mode }: { mode: FormerMode }) {
-    return calls.saveSort(by, spaceId, mode)
+  protected override body({ mode }: { mode: FormerMode }) {
+    return { sort: mode }
   }
 }

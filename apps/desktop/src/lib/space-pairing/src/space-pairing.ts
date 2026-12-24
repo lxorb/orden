@@ -148,7 +148,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     }
     pairing.share(pair.root, remote.role !== 'owner')
     if (holding === null) continue
-    await workspace.bookmarks.adopt(root, remote.bookmarks, holding)
+    await workspace.bookmarks.adopt(root, remote, holding)
   }
   if (me && who) {
     const pairs = paired()

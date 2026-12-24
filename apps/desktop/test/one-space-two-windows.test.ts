@@ -32,7 +32,7 @@ const stores: Record<string, () => Opened> = {
       store,
       add: (name) => store.change(ROOT, [name], []),
       names: (root) => [...store.keysOf(root)],
-      meets: () => store.adopt(ROOT, {}, 'me'),
+      meets: () => store.adopt(ROOT, { archived: {} }, 'me'),
     }
   },
   bookmarks: () => {
@@ -41,7 +41,7 @@ const stores: Record<string, () => Opened> = {
       store,
       add: (path) => store.toggle({ kind: 'note', path, text: '' }),
       names: (root) => store.of(root).map((one) => one.path),
-      meets: () => store.adopt(ROOT, [], 'me'),
+      meets: () => store.adopt(ROOT, { bookmarks: [] }, 'me'),
     }
   },
   excluded: () => {
@@ -50,7 +50,7 @@ const stores: Record<string, () => Opened> = {
       store,
       add: (name) => store.toggle(at(name)),
       names: (root) => store.of(root),
-      meets: () => store.adopt(ROOT, [], 'me'),
+      meets: () => store.adopt(ROOT, { excluded: [] }, 'me'),
     }
   },
   'folder icons': () => {
@@ -59,7 +59,7 @@ const stores: Record<string, () => Opened> = {
       store,
       add: (name) => store.set(at(name), 'star'),
       names: (root) => Object.keys(store.of(root)),
-      meets: () => store.adopt(ROOT, {}, {}, 'me'),
+      meets: () => store.adopt(ROOT, { icons: {}, tints: {} }, 'me'),
     }
   },
   'item meta': () => {
@@ -77,7 +77,7 @@ const stores: Record<string, () => Opened> = {
       store,
       add: (name) => store.set(name === 'one' ? { arrows: true } : { orphans: false }),
       names: (root) => [...(store.of(root).arrows ? ['one'] : []), ...(store.of(root).orphans ? [] : ['two'])],
-      meets: () => store.adopt(ROOT, {}, 'me'),
+      meets: () => store.adopt(ROOT, { graph: {} }, 'me'),
     }
   },
   arranged: () => {
@@ -86,7 +86,7 @@ const stores: Record<string, () => Opened> = {
       store,
       add: (name) => store.set(at(name), ['b.md', 'a.md']),
       names: (root) => Object.keys(store.of(root)),
-      meets: () => store.adopt(ROOT, {}, 'me'),
+      meets: () => store.adopt(ROOT, { arranged: {} }, 'me'),
     }
   },
 }

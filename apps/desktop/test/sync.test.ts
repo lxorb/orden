@@ -191,10 +191,10 @@ const fake = vi.hoisted(() => {
       called(`renameSpace ${id} ${name}`)
       return { space: listed(remote.spaces[0]!) }
     },
-    saveBookmarks: async (_token: string, id: string, bookmarks: Bookmark[]) => {
-      called(`saveBookmarks ${id}`)
-      remote.spaces.find((one) => one.id === id)!.bookmarks = bookmarks
-      return { bookmarks }
+    saveSpacePart: async (_token: string, id: string, part: string, body: { bookmarks: Bookmark[] }) => {
+      called(`save ${part} ${id}`)
+      remote.spaces.find((one) => one.id === id)!.bookmarks = body.bookmarks
+      return { bookmarks: body.bookmarks }
     },
   }
   return {
@@ -468,7 +468,7 @@ describe('a space', () => {
     expect(remote.calls).toEqual([])
     workspace.bookmarks.toggle({ kind: 'note', path: 'Plan.md', text: '' })
     await passMuchLater()
-    expect(remote.calls).toEqual(['saveBookmarks s-Theirs'])
+    expect(remote.calls).toEqual(['save bookmarks s-Theirs'])
   })
   test('shared to write is written to, past a note the account refuses, which is said, and is left rather than deleted', async () => {
     accountHolds('Theirs', { 'Plan.md': '# Their plan' }, 'write')
@@ -510,7 +510,7 @@ describe('a space', () => {
     await passMuchLater()
     expect([workspace.bookmarks.of('/Notes'), remote.calls]).toEqual([[], []])
     workspace.bookmarks.toggle(folder)
-    await vi.waitFor(() => expect(remote.calls).toEqual(['saveBookmarks s-Notes']))
+    await vi.waitFor(() => expect(remote.calls).toEqual(['save bookmarks s-Notes']))
   })
   test('has a hidden inbox that syncs, and one written on two devices apart keeps every task of both', async () => {
     accountHolds('Account', { '.Inbox.md': '- [ ] Call the bank\n' })

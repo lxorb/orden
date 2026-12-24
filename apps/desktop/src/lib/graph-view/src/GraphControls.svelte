@@ -2,21 +2,7 @@
   import { SwitchRow } from '../../ui-controls/src/api'
   import { layer, prompt, Twist } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
-  import {
-    DEEPEST,
-    LEAST_DISTANCE,
-    LEAST_FADE,
-    LEAST_LINES,
-    LEAST_PUSH,
-    LEAST_SPREAD,
-    MOST_DISTANCE,
-    MOST_FADE,
-    MOST_GROUPS,
-    MOST_LINES,
-    MOST_PUSH,
-    MOST_SPREAD,
-    SHALLOWEST,
-  } from '../../space-kept/src/api'
+  import { type Dial, DIALS, MOST_GROUPS } from '../../space-kept/src/api'
 
   const {
     open,
@@ -63,7 +49,8 @@
   }
 </script>
 
-{#snippet dial(label: string, value: number, least: number, most: number, step: number, set: (now: number) => void)}
+{#snippet dial(label: string, of: Dial)}
+  {@const { least, most, step } = DIALS[of]}
   <div class="dial">
     <span>{label}</span>
     <input
@@ -72,10 +59,10 @@
       min={least}
       max={most}
       {step}
-      {value}
+      value={settings[of]}
       aria-label={label}
-      style:--fill="{((value - least) / (most - least)) * 100}%"
-      oninput={(event) => set(Number(event.currentTarget.value))}
+      style:--fill="{((settings[of] - least) / (most - least)) * 100}%"
+      oninput={(event) => kept.set({ [of]: Number(event.currentTarget.value) })}
     />
   </div>
 {/snippet}
@@ -101,7 +88,7 @@
         on={settings.attachments}
         onchange={(attachments: boolean) => kept.set({ attachments })}
       />
-      {@render dial('Depth', settings.depth, SHALLOWEST, DEEPEST, 1, (depth) => kept.set({ depth }))}
+      {@render dial('Depth', 'depth')}
 
       <div class="rule"></div>
 
@@ -157,16 +144,14 @@
       </button>
 
       {#if forcing}
-        {@render dial('Spread', settings.spread, LEAST_SPREAD, MOST_SPREAD, 0.25, (spread) => kept.set({ spread }))}
-        {@render dial('Link distance', settings.distance, LEAST_DISTANCE, MOST_DISTANCE, 4, (distance) =>
-          kept.set({ distance }),
-        )}
-        {@render dial('Push', settings.push, LEAST_PUSH, MOST_PUSH, 10, (push) => kept.set({ push }))}
+        {@render dial('Spread', 'spread')}
+        {@render dial('Link distance', 'distance')}
+        {@render dial('Push', 'push')}
         <SwitchRow label="Gather" on={settings.gather} onchange={(gather: boolean) => kept.set({ gather })} />
       {/if}
 
-      {@render dial('Lines', settings.lines, LEAST_LINES, MOST_LINES, 1, (lines) => kept.set({ lines }))}
-      {@render dial('Text fade', settings.fade, LEAST_FADE, MOST_FADE, 0.25, (fade) => kept.set({ fade }))}
+      {@render dial('Lines', 'lines')}
+      {@render dial('Text fade', 'fade')}
       <SwitchRow label="Arrows" on={settings.arrows} onchange={(arrows: boolean) => kept.set({ arrows })} />
       <SwitchRow label="Size by links" on={settings.sized} onchange={(sized: boolean) => kept.set({ sized })} />
 
