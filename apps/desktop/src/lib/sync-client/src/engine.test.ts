@@ -3059,6 +3059,43 @@ describe('a note the account refuses as gone is made anew', () => {
       expect(here.disk.files.get(alpha)).toBe(words)
     },
   )
+  test.each(['at its place', 'on its way to another place'])(
+    'when it was purged while words waited here, its file %s',
+    async (where) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const [here, other] = [await device(account, 'd0'), await device(account, 'd1')]
+      await here.engine.pass(SPACE)
+      const doc = await here.engine.hold(PLAN)
+      doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'TYPED '), HERE)
+      await here.engine.flush()
+      const words = doc?.text() ?? ''
+      const name = here.engine.core.entry(PLAN)?.name ?? ''
+      await here.engine.letGo(PLAN)
+      if (where !== 'at its place') {
+        const entry = here.engine.core.entry(PLAN)
+        if (!entry) throw new Error('no such note')
+        await here.disk.move(`${ROOT}/${name}`, `${ROOT}/.orden-moving-a`)
+        await here.store.open().write([put('entries', { ...entry, local_path: '.orden-moving-a' })])
+        await here.launch()
+      }
+      await other.disk.remove(`${ROOT}/${name}`)
+      await other.engine.removed(`${ROOT}/${name}`)
+      await other.engine.pass(SPACE)
+      const { account: asked } = here.engine.core.world
+      const ask = asked.ask.bind(asked)
+      let purged = false
+      asked.ask = async (route, body, space) => {
+        const answer = await ask(route, body, space)
+        if (route === 'feed' && !purged) account.purge(PLAN)
+        purged = true
+        return answer
+      }
+      for (let round = 0; round < 6; round += 1) await here.engine.pass(SPACE)
+      const { entries, texts } = await account.view()
+      expect(entries.filter((one) => one.name === name).map(({ id }) => texts[id])).toEqual([words])
+      expect(here.disk.files.get(`${ROOT}/${name}`)).toBe(words)
+    },
+  )
 })
 describe('a change to the disk is written down before it is made (lxorb/orden-issues#2571)', () => {
   const FROM = `${ROOT}/Ideas.md`

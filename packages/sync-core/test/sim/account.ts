@@ -73,6 +73,10 @@ export class ReferenceAccount implements AccountAdapter {
     const maker = this.makers.get(id)
     return maker !== undefined && this.person(maker) !== this.person(device)
   }
+  purge(id: string): void {
+    this.tree.entries.delete(id)
+    this.docs.delete(id)
+  }
   private stamp(since: number, device: string) {
     for (const entry of this.tree.entries.values()) {
       if (entry.seq <= since) continue

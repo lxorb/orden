@@ -49,7 +49,7 @@ import { foldedOut, foldIn, owedFolded } from './ingest'
 import { fileOfUpdates, holdsDocument, judge, shapeOf, turn, unixLines } from './kinds'
 import { deleted, dropUnmade, makes, type Ready, readied, unstackedNames } from './create'
 import { wordsThere } from './early'
-import { type Outboxed, settle, type SpaceState } from './places'
+import { hiddenPath, type Outboxed, settle, type SpaceState } from './places'
 import { keptHere, listedOnly } from './keeping'
 import { notWritten, project, setAside, staysHere, trouble } from './project'
 import { type OpRecord, withBase } from './records'
@@ -425,6 +425,7 @@ const makesAnew = (op: Op) => op.t === 'restore' || (op.t === 'create' && op.par
 export async function readiedAnew(core: Core, space: SpaceState, op: Op): Promise<Ready | null> {
   const entry = space.entries.get(op.id)
   if (!entry?.local_path || (op.t !== 'restore' && entry.seq !== null)) return null
+  if (hiddenPath(entry.local_path)) await settleDisk(core, space, true)
   const { local_path: path, kind } = entry
   let text: string | undefined
   if (holdsDocument(kind)) {
@@ -835,7 +836,10 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       }
       if ('refused' in one) {
         doc.land()
-        refusedAgain(core, entry, one.refused)
+        if (one.refused === 'gone' && entry.deleted) {
+          const restore: Op = { op: core.nextId('o'), t: 'restore', id: one.id, seen: space.row.cursor }
+          core.queue(space, { t: 'op', op: restore })
+        } else refusedAgain(core, entry, one.refused)
         continue
       }
       refusals.get(core)?.delete(one.id)
