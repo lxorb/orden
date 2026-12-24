@@ -2,16 +2,25 @@ import { log } from './log'
 
 const usable = new WeakMap<LockManager, Promise<LockManager | undefined>>()
 const barred = (error: unknown) => error instanceof DOMException && error.name === 'SecurityError'
-async function asked(locks: LockManager): Promise<LockManager | undefined> {
-  const overdue = setTimeout(() => log('warn', 'locks: no answer for 10 s, so what needs one waits'), 10_000)
+let showWaiting: ((until: Promise<unknown>) => void) | null = null
+export function whileWaiting(show: (until: Promise<unknown>) => void): void {
+  showWaiting = show
+}
+async function probed(locks: LockManager): Promise<LockManager | undefined> {
   try {
     await locks.request(`orden:probe:${crypto.randomUUID()}`, { ifAvailable: true }, () => undefined)
     return locks
   } catch (error) {
     return barred(error) ? undefined : locks
-  } finally {
-    clearTimeout(overdue)
   }
+}
+function asked(locks: LockManager): Promise<LockManager | undefined> {
+  const answered = probed(locks)
+  const overdue = setTimeout(() => {
+    log('warn', 'locks: no answer for 10 s, so what needs one waits')
+    showWaiting?.(answered)
+  }, 10_000)
+  return answered.finally(() => clearTimeout(overdue))
 }
 export const lockManager = () => (globalThis.navigator as Navigator | undefined)?.locks
 export function locksHere(locks = lockManager()): Promise<LockManager | undefined> {
@@ -134,10 +143,6 @@ function takeFrom(
     })
     return true
   })
-}
-let showWaiting: ((until: Promise<unknown>) => void) | null = null
-export function whileWaiting(show: (until: Promise<unknown>) => void): void {
-  showWaiting = show
 }
 export type TurnState =
   | { readonly at: 'waiting' }
