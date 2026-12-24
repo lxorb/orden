@@ -316,7 +316,8 @@ INKED = """(() => {
   if (!sheet) return false
   const copy = new OffscreenCanvas(sheet.width, sheet.height).getContext('2d')
   copy.drawImage(sheet, 0, 0)
-  return copy.getImageData(0, 0, sheet.width, sheet.height).data.some((one, at) => at % 4 === 0 && one < 128)
+  const { data } = copy.getImageData(0, 0, sheet.width, sheet.height)
+  return data.some((one, at) => at % 4 === 0 && one < 128 && data[at + 3] > 128)
 })()"""
 def an_old_engine_opens_a_pdf() -> None:
     shows(SPACE)

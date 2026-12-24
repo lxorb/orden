@@ -270,7 +270,7 @@ def lead(port: int) -> None:
     ours, theirs = f"tcp:{port}", f"tcp:{PORT}"
     def led() -> bool:
         adb("reverse", theirs, ours, check=False)
-        return f"{theirs} {ours}" in adb("reverse", "--list", check=False)
+        return any(one.split()[-2:] == [theirs, ours] for one in adb("reverse", "--list", check=False).splitlines())
     if not led():
         say(f"adb did not lead the phone's {theirs} to our {ours}; asking again for a minute")
         if not until(60, led):
