@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { keyElsewhere, menu, viewport } from '../../ui-kit/src/api'
+  import { drags, type Grip, keyElsewhere, menu, viewport } from '../../ui-kit/src/api'
   import { type Group, groupName, type Row } from '@orden/bases'
   import { untrack } from 'svelte'
   import { windowFor, ListView, tokenRow } from '../../windows/src/api'
@@ -7,7 +7,7 @@
   import { valueText } from './chips'
   import { columnMenu } from './column-menu'
   import { editorOf, typedIn } from './columns'
-  import { draggable, pull } from './drag.svelte'
+  import { draggable } from './drag.svelte'
   import { placed, setColumns, setColumnSize, setSort } from './edit'
   import { plain } from './inline'
   import type { Kit } from './kit'
@@ -124,26 +124,29 @@
       title: propertyName(column, base),
     })
   }
-  function resize(event: PointerEvent, column: string) {
-    event.preventDefault()
-    event.stopPropagation()
-    const start = event.clientX
-    const was = widthOf(column)
-    const cell = (event.currentTarget as HTMLElement).parentElement
-    const drawn = cell?.style.width ?? ''
-    const widthAt = (to: number) => Math.max(60, Math.round(was + to - start))
-    pull(event, {
-      slop: 0,
-      move({ clientX }) {
-        if (cell) cell.style.width = `${widthAt(clientX)}px`
-      },
-      end(up) {
-        const width = up ? widthAt(up.clientX) : was
-        if (width !== was) kit.change(setColumnSize, column, width)
-        else if (cell) cell.style.width = drawn
-      },
-    })
-  }
+  const resizes = (column: string): Grip => ({
+    lift(down, node) {
+      down.preventDefault()
+      const was = widthOf(column)
+      const cell = node.parentElement
+      const drawn = cell?.style.width ?? ''
+      const widthAt = (at: PointerEvent) => Math.max(60, Math.round(was + at.clientX - down.clientX))
+      const undone = () => {
+        if (cell) cell.style.width = drawn
+      }
+      return {
+        move(to) {
+          if (cell) cell.style.width = `${widthAt(to)}px`
+        },
+        drop(at) {
+          const width = widthAt(at)
+          if (width === was) undone()
+          else kit.change(setColumnSize, column, width)
+        },
+        undone,
+      }
+    },
+  })
   function placeBeside(moving: string, target: string, after: boolean) {
     kit.change(setColumns, live.rows, (now) => placed(now, moving, target, after))
   }
@@ -213,8 +216,7 @@
           {propertyName(column, live.base)}
           {#if sort}<span class="arrow" aria-hidden="true">{sort.direction === 'ASC' ? '↑' : '↓'}</span>{/if}
         </button>
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <span class="grip" data-resizes onpointerdown={(event) => resize(event, column)}></span>
+        <span class="grip" use:drags={resizes(column)}></span>
       </div>
     {/each}
   </div>

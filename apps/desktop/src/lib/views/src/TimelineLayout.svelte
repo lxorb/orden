@@ -1,6 +1,8 @@
 <script lang="ts">
   import { addDays, cellValue, type Row, type Value } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
+  import { on } from 'svelte/events'
+  import { drags, type Grip } from '../../ui-kit/src/api'
   import { localDate } from '../../platform/src/api'
   import { weekStart } from '../../week/src/api'
   import { priorityTone } from '@orden/bases'
@@ -10,7 +12,7 @@
   import { plain } from './inline'
   import type { Kit } from './kit'
   import { everyRow, rowKey } from './list-items'
-  import { holdsThumb, pull } from './drag.svelte'
+  import { HOLD, SLOP } from './drag.svelte'
   import {
     arrowsOf,
     type Bar,
@@ -71,36 +73,40 @@
       to: { x: x(drawnOf(one.to.bar, span).start), y: one.to.at * ROW + ROW / 2 },
     })),
   )
-  function drag(event: PointerEvent, bar: Bar, part: 'move' | 'start' | 'end') {
-    if (event.button !== 0) return
-    event.preventDefault()
-    event.stopPropagation()
-    const start = event.clientX
-    const element = (
-      part === 'move' ? event.currentTarget : (event.currentTarget as HTMLElement).parentElement
-    ) as HTMLElement
-    const days = (to: number) => Math.round((to - start) / width)
-    pull(event, {
-      hold: true,
-      move({ clientX }) {
-        const by = days(clientX) * width
-        if (part === 'move') element.style.translate = `${by}px 0`
-        else if (part === 'start') element.style.marginInlineStart = `${by}px`
-        else element.style.marginInlineEnd = `${-by}px`
-      },
-      end(up, was) {
+  const pulls = (bar: Bar, part: 'move' | 'start' | 'end'): Grip => ({
+    slop: SLOP,
+    hold: HOLD,
+    lift(down, node) {
+      const element = part === 'move' ? node : (node.parentElement ?? node)
+      const days = (to: PointerEvent) => Math.round((to.clientX - down.clientX) / width)
+      const undone = () => {
         element.style.translate = ''
         element.style.marginInlineStart = ''
         element.style.marginInlineEnd = ''
-        if (up && was === 'pressed' && part === 'move') kit.open(bar.row, linkModifier(up))
-        if (!up || was !== 'moved') return
-        const change = Object.entries(dragged(bar, part, days(up.clientX)))
-          .map(([property, day]) => changeOf(bar.row, property, day))
-          .reduce(inOne, null)
-        if (change) kit.write(bar.row, change)
-      },
+      }
+      return {
+        move(to) {
+          const by = days(to) * width
+          if (part === 'move') element.style.translate = `${by}px 0`
+          else if (part === 'start') element.style.marginInlineStart = `${by}px`
+          else element.style.marginInlineEnd = `${-by}px`
+        },
+        drop(at) {
+          undone()
+          const change = Object.entries(dragged(bar, part, days(at)))
+            .map(([property, day]) => changeOf(bar.row, property, day))
+            .reduce(inOne, null)
+          if (change) kit.write(bar.row, change)
+        },
+        undone,
+      }
+    },
+  })
+  const opens = (bar: Bar) => (node: HTMLElement) =>
+    on(node, 'click', (event) => {
+      if (event.target instanceof Element && event.target.closest('.edge')) return
+      kit.open(bar.row, linkModifier(event))
     })
-  }
 </script>
 
 <div class="timeline">
@@ -151,7 +157,6 @@
             {@const drawn = drawnOf(bar, span)}
             {@const long = (daysBetween(drawn.start, drawn.end) + 1) * width}
             {@const words = bar.row.task ? plain(bar.row.task.text) : bar.row.file.basename}
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
               class="span"
               class:done={bar.row.task?.done}
@@ -160,12 +165,12 @@
               style:top={`${at * ROW + 5}px`}
               style:inset-inline-start={`${x(drawn.start)}px`}
               style:width={`${long}px`}
-              onpointerdown={(event) => drag(event, bar, 'move')}
-              use:holdsThumb
+              use:drags={pulls(bar, 'move')}
+              {@attach opens(bar)}
             >
-              <span class="edge start" onpointerdown={(event) => drag(event, bar, 'start')}></span>
+              <span class="edge start" use:drags={pulls(bar, 'start')}></span>
               <span class="words">{long >= NAMED ? words : ''}</span>
-              <span class="edge end" onpointerdown={(event) => drag(event, bar, 'end')}></span>
+              <span class="edge end" use:drags={pulls(bar, 'end')}></span>
             </div>
             {#if long < NAMED}
               <span

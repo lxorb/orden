@@ -74,6 +74,8 @@ export { type Followed, followed, Lit } from './lit.svelte'
 export { longPress } from './longpress'
 export { penDown, withoutPalms } from './palm'
 export { Reorder, slotOf } from './reorder'
+export { drags, type Grip, isThumbCarrying } from './drags'
+export { spendClick } from './spent-click'
 export { type Lifting, touchLift } from './touch-lift'
 export {
   ARCHIVE_MARK,
@@ -121,16 +123,7 @@ export { prompt } from './prompt.svelte'
 export { fades, overlayScrollbar, scrollbar, surfaceScrollbar } from './scrollbar'
 export type { OverlayScrollbar } from './scrollbar'
 export { arrive, leave, letGo, LIST_STEP, segmented } from './slide'
-export {
-  carryThumb,
-  enterSends,
-  isThumbCarrying,
-  pageHeight,
-  scrollerOf,
-  showField,
-  showFocused,
-  viewport,
-} from './viewport.svelte'
+export { enterSends, pageHeight, scrollerOf, showField, showFocused, viewport } from './viewport.svelte'
 export { caretAtEnd, selectAll, selectStem } from './select-all'
 export { said, told } from './said.svelte'
 export {

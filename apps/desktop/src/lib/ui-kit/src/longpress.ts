@@ -44,8 +44,8 @@ export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) 
     follow(pressed ?? node)
     timer = setTimeout(() => {
       timer = undefined
+      if (!node.dispatchEvent(new CustomEvent('longpress', { bubbles: true, cancelable: true }))) return
       fired = true
-      node.dispatchEvent(new CustomEvent('longpress', { bubbles: true }))
       const held = new MouseEvent('contextmenu', {
         clientX: startX,
         clientY: startY,
@@ -65,7 +65,6 @@ export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) 
     }
   }
   node.addEventListener('touchstart', onStart, { passive: true })
-  node.addEventListener('orden-took-over', cancel)
   return {
     update(next: (event: MouseEvent) => void) {
       show = next
@@ -73,7 +72,6 @@ export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) 
     destroy() {
       onCancel()
       node.removeEventListener('touchstart', onStart)
-      node.removeEventListener('orden-took-over', cancel)
     },
   }
 }

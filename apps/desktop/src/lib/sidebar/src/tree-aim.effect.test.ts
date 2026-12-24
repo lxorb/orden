@@ -77,17 +77,16 @@ test('a row lifted by a finger lands only in what is under the finger, never in 
   const row = (path: string) => document.querySelector<HTMLElement>(`.row[data-path="${path}"]`)
   const [plan, trip] = [row('/a/Plan.md'), row('/a/Trip')]
   if (!plan || !trip) throw new Error('the rows are not drawn')
-  const touch = (type: string, over: Element | null) => {
-    document.elementFromPoint = () => over
-    const touches = over ? [{ clientX: 0, clientY: 20 }] : []
-    window.dispatchEvent(Object.assign(new Event(type), { touches }))
-  }
+  const touch = (type: string, clientY: number, on: EventTarget = window) =>
+    on.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', clientY, buttons: 1, bubbles: true }))
   const carriedOver = async (...rows: Element[]) => {
-    const down = new Event('touchstart', { bubbles: true })
-    plan.dispatchEvent(Object.assign(down, { touches: [{ clientX: 0, clientY: 0 }] }))
+    touch('pointerdown', 0, plan)
     await elapse(300)
-    for (const over of rows) touch('touchmove', over)
-    touch('touchend', null)
+    for (const over of rows) {
+      document.elementFromPoint = () => over
+      touch('pointermove', 20)
+    }
+    touch('pointerup', 20)
   }
   await carriedOver(trip, plan)
   expect(moved).not.toHaveBeenCalled()
