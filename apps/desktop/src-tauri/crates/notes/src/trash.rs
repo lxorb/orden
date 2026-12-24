@@ -14,8 +14,8 @@ use orden_base::kept::Kept;
 use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
     below, below_spaces, cannot, folded, free_spot, in_spaces, is_reserved, made, move_held,
-    move_paper, not_thrown_away, rejoins_highlights, restore_held, spaces_dir, stays_in_space,
-    write_atomically, HIGHLIGHTS, TRASH,
+    move_paper, not_thrown_away, rejoins_highlights, restore_held, slashed, spaces_dir,
+    stays_in_space, write_atomically, HIGHLIGHTS, TRASH,
 };
 use orden_base::trees::{trees_of, Trees};
 
@@ -91,19 +91,6 @@ pub fn binned(
     };
     kept(&dir, source, &held, entry).map(Wrote::Landed)
 }
-fn trashed(
-    dir: &Path,
-    source: &Path,
-    from: String,
-    name: String,
-    kind: String,
-    alone: bool,
-    arrived: bool,
-) -> Result<TrashEntry, String> {
-    let entry = entry_for(from, name, kind, alone, arrived);
-    let held = taken(dir, source, &entry)?;
-    kept(dir, source, &held, entry)
-}
 fn entry_for(from: String, name: String, kind: String, alone: bool, arrived: bool) -> TrashEntry {
     TrashEntry { id: new_id(), kind, name, from, trashed_at: clock::now(), apart: alone, arrived }
 }
@@ -131,9 +118,8 @@ fn kept(dir: &Path, source: &Path, held: &Path, entry: TrashEntry) -> Result<Tra
         }
     })
 }
-pub(crate) fn set_aside(base: &Path, source: &Path) -> Result<TrashEntry, String> {
-    let (from, name) = manifest_place(base, source)?;
-    trashed(&trash_in(base)?, source, from, name, "note".into(), true, false)
+pub(crate) fn set_aside(base: &Path, source: &Path) -> Result<(), String> {
+    binned(base, source, "note".into(), true, false, None, held).map(drop)
 }
 #[tauri::command]
 pub async fn trash_words(
@@ -168,11 +154,7 @@ fn manifest_place(base: &Path, source: &Path) -> Result<(String, String), String
     if relative.as_os_str().is_empty() {
         return Err("that cannot be deleted".into());
     }
-    let from = relative
-        .components()
-        .map(|part| part.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/");
+    let from = slashed(relative);
     let name = source
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
@@ -463,7 +445,7 @@ fn is_name(name: &str) -> bool {
 pub(crate) mod tests {
     use super::{
         follows, is_name, is_slot, manifest_place, purge, purged, recorded, restore_target,
-        restored_held, trashed, TrashEntry, ENTRIES, MANIFEST,
+        restored_held, TrashEntry, ENTRIES, MANIFEST,
     };
     use orden_base::lane::off_the_runtime;
     use orden_base::trees::trees_in;
@@ -499,36 +481,12 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let trash = dir.path().join(".trash");
         std::fs::create_dir_all(&trash).expect("the trash");
-        let note = |name: &str| {
-            let at = dir.path().join(name);
-            orden_base::paths::put(&at, "words").expect("a note");
-            at
-        };
-        let by_sync = trashed(
-            &trash,
-            &note("Gone elsewhere.md"),
-            "Notes/Gone elsewhere.md".into(),
-            "Gone elsewhere.md".into(),
-            "note".into(),
-            true,
-            true,
-        )
-        .expect("trashed by sync");
-        let by_reader = trashed(
-            &trash,
-            &note("Mine.md"),
-            "Notes/Mine.md".into(),
-            "Mine.md".into(),
-            "note".into(),
-            false,
-            false,
-        )
-        .expect("trashed by the reader");
-        let arrived = |id: &str| {
-            read_manifest(&trash).into_iter().find(|one| one.id == id).map(|one| one.arrived)
-        };
-        assert_eq!(arrived(&by_sync.id), Some(true));
-        assert_eq!(arrived(&by_reader.id), Some(false));
+        for (name, arrived) in [("Gone elsewhere.md", true), ("Mine.md", false)] {
+            orden_base::paths::put(dir.path().join(name), "words").expect("a note");
+            let id = thrown(dir.path(), name, arrived, arrived);
+            let kept = read_manifest(&trash).into_iter().find(|one| one.id == id);
+            assert_eq!(kept.map(|one| one.arrived), Some(arrived));
+        }
     }
     #[test]
     fn an_entry_written_before_the_trash_knew_who_put_it_there_is_the_reader_s() {
@@ -797,17 +755,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(base.join(".trash")).expect("the trash");
         std::fs::create_dir_all(&elsewhere).expect("a folder outside");
         orden_base::paths::put(base.join("Work/Drop/x.md"), "planted").expect("a note");
-        let id = super::trashed(
-            &base.join(".trash"),
-            &base.join("Work/Drop/x.md"),
-            "Work/Drop/x.md".into(),
-            "x.md".into(),
-            "note".into(),
-            true,
-            false,
-        )
-        .expect("deleted")
-        .id;
+        let id = thrown(&base, "Work/Drop/x.md", true, false);
         std::fs::remove_dir(base.join("Work/Drop")).expect("its folder gone");
         std::os::unix::fs::symlink(&elsewhere, base.join("Work/Drop")).expect("a link out");
         assert!(restored_now(&base, &id).is_err());
@@ -820,10 +768,8 @@ pub(crate) mod tests {
         std::fs::create_dir_all(base.join("Alpha")).expect("a space");
         std::fs::create_dir(base.join(".trash")).expect("the trash");
         orden_base::paths::put(base.join("Alpha").join("note.md"), "words").expect("a note");
-        let source = base.join("Alpha").join("note.md");
-        let (from, name) = manifest_place(base, &source).expect("a place");
         let trash = base.join(".trash");
-        let id = trashed(&trash, &source, from, name, "note".into(), false, false).expect("in").id;
+        let id = thrown(base, "Alpha/note.md", false, false);
         let (alpha, beta) = (base.join("Alpha"), base.join("Beta"));
         let looks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let (spaces, renamed, looked) = (base.to_path_buf(), beta.clone(), looks.clone());
@@ -872,11 +818,9 @@ pub(crate) mod tests {
         let trash = base.join(".trash");
         let [held, free] = ["Alpha", "Beta"].map(|space| {
             std::fs::create_dir(base.join(space)).expect("a space");
-            let source = base.join(space).join("note.md");
-            orden_base::paths::put(&source, "words").expect("a note");
-            let (from, name) = manifest_place(&base, &source).expect("a place");
-            let entry = trashed(&trash, &source, from, name, "note".into(), false, false);
-            trash.join(entry.expect("in").id)
+            let note = format!("{space}/note.md");
+            orden_base::paths::put(base.join(&note), "words").expect("a note");
+            trash.join(thrown(&base, &note, false, false))
         });
         block_on(async {
             let alpha = trees_in(Some(&base), &[base.join("Alpha")]).taken().await.expect("held");
@@ -912,17 +856,15 @@ pub(crate) mod tests {
         dir
     }
     fn trash(dir: &Path, name: &str, alone: bool) -> String {
-        super::trashed(
-            &dir.join(".trash"),
-            &dir.join(name),
-            name.into(),
-            name.into(),
-            "note".into(),
-            alone,
-            false,
-        )
-        .expect("deleted")
-        .id
+        thrown(dir, name, alone, false)
+    }
+    fn thrown(base: &Path, name: &str, alone: bool, arrived: bool) -> String {
+        let source = base.join(name);
+        let kind = "note".to_owned();
+        match super::binned(base, &source, kind, alone, arrived, None, crate::notes::held) {
+            Ok(crate::notes::Wrote::Landed(entry)) => entry.id,
+            _ => panic!("{name} was not deleted"),
+        }
     }
     fn restore(dir: &Path, id: &str) -> String {
         restored_now(dir, id).expect("restored")

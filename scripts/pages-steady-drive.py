@@ -217,7 +217,7 @@ def main() -> int:
         pdf = f"{root}/Heavy.pdf"
         made = heavy_paper()
         put = app.eval(
-            f"return orden.invoke('write_bytes', {{ path: {json.dumps(pdf)}, base64: {json.dumps(base64.b64encode(made).decode())} }})"
+            f"return orden.invoke('write_bytes', {{ path: {json.dumps(pdf)}, bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(made).decode())}), (one) => one.charCodeAt(0)) }})"
             ".then(() => 'done', (error) => 'refused: ' + error)"
         )
         if put != "done":

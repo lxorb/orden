@@ -9,8 +9,8 @@ use orden_base::carry::{entries_of, rename_new};
 use orden_base::clock;
 use orden_base::one_app::DataFolder;
 use orden_base::paths::{
-    self, cannot, config_dir, data_dir, folded, kept_folder, lies, made, made_private, space_root,
-    spaces_dir, write_atomically, Place, HIGHLIGHTS, ORIGIN,
+    self, cannot, config_dir, data_dir, folded, kept_folder, lies_in, made, made_private,
+    space_root, spaces_dir, write_atomically, HIGHLIGHTS, ORIGIN,
 };
 use orden_base::{logs, pours};
 
@@ -203,10 +203,10 @@ pub fn read_snapshot(app: AppHandle, path: String) -> Result<String, String> {
 }
 pub(crate) fn version_in(root: &Path, path: &str) -> Result<String, String> {
     let kept = folded(Path::new(path));
-    match lies(root, &kept) {
-        Place::In => fs::read_to_string(&kept).map_err(|error| cannot("read", &kept, &error)),
-        Place::Out | Place::Unsure => Err(format!("{path} is not a kept version of a note")),
+    if !lies_in(root, &kept) {
+        return Err(format!("{path} is not a kept version of a note"));
     }
+    fs::read_to_string(&kept).map_err(|error| cannot("read", &kept, &error))
 }
 fn history_dir(app: &AppHandle) -> Result<PathBuf, String> {
     made_private(config_dir(app)?.join("history"))

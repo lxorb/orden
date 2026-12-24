@@ -341,7 +341,7 @@ def main() -> int:
             raise SystemExit(f"no space root: {root}")
         pdf = f"{root}/Words.pdf"
         put = app.eval(
-            f"orden.invoke('write_bytes', {{ path: {json.dumps(pdf)}, base64: {json.dumps(base64.b64encode(paper()).decode())} }})"
+            f"orden.invoke('write_bytes', {{ path: {json.dumps(pdf)}, bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(paper()).decode())}), (one) => one.charCodeAt(0)) }})"
             ".then(() => 'done', (error) => 'refused: ' + error)"
         )
         if put != "done":
@@ -457,7 +457,7 @@ def main() -> int:
             unverified.append(f"no words under the middle of the page zoomed in: {under}")
         long = f"{root}/Long.pdf"
         put = app.eval(
-            f"orden.invoke('write_bytes', {{ path: {json.dumps(long)}, base64: {json.dumps(base64.b64encode(long_paper()).decode())} }})"
+            f"orden.invoke('write_bytes', {{ path: {json.dumps(long)}, bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(long_paper()).decode())}), (one) => one.charCodeAt(0)) }})"
             ".then(() => 'done', (error) => 'refused: ' + error)"
         )
         app.eval("await orden.workspace.loadTree(); return true")
