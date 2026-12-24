@@ -1,7 +1,7 @@
 import type { Read } from '@orden/contracts'
 import { freePath } from '@orden/markdown/paths'
 import {
-  inForeignCopy,
+  isForeignCopy,
   isOwnFile,
   hash32,
   patched,
@@ -10,6 +10,7 @@ import {
   applyOp,
   nameKey,
   treeState,
+  unownedNames,
   type OpResult,
   type Op,
   type ItemMeta,
@@ -632,9 +633,9 @@ export class SpaceState {
     }
     return undefined
   }
-  foreign(id: string): boolean {
-    const path = this.paths().get(id) ?? this.entries.get(id)?.local_path ?? ''
-    return inForeignCopy(path)
+  leavesOut(path: string): boolean {
+    const owned = (at: string) => this.isLive(this.heldAt(at)?.id ?? '') || this.wantedAt(at).length > 0
+    return unownedNames(path, owned).some(isForeignCopy)
   }
   isLive(id: string): boolean {
     const entry = this.shown().entries.get(id)
@@ -902,7 +903,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       (space.inside(entry.local_path).some((one) => busy(one.id)) || (await holdsKept(entry.local_path)))
     )
       continue
-    const mine = inForeignCopy(entry.local_path) || ownHidden(entry.local_path)
+    const mine = space.leavesOut(entry.local_path) || ownHidden(entry.local_path)
     if (mine || !(await disk.exists(full(entry.local_path)))) left(entry)
     else await (entry.kind === 'folder' ? clears(entry) : takes(entry))
   }

@@ -98,6 +98,12 @@ test.each([
     { 'a.md': 'x.md', 'b.md': 'y.md' },
     ['a.md -> gone', 'b.md -> gone'],
   ],
+  [
+    'a note renamed as a sync tool names its copies',
+    { 'a.md': 'first', 'b.md': 'second' },
+    { 'a.md': 'Offer-LAPTOP-THINKPAD.md' },
+    ['a.md -> Offer-LAPTOP-THINKPAD.md', 'b.md -> b.md'],
+  ],
   ['an empty note', { 'a.md': '', 'b.md': 'words' }, { 'a.md': 'x.md' }, ['a.md -> gone', 'b.md -> b.md']],
 ] as [string, Record<string, string>, Record<string, string | null>, string[]][])(
   '%s while the app was closed',
