@@ -1,3 +1,4 @@
+import { findLinks } from '@orden/markdown/links'
 import { SpaceRoles } from '../../../../test/roles'
 import { memoryStorage } from '../../../../test/disk'
 // @vitest-environment jsdom
@@ -33,7 +34,7 @@ vi.mock('../../link-index/src/api', () => ({
   links: {
     embedSource: () => null,
     embedNote: (name: string) => Promise.resolve({ path: `/s/Work/${name}.md`, content: name }),
-    relativeTarget: () => null,
+    relativeTarget: () => '../Q1: costs/Why?.md',
     spaceRead: () => Promise.resolve(),
   },
   picturesOf: () => () => null,
@@ -69,6 +70,11 @@ test('the open note is read after everything holding words of its own has handed
   expect(world.asked).toBe(before + 1)
 })
 describe('the render options for the open note', () => {
+  test('link another note under the name its own export has on a disk', async () => {
+    world.active = open('Notes/plan.md')
+    const [link] = findLinks('[[Why?]]')
+    expect(link && (await renderOptions(openTarget(), EVERYWHERE)).link?.(link)).toBe('../Q1： costs/Why？.md')
+  })
   test('show its HTML as characters when it is somebody else’s', async () => {
     world.active = open('/theirs/plan.md')
     theirs.share('/theirs')
