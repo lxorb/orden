@@ -11,7 +11,7 @@ export { readKey, readSecret, writeKey } from './keys'
 export { type Adding, isLocal, KINDS, type LocalKind, offeredKinds, type ProviderKind, steers } from './kinds'
 export type { Heard as LocalRead, Limit } from './local/heard'
 export type { Heard, Level, Session } from './local/session'
-export type { LocalAccount, LocalPlans } from './local/status.svelte'
+export type { LocalAccount } from './local/status.svelte'
 export { FIRST_MODE, type Mode, modeIn, modeOfGrant, MODES, modeWord } from './modes'
 export { nextMode, noMoreThan } from './modes'
 export { keepMoves, lastMove, type Move, movedKeys, movedSince, movedTo, movesAfter } from './moves'
@@ -32,7 +32,7 @@ export { vault } from './vault/start.svelte'
 export { default as AddAccount } from './AddAccount.svelte'
 export { default as ProviderMark } from './ProviderMark.svelte'
 export const loadKeysMoved = () => import('./KeysMoved.svelte')
-export const localCli = () => import('./local/cli')
+export * as localCli from './local/cli'
 export const chatgptPlan = () => import('./chatgpt')
 export const checkKeysMoved = () => import('./keys-moved.svelte').then((one) => one.keysMoved.check())
 export const loadPlanRows = /* @__PURE__ */ retried(() => import('./PlanRows.svelte'))

@@ -117,7 +117,7 @@ const docs = {
 }
 vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/agent-docs/src/api')>()),
-  agentDocs: () => Promise.resolve({ notes: docs }),
+  agentDocs: { notes: docs },
 }))
 const { revOf } = await import('../src/lib/agent-docs/src/api')
 providePort('web.pages', { ...webPages(), addressOf: () => null })

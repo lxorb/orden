@@ -8,4 +8,4 @@ export { revOf } from './rev'
 export { touchedBy } from './touched'
 export { undoRows } from './undo-rows'
 export { inTurn, startsBefore } from './turns'
-export const agentDocs = () => import('./index')
+export * as agentDocs from './index'
