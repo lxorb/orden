@@ -1,7 +1,7 @@
 import { syncStore, workspaceView, unawaited } from '@orden/contracts'
 import type { SharedItem } from '../../accounts/src/api'
 import { account } from '../../accounts/src/api'
-import { found, insideSpace, keep, spaceHolding, storedText, waited } from '../../platform/src/api'
+import { found, insideSpace, keep, quietly, spaceHolding, storedText, waited } from '../../platform/src/api'
 import { sharedWithYou } from './sharing.svelte'
 import { openWithin } from './shared-tree'
 import { joining } from './joining.svelte'
@@ -17,7 +17,7 @@ function keptAt(item: SharedItem): string | null {
 async function openWhereKept(item: SharedItem): Promise<boolean> {
   if (!account.user) return false
   const holds = () => account.space(item.space.id) !== undefined
-  if (!holds()) await account.loadSpaces().catch(() => undefined)
+  if (!holds()) await account.loadSpaces().catch(quietly)
   if (!holds()) return false
   const path = await found(async () => {
     const at = keptAt(item)
@@ -44,9 +44,9 @@ function keptSpace(id: string) {
   return workspaceView().spaces.find((one) => store?.remoteIdFor(one.root) === id) ?? null
 }
 export async function landInSpace(id: string): Promise<void> {
-  await account.loadSpaces().catch(() => undefined)
+  await account.loadSpaces().catch(quietly)
   const store = syncStore()
-  if (store) unawaited(store.pass().catch(() => false))
+  if (store) unawaited(store.pass().catch(quietly))
   const space = await found(() => keptSpace(id), LOOKING)
   if (space) await workspaceView().showSpace(space.id)
 }

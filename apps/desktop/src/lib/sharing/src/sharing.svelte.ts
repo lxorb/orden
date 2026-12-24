@@ -74,7 +74,7 @@ export function roleOf(root: string): SpaceRole | null {
   return id ? null : 'owner'
 }
 export async function roleAsked(root: string): Promise<SpaceRole | null> {
-  if (roleOf(root) === null) await account.loadSpaces().catch(() => undefined)
+  if (roleOf(root) === null) await account.loadSpaces().catch(quietly)
   return roleOf(root)
 }
 const roleIn = (value: unknown): SpaceRole | null =>
@@ -210,7 +210,7 @@ export async function trustAgain(space: WorkspaceSpace): Promise<void> {
   const id = remoteIdFor(space.root)
   if (!me || !id || !canTrustAgain(space)) return
   await api.trustSpace(me, id)
-  await account.loadSpaces().catch(() => undefined)
+  await account.loadSpaces().catch(quietly)
 }
 export const sharedFromVault = ({ shared }: NoteDoc): boolean =>
   shared !== null && !!sharedWithYou.rootOf(shared)?.space.vault
@@ -274,7 +274,7 @@ class Share {
     const { me } = account
     const { spaceId: id, item, sheet, changes } = this
     if (!me || !id || !this.who || this.busy) return
-    const who = await api.sharing(me, id, item ?? '').catch(() => null)
+    const who = await api.sharing(me, id, item ?? '').catch(quietly)
     if (who && changes === this.changes) this.landed(sheet, who)
   }
   async linkUrl(): Promise<string | null> {
@@ -339,7 +339,7 @@ class Share {
   }
   private async change(work: (asking: Asking) => Promise<Sharing>, about: string, goneIsDone = true): Promise<boolean> {
     const done = await this.run(work, about, goneIsDone)
-    if (done) await account.loadSpaces().catch(() => undefined)
+    if (done) await account.loadSpaces().catch(quietly)
     return done
   }
   private run(work: (asking: Asking) => Promise<Sharing>, about: string, goneIsDone = true): Promise<boolean> {
@@ -374,7 +374,8 @@ class Share {
   private async reread(asking: Asking, sheet: number): Promise<boolean> {
     try {
       return this.landed(sheet, await api.sharing(asking.me, asking.id, asking.item))
-    } catch {
+    } catch (error) {
+      quietly(error)
       return false
     }
   }
@@ -522,7 +523,10 @@ class SharedWithYou {
   }
   private looking = new Map<string, Promise<SharedTree | null>>()
   ask(id: string, signIn: SignIn): Promise<SharedTree | null> {
-    const asked = api.sharedTree(signIn, id).catch(() => null)
+    const asked = api.sharedTree(signIn, id).catch((error: unknown) => {
+      quietly(error)
+      return null
+    })
     this.looking.set(id, asked)
     void asked.then((tree) => {
       if (this.looking.get(id) !== asked) return
