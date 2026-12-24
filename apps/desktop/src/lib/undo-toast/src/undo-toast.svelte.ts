@@ -1,4 +1,4 @@
-import { type FileAction, headOf, type OutsideStep } from '../../file-undo/src/api'
+import { type FileAction, headOf, type OutsideStep, startsAs } from '../../file-undo/src/api'
 import { Standing } from '../../ui-kit/src/api'
 
 export type Said = 'done' | 'scheduled' | 'moved' | 'deleted'
@@ -74,7 +74,7 @@ class UndoToast extends Standing<Own | readonly Offered[]> {
     this.only({ said, undo, stands })
   }
   tell(action: FileAction, said: Said, stack: readonly FileAction[]) {
-    told.set(action, said)
+    told.set(headOf(action), said)
     if (stack.at(-1) !== action) return
     const first = this.batch[0]
     const along = first && toldOf(first) === said && stack.includes(first)
@@ -96,7 +96,7 @@ class UndoToast extends Standing<Own | readonly Offered[]> {
     const batch = this.batch
     this.dismiss()
     for (const action of [...batch].reverse()) {
-      if (from.undone.last !== action) return
+      if (!startsAs(from.undone.last, action)) return
       await from.undoFileAction(action)
     }
   }

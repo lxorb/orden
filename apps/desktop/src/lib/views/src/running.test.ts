@@ -57,7 +57,6 @@ vi.mock('../../workspace/src/api', () => ({
     fileCame: async () => undefined,
     noteText: async (path: string) => written.get(path) ?? '---\nrepeat: daily\n---\n',
     loadTree: async () => undefined,
-    undone: { stack: [] },
   },
 }))
 vi.mock('../../rows/src/rows.svelte', () => ({

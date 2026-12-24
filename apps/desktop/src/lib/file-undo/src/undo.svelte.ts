@@ -93,7 +93,11 @@ export interface Copied {
 import { underWay } from '../../parting/src/api'
 import { shownName, folderOf, nameOf, samePath } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
+import { type Act, Acts } from './acts'
 const KEPT = 20
+export const stepsOf = (action: FileAction): readonly FileStep[] => (action.kind === 'many' ? action.steps : [action])
+export const startsAs = (one: FileAction | undefined, other: FileAction): boolean =>
+  one !== undefined && stepsOf(one)[0] === stepsOf(other)[0]
 const asOne = (steps: FileStep[]): FileAction[] => (steps.length > 1 ? [{ kind: 'many', steps }] : steps)
 export function runsBy<T>(steps: readonly T[], by: (step: T) => unknown): T[][] {
   const runs: T[][] = []
@@ -117,31 +121,49 @@ export class FileActions {
     return this.ahead.at(-1)
   }
   record(...steps: FileStep[]) {
+    this.recordFor({}, ...steps)
+  }
+  recordFor(act: Act, ...steps: FileStep[]) {
+    const [first] = steps
+    if (!first) return
+    const whole = this.stepOf(act)
+    if (whole) {
+      const joined: FileAction = { kind: 'many', steps: [...stepsOf(whole), ...steps] }
+      this.stack = this.stack.map((one) => (one === whole ? joined : one))
+      this.ahead = []
+      return
+    }
+    act.step = first
     if (this.#held) this.#held.push(...steps)
     else for (const action of asOne(steps)) this.#land(action, [])
   }
+  stepOf({ step }: Act): FileAction | undefined {
+    return step && this.stack.find((one) => stepsOf(one).includes(step))
+  }
+  readonly acts = new Acts()
   #land(action: FileAction, ahead: FileAction[]) {
     this.stack = [...this.stack, action].slice(-KEPT)
     this.ahead = ahead
   }
   #held: FileStep[] | null = null
   #queue: Promise<unknown> = Promise.resolve()
-  #next = false
+  #next: { act: Act | null } | null = null
   #open = 0
-  within<T>(call: () => Promise<T>): Promise<T> {
-    this.#next = true
+  within<T>(call: () => Promise<T>, act: Act | null = null): Promise<T> {
+    this.#next = { act }
     try {
       return call()
     } finally {
-      this.#next = false
+      this.#next = null
     }
   }
   turn<T>(work: () => Promise<T>): Promise<T> {
     return this.step(work, false, true)
   }
   step<T>(work: () => Promise<T>, open = false, alone = false): Promise<T> {
-    const joins = !alone && this.#held !== null && (this.#next || this.#open > 0)
-    this.#next = false
+    const act = this.#next?.act
+    const joins = !alone && this.#held !== null && (this.#next !== null || this.#open > 0)
+    this.#next = null
     const run = async (): Promise<T> => {
       if (open) this.#open += 1
       try {
@@ -151,15 +173,18 @@ export class FileActions {
           return await work()
         } finally {
           this.#held = null
-          for (const action of asOne(held)) this.#land(action, alone ? this.ahead : [])
+          if (act) this.recordFor(act, ...held)
+          else for (const action of asOne(held)) this.#land(action, alone ? this.ahead : [])
         }
       } finally {
         if (open) this.#open -= 1
       }
     }
-    if (joins) return run()
+    return joins || act ? run() : this.inTurn(run)
+  }
+  inTurn<T>(work: () => Promise<T>): Promise<T> {
     this.#waiting += 1
-    const going = underWay(this.#queue.then(run, run))
+    const going = underWay(this.#queue.then(work, work))
     const done = () => {
       this.#waiting -= 1
     }
@@ -192,7 +217,7 @@ export class FileActions {
   drop(left: FileStep[] = []) {
     const last = this.last
     if (!last) return
-    const steps = last.kind === 'many' ? last.steps : [last]
+    const steps = stepsOf(last)
     const done = steps.filter((one) => !left.includes(one))
     if (last.kind === 'many' && done.length < steps.length) {
       last.steps = left

@@ -1,4 +1,4 @@
-import { joinLast } from '../../file-undo/src/api'
+import type { Act } from '../../file-undo/src/api'
 import type { Row } from '@orden/bases'
 import { blockIds, freeBlockId } from '@orden/markdown/links'
 import { changed, type RowChange } from '../../rows/src/api'
@@ -18,20 +18,16 @@ const madeBy = (notes: Iterable<[path: string, after: After]>) =>
     },
   }))
 async function rewrite(notes: Iterable<[path: string, after: After]>, said?: Said): Promise<boolean> {
-  if (!(await replaceInNotes(workspace, madeBy(notes)))) return false
-  const last = workspace.undone.last
-  if (said && last) undoToast.tell(last, said, workspace.undone.stack)
+  const act: Act = {}
+  if (!(await replaceInNotes(workspace, madeBy(notes), { act }))) return false
+  const made = workspace.undone.stepOf(act)
+  if (said && made) undoToast.tell(made, said, workspace.undone.stack)
   return true
 }
-export async function asOneUndo(steps: readonly (() => Promise<unknown>)[]): Promise<void> {
-  const before = new Set(workspace.undone.stack)
-  try {
+export const asOneUndo = (steps: readonly (() => Promise<unknown>)[]): Promise<void> =>
+  workspace.undone.batch(async () => {
     for (const step of steps) if ((await step()) === false) break
-  } finally {
-    let made = workspace.undone.stack.filter((one) => !before.has(one)).length
-    while (made > 1 && (await joinLast(workspace.undone, true))) made--
-  }
-}
+  })
 type Pairs = readonly { row: Row; change: RowChange }[]
 function eachNote(pairs: Pairs): Map<string, After> {
   const notes = new Map<string, After>()
@@ -46,7 +42,8 @@ function eachNote(pairs: Pairs): Map<string, After> {
   return notes
 }
 export const writeEach = (pairs: Pairs): Promise<boolean> => rewrite(eachNote(pairs))
-export const writeEachUnasked = (pairs: Pairs) => writeUnasked(workspace, madeBy(eachNote(pairs)), { undoable: true })
+export const writeEachUnasked = (pairs: Pairs, act: Act) =>
+  writeUnasked(workspace, madeBy(eachNote(pairs)), { undoable: true, act })
 export const writeRow = (row: Row, change: RowChange): Promise<boolean> => writeEach([{ row, change }])
 async function rewriteTask(
   row: Row,

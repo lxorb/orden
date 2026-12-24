@@ -11,13 +11,14 @@ const { asOneUndo } = await import('./act')
 test('steps of which the last could not all be written are one undo', async () => {
   const wrote = (path: string) =>
     workspace.undone.record({ kind: 'replace', notes: [{ path, content: 'x', after: 'y', edits: [] }] })
-  const steps = asOneUndo([
+  const both = asOneUndo([
     async () => wrote('/s/Board.base'),
     async () => {
       wrote('/s/a.md')
       throw new Error('b could not be written.')
     },
   ])
-  await expect(steps).rejects.toThrow('b could not be written.')
-  expect(workspace.undone.stack).toMatchObject([{ notes: [{ path: '/s/Board.base' }, { path: '/s/a.md' }] }])
+  await expect(both).rejects.toThrow('b could not be written.')
+  const steps = [{ notes: [{ path: '/s/Board.base' }] }, { notes: [{ path: '/s/a.md' }] }]
+  expect(workspace.undone.stack).toMatchObject([{ kind: 'many', steps }])
 })

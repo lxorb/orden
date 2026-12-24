@@ -51,7 +51,6 @@ vi.mock('../../workspace/src/api', () => ({
       moved.push(now)
       heardChange({ root: ROOT, path: now, removed: [], added: rowsIn(now), from: { root: ROOT, path: was, rows } })
     },
-    undone: { stack: [] },
   },
 }))
 vi.mock('../../gates/src/api', () => ({ basesOn: () => true }))

@@ -1,7 +1,5 @@
 import { type Group, readBase, type Row } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
-import type { FileAction } from '../../file-undo/src/api'
-import { joinedAction } from '../../file-undo/src/undo-join'
 import { planned } from './automate'
 import { contextFor } from './context'
 import { noteRow } from './fixture'
@@ -169,36 +167,6 @@ describe("a column's format", () => {
     expect(formatted('+41 44 123 45 67', 'phone')?.href).toBe('tel:+41441234567')
     expect(formatted('words', 'percent')).toBeNull()
     expect(formatted(3, undefined)).toBeNull()
-  })
-})
-describe("an automation's write", () => {
-  const last: FileAction = {
-    kind: 'replace',
-    notes: [{ path: 'C:/s/Bug.md', content: 'status: Doing', after: 'status: Done', edits: [] }],
-  }
-  test('is folded into the edit that fired it, and undoing that puts the first words back', () => {
-    const joined = joinedAction(last, [
-      {
-        path: 'C:/s/Bug.md',
-        content: 'status: Done',
-        after: 'status: Done\nfinished: x',
-        edits: [],
-      },
-    ])
-    expect(joined).toMatchObject({
-      kind: 'replace',
-      notes: [{ content: 'status: Doing', after: 'status: Done\nfinished: x' }],
-    })
-    const note = joined?.kind === 'replace' ? joined.notes[0] : undefined
-    const edits = note?.edits ?? []
-    let words = note?.after ?? ''
-    for (const edit of [...edits].reverse()) words = words.slice(0, edit.from) + edit.insert + words.slice(edit.to)
-    expect(words).toBe('status: Doing')
-  })
-  test('stands alone where something else was written in between', () => {
-    expect(joinedAction(last, [{ path: 'C:/s/Bug.md', content: 'status: Done!', after: 'x', edits: [] }])).toBeNull()
-    expect(joinedAction(last, [{ path: 'C:/s/Other.md', content: 'a', after: 'b', edits: [] }])).toBeNull()
-    expect(joinedAction(undefined, [])).toBeNull()
   })
 })
 test('the lanes of a board come in the order of the answer, those no shown column holds left out', () => {

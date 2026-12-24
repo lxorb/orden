@@ -38,6 +38,8 @@ import {
   type Outside,
   type Rewrote,
   runsBy,
+  startsAs,
+  stepsOf,
 } from '../../file-undo/src/api'
 import { type LeftTab, tabMoved } from '../../session/src/api'
 import { asOne, noted, saidBesideLinks, turnBack } from './halves'
@@ -69,7 +71,7 @@ export interface PutsBack extends HoldsOpen {
 }
 export async function undoLastFileAction(ws: PutsBack, only?: FileAction): Promise<void> {
   const action = ws.undone.last
-  if (!action || (only && only !== action)) return
+  if (!action || (only && !startsAs(action, only))) return
   const steps = [...stepsOf(action)].reverse()
   const left = (await ws.takesWritesAt(...writesOf(action)))
     ? await eachStep(steps, (step) => undoOne(ws, step), services().undoOutside)
@@ -117,7 +119,6 @@ export function writesOf(action: FileAction): string[] {
 }
 export type Inside = Exclude<FileStep, { kind: 'outside' }>
 const APART: readonly FileStep['kind'][] = ['copy', 'delete']
-export const stepsOf = (action: FileAction): readonly FileStep[] => (action.kind === 'many' ? action.steps : [action])
 export async function eachStep(
   steps: readonly FileStep[],
   inside: (step: Inside) => Promise<FileStep | null>,

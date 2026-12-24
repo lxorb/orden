@@ -1,8 +1,8 @@
 import type { Bookmark } from '@orden/contracts'
 import { folderOf, invoke, log, nameOf, quietly } from '../../platform/src/api'
 import { copyAgain, type Copies } from './copying'
-import type { FileAction } from '../../file-undo/src/api'
-import { bookmarksTurned, eachStep, type Inside, putBack, type PutsBack, stayed, stepsOf, writesOf } from './undoing'
+import { type FileAction, stepsOf } from '../../file-undo/src/api'
+import { bookmarksTurned, eachStep, type Inside, putBack, type PutsBack, stayed, writesOf } from './undoing'
 import { services } from './services'
 
 export interface DoesAgain extends Copies {

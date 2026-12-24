@@ -37,7 +37,7 @@ import { protection } from '../../protect/src/api'
 import { notify } from '../../notify/src/api'
 import { guardedAt, rows, noteRowsOf, type OwnChange } from '../../rows/src/api'
 import { notWritten, workspace } from '../../workspace/src/api'
-import { joinLast } from '../../file-undo/src/api'
+import type { Act } from '../../file-undo/src/api'
 import { changeText, writeIfAbsent } from '../../file-writes/src/api'
 import { notePath, writeEachUnasked } from './act'
 import { type HeldBase, planned } from './automate'
@@ -125,6 +125,7 @@ type Chain = readonly string[]
 interface Waiting {
   change: OwnChange
   chain: Chain
+  act: Act
   over: () => void
   again: () => void
   till: { is: 'quiet'; timer: ReturnType<typeof setTimeout> } | { is: 'landed' | 'turn' }
@@ -151,14 +152,17 @@ function drop(one: Waiting) {
 async function runDue(root: string) {
   const due = allWaiting().filter(({ change, till }) => change.root === root && till.is === 'turn')
   const bases = due.length ? await basesIn(root, true) : []
+  const runs = bases.length > 0 && canWriteAt(root)
   for (const one of due) {
-    if (!taken(one)) continue
-    if (bases.length && canWriteAt(root))
-      await run(one, bases).catch((error: unknown) => log('warn', `automations: ${one.change.path} - ${String(error)}`))
+    if (runs)
+      await workspace.undone
+        .inTurn(async () => (taken(one) ? run(one, bases) : undefined))
+        .catch((error: unknown) => log('warn', `automations: ${one.change.path} - ${String(error)}`))
+    else taken(one)
     one.over()
   }
 }
-async function run({ change, chain }: Waiting, bases: readonly HeldBase[]) {
+async function run({ change, chain, act }: Waiting, bases: readonly HeldBase[]) {
   const { root, path, removed, added } = change
   if (!(await fileThere(insideSpace(root, path)))) return
   const all = rows.of(root)
@@ -169,9 +173,8 @@ async function run({ change, chain }: Waiting, bases: readonly HeldBase[]) {
   const changing = new Set([keyOf(change), ...plan.writes.map(({ row }) => keyOf(row))])
   for (const key of changing) chains.set(key, next)
   try {
-    const { written, left, owed } = await writeEachUnasked(plan.writes)
+    const { left, owed } = await writeEachUnasked(plan.writes, act)
     const missed = [...left, ...owed]
-    if (written) await joinLast(workspace.undone)
     for (const { row } of plan.writes)
       if (owed.includes(notePath(row)) && workspace.documentAt(notePath(row))?.dirty) owedChains.set(keyOf(row), next)
     if (missed.length) sayNotice(notWritten(missed))
@@ -180,7 +183,9 @@ async function run({ change, chain }: Waiting, bases: readonly HeldBase[]) {
       const folder = folderAt(root, move.folder)
       if (folder === null) continue
       await invoke('create_folder', { path: folder }).catch(quietly)
-      await workspace.move(insideSpace(root, move.row.path), folder).catch(() => undefined)
+      const from = insideSpace(root, move.row.path)
+      const moves = () => workspace.undone.within(() => workspace.move(from, folder), act)
+      await workspace.undone.acts.naming(act, from, moves).catch(() => undefined)
     }
   } finally {
     for (const key of changing) chains.delete(key)
@@ -191,7 +196,7 @@ async function run({ change, chain }: Waiting, bases: readonly HeldBase[]) {
     })
   }
 }
-function settle(change: OwnChange, chain: Chain) {
+function settle(change: OwnChange, chain: Chain, act: Act) {
   const { root, path } = change
   let over: Waiting['over'] = () => undefined
   writing(new Promise<void>((done) => (over = done)))
@@ -202,7 +207,7 @@ function settle(change: OwnChange, chain: Chain) {
   const again = () => {
     one.till = landing(insideSpace(root, path)) ? { is: 'landed' } : { is: 'quiet', timer: setTimeout(quiet, SETTLE) }
   }
-  const one: Waiting = { change, chain, over, again, till: { is: 'landed' } }
+  const one: Waiting = { change, chain, act, over, again, till: { is: 'landed' } }
   waiting.set(keyOf(change), (waiting.get(keyOf(change)) ?? new Set()).add(one))
   again()
 }
@@ -210,7 +215,7 @@ onLanded(() => {
   for (const one of allWaiting()) if (one.till.is === 'landed') one.again()
 })
 const saysTheSame = (a: readonly Row[], b: readonly Row[]) => JSON.stringify(a[0]?.note) === JSON.stringify(b[0]?.note)
-function heard(change: OwnChange, chain: Chain) {
+function heard(change: OwnChange, chain: Chain, act?: Act) {
   const { from } = change
   const removed = from?.rows ?? change.removed
   const [before] = waiting.get(keyOf(from ?? change)) ?? []
@@ -221,6 +226,7 @@ function heard(change: OwnChange, chain: Chain) {
   settle(
     { ...change, removed: joins ? before.change.removed : removed },
     joins ? chain.filter((one) => before.chain.includes(one)) : chain,
+    act ?? (joins ? before.act : {}),
   )
 }
 export function heardChange({ root, path, removed, added, from }: OwnChange) {
@@ -233,11 +239,13 @@ export function heardChange({ root, path, removed, added, from }: OwnChange) {
     added: notes(added),
     from: from && { ...from, rows: notes(from.rows) },
   }
-  const key = keyOf(from ?? change)
+  const was = from ?? change
+  const key = keyOf(was)
+  const act = workspace.undone.acts.taken(insideSpace(was.root, was.path))
   const chain = [...(chains.get(key) ?? []), ...(owedChains.get(key) ?? [])]
   owedChains.delete(key)
   windows.say(HEARD, { change, chain })
-  heard(change, chain)
+  heard(change, chain, act)
 }
 windows.hear(HEARD, ({ change, chain }) => heard(change as OwnChange, chain as Chain))
 const MAKING = 'orden:repeat-templates'

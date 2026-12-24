@@ -36,11 +36,11 @@ function drop(target: HTMLElement, row: Row | undefined, place: string, from: ob
   seen.takes.get(into)?.(row, { x: 0, y: 0 }, into, { property: 'note.status', ...from })
   flushSync()
 }
-test('a card dropped in the lane of no value loses the value of its own lane', () => {
+test('a card dropped in the lane of no value loses the value of its own lane', async () => {
   const rows = [noteRow('A.md', 'status: Doing\nteam: Red'), noteRow('B.md', 'status: Doing')]
   const target = shown('orden: { subGroupBy: { property: note.team, direction: ASC } }', rows)
   drop(target, rows[0], '[data-column="Doing"][data-lane=""]', { key: 'Doing', lane: 'Red' })
-  expect(seen.wrote).toEqual([{ note: { team: null } }])
+  await vi.waitFor(() => expect(seen.wrote).toEqual([{ note: { team: null } }]))
 })
 test('a card moved on before its first move is written is shown only where it went last', () => {
   const rows = [noteRow('A.md', 'status: Doing'), noteRow('B.md', 'status: Done'), noteRow('C.md', 'status: Todo')]

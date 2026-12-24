@@ -1,5 +1,4 @@
-import type { FileActions } from './undo.svelte'
-
+export { type Act } from './acts'
 export {
   type Binning,
   type Copied,
@@ -14,7 +13,7 @@ export {
   type Rewrote,
   runsBy,
   sidebarKey,
+  startsAs,
+  stepsOf,
   used,
 } from './undo.svelte'
-export const joinLast = async (undone: FileActions, gathering = false): Promise<boolean> =>
-  (await import('./undo-join')).joinLast(undone, gathering)

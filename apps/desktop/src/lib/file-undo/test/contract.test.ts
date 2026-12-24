@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { FileActions, type FileStep, joinLast } from '../src/api'
+import { type Act, FileActions, type FileStep } from '../src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -69,17 +69,24 @@ describe('the record of what can be undone', () => {
     undone.forget('t2')
     expect(undone.last).toBeUndefined()
   })
-  test('two edits of the same words in a row join into one step', async () => {
+  test('what one act leads to is in the step of that act, also with other steps in between', async () => {
     const undone = new FileActions()
-    const replace = (content: string, after: string): FileStep => ({
-      kind: 'replace',
-      notes: [{ path: '/s/A.md', content, after, edits: [] }],
+    const made = (path: string): FileStep => ({ kind: 'create', path })
+    const act: Act = {}
+    const led = await undone.acts.naming(act, '/s/A.md', async () => {
+      undone.recordFor(act, made('/s/A.md'))
+      return undone.acts.taken('/s/A.md')
     })
-    undone.record(replace('one', 'two'))
-    undone.record(replace('two', 'three'))
-    expect(await joinLast(undone)).toBe(true)
-    expect(undone.stack).toHaveLength(1)
-    expect(undone.last?.kind === 'replace' && undone.last.notes[0]?.after).toBe('three')
+    expect(led).toBe(act)
+    undone.record(made('/s/B.md'))
+    await undone.inTurn(async () => {
+      undone.recordFor(act, made('/s/C.md'))
+      await undone.within(() => undone.step(async () => undone.record(made('/s/D.md'))), act)
+    })
+    expect(undone.stack).toEqual([
+      { kind: 'many', steps: [made('/s/A.md'), made('/s/C.md'), made('/s/D.md')] },
+      made('/s/B.md'),
+    ])
   })
 })
 describe('what can be done again', () => {
