@@ -134,6 +134,7 @@ class Runner {
   })
   private quiet = 0
   private failed = 0
+  private vain = 0
   private reconciledAt = 0
   private readonly own = new Set<string>()
   private readonly bound = new Map<
@@ -397,6 +398,7 @@ class Runner {
     rooms.drawn = () => this.rebind()
     this.stops.push(() => (rooms.drawn = null))
     this.stops.push(engine.on('placed', () => this.rebind()))
+    this.stops.push(engine.on('due', ({ space }) => this.kick(space)))
     await this.settleOwed(engine)
     if (isDesktop()) await this.watch(engine)
     this.status = 'idle'
@@ -732,8 +734,7 @@ class Runner {
       if (this.accountId) this.say('sync-kick', {})
       return
     }
-    this.quiet = 0
-    this.failed = 0
+    this.startAnew()
     this.kick()
   }
   nudge() {
@@ -741,21 +742,29 @@ class Runner {
       if (this.accountId) this.say('sync-kick', {})
       return
     }
+    this.startAnew()
+    this.cadence.nudge()
+  }
+  private startAnew() {
     this.quiet = 0
     this.failed = 0
-    this.cadence.nudge()
+    this.vain = 0
+  }
+  private leftWaiting(engine: Engine): boolean {
+    return [...engine.core.spaces.keys()].some((id) => engine.waiting(id))
   }
   private nextPassIn(): number | null {
     const engine = this.current
     if (!engine) return null
     return nextPassIn({
-      waiting: [...engine.core.spaces.keys()].some((id) => engine.waiting(id)),
+      waiting: this.leftWaiting(engine),
       local: this.local,
       hubOpen: hub.state === 'open',
       hidden: typeof document !== 'undefined' && document.hidden,
       online: this.status === 'idle',
       quiet: this.quiet,
       failed: this.failed,
+      vain: this.vain,
     })
   }
   private async run(): Promise<void> {
@@ -835,6 +844,7 @@ class Runner {
       }
       this.quiet = moved ? 0 : Math.min(this.quiet + 1, 8)
       this.failed = offline || (listing && gone.length) ? this.failed + 1 : 0
+      this.vain = this.leftWaiting(engine) ? this.vain + 1 : 0
       if (this.current !== engine) return
       this.lastError = null
       if (this.local) {
