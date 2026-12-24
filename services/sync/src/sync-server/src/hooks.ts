@@ -7,7 +7,7 @@ export interface Ended {
   session: string
   user_id: string
 }
-type RevokedRole = 'none' | 'read'
+type RevokedRole = 'none' | 'read' | 'write'
 export interface Session {
   token: string
   user: { id: string; email: string; name: string | null; [more: string]: unknown }

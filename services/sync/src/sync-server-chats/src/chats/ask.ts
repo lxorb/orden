@@ -49,7 +49,7 @@ export async function chatsRevoked(
   env: Env,
   spaceId: string,
   people: People,
-  role: 'none' | 'read',
+  role: 'none' | 'read' | 'write',
   item = '',
 ): Promise<void> {
   const { results } = await env.DB.prepare(
@@ -69,7 +69,11 @@ export async function chatsMoved(env: Env, chat: string, space: string): Promise
     .all<Open>()
   await closeChats(env, results)
 }
-export async function closeChats(env: Env, open: readonly Open[], role: 'none' | 'read' = 'none'): Promise<void> {
+export async function closeChats(
+  env: Env,
+  open: readonly Open[],
+  role: 'none' | 'read' | 'write' = 'none',
+): Promise<void> {
   await inRounds(open, (one) =>
     askChat(env, one.chat_id, 'revoke', { 'x-orden-revoked': one.who, 'x-orden-role': role }),
   )

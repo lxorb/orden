@@ -262,7 +262,7 @@ export class NoteRoom implements DurableObject {
       return new Response(null, { status: 204 })
     }
     const revoked = request.headers.get('x-orden-revoked')
-    if (revoked) return await this.revoke(revoked, request.headers.get('x-orden-role') === 'read')
+    if (revoked) return await this.revoke(revoked, request.headers.get('x-orden-role') ?? 'none')
     const noteId = request.headers.get('x-orden-note')
     const spaceId = request.headers.get('x-orden-space')
     if (!noteId || !spaceId) return new Response('no note', { status: 400 })
@@ -363,7 +363,7 @@ export class NoteRoom implements DurableObject {
   }
   private demote(socket: WebSocket) {
     attach(socket, { mayWrite: false })
-    this.shut(socket, NOW_READS, 'only reads this note now')
+    this.shut(socket, NOW_READS, 'may do something else here now')
   }
   private async arrive(held: Held): Promise<void> {
     await this.crossed(held.kind)
@@ -452,7 +452,7 @@ export class NoteRoom implements DurableObject {
     for (const who of gone) await this.forgetPerson(who)
     return closed
   }
-  private async revoke(who: string, toRead: boolean): Promise<Response> {
+  private async revoke(who: string, role: string): Promise<Response> {
     const sockets = this.ctx.getWebSockets()
     if (!sockets.length) return new Response(null, { status: 204 })
     await this.woken()
@@ -463,9 +463,9 @@ export class NoteRoom implements DurableObject {
     let kept = false
     for (const socket of theirs) {
       const login = loginOf(socket)
-      const may = access && login ? (access.get(login) ?? 'ended') : toRead ? 'read' : 'none'
+      const may = access && login ? (access.get(login) ?? 'ended') : role
       if (may === 'write' || may === 'read') {
-        if (may === 'read' && mayWrite(socket)) this.demote(socket)
+        if ((may === 'write') !== mayWrite(socket)) this.demote(socket)
         kept = true
       } else if (may === 'ended') this.shut(socket, SIGNED_OUT, 'signed out')
       else this.shut(socket, ...NOT_IN_SPACE)

@@ -1659,6 +1659,23 @@ describe('somebody who stops being in the space while the file is open', () => {
     const read = await call(env, `/v1/notes/${noteId}`, { token: owner })
     expect(read.json.content).toBe(OPENING)
   })
+  test('sends the socket of a reader to ask again once they may write', async () => {
+    const role = (role: 'read' | 'write') =>
+      call(env, `/v1/spaces/${spaceId}/share/members/${WRITER}`, { method: 'PATCH', token: owner, body: { role } })
+    await role('read')
+    const socket = new FakeSocket()
+    await live
+      .of(noteId)
+      .room.enter(
+        socket as unknown as WebSocket,
+        { noteId, spaceId, kind: 'words' },
+        { writes: false, who: writerId, login: await sha256(writer) },
+      )
+    await role('read')
+    expect(socket.closed).toBe(false)
+    await role('write')
+    expect(socket.closedWith?.code).toBe(NOW_READS)
+  })
   test('is a guest the same way, by the id the link handed out', async () => {
     const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link?item=${noteId}`, {
       method: 'PUT',

@@ -75,6 +75,19 @@ describe('a poke', () => {
     await call(env, path, { method: 'DELETE', token: laptop.token })
     await vi.waitFor(() => expect(heard()).toEqual([false, true]))
   })
+  test('reaches a member whose right in the space changes, narrower or wider, and the list with it', async () => {
+    const member = await computer(env, running, 'one@example.com', 'One')
+    await joined(env, laptop.token, space, 'one@example.com', 'write')
+    for (const role of ['read', 'write', 'admin']) {
+      member.socket.take()
+      const path = `/v1/spaces/${space}/share/members/one@example.com`
+      await call(env, path, { method: 'PATCH', token: laptop.token, body: { role } })
+      expect(member.socket.take(), role).toEqual([
+        { t: 'poke', space, seq: 0 },
+        { t: 'chats', space },
+      ])
+    }
+  })
   test('reaches no guest a link has not let in yet', async () => {
     env.db.prepare(`insert into guests (id, name, created_at) values ('guest-2', 'Wren', 1)`).run()
     env.db
