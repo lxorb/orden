@@ -95,8 +95,7 @@ pub struct Facts {
 static FACTS: OnceLock<Facts> = OnceLock::new();
 static STARTED: OnceLock<Instant> = OnceLock::new();
 static CRUMBS: Mutex<VecDeque<Crumb>> = Mutex::new(VecDeque::new());
-static KINDS: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
-static WINDOWS: Mutex<usize> = Mutex::new(0);
+static OPEN: Mutex<Open> = Mutex::new(Open { windows: 0, kinds: BTreeMap::new() });
 pub fn settle(facts: Facts) {
     let _ = STARTED.get_or_init(Instant::now);
     let _ = FACTS.set(facts);
@@ -111,23 +110,18 @@ pub fn crumb(what: &str) {
     }
     held.push_back(Crumb { at: orden_base::clock::now(), what: what.chars().take(80).collect() });
 }
-pub fn crumbs() -> Vec<Crumb> {
-    CRUMBS.held().iter().cloned().collect()
+pub fn crumbs(most: usize) -> Vec<Crumb> {
+    let held = CRUMBS.held();
+    held.iter().skip(held.len().saturating_sub(most)).cloned().collect()
 }
 pub fn crumbs_now() -> Option<std::sync::MutexGuard<'static, VecDeque<Crumb>>> {
     CRUMBS.held_now()
 }
 pub fn shape(kinds: BTreeMap<String, u32>) {
-    *KINDS.held() = kinds;
+    OPEN.held().kinds = kinds;
 }
 pub fn windows(count: usize) {
-    *WINDOWS.held() = count;
-}
-fn open() -> Open {
-    Open { windows: *WINDOWS.held(), kinds: KINDS.held().clone() }
-}
-pub fn uptime() -> u64 {
-    STARTED.get().map_or(0, |started| orden_base::clock::millis(started.elapsed()))
+    OPEN.held().windows = count;
 }
 pub fn fresh_id() -> String {
     let mut bytes = [0u8; 16];
@@ -141,6 +135,7 @@ pub fn fresh_id() -> String {
 pub fn fresh(kind: &str, summary: &str) -> Report {
     let (app, system) =
         facts().map_or_else(Default::default, |facts| (facts.app.clone(), facts.system.clone()));
+    let uptime = STARTED.get().map_or(0, |at| orden_base::clock::millis(at.elapsed()));
     Report {
         v: 1,
         id: fresh_id(),
@@ -149,10 +144,10 @@ pub fn fresh(kind: &str, summary: &str) -> Report {
         app,
         system,
         summary: summary.chars().take(300).collect(),
-        breadcrumbs: crumbs(),
+        breadcrumbs: crumbs(MOST_CRUMBS),
         log: facts().map(|facts| log_tail(&facts.log, None)).unwrap_or_default(),
-        open: Some(open()),
-        resources: Some(super::load::resources(uptime())),
+        open: Some(OPEN.held().clone()),
+        resources: Some(super::load::resources(uptime)),
         ..Report::default()
     }
 }
@@ -190,10 +185,7 @@ pub fn keep_in(dir: &Path, report: &Report, ongoing: bool) -> Result<(), String>
 }
 fn writer() -> &'static std::sync::mpsc::Sender<(Report, bool)> {
     static WRITER: OnceLock<std::sync::mpsc::Sender<(Report, bool)>> = OnceLock::new();
-    WRITER.get_or_init(|| orden_base::lane::lane(kept_later))
-}
-fn kept_later((report, ongoing): (Report, bool)) {
-    keep_now(&report, ongoing);
+    WRITER.get_or_init(|| orden_base::lane::lane(|(report, ongoing)| keep_now(&report, ongoing)))
 }
 pub fn keep(report: &Report, ongoing: bool) {
     let _ = writer().send((report.clone(), ongoing));

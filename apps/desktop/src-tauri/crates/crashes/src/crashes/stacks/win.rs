@@ -27,9 +27,6 @@ static MAIN: AtomicU32 = AtomicU32::new(0);
 static HELD: AtomicU32 = AtomicU32::new(0);
 static ASKING: orden_base::Slow<()> = orden_base::Slow::new(());
 pub fn start() {
-    mark_main();
-}
-pub fn mark_main() {
     MAIN.store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
 }
 pub fn is_main() -> bool {

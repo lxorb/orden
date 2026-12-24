@@ -41,9 +41,6 @@ static ENGINE: OnceLock<Engine> = OnceLock::new();
 pub fn hand_engine(engine: Engine) {
     let _ = ENGINE.set(engine);
 }
-pub fn page_shown(label: &str) -> bool {
-    renderer::shown(label)
-}
 pub fn page_stack(label: &str) -> Option<String> {
     (ENGINE.get()?.page_stack)(APP.get()?, label)
 }
@@ -91,7 +88,6 @@ pub fn start(app: &AppHandle) {
         },
     });
     stacks::start();
-    stacks::mark_main();
     panics::install();
     native::install(&dir, &version);
     let booted = orden_base::clock::booted();
@@ -125,13 +121,8 @@ pub fn tick(window_answers: bool) {
         said_refused();
     }
 }
-pub fn may_end_unasked(now: impl FnOnce() -> bool + Send + 'static) {
-    exit::leaving(now);
-}
-pub fn ended_well() {
-    exit::ended_well();
-}
-pub use exit::written;
+pub use exit::{ended_well, leaving as may_end_unasked, written};
+pub use renderer::{gone as window_gone, shown as page_shown};
 pub fn end_within(within: Duration, last_words: impl FnOnce() + Send + 'static) {
     let (kept, never) = std::sync::mpsc::channel::<()>();
     orden_base::lane::aside(move || {
@@ -143,9 +134,6 @@ pub fn end_within(within: Duration, last_words: impl FnOnce() + Send + 'static) 
 }
 #[cfg(unix)]
 pub use native::asked_to_end;
-pub fn window_gone(label: &str) {
-    renderer::gone(label);
-}
 fn whose(label: &str) -> &'static str {
     if label == "main" {
         "The window’s"

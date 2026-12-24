@@ -43,9 +43,6 @@ pub fn walking() -> Walking {
 fn is_walking(me: usize) -> bool {
     WALKING.iter().any(|slot| slot.load(Ordering::Acquire) == me)
 }
-fn unwinding() -> bool {
-    std::thread::panicking()
-}
 static INSTALLED: Once = Once::new();
 #[allow(unsafe_code)]
 fn this_thread() -> usize {
@@ -58,7 +55,7 @@ extern "C" fn answer(_signal: c_int) {
         return;
     }
     let mut ips = [0usize; MOST_FRAMES];
-    let len = if is_walking(me) || unwinding() { 0 } else { trace(&mut ips) };
+    let len = if is_walking(me) || std::thread::panicking() { 0 } else { trace(&mut ips) };
     for (at, ip) in ips[..len].iter().enumerate() {
         ANSWER[at].store(*ip, Ordering::Relaxed);
     }
@@ -75,27 +72,6 @@ pub fn start() {
         libc::sigaction(asking_signal(), &raw const action, std::ptr::null_mut());
     });
 }
-enum Asked {
-    Answered(Vec<usize>),
-    Unreached,
-    Silent,
-}
-fn asked_of(target: usize, within: Duration, send: impl FnOnce(c_int) -> bool) -> Asked {
-    TARGET.store(target, Ordering::Release);
-    let asked = ASKED.fetch_add(1, Ordering::AcqRel) + 1;
-    if !send(asking_signal()) {
-        return Asked::Unreached;
-    }
-    let started = Instant::now();
-    while ANSWERED.load(Ordering::Acquire) != asked {
-        if started.elapsed() >= within {
-            return Asked::Silent;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    let len = ANSWER_LEN.load(Ordering::Relaxed).min(MOST_FRAMES);
-    Asked::Answered(ANSWER[..len].iter().map(|one| one.load(Ordering::Relaxed)).collect())
-}
 fn asking(
     target: usize,
     silent: &mut u32,
@@ -105,14 +81,21 @@ fn asking(
     if *silent >= 3 {
         return Vec::new();
     }
-    match asked_of(target, within, send) {
-        Asked::Answered(ips) => ips,
-        Asked::Unreached => Vec::new(),
-        Asked::Silent => {
-            *silent += 1;
-            Vec::new()
-        }
+    TARGET.store(target, Ordering::Release);
+    let asked = ASKED.fetch_add(1, Ordering::AcqRel) + 1;
+    if !send(asking_signal()) {
+        return Vec::new();
     }
+    let started = Instant::now();
+    while ANSWERED.load(Ordering::Acquire) != asked {
+        if started.elapsed() >= within {
+            *silent += 1;
+            return Vec::new();
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let len = ANSWER_LEN.load(Ordering::Relaxed).min(MOST_FRAMES);
+    ANSWER[..len].iter().map(|one| one.load(Ordering::Relaxed)).collect()
 }
 #[allow(unsafe_code)]
 pub fn every_thread(within: Duration) -> Vec<Raw> {
@@ -162,7 +145,6 @@ fn one_thread(target: usize, within: Duration) -> Vec<usize> {
             .is_ok_and(|tid| unsafe { libc::tgkill(libc::getpid(), tid, signal) == 0 })
     })
 }
-pub fn mark_main() {}
 #[cfg(test)]
 mod tests {
     use std::process::{Command, Stdio};

@@ -48,11 +48,6 @@ pub struct Place {
     pub symbol: [u8; 128],
     pub symbol_len: usize,
 }
-impl Default for Place {
-    fn default() -> Self {
-        Self::new()
-    }
-}
 impl Place {
     pub const fn new() -> Self {
         Self { module: [0; 128], module_len: 0, base: 0, symbol: [0; 128], symbol_len: 0 }
@@ -77,19 +72,9 @@ fn fill(into: &mut [u8], from: &[u8]) -> usize {
     into[..len].copy_from_slice(&from[..len]);
     len
 }
-pub fn start() {
-    here_on::start();
-}
-#[cfg_attr(windows, allow(dead_code))]
-pub fn trace_into(ips: &mut [usize]) -> usize {
-    here_on::trace(ips)
-}
-pub fn mark_main() {
-    here_on::mark_main();
-}
-pub fn walking() -> here_on::Walking {
-    here_on::walking()
-}
+#[cfg(unix)]
+pub use here_on::trace as trace_into;
+pub use here_on::{start, walking};
 pub fn here() -> Vec<usize> {
     let mut ips = [0usize; MOST_FRAMES];
     let len = here_on::trace(&mut ips);
@@ -100,12 +85,13 @@ pub fn every_thread(within: Duration) -> Vec<Raw> {
     found.sort_by_key(|one| (!one.main, one.ips.is_empty()));
     found
 }
-pub fn place_of(ip: usize, into: &mut Place) {
-    here_on::place_of(ip, into);
+pub fn place_of(ip: usize) -> Place {
+    let mut place = Place::new();
+    here_on::place_of(ip, &mut place);
+    place
 }
 pub fn frame_of(ip: usize) -> Frame {
-    let mut place = Place::new();
-    place_of(ip, &mut place);
+    let place = place_of(ip);
     let module = String::from_utf8_lossy(place.module()).into_owned();
     let symbol =
         (place.symbol_len > 0).then(|| String::from_utf8_lossy(place.symbol()).into_owned());
