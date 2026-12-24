@@ -18,7 +18,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
   },
   api: { notePaper: () => Promise.resolve(new Uint8Array([1, 2, 3])) },
 }))
-const { carryNow } = await (await import('./api')).papersCarrying()
+const { carryNow } = await import('./api')
 const { invoke } = await import('../../platform/src/api')
 test('a notebook’s paper in a space shared to read still comes down from the account', async () => {
   const disk = new Map<string, unknown>([['/Shared/Lecture.pages', WITH_PAPER]])

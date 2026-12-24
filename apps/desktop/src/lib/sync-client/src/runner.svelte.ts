@@ -67,6 +67,7 @@ import { DeviceNames } from './device-names'
 import { placesOf } from './placing'
 import { manages } from './manages'
 import type { Carried } from './papers-carried'
+import { carryNow } from './papers-carrying'
 import { holdsDocument, joinsAs, shapeOf, unixLines } from './kinds'
 import { wordsToKeep } from './world'
 import { hub } from './hub.svelte'
@@ -833,7 +834,7 @@ class Runner {
         this.status = 'idle'
         return
       }
-      unawaited(import('./papers-carrying').then(({ carryNow }) => carryNow(() => pageNotes(engine))))
+      unawaited(carryNow(() => pageNotes(engine)))
       this.lastSyncedAt = Date.now()
       this.status = offline ? 'offline' : 'idle'
       if (moved) this.sayRows()
