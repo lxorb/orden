@@ -537,7 +537,9 @@ export async function letGoWorking(folder: string, then?: 'gone') {
     await crate('delete_folder', { path: workFolderOf(folder) }).catch(() => undefined)
   }
 }
-export async function movedWorking(from: string, to: string) {
+export async function movedWorking(from: string, to: string): Promise<boolean> {
   const was = workFolderOf(from)
-  if (await taken(was)) await crate('rename_note', { from: was, to: workFolderOf(to) })
+  if (!(await taken(was))) return false
+  await crate('rename_note', { from: was, to: workFolderOf(to) })
+  return true
 }

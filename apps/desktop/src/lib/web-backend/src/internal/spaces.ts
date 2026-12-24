@@ -162,17 +162,18 @@ export async function renameKept(from: string, name: string): Promise<Space> {
     throw new Error(`there is a space called ${wanted}`)
   const folder = joinPath(await home(), wanted)
   const { keepWorking, movedWorking } = await work()
-  await handedOver(mount, async () => {
-    await movedWorking(was, folder)
+  const worked = await handedOver(mount, async () => {
+    const went = await movedWorking(was, folder)
     await crate('rename_note', { from: was, to: folder }).catch(async (error: unknown) => {
-      await movedWorking(folder, was)
+      if (went) await movedWorking(folder, was)
       throw error
     })
+    return went
   })
   await crate('delete_note', { path: joinPath(folder, old) }).catch(() => undefined)
   const root = await mountKept(folder, wanted, fromOf.get(from))
   fromOf.delete(from)
-  await keepWorking(root)
+  if (worked) await keepWorking(root)
   return { name: wanted, path: root }
 }
 export async function removeKept(root: string, forGood: boolean): Promise<unknown> {
