@@ -283,4 +283,15 @@ describe('a folded block', () => {
     expect(view.state.doc.toString()).toBe(wanted)
     expect(foldLines(view.state)).toEqual(folds)
   })
+  test('two items that both hide lines change places', () => {
+    const view = foldedAt('- one‸\n  - a\n- two\n  - b')
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('two') }, userEvent: 'select' })
+    foldAtCaret(view)
+    moveLineOver(-1)(view)
+    expect(view.state.doc.toString()).toBe('- two\n  - b\n- one\n  - a')
+    expect(foldLines(view.state)).toEqual([
+      [1, 2],
+      [3, 4],
+    ])
+  })
 })
