@@ -43,14 +43,14 @@ export class TypedField {
     const words = this.cleaned(typing.words)
     if (words === null || words === typing.kept) return
     typing.refused = (await this.write(typing.first.id, words, typing.part)) !== null
-    if (!typing.refused) typing.kept = words
-  }
-  async done(): Promise<void> {
-    const { typing } = this
-    if (!typing || typing.refused) return this.leave()
-    this.typing = null
-    await typing.keep()
     if (typing.refused) this.typing ??= typing
+    else typing.kept = words
+  }
+  done(): void {
+    const { typing } = this
+    if (!typing || typing.refused) return void this.leave()
+    this.typing = null
+    void typing.keep()
   }
   async leave(): Promise<void> {
     const { typing } = this

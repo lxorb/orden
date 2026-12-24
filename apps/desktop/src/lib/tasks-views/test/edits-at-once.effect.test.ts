@@ -136,8 +136,10 @@ describe('what is typed into the todo editor', () => {
     await vi.waitFor(() => expect(target.textContent).toContain('no room'))
     flushSync()
     expect(field.value).toBe('map')
-    update.mockRestore()
     expect(todos.todo(id)?.subtasks).toEqual([])
+    update.mockRestore()
+    field.blur()
+    await vi.waitFor(() => expect(todos.todo(id)?.subtasks.map((one) => one.title)).toEqual(['map']))
   })
   test('keeps the caret in a list ordered by title, until the todo is closed', async () => {
     localStorage.setItem('orden:todos-shown', JSON.stringify({ sort: 'title' }))

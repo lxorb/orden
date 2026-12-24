@@ -340,8 +340,8 @@
         placeholder="Add subtask"
         aria-label="Add subtask"
         bind:value={subtask.value}
-        onblur={() => void subtask.done()}
-        onkeydown={onEnter(() => void subtask.done())}
+        onblur={() => subtask.done()}
+        onkeydown={onEnter(() => subtask.done())}
       />
     </label>
   </div>
