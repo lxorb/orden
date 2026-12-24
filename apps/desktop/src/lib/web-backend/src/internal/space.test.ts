@@ -118,7 +118,7 @@ describe('a space Orden keeps, through the file commands', () => {
       const { notes } = await webInvoke<{ notes: { stamp: { mark: string } }[] }>('scan_links', { root: WEB })
       return notes.map((one) => one.stamp.mark)
     }
-    await webInvoke('write_note', { path: `${WEB}/Old/Plan.md`, content: '# Plan' })
+    await write(`${WEB}/Old/Plan.md`, '# Plan')
     const was = await mark()
     await webInvoke('rename_note', { from: `${WEB}/Old`, to: `${WEB}/New` })
     expect(await mark()).toEqual(was)
