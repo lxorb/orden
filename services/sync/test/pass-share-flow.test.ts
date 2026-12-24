@@ -157,6 +157,72 @@ describe('sharing a vault', () => {
       [true, 'one'],
     ])
   })
+  test('an item moved back while a member learns that it was moved out is there for the member', async () => {
+    const { a, vault, id } = await family()
+    const b = await joined(a, vault, bob, 'editor')
+    const own = a.vaults.find((one) => one.name === 'Personal')!.id
+    await a.move(id, own)
+    expect(await synced(a, ada)).toBe('synced')
+    const { rev } = (await a.rows.item(own, id))!
+    await a.move(id, vault)
+    const { key, body, keyVersion } = (await a.rows.item(vault, id))!
+    await b.change(id, (one) => ({ ...one, content: { ...one.content, password: 'of the member' } as Login }))
+    flow.tamper = async ({ method, url }, answer) => {
+      if (method !== 'PUT' || !url.includes(id)) return answer
+      flow.tamper = null
+      await apiOf(ada).moveItem(own, id, { to: vault, rev, key, body, keyVersion })
+      return answer
+    }
+    expect(await synced(b, bob)).toBe('synced')
+    expect(b.items.map((one) => one.id)).toContain(id)
+  })
+  test('an attachment stays when its item is moved to where the account has the item already', async () => {
+    const { a, vault, id } = await family()
+    const b = await joined(a, vault, bob, 'editor')
+    const own = a.vaults.find((one) => one.name === 'Personal')!.id
+    const file = { id: crypto.randomUUID(), name: 'scan.pdf', type: 'application/pdf', size: 1, key: '' }
+    const again = new k.TestDevice(FAST)
+    await synced(again, ada)
+    expect(await again.unlock(PASSWORD)).toBe(true)
+    await synced(again, ada)
+    await again.move(id, own)
+    const { key, body, keyVersion } = (await again.rows.item(own, id))!
+    expect(await apiOf(ada).putItem(own, id, { rev: 0, key, body, keyVersion })).toMatchObject({ ok: true })
+    await b.change(id, (one) => ({ ...one, attachments: [file] }))
+    expect(await synced(b, bob)).toBe('synced')
+    await a.move(id, own)
+    await synced(a, ada)
+    expect(await synced(a, ada)).toBe('synced')
+    expect((await apiOf(ada).allVaultItems(vault)).map((one) => one.deleted)).toEqual([false])
+    await synced(b, bob)
+    expect(b.item(id).attachments.map((one) => one.id)).toEqual([file.id])
+  })
+  test('an unsent item outlasts its vault though the account has it where it goes', async () => {
+    const { a, id } = await family()
+    const own = a.vaults.find((one) => one.name === 'Personal')!.id
+    const trip = await a.makeVault('Trip')
+    expect(await synced(a, ada)).toBe('synced')
+    const again = new k.TestDevice(FAST)
+    await synced(again, ada)
+    expect(await again.unlock(PASSWORD)).toBe(true)
+    await synced(again, ada)
+    await again.move(id, trip)
+    await again.change(id, (one) => ({ ...one, content: { ...one.content, username: 'unsent' } as Login }))
+    await a.removeVault(trip)
+    await a.move(id, own)
+    expect(await synced(a, ada)).toBe('synced')
+    await synced(again, ada)
+    for (const device of [again, a]) expect(await synced(device, ada)).toBe('synced')
+    for (const one of [a, again]) {
+      const said = one.items.map((it) => (it.content as Login).username)
+      const { key } = one.held!.vaults.get(own)!
+      for (const it of one.rows.versionRows.filter((row) => row.vault === own)) {
+        const { envelope } = await k.openVersion(key, own, it.id, it.rev, it.key, it.body)
+        said.push((envelope.content as Login).username)
+      }
+      expect(said).toContain('unsent')
+    }
+  })
   test.each<[string, (b: Device, id: string) => Promise<void>]>([
     ['deleted', (b, id) => b.remove(id)],
     ['moved out', async (b, id) => b.move(id, await b.makeVault('Mine'))],

@@ -19,7 +19,7 @@ async function insideNew(world: SyncWorld, changes: Changes): Promise<WireItem[]
   }
   return items
 }
-async function pulledAll(world: SyncWorld, from: number): Promise<Pulled> {
+async function pulledAll(world: Exchange, from: number): Promise<Pulled> {
   let since = from
   for (;;) {
     const changes = await world.api.changes(since)

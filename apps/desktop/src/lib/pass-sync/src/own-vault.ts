@@ -124,12 +124,13 @@ export async function keptUnsent(
 ): Promise<{ change: Change; waiting: FileWaiting[] }> {
   const moved: Moved[] = []
   const copies: Copy[] = []
+  const lasting = new Set([...held.places.values()].flatMap(({ row }) => (gone.has(row.vault) ? [] : [row.id])))
   for (const row of unsent) {
     const key = held.vaults.get(row.vault)?.key
     if (!key) continue
     const opened = await openedRow(key, row)
     const base = await itemBaseOf(world.rows, row.vault, row.id)
-    if (opened && row.pending && !base?.body) {
+    if (opened && row.pending && !base && !lasting.has(row.id)) {
       moved.push({ row, envelope: opened.envelope })
       continue
     }

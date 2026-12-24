@@ -9,7 +9,7 @@ import { keptUnsent, unsentAmong } from './own-vault'
 import { rekeyed } from './rekey'
 import type { Held, HeldVault } from './rows'
 import { heldWith, metaOf, openedRow, openedVault, replacedVersion, tombstoneOf } from './rows'
-import type { SyncWorld } from './sync-world'
+import type { Exchange } from './sync-world'
 import type { VaultBase } from './synced'
 import {
   accountKeyringMeta,
@@ -28,14 +28,15 @@ import { isLeft, keptPin, vaultDistrust } from './vault-trust'
 
 export type Pulled = 'pulled' | 'conflict' | 'deferred'
 interface Applying {
-  world: SyncWorld
+  world: Exchange
   held: Held | null
   change: Required<Pick<Change, 'vaults' | 'items' | 'versions' | 'dropVersions' | 'files' | 'meta'>>
   pub: string
   was: Map<string, Uint8Array<ArrayBuffer>>
   replaced: ItemRow[]
+  kept: ReadonlySet<string>
 }
-function applying(world: SyncWorld, held: Held | null, pub: string): Applying {
+function applying(world: Exchange, held: Held | null, pub: string): Applying {
   return {
     world,
     held,
@@ -43,6 +44,7 @@ function applying(world: SyncWorld, held: Held | null, pub: string): Applying {
     pub,
     was: new Map(),
     replaced: [],
+    kept: new Set(),
   }
 }
 function distrusted(doing: Applying, vault: string, item: string | null, reason: TrustReason) {
@@ -190,9 +192,10 @@ async function forgottenFiles({ world: { rows }, change }: Applying, copied: rea
   return await forgottenItemFiles(rows, gone, copied)
 }
 async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
-  const { world, held, change, was } = doing
+  const { world, held, change, was, kept } = doing
   const local = await world.rows.item(row.vault, row.id)
-  if (local?.pending) return
+  if (!row.deleted) world.gone.delete(refOf(row))
+  if (local?.pending || kept.has(refOf(row))) return
   const known = local && !local.deleted ? local : null
   if (row.deleted && !known) return
   if (known && !row.deleted && isReplayed(known.body, row.body)) {
@@ -212,7 +215,7 @@ async function replacedLocked({ world, replaced }: Applying): Promise<Meta[]> {
   return [replacedMeta([...new Map(oldestLast.map((one) => [refOf(one), one])).values()])]
 }
 export async function appliedChanges(
-  world: SyncWorld,
+  world: Exchange,
   held: Held | null,
   changes: Changes,
   inside: readonly WireItem[],
@@ -238,6 +241,7 @@ export async function appliedChanges(
   const copied = await goneVaults(doing, gone)
   if (copied === 'deferred') return { change: keyring, answer: 'deferred' }
   doing.held = doing.held && (await heldWith(doing.held, change))
+  doing.kept = new Set(change.items.filter((one) => one.pending).map(refOf))
   const taken = new Set(change.vaults.map((one) => one.id))
   for (const row of [...changes.items, ...inside.filter((one) => taken.has(one.vault))]) await appliedItem(doing, row)
   await forgottenHistory(doing)

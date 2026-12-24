@@ -33,7 +33,12 @@ export interface PersonShown {
   known: string
 }
 export interface Device {
-  rows: { versionRows: VersionRow[]; itemRows: Map<string, { pending: boolean }>; meta: Map<string, unknown> }
+  rows: {
+    versionRows: VersionRow[]
+    itemRows: Map<string, { pending: boolean }>
+    meta: Map<string, unknown>
+    item(vault: string, id: string): Promise<ItemRow | null>
+  }
   held: Held | null
   items: Item[]
   vaults: Vault[]
@@ -60,6 +65,12 @@ export interface Api {
   removeMember(vault: string, email: string): Promise<void>
   setOwner(vault: string, email: string): Promise<void>
   allVaultItems(vault: string): Promise<ItemRow[]>
+  putItem(vault: string, id: string, write: Pick<ItemRow, 'rev' | 'key' | 'body' | 'keyVersion'>): Promise<unknown>
+  moveItem(
+    vault: string,
+    id: string,
+    write: { to: string } & Pick<ItemRow, 'rev' | 'key' | 'body' | 'keyVersion'>,
+  ): Promise<unknown>
   links(): Promise<LinkRow[]>
   removeLink(id: string): Promise<void>
   removeExpired(): Promise<number>
@@ -160,7 +171,7 @@ export function login(title: string, more: Partial<Login> = {}): Login {
 }
 export const content = (device: Device, id: string) => device.item(id).content as Login
 export const names = (device: Device) => device.vaults.map((one) => one.name)
-export type Tamper = (request: Request, answer: Response) => Promise<Response>
+export type Tamper = (request: Request, answer: Response) => Response | Promise<Response>
 export class Flow {
   readonly seen: Request[] = []
   tamper: Tamper | null = null

@@ -329,9 +329,8 @@ async function pushedMove(world: Exchange, { row: from, rev, isLast }: Leaving, 
     world.gone.add(refOf(from))
     return 'again'
   }
-  if (answer.error !== TAKEN) return await metItem(world, to, from, answer)
-  const made = await pushedItem(world, to)
-  return made === 'sent' ? await pushedTombstone(world, from) : made
+  if (answer.error === TAKEN) return await itemGivenBack(world, from, to)
+  return await metItem(world, to, from, answer)
 }
 function both(a: Sent, b: Sent): Sent {
   if (a === 'again' || b === 'again') return 'again'
