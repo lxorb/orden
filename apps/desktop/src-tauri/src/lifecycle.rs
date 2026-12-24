@@ -120,7 +120,7 @@ pub async fn update_install(webview: tauri::Webview, channel: String, closing: b
             orden_base::logs::say(&turn.0, "error", &format!("update: {error}"));
         }
         if closing {
-            settle(&turn.0);
+            settle(&turn.0, &[webview.label().to_owned()]);
         }
         done.is_ok()
     })
@@ -132,14 +132,13 @@ pub fn update_settled(webview: tauri::Webview) {
 }
 pub fn before_installer(app: &AppHandle) {
     orden_placement::placement::note_every_window(app);
-    if !settle(app) {
+    if !settle(app, &listening(app)) {
         orden_base::trace::mark("update: installer starting with a window not settled");
     }
 }
-fn settle(app: &AppHandle) -> bool {
-    let windows = listening(app);
+fn settle(app: &AppHandle, windows: &[String]) -> bool {
     change(app, |quit| quit.unsettled = windows.iter().cloned().collect());
-    for label in &windows {
+    for label in windows {
         let _ = app.emit_to(label.as_str(), UPDATE_SETTLE, ());
     }
     state(app).until(SETTLE_WAIT, |quit| quit.unsettled.is_empty())
