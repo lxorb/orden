@@ -92,7 +92,6 @@ export class Feed {
   readonly sessions = new Map<string, Session>()
   private readonly messages = new Map<string, Map<string, Message>>()
   private readonly asked = new Map<string, Request>()
-  private readonly busy = new Set<string>()
   load(session: string, messages: readonly Message[], asked: readonly Request[] = []): void {
     this.messages.set(session, new Map(messages.map((one) => [one.info.id, { info: one.info, parts: [...one.parts] }])))
     for (const one of asked) if (one.sessionID === session) this.asked.set(one.id, one)
@@ -118,11 +117,7 @@ export class Feed {
         this.messages.delete(event.properties.info.id)
         return event.properties.info.id
       case 'session.status':
-        if (event.properties.status.type === 'idle') this.busy.delete(event.properties.sessionID)
-        else this.busy.add(event.properties.sessionID)
-        return event.properties.sessionID
       case 'session.idle':
-        this.busy.delete(event.properties.sessionID)
         return event.properties.sessionID
       case 'session.error':
         return event.properties.sessionID ?? null
@@ -162,9 +157,6 @@ export class Feed {
     const line = [session]
     for (let up = this.sessions.get(session)?.parentID; up; up = this.sessions.get(up)?.parentID) line.push(up)
     return line
-  }
-  running(session: string): boolean {
-    return this.busy.has(session)
   }
   waiting(session: string): Request[] {
     return [...this.asked.values()].filter((one) => this.lineOf(one.sessionID).includes(session))

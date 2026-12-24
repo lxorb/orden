@@ -19,16 +19,14 @@ export type {
 export type { Asking, Call, Preset, Status } from './client'
 export {
   followEvents,
-  isEvent,
   OpenCode,
   opencode,
   openCodeStatus,
   reconfigureOpenCode,
-  restartOpenCode,
   startOpenCode,
   stopOpenCode,
 } from './client'
-export { asksOf, Feed, partOf, turnOf, usageOf, verbOf, wasAborted } from './translate'
+export { Feed, wasAborted } from './translate'
 export type { EngineStatus, Trouble } from './engine.svelte'
 export { engine, stoppedLine } from './engine.svelte'
 export type { Priced } from './data-policy.svelte'

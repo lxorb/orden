@@ -138,12 +138,6 @@ describe('an OpenCode chat read into Orden’s turns (#2470)', () => {
     expect(ask('webfetch', ['https://example.org'])).toBe('Open https://example.org')
     expect(ask('orden_trash_file', ['*'])).toBe('trash file')
   })
-  test('knows which chats are busy from their status', () => {
-    const feed = fed([{ type: 'session.status', properties: { sessionID: S, status: { type: 'busy' } } }])
-    expect(feed.running(S)).toBe(true)
-    feed.apply({ type: 'session.idle', properties: { sessionID: S } })
-    expect(feed.running(S)).toBe(false)
-  })
 })
 
 describe('what OpenCode asks the reader (lxorb/orden-issues#1806)', () => {

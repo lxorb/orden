@@ -10,13 +10,13 @@ function recorded(status = 200, body: unknown = true) {
   return { client, asked }
 }
 describe('the OpenCode client (#2470)', () => {
-  test('answers a permission once, always or with a refusal and its reason', async () => {
+  test('answers a permission once, always or with a refusal', async () => {
     const { client, asked } = recorded()
     await client.reply('per_1', 'once')
-    await client.reply('per_1', 'reject', 'not now')
+    await client.reply('per_1', 'reject')
     expect(asked).toEqual([
       ['POST', '/permission/per_1/reply', { reply: 'once' }],
-      ['POST', '/permission/per_1/reply', { reply: 'reject', message: 'not now' }],
+      ['POST', '/permission/per_1/reply', { reply: 'reject' }],
     ])
   })
   test('asks with the chosen agent and model', async () => {

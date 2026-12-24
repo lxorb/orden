@@ -45,20 +45,11 @@ export class OpenCode {
     if (answer.status >= 400) throw new Error(`OpenCode ${String(answer.status)}: ${said(answer.body)}`)
     return answer.body as T
   }
-  sessions(): Promise<Session[]> {
-    return this.asked('GET', '/session')
-  }
   session(title?: string): Promise<Session> {
     return this.asked('POST', '/session', title ? { title } : {})
   }
-  rename(id: string, title: string): Promise<Session> {
-    return this.asked('PATCH', `/session/${id}`, { title })
-  }
   ofChat(id: string, chat: string): Promise<Session> {
     return this.asked('PATCH', `/session/${id}`, { metadata: { orden: chat } })
-  }
-  remove(id: string): Promise<boolean> {
-    return this.asked('DELETE', `/session/${id}`)
   }
   messages(id: string): Promise<Message[]> {
     return this.asked('GET', `/session/${id}/message`)
@@ -88,8 +79,8 @@ export class OpenCode {
   permissions(): Promise<PermissionRequest[]> {
     return this.asked('GET', '/permission')
   }
-  reply(id: string, reply: Reply, message?: string): Promise<boolean> {
-    return this.asked('POST', `/permission/${id}/reply`, { reply, ...(message ? { message } : {}) })
+  reply(id: string, reply: Reply): Promise<boolean> {
+    return this.asked('POST', `/permission/${id}/reply`, { reply })
   }
   questions(): Promise<QuestionRequest[]> {
     return this.asked('GET', '/question')
@@ -126,7 +117,7 @@ export function startOpenCode(config: unknown, chosen: Preset): Promise<Status> 
   preset = chosen
   return invoke<Status>('opencode_start', { config, preset: chosen })
 }
-export function restartOpenCode(config: unknown, chosen: Preset): Promise<Status> {
+function restartOpenCode(config: unknown, chosen: Preset): Promise<Status> {
   preset = chosen
   return invoke<Status>('opencode_restart', { config, preset: chosen })
 }
