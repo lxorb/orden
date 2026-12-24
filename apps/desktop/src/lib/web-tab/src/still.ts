@@ -49,19 +49,20 @@ export async function pictured(pages: Held, tabId: string, page: Page, taken: Ta
   const lies = page.watched === 'sharp' && fills(image, picture, page.pane)
   page.shot = picture
   page.shotAt = at
+  page.drawn = onceDrawn()
   const lay = () => {
     if (page.shot === picture && page.watched === 'sharp' && scene === sceneOf(page)) page.under = { picture, scene }
     unawaited(pages.settle(tabId, page))
   }
-  if (lies && !grounded) unawaited(onceDrawn().then(lay))
+  if (lies && !grounded) unawaited(page.drawn.then(lay))
   if (lies && grounded) lay()
   else unawaited(pages.settle(tabId, page))
 }
-export async function stoodIn(pages: Held, tabId: string, page: Page, quick: boolean): Promise<void> {
+export async function stoodIn(pages: Held, tabId: string, page: Page, held: boolean): Promise<void> {
   try {
     await pages.settle(tabId, page)
-    await pages.shoot(tabId, quick)
-    await onceDrawn()
+    if (!held || !page.shot) await pages.shoot(tabId, held)
+    await page.drawn
   } finally {
     if (page.veil === 'asked') page.veil = 'stands'
     await pages.settle(tabId, page)
