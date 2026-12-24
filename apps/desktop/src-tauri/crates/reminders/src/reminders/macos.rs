@@ -1,6 +1,6 @@
 use orden_base::Held as _;
 use std::sync::mpsc;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, Once, OnceLock};
 use std::time::Duration;
 
 use block2::RcBlock;
@@ -33,8 +33,24 @@ const PATIENCE: Duration = Duration::from_secs(2);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static WORDS: Mutex<Said> = Mutex::new((None, None));
 type Said = (Option<Words>, Option<(String, String)>);
+static ASKED: Once = Once::new();
 pub fn bundled() -> bool {
     NSBundle::mainBundle().bundleIdentifier().is_some()
+}
+pub fn asked_centre(app: &AppHandle) -> Result<Retained<UNUserNotificationCenter>, String> {
+    if !bundled() {
+        return Err("not a bundle, so no notification centre".into());
+    }
+    listen(app);
+    let centre = UNUserNotificationCenter::currentNotificationCenter();
+    ASKED.call_once(|| {
+        let asked = RcBlock::new(|_granted: Bool, _error: *mut NSError| {});
+        centre.requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+            &asked,
+        );
+    });
+    Ok(centre)
 }
 define_class!(
     #[unsafe(super(NSObject))]
@@ -162,16 +178,7 @@ pub struct Requests {
 }
 impl Requests {
     pub fn start(app: &AppHandle, words: &Words) -> Result<Self, String> {
-        if !bundled() {
-            return Err("not a bundle, so no notification centre".into());
-        }
-        listen(app);
-        let centre = UNUserNotificationCenter::currentNotificationCenter();
-        let asked = RcBlock::new(|_granted: Bool, _error: *mut NSError| {});
-        centre.requestAuthorizationWithOptions_completionHandler(
-            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
-            &asked,
-        );
+        let centre = asked_centre(app)?;
         WORDS.held().0 = Some(words.clone());
         categorise(&centre);
         if authorization(&centre) == Some(UNAuthorizationStatus::Denied) {

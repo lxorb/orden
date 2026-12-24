@@ -84,7 +84,7 @@ pub fn notice_show(webview: tauri::Webview, app: AppHandle, notice: Notice) -> R
 pub fn notice_clear(webview: tauri::Webview, app: AppHandle, tag: String) -> Result<(), String> {
     orden_base::labels::from_the_app(&webview)?;
     #[cfg(windows)]
-    windows::clear(&app, &tag)?;
+    windows::clear(&app, &tag).map_err(|error| error.message())?;
     #[cfg(target_os = "macos")]
     {
         let _ = app;
@@ -109,7 +109,7 @@ pub fn clear_all(app: &AppHandle) {
 fn shown(app: &AppHandle, notice: &Notice) -> Result<(), String> {
     #[cfg(windows)]
     {
-        windows::show(app, notice, probing())
+        windows::show(app, notice, probing()).map_err(|error| error.message())
     }
     #[cfg(target_os = "macos")]
     {

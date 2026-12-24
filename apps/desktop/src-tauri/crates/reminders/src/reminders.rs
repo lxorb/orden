@@ -184,7 +184,7 @@ fn handed(
     #[cfg(any(windows, target_os = "macos"))]
     {
         #[cfg(windows)]
-        let system = toasts::Toasts::of(&app.config().identifier);
+        let system = toasts::Toasts::of(&app.config().identifier).map_err(|error| error.message());
         #[cfg(target_os = "macos")]
         let system = macos::Requests::start(app, words);
         system

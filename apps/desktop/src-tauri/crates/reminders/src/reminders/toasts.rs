@@ -14,15 +14,13 @@ pub struct Toasts {
     notifier: ToastNotifier,
 }
 impl Toasts {
-    pub fn of(app_id: &str) -> Result<Self, String> {
-        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))
-            .map_err(|error| error.message())?;
+    pub fn of(app_id: &str) -> windows::core::Result<Self> {
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?;
         Ok(Self { notifier })
     }
-    fn ours(&self) -> Result<Vec<(String, ScheduledToastNotification)>, String> {
-        let listed =
-            self.notifier.GetScheduledToastNotifications().map_err(|error| error.message())?;
-        let count = listed.Size().map_err(|error| error.message())?;
+    fn ours(&self) -> windows::core::Result<Vec<(String, ScheduledToastNotification)>> {
+        let listed = self.notifier.GetScheduledToastNotifications()?;
+        let count = listed.Size()?;
         let mut found = Vec::new();
         for at in 0..count {
             let Ok(one) = listed.GetAt(at) else {
@@ -36,30 +34,34 @@ impl Toasts {
         }
         Ok(found)
     }
-}
-impl System for Toasts {
-    fn scheduled(&self) -> Result<Vec<String>, String> {
-        Ok(self.ours()?.into_iter().map(|(tag, _)| tag).collect())
-    }
-    fn add(&self, one: &Planned, nonce: &str, words: &Words) -> Result<(), String> {
-        let document = XmlDocument::new().map_err(|error| error.message())?;
-        document
-            .LoadXml(&HSTRING::from(toast::xml(one, nonce, words)))
-            .map_err(|error| error.message())?;
+    fn planned(&self, one: &Planned, nonce: &str, words: &Words) -> windows::core::Result<()> {
+        let document = XmlDocument::new()?;
+        document.LoadXml(&HSTRING::from(toast::xml(one, nonce, words)))?;
         let when = DateTime { UniversalTime: (one.at + EPOCH_GAP_MS) * 10_000 };
         let scheduled =
-            ScheduledToastNotification::CreateScheduledToastNotification(&document, when)
-                .map_err(|error| error.message())?;
-        scheduled.SetTag(&HSTRING::from(one.id.as_str())).map_err(|error| error.message())?;
-        scheduled.SetGroup(&HSTRING::from(GROUP)).map_err(|error| error.message())?;
-        self.notifier.AddToSchedule(&scheduled).map_err(|error| error.message())
+            ScheduledToastNotification::CreateScheduledToastNotification(&document, when)?;
+        scheduled.SetTag(&HSTRING::from(one.id.as_str()))?;
+        scheduled.SetGroup(&HSTRING::from(GROUP))?;
+        self.notifier.AddToSchedule(&scheduled)
     }
-    fn remove(&self, id: &str) -> Result<(), String> {
+    fn removed(&self, id: &str) -> windows::core::Result<()> {
         for (tag, one) in self.ours()? {
             if tag == id {
-                self.notifier.RemoveFromSchedule(&one).map_err(|error| error.message())?;
+                self.notifier.RemoveFromSchedule(&one)?;
             }
         }
         Ok(())
+    }
+}
+impl System for Toasts {
+    fn scheduled(&self) -> Result<Vec<String>, String> {
+        let ours = self.ours().map_err(|error| error.message())?;
+        Ok(ours.into_iter().map(|(tag, _)| tag).collect())
+    }
+    fn add(&self, one: &Planned, nonce: &str, words: &Words) -> Result<(), String> {
+        self.planned(one, nonce, words).map_err(|error| error.message())
+    }
+    fn remove(&self, id: &str) -> Result<(), String> {
+        self.removed(id).map_err(|error| error.message())
     }
 }
