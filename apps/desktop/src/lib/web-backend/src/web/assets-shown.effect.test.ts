@@ -133,7 +133,7 @@ describe('the files a browser keeps, shown from its own store', () => {
     const el = put(path)
     await filled(el)
     const before = src(el)
-    const other = new BroadcastChannel('orden:assets')
+    const other = new BroadcastChannel('orden:rows')
     await written(path, 2)
     other.postMessage({ written: [path], gone: [] })
     await vi.waitFor(() => expect(src(el)).not.toBe(before))
@@ -145,7 +145,7 @@ describe('the files a browser keeps, shown from its own store', () => {
   })
   test('and this tab tells the others', async () => {
     const path = fresh('told.png')
-    const other = new BroadcastChannel('orden:assets')
+    const other = new BroadcastChannel('orden:rows')
     const told: unknown[] = []
     other.onmessage = (event) => told.push(event.data)
     await assets.put(row(path, 1))
@@ -153,7 +153,7 @@ describe('the files a browser keeps, shown from its own store', () => {
     await vi.waitFor(() =>
       expect(told).toEqual([
         { written: [path], gone: [] },
-        { written: [], gone: [path] },
+        { written: [expect.stringMatching(/\/\.keep$/)], gone: [path] },
       ]),
     )
     other.close()

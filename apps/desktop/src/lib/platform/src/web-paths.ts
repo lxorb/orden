@@ -36,7 +36,6 @@ export function under(root: string, path: string): boolean {
   const base = normalise(root)
   return base === '/' || normalise(path).startsWith(`${base}/`)
 }
-export const isMarkdown = (path: string): boolean => MARKDOWN.test(path)
 export const isPdf = (path: string): boolean => /\.pdf$/i.test(path)
 export const isCanvas = (path: string): boolean => /\.canvas$/i.test(path)
 export const isPages = (path: string): boolean => /\.pages$/i.test(path)

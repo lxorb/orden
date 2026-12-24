@@ -5,7 +5,7 @@ export { carryKeys } from './former-keys'
 import { invoke, isDesktop } from './tauri'
 
 hostsTrackedBy(createSubscriber((update) => onHostsRead(update)))
-export { assetType } from './asset-route'
+export { ASSET_PLACE, assetType } from './asset-route'
 export * from './backoff'
 export * from './breathe'
 export * from './bytes'
@@ -49,52 +49,13 @@ export {
 export * from './on-disk'
 export * from './records'
 export * from './kept.svelte'
-export {
-  askCase,
-  coveredBy,
-  folderOf,
-  foldsIn,
-  insideItsSpace,
-  insideSpace,
-  isHiddenPath,
-  isMarkdownPath,
-  filesOnDisk,
-  isPicturePath,
-  KEPT_HOME,
-  keptShaped,
-  movedTo,
-  isPictureCopy,
-  nameOf,
-  noteName,
-  notePath,
-  MOST_GONE,
-  opensFromOutside,
-  ownerOf,
-  placed,
-  pathKey,
-  pathKeyAs,
-  pathKeys,
-  placesOf,
-  relativePath,
-  relativeTo,
-  rootedAt,
-  samePath,
-  sameSpelling,
-  within,
-  withinSpace,
-  withoutExtension,
-  spaceHolding,
-  GONE_KEY,
-  listedSpaceAt,
-  SPACES_KEY,
-  spacesFrom,
-} from './space-paths'
+export * from './space-paths'
 export * from './space-relative'
 export * from './stored'
 export {
   assetPath,
   assetUrl,
-  showAssetsFrom,
+  nameAssetsBy,
   closeWindow,
   currentWindow,
   livingWindows,
@@ -117,35 +78,10 @@ export * from './timing'
 export * from './web-paths'
 export * from './note-files'
 export { oneLandingAt, oneWriteAt, type Said, type Windows, windows } from './windows'
-export {
-  clockOf,
-  dayOf,
-  elapsed,
-  instantAt,
-  localDate,
-  localNumber,
-  midnightOf,
-  nearestLanguage,
-  region,
-  systemLocale,
-} from './region'
+export * from './region'
 export { giveTabShown, heldWhileShown, loadedFor, onceHidden, until, whileShown } from './shown.svelte'
 export * from './tab-room'
-export {
-  answer,
-  eachHanded,
-  frameWord,
-  type Handed,
-  handOutDownloads,
-  handsOut,
-  heardLinks,
-  method,
-  NoWord,
-  onTheActivity,
-  printsOut,
-  telling,
-  wordSaid,
-} from './mobile-bridge'
+export * from './mobile-bridge'
 export * from './handed'
 export * from './reload'
 export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
@@ -156,22 +92,7 @@ export { startInsets, tintSystemBars } from './insets'
 export * from './identifier'
 export * from './trace'
 export const iCloud = () => import('./icloud-placeholder')
-export {
-  fetchPicturesWith,
-  heldPicture,
-  holdPicture,
-  foldedPath,
-  imagePath,
-  imageUrl,
-  isKeptPicture,
-  isRemote,
-  markPicture,
-  onPicturesMoved,
-  pictureBytes,
-  pictureNote,
-  picturesDrawn,
-  picturesMoved,
-} from './images'
+export * from './images'
 export const takeKeyboard = (): Promise<void> => invoke<undefined>('take_keyboard').catch(() => undefined)
 export function keyboardOutOfPages(): void {
   if (isDesktop && !document.hasFocus()) void invoke('keyboard_own').catch(() => undefined)
