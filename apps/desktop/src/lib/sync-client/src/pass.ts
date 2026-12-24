@@ -314,9 +314,7 @@ async function deletedAsRead(
   const went = new Set([...space.gone.values()].flatMap((one) => [...one.paths.keys()]))
   const had = (one: EntryRow) => !!one.written_hash && (words.get(one.id) ?? one.file_key) === one.written_hash
   const hers = (one: EntryRow): boolean =>
-    !one.local_path &&
-    !space.isLive(one.id) &&
-    (one.kind === 'folder' ? went.has(one.id) && inside(one.id).every(hers) : had(one))
+    !one.local_path && (one.kind === 'folder' ? went.has(one.id) && inside(one.id).every(hers) : had(one))
   const parts = (one: EntryRow): string[] => (hers(one) ? [one.id] : inside(one.id).flatMap(parts))
   const goes = top().flatMap(parts)
   if (goes.includes(op.id)) {
