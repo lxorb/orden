@@ -77,16 +77,17 @@ function refusal(command: string, args: Args | undefined): WriteRefused | null |
   }
   return asked instanceof Promise ? asked.then(judge) : judge(asked)
 }
+async function judgedFirst<T>(command: string, args?: Args): Promise<T> {
+  const asked = refusal(command, args)
+  const refused = asked instanceof Promise ? await asked : asked
+  if (refused) throw refused
+  return handedOn<T>(command, args)
+}
 const reaching =
-  (asks: typeof refusal | null): Invoke =>
+  (send: Invoke): Invoke =>
   <T>(command: string, args?: Args): Promise<T> => {
-    const run = async () => {
-      const asked = asks?.(command, args)
-      const refused = asked instanceof Promise ? await asked : asked
-      if (refused) throw refused
-      return handedOn<T>(command, args)
-    }
-    return Object.hasOwn(WRITES, command) ? underWay(run()) : run()
+    const answer = send<T>(command, args)
+    return Object.hasOwn(WRITES, command) ? underWay(answer) : answer
   }
-export const invokeArriving = reaching(null)
-export const invoke = reaching(refusal)
+export const invokeArriving = reaching(handedOn)
+export const invoke = reaching(judgedFirst)
