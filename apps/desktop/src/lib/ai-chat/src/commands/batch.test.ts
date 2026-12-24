@@ -21,6 +21,7 @@ const NOTES: Record<string, string> = {
 vi.mock('../../../workspace/src/api', () => ({
   workspace: {
     spaces: [{ id: 'space', root: ROOT }],
+    activeSpace: { id: 'space', root: ROOT },
   },
 }))
 vi.mock('../../../search/src/api', () => ({
@@ -35,7 +36,7 @@ vi.mock('../../../search/src/api', () => ({
   },
 }))
 const { batch } = await import('./helpers')
-async function batched(instruction: string): Promise<string[]> {
+async function batched(instruction: string, space = 'space'): Promise<string[]> {
   const asked: string[] = []
   const ended: Ended = { stop: 'end', turn: null }
   const host = {
@@ -47,11 +48,14 @@ async function batched(instruction: string): Promise<string[]> {
     touched: vi.fn(),
     line: vi.fn(),
   } as unknown as Panel
-  await batch(host, newThread('space', 'p', 'm'), instruction)
+  await batch(host, newThread(space, 'p', 'm'), instruction)
   return asked.sort()
 }
 test('/batch over Inbox/ takes only the notes in the folder Inbox', async () => {
   expect(await batched('tag every note in Inbox/ with done')).toEqual(['Inbox/Deep/e', 'Inbox/a', 'inbox/f'])
+})
+test('/batch in a chat whose space is gone takes no note of the space in front', async () => {
+  expect(await batched('tag every note in Inbox/ with done', 'gone')).toEqual([])
 })
 test('/batch over a folder and a tag takes both, and only those', async () => {
   expect(await batched('tag every note in Projects/Inbox/ and #todo')).toEqual(['Elsewhere/g', 'Projects/Inbox/c'])

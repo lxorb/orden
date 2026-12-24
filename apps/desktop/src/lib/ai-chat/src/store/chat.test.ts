@@ -905,6 +905,19 @@ describe('a note made of a thread', () => {
   }
   const said = (chat: { thread: Thread | null }) =>
     chat.thread?.turns.flatMap((turn) => turn.parts.flatMap((part) => (part.kind === 'notice' ? [part.text] : [])))
+  test('a chat whose space is gone reads no other one', async () => {
+    const chat = await openIn('home', 'work')
+    const [work, home] = place.spaces.splice(0, 2)
+    if (!work || !home) throw new Error('two spaces')
+    place.spaces.push(work)
+    const front = Object.assign(place, { activeSpace: work })
+    try {
+      expect(chat.root).toBeNull()
+    } finally {
+      place.spaces.push(home)
+      Reflect.deleteProperty(front, 'activeSpace')
+    }
+  })
   test('is written in the thread’s own space, not the one in front', async () => {
     const chat = await openIn('work', 'home')
     await chat.exportThread()

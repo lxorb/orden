@@ -6,6 +6,7 @@ import { branchThread, newThread } from '../chat/threads'
 import { helpers } from '../helpers/helpers.svelte'
 import type { Thread } from '../../../ai-providers/src/api'
 import { textOf } from '../chat/transcript'
+import { rootOfSpace } from './found'
 import { tasks, type TaskKind } from './tasks.svelte'
 import type { Ended, Panel } from './types'
 
@@ -95,10 +96,10 @@ async function batchNotes(root: string, { folders, tags }: ReturnType<typeof bat
   return { notes: [...paths].sort(), unfinished: UNFINISHED[ended] }
 }
 export async function batch(panel: Panel, parent: Thread, instruction: string): Promise<void> {
-  const root = workspace.spaces.find((one) => one.id === parent.space)?.root ?? workspace.activeSpace?.root
+  const root = rootOfSpace(parent.space)
   const targets = batchTargets(instruction)
   if (!root || (!targets.folders.length && !targets.tags.length)) {
-    panel.line(parent, 'Name a folder or a tag')
+    panel.line(parent, root ? 'Name a folder or a tag' : 'no such space')
     return
   }
   const { notes, unfinished } = await batchNotes(root, targets)

@@ -1097,7 +1097,7 @@ class Chat implements Panel {
   async noteFrom(text: string): Promise<void> {
     const thread = this.open
     if (!thread) return
-    const root = workspace.spaces.find((one) => one.id === thread.space)?.root
+    const root = spaceOfThread(thread)?.root
     const path = root ? await workspace.noteFrom(text, root) : null
     if (path) {
       await workspace.open(path)
@@ -1192,5 +1192,6 @@ $effect.root(() => {
 })
 answerThreadSpaces((id) => chat.threadOf(id)?.space ?? chat.every.find((one) => one.id === id)?.space ?? null)
 function spaceOfThread(thread: Thread): { id: string; root: string } | null {
-  return workspace.spaces.find((one) => one.id === thread.space) ?? workspace.activeSpace ?? null
+  const { spaces, activeSpace } = workspace
+  return (thread.space ? spaces.find((one) => one.id === thread.space) : activeSpace) ?? null
 }
