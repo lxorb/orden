@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import app from '../src'
 import { newGuest } from '../src/sync-server/src/guests'
 import type { Env } from '../src/sync-server/src/types'
+import { UNTIL_THE_NEXT_APP_RELEASE } from '../src/sync-server/src/under'
 import { type TestEnv, testEnv } from '../src/sync-server/test/fakes'
 import { type Shut, shutOf } from './upgrades'
 
@@ -85,6 +86,7 @@ interface ClientView {
   lastUsedAt: number | null
 }
 export interface Reply {
+  locked: string[]
   error: string
   error_description: string
   ok: boolean
@@ -294,11 +296,17 @@ export async function signIn(env: Env, email: string, guest?: string): Promise<s
   if (verified.status !== 200) throw new Error(`sign-in failed: ${verified.text}`)
   return verified.json.token
 }
+export const PAST_GUEST_SINCE = UNTIL_THE_NEXT_APP_RELEASE.wholeSpaceGuestsFromBefore
+interface PastGuest {
+  waiting?: boolean
+  email?: string | null
+  since?: number
+}
 export async function pastGuest(
   env: TestEnv,
   space: string,
   role: 'write' | 'read' = 'write',
-  { waiting = false, email = null }: { waiting?: boolean; email?: string | null } = {},
+  { waiting = false, email = null, since = PAST_GUEST_SINCE }: PastGuest = {},
 ): Promise<{ token: string; id: string }> {
   const made = await newGuest(env, 'Windows', email, email)
   env.db
@@ -306,7 +314,7 @@ export async function pastGuest(
       `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
        values (?, ?, '', ?, ?, ?)`,
     )
-    .run(space, made.guest.id, role, waiting ? null : Date.now(), Date.now())
+    .run(space, made.guest.id, role, waiting ? null : Date.now(), since)
   return { token: made.token, id: made.guest.id }
 }
 export function file(size: number, seed = 0): { bytes: Uint8Array; hash: string } {

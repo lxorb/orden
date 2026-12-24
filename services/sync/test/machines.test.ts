@@ -8,7 +8,7 @@ import { Machine, resumeOf } from '../src/sync-server-machines/src/machines/mach
 import { reachAgain } from '../src/sync-server-machines/src/machines/reach'
 import { eraseAccount } from '../src/sync-server-engine/src/erase'
 import { purgeExpired } from '../src/sync-server-engine/src/trash'
-import { type Answer, call, signIn, type TestEnv, testEnv } from './harness'
+import { type Answer, call, PAST_GUEST_SINCE, signIn, type TestEnv, testEnv } from './harness'
 import { doorway, fire, join, machine, type MachineSocket, ordend, type Running, say } from './machine-fakes'
 
 const DEVICE = 'device-laptop'
@@ -76,9 +76,10 @@ async function world(): Promise<{
     )
     run(
       `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
-       values ('space-1', ?, '', ?, 1, 1)`,
+       values ('space-1', ?, '', ?, 1, ?)`,
       `guest-${role}`,
       role,
+      PAST_GUEST_SINCE,
     )
   }
   return { owner, writer, reader, guests }
