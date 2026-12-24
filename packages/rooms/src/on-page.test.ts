@@ -233,6 +233,21 @@ describe('strokes on pages that change in a room', () => {
       for (const canvas of [one.canvas, other.canvas, one.read()]) expect(lying(canvas)).toEqual(right(canvas))
     }
   })
+  test('go along with the pages they bring back when two devices between them took every page out', () => {
+    const pages = pagesOf(START).map((page) => page.id)
+    const [one, other] = [new Device(1), new Device(2)]
+    for (const [at, device] of [one, other].entries()) {
+      const kept = pages[at === 0 ? 4 : 1]!
+      for (const id of [...pages].reverse()) if (id !== kept) device.edit((canvas) => removed(canvas, id), 1000)
+      device.edit((canvas) => wrote(canvas, `${7 + at}@${kept}`), 1100)
+    }
+    meet(one, other)
+    expect(pages.some((id) => planeOf(one.doc).has(id))).toBe(false)
+    for (const canvas of [one.canvas, other.canvas, one.read()]) {
+      expect(pagesOf(canvas)).toHaveLength(2)
+      expect(lying(canvas)).toEqual(right(canvas))
+    }
+  })
   test('stay on their page through undo and redo of what changed the pages, on both devices', () => {
     for (let turn = 0; turn < 80; turn++) {
       const start = filled(turn % 2 ? 5 : 30)
