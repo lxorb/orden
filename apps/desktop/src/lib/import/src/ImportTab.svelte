@@ -6,10 +6,11 @@
   import type { Tab } from '../../documents/src/api'
   import { Icon } from '../../glyphs/src/api'
   import { Mascot } from '../../mascot/src/api'
+  import { nameOf } from '../../platform/src/api'
   import { CopyButton } from '../../ui-controls/src/api'
   import { brandIcon, readIcon } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
-  import { brandOf } from './brands'
+  import { FORMATS } from './plan'
   import type { RowKind } from './progress'
   import { readKept } from './kept'
   import { kept, openAccess, removed, runs } from './run.svelte'
@@ -27,7 +28,7 @@
   const checked = $derived(run ? !('land' in run.bring) : false)
   const called = $derived(checked ? 'files' : (run?.bring.words?.notes ?? 'files'))
   const spaceName = $derived(run?.space?.name ?? workspace.spaces.find((one) => one.id === saved?.space)?.name ?? '')
-  const slug = $derived(run?.bring.slug ?? brandOf(run?.format ?? null))
+  const slug = $derived(run?.bring.slug ?? (run?.format ? FORMATS[run.format].brand : null) ?? null)
   const mood = $derived(
     phase === 'review'
       ? tally.failed
@@ -64,27 +65,19 @@
   const counted = $derived(run?.total ? `${String(run.done)} of ${String(run.total)} files` : '')
   const said = $derived.by(() => {
     if (phase === 'review' && run) {
-      const ok = tally.notes + tally.files
-      return tally.failed
-        ? {
-            head: `${String(tally.failed)} ${tally.failed === 1 ? 'file' : 'files'} could not be imported`,
-            text: `The other ${String(ok)} are in “${spaceName}”${checked ? ', checked against the source' : ''}.`,
-          }
-        : {
-            head: 'No problems',
-            text: `All ${String(ok)} ${called} are in “${spaceName}”${checked ? ', checked against the source' : ''}.`,
-          }
+      const { failed } = tally
+      const ok = String(tally.notes + tally.files)
+      return {
+        head: failed ? `${String(failed)} ${failed === 1 ? 'file' : 'files'} could not be imported` : 'No problems',
+        text: `${failed ? `The other ${ok}` : `All ${ok} ${called}`} are in “${spaceName}”${checked ? ', checked against the source' : ''}.`,
+      }
     }
     if (phase === 'failed') return { head: 'Nothing could be imported', text: run?.error ?? '' }
     if (phase === 'interrupted')
       return saved?.finished ? null : { head: 'Orden closed before the import finished', text: '' }
     return null
   })
-  const rows = $derived.by(() => {
-    if (!run || shown === null) return []
-    if (shown === 'remaining') return []
-    return run.rows.filter((row) => row.kind === shown)
-  })
+  const rows = $derived(run?.rows.filter((row) => row.kind === shown) ?? [])
   const EMPTY: Record<Shown, string> = {
     notes: 'No notes yet.',
     files: 'No other files yet.',
@@ -103,6 +96,11 @@
   const show = (kind: Shown) => (shown = shown === kind ? null : kind)
 </script>
 
+{#snippet press(label: string, act: () => unknown, quiet = false)}
+  <button type="button" class={['orden-button', quiet && 'is-quiet is-soft']} onclick={() => void act()}>{label}</button
+  >
+{/snippet}
+
 <div class="import orden-scrolls">
   <div class="column">
     <h1>{title}</h1>
@@ -111,7 +109,7 @@
       <div class="end">
         <span class="tile"><Icon icon={slug ? readIcon(brandIcon(slug)) : null} fallback={FolderOpen} /></span>
         <span class="said orden-one-line" title={run?.bring.where ?? undefined}
-          >{run?.bring.title ?? run?.bring.where?.split('/').pop() ?? saved?.label}</span
+          >{run?.bring.title ?? (run?.bring.where ? nameOf(run.bring.where) : saved?.label)}</span
         >
       </div>
       <span class="arrow"><Icon icon={null} fallback={ArrowRight} /></span>
@@ -185,33 +183,17 @@
 
     <div class="actions">
       {#if working && run}
-        <button type="button" class="orden-button is-quiet is-soft" onclick={() => void run.cancel()}>Cancel</button>
+        {@render press('Cancel', () => run.cancel(), true)}
       {:else if phase === 'review' && run}
-        <button type="button" class="orden-button is-quiet is-soft" onclick={() => void run.cancel()}
-          >Cancel Import</button
-        >
-        <button type="button" class="orden-button" onclick={() => void run.complete()}>Complete Import</button>
+        {@render press('Cancel Import', () => run.cancel(), true)}
+        {@render press('Complete Import', () => run.complete())}
       {:else if phase === 'failed' && run}
-        {#if run.noAccess}
-          <button type="button" class="orden-button is-quiet is-soft" onclick={() => void openAccess()}
-            >Open Settings</button
-          >
-        {/if}
-        <button type="button" class="orden-button is-quiet is-soft" onclick={() => void run.cancel()}>Close</button>
-        <button type="button" class="orden-button" onclick={() => void run.again()}>Try Again</button>
+        {#if run.noAccess}{@render press('Open Settings', openAccess, true)}{/if}
+        {@render press('Close', () => run.cancel(), true)}
+        {@render press('Try Again', () => run.again())}
       {:else}
-        {#if saved?.made}
-          <button
-            type="button"
-            class="orden-button is-quiet is-soft"
-            onclick={() => void removed(saved.space, saved.from)}
-          >
-            Cancel Import
-          </button>
-        {/if}
-        <button type="button" class="orden-button" onclick={() => void kept(tab)}>
-          {saved?.finished ? 'Complete Import' : 'Keep What Came In'}
-        </button>
+        {#if saved?.made}{@render press('Cancel Import', () => removed(saved.space, saved.from), true)}{/if}
+        {@render press(saved?.finished ? 'Complete Import' : 'Keep What Came In', () => kept(tab))}
       {/if}
     </div>
   </div>
