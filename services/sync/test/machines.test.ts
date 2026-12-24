@@ -1284,6 +1284,60 @@ describe('a machine', () => {
     await vi.waitFor(() => expect(typedInto(running)).toEqual(['b']))
     expect(await running.machine.state()).toBe('awake')
   })
+  test('a key typed while the machine is being kept for its sleep wakes it again and is typed then', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    const { host } = running
+    const before = host.link_
+    let kept = (): void => undefined
+    const snapshot = host.snapshot.bind(host)
+    vi.spyOn(host, 'snapshot').mockImplementation(async () => {
+      const taken = await snapshot()
+      await new Promise<void>((settle) => (kept = settle))
+      return taken
+    })
+    const asleep = running.machine.sleep('idle')
+    await vi.waitFor(() => expect(host.calls).toContain('snapshot'))
+    await say(running, owner, { t: 'in', data: 'a' })
+    kept()
+    await asleep
+    await vi.waitFor(() => expect(typedInto(running)).toEqual(['a']))
+    expect(before?.sent.filter((frame) => frame.t === 'in')).toEqual([])
+    expect(await running.machine.state()).toBe('awake')
+  })
+  test('keys nobody has added to for too long are dropped, and the rest are typed whole', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    await running.machine.sleep('stopped')
+    env.db.exec("update machines set held = 'flag'")
+    for (let at = 0; at < 16; at++) await say(running, owner, { t: 'in', data: 'x'.repeat(65_536) })
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    await say(running, owner, { t: 'in', data: 'a' })
+    vi.setSystemTime(Date.now() + 2 * 60_000)
+    await say(running, owner, { t: 'in', data: 'b' })
+    vi.setSystemTime(Date.now() + 2 * 60_000)
+    env.db.exec('update machines set held = null')
+    await say(running, owner, { t: 'in', data: 'c' })
+    await vi.waitFor(() => expect(typedInto(running)).toEqual(['a', 'b', 'c']))
+  })
+  test('a window that comes back from further than the shell has printed is given the screen', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24, since: 5000 })
+    await ordend(running, { t: 'screen', session: 'session-1', seq: 10, cols: 80, rows: 24, data: '$ ' })
+    expect(owner.of('screen')).toHaveLength(1)
+  })
+  test('what the terminal answers a shell started again reaches it', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    await ordend(running, { t: 'ended', session: 'session-1', code: 0 })
+    await say(running, owner, { t: 'start' })
+    await say(running, owner, { t: 'in', data: '\x1b[?1;2c' })
+    expect(typedInto(running)).toEqual(['\x1b[?1;2c'])
+  })
   test('keys that wait are typed only for somebody who may still type', async () => {
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
@@ -1334,14 +1388,20 @@ describe('a machine', () => {
       Object.assign(state, {
         getWebSockets: (tag?: string) => all(tag).filter((one) => one.readyState === 1),
       })
-      const restores: (() => void)[] = []
-      const restored = () => {
-        for (const settle of restores.splice(0)) settle()
+      const slow: (() => void)[] = []
+      const goOn = () => {
+        for (const settle of slow.splice(0)) settle()
       }
       const restore = host.restore.bind(host)
       vi.spyOn(host, 'restore').mockImplementation(async (id, from) => {
-        if (from.backup) await new Promise<void>((settle) => restores.push(settle))
+        if (from.backup) await new Promise<void>((settle) => slow.push(settle))
         await restore(id, from)
+      })
+      const snapshot = host.snapshot.bind(host)
+      vi.spyOn(host, 'snapshot').mockImplementation(async () => {
+        const taken = await snapshot()
+        await new Promise<void>((settle) => slow.push(settle))
+        return taken
       })
       const links: NonNullable<typeof host.link_>[] = []
       const link = host.link.bind(host)
@@ -1354,7 +1414,9 @@ describe('a machine', () => {
         links
           .flatMap(({ sent }) => {
             const opened = sent.findIndex((frame) => frame.t === 'open')
-            const words = sent.filter((frame, place) => opened >= 0 && place > opened && frame.t === 'in')
+            const kept = sent.findIndex((frame) => frame.t === 'sleep')
+            const heard = sent.slice(Math.max(0, opened), opened < 0 ? 0 : kept < 0 ? sent.length : kept)
+            const words = heard.filter((frame) => frame.t === 'in')
             return words.map((frame) => ('data' in frame ? new TextDecoder().decode(frame.data) : ''))
           })
           .join('')
@@ -1378,8 +1440,7 @@ describe('a machine', () => {
           host.failLinks = 1
         },
         sleep: () => void running.machine.sleep('idle'),
-        sleepNow: () => running.machine.sleep('idle'),
-        restored,
+        goOn,
         noRoom: () => (host.failStart = true),
         noSnapshot: () => env.db.exec('update machines set snapshot = null, backup = \'{"id":"b"}\''),
         rejoin: () => {
@@ -1387,7 +1448,7 @@ describe('a machine', () => {
           return arrive()
         },
         restart: () => {
-          if (heard() !== typed) return
+          if (heard() !== typed || slow.length) return
           owner.readyState = 3
           running = { ...running, machine: new Machine(running.state as never, env, host) }
           host.onSleep = () => void running.machine.fromOrdend({ t: 'saved' })
@@ -1407,9 +1468,11 @@ describe('a machine', () => {
       Object.assign(host, { failStart: false, failLinks: 0 })
       await pass(2000)
       type()
+      for (let turn = 0; turn < 5; turn++) {
+        await pass(1000)
+        goOn()
+      }
       await pass(1000)
-      restored()
-      await pass(5000)
       expect(heard(), `seed ${String(seed)}: ${did.join(' ')}`).toBe(typed)
       owner.readyState = 3
     }
@@ -1436,6 +1499,8 @@ describe('a machine', () => {
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     expect(await running.machine.state()).toBe('awake')
     expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
+    const second = await ownerIn(running)
+    expect(second.of('machine').map((one) => one.state)).toEqual(['starting', 'awake'])
     expect(running.host.link_?.take().filter((one) => one.t === 'open')).toEqual([])
     await pass(120_000)
     expect((await erased).status).toBe(503)
