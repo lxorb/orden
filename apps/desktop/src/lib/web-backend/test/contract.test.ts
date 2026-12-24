@@ -23,6 +23,7 @@ describe('the module stands on its own', () => {
       'crate',
       'handoff',
       'held-database',
+      'kept-for-good',
       'platform',
       'seeded',
       'snapshots',
