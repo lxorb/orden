@@ -59,16 +59,16 @@ pub fn rule_for(grant: &Grant, host: &str) -> Option<SiteRule> {
         .sites
         .iter()
         .filter(|(site, _)| covers(site, host))
-        .max_by_key(|(site, _)| site.len())
+        .max_by_key(|(site, rule)| (named(site).len(), **rule))
         .map(|(_, rule)| *rule)
 }
 fn covers(site: &str, host: &str) -> bool {
-    let site = named(site.trim().trim_start_matches("*."));
+    let site = named(site);
     let host = host.trim_end_matches('.');
     !site.is_empty() && (host == site || host.ends_with(&format!(".{site}")))
 }
 fn named(site: &str) -> String {
-    let site = site.trim_end_matches('.');
+    let site = site.trim().trim_start_matches("*.").trim_end_matches('.');
     format!("http://{site}/")
         .parse::<tauri::Url>()
         .ok()
@@ -1210,6 +1210,17 @@ mod tests {
         assert_eq!(rule_for(&grant, "evil.example"), Some(SiteRule::Deny));
         assert_eq!(rule_for(&grant, "ok.evil.example"), Some(SiteRule::Allow));
         assert_eq!(rule_for(&grant, "notbank.example"), None);
+        for (one, other) in [("Evil.example", "evil.example"), ("*.evil.example.", "evil.example")]
+        {
+            for (first, second) in
+                [(SiteRule::Deny, SiteRule::Allow), (SiteRule::Allow, SiteRule::Deny)]
+            {
+                let mut twice = self::grant();
+                twice.sites.insert(one.into(), first);
+                twice.sites.insert(other.into(), second);
+                assert_eq!(rule_for(&twice, "evil.example"), Some(SiteRule::Deny), "{one}");
+            }
+        }
         assert!(site_allowed(&grant, "https://a.evil.example/", Store::Agent).is_err());
         assert!(site_allowed(&grant, "https://bank.example/", Store::Reader).is_err());
         assert!(site_allowed(&grant, "blob:https://bank.example/5d2f", Store::Reader).is_err());
