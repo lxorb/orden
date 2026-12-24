@@ -24,7 +24,7 @@ type Stage =
   | { is: 'pressed'; offers: readonly Offer[] }
   | { is: 'lifted' | 'moving'; node: HTMLElement; drag: Drag; grip: Grip }
   | { is: 'over'; moved: boolean; grip: Grip }
-const FIELDS = 'input, textarea, select, [contenteditable]'
+const FIELDS = "input:not([type='checkbox'], [type='radio']), textarea, select, [contenteditable]"
 const HOLD_SLOP = 8
 const isTouch = (event: PointerEvent) => event.pointerType === 'touch'
 class Hand {

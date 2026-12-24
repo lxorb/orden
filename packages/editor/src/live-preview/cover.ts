@@ -85,6 +85,7 @@ export class CoverWidget extends OrdenWidget {
     })
     handle.addEventListener('pointerup', lifted)
     handle.addEventListener('pointercancel', () => {
+      if (at === null) return
       at = null
       show(from)
     })
