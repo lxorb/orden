@@ -208,21 +208,20 @@ class Shortcuts {
   get forEditor(): KeyOverrides {
     return this.overrides
   }
-  private readonly owed = new AccountOwed(OWED_KEY, undefined, (owed) =>
-    this.change(knownPreset(owed.preset) ?? 'default', () => usable(owed.shortcuts)),
+  private readonly owed = new AccountOwed(
+    OWED_KEY,
+    (answer) => this.take(answer),
+    (owed) => this.change(knownPreset(owed.preset) ?? 'default', () => usable(owed.shortcuts)),
   )
   receive(remote: AccountSettings) {
     this.owed.follows()
-    const theirs = remote.shortcuts
-    if (this.owed.standing) {
-      this.share()
-      return
-    }
-    if (!theirs || typeof theirs !== 'object') {
-      if (Object.keys(this.overrides).length || this.preset !== 'default') this.share()
-      return
-    }
-    const usableOnes = usable(theirs)
+    if (this.owed.standing) this.share()
+    else if (isRecord(remote.shortcuts)) this.take(remote)
+    else if (Object.keys(this.overrides).length || this.preset !== 'default') this.share()
+  }
+  private take(remote: AccountSettings) {
+    if (!isRecord(remote.shortcuts)) return
+    const usableOnes = usable(remote.shortcuts)
     const named = knownPreset(remote.preset) ?? this.preset
     if (JSON.stringify(usableOnes) === JSON.stringify(this.overrides) && named === this.preset) {
       return

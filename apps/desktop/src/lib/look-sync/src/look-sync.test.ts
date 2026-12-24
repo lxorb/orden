@@ -48,7 +48,7 @@ function device(start: Look, given = false) {
     hear: () => sync.adopt(account.me!),
   }
   const sync = new LookSync({
-    owed: new AccountOwed(OWED),
+    owed: (landed) => new AccountOwed(OWED, landed),
     who: () => account.user?.id ?? null,
     holder: {
       read: () => kept.get('orden:look-holder') ?? null,
@@ -95,6 +95,17 @@ describe('a theme that follows the account', () => {
     server.settings.a = { look: LIGHT_ROSE }
     await one.hear()
     expect(one.worn).toEqual(LIGHT_ROSE)
+  })
+  test('a scheme picked here is answered with the theme picked elsewhere meanwhile, which the next pick here keeps', async () => {
+    server.settings.a = { look: CLASSIC }
+    const one = device(CLASSIC)
+    await one.hear()
+    server.settings.a = { look: { ...CLASSIC, theme: 'glass' } }
+    one.pick({ ...CLASSIC, scheme: 'dark' })
+    await vi.waitFor(() => expect(one.worn).toEqual({ ...CLASSIC, theme: 'glass', scheme: 'dark' }))
+    one.pick({ ...one.worn, scheme: 'light' })
+    await sent()
+    expect(lookOf('a')).toEqual({ ...CLASSIC, theme: 'glass', scheme: 'light' })
   })
   test('takes the account’s theme the first time a device syncs', async () => {
     server.settings.a = { look: DARK_GLASS }

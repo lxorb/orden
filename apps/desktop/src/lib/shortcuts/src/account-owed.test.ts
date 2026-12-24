@@ -3,6 +3,7 @@ import { memoryStorage } from '../../../../test/disk'
 
 const world = vi.hoisted(() => ({
   saved: [] as unknown[],
+  answer: {},
   failing: false,
   refusing: false,
   user: null as { id: string } | null,
@@ -37,7 +38,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       saveSettings: (_token: string, patch: unknown) => {
         world.saved.push(patch)
         if (world.refusing) return Promise.reject(new original.ApiError(413, 'too big', { error: 'too big' }))
-        return world.failing ? Promise.reject(new Error('offline')) : Promise.resolve({ settings: {} })
+        return world.failing ? Promise.reject(new Error('offline')) : Promise.resolve({ settings: world.answer })
       },
     },
   }
@@ -65,10 +66,23 @@ async function settled() {
 beforeEach(() => {
   localStorage.clear()
   world.saved = []
+  world.answer = {}
   world.failing = false
   world.refusing = false
   world.user = { id: 'u1' }
   world.token = 'token'
+})
+test('a shortcut chosen on another device meanwhile is taken from the answer, and the next change here keeps it', async () => {
+  const { shortcuts } = await relaunched()
+  world.answer = { shortcuts: { 'format.bold': 'Mod-Alt-j', 'format.italic': 'Mod-Alt-k' }, preset: 'custom' }
+  shortcuts.set('format.bold', 'Mod-Alt-j')
+  await settled()
+  expect(shortcuts.keyFor('format.italic')).toBe('Mod-Alt-k')
+  shortcuts.set('format.bold', 'Mod-Alt-b')
+  await settled()
+  expect(world.saved.at(-1)).toMatchObject({
+    shortcuts: { 'format.bold': 'Mod-Alt-b', 'format.italic': 'Mod-Alt-k' },
+  })
 })
 describe('a shortcut changed while the account could not hear it', () => {
   test('outlives a relaunch, wins over the account and is sent again', async () => {

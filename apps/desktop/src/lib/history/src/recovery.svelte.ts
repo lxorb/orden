@@ -60,8 +60,9 @@ class Recovery {
     this.owed.follows()
     if (this.owed.standing) {
       if (account.me) void this.owed.settle(account.me)
-      return
-    }
+    } else this.take(remote)
+  }
+  private take(remote: AccountSettings) {
     const every = remote.recoveryEvery
     if (typeof every === 'number' && snapshotMinutes(every) === every && every !== this.every) {
       this.change({ every })
@@ -93,7 +94,11 @@ class Recovery {
     if (!this.every) return
     this.ticker = setInterval(() => void this.snapshot(), this.every * MINUTE)
   }
-  private readonly owed = new AccountOwed(OWED_KEY, undefined, (owed) => this.backToDefaults(owed))
+  private readonly owed = new AccountOwed(
+    OWED_KEY,
+    (answer) => this.take(answer),
+    (owed) => this.backToDefaults(owed),
+  )
   private backToDefaults(owed: AccountSettings) {
     this.change({ every: snapshotMinutes(owed.recoveryEvery), days: keepDays(owed.recoveryDays) })
     if (this.sweeper !== undefined) this.retime()
