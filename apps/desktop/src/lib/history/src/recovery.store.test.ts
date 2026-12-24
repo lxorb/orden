@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import type { Tab } from '../../documents/src/api'
 import type { Me } from '../../accounts/test/fakes'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -22,12 +23,14 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 }))
 const open = vi.hoisted(() => ({
   notes: [] as { key: string; path: string; text: string; revision: number }[],
+  putBack: [] as string[],
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     get worthKeeping() {
       return open.notes
     },
+    restoreVersion: (text: string) => Promise.resolve(open.putBack.push(text)),
   },
 }))
 const server = vi.hoisted(() => {
@@ -105,6 +108,16 @@ describe('the versions kept while a note is being written in', () => {
     await vi.advanceTimersByTimeAsync(2 * DEFAULT_MINUTES * MINUTE)
     expect(commands()).toEqual(['snapshot_note', 'snapshot_note'])
     stop()
+  })
+  test('an older version is put over the words only once those are kept', async () => {
+    const tab = { path: '/notes/a.md', note: { text: 'typed since' } } as unknown as Tab
+    sent.full = true
+    expect(await recovery.putBack('older', tab)).toBe(false)
+    expect(open.putBack).toEqual([])
+    sent.full = false
+    expect(await recovery.putBack('older', tab)).toBe(true)
+    expect(open.putBack).toEqual(['older'])
+    expect(sent.calls.at(-1)?.args).toEqual({ path: '/notes/a.md', content: 'typed since' })
   })
   test('keeps a version again once the words have moved, and not before', async () => {
     open.notes = [{ key: 'a', path: '/notes/a.md', text: 'one', revision: 1 }]
