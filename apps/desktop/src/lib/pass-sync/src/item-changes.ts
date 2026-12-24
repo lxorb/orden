@@ -18,7 +18,7 @@ import {
   type Put,
 } from './rows'
 import { mayEdit, mayManage } from './share-rules'
-import { changedVaultRow, newVaultRow } from './vault-made'
+import { askedVaults, changedVaultRow, type AskedVault } from './vault-made'
 
 type Which = (item: Item) => boolean
 type Make = (now: Item) => Partial<Envelope>
@@ -109,12 +109,14 @@ export async function importedItems(held: Held, imported: Imported, into: string
   const vaults: VaultRow[] = []
   const puts: Put[] = []
   if (into === 'new') {
+    const asked: AskedVault[] = []
     for (const one of given) {
       const id = newId()
       const folders: Folder[] = []
       puts.push(...importedPuts(id, folders, one, now))
-      vaults.push(await newVaultRow(held.opened, { name: one.name, folders }, id))
+      asked.push({ id, name: one.name, folders })
     }
+    vaults.push(...(await askedVaults(held, asked)))
   } else {
     const box = heldVault(held, into, mayManage)
     const folders = [...box.vault.folders]

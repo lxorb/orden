@@ -66,7 +66,7 @@ import type { Signed } from './share-call'
 import { mayManage, vaultForNew } from './share-rules'
 import { accountKeyringOf, changedKeyring, supersededMeta, supersededOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'
-import { changedVaultRow, newVaultRow } from './vault-made'
+import { askedVaults, changedVaultRow, newVaultRow } from './vault-made'
 import { useNativeStretcher } from './stretcher'
 
 export type { LockWay, PassSettings } from './settings'
@@ -323,9 +323,9 @@ export class PassStore {
   }
   createVault(meta: Partial<VaultMeta>): Promise<Vault> {
     return this.serial(async (held) => {
-      const row = await newVaultRow(held.opened, meta)
-      const change = { vaults: [row] }
-      return { change, answer: heldVault(await heldWith(held, change), row.id).vault }
+      const id = newId()
+      const change = { vaults: await askedVaults(held, [{ ...meta, id }]) }
+      return { change, answer: heldVault(await heldWith(held, change), id).vault }
     })
   }
   updateVault(id: string, meta: Partial<Omit<VaultMeta, 'folders'>>): Promise<void> {
