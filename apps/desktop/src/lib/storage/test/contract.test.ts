@@ -14,6 +14,7 @@ import {
   sets,
   settles,
 } from '../src/row'
+import type { Older } from '../src/api'
 
 type Texts = Readonly<Record<string, string>>
 type Step = Texts | 'look' | 'start' | 'record'
@@ -213,7 +214,12 @@ async function started() {
   const { recorded, storage, takeBack, whenRefused } = await import('../src/api')
   const refused = vi.fn()
   whenRefused(refused)
-  return { recorded, storage, refused, start: () => takeBack(Promise.resolve(null)) }
+  return {
+    recorded,
+    storage,
+    refused,
+    start: (older: Promise<Older | null> = Promise.resolve(null)) => takeBack(older),
+  }
 }
 test('a start puts back what the browser forgot, keeps what it knows better, and records that', async () => {
   const before = await started()
@@ -252,7 +258,7 @@ test('without its table the app starts with what the browser holds, says so, and
     throw new Error('no table')
   })
   const { recorded, storage, refused, start } = await started()
-  await start()
+  await expect(start()).rejects.toThrow('no table')
   expect(storage.getItem('orden:font')).toBe('Lato')
   expect(refused).toHaveBeenCalled()
   storage.setItem('orden:font', 'Inter')
@@ -273,6 +279,35 @@ test('an older version left a copy: it is taken for what this version never wrot
     '14',
     null,
   ])
+})
+test('a copy that was taken once never wins over what was recorded since', async () => {
+  const older = Promise.resolve({ values: { 'orden:font': 'older' }, gone: [] })
+  const before = await started()
+  await before.start(older)
+  before.storage.setItem('orden:font', 'newer')
+  await before.recorded()
+  localStorage.clear()
+  localStorage.setItem('orden:font', 'before')
+  const after = await started()
+  await after.start(older)
+  await after.recorded()
+  localStorage.clear()
+  const later = await started()
+  await later.start()
+  expect(later.storage.getItem('orden:font')).toBe('newer')
+})
+test('a start that cannot put everything back says so and leaves the older copy', async () => {
+  const before = await started()
+  before.storage.setItem('orden:font', 'Lato')
+  await before.recorded()
+  localStorage.clear()
+  const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new Error('full')
+  })
+  const after = await started()
+  await expect(after.start()).rejects.toThrow('full')
+  expect(after.refused).toHaveBeenCalled()
+  full.mockRestore()
 })
 test('two keys another window is writing stay one until the table has them', async () => {
   const rows = ['orden:font', 'orden:size'].map((key) => [key, { text: 'both', at: 90 }])

@@ -49,19 +49,14 @@ pub struct Kept {
     pub(crate) values: BTreeMap<String, String>,
     gone: Vec<String>,
 }
-pub(crate) fn read_back(folder: &Path) -> Kept {
+pub(crate) fn read_back(folder: &Path) -> std::io::Result<Kept> {
     let mut kept = Kept::default();
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return kept;
-    };
-    for entry in entries.flatten() {
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
         let Some(key) = entry.file_name().to_str().and_then(kept_key) else {
             continue;
         };
-        let Ok(text) = std::fs::read(entry.path()) else {
-            continue;
-        };
-        match serde_json::from_slice::<Said>(&text) {
+        match serde_json::from_slice::<Said>(&std::fs::read(entry.path())?) {
             Ok(Said::Value(value)) => {
                 kept.values.insert(key, value);
             }
@@ -69,12 +64,15 @@ pub(crate) fn read_back(folder: &Path) -> Kept {
             Err(_) => {}
         }
     }
-    kept
+    Ok(kept)
 }
 #[tauri::command(async)]
 pub fn kept_left(app: AppHandle) -> Option<Kept> {
     let folder = kept_folder(&app).ok().filter(|folder| folder.is_dir())?;
-    (!GIVEN.swap(true, Ordering::Relaxed)).then(|| read_back(&folder))
+    if GIVEN.swap(true, Ordering::Relaxed) {
+        return None;
+    }
+    read_back(&folder).ok()
 }
 #[tauri::command(async)]
 pub fn kept_taken(app: AppHandle) -> Result<(), String> {
@@ -112,9 +110,11 @@ mod tests {
         ] {
             write_down(folder, key, &said).expect("written");
         }
-        let kept = read_back(folder);
+        let kept = read_back(folder).expect("read");
         assert_eq!(kept.values.get("orden:font").map(String::as_str), Some("Lato"));
         assert_eq!(kept.values.get("orden:draft").map(String::as_str), Some("words"));
         assert_eq!(kept.gone, vec!["orden:old".to_string()]);
+        std::fs::create_dir(kept_file(folder, "orden:unread")).expect("a folder");
+        assert!(read_back(folder).is_err());
     }
 }

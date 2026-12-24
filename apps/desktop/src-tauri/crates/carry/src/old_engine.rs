@@ -435,7 +435,7 @@ mod tests {
         let config = scratch("update");
         let homes = [Home { chromium: Some(fixture()), databases: None, webkit: None }];
         carry(&config, &homes);
-        let kept = crate::kept::read_back(&config.join(crate::kept::FOLDER));
+        let kept = crate::kept::read_back(&config.join(crate::kept::FOLDER)).unwrap();
         assert_eq!(kept.values.get("orden:session").map(String::as_str), Some("the-token"));
         assert!(config.join(CARRIED).is_file());
         let _ = orden_base::carry::delete(&config);
@@ -448,13 +448,13 @@ mod tests {
         crate::kept::forget_now(&folder, "orden:device").unwrap();
         let homes = [Home { chromium: Some(fixture()), databases: None, webkit: None }];
         carry(&config, &homes);
-        let kept = crate::kept::read_back(&folder);
+        let kept = crate::kept::read_back(&folder).unwrap();
         assert_eq!(kept.values.get("orden:font").map(String::as_str), Some("Mono"));
         assert!(!kept.values.contains_key("orden:device"));
         assert_eq!(kept.values.get("orden:session").map(String::as_str), Some("the-token"));
         crate::kept::forget_now(&folder, "orden:session").unwrap();
         carry(&config, &homes);
-        assert!(!crate::kept::read_back(&folder).values.contains_key("orden:session"));
+        assert!(!crate::kept::read_back(&folder).unwrap().values.contains_key("orden:session"));
         let _ = orden_base::carry::delete(&config);
     }
     #[test]
@@ -471,7 +471,7 @@ mod tests {
             Home { chromium: None, databases: None, webkit: Some(former.clone()) },
         ];
         carry(&config, &homes);
-        let kept = crate::kept::read_back(&config.join(crate::kept::FOLDER));
+        let kept = crate::kept::read_back(&config.join(crate::kept::FOLDER)).unwrap();
         assert_eq!(kept.values.get("orden:session").map(String::as_str), Some("older"));
         let _ = orden_base::carry::delete(&config);
         let _ = orden_base::carry::delete(&former);

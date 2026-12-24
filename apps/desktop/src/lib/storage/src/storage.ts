@@ -170,13 +170,17 @@ function takeOlder({ values, gone }: Older): void {
     else say(key, text)
   }
 }
-export async function takeBack(older: Promise<Older | null>): Promise<void> {
-  const reading = inTable('readonly', (rows) => rows.getAll() as IDBRequest<Keyed[]>).catch(refuse)
-  const [rows, left] = await Promise.all([reading, older])
-  if (left) takeOlder(left)
-  const table = new Map(rows?.map(({ key, text, at }) => [key, { text, at }]))
+export const takeBack = (older: Promise<Older | null>): Promise<void> =>
+  taking(older).catch((error: unknown) => {
+    refuse(error)
+    throw error
+  })
+async function taking(older: Promise<Older | null>): Promise<void> {
+  const reading = inTable('readonly', (rows) => rows.getAll() as IDBRequest<Keyed[]>)
+  const [rows = [], left] = await Promise.all([reading, older])
+  const table = new Map(rows.map(({ key, text, at }) => [key, { text, at }]))
   put(putsBack(names(), get, table))
-  if (!rows) return
+  if (left) takeOlder(left)
   for (const key of keysCounted(names())) {
     const row = rowIn(get, key)
     if (row.at > (table.get(key) ?? NEVER).at) owed.set(key, { row, whence: 'found' })
