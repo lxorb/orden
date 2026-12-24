@@ -1,4 +1,4 @@
-use orden_base::Held as _;
+use orden_base::{Held as _, Slow};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -41,7 +41,7 @@ fn heard(app: &AppHandle, folders: Vec<String>) {
 }
 #[derive(Default)]
 pub struct Watching(
-    Mutex<Option<(RecommendedWatcher, HashMap<PathBuf, usize>)>>,
+    Slow<Option<(RecommendedWatcher, HashMap<PathBuf, usize>)>>,
     Mutex<HashMap<String, Vec<PathBuf>>>,
 );
 #[derive(Serialize, Clone)]
@@ -82,7 +82,7 @@ impl Watching {
         folder: &Path,
         hear: &mut Option<H>,
     ) -> Result<(), String> {
-        let mut held = self.0.held();
+        let mut held = self.0.slowly();
         if held.is_none() {
             let hear = hear.take().ok_or_else(|| "the watcher could not be made".to_owned())?;
             let watcher =
@@ -107,7 +107,7 @@ impl Watching {
     }
     fn remove(&self, owner: &str, folder: &Path) {
         let folder = orden_base::paths::folded(folder);
-        let mut held = self.0.held();
+        let mut held = self.0.slowly();
         let mine = {
             let mut ledger = self.owned();
             let mine = ledger.get_mut(owner).and_then(|folders| {
@@ -123,11 +123,13 @@ impl Watching {
             let_go(watcher, counts, &folder);
         }
     }
-    pub fn end_where(&self, owner: &str) {
-        let mut held = self.0.held();
-        let folders = self.owned().remove(owner).unwrap_or_default();
+    fn owned_by(&self, owner: &str) -> Vec<PathBuf> {
+        self.owned().remove(owner).unwrap_or_default()
+    }
+    fn let_all_go(&self, folders: &[PathBuf]) {
+        let mut held = self.0.slowly();
         if let Some((watcher, counts)) = held.as_mut() {
-            for folder in &folders {
+            for folder in folders {
                 let_go(watcher, counts, folder);
             }
         }
@@ -182,7 +184,9 @@ pub async fn explorer_unwatch(webview: Webview, folder: String) {
 }
 pub fn window_gone(app: &AppHandle, label: &str) {
     if let Some(watching) = app.try_state::<Watching>() {
-        watching.end_where(label);
+        let folders = watching.owned_by(label);
+        let app = app.clone();
+        orden_base::lane::aside(move || app.state::<Watching>().let_all_go(&folders));
     }
 }
 #[cfg(test)]
@@ -320,7 +324,7 @@ mod tests {
         let told = Mutex::new(told);
         let watching = Watching::default();
         let counted = |folder: &PathBuf| {
-            watching.0.held().as_ref().and_then(|(_, counts)| counts.get(folder).copied())
+            watching.0.slowly().as_ref().and_then(|(_, counts)| counts.get(folder).copied())
         };
         watching
             .add("main", gone.clone(), move |folders| {
@@ -352,7 +356,7 @@ mod tests {
         std::fs::create_dir(&two).expect("a folder");
         let watching = Watching::default();
         let counted = |folder: &PathBuf| {
-            watching.0.held().as_ref().and_then(|(_, counts)| counts.get(folder).copied())
+            watching.0.slowly().as_ref().and_then(|(_, counts)| counts.get(folder).copied())
         };
         watching.add("a", one.clone(), |_| {}).expect("watched");
         watching.add("a", one.clone(), |_| {}).expect("watched");
@@ -361,7 +365,7 @@ mod tests {
         assert_eq!(counted(&one), Some(3));
         watching.remove("b", &two);
         assert_eq!(counted(&two), Some(1));
-        watching.end_where("a");
+        watching.let_all_go(&watching.owned_by("a"));
         assert_eq!(counted(&one), Some(1));
         assert_eq!(counted(&two), None);
         watching.remove("a", &one);

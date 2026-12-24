@@ -1,8 +1,6 @@
 #![allow(unsafe_code)]
-use orden_base::Held as _;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
-use std::sync::Mutex;
 use std::time::Duration;
 
 use windows::core::PCWSTR;
@@ -27,7 +25,7 @@ use super::{Place, Raw, MOST_FRAMES, MOST_THREADS};
 
 static MAIN: AtomicU32 = AtomicU32::new(0);
 static HELD: AtomicU32 = AtomicU32::new(0);
-static ASKING: Mutex<()> = Mutex::new(());
+static ASKING: orden_base::Slow<()> = orden_base::Slow::new(());
 pub fn start() {
     mark_main();
 }
@@ -51,7 +49,7 @@ pub fn trace(ips: &mut [usize]) -> usize {
     len
 }
 pub fn every_thread(within: Duration) -> Vec<Raw> {
-    let _one_at_a_time = ASKING.held();
+    let _one_at_a_time = ASKING.slowly();
     let (told, heard) = mpsc::channel();
     orden_base::lane::aside(move || {
         let _ = told.send(walk_all());

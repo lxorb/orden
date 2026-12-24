@@ -4,7 +4,6 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use tauri::AppHandle;
 
 use orden_base::carry::copy_whole;
@@ -18,7 +17,7 @@ const FROM: &str = ".from";
 const RETIRED: &str = ".retired";
 const CONVERTING: &str = ".converting";
 const MAX_TRIES: usize = 500;
-static TAKING: Mutex<()> = Mutex::new(());
+static TAKING: orden_base::Slow<()> = orden_base::Slow::new(());
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub struct Moved {
     from: String,
@@ -39,7 +38,7 @@ pub fn outside_spaces() -> Option<String> {
 }
 #[tauri::command(async)]
 pub fn take_in_outside(app: AppHandle) -> Result<Option<TakenIn>, String> {
-    let _one = TAKING.held();
+    let _one = TAKING.slowly();
     let Some(folder) = outside_pending() else {
         return Ok(None);
     };
@@ -59,7 +58,7 @@ pub fn take_in_outside(app: AppHandle) -> Result<Option<TakenIn>, String> {
 }
 #[tauri::command(async)]
 pub fn settle_outside(app: AppHandle) -> Result<(), String> {
-    let _one = TAKING.held();
+    let _one = TAKING.slowly();
     let own = paths::spaces_dir(&app)?;
     let settings = config_dir(&app)?;
     SPACES_KEPT.keep(&settings, &own.to_string_lossy())?;

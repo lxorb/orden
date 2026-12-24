@@ -136,6 +136,7 @@ pub fn before_installer(app: &AppHandle) {
     if !settle(app, &listening(app)) {
         orden_base::trace::mark("update: installer starting with a window not settled");
     }
+    orden_crashes::crashes::written();
 }
 fn settle(app: &AppHandle, windows: &[String]) -> bool {
     change(app, |quit| quit.unsettled = windows.iter().cloned().collect());
@@ -340,7 +341,8 @@ fn change<R>(app: &AppHandle, change: impl FnOnce(&mut Quit) -> R) -> R {
     done
 }
 fn marked(app: &AppHandle) {
-    orden_crashes::crashes::may_end_unasked(|| state(app).seen().may_end_unasked());
+    let app = app.clone();
+    orden_crashes::crashes::may_end_unasked(move || state(&app).seen().may_end_unasked());
 }
 fn turn(app: &AppHandle, next: impl FnOnce(Stage) -> Stage) -> Stage {
     let was = state(app).change(|quit| {
