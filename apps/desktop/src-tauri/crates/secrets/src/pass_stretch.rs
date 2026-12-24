@@ -34,17 +34,12 @@ pub fn secret_stretched(
 }
 #[tauri::command]
 pub async fn pass_stretch(
-    webview: tauri::Webview,
     secret: String,
     salt: String,
     m: u32,
     t: u32,
     p: u32,
 ) -> Result<String, String> {
-    #[cfg(desktop)]
-    orden_base::labels::from_the_app(&webview)?;
-    #[cfg(mobile)]
-    let _ = webview;
     let secret = Zeroizing::new(secret);
     let salt =
         STANDARD.decode(salt.as_bytes()).map_err(|_| "the salt is not base64".to_string())?;

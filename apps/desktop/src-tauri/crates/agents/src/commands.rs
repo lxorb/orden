@@ -3,50 +3,37 @@ use tauri::{AppHandle, Manager as _};
 
 use crate::approvals::{Asking, Call};
 use crate::running::By;
-use crate::verbs::{self, Answer, Approval, Category, Code};
+use crate::verbs::{self, Answer, Approval, Category};
 use crate::{approvals, files, http, log, running, state, stop, Caller};
 
 #[tauri::command(async)]
 pub fn agents_stop(
-    webview: tauri::Webview,
     app: AppHandle,
     agent: Option<String>,
     thread: Option<String>,
     gone: Option<bool>,
-) -> Result<bool, String> {
-    orden_base::labels::from_the_app(&webview)?;
+) -> bool {
     if let Some(thread) = thread.filter(|one| crate::is_thread(one)) {
         stop::end_thread(&app, &thread);
         if gone.unwrap_or(false) {
             forget_always(&app, &thread);
         }
-        return Ok(false);
+        return false;
     }
-    Ok(match agent {
+    match agent {
         Some(agent) => {
             stop::halt(&app, &agent);
             false
         }
         None => stop::stop(&app),
-    })
+    }
 }
 #[tauri::command(async)]
-pub fn agents_resume(
-    webview: tauri::Webview,
-    app: AppHandle,
-    agent: Option<String>,
-) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_resume(app: AppHandle, agent: Option<String>) {
     stop::resume(&app, agent.as_deref());
-    Ok(())
 }
 #[tauri::command(async)]
-pub fn agents_paths(
-    webview: tauri::Webview,
-    app: AppHandle,
-    paths: Vec<String>,
-) -> Result<Vec<String>, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_paths(app: AppHandle, paths: Vec<String>) -> Result<Vec<String>, String> {
     let home = app.path().home_dir().ok();
     paths
         .iter()
@@ -54,17 +41,8 @@ pub fn agents_paths(
         .collect()
 }
 #[tauri::command]
-pub async fn agents_dialog_path(
-    webview: tauri::Webview,
-    app: AppHandle,
-    call: Call,
-    path: String,
-    write: bool,
-) -> Answer {
+pub async fn agents_dialog_path(app: AppHandle, call: Call, path: String, write: bool) -> Answer {
     orden_base::lane::off_the_runtime(move || -> Answer {
-        if let Err(why) = orden_base::labels::from_the_app(&webview) {
-            return Answer::error(Code::NotGranted, why);
-        }
         let grant = match running::grant_of(&app, &call) {
             Ok(grant) => grant,
             Err(refused) => return refused,
@@ -87,16 +65,8 @@ pub enum PictureFrom {
     Url(String),
 }
 #[tauri::command]
-pub async fn agents_picture(
-    webview: tauri::Webview,
-    app: AppHandle,
-    by: By,
-    from: PictureFrom,
-) -> Answer {
+pub async fn agents_picture(app: AppHandle, by: By, from: PictureFrom) -> Answer {
     orden_base::lane::off_the_runtime(move || -> Answer {
-        if let Err(why) = orden_base::labels::from_the_app(&webview) {
-            return Answer::error(Code::NotGranted, why);
-        }
         let caller = match by.caller(&app) {
             Ok(caller) => caller,
             Err(refused) => return refused,
@@ -122,7 +92,6 @@ pub fn agents_answer(
     allow: bool,
     always: Option<Always>,
 ) -> Result<Approval, String> {
-    orden_base::labels::from_the_app(&webview)?;
     let mut kept = always.is_none();
     let approval = approvals::answer(&app, webview.label(), &id, allow, |approval| {
         kept |= always.is_some_and(|always| keep_always(&app, approval, always));
@@ -156,21 +125,17 @@ fn forget_always(app: &AppHandle, thread: &str) {
 }
 #[tauri::command(async)]
 pub fn agents_keep_always(
-    webview: tauri::Webview,
     app: AppHandle,
     thread: String,
     kinds: Vec<String>,
 ) -> Result<bool, String> {
-    orden_base::labels::from_the_app(&webview)?;
     if !crate::is_thread(&thread) {
         return Err("that is no thread".to_owned());
     }
     state(&app).grants.carry_kinds(&app, &thread, kinds)
 }
 #[tauri::command(async)]
-#[allow(clippy::too_many_arguments)]
 pub fn agents_ask(
-    webview: tauri::Webview,
     app: AppHandle,
     call: Call,
     category: Category,
@@ -179,9 +144,6 @@ pub fn agents_ask(
     key: String,
     site: Option<String>,
 ) -> Answer {
-    if let Err(why) = orden_base::labels::from_the_app(&webview) {
-        return Answer::error(Code::NotGranted, why);
-    }
     let grant = match running::grant_of(&app, &call) {
         Ok(grant) => grant,
         Err(refused) => return refused,
@@ -196,35 +158,18 @@ pub fn agents_ask(
     approvals::ask(&app, asking).unwrap_or_else(|| Answer::ok(verbs::Nothing {}))
 }
 #[tauri::command(async)]
-pub fn agents_log(
-    webview: tauri::Webview,
-    app: AppHandle,
-    day: String,
-) -> Result<Vec<Value>, String> {
-    orden_base::labels::from_the_app(&webview)?;
-    Ok(log::read_day(&app, &day))
+pub fn agents_log(app: AppHandle, day: String) -> Vec<Value> {
+    log::read_day(&app, &day)
 }
 #[tauri::command(async)]
-pub fn agents_log_after(
-    webview: tauri::Webview,
-    app: AppHandle,
-    day: String,
-    from: u64,
-) -> Result<log::After, String> {
-    orden_base::labels::from_the_app(&webview)?;
-    Ok(log::read_after(&app, &day, from))
+pub fn agents_log_after(app: AppHandle, day: String, from: u64) -> log::After {
+    log::read_after(&app, &day, from)
 }
 #[tauri::command(async)]
-pub fn agents_log_days(webview: tauri::Webview, app: AppHandle) -> Result<Vec<String>, String> {
-    orden_base::labels::from_the_app(&webview)?;
-    Ok(log::days(&app))
+pub fn agents_log_days(app: AppHandle) -> Vec<String> {
+    log::days(&app)
 }
 #[tauri::command(async)]
-pub fn agents_log_clear(
-    webview: tauri::Webview,
-    app: AppHandle,
-    agent: Option<String>,
-) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_log_clear(app: AppHandle, agent: Option<String>) -> Result<(), String> {
     log::clear(&app, agent.as_deref())
 }

@@ -121,36 +121,27 @@ fn settle(app: &AppHandle) {
     });
 }
 #[tauri::command]
-pub fn tray_keep(webview: tauri::Webview, app: AppHandle, on: bool) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn tray_keep(app: AppHandle, on: bool) {
     with(|shell| shell.kept = on);
     settle(&app);
-    Ok(())
 }
 pub fn in_tray() -> bool {
     cfg!(any(windows, target_os = "macos")) && with(|shell| shell.kept || !shell.said.is_empty())
 }
 #[tauri::command]
-pub fn agents_shell(
-    webview: tauri::Webview,
-    app: AppHandle,
-    key: Option<String>,
-) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_shell(app: AppHandle, key: Option<String>) {
     with(|shell| shell.key = key);
     settle(&app);
-    Ok(())
 }
 #[tauri::command]
-pub fn agents_hold(webview: tauri::Webview, app: AppHandle, hide: bool) -> Result<bool, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_hold(webview: tauri::Webview, app: AppHandle, hide: bool) -> bool {
     let window = webview.window();
     let holds = cfg!(any(windows, target_os = "macos")) && hosts(&app, &window);
     if !hide {
-        return Ok(holds);
+        return holds;
     }
     if !holds || !in_tray() {
-        return Ok(false);
+        return false;
     }
     let _ = window.hide();
     let say = with(|shell| {
@@ -162,7 +153,7 @@ pub fn agents_hold(webview: tauri::Webview, app: AppHandle, hide: bool) -> Resul
     if say {
         notify(&app, "Orden is still running for your agents".to_owned(), String::new());
     }
-    Ok(true)
+    true
 }
 fn let_go(app: &AppHandle) {
     let Some(label) = with(|shell| shell.hidden.take()) else {

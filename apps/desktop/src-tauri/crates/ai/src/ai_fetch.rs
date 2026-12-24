@@ -168,16 +168,13 @@ pub async fn ai_fetch(
     body: Option<String>,
     output: Channel<Value>,
 ) -> Result<Head, String> {
-    orden_base::labels::from_the_app(&webview)?;
     let asked = asked_of(&url, &method, headers, body)?;
     let key = (webview.label().to_owned(), id);
     fetched(key, asked, move |message| output.send(message).is_ok()).await
 }
 #[tauri::command]
-pub fn ai_fetch_stop(webview: tauri::Webview, id: u32) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn ai_fetch_stop(webview: tauri::Webview, id: u32) {
     stop(&(webview.label().to_owned(), id));
-    Ok(())
 }
 #[cfg(test)]
 mod tests {
