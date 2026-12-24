@@ -436,9 +436,17 @@ export class ChatLog implements DurableObject {
   private noted(logged: Logged, effects: Effects, blockers: ReadonlySet<string>, people: readonly Reacher[]): void {
     this.flushSoon()
     if (logged.kind !== 'post' && logged.kind !== 'delete') return
+    if (logged.kind === 'delete') this.callOff(logged.target)
     const called = logged.kind === 'post' ? this.call(logged, effects, blockers, people) : new Set<Who>()
     const named = new Set([...called].map(hubIdOf))
     for (const { id, guest } of people) if (guest || !blockers.has(id)) this.owePoke(id, named.has(id))
+  }
+  private callOff(message: string): void {
+    const called = this.sql.exec<{ who: Who }>(
+      `delete from mentioned where seq in (select seq from events where message = ? and kind = 'post') returning who`,
+      message,
+    )
+    for (const { who } of called.toArray()) this.sql.exec('update members set dirty = 1 where who = ?', who)
   }
   private call(
     logged: Logged,

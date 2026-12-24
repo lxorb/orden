@@ -892,6 +892,16 @@ describe('chats', () => {
       expect(await first('reader')).toMatchObject({ mentions: 1 })
       expect(await first('linkWriter')).toMatchObject({ mentions: 0 })
     })
+    test('a message that is deleted calls nobody any more (#2819)', async () => {
+      const chat = await newChat()
+      const post = postOf('look', { mentions: [user('writer')] })
+      await send('owner', chat, post)
+      await fireAt(201_000, chat)
+      expect(await first('writer')).toMatchObject({ mentions: 1 })
+      await send('owner', chat, remove(post.message))
+      await fireAt(203_000, chat)
+      expect(await first('writer')).toMatchObject({ mentions: 0 })
+    })
     test('@everyone and @here call everybody when they are the first thing a cold chat hears (#459)', async () => {
       const chat = await newChat()
       logs.evict(chat)
