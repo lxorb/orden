@@ -139,7 +139,7 @@ const offeredIds = (): string[] =>
     .map((command) => command.id)
     .filter((id) => id.startsWith('export-'))
     .map((id) => id.slice('export-'.length))
-async function only(open: () => Promise<void> | void) {
+async function only(open: () => unknown) {
   for (const tab of [...workspace.tabs]) workspace.close(tab.id)
   await open()
 }
