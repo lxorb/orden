@@ -129,7 +129,6 @@ import {
   scanHeadings,
 } from '../../documents/src/api'
 import {
-  arrangementIn,
   arrivingWith,
   type Draft,
   frameDraft,
@@ -914,7 +913,7 @@ class Workspace {
     if (isRecord(kept) && holdsRetiredTab(kept.layout))
       unawaited(notice('Chats from other services are gone, so their tabs were closed'))
     this.layouts.restore()
-    this.arriving = state && arrangementIn(state)
+    this.arriving = state?.layout ?? null
     if (state) this.takeUp(state)
     await this.loadSpaces()
     this.spacesHeard()
@@ -932,13 +931,6 @@ class Workspace {
       return
     }
     if (state.layout) await this.applyLayout(state.layout, false)
-    else if (state.tabs?.length) await this.restoreStrip(state.tabs, state.active ?? 0)
-    else {
-      for (const path of state.openPaths ?? []) {
-        await this.openEntry(path, { activate: samePath(path, state.activePath) })
-      }
-      this.arriving = null
-    }
     for (const tab of this.tabs) tab.reading = false
     if (state.sets !== undefined) unawaited(startup.turn('doors').then(sets))
     this.onePane()
@@ -1228,14 +1220,6 @@ class Workspace {
   private stillEssential(path: string): boolean {
     const space = spaceHolding(this.spaces, path)
     return space === null || this.essentialsOf(space.root).some((one) => samePath(one, path))
-  }
-  private async restoreStrip(drafts: Draft[], active: number) {
-    const paneId = this.panes.focusedId
-    const restored = await this.tabsFrom(drafts, paneId)
-    const shown = restored[active] ?? restored[0]
-    this.panes.activate(shown?.paneId ?? paneId, shown?.id ?? null)
-    this.tabs = [...restored, ...this.tabs.filter((tab) => !restored.some((one) => one.note === tab.note))]
-    this.arriving = null
   }
   async applyLayout(layout: Layout, asked = true, ended?: () => void) {
     await this.opened.arranging(async () => {
