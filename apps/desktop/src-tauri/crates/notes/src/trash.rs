@@ -83,40 +83,41 @@ pub fn binned(
         return Err("nothing is there".into());
     }
     let entry = entry_for(from, name, kind, alone, arrived);
-    let into = trash_in(base).and_then(|dir| taken(&dir, out, &entry).map(|held| (dir, held)));
-    let (dir, held) = match (into, &aside) {
-        (Ok(into), _) => into,
-        (Err(error), Some(aside)) => return Err(put_back(aside, source, &error)),
-        (Err(error), None) => return Err(error),
-    };
-    kept(&dir, source, &held, entry).map(Wrote::Landed)
+    let done = trash_in(base).and_then(|dir| {
+        listed(&dir, entry, |held| {
+            move_whole(out, held, "delete")?;
+            if alone {
+                move_paper(source, held);
+            } else {
+                move_held(source, held);
+            }
+            Ok(())
+        })
+    });
+    done.map(Wrote::Landed).map_err(|error| match &aside {
+        Some(aside) => put_back(aside, source, &error),
+        None => error,
+    })
 }
 fn entry_for(from: String, name: String, kind: String, alone: bool, arrived: bool) -> TrashEntry {
     TrashEntry { id: new_id(), kind, name, from, trashed_at: clock::now(), apart: alone, arrived }
 }
-fn taken(dir: &Path, source: &Path, entry: &TrashEntry) -> Result<PathBuf, String> {
+fn listed(
+    dir: &Path,
+    entry: TrashEntry,
+    put: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<TrashEntry, String> {
+    ENTRIES.update(dir, |entries| {
+        entries.push(entry.clone());
+        Ok(())
+    })?;
     let slot = dir.join(&entry.id);
-    made(&slot)?;
-    let held = slot.join(&entry.name);
-    if let Err(error) = move_whole(source, &held, "delete") {
+    if let Err(error) = made(&slot).and_then(|()| put(&slot.join(&entry.name))) {
         let _ = fs::remove_dir(&slot);
+        let _ = forgotten(dir, &[entry.id]);
         return Err(error);
     }
-    Ok(held)
-}
-fn kept(dir: &Path, source: &Path, held: &Path, entry: TrashEntry) -> Result<TrashEntry, String> {
-    if entry.apart {
-        move_paper(source, held);
-    } else {
-        move_held(source, held);
-    }
-    let slot = dir.join(&entry.id);
-    recorded(dir, entry, || {
-        if move_whole(held, source, "restore").is_ok() {
-            restore_held(held, source);
-            let _ = fs::remove_dir(&slot);
-        }
-    })
+    Ok(entry)
 }
 pub(crate) fn set_aside(base: &Path, source: &Path) -> Result<(), String> {
     binned(base, source, "note".into(), true, false, None, held).map(drop)
@@ -136,17 +137,8 @@ pub(crate) fn words_kept(base: &Path, source: &Path, content: &str) -> Result<Tr
     if !is_name(&name) {
         return Err(format!("{name} is not a name Orden can keep"));
     }
-    let dir = trash_in(base)?;
     let entry = entry_for(from, name, "note".into(), false, false);
-    let slot = dir.join(&entry.id);
-    made(&slot)?;
-    if let Err(error) = write_atomically(&slot.join(&entry.name), content.as_bytes()) {
-        let _ = delete(&slot);
-        return Err(error);
-    }
-    recorded(&dir, entry, || {
-        let _ = delete(&slot);
-    })
+    listed(&trash_in(base)?, entry, |held| write_atomically(held, content.as_bytes()))
 }
 fn manifest_place(base: &Path, source: &Path) -> Result<(String, String), String> {
     let relative = below(base, source)
@@ -160,14 +152,6 @@ fn manifest_place(base: &Path, source: &Path) -> Result<(String, String), String
         .map(|name| name.to_string_lossy().to_string())
         .ok_or("that has no name")?;
     Ok((from, name))
-}
-fn recorded(dir: &Path, entry: TrashEntry, undo: impl FnOnce()) -> Result<TrashEntry, String> {
-    ENTRIES
-        .update(dir, |entries| {
-            entries.push(entry.clone());
-            Ok(entry)
-        })
-        .inspect_err(|_| undo())
 }
 pub(crate) fn space_renamed(base: &Path, from: &Path, to: &Path) {
     let (Some(from), Some(to)) = (from.file_name(), to.file_name()) else {
@@ -201,7 +185,14 @@ fn follows(dir: &Path, from: &str, to: &str) -> Result<(), String> {
 }
 #[tauri::command(async)]
 pub fn list_trash(app: AppHandle) -> Result<Vec<TrashEntry>, String> {
-    let mut entries = ENTRIES.read(&trash_dir(&app)?)?;
+    shown(&trash_dir(&app)?)
+}
+fn shown(dir: &Path) -> Result<Vec<TrashEntry>, String> {
+    let mut entries = ENTRIES.read(dir)?;
+    entries.retain(|entry| match fs::read_dir(dir.join(&entry.id)) {
+        Ok(mut held) => held.next().is_some(),
+        Err(error) => !says_gone(&error),
+    });
     entries.sort_by_key(|entry| std::cmp::Reverse(entry.trashed_at));
     Ok(entries)
 }
@@ -444,8 +435,8 @@ fn is_name(name: &str) -> bool {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::{
-        follows, is_name, is_slot, manifest_place, purge, purged, recorded, restore_target,
-        restored_held, TrashEntry, ENTRIES, MANIFEST,
+        follows, is_name, is_slot, listed, manifest_place, purge, purged, restore_target,
+        restored_held, shown, TrashEntry, ENTRIES, MANIFEST,
     };
     use orden_base::lane::off_the_runtime;
     use orden_base::trees::trees_in;
@@ -675,19 +666,21 @@ pub(crate) mod tests {
         assert_eq!(target, base.join("Report.pages 2.pdf"));
     }
     #[test]
-    fn a_recorded_entry_joins_the_manifest() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        write_manifest(dir.path(), &[entry("1-0", "Idea.md", "Work/Idea.md")]).expect("one");
-        let mut undone = false;
-        let kept = recorded(dir.path(), entry("1-1", "Plan.md", "Work/Plan.md"), || {
-            undone = true;
-        })
-        .expect("recorded");
-        assert_eq!(kept.name, "Plan.md");
-        assert!(!undone);
-        let read = read_manifest(dir.path());
-        assert_eq!(read.len(), 2);
-        assert_eq!(read[1].from, "Work/Plan.md");
+    fn a_file_whose_delete_was_cut_short_is_in_its_place_or_in_the_list() {
+        for moved in [false, true] {
+            let dir = a_space();
+            let (trash, file) = (dir.path().join(".trash"), dir.path().join("X.pdf"));
+            let cut = std::panic::catch_unwind(|| {
+                listed(&trash, entry("1-0", "X.pdf", "X.pdf"), |held| {
+                    if moved {
+                        orden_base::carry::rename_new(&file, held).expect("moved");
+                    }
+                    panic!("the power went");
+                })
+            });
+            assert!(cut.is_err());
+            assert_eq!((shown(&trash).expect("a list").len() == 1, file.exists()), (moved, !moved));
+        }
     }
     #[test]
     fn a_manifest_survives_the_round_trip() {
