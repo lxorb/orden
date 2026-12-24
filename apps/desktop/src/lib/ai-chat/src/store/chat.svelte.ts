@@ -2,7 +2,7 @@ import { untrack } from 'svelte'
 import { answerThreadSpaces } from '../../../automation/src/api'
 import { afterQuiet, whenQuiet, invoke, locksHere, onceAFrame, log, stands } from '../../../platform/src/api'
 import { unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
-import { message, prompt } from '../../../ui-kit/src/api'
+import { prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
 import { answerFreed, claimAnswer, goalFreed, unclaimAnswer } from '../chat/claims'
@@ -60,7 +60,7 @@ import { noUsage } from '../chat/usage'
 import { tasks } from '../commands/tasks.svelte'
 import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
-import { halted, readOutside, toldTurn } from '../chat/transcript'
+import { readOutside, toldTurn } from '../chat/transcript'
 import { adoptOldAsk, findParentsOnce } from './adopted'
 import { cutBy, isLive } from './answer'
 import { ANSWER_BEAT, AnswerWrites, KEEP_AT_MOST, KEEP_QUIET } from './answer-writes'
@@ -81,7 +81,8 @@ import { snapshot } from './snapshot'
 import { keepWaiting, leaveWaiting, type Waiting } from './waiting'
 import { mayBeKept, wordsBack } from './words-back'
 import { maySwitch, switchCost } from '../switch-cost'
-import { editMessage, lastMessage, openRewind, switchBranch } from '../review/index'
+import { checkpoints } from '../review/changes'
+import { editMessage, openRewind, switchBranch } from '../review/index'
 
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
 export type ChatHost = string
@@ -125,7 +126,7 @@ class Chat implements Panel {
     return this.open ? (spaceOfThread(this.open)?.root ?? null) : (workspace.activeSpace?.root ?? null)
   }
   threadOf(id: string): Thread | null {
-    return this.live.get(id) ?? (this.open?.id === id ? this.open : null)
+    return this.live.get(id) ?? null
   }
   get provider(): Provider | null {
     return providerOf(this.head)
@@ -153,13 +154,13 @@ class Chat implements Panel {
   }
   here(space: string): void {
     this.space = space
-    const open = this.open
-    if (!open || !isNew(open) || !space || open.space === space) return
-    if (this.running.includes(open.id)) return
-    open.space = space
+    if (this.open && space && this.isBlank(this.open)) this.open.space = space
+  }
+  private isBlank(thread: Thread): boolean {
+    return isNew(thread) && !this.running.includes(thread.id)
   }
   private moved(moves: readonly Move[]): void {
-    for (const thread of new Set([...this.live.values(), ...(this.open ? [this.open] : [])]))
+    for (const thread of this.live.values())
       for (const one of [thread, thread.own]) if (one?.provider) one.provider = movedTo(one.provider, moves)
     this.known.moved(moves)
     this.list.moved(moves)
@@ -179,7 +180,7 @@ class Chat implements Panel {
     const id =
       heads.find((one) => one.id === last)?.id ?? heads.find((one) => before.includes(one.id) && !one.archived)?.id
     const open = this.open
-    if (id && (!open || (isNew(open) && !this.running.includes(open.id)))) await this.openThread(id, false)
+    if (id && (!open || this.isBlank(open))) await this.openThread(id, false)
   }
   move(thread: Thread, event: SessionEvent): void {
     const was: SessionState = thread.archived ? 'archived' : (thread.state ?? FIRST_STATE)
@@ -210,12 +211,14 @@ class Chat implements Panel {
     if (!thread || this.running.includes(id)) return
     this.move(thread, { type: tasks.of(id).length ? 'wait' : 'idle' })
   }
-  async pin(id: string, on = true): Promise<void> {
+  private async change(id: string, by: (thread: Thread) => void): Promise<void> {
     const thread = await this.held(id)
     if (!thread) return
-    if (on) thread.pinned = Date.now()
-    else delete thread.pinned
+    by(thread)
     await this.changedHead(thread)
+  }
+  pin(id: string, on = true): Promise<void> {
+    return this.change(id, (thread) => putFields(thread, { pinned: on ? Date.now() : null }))
   }
   private spaceOf(id: string): string {
     return this.live.get(id)?.space ?? this.every.find((one) => one.id === id)?.space ?? this.space
@@ -228,8 +231,7 @@ class Chat implements Panel {
   }
   follow(provider: Provider | null): void {
     const thread = this.open
-    if (!thread || !isNew(thread) || !provider || thread.provider === provider.id) return
-    if (this.running.includes(thread.id)) return
+    if (!thread || !provider || thread.provider === provider.id || !this.isBlank(thread)) return
     thread.provider = provider.id
     thread.model = modelFor(provider)
     thread.effort = effortFor(provider.id, thread.model)
@@ -275,7 +277,7 @@ class Chat implements Panel {
     agentMarks.open = null
     this.choices++
     const open = this.open
-    if (open && isNew(open) && !this.running.includes(open.id) && !this.queued[open.id]?.length) {
+    if (open && this.isBlank(open) && !this.queued[open.id]?.length) {
       this.focus()
       return
     }
@@ -297,9 +299,9 @@ class Chat implements Panel {
     this.live.set(thread.id, isHere(thread))
     return { thread, ended: this.sendIn(thread, text, chips, around) }
   }
-  sendIn(thread: Thread, text: string, chips: Mention[], around: Around): Promise<Ended> {
+  sendIn(thread: Thread, text: string, chips: Mention[], around: Around, once?: Once): Promise<Ended> {
     return new Promise((settle) => {
-      this.enqueue(thread, { id: crypto.randomUUID(), text, chips, around, at: 'next', settle })
+      this.enqueue(thread, { ...queuedWords(text), chips, around, ...(once ? { once } : {}), settle })
     })
   }
   watched = $state.raw<Readonly<Record<string, readonly Turn[]>>>({})
@@ -354,11 +356,8 @@ class Chat implements Panel {
     thread.answered = Date.now()
     void this.changedHead(thread)
   }
-  async saw(id: string): Promise<void> {
-    const thread = await this.held(id)
-    if (!thread) return
-    thread.seen = Date.now()
-    await this.changedHead(thread)
+  saw(id: string): Promise<void> {
+    return this.change(id, (thread) => putFields(thread, { seen: Date.now() }))
   }
   showThreads(query = ''): void {
     if (this.listing && !query) {
@@ -489,7 +488,7 @@ class Chat implements Panel {
   startEdit(turn?: string): void {
     const thread = this.open
     if (!thread || this.answers(thread)) return
-    const message = turn ? thread.turns.find((one) => one.id === turn) : lastMessage(thread)
+    const message = turn ? thread.turns.find((one) => one.id === turn) : checkpoints(thread.turns).at(-1)
     if (message?.draft) this.saidEdit.begin(thread.id, message.id, message.draft.text)
   }
   cancelEdit(): void {
@@ -559,30 +558,14 @@ class Chat implements Panel {
     return this.turnWith(thread, text, [], once)
   }
   turnWith(thread: Thread, text: string, attached: readonly Attached[], once?: Once): Promise<Ended> {
-    return new Promise((settle) => {
-      this.enqueue(thread, {
-        id: crypto.randomUUID(),
-        text,
-        chips: attached.map((one) => ({
-          kind: 'words' as const,
-          id: one.label,
-          label: one.label,
-          text: one.text,
-        })),
-        around: { front: null, selection: '' },
-        at: 'next',
-        ...(once ? { once } : {}),
-        ...(once?.signal ? { signal: once.signal } : {}),
-        settle,
-      })
-    })
+    const chips = attached.map((one) => ({ ...one, kind: 'words' as const, id: one.label }))
+    return this.sendIn(thread, text, chips, { front: null, selection: '' }, once)
   }
   private async run(thread: Thread, send: Queued): Promise<void> {
     const { text, chips, around, once } = send
     if (!ai.provider(thread.provider)) {
       const ended = refused(new Error(NO_PROVIDER))
       this.unsent(thread, ended, send)
-      if (send.settle) this.sends.drop(thread.id, send.id)
       send.settle?.(ended)
       return
     }
@@ -597,10 +580,9 @@ class Chat implements Panel {
       })
       const { front, selection, picked = null } = around
       const gathered = draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
-      const draft = await until(signal, gathered).catch((error: unknown) => {
-        if (send.settle) this.sends.drop(thread.id, send.id)
-        return signal.aborted ? endedBy('stopped') : refused(error)
-      })
+      const draft = await until(signal, gathered).catch((error: unknown) =>
+        signal.aborted ? endedBy('stopped') : refused(error),
+      )
       if ('stop' in draft) return draft
       this.sends.gathered(thread.id, send.id)
       const ended = await this.sendDraft(thread, { id: send.id, ...draft }, signal).catch(refused)
@@ -618,25 +600,28 @@ class Chat implements Panel {
   ): Promise<Ended | null> {
     const { signal } = this.begin(thread, sent)
     const stop = () => this.abort(thread.id, 'stop')
-    send?.signal?.addEventListener('abort', stop)
-    if (send?.signal?.aborted) stop()
+    const asker = send?.once?.signal
+    asker?.addEventListener('abort', stop)
+    if (asker?.aborted) stop()
     if (!(await this.claimed(thread, signal))) {
-      send?.signal?.removeEventListener('abort', stop)
-      if (signal.aborted && send?.settle) this.sends.drop(thread.id, send.id)
+      asker?.removeEventListener('abort', stop)
+      const ended = signal.aborted ? endedBy('stopped') : null
+      if (ended) this.unsent(thread, ended, send)
       this.yielded(thread)
-      return signal.aborted ? endedBy('stopped') : null
+      return ended
     }
     let ended = endedBy('end')
     try {
       ended = await work(signal)
     } finally {
-      send?.signal?.removeEventListener('abort', stop)
+      asker?.removeEventListener('abort', stop)
       this.unsent(thread, ended, send)
       await this.ended(thread, signal.aborted, ended, send)
     }
     return ended
   }
   private unsent(thread: Thread, { stop, turn, error }: Ended, send?: Queued): void {
+    if (send?.settle) this.sends.drop(thread.id, send.id)
     if (stop === 'stopped' || turn || !error) return
     if (thread === this.open) this.trouble = error
     if (send && !send.settle && this.giveBack(thread, send)) this.sends.hold(thread.id, true)
@@ -891,8 +876,7 @@ class Chat implements Panel {
       })
   }
   stop(): void {
-    const id = this.open?.id
-    if (id) this.stopIn(id)
+    if (this.open) this.stopIn(this.open.id)
   }
   closeSession(thread: Thread, from = thread.provider): void {
     const provider = ai.provider(from)
@@ -971,16 +955,14 @@ class Chat implements Panel {
       })
       return
     }
-    let at = thread.turns.length - 1
-    while (at >= 0 && (thread.turns[at]?.role !== 'you' || thread.turns[at]?.steered)) at--
-    const asked = thread.turns[at]
+    const asked = checkpoints(thread.turns).at(-1)
     const draft = asked?.draft
     if (!draft) return
     if (!ai.provider(thread.provider)) {
       if (thread === this.open) this.trouble = NO_PROVIDER
       return
     }
-    lend(thread, { turns: thread.turns.slice(0, at) })
+    lend(thread, { turns: thread.turns.slice(0, thread.turns.indexOf(asked)) })
     this.everything = true
     this.redraw()
     void this.answering(thread, draft, (signal) => this.sendDraft(thread, draft, signal, asked.at, true).catch(refused))
@@ -1060,22 +1042,15 @@ class Chat implements Panel {
     return ended?.stop
   }
   private async compacted(thread: Thread, focus?: string): Promise<Stop | undefined> {
-    if (thread.turns.length && providerOf(thread))
-      return await this.alone(thread, (signal) => this.compacting(thread, focus, signal))
-  }
-  private async compacting(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<Stop> {
     const provider = providerOf(thread)
-    if (!provider) return 'error'
-    const work = engineOf(provider.kind).then(async (engine): Promise<Stop> => {
-      if (!signal.aborted) await engine.compact(thread, focus, signal)
-      return signal.aborted ? 'stopped' : 'end'
+    if (!provider || !thread.turns.length) return
+    return await this.alone(thread, async (signal) => {
+      const work = engineOf(provider.kind).then((one) => signal.aborted || one.compact(thread, focus, signal))
+      const ended = await until(signal, work).then(() => endedBy('end'), refused)
+      if (signal.aborted) thread.turns.push(toldTurn({ kind: 'notice', code: 'stopped', text: '' }))
+      else this.unsent(thread, ended)
+      return ended.stop
     })
-    const stop = await Promise.race([halted<Stop>(signal, 'stopped'), work]).catch((error: unknown): Stop => {
-      if (thread === this.open) this.trouble = message(error, 'The model did not answer.')
-      return 'error'
-    })
-    if (stop === 'stopped') thread.turns.push(toldTurn({ kind: 'notice', code: 'stopped', text: '' }))
-    return stop
   }
   openContext(): void {
     this.popover = 'context'
@@ -1090,7 +1065,7 @@ class Chat implements Panel {
     if (!this.dropped.includes(key)) this.dropped = [...this.dropped, key]
   }
   async rename(name?: string, id = this.open?.id): Promise<void> {
-    const thread = id ? await this.held(id) : null
+    const thread = await this.held(id)
     if (!thread) return
     const named = name ?? (await prompt.ask({ title: 'Rename', value: thread.title }))
     if (!named?.trim()) return
@@ -1111,8 +1086,8 @@ class Chat implements Panel {
   voice(on?: boolean): void {
     void pressLoaded(() => import('./dictate.svelte')).then(({ dictation }) => dictation.toggle(on))
   }
-  private async held(id: string): Promise<Thread | null> {
-    if (!this.live.has(id)) {
+  private async held(id = ''): Promise<Thread | null> {
+    if (id && !this.live.has(id)) {
       const read = await this.reads.read(id, () => latestThread(this.spaceOf(id), id))
       if (!read || isDeleted(id)) return null
       if (!this.live.has(id)) this.live.set(id, Object.assign(read, this.list.settled(read)))
@@ -1144,7 +1119,6 @@ class Chat implements Panel {
     void this.setArchived(id, false)
   }
   private async setArchived(id: string | undefined, archived: boolean): Promise<void> {
-    if (!id) return
     const thread = await this.held(id)
     if (!thread) return
     this.move(thread, { type: archived ? 'archive' : 'unarchive' })
@@ -1172,18 +1146,14 @@ class Chat implements Panel {
       return
     }
     this.end(id, 'delete')
-    this.forgetThread(id)
-    this.list.again()
   }
   heardDeleted(id: string): void {
     this.end(id, 'delete', false)
-    this.forgetThread(id)
-    this.list.again()
   }
   private end(id: string, how: 'stop' | 'archive' | 'delete', tell = true): void {
     this.abort(id, 'stop')
     if (tell) void invoke('agents_stop', { thread: id, gone: how === 'delete' }).catch(() => undefined)
-    void untilLoaded(() => import('../helpers/helpers.svelte')).then(({ helpers }) => helpers.stopUnder(id))
+    void helpersLoaded().then(({ helpers }) => helpers.stopUnder(id))
     if (tell && how !== 'delete') sayStopped(id)
     if (how === 'stop') return
     const thread = this.threadOf(id)
@@ -1192,19 +1162,20 @@ class Chat implements Panel {
     if (how === 'archive') return
     for (const one of this.queued[id] ?? []) one.settle?.(endedBy('stopped'))
     this.sends.clear(id)
-  }
-  private forgetThread(id: string): void {
-    void untilLoaded(() => import('../helpers/helpers.svelte')).then(({ helpers }) => helpers.forget(id))
+    void helpersLoaded().then(({ helpers }) => helpers.forget(id))
     this.saidEdit.end(id)
     this.queuedEdit.end(id)
     this.live.delete(id)
-    if (this.open?.id !== id) return
-    this.open = null
-    this.newThread()
+    if (this.open?.id === id) {
+      this.open = null
+      this.newThread()
+    }
+    this.list.again()
   }
 }
+const helpersLoaded = () => untilLoaded(() => import('../helpers/helpers.svelte'))
 export const chat = new Chat()
-void untilLoaded(() => import('../helpers/helpers.svelte')).then(({ helpers }) => {
+void helpersLoaded().then(({ helpers }) => {
   helpers.released = (thread) => chat.closeSession(thread)
 })
 owes('work', () => {

@@ -86,7 +86,6 @@ vi.mock('../../ai-providers/src/api', async (original) => ({
 const rewinds = vi.hoisted(() => [] as unknown[])
 vi.mock('../src/review/index', () => ({
   editMessage: () => Promise.resolve(),
-  lastMessage: () => null,
   openRewind: (...args: unknown[]) => void rewinds.push(args),
   switchBranch: () => true,
 }))
