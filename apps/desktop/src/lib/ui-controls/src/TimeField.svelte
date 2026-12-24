@@ -38,6 +38,7 @@
     if (clock !== value) onchange(clock)
   }
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    if (event.key === 'Escape') event.currentTarget.value = shown
     if (event.key === 'Enter') {
       settle(event.currentTarget)
       return

@@ -73,7 +73,8 @@
     else keep(said.iso, said.clock)
   }
   function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
-    if (event.key === 'Enter') {
+    if (event.key === 'Escape') event.currentTarget.value = shown
+    else if (event.key === 'Enter') {
       settle(event.currentTarget)
     } else if (event.key === 'ArrowDown' && !open) {
       event.preventDefault()
