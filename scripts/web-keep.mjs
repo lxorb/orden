@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 const DAY = 86_400_000
 const MOST = Number(process.env.ORDEN_WEB_KEEP_MOST) || 40_000
@@ -59,12 +60,23 @@ const fresh = Object.entries(sides)
     files: [...names].sort(),
   }))
 const base = origin.replace(/\/+$/, '')
-const answered = await fetch(`${base}/assets/kept.json?at=${now}`, { cache: 'no-store' })
-if (!answered.ok && answered.status !== 404) {
-  console.error(`${base}/assets/kept.json answered ${answered.status}; nothing kept, nothing to deploy`)
-  process.exit(1)
+async function served(name) {
+  let said
+  for (const wait of [0, 500, 2_000]) {
+    await sleep(wait)
+    try {
+      const answer = await fetch(`${base}/assets/${name}`, { signal: AbortSignal.timeout(30_000) })
+      if (answer.status === 404) return null
+      if (answer.ok) return Buffer.from(await answer.arrayBuffer())
+      said = answer.status
+    } catch (error) {
+      said = error
+    }
+  }
+  throw new Error(`${base}/assets/${name} did not answer; nothing to deploy`, { cause: said })
 }
-const live = (answered.ok ? await answered.json().catch(() => null) : null) ?? {}
+const list = await served(`kept.json?at=${now}`)
+const live = list ? JSON.parse(list) : {}
 function earlier() {
   if (Array.isArray(live.builds) && Array.isArray(live.names)) {
     return live.builds.flatMap((one) =>
@@ -117,14 +129,14 @@ for (const one of before) {
 const there = new Set(own)
 let gone = 0
 async function carry(name) {
-  const answer = await fetch(`${base}/assets/${name}`)
-  if (!answer.ok) {
+  const bytes = await served(name)
+  if (!bytes) {
     gone += 1
     return
   }
   const target = join(assets, name)
   mkdirSync(dirname(target), { recursive: true })
-  writeFileSync(target, Buffer.from(await answer.arrayBuffer()))
+  writeFileSync(target, bytes)
   there.add(name)
 }
 const queue = [...held].filter((name) => !own.has(name))
