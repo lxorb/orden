@@ -131,7 +131,7 @@ export function openCodeStatus(): Promise<Status> {
 export function stopOpenCode(): Promise<Status> {
   return invoke<Status>('opencode_stop')
 }
-export function isEvent(value: unknown): value is Event {
+function isEvent(value: unknown): value is Event {
   if (typeof value !== 'object' || value === null) return false
   const fields = value as Record<string, unknown>
   return typeof fields.type === 'string' && typeof fields.properties === 'object' && fields.properties !== null
