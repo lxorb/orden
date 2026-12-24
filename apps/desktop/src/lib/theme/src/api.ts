@@ -29,4 +29,4 @@ export {
 } from './legibility'
 export { paintsOver, SHARED, valueOf } from './settings'
 export { stamped, stampOf } from './stamp'
-export { appSettings, BUILT_INS, chosenFirst, isBuiltIn, theme } from './theme.svelte'
+export { appSettings, BUILT_INS, isBuiltIn, theme } from './theme.svelte'
