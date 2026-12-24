@@ -4,170 +4,88 @@ export interface Point {
   x: number
   y: number
 }
-export interface Stop {
-  at: number
-  to: () => Point | null
-  press?: boolean
-}
-export type Look = 'user' | 'ai' | 'touch' | 'pen'
 const PEN = 'M4 28 L7 19 L22 4 L28 10 L13 25 Z M7 19 L13 25'
-export function boxOf(selector: string, inside: ParentNode = document): Point | null {
-  const found = inside.querySelector(selector)
-  if (!found) return null
-  const box = found.getBoundingClientRect()
-  return box.width || box.height ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
+export function boxOf(selector: string): Point | null {
+  const box = document.querySelector(selector)?.getBoundingClientRect()
+  return box && (box.width || box.height) ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
 }
-export const searchButton = () => boxOf('button[aria-label="Search notes and commands"]:not([inert] *)')
 export function onPlane(host: string, camera: { x: number; y: number; scale: number }, point: Point): Point | null {
-  const found = document.querySelector(host)
-  if (!found) return null
-  const box = found.getBoundingClientRect()
+  const box = document.querySelector(host)?.getBoundingClientRect()
+  if (!box) return null
   return {
     x: box.left + box.width / 2 + (point.x - camera.x) * camera.scale,
     y: box.top + box.height / 2 + (point.y - camera.y) * camera.scale,
   }
 }
 const SIZE = 48
-const REACH = SIZE
 const SVG = 'http://www.w3.org/2000/svg'
-const AI_BODY = '#7c6bf5'
-const dark = () => document.documentElement.dataset.theme !== 'light'
+const LIGHT = '#ffffff'
+const DARK = '#000000'
+const INK = '#111318'
+const placed = (left: number, top: number, look: string) =>
+  `position:absolute;left:${SIZE + left}px;top:${SIZE + top}px;${look}`
+function round(size: number, look: string): HTMLElement {
+  const div = document.createElement('div')
+  div.style.cssText = placed(-size / 2, -size / 2, `width:${size}px;height:${size}px;border-radius:50%;${look}`)
+  return div
+}
+function drawing(size: number, view: number, look: string, paths: readonly { d: string; look: string }[]) {
+  const svg = document.createElementNS(SVG, 'svg')
+  svg.setAttribute('viewBox', `0 0 ${view} ${view}`)
+  svg.style.cssText = `${look};width:${size}px;height:${size}px;overflow:visible`
+  for (const one of paths) {
+    const path = document.createElementNS(SVG, 'path')
+    path.setAttribute('d', one.d)
+    path.style.cssText = one.look
+    svg.append(path)
+  }
+  return svg
+}
+const penDrawn = () =>
+  drawing(44, 32, placed(-5.5, -38.5, 'filter:drop-shadow(0 2px 3px rgb(0 0 0 / 0.35))'), [
+    { d: PEN, look: `fill:${LIGHT};stroke:${INK};stroke-width:2;stroke-linejoin:round` },
+  ])
+function shapeDrawn(name: Shape) {
+  const { hot, parts } = SHAPES[name]
+  const [left, top] = hot.map((one) => (-one * SIZE) / 256)
+  return drawing(
+    SIZE,
+    256,
+    placed(left ?? 0, top ?? 0, 'filter:drop-shadow(0 2px 3px rgb(0 0 0 / 0.3))'),
+    parts.map(({ d, fill, outlined }) => ({
+      d,
+      look: `fill:var(--${fill});${outlined ? 'stroke:var(--edge);stroke-width:17' : ''}`,
+    })),
+  )
+}
 export class Pointer {
   private readonly root = document.createElement('div')
-  private readonly ring = document.createElement('div')
+  private readonly ring = round(60, 'border:3px solid #7c6bf5;opacity:0')
   private readonly shapes = new Map<Shape, SVGSVGElement>()
   private shown = ''
-  private shape: Shape = 'arrow'
-  private painted = ''
   private last: Point | null = null
-  constructor(
-    private readonly look: Look,
-    label?: string,
-  ) {
-    this.root.setAttribute('aria-hidden', 'true')
-    Object.assign(this.root.style, {
-      position: 'fixed',
-      left: `${-REACH}px`,
-      top: `${-REACH}px`,
-      width: `${REACH * 2}px`,
-      height: `${REACH * 2}px`,
-      zIndex: '2147483647',
-      pointerEvents: 'none',
-      willChange: 'transform',
-      display: 'none',
-    })
-    Object.assign(this.ring.style, {
-      position: 'absolute',
-      left: `${REACH - 30}px`,
-      top: `${REACH - 30}px`,
-      width: '60px',
-      height: '60px',
-      borderRadius: '50%',
-      border: `3px solid ${AI_BODY}`,
-      opacity: '0',
-    })
-    this.root.append(this.ring)
-    if (look === 'touch') {
-      const dot = document.createElement('div')
-      Object.assign(dot.style, {
-        position: 'absolute',
-        left: `${REACH - 17}px`,
-        top: `${REACH - 17}px`,
-        width: '34px',
-        height: '34px',
-        borderRadius: '50%',
-        background: 'rgb(255 255 255 / 0.7)',
-        border: '3px solid #111318',
-        boxShadow: '0 2px 8px rgb(0 0 0 / 0.35)',
-      })
-      this.root.append(dot)
-    } else if (look === 'pen') {
-      const svg = document.createElementNS(SVG, 'svg')
-      svg.setAttribute('width', '44')
-      svg.setAttribute('height', '44')
-      svg.setAttribute('viewBox', '0 0 32 32')
-      Object.assign(svg.style, {
-        position: 'absolute',
-        left: `${REACH - 5.5}px`,
-        top: `${REACH - 38.5}px`,
-        overflow: 'visible',
-        filter: 'drop-shadow(0 2px 3px rgb(0 0 0 / 0.35))',
-      })
-      const path = document.createElementNS(SVG, 'path')
-      path.setAttribute('d', PEN)
-      path.setAttribute('fill', '#ffffff')
-      path.setAttribute('stroke', '#111318')
-      path.setAttribute('stroke-width', '2')
-      path.setAttribute('stroke-linejoin', 'round')
-      svg.append(path)
-      this.root.append(svg)
-    } else
-      for (const [name, { hot, parts }] of Object.entries(SHAPES) as [Shape, (typeof SHAPES)[Shape]][]) {
-        const svg = document.createElementNS(SVG, 'svg')
-        svg.setAttribute('width', String(SIZE))
-        svg.setAttribute('height', String(SIZE))
-        svg.setAttribute('viewBox', '0 0 256 256')
-        Object.assign(svg.style, {
-          position: 'absolute',
-          left: `${REACH - (hot[0] * SIZE) / 256}px`,
-          top: `${REACH - (hot[1] * SIZE) / 256}px`,
-          overflow: 'visible',
-          display: name === 'arrow' ? 'block' : 'none',
-          filter: 'drop-shadow(0 2px 3px rgb(0 0 0 / 0.3))',
-        })
-        for (const part of parts) {
-          const path = document.createElementNS(SVG, 'path')
-          path.setAttribute('d', part.d)
-          path.dataset.fill = part.fill
-          if (part.outlined) {
-            path.setAttribute('stroke-width', '17')
-            path.dataset.outlined = 'yes'
-          }
-          svg.append(path)
-        }
-        this.shapes.set(name, svg)
-        this.root.append(svg)
-      }
-    if (label) {
-      const tag = document.createElement('div')
-      tag.textContent = label
-      Object.assign(tag.style, {
-        position: 'absolute',
-        left: `${REACH + 34}px`,
-        top: `${REACH + 30}px`,
-        padding: '2px 8px',
-        borderRadius: '8px',
-        background: AI_BODY,
-        color: '#ffffff',
-        font: '600 13px/1.4 system-ui, sans-serif',
-        whiteSpace: 'nowrap',
-      })
-      this.root.append(tag)
-    }
-    this.paint()
-    this.root.dataset.covers = ''
-    document.body.append(this.root)
+  constructor(look: 'mouse' | 'touch' | 'pen') {
+    const { root } = this
+    root.setAttribute('aria-hidden', 'true')
+    root.style.cssText = `position:fixed;left:${-SIZE}px;top:${-SIZE}px;width:${SIZE * 2}px;height:${SIZE * 2}px;z-index:2147483647;pointer-events:none;will-change:transform;display:none`
+    root.append(this.ring)
+    if (look === 'touch')
+      root.append(
+        round(34, `background:rgb(255 255 255 / 0.7);border:3px solid ${INK};box-shadow:0 2px 8px rgb(0 0 0 / 0.35)`),
+      )
+    else if (look === 'pen') root.append(penDrawn())
+    else for (const name of ['arrow', 'hand', 'text'] as const) this.shapes.set(name, shapeDrawn(name))
+    root.append(...this.shapes.values())
+    root.dataset.covers = ''
+    document.body.append(root)
   }
-  private paint(): void {
-    const body = this.look === 'ai' ? AI_BODY : dark() ? '#ffffff' : '#000000'
-    const edge = this.look === 'ai' || !dark() ? '#ffffff' : '#000000'
-    const key = `${body}${edge}`
-    if (key === this.painted) return
-    this.painted = key
-    for (const svg of this.shapes.values())
-      for (const path of svg.querySelectorAll<SVGPathElement>('path')) {
-        path.setAttribute('fill', path.dataset.fill === 'edge' ? edge : body)
-        if (path.dataset.outlined) path.setAttribute('stroke', edge)
-      }
-  }
-  private reshape(at: Point): void {
-    if (!this.shapes.size) return
+  private dress(at: Point): void {
+    const [body, edge] = document.documentElement.dataset.theme === 'light' ? [DARK, LIGHT] : [LIGHT, DARK]
+    this.root.style.setProperty('--body', body)
+    this.root.style.setProperty('--edge', edge)
     const under = document.elementFromPoint(at.x, at.y)
-    const next = shapeOf(under ? getComputedStyle(under).cursor : 'auto', under)
-    if (next === this.shape) return
-    this.shapes.get(this.shape)?.style.setProperty('display', 'none')
-    this.shapes.get(next)?.style.setProperty('display', 'block')
-    this.shape = next
+    const shape = shapeOf(under ? getComputedStyle(under).cursor : 'auto', under)
+    for (const [name, svg] of this.shapes) svg.style.display = name === shape ? 'block' : 'none'
   }
   where(): Point | null {
     return this.last
@@ -177,13 +95,9 @@ export class Pointer {
     const key = at ? `${at.x.toFixed(1)},${at.y.toFixed(1)},${press.toFixed(2)}` : ''
     if (key === this.shown) return
     this.shown = key
-    if (!at) {
-      this.root.style.display = 'none'
-      return
-    }
-    this.paint()
-    this.reshape(at)
-    this.root.style.display = 'block'
+    this.root.style.display = at ? 'block' : 'none'
+    if (!at) return
+    if (this.shapes.size) this.dress(at)
     this.root.style.transform = `translate(${at.x}px, ${at.y}px) scale(${1 - 0.12 * press})`
     this.ring.style.opacity = String(press)
     this.ring.style.transform = `scale(${1.6 - 0.6 * press})`
