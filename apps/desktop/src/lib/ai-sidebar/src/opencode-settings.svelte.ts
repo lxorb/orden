@@ -1,4 +1,5 @@
 import { type OpenCodeGroup, type SettingField, type SettingOption, unawaited } from '@orden/contracts'
+import { opencodeOn } from '../../gates/src/api'
 import { modes } from '../../modes/src/api'
 import {
   type Agent,
@@ -132,7 +133,7 @@ class Settings {
   keys = $state.raw<string[] | null>(null)
   waiting = $state<string | null>(null)
   wrong = $state<string | null>(null)
-  private readonly usable = $derived(engine.usable)
+  private readonly usable = $derived(engine.usable && opencodeOn())
   constructor() {
     void configSchema().then(
       (one) => (this.schema = one.default as Schema),
