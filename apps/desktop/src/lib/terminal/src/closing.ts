@@ -5,6 +5,7 @@ import { isOnlineTab } from '../../online-terms/src/api'
 import { invoke } from '../../platform/src/api'
 import { isUnsaved, type Tab } from '../../documents/src/api'
 import { gone, left, placeOf, shellTabs } from './leaving.svelte'
+import { orMayRun } from './or-say'
 import { ptyOf, sessionEnded } from './running'
 import { readSpec } from './spec'
 
@@ -48,8 +49,12 @@ function unkeptOnline(closing: readonly Tab[], every: readonly Tab[]): Tab[] {
 async function endSessions(tabs: readonly Tab[]): Promise<void> {
   if (!tabs.length) return
   const { endSession } = await untilLoaded(() => import('./online/calls'))
-  const sessions = tabs.flatMap((tab) => termOf(tab.doc)?.session ?? [])
-  await Promise.all(sessions.map((one) => endSession(one).catch(() => undefined)))
+  await Promise.all(
+    tabs.flatMap((tab) => {
+      const session = termOf(tab.doc)?.session
+      return session ? [orMayRun(tab.shown, endSession(session))] : []
+    }),
+  )
 }
 async function runs(tab: Tab, closing: readonly Tab[]): Promise<boolean> {
   const spec = readSpec(tab.doc)

@@ -3,6 +3,7 @@ import { identifier, invoke, isNumber, isRecord, isString } from '../../../platf
 import { spaceMoving, spaceSets, workspace } from '../../../workspace/src/api'
 import type { Tab } from '../../../documents/src/api'
 import type { Allowed } from '../running'
+import { orMayRun } from '../or-say'
 import { endKept } from '../source'
 import { filled, hostIdOf, readSpec, writeSpec } from '../spec'
 
@@ -117,12 +118,12 @@ class HeldSessions {
   }
   async endIdle(may: Allowed): Promise<void> {
     const idle = this.idle()
-    for (const row of idle) await endKept(row.key, may)
+    for (const row of idle) await orMayRun(row.name, endKept(row.key, may))
     if (idle.length) await this.refresh()
   }
-  async end({ key }: HeldRow, may: Allowed): Promise<void> {
+  async end({ key, name }: HeldRow, may: Allowed): Promise<void> {
     this.list = this.list.filter((one) => one.key !== key)
-    await endKept(key, may)
+    await orMayRun(name, endKept(key, may))
     const ended = holds(key)
     for (const { id } of workspace.tabs) {
       const behind = workspace.twinOf(id)

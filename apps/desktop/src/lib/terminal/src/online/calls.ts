@@ -162,5 +162,7 @@ export async function endSession(id: string): Promise<void> {
   await request<unknown>(`/v2/online/terms/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     token: token(),
+  }).catch((error: unknown) => {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error
   })
 }

@@ -46,8 +46,7 @@ export function remoteShell(host: string): Promise<string | null> {
   }
   return asked
 }
-export const endKept = (key: string, _may: Allowed): Promise<unknown> =>
-  invoke('pty_end', { key }).catch(() => undefined)
+export const endKept = (key: string, _may: Allowed): Promise<unknown> => invoke('pty_end', { key })
 export class PtySource implements Source {
   private spawned: Promise<unknown> | null = null
   private size = { cols: 0, rows: 0 }
