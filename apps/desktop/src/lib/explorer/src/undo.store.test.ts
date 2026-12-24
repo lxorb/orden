@@ -65,7 +65,7 @@ const invoke = (command: string, args: Record<string, unknown>) =>
     return commands[command]?.(args)
   })
 vi.stubGlobal('window', {
-  __TAURI_INTERNALS__: { invoke, transformCallback: () => 0 },
+  __TAURI_INTERNALS__: { invoke, transformCallback: () => 0, metadata: { currentWindow: { label: 'main' } } },
   __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'linux' },
 })
 await import('../../workspace-ports')
