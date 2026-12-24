@@ -52,15 +52,15 @@ function d1(database: DatabaseSync, loses: Loses, bound: Bound, justBefore: Just
   return {
     async batch(statements: { run(): Promise<unknown> }[]): Promise<unknown[]> {
       database.exec('begin')
+      let answers: Promise<unknown>[]
       try {
-        const answers: unknown[] = []
-        for (const statement of statements) answers.push(await statement.run())
+        answers = statements.map((statement) => statement.run())
         database.exec('commit')
-        return answers
       } catch (error) {
         database.exec('rollback')
         throw error
       }
+      return await Promise.all(answers)
     },
     prepare(sql: string) {
       const lost = loses(sql)

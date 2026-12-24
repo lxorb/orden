@@ -172,7 +172,10 @@ function failing(sql: RegExp, only = ''): () => void {
       named ||= args.some((one) => typeof one === 'string' && one.includes(only))
       return bind(...args)
     }
-    statement.run = (...args: []) => (down && named ? Promise.reject(new Error(DOWN)) : run(...args))
+    statement.run = (...args: []) => {
+      if (down && named) throw new Error(DOWN)
+      return run(...args)
+    }
     return statement
   }
   return () => {
