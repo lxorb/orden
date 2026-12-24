@@ -161,11 +161,10 @@ export class OpenDocuments {
 }
 interface Held {
   kind: string
-  path: string | null
   note: object
 }
 export function secondWebTabs<T extends Held>(before: readonly T[], next: readonly T[]): [T, T][] {
-  const web = next.filter((tab) => tab.kind === 'web' && tab.path !== null)
+  const web = next.filter((tab) => tab.kind === 'web')
   if (web.length < 2) return []
   const staying = new Set(web)
   const kept = new Map<object, T>()

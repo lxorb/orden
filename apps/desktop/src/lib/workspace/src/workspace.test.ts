@@ -120,7 +120,7 @@ const { TURN_HUNG_AFTER } = await import('../../platform/src/api')
 const { workspace } = await import('./workspace.svelte')
 await (await (await import('./api')).acrossStarting()).startAcross()
 await import('../../workspace-ports')
-const { providePort } = await import('@orden/contracts')
+const { providePort, webPages } = await import('@orden/contracts')
 providePort('settings.window', (await import('../../settings/src/api')).settings)
 const { panesOf, Positions } = await import('../../session/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
@@ -3179,6 +3179,24 @@ describe('what a tab s own menu does to the strip', () => {
     expect(copy?.note).toBe(original.note)
     expect(copy?.cursor).toBe(2)
     expect(copy).toMatchObject({ camera: { x: 1, y: 2, scale: 3 }, zoomChosen: true })
+  })
+  test.each([
+    ['split', (id: string) => workspace.split('row', id)],
+    ['duplicated', (id: string) => ops.duplicateTab(id)],
+  ])('a web tab that is %s shows the same page beside it', (_how, copied) => {
+    const [named, privately] = [vi.spyOn(webPages(), 'named'), vi.spyOn(webPages(), 'privately')]
+    workspace.openWebsite(true)
+    const tab = workspace.active!
+    Object.assign(tab, { address: 'https://example.com/a', apart: 'space-a' })
+    workspace.webNamed(tab, 'Example')
+    copied(tab.id)
+    const beside = workspace.tabs.find((one) => one.kind === 'web' && one.id !== tab.id)!
+    expect(beside).toMatchObject({ address: 'https://example.com/a', inPrivate: true, apart: 'space-a' })
+    expect(named).toHaveBeenLastCalledWith(beside.id, 'https://example.com/a', 'Example')
+    expect(privately).toHaveBeenLastCalledWith(beside.id, true)
+    workspace.webNamed(beside, 'Elsewhere')
+    expect(tab.shown).not.toBe('Elsewhere')
+    workspace.collapsePanes()
   })
   test('does not duplicate the graph, which is one to a pane', () => {
     workspace.openGraph()

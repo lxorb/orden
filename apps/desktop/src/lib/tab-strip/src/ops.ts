@@ -1,4 +1,3 @@
-import { webPages } from '@orden/contracts'
 import { folderNote } from '../../tree/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, samePath } from '../../platform/src/api'
@@ -19,12 +18,7 @@ export function duplicateTab(id: string) {
   copy.at = tab.at
   copy.reading = tab.reading
   copy.source = tab.source
-  copy.page = tab.page
   copy.zoom = tab.zoom
-  copy.address = webPages().addressOf(tab.id) ?? tab.address
-  copy.inPrivate = tab.inPrivate
-  copy.apart = tab.apart
-  if (tab.kind === 'web') webPages().copyPage(tab.id, copy.id, copy.address ?? null, tab.inPrivate)
   const at = workspace.tabsIn(tab.paneId).indexOf(tab)
   workspace.tabs = [...workspace.tabs, copy]
   workspace.moveTab(copy.id, tab.paneId, at < 0 ? null : at + 1)
