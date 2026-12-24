@@ -114,6 +114,7 @@ async function handedOver<T>({ root, folder }: Mounted, act: () => Promise<T>): 
   letGo.delete(root)
   return act().catch(async (error: unknown) => {
     await mounted(root, folder.name)
+    await (await work()).keepWorking(root)
     throw error
   })
 }
@@ -160,11 +161,18 @@ export async function renameKept(from: string, name: string): Promise<Space> {
   if (!same(old, wanted) && (await names()).some((one) => same(one, wanted)))
     throw new Error(`there is a space called ${wanted}`)
   const folder = joinPath(await home(), wanted)
-  await handedOver(mount, () => crate('rename_note', { from: was, to: folder }))
+  const { keepWorking, movedWorking } = await work()
+  await handedOver(mount, async () => {
+    await movedWorking(was, folder)
+    await crate('rename_note', { from: was, to: folder }).catch(async (error: unknown) => {
+      await movedWorking(folder, was)
+      throw error
+    })
+  })
   await crate('delete_note', { path: joinPath(folder, old) }).catch(() => undefined)
   const root = await mountKept(folder, wanted, fromOf.get(from))
   fromOf.delete(from)
-  await (await work()).movedWorking(was, folder, root)
+  await keepWorking(root)
   return { name: wanted, path: root }
 }
 export async function removeKept(root: string, forGood: boolean): Promise<unknown> {
