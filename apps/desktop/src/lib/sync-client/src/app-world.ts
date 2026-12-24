@@ -15,6 +15,7 @@ import {
   onDisk,
   type Standing,
   answered,
+  oneLandingAt,
   oneWriteAt,
   readDisk,
   removedOver,
@@ -74,10 +75,11 @@ function diskOf(telling: Telling): Disk {
   return {
     look,
     async write(path, text, was) {
+      const turnFor = was.kind === 'gone' ? oneLandingAt : oneWriteAt
       await acting(
         path,
         () =>
-          oneWriteAt(path, async (turn) => {
+          turnFor(path, async (turn) => {
             await turn.write(() => writeArrivedOver(path, text, wasOf(was), raw()))
             telling.said?.(path, text)
           }),

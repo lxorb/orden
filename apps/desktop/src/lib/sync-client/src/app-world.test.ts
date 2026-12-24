@@ -610,6 +610,19 @@ describe('a write or a removal by sync beside another write of the file in its t
     }
   })
 })
+test('a note brought down for a reader that holds its write turn is written while the reader waits', async () => {
+  fileTurns()
+  try {
+    const { disk } = appWorld(() => null, holdingOnly)
+    const read = await oneWriteAt('/s/Away.md', async () => {
+      await disk.write('/s/Away.md', 'from there\n', GONE)
+      return look('/s/Away.md')
+    })
+    expect(read).toMatchObject({ kind: 'text', text: 'from there\n' })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 describe('a move or a trashing by sync beside a rewrite of the file in its turn', () => {
   const PLAN = '/s/Plan.md'
   test('a trashing waits for that turn, so the rewrite does not bring the file back', async () => {
