@@ -1284,7 +1284,7 @@ describe('a chat while it answers', () => {
     const slowly = new Promise<void>((resolve) => (go = resolve))
     const request = (name: string, ...rest: [LockOptions, LockGrantedCallback<unknown>]) =>
       (name.startsWith('orden-ai-answer:') ? slowly : Promise.resolve()).then(() => locks.request(name, ...rest))
-    Object.defineProperty(navigator, 'locks', { configurable: true, value: { query: locks.query, request } })
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { query: () => locks.query(), request } })
     onTestFinished(() => {
       if (had) Object.defineProperty(navigator, 'locks', had)
       else Reflect.deleteProperty(navigator, 'locks')
