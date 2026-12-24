@@ -106,13 +106,20 @@ function worded(
   doc.flush()
   wroteNow(core, space, entry, text, digest)
 }
+function creating(space: SpaceState, op: string, entry: EntryRow, mergeable?: string): Kept & { t: 'create' } {
+  const { id, parent, name } = entry
+  const kind = entry.kind as Exclude<EntryKind, 'folder'>
+  const text = mergeable ?? (parent === null && carriedOwn(name) ? '' : undefined)
+  const made = { op, t: 'create', id, kind, parent, name, seen: space.row.cursor } as const
+  return text === undefined ? made : { ...made, mergeable: { text } }
+}
 export function makes(core: Core, space: SpaceState, { what, kind, text, digest, bytes }: Ready, words = text): string {
   const parent = folderFor(core, space, folderOf(what.path))
   const name = nameOf(what.path)
   const id = what.id ?? freshId(core)
   const entry = { ...entryRow(space, id, kind, parent, name, what.path), ...bytes }
   space.add(entry)
-  const seen = space.row.cursor
+  const again = what.id !== undefined
   const op: Kept = what.folder
     ? {
         op: core.nextId('o'),
@@ -120,20 +127,10 @@ export function makes(core: Core, space: SpaceState, { what, kind, text, digest,
         id,
         parent,
         name,
-        seen,
-        ...(what.id === undefined ? { mergeable: true } : {}),
+        seen: space.row.cursor,
+        ...(again ? {} : { mergeable: true }),
       }
-    : {
-        op: what.id === undefined ? `${id}.c` : core.nextId('o'),
-        t: 'create',
-        id,
-        kind: kind as Exclude<EntryKind, 'folder'>,
-        parent,
-        name,
-        seen,
-      }
-  const mergeable = what.mergeable ?? (parent === null && carriedOwn(name) ? '' : undefined)
-  if (op.t === 'create' && mergeable !== undefined) op.mergeable = { text: mergeable }
+    : creating(space, again ? core.nextId('o') : `${id}.c`, entry, what.mergeable)
   if (op.t === 'create' && bytes?.written_hash) op.hash = bytes.written_hash
   queue(core, space, op)
   const shape = shapeOf(kind)
@@ -370,9 +367,11 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
       if (entry === top) return false
       continue
     }
-    if (entry.seq === null && !making(space, entry.id)) {
-      const kept = holdsDocument(entry.kind) ? await wordsToKeep(space.disk, full(at)) : {}
-      if (kept === null) continue
+    const never = entry.seq === null && !making(space, entry.id)
+    const kept = never && holdsDocument(entry.kind) ? await wordsToKeep(space.disk, full(at)) : {}
+    if (kept === null) continue
+    const words = core.binned.has(entry.id) && kept.text !== undefined
+    if (never && !words) {
       const text = kept.text
       await made(core, space, {
         path: at,
@@ -392,14 +391,17 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     const folded = unmade && unsent(space, entry.id)
     if (folded) itself(space, entry.id)
     const deleting = space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete')
-    if (!folded || deleting || space.shown().entries.get(entry.id)?.deleted !== false) queueBack(entry)
+    if (never) {
+      space.put(entry, { parent: folderFor(core, space, folderOf(at)), name: nameOf(at) })
+      queue(core, space, creating(space, core.nextId('o'), entry))
+    } else if (!folded || deleting || space.shown().entries.get(entry.id)?.deleted !== false) queueBack(entry)
     if (shape) {
       worded(core, space, entry, shape, text, digest)
       continue
     }
-    const kept = await core.unbinned(entry.id)
-    if (kept) {
-      if (!(await movedOn(core, space, entry, kept, hashes.get(entry.id)))) await foldedOut(core, space, entry)
+    const had = await core.unbinned(entry.id)
+    if (had) {
+      if (!(await movedOn(core, space, entry, had, hashes.get(entry.id)))) await foldedOut(core, space, entry)
     } else if (holdsDocument(entry.kind)) {
       const doc = await core.doc(entry.id)
       if (!doc) core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })

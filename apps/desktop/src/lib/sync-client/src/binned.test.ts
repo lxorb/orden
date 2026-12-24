@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import { frame } from '@orden/sync-core'
 import { Clock, ReferenceAccount, type Route, SEEDED } from '@orden/sync-core/sim'
+import { TEXT } from '@orden/rooms'
 import { type FreshDevice, freshDevice } from '../test/sim-device'
+import { HERE } from './docs'
 import { Engine } from './engine'
 import { firstPass } from './migrate'
 
@@ -173,6 +175,32 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     await passes(here, there)
     expect((await account.view()).entries.map((one) => one.name)).toEqual(['Ideas.md'])
     expect(here.engine.core.hasPending('n1')).toBe(false)
+  })
+})
+describe('a note the account never had, deleted before its last words were in the file (lxorb/orden-issues#2708)', () => {
+  test.each(['Idea.md', 'Work/Idea.md'])('comes back with those words, at %s', async (path) => {
+    const { account, network, here, there } = await two()
+    network.on = false
+    const [top] = path.split('/')
+    if (top !== path) {
+      await here.disk.mkdir(full(here, 'Work'))
+      await here.engine.created(full(here, 'Work'), true)
+    }
+    await here.disk.typed(full(here, path), 'first')
+    const id = (await here.engine.created(full(here, path), false, 'first')) ?? ''
+    await here.engine.core.use(async () => {
+      const doc = await here.engine.core.doc(id)
+      doc?.write((live) => {
+        live.transact(() => live.getText(TEXT).insert(5, ' and last'), HERE)
+      })
+    })
+    const back = await bin(here, top ?? path)
+    await here.engine.pass('sim')
+    await back('')
+    network.on = true
+    await passes(here, there)
+    expect((await account.view()).texts[id]).toBe('first and last')
+    for (const one of [here, there]) expect(await one.disk.read(full(one, path))).toBe('first and last')
   })
 })
 describe('a folder the account kept because another device wrote in it (lxorb/orden-issues#2029)', () => {
