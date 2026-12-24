@@ -3,76 +3,112 @@ import fc from 'fast-check'
 import { expect, test } from 'vitest'
 import { mergedOn } from './merged-on'
 
-type Grid = string[][]
+interface Grid {
+  columns: string[]
+  rows: { name: string; cells: string[] }[]
+}
 const ROWS = ['row', 'less rows', 'row moved'] as const
 const COLUMNS = ['column', 'less columns', 'column moved'] as const
-const KINDS = [...ROWS, ...COLUMNS, 'cell', 'name', 'gone'] as const
-type Change = readonly [(typeof KINDS)[number], number, number]
+const KINDS = [...ROWS, ...COLUMNS, 'cell', 'cell', 'name', 'gone', 'less text'] as const
+const ANEW = [
+  ['cell', 'row moved'],
+  ['cell', 'name'],
+  ['name', 'column moved'],
+  ['less columns', 'row'],
+  ['less columns', 'less rows'],
+  ['less columns', 'row moved'],
+] as const
+type Change = readonly [(typeof KINDS)[number], number, number, number]
 const changes = fc
-  .array(fc.tuple(fc.constantFrom(...KINDS), fc.nat(9), fc.nat(9)), { minLength: 1, maxLength: 3 })
+  .array(fc.tuple(fc.constantFrom(...KINDS), fc.nat(9), fc.nat(9), fc.nat(1)), { minLength: 1, maxLength: 3 })
   .filter((all) => !['column', 'less columns'].every((kind) => all.some(([one]) => one === kind)))
 const size = fc.integer({ min: 1, max: 4 })
-const place = (word: string) => word.split('z').slice(0, 2)
-function changed(before: Grid, [kind, one, other]: Change, by: string): Grid {
-  const grid = before.map((row) => [...row])
-  const wide = grid[0]?.length ?? 0
-  if (!wide || kind === 'gone') return []
-  const [row, column] = [1 + (one % Math.max(1, grid.length - 1)), other % wide]
-  const rowOf = place(grid[row]?.find(Boolean) ?? '')[0]
-  const columnOf = place(grid[0]?.[column] ?? '')[1] ?? ''
-  if (kind === 'row') {
-    const cells = grid[0]?.map((name) => `r${by}z${place(name)[1] ?? ''}z${by}`) ?? []
-    grid.splice(row, 0, cells)
-  } else if (kind === 'column') {
-    for (const [at, cells] of grid.entries()) {
-      const own = place(cells.find(Boolean) ?? '')[0] ?? ''
-      cells.splice(column, 0, at % 2 ? '' : `${own}zc${by}z${by}`)
-    }
-  } else if (kind === 'less rows' && grid.length > 2) grid.splice(row, 1)
-  else if (kind === 'less columns' && wide > 1) for (const cells of grid) cells.splice(column, 1)
-  else if (kind === 'row moved') grid.splice(1, 0, ...grid.splice(row, 1))
-  else if (kind === 'column moved') for (const cells of grid) cells.push(...cells.splice(column, 1))
-  else if (kind === 'cell' && grid[row] && rowOf) grid[row][column] = `${rowOf}z${columnOf}z${by}`
-  else if (kind === 'name' && grid[0]) grid[0][column] = `r0z${columnOf}z${by}`
-  return grid
+const word = (row: string, column: string, by: string) => `${row.repeat(9)}z${column}z${by}`
+const place = (said: string) => said.split('z').slice(0, 2)
+function gridOf(letters: string, wide: number, blank: number): Grid {
+  const columns = Array.from({ length: wide }, (_, at) => `c${String(at)}`)
+  const rows = Array.from(letters).map((name, row) => {
+    const empty = (at: number) => row > 0 && at > 0 && (row + at) % 3 < blank
+    return { name, cells: columns.map((column, at) => (empty(at) ? '' : word(name, column, 'b'))) }
+  })
+  return { columns, rows }
 }
-function written(grid: Grid, wide: number): string {
+function change({ columns, rows }: Grid, [kind, one, other]: Change, by: string, letter: string): void {
+  if (!rows.length) return
+  const row = 1 + (one % Math.max(1, rows.length - 1))
+  const column = other % columns.length
+  if (kind === 'row') rows.splice(row, 0, { name: letter, cells: columns.map((name) => word(letter, name, by)) })
+  else if (kind === 'column') {
+    columns.splice(column, 0, `c${by}`)
+    for (const [at, { name, cells }] of rows.entries()) cells.splice(column, 0, at % 2 ? '' : word(name, `c${by}`, by))
+  } else if (kind === 'less rows' && rows.length > 2) rows.splice(row, 1)
+  else if (kind === 'less columns' && columns.length > 1)
+    for (const list of [columns, ...rows.map(({ cells }) => cells)]) list.splice(column, 1)
+  else if (kind === 'row moved') rows.splice(1, 0, ...rows.splice(row, 1))
+  else if (kind === 'column moved')
+    for (const list of [columns, ...rows.map(({ cells }) => cells)]) list.push(...list.splice(column, 1))
+  else if (kind === 'gone') rows.length = 0
+  const written = kind === 'name' ? rows[0] : kind === 'cell' ? rows[row] : undefined
+  if (written) written.cells[column] = word(written.name, columns[column] ?? '', by)
+}
+function written(grids: readonly Grid[], wide: number, end: string, less: boolean): string {
   const line = (cells: readonly string[]) => `| ${cells.map((cell) => cell.padEnd(wide)).join(' | ')} |`
-  const [names = [], ...rows] = grid
-  const table = [names, names.map(() => '---'), ...rows].map(line).join('\n')
-  return ['Before.', ...(grid.length ? [table] : []), 'After.'].join('\n\n') + '\n'
+  const tables = grids.map(({ columns, rows: [names, ...rows] }) =>
+    names ? [names.cells, columns.map(() => '---'), ...rows.map(({ cells }) => cells)].map(line).join('\n') : '',
+  )
+  const said = ['Before.', tables[0], less ? '' : 'Between.', tables[1], 'After.'].filter(Boolean).join('\n\n')
+  return `${said}\n`.replaceAll('\n', end)
 }
-const wordsIn = (text: string): string[] => text.match(/r\w+z\w+z\w+/g) ?? []
-function drawn(text: string): string[][][] {
-  const rows = [...renderMarkdown(text).matchAll(/<tr>([\s\S]*?)<\/tr>/g)]
-  return rows.map(([, row = '']) =>
-    [...row.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map(([, cell = '']) => wordsIn(cell)),
+const wordsIn = (text: string): string[] => text.match(/[a-t]{9}z\w+z\w+/g) ?? []
+function drawn(text: string): string[][][][] {
+  return [...renderMarkdown(text).matchAll(/<table[\s\S]*?<\/table>/g)].map(([table]) =>
+    [...table.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(([, row = '']) =>
+      [...row.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map(([, cell = '']) => wordsIn(cell)),
+    ),
   )
 }
-test('two changes to one table keep every word written, in the row and under the name it was written for', () => {
+test('two changes to a note with tables keep every word written, once, in its row and under its name', () => {
+  const how = fc.record({
+    sizes: fc.tuple(size, size, size, size),
+    blank: fc.nat(2),
+    wide: fc.constantFrom(0, 14),
+    end: fc.constantFrom('\n', '\r\n'),
+  })
   fc.assert(
-    fc.property(size, size, changes, changes, fc.constantFrom(0, 12), (rows, columns, mine, theirs, wide) => {
-      const first = Array.from({ length: rows + 1 }, (_, row) =>
-        Array.from({ length: columns }, (_, column) => `r${String(row)}zc${String(column)}zb`),
-      )
-      const side = (all: readonly Change[], who: string) =>
-        written(
-          all.reduce((grid, one, at) => changed(grid, one, `${who}${String(at)}`), first),
-          wide,
-        )
-      const [base, local, remote] = [written(first, wide), side(mine, 'l'), side(theirs, 'm')]
+    fc.property(how, changes, changes, ({ sizes, blank, wide, end }, mine, theirs) => {
+      const side = (all: readonly Change[], who: string, letters: string) => {
+        const grids = [
+          gridOf('abcde'.slice(0, sizes[0] + 1), sizes[1], blank),
+          gridOf('fghij'.slice(0, sizes[2] + 1), sizes[3], blank),
+        ]
+        for (const [at, one] of all.entries()) {
+          const grid = grids[one[3]]
+          if (grid) change(grid, one, `${who}${String(at)}`, letters.charAt(at))
+        }
+        const less = all.some(([kind]) => kind === 'less text')
+        return written(grids, wide, end, less)
+      }
+      const [base, local, remote] = [side([], '', ''), side(mine, 'l', 'mno'), side(theirs, 'm', 'pqr')]
       const merged = mergedOn(base, local, remote)
-      const [table, there] = [drawn(merged), wordsIn(merged)]
-      expect(table.flat(2).sort(), merged).toEqual([...there].sort())
-      const added = [...wordsIn(local), ...wordsIn(remote)].filter((word) => !base.includes(word))
-      expect(there.filter((word) => !base.includes(word)).sort(), merged).toEqual(added.sort())
-      const kept = wordsIn(base).filter((word) => local.includes(word) && remote.includes(word))
+      const [tables, there] = [drawn(merged), wordsIn(merged)]
+      expect(tables.flat(3).sort(), merged).toEqual([...there].sort())
+      const added = [...wordsIn(local), ...wordsIn(remote)].filter((said) => !base.includes(said))
+      expect(there.filter((said) => !base.includes(said)).sort(), merged).toEqual(added.sort())
+      const kept = wordsIn(base).filter((said) => local.includes(said) && remote.includes(said))
       expect(there, merged).toEqual(expect.arrayContaining(kept))
-      for (const cells of table) {
-        expect(new Set(cells.flat().map((word) => place(word)[0])).size, merged).toBeLessThanOrEqual(1)
-        for (const [at, words] of cells.entries()) {
-          const names = table[0]?.[at]?.map((name) => place(name)[1])
-          for (const word of words) expect(names, merged).toContain(place(word)[1])
+      const rows = tables.flat().flatMap((cells) => [...new Set(cells.flat().map((said) => place(said)[0]))])
+      const known = [mine, theirs].every((all) =>
+        ANEW.every((kinds) => !kinds.every((kind) => all.some(([one]) => one === kind))),
+      )
+      if (known) expect(new Set(rows).size, merged).toBe(rows.length)
+      expect(merged.split(end).join(''), merged).not.toContain('\n')
+      for (const table of tables) {
+        for (const cells of table) {
+          if (known) expect(new Set(cells.flat().map((said) => place(said)[0])).size, merged).toBeLessThanOrEqual(1)
+          for (const [at, words] of cells.entries()) {
+            const names = table[0]?.[at]?.map((name) => place(name)[1])
+            for (const said of words) expect(names, merged).toContain(place(said)[1])
+          }
         }
       }
     }),

@@ -1,6 +1,6 @@
 import { coder, inCommon, linesOf, type Pair } from './diff'
 import { HELD_WHOLE } from './merge3'
-import { withTables } from './tables'
+import { LOOKED, withTables } from './tables'
 import { charAt, charBefore, isWordChar, tokens } from './words'
 
 interface Piece {
@@ -70,7 +70,6 @@ function alike(one: Pieces, other: Pieces, sticks = false): readonly Pair[] {
   }
   return pairs
 }
-const LOOKED = 8
 function paired(one: Pieces, other: Pieces, fits: (one: string, other: string) => number): Pair[] {
   const out: Pair[] = []
   let [at, there] = [0, 0]
@@ -316,5 +315,5 @@ export function mergedOn(base: string, local: string, remote: string): string {
   if (local === base || local === remote) return remote
   if (remote === base) return local
   const both = (...cells: [string, string, string]) => merged(words, ...cells)
-  return merged(lines, ...(withTables(base, local, remote, both) ?? [base, local, remote]))
+  return merged(lines, ...withTables(base, local, remote, both))
 }
