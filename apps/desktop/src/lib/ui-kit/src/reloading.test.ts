@@ -415,3 +415,17 @@ describe('a piece that did not arrive, as each engine says it', () => {
     expect(serve).toHaveBeenCalledOnce()
   })
 })
+describe('a part that did not load in the app itself', () => {
+  test.each([
+    ['is in the log while the app answers', () => Promise.resolve(new Response('')), 1],
+    ['is not once the app no longer answers the page', () => Promise.reject(new TypeError('Failed to fetch')), 0],
+  ])('%s', async (_, answers, times) => {
+    Object.assign(events, { __TAURI_INTERNALS__: { invoke: () => Promise.resolve() } })
+    serve.mockImplementation(answers)
+    await watching()
+    const { recentLog } = await import('../../platform/src/api')
+    failedImport()
+    await after(0)
+    expect(recentLog().filter((one) => one.includes('did not load'))).toHaveLength(times)
+  })
+})

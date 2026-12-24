@@ -1,13 +1,20 @@
 import { providePort } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { found, log, reload } from '../../platform/src/api'
+import { found, isNative, log, reload } from '../../platform/src/api'
 import { each, hear, together } from './hear'
 
 const PRESSES = ['pointerdown', 'pointerup', 'pointercancel'] as const
 const UNLOADED = ['dynamically imported module', 'Importing a module script failed', 'Unable to preload CSS']
 function unloaded(error: unknown): boolean {
   return error instanceof Error && UNLOADED.some((one) => error.message.includes(one))
+}
+async function missedAlive(error: unknown): Promise<void> {
+  const answers = await fetch(location.href).then(
+    () => true,
+    () => false,
+  )
+  if (answers) log('warn', `a part of the app did not load: ${String(error)}`)
 }
 const SETTLING = { first: 250, most: 500 }
 const AGAIN_BY_ITSELF = 60_000
@@ -116,7 +123,7 @@ class Reloading {
       hear(window, {
         'vite:preloadError': ({ payload }) => {
           if (!unloaded(payload)) return
-          log('warn', `a part of the app did not load: ${String(payload)}`)
+          if (isNative) void missedAlive(payload)
           this.strays.add(payload)
           ask()
         },
