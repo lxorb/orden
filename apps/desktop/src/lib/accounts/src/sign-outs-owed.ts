@@ -22,7 +22,8 @@ export function oweSignOut(token: string): void {
 async function nameThem(): Promise<void> {
   for (const { ends } of owed.now.filter(unnamed)) {
     const session = await sha256(ends)
-    owed.change((all) => all.map((one) => (unnamed(one) && one.ends === ends ? { session } : one)))
+    const same = (one: Unnamed | Owed) => (unnamed(one) ? one.ends === ends : one.session === session)
+    owed.change((all) => (all.some(same) ? [...all.filter((one) => !same(one)), { session }] : all))
   }
 }
 async function heard({ session }: Owed): Promise<boolean> {
