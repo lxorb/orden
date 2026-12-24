@@ -2,10 +2,10 @@ use orden_base::family::{self, Family};
 use orden_base::Held as _;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Serialize;
 
@@ -30,8 +30,7 @@ struct Shared {
     stopped: AtomicBool,
     timed_out: AtomicBool,
     input: Mutex<Option<mpsc::Sender<Vec<u8>>>>,
-    born: Instant,
-    last: AtomicU64,
+    spoken: AtomicBool,
 }
 impl Shared {
     fn child(&self) -> MutexGuard<'_, Option<Child>> {
@@ -48,14 +47,6 @@ impl Shared {
     }
     fn gone(&self) -> bool {
         self.child().as_mut().is_none_or(|child| matches!(child.try_wait(), Ok(Some(_))))
-    }
-    fn touch(&self) {
-        let now = orden_base::clock::millis(self.born.elapsed());
-        self.last.store(now, Ordering::SeqCst);
-    }
-    fn quiet_for(&self) -> Duration {
-        let last = Duration::from_millis(self.last.load(Ordering::SeqCst));
-        self.born.elapsed().saturating_sub(last)
     }
 }
 #[derive(Clone)]
@@ -77,7 +68,7 @@ impl Running {
             return Err(closed());
         }
         drop(held);
-        self.0.touch();
+        self.0.spoken.store(true, Ordering::SeqCst);
         Ok(())
     }
     pub fn close_input(&self) {
@@ -125,8 +116,7 @@ fn launch(
         stopped: AtomicBool::new(false),
         timed_out: AtomicBool::new(false),
         input: Mutex::new(kept),
-        born: Instant::now(),
-        last: AtomicU64::new(0),
+        spoken: AtomicBool::new(false),
     });
     if let Some((mut stdin, input)) = once {
         orden_base::lane::aside(move || {
@@ -148,7 +138,7 @@ fn launch(
             let ending = Arc::clone(&reading);
             let stdout = orden_base::printed::lapsing(stdout, move || ending.gone());
             lines(stdout, &|one| {
-                reading.touch();
+                reading.spoken.store(true, Ordering::SeqCst);
                 heard(one);
             });
         }
@@ -204,23 +194,18 @@ pub fn run_to_end(command: Command, timeout: Duration) -> io::Result<Said> {
     Err(io::Error::other("the run ended without saying so"))
 }
 fn watch(shared: &Shared, waiting: &Receiver<()>, limit: Limit) {
-    match limit {
-        Limit::Total(timeout) => {
-            if waiting.recv_timeout(timeout) != Err(RecvTimeoutError::Timeout) {
-                return;
-            }
+    let (most, idle) = match limit {
+        Limit::Total(most) => (most, false),
+        Limit::Idle(most) => (most, true),
+    };
+    let tick = most.min(Duration::from_secs(1));
+    let mut waited = Duration::ZERO;
+    while waited < most {
+        if waiting.recv_timeout(tick) != Err(RecvTimeoutError::Timeout) {
+            return;
         }
-        Limit::Idle(idle) => {
-            let tick = idle.min(Duration::from_secs(1));
-            loop {
-                if waiting.recv_timeout(tick) != Err(RecvTimeoutError::Timeout) {
-                    return;
-                }
-                if shared.quiet_for() >= idle {
-                    break;
-                }
-            }
-        }
+        let spoken = shared.spoken.swap(false, Ordering::SeqCst);
+        waited = if idle && spoken { Duration::ZERO } else { waited + tick };
     }
     shared.timed_out.store(true, Ordering::SeqCst);
     shared.end();
@@ -279,6 +264,7 @@ fn tail(mut err: impl Read) -> String {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn a_line_to_a_program_that_is_not_reading_yet_does_not_wait_for_it() {
