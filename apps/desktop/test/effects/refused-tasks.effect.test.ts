@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
-import { CHANNEL } from '../../src/lib/quick-add/src/channel'
+import { talking } from '../../src/lib/quick-add/src/channel'
 import type { Entry } from '../../src/lib/quick-add/src/entry'
 import QuickAdd from '../../src/lib/quick-add/src/QuickAdd.svelte'
 import Window from '../../src/lib/quick-add/src/Window.svelte'
@@ -71,8 +71,7 @@ test('the window over other apps keeps the words where no window of the app answ
   expect(invoked).not.toContain('quick_add_hide')
   expect(field().value).toBe('Call Ada')
   const sent: unknown[] = []
-  const app = new BroadcastChannel(CHANNEL)
-  app.onmessage = (event: MessageEvent) => sent.push(event.data)
+  const app = talking((said) => sent.push(said))
   enter()
   await elapse(100)
   app.close()
