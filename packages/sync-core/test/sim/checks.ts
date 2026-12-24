@@ -74,7 +74,7 @@ function insertedByBoth(classifications: readonly Classification[]): Map<string,
   }
   return out
 }
-function stem(name: string): string {
+export function stem(name: string): string {
   const bare = name.replace(/ \d+$/, '').replace(/ \d+(\.[^.]*)$/, '$1')
   return bare === name ? nameKey(name) : stem(bare)
 }

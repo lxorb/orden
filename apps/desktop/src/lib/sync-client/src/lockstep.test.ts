@@ -25,7 +25,7 @@ import {
 } from '@orden/sync-core/sim'
 import { expect, test } from 'vitest'
 import * as Y from 'yjs'
-import { beside, engine, KNOWN, otherDice } from '../test/beside'
+import { beside, EITHER_WAY, engine, KNOWN, otherDice } from '../test/beside'
 import { EngineDevice, skewedDevice, typedOver } from '../test/sim-device'
 import { type Core, type Ports, SteppedDevice } from '../test/stepped-device'
 import { HERE } from './docs'
@@ -37,7 +37,7 @@ test.each(['words', 'tree', 'order'] as const)(
   async (mix) => {
     const old = { ...engine, mix }
     expect(await beside({ old, now: old }, 1, 2)).toEqual({ said: '', ended: {} })
-    const { said } = await beside({ old, now: { ...otherDice, mix }, known: KNOWN, onlyWhole: true }, 3, 2)
+    const { said } = await beside({ old, now: { ...otherDice, mix }, known: EITHER_WAY, onlyWhole: true }, 3, 2)
     expect(said).toBe('')
   },
 )
@@ -95,11 +95,36 @@ const FAULTS: [string, Omit<Options, 'seed'>][] = [
       }),
     },
   ],
+  [
+    'an engine that puts one typed word in five at the end of the note',
+    {
+      device: broken((device) => {
+        const act = device.act.bind(device)
+        let count = 0
+        device.act = (action) => act(action.t === 'type' && ++count % 5 === 0 ? { ...action, at: 1 } : action)
+      }),
+    },
+  ],
+  [
+    'an engine that arranges rows from the wrong end',
+    {
+      mix: 'order',
+      device: broken((device) => {
+        const act = device.act.bind(device)
+        device.act = (action) => act(action.t === 'place' ? { ...action, at: 1 - action.at } : action)
+      }),
+    },
+  ],
 ]
 async function firstFound(now: Omit<Options, 'seed'>) {
-  const few = { devices: 2, acts: ['type', 'edit-file', 'create', 'delete', 'save'] } as const
+  const few = {
+    devices: 2,
+    mix: now.mix ?? 'words',
+    acts: ['type', 'edit-file', 'create', 'delete', 'place', 'save'],
+  } as const
+  const pair = { old: { ...engine, ...few }, now: { ...now, ...few }, known: KNOWN, onlyWhole: true }
   for (let seed = 1; seed < 60; seed++) {
-    const verdict = await lockstep({ old: { ...engine, ...few }, now: { ...now, ...few } }, seed, 30)
+    const verdict = await lockstep(pair, seed, 30)
     if (verdict.found) return verdict
   }
   throw new Error('60 walks did not find it')
@@ -232,7 +257,7 @@ const FAULTS_OF_TODAY: [string, Step[], string][] = [
       pass(1),
       settle,
       act(1, { t: 'delete', target: line.note }),
-      act(0, { t: 'place', target: 'Plan.md', at: 0.4 }),
+      act(0, { t: 'place', target: 'Plan.md', at: 1 }),
       pass(0),
       settle,
       pass(1),

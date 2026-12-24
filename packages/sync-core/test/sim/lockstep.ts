@@ -5,8 +5,9 @@ import { byPosition } from '../../src/order'
 
 type Said = Record<string, string | null>
 type Standing = Map<string, Said>
-type Kind = 'lost' | 'aside' | 'stale' | 'revived' | 'found' | 'kept' | 'twice' | 'once' | 'placed' | 'ordered' | 'owed'
-interface Difference {
+export type Kind =
+  'lost' | 'aside' | 'stale' | 'revived' | 'found' | 'kept' | 'twice' | 'once' | 'placed' | 'ordered' | 'owed'
+export interface Difference {
   turn: number
   where: string
   kind: Kind
@@ -36,32 +37,7 @@ interface Verdict {
   found?: Difference
   script: Turn[]
 }
-const TYPES = ['type', 'cut', 'drop-paragraph', 'append-day']
-export function cutWhileTyping({ since, kind, words }: Difference): boolean {
-  const typed = new Set(
-    since.flatMap((one) => (one.t === 'act' && 'words' in one.action ? wordsOf(one.action.words) : [])),
-  )
-  if (kind === 'lost' && words.some((word) => typed.has(word))) return false
-  const unsaved = new Set<number>()
-  for (const step of since) {
-    if (step.t === 'crash' && unsaved.has(step.device)) return true
-    if (step.t !== 'act') continue
-    if (TYPES.includes(step.action.t)) unsaved.add(step.device)
-    else if (step.action.t === 'save') unsaved.delete(step.device)
-  }
-  return false
-}
-export function deletedWhileArranged({ since, kind, old, now }: Difference): boolean {
-  const acts = since.flatMap((one) => (one.t === 'act' ? [one.action] : []))
-  const gone = acts.flatMap((one) => (one.t === 'delete' ? [String(one.target)] : []))
-  const without = (said: Said) =>
-    Object.fromEntries(
-      Object.entries(said).filter(([path]) => !gone.some((at) => path === at || path.startsWith(`${at}/`))),
-    )
-  if (!gone.length || !acts.some((one) => one.t === 'place')) return false
-  return kind === 'stale' || kind === 'revived' || same(without(old), without(now))
-}
-const wordsOf = (text: string) => text.match(/\S+/g) ?? []
+export const wordsOf = (text: string) => text.match(/\S+/g) ?? []
 function counted(words: readonly string[]): Map<string, number> {
   const out = new Map<string, number>()
   for (const word of words) out.set(word, (out.get(word) ?? 0) + 1)
@@ -79,10 +55,14 @@ function laid(entries: readonly EntryView[], textOf: (id: string) => string): Sa
 }
 function ordered(entries: readonly EntryView[]): Said {
   const pathOf = pathsIn(entries)
-  const out: Said = {}
-  for (const { id, parent } of entries.filter((one) => one.pos !== undefined).sort(byPosition)) {
+  const out: Record<string, string> = {}
+  const last = new Map<string, string>()
+  for (const { id, parent, pos } of [...entries].sort(byPosition)) {
+    if (pos === undefined) continue
     const at = parent === null ? '' : pathOf(parent)
-    out[at] = `${out[at] ?? ''}${pathOf(id)}\n`
+    const before = out[at] === undefined ? '' : out[at] + (last.get(at) === pos ? '\t' : '\n')
+    out[at] = before + pathOf(id)
+    last.set(at, pos)
   }
   return out
 }
@@ -115,25 +95,38 @@ interface Beside {
   retired: ReadonlySet<string>
   versions: { old: ReadonlySet<string>; now: ReadonlySet<string> }
 }
-function told(where: string, old: Said, now: Said, { retired, versions }: Beside): [Kind, string[]] {
-  if (where.endsWith('owes')) return ['owed', []]
-  if (where === 'order') return ['ordered', []]
+const bagOf = (text: string | null | undefined) => text && wordsOf(text).sort().join(' ')
+function told(where: string, old: Said, now: Said, { retired, versions }: Beside): [Kind, string[]][] {
+  if (where.endsWith('owes')) return [['owed', []]]
+  if (where === 'order') return [['ordered', []]]
   const [had, has] = [counted(texts(old).flatMap(wordsOf)), counted(texts(now).flatMap(wordsOf))]
-  const lost = [...had.keys()].filter((word) => !has.has(word))
-  const markers = lost.flatMap(markersIn)
-  if (markers.length && markers.every((marker) => retired.has(marker))) return ['stale', lost]
-  if (lost.length) return [lost.every((word) => versions.now.has(word)) ? 'aside' : 'lost', lost]
-  const found = [...has.keys()].filter((word) => !had.has(word))
-  const revived = found.filter((word) => markersIn(word).some((marker) => retired.has(marker)))
-  if (revived.length) return ['revived', revived]
-  if (found.length) return [found.every((word) => versions.old.has(word)) ? 'kept' : 'found', found]
-  const twice = [...has].filter(([word, count]) => count > (had.get(word) ?? 0)).map(([word]) => word)
-  if (twice.length) return ['twice', twice]
-  const once = [...had].filter(([word, count]) => count > (has.get(word) ?? 0)).map(([word]) => word)
-  if (once.length) return ['once', once]
-  const bags = (said: Said) =>
-    Object.fromEntries(Object.entries(said).map(([at, text]) => [at, text && wordsOf(text).sort().join(' ')]))
-  return [same(bags(old), bags(now)) ? 'ordered' : 'placed', []]
+  const missing = (from: typeof had, to: typeof had, kinds: [Kind, Kind, Kind], kept: ReadonlySet<string>) => {
+    const words = [...from.keys()].filter((word) => !to.has(word))
+    const dead = words.filter((word) => markersIn(word).some((marker) => retired.has(marker)))
+    const live = words.filter((word) => !dead.includes(word) && (!dead.length || markersIn(word).length))
+    const [bare, among, gone] = kinds
+    return [[live.every((word) => kept.has(word)) ? among : bare, live] as const, [gone, dead] as const]
+  }
+  const apart = [
+    ...missing(had, has, ['lost', 'aside', 'stale'], versions.now),
+    ...missing(has, had, ['found', 'kept', 'revived'], versions.old),
+  ].filter(([, words]) => words.length)
+  const more = (from: typeof had, to: typeof had) =>
+    [...from]
+      .filter(
+        ([word, count]) => to.has(word) && count > (to.get(word) ?? 0) && (!apart.length || markersIn(word).length),
+      )
+      .map(([word]) => word)
+  const counts = (
+    [
+      ['twice', more(has, had)],
+      ['once', more(had, has)],
+    ] as const
+  ).filter(([, words]) => words.length)
+  const moved = Object.keys(old).filter((at) => old[at] !== now[at] && bagOf(old[at]) === bagOf(now[at]))
+  const kinds: [Kind, string[]][] = [...apart, ...counts].map(([kind, words]) => [kind, words])
+  if (moved.length) kinds.push(['ordered', moved])
+  return kinds.length ? kinds : [['placed', []]]
 }
 async function apart(old: Run, now: Run, turn: number, since: readonly Step[]): Promise<Difference[]> {
   const { retired } = old.book
@@ -143,8 +136,9 @@ async function apart(old: Run, now: Run, turn: number, since: readonly Step[]): 
   for (const where of new Set([...before.registers.keys(), ...after.registers.keys()])) {
     const [one, other] = [before.registers.get(where) ?? {}, after.registers.get(where) ?? {}]
     if (same(one, other)) continue
-    const [kind, words] = told(where, one, other, beside)
-    out.push({ turn, where, kind, words, since, old: one, now: other })
+    for (const [kind, words] of told(where, one, other, beside)) {
+      out.push({ turn, where, kind, words, since, old: one, now: other })
+    }
   }
   return out
 }
@@ -152,6 +146,7 @@ class Twins {
   readonly old: Run
   readonly now: Run
   private since: Step[] = []
+  private readonly all: Step[] = []
   private readonly binned = new Map<number, string[]>()
   constructor(
     private readonly pair: Pair,
@@ -161,15 +156,29 @@ class Twins {
     this.old = new Run({ ...old, seed, keyed: true })
     this.now = new Run({ ...now, seed, keyed: true })
   }
-  async play({ turn, step }: Turn): Promise<Difference[]> {
+  async play({ turn, step: asked }: Turn): Promise<Difference[]> {
+    const step: Step =
+      (await this.sees(this.old, asked)) === (await this.sees(this.now, asked)) ? asked : { t: 'wait', ticks: 1 }
     await this.old.step(step, turn)
     await this.now.step(step, turn)
     this.since.push(step)
+    this.all.push(step)
     const whole = this.old.devices.every(({ id, running }) => running && !this.old.network.isOffline(id))
     if (step.t !== 'rest' || (this.pair.onlyWhole && !whole)) return []
-    const { since } = this
-    this.since = []
+    const restored = this.since.some((one) => one.t === 'act' && one.action.t === 'restore')
+    const since = [...(restored ? this.all : this.since)]
+    const isAsked = [this.old, this.now].some((run) => run.devices.some((one) => one.running && one.held().length))
+    if (whole && !isAsked) this.since = []
     return apart(this.old, this.now, turn, since)
+  }
+  private async sees(run: Run, step: Step): Promise<string> {
+    const one = step.t === 'act' ? run.devices[step.device] : undefined
+    if (step.t !== 'act' || !one?.running) return ''
+    const { action } = step
+    if (action.t === 'edit-file' && one.files) return one.files()[String(action.note)] ?? ''
+    const { entries, texts: held } = await one.view()
+    if (action.t === 'place') return JSON.stringify(ordered(entries))
+    return 'note' in action ? (laid(entries, (id) => held[id] ?? '')[String(action.note)] ?? '') : ''
   }
   async drawn(): Promise<Step> {
     const step = this.old.drawn()

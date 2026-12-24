@@ -384,12 +384,13 @@ export class EngineDevice implements DeviceAdapter {
       case 'place': {
         const entries = this.live(engine)
         const target = this.chosen(engine, entries, action.target)
+        const named = typeof action.target === 'string'
         const folder = target ? this.pathOf(engine, target.parent) : null
         const paths = engine.core.spaces.get(SPACE)?.paths()
         if (!target || folder === null || !paths) return
         const rows = entries
           .filter((entry) => entry.parent === target.parent && entry.id !== target.id)
-          .sort(byPosition)
+          .sort((a, b) => (named && !a.pos && !b.pos ? (a.name < b.name ? -1 : 1) : byPosition(a, b)))
         const at = Math.min(rows.length, Math.floor(action.at * (rows.length + 1)))
         rows.splice(at, 0, target)
         const names = rows.map((entry) => nameOf(paths.get(entry.id) ?? ''))
