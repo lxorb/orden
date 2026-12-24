@@ -1,5 +1,5 @@
 import { pemKey, signedToken } from './keys'
-import type { Delivery } from './send'
+import type { Delivery, Message } from './send'
 
 export interface ApnsConfig {
   key: string
@@ -10,7 +10,7 @@ export interface ApnsConfig {
 }
 export async function sendApns(
   token: string,
-  alert: { title: string; body: string; id: string; category?: string; fields?: Record<string, string> },
+  { id, title, body, fields }: Message,
   config: ApnsConfig,
   options: { now: number; fetch?: typeof fetch },
 ): Promise<Delivery> {
@@ -27,18 +27,10 @@ export async function sendApns(
       'apns-topic': config.topic,
       'apns-push-type': 'alert',
       'apns-priority': '10',
-      'apns-collapse-id': alert.id,
+      'apns-collapse-id': id,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({
-      ...alert.fields,
-      aps: {
-        alert: { title: alert.title, body: alert.body },
-        sound: 'default',
-        category: alert.category ?? 'orden.reminder',
-      },
-      id: alert.id,
-    }),
+    body: JSON.stringify({ ...fields, aps: { alert: { title, body }, sound: 'default', category: 'orden.chat' }, id }),
   })
   if (answer.status === 410) return 'gone'
   if (answer.ok) return 'sent'

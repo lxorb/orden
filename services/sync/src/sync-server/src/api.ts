@@ -114,7 +114,6 @@ export {
   shutFor,
 } from './protected'
 export { forgetEndedTargets, liveTarget } from './push/live'
-export { forgetReminders, sendDue } from './push/reminders'
 export { push as sendPush, type Target as PushTarget } from './push/send'
 export { isZone, push } from './push/targets'
 export { fallbackName, privateHost, redirectAllowed, sameRedirect } from './redirects'

@@ -5,7 +5,6 @@ import { byteLength } from './crypto'
 import { keyState } from './ai-key'
 import type { App, Env } from './types'
 import { KEEP_DAYS } from './versions'
-import { REMIND_BEFORE } from './push/reminders'
 import { isHours } from '@orden/chats/notify'
 import { lookWrong } from '@orden/sync-core'
 import { askHub } from './hub/reach'
@@ -46,7 +45,7 @@ const KNOWN: Record<string, Check> = {
   recoveryDays: oneOf(1, 7, 30),
   keepVersions: oneOf(...KEEP_DAYS),
   conflicts: oneOf('both', 'newest', 'ask'),
-  remindBefore: oneOf(...REMIND_BEFORE),
+  remindBefore: oneOf(0, 5, 15, 30, 60, -1),
   weekStart: orNull(oneOf(0, 1, 6)),
   highlightTone: orNull((value) =>
     Number.isInteger(value) && (value as number) >= 0 ? null : 'highlightTone must be a whole number or null',
