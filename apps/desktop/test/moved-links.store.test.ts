@@ -78,3 +78,26 @@ test('an open note inside a folder moved into another, and the move undone, has 
   expect(file('Work/Plan.md')).toBe(DOWN)
   expect(note?.text).toBe(DOWN)
 })
+test.each([
+  ['its picture is renamed', 'Trip.md', 'assets/abc.png', 'assets/abc.png', 'assets/new.png', 'assets/new.png'],
+  ['the folder of its picture is renamed', 'Trip.md', 'assets/abc.png', 'assets', 'pix', 'pix/abc.png'],
+  [
+    'it goes where another of that name lies',
+    'assets/Trip.md',
+    'abc.png',
+    'assets/Trip.md',
+    'Work/',
+    '../assets/abc.png',
+  ],
+])('a note with a cover and no link still shows it once %s', async (_how, note, cover, from, to, after) => {
+  const words = (said: string) => `---\ncover: ${said}\n---\nWords\n`
+  disk.current?.files.set(`${ROOT}/${note}`, words(cover))
+  disk.current?.files.set(`${ROOT}/Work/abc.png`, 'another')
+  await workspace.loadTree()
+  links.noteSaved(`${ROOT}/${note}`, words(cover))
+  links.fileAdded(['assets/abc.png', 'Work/abc.png'])
+  if (note === from) await workspace.move(`${ROOT}/${from}`, `${ROOT}/Work`)
+  else await workspace.rename(`${ROOT}/${from}`, to.replace('assets/', ''))
+  await settled()
+  expect(file(note === from ? 'Work/Trip.md' : note)).toBe(words(after))
+})
