@@ -49,10 +49,14 @@ const insert = (target: LinkWrite) => (view: EditorView, _completion: Completion
   const inTable = wiki && bar !== -1 && kept.includes('\\|')
   const written = inTable ? `${linked.slice(0, bar)}\\${linked.slice(bar)}` : linked
   const end = rest === null ? to : to + rest.length + 2
-  const changes = matterEdits(view.state.doc.toString(), [{ from: start, to: end, insert: written }])
+  const text = view.state.doc.toString()
+  const changes = matterEdits(text, [{ from: start, to: end, insert: written }])
+  const { from: opens, to: closes, insert } = changes[0] ?? { from: start, to: end, insert: written }
+  const after = text.slice(end, closes).replace(/["']$/, '')
+  const at = after ? insert.lastIndexOf(after) : insert.length
   view.dispatch({
     changes,
-    selection: { anchor: (changes[0]?.from ?? start) + (changes[0]?.insert.length ?? 0) },
+    selection: { anchor: opens + (at === -1 ? insert.length : at) },
     userEvent: 'input.complete',
   })
 }
