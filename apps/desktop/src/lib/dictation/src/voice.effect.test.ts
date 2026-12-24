@@ -104,20 +104,18 @@ const owner = { field: () => field, words: () => ['Sync Worker'] }
 function button(): HTMLButtonElement {
   return target.querySelector<HTMLButtonElement>('button.mic')!
 }
+const stamped = <T extends Event>(event: T, timeStamp: number): T =>
+  Object.defineProperty(event, 'timeStamp', { value: timeStamp })
 function press(held: number) {
-  const at = performance.now()
-  vi.spyOn(performance, 'now').mockReturnValue(at)
-  button().dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }))
-  vi.spyOn(performance, 'now').mockReturnValue(at + held)
-  button().dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }))
-  vi.restoreAllMocks()
+  button().dispatchEvent(stamped(new PointerEvent('pointerdown', { button: 0, bubbles: true }), 1000))
+  button().dispatchEvent(stamped(new PointerEvent('pointerup', { button: 0, bubbles: true }), 1000 + held))
 }
 async function click() {
   press(0)
   await settle()
 }
-function key(type: 'keydown' | 'keyup', init: KeyboardEventInit) {
-  field.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }))
+function key(type: 'keydown' | 'keyup', init: KeyboardEventInit, at = 1000) {
+  field.dispatchEvent(stamped(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }), at))
 }
 beforeEach(() => {
   target = document.createElement('div')
@@ -211,13 +209,9 @@ describe('with an engine chosen', () => {
     key('keydown', { key: 'v', altKey: true })
     await settle()
     expect(world.finished).toBe(1)
-    const at = performance.now()
-    vi.spyOn(performance, 'now').mockReturnValue(at)
     key('keydown', { key: 'v', altKey: true })
     await settle()
-    vi.spyOn(performance, 'now').mockReturnValue(at + HOLD + 10)
-    key('keyup', { key: 'v', altKey: true })
-    vi.restoreAllMocks()
+    key('keyup', { key: 'v', altKey: true }, 1000 + HOLD + 10)
     await settle()
     expect(world.finished).toBe(2)
   })
