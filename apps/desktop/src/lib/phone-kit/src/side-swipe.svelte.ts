@@ -1,4 +1,5 @@
 import { dur } from '../../platform/src/api'
+import { follows } from '../../ui-kit/src/api'
 import { claims, goesBack, PUSH_MS, settleMs } from './push'
 
 type Way = 1 | -1
@@ -11,7 +12,7 @@ interface Moved<To> extends Pulled<To> {
 }
 export class SideSwipe<To> {
   at = $state.raw<Moved<To> | null>(null)
-  private finger: { startX: number; startY: number; lastX: number; lastAt: number; speed: number } | null = null
+  private finger: ReturnType<typeof follows> | null = null
   constructor(
     private readonly page: () => { wide: number; side: Way },
     private readonly pull: (across: number, begun: boolean) => Pulled<To> | null,
@@ -25,7 +26,7 @@ export class SideSwipe<To> {
     })
   }
   stop() {
-    this.finger = null
+    this.finger?.forget()
     this.at = null
   }
   land() {
@@ -34,7 +35,7 @@ export class SideSwipe<To> {
     if (to !== null) this.landed(to)
   }
   slide(beside: To, way: Way) {
-    this.finger = null
+    this.stop()
     const from: Moved<To> = { across: 0, beside, settles: { to: beside, ms: null } }
     this.at = from
     requestAnimationFrame(() => {
@@ -42,52 +43,32 @@ export class SideSwipe<To> {
     })
   }
   readonly follows = (node: HTMLElement, takes: (node: HTMLElement, from: Element, touch: Touch) => boolean) => {
-    const start = (event: TouchEvent) => {
-      const { target, timeStamp } = event
-      const touch = event.touches[0]
-      if (event.touches.length !== 1 || !touch || !(target instanceof Element) || !takes(node, target, touch)) return
-      this.stop()
-      this.finger = {
-        startX: touch.clientX,
-        startY: touch.clientY,
-        lastX: touch.clientX,
-        lastAt: timeStamp,
-        speed: 0,
-      }
-      target.addEventListener('touchend', this.end)
-      target.addEventListener('touchcancel', this.end)
-    }
-    node.addEventListener('touchstart', start, { passive: true })
-    node.addEventListener('touchmove', this.move, { passive: false })
+    this.finger = follows(node, {
+      takes: ({ target }, touch) => {
+        if (!(target instanceof Element) || !takes(node, target, touch)) return null
+        this.stop()
+        const { side } = this.page()
+        return (dx, dy) => {
+          const said = claims(Math.abs(dx), dy)
+          if (said === 'scroll') return 'leaves'
+          if (said === null || !this.pull(dx * side, false)) return 'waits'
+          return {
+            move: (by) => (this.at = this.pull(by * side, true)),
+            drop: ({ x }) => this.end(x * side),
+            undone: () => this.end(null),
+          }
+        }
+      },
+    })
+    return this.finger
   }
-  private readonly move = (event: TouchEvent) => {
-    const { finger } = this
-    const touch = event.touches[0]
-    if (!finger || !touch) return
-    const { side } = this.page()
-    const across = (touch.clientX - finger.startX) * side
-    if (!this.at) {
-      const said = claims(Math.abs(across), touch.clientY - finger.startY)
-      if (said === 'scroll') this.finger = null
-      if (said !== 'swipe') return
-    }
-    const pulled = this.pull(across, this.at !== null)
-    if (!pulled) return
-    const elapsed = event.timeStamp - finger.lastAt
-    if (elapsed > 0) finger.speed = ((touch.clientX - finger.lastX) / elapsed) * side
-    finger.lastX = touch.clientX
-    finger.lastAt = event.timeStamp
-    this.at = pulled
-    event.preventDefault()
-  }
-  private readonly end = (event: Event) => {
-    const { at, finger } = this
-    this.finger = null
-    if (!finger || !at) return
+  private end(speed: number | null) {
+    const { at } = this
+    if (!at) return
     const way = at.across < 0 ? -1 : 1
     const moved = Math.abs(at.across)
     const { wide } = this.page()
-    const goes = event.type === 'touchend' && at.beside !== null && goesBack(moved, wide, way * finger.speed)
+    const goes = speed !== null && at.beside !== null && goesBack(moved, wide, way * speed)
     this.settle(at, way, goes, settleMs(moved, wide, goes))
   }
   private settle({ beside }: Pulled<To>, way: Way, goes: boolean, ms: number) {
