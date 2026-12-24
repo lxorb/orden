@@ -4,7 +4,8 @@ import type { OpenedItem } from '@orden/pass/keys'
 import type { Attachment, Envelope } from '@orden/pass/types'
 import { forgottenItemFiles, unsentFiles, waitingFiles, type FileWaiting } from './file-queue'
 import type { Change, ItemRow, VaultRow } from './local'
-import { heldWith, holdsAll, newId, openedRow, openedVersions, sealPuts, type Held, type Put } from './rows'
+import { heldVault, heldWith, historyUnder, holdsAll, newId, openedRow, openedVersions } from './rows'
+import { sealPuts, tombstoneOf, versionsOf, type Held, type Put } from './rows'
 import { isOwn, vaultForNew } from './share-rules'
 import type { SyncWorld } from './sync-world'
 import { itemBaseOf, type ItemBase } from './synced'
@@ -14,7 +15,7 @@ type World = Pick<SyncWorld, 'rows' | 'files' | 'defaultVault'>
 type Written = Pick<OpenedItem, 'envelope' | 'itemKey'>
 type Moved = Pick<Written, 'envelope'> & { row: ItemRow }
 interface Copy {
-  put: Omit<Put, 'vault'>
+  put: Omit<Put, 'vault'> & Pick<OpenedItem, 'itemKey'>
   files: NonNullable<Change['files']>
   waiting: FileWaiting[]
 }
@@ -53,12 +54,16 @@ export async function unsentAmong({ rows }: World, inside: readonly ItemRow[]): 
   }
   return unsent
 }
-async function copyOf(world: World, item: string, { envelope, itemKey }: Written): Promise<Copy> {
+async function copyOf(
+  world: World,
+  item: string,
+  { envelope, itemKey }: Written,
+  files: readonly Attachment[],
+): Promise<Copy> {
   const to = { id: newId(), itemKey: newKey() }
   const copy: Copy = { put: { ...to, envelope, fresh: true }, files: [], waiting: [] }
-  const uploads = await unsentFiles(world.rows, item)
   const attachments: Attachment[] = []
-  for (const one of envelope.attachments.filter((it) => uploads.has(it.id))) {
+  for (const one of files) {
     const { copiedAttachment } = await import('./attachments')
     const parts = (await (await world.files?.())?.parts(item, one.id)) ?? []
     const made = await copiedAttachment(one, parts, { id: item, itemKey }, to)
@@ -70,10 +75,30 @@ async function copyOf(world: World, item: string, { envelope, itemKey }: Written
   copy.put.envelope = { ...envelope, folder: null, attachments }
   return copy
 }
+async function copyUnsent(world: World, item: string, written: Written): Promise<Copy> {
+  const uploads = await unsentFiles(world.rows, item)
+  const files = written.envelope.attachments.filter((one) => uploads.has(one.id))
+  return await copyOf(world, item, written, files)
+}
 export async function keptAsOwn(world: World, held: Held, item: string, written: Written): Promise<Change> {
-  const copy = await copyOf(world, item, written)
+  const copy = await copyUnsent(world, item, written)
   const change = await intoOwnVault(world, held, new Set(), [], [copy])
   return { ...change, ...(await forgottenItemFiles(world.rows, [item], copy.waiting)) }
+}
+export async function keptAnew(world: World, held: Held, row: ItemRow, written: Written): Promise<Change> {
+  const { vault, id } = row
+  const { key } = heldVault(held, vault)
+  const { put, files, waiting } = await copyOf(world, id, written, written.envelope.attachments)
+  const envelope = { ...put.envelope, folder: written.envelope.folder }
+  const { change } = await sealPuts(world.rows, held, [{ ...put, vault, envelope }])
+  const history = await historyUnder(world.rows, key, row, put.itemKey)
+  return {
+    items: [...change.items, { ...tombstoneOf(row, Date.now()), pending: false }],
+    versions: await versionsOf(world.rows, key, { vault, id: put.id }, history),
+    dropVersions: [row],
+    files,
+    ...(await forgottenItemFiles(world.rows, [id], waiting)),
+  }
 }
 function filesOnly({ content, attachments }: Envelope): Envelope {
   return { ...newEnvelope({ ...blank('note'), title: content.title }, Date.now()), attachments }
@@ -110,7 +135,7 @@ export async function keptUnsent(
     }
     const refused = (await openedVersions(world.rows, key, row)).filter((one) => one.refused)
     const written = opened ? await writtenHere(world, key, row, opened, base) : []
-    for (const one of [...refused, ...written]) copies.push(await copyOf(world, row.id, one))
+    for (const one of [...refused, ...written]) copies.push(await copyUnsent(world, row.id, one))
   }
   const change = await intoOwnVault(world, held, gone, moved, copies)
   return { change, waiting: copies.flatMap((one) => one.waiting) }

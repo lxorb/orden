@@ -60,7 +60,7 @@ export async function syncOnce(world: SyncWorld): Promise<Outcome> {
       (turn) =>
         exchanged({
           ...world,
-          gone: new Map(),
+          gone: new Set(),
           exclusive: (run) => turn.write(() => world.exclusive(run)),
           whole: (run) => turn.write(() => world.whole(run)),
         }),

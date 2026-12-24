@@ -19,5 +19,5 @@ export interface SyncWorld {
   defaultVault?: () => string | null
 }
 export interface Exchange extends SyncWorld {
-  gone: Map<string, number>
+  gone: Set<string>
 }

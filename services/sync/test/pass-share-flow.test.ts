@@ -131,13 +131,15 @@ describe('sharing a vault', () => {
       [again, ada],
     ] as const)
       await synced(device, who)
-    expect(content(b, id).password).toBe('of the member')
+    const [lasted] = b.items
+    expect(lasted?.id).not.toBe(id)
+    expect(lasted?.content).toMatchObject({ password: 'of the member' })
     for (const one of [a, again]) expect(one.item(id)).toMatchObject({ vault: own, content: { password: 'one' } })
     const work = await a.makeVault('Work')
     await a.move(id, work)
     for (const device of [a, again]) expect(await synced(device, ada)).toBe('synced')
     for (const one of [a, again]) expect(one.item(id)).toMatchObject({ vault: work, content: { password: 'one' } })
-    await b.remove(id)
+    await b.remove(lasted?.id ?? '')
     await synced(b, bob)
     await synced(a, ada)
     await synced(again, ada)
@@ -154,6 +156,42 @@ describe('sharing a vault', () => {
       [false, 'unsent'],
       [true, 'one'],
     ])
+  })
+  test.each<[string, (b: Device, id: string) => Promise<void>]>([
+    ['deleted', (b, id) => b.remove(id)],
+    ['moved out', async (b, id) => b.move(id, await b.makeVault('Mine'))],
+  ])('an item is gone for the others when it was %s before the account answered that it has it', async (_how, act) => {
+    const { a, vault } = await family()
+    const b = await joined(a, vault, bob, 'editor')
+    const id = await b.create(vault, login('Made'))
+    flow.tamper = ({ method, url }, answer) => {
+      if (method === 'PUT' && url.includes(id)) throw new TypeError('Failed to fetch')
+      return answer
+    }
+    await expect(synced(b, bob)).rejects.toThrow(TypeError)
+    flow.tamper = null
+    expect(await synced(a, ada)).toBe('synced')
+    await act(b, id)
+    expect(await synced(b, bob)).toBe('synced')
+    expect(await synced(a, ada)).toBe('synced')
+    expect(a.items.some((one) => one.id === id)).toBe(false)
+    const live = env.db.prepare('select vault_id from pass_items where id = ? and deleted_at is null').all(id)
+    expect(live).toEqual(b.items.filter((one) => one.id === id).map((one) => ({ vault_id: one.vault })))
+  })
+  test('a vault deleted before the account answered that it has it is gone there', async () => {
+    const b = await deviceOf(bob)
+    const trip = await b.makeVault('Trip')
+    flow.tamper = ({ method }, answer) => {
+      if (method === 'PUT') throw new TypeError('Failed to fetch')
+      return answer
+    }
+    await expect(synced(b, bob)).rejects.toThrow(TypeError)
+    flow.tamper = null
+    await b.removeVault(trip)
+    expect(await synced(b, bob)).toBe('synced')
+    expect(names(b)).not.toContain('Trip')
+    const live = env.db.prepare('select id from pass_vaults where id = ? and deleted_at is null').all(trip)
+    expect(live).toEqual([])
   })
   test('roles change, and the change reaches the member', async () => {
     const { a, vault } = await family()
@@ -455,6 +493,37 @@ describe('a member’s history after the key is renewed', () => {
     expect(await synced(b, bob)).toBe('synced')
     expect(b.held!.vaults.get(vault)!.row.keyVersion).toBe(2)
     expect(await historyOf(b, vault, id)).toEqual(before)
+  })
+  test('is met by an item edited and moved out before it, which takes the newest password along', async () => {
+    const { a, b, vault, id } = await renewed()
+    expect(await synced(b, bob)).toBe('synced')
+    await edited(a, id, 'four')
+    const own = b.vaults.find((one) => one.name === 'Personal')!.id
+    await b.change(id, (one) => ({
+      ...one,
+      content: { ...one.content, note: 'of the member' },
+      modified: Date.now() + HOUR,
+    }))
+    await b.move(id, own)
+    await k.removedMember(sharing(a, ada), vault, cy.email)
+    expect(await synced(b, bob)).toBe('synced')
+    expect(b.item(id)).toMatchObject({ vault: own, content: { password: 'four', note: 'of the member' } })
+  })
+  test('does not keep an item moved out from coming along when the vault was deleted here before', async () => {
+    const { a, vault, id } = await family()
+    const b = await joined(a, vault, bob, 'manager')
+    await joined(a, vault, cy, 'editor')
+    expect(await synced(a, ada)).toBe('synced')
+    const own = a.vaults.find((one) => one.name === 'Personal')!.id
+    await a.move(id, own)
+    await a.removeVault(vault)
+    await k.removedMember(sharing(b, bob), vault, cy.email)
+    expect(await synced(b, bob)).toBe('synced')
+    await b.change(id, (one) => ({ ...one, content: { ...one.content, password: 'four' } as Login }))
+    expect(await synced(b, bob)).toBe('synced')
+    expect(await synced(a, ada)).toBe('synced')
+    expect(names(a)).not.toContain('Family')
+    expect(a.item(id)).toMatchObject({ vault: own, content: { password: 'four' } })
   })
   test('waits while that device is locked, and opens once it is unlocked', async () => {
     const { a, b, vault, id } = await renewed()

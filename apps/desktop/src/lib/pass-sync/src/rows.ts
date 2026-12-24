@@ -187,9 +187,8 @@ function sameItem(one: ItemRow, other: ItemRow): boolean {
   const same = one.vault === other.vault && one.rev === other.rev && one.pending === other.pending
   return same && one.key === other.key && one.body === other.body
 }
-async function vaultHeld({ opened, vaults }: Held, row: VaultRow): Promise<HeldVault | null> {
+export async function openedVault({ opened, vaults }: HeldVaults, row: VaultRow): Promise<HeldVault | null> {
   const box = vaults.get(row.id)
-  if (row.deleted) return null
   if (box && same(box.row, row)) return box
   try {
     const key = await unwrapVaultKey(row.key, opened.pair, row.id)
@@ -219,7 +218,7 @@ function shownOf(vaults: Held['vaults'], places: Held['places']): Held['items'] 
 export async function heldWith(was: Held, rows: Rows): Promise<Held> {
   const vaults = new Map(was.vaults)
   for (const row of rows.vaults ?? []) {
-    const box = await vaultHeld(was, row)
+    const box = row.deleted ? null : await openedVault(was, row)
     if (box) vaults.set(row.id, box)
     else vaults.delete(row.id)
   }

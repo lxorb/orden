@@ -1,6 +1,6 @@
 import { blank } from '@orden/pass/envelope'
 import type { Attachment, Envelope, Item, Note } from '@orden/pass/types'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import app from '../src'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { signIn, type TestEnv, testEnv } from './harness'
@@ -28,9 +28,12 @@ interface Device {
   setup(password: string, name?: string): Promise<string>
   makeVault(name: string): Promise<string>
   unlock(password: string): Promise<boolean>
+  lock(): void
   create(vault: string, content: Note): Promise<string>
   change(id: string, next: (envelope: Envelope) => Envelope): Promise<void>
   remove(id: string): Promise<void>
+  move(id: string, vault: string): Promise<void>
+  removeVault(id: string): Promise<void>
   item(id: string): Item
 }
 interface FileApi {
@@ -199,6 +202,80 @@ describe('a file attached on one device', () => {
     expect(await synced(a, kept)).toBe('unsent')
     expect(await synced(a, kept)).toBe('unsent')
     expect(await k.waitingFiles(a.rows)).toMatchObject([{ file: attachment.id, refused: 'not a file' }])
+  })
+  test('waits until the account took the item it belongs to', async () => {
+    const a = new k.TestDevice(FAST)
+    const kept = new Kept()
+    const id = await a.create(await a.setup(PASSWORD), { ...blank('note'), title: 'Deed' })
+    expect(await synced(a, kept)).toBe('synced')
+    const file = await attached(a, kept, id, new Uint8Array([1, 2, 3]))
+    const real = app.fetch
+    const refused = vi.spyOn(app, 'fetch').mockImplementation((request, ...rest) => {
+      const isItem = request.method === 'PUT' && request.url.includes('/items/')
+      return isItem ? Response.json({ error: 'the vault has a newer key' }, { status: 409 }) : real(request, ...rest)
+    })
+    expect(await synced(a, kept)).toBe('unsent')
+    expect(objects()).toEqual([])
+    expect(await k.waitingFiles(a.rows)).toMatchObject([{ file: file.id }])
+    refused.mockRestore()
+    expect(await synced(a, kept)).toBe('synced')
+    expect(objects()).toHaveLength(1)
+  })
+  test('goes along with an item moved out of a vault that is deleted right after', async () => {
+    const a = new k.TestDevice(FAST)
+    const kept = new Kept()
+    const old = await a.setup(PASSWORD)
+    const home = await a.makeVault('Home')
+    const id = await a.create(old, { ...blank('note'), title: 'Deed' })
+    const file = await attached(a, kept, id, new Uint8Array([1, 2, 3]))
+    expect(await synced(a, kept)).toBe('synced')
+    await a.move(id, home)
+    await a.removeVault(old)
+    expect(await synced(a, kept)).toBe('synced')
+    expect(a.item(id)).toMatchObject({ vault: home, attachments: [{ id: file.id }] })
+    expect(await downloaded(a, id, a.item(id).attachments[0]!)).toEqual(new Uint8Array([1, 2, 3]))
+  })
+  test('is sent again with an item moved out of a vault that another device deleted before', async () => {
+    const a = new k.TestDevice(FAST)
+    const kept = new Kept()
+    const old = await a.setup(PASSWORD)
+    const home = await a.makeVault('Home')
+    const id = await a.create(old, { ...blank('note'), title: 'Deed' })
+    await attached(a, kept, id, new Uint8Array([1, 2, 3]))
+    expect(await synced(a, kept)).toBe('synced')
+    const b = new k.TestDevice(FAST)
+    expect(await synced(b, new Kept())).toBe('synced')
+    expect(await b.unlock(PASSWORD)).toBe(true)
+    expect(await synced(b, new Kept())).toBe('synced')
+    await a.move(id, home)
+    await b.removeVault(old)
+    expect(await synced(b, new Kept())).toBe('synced')
+    a.lock()
+    expect(await synced(a, kept)).toBe('unsent')
+    expect(await a.unlock(PASSWORD)).toBe(true)
+    expect(await synced(a, kept)).toBe('synced')
+    expect(await synced(b, new Kept())).toBe('synced')
+    expect(b.item(id).vault).toBe(home)
+    expect(await downloaded(b, id, b.item(id).attachments[0]!)).toEqual(new Uint8Array([1, 2, 3]))
+  })
+  test('is sent under a new id where a copy of its item in another vault has its own', async () => {
+    const a = new k.TestDevice(FAST)
+    const kept = new Kept()
+    const id = await a.create(await a.setup(PASSWORD), { ...blank('note'), title: 'Deed' })
+    const file = await attached(a, kept, id, new Uint8Array([1, 2, 3]))
+    env.db
+      .prepare('insert into pass_file_parts values (?, ?, 0, 1, ?, ?, 3, 0)')
+      .run(id, file.id, crypto.randomUUID(), account)
+    const write = a.rows.write.bind(a.rows)
+    vi.spyOn(a.rows, 'write').mockImplementation((change: { files?: Part[] }) => {
+      kept.parts.push(...(change.files ?? []))
+      write(change)
+    })
+    expect(await synced(a, kept)).toBe('synced')
+    expect(await k.waitingFiles(a.rows)).toEqual([])
+    const [sent] = a.item(id).attachments
+    expect(sent!.id).not.toBe(file.id)
+    expect(await downloaded(a, id, sent!)).toEqual(new Uint8Array([1, 2, 3]))
   })
   test('goes with its item', async () => {
     const a = new k.TestDevice(FAST)

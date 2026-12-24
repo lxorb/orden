@@ -4,6 +4,7 @@ import type { Accepted, VaultRow as WireVault } from '@orden/pass/wire'
 import type { VaultRow } from './local'
 import type { TrustReason } from './trust-problem'
 
+export const isLeft = ({ deleted, pending }: VaultRow) => deleted && !pending
 export async function vaultDistrust(
   me: string | null,
   row: WireVault,
@@ -38,7 +39,7 @@ export async function keptPin(
   row: WireVault,
   local: VaultRow | undefined,
 ): Promise<Accepted | null> {
-  const mine = local && !local.deleted ? (local.accepted ?? null) : null
+  const mine = local && !isLeft(local) ? (local.accepted ?? null) : null
   if (me !== null) {
     for (const one of [row.accepted, mine]) {
       if (one !== null && (await pinnedOwnerOf(me, row.id, one)) !== null) return one

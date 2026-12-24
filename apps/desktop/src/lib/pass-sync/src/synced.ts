@@ -2,7 +2,7 @@ import { type Keyring, type Way, waysIn } from '@orden/pass/keyring'
 import { isCount, isFields } from '@orden/pass/shape'
 import type { Invite, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { inviteIn, itemRowIn, keyringRowIn } from '@orden/pass/wire'
-import type { Change, ItemRow, KeyringRow, Meta, VaultRow, VersionRow } from './local'
+import type { Change, ItemRef, ItemRow, KeyringRow, Meta, VaultRow, VersionRow } from './local'
 
 export interface DeviceRows {
   keyring(): Promise<KeyringRow | null>
@@ -46,11 +46,22 @@ export async function cursorOf(rows: DeviceRows): Promise<Cursor | null> {
 export function cursorMeta(cursor: Cursor | null): Meta {
   return [CURSOR, cursor]
 }
-export async function itemBaseOf(rows: DeviceRows, vault: string, id: string): Promise<ItemBase | null> {
+async function itemKeptOf(rows: DeviceRows, { vault, id }: ItemRef): Promise<ItemBase | null> {
   const raw = await rows.read(itemKey(vault, id))
   if (!isFields(raw) || !isCount(raw.rev) || !isCount(raw.keyVersion)) return null
   if (typeof raw.key !== 'string' || typeof raw.body !== 'string') return null
   return { rev: raw.rev, key: raw.key, body: raw.body, keyVersion: raw.keyVersion }
+}
+export async function itemBaseOf(rows: DeviceRows, vault: string, id: string): Promise<ItemBase | null> {
+  const base = await itemKeptOf(rows, { vault, id })
+  return base?.rev ? base : null
+}
+export async function itemAskedOf(rows: DeviceRows, at: ItemRef): Promise<ItemBase | null> {
+  const asked = await itemKeptOf(rows, at)
+  return asked?.rev === 0 ? asked : null
+}
+export function itemAskedMeta(row: ItemRow): Meta {
+  return itemBaseMeta(row.vault, row.id, { ...baseOf(row), rev: 0 })
 }
 export function itemBaseMeta(vault: string, id: string, base: ItemBase | null): Meta {
   return [itemKey(vault, id), base]

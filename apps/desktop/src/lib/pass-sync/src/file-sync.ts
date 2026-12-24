@@ -1,9 +1,10 @@
 import type { SignIn } from '../../accounts/src/api'
 import { fileApi, FileRefused, type FileApi } from './file-api'
-import { refusedWaiting, settledWaiting, waitingFiles, type FileWaiting } from './file-queue'
+import { refusedWaiting, renamedWaiting, settledWaiting, waitingFiles, type FileWaiting } from './file-queue'
 import { readFileParts, type FilePartRow } from './local'
+import { envelopeOf, sealPuts } from './rows'
 import { mayEdit } from './share-rules'
-import { NOT_YOUR_ROLE } from './sync'
+import { NOT_YOUR_ROLE, TAKEN } from './sync'
 import type { SyncWorld } from './sync-world'
 
 export interface WorldFiles {
@@ -35,7 +36,28 @@ async function settled(world: SyncWorld, one: FileWaiting, refused?: string): Pr
     return { change: { meta: [await waiting] }, answer: undefined }
   })
 }
+async function madeAnew(world: SyncWorld, files: WorldFiles, one: FileWaiting): Promise<FilesSent> {
+  return await world.whole<FilesSent>(async (held) => {
+    if (!held) return { answer: 'stuck' }
+    const place = held.items.get(one.item)
+    const listed = place?.item.attachments.find((it) => it.id === one.file)
+    if (!place || !listed) return { change: { meta: [await settledWaiting(world.rows, one)] }, answer: 'sent' }
+    const { item, key: itemKey } = place
+    if (!mayEdit(held.vaults.get(item.vault)?.vault)) return { answer: 'stuck' }
+    const { copiedAttachment } = await import('./attachments')
+    const own = { id: one.item, itemKey }
+    const copy = await copiedAttachment(listed, await files.parts(one.item, one.file), own, own)
+    if (!copy) return { answer: 'stuck' }
+    const attachments = item.attachments.map((it) => (it === listed ? copy.attachment : it))
+    const envelope = { ...envelopeOf(item), attachments }
+    const { change } = await sealPuts(world.rows, held, [{ vault: item.vault, id: item.id, envelope }])
+    const meta = [await renamedWaiting(world.rows, one, copy.attachment.id)]
+    const dropFiles = [{ item: one.item, file: one.file }]
+    return { change: { ...change, files: copy.files, dropFiles, meta }, answer: 'again' }
+  })
+}
 async function mayNow(world: SyncWorld, one: FileWaiting): Promise<boolean> {
+  if ((await world.rows.items()).some((it) => it.id === one.item && it.pending)) return false
   if (one.refused !== NOT_YOUR_ROLE) return one.refused === undefined
   return await world.whole((held) => {
     const item = held?.items.get(one.item)?.item
@@ -57,6 +79,9 @@ export async function pushedFiles(world: SyncWorld): Promise<FilesSent> {
       else if (!(error instanceof FileRefused)) throw error
       else if (error.told && NEVER.has(error.status)) {
         await settled(world, one, one.gone === null ? error.message : undefined)
+      } else if (error.told && error.message === TAKEN) {
+        const made = await madeAnew(world, files, one)
+        if (all !== 'stuck' && made !== 'sent') all = made
       } else all = LATER.has(error.status) && all === 'sent' ? 'again' : 'stuck'
     }
   }

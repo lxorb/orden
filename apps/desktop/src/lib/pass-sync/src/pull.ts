@@ -8,7 +8,7 @@ import { mergedFields } from './merge'
 import { keptUnsent, unsentAmong } from './own-vault'
 import { rekeyed } from './rekey'
 import type { Held, HeldVault } from './rows'
-import { heldWith, metaOf, openedRow, replacedVersion, tombstoneOf } from './rows'
+import { heldWith, metaOf, openedRow, openedVault, replacedVersion, tombstoneOf } from './rows'
 import type { SyncWorld } from './sync-world'
 import type { VaultBase } from './synced'
 import {
@@ -24,7 +24,7 @@ import {
   vaultBaseOf,
 } from './synced'
 import type { TrustReason } from './trust-problem'
-import { keptPin, vaultDistrust } from './vault-trust'
+import { isLeft, keptPin, vaultDistrust } from './vault-trust'
 
 export type Pulled = 'pulled' | 'conflict' | 'deferred'
 interface Applying {
@@ -140,7 +140,7 @@ async function rekeyedInside(
 async function appliedVault(doing: Applying, row: WireVault, local: VaultRow | undefined): Promise<boolean> {
   const { world, held, change } = doing
   if (row.deleted || row.key === null) return true
-  if (local?.pending && (local.deleted || row.keyVersion <= local.keyVersion)) return true
+  if (local?.pending && row.keyVersion <= local.keyVersion) return true
   if (local && row.keyVersion < local.keyVersion) {
     distrusted(doing, row.id, null, 'older')
     return true
@@ -148,7 +148,7 @@ async function appliedVault(doing: Applying, row: WireVault, local: VaultRow | u
   const renewed = local?.keyVersion !== row.keyVersion || row.key !== local.key
   if (renewed && !held) return false
   const me = held?.opened.signer?.pub ?? null
-  const before = held?.vaults.get(row.id)
+  const before = held && local && !isLeft(local) ? await openedVault(held, local) : null
   const key = held && (await unwrapVaultKey(row.key, held.opened.pair, row.id).catch(() => null))
   if (held && renewed) {
     if (key === null) {
@@ -162,11 +162,13 @@ async function appliedVault(doing: Applying, row: WireVault, local: VaultRow | u
     }
   }
   const next = deviceVaultOf(row, row.key, doing.pub, await keptPin(me, row, local))
+  const isClosing = local?.pending === true && local.deleted
   const meta =
-    local?.pending && before && key
+    local?.pending && !isClosing && before && key
       ? await mergedMeta(before, await vaultBaseOf(world.rows, row.id), { key, meta: row.meta })
       : null
-  change.vaults.push(meta === null ? next : { ...next, meta, rev: row.rev + 1, pending: true })
+  const mine = isClosing ? { ...next, pending: true, deleted: true } : next
+  change.vaults.push(meta === null ? mine : { ...next, meta, rev: row.rev + 1, pending: true })
   change.meta.push(vaultBaseMeta(row.id, { rev: row.rev, meta: row.meta }))
   if (local && before && key && row.keyVersion > local.keyVersion) {
     doing.was.set(row.id, before.key)

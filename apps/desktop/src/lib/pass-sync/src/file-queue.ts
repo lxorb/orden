@@ -48,11 +48,17 @@ async function changed(rows: QueueRows, next: (all: FileWaiting[]) => FileWaitin
   const after = next(await waitingFiles(rows))
   return [WAITING, after.length ? after : null]
 }
+export function queuedUploads(rows: QueueRows, item: string, files: ReadonlyMap<string, number>): Promise<Meta> {
+  return changed(rows, (all) => [...all, ...[...files].map(([file, parts]) => ({ item, file, parts, gone: null }))])
+}
 export function queuedUpload(rows: QueueRows, item: string, file: string, parts: number): Promise<Meta> {
-  return changed(rows, (all) => [...all, { item, file, parts, gone: null }])
+  return queuedUploads(rows, item, new Map([[file, parts]]))
 }
 export function settledWaiting(rows: QueueRows, done: FileWaiting): Promise<Meta> {
   return changed(rows, (all) => all.filter((one) => !same(one, done)))
+}
+export function renamedWaiting(rows: QueueRows, one: FileWaiting, file: string): Promise<Meta> {
+  return changed(rows, (all) => all.map((it) => (same(it, one) ? { ...it, file } : it)))
 }
 export function refusedWaiting(rows: QueueRows, one: FileWaiting, refused: string): Promise<Meta> {
   return changed(rows, (all) => all.map((it) => (same(it, one) ? { ...it, refused } : it)))
