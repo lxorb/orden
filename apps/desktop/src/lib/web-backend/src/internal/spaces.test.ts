@@ -159,6 +159,19 @@ describe('a new space', () => {
     expect(disk.has('/spaces/.orden/.work/Plans')).toBe(false)
     expect(disk.has('/spaces/.orden/.work/Goals/Plan.md')).toBe(true)
   })
+  test('takes no working folder a deleted space left behind under the wanted name', async () => {
+    await made('Plans')
+    await put(`${kept('Plans')}/Plan.md`, 'one')
+    disk.put('/spaces/.orden/.work/Goals/Old.md', 'of another space')
+    const held = (command: string, args: Args) => {
+      if (command === 'rename_note' && !String(args.from).includes('/.work/')) throw new Error('in use')
+    }
+    await disk.during(held, async () => {
+      await expect(call('rename_space', { from: kept('Plans'), name: 'Goals' })).rejects.toThrow('in use')
+    })
+    expect(disk.has('/spaces/.orden/.work/Goals/Old.md')).toBe(true)
+    expect(disk.has('/spaces/.orden/.work/Plans/Old.md')).toBe(false)
+  })
   test('goes to Recently deleted whole and comes back from it, but not by one who says what it read', async () => {
     await made('Plans')
     await put(`${kept('Plans')}/Plan.md`, 'ship it')
