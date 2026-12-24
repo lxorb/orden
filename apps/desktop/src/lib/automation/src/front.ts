@@ -3,7 +3,7 @@ import type { protection } from '../../protect/src/api'
 import type { workspace } from '../../workspace/src/api'
 
 export interface Touched {
-  scope: AgentScope
+  scope: AgentScope | null
   front?: true
   space?: true
   everywhere?: true
@@ -11,6 +11,7 @@ export interface Touched {
 const WORDS: Touched = { scope: 'notes.write', front: true }
 const PLACE: Touched = { scope: 'tree', front: true }
 const UNDOING: Touched = { scope: 'tree', space: true, everywhere: true }
+const READERS: Touched = { scope: null, front: true }
 const TOUCHED = new Map<string, Touched>([
   ['ai-block', WORDS],
   ['convert-syntax', WORDS],
@@ -26,12 +27,16 @@ const TOUCHED = new Map<string, Touched>([
   ['move-to-space', PLACE],
   ['rename', PLACE],
   ['convert-website-notes', { scope: 'tree', space: true }],
+  ['dictate', READERS],
+  ['photo', READERS],
+  ['record', READERS],
   ['redo-file', UNDOING],
   ['undo-file', UNDOING],
 ])
 export const isExport = (id: string): boolean => id.startsWith('export-')
 export function touchedBy(id: string): Touched | null {
   if (isExport(id)) return { scope: 'notes.read', front: true, space: true }
+  if (id.startsWith('agent-undo:')) return READERS
   return TOUCHED.get(id) ?? (/^(edit|format|paragraph)\./.test(id) ? WORDS : null)
 }
 export function keptFromAgents(

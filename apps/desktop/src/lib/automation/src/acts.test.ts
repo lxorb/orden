@@ -84,6 +84,7 @@ const rows = [
   { id: 'shut', label: 'Shut', disabled: true, run: () => ran.push('shut') },
   { id: 'new-terminal', label: 'New terminal', ownWindow: true, run: () => ran.push('shell') },
   { id: 'reformat', label: 'Tidy up', run: () => ran.push('reformat') },
+  { id: 'agent-undo:claude', label: 'Undo edits by Claude', run: () => ran.push('agent-undo') },
   { id: 'undo-file', label: 'Undo', run: () => ran.push('undo-file') },
 ]
 const ran: string[] = []
@@ -395,7 +396,8 @@ describe('a command on the note in front', () => {
     front.active = { path: '/Work/Secret/Diary.md' }
     protection.set('/Work', '/Work/Secret', 'password')
     try {
-      await expect(runCommand({ id: 'reformat' }, 'here')).rejects.toThrow(/is protected/)
+      for (const id of ['reformat', 'record', 'agent-undo:claude'])
+        await expect(runCommand({ id }, 'here')).rejects.toThrow(/is protected/)
       expect(await runCommand({ id: 'files' }, 'here')).toEqual({ id: 'files', label: 'File list' })
       expect(ran).toEqual(['files'])
       front.active = { path: '/Work/Plan.md' }

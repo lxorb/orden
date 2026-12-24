@@ -31,6 +31,7 @@ vi.mock('../../commands/src/api', () => ({
     row('reformat'),
     row('protect.let-agents'),
     row('undo-file'),
+    row('agent-undo:codex'),
   ],
 }))
 vi.mock('../../reader-verbs/src/api', () => ({
@@ -99,6 +100,10 @@ describe('an agent asking to open a lock to agents', () => {
     await expect(runCommand(all)).rejects.toMatchObject({ code: 'by_hand' })
     expect(ran).toEqual([])
   })
+})
+test('an agent that may write notes does not press a row that is the reader’s and writes in the note', async () => {
+  await expect(runCommand(call('agent-undo:codex', null))).rejects.toMatchObject({ code: 'by_hand' })
+  expect(ran).toEqual([])
 })
 describe('an agent exporting', () => {
   test('cannot carry a note locked to agents out of the space', async () => {
