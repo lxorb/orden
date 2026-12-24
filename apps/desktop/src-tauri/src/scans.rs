@@ -144,11 +144,9 @@ fn nothing_takes_the_keyboard_or_the_front_past_the_guard() {
         }
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         if name == "crates/web/src/keyboard.rs" {
-            assert_eq!(
-                text.matches("orden_placement::placement::away().is_some()").count(),
-                5,
-                "keyboard.rs hands the keyboard over past the guard"
-            );
+            for once in [".set_focus(", "orden_placement::placement::away().is_none()"] {
+                assert_eq!(text.matches(once).count(), 1, "keyboard.rs: {once} in one place");
+            }
             continue;
         }
         for (at, line) in text.lines().enumerate() {
