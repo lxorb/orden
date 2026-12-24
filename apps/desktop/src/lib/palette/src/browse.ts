@@ -1,31 +1,19 @@
 import type { Command } from '../../commands/src/api'
-import type { Row } from './rows'
+import { commandRow, type Row } from './kinds'
 
 export const RECENT = 8
-const GROUPS: readonly { title: () => string; ids: readonly string[] }[] = [
-  {
-    title: () => 'This note',
-    ids: ['rename', 'move-note', 'share-note', 'copy-uri', 'history', 'print', 'reveal'],
-  },
-  { title: () => 'View', ids: ['reading', 'source'] },
-  {
-    title: () => 'Create',
-    ids: ['new', 'new-canvas', 'new-pages', 'new-from-template', 'new-terminal'],
-  },
-  { title: () => 'Help', ids: ['feedback'] },
+const GROUPS: readonly [head: string, ids: readonly string[]][] = [
+  ['This note', ['rename', 'move-note', 'share-note', 'copy-uri', 'history', 'print', 'reveal']],
+  ['View', ['reading', 'source']],
+  ['Create', ['new', 'new-canvas', 'new-pages', 'new-from-template', 'new-terminal']],
+  ['Help', ['feedback']],
 ]
-export function browse(
-  recent: readonly Row[],
-  commands: readonly Command[],
-): { rows: Row[]; heads: Map<number, string> } {
+export function browse(recent: readonly Row[], commands: readonly Command[]): Row[] {
   const byId = new Map(commands.map((one) => [one.id, one]))
-  const rows = [...recent]
-  const heads = new Map<number, string>()
-  for (const group of GROUPS) {
-    const found = group.ids.flatMap((id) => byId.get(id) ?? [])
-    if (!found.length) continue
-    heads.set(rows.length, group.title())
-    rows.push(...found.map((command): Row => ({ kind: 'command', command })))
-  }
-  return { rows, heads }
+  const menu = GROUPS.flatMap(([head, ids]) =>
+    ids
+      .flatMap((id) => byId.get(id) ?? [])
+      .map((one, at): Row => ({ ...commandRow(one), name: `menu:${one.id}`, ...(at ? {} : { head }) })),
+  )
+  return [...recent, ...menu]
 }

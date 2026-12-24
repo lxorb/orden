@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { browse } from './browse'
-import type { Row } from './rows'
+import { commandRow, type Row } from './kinds'
 import { command } from './world.fixture'
 
 const COMMANDS = [
@@ -11,30 +11,23 @@ const COMMANDS = [
   command('history', 'Version history'),
   command('feedback', 'Send feedback'),
 ]
-const named = (row: Row) => (row.kind === 'command' ? row.command.label : row.kind)
+const seen = (rows: readonly Row[]) => rows.map((row) => [row.head ?? '', row.label])
 describe('the palette with nothing typed', () => {
   test('follows what was used lately with the groups a menu has, each under its name', () => {
-    const recent: Row[] = [{ kind: 'command', command: command('reopen', 'Reopen closed tab') }]
-    const { rows, heads } = browse(recent, COMMANDS)
-    expect(rows.map(named)).toEqual([
-      'Reopen closed tab',
-      ...['Version history', 'Print'],
-      'Reading',
-      'New note',
-      'Send feedback',
+    expect(seen(browse([commandRow(command('reopen', 'Reopen closed tab'))], COMMANDS))).toEqual([
+      ['', 'Reopen closed tab'],
+      ['This note', 'Version history'],
+      ['', 'Print'],
+      ['View', 'Reading'],
+      ['Create', 'New note'],
+      ['Help', 'Send feedback'],
     ])
-    expect(Object.fromEntries(heads)).toEqual({ 1: 'This note', 3: 'View', 4: 'Create', 5: 'Help' })
   })
   test('leaves out a group none of whose rows is there', () => {
-    const { rows, heads } = browse([], [command('new', 'New note')])
-    expect(rows.map(named)).toEqual(['New note'])
-    expect(Object.fromEntries(heads)).toEqual({ 0: 'Create' })
+    expect(seen(browse([], [command('new', 'New note')]))).toEqual([['Create', 'New note']])
   })
-})
-describe('Send feedback (#1049)', () => {
-  test('is the last row of the menu the palette opens on, whatever else is there', () => {
-    const { rows, heads } = browse([], [command('feedback', 'Send feedback')])
-    expect(rows.map(named)).toEqual(['Send feedback'])
-    expect(Object.fromEntries(heads)).toEqual({ 0: 'Help' })
+  test('names every row apart, so the arrows pass a command that was used lately and is in the menu too', () => {
+    const names = browse([commandRow(command('print', 'Print'))], COMMANDS).map((row) => row.name)
+    expect(new Set(names).size).toBe(names.length)
   })
 })

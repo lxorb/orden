@@ -1,100 +1,84 @@
-import { type Press, type TabAsk, howFor, linkAsk, tabAsk } from '../../workspace/src/api'
-import type { PaletteDestination, SettingsSectionId, OpenHow } from '@orden/contracts'
-import type { NoteToMake } from './new-note'
-import type { Row } from './rows'
+import { paletteKind, searching } from '@orden/contracts'
+import { joinPath } from '../../platform/src/api'
+import type { SchemeChoice } from '../../theme/src/api'
 import { ran } from '../../usage/src/api'
+import { howFor, linkAsk, type Press, tabAsk, workspace } from '../../workspace/src/api'
+import type { Row } from './kinds'
 
-export interface Hands {
-  openEntry(path: string, how: OpenHow): void
-  openAside(path: string): void
-  openPage(url: string, ask: TabAsk): void
-  openHere(tab: string, how: OpenHow): void
-  openAtHeading(path: string, heading: string, how: OpenHow): void
-  openAtBlock(target: string, how: OpenHow): void
-  revealFolder(path: string): void
-  searchFor(words: string): void
-  openGraph(view: string | undefined): void
-  showSetting(section: SettingsSectionId, landing: string | null): void
-  make(note: NoteToMake): void
-  goto(line: number): void
-  openHost(id: string): void
-  openHosts(ids: readonly string[]): void
-  connect(wanted: PaletteDestination): void
+export interface Look {
+  id: string
+  scheme: SchemeChoice
+  accent: string
+}
+export function lookOf(row: Row | undefined, kept: Look): Look | null {
+  if (row?.kind !== 'command' || row.command.disabled) return null
+  const [, part, value] = /^(theme|scheme|accent):(.+)$/.exec(row.command.id) ?? []
+  return part ? { ...kept, [part === 'theme' ? 'id' : part]: value } : null
 }
 export type Chosen = 'close' | 'stay' | 'nothing'
-function openFile(path: string, press: Press | undefined, hands: Hands) {
-  const ask = press ? linkAsk(press) : 'plain'
-  if (ask === 'aside') hands.openAside(path)
-  else hands.openEntry(path, howFor(ask))
-}
-export function choose(row: Row, press: Press | undefined, hands: Hands): Chosen {
+export function choose(row: Row, press: Press | undefined, term: string, goto?: (line: number) => void): Chosen {
+  const link = press ? linkAsk(press) : 'plain'
   const ask = press ? tabAsk(press) : 'plain'
+  const how = howFor(ask)
+  const openFile = (path: string) =>
+    void (link === 'aside' ? workspace.openAside(path) : workspace.openEntry(path, how))
+  const openPage = (url: string) => {
+    const opened = workspace.openPage(url, ask)
+    if (opened) paletteKind('visits').opened(opened, term, url)
+  }
   switch (row.kind) {
     case 'command':
       if (row.command.disabled) return 'nothing'
       ran(row.command.id, 'palette')
       row.command.run()
-      return 'close'
-    case 'note':
-      openFile(row.entry.path, press, hands)
-      return 'close'
-    case 'tab':
-      if (press && linkAsk(press) !== 'plain' && row.tab.path) openFile(row.tab.path, press, hands)
-      else if (ask !== 'plain' && row.tab.url) hands.openPage(row.tab.url, ask)
-      else hands.openHere(row.tab.id, howFor(ask))
-      return 'close'
-    case 'page':
-    case 'address':
-      hands.openPage(row.url, ask)
-      return 'close'
-    case 'setting': {
+      break
+    case 'setting':
       if (row.setting.press) {
         row.setting.press()
         return 'stay'
       }
-      hands.showSetting(row.setting.section, row.setting.row ? row.setting.label : null)
-      return 'close'
-    }
-    case 'bookmark':
-      return openBookmark(row, ask, hands)
-    case 'make':
-      hands.make(row.make)
-      return 'close'
-    case 'place':
-      hands.goto(row.line)
-      return 'close'
-    case 'host':
-      hands.openHost(row.host.id)
-      return 'close'
-    case 'group':
-      hands.openHosts(row.hosts.map((host) => host.id))
-      return 'close'
-    case 'connect':
-      hands.connect(row.wanted)
-      return 'close'
-  }
-}
-function openBookmark(row: Extract<Row, { kind: 'bookmark' }>, ask: TabAsk, hands: Hands): Chosen {
-  const mark = row.mark
-  const how = howFor(ask)
-  switch (mark.kind) {
-    case 'folder':
-      if (row.path) hands.revealFolder(row.path)
-      break
-    case 'heading':
-      hands.openAtHeading(mark.path, mark.text, how)
-      break
-    case 'block':
-      hands.openAtBlock(mark.path, how)
-      break
-    case 'search':
-      hands.searchFor(mark.text)
-      break
-    case 'graph':
-      hands.openGraph(mark.view)
+      paletteKind('settings').show(row.setting.section, row.setting.row ? row.label : null)
       break
     case 'note':
-      if (row.path) hands.openEntry(row.path, how)
+      openFile(row.path)
+      break
+    case 'tab':
+      if (link !== 'plain' && row.tab.path) openFile(row.tab.path)
+      else if (ask !== 'plain' && row.tab.url) openPage(row.tab.url)
+      else workspace.openHere(row.tab.id, how)
+      break
+    case 'page':
+    case 'address':
+      openPage(row.url)
+      break
+    case 'bookmark': {
+      const { kind, path, text, view } = row.mark
+      if (kind === 'heading') void workspace.openAtHeading(path, text, how)
+      else if (kind === 'block') void workspace.openAtBlock(path, how)
+      else if (kind === 'search') searching()?.show(text)
+      else if (kind === 'graph') {
+        workspace.graphSettings.take(view)
+        workspace.openGraph()
+      } else if (row.path) workspace.revealFolder(row.path)
+      break
+    }
+    case 'make': {
+      const root = workspace.activeSpace?.root
+      const { folder, name } = row.make
+      if (root) void workspace.createNote(folder ? joinPath(root, folder) : root, name)
+      break
+    }
+    case 'place':
+      goto?.(row.line)
+      break
+    case 'host':
+      paletteKind('hosts').open(row.host.id)
+      break
+    case 'group':
+      paletteKind('hosts').openAll(row.hosts.map((host) => host.id))
+      break
+    case 'connect':
+      paletteKind('hosts').connect(row.wanted)
       break
   }
   return 'close'
