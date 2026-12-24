@@ -1,10 +1,13 @@
-import { account, api, type RemoteSpace } from '../../accounts/src/api'
+import { account, api, type RemoteSpace, type SpaceSetup } from '../../accounts/src/api'
 import { writeWhole } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
 import { isString, isVault, quietly, samePath, VAULT_MARK, vaultTemplates } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
-export async function adoptVault(root: string, remote: RemoteSpace): Promise<void> {
+export async function adoptVault(
+  root: string,
+  remote: Pick<RemoteSpace, 'id' | 'role'> & Pick<SpaceSetup, 'vault'>,
+): Promise<void> {
   const token = account.signIn
   let theirs = remote.vault
   if (theirs === undefined || !token) return

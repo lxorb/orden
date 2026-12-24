@@ -20,6 +20,7 @@ export type {
   Sharing,
   SpaceFile,
   SpaceRole,
+  SpaceSetup,
 } from './routes'
 export { account, called, type End, type Ended, GUEST_WAS, ownFace, whenSignedIn } from './account.svelte'
 export { type Asked, Countdown, leavingDay, leavingNow, markLeaving } from './sign-in-form.svelte'

@@ -3,7 +3,10 @@ import { type Env, type Space } from '../../../sync-server/src/api'
 function proofName(domain: string): string {
   return `_orden-verify.${domain}`
 }
-export function dnsRecords(env: Env, space: Space): { type: string; name: string; value: string; note?: string }[] {
+export function dnsRecords(
+  env: Env,
+  space: Pick<Space, 'blog_domain' | 'blog_domain_token'>,
+): { type: string; name: string; value: string; note?: string }[] {
   if (!space.blog_domain) return []
   const apex = space.blog_domain.split('.').length === 2
   return [

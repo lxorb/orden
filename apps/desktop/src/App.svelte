@@ -244,15 +244,14 @@
   $effect(() => watchTextSize())
   $effect(() => workspace.onePane())
   $effect(() => {
-    const { who } = account
-    if (!who) return
-    const held = workspace.spaces.flatMap((space) => {
-      const remote = account.space(sync.remoteIdFor(space.root))
-      return remote ? [{ root: space.root, remote }] : []
+    if (!account.who) return
+    const held = workspace.spaces.flatMap(({ root }) => {
+      const remote = account.space(sync.remoteIdFor(root))
+      return remote ? [{ root, id: remote.id }] : []
     })
     if (!held.length) return
-    return whenLoaded(spaceKept, ({ adoptKept }) => {
-      for (const one of held) void adoptKept(one.root, one.remote, who)
+    return whenLoaded(spaceKept, ({ fetchKept }) => {
+      for (const { root, id } of held) void fetchKept(root, id)
     })
   })
   $effect(() => {

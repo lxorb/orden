@@ -23,7 +23,28 @@ import { dnsRecords } from './addresses'
 import type { Bookmark } from './bookmarks'
 import { readArchived, readArranged, readExcluded, readGraph, readIcons, readSort, readTints } from './columns'
 
-export function withoutSetup<T extends ReturnType<typeof presentSpace>>(view: T): T {
+export const LISTED = [
+  'id',
+  'user_id',
+  'name',
+  'position',
+  'icon',
+  'tint',
+  'chats',
+  'created_at',
+  'updated_at',
+  'blog_enabled',
+  'blog_subdomain',
+  'blog_domain',
+  'blog_domain_token',
+  'blog_title',
+  'blog_note',
+  'site',
+] as const
+export const SETUP = ['icons', 'tints', 'graph', 'excluded', 'arranged', 'archived', 'sort', 'vault'] as const
+export type Listed = Pick<Space, (typeof LISTED)[number]>
+export type Setup = Pick<Space, (typeof SETUP)[number]>
+export function withoutSetup<T extends ReturnType<typeof presentListed>>(view: T): T {
   return { ...view, blog: { ...view.blog, dns: [], site: EMPTY_SITE } }
 }
 const EMPTY_SITE = {
@@ -246,8 +267,23 @@ export async function notesAmong(env: Env, spaceIds: readonly string[]): Promise
   )
   return new Map(found.map((row) => [row.space_id, row.notes]))
 }
-export function presentSpace(
-  space: Space,
+export const presentSetup = (space: Setup) => ({
+  icons: readIcons(space.icons),
+  tints: readTints(space.tints),
+  graph: readGraph(space.graph),
+  excluded: readExcluded(space.excluded),
+  arranged: readArranged(space.arranged),
+  archived: readArchived(space.archived),
+  sort: readSort(space.sort),
+  vault: space.vault ?? null,
+})
+export const presentSpace = (space: Listed & Setup, ...said: Said) => ({
+  ...presentListed(space, ...said),
+  ...presentSetup(space),
+})
+type Said = Parameters<typeof presentListed> extends [Listed, ...infer Rest] ? Rest : never
+export function presentListed(
+  space: Listed,
   env: Env,
   role: Role = 'owner',
   shared = false,
@@ -269,14 +305,6 @@ export function presentSpace(
     chats: space.chats === 1,
     sharedItems: [...sharedItems],
     bookmarks: [...bookmarks],
-    icons: readIcons(space.icons),
-    tints: readTints(space.tints),
-    graph: readGraph(space.graph),
-    excluded: readExcluded(space.excluded),
-    arranged: readArranged(space.arranged),
-    archived: readArchived(space.archived),
-    sort: readSort(space.sort),
-    vault: space.vault ?? null,
     createdAt: space.created_at,
     updatedAt: space.updated_at,
     blog: {

@@ -87,7 +87,7 @@ const OPEN_TO_GUESTS: readonly { method: string; path: RegExp }[] = [
   { method: 'GET', path: /^\/v1\/shared\/[^/]+\/file$/ },
   { method: 'POST', path: /^\/v1\/shared\/[^/]+\/notes$/ },
   { method: 'PATCH', path: /^\/v1\/spaces\/[^/]+$/ },
-  { method: 'GET', path: /^\/v1\/spaces\/[^/]+\/changes$/ },
+  { method: 'GET', path: /^\/v1\/spaces\/[^/]+\/(changes|setup)$/ },
   { method: 'POST', path: /^\/v1\/spaces\/[^/]+\/notes$/ },
   {
     method: 'PUT',

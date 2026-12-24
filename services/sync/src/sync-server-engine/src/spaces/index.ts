@@ -29,10 +29,16 @@ import {
   itemsLinkedIn,
   itemsSharedIn,
   itemsWithFolderIn,
+  LISTED,
+  type Listed,
   notesAmong,
   onceSharedAmong,
+  presentListed,
+  presentSetup,
   presentSpace,
   ONLY_THOSE_WHO_MANAGE,
+  SETUP,
+  type Setup,
   sharedAmong,
   spaceMade,
   spaceOf,
@@ -48,7 +54,11 @@ const NOT_AN_ICON = 'that is not an icon: an icon name, an emoji, or a small PNG
 const NOT_A_TINT = 'that is not a colour an icon is drawn in'
 const MOST_IN_ORDER = 500
 export const spaces = new Hono<App>()
-const REACHABLE = `select sp.*,
+const MOST_LISTED_WITH_SETUP = 8 * 1024 * 1024
+const UPDATE_ORDEN = 'your spaces keep more icons and settings than this version of Orden can load: update Orden'
+const HELD = `sum(${SETUP.map((one) => `coalesce(length(sp.${one}), 0)`).join(' + ')}) as held`
+const rowOf = (columns: readonly string[]) => columns.map((one) => `sp.${one}`).join(', ')
+const reachableBy = (said: string) => `select ${said},
     case when sp.user_id = ?1 then 'owner' else m.role end as role,
     coalesce(m.admin, 0) as admin
   from spaces sp
@@ -56,18 +66,18 @@ const REACHABLE = `select sp.*,
  where sp.deleted = ?3 and (sp.user_id = ?1 or m.role is not null)
  order by case when sp.user_id = ?1 then 0 else 1 end, sp.position, sp.created_at
  limit ?4`
-const GUEST_REACHABLE = `select sp.*, g.role as role
+const reachableByGuest = (said: string) => `select ${said}, g.role as role
   from spaces sp
   join guest_members g on g.space_id = sp.id and g.guest_id = ?1 and g.item = '' and ${guestIsIn('g')}
  where sp.deleted = ?2
  order by sp.position, sp.created_at
  limit ?3`
-async function reachable(env: Env, who: Whoever, deleted: 0 | 1) {
+async function reachable<Row>(env: Env, who: Whoever, deleted: 0 | 1, said: string) {
   const asked =
     who.kind === 'guest'
-      ? env.DB.prepare(GUEST_REACHABLE).bind(who.guest.id, deleted, MOST_IN_ORDER)
-      : env.DB.prepare(REACHABLE).bind(who.user.id, who.user.email, deleted, MOST_IN_ORDER)
-  return (await asked.all<Space & { role: Role; admin?: number }>()).results
+      ? env.DB.prepare(reachableByGuest(said)).bind(who.guest.id, deleted, MOST_IN_ORDER)
+      : env.DB.prepare(reachableBy(said)).bind(who.user.id, who.user.email, deleted, MOST_IN_ORDER)
+  return (await asked.all<Row & { role: Role; admin?: number }>()).results
 }
 async function lockedFor(env: Env, who: Whoever): Promise<string[]> {
   if (who.kind === 'user') return []
@@ -82,7 +92,13 @@ async function lockedFor(env: Env, who: Whoever): Promise<string[]> {
 spaces.get('/', async (context) => {
   const who = context.get('who')
   const mine = who.kind === 'user' ? who.user.id : null
-  const results = await reachable(context.env, who, 0)
+  const whole = context.req.query('setup') !== 'apart'
+  if (whole) {
+    const [all] = await reachable<{ held: number | null }>(context.env, who, 0, HELD)
+    if ((all?.held ?? 0) > MOST_LISTED_WITH_SETUP) return context.json({ error: UPDATE_ORDEN }, 413)
+  }
+  const said = rowOf(whole ? [...LISTED, ...SETUP] : LISTED)
+  const results = await reachable<Listed & Partial<Setup>>(context.env, who, 0, said)
   const every = results.map((one) => one.id)
   const own = results.filter((one) => one.user_id === mine).map((one) => one.id)
   const shared = await sharedAmong(context.env, own)
@@ -92,14 +108,15 @@ spaces.get('/', async (context) => {
   const linked = await itemsLinkedIn(context.env, every)
   const together = results.filter((one) => one.user_id !== mine || shared.has(one.id)).map((one) => one.id)
   const faces = mine ? await facesIn(context.env, mine, together) : new Map<string, string[]>()
-  const gone = await reachable(context.env, who, 1)
+  const gone = await reachable<{ id: string }>(context.env, who, 1, 'sp.id')
   const held = await notesAmong(context.env, every)
   const asking = who.program === true
   const marks = await ownBookmarks(context.env, who, every)
   return context.json({
     spaces: results.map((one) => {
       const view = {
-        ...presentSpace(
+        ...(whole ? presentSetup(one as Setup) : {}),
+        ...presentListed(
           one,
           context.env,
           one.role,
@@ -149,6 +166,7 @@ spaces.put('/order', async (context) => {
     .run()
   return context.json({ ok: true })
 })
+spaces.get('/:id/setup', atLeast('read'), (context) => context.json(presentSetup(spaceOf(context))))
 spaces.patch('/:id', atLeast('write'), async (context) => {
   const space = spaceOf(context)
   const body = await readBody(context)

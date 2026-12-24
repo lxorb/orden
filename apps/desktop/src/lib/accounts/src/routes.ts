@@ -158,14 +158,6 @@ export interface RemoteSpace {
   linkedItems?: string[]
   notes: number
   bookmarks: Bookmark[]
-  icons: Record<string, string>
-  tints?: unknown
-  graph: unknown
-  excluded: unknown
-  arranged: unknown
-  archived?: unknown
-  sort?: unknown
-  vault?: string | null
   createdAt: number
   updatedAt: number
   blog: {
@@ -174,6 +166,16 @@ export interface RemoteSpace {
     domain: string | null
     note: string | null
   }
+}
+export interface SpaceSetup {
+  icons: Record<string, string>
+  tints?: unknown
+  graph: unknown
+  excluded: unknown
+  arranged: unknown
+  archived?: unknown
+  sort?: unknown
+  vault?: string | null
 }
 export interface RemoteNote {
   id: string
@@ -293,7 +295,9 @@ export const routes = {
   endOtherSessions: (token: By) => gone<{ ended: number }>('/v1/sessions', token),
   me: (token: By) => get<{ user?: Account; guest?: Guest }>('/v1/me', token),
   rename: (token: By, name: string) => kept<{ user?: Account; guest?: Guest }>('/v1/me', token, { name }),
-  listSpaces: (token: By) => get<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces', token),
+  listSpaces: (token: By) =>
+    get<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces?setup=apart', token),
+  spaceSetup: (token: By, id: string) => get<SpaceSetup>(`/v1/spaces/${id}/setup`, token),
   createSpace: (token: By, name: string) => post<{ space: RemoteSpace }>('/v1/spaces', token, { name }),
   usage: (token: By) => get<{ used: number; limit: number }>('/v1/usage', token),
   settings: readSettings,

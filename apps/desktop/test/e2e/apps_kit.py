@@ -39,7 +39,7 @@ class Server:
             "/v1/me": {"user": USER},
             "/v1/spaces": {"spaces": [], "deleted": []},
         }
-        said: Any = fixed.get(path)
+        said: Any = fixed.get(path.split("?")[0])
         if path == "/v1/auth/verify" and (body.get("code"), body.get("email")) == ("246810", USER["email"]):
             said = {"token": "drive", "user": USER}
         elif path.startswith(("/v2/inbox", "/v2/time")):

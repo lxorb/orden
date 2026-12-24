@@ -1,7 +1,8 @@
 import { expect, test, vi } from 'vitest'
 
 type Workspace = (typeof import('../../workspace/src/api'))['workspace']
-type Remote = import('../../accounts/src/api').RemoteSpace
+type Accounts = typeof import('../../accounts/src/api')
+type Remote = import('../../accounts/src/api').RemoteSpace & import('../../accounts/src/api').SpaceSetup
 const ROOT = '/space'
 interface Entry {
   name: string
@@ -87,6 +88,33 @@ async function client(
     sort: workspace.sorting.formerOf(ROOT),
   }
 }
+test('what a space keeps is taken from the newest answer, and only while the folder is that space (lxorb/orden-issues#3002)', async () => {
+  vi.resetModules()
+  localStorage.clear()
+  const answers: ((said: Remote) => void)[] = []
+  const spaceSetup = () => new Promise((answer) => answers.push(answer))
+  vi.doMock('../../accounts/src/api', async (own) => ({ ...(await own<Accounts>()), api: { spaceSetup } }))
+  const { account } = await import('../../accounts/src/api')
+  const { workspace } = await import('../../workspace/src/api')
+  const { fetchKept } = await import('./kept')
+  const { sync } = await import('../../sync-store/src/api')
+  const paired = vi.spyOn(sync, 'remoteIdFor').mockReturnValue('r1')
+  vi.spyOn(account, 'signIn', 'get').mockReturnValue({ stands: () => true } as never)
+  vi.spyOn(account, 'who', 'get').mockReturnValue('u1')
+  account.spaces = [remote('owner')]
+  const [older, newer] = [fetchKept(ROOT, 'r1'), fetchKept(ROOT, 'r1')]
+  answers[1]?.(remote('owner', OTHER))
+  answers[0]?.(remote('owner'))
+  await Promise.all([older, newer])
+  expect(workspace.folderIcons.of(ROOT)).toEqual({ 'Expenses.md': 'bag' })
+  const late = fetchKept(ROOT, 'r1')
+  paired.mockReturnValue(null)
+  answers[2]?.(remote('owner'))
+  await late
+  expect(workspace.folderIcons.of(ROOT)).toEqual({ 'Expenses.md': 'bag' })
+  vi.doUnmock('../../accounts/src/api')
+  vi.restoreAllMocks()
+})
 test('clients with the same synced data show the same tree: an account, a guest, a reader with another account behind it, and a device whose old order was already sent (#2556)', async () => {
   const account = await client('u1', 'owner')
   expect(account.pinned).toEqual(['Proton Mail.url'])
