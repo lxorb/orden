@@ -67,3 +67,17 @@ test('an agent is heard on the event the crate emits on', () => {
   const event = /const EVENT: &str = "([^"]+)";/.exec(read('../../../../src-tauri/crates/agents/src/shell.rs'))?.[1]
   expect(read('../src/agent-events.ts')).toContain(`listen<AgentEvent>('${event}',`)
 })
+const ruleAt = (sites: Record<string, string>, host: string) => api.siteRule(sites, api.siteNamed(host))?.rule ?? null
+test('the narrowest site says the rule, and of two spellings of one site the stricter, in any order', () => {
+  const said = (...pairs: [string, string][]) =>
+    [pairs, [...pairs].reverse()].map((some) => ruleAt(Object.fromEntries(some), 'a.evil.example'))
+  expect(said(['evil.example', 'deny'], ['a.evil.example', 'allow'])).toEqual(['allow', 'allow'])
+  expect(said(['*.*.evil.example..', 'allow'], ['a.evil.example', 'deny'])).toEqual(['deny', 'deny'])
+  expect(said(['Evil.example', 'deny'], ['evil.example', 'allow'])).toEqual(['deny', 'deny'])
+  expect(said(['*.evil.example.', 'allow'], ['evil.example', 'agent-store'])).toEqual(['agent-store', 'agent-store'])
+  expect(said(['evil.example', 'something new'], ['*.evil.example', 'allow'])).toEqual([
+    'something new',
+    'something new',
+  ])
+  expect(ruleAt({ '::1': 'deny' }, '[::1]')).toBe('deny')
+})
