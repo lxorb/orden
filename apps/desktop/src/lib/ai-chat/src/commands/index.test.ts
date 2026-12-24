@@ -20,8 +20,8 @@ vi.mock('../../../ai-providers/src/api', async (original) => ({
 }))
 const { ai } = await import('../../../ai-providers/src/api')
 const { passageAttachments } = await import('../store/citations')
-const { commands, effortIn } = await import('./index')
-const { ROWS } = await import('./table')
+const { commands } = await import('./index')
+const { effortNamed } = await import('../chat/effort')
 const { tasks } = await import('../commands/tasks.svelte')
 const ended: Ended = { stop: 'end', turn: null }
 function fakePanel(thread: Thread) {
@@ -72,7 +72,7 @@ function fakePanel(thread: Thread) {
     turnWith: () => Promise.resolve(ended),
     voice: log('voice'),
     touched: log('touched'),
-    answered: () => undefined,
+    line: log('line'),
     adopt: log('adopt'),
   } satisfies Panel
   return { panel, calls }
@@ -88,11 +88,20 @@ async function run(rows: readonly PanelCommand[], name: string, args = '', panel
   await row.run({ args, thread, panel })
 }
 describe('the menu', () => {
-  test('lists every row of the table first, each with its words', () => {
+  test('takes no name or synonym twice, and gives every row its words', () => {
     const { panel } = fakePanel(thread)
     const rows = commands(panel)
-    expect(rows.slice(0, ROWS.length).map((one) => one.name)).toEqual(ROWS.map((one) => one.name))
+    const every = rows.flatMap((one) => [one.name, ...one.synonyms])
+    expect(new Set(every).size).toBe(every.length)
     for (const row of rows) expect(row.description, row.name).toBeTruthy()
+  })
+  test('dims /fast only where the provider has no faster tier', () => {
+    const kinds = ['anthropic', 'openai', 'compatible', 'chatgpt', 'claude-code', 'codex'] as const
+    const rows = commands(fakePanel(thread).panel)
+    const dimmed = kinds.flatMap((kind) =>
+      rows.flatMap((one) => (one.available(kind) === true ? [] : [`${one.name} ${kind}`])),
+    )
+    expect(dimmed).toEqual(['fast compatible', 'fast chatgpt', 'fast claude-code'])
   })
   test("runs the panel's own control for the plain rows", async () => {
     const { panel, calls } = fakePanel(thread)
@@ -157,10 +166,10 @@ describe('the menu', () => {
     expect(panel.text).toBe('@Reading/')
   })
   test('reads every spelling of an effort', () => {
-    expect(effortIn('extra')).toBe('xhigh')
-    expect(effortIn('none')).toBe('off')
-    expect(effortIn('MAX')).toBe('max')
-    expect(effortIn('')).toBe('next')
+    expect(effortNamed('extra')).toBe('xhigh')
+    expect(effortNamed('none')).toBe('off')
+    expect(effortNamed('MAX')).toBe('max')
+    expect(effortNamed('')).toBeNull()
   })
   test('sets a goal, starts its first turn on the condition, and stops it with /stop', async () => {
     const { panel } = fakePanel(thread)
@@ -196,7 +205,7 @@ describe('the menu', () => {
     )
     const { panel, calls } = fakePanel(thread)
     const rows = commands(panel)
-    const own = rows.slice(ROWS.length)
+    const own = rows.filter((one) => one.source !== 'orden')
     expect(own.map((one) => one.name)).toEqual(['greet', 'plain'])
     expect(own[0]?.args).toBe('<who>')
     await run(rows, 'greet', 'Ada', panel)
@@ -284,11 +293,10 @@ describe('the menu', () => {
     expect(thread).not.toHaveProperty('agent')
   })
   test('says /goal and /jobs as lines in the thread', async () => {
-    const { panel } = fakePanel(thread)
+    const { panel, calls } = fakePanel(thread)
     const rows = commands(panel)
     await run(rows, 'goal', '', panel)
     await run(rows, 'jobs', '', panel)
-    const lines = thread.turns.flatMap((turn) => turn.parts.map((part) => (part.kind === 'notice' ? part.code : '')))
-    expect(lines).toEqual(['command', 'command'])
+    expect(calls).toEqual(['line(open,"∅")', 'line(open,"∅")'])
   })
 })

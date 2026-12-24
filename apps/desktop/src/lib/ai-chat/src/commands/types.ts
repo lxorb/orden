@@ -1,4 +1,15 @@
-import type { Command, Effort, Limit, Mode, Provider, Stop, Thread, Turn } from '../../../ai-providers/src/api'
+import type {
+  Command,
+  Effort,
+  Limit,
+  Mode,
+  NoticeCode,
+  Provider,
+  Stop,
+  Thread,
+  Turn,
+} from '../../../ai-providers/src/api'
+import type { ReviewPanel } from '../review/review.svelte'
 
 export interface Way {
   mode?: Mode
@@ -19,7 +30,7 @@ export interface Attached {
   label: string
   text: string
 }
-export interface Panel {
+export interface Panel extends ReviewPanel {
   send(text: string, thread?: Thread, once?: Way): void
   newThread(): void
   showThreads(query?: string): void
@@ -45,8 +56,7 @@ export interface Panel {
   turn(thread: Thread, text: string, once?: Once): Promise<Ended>
   turnWith(thread: Thread, text: string, attached: readonly Attached[]): Promise<Ended>
   adopt(thread: Thread): void
-  touched(thread: Thread): void
-  answered(thread: Thread): void
+  line(thread: Thread, text: string, code?: NoticeCode, threads?: readonly string[]): void
 }
 export interface CommandContext {
   args: string

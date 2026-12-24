@@ -1,10 +1,10 @@
-import { untrusted } from '../chat/transcript'
-import type { Goal, GoalState, Thread } from '../../../ai-providers/src/api'
+import { errorText, untrusted } from '../chat/transcript'
+import { type Goal, type GoalState, present, type Thread } from '../../../ai-providers/src/api'
 import { compactsAt } from '../chat/usage'
-import { GOAL_CLEAR } from './table'
 import type { Verdict } from './evaluate'
 import type { Ended } from './types'
 
+const CLEAR: readonly string[] = ['clear', 'stop', 'off', 'reset', 'none', 'cancel']
 const LONGEST = 4_000
 const TURNS = 30
 export const IDLE = 3
@@ -14,7 +14,7 @@ export function goalAsk(args: string): GoalAsk {
   const said = args.trim()
   const word = said.toLowerCase()
   if (!said) return { do: 'status' }
-  if (GOAL_CLEAR.includes(word)) return { do: 'clear' }
+  if (CLEAR.includes(word)) return { do: 'clear' }
   if (word === 'pause' || word === 'resume') return { do: word }
   return { do: 'set', condition: said.slice(0, LONGEST) }
 }
@@ -34,7 +34,7 @@ export function newGoal(thread: Pick<Thread, 'usage' | 'autocompact'>, condition
     started: now,
     turns: 0,
     tokens: 0,
-    budget: { turns: TURNS, ...(tokens ? { tokens } : {}) },
+    budget: { turns: TURNS, ...present({ tokens }) },
   }
 }
 const FATAL =
@@ -66,8 +66,7 @@ export async function pursue(
   let failed = 0
   let outside = false
   const pursued = () => (!signal.aborted && thread.goal?.state === 'pursuing' ? thread.goal : null)
-  for (;;) {
-    if (!pursued()) return
+  while (pursued()) {
     const ended = await road.turn(text, signal)
     let goal = pursued()
     if (!goal) return
@@ -82,14 +81,14 @@ export async function pursue(
     let error = ended.error ?? ''
     if (ended.stop !== 'error') {
       verdict = await road.evaluate(goal.condition, goal.started, signal).catch((thrown: unknown) => {
-        error = thrown instanceof Error ? thrown.message : String(thrown)
+        error = errorText(thrown)
         return null
       })
       goal = pursued()
       if (!goal) return
     }
     if (!verdict) {
-      const lost = fatal({ error, ...(ended.limit ? { limit: ended.limit } : {}) })
+      const lost = fatal({ error, ...present({ limit: ended.limit }) })
       if (lost || ++failed > RETRIES) {
         finish(goal, lost ? 'cleared' : 'paused', road, error)
         return

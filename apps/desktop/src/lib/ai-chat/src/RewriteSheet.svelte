@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { languageNames, VERBS } from './rewrite'
+  import { LANGUAGES, VERBS } from './rewrite'
   import { rewriting } from './rewriting.svelte'
   import { diffCount, lineDiff, trimmed } from '@orden/markdown/line-diff'
   import { dur, fade } from '../../platform/src/api'
@@ -28,7 +28,7 @@
         <div class="pick">
           <Select
             value={rewriting.language}
-            options={languageNames().map((one) => ({ value: one.id, label: one.name }))}
+            options={LANGUAGES.map((one) => ({ value: one.id, label: one.name }))}
             onchange={(value: string) => {
               rewriting.language = value
               rewriting.run('translate')

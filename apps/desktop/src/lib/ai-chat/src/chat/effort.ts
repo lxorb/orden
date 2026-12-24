@@ -1,6 +1,11 @@
 import { type Api, type Effort, effortsOf as ordered, isEffort, SCALE } from '../../../ai-providers/src/api'
 
 export { isEffort, ordered, SCALE }
+const SPELLED: Record<string, Effort> = { extra: 'xhigh', 'x-high': 'xhigh', none: 'off' }
+export function effortNamed(typed: string): Effort | null {
+  const word = typed.trim().toLowerCase()
+  return SPELLED[word] ?? (isEffort(word) ? word : null)
+}
 export function wireEffort(api: Api, effort: Effort): string | null {
   if (effort === 'auto') return null
   if (api === 'anthropic') return effort === 'off' || effort === 'minimal' ? null : effort

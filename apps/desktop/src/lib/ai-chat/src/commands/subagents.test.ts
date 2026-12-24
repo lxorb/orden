@@ -1,8 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newThread } from '../chat/threads'
 import type { Thread } from '../../../ai-providers/src/chat/types'
-import type { Host } from '../commands/host'
-import type { Ended } from '../commands/types'
+import type { Ended, Panel } from '../commands/types'
 
 const { fork, research, subtask } = await import('./helpers')
 function hosted(stop: Ended['stop'] = 'end') {
@@ -15,7 +14,7 @@ function hosted(stop: Ended['stop'] = 'end') {
     touched: vi.fn(),
     line: (_thread: Thread, text: string, code?: string, threads?: readonly string[]) =>
       lines.push({ text, code, ...(threads ? { threads } : {}) }),
-  } as unknown as Host
+  } as unknown as Panel
   return { host, adopted, lines }
 }
 function parent(): Thread {

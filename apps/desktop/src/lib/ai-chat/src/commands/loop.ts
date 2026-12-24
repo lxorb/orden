@@ -48,22 +48,14 @@ export interface LoopRoad {
 export async function runLoop(asked: LoopAsk, prompt: string, road: LoopRoad, signal: AbortSignal): Promise<void> {
   const text = asked.every === null ? `${prompt}\n\n${PACING}` : prompt
   const stopped = () => signal.aborted
-  for (;;) {
-    if (stopped()) return
+  while (!stopped()) {
     const ended = await road.turn(text, signal)
     if (stopped() || ended.stop === 'stopped') return
-    if (ended.stop === 'error' && fatal(ended)) {
-      road.ended(ended.error ?? '')
+    const lost = ended.stop === 'error' && fatal(ended)
+    const wait = asked.every ?? nextIn(textOf(ended.turn?.parts)) ?? PACED
+    if (lost || wait === 'done') {
+      road.ended(lost ? (ended.error ?? '') : '')
       return
-    }
-    let wait = asked.every
-    if (wait === null) {
-      const next = nextIn(textOf(ended.turn?.parts))
-      if (next === 'done') {
-        road.ended('')
-        return
-      }
-      wait = next ?? PACED
     }
     await road.wait(wait, signal)
   }

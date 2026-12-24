@@ -1,5 +1,5 @@
-import type { Thread } from '../../../ai-providers/src/api'
-import { type Host, sendHere } from './host'
+import { present, type Thread } from '../../../ai-providers/src/api'
+import type { Panel } from './types'
 
 const PLAN = [
   'Plan my day.',
@@ -8,9 +8,7 @@ const PLAN = [
   'Then write it: for each todo you scheduled, update_task with its start date, its startTime where it has one, and move what does not fit today to a later day.',
   'Change nothing else. End with the plan as a short list, earliest first.',
 ].join(' ')
-export function planDay(host: Host, thread: Thread | null, args: string): void {
-  sendHere(host, thread, args.trim() ? `${PLAN}\n\n${args.trim()}` : PLAN, { mode: 'auto' })
-}
+export const planPrompt = (wishes: string): string => [PLAN, wishes.trim()].filter(Boolean).join('\n\n')
 export interface Listed {
   filter?: string
   total: number
@@ -25,9 +23,8 @@ export interface Listed {
     occurrence?: string
   }[]
 }
-export async function showTasks(host: Host, thread: Thread, args: string): Promise<void> {
+export async function showTasks(panel: Panel, thread: Thread, args: string): Promise<void> {
   const { listed } = await import('../../../tasks-model/src/api')
-  const asked = args.trim()
-  const answer: Listed = { ...(asked ? { filter: asked } : {}), ...(await listed()) }
-  host.line(thread, JSON.stringify(answer), 'tasks')
+  const answer: Listed = { ...present({ filter: args.trim() }), ...(await listed()) }
+  panel.line(thread, JSON.stringify(answer), 'tasks')
 }

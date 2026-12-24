@@ -3,8 +3,7 @@ import { Matcher } from '@orden/scan/search/match'
 import { answerOf, type Query } from '@orden/scan/search/query'
 import { newThread } from '../chat/threads'
 import type { Thread } from '../../../ai-providers/src/chat/types'
-import type { Host } from '../commands/host'
-import type { Ended } from '../commands/types'
+import type { Ended, Panel } from '../commands/types'
 
 const ROOT = '/vault'
 let ended: 'whole' | 'unread' = 'whole'
@@ -50,7 +49,7 @@ async function batched(instruction: string): Promise<string[]> {
     adopt: vi.fn(),
     touched: vi.fn(),
     line: vi.fn(),
-  } as unknown as Host
+  } as unknown as Panel
   await batch(host, newThread('space', 'p', 'm'), instruction)
   return asked.sort()
 }
@@ -65,7 +64,7 @@ test('/batch over a short folder still finds it behind many paths that only cont
 })
 test('/batch over a search that did not finish says so under its count', async () => {
   const line = vi.fn()
-  const host = { turn: () => Promise.resolve(null), adopt: vi.fn(), touched: vi.fn(), line } as unknown as Host
+  const host = { turn: () => Promise.resolve(null), adopt: vi.fn(), touched: vi.fn(), line } as unknown as Panel
   ended = 'unread'
   await batch(host, newThread('space', 'p', 'm'), 'fix Data/').finally(() => (ended = 'whole'))
   expect(line.mock.calls[0]?.[1]).toBe('↳ fix Data/\n\n✓ 0/1\n\nThat file could not be read')
@@ -79,7 +78,7 @@ test('/batch runs helpers of the thread, which its line opens (#1062)', async ()
     adopt: (thread: Thread) => adopted.push(thread),
     touched: vi.fn(),
     line,
-  } as unknown as Host
+  } as unknown as Panel
   const parent = newThread('space', 'p', 'm')
   await batch(host, parent, 'tag every note in Inbox/ with done')
   expect(adopted).toHaveLength(3)
@@ -99,7 +98,7 @@ test('/batch helpers keep out what the thread keeps out', async () => {
     adopt: (thread: Thread) => adopted.push(thread),
     touched: vi.fn(),
     line: vi.fn(),
-  } as unknown as Host
+  } as unknown as Panel
   const parent = { ...newThread('space', 'p', 'm', 'auto', 'approve'), without: ['browser_open'], only: ['edit_note'] }
   await batch(host, parent, 'tag every note in Inbox/ with done')
   expect(adopted).toHaveLength(3)
