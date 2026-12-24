@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { stillWriting, written } from '../../parting/src/api'
 import { FileActions, type OutsideStep } from './undo.svelte'
 
 function gesture() {
@@ -66,4 +67,13 @@ describe("a file explorer's change outside the spaces (#1164)", () => {
     actions.drop()
     expect(actions.canRedo).toBe(true)
   })
+})
+test('the quit waits for a whole step, also between two of its writes', async () => {
+  let go: () => void = () => undefined
+  const over = new FileActions().step(() => new Promise<void>((resolve) => (go = resolve)))
+  await Promise.resolve()
+  expect(stillWriting()).toBe(true)
+  go()
+  await Promise.all([over, written()])
+  expect(stillWriting()).toBe(false)
 })
