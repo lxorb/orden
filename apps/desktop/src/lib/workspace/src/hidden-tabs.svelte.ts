@@ -6,7 +6,6 @@ import type { Tab } from '../../documents/src/api'
 import { workspace } from './workspace.svelte'
 import { type HiddenTabs, isHiddenTabs, onLeaving } from './sets'
 
-export { isHiddenTabs }
 const uiKit = door(() => import('../../ui-kit/src/api'))
 function running(tab: Tab): boolean {
   return tab.kind === 'web' && webPages().of(tab.id).live && !(tab.id in agentMarks.on)

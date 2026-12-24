@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { askPart, chatReplies, chatsUnread, helperRun, lookAtLaunch, type Panel, sidebarParts } from '../src/api'
+import { askPart, chatReplies, chatsUnread, helperRun, lookAtLaunch, type Panel } from '../src/api'
 import { type Answer, type AnswerEvent, cutBy, isLive, nextAnswer } from '../src/store/answer'
 
 const LOCAL = {
@@ -500,7 +500,7 @@ describe('the reader’s standing instructions', () => {
 })
 describe('an answer to a question an agent asked', () => {
   test('says whether it went through, and hands Always to the owner of the question with the answer', async () => {
-    const { crateAnswers } = await sidebarParts()
+    const { crateAnswers } = await import('../src/late')
     invoked.length = 0
     expect(await crateAnswers.answer('q1', true, true)).toBe(true)
     expect(invoked.filter((one) => one.command === 'agents_answer').map((one) => one.args)).toEqual([

@@ -26,9 +26,8 @@ import { hashesOf, sameAs } from './verify'
 import { troubleOf } from './trouble'
 import type { Times } from './sources'
 import { baseFollowed, basesFollowed, canvasFollowed, isBase, isCanvas } from './rewrite'
-import { rewriting } from '../../link-index/src/api'
+import { broughtLinks, pathsAs } from '../../link-index/src/late'
 
-const { broughtLinks, pathsAs } = await rewriting()
 type Files = Pick<ImportPlan, 'files'>
 export interface ImportTarget {
   root: string

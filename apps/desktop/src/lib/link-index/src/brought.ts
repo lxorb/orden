@@ -4,7 +4,6 @@ import { folderOf, isMarkdownPath, relativePath } from '../../platform/src/api'
 import { retargetLinks } from './link-rewrite'
 import { fileNamed, nothing } from './links.svelte'
 
-export { inTableRow, retargetLinks } from './link-rewrite'
 export interface Paths {
   notes: readonly NoteRef[]
   files: readonly string[]
