@@ -1,47 +1,43 @@
+import { isRecord } from '../../platform/src/api'
+import { list, type Said, text } from './said'
 import type { Sidebar } from './sidebar'
-import { WORDS, isObject, list, Made, type Said, siteMark, type Step, text } from './sidebar-made'
+import { BOOKMARKS, containerOf, dateAt, Made, shownEntry, siteMark, WORDS } from './sidebar-made'
 
-const ROOTS: [string, keyof typeof WORDS][] = [
-  ['toolbar_____', 'toolbar'],
-  ['menu________', 'menu'],
-  ['unfiled_____', 'other'],
-  ['mobile______', 'mobile'],
+const ROOTS: [string, string][] = [
+  ['toolbar_____', WORDS.toolbar],
+  ['menu________', WORDS.menu],
+  ['unfiled_____', WORDS.other],
+  ['mobile______', WORDS.mobile],
 ]
 const TAGS = 'tags________'
 export function firefoxSidebar(session: unknown, bookmarks: unknown, name: string): Sidebar {
   const made = new Made()
-  if (isObject(session)) {
+  if (isRecord(session)) {
     const open = readWindows(session, made)
     readSaved(list(session.savedGroups), open, made)
   }
-  if (isObject(bookmarks)) readBookmarks(bookmarks, made)
+  if (isRecord(bookmarks)) readBookmarks(bookmarks, made)
   return made.sidebar(name)
 }
 function readWindows(session: Said, made: Made): Set<string> {
   const open = new Set<string>()
   const windows = list(session.windows).filter((one) => !one.isPrivate && !one.isPopup)
   for (const window of windows) {
-    const groups = new Map(
-      list(window.groups).flatMap((group) => {
-        const id = text(group.id)
-        return id ? [[id, text(group.name) ?? WORDS.group] as const] : []
-      }),
-    )
-    for (const id of groups.keys()) open.add(id)
+    const groups = new Map<string, string>()
+    for (const group of list(window.groups)) {
+      const id = text(group.id)
+      if (!id) continue
+      groups.set(id, text(group.name) ?? WORDS.group)
+      open.add(id)
+    }
     for (const tab of list(window.tabs)) {
       const page = pageOf(tab)
       if (!page) continue
-      const group = text(tab.groupId)
-      const named = group ? groups.get(group) : undefined
-      if (group && named !== undefined) made.folder(`group:${group}`, named, null)
+      const group = text(tab.groupId) ?? ''
+      const named = groups.get(group)
+      if (named !== undefined) made.folder(`group:${group}`, named, null)
       const pinned = tab.pinned === true
-      made.tab({
-        ...page,
-        pinned,
-        essential: pinned,
-        folder: group && named !== undefined ? `group:${group}` : null,
-        container: containerOf(tab.userContextId),
-      })
+      made.tab({ ...page, pinned, essential: pinned, folder: named === undefined ? null : `group:${group}` })
     }
   }
   return open
@@ -53,29 +49,16 @@ function readSaved(saved: Said[], open: Set<string>, made: Made) {
     made.folder('saved', WORDS.savedGroups, null)
     made.folder(`saved:${id}`, text(group.name) ?? WORDS.group, 'saved')
     for (const one of list(group.tabs)) {
-      const tab = isObject(one.state) ? one.state : one
-      const page = pageOf(tab)
-      if (!page) continue
-      made.tab({
-        ...page,
-        pinned: false,
-        folder: `saved:${id}`,
-        container: containerOf(tab.userContextId),
-      })
+      const page = pageOf(isRecord(one.state) ? one.state : one)
+      if (page) made.tab({ ...page, folder: `saved:${id}` })
     }
   }
 }
-function pageOf(tab: Said): { title: string; url: string; icon: string | null } | null {
-  const entries = list(tab.entries)
-  const index = Math.min(Math.max(Number(tab.index) || entries.length, 1), entries.length)
-  const entry = entries[index - 1]
+function pageOf(tab: Said): { title: string; url: string; icon: string | null; container: number } | null {
+  const entry = shownEntry(tab)
   const url = text(entry?.url) ?? text(tab.userTypedValue)
   if (!url) return null
-  return { title: text(entry?.title) ?? url, url, icon: siteMark(tab.image) }
-}
-function containerOf(value: unknown): number {
-  const said = Number(value)
-  return Number.isInteger(said) && said > 0 ? said : 0
+  return { title: text(entry?.title) ?? url, url, icon: siteMark(tab.image), container: containerOf(tab.userContextId) }
 }
 const ROOT_NAMES: Record<string, string> = {
   toolbarFolder: 'toolbar_____',
@@ -84,63 +67,31 @@ const ROOT_NAMES: Record<string, string> = {
   mobileFolder: 'mobile______',
   tagsFolder: TAGS,
 }
-function rootOf(node: Said): string | null {
-  const named = typeof node.root === 'string' ? ROOT_NAMES[node.root] : undefined
-  return named ?? text(node.guid)
-}
-export type Spacing = (guid: string | null, around: string) => string
+const rootOf = (node: Said): string | null => ROOT_NAMES[text(node.root) ?? ''] ?? text(node.guid)
+type Spacing = (guid: string | null, around: string) => string
 export function readBookmarks(root: Said, made: Made, spacing: Spacing = (_, around) => around) {
   const roots = list(root.children).filter((one) => rootOf(one) !== TAGS)
-  const known = ROOTS.flatMap(([guid, word]) => {
-    const found = roots.find((one) => rootOf(one) === guid)
-    return found ? [{ node: found, name: WORDS[word] }] : []
+  const known = ROOTS.flatMap(([guid, name]) => {
+    const node = roots.find((one) => rootOf(one) === guid)
+    return node ? [{ node, name }] : []
   })
   const others = roots
-    .filter((one) => !ROOTS.some(([guid]) => guid === rootOf(one)))
+    .filter((one) => !known.some(({ node }) => node === one))
     .map((node) => ({ node, name: text(node.title) ?? WORDS.other }))
-  const top: Step = { key: 'bookmarks', name: WORDS.bookmarks }
   for (const { node, name } of [...known, ...others]) {
-    const steps = [top, { key: `bookmark:${rootOf(node) ?? name}`, name }]
-    walk(node, steps, made, spacing, spacing(text(node.guid), made.space), 0)
+    const steps = [BOOKMARKS, { key: `bookmark:${rootOf(node) ?? name}`, name }]
+    const read = (one: Said, around: string) => ({
+      title: text(one.title),
+      url: kindOf(one) === BOOKMARK ? text(one.uri) : null,
+      added: dateAt(Number(one.dateAdded) / 1000),
+      key: text(one.guid),
+      space: spacing(text(one.guid), around),
+      ...(kindOf(one) === FOLDER ? { inside: list(one.children) } : {}),
+    })
+    made.marks(list(node.children), steps, read, spacing(text(node.guid), made.space))
   }
-}
-const DEEPEST = 64
-function walk(folder: Said, steps: readonly Step[], made: Made, spacing: Spacing, space: string, depth: number) {
-  if (depth > DEEPEST) return
-  list(folder.children).forEach((node, at) => {
-    const kind = kindOf(node)
-    const here = spacing(text(node.guid), space)
-    if (kind === BOOKMARK) {
-      const url = text(node.uri)
-      if (!url) return
-      made.tab({
-        title: text(node.title) ?? url,
-        url,
-        icon: null,
-        pinned: false,
-        folder: made.within(steps, here),
-        container: 0,
-        space: here,
-        ...addedOf(node.dateAdded),
-      })
-    } else if (kind === FOLDER) {
-      const key = `bookmark:${text(node.guid) ?? `${steps.at(-1)?.key ?? ''}/${String(at)}`}`
-      const inner = [...steps, { key, name: text(node.title) ?? WORDS.other }]
-      walk(node, inner, made, spacing, here, depth + 1)
-    }
-  })
 }
 const BOOKMARK = 1
 const FOLDER = 2
-function kindOf(node: Said): number | null {
-  if (typeof node.typeCode === 'number') return node.typeCode
-  if (node.type === 'text/x-moz-place') return BOOKMARK
-  if (node.type === 'text/x-moz-place-container') return FOLDER
-  return null
-}
-function addedOf(value: unknown): { added?: Date } {
-  const micro = Number(value)
-  if (!Number.isFinite(micro) || micro <= 0) return {}
-  const when = new Date(Math.floor(micro / 1000))
-  return Number.isNaN(when.getTime()) ? {} : { added: when }
-}
+const KINDS: Record<string, number> = { 'text/x-moz-place': BOOKMARK, 'text/x-moz-place-container': FOLDER }
+const kindOf = (node: Said): unknown => node.typeCode ?? KINDS[text(node.type) ?? '']

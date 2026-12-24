@@ -1,19 +1,19 @@
 import { describe, expect, test } from 'vitest'
 import { readShortcut } from '@orden/scan/shortcut'
-import { readZenSession, withBookmarks, type ZenPlaces } from './zen'
-import { zenImport } from './zen-plan'
+import { readZenSession, withBookmarks } from './zen'
+import { sidebarImport } from './sidebar-plan'
 import { ZEN_1_17, ZEN_1_17_PLACES, ZEN_1_24, ZEN_TWILIGHT } from './zen-versions.fixture'
 
 const NOW = new Date('2026-11-05T08:00:00.000Z')
-const VERSIONS: [string, unknown, ZenPlaces | null][] = [
+const VERSIONS: [string, unknown, unknown][] = [
   ['1.24', ZEN_1_24, null],
   ['a twilight 1.18', ZEN_TWILIGHT, null],
   ['1.17', ZEN_1_17, ZEN_1_17_PLACES],
 ]
-function planned(said: unknown, places: ZenPlaces | null) {
+function planned(said: unknown, places: unknown) {
   const session = readZenSession(said, places)
   if (!session) throw new Error('no sidebar read')
-  return zenImport(session, NOW).spaces
+  return sidebarImport(session, NOW, null).spaces
 }
 describe.each(VERSIONS)("Zen %s's Essentials", (_, said, places) => {
   test('are read, in their order, as the Essentials they are', () => {
@@ -54,7 +54,7 @@ describe('a Zen up to 1.17', () => {
     expect(board?.kind === 'note' && readShortcut(board.text)?.url).toBe('https://example.net/board')
   })
 })
-const PLACES: ZenPlaces = {
+const PLACES = {
   spaces: [],
   pins: [],
   assigned: [
@@ -87,7 +87,7 @@ describe("Zen's bookmarks", () => {
     const session = readZenSession(ZEN_1_24)
     if (!session) throw new Error('no sidebar read')
     const marked = withBookmarks(session, PLACES)
-    const [home, work] = zenImport(marked, NOW).spaces
+    const [home, work] = sidebarImport(marked, NOW, null).spaces
     expect(home?.order['']?.at(-1)).toBe('Bookmarks')
     expect(home?.order['Bookmarks/Bookmarks toolbar']).toEqual(['Wiki.url'])
     expect(work?.order['Bookmarks/Bookmarks toolbar']).toEqual(['Reading'])
