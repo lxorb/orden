@@ -5,6 +5,7 @@ import {
   without,
   keep,
   amend,
+  atMoment,
   stored,
   storedText,
   afterQuiet,
@@ -191,7 +192,7 @@ class Chat implements Panel {
   private started = false
   private live = new Map<string, Thread>()
   private open: Thread | null = null
-  private timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private timers = new Map<string, () => void>()
   private changed = new Set<string>()
   private everything = false
   private readonly draw = onceAFrame(() => this.redraw())
@@ -961,12 +962,12 @@ class Chat implements Panel {
     const now = nextAnswer(was, event)
     if (now === was) return was
     this.lives = now ? { ...this.lives, [id]: now } : without(this.lives, id)
-    clearTimeout(this.timers.get(id))
+    this.timers.get(id)?.()
     this.timers.delete(id)
     if (now?.at === 'waiting')
       this.timers.set(
         id,
-        setTimeout(() => void this.due(id), now.until + AFTER_RESET - Date.now()),
+        atMoment(now.until + AFTER_RESET, () => void this.due(id)),
       )
     return was
   }

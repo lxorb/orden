@@ -415,6 +415,21 @@ describe('the panel’s chats', () => {
     expect(again?.id).toBe(asked?.id)
     expect(draft).toMatchObject({ text: 'go on', attachments: [] })
   })
+  test('send it once at the reset, though the machine slept until after it or the reset is a month away', async () => {
+    engine.send.mockClear()
+    const chat = await opened()
+    chat.text = 'go on'
+    chat.submit({ front: null, selection: '' })
+    await waitFor(() => expect(chat.resets[String(chat.thread?.id)]).toEqual({ until, waiting: false }))
+    vi.useFakeTimers({ now: until - 30 * 86_400_000, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    chat.waitForReset(true)
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(engine.send).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(until + 3_600_000)
+    await vi.advanceTimersByTimeAsync(60_000)
+    vi.useRealTimers()
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
+  })
   test('wait no longer for the plan to reset once the wait is taken back', async () => {
     const chat = await opened()
     engine.send.mockClear()

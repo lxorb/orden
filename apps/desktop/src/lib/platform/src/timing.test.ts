@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settleUp, stillWriting, written } from '../../parting/src/api'
-import { afterQuiet, onceAFrame, retrying, waited, whenQuiet } from './api'
+import { afterQuiet, atMoment, onceAFrame, retrying, waited, whenQuiet } from './api'
 import { elapse } from '../../../../test/effects/settle'
 
 const device = vi.hoisted(() => ({ mobile: false }))
@@ -35,6 +35,28 @@ describe('a wait', () => {
     await vi.advanceTimersByTimeAsync(0)
     await waiting
     expect(landed).toBe(true)
+  })
+})
+describe('a call for a moment on the clock', () => {
+  test('comes once at that moment, however far off, and within a minute of waking from a sleep past it', async () => {
+    const run = vi.fn()
+    atMoment(Date.now() + 40 * 86_400_000, run)
+    await vi.advanceTimersByTimeAsync(40 * 86_400_000 - 1)
+    expect(run).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(run).toHaveBeenCalledTimes(1)
+    atMoment(Date.now() + 3_600_000, run)
+    vi.setSystemTime(Date.now() + 7_200_000)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+  test('does not come once it is taken back', async () => {
+    const run = vi.fn()
+    const stop = atMoment(Date.now() + 90_000, run)
+    await vi.advanceTimersByTimeAsync(80_000)
+    stop()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(run).not.toHaveBeenCalled()
   })
 })
 describe('a call that waits for quiet', () => {

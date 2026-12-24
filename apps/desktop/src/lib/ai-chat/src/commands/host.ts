@@ -1,3 +1,4 @@
+import { atMoment } from '../../../platform/src/api'
 import { ai, complete, type Message, type NoticeCode, type Thread } from '../../../ai-providers/src/api'
 import { toldTurn } from '../chat/transcript'
 import type { Ended, Once, Panel, Way } from './types'
@@ -38,9 +39,9 @@ export function waitFor(ms: number, signal: AbortSignal): Promise<void> {
       resolve()
       return
     }
-    const timer = setTimeout(done, ms)
+    const stop = atMoment(Date.now() + ms, done)
     function done() {
-      clearTimeout(timer)
+      stop()
       signal.removeEventListener('abort', done)
       resolve()
     }

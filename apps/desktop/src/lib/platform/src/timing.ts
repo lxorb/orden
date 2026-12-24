@@ -129,6 +129,16 @@ function after(run: () => void, ms: number): () => void {
   due()
   return () => due.cancel()
 }
+const LOOKS = 60_000
+export function atMoment(at: number, run: () => void): () => void {
+  const wait = () => after(look, Math.min(LOOKS, Math.max(0, at - Date.now())))
+  const look = () => {
+    if (Date.now() < at) stop = wait()
+    else run()
+  }
+  let stop = wait()
+  return () => stop()
+}
 export function retrying(run: () => void, on: { after?: typeof after; reached?: typeof whenReached } = {}): Retrying {
   let tries = 0
   let waiting: (() => void)[] = []
