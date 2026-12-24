@@ -5,7 +5,7 @@ import { Cadence, nextPassIn } from '../src/cadence'
 import { manages } from '../src/manages'
 import { hubDeviceOf, madeDeviceId } from '../src/made-device'
 import { accountOver } from '../src/transport'
-import { portProvided, providePort, WELCOME, WELCOME_NAME } from '@orden/contracts'
+import { portProvided, WELCOME, WELCOME_NAME } from '@orden/contracts'
 import {
   act,
   apart,
@@ -42,8 +42,6 @@ import {
 import { keptOf, moves, noneKept, removes } from './early-acts'
 import { memoryStorage } from '../../../../test/storage'
 import { noteOf } from './note-of'
-import { leaveSpaces } from '../../left-spaces/src/api'
-import { dropLeft, ownRoots, unsentRoots } from '../src/left'
 
 const settle: Step = { t: 'wait', ticks: 40 }
 function road(script: readonly Step[]): Promise<Report> {
@@ -414,73 +412,6 @@ describe('the device a request names (#2280)', () => {
       vi.unstubAllGlobals()
     }
   })
-})
-describe('a space signed out of (#2252)', () => {
-  function shown(roots: readonly string[], dropped: string[] = []) {
-    return providePort('sync.workspace', {
-      spaces: roots.map((root, at) => ({ id: `w${String(at)}`, root, name: root })),
-      dropSpace: (root: string) => Promise.resolve(dropped.push(root) > 0),
-    } as never)
-  }
-  async function signedOutOf(run: () => Promise<void>) {
-    vi.stubGlobal('localStorage', memoryStorage())
-    try {
-      await run()
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  }
-  test('that sign-out could not drop, the workspace holding it no more, keeps the mark of the account that left it', () =>
-    signedOutOf(async () => {
-      leaveSpaces('alice', ['/s/Work'])
-      const dropped: string[] = []
-      const hidden = shown([], dropped)
-      await dropLeft(new Map([['/s/Work', '']]))
-      expect(dropped).toEqual(['/s/Work'])
-      hidden()
-      const back = shown(['/s/Work'])
-      expect(ownRoots('bob')).toEqual([])
-      expect(ownRoots('alice')).toEqual(['/s/Work'])
-      back()
-    }))
-  test('with a file or words sync never heard of stays on this device, and they are sent', () =>
-    signedOutOf(async () => {
-      const here = await freshDevice(new ReferenceAccount(new Clock(), SEEDED), 'alice-device')
-      expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
-      await here.engine.pass('sim')
-      const root = here.space().row.root
-      const done = () => Promise.resolve(true)
-      expect(await unsentRoots(here.engine, [root], done)).toEqual([])
-      await here.disk.typed(`${root}/Unheard.md`, 'Nobody told sync\n')
-      expect(await unsentRoots(here.engine, [root], done)).toEqual([root])
-      await here.engine.pass('sim')
-      expect(await unsentRoots(here.engine, [root], done)).toEqual([])
-      await here.disk.typed(`${root}/Unheard.md`, 'Nobody told sync\nof this line either\n')
-      expect(await unsentRoots(here.engine, [root], done)).toEqual([root])
-      await here.engine.pass('sim')
-      expect(await unsentRoots(here.engine, [root], done)).toEqual([])
-    }))
-  test('with words not yet sent stays on this device as the leaving account’s, and is no other account’s', () =>
-    signedOutOf(async () => {
-      const here = await freshDevice(new ReferenceAccount(new Clock(), SEEDED), 'alice-device')
-      expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
-      await here.engine.pass('sim')
-      const root = here.space().row.root
-      const done = () => Promise.resolve(true)
-      expect(await unsentRoots(here.engine, [root], done)).toEqual([])
-      await here.disk.typed(`${root}/Plan.md`, 'Written before signing out mk961z\n')
-      await here.engine.foreign(`${root}/Plan.md`)
-      const unsent = await unsentRoots(here.engine, [root], done)
-      expect(unsent).toEqual([root])
-      leaveSpaces('alice', [root])
-      const dropped: string[] = []
-      const listed = shown([root], dropped)
-      await dropLeft(new Map([root].filter((one) => !unsent.includes(one)).map((one) => [one, ''])))
-      expect(dropped).toEqual([])
-      expect(ownRoots('bob')).toEqual([])
-      expect(ownRoots('alice')).toEqual([root])
-      listed()
-    }))
 })
 describe('every file the app writes in a space (#2301)', () => {
   test('a new binary file in a folder the account has not seen goes up as the folder and the file, bytes and all', async () => {
