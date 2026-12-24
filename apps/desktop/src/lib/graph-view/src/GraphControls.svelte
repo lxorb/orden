@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SwitchRow } from '../../ui-controls/src/api'
   import { layer, prompt, Twist } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import {
@@ -79,13 +80,6 @@
   </div>
 {/snippet}
 
-{#snippet toggle(label: string, on: boolean, set: (now: boolean) => void)}
-  <button class="orden-row" role="switch" aria-checked={on} onclick={() => set(!on)}>
-    <span class="orden-row-label">{label}</span>
-    <span class="orden-switch" class:on aria-hidden="true"></span>
-  </button>
-{/snippet}
-
 <div class="corner" bind:this={corner}>
   {#if open}
     <div class="orden-layer card">
@@ -101,8 +95,12 @@
         oninput={(event) => kept.set({ filter: event.currentTarget.value })}
       />
 
-      {@render toggle('Orphans', settings.orphans, (orphans) => kept.set({ orphans }))}
-      {@render toggle('Attachments', settings.attachments, (attachments) => kept.set({ attachments }))}
+      <SwitchRow label="Orphans" on={settings.orphans} onchange={(orphans: boolean) => kept.set({ orphans })} />
+      <SwitchRow
+        label="Attachments"
+        on={settings.attachments}
+        onchange={(attachments: boolean) => kept.set({ attachments })}
+      />
       {@render dial('Depth', settings.depth, SHALLOWEST, DEEPEST, 1, (depth) => kept.set({ depth }))}
 
       <div class="rule"></div>
@@ -164,13 +162,13 @@
           kept.set({ distance }),
         )}
         {@render dial('Push', settings.push, LEAST_PUSH, MOST_PUSH, 10, (push) => kept.set({ push }))}
-        {@render toggle('Gather', settings.gather, (gather) => kept.set({ gather }))}
+        <SwitchRow label="Gather" on={settings.gather} onchange={(gather: boolean) => kept.set({ gather })} />
       {/if}
 
       {@render dial('Lines', settings.lines, LEAST_LINES, MOST_LINES, 1, (lines) => kept.set({ lines }))}
       {@render dial('Text fade', settings.fade, LEAST_FADE, MOST_FADE, 0.25, (fade) => kept.set({ fade }))}
-      {@render toggle('Arrows', settings.arrows, (arrows) => kept.set({ arrows }))}
-      {@render toggle('Size by links', settings.sized, (sized) => kept.set({ sized }))}
+      <SwitchRow label="Arrows" on={settings.arrows} onchange={(arrows: boolean) => kept.set({ arrows })} />
+      <SwitchRow label="Size by links" on={settings.sized} onchange={(sized: boolean) => kept.set({ sized })} />
 
       {#if span}
         <div class="rule"></div>

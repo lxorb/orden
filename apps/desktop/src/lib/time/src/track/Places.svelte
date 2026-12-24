@@ -1,6 +1,6 @@
 <script lang="ts">
   import { EmptyState, PhonePage } from '../../../phone-kit/src/api'
-  import { segmented } from '../../../ui-kit/src/api'
+  import { Segmented } from '../../../ui-controls/src/api'
   import ActivityMark from '../ActivityMark.svelte'
   import { placesIn } from '../lanes'
   import { length, placeTint } from '../look'
@@ -19,17 +19,13 @@
 <PhonePage data-track-places-page title="Where time went" name="places">
   {#if group}
     {#if groups.length > 1}
-      <div class="orden-segmented lanes" role="radiogroup" aria-label="Places" use:segmented>
-        {#each groups as one (one.lane)}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={group.lane === one.lane}
-            class:on={group.lane === one.lane}
-            data-track-lane={one.lane}
-            onclick={() => (picked = one.lane)}>{one.label}</button
-          >
-        {/each}
+      <div class="lanes">
+        <Segmented
+          label="Places"
+          options={groups.map((one) => ({ value: one.lane, label: one.label }))}
+          value={group.lane}
+          onpick={(lane: Lane) => (picked = lane)}
+        />
       </div>
     {:else}
       <h2 class="orden-section">{group.label}</h2>
@@ -62,7 +58,6 @@
 
 <style>
   .lanes {
-    width: 100%;
     margin-bottom: var(--space-4);
   }
   .place {

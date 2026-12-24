@@ -1,10 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { DetailHead } from '../../ui-controls/src/api'
-  import { Cross, segmented } from '../../ui-kit/src/api'
+  import { DetailHead, Segmented } from '../../ui-controls/src/api'
+  import { Cross } from '../../ui-kit/src/api'
   import { draftOf, madeOf, type ServerView } from './mcp'
   import { mcp } from './servers.svelte'
 
+  const RUNS = [
+    { value: 'stdio', label: 'On this computer' },
+    { value: 'http', label: 'At a URL' },
+  ] as const
   const {
     view,
     onback,
@@ -52,13 +56,12 @@
   </label>
   <div class="orden-setting">
     <span class="name">Runs</span>
-    <div class="orden-segmented" role="tablist" use:segmented>
-      <button role="tab" class:on={stdio} aria-selected={stdio} onclick={() => (draft.kind = 'stdio')}
-        >On this computer</button
-      >
-      <button role="tab" class:on={!stdio} aria-selected={!stdio} onclick={() => (draft.kind = 'http')}>At a URL</button
-      >
-    </div>
+    <Segmented
+      label="Runs"
+      options={RUNS}
+      value={draft.kind}
+      onpick={(kind: typeof draft.kind) => (draft.kind = kind)}
+    />
   </div>
   {#if stdio}
     <label class="orden-setting">

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { DEFAULT_PAGE_SETUP, EVERYWHERE, ORIENTATIONS, type PageSetup, PAPER_SIZES } from '@orden/contracts'
+  import { DEFAULT_PAGE_SETUP, EVERYWHERE, type PageSetup, PAPER_SIZES } from '@orden/contracts'
   import { choices } from '../../modes/src/api'
-  import { Hint, Select, Sheet } from '../../ui-controls/src/api'
-  import { segmented, viewport } from '../../ui-kit/src/api'
+  import { Hint, Segmented, Select, Sheet } from '../../ui-controls/src/api'
+  import { viewport } from '../../ui-kit/src/api'
   import { renderOptions } from './context'
   import { pdfAsk } from './pdf-ask.svelte'
   import type { PdfPreview } from './pdf-preview'
@@ -11,7 +11,10 @@
   const SETTLE = 250
   const FILLED = '${title}, ${date} and ${year} are filled in.'
   const PAPERS = PAPER_SIZES.map((size) => ({ value: size, label: size }))
-  const TURNS: Record<PageSetup['orientation'], string> = { portrait: 'Portrait', landscape: 'Landscape' }
+  const TURNS: { value: PageSetup['orientation']; label: string }[] = [
+    { value: 'portrait', label: 'Portrait' },
+    { value: 'landscape', label: 'Landscape' },
+  ]
   type Appearance = typeof choices.exportAppearance
   const APPEARANCES: { value: Appearance; label: string }[] = [
     { value: 'light', label: 'Light' },
@@ -94,19 +97,12 @@
       <div class="orden-setting">
         <span class="name">Orientation</span>
         <div class="orden-setting-value">
-          <div class="orden-segmented" role="radiogroup" aria-label="Orientation" use:segmented>
-            {#each ORIENTATIONS as one (one)}
-              <button
-                type="button"
-                role="radio"
-                aria-checked={choices.page.orientation === one}
-                class:on={choices.page.orientation === one}
-                onclick={() => choices.setPage({ orientation: one })}
-              >
-                {TURNS[one]}
-              </button>
-            {/each}
-          </div>
+          <Segmented
+            label="Orientation"
+            options={TURNS}
+            value={choices.page.orientation}
+            onpick={(orientation: PageSetup['orientation']) => choices.setPage({ orientation })}
+          />
         </div>
       </div>
       <label class="orden-setting">

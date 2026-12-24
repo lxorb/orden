@@ -1,9 +1,9 @@
 <script lang="ts">
   import { addDays } from '@orden/bases/dates'
   import type { TimeRange } from '@orden/contracts'
-  import { BACK_MARK, NEXT_MARK, NextRow, SwitchRow } from '../../../phone-kit/src/api'
+  import { BACK_MARK, NEXT_MARK, NextRow } from '../../../phone-kit/src/api'
   import { dayOf, instantAt } from '../../../platform/src/api'
-  import { DateField } from '../../../ui-controls/src/api'
+  import { DateField, SwitchRow } from '../../../ui-controls/src/api'
   import { segmented } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
   import { isOwn } from '../counted'

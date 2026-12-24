@@ -192,7 +192,7 @@ def settings_goals_and_a_copy_of_the_time(browser: Any) -> None:
         page.locator("[data-track-keep=import]").tap()
     chosen.value.set_files({"name": "Time.json", "mimeType": "application/json", "buffer": kept})
     waited(page, f"{TIME}.spans.length === 3", "Import bringing back the block removed")
-    page.locator("[data-phone-scheme=dark]").tap()
+    page.locator("[aria-label=Mode] button", has_text="Dark").tap()
     waited(page, "document.documentElement.dataset.theme === 'dark'", "the dark scheme")
     fits(DRIVE, page, "Settings")
     page.locator("[data-track-activities] button").tap()

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { GROUPING_NAMES, GROUPINGS, SORTS } from '../../tasks-model/src/api'
   import { type Shown, SORT_NAMES } from '../../tasks-views/src/api'
-  import { PhonePage, PickRow, SwitchRow } from '../../phone-kit/src/api'
-  import { DateField } from '../../ui-controls/src/api'
+  import { PhonePage, PickRow } from '../../phone-kit/src/api'
+  import { DateField, SwitchRow } from '../../ui-controls/src/api'
 
   const { shown, board }: { shown: Shown; board: boolean } = $props()
   const label = $derived(shown.filter.label)

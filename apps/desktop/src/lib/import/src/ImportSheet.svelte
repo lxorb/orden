@@ -1,12 +1,17 @@
 <script lang="ts">
-  import { dropOver, Facts, segmented, viewport } from '../../ui-kit/src/api'
-  import { droppedFiles, pickFiles, Sheet } from '../../ui-controls/src/api'
+  import { dropOver, Facts, viewport } from '../../ui-kit/src/api'
+  import { droppedFiles, pickFiles, Segmented, Sheet, SwitchRow } from '../../ui-controls/src/api'
   import { choices } from '../../modes/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { onMac } from './folder-name'
   import { importing } from './importing.svelte'
   import type { FormatId } from './plan'
+  import type { Rows } from './table'
 
+  const ROWS = [
+    { value: 'table', label: 'As a table' },
+    { value: 'notes', label: 'One note per row' },
+  ] as const
   const FORMATS: Record<FormatId, string> = {
     notion: 'Notion',
     evernote: 'Evernote',
@@ -118,10 +123,7 @@
           Read
         </button>
       </div>
-      <button class="orden-row" role="switch" aria-checked={withDone} onclick={() => (withDone = !withDone)}>
-        <span class="orden-row-label">Done tasks too</span>
-        <span class="orden-switch" class:on={withDone} aria-hidden="true"></span>
-      </button>
+      <SwitchRow label="Done tasks too" on={withDone} onchange={(on: boolean) => (withDone = on)} />
     </div>
 
     <p class="note">
@@ -145,26 +147,12 @@
       {/if}
     {:else}
       {#if importing.format === 'table'}
-        <div class="orden-segmented" role="radiogroup" aria-label="Rows" use:segmented>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={importing.rows === 'table'}
-            class:on={importing.rows === 'table'}
-            onclick={() => importing.setRows('table')}
-          >
-            As a table
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={importing.rows === 'notes'}
-            class:on={importing.rows === 'notes'}
-            onclick={() => importing.setRows('notes')}
-          >
-            One note per row
-          </button>
-        </div>
+        <Segmented
+          label="Rows"
+          options={ROWS}
+          value={importing.rows}
+          onpick={(rows: Rows) => importing.setRows(rows)}
+        />
       {/if}
 
       <div class="card">

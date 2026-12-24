@@ -1,13 +1,13 @@
 <script lang="ts">
   import { type PageNode, type Pattern, PATTERNS, rulingStep, type Spacing, SPACINGS } from '@orden/markdown/canvas'
-  import { tick } from '../../ui-controls/src/api'
-  import { segmented } from '../../ui-kit/src/api'
+  import { Segmented, tick } from '../../ui-controls/src/api'
   import { rulingStyle } from './ruling'
   import { PATTERN_WORDS, SPACING_WORDS } from './templates'
 
   const { page, onchange }: { page: PageNode; onchange: (change: { pattern?: Pattern; spacing?: Spacing }) => void } =
     $props()
   const SHOWN_AT = 0.5
+  const blank = $derived(page.pattern === 'blank')
   const spacing = $derived(page.spacing ?? 'medium')
   const ink = 'color-mix(in srgb, var(--text) 30%, transparent)'
   function choose(change: { pattern?: Pattern; spacing?: Spacing }) {
@@ -34,20 +34,18 @@
     {/each}
   </div>
 
-  <div class="orden-segmented" class:off={page.pattern === 'blank'} role="group" aria-label="Size" use:segmented>
-    {#each SPACINGS as one (one)}
-      <button
-        type="button"
-        class:on={spacing === one}
-        title={SPACING_WORDS[one]}
-        aria-label={SPACING_WORDS[one]}
-        aria-pressed={spacing === one}
-        disabled={page.pattern === 'blank'}
-        onclick={() => choose({ spacing: one })}
-      >
-        {SPACING_WORDS[one]}
-      </button>
-    {/each}
+  <div class:off={blank}>
+    <Segmented
+      label="Size"
+      options={SPACINGS.map((one) => ({
+        value: one,
+        label: SPACING_WORDS[one],
+        title: SPACING_WORDS[one],
+        disabled: blank,
+      }))}
+      value={spacing}
+      onpick={(spacing: Spacing) => choose({ spacing })}
+    />
   </div>
 </div>
 

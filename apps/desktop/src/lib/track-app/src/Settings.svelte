@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { NextRow, SwitchRow, WeekRow, YouPage } from '../../phone-kit/src/api'
+  import { NextRow, WeekRow, YouPage } from '../../phone-kit/src/api'
+  import { SwitchRow } from '../../ui-controls/src/api'
 
   type Kept = () => Promise<string | null>
   interface Keeping {

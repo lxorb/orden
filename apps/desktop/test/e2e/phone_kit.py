@@ -667,8 +667,8 @@ class Phone:
         if unpicked:
             self.check(not asked(), "the account holds a look before one was picked")
             page.press("[data-phone-you]")
-            for scheme in ("dark", "system"):
-                button = f"[data-phone-you-page] [data-phone-scheme={scheme}]"
+            for at, scheme in ((3, "dark"), (1, "system")):
+                button = f"[data-phone-you-page] [aria-label=Mode] button:nth-of-type({at})"
                 page.shows(button, "the appearance choices in Settings")
                 page.press(button)
                 self.check(until(30, lambda scheme=scheme: asked().get("scheme") == scheme, 2), f"the account never got the {scheme} mode picked")

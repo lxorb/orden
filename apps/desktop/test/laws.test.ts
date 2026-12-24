@@ -59,7 +59,6 @@ const ONLY_IN: Law[] = [
     only: [
       'lib/canvas/src/CanvasPicked.svelte',
       'lib/chats-client/src/view/MessageSheet.svelte',
-      'lib/chats-client/src/view/PollSheet.svelte',
       'lib/chats-client/src/view/ReminderSheet.svelte',
       'lib/terminal/src/online/OnlinePane.svelte',
       'lib/time/src/BlockEditor.svelte',

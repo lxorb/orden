@@ -61,7 +61,7 @@ def a_new_note_and_the_settings_come_back_to_the_list(page: Any) -> None:
     wait_for(page, "window.ordenApp.workspace.active?.doc === 'Kestrel'", "the new note written")
     back(page, "tree")
     page.locator("[data-phone-you]").tap()
-    page.locator("[data-pushed=you] [data-phone-scheme=dark]").wait_for()
+    page.locator("[data-pushed=you] [aria-label=Mode] button", has_text="Dark").wait_for()
     page.locator("[data-pushed=you] button.orden-row", has_text="Editor").tap()
     page.locator("[data-pushed=settings] [role=region][aria-label=Settings]").wait_for()
     page.locator("[data-pushed=settings] [data-phone-back]").tap()

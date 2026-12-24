@@ -4,7 +4,6 @@ import { rowKey } from './list-items'
 import { dayIn, isDateValue } from './values'
 
 const DEFAULT_SIZE: CardSize = 'medium'
-export const CARD_SIZES: readonly CardSize[] = ['small', 'medium', 'large']
 export const sizeOf = (size: CardSize | undefined, notes: boolean): CardSize => size ?? (notes ? DEFAULT_SIZE : 'small')
 const LINES: Record<CardSize, { title: number; props: number }> = {
   small: { title: 1, props: 1 },

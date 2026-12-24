@@ -4,8 +4,9 @@
   import { account, ownFace } from '../../accounts/src/api'
   import { Avatar } from '../../faces/src/api'
   import { statusChoice } from '../../status-choice/src/api'
-  import { accentColour, ACCENTS, theme } from '../../theme/src/api'
-  import { segmented, Unloaded, wayBack } from '../../ui-kit/src/api'
+  import { accentColour, ACCENTS, type SchemeChoice, theme } from '../../theme/src/api'
+  import { Segmented } from '../../ui-controls/src/api'
+  import { Unloaded, wayBack } from '../../ui-kit/src/api'
   import { leaveAsked } from './leave'
   import PhonePage from './PhonePage.svelte'
 
@@ -28,9 +29,9 @@
       .then(() => (syncing = false))
   }
   const SCHEMES = [
-    { id: 'system', label: 'System' },
-    { id: 'light', label: 'Light' },
-    { id: 'dark', label: 'Dark' },
+    { value: 'system', label: 'System' },
+    { value: 'light', label: 'Light' },
+    { value: 'dark', label: 'Dark' },
   ] as const
   onMount(() => account.listOnce())
 </script>
@@ -56,20 +57,12 @@
   <div class="card">
     <div class="line">
       <span>Mode</span>
-      <div class="orden-segmented" role="radiogroup" aria-label="Mode" use:segmented>
-        {#each SCHEMES as one (one.id)}
-          <button
-            type="button"
-            role="radio"
-            class:on={theme.scheme === one.id}
-            aria-checked={theme.scheme === one.id}
-            data-phone-scheme={one.id}
-            onclick={() => theme.setScheme(one.id)}
-          >
-            {one.label}
-          </button>
-        {/each}
-      </div>
+      <Segmented
+        label="Mode"
+        options={SCHEMES}
+        value={theme.scheme}
+        onpick={(scheme: SchemeChoice) => theme.setScheme(scheme)}
+      />
     </div>
     <div class="line">
       <span>Accent</span>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Component } from 'svelte'
-  import { NextRow, PhonePage, PushStack, SwitchRow, YouPage } from '../../phone-kit/src/api'
+  import { NextRow, PhonePage, PushStack, YouPage } from '../../phone-kit/src/api'
+  import { SwitchRow } from '../../ui-controls/src/api'
 
   const {
     quiet,

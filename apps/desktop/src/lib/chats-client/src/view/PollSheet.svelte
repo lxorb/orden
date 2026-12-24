@@ -1,7 +1,6 @@
 <script lang="ts">
   import { FEWEST_ANSWERS, LONGEST_ANSWER, LONGEST_QUESTION, MOST_ANSWERS } from '@orden/chats/limits'
-  import { Sheet } from '../../../ui-controls/src/api'
-  import { segmented } from '../../../ui-kit/src/api'
+  import { Segmented, Sheet } from '../../../ui-controls/src/api'
   import { pollKeyOf } from '../shapes'
   import type { ChatPage } from './chat.svelte'
   import { stretch } from './when'
@@ -15,11 +14,11 @@
   const { page }: { page: ChatPage } = $props()
   const HOUR = 60 * 60 * 1000
   const ENDS = [
-    { label: stretch(1, 'hour'), after: HOUR },
-    { label: stretch(1, 'day'), after: 24 * HOUR },
-    { label: stretch(3, 'day'), after: 72 * HOUR },
-    { label: stretch(1, 'week'), after: 7 * 24 * HOUR },
-    { label: 'Never', after: null },
+    { label: stretch(1, 'hour'), value: HOUR },
+    { label: stretch(1, 'day'), value: 24 * HOUR },
+    { label: stretch(3, 'day'), value: 72 * HOUR },
+    { label: stretch(1, 'week'), value: 7 * 24 * HOUR },
+    { label: 'Never', value: null },
   ] as const
   const NEW: Written = { question: '', answers: ['', ''], several: false, ends: 24 * HOUR }
   const UNWRITTEN = JSON.stringify(NEW)
@@ -71,16 +70,7 @@
       <span>Several answers</span>
       <span class="orden-switch" class:on={several} aria-hidden="true"></span>
     </button>
-    <div class="orden-segmented" role="radiogroup" aria-label="Poll" use:segmented>
-      {#each ENDS as one (one.label)}
-        <button
-          type="button"
-          class:on={ends === one.after}
-          aria-pressed={ends === one.after}
-          onclick={() => write({ ends: one.after })}>{one.label}</button
-        >
-      {/each}
-    </div>
+    <Segmented label="Poll" options={ENDS} value={ends} onpick={(ends: Written['ends']) => write({ ends })} />
     <button type="button" class="orden-button send" disabled={!ready} onclick={send}>Send</button>
   </div>
 </Sheet>

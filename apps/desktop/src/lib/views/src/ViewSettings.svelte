@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { CardSize, RowKinds } from '@orden/bases'
-  import { type MenuEntry, segmented } from '../../ui-kit/src/api'
+  import { Segmented } from '../../ui-controls/src/api'
+  import type { MenuEntry } from '../../ui-kit/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
-  import { CARD_SIZES, sizeOf } from './board'
+  import { sizeOf } from './board'
   import { reorderDrag } from './reorder-drag'
   import { knownProperties } from './columns'
   import { hideColumn, placed, setColumns, setViewOrden, showColumn } from './edit'
@@ -32,15 +33,15 @@
       : [],
   )
   const listed = $derived([...live.columns, ...properties.filter((one) => !live.columns.includes(one))])
-  const SIZES: Record<CardSize, string> = {
-    small: 'Small',
-    medium: 'Medium',
-    large: 'Large',
-  }
-  const KINDS: readonly { kind: RowKinds; label: string }[] = [
-    { kind: 'notes', label: 'Notes' },
-    { kind: 'tasks', label: 'Tasks' },
-    { kind: 'both', label: 'Both' },
+  const SIZES: readonly { value: CardSize; label: string }[] = [
+    { value: 'small', label: 'Small' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'large', label: 'Large' },
+  ]
+  const KINDS: readonly { value: RowKinds; label: string }[] = [
+    { value: 'notes', label: 'Notes' },
+    { value: 'tasks', label: 'Tasks' },
+    { value: 'both', label: 'Both' },
   ]
   function shows(property: string, on: boolean) {
     kit.change(on ? showColumn : hideColumn, live.rows, property)
@@ -49,22 +50,13 @@
     const rows = live.rows
     kit.change(setColumns, rows, (now) => placed(now, moving, target, after))
   }
-  const toggle = (on: boolean, run: () => void) => ({
-    onclick: run,
-    onkeydown: (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return
-      event.preventDefault()
-      run()
-    },
-    'aria-checked': on,
-  })
 </script>
 
 {#snippet setting(label: string, on: boolean, turn: (on: boolean) => void)}
-  <div class="orden-setting pressable" role="switch" tabindex="0" {...toggle(on, () => turn(!on))}>
+  <button type="button" class="orden-setting" role="switch" aria-checked={on} onclick={() => turn(!on)}>
     <span class="name">{label}</span>
     <span class="orden-switch" class:on aria-hidden="true"></span>
-  </div>
+  </button>
 {/snippet}
 
 <div class="settings">
@@ -94,34 +86,22 @@
       kit.change(setViewOrden, { hideEmpty: on ? true : undefined }),
     )}
     <p class="orden-section">Card size</p>
-    <div class="orden-segmented" role="radiogroup" aria-label="Card size" use:segmented>
-      {#each CARD_SIZES as size (size)}
-        {@const on = sizeOf(view?.orden.cardSize, (view?.orden.rows ?? 'notes') === 'notes') === size}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={on}
-          class:on
-          onclick={() => kit.change(setViewOrden, { cardSize: size })}>{SIZES[size]}</button
-        >
-      {/each}
-    </div>
+    <Segmented
+      label="Card size"
+      options={SIZES}
+      value={sizeOf(view?.orden.cardSize, kinds === 'notes')}
+      onpick={(cardSize: CardSize) => kit.change(setViewOrden, { cardSize })}
+    />
   {/if}
 
   {#if kit.spec.builtin === undefined}
     <p class="orden-section">Rows</p>
-    <div class="orden-segmented" role="radiogroup" aria-label="Rows" use:segmented>
-      {#each KINDS as one (one.kind)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={kinds === one.kind}
-          class:on={kinds === one.kind}
-          onclick={() => kit.change(setViewOrden, { rows: one.kind === 'notes' ? undefined : one.kind })}
-          >{one.label}</button
-        >
-      {/each}
-    </div>
+    <Segmented
+      label="Rows"
+      options={KINDS}
+      value={kinds}
+      onpick={(rows: RowKinds) => kit.change(setViewOrden, { rows: rows === 'notes' ? undefined : rows })}
+    />
   {/if}
 
   <p class="orden-section">{board ? 'Shown on cards' : 'Properties'}</p>
@@ -135,10 +115,10 @@
           aria-hidden="true"
           use:reorderDrag={{ id: on ? one : '', among: 'shown', touch: true, place }}>⠿</span
         >
-        <div class="orden-setting pressable" role="switch" tabindex="0" {...toggle(on, () => shows(one, !on))}>
+        <button type="button" class="orden-setting" role="switch" aria-checked={on} onclick={() => shows(one, !on)}>
           <span class="name">{propertyName(one, live.base)}</span>
           <span class="orden-switch" class:on aria-hidden="true"></span>
-        </div>
+        </button>
       </div>
     {/each}
   </div>
@@ -184,12 +164,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
-  }
-  .orden-segmented {
-    width: 100%;
-  }
-  .pressable {
-    cursor: default;
   }
   .name {
     flex: 1;
