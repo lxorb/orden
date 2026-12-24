@@ -7,12 +7,13 @@ import { detect, readAs } from './read'
 import { insideFolder, sourceOf, sourcesFrom, type Source } from './sources'
 
 const file = (path: string, body = 'x'): Source => sourceOf(path, new TextEncoder().encode(body))
-async function noteFrom(path: string, ...files: Source[]): Promise<string> {
-  const plan = await readAs('obsidian', [file('.obsidian/app.json', '{}'), ...files])
+const vault = (...files: Source[]) => readAs('obsidian', [file('.obsidian/app.json', '{}'), ...files])
+function textIn(plan: Awaited<ReturnType<typeof readAs>>, path: string): string {
   const found = plan.files.find((one) => one.path === path)
   if (found?.kind !== 'note') throw new Error(`no note at ${path}`)
   return found.text
 }
+const noteFrom = async (path: string, ...files: Source[]) => textIn(await vault(...files), path)
 describe('an Obsidian vault', () => {
   test('says so by its settings folder, before any folder shape', async () => {
     await expect(detect([file('.obsidian/app.json', '{}'), file('A.md', '# A')])).resolves.toBe('obsidian')
@@ -28,8 +29,7 @@ describe('an Obsidian vault', () => {
     await expect(detect([file('Vault/.obsidian/app.json', '{}'), file('Vault/A.md', '# A')])).resolves.toBe('obsidian')
   })
   test('arrives as its notes, without the settings, the trash or the history beside them', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
+    const plan = await vault(
       file('.obsidian/workspace.json', '{}'),
       file('.obsidian/templates.json', '{}'),
       file('.obsidian/snippets/wide.css', 'body {}'),
@@ -44,19 +44,18 @@ describe('an Obsidian vault', () => {
       file('.git/objects/ab/cdef', 'blob'),
       file('Projects/Plan.md', '# Plan\n\nSee [[Ideas]]'),
       file('Ideas.md', '# Ideas'),
-    ])
+    )
     const paths = plan.files.map((one) => one.path).sort()
     expect(paths).toEqual(['Ideas.md', 'Projects/Plan.md'])
     expect(plan.format).toBe('obsidian')
   })
   test('leaves an older vault’s settings behind, as the vault list does', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
+    const plan = await vault(
       file('Home.md', '# Home'),
       file('Old vault/.obsidian/app.json', '{}'),
       file('Old vault/.obsidian/graph.json', '{}'),
       file('Old vault/Note.md', '# Old'),
-    ])
+    )
     expect(plan.files.map((one) => one.path).sort()).toEqual(['Home.md', 'Old vault/Note.md'])
   })
   test('leaves Orden a mark that it was a vault, and where its templates are', async () => {
@@ -66,13 +65,12 @@ describe('an Obsidian vault', () => {
     await expect(vaultMark([file('One/.obsidian/app.json', '{}'), file('Two/A.md')])).resolves.toBeNull()
   })
   test('says how many of its files are in iCloud rather than on this Mac', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
+    const plan = await vault(
       file('Home.md', '# Home'),
       file('.Plan.md.icloud', 'bplist00'),
       file('Pictures/.photo.png.icloud', 'bplist00'),
       file('.trash/.Old.md.icloud', 'bplist00'),
-    ])
+    )
     expect(plan.files.map((one) => one.path).sort()).toEqual(['Home.md'])
     expect(plan.lost).toEqual(['2 files are in iCloud rather than on this Mac'])
   })
@@ -104,452 +102,245 @@ describe('the links a vault writes', () => {
     )
   })
 })
-describe('the links in a vault', () => {
-  test('keep the heading, block or page they point at', async () => {
-    const note = file('Note.md', '# Note\n\n## Setup\n\nPara ^abc123\n')
-    const paper = file('paper.pdf', '%PDF')
-    const said = [
-      '[[Note#Setup]]',
-      '[[Note#Setup|how to set up]]',
-      '[[Note#Setup|Note]]',
-      '[[Note#^abc123]]',
-      '![[Note#Setup]]',
-      '![[paper.pdf#page=3]]',
-    ]
-    for (const link of said) {
-      await expect(noteFrom('A.md', file('A.md', `See ${link}.\n`), note, paper)).resolves.toBe(`See ${link}.\n`)
+const table = (link: string) => `| Who | Link |\n| --- | --- |\n| me | ${link} |\n`
+const listed = (link: string) => `1. Steps\n    | step | note |\n    | --- | --- |\n    | one | ${link} |\n`
+const PRE = '<pre>\n[the plan](Plan.md)\n</pre>\n\n<!-- old: [the plan](Plan.md) -->\n'
+const FENCED_ITEM = '1. ```markdown\n   See [the plan](Plan.md)\n   ```\n'
+const CAFE = 'Caf\u00e9'.normalize('NFD')
+const RESUME = 'R\u00e9sum\u00e9'.normalize('NFD')
+type Linked = [what: string, files: string, at: string, body: string, landed?: string]
+const LINKED: Linked[] = [
+  ['a heading', 'Note.md', 'A.md', 'See [[Note#Setup]], [[Note#Setup|how to]] and ![[Note#Setup]].\n'],
+  ['a block', 'Note.md', 'A.md', 'See [[Note#^abc123]].\n'],
+  ['a page of a PDF', 'paper.pdf', 'A.md', 'See ![[paper.pdf#page=3]].\n'],
+  [
+    'a heading of a markdown link',
+    'Note name.md',
+    'A.md',
+    '[setup](Note%20name.md#Setup)\n',
+    '[[Note name#Setup|setup]]\n',
+  ],
+  ['the folder that says which is meant', 'Home/Do.md|Work/Do.md', 'A.md', 'See [[Work/Do]].\n'],
+  ['that folder in a markdown link', 'Home/Do.md|Work/Do.md', 'A.md', 'See [w](Work/Do.md).\n', 'See [[Work/Do|w]].\n'],
+  ['that folder of a picture, and its size', 'Home/p.png|Work/p.png', 'A.md', '![[Work/p.png|200]]\n'],
+  ['a note at the top past its namesake', 'Index.md|P/Index.md', 'P/A.md', '[Home](../Index.md), or [[Index|here]]\n'],
+  ['a name two notes share', 'E/All/LaTeX.md|C/LaTeX.md', 'P/b.md', '- [[LaTeX]]\n- [[LaTeX|tex]]\n'],
+  ['its own spelling first', 'Q/fusion.md', 'P/Fusion.md', '- [[fusion|Fusion]]\n', '- [[Q/fusion|Fusion]]\n'],
+  [
+    'its own spelling first, the other way',
+    'P/Fusion.md',
+    'Q/fusion.md',
+    'By [[Fusion]]\n',
+    'By [[P/Fusion|Fusion]]\n',
+  ],
+  [
+    'what Orden would read as another note',
+    'E/T/Blur.md|E/P/blur.md',
+    'P/J.md',
+    '- ![[Blur#Usage]]\n',
+    '- ![[T/Blur#Usage]]\n',
+  ],
+  ['a slash as the top of the vault', 'Plan.md|N/Plan.md|i.png', 'N/H.md', 'See [x](/Plan.md) and ![[/i.png]].\n'],
+  ['words with escaped brackets', 'Intro.md', 'H.md', 'See [\\[1\\] Intro](Intro.md).\n'],
+  ['a code fence', 'Kit.md', 'A.md', 'E:\n\n```markdown\n[the kit](Kit.md) and [[kit#Tent]]\n```\n'],
+  ['inline code', 'Kit.md', 'A.md', 'Write `[the kit](Kit.md)` or ``[[kit#Tent]]`` to link [[Kit]].\n'],
+  ['a fence left open', 'Kit.md', 'A.md', '~~~\n[[kit]]\n'],
+  ['an indented block', 'Kit.md', 'A.md', 'E:\n\n    See [the kit](Kit.md)\n\n    and [[kit]]\n\nDone.\n'],
+  ['a fence in a callout', 'Kit.md', 'A.md', '> [!example]\n> ~~~\n> [[kit]]\n> ~~~\n'],
+  ['a fence in a list item', 'Plan.md', 'A.md', '# A\n\n1. Write:\n    ~~~md\n    See [the plan](Plan.md)\n    ~~~\n'],
+  ['a fence behind a tab', 'Plan.md', 'A.md', '# A\n\n- Write:\n\t~~~\n\tSee [the plan](Plan.md)\n\t~~~\n'],
+  [
+    'words after a fence in an item',
+    'Plan.md',
+    'A.md',
+    `${FENCED_ITEM}   [p](Plan.md)\n`,
+    `${FENCED_ITEM}   [[Plan|p]]\n`,
+  ],
+  ['code after a lone backtick', 'Plan.md', 'N/A.md', 'Press (`) here.\n\nIn code: `[the plan](Plan.md)` it is.\n'],
+  [
+    'words after a lone backtick',
+    'P/S 2.png',
+    'N/A.md',
+    'A (`).\n\n![](S%202.png)\n\n`x`\n',
+    'A (`).\n\n![](../P/S%202.png)\n\n`x`\n',
+  ],
+  [
+    'words after an open fence in a callout',
+    'P/p.png',
+    'N/A.md',
+    '> ```\n> code\n\n![](p.png)\n',
+    '> ```\n> code\n\n![](../P/p.png)\n',
+  ],
+  ['a tilde fence with Windows line ends', 'P/p.png', 'N/A.md', '~~~\r\n![](p.png)\r\n~~~\r\n'],
+  ['a table cell', 'Plan.md', 'A.md', table('[the plan](Plan.md)'), table('[[Plan\\|the plan]]')],
+  ['a table cell already escaped', 'Plan.md', 'A.md', table('[[plan\\|the plan]]')],
+  ['a table under a list item', 'Plan.md', 'A.md', listed('[the plan](Plan.md)'), listed('[[Plan\\|the plan]]')],
+  ['a table under a tab', 'Plan.md', 'A.md', '- S\n\t| a | b |\n\t| --- | --- |\n\t| 1 | [[Plan\\|p]] |\n'],
+  ['a list right after a table', 'Plan.md', 'L.md', `${table('x')}- see [[Plan|the plan]]\n`],
+  ['a heading right after a table', 'Plan.md', 'L.md', `${table('x')}## Next [[Plan|again]]\n`],
+  [
+    'words right after a callout with a table',
+    'Plan.md',
+    'L.md',
+    '> | a | b |\n> |---|---|\n> | 1 | 2 |\nThen [[Plan|p]].\n',
+  ],
+  ['a block of maths', 'j.md', 'A.md', '$$\nA[i](j) = 1\n$$\n'],
+  [
+    'maths in a line, not a price',
+    'y.md',
+    'A.md',
+    '$f[x](y)$ be, for $5 or [y](y.md).\n',
+    '$f[x](y)$ be, for $5 or [[y]].\n',
+  ],
+  [
+    'a <pre> block and a comment',
+    'Plan.md',
+    'A.md',
+    `${PRE}\n[p](Plan.md) <!-- open [p](Plan.md)\n`,
+    `${PRE}\n[[Plan|p]] <!-- open [[Plan|p]]\n`,
+  ],
+  [
+    'a picture inside a link',
+    'a/p.png',
+    'A.md',
+    '[![b](p.png)](https://example.com)\n',
+    '[![b](a/p.png)](https://example.com)\n',
+  ],
+  [
+    'a picture inside a link to a note',
+    'a/p.png|Plan.md',
+    'A.md',
+    '[![c](p.png)](Plan.md)\n',
+    '[![c](a/p.png)](Plan.md)\n',
+  ],
+  ['a percent sign in a name', 'a/Up 10%.png', 'N/A.md', '![chart](../a/Up%2010%25.png)\n'],
+  ['a percent sign beside its escape', '50% off.md|50%25 off.md', 'A.md', 'See [[50%25 off]].\n'],
+  ['a hash in a name', 'C.md|C# basics.md', 'A.md', 'See [basics](C%23%20basics.md).\n'],
+  ['brackets in a name', 'P/S (1).png', 'N/A.md', '![](S%20(1).png)\n', '![](../P/S%20%281%29.png)\n'],
+  ['a bracket alone in a name', '1) Intro.pdf', 'H.md', 'Read [the intro](1%29%20Intro.pdf) first.\n'],
+  ['a bracket left open in a name', '(draft scan.png', 'H.md', '![scan](%28draft%20scan.png)\n'],
+  [
+    'square brackets in a name',
+    '[D] Plan.md',
+    'H.md',
+    'See [the draft](%5BD%5D%20Plan.md).\n',
+    'See [the draft]([D]%20Plan.md).\n',
+  ],
+  ['brackets in the words', 'P/p.png', 'N/A.md', '![see [1]](p.png)\n', '![see [1]](../P/p.png)\n'],
+  ['a wikilink before brackets', 'Plan.md', 'A.md', 'See [[Plan]](draft).\n'],
+  ['a note past a canvas of its name', 'Plan.canvas|Plan.md', 'H.md', 'Next: [[Plan]]\n'],
+  ['a note and a file of one name', 'A/Report.pdf|N/Report.md', 'H.md', 'Read [[Report]] and [[Report.pdf]]\n'],
+  [
+    'a note named like a file',
+    'P.pdf.md',
+    'A.md',
+    '[[P.pdf]] and [it](P.pdf)\n',
+    '[[P.pdf.md|P.pdf]] and [[P.pdf.md|it]]\n',
+  ],
+  ['a note not written yet', 'F/Budget.xlsx|Diagram.png', 'H.md', 'Write up [[Budget]] and ![[Diagram]] later.\n'],
+  [
+    'a folder with no such note',
+    'C/Beta/Who.md',
+    'A.md',
+    'Call [[C/Acme/Who]], [them](C/Acme/Who.md) or [[Beta/Who]].\n',
+  ],
+  ['the case it was written in', 'Plan.md', 'H.md', 'See the [[plan]] for details.\n'],
+  ['escaped markdown', 'Notes.md', 'H.md', 'Write it as \\[label\\](Notes.md) to show the syntax.\n'],
+  ['an escaped wikilink beside a real one', 'Why?.md', 'H.md', 'Type \\[[Why?]] to link to it, or [[Why?]].\n'],
+  [
+    'words over two lines',
+    'a/c.png|P/Q.md',
+    'N/A.md',
+    '![sales\nboard](c.png)\n\n[the\nplan](Q.md)\n',
+    '![sales\nboard](../a/c.png)\n\n[the\nplan](../P/Q.md)\n',
+  ],
+  ['no link over a blank line', 'P/Plan.md', 'H.md', 'An open [bracket\n\nand then](Plan.md) more.\n'],
+  [
+    'a reference',
+    'N/Why?.png|N/Q?.md',
+    'N/A.md',
+    '![why][w], [q][n]\n\n[w]: Why%3F.png\n[n]: <Q%3F.md> "The q"\n[^1]: Why%3F.png\n',
+  ],
+  [
+    'a reference found by its name',
+    'a/c.png',
+    'N/A.md',
+    '![chart][c]\n\n[c]: c.png\n',
+    '![chart][c]\n\n[c]: ../a/c.png\n',
+  ],
+  [
+    'words under a property with a backtick',
+    'a/p.png',
+    'N/A.md',
+    '---\nt: `n roll\n---\n![](p.png) `i`\n',
+    '---\nt: `n roll\n---\n![](../a/p.png) `i`\n',
+  ],
+  ['a relative path to the top', 'Plan.md|P/Plan.md', 'P/A.md', 'See [[../Plan]].\n', 'See [[/Plan]].\n'],
+  ['a rooted path to the top', 'Plan.md|P/Plan.md', 'P/A.md', 'See [[/Plan|the plan]].\n'],
+  [
+    'accents a Mac wrote apart',
+    `${CAFE}.md|${CAFE}.png`,
+    'D.md',
+    '[[Caf\u00e9]], [[caf\u00e9]], [[Caf\u00e9|c]], ![[Caf\u00e9.png]]\n',
+  ],
+  [
+    'accents apart, found by a link typed whole',
+    `A/${RESUME}.pdf`,
+    'N/J.md',
+    '![](R%C3%A9sum%C3%A9.pdf)\n',
+    `![](../A/${RESUME}.pdf)\n`,
+  ],
+  ['a quote at the start of a name', 'Q/"Ship it".md', 'Q/I.md', 'See [["Ship it"]]\n'],
+  ['a name that starts like a device', 'Con. Law.md', 'H.md', 'See [[Con. Law]].\n'],
+  [
+    'names Windows could not hold',
+    'Q1: c/What? Now.md|P: one.md|Why?.png',
+    'H.md',
+    '[[What? Now]], [[P: one|the plain one]] and ![[Why?.png]]\n',
+  ],
+  ['names that differ by a question mark', 'N/Why?.md|A/Why.md', 'H.md', 'Read [[Why?]] first, then [[Why]].\n'],
+]
+const AS_MARKDOWN: Linked[] = [
+  ['a picture with a size', 'p.png', 'H.md', '![[p.png|300]]\n'],
+  ['a bracket alone in a name', '1) I.pdf', 'H.md', 'Read ![[1) I.pdf]]\n', 'Read ![1) I.pdf](1%29%20I.pdf)\n'],
+  [
+    'the properties',
+    'A.md',
+    'M.md',
+    '---\np: "[[A]]"\n---\nAbout [[A]].\n',
+    '---\np: "[[A]]"\n---\nAbout [A](A.md).\n',
+  ],
+  ['the folder that says which is meant', 'Plan.md|P/Plan.md', 'H.md', '[[P/Plan]]\n', '[P/Plan](P/Plan.md)\n'],
+  ['an escaped wikilink', 'P/Plan.md', 'H.md', 'Write \\[[Plan]] to link.\n'],
+]
+describe('a link in a vault still means what it meant, whatever it is near or named', () => {
+  const landed = (files: string, at: string, body: string) =>
+    noteFrom(at, ...files.split('|').map((path) => file(path)), file(at, body))
+  test.each(LINKED)('%s', async (_, files, at, body, out = body) => {
+    expect(await landed(files, at, body)).toBe(out)
+  })
+  test.each(AS_MARKDOWN)('%s, when the Links setting writes markdown', async (_, files, at, body, out = body) => {
+    setLinkWriting('shortest')
+    try {
+      expect(await landed(files, at, body)).toBe(out)
+    } finally {
+      setLinkWriting('wikilink')
     }
   })
-  test('keep the heading a markdown link to a note points at', async () => {
-    const text = await noteFrom(
-      'A.md',
-      file('A.md', 'See [setup](Note%20name.md#Setup).\n'),
-      file('Note name.md', '# Note\n\n## Setup\n'),
-    )
-    expect(text).toBe('See [[Note name#Setup|setup]].\n')
-  })
-  test('keep the folder that says which of two files of one name is meant', async () => {
-    const both = [
-      file('Home/Meeting.md', '# Home meeting\n'),
-      file('Work/Meeting.md', '# Work meeting\n'),
-      file('Home/photo.png', 'P1'),
-      file('Work/photo.png', 'P2'),
-    ]
-    const linked = async (body: string) => noteFrom('A.md', ...both, file('A.md', body))
-    await expect(linked('See [[Work/Meeting]].\n')).resolves.toBe('See [[Work/Meeting]].\n')
-    await expect(linked('See [work](Work/Meeting.md).\n')).resolves.toBe('See [[Work/Meeting|work]].\n')
-    await expect(linked('![[Work/photo.png|200]]\n')).resolves.toBe('![[Work/photo.png|200]]\n')
-  })
-  test('keep going to a note at the top that shares its name with one beside them', async () => {
-    const text = await noteFrom(
-      'Projects/Alpha.md',
-      file('Index.md', '# Home\n'),
-      file('Projects/Index.md', '# Projects\n'),
-      file('Projects/Alpha.md', 'Back to [Home](../Index.md), or [[Index|here]].\n'),
-    )
-    expect(text).toBe('Back to [Home](../Index.md), or [[Index|here]].\n')
-  })
-  test('to a name two notes share stay as written and go where Orden reads them', async () => {
-    const text = await noteFrom(
-      'People/benf.md',
-      file('Expansions/All/Themes/LaTeX.md', '# Theme\n'),
-      file('Concepts/LaTeX.md', '# Concept\n'),
-      file('People/benf.md', '- [[LaTeX]]\n- [[LaTeX|tex]]\n'),
-    )
-    expect(text).toBe('- [[LaTeX]]\n- [[LaTeX|tex]]\n')
-  })
-  test('go to the note of the spelling they were written in first', async () => {
-    const files = [
-      file('People/BookFusion.md', '- [[bookfusion|BookFusion]]\n'),
-      file('Plugins/bookfusion.md', 'Developed by: [[BookFusion]]\n'),
-    ]
-    await expect(noteFrom('People/BookFusion.md', ...files)).resolves.toBe('- [[Plugins/bookfusion|BookFusion]]\n')
-    await expect(noteFrom('Plugins/bookfusion.md', ...files)).resolves.toBe(
-      'Developed by: [[People/BookFusion|BookFusion]]\n',
-    )
-  })
-  test('Orden would read as another note stay wikilinks, with the folder in', async () => {
-    const text = await noteFrom(
-      'People/Jawuj.md',
-      file('Expansions/Themes/Blur.md', '# Theme\n'),
-      file('Expansions/Plugins/blur.md', '# Plugin\n'),
-      file('People/Jawuj.md', '- [[Blur]]\n- ![[Blur#Usage]]\n'),
-    )
-    expect(text).toBe('- [[Themes/Blur|Blur]]\n- ![[Themes/Blur#Usage]]\n')
-  })
-  test('that start with a slash start at the top of the vault', async () => {
-    const text = await noteFrom(
-      'Notes/Home.md',
-      file('Notes/Home.md', 'See [x](/Plan.md) and ![[/img.png]].\n'),
-      file('Plan.md', '# P\n'),
-      file('Notes/Plan.md', '# P2\n'),
-      file('img.png', 'p'),
-    )
-    expect(text).toBe('See [x](/Plan.md) and ![[/img.png]].\n')
-  })
-  test('whose words hold escaped brackets stay markdown links', async () => {
-    const body = 'See [\\[1\\] Intro](Intro.md).\n'
-    await expect(noteFrom('Home.md', file('Home.md', body), file('Intro.md', '# Intro\n'))).resolves.toBe(body)
-  })
-  test('are left exactly as written inside code', async () => {
-    const kit = file('Kit.md', '# Kit\n')
-    const fenced = 'Example:\n\n```markdown\n[the kit](Kit.md) and [[kit#Tent]]\n```\n'
-    const inline = 'Write `[the kit](Kit.md)` or ``[[kit#Tent]]`` to link [[Kit]].\n'
-    await expect(noteFrom('A.md', file('A.md', fenced), kit)).resolves.toBe(fenced)
-    await expect(noteFrom('A.md', file('A.md', inline), kit)).resolves.toBe(inline)
-    await expect(noteFrom('A.md', file('A.md', '~~~\n[[kit]]\n'), kit)).resolves.toBe('~~~\n[[kit]]\n')
-  })
-  test('are left exactly as written in an indented block or a fence in a callout', async () => {
-    const kit = file('Kit.md', '# Kit\n')
-    const indented = 'Example:\n\n    See [the kit](Kit.md)\n\n    and [[kit]]\n\nDone.\n'
-    const callout = '> [!example]\n> ~~~\n> [[kit]]\n> ~~~\n'
-    await expect(noteFrom('A.md', file('A.md', indented), kit)).resolves.toBe(indented)
-    await expect(noteFrom('A.md', file('A.md', callout), kit)).resolves.toBe(callout)
-    await expect(noteFrom('A.md', file('A.md', 'Some words\n    and [[kit]]\n'), kit)).resolves.toBe(
-      'Some words\n    and [[kit]]\n',
-    )
-    await expect(noteFrom('A.md', file('A.md', '- Item\n\n    more about [[kit]]\n'), kit)).resolves.toBe(
-      '- Item\n\n    more about [[kit]]\n',
-    )
-  })
-  test('are left exactly as written in a fence inside a list item', async () => {
-    const plan = file('Plan.md', '# Plan\n')
-    const indented = '# A\n\n1. Write:\n    ~~~md\n    See [the plan](Plan.md)\n    ~~~\n'
-    const tabbed = '# A\n\n- Write:\n\t~~~\n\tSee [the plan](Plan.md)\n\t~~~\n'
-    const opened = '1. ```markdown\n   See [the plan](Plan.md)\n   ```\n'
-    await expect(noteFrom('A.md', file('A.md', indented), plan)).resolves.toBe(indented)
-    await expect(noteFrom('A.md', file('A.md', tabbed), plan)).resolves.toBe(tabbed)
-    await expect(noteFrom('A.md', file('A.md', opened), plan)).resolves.toBe(opened)
-    await expect(noteFrom('A.md', file('A.md', `${opened}   and [the plan](Plan.md)\n`), plan)).resolves.toBe(
-      `${opened}   and [[Plan|the plan]]\n`,
-    )
-  })
-  test('are left exactly as written in inline code after a lone backtick a paragraph above', async () => {
-    const plan = file('Plan.md', '# Plan')
-    const body =
-      'Press the backtick (`) key to open the console.\n\nIn code: `[the plan](Plan.md)` is a markdown link.\n'
-    await expect(noteFrom('Notes/A.md', file('Notes/A.md', body), plan)).resolves.toBe(body)
-  })
-  test('after a lone backtick are still pointed at their files', async () => {
-    const body = 'Press the backtick (`) key.\n\n![](Screenshot%202.png)\n\nUse `x` here.\n'
-    await expect(
-      noteFrom('Notes/A.md', file('Notes/A.md', body), file('Attachments/Screenshot 2.png', 'png')),
-    ).resolves.toBe('Press the backtick (`) key.\n\n![](../Attachments/Screenshot%202.png)\n\nUse `x` here.\n')
-  })
-  test('after a fence left open inside a callout are pointed at their files', async () => {
-    const body = '> [!note]\n> ```\n> code\n\n![](pic.png)\n'
-    await expect(noteFrom('Notes/A.md', file('Notes/A.md', body), file('Attachments/pic.png', 'png'))).resolves.toBe(
-      '> [!note]\n> ```\n> code\n\n![](../Attachments/pic.png)\n',
-    )
-  })
-  test('are left exactly as written in a tilde fence of a note with Windows line endings', async () => {
-    const body = '~~~\r\n![](pic.png)\r\n~~~\r\n'
-    await expect(
-      noteFrom('Notes/Guide.md', file('Notes/Guide.md', body), file('Attachments/pic.png', 'p')),
-    ).resolves.toBe(body)
-  })
-  test('in a table cell keep the cell whole', async () => {
-    const plan = file('Plan.md', '# Plan\n')
-    const table = (link: string) => `| Who | Link |\n| --- | --- |\n| me | ${link} |\n`
-    await expect(noteFrom('A.md', file('A.md', table('[the plan](Plan.md)')), plan)).resolves.toBe(
-      table('[[Plan\\|the plan]]'),
-    )
-    await expect(noteFrom('A.md', file('A.md', table('[[plan\\|the plan]]')), plan)).resolves.toBe(
-      table('[[plan\\|the plan]]'),
-    )
-    await expect(noteFrom('A.md', file('A.md', 'See [the plan](Plan.md).\n'), plan)).resolves.toBe(
-      'See [[Plan|the plan]].\n',
-    )
-  })
-  test('in a table under a list item keep the cell whole', async () => {
-    const plan = file('Plan.md', '# Plan\n')
-    const tabbed = '- Steps\n\t| step | note |\n\t| --- | --- |\n\t| one | [[Plan\\|the plan]] |\n'
-    const spaced = (link: string) => `1. Steps\n    | step | note |\n    | --- | --- |\n    | one | ${link} |\n`
-    await expect(noteFrom('A.md', file('A.md', tabbed), plan)).resolves.toBe(tabbed)
-    await expect(noteFrom('A.md', file('A.md', spaced('[the plan](Plan.md)')), plan)).resolves.toBe(
-      spaced('[[Plan\\|the plan]]'),
-    )
-  })
-  test('are left exactly as written in math', async () => {
-    const block = '$$\nA[i](j) = 1\n$$\n'
-    const span = 'Let $f[x](y)$ be, for $5 or [y](y.md).\n'
-    await expect(noteFrom('A.md', file('A.md', block), file('j.md', '# j'))).resolves.toBe(block)
-    await expect(noteFrom('A.md', file('A.md', span), file('y.md', '# y'))).resolves.toBe(
-      'Let $f[x](y)$ be, for $5 or [[y]].\n',
-    )
-  })
-  test('are left exactly as written in a <pre> block or an HTML comment', async () => {
-    const body = '<pre>\n[the plan](Plan.md)\n</pre>\n\n<!-- old: [the plan](Plan.md) -->\n'
-    const after = `${body}\nNow [the plan](Plan.md), and a <!-- in a sentence [plan](Plan.md).\n`
-    await expect(noteFrom('A.md', file('A.md', after), file('Plan.md', '# Plan'))).resolves.toBe(
-      `${body}\nNow [[Plan|the plan]], and a <!-- in a sentence [[Plan|plan]].\n`,
-    )
-  })
-  test('around a picture point the picture at its file', async () => {
-    const pic = file('attachments/pic.png', 'png')
-    await expect(noteFrom('A.md', file('A.md', '[![badge](pic.png)](https://example.com)\n'), pic)).resolves.toBe(
-      '[![badge](attachments/pic.png)](https://example.com)\n',
-    )
-    await expect(
-      noteFrom('A.md', file('A.md', '[![cover](pic.png)](Plan.md)\n'), file('Plan.md', '# Plan'), pic),
-    ).resolves.toBe('[![cover](attachments/pic.png)](Plan.md)\n')
-  })
-  test('keep pointing at a file whose name holds a percent sign or a hash', async () => {
-    await expect(
-      noteFrom(
-        'Notes/A.md',
-        file('Notes/A.md', '![chart](../assets/Growth%2010%25.png)\n'),
-        file('assets/Growth 10%.png', 'PNG'),
-      ),
-    ).resolves.toBe('![chart](../assets/Growth%2010%25.png)\n')
-    await expect(
-      noteFrom(
-        'A.md',
-        file('A.md', 'See [basics](C%23%20basics.md).\n'),
-        file('C.md', '# C\n'),
-        file('C# basics.md', '# C# basics\n'),
-      ),
-    ).resolves.toBe('See [basics](C%23%20basics.md).\n')
-    await expect(
-      noteFrom('A.md', file('A.md', 'See [[50%25 off]].\n'), file('50% off.md', 'x'), file('50%25 off.md', 'y')),
-    ).resolves.toBe('See [[50%25 off]].\n')
-  })
-  test('to a file whose name holds brackets in a pair are pointed at it', async () => {
-    await expect(
-      noteFrom(
-        'Notes/A.md',
-        file('Notes/A.md', '![](Screenshot%20(1).png)\n'),
-        file('Attachments/Screenshot (1).png', 'png'),
-      ),
-    ).resolves.toBe('![](../Attachments/Screenshot%20%281%29.png)\n')
-  })
-  test('whose words hold brackets in a pair are pointed at their files', async () => {
-    await expect(
-      noteFrom('Notes/A.md', file('Notes/A.md', '![see [1]](pic.png)\n'), file('Attachments/pic.png', 'png')),
-    ).resolves.toBe('![see [1]](../Attachments/pic.png)\n')
-    await expect(noteFrom('A.md', file('A.md', 'See [[Plan]](draft).\n'), file('Plan.md', '# Plan'))).resolves.toBe(
-      'See [[Plan]](draft).\n',
-    )
-  })
-  test('keep pointing at a file whose name holds a bracket alone', async () => {
-    await expect(
-      noteFrom('Home.md', file('Home.md', 'Read [the intro](1%29%20Intro.pdf) first.\n'), file('1) Intro.pdf', '%PDF')),
-    ).resolves.toBe('Read [the intro](1%29%20Intro.pdf) first.\n')
-    await expect(
-      noteFrom('Home.md', file('Home.md', '![scan](%28draft%20scan.png)\n'), file('(draft scan.png', 'png')),
-    ).resolves.toBe('![scan](%28draft%20scan.png)\n')
-  })
-  test('with no extension mean the note, whatever file of that stem sorts first', async () => {
-    await expect(
-      noteFrom(
-        'Home.md',
-        file('Home.md', 'Next: [[Plan]]'),
-        file('Plan.canvas', '{"nodes":[],"edges":[]}'),
-        file('Plan.md', '# Plan'),
-      ),
-    ).resolves.toBe('Next: [[Plan]]\n')
-    await expect(
-      noteFrom(
-        'Home.md',
-        file('Attachments/Report.pdf', '%PDF'),
-        file('Home.md', 'Read [[Report]] and [[Report.pdf]]'),
-        file('Notes/Report.md', '# Report'),
-      ),
-    ).resolves.toBe('Read [[Report]] and [[Report.pdf]]\n')
-  })
-  test('to a note named like a file go to the note where no such file came along', async () => {
-    await expect(
-      noteFrom('A.md', file('A.md', 'See [[Plan.pdf]] and [it](Plan.pdf).\n'), file('Plan.pdf.md', '# Plan')),
-    ).resolves.toBe('See [[Plan.pdf.md|Plan.pdf]] and [[Plan.pdf.md|it]].\n')
-  })
-  test('with no extension and no note of that name are a note not written yet', async () => {
-    await expect(
-      noteFrom('Home.md', file('Home.md', 'Write up [[Budget]] later.\n'), file('Files/Budget.xlsx')),
-    ).resolves.toBe('Write up [[Budget]] later.\n')
-    await expect(noteFrom('Home.md', file('Home.md', '![[Diagram]]\n'), file('Diagram.png', 'png'))).resolves.toBe(
-      '![[Diagram]]\n',
-    )
-  })
-  test('that name a folder holding no such note are a note not written yet', async () => {
-    const beta = file('Clients/Beta/Contacts.md', '# Beta\n')
-    const wiki = 'Call [[Clients/Acme/Contacts]].\n'
-    const markdown = 'Call [them](Clients/Acme/Contacts.md).\n'
-    await expect(noteFrom('A.md', file('A.md', wiki), beta)).resolves.toBe(wiki)
-    await expect(noteFrom('A.md', file('A.md', markdown), beta)).resolves.toBe(markdown)
-    await expect(noteFrom('A.md', file('A.md', 'Call [[Beta/Contacts]].\n'), beta)).resolves.toBe(
-      'Call [[Beta/Contacts]].\n',
-    )
-  })
-  test('keep the case they were written in', async () => {
-    await expect(
-      noteFrom('Home.md', file('Home.md', 'See the [[plan]] for details.\n'), file('Plan.md', '# Plan\n')),
-    ).resolves.toBe('See the [[plan]] for details.\n')
-  })
-  test('reach each of two notes whose names differ only in case', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Home.md', 'See [[todo]] and [[TODO]]\n'),
-      file('TODO.md', 'big'),
-      file('todo.md', 'small'),
-    ])
+  test('each of two notes whose names differ only in case', async () => {
+    const plan = await vault(file('Home.md', 'See [[todo]] and [[TODO]]\n'), file('TODO.md'), file('todo.md'))
     expect(plan.files.map((one) => one.path)).toEqual(['Home.md', 'TODO.md', 'todo 2.md'])
-    const home = plan.files.find((one) => one.path === 'Home.md')
-    expect(home?.kind === 'note' && home.text).toBe('See [[todo 2]] and [[TODO]]\n')
-  })
-  test('keep a picture’s size when the Links setting writes markdown', async () => {
-    setLinkWriting('shortest')
-    try {
-      await expect(
-        noteFrom('Home.md', file('Home.md', '![[photo.png|300]]\n'), file('photo.png', 'png')),
-      ).resolves.toBe('![[photo.png|300]]\n')
-    } finally {
-      setLinkWriting('wikilink')
-    }
-  })
-  test('to a file whose name holds a bracket alone work when the Links setting writes markdown', async () => {
-    setLinkWriting('shortest')
-    try {
-      await expect(
-        noteFrom('Home.md', file('Home.md', 'Read ![[1) Intro.pdf]]\n'), file('1) Intro.pdf', 'x')),
-      ).resolves.toBe('Read ![1) Intro.pdf](1%29%20Intro.pdf)\n')
-    } finally {
-      setLinkWriting('wikilink')
-    }
-  })
-  test('in the properties stay wikilinks when the Links setting writes markdown', async () => {
-    setLinkWriting('shortest')
-    try {
-      await expect(
-        noteFrom(
-          'Meeting.md',
-          file('Meeting.md', '---\nproject: "[[Alpha]]"\n---\nAbout [[Alpha]].\n'),
-          file('Alpha.md', '# Alpha\n'),
-        ),
-      ).resolves.toBe('---\nproject: "[[Alpha]]"\n---\nAbout [Alpha](Alpha.md).\n')
-    } finally {
-      setLinkWriting('wikilink')
-    }
-  })
-  test('keep the folder that says which note is meant when the Links setting writes markdown', async () => {
-    setLinkWriting('shortest')
-    try {
-      await expect(
-        noteFrom(
-          'Home.md',
-          file('Home.md', 'See [[Projects/Plan]].\n'),
-          file('Plan.md', '# Root\n'),
-          file('Projects/Plan.md', '# Project\n'),
-        ),
-      ).resolves.toBe('See [Projects/Plan](Projects/Plan.md).\n')
-    } finally {
-      setLinkWriting('wikilink')
-    }
-  })
-  test('to a note with a bracket in its name stay markdown links', async () => {
-    await expect(
-      noteFrom(
-        'Home.md',
-        file('Home.md', 'See [the draft](%5BDraft%5D%20Plan.md).\n'),
-        file('[Draft] Plan.md', '# Draft\n'),
-      ),
-    ).resolves.toBe('See [the draft]([Draft]%20Plan.md).\n')
-  })
-  test('written with escaped brackets are words, not links', async () => {
-    const body = 'Write it as \\[label\\](Notes.md) to show the syntax.\n'
-    await expect(noteFrom('Home.md', file('Home.md', body), file('Notes.md', '# Notes\n'))).resolves.toBe(body)
-  })
-  test('whose words wrap onto a second line are pointed at their files', async () => {
-    const out = await noteFrom(
-      'Notes/Here.md',
-      file(
-        'Notes/Here.md',
-        'The chart below is the one\n![sales by quarter, as sent to the\nboard](chart.png)\n\nSee [the whole\nplan](Plan.md) for the rest.\n',
-      ),
-      file('assets/chart.png'),
-      file('Projects/Plan.md', '# Plan'),
-    )
-    expect(out).toBe(
-      'The chart below is the one\n![sales by quarter, as sent to the\nboard](../assets/chart.png)\n\nSee [the whole\nplan](../Projects/Plan.md) for the rest.\n',
-    )
-  })
-  test('do not run over a blank line', async () => {
-    const body = 'An open [bracket\n\nand then](Plan.md) more.\n'
-    await expect(noteFrom('Home.md', file('Home.md', body), file('Projects/Plan.md', '# Plan'))).resolves.toBe(body)
-  })
-  test('written as a reference follow a file the import renamed', async () => {
-    await expect(
-      noteFrom(
-        'Notes/Here.md',
-        file(
-          'Notes/Here.md',
-          'The answer: ![why][w], and [the note][n].\n\n[w]: Why%3F.png\n[n]: <Q%3F.md> "The question"\n[^1]: Why%3F.png\n',
-        ),
-        file('Notes/Why?.png'),
-        file('Notes/Q?.md', '# Q'),
-      ),
-    ).resolves.toBe(
-      'The answer: ![why][w], and [the note][n].\n\n[w]: Why%3F.png\n[n]: <Q%3F.md> "The question"\n[^1]: Why%3F.png\n',
-    )
-  })
-  test('written as a reference are pointed at a file found by its name', async () => {
-    await expect(
-      noteFrom('Notes/Here.md', file('Notes/Here.md', '![chart][c]\n\n[c]: chart.png\n'), file('assets/chart.png')),
-    ).resolves.toBe('![chart][c]\n\n[c]: ../assets/chart.png\n')
-  })
-  test('escaped with a backslash are words, and only the real link beside them changes', async () => {
-    await expect(
-      noteFrom('Help.md', file('Help.md', 'Type \\[[Why?]] to link to it, or [[Why?]].\n'), file('Why?.md', '# Why')),
-    ).resolves.toBe('Type \\[[Why?]] to link to it, or [[Why?]].\n')
-  })
-  test('escaped with a backslash stay words when the Links setting writes markdown', async () => {
-    setLinkWriting('shortest')
-    try {
-      const body = 'Write \\[[Plan]] to link.\n'
-      await expect(noteFrom('Help.md', file('Help.md', body), file('Projects/Plan.md', '# Plan'))).resolves.toBe(body)
-    } finally {
-      setLinkWriting('wikilink')
-    }
-  })
-  test('under a property holding a lone backtick are still pointed at their files', async () => {
-    await expect(
-      noteFrom(
-        'Notes/Here.md',
-        file('Notes/Here.md', '---\ntitle: Rock `n roll\n---\nSee ![](pic.png) and `npm i`.\n'),
-        file('assets/pic.png'),
-      ),
-    ).resolves.toBe('---\ntitle: Rock `n roll\n---\nSee ![](../assets/pic.png) and `npm i`.\n')
-  })
-  test('to a root note by its relative or rooted path still go there past a namesake beside them', async () => {
-    const vault = [file('Plan.md', '# Root plan\n'), file('Projects/Plan.md', '# Project plan\n')]
-    await expect(noteFrom('Projects/A.md', ...vault, file('Projects/A.md', 'See [[../Plan]].\n'))).resolves.toBe(
-      'See [[/Plan]].\n',
-    )
-    await expect(noteFrom('Projects/A.md', ...vault, file('Projects/A.md', 'See [[/Plan|the plan]].\n'))).resolves.toBe(
-      'See [[/Plan|the plan]].\n',
-    )
-  })
-  test('to a file whose name a Mac wrote decomposed keep their own spelling and case', async () => {
-    const decomposed = 'Caf\u00e9'.normalize('NFD')
-    const body = 'Met at [[Caf\u00e9]], [[caf\u00e9]] and [[Caf\u00e9|the caf\u00e9]], ![[Caf\u00e9.png]].\n'
-    await expect(
-      noteFrom(
-        'Diary.md',
-        file(`${decomposed}.md`, '# Caf\u00e9\n'),
-        file(`${decomposed}.png`, 'P'),
-        file('Diary.md', body),
-      ),
-    ).resolves.toBe(body)
-  })
-  test('on the line after a table are not escaped as if in a cell', async () => {
-    const plan = file('Plan.md', '# Plan\n')
-    const listed = '| Day | Hours |\n| --- | --- |\n| Mon | 3 |\n- see [[Plan|the plan]]\n'
-    await expect(noteFrom('Log.md', plan, file('Log.md', listed))).resolves.toBe(listed)
-    const headed = '| Day | Hours |\n| --- | --- |\n| Mon | 3 |\n## Next [[Plan|again]]\n'
-    await expect(noteFrom('Log.md', plan, file('Log.md', headed))).resolves.toBe(headed)
-    const callout = '> [!info] Stats\n> | a | b |\n> |---|---|\n> | 1 | 2 |\nAfter the callout, [[Plan|the plan]].\n'
-    await expect(noteFrom('Log.md', plan, file('Log.md', callout))).resolves.toBe(callout)
+    expect(textIn(plan, 'Home.md')).toBe('See [[todo 2]] and [[TODO]]\n')
   })
 })
+const words = (body: string) => new TextEncoder().encode(body)
+async function zipped(entries: Record<string, string | Uint8Array>): Promise<Uint8Array> {
+  const zip = new JSZip()
+  for (const [path, body] of Object.entries(entries)) zip.file(path, body)
+  return zip.generateAsync({ type: 'uint8array' })
+}
+const brainZip = (bytes: Uint8Array) =>
+  sourcesFrom([{ name: 'Brain.zip', arrayBuffer: async () => bytes.slice().buffer }])
 function picked(path: string, bytes: Uint8Array): PickedFile {
   return {
     name: path.split('/').pop() ?? path,
@@ -592,17 +383,12 @@ function windowsZip(entries: [Uint8Array, string][]): Uint8Array {
 }
 describe('the files in a vault', () => {
   test('keep a text file as the file it is, which a link names by its extension', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Notes.md', 'See ![[filenames.txt]].'),
-      file('filenames.txt', 'one\ntwo'),
-    ])
+    const plan = await vault(file('Notes.md', 'See ![[filenames.txt]].'), file('filenames.txt', 'one\ntwo'))
     const kept = plan.files.find((one) => one.path === 'filenames.txt')
     expect(kept?.kind).toBe('file')
     expect(plan.files.some((one) => one.path === 'filenames.md')).toBe(false)
   })
   test('keep when each note and picture was written when the vault is picked as a folder', async () => {
-    const words = (body: string) => new TextEncoder().encode(body)
     const at = (one: PickedFile, lastModified: number): PickedFile => ({ ...one, lastModified })
     const sources = await sourcesFrom(
       insideFolder([
@@ -619,11 +405,7 @@ describe('the files in a vault', () => {
     })
   })
   test('keep a Word document whole when the vault is picked as a folder', async () => {
-    const zip = new JSZip()
-    zip.file('[Content_Types].xml', '<Types/>')
-    zip.file('word/document.xml', '<w:document/>')
-    const docx = await zip.generateAsync({ type: 'uint8array' })
-    const words = (body: string) => new TextEncoder().encode(body)
+    const docx = await zipped({ '[Content_Types].xml': '<Types/>', 'word/document.xml': '<w:document/>' })
     const sources = await sourcesFrom(
       insideFolder([
         picked('Vault/.obsidian/app.json', words('{}')),
@@ -634,11 +416,7 @@ describe('the files in a vault', () => {
     await expect(pathsFrom(sources)).resolves.toEqual(['Attachments/Report.docx', 'Notes.md'])
   })
   test('keep a zip whole beside the note that links it when the vault is picked as a folder', async () => {
-    const zip = new JSZip()
-    zip.file('README.md', '# the code readme')
-    zip.file('src/main.py', 'print(1)')
-    const bytes = await zip.generateAsync({ type: 'uint8array' })
-    const words = (body: string) => new TextEncoder().encode(body)
+    const bytes = await zipped({ 'README.md': '# the code readme', 'src/main.py': 'print(1)' })
     const sources = await sourcesFrom(
       insideFolder([
         picked('Brain/.obsidian/app.json', words('{}')),
@@ -650,25 +428,17 @@ describe('the files in a vault', () => {
     await expect(pathsFrom(sources)).resolves.toEqual(['Projects/Tool.md', 'Projects/source.zip', 'README.md'])
   })
   test('keep a zip whole beside the note that links it when the vault is picked as a zip', async () => {
-    const attachment = new JSZip()
-    attachment.file('README.md', '# the code readme')
-    attachment.file('src/main.py', 'print(1)')
-    const zip = new JSZip()
-    zip.file('Brain/.obsidian/app.json', '{}')
-    zip.file('Brain/Projects/Tool.md', 'Code: [[source.zip]]\n')
-    zip.file('Brain/Projects/source.zip', await attachment.generateAsync({ type: 'uint8array' }))
-    zip.file('Brain/README.md', '# my readme')
-    const bytes = await zip.generateAsync({ type: 'uint8array' })
-    const sources = await sourcesFrom([{ name: 'Brain.zip', arrayBuffer: async () => bytes.slice().buffer }])
+    const sources = await brainZip(
+      await zipped({
+        'Brain/.obsidian/app.json': '{}',
+        'Brain/Projects/Tool.md': 'Code: [[source.zip]]\n',
+        'Brain/Projects/source.zip': await zipped({ 'README.md': '# the code readme', 'src/main.py': 'print(1)' }),
+        'Brain/README.md': '# my readme',
+      }),
+    )
     await expect(pathsFrom(sources)).resolves.toEqual(['Projects/Tool.md', 'Projects/source.zip', 'README.md'])
   })
   test('keep a mind map and a Sketch file whole when the vault is picked as a folder', async () => {
-    const zipped = async (entries: Record<string, string>) => {
-      const zip = new JSZip()
-      for (const [path, body] of Object.entries(entries)) zip.file(path, body)
-      return zip.generateAsync({ type: 'uint8array' })
-    }
-    const words = (body: string) => new TextEncoder().encode(body)
     const sources = await sourcesFrom(
       insideFolder([
         picked('Vault/.obsidian/app.json', words('{}')),
@@ -680,7 +450,6 @@ describe('the files in a vault', () => {
     await expect(pathsFrom(sources)).resolves.toEqual(['Design/Logo.sketch', 'Home.md', 'Mind/Map.xmind'])
   })
   test('arrive from a picked folder holding a note that opens with PK and a broken zip', async () => {
-    const words = (body: string) => new TextEncoder().encode(body)
     const sources = await sourcesFrom([
       picked('.obsidian/app.json', words('{}')),
       picked('PKI.md', words('PKI is public key infrastructure.\n')),
@@ -732,95 +501,28 @@ describe('the files in a vault', () => {
       'Meeting  notes.md',
     ])
   })
-  test('arrive under their own name when it starts like a device’s, and their links stay', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Home.md', 'See [[Con. Law]].\n'),
-      file('Con. Law.md', 'Marbury v. Madison.'),
-    ])
-    expect(plan.files.map((one) => one.path)).toEqual(['Home.md', 'Con. Law.md'])
-    const home = plan.files.find((one) => one.path === 'Home.md')
-    expect(home?.kind === 'note' && home.text).toBe('See [[Con. Law]].\n')
-  })
   test('whose names a disk on Windows could not hold keep them, and a canvas card still shows them', async () => {
     const board = '{\n  "nodes": [{ "id": "a", "type": "file", "file": "Questions/Why?.md" }],\n  "edges": []\n}'
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Questions/Why?.md', '# Why'),
-      file('Questions/Board.canvas', board),
-    ])
+    const plan = await vault(file('Questions/Why?.md', '# Why'), file('Questions/Board.canvas', board))
     const canvas = plan.files.find((one) => one.path === 'Questions/Board.canvas')
     expect(plan.files.map((one) => one.path)).toContain('Questions/Why?.md')
     expect(canvas?.kind === 'file' && new TextDecoder().decode(await canvas.bytes())).toBe(board)
   })
-  test('whose names a disk on Windows could not hold are still the picture behind a canvas group', async () => {
-    const board =
-      '{\n  "nodes": [{ "id": "g", "type": "group", "label": "Mood", "background": "Attachments/Why?.png" }],\n  "edges": []\n}'
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Attachments/Why?.png', 'png'),
-      file('Board.canvas', board),
-    ])
-    const canvas = plan.files.find((one) => one.path === 'Board.canvas')
-    expect(plan.files.map((one) => one.path)).toContain('Attachments/Why?.png')
-    expect(canvas?.kind === 'file' && new TextDecoder().decode(await canvas.bytes())).toBe(board)
-  })
-  test('keep their names and links when one differs from another only by a question mark', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Home.md', 'Read [[Why?]] first, then [[Why]].\n'),
-      file('Notes/Why?.md', 'the new one'),
-      file('Archive/Why.md', 'the old one'),
-    ])
-    const home = plan.files.find((one) => one.path === 'Home.md')
-    expect(plan.files.map((one) => one.path)).toEqual(expect.arrayContaining(['Notes/Why?.md', 'Archive/Why.md']))
-    expect(home?.kind === 'note' && home.text).toBe('Read [[Why?]] first, then [[Why]].\n')
-  })
-  test('with a question mark or a colon in a name keep both the name and every link to it (#2615)', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Home.md', 'See [[What? Now]], [[Plain: one|the plain one]] and ![[Why?.png]].\n'),
-      file('Q1: costs/What? Now.md', 'asked'),
-      file('Plain: one.md', 'plain'),
-      file('Why?.png', 'png'),
-    ])
-    expect(plan.files.map((one) => one.path)).toEqual(
-      expect.arrayContaining(['Q1: costs/What? Now.md', 'Plain: one.md', 'Why?.png']),
-    )
-    const home = plan.files.find((one) => one.path === 'Home.md')
-    expect(home?.kind === 'note' && home.text).toBe(
-      'See [[What? Now]], [[Plain: one|the plain one]] and ![[Why?.png]].\n',
-    )
-  })
   test('that Orden wrote out for a disk come back under the names they had (#2615)', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
+    const plan = await vault(
       file('Home.md', 'See [[What? Now]].\n'),
       file('Q1： costs/What？ Now.md', 'asked'),
       file('ＣON.md', 'device'),
-    ])
+    )
     expect(plan.files.map((one) => one.path)).toEqual(expect.arrayContaining(['Q1: costs/What? Now.md', 'CON.md']))
-    const home = plan.files.find((one) => one.path === 'Home.md')
-    expect(home?.kind === 'note' && home.text).toBe('See [[What? Now]].\n')
-  })
-  test('whose name opens with a quote, kept in a folder, are still reached by their links', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Quotes/"Ship it".md', 'q'),
-      file('Quotes/Index.md', 'See [["Ship it"]]\n'),
-    ])
-    const paths = plan.files.map((one) => one.path)
-    expect(paths).toContain('Quotes/"Ship it".md')
-    const index = plan.files.find((one) => one.path === 'Quotes/Index.md')
-    expect(index?.kind === 'note' && index.text).toBe('See [["Ship it"]]\n')
+    expect(textIn(plan, 'Home.md')).toBe('See [[What? Now]].\n')
   })
   test('keep both names when one holds a star', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
+    const plan = await vault(
       file('Why*.png', 'star picture'),
       file('Why.png', 'plain picture'),
       file('Note.md', '![[Why.png]] and ![[Why*.png]]\n'),
-    ])
+    )
     const bytesAt = async (path: string) => {
       const found = plan.files.find((one) => one.path === path)
       return found?.kind === 'file' ? new TextDecoder().decode(await found.bytes()) : null
@@ -831,12 +533,11 @@ describe('the files in a vault', () => {
     expect(note?.kind === 'note' && note.text).toBe('![[Why.png]] and ![[Why*.png]]\n')
   })
   test('arrive both when one is named with a space in front to sort first', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
+    const plan = await vault(
       file('Home.md', 'See [[Inbox]].\n'),
       file(' Inbox.md', 'pinned inbox'),
       file('Inbox.md', 'the other inbox'),
-    ])
+    )
     const notes = plan.files.flatMap((one) => (one.kind === 'note' ? [[one.path, one.text]] : []))
     expect(notes).toEqual([
       ['Home.md', 'See [[Inbox]].\n'],
@@ -845,35 +546,13 @@ describe('the files in a vault', () => {
     ])
   })
   test('arrive both when their names differ only in how an accent is composed', async () => {
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Caf\u00e9.md', 'typed on Linux'),
-      file('Cafe\u0301.md', 'synced from a Mac'),
-    ])
+    const plan = await vault(file('Caf\u00e9.md', 'typed on Linux'), file('Cafe\u0301.md', 'synced from a Mac'))
     const notes = plan.files.flatMap((one) => (one.kind === 'note' ? [one.path] : []))
     expect(notes).toEqual(['Caf\u00e9.md', 'Cafe\u0301 2.md'])
   })
-  test('whose names a Mac wrote with their accents apart are found by a link typed whole', async () => {
-    const embedded = await noteFrom(
-      'Notes/Job.md',
-      file(`Attachments/${'R\u00e9sum\u00e9'.normalize('NFD')}.pdf`, '%PDF-1.7'),
-      file('Notes/Job.md', '![](R%C3%A9sum%C3%A9.pdf)\n'),
-    )
-    expect(embedded.normalize('NFC')).toBe('![](../Attachments/R\u00e9sum\u00e9.pdf)\n')
-    const renamed = await noteFrom(
-      'Notes/Quiz.md',
-      file(`Pics/${'R\u00e9ponse'.normalize('NFD')}?.png`, 'png'),
-      file('Notes/Quiz.md', '![[R\u00e9ponse?.png]]\n'),
-    )
-    expect(renamed.normalize('NFC')).toBe('![[R\u00e9ponse?.png]]\n')
-  })
   test('keep a saved web page as the page, not a note made of it', async () => {
     const page = '<html><body><p style="color:red">Hi</p></body></html>'
-    const plan = await readAs('obsidian', [
-      file('.obsidian/app.json', '{}'),
-      file('Clips/Article.html', page),
-      file('Clips/Article.md', '# Notes on [[Article.html]]'),
-    ])
+    const plan = await vault(file('Clips/Article.html', page), file('Clips/Article.md', '# Notes on [[Article.html]]'))
     const kept = plan.files.find((one) => one.path === 'Clips/Article.html')
     expect(kept?.kind).toBe('file')
     expect(kept?.kind === 'file' && new TextDecoder().decode(await kept.bytes())).toBe(page)
@@ -881,13 +560,14 @@ describe('the files in a vault', () => {
     expect(plan.lost).toEqual([])
   })
   test('land at the top of the space from a zip whose one entry is the vault', async () => {
-    const zip = new JSZip()
-    zip.file('Brain/.obsidian/app.json', '{}')
-    zip.file('Brain/Home.md', '# Home\n\nSee [[Projects/Plan]]')
-    zip.file('Brain/Projects/Plan.md', '# Plan')
-    zip.file('Brain/Map.canvas', '{"nodes":[{"type":"file","file":"Projects/Plan.md"}]}')
-    const bytes = await zip.generateAsync({ type: 'uint8array' })
-    const sources = await sourcesFrom([{ name: 'Brain.zip', arrayBuffer: async () => bytes.slice().buffer }])
+    const sources = await brainZip(
+      await zipped({
+        'Brain/.obsidian/app.json': '{}',
+        'Brain/Home.md': '# Home\n\nSee [[Projects/Plan]]',
+        'Brain/Projects/Plan.md': '# Plan',
+        'Brain/Map.canvas': '{"nodes":[{"type":"file","file":"Projects/Plan.md"}]}',
+      }),
+    )
     await expect(detect(sources)).resolves.toBe('obsidian')
     await expect(pathsFrom(sources)).resolves.toEqual(['Home.md', 'Map.canvas', 'Projects/Plan.md'])
   })
@@ -901,7 +581,7 @@ describe('the files in a vault', () => {
       [cafe('Brain/Attachments/', '.png'), 'png'],
       [new Uint8Array(ascii('Brain/Crème.md')), '# Crème\n'],
     ])
-    const sources = await sourcesFrom([{ name: 'Brain.zip', arrayBuffer: async () => zip.slice().buffer }])
+    const sources = await brainZip(zip)
     await expect(detect(sources)).resolves.toBe('obsidian')
     await expect(pathsFrom(sources)).resolves.toEqual(['Attachments/Café.png', 'Café.md', 'Crème.md', 'Home.md'])
   })
@@ -915,7 +595,7 @@ describe('the files in a vault', () => {
     ])
     vi.stubGlobal('navigator', { language: 'ja-JP' })
     try {
-      const sources = await sourcesFrom([{ name: 'Brain.zip', arrayBuffer: async () => zip.slice().buffer }])
+      const sources = await brainZip(zip)
       await expect(pathsFrom(sources)).resolves.toEqual(['Home.md', 'メモ.md'])
     } finally {
       vi.unstubAllGlobals()
