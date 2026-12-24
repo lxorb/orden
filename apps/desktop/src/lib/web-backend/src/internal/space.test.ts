@@ -111,6 +111,19 @@ describe('a space Orden keeps, through the file commands', () => {
     expect(told).toHaveLength(4)
     for (const one of told) expect(one).toMatchObject({ id: was })
   })
+  test('marks a note anew when it has another name, and not when only its folder does', async () => {
+    await mounted()
+    const mark = async () => {
+      const { notes } = await webInvoke<{ notes: { stamp: { mark: string } }[] }>('scan_links', { root: WEB })
+      return notes.map((one) => one.stamp.mark)
+    }
+    await webInvoke('write_note', { path: `${WEB}/Old/Plan.md`, content: '# Plan' })
+    const was = await mark()
+    await webInvoke('rename_note', { from: `${WEB}/Old`, to: `${WEB}/New` })
+    expect(await mark()).toEqual(was)
+    await webInvoke('rename_note', { from: `${WEB}/New/Plan.md`, to: `${WEB}/New/Other.md` })
+    expect(await mark()).not.toEqual(was)
+  })
   test('copies under new keys, and deletes a folder with everything in it', async () => {
     const { bytes, folder } = await mounted()
     await webInvoke('write_note', { path: `${WEB}/Work/Plan.md`, content: 'ship it' })

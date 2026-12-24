@@ -32,7 +32,7 @@ import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { keptForGood } from '../../../kept-for-good/src/api'
 import { markSeeded, markSeedSpace, wasSeeded } from '../../../seeded/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
-import { scanLinks, spaceList, tree } from './listing'
+import { listStamps, scanLinks, spaceList, tree } from './listing'
 import {
   dropUnchanged,
   everyRows,
@@ -412,7 +412,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const root = spaceOf(normalise(path))
     return (await held(path, true)) ? { root, written: root, path } : null
   },
-  root_there: async ({ path, raw }) => (await held(path, raw)) && !(await rowAt(path, true)),
+  root_there: async ({ path, raw }) => !keptAway.at(path) && (await held(path, raw)) && !(await rowAt(path, true)),
   async root_identity(args) {
     if (!(await there(args))) return null
     const known = await meta.get('identity')
@@ -422,6 +422,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   },
   let_go_note: ({ path }) => rowsAt(path).drop(normalise(path), []),
   scan_links: ({ root }) => scanLinks(root),
+  list_stamps: ({ root }) => listStamps(root),
   spaces_root: () => '/',
   list_spaces: spaceList,
   async create_space(args) {

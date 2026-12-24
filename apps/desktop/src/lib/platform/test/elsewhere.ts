@@ -137,6 +137,7 @@ export const ELSEWHERE: readonly string[] = [
   'list_paper_texts',
   'list_snapshots',
   'list_spaces',
+  'list_stamps',
   'list_themes',
   'list_trash',
   'local_image',

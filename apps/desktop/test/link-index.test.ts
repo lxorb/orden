@@ -69,18 +69,6 @@ function rowsOf(root: string) {
     files: inside.filter((one) => !isNote(one)).map(own),
   }
 }
-vi.mock('../src/lib/crate/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/crate/src/api')>()),
-  scanSpace: async (root: string) => {
-    count.listings += 1
-    if (unlisted) throw new Error('the space would not list')
-    const rows = names(disk)
-      .filter((one) => !odd.passedBy.has(one))
-      .map((one) => ({ path: `${root}/${one}`, dir: false, ...stampOf(one), id: null }))
-    await listing
-    return rows
-  },
-}))
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   invoke: withLook(async (command: string, args?: Args) => {
@@ -92,6 +80,15 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
         const held = gates.shift()
         held?.taken()
         await held?.gate
+        return rows
+      }
+      case 'list_stamps': {
+        count.listings += 1
+        if (unlisted) throw new Error('the space would not list')
+        const rows = names(disk)
+          .filter((one) => !odd.passedBy.has(one))
+          .map((one) => ({ path: `${textOf(args, 'root')}/${one}`, stamp: stampOf(one) }))
+        await listing
         return rows
       }
       case 'read_note':
@@ -691,7 +688,7 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
       'Other.md': '[n](Projects/New.md) and [[Projects/New]]',
     }
     await move('Projects', 'Area/Work')
-    expect(count.scans).toBe(1)
+    expect([count.listings, count.scans]).toEqual([1, 0])
     expect(disk).toEqual({
       'Area/Work/Plan.md': '[o](../../Other.md)',
       'Area/Work/New.md': '[o](../../Other.md)',
@@ -703,6 +700,7 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
   test('a note merged into another takes its links along, and what is saved or deleted meanwhile stands', async () => {
     const heard = { 'Idea.md': '', 'Plan.md': '', 'Told.md': '', 'Unheard.md': '', 'Gone.md': '[[Idea]]' }
     await space(heard)
+    unlisted = true
     disk = { ...heard, 'Plan.md': 'own [[Idea]]', 'Told.md': '[[Idea]]', 'Unheard.md': '[[Idea]]' }
     let go: () => void = () => undefined
     let taken: () => void = () => undefined

@@ -9,6 +9,7 @@ import {
   isRecord,
   isString,
   log,
+  nameOf,
   parent,
   parsed,
   spaceOf,
@@ -45,13 +46,14 @@ export interface SnapshotRow {
   taken_at: number
   size: number
 }
-interface StatRow {
+export interface StatRow {
   path: string
   modified: number
   created: number
   size?: number
   turn?: string
 }
+export type Learnt = Required<Omit<StatRow, 'created'>>
 let open: Promise<IDBDatabase> | null = null
 let named: Promise<string> | null = null
 function database(): Promise<IDBDatabase> {
@@ -265,6 +267,20 @@ const rowAs = (path: string, held: Held, created: number, modified: number): Row
   'content' in held
     ? { path, content: held.content, created, modified }
     : { path, type: assetType(path), data: held.data, modified }
+const LOAD = 4_000_000
+function* loadsOf(stats: readonly StatRow[]): Generator<StatRow[]> {
+  let load: StatRow[] = []
+  let size = 0
+  for (const stat of stats) {
+    load.push(stat)
+    size += stat.size ?? LOAD
+    if (size < LOAD) continue
+    yield load
+    load = []
+    size = 0
+  }
+  yield load
+}
 interface Times {
   modified?: number
   created?: number
@@ -339,9 +355,9 @@ class Change {
   async stat(path: string): Promise<StatRow | undefined> {
     return (await asked(this.store('stats').get(path))) as StatRow | undefined
   }
-  private put(row: Row, stat: StatRow = statOf(row)) {
+  private put(row: Row, stat: StatRow = statOf(row), turn: string = crypto.randomUUID()) {
     this.store('content' in row ? 'files' : 'assets').put(row)
-    this.store('stats').put({ ...stat, turn: crypto.randomUUID() })
+    this.store('stats').put({ ...stat, turn })
     this.told.set(row.path, true)
   }
   async place(path: string, next: Held, was?: Held, made = this.at) {
@@ -353,36 +369,37 @@ class Change {
     this.put({ path: `${folder}/${KEEP}`, content: '', created: this.at, modified: this.at })
   }
   async drop(paths: readonly string[]): Promise<boolean> {
-    let any = false
-    for (const kind of KINDS) {
-      for (const path of paths) {
-        if ((await asked(this.store(kind).getKey(path))) === undefined) continue
-        any = true
-        this.store(kind).delete(path)
-        this.store('stats').delete(path)
-        this.told.set(path, false)
-      }
+    const held = await Promise.all(
+      KINDS.flatMap((kind) => paths.map(async (path) => ({ kind, key: await asked(this.store(kind).getKey(path)) }))),
+    )
+    const going = held.filter(({ key }) => key !== undefined) as { kind: Kind; key: string }[]
+    for (const { kind, key } of going) {
+      this.store(kind).delete(key)
+      this.store('stats').delete(key)
+      this.told.set(key, false)
     }
-    return any
+    return going.length > 0
   }
-  async under(path: string): Promise<string[]> {
-    const listing = this.store('stats')
-    const own = await asked(listing.getKey(path))
-    const below = await asked(listing.getAllKeys(inside(path)))
-    return [...(own === undefined ? [] : [own]), ...below] as string[]
+  async under(path: string): Promise<StatRow[]> {
+    const own = await this.stat(path)
+    const below = (await asked(this.store('stats').getAll(inside(path)))) as StatRow[]
+    return own ? [own, ...below] : below
   }
-  async carry(paths: readonly string[], to: (path: string) => string, times: Times = {}, copying = false) {
-    for (const from of paths) {
-      const row = await rowIn(this.transaction, from)
-      const stat = await this.stat(from)
-      if (!copying) await this.drop([from])
-      if (!row) continue
-      const path = to(from)
-      const modified = times.modified ?? row.modified
-      const created = times.created ?? ('content' in row ? row.created : (stat?.created ?? modified))
-      const into = rowAs(path, asKept(path, row), created, modified)
-      this.put(into, { ...statOf(into), created })
+  async carry(stats: readonly StatRow[], to: (path: string) => string, times: Times = {}, copying = false) {
+    for (const load of loadsOf(stats)) {
+      await Promise.all(load.map((stat) => this.carryOne(stat, to(stat.path), times, copying)))
     }
+  }
+  private async carryOne(stat: StatRow, path: string, times: Times, copying: boolean) {
+    const row = await rowIn(this.transaction, stat.path)
+    if (!copying) await this.drop([stat.path])
+    if (!row) return
+    const held = asKept(path, row)
+    const modified = times.modified ?? row.modified
+    const created = times.created ?? ('content' in row ? row.created : stat.created)
+    const into = rowAs(path, held, created, modified)
+    const same = held === row && times.modified === undefined && nameOf(path) === nameOf(stat.path)
+    this.put(into, { ...statOf(into), created }, same ? stat.turn : undefined)
   }
   async carryAll(from: string, to: string, beside: readonly string[], copying = false): Promise<boolean> {
     if (to.startsWith(`${from}/`)) throw new Error(`${from} cannot go into itself`)
@@ -391,9 +408,9 @@ class Change {
     const times = copying ? { modified: this.at, created: this.at } : {}
     for (const rest of ['', ...beside]) {
       if (rest && (await this.holds(`${to}${rest}`))) continue
-      const paths = await this.under(`${from}${rest}`)
-      if (!rest && !paths.length) return false
-      await this.carry(paths, (path) => `${to}${path.slice(from.length)}`, times, copying)
+      const stats = await this.under(`${from}${rest}`)
+      if (!rest && !stats.length) return false
+      await this.carry(stats, (path) => `${to}${path.slice(from.length)}`, times, copying)
     }
     return true
   }
@@ -417,7 +434,7 @@ export interface Rows {
   remove(path: string, empty?: boolean): Promise<boolean>
   holds(path: string): Promise<boolean>
   stats(root?: string): Promise<StatRow[]>
-  learn(found: readonly { path: string; modified: number; size: number }[]): Promise<void>
+  learn(found: readonly Learnt[]): Promise<void>
   scans: Omit<typeof scans, 'forget'>
   words: {
     paths(root?: string): Promise<string[]>
@@ -465,8 +482,9 @@ const OWN: Rows = {
     }),
   stamp: (path, modified, created) =>
     Change.over(async (change) => {
-      if (!(await change.stat(path))) throw new Error(`no file at ${path}`)
-      await change.carry([path], () => path, { modified, ...(created === undefined ? {} : { created }) })
+      const stat = await change.stat(path)
+      if (!stat) throw new Error(`no file at ${path}`)
+      await change.carry([stat], () => path, { modified, ...(created === undefined ? {} : { created }) })
     }),
   move: (from, to, beside) =>
     Change.over(async (change) => {
@@ -480,7 +498,7 @@ const OWN: Rows = {
         if (empty) return true
         throw new Error(`${path} is not a folder`)
       }
-      const going = await change.under(path)
+      const going = (await change.under(path)).map((one) => one.path)
       if (empty && going.some((one) => one !== `${path}/${KEEP}`)) return false
       change.ended = path
       await change.drop(going)
@@ -495,7 +513,7 @@ const OWN: Rows = {
       for (const one of found) {
         const row = (await asked(listing.get(one.path))) as StatRow | undefined
         if (row?.modified !== one.modified) continue
-        listing.put({ size: one.size, turn: crypto.randomUUID(), ...row })
+        listing.put({ ...one, ...row })
       }
     }),
   scans,
@@ -536,13 +554,14 @@ const OWN: Rows = {
         if (!item) return false
         const held = await change.under(`${TRASH}/${id}`)
         const back = (path: string) => `${to}${path.slice(`${TRASH}/${id}/${item.name}`.length)}`
-        for (const path of held) if (await change.holds(back(path))) throw new Error(TAKEN)
+        const taken = await Promise.all(held.map(({ path }) => change.holds(back(path))))
+        if (taken.includes(true)) throw new Error(TAKEN)
         await change.carry(held, back)
         await change.binned((all) => all.filter((one) => one.id !== id))
         return held.length > 0
       }),
     purge: async (id) => {
-      await Change.over(async (change) => change.drop(await change.under(`${TRASH}/${id}`)))
+      await Change.over(async (change) => change.drop((await change.under(`${TRASH}/${id}`)).map((one) => one.path)))
       await Change.over((change) => change.binned((all) => all.filter((one) => one.id !== id))).catch(
         (error: unknown) => log('warn', `store: the list of what was deleted stays as it was: ${String(error)}`),
       )

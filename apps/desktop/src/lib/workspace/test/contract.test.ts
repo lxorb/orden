@@ -272,6 +272,8 @@ describe('a chat deleted on any path', () => {
             : Promise.resolve({ id: `t-${String(args?.path)}` } as T)
         }
         if (command === 'read_tree') return Promise.resolve(tree() as T)
+        if (command === 'root_there') return Promise.resolve((args?.path === ROOM) as T)
+        if (command === 'file_there') return Promise.resolve(true as T)
         if (command === 'look_note') return Promise.resolve({ kind: 'gone' } as T)
         return Promise.resolve(null as T)
       },
