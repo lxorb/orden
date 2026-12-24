@@ -4,9 +4,11 @@ import { bothRewrote, mergedOn } from '@orden/sync-core'
 import { ChangedSince, type Read, type Was, wasOf } from '@orden/contracts'
 import {
   inTime,
+  isString,
   log,
   look,
   samePath,
+  saidElsewhere,
   whenQuiet,
   waited,
   keepVersion,
@@ -79,7 +81,7 @@ export class Across {
     windows.hear('spaces-again', () => this.inTurn(() => this.desk.loadSpaces()))
     windows.hear('file-op', ({ op }) => this.inTurn(() => this.heardOp(op as FileOp)))
     windows.hear('words', ({ path, text }) => {
-      this.desk.noteSaved(String(path), String(text), true)
+      if (isString(text)) this.desk.noteSaved(String(path), text, true)
       void this.wroteHere(String(path))
     })
     this.inTurn(() => this.caughtUp())
@@ -209,7 +211,7 @@ export class Across {
     const sent = this.sent.get(note)
     for (const one of sent ?? []) if (one.landed) sent?.delete(one)
     note.onDisk = words
-    this.windows.say('words', { path, text: words })
+    saidElsewhere(path, words, this.windows)
     return { words, revision }
   }
   private async send(note: NoteDoc, words: string, over: string | null, write: () => Promise<unknown>) {
