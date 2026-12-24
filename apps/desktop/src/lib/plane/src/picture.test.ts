@@ -43,9 +43,9 @@ vi.mock('../../link-index/src/api', async () => {
       src.startsWith('/') ? `asset://localhost/${encodeURIComponent(src)}` : imageUrl(src, notePath, source),
   }
 })
-Object.defineProperty(HTMLIFrameElement.prototype, 'srcdoc', {
-  set: (html: string) => void world.printed.push(html),
-})
+vi.mock('../../files-out/src/frame', () => ({
+  printInFrame: (html: string) => Promise.resolve(void world.printed.push(html)),
+}))
 vi.mock('../../modes/src/api', () => {
   const choices = {
     exportAppearance: 'light',
