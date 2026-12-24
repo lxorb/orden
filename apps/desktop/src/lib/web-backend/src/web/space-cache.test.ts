@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { FileRow } from './store'
+import type { Row } from './store'
 
-const disk = vi.hoisted(() => ({ files: new Map<string, FileRow>() }))
+const disk = vi.hoisted(() => ({ files: new Map<string, Row>() }))
 const inOrder = () => [...disk.files.keys()].sort()
 const words = {
   paths: () => Promise.resolve(inOrder()),
@@ -177,6 +177,15 @@ describe('keeping up with the store', () => {
     expect(found.reads).toBe(0)
     expect((await searched('a')).names[0]).toBe('Bird.md')
   })
+  test('a note whose bytes are no longer text, or that went before it was read again, stops answering', async () => {
+    await space.fill(ROOT)
+    const path = `${ROOT}/Kestrel.md`
+    disk.files.set(path, { path, type: 'text/markdown', data: '//4AgA==', modified: 2 })
+    disk.files.delete(`${ROOT}/Plan.md`)
+    await space.rewritten(path)
+    await space.rewritten(`${ROOT}/Plan.md`)
+    expect((await searched('wind')).names).toEqual([])
+  })
   test('a note written into a space nobody has read yet is not held twice', async () => {
     const path = write('Bird.md', '# Bird\n\nA kestrel again.')
     space.wrote({ path, content: '# Bird\n\nA kestrel again.', modified: 3, created: 3 })
@@ -243,7 +252,7 @@ describe('the cap', () => {
   })
   describe('a space the folds alone put over it', () => {
     function tight() {
-      const bodies = [...disk.files.values()].reduce((sum, row) => sum + row.content.length, 0)
+      const bodies = [...disk.files.values()].reduce((sum, row) => sum + ('content' in row ? row.content.length : 0), 0)
       holdAtMost(Math.round(bodies * 1.5))
       return bodies
     }
