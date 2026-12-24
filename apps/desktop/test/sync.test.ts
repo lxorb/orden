@@ -302,7 +302,7 @@ function begun() {
 }
 async function inStep() {
   await signIn()
-  account.settled()
+  account.settling.done()
   begun()
   await sync.pass()
 }
@@ -321,7 +321,7 @@ describe('signing in on a machine that already holds notes', () => {
     accountHolds('Account', { 'Hello.md': HELLO })
     await signIn()
     expect([account.signedIn, account.syncable, remote.calls]).toEqual([true, false, []])
-    account.settled()
+    account.settling.done()
     expect(account.syncable).toBe(true)
     begun()
     await sync.pass()
@@ -445,7 +445,7 @@ describe('a space', () => {
   test('the account has never seen is made once, though two passes are asked for at once', async () => {
     await machineWithNotes()
     await signIn()
-    account.settled()
+    account.settling.done()
     const { createSpace } = fake.api
     vi.spyOn(fake.api, 'createSpace').mockImplementation(async (token, name) => {
       await new Promise((settle) => setTimeout(settle, 50))
@@ -547,7 +547,7 @@ describe('what this machine remembers of the account', () => {
     inAWindow()
     vi.useFakeTimers()
     await signIn()
-    account.settled()
+    account.settling.done()
     sync.start()
   }
   const mirrors = { '/Notes': { spaceId: 's-Notes', root: '/Notes' } }
@@ -583,7 +583,7 @@ describe('what this machine remembers of the account', () => {
   ])('in a storage with room for %i characters %s', async (room, _what, left) => {
     accountHolds('Account', { 'Hello.md': HELLO })
     await signIn()
-    account.settled()
+    account.settling.done()
     const storage = memoryStorage()
     const setItem = storage.setItem.bind(storage)
     storage.setItem = (key, value) => {
@@ -623,7 +623,7 @@ describe('the loop', () => {
   test('says a pass that failed, lets anybody waiting in, and tries again', async () => {
     await machineWithNotes()
     await signIn()
-    account.settled()
+    account.settling.done()
     inAWindow()
     const asked = vi.spyOn(fake.api, 'createSpace').mockRejectedValue(new Error('offline'))
     vi.useFakeTimers()
@@ -707,7 +707,7 @@ describe('the second engine', () => {
     inAWindow()
     accountHolds('Account', { 'Hello.md': HELLO })
     await signIn()
-    account.settled()
+    account.settling.done()
     localStorage.setItem('orden:sync-version', '2')
     const asked = vi.spyOn(fake.api, 'listSpaces')
     await launched()
@@ -729,7 +729,7 @@ describe('the second engine', () => {
     inAWindow()
     await machineWithNotes()
     await signIn()
-    account.settled()
+    account.settling.done()
     sync.start()
     const passes = vi.spyOn(sync.first!, 'passNow')
     await vi.advanceTimersByTimeAsync(100)
@@ -762,7 +762,7 @@ async function mirrored(
   inAWindow()
   vi.useFakeTimers()
   await signIn()
-  account.settled()
+  account.settling.done()
   sync.start()
   holdSpaces({ id: 'local', name: 'Notes', root: '/Notes' })
   workspace.activeSpaceId = 'local'

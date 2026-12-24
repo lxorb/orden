@@ -40,7 +40,7 @@ class Gate {
     this.owe()
     $effect.root(() => {
       $effect(() => {
-        if (account.user && !account.settling) untrack(() => this.open())
+        if (account.user && !account.settling.on) untrack(() => this.open())
       })
     })
   }

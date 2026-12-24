@@ -3,7 +3,7 @@ import { portOf, unawaited } from '@orden/contracts'
 import { api, BASE, fromServer, SignIn } from './client'
 import type { Presence } from './face'
 import type { Account, Guest } from './routes'
-import { arriving } from './arriving.svelte'
+import { arriving, Settling } from './arriving.svelte'
 import {
   fetchPicturesWith,
   heardElsewhere,
@@ -18,7 +18,6 @@ import {
   stored,
   storedText,
   waited,
-  locksHere,
   without,
 } from '../../platform/src/api'
 import { Left, prompt } from '../../ui-kit/src/api'
@@ -29,8 +28,6 @@ import { SpaceList } from './space-list.svelte'
 const STORAGE_KEY = 'orden:session'
 const LAST_KNOWN = 'orden:account-known'
 const BEFORE_KNOWN = ['orden:todos-owner', 'orden:session-owner']
-const UNSETTLED = 'orden:unsettled'
-const SETTLING = 'orden:settling'
 const CHAT_SPACES = 'orden:chat-spaces'
 const OLD_KEYS = [CHAT_SPACES, ...BEFORE_KNOWN]
 export const GUEST_WAS = 'orden:guest-was'
@@ -154,7 +151,7 @@ class Holder extends SpaceList {
     this.presence = presence
   }
   readonly form = new SignInForm(this)
-  settling = $state(false)
+  readonly settling = new Settling()
   restoring = $state(false)
   private lookedFor: () => void = () => undefined
   private sessionLookedFor = $state(false)
@@ -181,7 +178,7 @@ class Holder extends SpaceList {
   private readonly owesEngine = $derived(!!this.token && !this.guest && this.user?.syncVersion === undefined)
   readonly known = $derived<Known | null>(this.user ?? (this.unreached ? (this.held?.known ?? null) : null))
   readonly name = $derived(this.known ? called(this.known) : (this.guest?.name ?? null))
-  readonly syncable = $derived(this.signedIn && !this.settling)
+  readonly syncable = $derived(this.signedIn && !this.settling.on)
   private readonly alsoForget = new Set<Ended>()
   forgetWithSession(clear: Ended) {
     this.alsoForget.add(clear)
@@ -259,10 +256,7 @@ class Holder extends SpaceList {
         this.signedInAs(token, who)
         if (!this.user) this.heardNoAccount()
       }
-      if (this.user && !this.settling && storedText(UNSETTLED) === this.user.id) {
-        this.settling = true
-        unawaited(this.follow(token, this.user.id))
-      }
+      if (this.user) this.settling.goOn(this.user.id)
     } catch (error) {
       if (!rejected(error)) return false
       await joinInTurn(() => Promise.resolve())
@@ -317,45 +311,13 @@ class Holder extends SpaceList {
       if (was) keep(GUEST_WAS, was.slice(GUEST.length))
     }
     this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
-    if (user) this.holdSettling(user.id)
-    if (user) this.settling = true
+    if (user) this.settling.begin(user.id)
     this.signedInAs(token, { user, guest })
     amend(LAST_KNOWN, () => this.held ?? undefined)
     this.store(token)
     this.entered()
     this.askLater(token)
     await this.loadSpaces().catch(() => undefined)
-  }
-  settled() {
-    this.settling = false
-    if (storedText(UNSETTLED) === this.user?.id) forget(UNSETTLED)
-    this.letGoOfSettling()
-  }
-  private settleBy: (() => Promise<void>) | null = null
-  settleWith(work: () => Promise<void>) {
-    this.settleBy = work
-  }
-  private settlingHere: { who: string; letGo: () => void } | null = null
-  private holdSettling(who: string) {
-    this.letGoOfSettling()
-    const over = new Promise<void>((letGo) => (this.settlingHere = { who, letGo }))
-    keep(UNSETTLED, who)
-    void locksHere().then((locks) => locks?.request(SETTLING, () => over))
-  }
-  private letGoOfSettling() {
-    this.settlingHere?.letGo()
-    this.settlingHere = null
-  }
-  private async follow(token: string, who: string) {
-    const unsettled = () => storedText(UNSETTLED) === who
-    const turn = async () => {
-      if (this.token !== token || !this.settling) return
-      if (!unsettled() || !this.settleBy) this.settled()
-      else await this.settleBy()
-    }
-    const held = await locksHere()
-    if (held && unsettled()) await held.request(SETTLING, turn)
-    else await turn()
   }
   async signOut(how: End | 'asked' = 'told') {
     if (how === 'asked' && this.signedIn && !(await this.mayLeave())) return
@@ -413,15 +375,14 @@ class Holder extends SpaceList {
       this.store(null)
       for (const key of [LAST_KNOWN, ...OLD_KEYS]) forget(key)
     }
-    if (storedText(UNSETTLED) === this.settlingHere?.who) forget(UNSETTLED)
+    this.settling.leave()
     this.nobody()
     this.forgetSpaces()
     prompt.dismissAll()
     for (const clear of this.alsoForget) clear(how, user)
   }
   private nobody() {
-    this.letGoOfSettling()
-    this.settling = false
+    this.settling.stop()
     this.token = null
     this.holder = null
     this.visitor = null

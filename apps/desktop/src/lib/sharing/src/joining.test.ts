@@ -237,7 +237,7 @@ describe('a link anybody may follow', () => {
     expect(account.signedIn).toBe(true)
     expect(world.shown).toBe('here')
     expect(world.asked[0]?.options.device).toBe('Windows')
-    expect(account.settling).toBe(false)
+    expect(account.settling.on).toBe(false)
     expect(account.syncable).toBe(true)
   })
 })

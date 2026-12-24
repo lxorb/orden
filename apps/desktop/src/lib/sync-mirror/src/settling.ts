@@ -31,6 +31,6 @@ export async function settleLocalNotes(): Promise<void> {
       await workspaceView().renameSpace(id, name)
     }
   } finally {
-    if (me?.stands() ?? true) account.settled()
+    if (me?.stands() ?? true) account.settling.done()
   }
 }

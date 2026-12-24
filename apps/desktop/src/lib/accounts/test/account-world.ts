@@ -275,9 +275,9 @@ export class Device {
       life.settle = async () => {
         const { me } = one.account
         await this.pause(300)
-        if (me?.stands()) one.account.settled()
+        if (me?.stands()) one.account.settling.done()
       }
-      one.account.settleWith(life.settle)
+      one.account.settling.doneBy(life.settle)
       void one.account.restore()
     })
     this.lives.push(life)
