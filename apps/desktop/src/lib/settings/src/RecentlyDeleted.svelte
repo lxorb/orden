@@ -10,7 +10,7 @@
   import { Icon } from '../../glyphs/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { relativeStep, SearchField, Segmented } from '../../ui-controls/src/api'
-  import { dur, region, rowName, slide } from '../../platform/src/api'
+  import { daysAgo, dur, region, rowName, slide } from '../../platform/src/api'
   import { trash, type TrashItem } from '../../trash/src/api'
   import { settings } from './window.svelte'
 
@@ -38,10 +38,10 @@
     )
   })
   const groups = $derived.by(() => {
-    const now = new Date()
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-    const named = (at: number) =>
-      at >= start ? 'Today' : at >= start - DAY ? 'Yesterday' : at >= start - 6 * DAY ? 'Last 7 days' : 'Earlier'
+    const named = (at: number) => {
+      const ago = daysAgo(at)
+      return ago <= 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago <= 6 ? 'Last 7 days' : 'Earlier'
+    }
     const out: { name: string; items: TrashItem[] }[] = []
     for (const item of shown) {
       const name = named(item.deletedAt)

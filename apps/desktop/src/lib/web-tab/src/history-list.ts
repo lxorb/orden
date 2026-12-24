@@ -1,5 +1,5 @@
 import { sought } from '@orden/markdown/words'
-import { midnightOf } from '../../platform/src/api'
+import { daysAgo, midnightOf } from '../../platform/src/api'
 import type { Visit } from '@orden/scan/visits'
 
 export type HistoryRow = { kind: 'day'; key: string; day: number } | { kind: 'visit'; key: string; visit: Visit }
@@ -28,9 +28,9 @@ export function historyRows(list: readonly Visit[], typed: string): HistoryRow[]
   return rows
 }
 export function dayName(day: number, now: number, locale: string, words: { today: string; yesterday: string }): string {
-  const today = midnightOf(now)
-  if (day === today) return words.today
-  if (day === midnightOf(today - 1)) return words.yesterday
+  const ago = daysAgo(day, now)
+  if (ago === 0) return words.today
+  if (ago === 1) return words.yesterday
   return new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     day: 'numeric',
