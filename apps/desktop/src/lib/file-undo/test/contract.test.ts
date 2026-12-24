@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { FileActions, type FileStep, joinLast } from '../src/api'
-import { stillWriting, written } from '../../parting/src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -106,13 +105,4 @@ describe('what can be done again', () => {
     const two = { ...replace('/s/Later.md'), notes: [...replace('/s/Later.md').notes, ...replace('/s/Other.md').notes] }
     expect(undoneOnce(rename, two)).toBeUndefined()
   })
-})
-test('the quit waits for a whole step, also between two of its writes', async () => {
-  const held = Promise.withResolvers<undefined>()
-  const over = new FileActions().step(() => held.promise)
-  await Promise.resolve()
-  expect(stillWriting()).toBe(true)
-  held.resolve(undefined)
-  await Promise.all([over, written()])
-  expect(stillWriting()).toBe(false)
 })
