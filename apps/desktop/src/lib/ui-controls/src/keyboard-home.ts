@@ -92,6 +92,7 @@ class KeyboardHome {
   }
   private window(event: Event, coming: boolean) {
     if (event.target instanceof Node || this.playing) return
+    const fromPage = document.documentElement.hasAttribute(IN_A_PAGE)
     if (!coming) {
       keyboardAway()
       if (isDesktop) void this.went()
@@ -100,7 +101,7 @@ class KeyboardHome {
     this.regaining = true
     setTimeout(() => (this.regaining = false))
     requestAnimationFrame(() => {
-      if (document.hasFocus()) this.orHome()
+      if (document.hasFocus() && !fromPage) this.orHome()
     })
   }
   private async went() {
