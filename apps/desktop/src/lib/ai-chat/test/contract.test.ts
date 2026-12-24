@@ -102,7 +102,7 @@ vi.mock('../src/store/chat.svelte', () => ({
     adopt: () => undefined,
     turn: (thread: unknown) => {
       world.children.push(thread)
-      return Promise.resolve({ stop: 'end', turn: null, usage: null })
+      return Promise.resolve({ stop: 'end', turn: null })
     },
   },
 }))
@@ -438,9 +438,9 @@ describe('a helper that ends', () => {
     const roads = {
       offered: () => Promise.resolve([{ provider: LOCAL, models: [] }]),
       run: (_thread: unknown, _text: string, signal: AbortSignal) =>
-        new Promise<{ stop: 'end' | 'error' | 'stopped'; turn: null; usage: null }>((done) => {
-          ends.push((stop) => done({ stop, turn: null, usage: null }))
-          signal.addEventListener('abort', () => done({ stop: 'stopped', turn: null, usage: null }))
+        new Promise<{ stop: 'end' | 'error' | 'stopped'; turn: null }>((done) => {
+          ends.push((stop) => done({ stop, turn: null }))
+          signal.addEventListener('abort', () => done({ stop: 'stopped', turn: null }))
         }),
     }
     const ask = {

@@ -1,17 +1,15 @@
 import type { EngineEvent, Part, Stop, Thread, Turn } from '../../../ai-providers/src/api'
 import { message } from '../../../ui-kit/src/api'
 import { noticeWords } from '../chat/notices'
-import { added } from '../chat/usage'
 import type { Ended } from '../commands/types'
 
-export const endedBy = (stop: Stop): Ended => ({ stop, turn: null, usage: null })
+export const endedBy = (stop: Stop): Ended => ({ stop, turn: null })
 export const refused = (error: unknown): Ended => ({
   ...endedBy('error'),
   error: message(error, 'The model did not answer.'),
 })
 export function endedAfter(ended: Ended, event: EngineEvent): Ended {
   if (event.type === 'turn') return event.turn.role === 'model' ? { ...ended, turn: event.turn } : ended
-  if (event.type === 'usage') return { ...ended, usage: ended.usage ? added(ended.usage, event.usage) : event.usage }
   if (event.type === 'limit') return { ...ended, limit: event.limit }
   if (event.type !== 'done') return ended
   return { ...ended, stop: event.stop, ...(event.error === undefined ? {} : { error: event.error }) }
