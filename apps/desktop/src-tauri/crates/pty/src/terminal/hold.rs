@@ -29,6 +29,7 @@ const PART: usize = 64 * 1024;
 const GREETED_WITHIN: Duration = Duration::from_secs(5);
 const STARTED_WITHIN: Duration = Duration::from_secs(20);
 const PARTING: Duration = Duration::from_secs(3);
+const HEARD_WITHIN: Duration = Duration::from_secs(30);
 const SAID_AGAIN: Duration = Duration::from_millis(500);
 const LINGER: Duration = Duration::from_millis(500);
 const UNSEEN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -396,7 +397,11 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
     let one = alone(&spec.file);
     forget(&spec.file, record.holder);
     drop(one);
-    thread::sleep(Duration::from_millis(200));
+    let until = Instant::now() + HEARD_WITHIN;
+    let mut state = holder.lock();
+    while !state.clients.is_empty() && Instant::now() < until {
+        state = holder.wait_for(state, Duration::from_secs(1));
+    }
     Ok(())
 }
 type Opened = (Arc<Holder>, Box<dyn Read + Send>, Box<dyn Child + Send + Sync>, TcpListener);
@@ -633,6 +638,7 @@ fn renamed(holder: &Holder, body: &[u8]) {
     }
 }
 enum Next {
+    Screen(Vec<u8>),
     Bytes(Vec<u8>),
     Writer(bool),
     Exit(i64),
@@ -661,9 +667,9 @@ fn send(holder: &Holder, id: u64, mut out: TcpStream, hi: &wire::Hi, screen: &[u
                     return;
                 };
                 if client.at < start {
-                    drop(state);
-                    holder.part(id);
-                    return;
+                    client.at = start;
+                    client.taken = start;
+                    break Next::Screen(state.ring.until(start));
                 }
                 if client.told != writer {
                     client.told = writer;
@@ -685,6 +691,7 @@ fn send(holder: &Holder, id: u64, mut out: TcpStream, hi: &wire::Hi, screen: &[u
         };
         holder.changed.notify_all();
         let sent = match &next {
+            Next::Screen(screen) => wire::send(&mut out, wire::SCREEN, screen),
             Next::Bytes(bytes) => wire::send(&mut out, wire::OUT, bytes),
             Next::Writer(writer) => wire::send(&mut out, wire::WRITER, &[u8::from(*writer)]),
             Next::Exit(code) => wire::send(&mut out, wire::EXIT, &code.to_le_bytes()),
