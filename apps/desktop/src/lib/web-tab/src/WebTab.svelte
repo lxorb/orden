@@ -158,7 +158,7 @@
       void invoke('web_unfill', { tab: tab.id }).catch(() => undefined)
       void filling.give(tab.id)
     }
-    if (held?.onScreen || held?.stand === 'coming') pages.hide(tab.id)
+    if (held?.wanted) pages.hide(tab.id)
   }
   function heldOrLet(..._now: unknown[]) {
     untrack(() => void now())
@@ -197,7 +197,7 @@
     if (workspace.panes.steady !== null && !page.live) return
     const box = rect()
     if (!box) {
-      if (page.onScreen) pages.hide(tab.id)
+      if (page.wanted) pages.hide(tab.id)
       return
     }
     const { cut, shaded, dimmed, held } = coverOf(box)

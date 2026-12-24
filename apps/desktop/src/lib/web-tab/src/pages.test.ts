@@ -1429,6 +1429,24 @@ describe('a page its host had hidden comes back', () => {
     expect(seenIn()).toEqual(['away', 'in'])
     expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: false })
   })
+  test('out of the way first even when the overview is gone before the host placed it, frozen or not', async () => {
+    for (const frozen of [false, true]) {
+      if (frozen) pages.of('a').become({ to: 'frozen', on: true })
+      calls.length = 0
+      void pages.holdStill()
+      pages.clearWay()
+      pages.rouse('a')
+      void pages.letGo()
+      await pages.show('a', SITE, PANE)
+      await settle()
+      expect(seenIn()).toEqual(['away'])
+      drew()
+      await settle()
+      expect(seenIn()).toEqual(['away', 'in'])
+      pages.hide('a')
+      await settle()
+    }
+  })
   test('at once to a tab pressed in the strip, where no picture of it stands', async () => {
     await pages.show('a', SITE, PANE)
     expect(seenIn()).toEqual(['in'])
@@ -1516,7 +1534,7 @@ describe('where a page stands, in every state it can be in', () => {
     ),
   )
   const states: Parameters<typeof placementOf>[0][] = lit.flatMap((one) =>
-    (['lit', 'waking', 'dark'] as const).map((light) => ({ ...one, light })),
+    (['lit', 'waking', 'veiled', 'dark'] as const).map((light) => ({ ...one, light })),
   )
   const waits = (one: (typeof states)[0]) => one.blank || one.stand === 'leaving'
   test('a page that has painted nothing, has no pane, or leaves as another comes in, stays where it is', () => {
@@ -1537,7 +1555,7 @@ describe('where a page stands, in every state it can be in', () => {
     for (const one of drawn.filter((each) => each.stand === 'in')) {
       const said = placementOf(one)
       const covered = { none: false, waits: one.veil !== 'asked', moves: true }[one.hold] || one.veil === 'stands'
-      const wakes = one.light === 'waking' || (one.light === 'dark' && one.dozing)
+      const wakes = one.light === 'waking' || one.light === 'veiled'
       if (covered && one.dozing && !one.lent) expect(said?.visible).toBe(false)
       else if (wakes) expect(said).toEqual(awayFrom(pane))
       else if (covered && one.layering === 'hollows') expect(said).toEqual(awayFrom(pane))
@@ -1556,10 +1574,12 @@ describe('where a page stands, in every state it can be in', () => {
   })
   test('a hidden page wakes only out of its place, and is lit by being put there', () => {
     const [away, there] = [awayFrom(pane), { ...awayFrom(pane), pane, away: false }]
-    const after = (placed: typeof away) => (['dark', 'waking', 'lit'] as const).map((one) => lightOf(one, placed))
-    expect(after(away)).toEqual(['waking', 'waking', 'lit'])
-    expect(after(there)).toEqual(['lit', 'lit', 'lit'])
-    expect(after({ ...there, visible: false })).toEqual(['dark', 'dark', 'dark'])
+    const after = (placed: typeof away) =>
+      (['dark', 'veiled', 'waking', 'lit'] as const).map((one) => lightOf(one, placed))
+    expect(after(away)).toEqual(['waking', 'waking', 'waking', 'lit'])
+    expect(after(there)).toEqual(['lit', 'lit', 'lit', 'lit'])
+    expect(after({ ...there, visible: false })).toEqual(['veiled', 'veiled', 'veiled', 'veiled'])
+    expect(after({ ...there, visible: false, cut: null })).toEqual(['dark', 'veiled', 'dark', 'dark'])
   })
 })
 describe('a tab lent to an agent', () => {

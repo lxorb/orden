@@ -203,6 +203,9 @@ export class Page {
   get onScreen(): boolean {
     return this.stand === 'in'
   }
+  get wanted(): boolean {
+    return this.stand === 'in' || this.stand === 'coming'
+  }
   lent = false
   dozing = false
   nodding: ReturnType<typeof setTimeout> | undefined
@@ -395,7 +398,7 @@ class Pages {
     const { room, onScreen } = page
     const one = this.placementOf(page)
     if (!one || !room) return
-    const { pane, visible, away, frame, cut } = one
+    const { pane, visible, frame, cut } = one
     const args = { tab: tabId, pane, visible, frame, cut, corner: one.corner ?? cardCorner() }
     const said = JSON.stringify([args, globalThis.devicePixelRatio])
     if (page.sent && page.said === said) {
@@ -409,14 +412,14 @@ class Pages {
     } catch (error) {
       if (page.sent !== one || this.held.get(tabId) !== page) return
       page.sent = null
-      if (visible && !away) await this.closed(tabId, page, { to: 'close' })
+      if (visible && onScreen) await this.closed(tabId, page, { to: 'close' })
       return
     }
     if (visible && (page.pane?.width !== pane.width || page.pane.height !== pane.height)) page.shot = null
     page.pane = room.pane
     const was = page.light
     page.light = lightOf(was, one)
-    if (page.light === 'waking' && was === 'dark') {
+    if (page.light === 'waking' && was !== 'waking') {
       clearTimeout(page.blanking)
       page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
     }
@@ -468,6 +471,7 @@ class Pages {
     if (!isDesktop || !page?.live || page.stand !== 'out' || !page.room) return
     this.wake(page)
     page.stand = 'coming'
+    if (page.sent?.visible !== true) page.light = 'veiled'
     void this.thaw(tabId).then(() => this.settle(tabId, page))
   }
   hide(tabId: string) {
@@ -475,6 +479,7 @@ class Pages {
     if (!page) return
     if (page.onScreen) page.stand = 'leaving'
     else if (page.stand === 'coming') page.stand = 'out'
+    if (page.light === 'veiled') page.light = 'dark'
     page.looked = Date.now()
     if (!isDesktop) return
     void this.leave(tabId, page)
