@@ -3,7 +3,11 @@ import { providePort } from '@orden/contracts'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
-providePort('backend.web', { invoke: <T>() => Promise.resolve(0 as T) })
+const disk = new Set<string>()
+providePort('backend.web', {
+  invoke: <T>(command: string, args?: Record<string, unknown>) =>
+    Promise.resolve((command === 'path_exists' ? disk.has(String(args?.path)) : 0) as T),
+})
 const { buried, protection } = await import('../../protect/src/api')
 const { calledAlso, landing, revived } = await import('./revived')
 const brought = (path: string, id: string, then: () => Promise<void> = () => Promise.resolve()) =>
@@ -46,6 +50,16 @@ describe('a locked note deleted here that sync brings back', () => {
     expect(protection.locked('/s/Plan.md')).toBe(false)
     await brought('/s/Plan.md', 'n8')
     expect(protection.locked('/s/Plan.md')).toBe(true)
+  })
+  test('stays locked when its file was written and only the answer was lost', async () => {
+    protection.set('/s', '/s/Lost.md', 'password')
+    await protection.gone('/s/Lost.md', '/s', 'n11')
+    const lost = brought('/s/Lost.md', 'n11', () => {
+      disk.add('/s/Lost.md')
+      return Promise.reject(new Error('no answer'))
+    })
+    await expect(lost).rejects.toThrow('no answer')
+    expect(protection.locked('/s/Lost.md')).toBe(true)
   })
   test('is locked with its whole space when the account gives a deleted space back, and only that once', async () => {
     protection.set('/s', '/s', 'password')

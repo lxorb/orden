@@ -1,4 +1,4 @@
-import { folderOf, relativeTo, samePath, within } from '../../platform/src/api'
+import { folderOf, onDisk, relativeTo, samePath, within } from '../../platform/src/api'
 
 const settled = () => new Promise((done) => setTimeout(done, 0))
 export async function calledAlso(back: string, id: string): Promise<void> {
@@ -22,7 +22,7 @@ export async function landing(
   try {
     await run()
   } catch (error) {
-    await protection.gone(path, root, id)
+    if ((await onDisk(path)) === 'gone') await protection.gone(path, root, id)
     throw error
   }
 }
