@@ -29,10 +29,9 @@ interface Size {
   width: number
   height: number
 }
-export function svgOf(html: string, size: Size, background: string, laid = size.width) {
+export function svgOf(html: string, size: Size, background: string) {
   const page = wellFormed(html).documentElement
   const scheme = escapeAll(page.dataset.theme ?? 'light')
-  page.querySelector('body')?.style.setProperty('width', `${laid}px`)
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" data-theme="${scheme}" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}">`,
     `<rect width="100%" height="100%" fill="${escapeAll(background)}" />`,
@@ -127,9 +126,12 @@ async function pageBytes(drawing: HTMLImageElement, page: Page, paper: Paper): P
 }
 export async function toImages(html: string, options: ImageOptions): Promise<Uint8Array[]> {
   const laid = options.width ?? DEFAULT_WIDTH
-  const still = html.replace(/^[\s\S]*?<\/head>/, (head) => head.replaceAll('@media screen', '@media print'))
+  const still = html.replace(/^([\s\S]*?)<\/head>/, (_, head: string) => {
+    const width = `<style>body { width: ${laid}px !important; }</style></head>`
+    return head.replaceAll('@media screen', '@media print') + width
+  })
   const size = await measured(still, laid)
-  const drawing = await loadedPicture(svgUrl(svgOf(still, size, options.background, laid)))
+  const drawing = await loadedPicture(svgUrl(svgOf(still, size, options.background)))
   const paper: Paper = {
     width: size.width,
     scale: options.scale ?? DEFAULT_SCALE,
