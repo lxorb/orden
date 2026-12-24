@@ -1,6 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import {
+  every,
   identifier,
   invoke,
   isRecord,
@@ -120,7 +121,7 @@ export class ImportRun {
     return this.settled.then(() => (this.tab ? null : this.error))
   }
   private async started(): Promise<void> {
-    const ticking = setInterval(() => {
+    const stopTicking = every(() => {
       this.now = Date.now()
       this.named()
     }, 500)
@@ -137,7 +138,7 @@ export class ImportRun {
         await this.undone().catch(quietly)
       }
     } finally {
-      clearInterval(ticking)
+      stopTicking()
       this.now = Date.now()
       if (this.halted()) await this.undone()
     }

@@ -78,17 +78,14 @@ function totpRow(world: LinkWorld, field: LinkField, value: HTMLElement): () => 
   }
   let current = ''
   const tick = () => {
-    if (!value.isConnected && current !== '') {
-      clearInterval(timer)
-      return
-    }
+    if (!value.isConnected && current !== '') return
+    setTimeout(tick, 1000 - (world.now() % 1000))
     void code(totp, world.now()).then((one) => {
       current = one.code
       value.textContent = `${one.code.slice(0, 3)} ${one.code.slice(3)}`
       value.dataset.remaining = String(one.remaining)
     })
   }
-  const timer = setInterval(tick, 1000)
   tick()
   return () => current
 }
