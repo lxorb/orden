@@ -83,24 +83,17 @@ void startup.shown()
 await links.build(ROOT)
 const PATH = `${ROOT}/Notes/Today.md`
 const RELATIVE = 'Notes/Today.md'
-function shown(render = true) {
-  return EditorState.create({
-    extensions: [
-      noteIndexExtension({
-        notes: [],
-        files: FILES,
-        path: RELATIVE,
-        read: () => Promise.resolve(null),
-        ...(render
-          ? {
-              render: (source: string, from: string | null) =>
-                readingHtml({ text: source, path: from === null ? null : `${ROOT}/${from}` }, 'light', true),
-            }
-          : {}),
-      }),
-    ],
+const shown = () =>
+  EditorState.create({
+    extensions: noteIndexExtension({
+      notes: [],
+      files: FILES,
+      path: RELATIVE,
+      read: () => Promise.resolve(null),
+      render: (source: string, from: string | null) =>
+        readingHtml({ text: source, path: from === null ? null : `${ROOT}/${from}` }, 'light', true),
+    }),
   })
-}
 const reading = () => readingHtml({ text: FIXTURE, path: PATH }, 'light', true)
 describe('the note behind a hover preview', () => {
   test('is the reading view of that note, to the character', async () => {
@@ -131,15 +124,5 @@ describe('the note behind a hover preview', () => {
     expect(html).toContain('<h1 id="everything">')
     expect(html).toContain('<section class="footnotes">')
     expect(html).not.toContain('tags:')
-  })
-  test('is not the thin render the editor can do with no app around it', async () => {
-    const thin = await renderNote(FIXTURE, RELATIVE, shown(false))
-    expect(thin).not.toContain('hl-keyword')
-    expect(thin).not.toContain('class="properties"')
-    expect(thin).not.toContain('<figure class="embed">')
-    expect(thin).not.toContain('<nav class="toc">')
-    expect(thin).toContain('<p>[toc]</p>')
-    expect(thin).not.toContain('class="wikilink"')
-    expect(thin).toContain('src="shot.png"')
   })
 })

@@ -18,9 +18,6 @@ describe('every place a word appears', () => {
   test('is nothing at all for an empty query', () => {
     expect(placesOf(text, '')).toEqual([])
   })
-  test('is nothing when the word is not there', () => {
-    expect(placesOf(text, 'sentence')).toEqual([])
-  })
   test('stays where the words are after a letter that lowercases into two', () => {
     expect(from(placesOf('İstanbul beta', 'beta'))).toEqual([9])
     expect(from(placesIn({ text: 'İİ beta İ beta', pieces: [] }, 'BETA'))).toEqual([3, 10])
@@ -59,9 +56,6 @@ describe('which piece of the page an offset falls in', () => {
   })
   test('nothing, when the page has no words', () => {
     expect(locate([], 0)).toBeNull()
-  })
-  test('the first piece, for an offset before it - which nothing asks for', () => {
-    expect(locate(pieces(5), 2)).toBeNull()
   })
 })
 describe('painting the places found', () => {

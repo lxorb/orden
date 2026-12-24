@@ -361,14 +361,17 @@ test('many pasted lines are offered as one task or one a line, and one very long
 test.each([
   ['Start date', 'true'],
   ['Deadline', null],
-])('%s picks from a calendar whose passed days say disabled: %s, and nothing covers the page', async (name, disabled) => {
-  shown('Call Ann')
-  await pick(name, 'Pick a date')
-  const passed = await vi.waitFor(() => {
-    const found = document.querySelector('[data-day="2026-11-18"]')
-    if (!found) throw new Error('no calendar')
-    return found
-  })
-  expect(passed.getAttribute('aria-disabled')).toBe(disabled)
-  expect(document.querySelector('.orden-scrim:not(.is-clear), [data-covers]')).toBeNull()
-})
+])(
+  '%s picks from a calendar whose passed days say disabled: %s, and nothing covers the page',
+  async (name, disabled) => {
+    shown('Call Ann')
+    await pick(name, 'Pick a date')
+    const passed = await vi.waitFor(() => {
+      const found = document.querySelector('[data-day="2026-11-18"]')
+      if (!found) throw new Error('no calendar')
+      return found
+    })
+    expect(passed.getAttribute('aria-disabled')).toBe(disabled)
+    expect(document.querySelector('.orden-scrim:not(.is-clear), [data-covers]')).toBeNull()
+  },
+)
