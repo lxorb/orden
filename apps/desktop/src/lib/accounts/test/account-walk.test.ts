@@ -261,6 +261,10 @@ test('signed out offline is signed out here at once, and on the server when the 
   expect([one.account.token, device.kept.get('orden:session')]).toEqual([null, undefined])
   await pass(5_000)
   device.end(one)
+  expect(
+    [...device.kept.values()].filter((one) => one.includes(left)),
+    'nothing here signs in again',
+  ).toEqual([])
   const two = await device.start()
   await pass(30_000)
   expect([two.account.token, device.server.sessions.has(left)]).toEqual([null, true])

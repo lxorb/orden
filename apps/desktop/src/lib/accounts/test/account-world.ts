@@ -1,4 +1,5 @@
 import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks'
+import { createHash } from 'node:crypto'
 import { vi } from 'vitest'
 import { fakeLocks } from '../../../../test/fake-locks'
 
@@ -8,6 +9,7 @@ interface Session {
   guest: boolean
 }
 const LOST = new Promise<never>(() => undefined)
+const hashOf = (token: string) => createHash('sha256').update(token).digest('hex')
 const tag = (who: string) => `[${who}]`
 export const tagsIn = (value: unknown) =>
   new Set([...JSON.stringify(value ?? null).matchAll(/\[([ug]\w+)\]/g)].map((one) => one[1] ?? ''))
@@ -83,8 +85,8 @@ class Server {
       }
       return [200, { token: this.open(person.id), user: this.userOf(person) }]
     }
-    if (path === '/v1/auth/signout') {
-      this.sessions.delete(token)
+    if (path.startsWith('/v1/auth/signout/')) {
+      for (const one of this.sessions.keys()) if (path.endsWith(hashOf(one))) this.sessions.delete(one)
       return [200, { ok: true }]
     }
     const session = this.sessions.get(token)

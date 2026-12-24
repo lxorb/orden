@@ -13,12 +13,13 @@ const CODE = 'POST /v1/account/delete/code'
 const VERIFY = 'POST /v1/account/delete/verify'
 const GO = 'DELETE /v1/account'
 const LEFT = 'POST /v1/account/left'
+const OUT = 'POST /v1/auth/signout/#'
 type Answer = (body: Record<string, unknown> | null) => [number, unknown]
 const FLOW: Record<string, Answer> = {
   [CODE]: () => [200, { resendIn: 30, keptDays: 30 }],
   [VERIFY]: (body) => (body?.code === '123456' ? [200, { ticket: 'earned' }] : [400, { error: 'that code is wrong' }]),
   [GO]: (body) => (body?.ticket === 'earned' ? [200, { ok: true, deleteAfter: DAY }] : [400, { error: 'start again' }]),
-  'POST /v1/auth/signout': () => [200, { ok: true }],
+  [OUT]: () => [200, { ok: true }],
 }
 const SESSION_GONE: Record<string, Answer> = {
   ...FLOW,
@@ -46,7 +47,7 @@ afterEach(() => {
 })
 async function open(routes: Record<string, Answer>) {
   vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
-    const route = `${init.method ?? 'GET'} ${new URL(url).pathname}`
+    const route = `${init.method ?? 'GET'} ${new URL(url).pathname}`.replace(/[a-f0-9]{64}$/, '#')
     const body = typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : null
     asked.push({ route, body, token: (init.headers as Record<string, string> | undefined)?.authorization ?? null })
     const [status, json] = routes[route]?.(body) ?? [404, { error: 'no such route' }]
@@ -91,10 +92,8 @@ test('the code, then the last question naming what others lose, then deleted and
   expect(host.textContent).toContain('Plans')
   expect(host.textContent).not.toMatch(/Diary|Theirs/)
   await press('Delete in 30 days')
-  expect(asked.slice(2).map((one) => [one.route, one.body])).toEqual([
-    [GO, { ticket: 'earned' }],
-    ['POST /v1/auth/signout', null],
-  ])
+  await vi.waitFor(() => expect(routes()).toEqual([CODE, VERIFY, GO, OUT]))
+  expect(asked[2]?.body).toEqual({ ticket: 'earned' })
   expect([account.user, account.token, account.syncable, ended]).toEqual([null, null, false, 1])
   expect(leavingNow()).toEqual({ email: 'me@example.com', on: DAY })
 })
