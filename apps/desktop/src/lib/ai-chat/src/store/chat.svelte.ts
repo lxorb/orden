@@ -108,7 +108,7 @@ import type { Attached, Ended, Once, Panel, Way } from '../commands/types'
 import { type Queued, queuedWords, Sends } from './sends.svelte'
 import { engineOf } from './setup'
 import { snapshot } from './snapshot'
-import { keepWaiting, takeWaiting, type Waiting } from './waiting'
+import { keepWaiting, leaveWaiting, takeWaiting, type Waiting } from './waiting'
 import { tokens } from './numbers'
 import { switchCost } from '../switch-cost'
 import { editMessage, lastMessage, openRewind, switchBranch } from '../review/index'
@@ -720,8 +720,11 @@ class Chat implements Panel {
     const words = text.trim()
     if (!thread || !turn || !words || this.answers(thread)) return
     this.editing = null
-    void editMessage(thread, turn, words, this)
+    const { id, chips, around } = queuedWords(words)
+    this.resent = { id, chat: thread.id, text: words, chips, around }
+    void editMessage(thread, turn, words, this).finally(() => (this.resent = null))
   }
+  private resent = $state.raw<Waiting | null>(null)
   fill(thread: Thread, text: string): void {
     if (thread === this.open) this.editing = this.changing = null
     if (text.trim()) this.giveBack(thread, queuedWords(text))
@@ -874,35 +877,46 @@ class Chat implements Panel {
         .map(({ id, text, chips, around, once }) => ({ id, chat, text, chips, around, ...(once ? { once } : {}) })),
     )
     const field = { id: this.field, chat: this.head?.id ?? '', text, chips }
-    return text.trim() || chips.length ? [...sends, field] : sends
+    return [...(this.resent ? [this.resent] : []), ...sends, ...(text.trim() || chips.length ? [field] : [])]
   }
   readonly waitingSoon = afterQuiet(() => writing(this.keepWaiting()), KEEP_QUIET, KEEP_AT_MOST)
   private wordsLeft = false
   private async keepWaiting(): Promise<void> {
     if (this.wordsLeft) await this.wordsBack(this.every)
-    const kept = this.waiting().map(({ around, ...one }) => {
+    await keepWaiting(workspace.windowSlot, this.waitingMay())
+  }
+  leaveWaiting(): void {
+    leaveWaiting(workspace.windowSlot, this.waitingMay())
+  }
+  private waitingMay(): Waiting[] {
+    const may = this.waiting().map(({ around, ...one }) => {
       const root = workspace.spaces.find((space) => space.id === this.spaceOf(one.chat))?.root
       return { ...one, chips: chipsMay(one.chips), ...(around ? { around: aroundMay(around, root) } : {}) }
     })
-    await keepWaiting(workspace.windowSlot, $state.snapshot(kept))
+    return $state.snapshot(may)
   }
   private async wordsBack(heads: readonly Listed[]): Promise<string | undefined> {
     let from: string | undefined
     this.wordsLeft = false
     try {
       await workspace.spacesKnown()
-      for (const { id, chat, text, chips: held, around, once } of (await takeWaiting(workspace.windowSlot)).reverse()) {
-        const chips = held.filter((one) => one.kind !== 'tab')
-        const head = heads.find((one) => one.id === chat)
-        const said = head && (await threadCopy(head.space, chat).catch(() => null))
-        if (said?.turns.some((turn) => turn.draft?.id === id)) continue
-        if (around && head) {
-          this.sends.ahead(chat, { id, text, chips, around, ...(once ? { once } : {}), at: 'back' })
-        } else {
-          this.backInField({ text, chips })
-          from = chat
+      await takeWaiting(workspace.windowSlot, async (rows) => {
+        const chats = await Promise.all(
+          heads
+            .filter((head) => rows.some((one) => one.chat === head.id))
+            .map((head) => threadCopy(head.space, head.id).catch(() => null)),
+        )
+        const said = new Set(chats.flatMap((one) => one?.turns.map((turn) => turn.draft?.id) ?? []))
+        for (const { id, chat, text, chips: held, around, once } of rows.filter((one) => !said.has(one.id)).reverse()) {
+          const chips = held.filter((one) => one.kind !== 'tab')
+          if (around && heads.some((one) => one.id === chat)) {
+            this.sends.ahead(chat, { id, text, chips, around, ...(once ? { once } : {}), at: 'back' })
+          } else {
+            this.backInField({ text, chips })
+            from = chat
+          }
         }
-      }
+      })
       this.waitingSoon()
     } catch (error) {
       this.wordsLeft = true
@@ -1489,6 +1503,7 @@ void import('../helpers/helpers.svelte').then(({ helpers }) => {
 owes('work', () => {
   for (const done of keepOwed()) writing(done.catch(() => undefined))
 })
+owes('end', () => chat.leaveWaiting())
 tasks.watch((id) => chat.worked(id))
 panelKeepsUnread()
 $effect.root(() => {

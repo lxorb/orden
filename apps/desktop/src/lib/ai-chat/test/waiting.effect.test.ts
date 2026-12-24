@@ -217,6 +217,27 @@ test('a message sent is on the disk at once, before anything is gathered for it'
   chat.waitingSoon.cancel()
   await vi.waitFor(async () => expect(await onDisk()).toEqual(['asked just now']))
 })
+test('words a page left before the disk had them are back, also when the next page is left before it read them (lxorb/orden-issues#2767)', async () => {
+  const leave = async () => {
+    const { settleUp, written } = await import('../../parting/src/api')
+    settleUp()
+    const left = Object.entries(localStorage)
+    await written()
+    for (const [key, value] of left) localStorage.setItem(key, value)
+    vi.stubGlobal('indexedDB', new IDBFactory())
+  }
+  const { chat } = await busyWith('second')
+  chat.text = 'half a thou'
+  await leave()
+  const known = vi.spyOn(place, 'spacesKnown').mockReturnValueOnce(new Promise(() => undefined))
+  const next = await start()
+  await vi.waitFor(() => expect(known).toHaveBeenCalled())
+  next.chat.text = 'and more'
+  await leave()
+  const last = await start()
+  await vi.waitFor(() => expect(texts(last.chat.queue)).toEqual(['second']))
+  expect(last.chat.text).toBe('half a thou\n\nand more')
+})
 test('the first message of a chat that never reached the disk comes back to the field', async () => {
   engine.begins = false
   const before = await start()
