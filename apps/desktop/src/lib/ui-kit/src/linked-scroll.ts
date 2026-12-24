@@ -16,5 +16,5 @@ export function linkScroll(a: ScrollEnd, b: ScrollEnd): () => void {
     quiet()
     to.show(from.top())
   }
-  return together(quiet.cancel, a.onScroll(carry(a, b)), b.onScroll(carry(b, a)))
+  return together(() => quiet.cancel(), a.onScroll(carry(a, b)), b.onScroll(carry(b, a)))
 }
