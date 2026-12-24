@@ -3484,6 +3484,9 @@ class Workspace {
   async mergeInto(from: string, into: string) {
     await (await composing()).mergeInto(this, from, into)
   }
+  async finishHalves() {
+    await (await composing()).finishHalves(this)
+  }
   private wholeNow(): Whole | null {
     const tab = this.active
     return tab?.path ? { path: tab.path, doc: tab.doc } : null

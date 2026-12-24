@@ -3,7 +3,20 @@ import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
-vi.stubGlobal('localStorage', memoryStorage())
+const power = { left: Infinity, off: false }
+function step() {
+  if (power.off) throw new Error('the power is off')
+  if (power.left-- > 0) return
+  power.off = true
+  throw new Error('the power went')
+}
+const written = new Map<string, string>()
+const storage = memoryStorage(written)
+written.set = (key, text) => {
+  if (key === 'orden:composing') step()
+  return Map.prototype.set.call(written, key, text) as typeof written
+}
+vi.stubGlobal('localStorage', storage)
 const readOnly = new SpaceRoles()
 
 const sent: string[] = []
@@ -18,6 +31,9 @@ vi.mock('../../platform/src/tauri', () => ({
     const path = typeof args?.path === 'string' ? args.path : ''
     const content = typeof args?.content === 'string' ? args.content : ''
     sent.push(`${command} ${path}`)
+    if (power.off) return Promise.reject(new Error('the power is off'))
+    if (command === 'write_note' || command === 'delete_note') step()
+    if (command === 'file_there') return Promise.resolve(disk.has(path))
     if (command === 'read_note') {
       const held = disk.get(path)
       return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
@@ -40,7 +56,8 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 const { freePath } = await import('@orden/markdown/paths')
-const composing = await import('./composing')
+const started = () => import('./composing')
+const composing = await started()
 const { mergeInto } = composing
 const { FileActions } = await import('../../file-undo/src/api')
 type Whole = Parameters<typeof composing.splitAtCaret>[1]
@@ -372,5 +389,75 @@ describe('words carved from or merged out of a protected note', () => {
     expect(kept[0]).toMatch(new RegExp(`^${A} -> ${SPACE}/.+\\.md in ${SPACE} -> ${SPACE}$`))
     expect(kept[1]).toMatch(new RegExp(`^${A} -> ${SPACE}/.+\\.md in ${SPACE} -> ${SPACE}$`))
     expect(kept[2]).toBe(`${A} -> ${B} in ${SPACE} -> ${SPACE}`)
+  })
+})
+describe('a step cut short, by a quit or lost power', () => {
+  const [A, B, INDEX] = [`${SPACE}/a.md`, `${SPACE}/b.md`, `${SPACE}/Index.md`]
+  const TEXT = '# A\n\nfirst, see [[a]]\n\n## Later\n\nsecond\n'
+  const NOTES = { [A]: TEXT, [B]: '# B\n\nsee [[a]]\n', [INDEX]: '[[a]] and [[a#Later]] and [[b]]\n' }
+  const at = TEXT.indexOf('## Later')
+  async function start(notes?: Record<string, string>) {
+    vi.resetModules()
+    const { mergeInto, splitAtCaret, extractSelection, finishHalves } = await started()
+    const { changeText } = await import('../../file-writes/src/api')
+    const ws: Composes = {
+      ...space(notes ?? Object.fromEntries(disk)),
+      async retarget(from, to, { part } = {}) {
+        const link = `[[${nameOf(from)}${part === undefined ? '' : '#Later'}`
+        for (const path of [...disk.keys()])
+          if (path !== from)
+            await changeText(ws, path, (text) => text.replaceAll(link, link.replace(nameOf(from), nameOf(to))))
+        return 1
+      },
+      missing: () => Promise.resolve({ root: SPACE, now: 'disk' }),
+    }
+    const whole = { path: A, doc: TEXT }
+    return {
+      'a merge': () => mergeInto(ws, A, B),
+      'a split': () => splitAtCaret(ws, whole, at),
+      'an extract': () => extractSelection(ws, whole, at, TEXT.length),
+      finish: () => finishHalves(ws),
+    }
+  }
+  async function cutAt(left: number, run: () => Promise<void>): Promise<boolean> {
+    Object.assign(power, { left, off: false })
+    await run().catch(() => undefined)
+    const whole = !power.off
+    Object.assign(power, { left: Infinity, off: false })
+    return whole
+  }
+  const notes = () => Object.fromEntries([...disk].sort())
+  test.each(['a merge', 'a split', 'an extract'] as const)(
+    '%s cut at any write, and its finishing at any write too, is done or never began',
+    async (name) => {
+      storage.clear()
+      await (await start(NOTES))[name]()
+      const done = notes()
+      expect(done).not.toEqual(NOTES)
+      const ends: unknown[] = []
+      for (let first = 0, whole = false; !whole; first++) {
+        for (let second = 0, finished = false; !finished; second++) {
+          storage.clear()
+          whole = await cutAt(first, (await start(NOTES))[name])
+          finished = await cutAt(second, (await start()).finish)
+          await (await start()).finish()
+          const is = JSON.stringify(notes()) === JSON.stringify(done) ? 'done' : notes()
+          if (is !== 'done') expect({ first, second, is }).toEqual({ first, second, is: NOTES })
+          expect(storage.getItem('orden:composing') ?? '{}').toBe('{}')
+          ends.push(is)
+        }
+      }
+      expect(ends).toContain('done')
+      expect(ends).toContainEqual(NOTES)
+      expect(ends.length).toBeGreaterThan(10)
+    },
+  )
+  test('leaves a note that was written in since the cut', async () => {
+    storage.clear()
+    await cutAt(3, (await start(NOTES))['a merge'])
+    expect(disk.get(B)).toContain('second')
+    disk.set(A, `${TEXT}new\n`)
+    await (await start()).finish()
+    expect(disk.get(A)).toBe(`${TEXT}new\n`)
   })
 })
