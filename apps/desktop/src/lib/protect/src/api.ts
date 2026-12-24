@@ -9,3 +9,5 @@ export { Relock, unlocks } from './unlocked.svelte'
 export const pulled: typeof import('./synced').pulled = (...args) =>
   import('./synced').then((one) => one.pulled(...args))
 export const notesOnly = (root: string): Promise<void> => import('./notes-only').then((one) => one.notesOnly(root))
+export const parts = () =>
+  Promise.all([import('./buried'), import('./notes-only'), import('./password'), import('./synced')])

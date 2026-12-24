@@ -66,3 +66,5 @@ export {
   samePlan,
   setMoments,
 } from './reminders'
+export const parts = () =>
+  Promise.all([import('@orden/bases'), import('@orden/bases/language'), import('@orden/bases/occurrence')])

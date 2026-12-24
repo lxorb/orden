@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
@@ -140,6 +140,43 @@ describe('what the app evaluates before it draws anything', () => {
       expect(manifest.pnpm.overrides[`@codemirror/lang-markdown>${late}`]).toBe(`workspace:@orden/${name}@*`)
       expect(asked(join(ROOT, 'packages', name, 'src/index.ts'))).not.toContain(late)
     }
+  })
+})
+describe('what notes are kept with', () => {
+  const FETCH = /(?<!typeof |Loaded\(\(\) => )import\(\s*'([^']+)'\s*\)/g
+  const BEGUN = /untilLoaded\(\(\) => import\('([^']+)'\)/g
+  const LIB = join(import.meta.dirname, '../src/lib')
+  const targets = (file: string, pattern = FETCH, from = 0) =>
+    [...readFileSync(file, 'utf8').slice(from).matchAll(pattern)].flatMap(([, one = '']) =>
+      one.endsWith('.svelte') || one.startsWith('@tauri-apps/')
+        ? []
+        : [(one.startsWith('.') ? relativeFile(file, one) : workspaceFile(one)) ?? one],
+    )
+  test('is all there once the app has started, or is asked for until it is', () => {
+    const list = readFileSync(join(LIB, 'note-parts.ts'), 'utf8')
+    const modules = [...list.matchAll(/'\.\/([\w-]+)\/src\/api'/g)].map(([, one = '']) => join(LIB, one, 'src'))
+    const parts = modules.flatMap((folder) => {
+      const api = join(folder, 'api.ts')
+      const own = targets(api, FETCH, readFileSync(api, 'utf8').indexOf('export const parts = '))
+      return [api, ...own, ...own.filter((one) => one.endsWith('/parts.ts')).flatMap((one) => targets(one))]
+    })
+    const begun = ['start.ts', 'later.ts'].flatMap((one) => targets(join(LIB, one), BEGUN))
+    const fetched = [...parts, ...begun]
+    const there = new Set(
+      [graph.files, fetched, ...fetched.filter(isAbsolute).map((one) => eagerGraph(one).files)].flat(),
+    )
+    const read = modules.flatMap((folder) =>
+      readdirSync(folder, { recursive: true, encoding: 'utf8' })
+        .filter((one) => /\.(ts|svelte)$/.test(one) && !one.includes('.test.'))
+        .map((one) => join(folder, one)),
+    )
+    const missing = [...read, join(LIB, 'workspace-ports.ts')].flatMap((file) =>
+      targets(file)
+        .filter((part) => !there.has(part))
+        .map((part) => `${file} fetches ${part}`),
+    )
+    expect(modules.length).toBeGreaterThan(5)
+    expect(missing).toEqual([])
   })
 })
 describe('what a smaller surface fetches first', () => {

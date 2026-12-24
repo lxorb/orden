@@ -33,3 +33,4 @@ export const formerOrder = () => import('./former-order')
 export { dropTarget, targetFor } from './drop-target.svelte'
 export { copiesInto, landsIn, type MoveTarget, moveTargets, movesInto, type Space } from './move-targets'
 export type { TreeHost, TreeLook } from './tree-host'
+export const parts = () => import('./former-order')

@@ -1,6 +1,5 @@
 import json
 
-import harness
 import kit
 from online_kit import AWAKE, Online
 
@@ -32,7 +31,7 @@ def listed(page, path: str, there: bool = True) -> None:
 
 
 def offline(page) -> None:
-    DRIVE.preload(page, harness.WORKER_DIST)
+    page.wait_for_load_state("networkidle")
     page.context.set_offline(True)
 
 
@@ -131,6 +130,8 @@ def days_offline(browser) -> None:
             away.evaluate(CLOSED, [f"/Days/{name}", f"Meeting {at} after lunch.", mine[name]])
             desk.evaluate(CLOSED, [f"/Days/{name}", f"Meeting {at} after lunch.", theirs[name]])
     WORKER.does(away, "await ws.noteFrom('# Made away\\n\\nnobody has seen this\\n', ws.activeSpace.root)")
+    WORKER.does(away, "await ws.rename(at('Made away.md'), 'Named away.md')")
+    WORKER.does(away, "await ws.remove(at('Named away.md'), false); await ws.undoFileAction()")
     there = WORKER.keeps(desk, token, space, *theirs.values())
     DRIVE.check(not any(one in str(there) for one in mine.values()), "what was written offline is already on the account")
     away.context.set_offline(False)
@@ -153,6 +154,7 @@ def days_offline(browser) -> None:
     away.locator(SIDES).wait_for(state="detached")
     kept = WORKER.agreed(token, space, away, desk)
     DRIVE.check(mine["Day 7.md"] in kept["Day 7.md"], f"Keep did not send this device's words up: {kept['Day 7.md']!r}")
+    DRIVE.check("Named away.md" in kept, f"the note named offline is not on the account: {sorted(kept)}")
     everything = str(kept)
     wanted = [*mine.values(), *(words for name, words in theirs.items() if name != "Day 7.md"), "nobody has seen this"]
     for words in wanted:
