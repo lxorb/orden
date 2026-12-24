@@ -133,10 +133,10 @@ describe.each(VIEWS)('a todo row in the %s', (_, View) => {
     finger('pointerup', 60)
     await gone(one.id)
   })
-  test('is marked done by a swipe to the right, ticked before it settles', async () => {
+  test('is marked done by a swipe to the right from its checkbox, ticked before it settles', async () => {
     const one = await made('Call the bank')
     const { row } = shown(View)
-    const finger = fingerOn(row(one.id))
+    const finger = fingerOn(row(one.id), 'input.tick')
     finger('pointerdown', 40)
     finger('pointermove', 80)
     finger('pointermove', 170)
@@ -176,8 +176,9 @@ describe.each(VIEWS)('a todo row in the %s', (_, View) => {
     expect(todos.todo(one.id)?.done).toBe(false)
   })
 })
-function fingerOn(line: HTMLElement | null) {
-  if (!line) throw new Error('no row')
+function fingerOn(line: HTMLElement | null, part = 'button.body') {
+  const on = line?.querySelector(part)
+  if (!line || !on) throw new Error('no row')
   Object.defineProperty(line, 'offsetWidth', { value: 300 })
   let at = 0
   return (type: string, x: number, y = 10, time?: number) => {
@@ -187,7 +188,7 @@ function fingerOn(line: HTMLElement | null) {
       pointerId: 7,
     })
     Object.defineProperty(event, 'timeStamp', { value: at })
-    line.dispatchEvent(event)
+    on.dispatchEvent(event)
   }
 }
 test('a swipe acts past two fifths of the row or on a quick flick, and only when it is sideways', () => {
