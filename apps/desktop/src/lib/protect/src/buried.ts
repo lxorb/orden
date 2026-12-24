@@ -17,6 +17,7 @@ import {
   withNewest,
   without,
   withOrWithout,
+  Unanswered,
 } from '../../platform/src/api'
 import { syncStore } from '@orden/contracts'
 import { landed, parted } from '../../file-ops/src/api'
@@ -232,7 +233,7 @@ export async function returning(
     try {
       place = await land()
     } catch (error) {
-      if (away) locks.lift(root, (key) => key in ways)
+      if (away && !(error instanceof Unanswered)) locks.lift(root, (key) => key in ways)
       throw error
     }
     if (place === null) locks.lift(root, (key) => key in ways)
