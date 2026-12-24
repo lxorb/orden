@@ -624,7 +624,7 @@
     closer.style.setProperty('--near', String(near))
     closer.style.translate = `${camera.x + (slot.x + slot.w) * camera.zoom}px ${cornerY}px`
     closer.style.visibility = cornerY < barBottom ? 'hidden' : ''
-    closer.classList.toggle('is-away', near < CLOSER_NEAR)
+    closer.style.pointerEvents = near < CLOSER_NEAR ? 'none' : ''
   }
   function paintRider({ nodes, rider, home }: Card, pose: Pose, slot: Slot, away: number) {
     const node = nodes.rider
@@ -1449,9 +1449,6 @@
     .window:has(+ .closer:hover) .ring {
       border-color: var(--line-strong);
     }
-  }
-  .closer.is-away {
-    pointer-events: none;
   }
   .closer.is-held {
     visibility: hidden;
