@@ -347,19 +347,42 @@ describe('a folder deleted on another device while it waits aside', () => {
     expect(rows.map((one) => one.local_path)).toEqual(['', '', ''])
   })
 })
-test('a folder thought to stand where one is wanted, and long gone with all in it, is made anew', async () => {
+test.each([
+  ['the same name', ['A', 'A/c', 'A/c/d']],
+  ['a name that differs in case', ['a', 'a/c', 'a/c/d']],
+])(
+  'a folder thought to stand where one is wanted, and long gone with all in it, is made anew: %s',
+  async (_, thought) => {
+    const disk = new MemoryDisk()
+    disk.folders.add('/r')
+    const folder = row('X', 'folder', null, 'A', '')
+    const space = new SpaceState(spaceRow('s', '/r', 9), [folder], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    for (const one of thought) space.emptied.add(one)
+    await settle(space, { keeps: () => false, judged: looks(disk), forget: () => undefined })
+    expect([folder.local_path, [...disk.folders], [...space.emptied]]).toEqual(['A', ['/r', '/r/A'], []])
+  },
+)
+test('a folder that cannot be read now is not taken for gone, nor are the notes in it', async () => {
   const disk = new MemoryDisk()
-  disk.folders.add('/r')
-  const folder = row('X', 'folder', null, 'A', '')
-  const space = new SpaceState(spaceRow('s', '/r', 9), [folder], [], 'd', {
+  for (const one of ['/r', '/r/Old']) disk.folders.add(one)
+  for (const one of ['n.md', 'k.md']) disk.files.set(`/r/Old/${one}`, one)
+  const reads = disk.folder.bind(disk)
+  disk.folder = async (path) => path !== '/r/Old' && (await reads(path))
+  const notes = [row('N', 'note', 'Y', 'n.md', 'Old/n.md'), row('K', 'note', 'X', 'k.md', 'Old/k.md')]
+  const folders = [row('X', 'folder', null, 'Old', ''), row('Y', 'folder', null, 'New', '')]
+  const space = new SpaceState(spaceRow('s', '/r', 9), [...folders, ...notes], [], 'd', {
     platform: 'linux',
     foldsCase: true,
     disk,
     join: (a: string, b: string) => `${a}/${b}`,
   } as never)
-  for (const one of ['a', 'a/c', 'a/c/d']) space.emptied.add(one)
   await settle(space, { keeps: () => false, judged: looks(disk), forget: () => undefined })
-  expect([folder.local_path, [...disk.folders], [...space.emptied]]).toEqual(['A', ['/r', '/r/A'], []])
+  expect(notes.map((one) => disk.files.get(`/r/${one.local_path}`))).toEqual(['n.md', 'k.md'])
 })
 describe('a folder the tree shows with nothing of it on this disk', () => {
   test('is the folder a note made or moved there goes into, not a new one of the same name', () => {

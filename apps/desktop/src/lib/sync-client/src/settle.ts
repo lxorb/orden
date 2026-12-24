@@ -70,20 +70,43 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     space.put(entry, { local_path: path })
     moved.add(entry)
   }
-  const adoptsAny = () => {
+  const goneWithAll = (path: string) => {
+    for (const one of space.inside(path)) gone(one)
+    for (const one of emptiedIn(space, path)) space.emptied.delete(one)
+  }
+  const adoptsAny = async () => {
+    const missing = new Map<string, string>()
     let any = false
     for (const id of [...layout.away()]) {
       const [entry, to] = [entries.get(id), layout.wanted.get(id)]
       if (entry?.kind !== 'folder' || typeof to !== 'object') continue
       const there = layout.at(to.in, to.name).find((one) => layout.on.get(one)?.folder && !entries.has(one))
       if (there === undefined) continue
-      adopts(entry, pathOf(there))
-      space.emptied.delete(entry.local_path)
+      const path = pathOf(there)
+      const stands = await disk.folder(space.full(path))
+      const isGone = !stands && !(await disk.exists(space.full(path)))
+      if (!asLooked() || busy(id)) {
+        moves = -1
+        return false
+      }
+      if (!stands) {
+        if (isGone && !space.inside(path).some((one) => busy(one.id))) missing.set(there, path)
+        continue
+      }
+      adopts(entry, path)
+      space.emptied.delete(path)
       layout.wants(there)
       layout.becomes(there, id)
+      moves = space.moves
       any = true
     }
-    return any
+    if (!missing.size) return any
+    for (const [there, path] of missing) {
+      strangers.delete(there)
+      goneWithAll(path)
+    }
+    moves = -1
+    return false
   }
   const looks = () => {
     paths = space.paths()
@@ -122,7 +145,6 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     for (const id of [...wanted.keys()]) if (busy(id) && !on.has(id)) layout.wants(id)
     for (const id of on.keys()) if (busy(id)) for (const up of layout.above(id)) layout.wants(up)
     for (const id of refused.keys()) layout.wants(id)
-    while (adoptsAny());
     moves = space.moves
   }
   const holdsOthers = async (folder: string) => {
@@ -192,8 +214,8 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     }
     if (!from || (await disk.exists(space.full(from))) || !asLooked() || busy(step.id)) return
     refused.delete(step.id)
-    for (const one of [...(entry ? [entry] : []), ...space.inside(from)]) gone(one)
-    for (const path of emptiedIn(space, from)) space.emptied.delete(path)
+    if (entry) gone(entry)
+    goneWithAll(from)
     moves = entry && entry.kind !== 'folder' ? space.moves : -1
   }
   const tells = (stuck: ReadonlyMap<string, Stuck>) => {
@@ -209,7 +231,11 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   paths = space.paths()
   if (!space.emptied.size && [...entries.values()].every(isHome)) return []
   for (;;) {
-    if (!asLooked()) looks()
+    if (!asLooked()) {
+      looks()
+      while (await adoptsAny());
+      continue
+    }
     const step = nextStep(layout)
     if (step.do !== 'rest') await does(step)
     else {
