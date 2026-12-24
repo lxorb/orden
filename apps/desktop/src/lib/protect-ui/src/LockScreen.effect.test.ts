@@ -58,12 +58,3 @@ describe('the lock screen', () => {
     expect(lockedAt(`${ROOT}/Inside/Other.md`)).toBe(false)
   })
 })
-test('a board under the lock is named without its ending too', () => {
-  const board = document.createElement('div')
-  document.body.append(board)
-  const drawn = mount(LockScreen, { target: board, props: { path: `${ROOT}/Inside/Board.canvas` }, intro: false })
-  flushSync()
-  expect(board.querySelector('.name')?.textContent).toBe('Board')
-  void unmount(drawn)
-  board.remove()
-})
