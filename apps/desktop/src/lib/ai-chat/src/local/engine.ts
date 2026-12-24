@@ -1,5 +1,6 @@
 import { unawaited } from '@orden/contracts'
-import { ending, until } from '../chat/stopping'
+import { reachOf } from '../chat/reach'
+import { atMost, ending, until } from '../chat/stopping'
 import { readOutside, sinceCompaction, summaryOf, textOf, userStep } from '../chat/transcript'
 import { estimateText, spend } from '../chat/usage'
 import { windowOf } from '../chat/window'
@@ -94,9 +95,7 @@ function seeded(thread: Thread, instructions: string, message: string, window: n
   const kept = said.slice(from)
   return { text: promptFor([...rules, ...head, ...(from ? [note(from)] : []), ...kept, asked]), left: from }
 }
-function reachOf(thread: Thread): string {
-  return JSON.stringify([thread.mode, thread.space, thread.without ?? [], thread.only ?? null])
-}
+const reachKey = (thread: Thread): string => JSON.stringify([thread.mode, reachOf(thread)])
 export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
   const sessions = new Map<string, Live>()
   const running = new Map<string, (text: string) => void>()
@@ -121,7 +120,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     const login = await until(signal, ai.login(provider.id))
     const held = sessions.get(thread.id)
     const mine = held?.session.opening.login === login && held.account === provider.id
-    const fits = mine && held.reach === reachOf(thread) && held.standing === instructionsKept.text
+    const fits = mine && held.reach === reachKey(thread) && held.standing === instructionsKept.text
     const knows = held?.told === null || held?.told === asked
     if (held && !held.session.ended && fits && knows) return held
     if (held) await until(signal, held.session.close())
@@ -138,9 +137,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
           model: thread.model || null,
           effort: levelOf(kind, thread.effort),
           thread: thread.id,
-          ...(thread.without?.length ? { without: thread.without } : {}),
-          ...(thread.only ? { only: thread.only } : {}),
-          ...(thread.space ? { space: thread.space } : {}),
+          ...reachOf(thread),
         },
         (said) => {
           if (box.live?.hear) box.live.hear(said)
@@ -151,7 +148,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     )
     const live: Live = {
       session,
-      reach: reachOf(thread),
+      reach: reachKey(thread),
       standing: instructionsKept.text,
       model: thread.model,
       effort: thread.effort,
@@ -332,9 +329,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       const live = sessions.get(thread.id)
       if (!live || live.session.ended || running.has(thread.id) || signal.aborted) return
       const read: (line: string) => Read = PROGRAMS[kind].reader()
-      let timer: ReturnType<typeof setTimeout> | undefined
       const compacted = new Promise<void>((done) => {
-        timer = setTimeout(done, 120_000)
         live.hear = (said) => {
           const told = said.kind === 'line' ? read(said.line) : {}
           pay(thread, live, told, 'compaction')
@@ -343,11 +338,10 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
         live.session.say({ kind: 'compact', focus: focus ?? '' }).catch(() => done())
       })
       try {
-        await until(signal, compacted)
+        await until(signal, atMost(120_000, compacted, undefined))
       } catch {
         letGo(thread.id)
       } finally {
-        clearTimeout(timer)
         live.hear = null
       }
     },

@@ -4,6 +4,7 @@ import { workspace } from '../../../workspace/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
 import { isEffort, type Mode, text as textIn, type Thread, usable, ai } from '../../../ai-providers/src/api'
 import { answerFor, type Helper, helpers } from './helpers.svelte'
+import { atMost } from '../chat/stopping'
 import type { Offered } from './route'
 import { agentOf } from '../review/changes'
 
@@ -118,19 +119,10 @@ async function offered(over: AbortSignal | undefined): Promise<Offered[]> {
   const { chat } = await import('../store/chat.svelte')
   const usableOnes = ai.providers.filter(usable)
   const listed = await Promise.all(
-    usableOnes.map(async (provider) => {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      let gaveUp: () => void = () => undefined
-      const late = new Promise<[]>((done) => {
-        gaveUp = () => done([])
-        timer = setTimeout(gaveUp, LISTING)
-        over?.addEventListener('abort', gaveUp, { once: true })
-      })
-      const models = await Promise.race([chat.loadModels(provider), late])
-      clearTimeout(timer)
-      over?.removeEventListener('abort', gaveUp)
-      return { provider, models }
-    }),
+    usableOnes.map(async (provider) => ({
+      provider,
+      models: await atMost(LISTING, chat.loadModels(provider), [], over),
+    })),
   )
   inTime(over)
   return listed

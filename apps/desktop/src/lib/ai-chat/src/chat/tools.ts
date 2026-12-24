@@ -4,6 +4,7 @@ import type { Provider } from '../../../ai-providers/src/api'
 import { rightsKey } from '../../../ai-providers/src/api'
 import type { Mode, Thread, ToolOutput } from '../../../ai-providers/src/api'
 import { heardTools } from './outside'
+import { reachOf } from './reach'
 import { record, text, type ToolDef } from './wire'
 
 export interface Tools {
@@ -12,11 +13,6 @@ export interface Tools {
   context(provider: Provider, thread: string): Promise<string>
 }
 type Called = Pick<Thread, 'id' | 'space' | 'without' | 'only'>
-const reachOf = (thread: Called) => ({
-  ...(thread.without?.length ? { without: thread.without } : {}),
-  ...(thread.only ? { only: thread.only } : {}),
-  ...(thread.space ? { space: thread.space } : {}),
-})
 interface Listed {
   instructions: string
   tools: ToolDef[]

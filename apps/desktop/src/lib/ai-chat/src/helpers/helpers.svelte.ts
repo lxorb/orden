@@ -1,7 +1,8 @@
 import { invoke } from '../../../platform/src/api'
 import { keepThread, newThread } from '../chat/threads'
-import { textOf, untrusted } from '../chat/transcript'
-import type { Effort, Mode, Thread } from '../../../ai-providers/src/api'
+import { atMost } from '../chat/stopping'
+import { errorText, textOf, untrusted } from '../chat/transcript'
+import { type Effort, type Mode, present, type Thread } from '../../../ai-providers/src/api'
 import { keptUnder } from '../chat/reach'
 import { tasks } from '../commands/tasks.svelte'
 import type { Ended } from '../commands/types'
@@ -88,14 +89,7 @@ class Helpers {
     const route = routed(asked.model, offered, parentProvider)
     if ('refused' in route) return route
     const thread = newThread(asked.space, route.provider.id, route.model, asked.effort ?? 'auto', asked.mode)
-    keptUnder(
-      {
-        mode: asked.mode,
-        ...(asked.without ? { without: [...asked.without] } : {}),
-        ...(asked.only ? { only: [...asked.only] } : {}),
-      },
-      thread,
-    )
+    keptUnder(asked, thread)
     const named = [asked.description, asked.prompt.split('\n')[0]?.slice(0, 60)].find(Boolean)
     thread.title = `↳ ${named ?? ''}`
     if (from) thread.parent = from
@@ -124,25 +118,12 @@ class Helpers {
         .run(thread, text, stopper.signal)
         .then(
           (ended) => {
-            const state: HelperState =
-              stopper.signal.aborted || ended.stop === 'stopped'
-                ? 'stopped'
-                : ended.stop === 'error'
-                  ? 'failed'
-                  : 'done'
-            this.set(helper.id, {
-              state,
-              answer: textOf(ended.turn?.parts).trim(),
-              ...(ended.outside ? { outside: true } : {}),
-              ...(ended.error ? { error: ended.error } : {}),
-            })
+            const { outside, error } = ended
+            const stopped = stopper.signal.aborted || ended.stop === 'stopped'
+            const state = stopped ? 'stopped' : ended.stop === 'error' ? 'failed' : 'done'
+            this.set(helper.id, { state, answer: textOf(ended.turn?.parts).trim(), ...present({ outside, error }) })
           },
-          (error: unknown) => {
-            this.set(helper.id, {
-              state: 'failed',
-              error: error instanceof Error ? error.message : String(error),
-            })
-          },
+          (error: unknown) => this.set(helper.id, { state: 'failed', error: errorText(error) }),
         )
         .finally(() => {
           clearTimeout(late)
@@ -155,18 +136,7 @@ class Helpers {
   }
   async wait(id: string, ms: number, until?: AbortSignal): Promise<Helper | null> {
     const end = this.ends.get(id)
-    if (end && !until?.aborted) {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      let stop: () => void = () => undefined
-      const waiting = new Promise<void>((done) => {
-        stop = done
-        timer = setTimeout(done, ms)
-        until?.addEventListener('abort', stop, { once: true })
-      })
-      await Promise.race([end, waiting])
-      clearTimeout(timer)
-      until?.removeEventListener('abort', stop)
-    }
+    if (end) await atMost(ms, end, undefined, until)
     return this.get(id)
   }
   startedUnder(parent: Thread, child: Thread): void {

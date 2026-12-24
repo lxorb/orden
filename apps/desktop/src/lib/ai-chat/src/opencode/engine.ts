@@ -3,7 +3,7 @@ import type { Engine, ModelInfo, Thread, Turn } from '../../../ai-providers/src/
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
 import { found, onePerKey } from '../../../platform/src/api'
-import { ending, until } from '../chat/stopping'
+import { atMost, ending, until } from '../chat/stopping'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { errorText, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
@@ -100,7 +100,7 @@ export function createOpenCodeEngine(
       await until(signal, wiring.abort(session))
       return running || null
     }
-    const asked = () => Promise.race([taken(), after(LOOKS_FOR, null)]).catch(() => null)
+    const asked = () => atMost(LOOKS_FOR, taken(), null).catch(() => null)
     return found(asked, { waits: STOPS, signal })
   }
   async function fellQuiet(
@@ -115,7 +115,7 @@ export function createOpenCodeEngine(
       await until(signal, after(LOOK_EVERY, null))
       const going = await until(
         signal,
-        Promise.race([wiring.busy(session), after(LOOKS_FOR, null)]).catch(() => null),
+        atMost(LOOKS_FOR, wiring.busy(session), null).catch(() => null),
       )
       if (going === false && !begun() && Date.now() - asked < LOOKS_FOR) continue
       if (going === null && last === null) return { stop: 'error', text: FAILED }

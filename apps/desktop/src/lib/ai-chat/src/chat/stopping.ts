@@ -16,6 +16,22 @@ export function until<T>(signal: AbortSignal, work: Promise<T>, late?: (value: T
     work.finally(() => signal.removeEventListener('abort', stop)).then(resolve, reject)
   })
 }
+export function atMost<T, Late>(ms: number, work: Promise<T>, late: Late, over?: AbortSignal): Promise<T | Late> {
+  return new Promise((resolve, reject) => {
+    const settled = () => {
+      clearTimeout(timer)
+      over?.removeEventListener('abort', give)
+    }
+    const give = () => {
+      settled()
+      resolve(late)
+    }
+    const timer = setTimeout(give, ms)
+    over?.addEventListener('abort', give)
+    if (over?.aborted) give()
+    work.finally(settled).then(resolve, reject)
+  })
+}
 export async function* each<T>(signal: AbortSignal, source: AsyncGenerator<T>): AsyncGenerator<T> {
   try {
     for (;;) {
