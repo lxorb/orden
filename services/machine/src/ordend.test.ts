@@ -41,7 +41,11 @@ function machine(call: (url: string) => Promise<number> = () => Promise.resolve(
   return { ordend, said, state, attach: () => ordend.attach((frame) => said.push(frame)) }
 }
 const NO_PROCESS = 4_194_305
-async function holding(state: string, session: string, { later = false, exited = null as Exit | null } = {}) {
+async function holding(
+  state: string,
+  session: string,
+  { later = false, exited = null as Exit | null, name = 'shell-1' } = {},
+) {
   const heard: ToHolder[] = []
   const sockets = new Set<Socket>()
   let answer: () => void = () => undefined
@@ -70,6 +74,7 @@ async function holding(state: string, session: string, { later = false, exited =
           cols: 80,
           rows: 24,
           exited,
+          name,
         }),
       )
     })
@@ -231,4 +236,24 @@ test('an ended session is started again by an open, but not by a watcher’s', a
   expect(await alive()).toEqual([false])
   await ordend.receive(open)
   expect(await alive()).toEqual([true])
+})
+test('a key for a shell that ended is not typed into the next one', async () => {
+  const { ordend, said, attach, state } = machine()
+  const type = (shell: string, data: string) =>
+    ordend.receive({ t: 'in', session: 's_1', data: new TextEncoder().encode(data), key: { shell, line: 'a/b', n: 1 } })
+  attach()
+  const first = await holding(state, 's_1')
+  await ordend.receive({ t: 'open', session: 's_1', cols: 80, rows: 24 })
+  await vi.waitFor(() => expect(said).toContainEqual({ t: 'shell', session: 's_1', id: 'shell-1' }))
+  first.exits(0)
+  await vi.waitFor(() => expect(said).toContainEqual({ t: 'ended', session: 's_1', code: 0 }))
+  first.gone()
+  const second = await holding(state, 's_1', { later: true, name: 'shell-2' })
+  await ordend.receive({ t: 'open', session: 's_1', cols: 80, rows: 24 })
+  await type('shell-1', 'rm')
+  second.answer()
+  await vi.waitFor(() => expect(said).toContainEqual({ t: 'shell', session: 's_1', id: 'shell-2' }))
+  await type('shell-2', 'ls')
+  const typed = () => second.heard.flatMap((one) => (one.t === 'in' ? [new TextDecoder().decode(one.data)] : []))
+  await vi.waitFor(() => expect(typed()).toEqual(['ls']))
 })

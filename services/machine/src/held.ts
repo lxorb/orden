@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 import {
+  type Counted,
   frameOf,
   Frames,
   type FromHolder,
@@ -20,6 +21,7 @@ const LOOK_EVERY = 25
 export interface Events {
   out(seq: number, data: Uint8Array): void
   exit(code: number | null): void
+  took?(count: Counted): void
 }
 const waited = (ms: number) => new Promise((settle) => setTimeout(settle, ms))
 export function socketOf(holds: string, session: string): string {
@@ -107,8 +109,8 @@ export class Held {
     this.say({ t: 'attach', since })
     for (const frame of this.waiting.splice(0)) this.say(frame)
   }
-  write(data: Uint8Array): void {
-    this.tell({ t: 'in', data })
+  write(data: Uint8Array, count?: Counted): void {
+    this.tell({ t: 'in', data, ...(count ? { count } : {}) })
   }
   resize(cols: number, rows: number): void {
     this.tell({ t: 'size', cols, rows })
@@ -145,6 +147,7 @@ export class Held {
   private heard(frame: FromHolder): void {
     if (frame.t === 'out') this.events.out(frame.seq, frame.data)
     else if (frame.t === 'exit') this.end(frame.code)
+    else if (frame.t === 'took') this.events.took?.(frame)
   }
   private gone(): void {
     if (!this.letGo) this.end(null)

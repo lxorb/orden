@@ -1,4 +1,4 @@
-export const HOLD_VERSION = 1
+export const HOLD_VERSION = 2
 export const HOLD_SPEC = 'ORDEND_HOLD'
 export interface Spec {
   socket: string
@@ -9,6 +9,7 @@ export interface Spec {
   cols: number
   rows: number
   base: number
+  name: string
 }
 export function specOf(raw: string | undefined): Spec | null {
   let spec: Partial<Spec>
@@ -17,12 +18,12 @@ export function specOf(raw: string | undefined): Spec | null {
   } catch {
     return null
   }
-  const { socket, cgroup, file, args, cwd, cols, rows, base } = spec
+  const { socket, cgroup, file, args, cwd, cols, rows, base, name } = spec
   if (typeof socket !== 'string' || typeof file !== 'string' || typeof cwd !== 'string') return null
   if (!Array.isArray(args) || !args.every((one) => typeof one === 'string')) return null
   if (cgroup !== null && typeof cgroup !== 'string') return null
-  if (!isSize(cols) || !isSize(rows) || !isCount(base)) return null
-  return { socket, cgroup, file, args, cwd, cols, rows, base }
+  if (!isSize(cols) || !isSize(rows) || !isCount(base) || typeof name !== 'string') return null
+  return { socket, cgroup, file, args, cwd, cols, rows, base, name }
 }
 export interface Exit {
   code: number | null
@@ -38,16 +39,26 @@ export interface Hello {
   cols: number
   rows: number
   exited: Exit | null
+  name: string | null
 }
-export type FromHolder = Hello | { t: 'out'; seq: number; data: Uint8Array } | ({ t: 'exit' } & Exit)
+export interface Counted {
+  line: string
+  n: number
+}
+export type FromHolder =
+  Hello | ({ t: 'took' } & Counted) | { t: 'out'; seq: number; data: Uint8Array } | ({ t: 'exit' } & Exit)
 export type ToHolder =
-  { t: 'attach'; since: number } | { t: 'in'; data: Uint8Array } | { t: 'size'; cols: number; rows: number }
+  | { t: 'attach'; since: number }
+  | { t: 'in'; data: Uint8Array; count?: Counted }
+  | { t: 'size'; cols: number; rows: number }
 const HELLO = 1
 const OUT = 2
 const EXIT = 3
+const TOOK = 4
 const ATTACH = 10
 const IN = 11
 const SIZE = 12
+const COUNTED = 13
 const MOST_FRAME = 16 * 1024 * 1024
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -68,6 +79,14 @@ function offsetThen(seq: number, data: Uint8Array): Uint8Array {
   body.set(data, 8)
   return body
 }
+function countedThen(count: Counted, data: Uint8Array): Uint8Array {
+  const head = encoder.encode(JSON.stringify(count))
+  const body = new Uint8Array(2 + head.length + data.length)
+  new DataView(body.buffer).setUint16(0, head.length)
+  body.set(head, 2)
+  body.set(data, 2 + head.length)
+  return body
+}
 export function frameOf(frame: FromHolder | ToHolder): Uint8Array {
   switch (frame.t) {
     case 'hello':
@@ -76,10 +95,12 @@ export function frameOf(frame: FromHolder | ToHolder): Uint8Array {
       return framed(OUT, offsetThen(frame.seq, frame.data))
     case 'exit':
       return json(EXIT, { code: frame.code })
+    case 'took':
+      return json(TOOK, { line: frame.line, n: frame.n })
     case 'attach':
       return json(ATTACH, { since: frame.since })
     case 'in':
-      return framed(IN, frame.data)
+      return frame.count ? framed(COUNTED, countedThen(frame.count, frame.data)) : framed(IN, frame.data)
     case 'size':
       return json(SIZE, { cols: frame.cols, rows: frame.rows })
   }
@@ -125,6 +146,9 @@ const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 const isSize = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 1000
+function countOf(value: Record<string, unknown> | null): Counted | null {
+  return typeof value?.line === 'string' && isCount(value.n) ? { line: value.line, n: value.n } : null
+}
 function exitOf(value: unknown): Exit | null {
   if (typeof value !== 'object' || value === null) return null
   const code = (value as { code?: unknown }).code
@@ -142,6 +166,10 @@ export function fromHolderOf(raw: Raw): FromHolder | null {
     const exit = exitOf(value)
     return exit && { t: 'exit', ...exit }
   }
+  if (raw.kind === TOOK) {
+    const count = countOf(value)
+    return count && { t: 'took', ...count }
+  }
   if (raw.kind !== HELLO) return null
   const { v, holder, shell, base, from, end, cols, rows } = value
   if (typeof v !== 'number' || v < 1) return null
@@ -149,10 +177,28 @@ export function fromHolderOf(raw: Raw): FromHolder | null {
   if (!isSize(cols) || !isSize(rows) || from < base || end < from) return null
   const exited = value.exited === null ? null : exitOf(value.exited)
   if (exited === null && value.exited !== null) return null
-  return { t: 'hello', v, holder, shell, base, from, end, cols, rows, exited }
+  return {
+    t: 'hello',
+    v,
+    holder,
+    shell,
+    base,
+    from,
+    end,
+    cols,
+    rows,
+    exited,
+    name: typeof value.name === 'string' ? value.name : null,
+  }
 }
 export function toHolderOf(raw: Raw): ToHolder | null {
   if (raw.kind === IN) return { t: 'in', data: raw.body }
+  if (raw.kind === COUNTED) {
+    if (raw.body.length < 2) return null
+    const at = 2 + new DataView(raw.body.buffer, raw.body.byteOffset).getUint16(0)
+    const count = countOf(parsed(raw.body.subarray(2, at)))
+    return count && { t: 'in', data: raw.body.subarray(at), count }
+  }
   const value = parsed(raw.body)
   if (!value) return null
   if (raw.kind === ATTACH) return isCount(value.since) ? { t: 'attach', since: value.since } : null

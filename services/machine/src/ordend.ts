@@ -76,6 +76,7 @@ export class Ordend {
   }
   attach(send: ((frame: OrdendFrame) => void) | null): void {
     this.link = send
+    if (send) for (const session of this.sessions.values()) session.tell()
   }
   private send(frame: OrdendFrame): void {
     this.link?.(frame)
@@ -125,9 +126,10 @@ export class Ordend {
         } else if (!session.alive && !frame.watching) {
           session.restart()
         }
+        this.sessions.get(frame.session)?.tell()
         return
       case 'in':
-        session?.input(frame.data)
+        session?.input(frame.data, frame.key)
         if (session) this.lastTyped = frame.session
         return
       case 'size':

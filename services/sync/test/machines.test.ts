@@ -891,9 +891,9 @@ describe('a machine', () => {
     const running = await machine(env, ID, user)
     await ownerIn(running)
     const writer = await join(running, { who: idOf(WRITER), role: 'write', cols: 60, rows: 20 })
-    expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: false })
+    expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: false, keys: true })
     await tell(running, 'typing', { 'x-orden-term': 'term-1', 'x-orden-typing': 'writers' })
-    expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true })
+    expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true, keys: true })
     running.host.link_?.take()
     await say(running, writer, { t: 'in', data: 'ls\r' })
     const sent = running.host.link_?.take() ?? []
@@ -1019,12 +1019,12 @@ describe('a machine', () => {
       )
       .run(WRITER)
     await tell(running, 'revoke')
-    expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true })
+    expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true, keys: true })
     env.db.prepare("delete from space_members where email = ? and item = 'term-1'").run(WRITER)
     env.justBefore(/^with pairs/, () => void say(running, writer, { t: 'size', cols: 120, rows: 40 }))
     await tell(running, 'revoke')
     expect(writer.closedWith).toBeNull()
-    expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true })
+    expect(writer.of('role').at(-1)).toEqual({ t: 'role', type: true, keys: true })
     expect(writer.deserializeAttachment()).toMatchObject({ cols: 120, rows: 40 })
   })
   test('the minute closes what the rows no longer let in, even when nobody said', async () => {
@@ -1329,6 +1329,72 @@ describe('a machine', () => {
     await ordend(running, { t: 'screen', session: 'session-1', seq: 10, cols: 80, rows: 24, data: '$ ' })
     expect(owner.of('screen')).toHaveLength(1)
   })
+  test('a window that comes back to another shell than it read is given that one’s screen', async () => {
+    const running = await machine(env, ID, user)
+    const first = await ownerIn(running)
+    await say(running, first, { t: 'hello', cols: 80, rows: 24 })
+    await ordend(running, { t: 'shell', session: 'session-1', id: 'second' })
+    running.host.link_?.take()
+    await say(running, first, { t: 'hello', cols: 80, rows: 24, since: 6, shell: 'first' })
+    expect(running.host.link_?.take()).toContainEqual({ t: 'want', session: 'session-1', since: 0 })
+    await say(running, first, { t: 'hello', cols: 80, rows: 24, since: 6, shell: 'second' })
+    expect(running.host.link_?.take()).toContainEqual({ t: 'want', session: 'session-1', since: 6 })
+  })
+  test('somebody let in to type is told with it which shell runs', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    const writer = await join(running, { who: idOf(WRITER), role: 'write' })
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    await ordend(running, { t: 'shell', session: 'session-1', id: 'first' })
+    const before = writer.said.length
+    await tell(running, 'typing', { 'x-orden-term': 'term-1', 'x-orden-typing': 'writers' })
+    expect(writer.said.slice(before)).toEqual([
+      { t: 'role', type: true, keys: true },
+      { t: 'shell', id: 'first' },
+    ])
+  })
+  test('how far a typist got is said to them alone, under the name they gave', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
+    await say(running, writer, { t: 'in', data: 'a', key: { shell: 'first', line: 'line', n: 1 } })
+    const typed = running.host.link_?.take().find((one) => one.t === 'in')
+    const line = typed?.t === 'in' ? typed.key?.line : undefined
+    await ordend(running, { t: 'took', session: 'session-1', line: line ?? '', n: 1 })
+    expect(writer.of('took')).toEqual([{ t: 'took', line: 'line', n: 1 }])
+    expect(owner.of('took')).toEqual([])
+  })
+  test('a shell started again on a machine that sleeps wakes it', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await join(running, { who: user, owns: true, role: 'owner' })
+    expect(await running.machine.state()).toBe('asleep')
+    await say(running, owner, { t: 'start' })
+    await vi.waitFor(async () => expect(await running.machine.state()).toBe('awake'))
+  })
+  test('a numbered key is passed on or given back, and never kept', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await join(running, { who: user, owns: true, role: 'owner' })
+    const key = { shell: 'first', line: 'line', n: 1 }
+    await say(running, owner, { t: 'in', data: 'a', key })
+    expect(owner.of('back')).toEqual([{ t: 'back', line: 'line', n: 1 }])
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    expect(typedInto(running)).toEqual([])
+    await say(running, owner, { t: 'in', data: 'a', key })
+    expect(typedInto(running)).toEqual(['a'])
+    owner.said.length = 0
+    let n = 1
+    while (!owner.of('refused').length) await say(running, owner, { t: 'in', data: 'a', key: { ...key, n: ++n } })
+    await pass(1000)
+    expect(owner.of('back')).toEqual([{ t: 'back', line: 'line', n }])
+  })
+  test('somebody who may type but not start the machine is told so when it sleeps', async () => {
+    const running = await machine(env, ID, user)
+    const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
+    await say(running, writer, { t: 'wake' })
+    await vi.waitFor(() => expect(writer.of('refused')).toEqual([{ t: 'refused', error: 'owner' }]))
+    expect(await running.machine.state()).toBe('asleep')
+  })
   test('what the terminal answers a shell started again reaches it', async () => {
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
@@ -1337,6 +1403,23 @@ describe('a machine', () => {
     await say(running, owner, { t: 'start' })
     await say(running, owner, { t: 'in', data: '\x1b[?1;2c' })
     expect(typedInto(running)).toEqual(['\x1b[?1;2c'])
+  })
+  test('a key on its way when the shell ended starts no other shell', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    const opens = () => (running.host.link_?.take() ?? []).filter((frame) => frame.t === 'open').length
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    expect(opens()).toBe(1)
+    await ordend(running, { t: 'ended', session: 'session-1', code: 0 })
+    await say(running, owner, { t: 'in', data: 'a', key: { shell: 'shell-1', line: 'l', n: 1 } })
+    await say(running, owner, { t: 'wake' })
+    expect(opens()).toBe(0)
+    expect(owner.of('back')).toHaveLength(1)
+    expect(owner.of('ended')).toHaveLength(2)
+    await say(running, owner, { t: 'start' })
+    await say(running, owner, { t: 'wake' })
+    expect(opens()).toBe(1)
+    expect(owner.of('ended')).toHaveLength(2)
   })
   test('keys that wait are typed only for somebody who may still type', async () => {
     const running = await machine(env, ID, user)

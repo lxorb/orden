@@ -8,6 +8,7 @@ import { HubState } from './hub-fakes'
 class FakeLink {
   readonly sent: MachineFrame[] = []
   onSleep: (() => void) | null = null
+  onSent: ((frame: MachineFrame) => void) | null = null
   silent = false
   closed = false
   get readyState() {
@@ -17,6 +18,7 @@ class FakeLink {
   send(bytes: Uint8Array) {
     const frame = unframe(bytes) as MachineFrame
     this.sent.push(frame)
+    this.onSent?.(frame)
     if (frame.t === 'sleep') queueMicrotask(() => this.onSleep?.())
     if (frame.t === 'ping' && !this.silent) queueMicrotask(() => this.say({ t: 'pong' }))
   }
@@ -107,6 +109,7 @@ class FakeHost implements MachineHost {
 }
 export class MachineSocket {
   readonly said: { t: string; [key: string]: unknown }[] = []
+  onSaid: ((data: string | Uint8Array) => void) | null = null
   readonly bytes: Uint8Array[] = []
   readyState = 1
   closedWith: { code: number | undefined; reason: string | undefined } | null = null
@@ -114,6 +117,7 @@ export class MachineSocket {
   readonly tags: string[] = []
   private attachment: unknown = null
   send(data: string | Uint8Array) {
+    this.onSaid?.(data)
     if (typeof data === 'string') this.said.push(JSON.parse(data) as { t: string })
     else this.bytes.push(data)
   }
@@ -155,8 +159,10 @@ export async function join(
   running: Running,
   viewer: Partial<Viewer> & { who: string },
   wake = 'no',
+  made?: (socket: MachineSocket) => void,
 ): Promise<MachineSocket> {
   const socket = new MachineSocket()
+  made?.(socket)
   await running.machine.enter(
     socket as unknown as WebSocket,
     {

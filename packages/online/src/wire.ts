@@ -39,7 +39,8 @@ export const IMAGE_PART = (MOST_INPUT / 4) * 3
 export const isImageId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-z0-9]{16,64}$/.test(value)
 export const socketPath = (term: string): string => `/v2/online/${encodeURIComponent(term)}/socket`
-export type Refusal = 'gone' | 'role' | 'list' | 'allowance' | 'budget' | 'off' | 'flag' | 'sessions' | 'rate' | 'large'
+export type Refusal =
+  'gone' | 'role' | 'list' | 'allowance' | 'budget' | 'off' | 'flag' | 'sessions' | 'rate' | 'large' | 'owner'
 export const REFUSALS: readonly Refusal[] = [
   'gone',
   'role',
@@ -51,6 +52,7 @@ export const REFUSALS: readonly Refusal[] = [
   'sessions',
   'rate',
   'large',
+  'owner',
 ]
 export type DownReason = SleepReason | 'flag' | 'stopped' | 'restart'
 const DOWN_REASONS: readonly DownReason[] = ['idle', 'allowance', 'budget', 'off', 'flag', 'stopped', 'restart']
@@ -64,11 +66,17 @@ interface Person {
   device: string
   typing: boolean
 }
+export interface Key {
+  shell: string
+  line: string
+  n: number
+}
 export type ClientFrame =
-  | { t: 'hello'; since?: number; cols: number; rows: number; hold?: true }
+  | { t: 'hello'; since?: number; shell?: string; cols: number; rows: number; hold?: true }
   | { t: 'take' }
   | { t: 'leave' }
-  | { t: 'in'; data: string }
+  | { t: 'in'; data: string; raw?: true; key?: Key }
+  | { t: 'wake' }
   | { t: 'size'; cols: number; rows: number }
   | { t: 'start' }
   | { t: 'resume' }
@@ -89,7 +97,10 @@ export type ServerFrame =
   | { t: 'program'; name: string | null; title: string | null; mark: string | null }
   | { t: 'machine'; state: MachineState; reason?: DownReason }
   | { t: 'link'; up: boolean }
-  | { t: 'role'; type: boolean }
+  | { t: 'role'; type: boolean; keys?: true }
+  | { t: 'shell'; id: string | null }
+  | { t: 'took'; line: string; n: number }
+  | { t: 'back'; line: string; n: number }
   | { t: 'ended'; code: number | null }
   | { t: 'refused'; error: Refusal }
   | { t: 'browse'; url: string }
@@ -116,7 +127,7 @@ export function outOf(bytes: Uint8Array): { seq: number; data: Uint8Array } | nu
 }
 export type MachineFrame =
   | { t: 'open'; session: string; cols: number; rows: number; watching?: true }
-  | { t: 'in'; session: string; data: Uint8Array }
+  | { t: 'in'; session: string; data: Uint8Array; key?: Key }
   | { t: 'size'; session: string; cols: number; rows: number }
   | { t: 'want'; session: string; since: number }
   | { t: 'close'; session: string }
@@ -153,6 +164,8 @@ export type OrdendFrame =
       mark: string | null
     }
   | { t: 'ended'; session: string; code: number | null }
+  | { t: 'shell'; session: string; id: string | null }
+  | { t: 'took'; session: string; line: string; n: number }
   | { t: 'activity'; activity: Activity }
   | { t: 'saved' }
   | { t: 'browse'; session: string; url: string }
@@ -186,6 +199,16 @@ const isPathOrNone = (value: unknown): value is string | null =>
   value === null || (typeof value === 'string' && value.startsWith('/') && value.length <= LONGEST_TITLE)
 const isPart = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MOST_INPUT && /^[A-Za-z0-9+/]*={0,2}$/.test(value)
+function keyOf(value: unknown): Key | null {
+  if (!isRecord(value)) return null
+  const { shell, line, n } = value
+  return isId(shell) && isId(line) && isCount(n) ? { shell, line, n } : null
+}
+function inOf<T extends object>(value: Fields, read: T): (T & { key?: Key }) | null {
+  if (value.key === undefined) return read
+  const key = keyOf(value.key)
+  return key && { ...read, key }
+}
 const oneOf = <T>(list: readonly T[], value: unknown): value is T => list.some((one) => one === value)
 function parsed(raw: string): unknown {
   try {
@@ -237,12 +260,14 @@ export function clientFrameOf(raw: string): ClientFrame | null {
   if (!isRecord(value)) return null
   switch (value.t) {
     case 'hello': {
-      const { since, cols, rows } = value
+      const { since, shell, cols, rows } = value
       if (!isCells(cols) || !isCells(rows)) return null
       if (since !== undefined && !isCount(since)) return null
+      if (shell !== undefined && !isId(shell)) return null
       return {
         t: 'hello',
         ...(since === undefined ? {} : { since }),
+        ...(shell === undefined ? {} : { shell }),
         cols,
         rows,
         ...(value.hold === true ? { hold: true as const } : {}),
@@ -250,9 +275,11 @@ export function clientFrameOf(raw: string): ClientFrame | null {
     }
     case 'take':
     case 'leave':
+    case 'wake':
       return { t: value.t }
     case 'in':
-      return typeof value.data === 'string' && value.data.length <= MOST_INPUT ? { t: 'in', data: value.data } : null
+      if (typeof value.data !== 'string' || value.data.length > MOST_INPUT) return null
+      return inOf(value, { t: 'in' as const, data: value.data, ...(value.raw === true ? { raw: true as const } : {}) })
     case 'size':
       return isCells(value.cols) && isCells(value.rows) ? { t: 'size', cols: value.cols, rows: value.rows } : null
     case 'start':
@@ -269,7 +296,10 @@ export function clientFrameOf(raw: string): ClientFrame | null {
       return null
   }
 }
-type SessionFrame = Extract<ServerFrame, { t: 'screen' | 'program' | 'ended' | 'browse' | 'called' | 'image' }>
+type SessionFrame = Extract<
+  ServerFrame,
+  { t: 'screen' | 'program' | 'ended' | 'browse' | 'called' | 'image' | 'shell' | 'took' }
+>
 function sessionFrameOf(value: Fields): SessionFrame | null | undefined {
   switch (value.t) {
     case 'screen': {
@@ -282,6 +312,10 @@ function sessionFrameOf(value: Fields): SessionFrame | null | undefined {
     }
     case 'ended':
       return isCode(value.code) ? { t: 'ended', code: value.code } : null
+    case 'shell':
+      return value.id === null || isId(value.id) ? { t: 'shell', id: value.id } : null
+    case 'took':
+      return isId(value.line) && isCount(value.n) ? { t: 'took', line: value.line, n: value.n } : null
     case 'browse':
       return isWebUrl(value.url) ? { t: 'browse', url: value.url } : null
     case 'called':
@@ -326,7 +360,10 @@ export function serverFrameOf(raw: string): ServerFrame | null {
     case 'link':
       return typeof value.up === 'boolean' ? { t: 'link', up: value.up } : null
     case 'role':
-      return typeof value.type === 'boolean' ? { t: 'role', type: value.type } : null
+      if (typeof value.type !== 'boolean') return null
+      return { t: 'role', type: value.type, ...(value.keys === true ? { keys: true as const } : {}) }
+    case 'back':
+      return isId(value.line) && isCount(value.n) ? { t: 'back', line: value.line, n: value.n } : null
     case 'refused':
       return oneOf(REFUSALS, value.error) ? { t: 'refused', error: value.error } : null
     case 'note':
@@ -364,7 +401,7 @@ export function machineFrameOf(bytes: Uint8Array): MachineFrame | null {
         : null
     case 'in':
       return value.data instanceof Uint8Array && value.data.length <= MOST_INPUT
-        ? { t: 'in', session, data: value.data }
+        ? inOf(value, { t: 'in' as const, session, data: value.data })
         : null
     case 'want':
       return isCount(value.since) ? { t: 'want', session, since: value.since } : null
