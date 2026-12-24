@@ -38,6 +38,12 @@ class Machine {
   heard = ''
   readonly asked: string[] = []
   printed = 0
+  history = 0
+  shown = -1
+  parked = false
+  owed = false
+  slow = false
+  stirred = 0
   up = true
   state: 'awake' | 'asleep' | 'starting' = 'awake'
   enteredAt = 0
@@ -52,7 +58,7 @@ class Machine {
   print(text: string) {
     if (this.state !== 'awake' || !this.up) return
     const data = new TextEncoder().encode(text)
-    if (this.line?.entered && this.line.greeted) {
+    if (this.line?.entered && this.line.greeted && !this.parked && !this.owed) {
       this.line.hears(new Uint8Array(outFrame(this.printed, data)).buffer)
     }
     this.printed += data.length
@@ -61,34 +67,58 @@ class Machine {
     const { line } = this
     if (!line || line.entered || line.readyState !== 1) return
     line.entered = true
+    this.parked = false
     this.enteredAt = Date.now()
     this.say({ t: 'role', type: true })
+    if (this.state === 'awake' && this.slow) this.say({ t: 'machine', state: 'starting' })
     this.say({ t: 'machine', state: this.state })
     if (this.state === 'awake' && !this.up) this.say({ t: 'link', up: false })
     for (const one of line.unheard.splice(0)) this.hears(one)
   }
   hears(frame: ClientFrame) {
     if (frame.t === 'hello') {
+      if (frame.since !== this.printed) this.draw()
       if (this.line) this.line.greeted = true
-      if (frame.since === undefined) this.say({ t: 'screen', seq: this.printed, cols: 80, rows: 24, data: '$ ' })
       if (this.state === 'asleep') this.wakes()
     }
     if (frame.t === 'start' || frame.t === 'take') this.asked.push(frame.t)
-    if (frame.t !== 'in') return
+    if (frame.t === 'take' && this.parked) {
+      this.parked = false
+      this.say({ t: 'hold' })
+    }
+    if (frame.t !== 'in' || this.parked) return
     this.early += frame.data
     if (this.state === 'asleep') this.wakes()
     this.flush()
   }
+  draw() {
+    this.owed = this.state !== 'awake' || !this.up || this.slow || this.parked
+    if (this.owed) return
+    this.shown = this.history
+    this.say({ t: 'screen', seq: this.printed, cols: 80, rows: 24, data: '$ ' })
+  }
+  late(slow: boolean) {
+    this.slow = slow
+    if (this.owed) this.draw()
+  }
+  hold() {
+    if (this.state !== 'awake' || !this.up || !this.line?.entered) return
+    this.parked = true
+    this.say({ t: 'held', by: 'Phone', since: 0, taken: true })
+  }
   wakes() {
+    this.stirred = Date.now()
     this.state = 'starting'
     this.say({ t: 'machine', state: 'starting' })
   }
   awake() {
     if (this.state !== 'starting') return
     this.state = 'awake'
+    this.history += 1
+    this.printed = 2
+    if (this.line) this.line.greeted = false
     this.say({ t: 'machine', state: 'awake' })
     this.flush()
-    this.print('$ ')
   }
   sleeps() {
     if (this.state !== 'awake' || !this.up) return
@@ -98,7 +128,9 @@ class Machine {
   link(up: boolean) {
     if (this.up === up || this.state !== 'awake') return
     this.up = up
+    if (!up) this.stirred = Date.now()
     this.say({ t: 'link', up })
+    if (this.owed) this.draw()
     this.flush()
   }
   private flush() {
@@ -239,6 +271,45 @@ test('a machine that really restarts says Starting machine once it is plain it i
   await elapse(5500)
   expect(line(session)).toBe('Starting machine…')
 })
+test('a machine that restarted is live only once its screen has come', async () => {
+  const session = await live()
+  far.wakes()
+  await elapse(5500)
+  expect(line(session)).toBe('Starting machine…')
+  far.slow = true
+  far.awake()
+  await elapse(1000)
+  expect([line(session), session.live]).toEqual(['Restoring…', false])
+  far.late(false)
+  await elapse(0)
+  expect([line(session), session.live]).toEqual([null, true])
+})
+test('a machine that restarted within the grace is not live for longer than that without its screen', async () => {
+  const session = await live()
+  far.wakes()
+  await elapse(3000)
+  far.late(true)
+  far.awake()
+  await elapse(2500)
+  expect([line(session), session.live]).toEqual(['Restoring…', false])
+  far.late(false)
+  await elapse(0)
+  expect([line(session), session.live]).toEqual([null, true])
+})
+test('what was typed long before is not run once the line is back', async () => {
+  const session = await live()
+  far.refuses = 100_000
+  far.line?.shut(1006)
+  typing('rm -rf old\r')
+  await elapse(4 * 60_000)
+  typing('ls ')
+  await elapse(2 * 60_000)
+  typing('new\r')
+  await elapse(2 * 60_000)
+  far.refuses = 0
+  await elapse(30_000)
+  expect([far.heard, line(session)]).toEqual(['ls new\r', null])
+})
 test('signed out elsewhere, it says at once to sign in (lxorb/orden-issues#2877)', async () => {
   const session = await live()
   far.line?.shut(4401)
@@ -297,11 +368,12 @@ function dice(seed: number) {
     return (((at ^ (at >>> 14)) >>> 0) % 100_003) % below
   }
 }
-const MANY = Number(process.env.WALK_MANY ?? 8)
+const MANY = Number(process.env.WALK_MANY ?? 30)
 const STEPS = Number(process.env.WALK_STEPS ?? 40)
 const ONLY = process.env.WALK_SEED
 async function walk(seed: number) {
   const roll = dice(seed * 7919 + 1)
+  vi.setSystemTime(1_800_000_000_000 + roll(1000))
   const session = await live()
   let typed = ''
   let downSince = Date.now()
@@ -331,13 +403,18 @@ async function walk(seed: number) {
     down: () => far.link(false),
     up: () => far.link(true),
     print: () => far.print('ok\r\n'),
+    late: () => far.late(!far.slow),
+    held: () => {
+      if (far.heard === typed) far.hold()
+    },
   }
   const names = [...Object.keys(steps), 'type', 'type', 'paste', 'up', 'awake']
   for (let step = 0; step < STEPS; step++) {
     const name = names[roll(names.length)] ?? 'type'
     did.push(name)
-    if (!('failed' in (session.status ?? {})) || (name !== 'type' && name !== 'paste')) steps[name]?.()
-    else session.reconnect()
+    const stuck = session.status && ('failed' in session.status || 'held' in session.status)
+    if (stuck && (name === 'type' || name === 'paste')) session.retry()
+    else steps[name]?.()
     await elapse([0, 5, 30, 400, 7000][roll(5)] ?? 0)
     downSince = far.up ? Date.now() : downSince
     const why = `seed ${String(seed)}: ${did.join(' ')}`
@@ -346,13 +423,21 @@ async function walk(seed: number) {
       Date.now() - Math.max(downSince, far.enteredAt) > 5500 && session.status === null,
       `${why}: hides a lost machine`,
     ).toBe(false)
+    const stale =
+      far.line?.entered &&
+      far.up &&
+      far.state === 'awake' &&
+      far.shown !== far.history &&
+      Date.now() - far.stirred > 5500
+    expect(stale && session.status === null, `${why}: shows an old screen as live`).toBeFalsy()
     expect(typed.startsWith(far.heard), `${why}: heard ${far.heard.slice(-60)}`).toBe(true)
   }
   Object.assign(far, { refuses: 0, dropsAtDoor: 0 })
+  far.late(false)
   far.link(true)
   far.awake()
   await elapse(30_000)
-  if (session.status && 'failed' in session.status) session.reconnect()
+  if (session.status && ('failed' in session.status || 'held' in session.status)) session.retry()
   await elapse(5000)
   far.awake()
   await elapse(20_000)

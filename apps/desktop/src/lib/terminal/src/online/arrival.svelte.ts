@@ -41,7 +41,7 @@ export class Arrival {
     () => (this.booted ? BOOT_PATIENCE : PATIENCE),
   )
   private readonly dropped = whenQuiet(() => {
-    this.lost()
+    this.wait()
     if (this.link === 'starting') this.machine('starting')
   }, RELINK_GRACE)
   get here(): boolean {
@@ -71,7 +71,8 @@ export class Arrival {
   begin(): void {
     this.line = 'closed'
     this.link = 'up'
-    this.lost()
+    this.booted = false
+    this.wait()
   }
   held(holder: Holder): void {
     this.stop()
@@ -87,6 +88,10 @@ export class Arrival {
       if (this.here) this.dropped()
       return
     }
+    if (this.booted) {
+      this.heard()
+      return
+    }
     this.dropped.cancel()
     if (this.screened && this.takes === 'now') this.arrived()
     else this.heard()
@@ -97,22 +102,17 @@ export class Arrival {
     else this.heard()
   }
   machine(state: Machine, reason?: DownReason): void {
+    if (state === 'starting') this.booted = true
     if (state === 'starting' && this.here) {
       this.relink('starting')
       return
     }
     this.line = state
-    if (state === 'starting') {
-      this.booted = true
-      this.heard()
-    } else if (state === 'asleep' && this.booted && !this.here) {
+    if (state === 'starting') this.heard()
+    else if (state === 'asleep' && this.booted) {
       this.booted = false
       this.fail(downWords(reason))
     } else this.relink('up')
-  }
-  private lost(): void {
-    this.booted = false
-    this.wait()
   }
   fail(words: string, gone = false): void {
     this.stop()
