@@ -204,11 +204,11 @@ function shutWhereRead(state: EditorState): { count: number; ranges: Span[] } {
 const shutAsRead = EditorView.updateListener.of(({ view }) => {
   if (!shutWhereRead(view.state).count) return
   queueMicrotask(() => {
+    const top = topLine(view)
     const { count, ranges } = shutWhereRead(view.state)
     if (!count) return
     const { head } = view.state.selection.main
     const apart = ranges.filter(({ from, to }) => head <= from || head > to)
-    const top = topLine(view)
     const held = apart.some(({ from }) => from < top) ? [view.scrollSnapshot()] : []
     view.dispatch({ effects: [shutThrough.of(count), ...apart.map((range) => foldEffect.of(range)), ...held] })
   })
