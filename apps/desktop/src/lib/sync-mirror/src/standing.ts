@@ -48,7 +48,7 @@ export class Root {
     await keepBeside(path, theirs)
     await this.stands()
   }
-  async remove(token: By, path: string, id: string, missed: Missed): Promise<boolean> {
+  async remove(token: By, path: string, id: string, missed: Missed | null): Promise<boolean> {
     const absent = absentFrom(this.mirror.rootId, await rootIdentity(this.mirror.root), missed)
     const { notes } = this.mirror
     const tracked = notes[path]

@@ -39,6 +39,9 @@ pub fn ignored_path(rel: &Path) -> bool {
 pub fn found(root: &Path, rel: &Path) -> Option<Found> {
     looked(root, rel).ok().flatten().map(|one| identified(root, one))
 }
+pub fn unknown(root: &Path, rel: &Path) -> bool {
+    looked(root, rel).is_err()
+}
 pub fn found_hidden(root: &Path, rel: &Path) -> Option<Found> {
     measured(root, rel).ok().flatten().map(|one| identified(root, one))
 }

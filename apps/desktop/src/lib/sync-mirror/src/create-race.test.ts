@@ -486,10 +486,13 @@ describe('a folder that will not list', () => {
     expect((await accountHolds(me.token, spaceId)).paths).toEqual(['plan.md', 'shut/inside.md', 'shutter.md'])
     expect(mirror.notes['shut/inside.md']).toBeDefined()
   })
-  test('a note beside it that did go is still a delete', async () => {
+  test('a note missing beside it may be in it, and is a delete once it lists (lxorb/orden-issues#2992)', async () => {
     const { me, spaceId, device, mirror } = await synced()
     device.shut.add(`${ROOT}/shut`)
     device.disk.delete(`${ROOT}/shutter.md`)
+    await push(mirror, me.token, NOBODY)
+    expect((await accountHolds(me.token, spaceId)).paths).toEqual(['plan.md', 'shut/inside.md', 'shutter.md'])
+    device.shut.clear()
     await push(mirror, me.token, NOBODY)
     expect((await accountHolds(me.token, spaceId)).paths).toEqual(['plan.md', 'shut/inside.md'])
   })
@@ -572,7 +575,7 @@ describe('a note the disk refuses on v1', () => {
   })
 })
 describe('the files of a site under a folder that will not list', () => {
-  test('stay on the list the account is told', async () => {
+  test('stay on the list the account is told, and so do those missing beside it until it lists', async () => {
     const me = await person('g@example.com')
     const spaceId = await spaceOf(me.token)
     const device = new world.Device()
@@ -583,6 +586,9 @@ describe('the files of a site under a folder that will not list', () => {
     expect(Object.keys(mirror.files).sort()).toEqual(['open.pdf', 'shut/paper.pdf'])
     device.shut.add(`${ROOT}/shut`)
     device.disk.delete(`${ROOT}/open.pdf`)
+    await push(mirror, me.token, NOBODY)
+    expect(Object.keys(mirror.files).sort()).toEqual(['open.pdf', 'shut/paper.pdf'])
+    device.shut.clear()
     await push(mirror, me.token, NOBODY)
     expect(Object.keys(mirror.files)).toEqual(['shut/paper.pdf'])
     expect(account.filesSaid).toEqual(['shut/paper.pdf'])

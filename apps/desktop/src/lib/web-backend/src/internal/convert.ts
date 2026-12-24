@@ -9,6 +9,7 @@ import {
   joinPath,
   KEPT_HOME,
   lookThrough,
+  missedBy,
   nameOf,
   type RootId,
   samePath,
@@ -56,7 +57,7 @@ async function carry(from: string, into: InternalFolder, told: Told, known?: Roo
   if (known !== undefined) {
     const now = new Set(all.flatMap(({ path }) => [path, ...parentsOf(path)]))
     const [lost, of] = [had.filter((path) => !now.has(path)).length, had.filter((path) => into.atNow(path)?.key).length]
-    if (!of || (lost && !absentFrom(known, await rootIdentity(from), { lost, of })))
+    if (!of || (lost && !absentFrom(known, await rootIdentity(from), missedBy(lost, of, []))))
       throw new Error(`${from} no longer shows what was read from it`)
   }
   const files = all.filter((one) => !one.dir)
