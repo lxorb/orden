@@ -15,7 +15,7 @@ vi.mock('../../workspace/src/api', () => ({
     get spaces() {
       return held.spaces
     },
-    draftHome: () => {
+    adoptSpace: () => {
       if (!held.spaces.length) held.spaces.push(NOTES)
       return Promise.resolve(held.spaces[0]!.root)
     },

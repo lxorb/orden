@@ -83,7 +83,7 @@ export async function reopening(draft: Draft): Promise<Draft | null> {
   const owner = ownerOf(draft.path, draft.space ?? null, ws.spaces)
   if (owner === null || owner === ws.activeSpaceId) return draft
   if (!ws.shownSpaces.some((one) => one.id === owner)) {
-    if (draft.path === null) return { ...draft, space: ws.activeSpaceId ?? undefined }
+    if (draft.path === null) return { ...draft, space: undefined }
     archivedRefused()
     return null
   }

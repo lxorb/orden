@@ -138,11 +138,12 @@ async function holdsSite(ws: Places, path: string, url: string): Promise<boolean
   return said !== null && sameSite(said.home ?? said.url, url)
 }
 export async function trashWords(ws: Places, note: NoteDoc): Promise<void> {
-  const own = ws.spaces.find((one) => one.id === note.home) ?? ws.activeSpace
-  if (!own) return
   const file = draftFile(note)
-  const roots = [own, ws.activeSpace, ...ws.spaces].flatMap((one) => (one ? [one.root] : []))
-  const root = roots.find((one) => canWriteAt(joinPath(one, file))) ?? own.root
+  const roots = [...ws.spaces]
+    .sort((a, b) => Number(b.id === note.home) - Number(a.id === note.home))
+    .map((one) => one.root)
+  const root = roots.find((one) => canWriteAt(joinPath(one, file))) ?? roots[0]
+  if (root === undefined) return
   const path = joinPath(root, file)
   const entry = await invoke<{ id: string }>('trash_words', { path, content: note.text })
   ws.closed.stack = ws.closed.stack.map((one) =>

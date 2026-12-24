@@ -6,7 +6,7 @@ const spaces = [
   { id: 'home', name: 'Home', root: '/spaces/Home' },
   { id: 'uni', name: 'Uni', root: '/spaces/Uni' },
 ]
-const where = { spaces, activeSpaceId: 'work' }
+const where = { spaces }
 const anywhere = () => true
 const note = { path: '/spaces/Work/Plan.md', home: null, shared: null }
 const draft = { path: null, home: 'work', shared: null }
@@ -28,11 +28,11 @@ describe('what moves with the tab', () => {
   })
 })
 describe('the space a tab is in', () => {
-  test('the one holding its file, else its home, else the one on screen', () => {
-    expect(spaceOfTab(note, spaces, 'uni')).toBe('work')
-    expect(spaceOfTab(terminal, spaces, 'uni')).toBe('home')
-    expect(spaceOfTab(css, spaces, 'uni')).toBe('uni')
-    expect(spaceOfTab(sharedNote, spaces, 'uni')).toBe('uni')
+  test('the one holding its file, else its home, else none', () => {
+    expect(spaceOfTab(note, spaces)).toBe('work')
+    expect(spaceOfTab(terminal, spaces)).toBe('home')
+    expect(spaceOfTab(css, spaces)).toBeNull()
+    expect(spaceOfTab(sharedNote, spaces)).toBeNull()
   })
 })
 describe('where a tab may go', () => {
@@ -44,7 +44,7 @@ describe('where a tab may go', () => {
     expect(spacesFor([note, terminal], where, anywhere).map((one) => one.id)).toEqual(['work', 'home', 'uni'])
   })
   test('nowhere with one space, or no tab', () => {
-    expect(spacesFor([note], { spaces: spaces.slice(0, 1), activeSpaceId: 'work' }, anywhere)).toEqual([])
+    expect(spacesFor([note], { spaces: spaces.slice(0, 1) }, anywhere)).toEqual([])
     expect(spacesFor([], where, anywhere)).toEqual([])
   })
   test('never into a space that may not be written in', () => {

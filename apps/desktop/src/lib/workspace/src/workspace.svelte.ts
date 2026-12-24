@@ -1600,11 +1600,10 @@ class Workspace {
       () => false,
     )
   }
-  async draftHome(home: string | null = null): Promise<string> {
-    if (!this.activeSpace) await this.loadSpaces()
-    const here = (this.spaceById(home) ?? this.activeSpace)?.root
-    if (here !== undefined) return here
-    return await this.adoptSpace('Notes')
+  private async draftHome(home: string | null): Promise<string | null> {
+    if (!this.spaces.length) await this.loadSpaces()
+    if (!this.spaces.length) return await this.adoptSpace('Notes')
+    return this.spaceById(home)?.root ?? null
   }
   keepUnsavedUnder(path: string, which: (note: NoteDoc) => boolean = () => true) {
     surfacesToWords()
@@ -2050,6 +2049,10 @@ class Workspace {
       const saved =
         tab.kind === 'web'
           ? await import('./placing').then((one) => one.keepWeb(this, claim, tab, dir, file))
+      if (dir === null) {
+        if (!unasked) services().askPlace(tab.id, () => undefined)
+        return null
+      }
           : tab.kind === 'terminal'
             ? await import('./placing').then((one) => one.keepTerm(this, claim, tab, dir, file))
             : await this.saving.place(tab.note, dir, file ?? draftFile(tab.note))

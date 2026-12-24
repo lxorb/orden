@@ -76,18 +76,16 @@ describe('where tabs may move', () => {
   ]
   const tab = (path: string | null) => movingOf({ path, note: { home: null, shared: null } })
   test('a file in one space is offered every other space it may be written to', () => {
-    const where = { spaces, activeSpaceId: 'home' }
+    const where = { spaces }
     expect(spacesFor([tab('/notes/Home/a.md')], where, () => true).map((one) => one.id)).toEqual(['work'])
   })
   test('nowhere, when the file itself may not be written', () => {
-    const where = { spaces, activeSpaceId: 'home' }
+    const where = { spaces }
     const writable = (path: string) => !path.endsWith('a.md')
     expect(spacesFor([tab('/notes/Home/a.md')], where, writable)).toEqual([])
   })
   test('nowhere, with only one space', () => {
-    expect(
-      spacesFor([tab('/notes/Home/a.md')], { spaces: spaces.slice(0, 1), activeSpaceId: 'home' }, () => true),
-    ).toEqual([])
+    expect(spacesFor([tab('/notes/Home/a.md')], { spaces: spaces.slice(0, 1) }, () => true)).toEqual([])
   })
 })
 describe('an archived space', () => {

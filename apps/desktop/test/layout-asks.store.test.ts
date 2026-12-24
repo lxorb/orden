@@ -11,6 +11,22 @@ serveWorkspace({ mayEnd })
 const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)
 const paths = () => workspace.tabs.map((tab) => tab.path)
 const closed = () => workspace.closed.stack.map((one) => one.draft.kind).sort()
+test('a draft whose space is gone is written nowhere by itself, and its reader is asked where it goes', async () => {
+  const askPlace = vi.fn()
+  serveWorkspace({ askPlace })
+  disk.reset()
+  holdSpaces({ id: 'A', name: 'a', root: '/a' }, { id: 'B', name: 'b', root: '/b' })
+  await workspace.showSpace('B')
+  workspace.openUnsaved('note', 'only for me')
+  const tab = workspace.active!
+  holdSpaces({ id: 'A', name: 'a', root: '/a' })
+  await workspace.showSpace('A')
+  expect(await workspace.save(tab, undefined, undefined, true)).toBeNull()
+  expect(askPlace).not.toHaveBeenCalled()
+  expect(await workspace.save(tab)).toBeNull()
+  expect(askPlace.mock.calls[0]?.[0]).toBe(tab.id)
+  expect([[...disk.files.keys()], tab.doc]).toEqual([[], 'only for me'])
+})
 describe('a layout of one note put over', () => {
   beforeEach(async () => {
     await workspace.writesSettled()

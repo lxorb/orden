@@ -127,7 +127,7 @@ class Importing {
     if (asked !== null && known && canWriteAt(asked)) return asked
     const found = landing()
     if (found !== null || workspace.spaces.length) return found
-    const made = await workspace.draftHome(null).catch(quietly)
+    const made = await workspace.adoptSpace('Notes').catch(quietly)
     return made !== undefined && canWriteAt(made) ? made : null
   }
   private async withPictures(
