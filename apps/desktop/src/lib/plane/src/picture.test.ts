@@ -66,9 +66,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   assetPath: (url: string) =>
     url.startsWith('asset://localhost/') ? decodeURIComponent(url.slice('asset://localhost/'.length)) : null,
   invoke: (command: string, args?: { path?: string }) =>
-    command === 'print_pdf'
-      ? Promise.reject(new Error(`no ${args?.path ?? 'file'}`))
-      : Promise.resolve(command === 'pdf_supported' ? world.desktop : null),
+    command === 'print_pdf' ? Promise.reject(new Error(`no ${args?.path ?? 'file'}`)) : Promise.resolve(null),
   fileBytes: (path: string) => Promise.resolve(new TextEncoder().encode(path)),
   reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
 }))

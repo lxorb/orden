@@ -282,7 +282,6 @@ macro_rules! desktop_commands {
             orden_documents::pandoc::has_pandoc,
             orden_documents::pandoc::run_pandoc,
             orden_documents::pandoc::import_document,
-            orden_documents::pdf::pdf_supported,
             orden_documents::pdf::print_pdf,
             orden_secrets::owner::owner_can,
             orden_secrets::owner::owner_check,
