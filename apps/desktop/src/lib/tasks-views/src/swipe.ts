@@ -1,12 +1,11 @@
 import { dur } from '../../platform/src/api'
 import { tick } from '../../ui-controls/src/api'
-import { listening } from './listening'
+import { drags } from '../../ui-kit/src/api'
 
 const ARM = 0.4
 const FLUNG = 0.18
 const FLING = 0.6
 const SLOP = 10
-const HOLD = 240
 const SETTLE = 340
 const LEAVE = 220
 const STAY = 700
@@ -25,9 +24,6 @@ export interface SwipeActs {
 }
 export function swipeRow(node: HTMLElement, acts: SwipeActs) {
   let now = acts
-  let from: { x: number; y: number; id: number; at: number } | null = null
-  let last = { x: 0, at: 0, speed: 0 }
-  let sliding = false
   let armed = false
   let later: ReturnType<typeof setTimeout> | null = null
   const card = () => node.querySelector<HTMLElement>(':scope > .todo')
@@ -80,69 +76,38 @@ export function swipeRow(node: HTMLElement, acts: SwipeActs) {
       })
     })
   }
-  const swallow = (event: Event) => {
-    event.preventDefault()
-    event.stopPropagation()
-  }
-  const down = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch' || later !== null) return
-    from = { x: event.clientX, y: event.clientY, id: event.pointerId, at: event.timeStamp }
-    last = { x: event.clientX, at: event.timeStamp, speed: 0 }
-    sliding = false
-  }
-  const move = (event: PointerEvent) => {
-    if (from?.id !== event.pointerId) return
-    const dx = event.clientX - from.x
-    const dy = event.clientY - from.y
-    if (!sliding) {
-      if (Math.abs(dy) > SLOP && Math.abs(dy) * 2 >= Math.abs(dx)) from = null
-      else if (Math.abs(dx) > SLOP && Math.abs(dx) > Math.abs(dy) * 2 && event.timeStamp - from.at < HOLD) {
-        if (dx < 0 && !now.remove) from = null
-        else {
-          sliding = true
-          node.dataset.dragging = ''
-        }
-      } else if (event.timeStamp - from.at >= HOLD) from = null
-      if (!sliding) return
-    }
-    const gap = event.timeStamp - last.at
-    if (gap > 0) last = { x: event.clientX, at: event.timeStamp, speed: (event.clientX - last.x) / gap }
-    const wide = card()?.offsetWidth ?? node.offsetWidth
-    show(dx < 0 && !now.remove ? 0 : dx, wide)
-  }
-  const up = (event: PointerEvent) => {
-    if (from?.id !== event.pointerId) return
-    const dx = event.clientX - from.x
-    const dy = event.clientY - from.y
-    from = null
-    if (!sliding) return
-    sliding = false
-    node.addEventListener('click', swallow, { capture: true, once: true })
-    setTimeout(() => node.removeEventListener('click', swallow, { capture: true }), 400)
-    const wide = card()?.offsetWidth ?? node.offsetWidth
-    const end = swiped(dx, dy, wide, last.speed)
-    if (end === 'delete' && now.remove) leave(wide)
-    else settle(end === 'done')
-  }
-  const cancel = () => {
-    from = null
-    if (!sliding) return
-    sliding = false
-    settle(false)
-  }
-  const unheard = listening(node, {
-    pointerdown: down,
-    pointermove: move,
-    pointerup: up,
-    pointercancel: cancel,
+  const finger = drags(node, {
+    slop: SLOP,
+    along: 'x',
+    takes: ({ pointerType }) => pointerType === 'touch' && later === null,
+    lift(down, _node, at) {
+      if (at.clientX < down.clientX && !now.remove) return null
+      const wide = card()?.offsetWidth ?? node.offsetWidth
+      let last = { x: down.clientX, at: down.timeStamp, speed: 0 }
+      node.dataset.dragging = ''
+      return {
+        move({ clientX, timeStamp }) {
+          const dx = clientX - down.clientX
+          const gap = timeStamp - last.at
+          if (gap > 0) last = { x: clientX, at: timeStamp, speed: (clientX - last.x) / gap }
+          show(dx < 0 && !now.remove ? 0 : dx, wide)
+        },
+        drop({ clientX, clientY }) {
+          const end = swiped(clientX - down.clientX, clientY - down.clientY, wide, last.speed)
+          if (end === 'delete' && now.remove) leave(wide)
+          else settle(end === 'done')
+        },
+        undone: () => settle(false),
+      }
+    },
   })
   return {
     update(next: SwipeActs) {
       now = next
     },
     destroy() {
+      finger.destroy()
       if (later !== null) clearTimeout(later)
-      unheard()
     },
   }
 }
