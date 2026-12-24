@@ -163,7 +163,7 @@ def renamed(browser) -> None:
 def switched(browser) -> None:
     alice, bob = account("alice", {"Alice private": {}}), account("bob", {"Bob private": {}})
     page = DRIVE.page(browser, **kit.DESK)
-    page.context.add_init_script(
+    page.add_init_script(
         "if (!sessionStorage.getItem('drive')) { sessionStorage.setItem('drive', '1');"
         f" localStorage.setItem('orden:session', {json.dumps(alice)}) }}"
     )
