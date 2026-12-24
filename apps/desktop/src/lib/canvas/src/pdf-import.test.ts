@@ -2,6 +2,7 @@ import '../../sync-ports'
 import { providePort } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { Disk, memoryStorage } from '../../../../test/disk'
+import type { Absent } from '../../platform/src/api'
 
 const disk = new Disk()
 providePort('backend.web', {
@@ -178,7 +179,7 @@ test.each(['told', 'found by a write'])(
       store.gone()
       disk.files.delete(PATH)
       if (how === 'told') void workspace.fileGone(PATH, 'file')
-      else workspace.fileWentFrom(store.note)
+      else workspace.fileWentFrom(store.note, {} as Absent)
     }
     await dropped(store)
     await workspace.writesSettled()

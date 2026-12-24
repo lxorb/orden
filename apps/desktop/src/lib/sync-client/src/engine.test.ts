@@ -15,7 +15,7 @@ import {
 import { Clock, ReferenceAccount, SEEDED, type Seeded } from '@orden/sync-core/sim'
 import { Across } from '../../workspace/src/across'
 import { NoteDoc } from '../../documents/src/api'
-import { judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
+import { type Absent, judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
 import { Windows } from '../../platform/src/windows'
 import { attach, meetWords } from './binding'
 import { inline } from './classify'
@@ -344,7 +344,7 @@ describe('an open note', () => {
           const text = one.disk.files.get(at)
           return Promise.resolve(text === undefined ? { kind: 'gone' } : { kind: 'text', text })
         },
-        gone: () => Promise.resolve(true),
+        gone: () => Promise.resolve({} as Absent),
         keepVersion: () => Promise.resolve(true),
         pause: () => Promise.resolve(),
       },

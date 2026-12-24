@@ -11,12 +11,12 @@ const held = {
   meanwhile: null as (() => Promise<unknown>) | null,
   asking: null as Promise<unknown> | null,
   writing: null as Promise<unknown> | null,
+  answered: null as ((command: string) => void) | null,
 }
 async function invoke(command: string, args?: Record<string, unknown>) {
   const at = Object.values(args ?? {}).filter((one) => typeof one === 'string')
   if (command !== 'file_stamp' && held.silent !== null && at.some((one) => one.startsWith(held.silent!)))
     throw new Error('Input/output error (os error 5)')
-  if (command === 'file_there' && args?.path === '/elsewhere') throw new Error('outside the notes folder')
   if (command === 'look_note' && held.meanwhile !== null) {
     const read = await disk.invoke(command, args)
     const meanwhile = held.meanwhile
@@ -29,7 +29,9 @@ async function invoke(command: string, args?: Record<string, unknown>) {
   if (command === 'root_identity' && args?.path === '/spaces/Two') return 'two'
   if (command === 'list_spaces')
     return ['One', 'Two'].map((name) => ({ name, path: `/spaces/${name}` })).filter((one) => disk.folders.has(one.path))
-  return disk.invoke(command, args)
+  const said = await disk.invoke(command, args)
+  held.answered?.(command)
+  return said
 }
 Object.assign(window, {
   __TAURI_INTERNALS__: { invoke, transformCallback: () => 0 },
@@ -62,6 +64,7 @@ function putBack() {
   held.silent = null
   held.writing = null
   disk.drive = 'disk'
+  disk.files.delete(ROOT)
   disk.folders.add(ROOT)
   for (const [path, words] of Object.entries(FILES)) disk.files.set(path, words)
 }
@@ -77,6 +80,10 @@ const AWAY = {
   'its folder is not there': () => {
     disk.folders.delete(ROOT)
     for (const path of Object.keys(FILES)) disk.files.delete(path)
+  },
+  'its space is not opened yet, a file being its root': () => {
+    AWAY['its folder is not there']()
+    disk.files.set(ROOT, '')
   },
 }
 async function start() {
@@ -261,33 +268,19 @@ test('a tab fills in with what is in its file when another window took its turn 
   Reflect.deleteProperty(navigator, 'locks')
   expect(workspace.active?.note.text).toBe('# a\nof the other window\n')
 })
-test('a file outside every space that was deleted leaves its unwritten words as a draft', async () => {
-  disk.files.set(OUTSIDE, '# x\n')
-  await workspace.open(OUTSIDE)
-  disk.files.delete(OUTSIDE)
-  workspace.active!.note.replace('# x\nTYPED WORDS\n')
-  await workspace.writesSettled()
-  await vi.waitFor(() => expect(workspace.active?.path).toBeNull())
-  await startAgain()
-  expect(workspace.active).toMatchObject({ path: null, dirty: true })
-  expect(workspace.active?.note.text).toBe('# x\nTYPED WORDS\n')
-})
-test('a file outside every space that is gone at a start keeps only unwritten words', async () => {
+test('a file outside every space is never taken for a deleted one, and its tab and its unwritten words outlast starts', async () => {
   disk.files.set(OUTSIDE, '# x\n')
   await workspace.open(OUTSIDE)
   await startAgain(() => disk.files.delete(OUTSIDE))
-  expect(open()).toEqual([])
+  expect(workspace.active).toMatchObject({ path: OUTSIDE, coming: true })
   disk.files.set(OUTSIDE, '# x\n')
-  await workspace.open(OUTSIDE)
-  held.silent = OUTSIDE
+  await workspace.arrived()
+  disk.files.delete(OUTSIDE)
   workspace.active!.note.replace('# x\nTYPED WORDS\n')
   await workspace.writesSettled()
-  await startAgain(() => {
-    held.silent = null
-    disk.files.delete(OUTSIDE)
-  })
-  await workspace.writesSettled()
-  expect(workspace.active).toMatchObject({ path: null, dirty: true })
+  await startAgain()
+  await startAgain()
+  expect(workspace.active).toMatchObject({ path: OUTSIDE, dirty: true })
   expect(workspace.active?.note.text).toBe('# x\nTYPED WORDS\n')
 })
 test('words typed after a tab filled in outlast a second look', async () => {
@@ -416,6 +409,12 @@ test('news that a file went closes its tab only while its folder answers', async
   AWAY['its folder is not there']()
   await heardChange({ kind: 'removed', path: A, dir: false, id: null })
   expect(open().map((one) => one.path)).toEqual([A, B])
+  held.answered = (command) => {
+    if (command === 'file_there') putBack()
+  }
+  await heardChange({ kind: 'removed', path: A, dir: false, id: null })
+  held.answered = null
+  expect(open().map((one) => one.path)).toEqual([A, B])
   putBack()
   disk.files.delete(A)
   await heardChange({ kind: 'removed', path: A, dir: false, id: null })
@@ -492,10 +491,10 @@ test('a note moved or saved into another space is known by the folder it is in n
   await workspace.save(tab, TWO, 'new.md')
   expect(tab.path).toBe(`${TWO}/new.md`)
   await vi.waitFor(() => expect(tab.note.seenIn).toBe('two'))
-  expect(await workspace.goneFrom('two', tab.path!)).toBe(false)
+  expect(await workspace.goneFrom('two', tab.path!)).toBeNull()
   disk.files.delete(tab.path!)
-  expect(await workspace.goneFrom('disk', tab.path!)).toBe(false)
-  expect(await workspace.goneFrom(tab.note.seenIn, tab.path!)).toBe(true)
+  expect(await workspace.goneFrom('disk', tab.path!)).toBeNull()
+  expect(await workspace.goneFrom(tab.note.seenIn, tab.path!)).not.toBeNull()
 })
 test('a space renamed in another window leaves its notes known by their folder', async () => {
   await workspace.open(A)

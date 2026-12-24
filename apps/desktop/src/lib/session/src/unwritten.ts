@@ -1,6 +1,7 @@
 import { fold } from '@orden/rooms/fold'
 import { bothRewrote, mergedOn } from '@orden/sync-core'
 import { unixLines } from '../../documents/src/api'
+import type { Absent } from '../../platform/src/api'
 import type { Draft } from './session'
 
 export interface Asks {
@@ -8,7 +9,7 @@ export interface Asks {
   read(path: string): Promise<string | null>
   keepVersion(path: string, text: string): Promise<boolean>
   spaceOf(path: string): string | null
-  gone(path: string): Promise<boolean>
+  gone(path: string): Promise<Absent | null>
 }
 export interface Back {
   path: string | null

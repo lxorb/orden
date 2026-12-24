@@ -53,7 +53,7 @@ class Page {
     const [later, now] = [() => Promise.resolve(), () => undefined]
     const kept = () => Promise.resolve(true)
     const asks = { tell: later, loadTree: later, loadSpaces: later, keepVersion: kept, pause: later, follow: now }
-    const knows = { joined, gone: () => Promise.resolve(false), owed: owes, draftOf: now, noteSaved: now }
+    const knows = { joined, gone: () => Promise.resolve(null), owed: owes, draftOf: now, noteSaved: now }
     this.across = new Across({ ...asks, ...knows, look: disk.look.bind(disk), documents: this.shown }, line)
   }
   get text() {

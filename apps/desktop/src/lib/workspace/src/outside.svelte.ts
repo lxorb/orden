@@ -6,6 +6,7 @@ import {
   log,
   samePath,
   fileThere,
+  type Missing,
   withinSpace,
   whenQuiet,
   windows,
@@ -62,17 +63,18 @@ async function told(seen: FileOp) {
   await workspace.fileOps.tell({ ...op, heard: true, watched: true })
 }
 const kindOf = (dir: boolean) => (dir ? 'folder' : 'file')
-function vanished(path: string, dir: boolean) {
+function vanished(path: string, dir: boolean, { root }: Missing) {
   workspace.keepUnsavedUnder(path)
-  const op = { op: 'removed', path, kind: kindOf(dir), root: workspace.rootHolding(path) } as const
+  const op = { op: 'removed', path, kind: kindOf(dir), root } as const
   workspace.opened.follow(op, (id) => workspace.close(id))
   workspace.closed.follow(op)
   void links.follow(op)
 }
-async function gone(path: string, dir: boolean) {
-  if ((await fileThere(path)) || !(await fileThere(workspace.rootHolding(path) ?? path))) return
-  vanished(path, dir)
-  windows.say('vanished', { path, dir })
+async function gone(path: string, dir: boolean, heard = false) {
+  const missing = await workspace.missing(path)
+  if (!missing) return
+  vanished(path, dir, missing)
+  if (!heard) windows.say('vanished', { path, dir })
   listAgain()
 }
 function lockedAlike(from: string, to: string) {
@@ -220,10 +222,7 @@ export class TheWatch {
 }
 export const theWatch = new TheWatch()
 export function hearOutside(): void {
-  windows.hear('vanished', ({ path, dir }) => {
-    vanished(String(path), dir === true)
-    listAgain()
-  })
+  windows.hear('vanished', ({ path, dir }) => unawaited(gone(String(path), dir === true, true)))
   $effect.root(() => {
     $effect(() => {
       void workspace.spaces.map((one) => one.root)

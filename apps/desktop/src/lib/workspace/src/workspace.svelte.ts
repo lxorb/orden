@@ -84,8 +84,11 @@ import {
   mark,
   markPainted,
   look,
+  type Absent,
   absentFrom,
   lookedAt,
+  type Missing,
+  missingFrom,
   ONE,
   type RootId,
   rootIdentity,
@@ -243,6 +246,7 @@ export type { Entry } from '@orden/contracts'
 export type NewKind = 'note' | 'canvas' | 'pages' | 'web' | 'database'
 export { SHARED_TO_READ }
 type SeenIn = RootId | null | undefined
+type Judged = Exclude<Read, { kind: 'gone' }> | { kind: 'gone'; by: Absent }
 interface Moved {
   left: string[]
   copied: boolean
@@ -1169,30 +1173,31 @@ class Workspace {
       return this.opened.make({ kind, path, name, text: '', dirty: false, waits: 'folder', seenIn })
     }
   }
-  private async readAs(kind: TabKind, path: string, seenIn: SeenIn, early: string | null = null): Promise<Read> {
+  private async readAs(kind: TabKind, path: string, seenIn: SeenIn, early: string | null = null): Promise<Judged> {
     if (kind === 'pdf') {
       const text = await this.paperText(path)
       if (text !== null) return { kind: 'text', text }
-      const { kind } = await this.lookAt(path, seenIn)
-      return { kind: kind === 'gone' ? 'gone' : 'unread' }
+      const read = await this.lookAt(path, seenIn)
+      return read.kind === 'gone' ? read : { kind: 'unread' }
     }
-    const read: Read = early === null ? await this.lookAt(path, seenIn) : { kind: 'text', text: early }
+    const read: Judged = early === null ? await this.lookAt(path, seenIn) : { kind: 'text', text: early }
     if (read.kind !== 'text' || !TAB_KINDS[kind].plane) return read
     const { parseAhead } = await import('@orden/markdown/canvas')
     return parseAhead(read.text) ? read : { kind: 'unread' }
   }
-  async lookAt(path: string, seenIn: SeenIn): Promise<Read> {
+  async lookAt(path: string, seenIn: SeenIn): Promise<Judged> {
     const read = await look(path)
-    return read.kind !== 'gone' || (await this.goneFrom(seenIn, path)) ? read : { kind: 'unread' }
+    if (read.kind !== 'gone') return read
+    const by = await this.goneFrom(seenIn, path)
+    return by ? { kind: 'gone', by } : { kind: 'unread' }
   }
-  async goneFrom(seenIn: SeenIn, path: string): Promise<boolean> {
+  async goneFrom(seenIn: SeenIn, path: string): Promise<Absent | null> {
+    const look = await this.missing(path)
+    return look && absentFrom(seenIn, look.now, ONE)
+  }
+  async missing(path: string): Promise<Missing | null> {
     const root = spaceHolding(this.spaces, path)?.root
-    if (root === undefined) return !(await fileThere(path)) && (await fileThere(folderOf(path)))
-    const look = await lookedAt(
-      () => rootIdentity(root),
-      async () => ((await fileThere(path)) ? null : {}),
-    )
-    return look !== null && absentFrom(seenIn, look.now, ONE) !== null
+    return root === undefined ? null : missingFrom(root, path)
   }
   private async seeFolder(note: NoteDoc) {
     const { path } = note
@@ -1612,7 +1617,7 @@ class Workspace {
       if (note.path !== null && within(path, note.path) !== null && note.holdsOwn && which(note)) this.keepAsDraft(note)
     }
   }
-  fileWentFrom(note: NoteDoc) {
+  fileWentFrom(note: NoteDoc, _by: Absent) {
     if (note.holdsOwn) {
       this.keepAsDraft(note)
       return
@@ -3419,7 +3424,7 @@ class Workspace {
           if (note.path === null || !samePath(note.path, path)) return
           if (read.kind === 'text')
             this.opened.make({ kind, path: note.path, name: note.name, text: read.text, dirty: false })
-          else if (read.kind === 'gone' && note.waits === 'folder') this.fileWentFrom(note)
+          else if (read.kind === 'gone' && note.waits === 'folder') this.fileWentFrom(note, read.by)
         })
       }).catch((error: unknown) => log('error', `arrived: ${path} - ${String(error)}`))
       if (note.path !== null && !samePath(note.path, path)) await this.arrived(note.path)

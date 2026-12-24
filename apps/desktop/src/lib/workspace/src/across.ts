@@ -3,6 +3,7 @@ import { isPlaneTarget } from '@orden/markdown/links'
 import { bothRewrote, mergedOn } from '@orden/sync-core'
 import { ChangedSince, type Read, type Was, wasOf } from '@orden/contracts'
 import {
+  type Absent,
   inTime,
   isString,
   log,
@@ -37,11 +38,11 @@ export interface Desk {
   loadTree(): Promise<unknown>
   loadSpaces(): Promise<unknown>
   owed(note: NoteDoc): void
-  draftOf(note: NoteDoc): void
+  draftOf(note: NoteDoc, by: Absent): void
   joined(note: NoteDoc): Joined | Apart | null
   noteSaved(path: string, text: string, arrived?: boolean): void
   look(path: string): Promise<Read>
-  gone(note: NoteDoc, path: string): Promise<boolean>
+  gone(note: NoteDoc, path: string): Promise<Absent | null>
   keepVersion(path: string, text: string): Promise<boolean>
   pause(): Promise<unknown>
 }
@@ -52,7 +53,10 @@ export interface Written {
 type Seen =
   { disk: string; read: Extract<Read, { kind: 'text' }> } | { disk: null; read: Extract<Read, { kind: 'gone' }> }
 type Down = (words: string, was: Was) => Promise<unknown>
-const GONE = Symbol('gone')
+interface Gone {
+  gone: Absent
+}
+const isGone = (said: object | null): said is Gone => said !== null && 'gone' in said
 const RENAME_NEWS = 500
 const READS = 3
 const TRIES = 3
@@ -112,20 +116,20 @@ export class Across {
   }
   async writing(note: NoteDoc, path: string, write: Down): Promise<Written | null> {
     const first = await this.turned(note, path, write)
-    if (first !== GONE) return first
+    if (!isGone(first)) return first
     await this.desk.pause()
     if (!(await inTime(this.hearing, TURN_HUNG_AFTER))) throw new Error(`where ${path} went is not known yet`)
     if (this.elsewhere(note, path)) return null
     const second = await this.turned(note, path, write)
-    if (second !== GONE) return second
-    this.desk.draftOf(note)
+    if (!isGone(second)) return second
+    this.desk.draftOf(note, second.gone)
     return null
   }
-  private async turned(note: NoteDoc, path: string, write: Down): Promise<Written | typeof GONE | null> {
+  private async turned(note: NoteDoc, path: string, write: Down): Promise<Written | Gone | null> {
     let alone = false
     for (let tries = 1; ; tries += 1) {
       const said = await oneWriteAt(path, (turn) => this.attempt(note, path, write, turn, alone))
-      if (said === null || said === GONE || !('hands' in said)) return said
+      if (said === null || !('hands' in said)) return said
       const { text: words, revision } = note
       const handed = await said.hands(words)
       if (this.elsewhere(note, path)) return null
@@ -145,7 +149,7 @@ export class Across {
     write: Down,
     turn: Turn,
     alone: boolean,
-  ): Promise<Written | Apart | typeof GONE | null> {
+  ): Promise<Written | Apart | Gone | null> {
     for (let tries = 1; ; tries += 1) {
       if (this.letGo(note, path)) return null
       try {
@@ -174,12 +178,12 @@ export class Across {
     turn: Turn,
     seen: Seen,
     alone: boolean,
-  ): Promise<Written | Apart | typeof GONE | null> {
+  ): Promise<Written | Apart | Gone | null> {
     if (this.elsewhere(note, path)) return null
     if (seen.disk === null && note.onDisk !== null) {
       const gone = await this.desk.gone(note, path)
       if (this.elsewhere(note, path)) return null
-      if (gone) return GONE
+      if (gone) return { gone }
       throw new Error(`${path} is out of reach`)
     }
     const mine = seen.disk !== null && this.isSent(note, seen.disk)
@@ -351,7 +355,7 @@ export async function startAcross(): Promise<Across> {
     loadTree: () => workspace.loadTree(),
     loadSpaces: () => workspace.loadSpaces(),
     owed: (note) => workspace.owedWords(note),
-    draftOf: (note) => workspace.fileWentFrom(note),
+    draftOf: (note, by) => workspace.fileWentFrom(note, by),
     joined: (note) => sync.engine?.joinedOf(note) ?? null,
     noteSaved: (path, text, arrived) => links.noteSaved(path, text, arrived),
     look: (path) => look(path),

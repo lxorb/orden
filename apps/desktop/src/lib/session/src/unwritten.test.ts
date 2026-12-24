@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import type { Absent } from '../../platform/src/api'
 import type { Draft } from './session'
 import { cameBack } from './unwritten'
 
@@ -24,7 +25,7 @@ function disk(says: string | null, gone = says === null) {
       read: () => Promise.resolve(says),
       keepVersion,
       spaceOf: () => 'space-1',
-      gone: () => Promise.resolve(gone),
+      gone: () => Promise.resolve(gone ? ({} as Absent) : null),
     },
   }
 }

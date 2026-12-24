@@ -32,6 +32,15 @@ export async function lookedAt<T extends object>(
   const seen = await look(now)
   return seen && (await ask()) === now ? { ...seen, now } : null
 }
+export interface Missing {
+  readonly root: string
+  readonly now: RootId
+}
+export const missingFrom = (root: string, path: string): Promise<Missing | null> =>
+  lookedAt(
+    () => rootIdentity(root),
+    async () => ((await fileThere(path)) ? null : { root }),
+  )
 declare const judged: unique symbol
 export interface Absent {
   readonly [judged]: true

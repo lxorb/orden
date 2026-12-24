@@ -4,6 +4,7 @@ import { oneWriteAt, Windows } from '../../platform/src/windows'
 import { NoteDoc } from '../../documents/src/api'
 import { Across, type Desk, saySignedOut } from './across'
 import type { FileOp } from '../../file-ops/src/api'
+import type { Absent } from '../../platform/src/api'
 
 vi.mock('../../platform/src/log', () => ({ log: vi.fn() }))
 function fakeLocks(): LockManager {
@@ -70,7 +71,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     tell: async (op) => {
       heard.push(op)
       if (op.op === 'removed')
-        documents.filter((n) => n.dirty && n.path === op.path).forEach((note) => desk.draftOf(note))
+        documents.filter((n) => n.dirty && n.path === op.path).forEach((note) => desk.draftOf(note, GONE))
       if (op.op === 'removed') documents.splice(0, documents.length, ...documents.filter((n) => n.path))
     },
     follow: () => undefined,
@@ -99,7 +100,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
       if (read !== null) return { kind: 'text', text: read }
       return disk.has(path) || failing ? { kind: 'unread' } : { kind: 'gone' }
     },
-    gone: async () => reachable,
+    gone: async () => (reachable ? GONE : null),
     pause: async () => {
       moved?.()
     },
@@ -165,9 +166,10 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     renamedSoon,
     whileReading,
     holdRead,
-    draftOf: (note: NoteDoc) => desk.draftOf(note),
+    draftOf: (note: NoteDoc) => desk.draftOf(note, GONE),
   }
 }
+const GONE = {} as Absent
 const BASE = '# Both\n\nbase line\n'
 function twoWindows(text = BASE) {
   const wires = channel()
