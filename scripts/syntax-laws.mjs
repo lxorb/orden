@@ -5,6 +5,8 @@ const TEST = ['', '.object', '.callee.object', '.callee.object.object', '.callee
   .join(', ')
 const IN_A_TEST = `CallExpression:matches(${TEST}) > :function`
 const SKIPS = 'CallExpression[callee.property.name=/^(skipIf|runIf)$/]'
+const API = '/^(\\.\\.\\/)+src\\/api(\\.ts)?$/'
+const FROM_API = `ImportDeclaration[source.value=${API}]`
 const LAWS = {
   'note-writes': {
     files: [DESKTOP],
@@ -80,6 +82,20 @@ const LAWS = {
     broken: {
       "NewExpression[callee.name='URL'][arguments.1.object.type='MetaProperty'][arguments.0.value=/\\.(ts|js|mjs|svelte)$/]:not(MemberExpression > NewExpression.object)":
         "read(new URL('./a.ts', import.meta.url))",
+    },
+  },
+  'fakes-api': {
+    files: ['**/test/fakes.ts', '**/test/sim/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    message:
+      'Take a value from the file that holds it: a test that replaces the api by these stand-ins would wait for itself and never end. A type may come from the api.',
+    broken: {
+      [`${FROM_API}[importKind='value'] > ImportSpecifier[importKind='value']`]: "import { Store } from '../src/api'",
+      [`${FROM_API} > ImportNamespaceSpecifier`]: "import * as real from '../src/api'",
+      [`ImportExpression[source.value=${API}]`]: "void import('../src/api')",
+      [`ExportAllDeclaration[source.value=${API}]`]: "export * from '../src/api'",
+      [`ExportNamedDeclaration[exportKind='value'][source.value=${API}]`]: "export { Store } from '../src/api'",
+      [`${FROM_API}[importKind='value'][specifiers.length=0]`]: "import '../src/api'",
     },
   },
   'empty-passes': {
