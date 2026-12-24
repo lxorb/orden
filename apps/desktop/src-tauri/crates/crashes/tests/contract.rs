@@ -69,6 +69,7 @@ mod asked_to_end {
     use std::time::Duration;
 
     const ASKED: &str = "ORDEN_TEST_ASKED_TO_END";
+    const ENDING: [libc::c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
     struct Asked {
         child: Child,
         said: Receiver<String>,
@@ -80,9 +81,9 @@ mod asked_to_end {
             say("asked");
             if quit == "starts" {
                 let test = std::env::args().nth(2).expect("the test's name");
-                let next = started(&test, "ends");
+                let next = started(&test, "ends", "");
                 say(&format!("next {:?}", next.heard));
-                next.sent(libc::SIGTERM);
+                next.sent(&[libc::SIGTERM]);
                 assert_eq!(next.ended(Duration::from_secs(10)).code(), Some(0));
             }
             if quit == "waits" {
@@ -100,19 +101,10 @@ mod asked_to_end {
         let mut out = std::io::stdout();
         writeln!(out, "orden-test {word}").and_then(|()| out.flush()).expect("said");
     }
-    fn started(test: &str, quit: &str) -> Asked {
-        started_ignoring(test, quit, "")
-    }
-    fn started_ignoring(test: &str, quit: &str, ignored: &str) -> Asked {
-        let test_binary = std::env::current_exe().expect("the test binary");
-        let mut command = if ignored.is_empty() {
-            Command::new(test_binary)
-        } else {
-            let mut shell = Command::new("sh");
-            shell.args(["-c", &format!("trap '' {ignored}; exec \"$0\" \"$@\"")]).arg(test_binary);
-            shell
-        };
-        let mut child = command
+    fn started(test: &str, quit: &str, first: &str) -> Asked {
+        let mut child = Command::new("sh")
+            .args(["-c", &format!("{first} exec \"$0\" \"$@\"")])
+            .arg(std::env::current_exe().expect("the test binary"))
             .args(["--exact", test, "--nocapture", "--test-threads=1", "-q"])
             .env(ASKED, quit)
             .stdin(Stdio::piped())
@@ -144,26 +136,14 @@ mod asked_to_end {
             let said = self.said.recv_timeout(Duration::from_secs(30)).expect("an answer");
             assert_eq!(said, word);
         }
-        fn sent_together(&self, first: libc::c_int, second: libc::c_int) {
-            let sent = Command::new("sh")
-                .arg("-c")
-                .arg(format!("kill -{first} $0; kill -{second} $0"))
-                .arg(self.child.id().to_string())
-                .status()
-                .expect("sh");
-            assert!(sent.success());
-        }
         fn go(&mut self) {
             let input = self.child.stdin.as_mut().expect("its input");
             writeln!(input, "go").and_then(|()| input.flush()).expect("told");
         }
-        fn sent(&self, signal: libc::c_int) {
-            let sent = Command::new("kill")
-                .arg(format!("-{signal}"))
-                .arg(self.child.id().to_string())
-                .status()
-                .expect("kill");
-            assert!(sent.success());
+        fn sent(&self, signals: &[libc::c_int]) {
+            let kills: String = signals.iter().map(|one| format!("kill -{one} $0; ")).collect();
+            let id = self.child.id().to_string();
+            assert!(Command::new("sh").args(["-c", &kills, &id]).status().expect("sh").success());
         }
         fn ended(self, within: Duration) -> ExitStatus {
             let id = self.child.id();
@@ -185,28 +165,24 @@ mod asked_to_end {
             (libc::SIGTERM, libc::SIGHUP),
             (libc::SIGHUP, libc::SIGTERM),
             (libc::SIGHUP, libc::SIGHUP),
+            (libc::SIGINT, libc::SIGINT),
         ];
         for (first, second) in pairs {
-            for together in [true, false] {
+            for (at_once, after) in [(&[first, second][..], None), (&[first][..], Some(second))] {
                 let mut asked = started(
                     "asked_to_end::signals_sent_together_or_one_after_the_other_run_one_quit_that_ends_well",
                     "waits",
+                    "",
                 );
-                if together {
-                    asked.sent_together(first, second);
-                    asked.heard("asked");
-                } else {
-                    asked.sent(first);
-                    asked.heard("asked");
-                    asked.sent(second);
+                assert_eq!(asked.heard, ENDING);
+                asked.sent(at_once);
+                asked.heard("asked");
+                if let Some(second) = after {
+                    asked.sent(&[second]);
                 }
                 asked.go();
                 let status = asked.ended(Duration::from_secs(10));
-                assert_eq!(
-                    status.code(),
-                    Some(0),
-                    "{first} then {second}, together {together}: {status:?}"
-                );
+                assert_eq!(status.code(), Some(0), "{at_once:?} then {after:?}: {status:?}");
             }
         }
     }
@@ -216,38 +192,24 @@ mod asked_to_end {
         let asked = started(
             "asked_to_end::a_process_the_quit_starts_hears_every_signal_that_asks_to_end",
             "starts",
+            "",
         );
-        asked.sent(libc::SIGTERM);
+        asked.sent(&[libc::SIGTERM]);
         asked.heard("asked");
-        asked.heard(&format!("next {:?}", [libc::SIGTERM, libc::SIGINT, libc::SIGHUP]));
+        asked.heard(&format!("next {ENDING:?}"));
         assert_eq!(asked.ended(Duration::from_secs(20)).code(), Some(0));
-    }
-    #[test]
-    fn each_signal_that_asks_to_end_runs_the_quit_and_a_clean_quit_ends_well() {
-        as_a_process();
-        for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
-            let asked = started(
-                "asked_to_end::each_signal_that_asks_to_end_runs_the_quit_and_a_clean_quit_ends_well",
-                "ends",
-            );
-            assert_eq!(asked.heard, [libc::SIGTERM, libc::SIGINT, libc::SIGHUP]);
-            asked.sent(signal);
-            asked.heard("asked");
-            let status = asked.ended(Duration::from_secs(10));
-            assert_eq!(status.code(), Some(0), "{signal}: {status:?}");
-        }
     }
     #[test]
     fn a_signal_the_parent_ignored_stays_ignored() {
         as_a_process();
-        let asked = started_ignoring(
+        let asked = started(
             "asked_to_end::a_signal_the_parent_ignored_stays_ignored",
             "ends",
-            "HUP",
+            "trap '' HUP;",
         );
         assert_eq!(asked.heard, [libc::SIGTERM, libc::SIGINT]);
-        asked.sent(libc::SIGHUP);
-        asked.sent(libc::SIGTERM);
+        asked.sent(&[libc::SIGHUP]);
+        asked.sent(&[libc::SIGTERM]);
         asked.heard("asked");
         assert_eq!(asked.ended(Duration::from_secs(10)).code(), Some(0));
     }
