@@ -73,6 +73,9 @@ export function cleanPath(input: string): string | null {
   return path?.split('/').every(isName) ? path : null
 }
 export const TAKEN_SEQ = '(select next - 1 from space_cursor where space_id = ?1)'
+const PLACED_LAST = '(doc_seq is null or seq <> doc_seq or placed_seq is null)'
+export const PLACED_ON_WORDS = `placed_seq = case when ${PLACED_LAST} then seq else placed_seq end,
+          placed_by = case when ${PLACED_LAST} then updated_by else placed_by end`
 export function changesBy(device: string): string {
   return `changes_by = case when ${device} is null then changes_by
             else json_patch(coalesce(changes_by, '{}'), json_object(${device}, ${TAKEN_SEQ})) end`
@@ -282,7 +285,8 @@ export async function saveNote(
   const update = env.DB.prepare(
     `update notes set seq = ${TAKEN_SEQ}, version = ?2, updated_at = ?3,
                       size = ?4, hash = ?5, front = ?6, front_rev = ?7,
-                      doc_seq = ${TAKEN_SEQ}, doc_by = ?8, updated_by = ?9, ${changesBy('?8')}
+                      doc_seq = ${TAKEN_SEQ}, doc_by = ?8, updated_by = ?9, ${changesBy('?8')},
+                      ${PLACED_ON_WORDS}
       where id = ?10 and version = ?11 and epoch = ?12`,
   ).bind(
     note.space_id,
@@ -313,7 +317,8 @@ export async function saveNote(
 }
 export async function toldAgain(env: Env, note: Note): Promise<{ seq: number; changes: number }> {
   const update = env.DB.prepare(
-    `update notes set seq = ${TAKEN_SEQ}, version = version + 1, doc_seq = ${TAKEN_SEQ}, doc_by = null
+    `update notes set seq = ${TAKEN_SEQ}, version = version + 1, doc_seq = ${TAKEN_SEQ}, doc_by = null,
+                      ${PLACED_ON_WORDS}
       where id = ?2 and version = ?3 and epoch = ?4`,
   ).bind(note.space_id, note.id, note.version, note.epoch ?? 0)
   return await atNextSeq(env, note.space_id, update)

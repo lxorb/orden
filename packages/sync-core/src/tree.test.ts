@@ -160,7 +160,7 @@ describe('tree', () => {
       expect(made(state, 'draft', 'Draft.md', 'abc1')).toMatchObject({ ok: true, id: 'draft', name: 'Draft.md' })
     })
   })
-  test('a folder delete leaves only what another device put in it unseen, and hidden things (lxorb/orden-issues#3016)', () => {
+  test('a folder delete refused for what another device put in it unseen takes nothing in it, hidden things too (lxorb/orden-issues#2063)', () => {
     const state = treeState()
     mkdir(state, 'f', 'Work')
     mkdir(state, 'g', 'Inner', 'f')
@@ -169,28 +169,11 @@ describe('tree', () => {
     create(state, 'other', 'Ideas.md')
     const seen = state.cursor
     applyOp(state, { op: opId(), t: 'move', id: 'other', parent: 'f', seen }, PHONE)
+    const before = JSON.stringify([...state.entries.values()])
     const hidden = (id: string) => id === 'secret'
     const refused = applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, { ...OWNER, hidden })
     expect(refused).toMatchObject({ refused: 'edited' })
-    const live = [...state.entries.values()].filter((entry) => !entry.deleted)
-    expect(live.map(({ id, parent }) => [id, parent])).toEqual([
-      ['f', null],
-      ['secret', 'f'],
-      ['other', 'f'],
-    ])
-  })
-  test('a folder delete leaves a restored note that another device had put there while it was deleted (lxorb/orden-issues#3016)', () => {
-    const state = treeState()
-    mkdir(state, 'f', 'Work')
-    create(state, 'n', 'Ideas.md')
-    const before = state.cursor
-    applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: before }, OWNER)
-    const seen = state.cursor
-    const moved = applyOp(state, { op: opId(), t: 'move', id: 'n', parent: 'f', seen: before }, PHONE)
-    expect(moved).toMatchObject({ refused: 'gone' })
-    applyOp(state, { op: opId(), t: 'restore', id: 'n', seen }, OWNER)
-    expect(applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, OWNER)).toMatchObject({ refused: 'edited' })
-    expect(state.entries.get('n')).toMatchObject({ deleted: false, parent: 'f' })
+    expect(JSON.stringify([...state.entries.values()])).toBe(before)
   })
   test('the account’s own bookkeeping is nobody’s word against a delete', () => {
     const row = { id: 'f', kind: 'folder', parent: null, name: 'Before', deleted: false, seq: 5, docSeq: 0 } as const
@@ -201,6 +184,11 @@ describe('tree', () => {
   test.each([
     ['written in', { seq: 9, docSeq: 9, docBy: 'phone', by: 'phone' }],
     ['written in by a program', { seq: 9, docSeq: 9 }],
+    ['renamed', { seq: 9, docSeq: 2, docBy: 'laptop', by: 'phone' }],
+    [
+      'moved, then written in by the one who deletes',
+      { seq: 9, docSeq: 9, docBy: 'laptop', by: 'laptop', placedSeq: 8, placedBy: 'phone' },
+    ],
   ])('a row from before each device had its own mark still stands against a delete when it was %s', (_, row) => {
     const state = treeState([{ id: 'n', kind: 'note', parent: null, name: 'Plan.md', deleted: false, ...row }])
     expect(applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: 5 }, OWNER)).toMatchObject({ refused: 'edited' })
@@ -245,7 +233,8 @@ describe('tree', () => {
     expect(state.cursor).toBe(before)
     meta('a', { icon: 'leaf' }, PHONE)
     const stale = applyOp(state, { op: opId(), t: 'delete', id: 'a', seen: before }, OWNER)
-    expect(stale).toMatchObject({ ok: true })
+    expect(stale).toMatchObject({ refused: 'edited' })
+    applyOp(state, { op: opId(), t: 'delete', id: 'a', seen: state.cursor }, OWNER)
     expect(meta('a', { icon: 'x' })).toMatchObject({ refused: 'gone' })
   })
   test('a reader changes nothing', () => {

@@ -1,4 +1,3 @@
-import { isPdfTarget, PDF_SIDECAR, pdfOfSidecar } from '@orden/markdown/links'
 import { freePath, uncounted } from '@orden/markdown/paths'
 import {
   applyOp,
@@ -52,6 +51,8 @@ const OPTIONAL = [
   ['by', 'updated_by'],
   ['docBy', 'doc_by'],
   ['deletedIn', 'deleted_in'],
+  ['placedSeq', 'placed_seq'],
+  ['placedBy', 'placed_by'],
   ['pos', 'pos'],
 ] as const
 const COMPARED = ['parent', 'name', 'deleted', 'seq', 'docSeq', 'changesBy', ...OPTIONAL.map(([key]) => key)] as const
@@ -76,6 +77,8 @@ interface NoteRow extends Row {
   kind: string
   doc_seq: number | null
   doc_by: string | null
+  placed_seq: number | null
+  placed_by: string | null
   path: string
   epoch: number
   hash: string | null
@@ -294,7 +297,6 @@ export class Tree {
       out.set(entry.id, path)
       if (this.raw.has(entry.id) || !this.changed(entry)) {
         entry.seq = this.tick()
-        if (entry.deleted) continue
         if (this.device === undefined) delete entry.by
         else entry.by = this.device
       }
@@ -429,7 +431,7 @@ type Table = 'folders' | 'notes'
 const PLACED = ['name', 'name_key', 'seq', 'deleted', 'deleted_in', 'updated_by', 'pos', 'meta', 'changes_by']
 const COLUMNS: Record<Table, string[]> = {
   folders: ['parent_id', ...PLACED],
-  notes: ['folder_id', ...PLACED, 'kind', 'path', 'doc_seq', 'doc_by'],
+  notes: ['folder_id', ...PLACED, 'kind', 'path', 'doc_seq', 'doc_by', 'placed_seq', 'placed_by'],
 }
 const MADE: Record<Table, string[]> = {
   folders: [],
@@ -468,7 +470,7 @@ async function foldersWhere(env: Env, where: string, ...values: unknown[]): Prom
 async function notesWhere(env: Env, where: string, ...values: unknown[]): Promise<NoteRow[]> {
   const { results } = await env.DB.prepare(
     `select id, kind, folder_id as parent, name, deleted, seq, doc_seq, updated_by, doc_by, deleted_in,
-            pos, meta, changes_by, path, epoch, hash,
+            placed_seq, placed_by, pos, meta, changes_by, path, epoch, hash,
             case when ${webNoteIn('notes')} then ${makerOf('notes')} end as maker
        from notes where ${KEPT} and ${where}`,
   )
@@ -573,14 +575,6 @@ class Rows {
     await this.folderRows(where('parent_id'), parent ?? '', prefix)
     await this.noteRows(where('folder_id'), parent ?? '', prefix)
   }
-  async deletedAt(places: ReadonlySet<string>) {
-    if (!places.size) return
-    const keys = [...places].map((place) => place.slice(place.indexOf('\u0000') + 1))
-    const where = 'space_id = ?1 and deleted = 1 and name_key in (select value from json_each(?2))'
-    for (const row of await notesWhere(this.env, where, this.spaceId, JSON.stringify(keys))) {
-      if (places.has(placeAt(row.parent, nameKey(row.name ?? '')))) this.notes.set(row.id, row)
-    }
-  }
   async foldersNamed(parents: readonly (string | null)[], name: string): Promise<string[]> {
     const found: string[] = []
     for (const parent of parents) {
@@ -651,8 +645,11 @@ export async function readReach(
   for (const walk of reach.walks ?? []) {
     let at: (string | null)[] = [null]
     for (const folder of walk.folders) at = await rows.foldersNamed(at, folder)
-    for (const parent of at) parents.add(walk.id ?? '', parent)
-    names.add(walk.id ?? '', walk.name)
+    for (const parent of at) {
+      if (walk.id === undefined) await rows.named(parent, walk.name)
+      else parents.add(walk.id, parent)
+    }
+    if (walk.id !== undefined) names.add(walk.id, walk.name)
   }
   for (const one of reach.touched) {
     for (const row of also(one.id).flatMap((id) => rows.get(id) ?? [])) {
@@ -663,17 +660,12 @@ export async function readReach(
     if (one.name !== undefined) names.add(one.id, one.name)
   }
   const named = new Map<string, { parent: string | null; name: string }>()
-  const beside = new Set<string>()
   const name = (parent: string | null, wanted: string) => {
-    const pdf = pdfOfSidecar(wanted)
-    if (wanted) named.set(placeAt(parent, pdf ?? wanted), { parent, name: pdf ?? wanted })
-    if (pdf !== null) beside.add(placeAt(parent, nameKey(pdf)))
-    else if (isPdfTarget(wanted)) beside.add(placeAt(parent, nameKey(`${wanted}${PDF_SIDECAR}`)))
+    if (wanted) named.set(placeAt(parent, wanted), { parent, name: wanted })
   }
   for (const [id, places] of parents) {
     for (const parent of places) for (const wanted of names.get(id) ?? []) name(parent, wanted)
   }
-  await rows.deletedAt(beside)
   for (const row of rows.folders.values()) if (row.deleted === 1) name(row.parent, row.name)
   for (const one of named.values()) await rows.named(one.parent, one.name)
   if ([...rows.notes.values()].some((row) => row.deleted === 0 && hiddenFrom(maker, row.maker))) {

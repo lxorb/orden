@@ -1,6 +1,6 @@
-import { pdfOfSidecar } from '@orden/markdown/links'
 import { SvelteMap } from 'svelte/reactivity'
 import { pathKey, windows } from '../../platform/src/api'
+import { SIDECAR } from './highlights'
 
 const written = new SvelteMap<string, number>()
 export function inEveryWindow(kind: string, heard: (path: string) => void): (path: string) => void {
@@ -17,7 +17,6 @@ export const marksWritten = inEveryWindow('marks-written', (path) => {
   written.set(key, (written.get(key) ?? 0) + 1)
 })
 export function sheetArrived(path: string): void {
-  const pdf = pdfOfSidecar(path)
-  if (pdf !== null) marksWritten(pdf)
+  if (path.endsWith(SIDECAR)) marksWritten(path.slice(0, -SIDECAR.length))
 }
 export const marksFromOutside = (path: string): number => written.get(pathKey(path)) ?? 0

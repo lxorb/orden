@@ -28,19 +28,13 @@ interface Deed {
   id: string
   by: Who
   at: number
-  what: 'words' | 'put' | 'back' | 'open'
+  words: boolean
   settled: boolean
-}
-interface Went {
-  id: string
-  through: string
-  at: number
 }
 interface Account {
   entries: readonly TreeEntry[]
   cursor: number
   deeds: readonly Deed[]
-  went: readonly Went[]
 }
 class Broken extends Error {}
 const NAMES = ['a', 'b']
@@ -54,7 +48,6 @@ const heard = ({ id, kind, parent, name, deleted, seq, pos }: TreeEntry): TreeEn
   ...{ id, kind, parent, name, deleted, seq, docSeq: 0 },
   ...(pos === undefined ? {} : { pos }),
 })
-const isGone = (result: unknown) => JSON.stringify(result).includes('"refused":"gone"')
 const own = (op: Op): Op => {
   const plain = { ...op }
   if (plain.t === 'create' || plain.t === 'mkdir') delete plain.mergeable
@@ -178,72 +171,37 @@ function talked(account: Account, device: Device, how: Talk): [Account, Device] 
   }
   if (how === 'hear') return [account, hears()]
   let deeds = [...account.deeds]
-  const went = new Map(account.went.map((one) => [one.id, one]))
   const binned = new Set(account.entries.filter((entry) => entry.deleted).map((entry) => entry.id))
   const gone = new Set<string>()
   const joined = new Map<string, string>()
   const real = (id: string) => joined.get(id) ?? id
   const queue = folded(device)
   const restores = queue.some(({ op }) => op.t === 'restore')
-  const heed = <T>(t: Op['t'] | 'write', id: string, seen: number, into: string | null, act: () => T, del?: Queued) => {
+  const heed = <T>(id: string, seen: number, parent: string | null, act: () => T, del?: Queued): T => {
     const was = new Map([...state.entries].map(([one, entry]) => [one, { ...entry }]))
     const from = state.cursor
-    const wentBefore = new Map(went)
-    const lost = (one: string) => (was.get(one)?.deleted ? wentBefore.get(one) : undefined)
-    const unseen = (one: string, what: Deed['what']) =>
-      deeds.some((deed) => deed.id === one && deed.what === what && deed.by !== who && deed.at > seen)
-    const isBack = (one: string) =>
-      unseen(one, 'back') || (unseen(one, 'open') && (wentBefore.get(one)?.at ?? 0) <= seen)
-    const held = was.has(id) ? [...was.keys()].filter(within(was, id)) : []
-    const takenOut = (one: string) => {
-      const how = lost(one)
-      if (t !== 'move' || into === was.get(id)?.parent || !how || !held.includes(one)) return false
-      return how.at > seen && !held.includes(how.through)
-    }
     const result = act()
     whole(state)
-    const wanted = t === 'write' || t === 'restore' ? id : into
-    const near = wanted === null || isGone(result) ? [] : [wanted, ...above(state.entries, wanted)]
-    const isLive = (one: string) => state.entries.get(one)?.deleted === false
-    for (const one of isGone(result) && !takenOut(id) ? [] : held) {
-      const over = one === id ? [] : above(was, one).slice(0, above(was, one).indexOf(id) + 1)
-      if (takenOut(one) && !isLive(one) && over.every(isLive) && !JSON.stringify(result).includes('cycle')) {
-        throw new Broken(`${one} was moved out in vain`)
-      }
-    }
-    const restored = (one: string) =>
-      t === 'restore' && (one === id || (held.includes(one) && !!lost(one) && lost(one)?.at === lost(id)?.at))
-    const inside = del && !isGone(result) ? held : []
-    const stands = (one: string, entry: string) =>
-      (unseen(one, 'words') && within(was, entry)(one)) ||
-      ((isBack(one) || (one !== id && unseen(one, 'put'))) && (within(was, entry)(one) || within(was, one)(entry)))
+    const near = [
+      id,
+      ...above(state.entries, id),
+      ...(parent === null ? [] : [parent, ...above(state.entries, parent)]),
+    ]
     for (const entry of state.entries.values()) {
       const had = was.get(entry.id)
-      if (inside.includes(entry.id) && !entry.deleted && !inside.some((one) => stands(one, entry.id)))
-        throw new Broken(`${entry.id} stays though ${me} deleted it and nobody wrote in it or put it there`)
       if (had && place(had) !== place(entry) && entry.seq <= from) throw new Broken(`${entry.id} changed unheard`)
       if (had && !had.deleted && entry.deleted) {
         if (!del) throw new Broken(`${entry.id} went and nobody deleted it`)
         if (!binned.has(entry.id) && !device.queue.some((one) => one.saw.map(real).includes(entry.id)))
           throw new Broken(`${entry.id} went and ${me} never saw it there`)
-        const unheard = (deed: Deed) =>
-          !deed.settled && deed.by !== who && deed.at > seen && (deed.what === 'words' || deed.what === 'back')
+        const unheard = (deed: Deed) => deed.words && !deed.settled && deed.by !== who && deed.at > seen
         if (deeds.some((deed) => deed.id === entry.id && unheard(deed)))
-          throw new Broken(`${entry.id} went and ${me} never saw its words or that it was back`)
+          throw new Broken(`words in ${entry.id} went and ${me} never saw them`)
         deeds = deeds.map((deed) => (deed.id === entry.id ? { ...deed, settled: true } : deed))
-        went.set(entry.id, { id: entry.id, through: id, at: state.cursor })
-      }
-      if (had?.deleted && entry.deleted) {
-        if (!del && entry.by !== had.by) throw new Broken(`${me} is told to have deleted ${entry.id}`)
-        const [one, target] = [lost(entry.id), lost(id)]
-        if (del && held.includes(entry.id) && target && target.through !== id && one?.at === target.at) {
-          went.set(entry.id, { id: entry.id, through: id, at: state.cursor })
-        }
       }
       if (had?.deleted && !entry.deleted) {
-        const asked = near.includes(entry.id) || restored(entry.id) || takenOut(entry.id)
-        if (!asked) {
-          throw new Broken(`${entry.id} came back by a ${t} that did not ask for it`)
+        if (!near.includes(entry.id) && had.deletedIn !== was.get(id)?.deletedIn) {
+          throw new Broken(`${entry.id} came back and nobody asked for it`)
         }
         if (!near.includes(entry.id) && gone.has(entry.id)) {
           throw new Broken(`${entry.id} came back though ${me} had just deleted it`)
@@ -252,10 +210,7 @@ function talked(account: Account, device: Device, how: Talk): [Account, Device] 
       }
       if (entry.deleted) continue
       gone.delete(entry.id)
-      const did = (what: Deed['what']) => deeds.push({ id: entry.id, by: who, at: entry.seq, what, settled: false })
-      if (restored(entry.id)) did('back')
-      else if (had?.parent !== entry.parent) did('put')
-      else if (had.deleted && near.includes(entry.id)) did('open')
+      if (entry.seq > from) deeds.push({ id: entry.id, by: who, at: entry.seq, words: false, settled: false })
     }
     return result
   }
@@ -272,7 +227,6 @@ function talked(account: Account, device: Device, how: Talk): [Account, Device] 
       return one
     }
     const result = heed(
-      op.t,
       real(op.id),
       op.seen,
       'parent' in op && op.parent !== null ? real(op.parent) : null,
@@ -282,8 +236,11 @@ function talked(account: Account, device: Device, how: Talk): [Account, Device] 
     if ('merged' in result) joined.set(op.id, result.merged)
     if (op.t === 'delete' && 'ok' in result) gone.add(real(op.id))
     if ('refused' in result && (op.t === 'create' || op.t === 'mkdir')) throw new Broken(`${op.id} was not made`)
-    if (op.t === 'delete' && !isGone(result) && 'ok' in result !== state.entries.get(real(op.id))?.deleted) {
-      throw new Broken(`${me} was told wrong whether ${op.id} went`)
+    if (op.t === 'delete' && 'refused' in result && result.refused === 'edited') {
+      const inside = [...state.entries.keys()].filter(within(state.entries, real(op.id)))
+      if (!deeds.some((deed) => inside.includes(deed.id) && deed.by !== who && deed.at > op.seen)) {
+        throw new Broken(`${me} may not delete ${op.id} though nobody else touched it`)
+      }
     }
     return { ...one, answer: result }
   })
@@ -294,18 +251,16 @@ function talked(account: Account, device: Device, how: Talk): [Account, Device] 
           .slice(at + 1)
           .some(
             (then) =>
-              then.id === deed.id && then.by === deed.by && then.what === deed.what && then.settled === deed.settled,
+              then.id === deed.id && then.by === deed.by && then.words === deed.words && then.settled === deed.settled,
           ),
     )
-  const now = (): Account => {
-    return { entries: [...state.entries.values()], cursor: state.cursor, deeds: latest(), went: [...went.values()] }
-  }
+  const now = (): Account => ({ entries: [...state.entries.values()], cursor: state.cursor, deeds: latest() })
   for (const { id: typed, seen, sent } of device.typed) {
     if (sent) continue
     const id = real(typed)
-    heed('write', id, seen, null, () => contentChanged(state, id, me))
+    heed(id, seen, null, () => contentChanged(state, id, me))
     if (state.entries.get(id)?.deleted !== false) throw new Broken(`words written in ${id} are in no live note`)
-    deeds.push({ id, by: who, at: state.cursor, what: 'words', settled: false })
+    deeds.push({ id, by: who, at: state.cursor, words: true, settled: false })
   }
   if (how === 'lost') {
     const typed = device.typed.map((one) => ({ ...one, sent: true }))
@@ -363,7 +318,7 @@ type World = readonly [account: number, first: number, second: number]
 export function everyOrder(
   start: readonly Start[],
   depth: number,
-  most: { made: number; joins: boolean; broken: number; only?: readonly Local['t'][] },
+  most: { made: number; joins: boolean; broken: number },
 ) {
   const accounts = new Table<Account>()
   const devices = new Table<Device>()
@@ -374,9 +329,10 @@ export function everyOrder(
   const fresh = (who: Who) =>
     devices.id({ who, cursor, known: entries.map(heard), queue: [], typed: [], made: 0, ops: 0 })
   const locals = kept((device) =>
-    choices(devices.at(device), most.made)
-      .filter((step) => most.only?.includes(step.t) ?? true)
-      .map((step) => ({ step, next: attempt(() => devices.id(done(devices.at(device), step, most.joins))) })),
+    choices(devices.at(device), most.made).map((step) => ({
+      step,
+      next: attempt(() => devices.id(done(devices.at(device), step, most.joins))),
+    })),
   )
   const talk = (how: Talk) =>
     kept((account, device) =>
@@ -406,8 +362,7 @@ export function everyOrder(
     }
     return agrees(now[0], now[1]) ?? agrees(now[0], now[2])
   }
-  const went = entries.filter((one) => one.deleted).map(({ id, seq }) => ({ id, through: id, at: seq }))
-  const begun: World = [accounts.id({ entries, cursor, deeds: [], went }), fresh(0), fresh(1)]
+  const begun: World = [accounts.id({ entries, cursor, deeds: [] }), fresh(0), fresh(1)]
   const seen = new Set([begun.join()])
   const broken = new Map<string, string>()
   let edge: { world: World; steps: readonly string[] }[] = [{ world: begun, steps: [] }]

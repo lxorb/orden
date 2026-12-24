@@ -21,7 +21,6 @@ test.each([
   ['one folder', 4, [at('f', 'folder', 'a')]],
   ['a note beside a folder', 4, [at('f', 'folder', 'a'), at('n', 'note', 'b')]],
   ['a note in a folder', 4, [at('f', 'folder', 'a'), at('n', 'note', 'b', 'f')]],
-  ['a note two folders down', 4, [at('f', 'folder', 'a'), at('g', 'folder', 'b', 'f'), at('n', 'note', 'b', 'g')]],
   ['two folders', 4, [at('f', 'folder', 'a'), at('g', 'folder', 'b')]],
   ['a deleted note in a folder', 4, [at('f', 'folder', 'a'), at('n', 'note', 'b', 'f', true)]],
 ] as const)(
@@ -31,8 +30,3 @@ test.each([
     if (start.length < 2) expect(everyOrder(start, depth, { made: 1, joins: true, broken: 1 }).broken).toEqual([])
   },
 )
-test('a note taken out of a folder stays though the folder was deleted and another note kept or brought that back', () => {
-  const start = [at('f', 'folder', 'a'), at('m', 'note', 'a', 'f'), at('n', 'note', 'b', 'f')]
-  const only = ['write', 'move', 'delete'] as const
-  expect(everyOrder(start, 5, { made: 0, joins: false, broken: 1, only }).broken).toEqual([])
-})

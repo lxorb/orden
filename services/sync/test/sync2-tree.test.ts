@@ -340,28 +340,14 @@ describe('tree operations', () => {
     expect(folders().every((one) => one.deleted === 0)).toBe(true)
     expect(row('n').path).toBe('Outer/Inner/n.md')
   })
-  test('leave a deleted folder deleted, and all in it, for a rename its device made unaware (lxorb/orden-issues#3016)', async () => {
-    const { cursor } = await ops([
-      op('mkdir', { id: 'f', parent: null, name: 'Folder' }),
-      op('create', { id: 'n', kind: 'note', parent: 'f', name: 'n.md' }),
-    ])
-    await one(op('delete', { id: 'f' }, cursor))
-    expect(await one(op('rename', { id: 'f', name: 'Other' }, cursor), other)).toMatchObject({ refused: 'gone' })
-    expect(folders()[0]).toMatchObject({ deleted: 1, name: 'Other' })
-    expect(row('n').deleted).toBe(1)
-    await one(op('restore', { id: 'f' }))
-    expect(row('n')).toMatchObject({ deleted: 0, path: 'Other/n.md' })
-  })
-  test('keep a note its device moved out of a folder before it heard that the folder was deleted (lxorb/orden-issues#3016)', async () => {
-    const { cursor } = await ops([
-      op('mkdir', { id: 'f', parent: null, name: 'Folder' }),
-      op('create', { id: 'n', kind: 'note', parent: 'f', name: 'n.md' }),
-      op('create', { id: 'left', kind: 'note', parent: 'f', name: 'left.md' }),
-    ])
-    await one(op('delete', { id: 'f' }, cursor))
-    expect(await one(op('move', { id: 'n', parent: null }, cursor), other)).toMatchObject({ ok: true })
-    expect(row('n')).toMatchObject({ deleted: 0, path: 'n.md' })
-    expect([row('left').deleted, folders()[0]?.deleted]).toEqual([1, 1])
+  test('bring back something deleted after its device last looked, for a rename of it', async () => {
+    const { cursor } = await ops([op('create', { id: 'n', kind: 'note', parent: null, name: 'n.md' })])
+    await one(op('delete', { id: 'n' }, cursor))
+    expect(await one(op('rename', { id: 'n', name: 'm.md' }, cursor), other)).toMatchObject({
+      ok: true,
+      name: 'm.md',
+    })
+    expect(row('n')).toMatchObject({ deleted: 0, path: 'm.md' })
   })
   test('refuse the delete of a note another device wrote in since the deleting one looked', async () => {
     const id = await made('Plan.md', 'first\n')
@@ -386,46 +372,16 @@ describe('tree operations', () => {
     })
     expect(await one(op('delete', { id }, before))).toMatchObject({ ok: true })
   })
-  test('take of a folder all but what another device put in it since, and tell that in the feed (lxorb/orden-issues#3016)', async () => {
+  test('take nothing of a folder another device changed something in since, not even what its device saw (lxorb/orden-issues#2063)', async () => {
     const { cursor } = await ops([
       op('mkdir', { id: 'f', parent: null, name: 'Folder' }),
       op('create', { id: 'seen', kind: 'note', parent: 'f', name: 'seen.md' }),
     ])
     await one(op('create', { id: 'new', kind: 'note', parent: 'f', name: 'new.md' }), other)
-    const { cursor: since } = await feed()
     expect(await one(op('delete', { id: 'f' }, cursor))).toMatchObject({ refused: 'edited' })
-    expect((await feed(since)).items).toMatchObject([{ id: 'seen', deleted: true }])
-    expect([row('new').deleted, folders()[0]?.deleted]).toEqual([0, 0])
-  })
-  test('a new name for a deleted folder leaves who deleted what is in it, so words of the device that gave the name still bring a note back (lxorb/orden-issues#3016)', async () => {
-    const id = await made('Plan.md', 'first\n')
-    const { cursor } = await ops([
-      op('mkdir', { id: 'f', parent: null, name: 'Folder' }),
-      op('move', { id, parent: 'f' }),
-    ])
-    await one(op('delete', { id: 'f' }, cursor))
-    const deleter = () => env.db.prepare('select updated_by from notes where id = ?').get(id)
-    const [before, { seq }] = [deleter(), row(id)]
-    expect(await one(op('rename', { id: 'f', name: 'Other' }, cursor), other)).toMatchObject({ refused: 'gone' })
-    expect(row(id).path).toBe('Other/Plan.md')
-    expect(row(id).seq).toBeGreaterThan(seq)
-    expect(deleter()).toEqual(before)
-  })
-  test('delete and bring back a PDF and its highlights as one (lxorb/orden-issues#3016)', async () => {
-    const file = async (name: string, words: string) => {
-      const hash = createHash('sha256').update(words).digest('hex')
-      await call(env, `/v2/blobs/${hash}`, { method: 'PUT', token, raw: new TextEncoder().encode(words) })
-      return { kind: 'file', parent: null, name, hash }
-    }
-    const { cursor } = await ops([
-      op('create', { id: 'marks', ...(await file('x.pdf.highlights.json', '{}')) }),
-      op('create', { id: 'paper', ...(await file('x.pdf', '%PDF-1.7')) }),
-    ])
-    const left = () => [row('paper').deleted, row('marks').deleted]
-    expect(await one(op('delete', { id: 'paper' }, cursor))).toMatchObject({ ok: true })
-    expect(left()).toEqual([1, 1])
-    expect(await one(op('restore', { id: 'marks' }, cursor))).toMatchObject({ ok: true })
-    expect(left()).toEqual([0, 0])
+    expect(row('seen').deleted).toBe(0)
+    expect(row('new').deleted).toBe(0)
+    expect(folders()[0]?.deleted).toBe(0)
   })
   test('leave a note in a deleted folder that another device moved in, though this one wrote in it', async () => {
     const id = await made('Plan.md', 'first\n')
@@ -569,6 +525,11 @@ describe('tree operations', () => {
         }[]
       ).map((one) => one.hash)
     expect(pictures()).toEqual([hash])
+  })
+  test("keep an item's metadata from a delete that had not seen it", async () => {
+    const { cursor } = await ops([op('create', { id: 'n', kind: 'note', parent: null, name: 'N.md' })])
+    await one(op('meta', { id: 'n', meta: { icon: 'rocket' } }, cursor), other)
+    expect(await one(op('delete', { id: 'n' }, cursor))).toMatchObject({ refused: 'edited' })
   })
   test('keep a position only in the folder it was given in, unless a move says another', async () => {
     const { cursor } = await ops([

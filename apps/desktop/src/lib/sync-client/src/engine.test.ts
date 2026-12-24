@@ -4,7 +4,6 @@ import { providePort } from '@orden/contracts'
 import { SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import {
-  applyOp,
   hash32,
   frame,
   unframe,
@@ -115,10 +114,6 @@ function settled(): Promise<void> {
 }
 async function textOn(account: ReferenceAccount, id: string): Promise<string> {
   return (await account.view()).texts[id] ?? ''
-}
-function broughtBack({ tree }: ReferenceAccount, id: string) {
-  const op = { op: 'back', t: 'restore', id, seen: tree.cursor } as const
-  expect(applyOp(tree, op, { role: 'owner', device: 'd1' })).toMatchObject({ ok: true })
 }
 describe('a keystroke', () => {
   test('writes nothing: no store write, no file, no request', async () => {
@@ -1447,7 +1442,6 @@ describe('a delete put back (#1068)', () => {
     await there.disk.move(`${ROOT}/Plan.md`, `${ROOT}/Work/Plan.md`)
     await there.engine.moved(`${ROOT}/Plan.md`, `${ROOT}/Work/Plan.md`)
     await there.engine.pass(SPACE)
-    broughtBack(account, PLAN)
     await here.engine.pass(SPACE)
     expect(here.disk.files.has(`${ROOT}/Work/Plan.md`)).toBe(true)
     await third.engine.pass(SPACE)
@@ -1483,7 +1477,6 @@ describe('a delete put back (#1068)', () => {
     await there.disk.move(`${ROOT}/Work`, `${ROOT}/Old`)
     await there.engine.moved(`${ROOT}/Work`, `${ROOT}/Old`)
     await there.engine.pass(SPACE)
-    broughtBack(account, folder ?? '')
     await here.engine.pass(SPACE)
     expect(here.disk.folders.has(`${ROOT}/Old`)).toBe(true)
     await here.disk.mkdir(`${ROOT}/Work`)
@@ -1501,7 +1494,7 @@ describe('a delete put back (#1068)', () => {
   test('of a folder that is here under another name takes no file along that sync does not know', async () => {
     const here = await device()
     await here.disk.mkdir(`${ROOT}/Work`)
-    const folder = await here.engine.created(`${ROOT}/Work`, true)
+    await here.engine.created(`${ROOT}/Work`, true)
     await here.disk.move(`${ROOT}/Plan.md`, `${ROOT}/Work/Plan.md`)
     await here.engine.moved(`${ROOT}/Plan.md`, `${ROOT}/Work/Plan.md`)
     await here.engine.pass(SPACE)
@@ -1514,7 +1507,6 @@ describe('a delete put back (#1068)', () => {
     await there.disk.move(`${ROOT}/Work`, `${ROOT}/Old`)
     await there.engine.moved(`${ROOT}/Work`, `${ROOT}/Old`)
     await there.engine.pass(SPACE)
-    broughtBack(here.account, folder ?? '')
     await here.engine.pass(SPACE)
     await here.disk.mkdir(`${ROOT}/Work`)
     await here.disk.typed(`${ROOT}/Work/Plan.md`, words)
@@ -1535,7 +1527,6 @@ describe('a delete put back (#1068)', () => {
     await there.disk.move(`${ROOT}/Plan.md`, `${ROOT}/Moved.md`)
     await there.engine.moved(`${ROOT}/Plan.md`, `${ROOT}/Moved.md`)
     await there.engine.pass(SPACE)
-    broughtBack(account, PLAN)
     await here.engine.pass(SPACE)
     expect(here.disk.files.has(`${ROOT}/Moved.md`)).toBe(true)
     await here.disk.remove(`${ROOT}/Moved.md`)
