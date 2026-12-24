@@ -11,6 +11,7 @@ import {
   parent,
   spaceOf,
 } from '../../../platform/src/api'
+import type { Stamp } from '@orden/bases/scan'
 import { type Entry, unawaited } from '@orden/contracts'
 import { frontOf } from '@orden/markdown/front-matter'
 import {
@@ -27,7 +28,7 @@ import { indexed, rehomed, unread } from '@orden/scan/indexed'
 import { type ScannedNote, scanNote, type SpaceLinks } from '@orden/scan/note'
 import { keptAway } from '../../../away/src/api'
 import type { KeptScan } from './scans'
-import { KEEP, rowsAt } from './store'
+import { KEEP, type Learnt, rowsAt, type StatRow } from './store'
 
 interface Made extends Entry {
   readonly children: Made[]
@@ -156,6 +157,18 @@ export async function spaceList(): Promise<{ name: string; path: string }[]> {
     .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1))
     .map((path) => ({ name: basename(path), path }))
 }
+const stampOf = ({ modified, created, size = 0, turn }: StatRow): Stamp => ({
+  size,
+  mtime: modified,
+  ctime: created,
+  ...(turn ? { mark: turn } : {}),
+})
+export async function listStamps(root: string): Promise<{ path: string; stamp: Stamp }[] | null> {
+  const base = normalise(root)
+  const rows = rowsAt(base)
+  if (keptAway.under(base).length) return null
+  return (await rows.stats(base)).map((row) => ({ path: row.path, stamp: stampOf(row) }))
+}
 export async function scanLinks(root: string): Promise<SpaceLinks> {
   const base = normalise(root)
   const rows = rowsAt(base)
@@ -185,23 +198,25 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
     if (note) notes.push({ ...note, path: relative(path) })
     if (basename(path) !== KEEP && !path.endsWith(PDF_SIDECAR) && !isMarkdownPath(path)) beside.push(path)
   }
-  const learnt: { path: string; modified: number; size: number }[] = []
+  const learnt: Learnt[] = []
   for (const chunk of chunksOf(paths, sizes, read)) {
     const fresh: KeptScan[] = []
     for (const row of await rows.words.between(chunk[0] ?? '', chunk.at(-1) ?? '')) {
-      const turn = turns.get(row.path)
-      if (!turn) learnt.push({ path: row.path, modified: row.modified, size: row.content.length })
+      const had = turns.get(row.path)
+      const turn = had ?? crypto.randomUUID()
+      const found = { path: row.path, modified: row.modified, size: row.content.length, turn }
+      if (!had) learnt.push(found)
       if (!read(row.path)) continue
       const at = relative(row.path)
-      const mark = turn ? { mark: turn } : {}
-      const stamp = { size: row.content.length, mtime: row.modified, ctime: row.created, ...mark }
-      const note = isMarkdownPath(row.path)
-        ? { ...scanNote(at, row.content), front: frontOf(row.content), stamp }
+      const stamp = stampOf({ ...found, created: row.created })
+      const said = isMarkdownPath(row.path)
+        ? { ...scanNote(at, row.content), front: frontOf(row.content) }
         : indexed(at, row.content, stamp)
-      if (!note) continue
+      if (!said) continue
+      const note = { ...said, stamp }
       notes.push(note)
       if (!isMarkdownPath(row.path)) beside.push(row.path)
-      if (turn) fresh.push({ path: row.path, turn, note })
+      fresh.push({ path: row.path, turn, note })
     }
     if (fresh.length) unawaited(rows.scans.keep(fresh).catch(() => undefined))
     await breathe()

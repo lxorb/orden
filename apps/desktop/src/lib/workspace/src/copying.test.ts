@@ -1,7 +1,7 @@
 import type { Entry } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import { withLook } from '../../../../test/look'
+import { stands, withLook } from '../../../../test/look'
 
 const { told, disk, listed, reads, scanned } = vi.hoisted(() => ({
   listed: { all: [] as Entry[] },
@@ -18,6 +18,11 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       return { notes: scanned.notes.map((one) => scanNote(one, disk.get(`/s/${one}`) ?? '')), files: scanned.files }
     }
     if (command === 'read_tree') return listed.all.find((one) => one.path === args.root) ?? { children: listed.all }
+    if (command === 'file_stamp' || command === 'root_there')
+      return stands(
+        command,
+        listed.all.find((one) => one.path === args.path),
+      )
     if (command === 'read_note') {
       reads.push(args.path)
       return disk.get(args.path) ?? null

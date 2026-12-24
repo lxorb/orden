@@ -1,4 +1,4 @@
-import { assetType, fromBase64, normalise, parent, toBase64 } from '../../../platform/src/api'
+import { assetType, fromBase64, nameOf, normalise, parent, toBase64 } from '../../../platform/src/api'
 import { type FileRow, type Held, KEEP, readsAsText, type Row, type Rows, stillAs, type Trashed } from '../web/store'
 import type { KeptScan } from '../web/scans'
 import type { Check, InternalEntry, InternalFolder, InternalTrashed } from './folder'
@@ -68,7 +68,7 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
         modified,
         created: made,
         size,
-        turn: `${key} ${modified}`,
+        turn: `${key} ${modified} ${nameOf(path)}`,
       })),
     learn: () => Promise.resolve(),
     scans: {

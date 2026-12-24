@@ -3,6 +3,7 @@ import type { ChatPlace, ChatPlaces, Entry } from '@orden/contracts'
 import { serveSyncStore } from '../../../../test/sync-store'
 import { comesBack, goesAway } from '../../../../test/away'
 import { elapse } from '../../../../test/effects/settle'
+import { stands } from '../../../../test/look'
 
 const CHAT = `c_${'1'.repeat(32)}`
 const POINTER = '/space/Plans.chat'
@@ -28,8 +29,11 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isNative: false,
   isDesktop: false,
-  invoke: (command: string, args?: { root?: string }) =>
-    Promise.resolve(command === 'read_tree' ? treeOf(args?.root ?? '') : undefined),
+  invoke: (command: string, args?: { root?: string; path?: string }) => {
+    if (command === 'read_tree') return Promise.resolve(treeOf(args?.root ?? ''))
+    const kind = command === 'file_stamp' || command === 'root_there'
+    return Promise.resolve(kind ? stands(command, treeOf(args?.path ?? '')) : undefined)
+  },
 }))
 vi.mock('./http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./http')>()),

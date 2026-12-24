@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer, memoryStorage } from '../../../../test/disk'
-import { withLook } from '../../../../test/look'
+import { stands, withLook } from '../../../../test/look'
 import { firstStart } from '../../../../test/window-lives'
 
 const DRAWN =
@@ -53,8 +53,15 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       trash.push({ id, path: pathOf(args), content: String(args?.content) })
       return { id }
     }
-    if (command === 'read_tree')
-      return disk.tree ?? ((args?.options as { every?: true } | undefined)?.every && listed(args?.root))
+    if (command === 'read_tree') return disk.tree
+    if (command === 'file_stamp' || command === 'root_there') {
+      const at = pathOf(args)
+      const { children } = (disk.tree as Entry | undefined) ?? listed(at.slice(0, at.lastIndexOf('/')))
+      return stands(
+        command,
+        children.find((one) => one.path === at),
+      )
+    }
     if (command === 'root_identity') return 'disk'
     if (command === 'list_trash') return trash.map((one) => ({ id: one.id }))
     if (command === 'purge_trash') {

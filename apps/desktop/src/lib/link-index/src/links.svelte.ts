@@ -175,11 +175,12 @@ interface Stamp {
   ctime: number
   mark?: string
 }
-interface OnDisk {
+type Marked = Omit<Stamp, 'ctime'> & { ctime?: number }
+interface OnDisk<S = Stamp> {
   path: string
-  stamp?: Stamp
+  stamp?: S
 }
-const unchanged = (held: Stamp | null | undefined, now: Stamp): boolean => !!now.mark && held?.mark === now.mark
+const unchanged = (held: Stamp | null | undefined, now: Marked): boolean => !!now.mark && held?.mark === now.mark
 const keysInOrder = (_: string, value: unknown): unknown =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([one], [other]) => (one < other ? -1 : 1)))
@@ -940,7 +941,8 @@ class Links {
     const back = beforeMove(was, now, how)
     if (told && !told.read && startup.reached('index')) await told.landing
     const indexed = () => !!told?.read && !readAfter(told, was, now)
-    const scanned = told && indexed() ? await caughtUp(told, root, back, { only: how.only }) : null
+    const reads = { only: how.only, stamps: !isNative }
+    const scanned = told && indexed() ? await caughtUp(told, root, back, reads) : null
     if (told && indexed()) {
       const [notes, files] = [told.notes.list(), told.files.list()]
       const rescanned: [string, string][] = []
@@ -1168,7 +1170,7 @@ async function caughtUp(
   let all: SpaceLinks | null = null
   await told.arrive('', async () => {
     const entries = new Map(told.notes.list().map((one) => [told.keyOf(one.path), one]))
-    const every: OnDisk[] | null = how.only
+    const every: OnDisk<Marked>[] | null = how.only
       ? how.only.flatMap((path) => within(root, path) ?? []).map((path) => ({ path }))
       : how.stamps
         ? await listedIn(root)
@@ -1180,10 +1182,10 @@ async function caughtUp(
     const heldFor = (path: string) => entries.get(told.keyOf(back.path(path)))
     const stale = (listed ?? []).flatMap((one) => {
       const was = heldFor(one.path)?.stamp
-      if (!one.stamp) return [one]
+      if (!one.stamp) return [{ path: one.path }]
       return unchanged(was, one.stamp)
         ? []
-        : [{ ...one, stamp: { ...one.stamp, ctime: was?.ctime ?? one.stamp.mtime } }]
+        : [{ ...one, stamp: { ...one.stamp, ctime: one.stamp.ctime ?? was?.ctime ?? one.stamp.mtime } }]
     })
     const seen = new Set((listed ?? all?.notes ?? []).map((one) => told.keyOf(back.path(one.path))))
     const lost = how.only ? [] : [...entries].flatMap(([key, { path }]) => (seen.has(key) ? [] : [{ path }]))
@@ -1214,16 +1216,21 @@ async function missingOf(told: Told, root: string, found: readonly string[]) {
   const missing = told.files.list().filter((path) => !there.has(told.keyOf(path)))
   return Promise.all(missing.map(async (path) => ({ path, left: await onDisk(insideSpace(root, path)) })))
 }
-async function listedIn(root: string): Promise<OnDisk[] | null> {
+async function listedIn(root: string): Promise<OnDisk<Marked>[] | null> {
+  const asked = isNative ? stampedIn(root) : invoke<OnDisk<Marked>[] | null>('list_stamps', { root })
+  const all = await asked.catch(() => null)
+  return (
+    all?.flatMap((one) => {
+      const relative = within(root, one.path)
+      return relative && !isHiddenPath(relative) ? [{ ...one, path: relative }] : []
+    }) ?? null
+  )
+}
+async function stampedIn(root: string): Promise<OnDisk<Marked>[] | null> {
   if (keptShaped(root)) return null
   const { scanSpace } = await import('../../crate/src/api')
-  const all = await scanSpace(root).catch(() => null)
-  return (
-    all?.flatMap(({ path, dir, size, mtime, mark }) => {
-      const relative = within(root, path)
-      if (dir || !relative || isHiddenPath(relative)) return []
-      return [{ path: relative, stamp: { size, mtime, ctime: mtime, ...(mark ? { mark } : {}) } }]
-    }) ?? null
+  return (await scanSpace(root)).flatMap(({ path, dir, size, mtime, mark }) =>
+    dir ? [] : [{ path, stamp: { size, mtime, ...(mark ? { mark } : {}) } }],
   )
 }
 async function readEach(

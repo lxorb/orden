@@ -1,7 +1,7 @@
 import type { Entry } from '@orden/contracts'
 import { log } from './log'
 import { mustRead } from './on-disk'
-import { folderOf, nameOf, samePath } from './space-paths'
+import { nameOf } from './space-paths'
 import { isNative } from './tauri'
 import { invokeArriving } from './writes'
 
@@ -95,16 +95,11 @@ export const judgeDrive = (
   found: number,
 ): RootMark | null => judgeRoot(folder, { rootId: known ?? null }, now ?? PLAIN, tracked, found, false)
 export async function kindOnDisk(path: string): Promise<'file' | 'folder'> {
-  if (isNative) {
-    if (await mustRead('file_stamp', { path })) return 'file'
-    if (await invokeArriving<boolean>('root_there', { path })) return 'folder'
-  } else {
-    const options = { showHidden: true, papers: true, every: true }
-    const beside = await invokeArriving<Entry>('read_tree', { root: folderOf(path), options })
-    const here = beside.children.find((one) => samePath(one.path, path))
-    if (here) return here.is_dir ? 'folder' : 'file'
-  }
-  throw new Error((await fileThere(path)) ? 'could not be read' : 'nothing is there')
+  if (await mustRead('file_stamp', { path })) return 'file'
+  if (await invokeArriving<boolean>('root_there', { path })) return 'folder'
+  if (!(await fileThere(path))) throw new Error('nothing is there')
+  if (isNative) throw new Error('could not be read')
+  return 'file'
 }
 export const entryOnDisk = async (path: string): Promise<Entry> =>
   (await kindOnDisk(path)) === 'folder'

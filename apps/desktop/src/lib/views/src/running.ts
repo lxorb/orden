@@ -133,20 +133,26 @@ const SETTLE = 80
 const HEARD = 'own-change'
 const chains = new Map<string, Chain>()
 const owedChains = new Map<string, Chain>()
-const waiting = new Set<Waiting>()
+const waiting = new Map<string, Set<Waiting>>()
 const oneRunAt = onePerKey()
 const keyOf = ({ root, path }: { root: string; path: string }) => `${root}\n${path}`
-const waitingAt = (at: { root: string; path: string }) => [...waiting].find(({ change }) => keyOf(change) === keyOf(at))
+const allWaiting = () => [...waiting.values()].flatMap((held) => [...held])
+function taken(one: Waiting): boolean {
+  const held = waiting.get(keyOf(one.change))
+  const was = held?.delete(one) ?? false
+  if (!held?.size) waiting.delete(keyOf(one.change))
+  return was
+}
 function drop(one: Waiting) {
   if (one.till.is === 'quiet') clearTimeout(one.till.timer)
-  waiting.delete(one)
+  taken(one)
   one.over()
 }
 async function runDue(root: string) {
-  const due = [...waiting].filter(({ change, till }) => change.root === root && till.is === 'turn')
+  const due = allWaiting().filter(({ change, till }) => change.root === root && till.is === 'turn')
   const bases = due.length ? await basesIn(root, true) : []
   for (const one of due) {
-    if (!waiting.delete(one)) continue
+    if (!taken(one)) continue
     if (bases.length && canWriteAt(root))
       await run(one, bases).catch((error: unknown) => log('warn', `automations: ${one.change.path} - ${String(error)}`))
     one.over()
@@ -197,18 +203,18 @@ function settle(change: OwnChange, chain: Chain) {
     one.till = landing(insideSpace(root, path)) ? { is: 'landed' } : { is: 'quiet', timer: setTimeout(quiet, SETTLE) }
   }
   const one: Waiting = { change, chain, over, again, till: { is: 'landed' } }
-  waiting.add(one)
+  waiting.set(keyOf(change), (waiting.get(keyOf(change)) ?? new Set()).add(one))
   again()
 }
 onLanded(() => {
-  for (const one of waiting) if (one.till.is === 'landed') one.again()
+  for (const one of allWaiting()) if (one.till.is === 'landed') one.again()
 })
 const saysTheSame = (a: readonly Row[], b: readonly Row[]) => JSON.stringify(a[0]?.note) === JSON.stringify(b[0]?.note)
 function heard(change: OwnChange, chain: Chain) {
   const { from } = change
   const removed = from?.rows ?? change.removed
-  const before = waitingAt(from ?? change)
-  const there = from && waitingAt(change)
+  const [before] = waiting.get(keyOf(from ?? change)) ?? []
+  const [there] = (from && waiting.get(keyOf(change))) ?? []
   const joins = before && saysTheSame(before.change.added, removed)
   if (joins) drop(before)
   if (there) drop(there)
@@ -247,6 +253,7 @@ async function makeRepeats(turn: Turn) {
   if (!space || !rows.ready || !canWriteAt(space.root)) return
   const folder = joinPath(space.root, await templatesFolder(space.root))
   const today = todayOf()
+  let made = false
   for (const row of rows.of(space.root)) {
     if (row.kind !== 'note' || typeof row.note.repeat !== 'string') continue
     const path = insideSpace(space.root, row.path)
@@ -278,6 +285,7 @@ async function makeRepeats(turn: Turn) {
         log('warn', `repeat: ${path} does not say ${due.day} was made, so it is asked again - ${String(error)}`)
       }),
     )
+    made = true
   }
-  await workspace.loadTree()
+  if (made) await workspace.loadTree()
 }

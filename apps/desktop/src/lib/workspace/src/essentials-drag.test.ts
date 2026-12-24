@@ -9,6 +9,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     sent.push({ command, from: args?.from, to: args?.to })
     if (command === 'read_note') return Promise.resolve('# a')
+    if (command === 'file_stamp') return Promise.resolve({ modified: 1, created: 1, len: 1 })
     if (command === 'read_tree') {
       const root = String(args?.root)
       return Promise.resolve(folder(root, [file(`${root}/a.md`)]))

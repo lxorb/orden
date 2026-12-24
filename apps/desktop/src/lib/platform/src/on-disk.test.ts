@@ -61,17 +61,12 @@ describe('a file on the disk', () => {
       for (const path of ['gone.md', 'locked.md']) state.answers.set(`root_there /s/${path}`, false)
       state.answers.set('file_stamp /s/.env', { modified: 1, len: 1 })
       state.answers.set('root_there /s/Work', true)
-      state.answers.set('read_tree /s', {
-        children: [
-          { path: '/s/.env', is_dir: false },
-          { path: '/s/Work', is_dir: true },
-        ],
-      })
       state.answers.set('file_there /s/gone.md', false)
       expect(await kindOnDisk('/s/.env')).toBe('file')
       expect(await kindOnDisk('/s/Work')).toBe('folder')
       await expect(kindOnDisk('/s/gone.md')).rejects.toThrow('nothing is there')
-      await expect(kindOnDisk('/s/locked.md')).rejects.toThrow('could not be read')
+      if (on) await expect(kindOnDisk('/s/locked.md')).rejects.toThrow('could not be read')
+      else expect(await kindOnDisk('/s/locked.md')).toBe('file')
     },
   )
 })
