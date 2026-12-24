@@ -58,10 +58,11 @@ export function holdKeyboard(): Land {
     const held = document.activeElement === field
     field.remove()
     if (!held) return
+    if (picked) {
+      selection?.removeAllRanges()
+      selection?.addRange(picked)
+    }
     focus(from)
-    if (!picked) return
-    selection?.removeAllRanges()
-    selection?.addRange(picked)
   }
   const uncover = overlays.show(
     () => {

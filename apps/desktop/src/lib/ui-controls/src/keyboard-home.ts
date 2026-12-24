@@ -35,7 +35,8 @@ class KeyboardHome {
   private played = -1
   constructor() {
     const capture = { capture: true }
-    addEventListener('focusin', (event) => this.focused(event), capture)
+    this.focused(document.activeElement)
+    addEventListener('focusin', (event) => this.focused(event.target), capture)
     addEventListener('focusout', (event) => event.relatedTarget === null && this.settle(), capture)
     addEventListener('keydown', (event) => this.typed(event), capture)
     addEventListener('beforeinput', (event) => strayed(event), capture)
@@ -64,9 +65,8 @@ class KeyboardHome {
       this.letGo = adrift(document.activeElement)
     })
   }
-  private focused(event: FocusEvent) {
-    const at = event.target
-    if (!(at instanceof HTMLElement)) return
+  private focused(at: EventTarget | null) {
+    if (!(at instanceof HTMLElement) || adrift(at)) return
     this.moves += 1
     this.last = at
     this.held.disconnect()
