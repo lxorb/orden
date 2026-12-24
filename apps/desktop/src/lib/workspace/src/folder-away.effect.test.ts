@@ -420,6 +420,14 @@ test('news that a file went closes its tab only while its folder answers', async
   await heardChange({ kind: 'removed', path: A, dir: false, id: null })
   expect(open().map((one) => one.path)).toEqual([B])
 })
+test('news of a file missing from another folder in the place of its own closes nothing', async () => {
+  const { heardChange } = await outsideHearing()
+  for (const path of [A, B]) await workspace.open(path)
+  for (const path of [A, B]) await seen(path)
+  anotherFolder()
+  for (const path of [A, B]) await heardChange({ kind: 'removed', path, dir: false, id: null })
+  expect(open().map((one) => one.path)).toEqual([A, B])
+})
 test('a tab goes when its folder answers that the file is gone', async () => {
   await workspace.open(A)
   await workspace.open(B)
