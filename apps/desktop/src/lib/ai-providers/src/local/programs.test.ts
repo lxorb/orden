@@ -167,7 +167,34 @@ test('what a request took is counted, with the window of the model', () => {
   expect(reading('gemini-cli')({ type: 'result', status: 'success', stats })).toEqual({
     ended: 'end',
     usage: { input: 170, cached: 120, output: 10 },
+    spent: { input: 170, output: 10 },
   })
+})
+test('every request of a turn is spent once, however often it is told', () => {
+  const claude = reading('claude-code')
+  const asked = (input_tokens: number) => ({ message: { usage: { input_tokens, output_tokens: 1 } } })
+  const stream = (event: object) => claude({ type: 'stream_event', event }).spent
+  expect([
+    stream({ type: 'message_start', ...asked(100) }),
+    stream({ type: 'message_delta', usage: { output_tokens: 40 } }),
+    stream({ type: 'message_start', ...asked(200) }),
+    stream({ type: 'message_delta', usage: { output_tokens: 9 } }),
+  ]).toEqual([
+    { input: 100, output: 1 },
+    { input: 0, output: 39 },
+    { input: 200, output: 1 },
+    { input: 0, output: 8 },
+  ])
+  const codex = reading('codex')
+  const counted = (totalTokens: number) => {
+    const tokenUsage = { total: { totalTokens }, last: { inputTokens: 50, outputTokens: 5 } }
+    return codex(said('thread/tokenUsage/updated', { tokenUsage })).spent
+  }
+  expect([counted(900), counted(900), counted(955)]).toEqual([
+    { input: 50, output: 5 },
+    undefined,
+    { input: 50, output: 5 },
+  ])
 })
 test('a ChatGPT plan stands where its fuller window does', () => {
   const limit = (used: number) => {

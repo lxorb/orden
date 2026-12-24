@@ -7,7 +7,6 @@ import { type Answer, type Ask, record, type Wire } from './wire'
 export interface Round {
   answer: Answer
   parts: Part[]
-  usage: Usage | null
   model: string
 }
 export interface Adjusted {
@@ -57,6 +56,7 @@ export async function round(
   first: Ask,
   heard: (parts: readonly Part[], changed: number[], model: string) => void,
   adjusted: (change: Adjusted) => void,
+  spent: (usage: Usage) => void,
   signal: AbortSignal,
 ): Promise<Round> {
   let ask = first
@@ -80,17 +80,21 @@ export async function round(
   const done = () => {
     saidDone = true
   }
-  for await (const event of sseEvents(response.body, done)) {
-    const said = reader.heard(event)
-    if (said.trouble) {
-      throw await refusalIn(record(said.trouble).response ?? said.trouble, 0, ask.provider)
+  try {
+    for await (const event of sseEvents(response.body, done)) {
+      const said = reader.heard(event)
+      if (said.usage) usage = said.usage
+      if (said.trouble) {
+        throw await refusalIn(record(said.trouble).response ?? said.trouble, 0, ask.provider)
+      }
+      if (said.model) model = said.model
+      if (said.changed.length) heard(reader.parts, said.changed, model)
     }
-    if (said.model) model = said.model
-    if (said.usage) usage = said.usage
-    if (said.changed.length) heard(reader.parts, said.changed, model)
+  } finally {
+    if (usage) spent(usage)
   }
   if (!reader.finished(saidDone)) {
     throw new Error('The connection closed before the answer was finished.')
   }
-  return { answer: reader.answer(), parts: reader.parts, usage, model }
+  return { answer: reader.answer(), parts: reader.parts, model }
 }

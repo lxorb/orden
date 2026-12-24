@@ -176,13 +176,15 @@ export function createOpenCodeEngine(
     }
     const finish = (stop: Stop, error?: string): Stop => {
       const turn = last ?? begin(null)
-      for (const one of mine.values())
+      for (const one of mine.values()) {
+        if (one.usage) spend(thread, one.usage)
         one.parts.forEach((part, index) => {
           if (part.kind !== 'tool' || (part.state !== 'asking' && part.state !== 'running')) return
           const approval = part.result?.approval
           if (approval && askedByOrden.has(approval)) void answers.answer(approval, false)
           pen.put(one, index, { kind: 'tool', id: part.id, verb: part.verb, args: part.args, state: 'error' })
         })
+      }
       if (stop === 'stopped') pen.say(turn, { kind: 'notice', code: 'stopped', text: '' })
       if (stop === 'error') pen.say(turn, { kind: 'notice', code: 'error', text: error ?? '' })
       on(error === undefined ? { type: 'done', stop } : { type: 'done', stop, error })
