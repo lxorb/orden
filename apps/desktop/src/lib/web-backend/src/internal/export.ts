@@ -49,7 +49,7 @@ export async function exportSpaceTo(
   for (const one of all.filter(({ path, dir }) => !leftOut(path, dir))) {
     const path = joinPath(into, diskPath(one.path))
     if (one.dir) await invoke('create_folder', { path })
-    else await invoke('write_bytes', { path, bytes: await bytesOut(one, metaOf) })
+    else await invoke('write_bytes', { path, bytes: await bytesOut(one, metaOf), was: 'none' })
   }
   if (unread.length) throw notRead(unread)
   return into

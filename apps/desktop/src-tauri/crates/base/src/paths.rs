@@ -665,7 +665,7 @@ fn judged_below(root: &Path, path: &str) -> Result<PathBuf, String> {
     }
     Ok(target)
 }
-pub fn own_folder(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
+pub fn own_path(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     judged_own(&spaces_dir(app)?, path)
 }
 fn judged_own(root: &Path, path: &str) -> Result<PathBuf, String> {

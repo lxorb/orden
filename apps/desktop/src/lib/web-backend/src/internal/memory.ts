@@ -154,6 +154,10 @@ export class MemoryCrate {
     const told = all.map((one) => [one.slice(folder.length + 1), this.dirs.has(one) ? null : this.words(one)] as const)
     return Object.fromEntries(told)
   }
+  private named(path: string, was: unknown) {
+    if (was || /\/\.orden\/|\.orden\.tmp$/.test(path)) return
+    throw new Error(`${path} came without what was read there`)
+  }
   private words(path: string) {
     return new TextDecoder().decode(bytesOf(this.files.get(path) ?? ''))
   }
@@ -199,10 +203,11 @@ export class MemoryCrate {
         return this.tree(root, (args.options as { showHidden?: boolean }).showHidden === true)
       }
       case 'write_note':
-        if (!was) throw new Error(`${path} came without the words it was written over`)
+        this.named(path, was)
         this.put(path, args.content as string)
         break
       case 'write_bytes':
+        this.named(path, was)
         this.put(path, args.bytes as Uint8Array)
         break
       case 'look_note': {
@@ -233,6 +238,9 @@ export class MemoryCrate {
         this.drop(path)
         break
       case 'delete_note':
+        this.named(path, was)
+        this.drop(path)
+        break
       case 'delete_folder':
         this.drop(path)
         break

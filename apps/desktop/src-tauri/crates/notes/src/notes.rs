@@ -14,8 +14,9 @@ use orden_base::clock;
 use orden_base::paths::{
     at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
     drop_held, if_there, in_spaces, is_pdf, made, made_new, move_held, move_paper,
-    named_for_every_machine, openable, opened_file, opened_to_pour, own_folder, paper_in_the_way,
-    pour_into, replace_if, same_entry, slashed, spaces_dir, write_in_place, Put,
+    named_for_every_machine, openable, opened_file, opened_to_pour, own_path, paper_in_the_way,
+    picked_write, pour_into, replace_if, same_entry, slashed, spaces_dir, unless_missing,
+    write_in_place, Put,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -327,26 +328,33 @@ pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Wrote, 
     trees_of(&app, &[&path])
         .held_off(move || -> Result<Wrote, String> {
             let target = chosen(&app, &path)?;
-            match fresh {
-                Some(top) => {
-                    let taken = taken.unwrap_or_default();
-                    fresh_unless_was(&target, &chosen(&app, &top)?, &bytes, taken, was.as_ref())
-                }
-                None => bytes_over(&target, &path, &bytes, was.as_ref(), held),
+            if let Some(top) = fresh {
+                let taken = taken.unwrap_or_default();
+                return fresh_unless_was(
+                    &target,
+                    &chosen(&app, &top)?,
+                    &bytes,
+                    taken,
+                    was.as_ref(),
+                );
             }
+            if let Some(was) = was {
+                return bytes_over(&target, &bytes, &was, held);
+            }
+            match own_path(&app, &path) {
+                Ok(own) => write_file(&own, &path, &bytes),
+                Err(_) => picked_write(&app, &target, &bytes),
+            }
+            .map(|()| Wrote::Landed(None))
         })
         .await
 }
 pub fn bytes_over(
     target: &Path,
-    shown: &str,
     bytes: &[u8],
-    was: Option<&Was>,
+    was: &Was,
     identity: Identity,
 ) -> Result<Wrote, String> {
-    let Some(was) = was else {
-        return write_file(target, shown, bytes).map(|()| Wrote::Landed(None));
-    };
     let shape = |_: Option<&[u8]>| Some(Cow::Borrowed(bytes));
     written_over(target, was, identity, bytes, shape, || Ok(Wrote::Changed))
 }
@@ -393,20 +401,22 @@ pub async fn delete_note(
 ) -> Result<Wrote<()>, String> {
     trees_of(&app, &[&path])
         .held_off(move || -> Result<Wrote<()>, String> {
-            deleted(&below_spaces(&app, &path)?, was.as_ref())
+            if let Some(was) = was {
+                return deleted(&below_spaces(&app, &path)?, &was);
+            }
+            let own = own_path(&app, &path)?;
+            unless_missing(fs::remove_file(&own))
+                .map(Wrote::Landed)
+                .map_err(|error| cannot("delete", &own, &error))
         })
         .await
 }
-pub(crate) fn deleted(target: &Path, was: Option<&Was>) -> Result<Wrote<()>, String> {
-    let wrote = match was {
-        Some(was) => removed_if(target, was, held)?,
-        None => match fs::remove_file(target) {
-            Err(error) if says_gone(&error) => return Ok(Wrote::Landed(())),
-            done => done
-                .map(|()| Wrote::Landed(()))
-                .map_err(|error| cannot("delete", target, &error))?,
-        },
-    };
+pub(crate) fn deleted(target: &Path, was: &Was) -> Result<Wrote<()>, String> {
+    let gone = || fs::symlink_metadata(target).is_err_and(|error| says_gone(&error));
+    if *was == Was::Nothing(Nothing::None) && gone() {
+        return Ok(Wrote::Landed(()));
+    }
+    let wrote = removed_if(target, was, held)?;
     if wrote == Wrote::Landed(()) {
         drop_held(target);
     }
@@ -550,7 +560,7 @@ fn new_names_judged(target: &Path) -> Result<(), String> {
 #[tauri::command]
 pub async fn delete_folder(app: AppHandle, path: String) -> Result<(), String> {
     let (trees, base) = (trees_of(&app, &[&path]), spaces_dir(&app)?);
-    let target = move || own_folder(&app, &path);
+    let target = move || own_path(&app, &path);
     crate::trash::folder_deleted(trees, base, target).await
 }
 #[tauri::command]
@@ -831,20 +841,18 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("a.md");
         orden_base::paths::put(&note, "words").expect("a note");
-        assert_eq!(
-            super::deleted(&note, Some(&Was::Nothing(super::Nothing::None))),
-            Ok(Wrote::Changed)
-        );
+        let nothing = Was::Nothing(super::Nothing::None);
+        assert_eq!(super::deleted(&note, &nothing), Ok(Wrote::Changed));
         assert!(note.exists());
-        assert_eq!(super::deleted(&note, None), Ok(Wrote::Landed(())));
-        assert!(!note.exists());
+        fs::remove_file(&note).expect("another program");
+        assert_eq!(super::deleted(&note, &nothing), Ok(Wrote::Landed(())));
     }
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff];
     fn path(dir: &tempfile::TempDir, name: &str) -> String {
         dir.path().join(name).to_string_lossy().to_string()
     }
     fn write_bytes(path: &str) -> Result<(), String> {
-        super::bytes_over(Path::new(path), path, PNG, None, super::held).map(drop)
+        super::write_file(Path::new(path), path, PNG)
     }
     fn write_note(path: String, content: String) -> Result<(), String> {
         let target = Path::new(&path);

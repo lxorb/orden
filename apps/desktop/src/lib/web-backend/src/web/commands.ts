@@ -96,6 +96,10 @@ function askedOf(path: string, was: unknown): Asked | undefined {
   if (token === null || isString(token) || typeof token === 'function') return { token: token as Token }
   throw new Error(`${path} came with a was that is not understood`)
 }
+function read(path: string, asked: Asked | undefined): Asked {
+  if (asked) return asked
+  throw new Error(`${path} came without what was read there`)
+}
 async function readAs(path: string, token: Token | null, raw?: unknown): Promise<Held | null> {
   if (token === null) return null
   if (typeof token === 'function') return { content: token() }
@@ -358,10 +362,7 @@ async function written(args: Args, next: Held, aside: boolean): Promise<string |
     return madeFresh(path, fresh, args.taken, (at) => madeAt(at, next))
   }
   if (aside && arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
-  if (asked) return writtenOver(args, asked, next, aside)
-  if (aside) throw new Error(`${path} came without the words it was written over`)
-  await rowsAt(path).write(normalise(path), next)
-  return null
+  return writtenOver(args, read(path, asked), next, aside)
 }
 const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_note({ path, raw }) {
@@ -395,11 +396,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   write_bytes: (args) =>
     written(args, { data: args.bytes instanceof Uint8Array ? toBase64(args.bytes) : args.base64 }, false),
   async delete_note({ path, was }) {
-    const asked = askedOf(path, was)
-    const seen = asked && (await seenAt(path, asked))
-    if (seen === 'changed') return seen
-    const gone = await rowsAt(path).drop(normalise(path), besideOf(path), seen)
-    return seen && !gone ? 'changed' : null
+    const asked = read(path, askedOf(path, was))
+    if (asked === 'none') return (await held(path)) ? 'changed' : null
+    const seen = await readAs(path, asked.token)
+    return seen && (await rowsAt(path).drop(normalise(path), besideOf(path), seen)) ? null : 'changed'
   },
   rename_note: async ({ from, to, hold, alone, raw }) =>
     renameNote(inASpace(from), inASpace(to), hold === true, alone === true, raw === true),

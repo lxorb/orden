@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { measuredGrowth } from '../../../../../../../scripts/growth'
+import { overRead } from '../../../../../test/look'
 import type { AssetRow } from './store'
 
 const made = new Map<string, Blob>()
@@ -85,7 +86,7 @@ afterEach(() => {
 describe('the files a browser keeps, shown from its own store', () => {
   test('a file is read from the store when the page shows it', async () => {
     const path = fresh('shot.png')
-    await webInvoke('write_bytes', { path, base64: btoa('ab') })
+    await overRead(webInvoke, 'write_bytes', { path, base64: btoa('ab') })
     const el = put(path)
     await filled(el)
     expect(await bytesAt(src(el))).toEqual([97, 98])
@@ -93,18 +94,18 @@ describe('the files a browser keeps, shown from its own store', () => {
   })
   test('written over while it is shown, it shows the new bytes', async () => {
     const path = fresh('shot.png')
-    await webInvoke('write_bytes', { path, base64: btoa('ab') })
+    await overRead(webInvoke, 'write_bytes', { path, base64: btoa('ab') })
     const el = put(path)
     await filled(el)
     const before = src(el)
-    await webInvoke('write_bytes', { path, base64: btoa('cd') })
+    await overRead(webInvoke, 'write_bytes', { path, base64: btoa('cd') })
     expect(src(el)).not.toBe(before)
     expect(await bytesAt(src(el))).toEqual([99, 100])
     expect(revoked).toEqual([before])
   })
   test('touched but not changed, it keeps the address the page is showing', async () => {
     const path = fresh('shot.png')
-    await webInvoke('write_bytes', { path, base64: btoa('ab') })
+    await overRead(webInvoke, 'write_bytes', { path, base64: btoa('ab') })
     const el = put(path)
     await filled(el)
     const before = src(el)
@@ -114,11 +115,11 @@ describe('the files a browser keeps, shown from its own store', () => {
   })
   test('deleted, it gives its address up', async () => {
     const path = fresh('shot.png')
-    await webInvoke('write_bytes', { path, base64: btoa('ab') })
+    await overRead(webInvoke, 'write_bytes', { path, base64: btoa('ab') })
     const el = put(path)
     await filled(el)
     const before = src(el)
-    await webInvoke('delete_note', { path })
+    await overRead(webInvoke, 'delete_note', { path })
     expect(revoked).toEqual([before])
     expect(src(el)).toBe(assetUrl(path))
   })

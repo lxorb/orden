@@ -2,7 +2,7 @@ import { webPages, untilLoaded } from '@orden/contracts'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { CanvasStore } from '../../canvas/src/api'
 import { rooms } from '../../collab/src/api'
-import { writeBytes } from '../../file-writes/src/api'
+import { writeBytesIfAbsent } from '../../file-writes/src/api'
 import { invoke, samePath } from '../../platform/src/api'
 import { originsAt } from '../../showcase/src/api'
 import { type Tab, workspace } from '../../workspace/src/api'
@@ -14,7 +14,7 @@ import { BASE, CANVAS, LAUNCH, NEIGHBOURS, NOTES, PAGE, PAGE_TITLE, PICTURES, PL
 const at = (path: string) => `${ROOT}/${path}`
 async function shipped(from: string, path: string) {
   const file = await fetch(`${BASE}demo/${from}`)
-  await writeBytes(at(path), new Uint8Array(await file.arrayBuffer()))
+  await writeBytesIfAbsent(at(path), new Uint8Array(await file.arrayBuffer()))
 }
 const noted = (path: string, content: string) => invoke('write_note', { path, content, was: 'none' })
 export async function seed(): Promise<void> {

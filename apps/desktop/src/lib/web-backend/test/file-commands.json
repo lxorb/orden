@@ -53,11 +53,13 @@
     "name": "bytes written over a note land as they are",
     "given": { "crlf.md": "one\r\n", "mark.md": "\ufeffone" },
     "steps": [
-      ["write_bytes", { "path": "crlf.md", "bytes": "1\n" }],
-      ["write_bytes", { "path": "mark.md", "bytes": "1" }],
-      ["write_bytes", { "path": "New/new.md", "bytes": "\ufeff1\r\n" }]
+      ["look_note", { "path": "crlf.md" }, { "kind": "text", "text": "one\r\n" }],
+      ["write_bytes", { "path": "crlf.md", "bytes": "1\n", "was": "read" }],
+      ["look_note", { "path": "mark.md" }, { "kind": "text", "text": "one" }],
+      ["write_bytes", { "path": "mark.md", "bytes": "1", "was": "read" }],
+      ["write_bytes", { "path": "new.md", "bytes": "\ufeff1\r\n", "was": "none" }]
     ],
-    "after": { "crlf.md": "1\n", "mark.md": "1", "New/new.md": "\ufeff1\r\n" }
+    "after": { "crlf.md": "1\n", "mark.md": "1", "new.md": "\ufeff1\r\n" }
   },
   {
     "name": "words written over bytes that are not words set them aside first",
@@ -90,7 +92,7 @@
     "given": { "a.md": "words" },
     "steps": [
       ["look_note", { "path": "a.md" }, { "kind": "text", "text": "words" }],
-      ["write_bytes", { "path": "a.md", "bytes": "wordz" }],
+      ["write_bytes", { "path": "a.md", "bytes": "wordz", "was": "read" }],
       ["write_note", { "path": "a.md", "content": "mine", "was": "read" }, "changed"],
       ["write_bytes", { "path": "a.md", "bytes": "mine", "was": "read" }, "changed"],
       ["delete_note", { "path": "a.md", "was": "read" }, "changed"],
@@ -111,7 +113,7 @@
     "given": { "a.md": "words" },
     "steps": [
       ["look_note", { "path": "a.md" }, { "kind": "text", "text": "words" }],
-      ["delete_note", { "path": "a.md" }],
+      ["delete_note", { "path": "a.md", "was": "read" }],
       ["write_note", { "path": "a.md", "content": "mine", "was": "read" }, "changed"],
       ["write_bytes", { "path": "a.md", "bytes": "mine", "was": "read" }, "changed"],
       ["delete_note", { "path": "a.md", "was": "read" }, "changed"],
@@ -128,7 +130,7 @@
       ["write_bytes", { "path": "bytes.md", "bytes": "mine", "was": "none" }],
       ["write_note", { "path": "Trip/note.md", "content": "mine", "was": "none" }, { "refused": true }],
       ["write_bytes", { "path": "Trip/bytes.md", "bytes": "mine", "was": "none" }, { "refused": true }],
-      ["delete_note", { "path": "gone.md", "was": "none" }, { "refused": true }],
+      ["delete_note", { "path": "gone.md", "was": "none" }],
       ["trash_item", { "path": "gone.md", "kind": "note", "was": "none" }, { "refused": true }]
     ],
     "after": { "note.md": "mine", "bytes.md": "mine" }
@@ -145,11 +147,14 @@
     "after": { "Held/in.md": "inside" }
   },
   {
-    "name": "words without what they are written over are refused, and so is a was that is not understood",
+    "name": "a write or delete without what was read there is refused, and so is a was that is not understood",
     "given": { "b.md": "words" },
     "steps": [
       ["write_note", { "path": "b.md", "content": "mine" }, { "refused": true }],
       ["write_note", { "path": "c.md", "content": "mine", "was": null }, { "refused": true }],
+      ["write_bytes", { "path": "b.md", "bytes": "mine" }, { "refused": true }],
+      ["write_bytes", { "path": "c.md", "bytes": "mine", "was": null }, { "refused": true }],
+      ["delete_note", { "path": "b.md" }, { "refused": true }],
       ["write_note", { "path": "b.md", "content": "mine", "was": "nothing" }, { "refused": true }],
       ["write_note", { "path": "b.md", "content": "mine", "was": { "token": 5 } }, { "refused": true }],
       ["write_bytes", { "path": "b.md", "bytes": "mine", "was": 5 }, { "refused": true }],
@@ -220,7 +225,7 @@
     "name": "a delete of what is not there is done",
     "given": { "a.md": "one" },
     "steps": [
-      ["delete_note", { "path": "gone.md" }],
+      ["delete_note", { "path": "gone.md", "was": "none" }],
       ["remove_empty_folder", { "path": "Gone" }],
       ["trash_item", { "path": "gone.md", "kind": "note" }, { "refused": true }]
     ],
@@ -350,7 +355,8 @@
       ["rename_note", { "from": "a.pages", "to": "b.pages" }],
       ["copy_path", { "from": "b.pages", "to": "c.pages" }],
       ["copy_path", { "from": "b.pages", "to": "d.pages" }],
-      ["delete_note", { "path": "b.pages" }],
+      ["look_note", { "path": "b.pages" }, { "kind": "text", "text": "{}" }],
+      ["delete_note", { "path": "b.pages", "was": "read" }],
       ["trash_item", { "path": "d.pages", "kind": "note" }, { "kind": "note", "name": "d.pages" }]
     ],
     "after": { "c.pages": "{}", "c.pages.pdf": "paper", "c.pages.pdf.highlights.json": "[1]" },

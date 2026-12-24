@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Planned } from './plan'
-import { saved } from '../../../../test/look'
+import { overRead, saved } from '../../../../test/look'
 
 const { webInvoke } = await import('../../web-backend/src/web/commands')
 const asked: Record<string, unknown>[] = []
@@ -16,7 +16,8 @@ const UNREAD = 'Could not be read back after it was written.'
 const DIFFERS = 'What was written differs from the source.'
 const note = (text: string): Planned => ({ kind: 'note', path: 'Plan.md', text })
 const file = (path: string, bytes: Uint8Array): Planned => ({ kind: 'file', path, bytes: async () => bytes })
-const written = (path: string, bytes: Uint8Array) => webInvoke('write_bytes', { path: `/Brain/${path}`, bytes })
+const written = (path: string, bytes: Uint8Array) =>
+  overRead(webInvoke, 'write_bytes', { path: `/Brain/${path}`, bytes })
 beforeEach(() => {
   asked.length = 0
 })
@@ -35,7 +36,7 @@ describe('what an import wrote, read back from the browser', () => {
     expect(await verified(file(path, bytes.slice(1)), at)).toBe(DIFFERS)
     expect(await verified(file(path, bytes.slice(0, -1)), at)).toBe(DIFFERS)
     expect(await verified(file(path, Uint8Array.from([...bytes, 32])), at)).toBe(DIFFERS)
-    await webInvoke('delete_note', { path: at })
+    await overRead(webInvoke, 'delete_note', { path: at })
     expect(await verified(file(path, bytes), at)).toBe(UNREAD)
   })
   test('an empty file is there', async () => {

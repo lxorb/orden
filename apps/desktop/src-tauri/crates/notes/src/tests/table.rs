@@ -97,6 +97,7 @@ fn listed(root: &Path, folder: &Value, into: &mut Vec<String>) {
         listed(root, child, into);
     }
 }
+const BLIND: &str = "without what was read";
 fn asked(
     own: &Path,
     base: &Path,
@@ -131,9 +132,9 @@ fn asked(
         "root_there" => told(folder_there(&path)),
         "write_note" => told(notes::note_asked(base, &path, &args.content, args.arrived, was)?),
         "write_bytes" => {
-            told(notes::bytes_over(&path, &args.path, args.bytes.as_bytes(), was, held)?)
+            told(notes::bytes_over(&path, args.bytes.as_bytes(), was.ok_or(BLIND)?, held)?)
         }
-        "delete_note" => told(notes::deleted(&path, was)?),
+        "delete_note" => told(notes::deleted(&path, was.ok_or(BLIND)?)?),
         "rename_note" => told(notes::renamed_as(&from, &to, false, args.alone, args.arrived)?),
         "copy_path" => told(notes::copied(&from, &to)?),
         "create_folder" => told(notes::folder_made(&path)?),

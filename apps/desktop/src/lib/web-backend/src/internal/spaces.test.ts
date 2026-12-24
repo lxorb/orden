@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/storage'
 import { brokeAsMeant } from '../../../../../test/invariants'
-import { saved } from '../../../../../test/look'
+import { overRead, saved } from '../../../../../test/look'
 
 vi.hoisted(() => vi.stubGlobal('window', Object.assign(new EventTarget(), { __TAURI_INTERNALS__: {} })))
 vi.mock('../../../crate/src/native', () => ({
@@ -310,7 +310,7 @@ describe('a space written out as Markdown and folders', () => {
     await put(`${root}/Q1: costs/What? Now.md`, 'ship it')
     await put(`${root}/.Inbox.md`, '- [ ] eggs')
     await put(`${root}/CON.md`, 'device', { arrived: true })
-    await call('write_bytes', { path: `${root}/cat.png`, base64: 'AQI=' })
+    await overRead(call, 'write_bytes', { path: `${root}/cat.png`, base64: 'AQI=' })
     disk.put('/picked/Plans', null)
     expect(await exportSpaceTo(root, 'Plans', '/picked')).toBe('/picked/Plans 2')
     expect(disk.inside('/picked/Plans 2')).toEqual({
@@ -329,7 +329,7 @@ describe('a space written out as Markdown and folders', () => {
     const root = await made('Kept')
     for (const [path, words] of Object.entries(all))
       if (words === null) await call('create_folder', { path: `${root}/${path}` })
-      else await call('write_bytes', { path: `${root}/${path}`, base64: btoa(words) })
+      else await overRead(call, 'write_bytes', { path: `${root}/${path}`, base64: btoa(words) })
     disk.fill('/spaces/Disk', all)
     for (const [from, name] of [[root, 'Kept'] as const, ['/spaces/Disk', 'Disk'] as const])
       expect(disk.inside(await exportSpaceTo(from, name, '/picked'))).toEqual({ ...mine, '.pics': null, Work: null })

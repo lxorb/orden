@@ -117,9 +117,8 @@ export async function removedOver(
   how: Sent = {},
 ): Promise<{ id: string } | null> {
   const kept = was.kind !== 'text' || (await versionKept(path, was.text))
-  const seen = seenOf(was)
-  if (to === 'gone' && kept && was.kind !== 'unread') return over(invokeArriving, 'delete_note', { path }, seen)
-  return over(invokeArriving, 'trash_item', { path, kind: 'note', ...how }, seen)
+  if (to === 'gone' && kept && was.kind !== 'unread') return deletedOver(invokeArriving, path, wasOf(was))
+  return over(invokeArriving, 'trash_item', { path, kind: 'note', ...how }, seenOf(was))
 }
 export function saidElsewhere(path: string, text: string, to = windows): void {
   to.say('words', to.alone ? { path } : { path, text })
@@ -131,8 +130,11 @@ export function answered<T>(paths: readonly string[], act: () => Promise<T>): Pr
     throw error
   })
 }
-export const removeTaking = <T>(path: string, read?: Read, command = 'delete_note', how: Sent = {}): Promise<T> =>
-  answered([path], async () => over<T>(invoke, command, { path, ...how }, seenOf(read ?? (await look(path)))))
+export async function removeTaking(path: string, read?: Read): Promise<void> {
+  await answered([path], async () => deletedOver(invoke, path, wasOf(read ?? (await look(path)))))
+}
+export const binTaking = <T>(path: string, read: Read, how: Sent): Promise<T> =>
+  answered([path], () => over<T>(invoke, 'trash_item', { path, ...how }, seenOf(read)))
 export type Taken = 'next' | 'refuse'
 export async function writeNoteNew(path: string, content: string, taken: Taken): Promise<string | null> {
   const landed = await noteOver(invoke, path, content, undefined, { fresh: path, taken })

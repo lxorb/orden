@@ -154,12 +154,13 @@ describe('every write tells sync', () => {
   test('a picture written new is made and written again is changed', async () => {
     const stop = listening()
     disk.delete('/s/p.png')
-    await writeBytes('/s/p.png', new Uint8Array([1]))
-    disk.set('/s/p.png', '')
-    await writeBytes('/s/p.png', new Uint8Array([2]))
+    await writeBytes('/s/p.png', new Uint8Array([1]), 'none')
+    await writeBytes('/s/p.png', new Uint8Array([2]), 'picked')
     stop()
     expect(told.splice(0).filter((one) => !one.startsWith('back '))).toEqual(['made /s/p.png', 'changed /s/p.png'])
-    expect(asked.splice(0).map((one) => one.command)).toEqual(['write_bytes', 'write_bytes'])
+    expect(asked.splice(0)).toEqual([
+      { command: 'write_bytes', args: { path: '/s/p.png', bytes: new Uint8Array([2]) } },
+    ])
   })
   test('highlights written new are made and written again are written with their words', async () => {
     const stop = listening()

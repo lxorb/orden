@@ -9,7 +9,7 @@ import { insideOf, MemoryBytes, MemoryCrate } from './memory'
 import { mountRoot } from './roots'
 import { internalRows } from './rows'
 import { internalInvoke } from './route'
-import { saved } from '../../../../../test/look'
+import { overRead, saved } from '../../../../../test/look'
 
 const hashing = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>) }))
 vi.mock('../../../platform/src/api', async (load) => {
@@ -98,7 +98,7 @@ describe('a root this browser or Orden keeps', () => {
 describe('a space Orden keeps, through the file commands', () => {
   test('a file renamed to another kind has its bytes under that ending, and is the same file to sync', async () => {
     const { bytes, folder } = await mounted()
-    await webInvoke('write_bytes', { path: `${WEB}/photo.png`, base64: 'aGk=' })
+    await overRead(webInvoke, 'write_bytes', { path: `${WEB}/photo.png`, base64: 'aGk=' })
     const was = await keyAt(folder, 'photo.png')
     const told: unknown[] = []
     folder.heard((changes) => told.push(...changes))
@@ -363,7 +363,7 @@ describe.each(Object.entries(ROOTS))('in %s, what is compared is what is changed
       const path = fresh(root)
       await write(path, 'words')
       const was = await token(path)
-      await webInvoke('delete_note', { path })
+      await overRead(webInvoke, 'delete_note', { path })
       await write(path, 'words')
       expect(await act(asked, path, { token: was })).toEqual(landed(name))
     })
@@ -379,7 +379,7 @@ describe.each(Object.entries(ROOTS))('in %s, what is compared is what is changed
       const path = fresh(root)
       await write(path, 'words')
       const was = await token(path)
-      await webInvoke('delete_note', { path })
+      await overRead(webInvoke, 'delete_note', { path })
       expect(await act(asked, path, { token: was })).toBe('changed')
       expect(await words(path)).toBeNull()
     })
@@ -398,9 +398,9 @@ describe.each(Object.entries(ROOTS))('in %s, what is compared is what is changed
 describe('in the browser store, a was', () => {
   test('over a file read as not words and deleted after the compare answers changed and makes nothing', async () => {
     const path = fresh('/Notes')
-    await webInvoke('write_bytes', { path, bytes: new Uint8Array([0xff, 0xfe, 0x78]) })
+    await overRead(webInvoke, 'write_bytes', { path, bytes: new Uint8Array([0xff, 0xfe, 0x78]) })
     const was = await token(path)
-    hashing.next = () => webInvoke('delete_note', { path })
+    hashing.next = () => overRead(webInvoke, 'delete_note', { path })
     expect(await webInvoke('write_note', { path, content: 'mine', was: { token: was } })).toBe('changed')
     expect(await words(path)).toBeNull()
   })

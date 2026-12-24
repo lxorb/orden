@@ -37,7 +37,7 @@ test.each([
     'a file, while it is still being asked whether it is there',
     'path_exists',
     'write_bytes',
-    () => writeBytes('/s/b.png', bytes),
+    () => writeBytes('/s/b.png', bytes, 'picked'),
   ],
 ])('the quit waits for a change to %s', async (_which, slow, last, change) => {
   Object.assign(shell, { asked: [], slow, answer: undefined })

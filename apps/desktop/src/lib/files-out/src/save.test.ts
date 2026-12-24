@@ -42,7 +42,7 @@ vi.mock('../../link-index/src/api', () => ({
     cameBack: (path: string) => void heard.push(`came back ${path}`),
   },
 }))
-const { deliver, insideFolder, writeFile } = await import('./save')
+const { deliver, insideFolder } = await import('./save')
 beforeEach(() => {
   calls.length = 0
   heard.length = 0
@@ -60,7 +60,8 @@ describe('writing a file', () => {
     ['bytes', new Uint8Array([0xff, 0xd8, 0]), new Uint8Array([0xff, 0xd8, 0])],
     ['nothing', '', new Uint8Array()],
   ])('%s land as exactly those bytes, and the link index is told', async (_, body, bytes) => {
-    await writeFile('C:/notes/Note.md', body)
+    const payload = typeof body === 'string' ? { text: body, mime: '' } : { bytes: body, mime: '' }
+    await deliver('Note', 'md', 'Markdown', payload, () => Promise.resolve('C:/notes/Note.md'))
     expect(calls).toEqual([{ command: 'write_bytes', args: { path: 'C:/notes/Note.md', bytes } }])
     expect(heard).toEqual(['came back C:/notes/Note.md'])
   })

@@ -1,4 +1,4 @@
-import type { DialogAnswer } from '@orden/contracts'
+import { type DialogAnswer, type Was, wasOf } from '@orden/contracts'
 import { chooseSaveTarget, downloadStarted, giveOut, savedTo } from '../../downloads/src/api'
 import {
   asked,
@@ -9,10 +9,11 @@ import {
   isMobile,
   isNative,
   joinPath,
+  look,
   handOut,
   handsOut,
 } from '../../platform/src/api'
-import { writeBytes, writeFresh } from '../../file-writes/src/api'
+import { writeBytes, writeBytesIfAbsent, writeFresh } from '../../file-writes/src/api'
 import { stemOf } from '@orden/markdown/shown'
 import { fileNameFor } from './naming'
 import { revealed } from './reveal'
@@ -48,22 +49,24 @@ export function insideFolder(path: string): boolean {
   return !path.split(/[\\/]/).includes('..')
 }
 const bytesOf = (body: string | Uint8Array) => (typeof body === 'string' ? new TextEncoder().encode(body) : body)
-export const writeFile = (path: string, body: string | Uint8Array): Promise<void> => writeBytes(path, bytesOf(body))
 type Files = Extract<Payload, { files: unknown }>
 type Single = Exclude<Payload, Files>
 async function bodyOf(payload: Single): Promise<string | Uint8Array> {
   if ('pieces' in payload) return new Uint8Array(await payload.pieces.arrayBuffer())
   return 'text' in payload ? payload.text : payload.bytes
 }
-async function writeFiles(target: string, payload: Files): Promise<void> {
-  if (payload.pack) {
-    for (const file of payload.files) {
-      if (insideFolder(file.path)) await writeFile(joinPath(target, file.path), file.body)
-    }
-    return
-  }
+async function packOut(target: string, files: Files['files']): Promise<string> {
+  const [first, ...rest] = files.filter((one) => insideFolder(one.path))
+  if (!first) return target
+  const made = await writeFresh(joinPath(target, first.path), bytesOf(first.body), target)
+  const folder = made.slice(0, -first.path.length - 1)
+  for (const file of rest) await writeBytesIfAbsent(joinPath(folder, file.path), bytesOf(file.body))
+  return folder
+}
+async function writeFiles(target: string, payload: Files, was: Was | 'picked'): Promise<string> {
+  if (payload.pack) return packOut(target, payload.files)
   const [first, ...rest] = payload.files
-  if (!first) return
+  if (!first) return target
   const from = `${stemOf(first.path)} `
   const to = `${stemOf(nameOf(target))} `
   const landed = new Map<string, string>()
@@ -74,7 +77,8 @@ async function writeFiles(target: string, payload: Files): Promise<void> {
     const path = wanted.slice(0, wanted.length - nameOf(wanted).length) + made
     if (path !== file.path) landed.set(file.path, path)
   }
-  await writeFile(target, landed.size ? (payload.relink?.(landed) ?? first.body) : first.body)
+  await writeBytes(target, bytesOf(landed.size ? (payload.relink?.(landed) ?? first.body) : first.body), was)
+  return target
 }
 async function saveOnPhone(file: string, payload: Payload): Promise<string | null> {
   const folder = joinPath(await invoke<string>('spaces_root'), EXPORTS)
@@ -84,7 +88,7 @@ async function saveOnPhone(file: string, payload: Payload): Promise<string | nul
     const body = 'files' in payload ? (payload.files[0]?.body ?? '') : await bodyOf(payload)
     const target = await writeFresh(path, bytesOf(body))
     downloadStarted(nameOf(target))
-    if ('files' in payload) await writeFiles(target, payload)
+    if ('files' in payload) await writeFiles(target, payload, wasOf(await look(target)))
     return target
   })
 }
@@ -121,13 +125,13 @@ export async function deliver(
   const target = await chooseTarget(name, extension, label, answer)
   if (!target) return null
   const saved = await asked(async () => {
-    if ('files' in payload) await writeFiles(target, payload)
-    else await writeFile(target, await bodyOf(payload))
+    if ('files' in payload) return writeFiles(target, payload, 'picked')
+    await writeBytes(target, bytesOf(await bodyOf(payload)), 'picked')
     return target
   })
   if (saved === null) return null
-  if (answer) return target
-  await savedTo(target)
-  await revealed(target)
-  return target
+  if (answer) return saved
+  await savedTo(saved)
+  await revealed(saved)
+  return saved
 }

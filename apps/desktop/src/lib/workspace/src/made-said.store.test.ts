@@ -39,7 +39,7 @@ describe('where no folder watcher hears what the app writes', () => {
   })
   test('a file written new by any other part of the app says it was made', async () => {
     await writeIfAbsent(`${ROOT}/Work/Split.md`, '# Split\n')
-    await writeBytes(`${ROOT}/Work/picture.png`, new Uint8Array([0, 0, 0]))
+    await writeBytes(`${ROOT}/Work/picture.png`, new Uint8Array([0, 0, 0]), 'none')
     expect(made).toEqual([`${ROOT}/Work/Split.md`, `${ROOT}/Work/picture.png`])
   })
   test('writing over a file that is there says that it changed, and nothing was made', async () => {

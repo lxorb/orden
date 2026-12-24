@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Entry } from '@orden/contracts'
 import type { SpaceLinks } from '@orden/scan/note'
 import { indexed } from '@orden/scan/indexed'
-import { saved } from '../../../../../test/look'
+import { overRead, saved } from '../../../../../test/look'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { forgetSeedStore, rememberSeedIn, seedSpaceRoot } from '../../../seeded/src/api'
 import { openerFor } from '../../../workspace/src/openers'
@@ -54,7 +54,7 @@ const binned = async () => (await webInvoke<{ from: string }[]>('list_trash')).m
 const highlight = (path: string, content: string) =>
   webInvoke('write_note', { path: `${path}.highlights.json`, content, was: 'none' })
 const put = (path: string, text: string) =>
-  webInvoke('write_bytes', { path, bytes: Uint8Array.from(text, (letter) => letter.charCodeAt(0)) })
+  overRead(webInvoke, 'write_bytes', { path, bytes: Uint8Array.from(text, (letter) => letter.charCodeAt(0)) })
 const got = (path: string) =>
   webInvoke<ArrayBuffer>('read_file', { path }).then(
     (bytes) => String.fromCharCode(...new Uint8Array(bytes)),
@@ -115,7 +115,7 @@ describe('every act on the files is one step', () => {
     'a notebook deleted': () => trash('/Notes/Talk.pages'),
     'a folder removed': () => goneForGood('/Notes/Med', 'folder'),
     'a space renamed': () => webInvoke('rename_space', { from: '/Notes', name: 'Ideas' }),
-    'words over bytes': () => webInvoke('write_bytes', { path: '/Notes/odd.md', base64: btoa('words') }),
+    'words over bytes': () => overRead(webInvoke, 'write_bytes', { path: '/Notes/odd.md', base64: btoa('words') }),
     'a file put back': async () => restore((await webInvoke<{ id: string }[]>('list_trash'))[0]?.id ?? ''),
     'words set aside': () => webInvoke('trash_words', { path: '/Notes/Med/a.md', content: 'mine' }),
   }
@@ -291,7 +291,7 @@ describe('spaces', () => {
   })
   test.each<[string, () => Promise<unknown>]>([
     ['trashed', () => trash('/Notes/In/Read me.md')],
-    ['deleted', () => webInvoke('delete_note', { path: '/Notes/In/Read me.md' })],
+    ['deleted', () => overRead(webInvoke, 'delete_note', { path: '/Notes/In/Read me.md' })],
     ['let go', () => webInvoke('let_go_note', { path: '/Notes/In/Read me.md' })],
     ['moved to another space', () => rename('/Notes/In/Read me.md', '/Work/Read me.md')],
     ['deleted with its folder', () => goneForGood('/Notes/In', 'folder')],
@@ -453,9 +453,9 @@ describe('the welcome note', () => {
     const first: (string | null)[] = []
     const owe = () => void first.push(localStorage.getItem('orden:seeded'))
     await seed(owe)
-    const [path] = Object.keys(await held())
+    const [path = ''] = Object.keys(await held())
     expect(path).toMatch(new RegExp(`^${seedSpaceRoot()}/`))
-    await webInvoke('delete_note', { path })
+    await overRead(webInvoke, 'delete_note', { path })
     await seed(owe)
     expect(await held()).toEqual({})
     expect(first).toEqual([null])
@@ -463,7 +463,7 @@ describe('the welcome note', () => {
   test('is not written to a device that already had notes, nor once that is empty, nor where a lasting store knows it was', async () => {
     await write('/Notes/Mine.md', 'mine')
     await seed()
-    await webInvoke('delete_note', { path: '/Notes/Mine.md' })
+    await overRead(webInvoke, 'delete_note', { path: '/Notes/Mine.md' })
     await seed()
     expect(seedSpaceRoot()).toBeNull()
     localStorage.clear()
@@ -531,7 +531,7 @@ describe('reading a whole space for the link index', () => {
     expect(second.notes.map((one) => one.links[0]?.target)).toEqual(
       first.notes.map((_, at) => (at === 7 ? 'two' : 'one')),
     )
-    await webInvoke('delete_note', { path: numbered(7) })
+    await overRead(webInvoke, 'delete_note', { path: numbered(7) })
     expect((await scan()).notes).toEqual(second.notes.filter((_, at) => at !== 7))
   })
   test('marks a note anew when it is written or has another name, and not when only its folder does', async () => {
@@ -650,7 +650,7 @@ describe('a note kept away', () => {
     expect(await disk.look('/Notes/Plan.md')).toEqual({ kind: 'gone' })
     await disk.write('/Notes/Plan.md', 'Ship Monday', { kind: 'gone' })
     expect(written).toEqual(['/Notes/Plan.md'])
-    await webInvoke('delete_note', { path: '/Notes/Plan.md' })
+    await overRead(webInvoke, 'delete_note', { path: '/Notes/Plan.md' })
     await write('/Notes/Other.md', 'other')
     await disk.move('/Notes/Other.md', '/Notes/Plan.md', 'file')
     expect(await held()).toMatchObject({ '/Notes/Plan.md': 'other' })
@@ -678,7 +678,7 @@ describe('a note kept away', () => {
       expect(keptAway.all()).toEqual([])
       if (name === 'delete') await restore((await webInvoke<{ id: string }[]>('list_trash'))[0]?.id ?? '')
       if (name !== 'move') expect(await got('/Notes/Plan.md')).toMatch(/^Ship /)
-      await webInvoke('delete_note', { path: '/Notes/Plan.md' })
+      await overRead(webInvoke, 'delete_note', { path: '/Notes/Plan.md' })
     }
   })
   test('is renamed with no row to move, and no name is given out over it', async () => {
@@ -742,12 +742,12 @@ test('the scratchpad brings the words written under the old name, never over one
   await write(former, 'older words')
   await webInvoke('scratchpad_path')
   expect(await held()).toEqual({ [now]: 'kept words', [former]: 'older words' })
-  for (const path of [now, former]) await webInvoke('delete_note', { path })
+  for (const path of [now, former]) await overRead(webInvoke, 'delete_note', { path })
   await carryScratchpad()
   expect(await held()).toEqual({})
   await webInvoke('scratchpad_path')
   expect(await held()).toEqual({ [now]: '' })
-  await webInvoke('delete_note', { path: now })
+  await overRead(webInvoke, 'delete_note', { path: now })
   await write(former, 'never opened')
   await carryScratchpad()
   expect(await held()).toEqual({ [now]: 'never opened' })

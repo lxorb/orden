@@ -1,4 +1,4 @@
-import type { Read, WroteOver } from '@orden/contracts'
+import { type Read, sentWas, wasOf, type WroteOver } from '@orden/contracts'
 import { invoke as crate } from '../../../crate/src/api'
 import {
   folderOf,
@@ -71,7 +71,7 @@ function diskSide(path: string): Side {
       if (refused) throw refused
       const folder = !coming[0]?.take
       const top = folder ? joinPath(folderOf(path), `.${crypto.randomUUID()}.orden.tmp`) : path
-      const wrote: string[] = []
+      const wrote: { path: string; was: unknown }[] = []
       try {
         for (const { rest, take } of folder ? coming : [...coming].reverse()) {
           const one = under(top, rest)
@@ -81,7 +81,8 @@ function diskSide(path: string): Side {
           }
           const { bytes, modified, made } = await take()
           if ((await crate('write_bytes', { path: one, bytes, was: 'none' })) === 'changed') throw new Error(TAKEN)
-          wrote.push(one)
+          const was = sentWas(wasOf(await crate<Read>('look_note', { path: one })))
+          wrote.push({ path: one, was })
           if (modified)
             await crate('set_file_times', { path: one, modified, created: made }).catch((error: unknown) => {
               log('warn', `${one} is there, without the dates it had - ${String(error)}`)
@@ -90,7 +91,7 @@ function diskSide(path: string): Side {
         if (folder) await crate('rename_note', { from: top, to: path })
       } catch (error) {
         if (folder) await crate('delete_folder', { path: top }).catch(() => undefined)
-        else for (const one of wrote) await crate('delete_note', { path: one }).catch(() => undefined)
+        else for (const one of wrote) await crate('delete_note', one).catch(() => undefined)
         throw error
       }
     },

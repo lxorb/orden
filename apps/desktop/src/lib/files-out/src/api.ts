@@ -1,4 +1,4 @@
-export { chooseTarget, deliver, type Payload, writeFile } from './save'
+export { chooseTarget, deliver, type Payload } from './save'
 export { saveCopy } from './copy'
 export { remotePath, reveal, showLabel } from './reveal'
 export { claimName, fileNameFor } from './naming'

@@ -451,7 +451,7 @@ fn written(path: &Path, bytes: &[u8], rev: Option<String>, then: &str) -> Result
     if path.exists() && opened_to_pour(path).is_none() {
         return Err(format!("{shown} may not be written to"));
     }
-    landed(path, &bytes_over(path, &shown, bytes, Some(&read_as(rev)), held)?, then)
+    landed(path, &bytes_over(path, bytes, &read_as(rev), held)?, then)
 }
 fn deleted(path: &Path, rev: Option<String>) -> Result<(), String> {
     if path.is_file() {

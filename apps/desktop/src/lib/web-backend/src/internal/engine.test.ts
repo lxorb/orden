@@ -14,7 +14,7 @@ import { internalRows } from './rows'
 import { noteOf } from '../../../sync-client/test/note-of'
 import { noteRows, seededStore } from '../../../sync-client/test/sim-device'
 import { testWorld, through } from '../../../sync-client/test/test-world'
-import { saved } from '../../../../../test/look'
+import { overRead, saved } from '../../../../../test/look'
 
 const watch = vi.hoisted(() => ({ scans: [] as string[] }))
 vi.mock('../../../crate/src/api', () => ({
@@ -58,7 +58,7 @@ function commandsDisk(): Disk {
     keep: () => Promise.resolve(true),
     evicted: () => Promise.resolve(false),
     move: (from, to) => webInvoke('rename_note', { from, to, alone: true }),
-    remove: (path) => webInvoke('delete_note', { path }),
+    remove: (path) => overRead(webInvoke, 'delete_note', { path }),
     async rmdir(path) {
       if (await webInvoke('remove_empty_folder', { path })) throw new Error(`${path} is not empty`)
     },

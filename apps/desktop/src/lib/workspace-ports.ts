@@ -21,7 +21,7 @@ import { sync } from './sync-store/src/api'
 import { workspace } from './workspace/src/api'
 import { serveWorkspace } from './workspace/src/services'
 
-providePort('files.bytes', { write: writeBytes })
+providePort('files.bytes', { write: (path, bytes) => writeBytes(path, bytes, 'picked') })
 serveWorkspace({
   scratchpad: {
     get on() {

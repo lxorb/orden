@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import type { Invoke } from '@orden/contracts'
 import { afterEach, describe, expect, test } from 'vitest'
+import { overRead } from '../../../../../test/look'
 import { safeName } from '../../../platform/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
 import { InternalFolder } from '../internal/folder'
@@ -79,7 +80,7 @@ function told(answer: unknown, root: string): unknown {
 async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
   for (const [rel, body] of Object.entries(given)) {
     if (rel.endsWith('/')) await invoke('create_folder', { path: `${root}/${rel}` })
-    else await invoke('write_bytes', { path: `${root}/${rel}`, bytes: bytesOf(body) })
+    else await overRead(invoke, 'write_bytes', { path: `${root}/${rel}`, bytes: bytesOf(body) })
   }
   let token: unknown
   let id: unknown
