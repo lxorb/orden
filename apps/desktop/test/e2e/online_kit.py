@@ -29,6 +29,7 @@ OPEN = """async (path) => {
   const at = ws.activeSpace.root.replace(/\\/+$/, '') + '/' + path
   return ws.entryAt(at) ? (await ws.openEntry(at, { activate: true }), true) : false
 }"""
+PASS = "() => Promise.race([window.ordenApp.sync.pass(), new Promise((done) => setTimeout(done, 1500))])"
 DO = """async (script) => {
   const ws = window.ordenApp.workspace
   await ws.loadTree()
@@ -74,7 +75,7 @@ class Online(harness.Worker):
         return found.group(1)
 
     def enters(self, page: Any, token: str) -> None:
-        page.context.add_init_script(
+        page.add_init_script(
             f"if (window === top) localStorage.setItem('orden:session', {json.dumps(token)})"
         )
 
@@ -108,8 +109,7 @@ class Online(harness.Worker):
         end, last = time.monotonic() + patience, None
         while True:
             for page in pages:
-                page.evaluate("() => window.ordenApp.sync.nudge()")
-            pages[0].wait_for_timeout(1500)
+                page.evaluate(PASS)
             kept = {path: words for path, words in self.held(token, space).items() if path.endswith(".md")}
             seen = [page.evaluate(HERE) for page in pages] + [kept]
             if seen == last and all(one == seen[0] for one in seen):
