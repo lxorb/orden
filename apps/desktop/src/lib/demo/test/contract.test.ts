@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, test } from 'vitest'
-import { builtAt, PARTS, planOf } from '../src/doc'
+import { builtAt, partsOf, planOf } from '../src/doc'
 import { SHAPES, shapeOf } from '../src/bibata'
 import { holdDatabases } from '../src/held'
 import { keysOf, moveAt, PAUSE, typedAt } from '../src/motion'
@@ -180,7 +180,7 @@ describe('a demo framed in a page', () => {
       }
     }
     let has = false
-    const { into } = visitor('?demo=canvas&loop', false, {
+    const { into } = visitor('?demo=flow&loop', false, {
       top: {},
       Element,
       HTMLElement,
@@ -256,11 +256,10 @@ describe('the shared note', () => {
   test('ends as a whole document, with every block closed while it is typed', () => {
     const plan = planOf('https://orden.so')
     const done = builtAt(plan, plan.done, true).text
-    for (const part of PARTS)
-      expect(done).toContain(part.text.replace('ROUTES', 'https://orden.so/demo/web/routes.html').trim().split('\n')[0])
+    for (const { units } of partsOf('https://orden.so'))
+      expect(done).toContain([units].flat().join('').split('- [ ]')[0])
     expect(done).toContain('- [x] Book the café')
     expect(builtAt(plan, 0, false).text).toBe('')
-    for (const part of PARTS) if (part.units) expect(part.units.join('')).toBe(part.text)
     for (let ms = 0; ms < plan.done; ms += 250) {
       const text = builtAt(plan, ms, false).text
       expect((text.match(/\$\$/g) ?? []).length % 2).toBe(0)

@@ -1,6 +1,6 @@
 import { addTask, tickTask, todos } from '../../tasks-model/src/api'
 import { baseOpening } from '../../views/src/api'
-import { endOf, fill, frame, ghostOf, nudged, phone, rest, shown, stepper, until, type LoopScene } from './kit'
+import { box, Carried, fill, frame, nudged, phone, rest, shown, stepOf, stepper, until, type LoopScene } from './kit'
 import { keysOf, type Move, PAUSE, typedAt } from './motion'
 import { boxOf, type Pointer } from './pointer'
 
@@ -13,151 +13,128 @@ const KEPT = [
   'Order lights for the window #shop',
 ]
 const TITLE = 'Send the kit to three city blogs'
-const TYPED = `${TITLE} #press`
-const TYPED_PHONE = `${TITLE} #press p1`
 const MORE = ' on Monday'
 const LABEL = 'blogs'
-const adder = () => document.querySelector<HTMLInputElement>('[data-todos-add]')
-const card =
-  (id: string | null, part = '.title') =>
-  () =>
-    id ? boxOf(`[data-todo="${id}"] ${part}`) : null
-const column = (key: string) => () => {
-  const box = document.querySelector(`[data-todos-column][data-key="${key}"] h2`)?.getBoundingClientRect()
-  return box ? { x: box.left + box.width / 2, y: box.bottom + 36 } : null
-}
-export function todosScene(you: () => Pointer): LoopScene {
-  const typedHere = phone() ? TYPED_PHONE : TYPED
-  const add = keysOf(typedHere, 41)
+const LIFTED = 'background:var(--orden-surface, Canvas);border-radius:10px;box-shadow:0 14px 34px rgb(0 0 0 / 0.3)'
+const ADDER = '[data-todos-add]'
+const EDITOR = '[data-todo-editor]'
+const NAME = `${EDITOR} input[aria-label="Title"]`
+const LABELS = `${EDITOR} input[aria-label="Add label"]`
+const CLOSE = `${EDITOR} button[aria-label="Close"]`
+const field = (selector: string) => document.querySelector<HTMLInputElement>(selector)
+const press = (selector: string) => document.querySelector<HTMLElement>(selector)?.click()
+export function todosScene(you: Pointer): LoopScene {
+  const line = `${TITLE} #press${phone() ? ' p1' : ''}`
+  const add = keysOf(line, 41)
   const more = keysOf(MORE, 42)
   const label = keysOf(LABEL, 43)
-  const at = {
-    field: 2200,
-    typing: 2500,
-    entered: 0,
-    opened: 0,
-    title: 0,
-    titled: 0,
-    labelField: 0,
-    labelled: 0,
-    closed: 0,
-    lifted: 0,
-    dropped: 0,
-    ticked: 0,
-    end: 0,
-  }
-  at.entered = at.typing + add.took + 450
-  at.opened = at.entered + 1500
-  at.title = at.opened + 1300
-  at.titled = at.title + PAUSE + 300 + more.took + 400
-  at.labelField = at.titled + 1100
-  at.labelled = at.labelField + PAUSE + 300 + label.took + 450
-  at.closed = at.labelled + 1100
-  at.lifted = at.closed + 1300
-  at.dropped = at.lifted + PAUSE + 1500
-  at.ticked = at.dropped + 1500
-  at.end = at.ticked + 2600
+  const entered = 2500 + add.took + 450
+  const opened = entered + 1500
+  const title = opened + 1300
+  const titling = title + PAUSE + 300
+  const titled = titling + more.took + 400
+  const labels = titled + 1100
+  const labelling = labels + PAUSE + 300
+  const labelled = labelling + label.took + 450
+  const closed = labelled + 1100
+  const lifted = closed + 1300
+  const dropped = lifted + PAUSE + 1500
+  const ticked = dropped + 1500
+  const end = ticked + 2600
+  const carried = new Carried()
   let made: string | null = null
-  let ghost: HTMLElement | null = null
-  const lifted = () => (made ? document.querySelector<HTMLElement>(`[data-todo="${made}"]`) : null)
-  const drop = () => {
-    ghost?.remove()
-    ghost = null
-    const row = lifted()
-    if (row) row.style.opacity = ''
+  const row = () => document.querySelector<HTMLElement>(`[data-todo="${made}"]`)
+  const change = async (what: Parameters<typeof todos.update>[1]) => {
+    if (made) await todos.update(made, what)
   }
-  const editor = (selector: string) => document.querySelector<HTMLInputElement>(`[data-todo-editor] ${selector}`)
-  const press = (selector: string) => document.querySelector<HTMLElement>(selector)?.click()
-  const steps = [
-    at.entered,
-    at.opened,
-    at.titled,
-    at.labelled,
-    at.closed,
-    at.lifted,
-    at.dropped,
-    at.ticked,
-    at.end - 400,
+  const remove = async () => {
+    if (made) await todos.remove(made)
+    made = null
+  }
+  const steps: readonly { at: number; run: () => unknown }[] = [
+    {
+      at: entered,
+      run: async () => {
+        fill(field(ADDER), '')
+        made = (await addTask(line))?.id ?? null
+      },
+    },
+    {
+      at: opened,
+      run: async () => {
+        await until(row)
+        press(`[data-todo="${made}"] .body`)
+        await frame()
+      },
+    },
+    { at: titled, run: () => change({ title: TITLE + MORE }) },
+    {
+      at: labelled,
+      run: async () => {
+        await change({ labels: ['press', LABEL] })
+        fill(field(LABELS), '')
+      },
+    },
+    { at: closed, run: () => press(CLOSE) },
+    { at: lifted, run: () => undefined },
+    { at: dropped, run: () => change({ priority: 3 }) },
+    { at: ticked, run: () => made && tickTask(made, true) },
+    { at: end - 400, run: remove },
   ]
+  const edges = steps.map((one) => one.at)
   let done = 0
   const go = stepper(async (to) => {
     if (to < done) {
-      drop()
-      if (made) await todos.remove(made)
-      made = null
+      await remove()
       done = 0
-      fill(adder(), '')
     }
-    while (done < to) {
-      done++
-      if (done === 1) {
-        fill(adder(), '')
-        made = (await addTask(typedHere))?.id ?? null
-      } else if (done === 2) {
-        await until(() => lifted())
-        press(`[data-todo="${made}"] .body`)
-        await frame()
-      } else if (done === 3 && made) await todos.update(made, { title: TITLE + MORE })
-      else if (done === 4 && made) {
-        await todos.update(made, { labels: ['press', LABEL] })
-        fill(editor('input[aria-label="Add label"]'), '')
-      } else if (done === 5) press('[data-todo-editor] button[aria-label="Close"]')
-      else if (done === 6) {
-        const row = lifted()
-        if (row && !phone()) {
-          const box = row.getBoundingClientRect()
-          ghost = ghostOf(row, {
-            background: 'var(--orden-surface, Canvas)',
-            borderRadius: '10px',
-            boxShadow: '0 14px 34px rgb(0 0 0 / 0.3)',
-            transform: `translate(${box.left}px, ${box.top}px) rotate(-1.5deg)`,
-          })
-          row.style.opacity = '0.25'
-        }
-      } else if (done === 7) {
-        drop()
-        if (made) await todos.update(made, { priority: 3 })
-      } else if (done === 8 && made) await tickTask(made, true)
-      else if (done === 9) {
-        if (made) await todos.remove(made)
-        made = null
-      }
-    }
+    while (done < to) await steps[done++]?.run()
   })
+  const column = () => {
+    const head = document.querySelector('[data-todos-column][data-key="3"] h2')?.getBoundingClientRect()
+    return head ? { x: head.left + head.width / 2, y: head.bottom + 36 } : null
+  }
+  const name = () => {
+    const found = document.querySelector(NAME)?.getBoundingClientRect()
+    return found?.width ? { x: found.right - 30, y: found.top + found.height / 2 } : null
+  }
+  const card = (part: string) => () => boxOf(`[data-todo="${made}"] ${part}`)
+  const moves: readonly Move[] = [
+    { at: 0, to: rest },
+    { at: 1200, to: rest },
+    { at: 2200, to: nudged(box(ADDER), -40, 0), press: true },
+    { at: entered - 200, to: nudged(box(ADDER), 20, 22) },
+    { at: opened - PAUSE, to: card('.title'), press: true },
+    { at: title, to: name, press: true },
+    { at: labels, to: box(LABELS), press: true },
+    { at: closed - PAUSE, to: box(CLOSE), press: true },
+    { at: lifted - PAUSE, to: card('.title'), press: true },
+    { at: dropped, to: column, drag: true },
+    { at: ticked - PAUSE, to: card('input.tick'), press: true },
+    { at: ticked + 1500, to: rest },
+  ]
   return {
-    period: at.end,
-    still: 0,
+    period: end,
     ready: async () => {
       for (const one of KEPT) await addTask(one)
       await todos.arrange({ grouping: 'priority' })
       ;(await baseOpening()).openTodos()
       await until(() => document.querySelector('[data-todos-column]'))
     },
-    tick: (phase) => {
-      const ms = phase * at.end
-      const step = steps.filter((one) => ms >= one).length
+    tick: (ms) => {
+      const step = stepOf(ms, edges)
       go(step)
-      if (step === 0) fill(adder(), typedAt(add, ms - at.typing))
-      if (step === 2) fill(editor('input[aria-label="Title"]'), TITLE + typedAt(more, ms - at.title - PAUSE - 300))
-      if (step === 3) fill(editor('input[aria-label="Add label"]'), typedAt(label, ms - at.labelField - PAUSE - 300))
-      const moves: Move[] = [
-        { at: 0, to: rest },
-        { at: 1200, to: rest },
-        { at: at.field, to: nudged(() => boxOf('[data-todos-add]'), -40, 0), press: true },
-        { at: at.entered - 200, to: nudged(() => boxOf('[data-todos-add]'), 20, 22) },
-        { at: at.opened - PAUSE, to: card(made), press: true },
-        { at: at.title, to: endOf('[data-todo-editor] input[aria-label="Title"]', 30), press: true },
-        { at: at.labelField, to: () => boxOf('[data-todo-editor] input[aria-label="Add label"]'), press: true },
-        { at: at.closed - PAUSE, to: () => boxOf('[data-todo-editor] button[aria-label="Close"]'), press: true },
-        { at: at.lifted - PAUSE, to: card(made), press: true },
-        { at: at.dropped, to: column('3'), drag: true },
-        { at: at.ticked - PAUSE, to: card(made, 'input.tick'), press: true },
-        { at: at.ticked + 1500, to: rest },
-      ]
-      shown(you(), ms, moves)
-      const point = you().where()
-      if (ghost && point)
-        ghost.style.transform = `translate(${point.x - 40}px, ${point.y - ghost.getBoundingClientRect().height / 2}px) rotate(-1.5deg)`
+      if (step === 0) fill(field(ADDER), typedAt(add, ms - 2500))
+      if (step === 2) fill(field(NAME), TITLE + typedAt(more, ms - titling))
+      if (step === 3) fill(field(LABELS), typedAt(label, ms - labelling))
+      shown(you, ms, moves)
+      const held = step === 6 && !phone()
+      const source = row()
+      if (held) {
+        carried.lift(source, LIFTED)
+        carried.hold(you.where(), 'rotate(-1.5deg)', 40)
+      } else carried.drop()
+      if (source) source.style.opacity = held ? '0.25' : ''
     },
   }
 }

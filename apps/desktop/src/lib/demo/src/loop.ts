@@ -1,52 +1,45 @@
 import { isDemoPlay } from '../../showcase/src/api'
 import { frame, pause } from './kit'
-import { loopScenes } from './loops'
+import { sceneOf } from './loops'
 import type { Stage } from './run'
 
 export async function loop(stage: Stage, site: string): Promise<void> {
   const asked = new URLSearchParams(location.search)
   const hold = asked.has('hold')
-  const scenes = loopScenes(stage)
-  const scene = scenes[asked.get('demo') ?? ''] ?? scenes.canvas
-  await scene.ready?.()
+  const scene = sceneOf(asked.get('demo'), stage)
+  await scene.ready()
   let playing = !hold
-  let still = false
   let spent = 0
-  let last = performance.now()
+  let last = 0
   let ticking = false
-  const phase = () => (still ? scene.still : (spent / scene.period) % 1)
   let broken = false
-  const drawn = () => {
-    if (broken) return false
+  const draw = () => {
+    if (broken) return
     try {
-      scene.tick(phase(), spent)
-      return true
+      scene.tick(spent % scene.period, spent)
     } catch {
       broken = true
-      return false
     }
   }
   const tick = (now: number) => {
-    if (playing && !still) spent += Math.min(100, now - last)
+    if (playing) spent += Math.min(100, now - last)
     last = now
-    ticking = drawn() && (playing || hold) && !still
+    draw()
+    ticking = !broken && (playing || hold)
     if (ticking) requestAnimationFrame(tick)
   }
   const wake = () => {
+    if (ticking) return
     last = performance.now()
-    if (!ticking) {
-      ticking = true
-      requestAnimationFrame(tick)
-    }
+    ticking = true
+    requestAnimationFrame(tick)
   }
   addEventListener('message', (event: MessageEvent<unknown>) => {
     if (hold || event.origin !== site || event.source !== parent || !isDemoPlay(event.data)) return
-    still ||= event.data.still === true
-    playing = event.data.play === true
-    if (still) drawn()
-    else if (playing) wake()
+    playing = event.data.play
+    if (playing) wake()
   })
-  drawn()
+  draw()
   await frame()
   await frame()
   wake()
