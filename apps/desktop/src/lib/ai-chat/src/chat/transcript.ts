@@ -5,7 +5,6 @@ import type {
   Compaction,
   Draft,
   Effort,
-  EngineEvent,
   Part,
   Thread,
   ToolOutput,
@@ -44,40 +43,10 @@ export function answeredBy(thread: Pick<Thread, 'turns'>): { provider: string; m
   }
   return null
 }
-export function continuedWith(thread: Pick<Thread, 'turns' | 'provider'>, name: string): Part | null {
-  const last = answeredBy(thread)
-  if (!last?.provider || last.provider === thread.provider) return null
-  return { kind: 'notice', code: 'model', text: `Continued with ${name}: it reads the whole chat again` }
-}
 export function youTurn(thread: Thread, draft: Draft, more: Partial<Turn> = {}): Turn {
   const { effort, mode } = thread
   return { id: crypto.randomUUID(), role: 'you', at: Date.now(), draft, parts: [], effort, mode, ...more }
 }
-export function openTurn(
-  thread: Thread,
-  draft: Draft,
-  on: (event: EngineEvent) => void,
-  more: Partial<Turn> = {},
-): void {
-  if (!thread.title) thread.title = draft.text.trim().split('\n')[0]?.slice(0, 80) ?? ''
-  penOf(thread, on).begin(youTurn(thread, draft, more))
-}
-export function penOf(thread: Thread, on: (event: EngineEvent) => void) {
-  const put = (turn: Turn, index: number, part: Part) => {
-    turn.parts[index] = part
-    on({ type: 'part', turn: turn.id, index, part })
-  }
-  return {
-    put,
-    say: (turn: Turn, part: Part) => put(turn, turn.parts.length, part),
-    begin: (turn: Turn): Turn => {
-      thread.turns.push(turn)
-      on({ type: 'turn', turn })
-      return turn
-    },
-  }
-}
-export type Pen = ReturnType<typeof penOf>
 export const halted = <T>(signal: AbortSignal, as: T): Promise<T> =>
   new Promise((resolve) => {
     if (signal.aborted) resolve(as)

@@ -785,10 +785,10 @@ describe('a question raised in one of two threads on one program', () => {
     await Promise.all([sentA, sentB])
     return { given, states, asking, after: resultOf() }
   }
-  test('says what it asks in the reader’s words, and keeps them once the program has its answer', async () => {
+  test('says what it asks in the reader’s words, until the program has its answer', async () => {
     const { asking, after } = await twoAsked({ summary: 'Copy Gym.md to Archive/' })
     expect(asking).toMatchObject({ asks: 'Copy Gym.md to Archive/', approval: 'q1' })
-    expect(after).toMatchObject({ asks: 'Copy Gym.md to Archive/', text: 'Herons wade.' })
+    expect(after).toEqual({ text: 'Herons wade.', images: [], error: false })
   })
   test('waits in the row of the thread that raised it, and the other thread is left alone', async () => {
     const { given, states } = await twoAsked()

@@ -3,24 +3,19 @@ import {
   KINDS,
   onMoves,
   signedIn,
-  wasStopped,
   type Provider,
   type Api,
   type Draft,
   type Engine,
-  type EngineEvent,
   type ModelInfo,
-  type Part,
   type SignedIn,
-  type Stop,
   type Thread,
   type ToolOutput,
-  type Turn,
   type Usage,
 } from '../../../ai-providers/src/api'
 import { isRecord } from '../../../platform/src/api'
 import { anthropic } from './anthropic'
-import { type Answers, askedAt, askedResult, ASKS, crateAnswers } from './approvals'
+import { ASKS, crateAnswers } from './approvals'
 import { catalogue, unlisted, windowIn } from './catalogue'
 import { compactionOf, compactThread } from './compact'
 import { completions } from './completions'
@@ -32,24 +27,11 @@ import { responses } from './responses'
 import { type Adjusted, round } from './round'
 import { until } from './stopping'
 import { crateTools, type Tools } from './tools'
-import {
-  answeredBy,
-  baseEffort,
-  type Call,
-  continuedWith,
-  errorText,
-  modelTurn,
-  openTurn,
-  type Pen,
-  penOf,
-  stepsOf,
-  type Step,
-  userStep,
-  youTurn,
-} from './transcript'
+import { baseEffort, type Call, errorText, stepsOf, type Step, userStep } from './transcript'
 import { added, estimate, shouldCompact, spend } from './usage'
 import type { Ask, ToolDef, Wire } from './wire'
 import { fitOutputs, limitOf, roomFor, tokensIn, windowOf } from './window'
+import { type End, type Pen, type Sent, type Setup, standingFor, written } from './writing'
 import { allows } from './reach'
 import { SYSTEM } from './system'
 import { agentOf } from '../review/changes'
@@ -58,35 +40,12 @@ const WIRES: Record<Api, Wire> = { anthropic, responses, completions, gemini }
 export const MOST_ROUNDS = 40
 const GO_ON = 'Go on with the request from where the summary leaves off.'
 const MOST_ASKS = 3
-let leaving = false
-if (typeof addEventListener === 'function') {
-  for (const name of ['beforeunload', 'pagehide']) addEventListener(name, () => (leaving = true))
-  for (const name of ['pageshow', 'pointerdown', 'keydown'])
-    addEventListener(name, () => (leaving = false), { capture: true, passive: true })
-}
-export interface Setup {
-  provider(id: string): Provider | null
-  tools?: Tools
-  answers?: Answers
-  instructions?(thread: Thread): Promise<string>
-}
-function lastModel(thread: Thread): string {
-  const last = answeredBy(thread)
-  return last ? `${last.provider}/${last.model}` : ''
-}
 const NO_TOOLS = { instructions: '', tools: [] as ToolDef[] }
 const apiOf = ({ kind }: Provider): Api => KINDS[kind].api ?? 'completions'
-function failRunning(turn: Turn): void {
-  for (const part of turn.parts) {
-    if (part.kind !== 'tool' || (part.state !== 'running' && part.state !== 'asking')) continue
-    part.state = 'error'
-    delete part.result
-  }
-}
 function keptOut(name: string): ToolOutput {
   return { text: `${name} is not available in this chat.`, images: [], error: true }
 }
-export function createApiEngine(setup: Setup): Engine {
+export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
   const tools = setup.tools ?? crateTools
   const answers = setup.answers ?? crateAnswers
   const listed = new Map<string, ModelInfo[]>()
@@ -126,12 +85,7 @@ export function createApiEngine(setup: Setup): Engine {
     return { ...listing, tools: listing.tools.filter((one) => allows(thread, one.name)) }
   }
   async function systemFor(thread: Thread, instructions: string, signal: AbortSignal): Promise<string> {
-    const own = setup.instructions
-      ? await until(
-          signal,
-          setup.instructions(thread).catch(() => ''),
-        )
-      : ''
+    const own = await until(signal, standingFor(setup, thread))
     return [SYSTEM[thread.mode], instructions, own].filter(Boolean).join('\n\n')
   }
   async function prepared(thread: Thread, message: Draft, signal: AbortSignal) {
@@ -154,40 +108,15 @@ export function createApiEngine(setup: Setup): Engine {
     const listing = known === false ? NO_TOOLS : await listingFor(thread, provider, signal)
     return { provider, model, context, listing, system: await systemFor(thread, listing.instructions, signal) }
   }
-  async function send(
-    thread: Thread,
-    message: Draft,
-    on: (event: EngineEvent) => void,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const pen = penOf(thread, on)
-    const stopped = (error: unknown) => wasStopped(error) || signal.aborted || leaving
-    const sayStopped = (turn: Turn) => {
-      pen.say(turn, { kind: 'notice', code: 'stopped', text: '' })
-      on({ type: 'done', stop: 'stopped' })
-    }
-    let ready: Awaited<ReturnType<typeof prepared>>
-    try {
-      ready = await prepared(thread, message, signal)
-    } catch (error) {
-      if (stopped(error)) {
-        openTurn(thread, message, on)
-        sayStopped(pen.begin(modelTurn(thread)))
-      } else on({ type: 'done', stop: 'error', error: errorText(error) })
-      return
-    }
+  async function answer({ thread, message, signal }: Sent, pen: Pen): Promise<End> {
+    const ready = await prepared(thread, message, signal)
     const { provider, context, system } = ready
     let { model, listing } = ready
     const api = apiOf(provider)
     const wire = WIRES[api]
-    const switched = lastModel(thread)
-    openTurn(thread, message, on, context ? { context } : {})
-    let turn = pen.begin(modelTurn(thread))
-    const say = (part: Part) => pen.say(turn, part)
-    const moved = continuedWith({ ...thread, turns: thread.turns.slice(0, -2) }, provider.name)
-    if (moved) say(moved)
-    else if (switched && switched !== `${thread.provider}/${thread.model}`)
-      say({ kind: 'notice', code: 'model', text: model.name })
+    pen.open(context ? { context } : {})
+    pen.begin()
+    pen.switched(provider.name, model.name)
     const perMessage = api === 'anthropic' && learnt(provider.id, model.id).perMessage !== false
     let steps: Step[] = stepsOf(
       {
@@ -201,14 +130,13 @@ export function createApiEngine(setup: Setup): Engine {
     )
     let addedNow: unknown[] = []
     let used: Usage | null = null
-    let answered = ''
-    let stop: Stop = 'end'
+    let whole = false
     steering.set(thread.id, [])
-    let start = turn.parts.length
+    let start = 0
     const adjusted = (change: Adjusted) => {
       if (change.effort) {
         thread.effort = change.effort
-        turn.effort = change.effort
+        pen.turn.effort = change.effort
       }
       if (change.efforts) {
         const efforts = change.efforts
@@ -220,14 +148,15 @@ export function createApiEngine(setup: Setup): Engine {
       }
       if (change.toolsRefused) {
         listing = { ...listing, tools: [] }
-        say({ kind: 'notice', code: 'no_tools', text: '' })
-        start = turn.parts.length
+        pen.say({ kind: 'notice', code: 'no_tools', text: '' })
+        start = pen.turn.parts.length
       }
     }
-    const close = (whole: boolean) => {
+    const signed = (replays: boolean) => {
+      const { turn } = pen
       turn.model = model.id
       if (used) turn.usage = used
-      if (whole && addedNow.length) turn.replay = { api, model: model.id, messages: addedNow }
+      if (replays && addedNow.length) turn.replay = { api, model: model.id, messages: addedNow }
     }
     const askNow = (): Ask => ({
       provider,
@@ -271,25 +200,18 @@ export function createApiEngine(setup: Setup): Engine {
         { role: 'user', text: GO_ON, images: [] },
       ]
       addedNow = []
-      say({ kind: 'notice', code: 'compacted', text: '' })
+      pen.say({ kind: 'notice', code: 'compacted', text: '' })
     }
     try {
-      for (let rounds = 0; ; rounds++) {
-        if (rounds >= MOST_ROUNDS) {
-          say({ kind: 'notice', code: 'steps', text: String(MOST_ROUNDS) })
-          stop = 'steps'
-          break
-        }
+      for (let rounds = 0; rounds < MOST_ROUNDS; rounds++) {
         await fitted()
+        const { turn } = pen
         start = turn.parts.length
         const result = await round(
           wire,
           askNow(),
           (parts, changed, said) => {
-            if (said && !answered) {
-              answered = said
-              on({ type: 'model', model: said })
-            }
+            pen.named(said)
             for (const index of changed) {
               const part = parts[index]
               if (part) pen.put(turn, start + index, { ...part })
@@ -298,87 +220,60 @@ export function createApiEngine(setup: Setup): Engine {
           adjusted,
           (usage) => {
             used = used ? added(used, usage) : usage
-            thread.usage = { ...usage, window: usage.window ?? model.window }
             spend(thread, usage, 'answer')
-            on({ type: 'usage', usage: thread.usage })
+            pen.used({ ...usage, window: usage.window ?? model.window })
           },
           signal,
         )
         result.parts.forEach((part, index) => (turn.parts[start + index] = { ...part }))
         addedNow = [...addedNow, ...result.answer.messages]
-        const { ending, calls } = result.answer
+        const { ending, calls, refusal } = result.answer
         if (ending === 'end' && !turn.parts.some((part) => part.kind === 'text' || part.kind === 'tool')) {
           throw new Error('The model did not answer.')
         }
         if (ending === 'pause') continue
         if (ending === 'tool') {
-          const ran = await runCalls(thread, provider, calls, turn, start, pen, signal)
+          const ran = await runCalls(thread, provider, calls, start, pen, signal)
           const now = tokensIn(wire.request(askNow()).body)
           const outputs = fitOutputs(ran, roomFor(window(), limitOf(window(), thread.autocompact), now))
           addedNow = [...addedNow, ...wire.results(outputs)]
-        } else if (ending !== 'end') {
-          stop = ending
-          failRunning(turn)
-          say({ kind: 'notice', code: ending, text: result.answer.refusal ?? '' })
-          break
-        }
+        } else if (ending !== 'end') return { stop: ending, ...(refusal ? { text: refusal } : {}) }
         const steered = steering.get(thread.id)?.splice(0) ?? []
         if (steered.length) {
-          close(true)
+          signed(true)
           steps = [...steps, { role: 'native', messages: addedNow }]
           for (const text of steered) {
-            const said = pen.begin(youTurn(thread, { text, attachments: [] }, { steered: true }))
+            const said = pen.steered(text)
             if (said.draft) steps = [...steps, userStep(said.draft)]
           }
           addedNow = []
           used = null
-          turn = pen.begin(modelTurn(thread))
-          continue
+          pen.begin()
+        } else if (ending === 'end') {
+          whole = true
+          return { stop: 'end' }
         }
-        if (ending === 'end') break
       }
-      close(stop === 'end' || stop === 'steps')
-      on({ type: 'done', stop })
+      whole = true
+      return { stop: 'steps', text: String(MOST_ROUNDS) }
     } catch (error) {
-      close(false)
-      failRunning(turn)
-      if (stopped(error)) sayStopped(turn)
-      else {
-        const words = errorText(error)
-        if (error instanceof Refused) {
-          const window = windowIn(words)
-          if (window) learn(provider.id, model.id, { window })
-        }
-        say({ kind: 'notice', code: 'error', text: words })
-        on({ type: 'done', stop: 'error', error: words })
-      }
+      const window = error instanceof Refused && windowIn(errorText(error))
+      if (window) learn(provider.id, model.id, { window })
+      throw error
     } finally {
+      signed(whole)
       steering.delete(thread.id)
-      thread.updated = Date.now()
     }
   }
   async function runCalls(
     thread: Thread,
     provider: Provider,
     calls: readonly Call[],
-    turn: Turn,
     from: number,
     pen: Pen,
     signal: AbortSignal,
   ): Promise<{ call: Call; output: ToolOutput }[]> {
-    const replaced = (call: Call, now: Pick<Extract<Part, { kind: 'tool' }>, 'state' | 'result' | 'at'>) => {
-      const index = turn.parts.findIndex((one, at) => at >= from && one.kind === 'tool' && one.id === call.id)
-      const part = turn.parts[index]
-      if (part?.kind !== 'tool') return
-      const { kind, id, verb } = part
-      pen.put(turn, index, { kind, id, verb, args: call.args, ...now })
-    }
-    const written = (call: Call, output: ToolOutput) =>
-      replaced(call, {
-        state: output.approval ? 'asking' : output.error ? 'error' : 'ok',
-        result: output,
-        at: Date.now(),
-      })
+    const { turn } = pen
     const refuse = (id: string | undefined) => {
       if (id) unawaited(answers.answer(id, false))
     }
@@ -389,57 +284,30 @@ export function createApiEngine(setup: Setup): Engine {
         const work = tools.call(provider, thread.mode, call.name, args, thread)
         return await until(signal, work, ({ approval, waits }) => refuse(approval ?? waits))
       }
-      const allowed = async (approval: string): Promise<boolean> => {
-        try {
-          return await until(signal, answers.answered(approval, signal))
-        } catch (error) {
-          refuse(approval)
-          throw error
-        }
-      }
       let output = await ask()
       for (let asked = 0; output.approval && asked < MOST_ASKS; asked++) {
-        written(call, output)
-        if (!(await allowed(output.approval))) {
-          output = { text: 'The reader said no.', images: [], error: true }
-          break
-        }
-        replaced(call, { state: 'running' })
-        output = await ask()
+        const { approval: id, category = '', site, asks: summary } = output
+        const about = { ...(site ? { site } : {}), ...(summary ? { summary } : {}) }
+        const allowed = await until(signal, pen.ask({ id, verb: call.name, call: call.id, category, ...about }))
+        output = allowed ? await ask() : { text: 'The reader said no.', images: [], error: true }
       }
       while (call.name === ASKS && output.waits) {
         const id = output.waits
         await until(signal, answers.answered(id, signal))
         output = await ask({ id })
       }
-      written(call, output)
+      refuse(output.approval)
+      const at = turn.parts.findIndex((one, index) => index >= from && one.kind === 'tool' && one.id === call.id)
+      const part = turn.parts[at]
+      const state = output.approval || output.error ? 'error' : 'ok'
+      if (part?.kind === 'tool') pen.put(turn, at, { ...part, args: call.args, state, result: output, at: Date.now() })
       return { call, output }
     }
-    const over = new AbortController()
-    const unhear = await until(
+    await until(
       signal,
-      answers
-        .asked({ agent: agentOf(provider.id), thread: thread.id }, (asked) => {
-          if (!asked.questions) return
-          const part = turn.parts[askedAt(turn.parts, asked)]
-          const call = part?.kind === 'tool' ? calls.find((one) => one.id === part.id) : undefined
-          if (!call) return
-          replaced(call, { state: 'asking', result: askedResult(asked) })
-          void answers.answered(asked.id, over.signal).then(() => {
-            if (over.signal.aborted) return answers.answer(asked.id, false)
-            const shown = turn.parts.some((one) => one.kind === 'tool' && one.result?.approval === asked.id)
-            if (shown) replaced(call, { state: 'running' })
-          })
-        })
-        .catch(() => null),
-      (hearing) => hearing?.(),
+      pen.hear(agentOf(provider.id), (asked) => !!asked.questions),
     )
-    try {
-      return await until(signal, Promise.all(calls.map(runCall)))
-    } finally {
-      over.abort()
-      unhear?.()
-    }
+    return await until(signal, Promise.all(calls.map(runCall)))
   }
   async function compactBy(provider: SignedIn, thread: Thread, focus: string | undefined, signal: AbortSignal) {
     const api = apiOf(provider)
@@ -454,7 +322,10 @@ export function createApiEngine(setup: Setup): Engine {
       listed.set(provider.id, models)
       return models
     },
-    send,
+    send: (thread, message, on, signal) => {
+      const sent = { thread, message, signal }
+      return written(setup, sent, on, (pen) => answer(sent, pen))
+    },
     steer(thread, text) {
       const list = steering.get(thread.id)
       list?.push(text)
