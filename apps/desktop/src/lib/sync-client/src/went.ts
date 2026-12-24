@@ -1,4 +1,5 @@
 import { kindOfName } from '@orden/sync-core'
+import type { Listed } from '@orden/contracts'
 import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
 import { folderOf, nameOf, type SpaceState } from './places'
@@ -23,42 +24,22 @@ function once<T>(ones: readonly T[], of: (one: T) => string): Map<string, T> {
   }
   return out
 }
-function wentTo(
-  lost: readonly Stood[],
-  found: readonly Stood[],
-  lostFolder: (path: string) => boolean,
-  foundFolder: (path: string) => boolean,
-): Went[] {
-  const now = once(found, (one) => one.hash)
-  const files: Went[] = []
-  const folders = new Map<string, Went>()
-  for (const [hash, { path: from }] of once(lost, (one) => one.hash)) {
-    const to = now.get(hash)?.path
-    if (to === undefined) continue
-    const file: Went = { from, to }
-    let top = file
-    while (nameOf(top.from) === nameOf(top.to) && lostFolder(folderOf(top.from)) && foundFolder(folderOf(top.to)))
-      top = { from: folderOf(top.from), to: folderOf(top.to) }
-    files.push(file)
-    if (top !== file) folders.set(`${top.from}\u0000${top.to}`, top)
-  }
-  const whole = once([...once([...folders.values()], (one) => one.from).values()], (one) => one.to)
-  return [...[...whole.values()].sort((a, b) => a.from.length - b.from.length), ...files]
-}
 export async function wentAway(
   core: Core,
   space: SpaceState,
   unseen: readonly EntryRow[],
-  strangers: ReadonlyMap<string, { dir: boolean }>,
+  strangers: ReadonlyMap<string, Listed>,
 ): Promise<Went[]> {
-  const kinds = new Set(unseen.map((one) => one.kind))
+  const gone = unseen.filter((one) => one.kind !== 'folder')
+  const kinds = new Set(gone.map((one) => one.kind))
+  const sizes = new Set(gone.map((one) => one.size))
   const found: Stood[] = []
-  for (const [path, { dir }] of strangers) {
+  for (const [path, { dir, size }] of strangers) {
     const kind = kindOfName(path)
     if (dir || !kinds.has(kind)) continue
     const full = space.full(path)
     if (!holdsDocument(kind)) {
-      const hash = (await space.disk.sizeOf(full)) ? await space.disk.hashOf(full) : null
+      const hash = size && (sizes.has(size) || sizes.has(null)) ? await space.disk.hashOf(full) : null
       if (hash) found.push({ path, hash: `${kind} ${hash}` })
       continue
     }
@@ -66,17 +47,39 @@ export async function wentAway(
     if (seen.kind !== 'text' || !seen.text.trim()) continue
     found.push({ path, hash: `${kind} ${await core.world.digest(unixLines(seen.text))}` })
   }
-  const lost = unseen.flatMap(({ kind, local_path: path, written_hash: hash }) =>
-    kind !== 'folder' && hash ? [{ path, hash: `${kind} ${hash}` }] : [],
+  const lost = gone.flatMap(({ kind, local_path: path, written_hash: hash }) =>
+    hash ? [{ path, hash: `${kind} ${hash}` }] : [],
   )
-  const folders = (ones: readonly string[]) => {
-    const keys = new Set(ones.map((path) => space.key(path)))
-    return (path: string) => keys.has(space.key(path))
+  const now = once(found, (one) => one.hash)
+  const files = new Map<string, string>()
+  for (const [hash, { path }] of once(lost, (one) => one.hash)) {
+    const to = now.get(hash)?.path
+    if (to !== undefined) files.set(path, to)
   }
-  return wentTo(
-    lost,
-    found,
-    folders(unseen.flatMap((one) => (one.kind === 'folder' ? [one.local_path] : []))),
-    folders([...strangers].flatMap(([path, { dir }]) => (dir ? [path] : []))),
-  )
+  const here = new Map([...strangers].map(([path, { dir }]) => [space.key(path), dir]))
+  const away = new Set(unseen.flatMap((one) => (one.kind === 'folder' ? [space.key(one.local_path)] : [])))
+  const wholeFolder = ({ from, to }: Went) => {
+    const inside = gone.filter((one) => one.local_path.startsWith(`${from}/`))
+    const along = inside.filter(
+      ({ local_path: path }) =>
+        here.get(space.key(`${to}${path.slice(from.length)}`)) === false || files.get(path)?.startsWith(`${to}/`),
+    )
+    const held = [...strangers].filter(([path, { dir }]) => !dir && path.startsWith(`${to}/`))
+    return along.length * 2 > Math.max(inside.length, held.length)
+  }
+  const folders = new Map<string, Went>()
+  for (let [from, to] of files) {
+    while (nameOf(from) === nameOf(to)) {
+      from = folderOf(from)
+      to = folderOf(to)
+      if (!away.has(space.key(from)) || !here.get(space.key(to))) break
+      folders.set(`${from}\u0000${to}`, { from, to })
+    }
+  }
+  const whole = [...folders.values()].filter(wholeFolder)
+  const alone = once([...once(whole, (one) => one.from).values()], (one) => one.to)
+  return [
+    ...[...alone.values()].sort((a, b) => a.from.length - b.from.length),
+    ...[...files].map(([from, to]) => ({ from, to })),
+  ]
 }

@@ -36,7 +36,8 @@ async function closed(files: Record<string, string>, change: Record<string, stri
   engine = await restarted(device, engine)
   for (const [from, to] of Object.entries(change)) {
     if (to === null) await disk.typed(`${ROOT}/${from}`, `${disk.files.get(`${ROOT}/${from}`) ?? ''} more`)
-    else await disk.move(`${ROOT}/${from}`, `${ROOT}/${to}`)
+    else if (to) await disk.move(`${ROOT}/${from}`, `${ROOT}/${to}`)
+    else if (!disk.files.delete(`${ROOT}/${from}`)) disk.folders.delete(`${ROOT}/${from}`)
   }
   await look()
   const after = places(engine)
@@ -66,6 +67,18 @@ test.each([
     WORK,
     { 'Work/Sub': 'Work/Deep', Work: 'Job' },
     ['Work -> Job', 'Work/Sub -> Job/Deep', 'Work/Sub/b.md -> Job/Deep/b.md', 'Work/a.md -> Job/a.md', 'c.md -> c.md'],
+  ],
+  [
+    'a folder deleted, and one of its three notes put in another new folder',
+    { 'Team/Read.md': 'alike', 'Team/a.md': 'first', 'Team/b.md': 'second' },
+    { 'Team/Read.md': 'Mine/Read.md', 'Team/a.md': '', 'Team/b.md': '', Team: '' },
+    ['Team -> gone', 'Team/Read.md -> Mine/Read.md', 'Team/a.md -> gone', 'Team/b.md -> gone'],
+  ],
+  [
+    'a folder of one note deleted, and that note put in a new folder with another',
+    { 'Team/Read.md': 'alike', 'c.md': 'third' },
+    { 'Team/Read.md': 'Mine/Read.md', 'c.md': 'Mine/c.md', Team: '' },
+    ['Team -> gone', 'Team/Read.md -> Mine/Read.md', 'c.md -> Mine/c.md'],
   ],
   [
     'a note renamed',
