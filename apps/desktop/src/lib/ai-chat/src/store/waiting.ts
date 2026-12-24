@@ -29,7 +29,7 @@ interface Change {
 }
 const WHO = 'chats'
 const rows = owed<Waiting & { window: number }>('ai-waiting')
-let written: readonly string[] | null = null
+let mayHold: readonly string[] | null = null
 let last = ''
 const idsOf = (list: readonly Waiting[]) => list.map((one) => one.id)
 const without = (list: readonly Waiting[], ids: readonly string[]) => list.filter((one) => !ids.includes(one.id))
@@ -52,11 +52,11 @@ function leftBy(window: number): Change {
 const windowsLeft = () =>
   Object.keys(localStorage).flatMap((key) => (key.startsWith(LEFT) ? [Number(key.slice(LEFT.length))] : []))
 export function leaveWaiting(window: number, now: readonly Waiting[]): void {
-  const { was, now: before } = written ? { was: written, now: [] } : leftBy(window)
+  const { was, now: before } = mayHold ? { was: mayHold, now: [] } : leftBy(window)
   const left: Change = { was, now: [...without(before, idsOf(now)), ...now] }
   if (!left.was.length && !left.now.length) return
   if (keep(leftKey(window), JSON.stringify(left), true)) return
-  forget(leftKey(window))
+  if (mayHold) forget(leftKey(window))
   log('warn', 'ai: storage took no copy of the words the page left')
 }
 async function land(window: number): Promise<void> {
@@ -84,20 +84,21 @@ export async function takeWaiting(window: number, put: (mine: readonly Waiting[]
   await land(window)
   const mine = await rowsOf(window)
   await put(mine)
-  written = idsOf(mine)
+  mayHold = idsOf(mine)
 }
 export async function keepWaiting(window: number, now: readonly Waiting[]): Promise<void> {
-  const was = written
+  const was = mayHold
   const words = JSON.stringify([window, now])
   if (!was || words === last) return
   last = words
-  written = idsOf(now)
+  mayHold = [...new Set([...was, ...idsOf(now)])]
   try {
     await write(window, { was, now })
-    if (last === words) forget(leftKey(window))
+    if (last !== words) return
+    mayHold = idsOf(now)
+    forget(leftKey(window))
   } catch (error) {
     last = ''
-    written = [...new Set([...was, ...written])]
     log('warn', `ai: what waits to be sent could not be kept: ${String(error)}`)
   }
 }
