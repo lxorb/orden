@@ -95,9 +95,8 @@ export async function asDrafts(
 ): Promise<Draft[]> {
   const out: Draft[] = []
   for (const [at, draft] of drafts.entries()) {
-    if (stands(draft)) continue
     if (draft.path === null) {
-      out.push(draft)
+      if (!stands(draft)) out.push(draft)
       continue
     }
     if (saidBeside(draft, at, drafts)) continue
@@ -106,7 +105,7 @@ export async function asDrafts(
     const made: Draft = { ...draft, path: null, dirty: true, ...(space ? { space } : {}) }
     delete made.share
     delete made.base
-    out.push(made)
+    if (!stands(made)) out.push(made)
   }
   return out
 }

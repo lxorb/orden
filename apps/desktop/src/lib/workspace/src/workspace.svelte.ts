@@ -989,10 +989,16 @@ class Workspace {
           this.documents.find((one) => samePath(one.path, path))?.text ?? (await readText(path))
         const aside = await sets()
         await aside.wake()
-        const stands = ({ kind, doc, lent }: Draft) =>
+        const stands = ({ kind, name, space, doc, lent }: Draft) =>
           !lent &&
           this.tabs.some(
-            (tab) => unsaved(tab) && worthReopening(tab) && tab.kind === kind && tab.doc === unixLines(doc),
+            (tab) =>
+              unsaved(tab) &&
+              worthReopening(tab) &&
+              tab.kind === kind &&
+              tab.name === name &&
+              tab.note.home === (space ?? null) &&
+              tab.doc === unixLines(doc),
           )
         const tabs = await this.tabsFrom(
           await asDrafts(drafts, says, (path) => this.spaceIdAt(path), stands),

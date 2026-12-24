@@ -66,3 +66,15 @@ test("a closed window's leftover draft goes to its own space's set, one of no sp
   localStorage.setItem('orden:workspace:1', left)
   expect(await start()).toEqual(apart)
 })
+test('a changed file another window left comes back though a draft of another name says the same', async () => {
+  localStorage.clear()
+  disk.files.set('/spaces/One/Plan.md', 'before')
+  const plan = { ...draft('Plan', 'TODO'), path: '/spaces/One/Plan.md', base: 'before' }
+  const session = (tabs: object[]) =>
+    JSON.stringify({ version: 2, spaces, activeSpace: 'one', panel: null, layout: pane('p1', tabs), closed: [] })
+  localStorage.setItem('orden:workspace', session([draft('Bar', 'TODO')]))
+  localStorage.setItem('orden:workspace:1', session([plan]))
+  expect(await start()).toEqual([['TODO', 'TODO'], []])
+  localStorage.setItem('orden:workspace:1', session([plan]))
+  expect(await start()).toEqual([['TODO', 'TODO'], []])
+})
