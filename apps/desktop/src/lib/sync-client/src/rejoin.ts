@@ -19,8 +19,7 @@ export async function rejoin(
   const read = () => {
     const remote = fileOfUpdates(doc.shape, doc.row().confirmed, update)
     const base = doc.sharedWith(update)
-    const merged = base === doc.confirmedText() ? { merged: fileOfUpdates(doc.shape, doc.whole(), update) } : {}
-    return { shape: doc.shape, base, local: doc.text(), remote, times: { local: doc.pendingAt, remote: at }, ...merged }
+    return { shape: doc.shape, base, local: doc.text(), remote, times: { local: doc.pendingAt, remote: at } }
   }
   const { epoch } = doc
   const asked = read()
@@ -28,7 +27,7 @@ export async function rejoin(
   if (core.isHeld(doc.id) || !core.current(doc) || doc.epoch !== epoch) return 'held'
   const now = read()
   if (JSON.stringify(now) !== JSON.stringify(asked)) {
-    judged = judge(now.shape, now.base, now.local, now.remote, now.times, now.merged)
+    judged = judge(now.shape, now.base, now.local, now.remote, now.times)
   }
   const { base, local, remote, times } = now
   const took = () => {

@@ -72,39 +72,13 @@ export function turn(shape: Shape, doc: Y.Doc, from: string, to: string, origin:
   const [was, next, live] = [unixLines(from), unixLines(to), unixLines(now)]
   textops(doc.getText(TEXT), now, was === live || shape === 'link' ? next : mergedOn(was, next, live), origin)
 }
-function mergedOf(base: string, local: string, remote: string): string {
-  const seed = new Y.Doc()
-  seed.clientID = 1
-  seed.getText(TEXT).insert(0, unixLines(base))
-  const start = Y.encodeStateAsUpdateV2(seed)
-  seed.destroy()
-  const side = (client: number, to: string): Uint8Array => {
-    const doc = new Y.Doc()
-    Y.applyUpdateV2(doc, start)
-    doc.clientID = client
-    const text = doc.getText(TEXT)
-    textops(text, text.toJSON(), unixLines(to))
-    const update = Y.encodeStateAsUpdateV2(doc)
-    doc.destroy()
-    return update
-  }
-  return fileOfUpdates('words', side(2, local), side(3, remote))
-}
 const LINK = 'web page.url'
 export interface Judged {
   verdict: Verdict
   resolution: string | null
   lost: { local: boolean; remote: boolean }
-  merged?: string
 }
-export function judge(
-  shape: Shape,
-  base: string,
-  local: string,
-  remote: string,
-  times: Times,
-  merged?: string,
-): Judged {
+export function judge(shape: Shape, base: string, local: string, remote: string, times: Times): Judged {
   if (shape === 'link') {
     const resolution =
       remote === base
@@ -129,16 +103,8 @@ export function judge(
       },
     }
   }
-  const both = merged ?? mergedOf(base, local, remote)
-  const words = diverge(base, local, remote, times, both)
-  const each = words.settled === 'both'
-  return {
-    merged: both,
-    verdict: words.verdict,
-    resolution: words.resolution,
-    lost: {
-      local: each || words.overlaps.some((one) => one.newer === 'remote'),
-      remote: each || words.overlaps.some((one) => one.newer === 'local'),
-    },
-  }
+  const { verdict, resolution } = diverge(base, local, remote, times)
+  const met = verdict === 'minor'
+  const older = times.local < times.remote
+  return { verdict, resolution, lost: { local: met && older, remote: met && !older } }
 }

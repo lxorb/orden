@@ -77,7 +77,6 @@ export interface Classification {
   local: string
   remote: string
   times: Times
-  merged?: string
   held: boolean
 }
 export interface Stamp {
@@ -607,9 +606,9 @@ export class Core {
     }
     space.queue({ row, record })
   }
-  met(shape: Shape, meeting: Omit<Classification, 'held' | 'merged'>, { merged, resolution }: Judged): void {
+  met(shape: Shape, meeting: Omit<Classification, 'held'>, { resolution }: Judged): void {
     if (shape === 'link') return
-    this.events.met?.({ ...meeting, held: resolution === null, ...(merged === undefined ? {} : { merged }) })
+    this.events.met?.({ ...meeting, held: resolution === null })
   }
   hold(doc: Doc, conflict: Conflict, by: string | null): void {
     doc.flush()

@@ -74,9 +74,9 @@ interface Side {
 }
 function met(side: Side, remote: string, at: number, mine: boolean): Side {
   const base = ancestorOf(side.root, side.account, side.text, remote)
-  const { resolution, overlaps, settled } = diverge(base, side.text, remote, { local: side.at, remote: at })
+  const { resolution, overlaps } = diverge(base, side.text, remote, { local: side.at, remote: at })
   const text = resolution ?? (mine ? side.text : remote)
-  const lost = resolution === null || settled === 'both' || overlaps.length > 0
+  const lost = resolution === null || overlaps.length > 0
   const kept = lost ? [...side.kept, side.text, remote] : side.kept
   return { account: remote, root: ancestorOf(base, remote, text), text, at: side.at, kept }
 }

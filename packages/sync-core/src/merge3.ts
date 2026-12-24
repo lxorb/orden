@@ -14,16 +14,12 @@ export interface Meeting {
   remote: readonly Edit[]
   size: number
 }
-export type Settle = Whose | 'both'
 export interface Analysis {
   local: readonly Edit[]
   remote: readonly Edit[]
   identical: readonly Edit[]
   meetings: readonly Meeting[]
   alone: { local: readonly Edit[]; remote: readonly Edit[] }
-}
-export interface Merged extends Analysis {
-  text: string
 }
 function isInsertion(edit: Edit): boolean {
   return edit.from === edit.to
@@ -358,127 +354,6 @@ function analysed(base: string, local: string, roughMine: readonly Edit[], rough
     },
   }
 }
-interface Run {
-  text: string
-  at: number
-  edit: Edit | null
-}
-interface Piece extends Edit {
-  rank: number
-  runs?: Run[]
-}
-function both(base: string, meeting: Meeting, first: Whose): Run[] {
-  const { from, to } = meeting.base
-  const gone = new Uint8Array(to - from)
-  const inserts = new Map<number, Edit[]>()
-  const sides: [Whose, readonly Edit[]][] = [
-    ['local', meeting.local],
-    ['remote', meeting.remote],
-  ]
-  if (first === 'remote') sides.reverse()
-  for (const [, list] of sides) {
-    for (const edit of list) {
-      gone.fill(1, edit.from - from, edit.to - from)
-      if (!edit.insert) continue
-      const here = inserts.get(edit.from) ?? []
-      here.push(edit)
-      inserts.set(edit.from, here)
-    }
-  }
-  const runs: Run[] = []
-  for (let at = from; at <= to; at++) {
-    for (const edit of inserts.get(at) ?? []) runs.push({ text: edit.insert, at: 0, edit })
-    if (at === to || gone[at - from]) continue
-    const last = runs.at(-1)
-    if (last && !last.edit && last.at + last.text.length === at) last.text += base.charAt(at)
-    else runs.push({ text: base.charAt(at), at, edit: null })
-  }
-  return runs
-}
-function placeIn(side: readonly Edit[], one: Run, at: number): number | null {
-  let shift = 0
-  for (const edit of side) {
-    if (one.edit) {
-      if (sameEdit(edit, one.edit)) return edit.from + shift + at
-      if (edit.from > one.edit.from) return null
-    } else if (edit.to > at) {
-      return edit.from > at ? at + shift : null
-    }
-    shift += edit.insert.length - (edit.to - edit.from)
-  }
-  return one.edit ? null : at + shift
-}
-function joined(base: string, runs: readonly Run[], sides: readonly (readonly Edit[])[]): string {
-  let texts: string[] | null = null
-  const apart = (side: number, at: number) =>
-    !/\S/.test((texts ??= sides.map((one) => applied(base, one)))[side]?.charAt(at) ?? '')
-  let out = ''
-  let last: Run | null = null
-  for (const run of runs) {
-    if (!run.text) continue
-    if (last && /\S/.test(last.text.slice(-1)) && /^\S/.test(run.text)) {
-      const end = last.at + last.text.length - 1
-      const places = sides.map((side) => [placeIn(side, last ?? run, end), placeIn(side, run, run.at)] as const)
-      const found = (which: 0 | 1) => places.some((place) => place[which] !== null)
-      const touch = places.some(([left, right]) => left !== null && right === left + 1)
-      const ends = !found(0) || places.some(([left], side) => left !== null && apart(side, left + 1))
-      const starts = !found(1) || places.some(([, right], side) => right !== null && apart(side, right - 1))
-      if (!touch && ends && starts) out += ' '
-    }
-    out += run.text
-    last = run
-  }
-  return out
-}
-export interface Writing {
-  settle: (meeting: Meeting) => Settle
-  first?: (at: number) => Whose
-}
-export function sharedPoints(analysis: Analysis): number[] {
-  const side = (whose: Whose) => [...analysis.alone[whose], ...analysis.meetings.flatMap((meeting) => meeting[whose])]
-  const mine = new Set(side('local').map((edit) => edit.from))
-  const points = new Set<number>()
-  for (const edit of side('remote')) if (mine.has(edit.from)) points.add(edit.from)
-  return [...points].sort((a, b) => a - b)
-}
-export function written(base: string, analysis: Analysis, writing: Writing): string {
-  const first = writing.first ?? (() => 'local')
-  const rankOf = (whose: Whose, at: number) => (whose === first(at) ? 0 : 1)
-  const pieces: Piece[] = []
-  for (const edit of analysis.alone.local) pieces.push({ ...edit, rank: rankOf('local', edit.from) })
-  for (const edit of analysis.alone.remote) pieces.push({ ...edit, rank: rankOf('remote', edit.from) })
-  for (const edit of analysis.identical) pieces.push({ ...edit, rank: 0 })
-  for (const meeting of analysis.meetings) {
-    const settled = writing.settle(meeting)
-    if (settled === 'both') {
-      const runs = both(base, meeting, first(meeting.base.from))
-      pieces.push({ ...meeting.base, insert: runs.map((run) => run.text).join(''), runs, rank: 0 })
-      continue
-    }
-    for (const edit of meeting[settled]) pieces.push({ ...edit, rank: rankOf(settled, edit.from) })
-  }
-  const inside = (piece: Piece) => (wholeLines(base, piece) ? 0 : 1)
-  const replaces = (piece: Piece) => (piece.to > piece.from ? 1 : 0)
-  const opens = (piece: Piece) => (piece.insert.startsWith('\n') ? 1 : 0)
-  pieces.sort(
-    (a, b) =>
-      a.from - b.from ||
-      inside(a) - inside(b) ||
-      replaces(a) - replaces(b) ||
-      opens(a) - opens(b) ||
-      a.rank - b.rank ||
-      a.to - b.to,
-  )
-  const runs: Run[] = []
-  let at = 0
-  for (const piece of pieces) {
-    if (piece.from > at) runs.push({ text: base.slice(at, piece.from), at, edit: null })
-    runs.push(...(piece.runs ?? [{ text: piece.insert, at: 0, edit: piece }]))
-    at = Math.max(at, piece.to)
-  }
-  runs.push({ text: base.slice(at), at, edit: null })
-  return joined(base, runs, [analysis.local, analysis.remote])
-}
 export function ancestorOf(root: string, account: string, ...sides: readonly string[]): string {
   const letters = root.split('')
   for (const side of sides) for (const { from, to } of wordEdits(root, side)) letters.fill('\0', from, to)
@@ -499,16 +374,4 @@ export function ancestorOf(root: string, account: string, ...sides: readonly str
   }
   add(root.slice(at), false)
   return out
-}
-export function merge3(
-  base: string,
-  local: string,
-  remote: string,
-  settle: (meeting: Meeting) => Settle = () => 'both',
-): Merged {
-  const analysis = analyse(base, local, remote)
-  return {
-    ...analysis,
-    text: written(base, analysis, { settle }),
-  }
 }

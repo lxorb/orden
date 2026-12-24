@@ -51,21 +51,14 @@ function alike(one: Pieces, other: Pieces, sticks = false): readonly Pair[] {
   const codes = (pieces: Pieces) => Int32Array.from(pieces, ({ text }) => coded(text))
   const pairs = inCommon(codes(one), codes(other))
   const stuck = (at: number, there: number) => sticks && one[at]?.gap === '' && other[there]?.gap === ''
-  const loose: boolean[] = []
-  let [from, start] = [-1, -1]
-  for (const [at, there] of pairs) {
-    const [before, above] = [at - from, there - start]
-    const next = before === above && before === 1
-    loose.push(next ? !!loose.at(-1) && !stuck(at, there) : before !== above)
-    ;[from, start] = [at, there]
-  }
   let [to, until] = [one.length, other.length]
   for (let index = pairs.length - 1; index >= 0; index--) {
     const [at, there] = pairs[index] ?? [0, 0]
     const further = to - at - (until - there)
     const [last, end] = [at + Math.max(further, 0), there - Math.min(further, 0)]
-    const slides =
-      (stuck(to, until) || loose[index]) && one[last]?.text === one[at]?.text && other[end]?.text === one[at]?.text
+    const [before, above] = pairs[index - 1] ?? []
+    const stays = before === at - 1 && above === there - 1 && stuck(at, there) && !stuck(to, until)
+    const slides = !stays && one[last]?.text === one[at]?.text && other[end]?.text === one[at]?.text
     ;[to, until] = slides ? [last, end] : [at, there]
     pairs[index] = [to, until]
   }
@@ -248,9 +241,9 @@ function akin(one: string, other: string): number {
     left.set(text, many - 1)
     return many > 0
   })
-  const least = Math.min(lettersOf(mine), lettersOf(theirs))
-  const share = least ? lettersOf(shared) / least : Number(shared.length === Math.min(mine.length, theirs.length))
-  return share < 0.5 ? 0 : share
+  const [common, least] = [lettersOf(shared), Math.min(lettersOf(mine), lettersOf(theirs))]
+  if (!least) return Number(shared.length === Math.min(mine.length, theirs.length))
+  return common < least / 2 ? 0 : common
 }
 const words: Level = {
   split: tokens,
@@ -273,8 +266,7 @@ const words: Level = {
   between(left, { gap, text }) {
     if (gap) return gap
     const [before, after] = [charBefore(left, left.length), charAt(text, 0)]
-    if (isWordChar(before) && isWordChar(after)) return ' '
-    return gap === null && !/\p{L}/u.test(before + after) ? ' ' : ''
+    return gap === null || (isWordChar(before) && isWordChar(after)) ? ' ' : ''
   },
 }
 const inWord = (text: string, at: number) => isWordChar(charBefore(text, at)) && isWordChar(charAt(text, at))

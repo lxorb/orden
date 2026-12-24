@@ -74,7 +74,6 @@ export interface Classification {
   local: string
   remote: string
   times: Times
-  merged?: string
   held: boolean
 }
 export type Answer = 'mine' | 'theirs' | 'both'

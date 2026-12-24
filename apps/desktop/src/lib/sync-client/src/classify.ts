@@ -8,11 +8,9 @@ export interface Judging {
   local: string
   remote: string
   times: Times
-  merged?: string
 }
 export type Classify = (judging: Judging) => Promise<Judged>
-export const inline: Classify = (one) =>
-  Promise.resolve(judge(one.shape, one.base, one.local, one.remote, one.times, one.merged))
+export const inline: Classify = (one) => Promise.resolve(judge(one.shape, one.base, one.local, one.remote, one.times))
 export const LARGE = 64 * 1024
 export function classifier(): Classify {
   const worker = new Asking<Judged>(

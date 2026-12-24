@@ -169,7 +169,7 @@ export function judge(
     }
   }
   for (const one of classifications) {
-    const verdict = diverge(one.base, one.local, one.remote, one.times, one.merged).verdict
+    const verdict = diverge(one.base, one.local, one.remote, one.times).verdict
     if ((verdict === 'diverged') !== one.held) {
       failures.push(`${one.id}: diverge says ${verdict} and the device ${one.held ? 'held' : 'did not hold'} it`)
     }

@@ -559,7 +559,7 @@ describe('an open note', () => {
     expect(note.text.toString()).toBe(`${SEEDED[0]?.text ?? ''}From there.`)
     expect(arrived).toEqual([[{ from: SEEDED[0]?.text.length, to: SEEDED[0]?.text.length, insert: 'From there.' }]])
   })
-  test('meeting a document that moved too, the side a small overlap loses is kept as a version', async () => {
+  test('meeting a document that moved too, a small overlap holds the words of both, and the older side is kept as a version', async () => {
     const one = await device()
     one.online = false
     const seeded = SEEDED[0]?.text ?? ''
@@ -576,7 +576,7 @@ describe('an open note', () => {
     const note = new SharedDoc(mine)
     const part = await attach(one.engine, PLAN, { live: note, text: mine, onDisk: seeded }, () => true)
     expect(one.engine.core.isHeld(PLAN)).toBe(false)
-    expect(note.text.toString()).toBe(mine)
+    expect(note.text.toString()).toBe(seeded.replace('Monday', 'Tuesday Friday'))
     const kept = (one.engine.core.spaces.get(SPACE)?.outbox ?? []).flatMap(({ record }) =>
       record.t === 'keep' ? [record.keep.text] : [],
     )
@@ -2841,7 +2841,7 @@ describe('a note made here with the words of the account’s, whose answer was l
     expect(lost).toBe(true)
     if (relaunch) await here.launch()
     const met: unknown[] = []
-    here.engine.core.events.met = ({ base, held, merged }) => met.push({ base, held, merged })
+    here.engine.core.events.met = ({ base, held }) => met.push({ base, held })
     const type = async (one: Device, words: string) => {
       const path = `${ROOT}/Copy.md`
       const text = `${one.disk.files.get(path) ?? ''}${words}\n`
@@ -2861,7 +2861,7 @@ describe('a note made here with the words of the account’s, whose answer was l
     'sent again, relaunched %s, merges with what both typed, asking nothing',
     async (relaunch) => {
       const { met, texts } = await lostThenTyped(relaunch)
-      expect(met).toEqual([{ base: SAME, held: false, merged: `${SAME}mk611z\nmk612z\n` }])
+      expect(met).toEqual([{ base: SAME, held: false }])
       expect(texts).toEqual([`${SAME}mk611z\nmk612z\n`])
     },
   )
