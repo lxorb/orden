@@ -78,22 +78,24 @@ export function accountById(env: Env, id: string): Promise<User | null> {
 const BY_ADDRESS = `select id, email, name, created_at from users
   where email = ?1 or id = (select user_id from user_addresses where email = ?1)`
 async function accountFor(env: Env, address: string): Promise<User> {
-  const held = await env.DB.prepare(BY_ADDRESS).bind(address).first<User>()
-  if (held) return held
+  const held = () => env.DB.prepare(BY_ADDRESS).bind(address).first<User>()
+  const known = await held()
+  if (known) return known
   const user: User = { id: newId(), email: address, name: null, created_at: now() }
-  const made = env.DB.prepare(
-    'insert into users (id, email, created_at, sync_version) values (?, ?, ?, ?) on conflict do nothing',
-  ).bind(user.id, user.email, user.created_at, await startingVersion(env))
+  const made = env.DB.prepare('insert into users (id, email, created_at, sync_version) values (?, ?, ?, ?)').bind(
+    user.id,
+    user.email,
+    user.created_at,
+    await startingVersion(env),
+  )
   try {
     await withFirstSpace(env, user.id, made)
-  } catch {
-    // An account is worth more than the note it opens with, so a store that
-    // baulks here does not cost somebody their sign-in. Nothing tries again:
-    // only an account being made is given a space, because a later sign-in
-    // cannot tell an empty rail somebody meant from one that went wrong.
+    return user
+  } catch (error) {
+    const sooner = await held()
+    if (sooner) return sooner
+    throw error
   }
-  await made.run()
-  return (await env.DB.prepare(BY_ADDRESS).bind(address).first<User>()) ?? user
 }
 async function claimWhatWasGuested(env: Env, user: User, held: string | null): Promise<void> {
   const guest = held ? await guestForToken(env, held) : null

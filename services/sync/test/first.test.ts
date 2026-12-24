@@ -119,6 +119,26 @@ describe('the space a new account is given', () => {
     const token = await signIn(env, 'a@b.dev')
     expect(token).toBeTruthy()
     expect((await call(env, '/v1/me', { token })).json.user.email).toBe('a@b.dev')
+    const [first] = (await call(env, '/v1/spaces', { token })).json.spaces
+    expect(first?.name).toBe('Notes')
+    const changes = await call(env, `/v1/spaces/${first?.id ?? ''}/changes?since=0`, { token })
+    expect(changes.json.notes).toEqual([])
+  })
+  test('is not made for an account another sign-in made a moment sooner', async () => {
+    env.justBefore(/insert into users/, () =>
+      env.db.prepare("insert into users (id, email, created_at) values ('sooner', 'a@b.dev', 1)").run(),
+    )
+    const token = await signIn(env, 'a@b.dev')
+    expect((await call(env, '/v1/me', { token })).json.user.id).toBe('sooner')
+    expect(env.db.prepare('select id from spaces').all()).toEqual([])
+  })
+  test('is asked for again when the database fails for one moment', async () => {
+    env.db.exec("create trigger down before insert on spaces begin select raise(abort, 'down'); end")
+    await expect(signIn(env, 'a@b.dev')).rejects.toThrow('sign-in failed')
+    env.db.exec('drop trigger down')
+    expect(env.db.prepare('select email from users').all()).toEqual([])
+    const token = await signIn(env, 'a@b.dev')
+    expect((await call(env, '/v1/spaces', { token })).json.spaces.map((one) => one.name)).toEqual(['Notes'])
   })
 })
 describe('the note a new account is given', () => {
