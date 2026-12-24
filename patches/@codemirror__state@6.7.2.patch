@@ -54,10 +54,20 @@ index 0932d250d6a3a1ede6630d6efbc2d78cc817051c..cb0b3d385ba59d671d1da97b15afc26a
              for (let j = 0; j < i; j++)
                  ranges[j] = ranges[j].map(newMapped);
 diff --git a/dist/index.js b/dist/index.js
-index df7b8c4fe0b99352b7925383697691724a494f84..31286690ab7d2e5ff153e7f513da87de4a8b013b 100644
+index df7b8c4fe0b99352b7925383697691724a494f84..2e98717f644a165fdff95558352f9fb368c7eac1 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -2537,6 +2537,30 @@ instance, without modifying the original object.
+@@ -1325,7 +1325,8 @@ class SelectionRange {
+         }
+         else {
+             from = change.mapPos(this.from, 1);
+-            to = change.mapPos(this.to, -1);
++            // Patched (pnpm patch): a range inside replaced text ended before it began.
++            to = Math.max(from, change.mapPos(this.to, -1));
+         }
+         return from == this.from && to == this.to ? this : new SelectionRange(from, to, this.flags, this.goalColumn);
+     }
+@@ -2537,6 +2538,30 @@ instance, without modifying the original object.
  As such, _never_ mutate properties of a state directly. That'll
  just break things.
  */
@@ -88,7 +98,7 @@ index df7b8c4fe0b99352b7925383697691724a494f84..31286690ab7d2e5ff153e7f513da87de
  class EditorState {
      constructor(
      /**
-@@ -2655,11 +2679,17 @@ class EditorState {
+@@ -2655,11 +2680,17 @@ class EditorState {
      */
      changeByRange(f) {
          let sel = this.selection;
