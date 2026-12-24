@@ -1644,6 +1644,21 @@ textarea.orden-field {
   min-height: 0;
   line-height: inherit;
 }
+input.orden-field.is-filled {
+  flex: 1;
+  min-height: 0;
+  padding: 7px 11px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  cursor: text;
+}
+input.orden-field.is-filled:not(:focus) {
+  border-color: transparent;
+}
+input.orden-field.is-filled::placeholder {
+  color: revert;
+}
 textarea.orden-field.is-value {
   resize: none;
 }
