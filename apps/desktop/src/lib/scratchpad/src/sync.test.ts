@@ -312,4 +312,13 @@ describe('the scratchpad on every device of the account', () => {
     await desk.sync.exchange('them', theirs)
     expect(theirs.doc.getText('note').toJSON()).toBe('words of a deleted account')
   })
+  test('has what was typed while the pad was being put away once', async () => {
+    const desk = device('eggs')
+    await desk.sync.belongsTo(() => 'me')
+    desk.pad.typing = 'eggs and ham'
+    await desk.sync.belongsTo(() => null)
+    expect(desk.pad.words).toBe('')
+    await desk.sync.exchange('me', new Account())
+    expect(desk.pad.words).toBe('eggs and ham')
+  })
 })

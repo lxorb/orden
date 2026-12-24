@@ -94,17 +94,19 @@ export class PadSync {
   private async putAway(last: Last, turn: Turn): Promise<void> {
     const { owner } = last
     let went = last.leaving
+    let met = false
     for (let round = 0; round < MOST_ROUNDS; round++) {
       if (went === undefined) {
         const now = await this.text.onDisk()
         const shared = sharedLast(await this.disk.read(owner), now)
         const doc = new Y.Doc()
         if (shared) Y.applyUpdateV2(doc, shared.doc)
-        if (joins(last, shared)) carried(doc.getText(TEXT), now)
+        if (!met && joins(last, shared)) carried(doc.getText(TEXT), now)
         else caughtUp(doc.getText(TEXT), shared, now)
         const kept = { doc: Y.encodeStateAsUpdateV2(doc), server: shared?.server ?? NOTHING, over: now }
         await turn.write(() => this.disk.keep({ [owner]: kept, [LAST]: { owner, joining: true, leaving: now } }))
         went = now
+        met = true
       }
       const over = went
       if ((await turn.write(() => this.text.arrived(over, padEdits(over, '')))) !== null) return
