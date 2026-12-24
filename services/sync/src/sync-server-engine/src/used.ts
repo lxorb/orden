@@ -16,19 +16,11 @@ import { deleteById } from './sync2/ops'
 import { noteText } from './text'
 
 const LIVE = '(sp.deleted = 0 or sp.deleted_at is not null)'
-export async function usedElsewhere(
-  env: Env,
-  userId: string,
-  hashes: ReadonlySet<string>,
-  own = false,
-): Promise<Map<string, Set<string>>> {
-  const owed = new Map<string, Set<string>>()
+type Owed = Map<string, Set<string>>
+const owe = (owed: Owed, owner: string, hash: string) => owed.set(owner, (owed.get(owner) ?? new Set()).add(hash))
+export async function usedElsewhere(env: Env, userId: string, hashes: ReadonlySet<string>, own = false): Promise<Owed> {
+  const owed: Owed = new Map()
   if (!hashes.size) return owed
-  const owe = (owner: string, hash: string) => {
-    const found = owed.get(owner) ?? new Set<string>()
-    owed.set(owner, found)
-    found.add(hash)
-  }
   const held = JSON.stringify([...hashes])
   const { results: used } = await env.DB.prepare(
     `select sp.user_id as owner, n.hash as hash
@@ -58,7 +50,7 @@ export async function usedElsewhere(
   )
     .bind(userId, held, own ? 1 : 0)
     .all<{ owner: string; hash: string }>()
-  for (const one of used) owe(one.owner, one.hash)
+  for (const one of used) owe(owed, one.owner, one.hash)
   const { results: listing } = await env.DB.prepare(
     `select user_id as owner, files from spaces sp
       where (?3 or user_id <> ?1) and ${LIVE}
@@ -68,7 +60,7 @@ export async function usedElsewhere(
     .all<{ owner: string; files: string }>()
   for (const one of listing) {
     for (const file of readSpaceFiles(one.files)) {
-      if (hashes.has(file.hash)) owe(one.owner, file.hash)
+      if (hashes.has(file.hash)) owe(owed, one.owner, file.hash)
     }
   }
   return owed
@@ -238,16 +230,11 @@ export async function unreadUses(
   env: Env,
   user: { id: string; email: string },
   pictures: ReadonlySet<string>,
-  owed: Map<string, Set<string>>,
+  owed: Owed,
   guess = true,
   done: Reading = reading(),
 ): Promise<boolean> {
   if (!pictures.size) return true
-  const owe = (owner: string, hash: string) => {
-    const found = owed.get(owner) ?? new Set<string>()
-    owed.set(owner, found)
-    found.add(hash)
-  }
   const { results: written } = await env.DB.prepare(
     `select sp.id as space, sp.user_id as owner, m.item as item, m.role as role
        from space_members m join spaces sp on sp.id = m.space_id
@@ -268,7 +255,7 @@ export async function unreadUses(
         .bind(one.space, done.left + 1, FRONT_REV, one.item)
         .all<{ id: string; hash: string }>()
       if (notes.length > done.left && one.role === 'write' && guess) {
-        for (const hash of pictures) owe(one.owner, hash)
+        for (const hash of pictures) owe(owed, one.owner, hash)
         done.left = 0
         continue
       }
@@ -279,7 +266,7 @@ export async function unreadUses(
       done.read.set(at, known)
     }
     if (!known.whole) complete = false
-    for (const hash of known.pictures) if (pictures.has(hash)) owe(one.owner, hash)
+    for (const hash of known.pictures) if (pictures.has(hash)) owe(owed, one.owner, hash)
   }
   return complete
 }
