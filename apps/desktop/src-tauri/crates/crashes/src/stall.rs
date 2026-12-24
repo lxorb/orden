@@ -330,7 +330,6 @@ fn pumps(thread: u32, within: Duration) -> Answer {
         Answer::Gone
     }
 }
-pub fn watch_page(_app: &AppHandle, _webview: &tauri::Webview, _whose: &'static str) {}
 #[cfg(test)]
 mod tests {
     use super::{doing, held, last_run, late_page, marked, now_doing, seconds, Answer, Late};
