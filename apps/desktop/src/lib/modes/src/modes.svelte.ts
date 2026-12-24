@@ -226,7 +226,11 @@ class Modes extends (Object as unknown as new () => Settings) {
   private restarts = Promise.resolve(false)
   private readonly views = new Set<EditorView>()
   private readonly shown = new WeakMap<EditorView, Shown>()
-  private readonly owed = new AccountOwed(OWED_KEY, undefined, (owed) => this.backToDefaults(owed))
+  private readonly owed = new AccountOwed(
+    OWED_KEY,
+    (answer) => this.take(answer),
+    (owed) => this.backToDefaults(owed),
+  )
   constructor() {
     super()
     for (const name of NAMES) Object.defineProperty(this, name, { get: () => values.get(name) })
@@ -381,11 +385,12 @@ class Modes extends (Object as unknown as new () => Settings) {
     } catch {
       return null
     }
-    if (this.owed.sends === asked && !this.owed.standing) {
-      const said = remote as Record<string, unknown>
-      for (const name of CARRIED) this.change(name, said[name])
-    }
+    if (this.owed.sends === asked && !this.owed.standing) this.take(remote)
     return remote
+  }
+  private take(remote: AccountSettings) {
+    const said = remote as Record<string, unknown>
+    for (const name of CARRIED) this.change(name, said[name])
   }
   private backToDefaults(owed: AccountSettings) {
     const said = owed as Record<string, unknown>
