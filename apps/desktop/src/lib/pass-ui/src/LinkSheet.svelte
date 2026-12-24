@@ -53,12 +53,12 @@
 <Sheet open={asked !== null} title="Create secure link" onclose={ui.close}>
   <div class="link">
     {#if !signedIn}
-      <p class="pass-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
+      <p class="orden-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
     {:else if !item || !mayEditItem(item, pass.vaults)}
-      <p class="pass-quiet">Only editors of the vault can make secure links.</p>
+      <p class="orden-quiet">Only editors of the vault can make secure links.</p>
     {:else if now.url !== null}
       {@const url = now.url}
-      <p class="pass-quiet">
+      <p class="orden-quiet">
         Anybody with this link can see {item.content.title || 'Untitled'}. It is shown only now.
       </p>
       <div class="made">
@@ -75,12 +75,12 @@
           Copy
         </button>
       </div>
-      <div class="pass-buttons">
+      <div class="orden-acts">
         <button class="orden-button is-quiet" type="button" onclick={ui.close}>Done</button>
       </div>
     {:else}
       <form class="form" onsubmit={made}>
-        <p class="pass-quiet">Anybody with the link sees this item without an account. Its attachments stay out.</p>
+        <p class="orden-quiet">Anybody with the link sees this item without an account. Its attachments stay out.</p>
         <div class="orden-setting row">
           <span class="name">Expires after</span>
           <div class="pick">
@@ -105,12 +105,12 @@
           />
         </label>
         {#if !fits}
-          <p class="pass-wrong" role="alert">
+          <p class="orden-wrong" role="alert">
             Choose 1 to {MOST_LINK_VIEWS} views, or leave it empty.
           </p>
         {/if}
-        {#if now.doing.wrong}<p class="pass-wrong" role="alert">{now.doing.wrong}</p>{/if}
-        <div class="pass-buttons">
+        {#if now.doing.wrong}<p class="orden-wrong" role="alert">{now.doing.wrong}</p>{/if}
+        <div class="orden-acts">
           <button class="orden-button is-quiet" type="button" onclick={ui.close}>Cancel</button>
           <button class="orden-button" type="submit" disabled={now.doing.busy || !fits}>Create</button>
         </div>

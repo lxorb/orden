@@ -24,7 +24,7 @@
 
 <Sheet {open} title="This account already has a Pass" onclose={ui.close}>
   <form class="adopt" onsubmit={adopted}>
-    <p class="pass-quiet">
+    <p class="orden-quiet">
       Another device made a Pass for this account first. Enter that Pass’s password to use it here; what is on this
       device moves into a vault of its own.
     </p>
@@ -37,8 +37,8 @@
       bind:value={password}
       data-lands
     />
-    {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
-    <div class="pass-buttons">
+    {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
+    <div class="orden-acts">
       <button class="orden-button is-quiet" type="button" onclick={ui.close}>Later</button>
       <button class="orden-button" type="submit" disabled={doing.busy || password === ''}>Use that Pass</button>
     </div>

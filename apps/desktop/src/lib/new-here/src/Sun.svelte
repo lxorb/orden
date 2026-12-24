@@ -180,7 +180,7 @@
 </script>
 
 {#snippet glyph(icon: IconNode, x: number, y: number, wide: number)}
-  <svg class="glyph" {x} {y} width={wide} height={wide} viewBox="0 0 24 24">
+  <svg class="glyph orden-stroked" {x} {y} width={wide} height={wide} viewBox="0 0 24 24">
     {#each icon as [tag, attrs] (JSON.stringify(attrs))}
       <svelte:element this={tag} {...attrs} />
     {/each}
@@ -290,11 +290,7 @@
   }
   .glyph {
     color: var(--muted);
-    stroke: currentColor;
     stroke-width: 1.6;
-    fill: none;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     overflow: visible;
     transition: color var(--dur-fast) var(--ease-out);
   }
