@@ -17,82 +17,43 @@ import { pageLock } from '../../page-lock/src/api'
 import { isMarkdownPath } from '../../platform/src/api'
 import { canWriteAt, LOCK_MARK, protectEntries } from '../../sharing/src/api'
 import { noteCovers, workspace } from '../../workspace/src/api'
-import { lockKeeping, unlockKeeping } from './focus-back'
+import { lockKeeping } from './focus-back'
 
 export interface Row {
   id: string
   icon: IconNode
   label: string
   checked?: boolean
-  toggles?: boolean
   run: () => void
 }
-const PROTECT_ICONS: Record<string, IconNode> = {
-  protect: Shield,
-  lock: KeyRound,
-  agents: Bot,
-  unprotect: ShieldOff,
-}
-export function noteHeadRows(
-  path: string,
-  kind: string,
-  at: { paneId: string; typed: boolean },
-  done: (run: () => void) => () => void,
-): Row[] {
+const PROTECT_ICONS: Record<string, IconNode> = { lock: KeyRound, agents: Bot, unprotect: ShieldOff }
+export function noteHeadRows(path: string, kind: string, typed: boolean, done: (run: () => void) => () => void): Row[] {
   const writes = canWriteAt(path)
   const held = pageLock.state(path)
-  const archived = held === 'archived'
-  const out: Row[] = [{ id: 'history', icon: History, label: 'Version history', run: done(() => showUpdates()) }]
-  if (kind === 'note' && isMarkdownPath(path) && writes && !archived) {
-    const covered = links.coverOf(path) !== null || workspace.itemMeta.valueOf(path, COVER_KEY) !== null
-    out.push({
-      id: 'cover',
-      icon: ImageIcon,
-      label: covered ? 'Change cover' : 'Set cover',
-      run: done(() => void noteCovers().then((one) => one.chooseCover(path))),
-    })
-    if (covered) {
-      out.push({
-        id: 'uncover',
-        icon: ImageOff,
-        label: 'Remove cover',
-        run: done(() => void noteCovers().then((one) => one.removeCover(path))),
-      })
-    }
-  }
-  if (held === 'locked') {
-    out.push({
-      id: 'page-lock',
-      icon: LOCK_MARK,
-      label: 'Unlock page',
-      run: () => void unlockKeeping(path, at.paneId, { now: false }),
-    })
-  } else if (pageLock.lockable(path)) {
-    out.push({ id: 'page-lock', icon: LockOpen, label: 'Lock page', run: () => lockKeeping(path, at.typed) })
-  }
   const archiving = portOf('archive')
-  if (writes && archiving.ok) {
-    out.push(
-      archived
-        ? {
-            id: 'unarchive',
-            icon: ArchiveRestore,
-            label: 'Unarchive',
-            run: done(() => void archiving.value.unarchive(path)),
-          }
-        : { id: 'archive', icon: Archive, label: 'Archive', run: done(() => void archiving.value.archive([path])) },
-    )
+  const out: Row[] = []
+  const row = (id: string, icon: IconNode, label: string, run: () => void) =>
+    out.push({ id, icon, label, run: done(run) })
+  row('history', History, 'Version history', () => showUpdates())
+  if (kind === 'note' && isMarkdownPath(path) && writes && held !== 'archived') {
+    const covered = links.coverOf(path) !== null || workspace.itemMeta.valueOf(path, COVER_KEY) !== null
+    const cover = (act: 'chooseCover' | 'removeCover') => () => void noteCovers().then((one) => one[act](path))
+    row('cover', ImageIcon, covered ? 'Change cover' : 'Set cover', cover('chooseCover'))
+    if (covered) row('uncover', ImageOff, 'Remove cover', cover('removeCover'))
   }
-  for (const entry of protectEntries(path)) {
-    if (entry.id === 'lock-all') continue
-    const toggles = entry.id === 'agents'
-    out.push({
-      id: `protect-${entry.id}`,
-      icon: PROTECT_ICONS[entry.id] ?? Shield,
-      label: entry.id === 'lock' ? 'Lock with password' : entry.label,
-      ...(toggles ? { toggles, checked: entry.checked === true } : {}),
-      run: toggles ? entry.run : done(entry.run),
-    })
+  if (held === 'locked')
+    out.push({ id: 'page-lock', icon: LOCK_MARK, label: 'Unlock page', run: () => void pageLock.unlock(path) })
+  else if (pageLock.lockable(path))
+    out.push({ id: 'page-lock', icon: LockOpen, label: 'Lock page', run: () => lockKeeping(path, typed) })
+  if (writes && archiving.ok) {
+    const { value } = archiving
+    if (held === 'archived') row('unarchive', ArchiveRestore, 'Unarchive', () => void value.unarchive(path))
+    else row('archive', Archive, 'Archive', () => void value.archive([path]))
+  }
+  for (const { id, label, checked, run } of protectEntries(path)) {
+    const icon = PROTECT_ICONS[id] ?? Shield
+    if (checked === undefined) row(`protect-${id}`, icon, label, run)
+    else out.push({ id: `protect-${id}`, icon, label, checked, run })
   }
   return out
 }

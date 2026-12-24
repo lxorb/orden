@@ -19,13 +19,7 @@ async function headRows(tab: Tab): Promise<MenuEntry[]> {
   const path = tab.path
   if (!path || !HEADED_KINDS.has(tab.kind)) return []
   const rows = await noteHeadRows()
-  const at = { paneId: workspace.panes.focusedId, typed: false }
-  return rows(path, tab.kind, at, (run) => run).map((one) => ({
-    label: one.label,
-    icon: one.icon,
-    run: one.run,
-    ...(one.toggles ? { checked: one.checked === true } : {}),
-  }))
+  return rows(path, tab.kind, false, (run) => run)
 }
 export async function showNoteMore(from: HTMLElement, tabs: { count: number; show: () => void } | null = null) {
   const first: MenuEntry[] = tabs?.count
