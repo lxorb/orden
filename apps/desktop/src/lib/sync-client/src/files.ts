@@ -126,8 +126,12 @@ function makesFile(one: Outboxed): CreateOp | null {
   const op = one.record.op
   return op.t === 'create' && op.kind === 'file' ? op : null
 }
-export function goes(one: Outboxed, making: Making): boolean {
-  return one.record.t === 'op' && (one.record.sent === true || !making.held.has(one.record.op.id))
+export function goes(space: SpaceState, one: Outboxed, making: Making): boolean {
+  if (one.record.t !== 'op') return false
+  return one.record.sent === true || !(making.held.has(one.record.op.id) || waitsForRight(space, one))
+}
+export function waitsForRight(space: SpaceState, { record }: Outboxed): boolean {
+  return space.row.role === 'read' && record.t === 'op' && !record.sent && waitingCreate(space, record.op.id)
 }
 export function nextOps(space: SpaceState, making: Making): Outboxed[] {
   const batch: Outboxed[] = []
@@ -135,7 +139,7 @@ export function nextOps(space: SpaceState, making: Making): Outboxed[] {
   const unanswered = space.outbox.some(sent)
   for (const one of space.outbox) {
     if (batch.length === OPS_BATCH) break
-    if (!goes(one, making) || (unanswered && !sent(one))) continue
+    if (!goes(space, one, making) || (unanswered && !sent(one))) continue
     const create = makesFile(one)
     if (create && !making.ready.has(create.op)) break
     batch.push(one)
@@ -194,7 +198,7 @@ export async function bringMade(
   making: Making,
 ): Promise<boolean> {
   const due = space.outbox
-    .filter((one) => goes(one, making))
+    .filter((one) => goes(space, one, making))
     .slice(0, OPS_BATCH)
     .flatMap((one) => {
       const op = makesFile(one)
@@ -455,8 +459,9 @@ export function waitsForBytes(core: Core, space: SpaceState, one: Outboxed): boo
     waitingCreate(space, one.record.op.id)
   )
 }
+export const madeBy = (op: Op) => op.t === 'create' || op.t === 'mkdir'
 function waitingCreate(space: SpaceState, id: string): boolean {
-  return space.outbox.some((one) => one.record.t === 'op' && one.record.op.t === 'create' && one.record.op.id === id)
+  return space.outbox.some(({ record }) => record.t === 'op' && madeBy(record.op) && record.op.id === id)
 }
 export async function claimed(core: Core, space: SpaceState, entry: EntryRow, path: string): Promise<boolean> {
   const here = await readBytes(core, space, path)

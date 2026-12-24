@@ -1019,6 +1019,33 @@ describe('a push the account refuses', () => {
     expect(one.disk.kept.map((kept) => kept.text.startsWith('kept '))).toEqual([true])
     expect(one.disk.files.get(file)).toBe(await textOn(one.account, PLAN))
   })
+  test('a note made without the right waits, and goes up by itself once the right is back (lxorb/orden-issues#2772)', async () => {
+    const { one, said, told } = await refusing('role')
+    said.why = null
+    const { account } = one.engine.core.world
+    const ask = account.ask.bind(account)
+    let asked = 0
+    account.ask = async (route, body, space) => {
+      if (route !== 'ops') return await ask(route, body, space)
+      asked += 1
+      return { results: (body as { ops: { op: string }[] }).ops.map(({ op }) => ({ op, refused: 'role' })), cursor: 0 }
+    }
+    const file = `${ROOT}/Made.md`
+    await one.disk.typed(file, 'Made without the right.\n')
+    await one.engine.created(file, false, 'Made without the right.\n')
+    await one.engine.pass(SPACE)
+    const space = one.engine.core.spaces.get(SPACE)
+    space?.says({ role: 'read' })
+    await one.engine.pass(SPACE)
+    expect(asked).toBe(1)
+    expect(told).toEqual(['You can only read this space, so Made stays on this device'])
+    expect(one.engine.waiting(SPACE)).toBe(false)
+    account.ask = ask
+    space?.says({ role: 'write' })
+    expect(one.engine.waiting(SPACE)).toBe(true)
+    await one.engine.pass(SPACE)
+    expect(await textOn(one.account, one.engine.entryAt(file)?.id ?? '')).toBe('Made without the right.\n')
+  })
   test('goes up once the account takes it, and the wait is over', async () => {
     const { one, said, pushes, later } = await refusing('large')
     await one.engine.pass(SPACE)
