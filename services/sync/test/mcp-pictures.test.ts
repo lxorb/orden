@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { revOf } from '@orden/contracts'
 import type { OpsResponse } from '@orden/sync-core'
 import { call, joined, type RpcView, signIn, testEnv, type TestEnv } from './harness'
 import { live } from './sync2'
@@ -28,7 +29,8 @@ async function answered(name: string, args: Record<string, unknown>) {
 }
 const said = async (name: string, args: Record<string, unknown>) => (await answered(name, args)).text ?? ''
 const noteText = (path: string) => said('read_note', { space: 'Work', path })
-const write = (path: string, content: string) => said('write_note', { space: 'Work', path, content })
+const write = (path: string, content: string, over = '') =>
+  said('write_note', { space: 'Work', path, content, if_rev: revOf(over) })
 describe('a picture an agent writes into a note through the cloud connector (lxorb/orden-issues#1872)', () => {
   test('as data is uploaded like a paste and written as the address the editor writes', async () => {
     expect(await write('Plot.md', `Before.\n\n${inline(PNG, 'The plot')}\n`)).toContain('Saved')
@@ -63,12 +65,10 @@ describe('a picture an agent writes into a note through the cloud connector (lxo
     }
   })
   test('the note already shows is kept, so an older broken one does not lock the note', async () => {
-    const made = await call(env, `/v1/spaces/${space}/notes`, {
-      token,
-      body: { path: 'Old.md', content: '![](assets/gone.png)\n' },
-    })
+    const content = '![](assets/gone.png)\n'
+    const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path: 'Old.md', content } })
     expect(made.status).toBe(201)
-    expect(await write('Old.md', '![](assets/gone.png)\n\nMore.\n')).toContain('Saved')
+    expect(await write('Old.md', `${content}\nMore.\n`, content)).toContain('Saved')
   })
 })
 describe('a picture an agent writes into a shared space (lxorb/orden-issues#1872)', () => {

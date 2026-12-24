@@ -1,3 +1,4 @@
+import { revOf } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { QUOTA } from '../src/sync-server/src/storage'
 import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
@@ -250,11 +251,15 @@ describe('the notes that link to one note', () => {
 })
 describe('writing through it', () => {
   const at = { space: 'Work', path: 'new.md' }
+  async function overWhole(key: string, path: string, content: string): Promise<string> {
+    const read = await tool(key, 'read_note', { space: 'Work', path })
+    return tool(key, 'write_note', { space: 'Work', path, content, if_rev: revOf(read) })
+  }
   test('creates and replaces a note where the token allows it, and syncs it, counted in bytes', async () => {
     expect(await tool(await connector(true), 'write_note', { ...at, content: 'hello' })).toContain('only read')
     const key = await connector(false)
     for (const content of ['hello', '🙂']) {
-      expect(await tool(key, 'write_note', { ...at, content })).toContain('Saved')
+      expect(await overWhole(key, at.path, content)).toContain('Saved')
       expect(await tool(key, 'read_note', at)).toBe(content)
     }
     expect(await pathsIn(space, token)).toContain('new.md')
@@ -267,14 +272,15 @@ describe('writing through it', () => {
       expect(await tool(key, 'write_note', { ...at, ...unsaid }), JSON.stringify(unsaid)).toBe('say content')
     }
     expect(await tool(key, 'read_note', at)).toBe('hello')
-    expect(await tool(key, 'write_note', { ...at, text: '' })).toContain('Saved')
+    expect(await tool(key, 'write_note', { ...at, text: '', if_rev: revOf('hello') })).toContain('Saved')
     expect(await tool(key, 'read_note', at)).toBe('')
   })
   test('and a model writing one note over and over keeps a version a few minutes', async () => {
     const key = await connector(false)
     for (let round = 0; round < 20; round++) {
-      await tool(key, 'write_note', { space: 'Work', path: 'plan.md', content: `round ${round}` })
+      await overWhole(key, 'plan.md', `round ${round}`)
     }
+    expect(await tool(key, 'read_note', { space: 'Work', path: 'plan.md' })).toBe('round 19')
     const kept = env.db
       .prepare(
         `select v.hash as hash, v.device as device from note_versions v
@@ -287,8 +293,8 @@ describe('writing through it', () => {
   test('a note a connector writes is the account’s in its versions and activity, never the connector’s', async () => {
     env.db.prepare("update users set name = 'Ana Silva'").run()
     const key = await connector(false)
-    await tool(key, 'write_note', { space: 'Work', path: 'plan.md', content: 'by the model' })
-    await tool(key, 'write_note', { space: 'Work', path: 'fresh.md', content: 'new from the model' })
+    await overWhole(key, 'plan.md', 'by the model')
+    await overWhole(key, 'fresh.md', 'new from the model')
     for (const path of ['plan.md', 'fresh.md']) {
       const { id } = env.db.prepare('select id from notes where path = ?').get(path) as { id: string }
       const versions = await call<{ versions: { by: string }[] }>(env, `/v1/notes/${id}/versions`, { token })
@@ -303,7 +309,7 @@ describe('writing through it', () => {
   test('a new note drops a first heading that is exactly its name, since its title is its name', async () => {
     const key = await connector(false)
     const reads = async (path: string, content: string) => {
-      await tool(key, 'write_note', { space: 'Work', path, content })
+      await overWhole(key, path, content)
       return tool(key, 'read_note', { space: 'Work', path })
     }
     expect(await reads('Road trip.md', '# Road trip\n\nPack.\n')).toBe('Pack.\n')

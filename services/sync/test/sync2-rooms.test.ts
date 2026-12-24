@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { revOf } from '@orden/contracts'
 import { type Canvas, type CanvasNode, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { hash32, type PullResponse, type PushResponse, roomNews, seedPlane, seedUpdate } from '@orden/sync-core'
 import { receive, syncStep1, syncStep2Of, syncUpdate, TEXT } from '@orden/rooms'
@@ -273,6 +274,7 @@ describe('whole texts', () => {
     await prepare()
     const device = new Device(id, 'one\n', 'laptop')
     await device.push(device.type(4, 'typed\n'))
+    await rooms.settle()
     const mcp = await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })
     const written = await call<RpcView>(env, '/mcp', {
       token: mcp.json.token,
@@ -282,7 +284,12 @@ describe('whole texts', () => {
         method: 'tools/call',
         params: {
           name: 'write_note',
-          arguments: { space: 'Rooms', path: 'Plan.md', content: 'one\ntyped\nconnector\n' },
+          arguments: {
+            space: 'Rooms',
+            path: 'Plan.md',
+            content: 'one\ntyped\nconnector\n',
+            if_rev: revOf('one\ntyped\n'),
+          },
         },
       },
     })

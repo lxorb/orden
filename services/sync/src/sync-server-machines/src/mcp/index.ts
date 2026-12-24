@@ -81,12 +81,12 @@ mcp.post('/', async (context) => {
       if (refused) return reply({ content: [{ type: 'text', text: refused }] })
       try {
         if (name === 'read_picture') return reply({ content: await readPicture(context.env, token, args) })
-        const text = TASK_TOOLS.some((tool) => tool.name === name)
+        const said = TASK_TOOLS.some((tool) => tool.name === name)
           ? await callTaskTool(context.env, token, name, args)
           : CHAT_TOOLS.some((tool) => tool.name === name)
             ? await callChatTool(context.env, token, name, args)
             : await callTool(context.env, token, name, args)
-        return reply({ content: [{ type: 'text', text }] })
+        return reply({ content: [said].flat().map((text) => ({ type: 'text', text })) })
       } catch {
         return reply({
           content: [{ type: 'text', text: 'That did not work. Try again.' }],

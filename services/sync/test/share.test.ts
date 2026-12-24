@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { revOf } from '@orden/contracts'
 import { type PullResponse, type PushResponse, seedUpdate } from '@orden/sync-core'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
@@ -725,7 +726,7 @@ describe('the connector in a shared space', () => {
     expect(await tool(writer, 'list_spaces')).toBe(`Notes\n${untrusted('spaces shared with you', SHARED)}`)
     expect(await tool(stranger, 'list_spaces')).toBe('Notes')
     expect(await tool(reader, 'read_note', at)).toBe(untrusted(`shared space ${SHARED}`, '# Plan\n'))
-    const rewriting = { ...at, content: 'rewritten' }
+    const rewriting = { ...at, content: 'rewritten', if_rev: revOf('# Plan\n') }
     expect(await tool(reader, 'write_note', rewriting)).toBe(`${SHARED} was shared with you to read, not to write.`)
     expect(await tool(writer, 'write_note', rewriting)).toBe('Saved plan.md.')
   })

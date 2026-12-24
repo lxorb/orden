@@ -1,3 +1,4 @@
+import { revOf } from '@orden/contracts'
 import { receive, syncStep1, TEXT } from '@orden/rooms'
 import { seedUpdate, type PushResponse } from '@orden/sync-core'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -27,7 +28,7 @@ async function made(path: string, content: string): Promise<string> {
   return id
 }
 const prepare = () => call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })
-async function tool(name: string, args: Record<string, unknown>): Promise<string> {
+async function said(name: string, args: Record<string, unknown>): Promise<string[]> {
   const answer = await call<RpcView>(env, '/mcp', {
     token: connector,
     body: {
@@ -37,8 +38,9 @@ async function tool(name: string, args: Record<string, unknown>): Promise<string
       params: { name, arguments: { space: 'Rooms', ...args } },
     },
   })
-  return answer.json.result.content[0]?.text ?? ''
+  return answer.json.result.content.map((one) => one.text)
 }
+const tool = async (name: string, args: Record<string, unknown>) => (await said(name, args))[0] ?? ''
 const devices = new Map<string, { doc: Y.Doc; seq: number; pushes: number }>()
 async function typed(id: string, words: string, known: string): Promise<void> {
   let device = devices.get(id)
@@ -130,6 +132,47 @@ describe('write_note to a new path', () => {
     expect(await tool('read_note', { path: 'plan.md 2/child.md' })).toBe('x')
   })
 })
+describe.each(['v1', 'v2'])('words a person has in a note of a %s space', (engine) => {
+  const path = 'Plan.md'
+  const write = (content: string, if_rev?: string) => said('write_note', { path, content, if_rev })
+  const refused = 'Plan.md holds words this call has not read: read_note, then send its rev as if_rev'
+  async function noted(content: string): Promise<string> {
+    const id = await made(path, content)
+    if (engine === 'v2') await prepare()
+    return id
+  }
+  const personWrites = (id: string, content: string) =>
+    call(env, `/v1/notes/${id}`, { token, method: 'PUT', body: { content } })
+  test('are replaced only by a call that names the rev a read of them gave, and a refusal never says it', async () => {
+    const id = await noted('one\n')
+    const read = await said('read_note', { path })
+    expect(read).toEqual(['one\n', `rev: ${revOf('one\n')}`])
+    await personWrites(id, 'one\nand theirs\n')
+    for (const rev of [undefined, '', revOf(''), revOf('one\n')]) expect(await write('mine\n', rev)).toEqual([refused])
+    expect(await tool('read_note', { path })).toBe('one\nand theirs\n')
+    expect(await write('mine\n', revOf('one\nand theirs\n'))).toEqual(['Saved Plan.md.', `rev: ${revOf('mine\n')}`])
+    expect(await tool('read_note', { path })).toBe('mine\n')
+  })
+  test('stay when they come between the look and the write', async () => {
+    const id = await noted('one\n')
+    if (engine === 'v2') await typed(id, 'and theirs\n', 'one\n')
+    else {
+      env.justBefore(/update notes set seq/, () =>
+        env.db.prepare('update notes set version = version + 1 where id = ?').run(id),
+      )
+    }
+    const answer = await write('mine\n', revOf('one\n'))
+    expect(answer).toEqual(['Plan.md changed while I was writing it. Read it again first.'])
+    expect(await tool('read_note', { path })).toBe(engine === 'v2' ? 'one\nand theirs\n' : 'one\n')
+  })
+  test('need no rev where there are none, nor for a picture put beside them, whose answer names none', async () => {
+    await noted('')
+    expect((await write('one\n'))[0]).toBe('Saved Plan.md.')
+    const added = await said('add_picture', { path, data: btoa('\x89PNG\r\n\x1a\n') })
+    expect(added).toEqual([expect.stringMatching(/^Added the picture to Plan\.md as \S+$/)])
+    expect(await tool('read_note', { path })).toMatch(/^one\n\n!\[\]\(/)
+  })
+})
 describe('a note the connector writes', () => {
   function hub(): { asked: number } {
     const heard = { asked: 0 }
@@ -149,7 +192,7 @@ describe('a note the connector writes', () => {
     expect(await tool('write_note', { path: 'New.md', content: 'x' })).toBe('Saved New.md.')
     const made = heard.asked
     expect(made).toBeGreaterThan(0)
-    expect(await tool('write_note', { path: 'New.md', content: 'y' })).toBe('Saved New.md.')
+    expect(await tool('write_note', { path: 'New.md', content: 'y', if_rev: revOf('x') })).toBe('Saved New.md.')
     expect(heard.asked).toBeGreaterThan(made)
   })
 })

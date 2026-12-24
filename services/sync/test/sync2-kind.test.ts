@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { revOf } from '@orden/contracts'
 import { type Canvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
 import { type PullResponse, type PushResponse, seedPlane, seedUpdate } from '@orden/sync-core'
@@ -257,7 +258,12 @@ describe('a canvas renamed to a note, written as prose', () => {
         method: 'tools/call',
         params: {
           name: 'write_note',
-          arguments: { space: 'Kinds', path: 'Board.md', content: '# Board\n\nprose\n' },
+          arguments: {
+            space: 'Kinds',
+            path: 'Board.md',
+            content: '# Board\n\nprose\n',
+            if_rev: revOf(await body(id)),
+          },
         },
       },
     })
@@ -291,7 +297,12 @@ describe('a canvas written with something that is not one', () => {
         method: 'tools/call',
         params: {
           name: 'write_note',
-          arguments: { space: 'Kinds', path: 'Board.canvas', content: 'prose\n' },
+          arguments: {
+            space: 'Kinds',
+            path: 'Board.canvas',
+            content: 'prose\n',
+            if_rev: revOf(writeCanvas(CARD)),
+          },
         },
       },
     })

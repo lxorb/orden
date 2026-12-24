@@ -1,4 +1,5 @@
 import { untrusted } from '@orden/chats/agent'
+import { revOf, unreadWords } from '@orden/contracts'
 import { findLinks } from '@orden/markdown'
 import { noteAt, noteNamed } from '@orden/markdown/resolve'
 import { bodyFor, shownName } from '@orden/markdown/note-name'
@@ -58,13 +59,13 @@ export const TOOLS = [
     { space: { ...string, description: 'Space name or id.' } },
     ['space'],
   ),
-  tool('read_note', 'Read one note.', inSpace, ['space', 'path']),
+  tool('read_note', 'Read one note: its text, then its `rev`.', inSpace, ['space', 'path']),
   tool('search_notes', 'Find notes containing some text.', { query: string, space: string }, ['query']),
   tool('list_backlinks', 'List the notes that link to one note.', inSpace, ['space', 'path']),
   tool(
     'write_note',
-    'Create or replace a note. Its title is its file name, so do not start a new note with a heading that repeats it. A picture goes in with add_picture, or as ![description](data:image/png;base64,…): it is uploaded like a paste and written as its https://orden.so/i/ address, which read_picture shows. A picture named by a path on your own computer never reaches Orden, so the note is not saved. Refused while the token is read-only, and in a space that was shared to read.',
-    { space: string, path: string, content: string },
+    'Create a note, or replace its whole text. Over words a note already has it needs `if_rev`, the `rev` read_note gives. Its title is its file name, so do not start a new note with a heading that repeats it. A picture goes in with add_picture, or as ![description](data:image/png;base64,…): it is uploaded like a paste and written as its https://orden.so/i/ address, which read_picture shows. A picture named by a path on your own computer never reaches Orden, so the note is not saved. Refused while the token is read-only, and in a space that was shared to read.',
+    { space: string, path: string, content: string, if_rev: string },
     ['space', 'path', 'content'],
   ),
   tool(
@@ -168,13 +169,16 @@ async function listNotes(env: Env, space: Space, kept: Shut): Promise<string> {
 function stoppedAt(count: number): string {
   return `I stopped after ${count} notes, so the others are not listed.`
 }
-async function readNote(env: Env, space: Space, args: Record<string, unknown>, shut: Shut): Promise<string> {
+type Said = string | string[]
+const withRev = (said: string, words: string): Said => [said, `rev: ${revOf(words)}`]
+async function readNote(env: Env, space: Space, args: Record<string, unknown>, shut: Shut): Promise<Said> {
   const path = readablePath(text(args, 'path') ?? '')
   if (!path) return 'That is not a note path.'
   if (shut(space.id, path)) return PROTECTED(path)
   const note = await wordsNoteAt(env, space.id, path)
   if (!note) return `No note at ${path}.`
-  return marked(await noteSource(env, space, note), await noteText(env, space.id, note))
+  const words = await noteText(env, space.id, note)
+  return withRev(marked(await noteSource(env, space, note), words), words)
 }
 async function searchNotes(env: Env, scope: Space[], args: Record<string, unknown>, shut: Shut): Promise<string> {
   const asked = text(args, 'query')
@@ -248,13 +252,16 @@ export async function wordsAt(env: Env, spaceId: string, path: string): Promise<
   return note && noteText(env, spaceId, note)
 }
 type Args = Record<string, unknown>
-async function writeNote(env: Env, space: Space, path: string, args: Args, token: TokenRow): Promise<string> {
+async function writeNote(env: Env, space: Space, path: string, args: Args, token: TokenRow): Promise<Said> {
   if (hiddenPath(path)) return HIDDEN(path)
-  const before = (await wordsAt(env, space.id, path)) ?? ''
+  const read = await wordsNoteAt(env, space.id, path)
+  const before = read ? await noteText(env, space.id, read) : ''
+  if (read && revOf(before) !== (text(args, 'if_rev') ?? revOf(''))) return unreadWords(path, 'read_note')
   const content = await picturesWritten(env, space.id, token.user_id, path, text(args, 'content') ?? '', before)
-  const put = await putNote(env, space, path, content, token.device, undefined, undefined, token.user_id)
+  const put = await putNote(env, space, path, content, token.device, read, undefined, token.user_id)
   if (put === MOVED) return changedWhileWriting(path)
-  return typeof put === 'string' ? put : `Saved ${put.path}.`
+  if (typeof put === 'string') return put
+  return read ? withRev(`Saved ${put.path}.`, content) : `Saved ${put.path}.`
 }
 const MOST_SIDE = 10_000
 function side(args: Record<string, unknown>, name: string): number | undefined | string {
@@ -329,17 +336,14 @@ export async function putNote(
   space: Pick<Space, 'id' | 'user_id'>,
   path: string,
   content: string,
-  device?: string,
-  read?: Note | null,
+  device: string | undefined,
+  read: Note | null,
   meta?: ItemMeta,
   maker: string | null = null,
 ): Promise<{ path: string } | string> {
   const size = byteLength(content)
   if (size > MAX_NOTE_BYTES) return 'That note is too large.'
-  const existing = await wordsNoteAt(env, space.id, path)
-  if (read !== undefined && (existing?.id !== read?.id || existing?.version !== read?.version)) {
-    return MOVED
-  }
+  const existing = read
   const named = noteKind({ path })
   if (!existing && !readsAs(named, content)) return notACanvas(path)
   if (!(await fits(env, space.user_id, size, existing?.size ?? 0))) {
@@ -349,10 +353,10 @@ export async function putNote(
     const saved = await writeWords(env, existing, content, {
       ...(maker ? { who: maker } : {}),
       ...(device === undefined ? {} : { device }),
-      ...(read ? { base: read.version } : {}),
+      base: existing.version,
     })
     if (saved === null) return `${path} could not be written just now. Try again.`
-    if (saved === MOVED) return read === undefined ? changedWhileWriting(path) : MOVED
+    if (saved === MOVED) return MOVED
     if (saved === UNREADABLE) return notACanvas(path)
     if ((saved.epoch ?? 0) < 1) await pokeNow(env, space.id, saved.seq, device)
     return { path: saved.path }
@@ -362,7 +366,7 @@ export async function putNote(
     await pokeNow(env, space.id, made.seq, device)
     return { path: made.path }
   } catch (error) {
-    if (await wordsNoteAt(env, space.id, path)) return read === undefined ? changedWhileWriting(path) : MOVED
+    if (await wordsNoteAt(env, space.id, path)) return MOVED
     if (!(error instanceof NoteTaken)) throw error
     return `${path} is another spelling of a note that is already there. Read it first.`
   }
@@ -372,12 +376,7 @@ const untitled = (path: string, content: string): string =>
 function notACanvas(path: string): string {
   return `${path} is a canvas. Write JSON Canvas into it, or leave it as it is.`
 }
-export async function callTool(
-  env: Env,
-  token: TokenRow,
-  name: string,
-  args: Record<string, unknown>,
-): Promise<string> {
+export async function callTool(env: Env, token: TokenRow, name: string, args: Record<string, unknown>): Promise<Said> {
   try {
     return await toolCalled(env, token, name, args)
   } catch (error) {
@@ -385,7 +384,7 @@ export async function callTool(
     throw error
   }
 }
-async function toolCalled(env: Env, token: TokenRow, name: string, args: Record<string, unknown>): Promise<string> {
+async function toolCalled(env: Env, token: TokenRow, name: string, args: Record<string, unknown>): Promise<Said> {
   const userId = token.user_id
   const shut = async (spaces: readonly Space[]): Promise<Shut> => {
     const protectedFor = await shutFor(env, userId)
