@@ -182,7 +182,7 @@ function fingerOn(line: HTMLElement | null) {
   let at = 0
   return (type: string, x: number, y = 10, time?: number) => {
     at = time ?? at + 16
-    const event = Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }), {
+    const event = Object.assign(new MouseEvent(type, { bubbles: true, buttons: 1, clientX: x, clientY: y }), {
       pointerType: 'touch',
       pointerId: 7,
     })
