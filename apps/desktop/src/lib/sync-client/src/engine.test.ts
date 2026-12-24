@@ -26,7 +26,7 @@ import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import { put, scan, StoreError, type Change } from './store'
 import { wroteNow } from './project'
-import { type Doing, doingKey, GONE_KEPT, rootKey, rootRow, wantedOf, wantedRow } from './records'
+import { type Doing, doingKey, GONE_KEPT, rootKey, rootOf, rootRow, wantedOf, wantedRow } from './records'
 import { ChangedSince } from './world'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
@@ -1813,6 +1813,8 @@ describe('the folder watcher', () => {
     const row = rootRow(SPACE, { rootId: 'drive', left: 'other' })
     expect(row.key).toBe(`want:${SPACE}`)
     expect(wantedOf(row)).toEqual({ space: SPACE, wanted: new Map() })
+    expect(rootOf(row)).toEqual([SPACE, { rootId: 'drive', left: 'other' }])
+    for (const value of [null, '', '{', 'null', '[]', '{}']) expect(rootOf({ ...row, value })).toBeNull()
   })
   test('writes a file that v0.23.4 left behind its note (lxorb/orden-issues#2826)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
