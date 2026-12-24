@@ -9,15 +9,24 @@ pub const PAGE_SCRIPT: &str = include_str!("web_sound.js");
 pub const SCRIPT: &str =
     "addEventListener('orden-sound', (event) => globalThis.ordenSounds?.(String(event.detail)))";
 pub const BINDING: &str = "ordenSounds";
-type Frames = HashSet<(Option<String>, i64)>;
-static SOUNDING: LazyLock<Mutex<HashMap<String, Frames>>> = LazyLock::new(Mutex::default);
-fn changed(view: &Webview, change: impl FnOnce(&mut Frames)) {
+#[derive(Default)]
+struct Page {
+    sounding: HashSet<(Option<String>, i64)>,
+    tops: HashMap<String, String>,
+}
+impl Page {
+    fn hushed(&mut self, session: &str) {
+        self.sounding.retain(|(one, _)| one.as_deref() != Some(session));
+    }
+}
+static PAGES: LazyLock<Mutex<HashMap<String, Page>>> = LazyLock::new(Mutex::default);
+fn changed(view: &Webview, change: impl FnOnce(&mut Page)) {
     let playing = {
-        let mut pages = SOUNDING.held();
-        let frames = pages.entry(view.label().to_owned()).or_default();
-        let before = !frames.is_empty();
-        change(frames);
-        let now = !frames.is_empty();
+        let mut pages = PAGES.held();
+        let page = pages.entry(view.label().to_owned()).or_default();
+        let before = !page.sounding.is_empty();
+        change(page);
+        let now = !page.sounding.is_empty();
         (now != before).then_some(now)
     };
     if let Some(playing) = playing {
@@ -29,22 +38,37 @@ pub fn heard(view: &Webview, session: Option<&str>, called: &Value) {
         return;
     };
     let frame = (session.map(str::to_owned), context);
-    changed(view, |frames| {
+    changed(view, |page| {
         if called["payload"] == "true" {
-            frames.insert(frame);
+            page.sounding.insert(frame);
         } else {
-            frames.remove(&frame);
+            page.sounding.remove(&frame);
         }
     });
 }
-pub fn arrived(view: &Webview, session: Option<&str>, navigated: &Value) {
-    if session.is_none() && navigated.pointer("/frame/parentId").is_none() {
-        changed(view, HashSet::clear);
+pub fn joined(view: &Webview, session: &str, frame: &Value) {
+    if let Some(frame) = frame.as_str() {
+        changed(view, |page| {
+            page.tops.insert(session.to_owned(), frame.to_owned());
+        });
     }
 }
+pub fn arrived(view: &Webview, session: Option<&str>, navigated: &Value) {
+    let frame = &navigated["frame"];
+    changed(view, |page| match session {
+        None if frame.get("parentId").is_none() => page.sounding.clear(),
+        Some(session) if page.tops.get(session).is_some_and(|top| frame["id"] == *top) => {
+            page.hushed(session);
+        }
+        _ => {}
+    });
+}
 pub fn left(view: &Webview, session: &str) {
-    changed(view, |frames| frames.retain(|(one, _)| one.as_deref() != Some(session)));
+    changed(view, |page| {
+        page.tops.remove(session);
+        page.hushed(session);
+    });
 }
 pub fn forget(label: &str) {
-    SOUNDING.held().remove(label);
+    PAGES.held().remove(label);
 }

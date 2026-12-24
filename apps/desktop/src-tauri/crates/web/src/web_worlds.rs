@@ -120,6 +120,7 @@ fn following(view: &Webview, scripts: &str) -> bool {
         }
         "Target.attachedToTarget" => {
             if let Some((session, asks)) = attached(params, &scripts) {
+                crate::web_sound::joined(&telling, session, &params["targetInfo"]["targetId"]);
                 devtools::tell(&telling, Some(session), asks);
             }
         }

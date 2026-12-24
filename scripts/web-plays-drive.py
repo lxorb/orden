@@ -19,19 +19,21 @@ WAYS = {
     "muted": "one = document.body.appendChild(new Audio('/tone')); one.loop = one.muted = true; one.play()",
     "silent": "one = new AudioContext(); const from = one.createOscillator(), none = one.createGain(); none.gain.value = 0; from.connect(none).connect(one.destination); from.start()",
 }
-SOUNDS = ("attached", "detached", "graph", "frame")
+FRAMES = {"removed": "one.remove()", "moved": "one.src = one.src.replace('localhost', 'quiet.localhost') + '-quiet'"}
+SOUNDS = ("attached", "detached", "graph", *FRAMES)
 PAGE = """<!doctype html><title>%(kind)s</title><body style="margin:0;height:100vh"><script>
 let one = null
 addEventListener('click', () => { if (!one) { %(way)s } })
 const beat = async () => {
   await fetch('/said', { method: 'POST', body: JSON.stringify({ kind: '%(kind)s', pressed: !!one, at: one?.currentTime }) })
-  if (await fetch('/order-%(kind)s').then((said) => said.text()) !== 'stop') return beat()
+  if (await fetch('/order-%(order)s').then((said) => said.text()) !== 'stop') return beat()
   one?.pause()
 }
 beat()
 </script>"""
-FRAME = """<!doctype html><title>frame</title><body style="margin:0"><iframe allow="autoplay" src="%sframed" style="border:0;width:100%%;height:100vh"></iframe><script>
-const beat = async () => (await fetch('/order-gone').then((said) => said.text())) === 'stop' ? document.querySelector('iframe').remove() : beat()
+FRAME = """<!doctype html><title>frame</title><body style="margin:0"><iframe allow="autoplay" src="%(url)sin-%(kind)s" style="border:0;width:100%%;height:100vh"></iframe><script>
+const one = document.querySelector('iframe')
+const beat = async () => { if (await fetch('/order-%(kind)s').then((said) => said.text()) === 'stop') %(way)s; else beat() }
 beat()
 </script>"""
 def tone() -> bytes:
@@ -49,7 +51,7 @@ def moving(said: list[Any], kind: str) -> bool:
         return len(at) > BEATS and at[-1] > at[0]
     return waited(went, 5) is True
 def walk(app: Driven, _: argparse.Namespace) -> None:
-    stops = {kind: threading.Event() for kind in (*WAYS, "frame", "gone")}
+    stops = {kind: threading.Event() for kind in (*WAYS, *FRAMES, "never")}
     sound = tone()
     def answer(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
         name = handler.path[1:]
@@ -57,10 +59,12 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
             return 200, {"content-type": "audio/wav"}, sound
         if name.startswith("order-"):
             return 200, {"cache-control": "no-store"}, b"stop" if stops[name[6:]].wait(0.25) else b"go"
-        if name == "frame":
-            return 200, {}, (FRAME % site.url.replace("127.0.0.1", "localhost")).encode()
-        kind, way = ("frame", "detached") if name == "framed" else (name, name)
-        return 200, {}, (PAGE % {"kind": kind, "way": WAYS[way]}).encode() if way in WAYS else b""
+        if name in FRAMES:
+            return 200, {}, (FRAME % {"url": site.url.replace("127.0.0.1", "localhost"), "kind": name, "way": FRAMES[name]}).encode()
+        if name in WAYS:
+            return 200, {}, (PAGE % {"kind": name, "way": WAYS[name], "order": name}).encode()
+        kind = name.removeprefix("in-")
+        return 200, {}, (PAGE % {"kind": kind, "way": WAYS["detached"], "order": "never"}).encode() if kind in FRAMES else b""
     site = app.site(answer)
     app.start()
     hand = Hand()
@@ -94,7 +98,7 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
             app.wrong.append(f"{kind}: six minutes in the background rested the page: {froze}, and its sound went on: {going}")
         if not sounds:
             continue
-        stops["gone" if kind == "frame" else kind].set()
+        stops[kind].set()
         if waited(lambda tab=tab: playing(tab) is False, 8) is not True:
             app.wrong.append(f"{kind}: the sound ended and the tab says it plays")
         elif not froze and not rested(tab):
