@@ -36,9 +36,7 @@
           disabled={busy || workspace.openedArchived === space.id}
           onclick={() => void held(() => workspace.openArchived(space.id))}>Open</button
         >
-        <button class="orden-chip" disabled={busy} onclick={() => void held(() => unarchiveSpace(space))}
-          >Unarchive</button
-        >
+        <button class="orden-chip" disabled={busy} onclick={() => unarchiveSpace(space)}>Unarchive</button>
         <button class="orden-chip is-danger" disabled={busy} onclick={() => void held(() => deleteSpace(space))}>
           {theirs(space) ? 'Leave' : 'Delete'}
         </button>

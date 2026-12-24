@@ -11,7 +11,6 @@ import { canTrustAgain, isShared, roleAsked, roleOf, trustAgain } from '../../sh
 import {
   hearSidebarParts,
   registerSettingsPart,
-  type SettingPlace,
   settingsWindow,
   unawaited,
   untilLoaded,
@@ -27,17 +26,16 @@ export function settingsSpace(asked: string | null): Space | null {
   const root = asked ?? workspace.activeSpace?.root ?? null
   return root === null ? null : (workspace.spaces.find((one) => samePath(one.root, root)) ?? null)
 }
-const generalPlaces = (): readonly SettingPlace[] => [
-  { label: 'Name', text: ['Rename', 'Space name'] },
-  { label: 'Icon', text: ['Choose an icon', 'Space icon'] },
-  { label: 'Chats', text: ['Chats', 'chat', 'messages'] },
-]
 registerSettingsPart({
   section: 'space',
   card: true,
   order: 0,
   shown: () => settingsSpace(settingsWindow().space) !== null,
-  places: generalPlaces,
+  places: () => [
+    { label: 'Name', text: ['Rename', 'Space name'] },
+    { label: 'Icon', text: ['Choose an icon', 'Space icon'] },
+    { label: 'Chats', text: ['Chats', 'chat', 'messages'] },
+  ],
   load: async () => partView((await import('./SpaceGeneral.svelte')).default, () => ({})),
 })
 registerSettingsPart({
@@ -64,12 +62,15 @@ export async function madeSpace(name: string, made?: (space: Space) => void): Pr
   sync.nudge()
   return space
 }
+export function goTo(space: Space) {
+  if (space.id !== workspace.activeSpaceId) void workspace.showSpace(space.id)
+}
 export function stepSpace(direction: number) {
   const spaces = workspace.shownSpaces
   if (spaces.length < 2) return
   const at = spaces.findIndex((one) => one.id === workspace.activeSpaceId)
   const next = spaces[(at < 0 ? 0 : at + direction + spaces.length) % spaces.length]
-  if (next && next.id !== workspace.activeSpaceId) void workspace.showSpace(next.id)
+  if (next) goTo(next)
 }
 async function moveSpace(id: string, beforeId: string | null) {
   if (!workspace.moveSpace(id, beforeId)) return
@@ -139,7 +140,7 @@ export async function deleteSpace(space: Space) {
   if (!ended) return
   if (!(await workspace.deleteSpace(space.id, false, ended))) return
   const open = workspace.activeSpace
-  if (open && workspace.archivedSpaces.has(open.root)) await (await spaceArchiving()).unarchiveSpace(open)
+  if (open && workspace.archivedSpaces.has(open.root)) (await spaceArchiving()).unarchiveSpace(open)
 }
 export { default as SpaceBadge } from './SpaceBadge.svelte'
 export const spaceSound = latched(() => import('./SpaceSound.svelte'), true)
