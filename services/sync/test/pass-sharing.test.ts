@@ -381,6 +381,16 @@ describe('a new vault key', () => {
     expect((await rotate(ada, body)).json).toEqual({ rev: 2, keyVersion: 2 })
     expect(await asked()).toBeUndefined()
   })
+  test('stays asked for while somebody who once had the key is invited again without it', async () => {
+    vault = await sharedVault(env, ada, bob)
+    const remove = () => passCall(env, ada, 'DELETE', `/vaults/${vault}/members/${bob.email}`)
+    const asked = async () => (await api.changes(ada)).vaults.find((one) => one.id === vault)?.renew
+    await remove()
+    expect((await api.invite(ada, vault, bob.email, 'editor', null)).status).toBe(200)
+    expect(await asked()).toBe(true)
+    await remove()
+    expect(await asked()).toBe(true)
+  })
   test('is refused over an older revision or a skipped version, and from an editor', async () => {
     vault = await sharedVault(env, ada, bob)
     const body = {

@@ -132,7 +132,7 @@ members.post('/vaults/:id/invites', async (context) => {
             and ${holdsSql('?1', '?12', 'manager')}
          on conflict(vault_id, email) do update set
            user_id = excluded.user_id, role = excluded.role, state = excluded.state,
-           key = excluded.key, key_version = excluded.key_version,
+           key = excluded.key, key_version = max(pass_members.key_version, excluded.key_version),
            invited_by = excluded.invited_by, seq = excluded.seq,
            vouch = excluded.vouch, pin = excluded.pin, accepted = null
           where pass_members.state = 'removed'`,
@@ -144,7 +144,7 @@ members.post('/vaults/:id/invites', async (context) => {
         role,
         state,
         key,
-        key === null ? held.key_version : keyVersion,
+        key === null ? 0 : keyVersion,
         user.id,
         MOST_MEMBERS,
         role === 'manager' ? vouch : null,
@@ -256,7 +256,6 @@ export function membershipEnded(
       where vault_id = ?1 and user_id = (select user_id from pass_members where ${theirs})`,
     `delete from pass_members where ${theirs} and user_id is null`,
     `update pass_members set state = 'removed', key = null,
-            key_version = case when key is null then 0 else key_version end,
             seq = case when state = 'active' then ${SEQ} else 0 end
       where ${theirs} returning user_id as ended`,
   ].map((sql) => db.prepare(sql).bind(vault, email, by))

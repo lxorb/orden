@@ -28,7 +28,7 @@ export const VAULT_SELECT = `select v.id, v.rev, v.meta, v.key_version, v.delete
        (select count(*) from pass_members o where o.vault_id = v.id and o.state <> 'removed')
          as members,
        exists (select 1 from pass_members o
-                where o.vault_id = v.id and o.state = 'removed' and o.key_version >= v.key_version) as renew
+                where o.vault_id = v.id and o.key is null and o.key_version >= v.key_version) as renew
   from pass_members m join pass_vaults v on v.id = m.vault_id`
 export const FILE_OBJECT = `'pass/files/' || item_id || '/' || file_id || '/' || part`
 export function itemRowOf(row: ItemDb): ItemRow {
