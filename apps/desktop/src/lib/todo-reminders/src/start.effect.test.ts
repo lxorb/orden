@@ -16,7 +16,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 }))
 vi.mock('../../windows/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../windows/src/api')>()),
-  hearHere: () => Promise.resolve(() => undefined),
+  hearThenTake: () => Promise.resolve(() => undefined),
 }))
 vi.mock('../../tasks-model/src/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../tasks-model/src/api')>()
