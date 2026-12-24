@@ -76,7 +76,9 @@ function store(action: FileAction): PutsBack & { loaded: number } {
       backs.push(back)
     },
     fileCame: async (path: string) => void told.push(`back ${path}`),
-    puttingBack: (_path: string, _kind: string, run: () => Promise<void>) => run(),
+    puttingBack: async (_path: string, _kind: string, _back: string | null, run: () => Promise<unknown>) => {
+      await run()
+    },
     holdingUnder: (_path: string, run: () => Promise<void>) => run(),
     renameOnDisk: async (from: string, to: string) => {
       const { invoke } = await import('../../platform/src/tauri')
@@ -839,7 +841,7 @@ describe('something made, taken back', () => {
   test('goes to Recently deleted, and comes back out of it when done again', async () => {
     const ws = store({ kind: 'create', path: '/s/New.md' })
     const does = Object.assign(ws, {
-      puttingBack: async (path: string, _kind: string, run: () => Promise<void>) => {
+      puttingBack: async (path: string, _kind: string, _back: string | null, run: () => Promise<unknown>) => {
         told.push(`held ${path}`)
         await run()
         told.push(`let go ${path}`)

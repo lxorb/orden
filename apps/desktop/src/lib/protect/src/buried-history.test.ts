@@ -2,14 +2,12 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import '../test/storage'
 
 const rehomed: string[] = []
-const named: string[] = []
 let stuck = false
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   invoke: async (command: string, args: { from: string; to: string }) => {
     if (command === 'rehome_snapshots') {
       rehomed.push(`${args.from} -> ${args.to}`)
-      named.push(localStorage.getItem('orden:protected-buried-history') ?? '')
       if (stuck) throw new Error('in use')
     }
     return 0
@@ -21,7 +19,7 @@ const settled = async () => {
   await new Promise((done) => setTimeout(done, 0))
 }
 beforeEach(() => {
-  rehomed.length = named.length = 0
+  rehomed.length = 0
   localStorage.clear()
   stuck = false
 })
@@ -43,26 +41,21 @@ describe('the versions of a locked note that is deleted', () => {
     expect(rehomed[1]).toBe(`${away} -> /s/Private 2`)
     expect(protection.own('/s', '/s/Private 2')?.way).toBe('password')
   })
-  test('are known where they lie until they are back, so an app closed in between can still bring them back', async () => {
-    const protection = new Protection()
-    protection.set('/s', '/s/Diary.md', 'password')
-    await protection.gone('/s/Diary.md', '/s', 'trash-2')
-    await protection.cameBack('/s/Diary.md', '/s', 'trash-2')
-    const away = rehomed[0]?.split(' -> ')[1] ?? ''
-    expect(named.map((one) => one.includes(away))).toEqual([true, true])
-    expect(localStorage.getItem('orden:protected-buried-history')).not.toContain(away)
-  })
-  test('that could not be moved back are still known, and the next time they are', async () => {
+  test('that could not be moved back are moved at the next start, to where the note is then and without its lock again', async () => {
     const protection = new Protection()
     protection.set('/s', '/s/Diary.md', 'password')
     await protection.gone('/s/Diary.md', '/s', 'trash-2')
     stuck = true
     await protection.cameBack('/s/Diary.md', '/s', 'trash-2')
     expect(protection.own('/s', '/s/Diary.md')?.way).toBe('password')
+    protection.set('/s', '/s/Diary.md', null)
+    protection.moved('/s/Diary.md', '/s/Day.md', '/s')
+    await settled()
     stuck = false
-    await protection.cameBack('/s/Diary.md', '/s', 'trash-2')
-    expect(rehomed[2]).toBe(rehomed[1])
-    expect(localStorage.getItem('orden:protected-buried-history')).toBe('{}')
+    await new Protection().finishLeft()
+    expect(rehomed[2]).toBe(rehomed[1]?.replace('Diary', 'Day'))
+    expect(protection.ways('/s')).toEqual({})
+    expect(localStorage.getItem('orden:protected-crossing')).toBe('{}')
   })
   test('come back when the account puts the note back', async () => {
     const protection = new Protection()
@@ -104,15 +97,6 @@ describe('the versions of a locked note that is deleted', () => {
     protection.set('/s', '/s', 'password')
     await protection.forget('/s')
     expect(rehomed).toEqual([expect.stringMatching(/^\/s -> \/\.orden-locked-history\//)])
-  })
-  test('are away before the lock is gone', async () => {
-    const protection = new Protection()
-    protection.set('/s', '/s/Diary.md', 'password')
-    const going = protection.gone('/s/Diary.md', '/s', 'trash-9')
-    expect(protection.own('/s', '/s/Diary.md')?.way).toBe('password')
-    await going
-    expect(rehomed).toHaveLength(1)
-    expect(protection.own('/s', '/s/Diary.md')).toBeNull()
   })
   test('of a note deleted from a locked folder, come back locked after the folder is renamed', async () => {
     const protection = new Protection()
