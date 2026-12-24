@@ -169,7 +169,7 @@ export class FakeCrate implements Crate {
     const yes = asked.category === 'takeover' ? 'done' : 'allowed'
     const approval: Approval = { ...asked, answer: allow ? yes : 'denied' }
     this.overview.approvals = this.overview.approvals.filter((one) => one !== asked)
-    this.emit({ kind: 'answered', approval })
+    this.answered(approval, 'main', true)
     return Promise.resolve(approval)
   }
   log(day: string, from: number) {
@@ -234,8 +234,13 @@ export class FakeCrate implements Crate {
     this.emit({ kind: 'asked', approval })
     return approval
   }
-  granted(agent: string, category: Category, summary: string, tab: string): void {
-    this.emit({ kind: 'answered', approval: this.approval(agent, category, summary, { tab, answer: 'allowed' }) })
+  answered(approval: Approval, window: string, front: boolean): void {
+    this.emit({ kind: 'answered', approval })
+    const { answer, category, tab } = approval
+    if (answer === 'allowed' && category === 'showing' && tab) this.emit({ kind: 'show', window, tab, front })
+  }
+  granted(agent: string, category: Category, summary: string, tab: string, window = 'main'): void {
+    this.answered(this.approval(agent, category, summary, { tab, answer: 'allowed' }), window, false)
   }
 }
 export function standIn(): FakeCrate {

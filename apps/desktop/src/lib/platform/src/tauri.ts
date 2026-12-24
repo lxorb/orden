@@ -113,6 +113,7 @@ export function windowNumber(): number {
     : undefined
   return numbered(internals?.metadata?.currentWindow?.label) ?? 0
 }
+export const isThisWindow = (label: string) => numbered(label) === windowNumber()
 export async function closeWindow(): Promise<void> {
   if (isDesktop) await (await currentWindow()).close()
 }

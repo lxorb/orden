@@ -147,6 +147,7 @@ export type AgentEvent =
   | { kind: 'resumed'; agent: string }
   | { kind: 'asked'; approval: Approval }
   | { kind: 'answered'; approval: Approval }
+  | { kind: 'show'; window: string; tab: string; front: boolean }
   | { kind: 'tab'; agent: string; id: string; url: string; title: string }
   | { kind: 'closed'; agent: string; id: string }
   | { kind: 'stopped'; closed: boolean }

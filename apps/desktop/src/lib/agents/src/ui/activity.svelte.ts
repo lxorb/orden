@@ -3,6 +3,7 @@ import type { TabAct } from '../../../workspace/src/api'
 import { workspace } from '../../../workspace/src/api'
 import type { AgentEvent, Approval } from '../../../agent-protocol/src/api'
 import { agentDocs, touchedBy } from '../../../agent-docs/src/api'
+import { isThisWindow } from '../../../platform/src/api'
 import type { Crate } from '../crate'
 import { keepInNote } from './keep'
 import { type Call, callsOf, sessionMarkdown, today } from './session'
@@ -29,18 +30,12 @@ export class Activity {
     }
   }
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never drawn
-  private answering = new Set<string>()
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never drawn
   private shown = new Set<string>()
   hear(event: AgentEvent): void {
     this.now = Date.now()
     this.meanwhile?.push(event)
     heard(this.seen, event, this.now)
-    if (event.kind === 'answered') {
-      const { id, answer, category, tab } = event.approval
-      const here = this.answering.delete(id)
-      if (answer === 'allowed' && category === 'showing' && tab && (here || this.holds)) void this.show(tab, here)
-    }
+    if (event.kind === 'show' && isThisWindow(event.window)) void this.show(event.tab, event.front)
     const { grants } = this.crate
     if (event.kind === 'connected' && event.agents.some((one) => grants.named(one) === undefined)) {
       void grants.read().catch(() => undefined)
@@ -92,7 +87,6 @@ export class Activity {
     else if (this.seen.stopped !== null) await this.crate.resume()
   }
   async answer(approval: Approval, allow: boolean, always = false): Promise<void> {
-    this.answering.add(approval.id)
     await this.crate.answer(approval.id, allow, always)
   }
   async show(agentTab: string, front = true): Promise<void> {

@@ -911,6 +911,7 @@ pub enum Event {
     Resumed { agent: String },
     Asked { approval: Approval },
     Answered { approval: Approval },
+    Show { window: String, tab: TabId, front: bool },
     Tab { agent: String, id: TabId, url: String, title: String },
     Closed { agent: String, id: TabId },
     Stopped { closed: bool },

@@ -32,6 +32,7 @@ describe('the mirror of the crate agent verbs', () => {
       resumed: ['agent'],
       asked: ['approval'],
       answered: ['approval'],
+      show: ['window', 'tab', 'front'],
       tab: ['agent', 'id', 'url', 'title'],
       closed: ['agent', 'id'],
       stopped: ['closed'],
