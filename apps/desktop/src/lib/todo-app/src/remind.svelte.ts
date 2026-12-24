@@ -13,6 +13,7 @@ export class Reminders {
   before = $state(0)
   private readonly owed = new AccountOwed(
     OWED_KEY,
+    ['remindBefore'],
     (settings) => this.took(settings),
     (owed) => this.took(owed),
   )
@@ -35,12 +36,9 @@ export class Reminders {
     const { sends } = this.owed
     await this.owed.settle(me)
     const answer = await api.settings(me).catch(() => null)
-    if (!answer || this.owed.standing || this.owed.sends !== sends) return
+    if (!answer || !this.owed.take(answer.settings, sends)) return
     if (beforeOf(answer.settings.remindBefore) === undefined && oldOff()) this.set(OFF)
-    else {
-      this.took(answer.settings)
-      this.forgetOld()
-    }
+    else this.forgetOld()
   }
   private took(settings: AccountSettings): void {
     this.before = beforeOf(settings.remindBefore) ?? (oldOff() ? OFF : 0)

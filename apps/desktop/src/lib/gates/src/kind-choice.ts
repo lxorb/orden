@@ -3,9 +3,11 @@ import { gated, hiddenKinds, type KindName } from './gates.svelte'
 import { isRecord, isString, Kept } from '../../platform/src/api'
 
 const OWED_KEY = 'orden:kinds-owed'
-let owed: AccountOwed | null = null
+let owed: AccountOwed<'hiddenKinds' | 'developer'> | null = null
 const owing = () =>
-  (owed ??= new AccountOwed(OWED_KEY, take, (theirs) => hiddenKinds.change(() => hiddenOf(theirs.hiddenKinds))))
+  (owed ??= new AccountOwed(OWED_KEY, ['hiddenKinds', 'developer'], take, (theirs) =>
+    hiddenKinds.change(() => hiddenOf(theirs.hiddenKinds)),
+  ))
 const MOST_KINDS = 32
 const KIND = /^[a-z][a-z-]{0,23}$/
 function hiddenOf(value: unknown): string[] {
@@ -44,13 +46,8 @@ function take({ hiddenKinds: theirs }: AccountSettings) {
   if (theirs !== undefined && taken.join() !== hiddenKinds.hidden.join()) hiddenKinds.change(() => taken)
 }
 export function receive(remote: AccountSettings) {
-  owing().follows()
-  if (owing().standing) {
-    share()
-    return
-  }
+  if (!owing().receive(remote)) return
   if (remote.hiddenKinds === undefined && hiddenKinds.hidden.length) share()
-  else take(remote)
   if (remote.developer !== false) return
   setCoding(false)
   owing().send({ developer: true })

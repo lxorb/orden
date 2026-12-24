@@ -210,14 +210,13 @@ class Shortcuts {
   }
   private readonly owed = new AccountOwed(
     OWED_KEY,
-    (answer) => this.take(answer),
+    ['shortcuts', 'preset'],
+    (remote) => this.take(remote),
     (owed) => this.change(knownPreset(owed.preset) ?? 'default', () => usable(owed.shortcuts)),
   )
   receive(remote: AccountSettings) {
-    this.owed.follows()
-    if (this.owed.standing) this.share()
-    else if (isRecord(remote.shortcuts)) this.take(remote)
-    else if (Object.keys(this.overrides).length || this.preset !== 'default') this.share()
+    if (!this.owed.receive(remote) || isRecord(remote.shortcuts)) return
+    if (Object.keys(this.overrides).length || this.preset !== 'default') this.share()
   }
   private take(remote: AccountSettings) {
     if (!isRecord(remote.shortcuts)) return

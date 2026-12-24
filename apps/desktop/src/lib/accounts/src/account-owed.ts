@@ -8,7 +8,7 @@ interface Kept {
   base: AccountSettings
 }
 type Name = keyof AccountSettings
-export const SETTINGS_HEARD = 'orden:settings-heard'
+const SETTINGS_HEARD = 'orden:settings-heard'
 const ordered = (_: string, one: unknown) =>
   isRecord(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => a.localeCompare(b))) : one
 export const said = (value: unknown): string | undefined => JSON.stringify(value, ordered)
@@ -43,18 +43,19 @@ function over(owed: Kept, patch: AccountSettings, from: AccountSettings): Kept {
   }
   return { patch: { ...owed.patch, ...patch }, base }
 }
-export const only = (settings: AccountSettings, names: string[]): AccountSettings =>
+export const only = (settings: AccountSettings, names: readonly string[]): AccountSettings =>
   Object.fromEntries(Object.entries(settings).filter(([name]) => names.includes(name)))
 export function heardSettings(): AccountSettings | undefined {
   const kept = stored(SETTINGS_HEARD)
   const who = account.known?.id
   return isRecord(kept) && who && kept.who === who && isRecord(kept.settings) ? kept.settings : undefined
 }
-export class AccountOwed {
+export class AccountOwed<N extends Name = Name> {
   sends = 0
   constructor(
     readonly key: string,
-    private readonly landed: (settings: AccountSettings) => void,
+    private readonly names: readonly N[],
+    private readonly taken: (settings: Pick<AccountSettings, N>) => void,
     private readonly reset?: (owed: AccountSettings) => void,
   ) {
     account.forgetWithSession(() => {
@@ -98,7 +99,23 @@ export class AccountOwed {
   get standing(): boolean {
     return this.mine !== null
   }
-  send(patch: AccountSettings): void {
+  receive(remote: AccountSettings): boolean {
+    this.follows()
+    if (this.take(remote)) return true
+    if (account.me) void this.settle(account.me)
+    return false
+  }
+  take(remote: AccountSettings, asked = this.sends): boolean {
+    if (this.standing || this.sends !== asked) return false
+    const { who } = this
+    const names: readonly string[] = this.names
+    const theirs = only(remote, names)
+    const rest = Object.entries(heardSettings() ?? {}).filter(([name]) => !names.includes(name))
+    if (who) amend(SETTINGS_HEARD, () => ({ who, settings: { ...Object.fromEntries(rest), ...theirs } }))
+    this.taken(theirs)
+    return true
+  }
+  send(patch: Pick<AccountSettings, N>): void {
     this.sends++
     if (account.noAccountForSure) return
     this.keep(this.who, over(this.mine ?? { patch: {}, base: {} }, patch, heardSettings() ?? {}))
@@ -119,7 +136,7 @@ export class AccountOwed {
   }
   private saved(me: SignIn, kept: Kept): Promise<AccountSettings | boolean> {
     return api.saveSettings(me, kept.patch, kept.base).then(
-      (one) => one.settings,
+      (one) => one?.settings ?? true,
       async (error: unknown) => turnedDown(error) && (await import('./owed-settle')).retried(me, kept, error),
     )
   }
@@ -134,6 +151,6 @@ export class AccountOwed {
       return
     }
     this.keep(who, null)
-    if (answer !== true) this.landed(answer)
+    if (answer !== true) this.take(answer)
   }
 }

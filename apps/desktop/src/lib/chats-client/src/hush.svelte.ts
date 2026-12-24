@@ -30,6 +30,7 @@ class Hush {
   }
   private readonly owed = new AccountOwed(
     OWED_KEY,
+    ['chatHours', 'chatPreviews', 'chatSound'],
     (settings) => this.taken(settings),
     (owed) => {
       this.forget()
@@ -49,17 +50,12 @@ class Hush {
     this.kept.change(() => FIRST)
   }
   receive(remote: AccountSettings) {
-    this.owed.follows()
-    if (this.owed.standing) {
-      if (account.me) void this.owed.settle(account.me)
-      return
-    }
-    this.taken(remote)
+    this.owed.receive(remote)
   }
   private taken({ chatHours: hours, chatPreviews: previews, chatSound: sound }: AccountSettings) {
     this.kept.change((held) => over(held, { hours, previews, sound }))
   }
-  private changed(patch: AccountSettings) {
+  private changed(patch: Pick<AccountSettings, 'chatHours' | 'chatPreviews' | 'chatSound'>) {
     this.taken(patch)
     this.owed.send(patch)
   }

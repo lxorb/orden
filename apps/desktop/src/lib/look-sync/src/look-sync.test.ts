@@ -48,7 +48,7 @@ function device(start: Look, given = false) {
     hear: () => sync.adopt(account.me!),
   }
   const sync = new LookSync({
-    owed: (landed) => new AccountOwed(OWED, landed),
+    owed: (taken) => new AccountOwed(OWED, ['look'], taken),
     who: () => account.user?.id ?? null,
     holder: {
       read: () => kept.get('orden:look-holder') ?? null,
