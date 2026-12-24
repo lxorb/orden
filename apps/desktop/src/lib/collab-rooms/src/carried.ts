@@ -16,8 +16,8 @@ export interface Carrying {
   confirmedSv(): Uint8Array
   met(update: Uint8Array, holds: Uint8Array, reads: boolean): Promise<'go' | 'hold'>
   acked(seq: number, sv: Uint8Array): void
-  epoch(epoch: number, base: string): void
-  live(on: boolean): void
+  epoch?(epoch: number, base: string): void
+  live?(on: boolean): void
   parted?(): void
 }
 interface Meeting {
@@ -45,7 +45,7 @@ class CarryingDoor extends RoomDoor {
   protected override hear(message: Uint8Array): boolean {
     const news = roomNews(message)
     if (news?.t === 'ack') this.carrying.acked(news.seq, news.sv)
-    if (news?.t === 'epoch') this.carrying.epoch(news.epoch, news.epochBase)
+    if (news?.t === 'epoch') this.carrying.epoch?.(news.epoch, news.epochBase)
     if (news) return false
     const { meeting } = this
     const sync = meeting && readSync(message)
@@ -67,10 +67,10 @@ class CarryingDoor extends RoomDoor {
       this.socket.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, meeting.asked), meeting.knew))
     }
     super.together()
-    this.carrying.live(true)
+    this.carrying.live?.(true)
   }
   protected override apart() {
-    this.carrying.live(false)
+    this.carrying.live?.(false)
   }
   protected override dropped() {
     this.carrying.parted?.()

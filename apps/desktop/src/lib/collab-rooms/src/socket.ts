@@ -17,7 +17,7 @@ function roomUrl(noteId: string): string {
 }
 export class RoomSocket {
   private socket: WebSocket | null = null
-  private readonly retry = retrying(() => this.connect())
+  private readonly retry = retrying(() => this.start())
   private stopped = false
   private beat: (() => void) | undefined
   private opening: ReturnType<typeof setTimeout> | undefined
@@ -31,10 +31,6 @@ export class RoomSocket {
   ) {}
   get open(): boolean {
     return this.socket?.readyState === WebSocket.OPEN
-  }
-  start() {
-    this.stopped = false
-    this.connect()
   }
   send(message: Uint8Array): boolean {
     if (!this.open) return false
@@ -73,7 +69,7 @@ export class RoomSocket {
       socket.send(BEAT)
     }, BEAT_EVERY)
   }
-  private connect() {
+  start() {
     if (this.stopped || !this.signIn.stands()) return
     let socket: WebSocket
     try {

@@ -41,16 +41,8 @@ export function shownAvailability(presence: Presence | null, status: Status | nu
 export function readAvailability(value: unknown): Availability {
   return AVAILABILITIES.find((one) => one === value) ?? 'online'
 }
-export function availabilityOf(
-  user: {
-    availability?: Availability | undefined
-    hidden?: boolean | undefined
-    status?: Status | null | undefined
-  } | null,
-): Availability {
-  if (!user) return 'offline'
-  if (user.availability) return readAvailability(user.availability)
-  return user.hidden ? 'offline' : user.status?.quiet ? 'dnd' : 'online'
+export function availabilityOf(user: { availability?: Availability | undefined } | null): Availability {
+  return user ? readAvailability(user.availability) : 'offline'
 }
 export function wornAvailability(user: Parameters<typeof availabilityOf>[0], here: Presence): Availability {
   const chosen = availabilityOf(user)

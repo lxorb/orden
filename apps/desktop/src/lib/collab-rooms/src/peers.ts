@@ -22,20 +22,13 @@ export interface Here {
 export function relative(text: Y.Text, at: number): unknown {
   return Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, at))
 }
-function isCount(value: unknown): boolean {
-  return isNumber(value) && Number.isInteger(value) && value >= 0
-}
-function isPlace(value: unknown): boolean {
-  return isRecord(value) && isCount(value.client) && isCount(value.clock)
-}
-function isPosition(value: unknown): boolean {
-  if (!isRecord(value)) return false
-  const { type, item, tname, assoc } = value
-  if (type !== undefined && type !== null && !isPlace(type)) return false
-  if (item !== undefined && item !== null && !isPlace(item)) return false
-  if (tname !== undefined && tname !== null && !isString(tname)) return false
-  return assoc === undefined || assoc === null || isNumber(assoc)
-}
+const isCount = (value: unknown) => isNumber(value) && Number.isInteger(value) && value >= 0
+const isPlace = (value: unknown) => isRecord(value) && isCount(value.client) && isCount(value.clock)
+const isPosition = (value: unknown): boolean =>
+  isRecord(value) &&
+  [value.type, value.item].every((one) => one == null || isPlace(one)) &&
+  (value.tname == null || isString(value.tname)) &&
+  (value.assoc == null || isNumber(value.assoc))
 function absolute(doc: Y.Doc, held: unknown): number | null {
   if (!isPosition(held)) return null
   const found = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(held), doc)

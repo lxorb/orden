@@ -58,7 +58,6 @@ export interface OwnProfile {
   status: Status | null
   zone: string | null
   availability?: Availability
-  hidden: boolean
 }
 const ids = (list: readonly string[]) => list.map(encodeURIComponent).join(',')
 export async function fetchPeople(token: By, list: readonly string[]): Promise<Person[]> {
