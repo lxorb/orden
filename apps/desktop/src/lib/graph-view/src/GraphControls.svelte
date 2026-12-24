@@ -128,7 +128,7 @@
           />
 
           <button
-            class="drop"
+            class="orden-glyph drop"
             title="Remove"
             aria-label="Remove"
             onclick={() => kept.set({ groups: settings.groups.filter((one) => one !== group) })}
@@ -175,7 +175,7 @@
 
         <div class="time">
           <button
-            class="press"
+            class="orden-glyph press"
             title={playing ? 'Pause' : 'Play'}
             aria-label={playing ? 'Pause' : 'Play'}
             onclick={onplay}
@@ -212,7 +212,7 @@
   {/if}
 
   <button
-    class="tab"
+    class="orden-glyph tab"
     class:on={open}
     title="Graph controls"
     aria-label="Graph controls"
@@ -287,20 +287,10 @@
   .tab,
   .drop,
   .press {
-    flex: none;
-    display: grid;
-    place-items: center;
     width: 32px;
     height: 32px;
-    padding: 0;
-    border: none;
     border-radius: var(--radius-md);
-    background: none;
     color: var(--muted-strong);
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .tab {
     background: var(--surface-3);
@@ -308,19 +298,12 @@
     box-shadow: var(--shadow-md);
   }
   @media (hover: hover) {
-    .drop:hover,
-    .press:hover {
-      color: var(--text-strong);
-      background: var(--surface-hover);
-    }
     .tab:hover {
-      color: var(--text-strong);
       border-color: var(--muted);
     }
   }
-  .drop:active,
-  .press:active {
-    background: var(--press);
+  .tab:is(:hover, :active) {
+    background: var(--surface-3);
   }
   .tab.on {
     color: var(--accent);
