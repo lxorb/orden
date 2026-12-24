@@ -129,7 +129,7 @@ export {
   region,
   systemLocale,
 } from './region'
-export { giveTabShown, heldWhileShown, onceHidden, until, whileShown } from './shown.svelte'
+export { giveTabShown, heldWhileShown, loadedFor, onceHidden, until, whileShown } from './shown.svelte'
 export * from './tab-room'
 export {
   answer,

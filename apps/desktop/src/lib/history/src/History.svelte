@@ -3,9 +3,8 @@
   import { Cross, layer, scrollbar } from '../../ui-kit/src/api'
   import { recovery } from './recovery.svelte'
   import { pageLock } from '../../page-lock/src/api'
-  import { fade, forReader, LAYER } from '../../platform/src/api'
+  import { fade, forReader, LAYER, loadedFor } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
-  import type { Tab } from '../../documents/src/api'
   import { workspace } from '../../workspace/src/api'
   import { versionText } from './versions'
   import { before, type Listed, listedOf, standing } from './updates'
@@ -14,92 +13,48 @@
   import { hearAsked, takeAsked } from './api'
 
   let { open = $bindable(false) }: { open?: boolean } = $props()
-  let listed = $state.raw<Listed[]>([])
-  let loaded = $state(false)
-  let key = $state<string | null>(null)
-  let wanted: number | null = null
-  let shown = $state.raw<{ text: string; blocks: Block[]; of: Tab | null } | null>(null)
+  let choice = $state<string | number | null>(null)
   let list = $state<HTMLElement>()
   const shut = $derived(protection.locked(workspace.active?.path))
   const path = $derived(workspace.active?.path ?? null)
   const MARKS = new Set(['created', 'edited', 'restored'])
   const keyOf = (one: Listed): string => `${one.at}:${one.kind}`
-  const picked = $derived(listed.find((one) => keyOf(one) === key) ?? null)
+  const lists = loadedFor(
+    () => (open && !shut ? path : null),
+    (of) => listedOf(of).catch((): Listed[] => []),
+  )
+  const listed = $derived(lists.now?.value ?? [])
+  const picked = $derived(
+    (typeof choice === 'number' ? nearest(listed, choice) : listed.find((one) => keyOf(one) === choice)) ??
+      listed[0] ??
+      null,
+  )
+  const texts = loadedFor(
+    () => picked,
+    (one) => textOf(one).catch(() => null),
+  )
+  const shown = $derived(texts.now?.value)
   $effect(() => {
     if (open && shut) open = false
   })
-  $effect(() =>
-    hearAsked((at) => {
-      wanted = at
-      const found = at === null ? listed[0] : nearest(listed, at)
-      if (found) key = keyOf(found)
-    }),
-  )
+  $effect(() => hearAsked((at) => (choice = at)))
   $effect(() => {
-    if (!open) return
-    wanted = takeAsked()
-    key = null
-  })
-  $effect(() => {
-    if (!open) return
-    loaded = false
-    if (!path || shut) {
-      listed = []
-      loaded = true
-      return
-    }
-    let current = true
-    void listedOf(path)
-      .then((found) => {
-        if (!current) return
-        listed = found
-        const asked = wanted === null ? undefined : nearest(found, wanted)
-        wanted = null
-        const kept = found.find((one) => keyOf(one) === key)
-        const first = asked ?? kept ?? found[0]
-        key = first ? keyOf(first) : null
-      })
-      .catch(() => {
-        if (current) listed = []
-      })
-      .finally(() => {
-        if (current) loaded = true
-      })
-    return () => {
-      current = false
-    }
+    if (open && path) choice = takeAsked()
   })
   function nearest(found: Listed[], at: number): Listed | undefined {
     let best: Listed | undefined
     for (const one of found) if (!best || Math.abs(one.at - at) < Math.abs(best.at - at)) best = one
     return best
   }
-  $effect(() => {
-    const tab = workspace.active
-    const one = picked
-    if (!one || shut) {
-      shown = null
-      return
-    }
+  async function textOf(one: Listed): Promise<{ text: string; blocks: Block[] } | null> {
     const standsAt = standing(listed, one)
+    if (!standsAt) return null
     const prior = MARKS.has(one.kind) ? before(listed, one) : null
-    if (!standsAt) {
-      shown = null
-      return
-    }
-    let current = true
-    const path = forReader(tab?.path ?? '')
-    void Promise.all([versionText(standsAt, path), prior ? versionText(prior, path).catch(() => null) : null])
-      .then(([text, was]) => {
-        if (current) shown = { text, blocks: marked(was, text), of: tab ?? null }
-      })
-      .catch(() => {
-        if (current) shown = null
-      })
-    return () => {
-      current = false
-    }
-  })
+    const from = forReader(path ?? '')
+    const was = prior ? versionText(prior, from).catch(() => null) : null
+    const text = await versionText(standsAt, from)
+    return { text, blocks: marked(await was, text) }
+  }
   interface Row {
     day?: string
     update?: Listed
@@ -118,12 +73,10 @@
     }
     return out
   })
-  const restorable = $derived(!!shown?.text && pageLock.editable(shown.of?.note))
-  async function restore() {
-    const tab = shown?.of
-    const text = shown?.text
+  const restorable = $derived(!!shown?.text && pageLock.editable(workspace.active?.note))
+  async function restore(text = shown?.text, tab = workspace.active) {
     if (!text || !tab?.path || !pageLock.editable(tab.note)) return
-    if (await recovery.putBack(text, tab, () => void restore())) open = false
+    if (await recovery.putBack(text, tab, () => void restore(text, tab))) open = false
   }
   function step(event: KeyboardEvent) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
@@ -132,7 +85,7 @@
     const next = listed[at]
     if (!next) return
     event.preventDefault()
-    key = keyOf(next)
+    choice = keyOf(next)
     queueMicrotask(() => list?.querySelector<HTMLElement>('button.active')?.focus())
   }
   $effect(() => layer(open, () => (open = false)))
@@ -161,7 +114,7 @@
       </button>
     </header>
 
-    {#if !workspace.active?.path || shut || (loaded && !listed.length)}
+    {#if !path || shut || lists.now?.value?.length === 0}
       <p class="empty">No earlier versions yet.</p>
     {:else}
       <div class="split">
@@ -173,7 +126,7 @@
             {:else if row.update}
               {@const update = row.update}
               <li>
-                <button class:active={key === keyOf(update)} onclick={() => (key = keyOf(update))}>
+                <button class:active={update === picked} onclick={() => (choice = keyOf(update))}>
                   {@render person(update)}
                   <span class="what">
                     <span class="said"><b>{update.who || 'Someone'}</b> {doing(update)}</span>
@@ -205,7 +158,7 @@
                 {/if}
               {/each}
             </article>
-          {:else if loaded && picked}
+          {:else if shown === null}
             <p class="empty">No saved text for this update.</p>
           {/if}
         </div>
