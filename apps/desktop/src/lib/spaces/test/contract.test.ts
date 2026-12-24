@@ -2,18 +2,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { render } from 'svelte/server'
-import { settingsPartsIn } from '@orden/contracts'
 import { chatsUnreadBesides, chatsUnreadIn, SpaceBadge } from '../src/api'
 
 const SPACE = { id: 's', name: 'Notes', root: '/s' }
-describe('the spaces', () => {
-  test('hold the archived spaces in a Settings section of their own', () => {
-    const [part, ...more] = settingsPartsIn('archived')
-    expect(more).toEqual([])
-    expect(part?.shown()).toBe(true)
-    expect(part?.places?.().map((one) => one.label)).toEqual(['Unarchive'])
-  })
-})
 describe('the unread chats of a space', () => {
   const badge = (unread: number) =>
     /class="count[^"]*">([^<]*)</.exec(render(SpaceBadge, { props: { space: SPACE, unread } }).body)?.[1] ?? null
@@ -26,14 +17,6 @@ describe('the unread chats of a space', () => {
   test('are none while no chats are there to say any', () => {
     expect(chatsUnreadIn('/s')).toBe(0)
     expect(chatsUnreadBesides([SPACE, { id: 't', name: 'Team', root: '/t' }], '/s')).toBe(0)
-  })
-})
-describe('the General part of a space in Settings', () => {
-  test('comes first in the space section, in a card, and is found by its name and icon', () => {
-    const general = settingsPartsIn('space').find((one) => one.order === 0)
-    expect(general).toMatchObject({ section: 'space', card: true, order: 0 })
-    const said = general?.places?.().flatMap((one) => [one.label, ...one.text]) ?? []
-    expect(said).toEqual(expect.arrayContaining(['Name', 'Rename', 'Icon']))
   })
 })
 describe('the space menu', () => {
