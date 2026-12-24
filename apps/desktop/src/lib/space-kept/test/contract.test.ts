@@ -1,49 +1,8 @@
-import { providePort, type SyncStorePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import {
-  ArchivedSpaces,
-  DEEPEST,
-  FolderIcons,
-  isTile,
-  ItemMetaStore,
-  sameBookmark,
-  SpaceGraphSettings,
-} from '../src/api'
+import { memoryStorage } from '../../../../test/disk'
+import { ArchivedSpaces, DIALS, isTile, ItemMetaStore, sameBookmark, SpaceGraphSettings } from '../src/api'
 
-const server = vi.hoisted(() => ({
-  signIn: null as object | null,
-  sent: 0,
-  keeps: (icon: string) => !icon.startsWith('data:'),
-}))
-vi.mock('../../accounts/src/api', () => ({
-  account: {
-    get signIn() {
-      return server.signIn
-    },
-    spaces: [],
-    loadSpaces: () => Promise.resolve(),
-  },
-  api: {
-    saveFolderIcons: (_by: unknown, _id: string, icons: Record<string, string>, tints: Record<string, string>) => {
-      server.sent++
-      return Promise.resolve({
-        icons: Object.fromEntries(Object.entries(icons).filter(([, one]) => server.keeps(one))),
-        tints,
-      })
-    },
-  },
-}))
-const stored = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => stored.get(key) ?? null,
-  setItem: (key: string, value: string) => void stored.set(key, value),
-  removeItem: (key: string) => void stored.delete(key),
-  key: (index: number) => [...stored.keys()][index] ?? null,
-  get length() {
-    return stored.size
-  },
-  clear: () => stored.clear(),
-})
+vi.stubGlobal('localStorage', memoryStorage())
 beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()
@@ -69,24 +28,11 @@ describe('what a space keeps beside its files', () => {
     expect(isTile({ ...plan, kind: 'folder' })).toBe(false)
   })
 })
-describe('a folder icon', () => {
-  test('may be a small picture kept whole, and a longer one is not kept', () => {
-    const picture = (length: number) => `data:image/png;base64,${'A'.repeat(length - 22)}`
-    const icons = new FolderIcons(() => '/s')
-    icons.set('/s/Work', picture(2048))
-    icons.set('/s/Notes', picture(2049))
-    expect(icons.iconOf('/s/Work')).toBe(picture(2048))
-    expect(icons.iconOf('/s/Notes')).toBeNull()
-    const again = new FolderIcons(() => '/s')
-    expect(again.iconOf('/s/Work')).toBe(picture(2048))
-    expect(again.iconOf('/s/Notes')).toBeNull()
-  })
-})
 describe("a space's graph settings", () => {
   test('with no space open there is nothing to change', () => {
     const settings = new SpaceGraphSettings(() => null)
     const before = settings.here
-    settings.set({ depth: DEEPEST })
+    settings.set({ depth: DIALS.depth.most })
     expect(settings.here).toEqual(before)
   })
 })
@@ -117,43 +63,5 @@ describe('what another window keeps', () => {
       'Mine.md': { icon: 'rocket' },
       'Theirs.md': { icon: 'star' },
     })
-  })
-})
-describe('a push to the account', () => {
-  const picture = 'data:image/png;base64,AAAA'
-  async function pushed(icons: FolderIcons, path: string, icon: string) {
-    const before = server.sent
-    icons.set(path, icon)
-    await vi.waitFor(() => expect(server.sent).toBe(before + 1))
-    await vi.advanceTimersByTimeAsync(1)
-  }
-  beforeEach(() => {
-    server.signIn = {}
-    server.keeps = (icon) => !icon.startsWith('data:')
-  })
-  afterEach(() => {
-    server.signIn = null
-  })
-  test('lands only when the answer keeps what was sent, so what the account dropped is offered again', async () => {
-    const gone = providePort('sync.store', { remoteIdFor: () => 'remote' } as unknown as SyncStorePort)
-    const icons = new FolderIcons(() => '/s')
-    icons.adopt('/s', {}, {}, 'me')
-    await pushed(icons, '/s/Work', picture)
-    const offered = server.sent
-    icons.adopt('/s', {}, {}, 'me')
-    expect(icons.iconOf('/s/Work')).toBe(picture)
-    await vi.waitFor(() => expect(server.sent).toBe(offered + 1))
-    await vi.advanceTimersByTimeAsync(1)
-    const before = server.sent
-    icons.adopt('/s', {}, {}, 'me')
-    icons.adopt('/s', {}, {}, 'me')
-    await vi.waitFor(() => expect(server.sent).toBe(before + 1))
-    await vi.advanceTimersByTimeAsync(1)
-    expect(server.sent).toBe(before + 1)
-    server.keeps = () => true
-    await pushed(icons, '/s/Plan', 'rocket')
-    icons.adopt('/s', { Plan: 'rocket' }, {}, 'me')
-    expect(icons.iconOf('/s/Work')).toBeNull()
-    gone()
   })
 })

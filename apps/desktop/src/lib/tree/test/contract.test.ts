@@ -30,9 +30,9 @@ vi.mock('../../accounts/src/api', () => ({
     loadSpaces: () => Promise.resolve(),
   },
   api: {
-    saveSort: (_by: unknown, _id: string, sort: unknown) => {
+    saveSpacePart: (_by: unknown, _id: string, _part: string, body: object) => {
       server.sent++
-      return server.answer({ sort })
+      return server.answer(body)
     },
   },
 }))
@@ -175,9 +175,9 @@ describe('what the account is told of how a space is ordered', () => {
   test('a sort lands only when the answer keeps it', async () => {
     server.answer = () => Promise.resolve({ sort: 'name' })
     const sorting = new SpaceSorting()
-    sorting.adopt('/s', 'name', 'me')
+    void sorting.adopt('/s', { sort: 'name' }, 'me')
     await told(() => sorting.settle('/s'))
-    sorting.adopt('/s', 'name', 'me')
+    void sorting.adopt('/s', { sort: 'name' }, 'me')
     expect(sorting.formerOf('/s')).toBe('manual')
   })
 })

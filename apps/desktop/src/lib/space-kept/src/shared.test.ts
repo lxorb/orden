@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { elapse } from '../../../../test/effects/settle'
+import { settleUp } from '../../parting/src/api'
 import { serveSyncStore } from '../../../../test/sync-store'
 
 type Wire = Record<string, unknown>
@@ -60,13 +61,8 @@ vi.mock('../../accounts/src/api', () => {
     },
     fromServer: (error: unknown) => error instanceof Refused,
     api: {
-      saveArranged: (_t: string, _id: string, arranged: unknown, was: Wire) => save({ arranged }, was),
-      saveArchived: (_t: string, _id: string, archived: unknown, was: Wire) => save({ archived }, was),
-      saveBookmarks: (_t: string, _id: string, bookmarks: unknown, was: Wire) => save({ bookmarks }, was),
-      saveExcluded: (_t: string, _id: string, excluded: unknown, was: Wire) => save({ excluded }, was),
-      saveFolderIcons: (_t: string, _id: string, icons: unknown, tints: unknown, was: Wire) =>
-        save({ icons, tints }, was),
-      saveGraphSettings: (_t: string, _id: string, graph: unknown, was: Wire) => save({ graph }, was),
+      saveSpacePart: (_token: string, _id: string, _part: string, { was, ...written }: Wire) =>
+        save(written, was as Wire),
     },
   }
 })
@@ -76,11 +72,15 @@ const { Arranged } = await import('../../tree/src/api')
 const ROOT = '/s'
 const DEFAULT_GRAPH = new SpaceGraphSettings(() => ROOT).here
 serveSyncStore({ remoteIdFor: () => 'remote' })
+interface Store {
+  adopt: (root: string, heard: object, account: string) => Promise<void>
+}
 interface Kind {
   readers?: true
   stamped?: true
   first: Wire
-  open: () => { adopt: () => unknown; turn: (at: number) => void }
+  paced?: true
+  open: () => { store: Store; turn: (at: number) => void }
   there: (at: number) => void
   on: (at: number) => boolean
 }
@@ -105,12 +105,16 @@ const keptBefore = (sent: boolean) => {
 }
 const ROUNDS = Number(process.env.ROUNDS ?? 60)
 let clock = 0
+const start = (kind: Kind) => {
+  const { store, turn } = kind.open()
+  return { turn, adopt: (heard: object = server.held) => store.adopt(ROOT, heard, 'me') }
+}
 const kinds: Record<string, Kind> = {
   excluded: {
     first: { excluded: [] },
     open: () => {
       const store = new Excluded(() => ROOT)
-      return { adopt: () => store.adopt(ROOT, server.held.excluded, 'me'), turn: (at) => store.toggle(`${ROOT}/${at}`) }
+      return { store, turn: (at) => store.toggle(`${ROOT}/${at}`) }
     },
     ...listed('excluded', String),
   },
@@ -119,16 +123,17 @@ const kinds: Record<string, Kind> = {
     first: { bookmarks: [] },
     open: () => {
       const store = new Bookmarks(() => ROOT)
-      return { adopt: () => store.adopt(ROOT, server.held.bookmarks as [], 'me'), turn: (at) => store.toggle(mark(at)) }
+      return { store, turn: (at) => store.toggle(mark(at)) }
     },
     ...listed('bookmarks', mark),
   },
   icons: {
+    paced: true,
     first: { icons: {}, tints: {} },
     open: () => {
       const store = new FolderIcons(() => ROOT)
       return {
-        adopt: () => store.adopt(ROOT, server.held.icons, server.held.tints, 'me'),
+        store,
         turn: (at) => store.set(`${ROOT}/${at}`, store.iconOf(`${ROOT}/${at}`) ? null : 'rocket'),
       }
     },
@@ -139,11 +144,12 @@ const kinds: Record<string, Kind> = {
     on: (at) => `${at}` in map('icons'),
   },
   arranged: {
+    paced: true,
     first: { arranged: {} },
     open: () => {
       const store = new Arranged(() => ROOT)
       return {
-        adopt: () => store.adopt(ROOT, server.held.arranged, 'me'),
+        store,
         turn: (at) => store.set(`${ROOT}/${at}`, store.of(ROOT)[at] ? [] : ['b.md', 'a.md']),
       }
     },
@@ -154,11 +160,12 @@ const kinds: Record<string, Kind> = {
     on: (at) => `${at}` in map('arranged'),
   },
   graph: {
+    paced: true,
     first: { graph: {} },
     open: () => {
       const store = new SpaceGraphSettings(() => ROOT)
       return {
-        adopt: () => store.adopt(ROOT, server.held.graph, 'me'),
+        store,
         turn: (at) => store.set({ [DIALS[at]!]: !store.here[DIALS[at]!] }),
       }
     },
@@ -168,12 +175,13 @@ const kinds: Record<string, Kind> = {
     on: (at) => dial(at) !== DEFAULT_GRAPH[DIALS[at]!],
   },
   archive: {
+    paced: true,
     stamped: true,
     first: { archived: {} },
     open: () => {
       const store = new Archive(() => ROOT)
       return {
-        adopt: () => store.adopt(ROOT, server.held.archived, 'me'),
+        store,
         turn: (at) => {
           vi.setSystemTime(++clock)
           const on = store.has(`${ROOT}/${at}`)
@@ -207,7 +215,7 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
       clock = 1000
       server.held = structuredClone(kind.first)
       const on = [false, false, false, false, false]
-      let here = kind.open()
+      let here = start(kind)
       await here.adopt()
       const change = (at: number, who: (at: number) => void) => {
         on[at] = !on[at]
@@ -223,7 +231,7 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
         if (upTo(3)) await settled()
         if (upTo(8) === 0) {
           await settled()
-          here = kind.open()
+          here = start(kind)
         }
       }
       server.lost = server.meanwhile = null
@@ -238,7 +246,7 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
   })
   test('is not sent before the account was heard, nor again when it refuses what it has just said', async () => {
     server.held = structuredClone(kind.first)
-    const here = kind.open()
+    const here = start(kind)
     here.turn(0)
     await settled()
     expect(server.sent).toBe(0)
@@ -254,7 +262,7 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
   test('is sent once and lists the spaces for nothing, when the account takes it and keeps something else', async () => {
     server.held = structuredClone(kind.first)
     server.drops = true
-    const here = kind.open()
+    const here = start(kind)
     let lists = 0
     server.listed = () => {
       lists += 1
@@ -263,10 +271,41 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
     here.turn(0)
     await settled()
     expect([server.sent, lists]).toEqual([1, 0])
+    await here.adopt()
+    server.drops = false
+    await settled()
+    await here.adopt()
+    await settled()
+    expect(kind.on(0)).toBe(true)
+  })
+  test('is not sent as the app goes, but at the next start', async () => {
+    server.held = structuredClone(kind.first)
+    const here = start(kind)
+    await here.adopt()
+    server.lost = kind.paced ? null : 'asked'
+    here.turn(0)
+    settleUp()
+    await vi.dynamicImportSettled()
+    expect(server.sent).toBe(kind.paced ? 0 : 1)
+    vi.clearAllTimers()
+    await start(kind).adopt()
+    await settled()
+    expect(kind.on(0)).toBe(true)
+  })
+  test('stays, and is not sent, with an account that does not know it yet', async () => {
+    server.held = structuredClone(kind.first)
+    const here = start(kind)
+    here.turn(0)
+    await here.adopt({})
+    await settled()
+    expect(server.sent).toBe(0)
+    await here.adopt()
+    await settled()
+    expect(kind.on(0)).toBe(true)
   })
   test('is not sent when it was changed back before the request', async () => {
     server.held = structuredClone(kind.first)
-    const here = kind.open()
+    const here = start(kind)
     await here.adopt()
     here.turn(0)
     here.turn(0)
@@ -275,7 +314,7 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
   })
   test.each([false, true])('is read as an app before kept it, sent: %s', async (sent) => {
     server.held = structuredClone(kind.first)
-    const before = kind.open()
+    const before = start(kind)
     await before.adopt()
     server.lost = sent ? null : 'asked'
     before.turn(0)
@@ -283,30 +322,30 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
     keptBefore(sent)
     kind.there(3)
     server.sent = 0
-    await kind.open().adopt()
+    await start(kind).adopt()
     await settled()
     expect([kind.on(0), kind.on(3), server.sent]).toEqual([true, true, sent ? 0 : 1])
   })
   test('is sent when it is the first change after an update, made before the account was heard', async () => {
     server.held = structuredClone(kind.first)
-    const before = kind.open()
+    const before = start(kind)
     await before.adopt()
     before.turn(0)
     before.turn(1)
     await settled()
     keptBefore(true)
-    const here = kind.open()
+    const here = start(kind)
     here.turn(0)
     here.turn(2)
     await settled()
     kind.there(3)
-    await kind.open().adopt()
+    await start(kind).adopt()
     await settled()
     expect([0, 1, 2, 3].map(kind.on)).toEqual([false, true, true, true])
   })
   test('stays gone when another device took it back while the app was updated', async () => {
     server.held = structuredClone(kind.first)
-    const before = kind.open()
+    const before = start(kind)
     await before.adopt()
     before.turn(0)
     before.turn(1)
@@ -314,13 +353,13 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
     keptBefore(true)
     kind.there(0)
     server.sent = 0
-    await kind.open().adopt()
+    await start(kind).adopt()
     await settled()
     expect([kind.on(0), kind.on(1), server.sent]).toEqual([false, true, 0])
   })
   test('is owed no more once the account tells it, though the answer to it was lost', async () => {
     server.held = structuredClone(kind.first)
-    const here = kind.open()
+    const here = start(kind)
     await here.adopt()
     server.lost = 'answer'
     here.turn(0)
@@ -333,21 +372,21 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
   })
   test('changed back after an answer was lost, it stays so though the app is gone at once', async () => {
     server.held = structuredClone(kind.first)
-    const here = kind.open()
+    const here = start(kind)
     await here.adopt()
     server.lost = 'answer'
     here.turn(0)
     await settled()
     here.turn(0)
     vi.clearAllTimers()
-    await kind.open().adopt()
+    await start(kind).adopt()
     await settled()
     expect(kind.on(0)).toBe(false)
   })
   test('is sent by who may only read the space where it is their own list, and else stays here', async () => {
     server.held = structuredClone(kind.first)
     server.role = 'read'
-    const here = kind.open()
+    const here = start(kind)
     await here.adopt()
     here.turn(0)
     await settled()
@@ -355,7 +394,7 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
   })
   test('is sent one request at a time, however often it changes and is heard meanwhile', async () => {
     server.held = structuredClone(kind.first)
-    const here = kind.open()
+    const here = start(kind)
     await here.adopt()
     let answer = (): void => undefined
     server.answering = new Promise((done) => (answer = done))

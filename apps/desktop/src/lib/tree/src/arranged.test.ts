@@ -106,12 +106,12 @@ describe('what survives a relaunch', () => {
 describe('the account s copy', () => {
   test('and this machine s wins for a folder both of them arranged', async () => {
     arranged.set('/space/Work', ['b.md'])
-    await arranged.adopt(ROOT, { Work: ['z.md'] }, 'account-1')
+    await arranged.adopt(ROOT, { arranged: { Work: ['z.md'] } }, 'account-1')
     expect(arranged.listOf('/space/Work')).toEqual(['b.md'])
   })
   test('a different account signing in folds again', async () => {
-    await arranged.adopt(ROOT, { Work: ['b.md'] }, 'account-1')
-    await arranged.adopt(ROOT, { Other: ['z.md'] }, 'account-2')
+    await arranged.adopt(ROOT, { arranged: { Work: ['b.md'] } }, 'account-1')
+    await arranged.adopt(ROOT, { arranged: { Other: ['z.md'] } }, 'account-2')
     expect(arranged.of(ROOT)).toEqual({ Work: ['b.md'], Other: ['z.md'] })
   })
 })

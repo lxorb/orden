@@ -1,24 +1,20 @@
 import { turned, unlike } from '@orden/contracts'
-import { isBoolean, isNumber, isRecord, isString } from '../../platform/src/api'
-import type { By, Calls, Said } from './pushing'
-import { NOWHERE, SharedBySpace } from './shared'
+import { asRecord, isBoolean, isNumber, isRecord, isString } from '../../platform/src/api'
+import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:graph'
 export const MOST_GROUPS = 6
 const LONGEST_QUERY = 200
 const SETTLING = 700
-export const LEAST_SPREAD = 0.25
-export const MOST_SPREAD = 4
-export const LEAST_DISTANCE = 12
-export const MOST_DISTANCE = 96
-export const LEAST_PUSH = 40
-export const MOST_PUSH = 400
-export const SHALLOWEST = 1
-export const DEEPEST = 5
-export const LEAST_FADE = 0.25
-export const MOST_FADE = 4
-export const LEAST_LINES = 1
-export const MOST_LINES = 3
+export const DIALS = {
+  spread: { least: 0.25, most: 4, step: 0.25 },
+  distance: { least: 12, most: 96, step: 4 },
+  push: { least: 40, most: 400, step: 10 },
+  lines: { least: 1, most: 3, step: 1 },
+  fade: { least: 0.25, most: 4, step: 0.25 },
+  depth: { least: 1, most: 5, step: 1 },
+}
+export type Dial = keyof typeof DIALS
 interface ColourGroup {
   query: string
   colour: number
@@ -53,39 +49,44 @@ export const DEFAULT_GRAPH: GraphSettings = {
   fade: 1,
   depth: 1,
 }
-function held(value: unknown, least: number, most: number, fallback: number): number {
-  if (!isNumber(value)) return fallback
-  return Math.min(most, Math.max(least, value))
+const within = (value: number, { least, most, step }: (typeof DIALS)[Dial]) => {
+  const held = Math.min(most, Math.max(least, value))
+  return step < 1 ? held : Math.round(held)
 }
+const COLOURS = { least: 1, most: MOST_GROUPS, step: 1 }
 function groupsOf(value: unknown): ColourGroup[] {
   if (!Array.isArray(value)) return []
-  const out: ColourGroup[] = []
-  for (const one of value) {
-    if (out.length >= MOST_GROUPS) break
-    if (!isRecord(one) || !isString(one.query)) continue
-    out.push({
-      query: one.query.slice(0, LONGEST_QUERY),
-      colour: Math.round(held(one.colour, 1, MOST_GROUPS, 1)),
-    })
-  }
-  return out
+  const groups = value.flatMap((one: unknown) =>
+    isRecord(one) && isString(one.query)
+      ? [{ query: one.query.slice(0, LONGEST_QUERY), colour: within(isNumber(one.colour) ? one.colour : 1, COLOURS) }]
+      : [],
+  )
+  return groups.slice(0, MOST_GROUPS)
 }
 export function graphSettingsOf(value: unknown): GraphSettings {
-  if (!isRecord(value)) return { ...DEFAULT_GRAPH }
+  const said = asRecord(value)
+  const dial = (name: Dial) => {
+    const one = said[name]
+    return isNumber(one) ? within(one, DIALS[name]) : DEFAULT_GRAPH[name]
+  }
+  const on = (name: 'orphans' | 'attachments' | 'gather' | 'arrows' | 'sized') => {
+    const one = said[name]
+    return isBoolean(one) ? one : DEFAULT_GRAPH[name]
+  }
   return {
-    filter: isString(value.filter) ? value.filter.slice(0, LONGEST_QUERY) : DEFAULT_GRAPH.filter,
-    orphans: isBoolean(value.orphans) ? value.orphans : DEFAULT_GRAPH.orphans,
-    attachments: isBoolean(value.attachments) ? value.attachments : DEFAULT_GRAPH.attachments,
-    groups: groupsOf(value.groups),
-    spread: held(value.spread, LEAST_SPREAD, MOST_SPREAD, DEFAULT_GRAPH.spread),
-    gather: isBoolean(value.gather) ? value.gather : DEFAULT_GRAPH.gather,
-    distance: Math.round(held(value.distance, LEAST_DISTANCE, MOST_DISTANCE, DEFAULT_GRAPH.distance)),
-    push: Math.round(held(value.push, LEAST_PUSH, MOST_PUSH, DEFAULT_GRAPH.push)),
-    arrows: isBoolean(value.arrows) ? value.arrows : DEFAULT_GRAPH.arrows,
-    sized: isBoolean(value.sized) ? value.sized : DEFAULT_GRAPH.sized,
-    lines: Math.round(held(value.lines, LEAST_LINES, MOST_LINES, DEFAULT_GRAPH.lines)),
-    fade: held(value.fade, LEAST_FADE, MOST_FADE, DEFAULT_GRAPH.fade),
-    depth: Math.round(held(value.depth, SHALLOWEST, DEEPEST, DEFAULT_GRAPH.depth)),
+    filter: isString(said.filter) ? said.filter.slice(0, LONGEST_QUERY) : DEFAULT_GRAPH.filter,
+    orphans: on('orphans'),
+    attachments: on('attachments'),
+    groups: groupsOf(said.groups),
+    spread: dial('spread'),
+    gather: on('gather'),
+    distance: dial('distance'),
+    push: dial('push'),
+    arrows: on('arrows'),
+    sized: on('sized'),
+    lines: dial('lines'),
+    fade: dial('fade'),
+    depth: dial('depth'),
   }
 }
 interface Settings {
@@ -95,9 +96,9 @@ export class SpaceGraphSettings extends SharedBySpace<Settings> {
   constructor(private readonly root: () => string | null) {
     super(
       STORAGE_KEY,
-      (one) => ({ settings: graphSettingsOf(one.settings) }),
-      { settings: DEFAULT_GRAPH },
+      { settings: ['graph', graphSettingsOf] },
       {
+        sending: SETTLING,
         fold: (theirs, mine, unsent, base) =>
           base
             ? { settings: graphSettingsOf(turned({ ...mine.settings }, { ...base.settings }, { ...theirs.settings })) }
@@ -105,8 +106,6 @@ export class SpaceGraphSettings extends SharedBySpace<Settings> {
               ? mine
               : theirs,
       },
-      NOWHERE,
-      { sending: SETTLING },
     )
   }
   of(root: string): GraphSettings {
@@ -133,14 +132,5 @@ export class SpaceGraphSettings extends SharedBySpace<Settings> {
   }
   reset() {
     this.set(DEFAULT_GRAPH)
-  }
-  adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
-    void this.meets(root, { graph: theirs }, accountId, readOnly)
-  }
-  protected heard(_root: string, { graph }: Said) {
-    return { settings: graphSettingsOf(graph) }
-  }
-  protected send(calls: Calls, by: By, spaceId: string, { settings }: Settings, was: Said) {
-    return calls.saveGraphSettings(by, spaceId, settings, was)
   }
 }
