@@ -2673,7 +2673,9 @@ class Workspace {
         const trashed = closed.trashed
         if (trashed !== undefined) {
           const { untrash } = await import('./placing')
-          if (!(await untrash(trashed))) continue
+          const { space } = closed.draft
+          const trashGone = space !== undefined && !this.heldSpaces.some((one) => one.id === space)
+          if (!(await untrash(trashed)) && !trashGone) continue
         }
         const { reopening } = await import('./moving-space')
         const draft = await reopening(closed.draft)
