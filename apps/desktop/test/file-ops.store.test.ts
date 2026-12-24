@@ -295,7 +295,7 @@ test('what moves into another space takes along all the app keeps of it, and to 
     bookmarks: bookmarks.of(root),
   })
   expect([kept(ROOT), kept(HOME)]).toEqual([
-    { archived: 0, excluded: ['Plan.md'], icons: {}, arranged: { '': ['Plan.md'] }, bookmarks: marks.slice(2) },
+    { archived: 0, excluded: ['Plan.md'], icons: {}, arranged: { '': ['Work', 'Plan.md'] }, bookmarks: marks.slice(2) },
     {
       archived: 2,
       excluded: ['Work', 'Idea.md'],
