@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { isMarkdownPath } from './space-paths'
+import { isMarkdownPath } from './api'
 import { basename, join, normalise, parent, spaceOf, under } from './web-paths'
 
 test.each([
