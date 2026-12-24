@@ -1,7 +1,6 @@
 import type { Importer, NotesBrought, NotesFrom } from '@orden/contracts'
 import { message } from '../../ui-kit/src/api'
-import { isDesktop } from '../../platform/src/api'
-import { foundBrowsers } from './browsers'
+import { BROWSER_NAMES, foundBrowsers, listedBrowsers } from './browsers'
 import { onMac } from './folder-name'
 import { migrating } from './migrating.svelte'
 import { zenProfiles } from './zen-profiles'
@@ -26,11 +25,8 @@ export async function notes(how: NotesFrom): Promise<NotesBrought> {
   }
 }
 export async function here(): Promise<ReadonlySet<Importer>> {
-  if (!isDesktop) return new Set()
-  const [found, zen] = await Promise.all([foundBrowsers(), zenProfiles()])
-  const ids = new Set<Importer>(found.map((one) => one.browser))
-  if (zen.length) ids.add('zen')
-  return ids
+  const ids = (await listedBrowsers()).map((one) => one.id)
+  return new Set(ids.filter((id): id is Importer => id === 'zen' || id in BROWSER_NAMES))
 }
 const coming = new Map<Importer, Promise<string[]>>()
 export function browser(importer: Importer): Promise<string[]> {

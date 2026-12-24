@@ -51,7 +51,7 @@ open "$app"
 up "$app" || exit 1
 
 verdict=0
-from_image="$(say_eval "await window.__TAURI_INTERNALS__.invoke('app_stuck')")"
+from_image="$(say_eval "(await window.__TAURI_INTERNALS__.invoke('this_app')).stuck")"
 echo "stuck on the disk image: $from_image"
 case "$from_image" in *true*) ;; *) echo "FAILED: the copy on the disk image did not say it is stuck"; verdict=1 ;; esac
 
@@ -62,7 +62,7 @@ up "$moved" || verdict=1
 ls /Applications | grep -i orden || true
 xattr -l "$moved" | grep -q quarantine && { echo "FAILED: the moved copy is quarantined"; verdict=1; }
 
-in_place="$(say_eval "await window.__TAURI_INTERNALS__.invoke('app_stuck')")"
+in_place="$(say_eval "(await window.__TAURI_INTERNALS__.invoke('this_app')).stuck")"
 echo "stuck in Applications: $in_place"
 case "$in_place" in *false*) ;; *) echo "FAILED: the copy in Applications says it is stuck"; verdict=1 ;; esac
 
