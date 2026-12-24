@@ -17,6 +17,15 @@ def drafts():
         + json.dumps(WORDS)
         + ")).length"
     )
+def kept():
+    return run(
+        "new Promise((go) => { const ask = indexedDB.open('orden-unwritten'); ask.onerror = () => go(0);"
+        " ask.onupgradeneeded = () => ask.transaction.abort();"
+        " ask.onsuccess = () => { const all = ask.result.transaction('drafts').objectStore('drafts').getAll();"
+        " all.onsuccess = () => { ask.result.close(); go(all.result.filter((one) => (one.doc ?? '').includes("
+        + json.dumps(WORDS)
+        + ")).length) } } })"
+    )
 if PHASE == "write":
     for _ in range(40):
         if scheme() in ("light", "dark"):
@@ -40,15 +49,15 @@ if PHASE == "write":
             break
     held = 0
     for _ in range(40):
-        held = drafts()
+        held = kept()
         if held:
             break
         time.sleep(0.25)
-    if not typed or not held:
-        raise SystemExit(f"::error::write: the words did not go into a new note ({typed}, {held})")
+    if not typed or not drafts() or not held:
+        raise SystemExit(f"::error::write: the words did not go from a new note into their store ({typed}, {drafts()}, {held})")
     probe = run("(() => { const token = 'kept ' + Date.now(); localStorage.setItem('orden:kill-probe', token); return token })()")
     SAID.write_text(json.dumps({"scheme": now, "probe": probe}))
-    print(f"write: the scheme switched {was} -> {now}, and a new note holds the words")
+    print(f"write: the scheme switched {was} -> {now}, and the store holds the words of a new note")
 else:
     said = json.loads(SAID.read_text())
     failures = []
