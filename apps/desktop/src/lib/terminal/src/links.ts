@@ -1,4 +1,5 @@
 import type { IBuffer, IBufferCell, ILink, ILinkProvider, Terminal } from '@xterm/xterm'
+import { tried } from '../../platform/src/api'
 
 const URL = /https?:\/\/[^\s"'!*(){}|\\^<>`\u2500-\u257f]*[^\s"':,.!?{}|\\^~[\]`()<>\u2500-\u257f]/gi
 const PART = /[^\s"'!*(){}|\\^<>`\u2500-\u257f]/
@@ -151,12 +152,8 @@ export function linksOn(buffer: IBuffer, cols: number, y: number): Found[] {
   return found
 }
 function isAddress(text: string): boolean {
-  try {
-    const url = new globalThis.URL(text)
-    return text.toLowerCase().startsWith(`${url.protocol}//`)
-  } catch {
-    return false
-  }
+  const url = tried(() => new globalThis.URL(text))
+  return url !== null && text.toLowerCase().startsWith(`${url.protocol}//`)
 }
 export function unbroken(buffer: IBuffer, cols: number, start: Cell, end: Cell): string | null {
   if (end.y <= start.y) return null

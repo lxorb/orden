@@ -1,4 +1,4 @@
-import { invoke } from '../../platform/src/api'
+import { invoke, quietly } from '../../platform/src/api'
 import { named } from './leaving.svelte'
 import { orMayRun } from './or-say'
 import { heldRows } from './remote/held.svelte'
@@ -9,12 +9,8 @@ import type { Allowed } from './running'
 import { endKept, type PtySource } from './source'
 import { hostIdOf, type Spec } from './spec'
 
-export function held(key: string): Promise<boolean> {
-  if (!key) return Promise.resolve(false)
-  return invoke<unknown>('pty_held', { key }).then(
-    (found) => found === true,
-    () => false,
-  )
+export async function held(key: string): Promise<boolean> {
+  return key !== '' && (await invoke<unknown>('pty_held', { key }).catch(quietly)) === true
 }
 export function holds(host: string): boolean {
   return !isPlain(host) && !remote.byId(host)?.command

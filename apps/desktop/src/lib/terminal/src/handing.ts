@@ -9,6 +9,7 @@ import {
   outsideRows,
   prompt,
 } from '../../ui-kit/src/api'
+import { quietly } from '../../platform/src/api'
 import { carried, clipboardPicture, type Picture, pictureAt, pictureOf } from './images'
 import { asksFirst, imageIn, linesIn, pasted, spokenPaths } from './paste'
 import type { Source } from './source'
@@ -37,14 +38,17 @@ export class Handing {
     })
   }
   async fromClipboard() {
-    const text = await navigator.clipboard.readText().catch(() => '')
+    const text = await navigator.clipboard.readText().catch(quietly)
     if (text) await this.paste(text)
-    else await this.pictureOrKey('')
+    else if (!(await this.picture()) && text === undefined) busy.failed('Could not read the clipboard')
   }
   async pictureOrKey(key: string) {
+    if (!(await this.picture())) this.to.term.input(key, true)
+  }
+  private async picture(): Promise<boolean> {
     const picture = await clipboardPicture()
     if (picture) await this.carry([picture])
-    else if (key) this.to.term.input(key, true)
+    return picture !== null
   }
   private pasting(event: ClipboardEvent) {
     event.preventDefault()

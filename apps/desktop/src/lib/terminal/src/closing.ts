@@ -2,7 +2,7 @@ import { untilLoaded } from '@orden/contracts'
 import { writing } from '../../parting/src/api'
 import { termOf } from '@orden/online/term'
 import { isOnlineTab } from '../../online-terms/src/api'
-import { invoke } from '../../platform/src/api'
+import { invoke, quietly } from '../../platform/src/api'
 import { isUnsaved, type Tab } from '../../documents/src/api'
 import { gone, left, placeOf, shellTabs } from './leaving.svelte'
 import { orMayRun } from './or-say'
@@ -61,7 +61,7 @@ async function runs(tab: Tab, closing: readonly Tab[]): Promise<boolean> {
   const key = spec?.key
   if (!key || shellTabs().some((one) => !closing.includes(one) && placeOf(one).key === key)) return false
   const id = ptyOf(tab.id)
-  const idle = id !== undefined && !(await invoke<boolean>('pty_busy', { id }).catch(() => true))
+  const idle = id !== undefined && (await invoke<unknown>('pty_busy', { id }).catch(quietly)) === false
   if (idle) return false
   const [{ heldRows }, { held, onHost }] = await Promise.all([import('./remote/held.svelte'), import('./ending')])
   const row = (await heldRows()).find((one) => one.key === key)

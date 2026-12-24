@@ -1,4 +1,4 @@
-import { asRecord, isRecord, isString, invoke, isDesktop } from '../../../platform/src/api'
+import { asRecord, invoke, isDesktop, isRecord, isString, quietly } from '../../../platform/src/api'
 import { orSay } from '../or-say'
 import {
   type ConfigHost,
@@ -66,7 +66,7 @@ class Remote {
         this.disk = kept
         this.show()
       })
-      .catch(() => undefined)
+      .catch(quietly)
       .finally(() => (this.read = true))
   }
   async ready(): Promise<void> {

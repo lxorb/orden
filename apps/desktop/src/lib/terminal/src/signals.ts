@@ -1,4 +1,4 @@
-import { fromBase64 } from '../../platform/src/api'
+import { fromBase64, tried } from '../../platform/src/api'
 
 export const MOST_COPY = 1024 * 1024
 export function clipboardWrite(data: string): string | null {
@@ -9,11 +9,7 @@ export function clipboardWrite(data: string): string | null {
   if (!/^[cpqs0-7]*$/.test(where) || payload === '?' || payload === '') return null
   if (payload.length > Math.ceil((MOST_COPY * 4) / 3) + 4) return null
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(payload)) return null
-  try {
-    return new TextDecoder().decode(fromBase64(payload))
-  } catch {
-    return null
-  }
+  return tried(() => new TextDecoder().decode(fromBase64(payload)))
 }
 export interface Notice {
   title: string | null

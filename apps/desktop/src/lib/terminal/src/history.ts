@@ -1,5 +1,5 @@
 import { writing } from '../../parting/src/api'
-import { forget, isNumber, isRecord, isString, stored, invoke } from '../../platform/src/api'
+import { forget, invoke, isNumber, isRecord, isString, quietly, stored } from '../../platform/src/api'
 import { orSay } from './or-say'
 
 export interface History {
@@ -43,10 +43,7 @@ const closed = new Map<string, History>()
 const KEPT_CLOSED = 12
 const turns = new Map<string, Promise<void>>()
 function inTurn(key: string, run: () => Promise<unknown>): Promise<void> {
-  const mine = (turns.get(key) ?? Promise.resolve()).then(run).then(
-    () => undefined,
-    () => undefined,
-  )
+  const mine = (turns.get(key) ?? Promise.resolve()).then(run).then(() => undefined, quietly)
   turns.set(key, mine)
   void mine.then(() => {
     if (turns.get(key) === mine) turns.delete(key)
@@ -62,7 +59,7 @@ async function lastOf(place: Place, taken: boolean): Promise<History | null> {
     if (taken) keepHistory(place, kept)
     return kept
   }
-  return read(place).catch(() => null)
+  return (await read(place).catch(quietly)) ?? null
 }
 export const historyOf = (place: Place) => lastOf(place, true)
 export const peekHistory = (place: Place) => lastOf(place, false)

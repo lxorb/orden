@@ -13,6 +13,7 @@ import {
   invoke,
   localDate,
   platform,
+  quietly,
   retrying,
   samePath,
   systemFacts,
@@ -75,7 +76,7 @@ function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   return { backend: 'conpty', buildNumber: Number.isFinite(build) ? build : 22000 }
 }
 async function typeReady(): Promise<void> {
-  await Promise.race([document.fonts.load(`${shells.size}px ${monospace()}`).catch(() => undefined), waited(1000)])
+  await Promise.race([document.fonts.load(`${shells.size}px ${monospace()}`).catch(quietly), waited(1000)])
 }
 class Session implements Fronted, Taker {
   readonly host = document.createElement('div')
@@ -597,7 +598,10 @@ class Session implements Fronted, Taker {
     if (this.online) this.arrival.begin()
     this.typing.prompted(false)
     this.named()
-    this.spawning = this.spawn(run).catch(() => (this.pty === id ? this.failed() : undefined))
+    this.spawning = this.spawn(run).catch((error: unknown) => {
+      quietly(error)
+      return this.pty === id ? this.failed() : undefined
+    })
     await this.spawning
   }
   private async spawn(run: Run): Promise<void> {
@@ -924,10 +928,7 @@ export async function typeInto(tab: Tab, line: string): Promise<boolean> {
   await session.ready(STARTING, new AbortController().signal)
   const id = session.agentBlocked() ? undefined : session.runningPty
   if (id === undefined) return false
-  return await invoke('pty_write', { id, data: line, binary: false }).then(
-    () => true,
-    () => false,
-  )
+  return (await invoke('pty_write', { id, data: line, binary: false }).then(() => true, quietly)) ?? false
 }
 export async function goTo(tabId: string, folder: string): Promise<boolean> {
   return (await sessions.get(tabId)?.goTo(folder)) ?? false

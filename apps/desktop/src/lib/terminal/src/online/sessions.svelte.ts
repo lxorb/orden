@@ -1,4 +1,4 @@
-import { InOrder } from '../../../platform/src/api'
+import { InOrder, quietly } from '../../../platform/src/api'
 import { hub } from '../../../sync-client/src/api'
 import { orMayRun } from '../or-say'
 import { endSession, type Listed, listed } from './calls'
@@ -8,7 +8,7 @@ class OnlineSessions {
   private readonly order = new InOrder()
   async refresh(): Promise<void> {
     const newest = this.order.ask()
-    const list = await listed().catch(() => null)
+    const list = await listed().catch(quietly)
     if (list && newest()) this.list = list
   }
   watch(): () => void {

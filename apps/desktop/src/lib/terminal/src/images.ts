@@ -1,6 +1,6 @@
 import { type ImageKind, MOST_IMAGE } from '@orden/online/wire'
 import { busy } from '../../ui-kit/src/api'
-import { fileBytes } from '../../platform/src/api'
+import { fileBytes, quietly } from '../../platform/src/api'
 import { imageKindAt, imageKindOf, spokenPaths } from './paste'
 import type { Source } from './source'
 
@@ -22,8 +22,8 @@ export async function clipboardPicture(): Promise<Picture | null> {
       const type = item.types.find((one) => imageKindOf(one) !== null)
       if (type) return pictureOf(await item.getType(type))
     }
-  } catch {
-    // Refused, or nothing there that reads: no picture.
+  } catch (error) {
+    quietly(error)
   }
   return null
 }
@@ -43,7 +43,8 @@ export async function carried(source: Source, pictures: Picture[], shell: string
     const { said, left } = spokenPaths(paths, shell)
     if (left) busy.failed('A name this shell would misread was left out')
     return said || null
-  } catch {
+  } catch (error) {
+    quietly(error)
     busy.failed('Could not send the image')
     return null
   }

@@ -1,6 +1,6 @@
 const DESKTOP = 'apps/desktop/src/**/*.{ts,svelte}'
 const LIB = 'apps/desktop/src/lib'
-export const HEARD = [`${LIB}/{downloads,export,files-out,import}/src/**/*.{ts,svelte}`]
+export const HEARD = [`${LIB}/{downloads,export,files-out,import,terminal}/src/**/*.{ts,svelte}`]
 const TESTS = ['**/*.test.ts', '**/test/**/*.ts']
 const TEST = ['', '.object', '.callee.object', '.callee.object.object', '.callee.object.callee.object']
   .map((path) => `[callee${path}.name=/^(test|it)$/]`)
