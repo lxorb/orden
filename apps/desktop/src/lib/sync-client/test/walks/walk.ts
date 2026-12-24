@@ -4,21 +4,28 @@ import { skewedBrowser, skewedDevice } from '../sim-device'
 
 const EXPECTED: Partial<Record<Crowd, Readonly<Record<string, RegExp>>>> = {
   bin: {
-    'lxorb/orden-issues#2855': / was restored and is not there$/,
-    'lxorb/orden-issues#2856': / has a file nobody knows at /,
-    'lxorb/orden-issues#2861': / got the name .+ from nobody$/,
+    'lxorb/orden-issues#2855': /^folder .+ was restored and is not there$/,
+    'lxorb/orden-issues#2856': / has a file nobody knows at .+\/$/,
+    'lxorb/orden-issues#2861': / got the name .+ \d+(\.[^.]+)? from nobody$/,
   },
 }
-export function walked(from: number, count: number, mix?: Crowd): Promise<string[]> {
-  const expected = Object.values((mix && EXPECTED[mix]) ?? {})
-  return failedSeeds(from, count, async (seed) => {
+const MOST_EXPECTED = 2
+export async function walked(from: number, count: number, mix?: Crowd): Promise<string[]> {
+  const expected = Object.entries((mix && EXPECTED[mix]) ?? {})
+  const issueOf = (failure: string) => expected.find(([, says]) => says.test(failure))?.[0]
+  const known: string[] = []
+  const failed = await failedSeeds(from, count, async (seed) => {
     const report = await simulate({
       ...(mix ? crowded(seed, mix) : { seed }),
       device: seed % 2 ? skewedDevice : skewedBrowser,
     })
-    const known = report.failures.every((failure) => expected.some((says) => says.test(failure)))
-    return known ? { ...report, failures: [] } : report
+    const issues = report.failures.map(issueOf)
+    if (!issues.length || issues.includes(undefined)) return report
+    known.push(`seed ${String(seed)}, ${issues.join(', ')}: ${report.failures.join('; ')}`)
+    return { ...report, failures: [] }
   })
+  if (known.length) process.stdout.write(`${known.join('\n')}\n`)
+  return known.length > MOST_EXPECTED ? [...failed, ...known] : failed
 }
 const QUARTERS = 4
 function crowdOf(said: string | undefined): Crowd | undefined {
