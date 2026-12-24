@@ -84,7 +84,7 @@ export function forgetCutCompaction(thread: Thread): void {
 }
 export function branchThread(thread: Thread, upTo: string, title?: string): Thread {
   const left = { goal: undefined, helpers: undefined, parent: undefined }
-  const copy = copied({ ...thread, ...thread.own, ...HERE_ONLY, ...left }) as Thread
+  const copy = copied<object>({ ...thread, ...thread.own, ...HERE_ONLY, ...left }) as Thread
   const at = copy.turns.findIndex((one) => one.id === upTo)
   if (at >= 0) copy.turns = copy.turns.slice(0, at + 1)
   forgetCutCompaction(copy)
