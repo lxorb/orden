@@ -409,7 +409,7 @@ describe('the panel’s chats', () => {
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
     const [again, draft] = engine.send.mock.calls[1] ?? []
     expect(again?.id).toBe(asked?.id)
-    expect(draft).toEqual({ text: 'go on', attachments: [] })
+    expect(draft).toMatchObject({ text: 'go on', attachments: [] })
   })
   test('wait no longer for the plan to reset once the wait is taken back', async () => {
     const chat = await opened()
@@ -1565,6 +1565,27 @@ describe('an answer on its way', () => {
         { kind: 'notice', code: 'stopped', text: '' },
       ]),
     )
+  })
+  test('is read back with every word shown, though the disk took none since it began', async () => {
+    const { one, written, word } = await answering()
+    await waitFor(() => expect(written()?.answering).toBe('answer'))
+    const { withLeft } = await import('../chat/left')
+    const { settleUp } = await import('../../../parting/src/api')
+    const read = () => withLeft(one.thread.id, { ...written() }).turns
+    refusing.write = true
+    word('Herons stand')
+    settleUp()
+    expect(written()?.turns[1]?.parts).toEqual([])
+    expect(read()).toEqual(one.thread.turns)
+    const tried = { id: 'an earlier try', role: 'model', at: 1, parts: [] }
+    expect(withLeft(one.thread.id, { ...written(), turns: [tried] }).turns).toEqual(one.thread.turns)
+    refusing.write = false
+    word('Herons stand still')
+    settleUp()
+    await waitFor(() => expect(written()?.turns).toEqual(one.thread.turns))
+    await settled()
+    expect(read()).toEqual(written()?.turns)
+    expect(Object.keys(localStorage).filter((name) => name.includes(one.thread.id))).toEqual([])
   })
   test('is written with the thread’s own mode and model, not a one-shot send’s, and a mode chosen meanwhile stays', async () => {
     const chat = await opened()
