@@ -998,6 +998,10 @@ describe('chats', () => {
       expect(logs.of(chat).state.alarm).toBe(T0 + 260_000)
       await fireAt(260_000, chat)
       expect(await events(chat)).toMatchObject([{ id: later.id, author: user('writer') }])
+      const due = heldUntil(260_000, postOf('written offline, due by now'))
+      expect(await send('writer', chat, kept, due, due)).toEqual(
+        [kept, due, due].map((one, at) => ({ id: one.id, seq: Math.min(at + 1, 2), at: T0 + 260_000 })),
+      )
       const another = postOf('never mind')
       await send('writer', chat, heldUntil(900_000, another))
       expect(await sent('writer', chat, remove(another.message))).toMatchObject(settled)
