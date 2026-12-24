@@ -1,7 +1,8 @@
 import { unawaited } from '@orden/contracts'
 import { takesHanded } from './handed'
-import { isRecord, isString, parsed } from './stored'
+import { asRecord, isString, parsed } from './stored'
 import { isMobile, isNative } from './tauri'
+import { waited } from './timing'
 
 export interface OrdenSystem {
   insets(): string
@@ -49,41 +50,39 @@ export const printsOut = (): boolean => !!method('printOut')
 export function handOutDownloads(): void {
   if (typeof window !== 'undefined' && handsOut()) void import('./hand-out').then((one) => one.catchDownloads())
 }
-let word: Promise<string> | undefined
-let known: string | undefined
-let heard: (word: string) => void = () => undefined
-const spoken = new Promise<string>((said) => (heard = said))
+let known = ''
+let asking: Promise<string> | null = null
+let hear: (word: string) => void = () => undefined
+const spoken = new Promise<string>((said) => (hear = said))
 const PATIENCE = 2000
 export function frameWord(): Promise<string> {
-  if (known) return Promise.resolve(known)
-  if (word) return word
   const ask = method('askForTheFrame')
-  if (!ask) return Promise.resolve('')
-  const asking = new Promise<string>((said) => {
-    const timer = setTimeout(() => said(''), PATIENCE)
-    answer('__ordenFrame', (text: string) => {
-      if (!text) return
-      known = text
-      heard(text)
-      clearTimeout(timer)
-      said(text)
-    })
-    try {
-      ask()
-    } catch {
-      clearTimeout(timer)
-      said('')
-    }
+  if (known || !ask) return Promise.resolve(known)
+  return (asking ??= asked(ask).finally(() => (asking = null)))
+}
+function asked(ask: () => void): Promise<string> {
+  answer('__ordenFrame', (text: string) => {
+    if (text) hear((known = text))
   })
-  word = asking
-  void asking.then(() => {
-    if (word === asking) word = undefined
-  })
-  return asking
+  try {
+    ask()
+  } catch {
+    return Promise.resolve('')
+  }
+  return Promise.race([spoken, waited(PATIENCE).then(() => '')])
 }
 export function wordSaid(): Promise<string> {
   unawaited(frameWord())
   return spoken
+}
+export class NoWord extends Error {
+  override readonly name = 'NoWord'
+  override readonly message = 'the phone app is still starting; try again in a moment'
+}
+export async function wordNow(): Promise<string> {
+  const said = await frameWord()
+  if (!said) throw new NoWord()
+  return said
 }
 export function telling(name: 'widgets' | 'pushQuiet' | 'trackState'): ((state: unknown) => void) | undefined {
   const tell = method(name)
@@ -98,10 +97,6 @@ export function telling(name: 'widgets' | 'pushQuiet' | 'trackState'): ((state: 
     })
   )
 }
-export class NoWord extends Error {
-  override readonly name = 'NoWord'
-  override readonly message = 'the phone app is still starting; try again in a moment'
-}
 export function answer(name: string, fn: ((text: string) => void) | (() => void) | undefined): void {
   if (typeof window === 'undefined') return
   Object.assign(window, { [name]: fn })
@@ -114,8 +109,7 @@ export interface Handed {
   link: string
 }
 function handedOf(json: string): Handed {
-  const said = parsed(json)
-  const held = isRecord(said) ? said : {}
+  const held = asRecord(parsed(json))
   const words = (name: keyof Handed) => (isString(held[name]) ? held[name] : undefined)
   return {
     command: words('command') ?? '',
