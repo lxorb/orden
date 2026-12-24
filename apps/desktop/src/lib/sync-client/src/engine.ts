@@ -141,15 +141,17 @@ export class Engine implements AskedEngine {
     }
     return false
   }
-  placed(path: string): Placed | null {
-    const spaces = [...this.core.spaces.values()]
+  private find(path: string, fits: (inside: string) => boolean): Placed | null {
     for (const foldsCase of this.core.world.foldsCase ? [false, true] : [false]) {
-      for (const space of spaces) {
-        const inside = relative(space.row.root, path, foldsCase)
-        if (inside !== null) return { space, path: inside }
+      for (const space of this.core.spaces.values()) {
+        const inside = within(space.row.root, path, foldsCase)
+        if (inside !== null && fits(inside)) return { space, path: inside }
       }
     }
     return null
+  }
+  placed(path: string): Placed | null {
+    return this.find(path, (inside) => inside !== '')
   }
   private at<T>(path: string, work: () => Promise<T>): Promise<T> {
     return this.core.use(work, this.placed(path)?.space)
@@ -199,12 +201,7 @@ export class Engine implements AskedEngine {
     })
   }
   private folderPlaced(folder: string): Placed | null {
-    for (const foldsCase of this.core.world.foldsCase ? [false, true] : [false]) {
-      for (const space of this.core.spaces.values()) {
-        if (sameFolder(space.row.root, folder, foldsCase)) return { space, path: '' }
-      }
-    }
-    return this.placed(folder)
+    return this.find(folder, (inside) => inside === '') ?? this.placed(folder)
   }
   placedIn(folder: string): string[] | null {
     const placed = this.folderPlaced(folder)
@@ -398,7 +395,6 @@ export class Engine implements AskedEngine {
       ...(mergeable === undefined ? {} : { mergeable }),
     })
     const id = fits(ready) && ready ? makes(this.core, placed.space, ready) : null
-    await this.core.commit()
     await this.settle(placed.space)
     return id
   }
@@ -457,7 +453,6 @@ export class Engine implements AskedEngine {
     const here = !entry || (await was.space.disk.here())
     if (here) moved(this.core, was.space, was.path, now.path)
     else intended(this.core, was.space, entry, now.path)
-    await this.core.commit()
     await this.settle(was.space)
   }
   renamed(from: string, to: string): Promise<boolean> {
@@ -466,7 +461,6 @@ export class Engine implements AskedEngine {
       const entry = was?.space.knownAt(was.path)
       if (!was || !now || !entry) return false
       intended(this.core, was.space, entry, now.path)
-      await this.core.commit()
       await this.settle(was.space)
       return entry.local_path === now.path
     })
@@ -647,7 +641,6 @@ export class Engine implements AskedEngine {
   private async comeBack(space: SpaceState, lost: ReadonlySet<EntryRow>): Promise<void> {
     for (const one of lost) if (one.kind !== 'file' || one.seq !== null) space.put(one, { local_path: '' })
     space.changed()
-    await this.core.commit()
     await this.settle(space)
   }
   rooted(space: SpaceState): Promise<boolean> {
@@ -699,8 +692,7 @@ export class Engine implements AskedEngine {
     await arrived(this.core, space, standing)
     space.changed()
     this.core.rootSeen(space, mark)
-    await this.core.commit()
-    if (standing.length) await this.settle(space)
+    await (standing.length ? this.settle(space) : this.core.commit())
     return true
   }
   restored(path: string, back: string): Promise<boolean> {
@@ -708,8 +700,7 @@ export class Engine implements AskedEngine {
       const placed = this.placed(path)
       if (!placed) return false
       const done = await restored(this.core, placed.space, back, placed.path)
-      await this.core.commit()
-      if (done) await this.settle(placed.space)
+      await (done ? this.settle(placed.space) : this.core.commit())
       return done
     })
   }
@@ -720,26 +711,29 @@ export class Engine implements AskedEngine {
     const { space } = placed
     await hashWritten(this.core, space, atOrUnder(space, placed.path))
     removed(this.core, space, placed.path, by, back)
-    await this.core.commit()
-    await this.settle(placed.space)
+    await this.settle(space)
     await this.held.refresh()
   }
   private async settle(space: SpaceState) {
+    await this.core.commit()
     if (this.core.firsts.has(space.id)) await settleDisk(this.core, space, !isLocal(space.id))
+  }
+  private row(id: string): { space: SpaceState; entry: EntryRow } | null {
+    const space = this.core.spaceOf(id)
+    const entry = space?.entries.get(id)
+    return space && entry ? { space, entry } : null
   }
   foldWritten(id: string): Promise<void> {
     return this.of(id, async () => {
-      const space = this.core.spaceOf(id)
-      const entry = space?.entries.get(id)
-      if (space && entry) await foldIn(this.core, space, entry)
+      const row = this.row(id)
+      if (row) await foldIn(this.core, row.space, row.entry)
       await this.core.commit()
     })
   }
   landing(id: string, disk: string | null, words: string | null): Promise<Landing> {
     return this.of(id, async () => {
-      const space = this.core.spaceOf(id)
-      const entry = space?.entries.get(id)
-      return space && entry ? landing(this.core, space, entry, disk, words) : 'unread'
+      const row = this.row(id)
+      return row ? landing(this.core, row.space, row.entry, disk, words) : 'unread'
     })
   }
   keepLost(id: string, lost: { local: boolean; remote: boolean }, local: string, remote: string): Promise<void> {
@@ -761,11 +755,10 @@ export class Engine implements AskedEngine {
   }
   written(doc: Doc): Promise<void> {
     return this.of(doc.id, async () => {
-      const space = this.core.spaceOf(doc.id)
-      const entry = space?.entries.get(doc.id)
+      const row = this.row(doc.id)
       doc.flush()
       await this.core.commit()
-      if (space && entry && !this.core.isHeld(doc.id)) await project(this.core, space, entry, doc)
+      if (row && !this.core.isHeld(doc.id)) await project(this.core, row.space, row.entry, doc)
       await this.core.commit()
     })
   }
@@ -774,16 +767,14 @@ export class Engine implements AskedEngine {
     return this.core.commit()
   }
   pause(): Promise<void> {
-    return this.core.use(() => this.paused())
-  }
-  private async paused(): Promise<void> {
-    for (const doc of [...this.core.docs.values()]) {
-      if (this.core.pinned.has(doc.id) || !doc.flush()) continue
-      const space = this.core.spaceOf(doc.id)
-      const entry = space?.entries.get(doc.id)
-      if (space && entry) await project(this.core, space, entry, doc)
-    }
-    await this.core.commit()
+    return this.core.use(async () => {
+      for (const doc of [...this.core.docs.values()]) {
+        if (this.core.pinned.has(doc.id) || !doc.flush()) continue
+        const row = this.row(doc.id)
+        if (row) await project(this.core, row.space, row.entry, doc)
+      }
+      await this.core.commit()
+    })
   }
   foreign(path: string, folder = false, stamp?: Stamp): Promise<void> {
     return this.hears(path, folder, false, stamp)
@@ -867,10 +858,9 @@ export class Engine implements AskedEngine {
     })
   }
   joins(id: string): boolean {
-    const space = this.core.spaceOf(id)
-    const entry = space?.entries.get(id)
-    if (!space || !entry?.local_path || entry.written_hash === UNPROVEN) return false
-    return this.core.hasDoc(id) && this.core.firsts.has(space.id)
+    const row = this.row(id)
+    if (!row?.entry.local_path || row.entry.written_hash === UNPROVEN) return false
+    return this.core.hasDoc(id) && this.core.firsts.has(row.space.id)
   }
   hold(id: string): Promise<Doc | null> {
     return this.of(id, async () => {
@@ -911,17 +901,14 @@ export class Engine implements AskedEngine {
     for (const doc of this.core.docs.values()) doc.close()
   }
 }
-function sameFolder(root: string, folder: string, foldsCase: boolean): boolean {
-  const base = norm(root, root)
-  const full = norm(root, folder)
-  return foldsCase ? full.toLowerCase() === base.toLowerCase() : full === base
-}
-export function relative(root: string, path: string, foldsCase: boolean): string | null {
-  const base = norm(root, root)
-  const full = norm(root, path)
-  if (full.length <= base.length) return null
+function within(root: string, path: string, foldsCase: boolean): string | null {
+  const [base, full] = [norm(root, root), norm(root, path)]
   const head = full.slice(0, base.length)
   const same = foldsCase ? head.toLowerCase() === base.toLowerCase() : head === base
-  if (!same || full.charAt(base.length) !== '/') return null
+  if (!same || !['', '/'].includes(full.charAt(base.length))) return null
   return full.slice(base.length + 1)
+}
+export function relative(root: string, path: string, foldsCase: boolean): string | null {
+  const inside = within(root, path, foldsCase)
+  return inside === '' ? null : inside
 }

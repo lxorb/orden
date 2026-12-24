@@ -138,6 +138,17 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 const touched = (one: Doing): string[] => [...('from' in one ? [one.from] : []), ...('to' in one ? [one.to] : [])]
 const adds = (one: Doing) => one.t === 'write' || one.t === 'make'
+interface Placement {
+  of: Map<string, string>
+  names: Map<string | null, { taken: Set<string>; own: Set<string> }>
+  keys?: Map<string, string[]>
+}
+interface View {
+  state: TreeState
+  paths?: Placement
+  placed?: Map<string, { folder: string; names: string[] }>
+  loose?: Set<string>
+}
 export type Act = <T>(id: string, doing: Doing, run: (disk: RootDisk) => Promise<T>) => Promise<T>
 export type Owe = <T extends TableName>(table: T, key: string, now?: () => Rows[T] | null | undefined) => void
 export class SpaceState {
@@ -169,15 +180,10 @@ export class SpaceState {
   readonly doing = new Tracked<Doing>((id) =>
     this.owe('meta', doingKey(this.id, id), () => doingRow(this.id, id, this.doing.get(id))),
   )
-  private shownCache: TreeState | null = null
-  private pathsCache: Map<string, string> | null = null
-  private placedCache: Map<string, { folder: string; names: string[] }> | null = null
+  private view: View | null = null
   private readonly holding = new Map<string, Set<string>>()
   private readonly within = new Map<string, Set<string>>()
   private readonly keys = new Map<string, string>()
-  private shownAt: { paths: Map<string, string>; keys: Map<string, string[]> } | null = null
-  private namesAt: Map<string | null, { taken: Set<string>; own: Set<string> }> | null = null
-  private loose: Set<string> | null = null
   constructor(
     private own: SpaceRow,
     entries: readonly EntryRow[],
@@ -339,7 +345,7 @@ export class SpaceState {
     if (from !== to) {
       this.unhold(id, from)
       this.hold(id, to)
-      this.loose?.add(id)
+      this.view?.loose?.add(id)
     }
     this.owe('entries', id, () => {
       const row = this.rows.get(id)
@@ -375,22 +381,19 @@ export class SpaceState {
     this.owe('outbox', op_id, () => one.row)
   }
   changed() {
-    this.shownCache = null
-    this.pathsCache = null
-    this.placedCache = null
-    this.namesAt = null
-    this.loose = null
+    this.view = null
   }
-  looseIds(): ReadonlySet<string> | null {
-    return this.loose
+  looseIds(): ReadonlySet<string> | undefined {
+    return this.view?.loose
   }
   settledBut(wanted: Map<string, string>, unsettled: readonly EntryRow[]) {
-    if (this.pathsCache === wanted) this.loose = new Set(unsettled.map((entry) => entry.id))
+    if (this.view?.paths?.of === wanted) this.view.loose = new Set(unsettled.map((entry) => entry.id))
   }
   confirmed(): TreeState {
     const entries: TreeEntry[] = []
     for (const entry of this.entries.values()) {
       if (entry.seq === null) continue
+      const [pos, meta] = [this.ordering.positions.get(entry.id), this.ordering.meta.get(entry.id)]
       entries.push({
         id: entry.id,
         kind: entry.kind as TreeEntry['kind'],
@@ -400,19 +403,11 @@ export class SpaceState {
         seq: entry.seq,
         docSeq: 0,
         ...(this.lastByMe(entry.id) ? { by: this.device } : {}),
-        ...this.positionOf(entry.id),
-        ...this.metaOf(entry.id),
+        ...(pos === undefined ? {} : { pos }),
+        ...(meta === undefined ? {} : { meta }),
       })
     }
     return treeState(entries, this.row.cursor)
-  }
-  private positionOf(id: string): { pos?: string } {
-    const pos = this.ordering.positions.get(id)
-    return pos === undefined ? {} : { pos }
-  }
-  private metaOf(id: string): { meta?: ItemMeta } {
-    const meta = this.ordering.meta.get(id)
-    return meta === undefined ? {} : { meta }
   }
   described(): Map<string, ItemMeta> {
     const paths = this.paths()
@@ -425,11 +420,13 @@ export class SpaceState {
     return out
   }
   shown(): TreeState {
-    if (this.shownCache) return this.shownCache
+    return this.seen().state
+  }
+  private seen(): View {
+    if (this.view) return this.view
     const state = this.confirmed()
     for (const { op } of this.ops()) this.showing(state, op)
-    this.shownCache = state
-    return state
+    return (this.view = { state })
   }
   private showing(state: TreeState, queued: Op) {
     const op = { ...queued }
@@ -437,8 +434,12 @@ export class SpaceState {
     applyOp(state, op, { role: 'owner', device: this.device })
   }
   paths(): Map<string, string> {
-    if (this.pathsCache) return this.pathsCache
-    const shown = this.shown()
+    return this.placement().of
+  }
+  private placement(): Placement {
+    const view = this.seen()
+    if (view.paths) return view.paths
+    const shown = view.state
     const children = new Map<string | null, TreeEntry[]>()
     for (const entry of shown.entries.values()) {
       if (entry.deleted) continue
@@ -468,9 +469,7 @@ export class SpaceState {
       }
     }
     walk(null, '')
-    this.pathsCache = out
-    this.namesAt = names
-    return out
+    return (view.paths = { of: out, names })
   }
   belongsAt(entry: EntryRow): string | undefined {
     return entry.local_path || this.placeOf(entry.id)
@@ -483,10 +482,9 @@ export class SpaceState {
     const folder = this.entries.get(parent)?.local_path
     return folder ? joined(folder, nameOf(path)) : undefined
   }
-  private pathed(paths: Map<string, string>, shown: TreeState, id: string): boolean {
-    const names = this.namesAt
+  private pathed({ of: paths, names, keys }: Placement, shown: TreeState, id: string): boolean {
     const entry = shown.entries.get(id)
-    if (!names || !entry || entry.deleted || paths.has(id)) return false
+    if (!entry || entry.deleted || paths.has(id)) return false
     const folder = entry.parent === null ? '' : paths.get(entry.parent)
     const place = names.get(entry.parent)
     if (folder === undefined || (!place && entry.parent !== null)) return false
@@ -501,17 +499,13 @@ export class SpaceState {
     if (entry.kind === 'folder') names.set(id, { taken: new Set(), own: new Set() })
     const path = joined(folder, name)
     paths.set(id, path)
-    if (this.shownAt?.paths === paths) {
-      const at = this.keyOf(path)
-      const ids = this.shownAt.keys.get(at)
-      if (ids) ids.push(id)
-      else this.shownAt.keys.set(at, [id])
-    }
+    if (keys) this.keyed(keys, path, id)
     return true
   }
   placedNames(): Map<string, { folder: string; names: string[] }> {
-    if (this.placedCache) return this.placedCache
-    const shown = this.shown()
+    const view = this.seen()
+    if (view.placed) return view.placed
+    const shown = view.state
     const paths = this.paths()
     const groups = new Map<string, { folder: string; rows: TreeEntry[] }>()
     for (const entry of shown.entries.values()) {
@@ -527,8 +521,7 @@ export class SpaceState {
       const names = rows.sort(byPosition).map((entry) => nameOf(paths.get(entry.id) ?? ''))
       out.set(key, { folder, names })
     }
-    this.placedCache = out
-    return out
+    return (view.placed = out)
   }
   childrenAt(folder: string): Map<string, TreeEntry> | null {
     const parent = this.folderAt(folder)
@@ -568,21 +561,16 @@ export class SpaceState {
     }
     return null
   }
+  private unheldAt(path: string, fits: (entry: EntryRow) => boolean): EntryRow | null {
+    const wanted = this.wantedAt(path).flatMap((id) => this.entries.get(id) ?? [])
+    return wanted.find((entry) => !entry.local_path && fits(entry)) ?? null
+  }
   private listedAt(path: string): EntryRow | null {
     if (!this.keepsFew) return null
-    for (const id of this.wantedAt(path)) {
-      const entry = this.entries.get(id)
-      if (entry && !entry.local_path && entry.seq !== null && holdsDocument(entry.kind)) return entry
-    }
-    return null
+    return this.unheldAt(path, ({ kind, seq }) => seq !== null && holdsDocument(kind))
   }
   awaitedAt(path: string): EntryRow | null {
-    for (const id of this.shownKeys().get(this.key(path)) ?? []) {
-      const entry = this.entries.get(id)
-      if (!entry || entry.kind === 'folder' || entry.local_path || entry.seq === null) continue
-      if (this.isLive(id)) return entry
-    }
-    return null
+    return this.unheldAt(path, ({ id, kind, seq }) => kind !== 'folder' && seq !== null && this.isLive(id))
   }
   private keyOf(path: string): string {
     let key = this.keys.get(path)
@@ -594,23 +582,19 @@ export class SpaceState {
     return key
   }
   allHeldAt(path: string): EntryRow[] {
-    const out: EntryRow[] = []
-    for (const id of this.holding.get(this.key(path)) ?? []) {
-      const entry = this.entries.get(id)
-      if (entry) out.push(entry)
-    }
-    return out
+    return [...(this.holding.get(this.key(path)) ?? [])].flatMap((id) => this.entries.get(id) ?? [])
   }
   wantedAt(path: string): readonly string[] {
-    return this.shownKeys().get(this.key(path)) ?? []
+    const placement = this.placement()
+    if (!placement.keys) {
+      placement.keys = new Map()
+      for (const [id, shown] of placement.of) this.keyed(placement.keys, shown, id)
+    }
+    return placement.keys.get(this.key(path)) ?? []
   }
   inside(folder: string): EntryRow[] {
-    const out: EntryRow[] = []
-    for (const id of this.within.get(this.key(folder)) ?? []) {
-      const entry = this.entries.get(id)
-      if (entry?.local_path) out.push(entry)
-    }
-    return out
+    const ids = [...(this.within.get(this.key(folder)) ?? [])]
+    return ids.flatMap((id) => this.entries.get(id) ?? []).filter((entry) => entry.local_path)
   }
   drives(path: string, below: boolean): EntryRow[] {
     const near = below ? this.inside(path) : []
@@ -627,28 +611,17 @@ export class SpaceState {
     taken(this.holding, this.keyOf(path), id)
     for (let at = folderOf(path); at; at = folderOf(at)) taken(this.within, this.keyOf(at), id)
   }
-  private shownKeys(): Map<string, string[]> {
-    const paths = this.paths()
-    if (this.shownAt?.paths === paths) return this.shownAt.keys
-    const keys = new Map<string, string[]>()
-    for (const [id, shown] of paths) {
-      const key = this.keyOf(shown)
-      const ids = keys.get(key)
-      if (ids) ids.push(id)
-      else keys.set(key, [id])
-    }
-    this.shownAt = { paths, keys }
-    return keys
+  private keyed(keys: Map<string, string[]>, path: string, id: string): void {
+    const key = this.keyOf(path)
+    const ids = keys.get(key)
+    if (ids) ids.push(id)
+    else keys.set(key, [id])
   }
   folderAt(path: string): string | null | undefined {
     if (!path) return null
     const entry = this.heldAt(path)
     if (entry) return entry.kind === 'folder' && (!entry.deleted || this.isLive(entry.id)) ? entry.id : undefined
-    for (const id of this.shownKeys().get(this.key(path)) ?? []) {
-      const one = this.entries.get(id)
-      if (one?.kind === 'folder' && !one.local_path && this.isLive(id)) return id
-    }
-    return undefined
+    return this.unheldAt(path, ({ id, kind }) => kind === 'folder' && this.isLive(id))?.id
   }
   leavesOut(path: string): boolean {
     const owned = (at: string) => this.isLive(this.heldAt(at)?.id ?? '') || this.wantedAt(at).length > 0
@@ -663,22 +636,11 @@ export class SpaceState {
     this.owe('outbox', one.row.op_id, () => one.row)
     if (one.record.t !== 'op') return
     const { op } = one.record
-    const shown = this.shownCache
-    const paths = this.pathsCache
-    const names = this.namesAt
-    const loose = this.loose
-    this.changed()
-    if (!shown) return
-    this.showing(shown, op)
-    this.shownCache = shown
-    if (!paths || !names || !madeBy(op)) return
-    this.namesAt = names
-    if (!this.pathed(paths, shown, op.id)) {
-      this.namesAt = null
-      return
-    }
-    this.pathsCache = paths
-    if (loose) this.loose = loose.add(op.id)
+    if (!this.view) return
+    const { state, paths, loose } = this.view
+    this.showing(state, op)
+    const goesOn = paths && madeBy(op) && this.pathed(paths, state, op.id)
+    this.view = goesOn ? { state, paths, ...(loose && { loose: loose.add(op.id) }) } : { state }
   }
   heardPos(id: string, pos: string | undefined) {
     if (pos === this.ordering.positions.get(id)) return
