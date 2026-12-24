@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { folderOf, insideSpace, nameOf, shownName } from '../../../platform/src/api'
+  import { folderOf, insideSpace, loadedFor, nameOf, shownName } from '../../../platform/src/api'
   import { host } from './host'
   import { cardLines } from './note-card'
 
@@ -10,24 +10,18 @@
   const path = $derived(relative && root ? insideSpace(root, relative) : null)
   const name = $derived(path ? shownName(nameOf(path)) : '')
   const folder = $derived(relative ? folderOf(relative) : '')
-  let lines = $state.raw<string[]>([])
   const follows = (_value: unknown) => undefined
-  $effect(() => {
-    follows(host().linksVersion())
-    follows(host().locksSeen())
-    const note = path
-    lines = []
-    if (!note || host().noteLocked(note)) return
-    let current = true
-    void host()
-      .noteText(note)
-      .then((text) => {
-        if (current && text !== null) lines = cardLines(text, name)
-      })
-    return () => {
-      current = false
-    }
-  })
+  const text = loadedFor(
+    () => {
+      follows(host().locksSeen())
+      return path !== null && !host().noteLocked(path) ? path : null
+    },
+    (note) => {
+      follows(host().linksVersion())
+      return host().noteText(note)
+    },
+  )
+  const lines = $derived(cardLines(text.now?.value ?? '', name))
 </script>
 
 {#if path}
