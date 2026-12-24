@@ -1,3 +1,4 @@
+import { fitted } from '@orden/markdown/paths'
 import { untilLoaded } from '@orden/contracts'
 import { foreignCopy, inForeignCopy } from '@orden/sync-core'
 import {
@@ -23,7 +24,6 @@ import type { Cost } from './scrypt'
 import type { Locks } from './buried'
 import { unlocks } from './unlocked.svelte'
 import {
-  fitted,
   type Held,
   isFull,
   knownThere,

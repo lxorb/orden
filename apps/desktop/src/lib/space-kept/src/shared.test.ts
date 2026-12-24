@@ -11,6 +11,7 @@ interface Server {
   lost: 'asked' | 'answer' | 'refused' | null
   sent: number
   drops: boolean
+  refuses: boolean
   role: string
   listed: (() => void) | null
   answering: Promise<void> | null
@@ -21,6 +22,7 @@ const server = vi.hoisted((): Server => ({
   lost: null,
   sent: 0,
   drops: false,
+  refuses: false,
   role: 'owner',
   listed: null,
   answering: null,
@@ -28,8 +30,10 @@ const server = vi.hoisted((): Server => ({
 const Refused = vi.hoisted(
   () =>
     class extends Error {
-      readonly status = 409
-      constructor(readonly body: unknown) {
+      constructor(
+        readonly body: unknown,
+        readonly status = 409,
+      ) {
         super('refused')
       }
     },
@@ -41,6 +45,7 @@ vi.mock('../../accounts/src/api', () => {
     server.meanwhile = server.lost = null
     await server.answering
     if (lost === 'asked') throw new Error('offline')
+    if (server.refuses) throw new Refused({ error: 'that is too much' }, 400)
     if (lost === 'refused') throw new Refused({ error: 'that has changed since', ...server.held })
     meanwhile?.()
     const names = Object.keys(written)
@@ -60,6 +65,7 @@ vi.mock('../../accounts/src/api', () => {
       loadSpaces: () => Promise.resolve(server.listed?.()),
     },
     fromServer: (error: unknown) => error instanceof Refused,
+    turnedDown: (error: unknown) => error instanceof Refused,
     api: {
       saveSpacePart: (_token: string, _id: string, _part: string, { was, ...written }: Wire) =>
         save(written, was as Wire),
@@ -200,7 +206,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()
   server.sent = 0
-  server.drops = false
+  server.drops = server.refuses = false
   server.role = 'owner'
   server.listed = null
   return () => vi.useRealTimers()
@@ -272,11 +278,31 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
     await settled()
     expect([server.sent, lists]).toEqual([1, 0])
     await here.adopt()
-    server.drops = false
     await settled()
-    await here.adopt()
+    expect(server.sent).toBe(1)
+    server.drops = false
+    await start(kind).adopt()
     await settled()
     expect(kind.on(0)).toBe(true)
+  })
+  test('is not asked again unchanged once the account refused it, and what is changed after it is', async () => {
+    server.held = structuredClone(kind.first)
+    server.refuses = true
+    const here = start(kind)
+    await here.adopt()
+    here.turn(0)
+    for (let listed = 0; listed < 3; listed++) {
+      await settled()
+      await here.adopt()
+    }
+    expect(server.sent).toBe(1)
+    here.turn(1)
+    await settled()
+    expect(server.sent).toBe(2)
+    server.refuses = false
+    here.turn(2)
+    await settled()
+    expect([0, 1, 2].map(kind.on)).toEqual([true, true, true])
   })
   test('is not sent as the app goes, but at the next start', async () => {
     server.held = structuredClone(kind.first)
@@ -412,3 +438,26 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
     expect(server.sent).toBe(2)
   })
 })
+test.each(['icons', 'arranged'] as const)(
+  'a folder moved to a path longer than one may be is told once, without its %s, and what is changed after it is kept (lxorb/orden-issues#2948)',
+  async (part) => {
+    const kind = kinds[part]!
+    server.held = structuredClone(kind.first)
+    const store = part === 'icons' ? new FolderIcons(() => ROOT) : new Arranged(() => ROOT)
+    const dress = (at: string) => (store instanceof Arranged ? store.set(at, ['b.md']) : store.set(at, 'rocket'))
+    await store.adopt(ROOT, server.held, 'me')
+    dress(`${ROOT}/a/${'b'.repeat(160)}`)
+    await elapse(2000)
+    server.sent = 0
+    let lists = 0
+    server.listed = () => {
+      lists += 1
+    }
+    store.moved(`${ROOT}/a`, `${ROOT}/${'a'.repeat(160)}`, ROOT)
+    await elapse(2000)
+    expect([server.sent, lists, map(part)]).toEqual([1, 1, {}])
+    dress(`${ROOT}/c`)
+    await elapse(2000)
+    expect([server.sent, Object.keys(map(part))]).toEqual([2, ['c']])
+  },
+)

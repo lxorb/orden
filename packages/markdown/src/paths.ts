@@ -2,6 +2,20 @@ import { endedWith } from './disk-names'
 
 const FORBIDDEN = /[\\/]|\p{Cc}/gu
 export const withoutForbidden = (name: string): string => name.replace(FORBIDDEN, ' ')
+export const LONGEST_PATH = 300
+const A_DISK = /^[A-Za-z]:/
+export function staysInside(path: string): boolean {
+  return (
+    !path.startsWith('/') &&
+    !path.includes('\\') &&
+    !A_DISK.test(path) &&
+    !/\p{Cc}/u.test(path) &&
+    !path.split('/').includes('..')
+  )
+}
+export const lockable = (key: string) => staysInside(key.replace(A_DISK, '_'))
+export const fitted = (key: string) =>
+  key.length > LONGEST_PATH ? key.slice(0, LONGEST_PATH).replace(/\/?[^/]*$/, '') : key
 function parted(path: string): { folder: string; stem: string; extension: string } {
   const at = path.lastIndexOf('/') + 1
   const dot = path.lastIndexOf('.')
