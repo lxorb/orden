@@ -247,6 +247,8 @@ describe('a line moved past a table', () => {
     [`‸a\n${TABLE}`, `${TABLE}\n\n‸a`],
     [`a\n‸b\n\n${TABLE}`, `a\n\n${TABLE}\n\n‸b`],
     ['‸a\nb', 'b\n‸a'],
+    [`«a\n»${TABLE}`, `${TABLE}\n\n«a»`],
+    ['«> [!note]- a\n> b\n»', '\n«> [!note]- a\n> b»'],
     [`«words\n\n| a» | b |\n| - | - |`, `words\n\n| a | b |\n| - | - |`],
   ])
   turns(moveLineOver(-1), [
