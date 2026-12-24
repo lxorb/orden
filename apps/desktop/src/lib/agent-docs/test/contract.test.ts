@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { DocError, inTurn, plan, readEdits, revOf, touchedBy } from '../src/api'
+import { DocError, plan, readEdits, revOf, touchedBy } from '../src/api'
 
 const followed = vi.hoisted(() => [] as unknown[])
 vi.mock('../../workspace/src/api', () => ({
@@ -18,23 +18,6 @@ describe('a note an agent reads', () => {
   test('was touched by nobody while no agent wrote to it', () => {
     expect(touchedBy('notes/a.md')).toEqual([])
     expect(touchedBy(null)).toEqual([])
-  })
-})
-describe('turns', () => {
-  test('runs taken under one key wait for each other, even past a failure', async () => {
-    const order: string[] = []
-    const first = inTurn('a.md', async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5))
-      order.push('first')
-      throw new Error('refused')
-    })
-    const second = inTurn('a.md', async () => {
-      order.push('second')
-      return 2
-    })
-    await expect(first).rejects.toThrow('refused')
-    await expect(second).resolves.toBe(2)
-    expect(order).toEqual(['first', 'second'])
   })
 })
 describe('the edits an agent asks for', () => {

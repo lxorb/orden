@@ -1,6 +1,7 @@
 import type { Message, Notify, Who } from '@orden/chats'
 import { decide, type Hush, type Ping } from '@orden/chats/notify'
 import type { Notice } from '../../notify/src/api'
+import { onePerKey } from '../../platform/src/api'
 
 export interface Told {
   place: string | null
@@ -52,7 +53,7 @@ export function lineOf(message: Message): string {
 export class ChatNotices {
   private readonly told = new Map<string, number>()
   private readonly showing = new Map<string, number>()
-  private readonly turns = new Map<string, Promise<void>>()
+  private readonly oneAt = onePerKey()
   private readonly rung = new Set<string>()
   constructor(
     private readonly world: NoticeWorld,
@@ -83,13 +84,9 @@ export class ChatNotices {
     this.told.set(chat, Math.max(this.told.get(chat) ?? 0, seq))
   }
   private turn(chat: string, work: () => Promise<void>): void {
-    const next = (this.turns.get(chat) ?? Promise.resolve()).then(work).catch(() => {
+    this.oneAt(chat, work).catch(() => {
       // A message whose people could not be asked about is not told: the chat's count
       // still moves, and the next message is decided as ever.
-    })
-    this.turns.set(chat, next)
-    void next.then(() => {
-      if (this.turns.get(chat) === next) this.turns.delete(chat)
     })
   }
   private async tell(id: string, as: string | null, messages: readonly Message[]): Promise<void> {
