@@ -1240,26 +1240,69 @@ describe('a chat while it answers', () => {
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(3))
     expect(engine.send.mock.calls.map(([, draft]) => draft.text)).toEqual(['first', 'before', 'after'])
   })
-  test.each(['gathered', 'given a model'] as const)(
-    'keeps a message stopped while it is %s, and Stop waits for neither (lxorb/orden-issues#2776)',
-    async (how) => {
-      const chat = await asked(['work', 'home'])
-      await settled()
-      if (how === 'gathered') onTestFinished(held())
-      const models = vi.fn(() => new Promise<never[]>(() => undefined))
-      if (how === 'given a model') engine.models = models
-      stoppable()
-      chat.text = 'my new question'
-      chat.submit(around)
-      await waitFor(() => expect(how === 'gathered' ? gathering.asked : models.mock.calls.length).toBe(1))
-      chat.stop()
-      await waitFor(() => expect(chat.busy).toBe(false))
-      await settled()
-      const id = String(chat.thread?.id)
-      expect(words(chat.thread)).toEqual(['old question', 'my new question'])
-      expect(kept.get('work')?.get(id)?.body).toContain('my new question')
-    },
-  )
+  test('Stop waits for no list of models, and keeps the message in the chat', async () => {
+    const chat = await asked(['work', 'home'])
+    await settled()
+    const models = vi.fn(() => new Promise<never[]>(() => undefined))
+    engine.models = models
+    stoppable()
+    chat.text = 'my new question'
+    chat.submit(around)
+    await waitFor(() => expect(models).toHaveBeenCalled())
+    chat.stop()
+    await waitFor(() => expect(chat.busy).toBe(false))
+    await settled()
+    expect(words(chat.thread)).toEqual(['old question', 'my new question'])
+    expect(kept.get('work')?.get(String(chat.thread?.id))?.body).toContain('my new question')
+  })
+  test('Stop waits for nothing that is gathered, and the message waits in the queue with all it carries', async () => {
+    const chat = await asked(['work', 'home'])
+    await settled()
+    const go = held()
+    engine.send.mockClear()
+    const chip = { kind: 'words' as const, id: 'my file', label: 'my file', text: 'Herons wade.' }
+    const beside = { front: null, selection: 'the shore' }
+    chat.text = 'my new question'
+    chat.chips = [chip]
+    chat.submit(beside)
+    await waitFor(() => expect(gathering.asked).toBe(1))
+    chat.stop()
+    await waitFor(() => expect(chat.busy).toBe(false))
+    expect(chat.queue).toMatchObject([{ text: 'my new question', chips: [chip], around: beside }])
+    go()
+    await settled()
+    expect(engine.send).not.toHaveBeenCalled()
+    expect(words(chat.thread)).toEqual(['old question'])
+    chat.steerQueued(chat.queue[0]!.id)
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
+    expect(engine.send.mock.calls[0]?.[1].attachments).toContainEqual({ label: 'my file', text: 'Herons wade.' })
+  })
+  test('a new chat stopped while the locks are slow sends what is asked next', async () => {
+    const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
+    const locks = fakeLocks()
+    let go: () => void = () => undefined
+    const slowly = new Promise<void>((resolve) => (go = resolve))
+    const request = (name: string, ...rest: [LockOptions, LockGrantedCallback<unknown>]) =>
+      (name.startsWith('orden-ai-answer:') ? slowly : Promise.resolve()).then(() => locks.request(name, ...rest))
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { query: locks.query, request } })
+    onTestFinished(() => {
+      if (had) Object.defineProperty(navigator, 'locks', had)
+      else Reflect.deleteProperty(navigator, 'locks')
+    })
+    const chat = await opened()
+    chat.newThread()
+    engine.send.mockClear()
+    chat.send('first')
+    await settled()
+    chat.stop()
+    await waitFor(() => expect(chat.busy).toBe(false))
+    chat.send('second')
+    await settled()
+    go()
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
+    expect(chat.answeredElsewhere).toBe(false)
+    expect(chat.queue).toEqual([])
+  })
   test('Stop ends at once an answer that waits for the chat to be read, and its words wait in the queue', async () => {
     const chat = await asked()
     await settled()
@@ -1479,7 +1522,7 @@ describe('a chat while it answers', () => {
     await waitFor(() => expect(chat.busy).toBe(false))
     await settled()
     expect(chat.heads.map((one) => one.id)).toContain(id)
-    expect(kept.get('work')?.get(id)?.body).toContain('my new question')
+    expect(chat.queue.map((one) => one.text)).toEqual(['my new question'])
   })
 })
 describe('the panel’s chats and their helpers (#1062)', () => {

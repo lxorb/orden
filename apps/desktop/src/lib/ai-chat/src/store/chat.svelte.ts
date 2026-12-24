@@ -586,7 +586,7 @@ class Chat implements Panel {
       send.settle?.(ended)
       return
     }
-    this.sends.ahead(thread.id, { ...send, at: 'leaving' })
+    this.sends.ahead(thread.id, { ...send, at: 'gathering' })
     if (thread === this.open) this.trouble = null
     const sent = { text, attachments: chips.flatMap(({ label, image }) => (image ? [{ label, image }] : [])) }
     const work = async (signal: AbortSignal): Promise<Ended> => {
@@ -597,13 +597,13 @@ class Chat implements Panel {
       })
       const { front, selection, picked = null } = around
       const gathered = draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
-      const ended = await until(signal, gathered)
-        .catch((error: unknown) => {
-          if (signal.aborted) return sent
-          throw error
-        })
-        .then((draft) => this.sendDraft(thread, { id: send.id, ...draft }, signal))
-        .catch(refused)
+      const draft = await until(signal, gathered).catch((error: unknown) => {
+        if (send.settle) this.sends.drop(thread.id, send.id)
+        return signal.aborted ? endedBy('stopped') : refused(error)
+      })
+      if ('stop' in draft) return draft
+      this.sends.gathered(thread.id, send.id)
+      const ended = await this.sendDraft(thread, { id: send.id, ...draft }, signal).catch(refused)
       if (readOutside(thread.turns)) ended.outside = true
       return ended
     }
@@ -623,7 +623,7 @@ class Chat implements Panel {
     if (!(await this.claimed(thread, signal))) {
       send?.signal?.removeEventListener('abort', stop)
       if (signal.aborted && send?.settle) this.sends.drop(thread.id, send.id)
-      this.yielded(thread, send)
+      this.yielded(thread)
       return signal.aborted ? endedBy('stopped') : null
     }
     let ended = endedBy('end')
@@ -699,8 +699,15 @@ class Chat implements Panel {
       await this.reads.of(id)
       return !signal.aborted && (await claimAnswer(id, () => this.answerLost(id)))
     }
-    const won = await until(signal, claim(), (late) => late && unclaimAnswer(id)).catch(() => false)
-    if (signal.aborted && !won) return false
+    const claiming = claim()
+    const won = await until(signal, claiming).catch(() => false)
+    if (signal.aborted && !won) {
+      const letGo = claiming.then((late) => {
+        if (late) unclaimAnswer(id)
+      })
+      this.lives.keeping(id, letGo)
+      return false
+    }
     this.lives.step(id, { type: 'claimed' })
     if (won && !this.reads.isStale(id)) {
       delete thread.elsewhere
@@ -744,11 +751,11 @@ class Chat implements Panel {
       if (over) void this.readAgain(id)
     })
   }
-  private yielded(thread: Thread, send?: Queued): void {
+  private yielded(thread: Thread): void {
     const { id } = thread
     const was = this.lives.step(id, { type: 'end', until: null })
     this.handBack(thread)
-    this.sends.unsaid(thread, send?.id, cutBy(was).stopped)
+    this.sends.unsaid(thread, undefined, cutBy(was).stopped)
     this.list.again()
     if (thread === this.open) this.redraw()
     if (!thread.elsewhere) void this.readAgain(id)

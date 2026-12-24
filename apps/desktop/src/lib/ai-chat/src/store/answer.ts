@@ -30,6 +30,7 @@ function nextLive(now: LiveAnswer, event: AnswerEvent): Answer | undefined {
   if (event.type === 'asked') return { ...now, sent: null }
   if (event.type === 'stop') return cut('stopped')
   if (event.type === 'lost') return cut('lost')
+  if (event.type === 'keeping') return { ...now, after: event.kept }
   if (event.type === 'kept') return event.kept === after ? { ...now, after: null } : now
   if (event.type !== 'end') return now
   return event.until === null ? over(after) : { at: 'limited', until: event.until, kept: after }
