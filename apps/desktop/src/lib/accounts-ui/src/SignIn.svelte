@@ -68,6 +68,7 @@
         }}
       >
         <input
+          class="orden-ask-field"
           bind:this={emailField}
           bind:value={account.email}
           type="email"
