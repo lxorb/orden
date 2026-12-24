@@ -76,13 +76,6 @@ pub fn under(root: &Path, tool: Tool, name: &str) -> Result<Home, String> {
 pub fn named(app: &AppHandle, tool: Tool, name: Option<&str>) -> Result<Option<Home>, String> {
     name.map(|name| under(&orden_store::ai_accounts::root(app)?, tool, name)).transpose()
 }
-pub fn of(app: &AppHandle, tool: Tool, name: Option<&str>) -> Result<Option<Home>, String> {
-    let home = named(app, tool, name)?;
-    if let Some(home) = &home {
-        home.made()?;
-    }
-    Ok(home)
-}
 pub fn removed(home: &Home) -> Result<(), String> {
     orden_base::paths::unless_missing(orden_base::carry::delete(&home.dir))
         .map_err(|error| format!("could not remove that sign-in: {error}"))

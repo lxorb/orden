@@ -599,7 +599,7 @@ fn links_out_and_in(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
                 waiting.forget(webview.label());
             }
             launch::page_gone(webview.app_handle(), webview.label());
-            orden_ai::ai_cli::page_started(webview.app_handle(), webview.label());
+            orden_ai::ai_cli::page_gone(webview.app_handle(), webview.label());
         }
     });
     builder
