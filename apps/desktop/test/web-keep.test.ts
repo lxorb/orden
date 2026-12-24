@@ -154,6 +154,11 @@ test('a release built again for one main keeps its first and its last build, nev
 test('both workflows that deploy app.orden.so keep the earlier builds once the channels are joined', () => {
   for (const name of ['web-unstable.yml', 'check.yml']) {
     const steps = readFileSync(join(ROOT, '.github/workflows', name), 'utf8')
+    const keeping = steps.split(/^ {6}- /m).filter((step) => step.includes('scripts/web-keep.mjs'))
+    expect(
+      keeping.map((step) => step.includes('continue-on-error')),
+      name,
+    ).toEqual([false])
     expect(steps, name).toMatch(
       /scripts\/web-channels\.sh[\s\S]*scripts\/web-keep\.mjs [^\n]* https:\/\/app\.orden\.so 7 "\$/,
     )
