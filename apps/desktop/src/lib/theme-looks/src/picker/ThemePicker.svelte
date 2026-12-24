@@ -207,10 +207,11 @@
         {#each SCHEME_CHOICES as choice (choice)}
           <button
             type="button"
+            role="radio"
             class:on={choice === keptScheme}
             title={SCHEME_NAMES[choice]}
             aria-label={SCHEME_NAMES[choice]}
-            aria-pressed={choice === keptScheme}
+            aria-checked={choice === keptScheme}
             disabled={!theme.offers(choice)}
             onpointermove={() => theme.offers(choice) && picking.point('scheme', choice)}
             onclick={() => picking.keepScheme(choice)}

@@ -203,8 +203,9 @@
             {#each levels as level (level)}
               <button
                 type="button"
+                role="radio"
                 class:on={level === head.effort}
-                aria-pressed={level === head.effort}
+                aria-checked={level === head.effort}
                 onclick={() => chat.setEffort(level)}>{effortWord(level)}</button
               >
             {/each}
