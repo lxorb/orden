@@ -454,6 +454,9 @@ export class SpaceState {
     this.namesAt = names
     return out
   }
+  belongsAt(entry: EntryRow): string | undefined {
+    return entry.local_path || this.placeOf(entry.id)
+  }
   placeOf(id: string): string | undefined {
     const path = this.paths().get(id)
     const parent = this.shown().entries.get(id)?.parent
