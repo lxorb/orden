@@ -51,18 +51,9 @@ pub(crate) fn carried(list: &Path, now: &str) -> Result<bool, String> {
         .map_err(|error| orden_base::paths::cannot("rename Orden in", list, &error))?;
     Ok(true)
 }
-pub(crate) fn lists(config: Option<PathBuf>, data: Option<PathBuf>) -> Vec<PathBuf> {
-    [
-        config.map(|dir| dir.join("mimeapps.list")),
-        data.map(|dir| dir.join("applications").join("mimeapps.list")),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
-}
 #[cfg(test)]
 mod tests {
-    use super::{aside_of, carried, lists, renamed};
+    use super::{aside_of, carried, renamed};
     use std::fs;
 
     const NOW: &str = "orden.desktop";
@@ -108,17 +99,5 @@ mod tests {
         orden_base::paths::put(aside_of(&list), "an earlier copy").expect("an earlier copy");
         assert_eq!(carried(&list, NOW), Ok(true));
         assert_eq!(fs::read_to_string(aside_of(&list)).expect("the copy"), "an earlier copy");
-    }
-    #[test]
-    fn both_places_a_desktop_keeps_its_list_are_looked_in() {
-        let found = lists(Some("/home/a/.config".into()), Some("/home/a/.local/share".into()));
-        assert_eq!(
-            found,
-            [
-                std::path::PathBuf::from("/home/a/.config/mimeapps.list"),
-                std::path::PathBuf::from("/home/a/.local/share/applications/mimeapps.list"),
-            ]
-        );
-        assert!(lists(None, None).is_empty());
     }
 }

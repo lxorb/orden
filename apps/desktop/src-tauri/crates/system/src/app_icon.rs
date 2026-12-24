@@ -10,46 +10,50 @@ pub struct Source {
     pub class: Option<String>,
 }
 const MOST_KNOWN: usize = 256;
-#[derive(Default)]
-struct App {
-    source: Option<Source>,
-    drawn: Option<Option<String>>,
+enum App {
+    Seen(Source),
+    Drawn { from: Option<Source>, icon: Option<String> },
+}
+impl App {
+    fn from(&self) -> Option<&Source> {
+        match self {
+            App::Seen(from) => Some(from),
+            App::Drawn { from, .. } => from.as_ref(),
+        }
+    }
 }
 static APPS: LazyLock<Mutex<HashMap<String, App>>> = LazyLock::new(Mutex::default);
-fn known(app: &str, change: impl FnOnce(&mut App)) {
-    let mut apps = APPS.held();
+fn keep(apps: &mut HashMap<String, App>, app: &str, now: App) {
     if apps.len() >= MOST_KNOWN && !apps.contains_key(app) {
         apps.clear();
     }
-    change(apps.entry(app.to_owned()).or_default());
+    apps.insert(app.to_owned(), now);
 }
 pub fn seen(app: &str, source: Source) {
-    known(app, |one| {
-        if one.source.as_ref() != Some(&source) {
-            *one = App { source: Some(source), drawn: None };
-        }
-    });
+    let mut apps = APPS.held();
+    if apps.get(app).is_none_or(|one| one.from() != Some(&source)) {
+        keep(&mut apps, app, App::Seen(source));
+    }
 }
 #[tauri::command]
 pub async fn app_icon(app: String) -> Option<String> {
     orden_base::lane::off_the_runtime(move || icon(&app)).await
 }
 fn icon(app: &str) -> Option<String> {
-    let (seen, drawn) =
-        APPS.held().get(app).map(|one| (one.source.clone(), one.drawn.clone())).unwrap_or_default();
-    if let Some(drawn) = drawn {
-        return drawn;
-    }
-    let drawn = seen.clone().or_else(|| platform::find(app)).and_then(|mut source| {
+    let from = match APPS.held().get(app) {
+        Some(App::Drawn { icon, .. }) => return icon.clone(),
+        Some(App::Seen(source)) => Some(source.clone()),
+        None => None,
+    };
+    let icon = from.clone().or_else(|| platform::find(app)).and_then(|mut source| {
         source.path = source.path.map(|path| real_spelling(&path).unwrap_or(path));
         platform::drawn(&source)
     });
-    known(app, |one| {
-        if one.source == seen {
-            one.drawn = Some(drawn.clone());
-        }
-    });
-    drawn
+    let mut apps = APPS.held();
+    if apps.get(app).and_then(App::from) == from.as_ref() {
+        keep(&mut apps, app, App::Drawn { from, icon: icon.clone() });
+    }
+    icon
 }
 #[cfg(any(target_os = "linux", test))]
 mod freedesktop {
@@ -296,38 +300,12 @@ mod tests {
         super::seen("tested app", Source::default());
         assert_eq!(super::icon("tested app"), super::icon("tested app"));
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
-    fn explorer_has_an_icon() {
-        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
-        let source = Source { path: Some(PathBuf::from(root).join("explorer.exe")), class: None };
-        assert!(super::platform::drawn(&source)
-            .is_some_and(|one| one.starts_with("data:image/png;base64,")));
-    }
-    #[cfg(windows)]
-    #[test]
-    fn edge_is_found_by_its_name_without_being_seen() {
-        let found = super::platform::find("msedge");
+    fn an_app_of_the_system_is_found_by_its_name_and_drawn_without_being_seen() {
+        let found = super::platform::find(if cfg!(windows) { "msedge" } else { "Safari" });
         assert!(found
             .and_then(|one| super::platform::drawn(&one))
-            .is_some_and(|one| one.starts_with("data:image/png;base64,")));
-    }
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn safari_is_found_by_its_name_without_being_seen() {
-        let found = super::platform::find("Safari");
-        assert!(found
-            .and_then(|one| super::platform::drawn(&one))
-            .is_some_and(|one| one.starts_with("data:image/png;base64,")));
-    }
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn finder_has_an_icon() {
-        let source = Source {
-            path: Some(PathBuf::from("/System/Library/CoreServices/Finder.app")),
-            class: None,
-        };
-        assert!(super::platform::drawn(&source)
             .is_some_and(|one| one.starts_with("data:image/png;base64,")));
     }
 }

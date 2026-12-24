@@ -18,26 +18,21 @@ pub(crate) fn lifecycle() -> Option<&'static Lifecycle> {
 }
 const UNSTABLE: &str = "unstable";
 const EDGE: &str = "https://github.com/lxorb/orden/releases/download/edge/latest.json";
+const PREFIX: &str = "Orden-";
 const RELEASES: &str = "https://github.com/lxorb/orden/releases/download/";
 fn offered(channel: &str, version: &str, download: &str) -> Result<(), String> {
     let Some(file) = download.strip_prefix(RELEASES).and_then(|rest| rest.rsplit('/').next())
     else {
         return Err(format!("that version is not served from {RELEASES}"));
     };
-    if version.is_empty() || !names(file, version) {
+    let platform = file.strip_prefix(&format!("{PREFIX}{version}-")).unwrap_or_default();
+    if version.is_empty() || !platform.starts_with(|first: char| first.is_ascii_alphabetic()) {
         return Err(format!("{file} is not version {version}"));
     }
     if channel != UNSTABLE && version.contains('-') {
         return Err(format!("{version} is a build of main, not a release"));
     }
     Ok(())
-}
-const PREFIX: &str = "Orden-";
-fn names(file: &str, version: &str) -> bool {
-    file.strip_prefix(PREFIX)
-        .and_then(|rest| rest.strip_prefix(version))
-        .and_then(|rest| rest.strip_prefix('-'))
-        .is_some_and(|platform| platform.starts_with(|first: char| first.is_ascii_alphabetic()))
 }
 fn moved_target(os: &str, built: &str, native: Option<&str>) -> Option<String> {
     let native = native?;

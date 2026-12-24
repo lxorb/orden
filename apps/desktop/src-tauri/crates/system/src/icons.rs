@@ -72,15 +72,19 @@ fn rgba_url(rgba: &[u8], width: u32, height: u32) -> Option<String> {
             ]);
         }
     }
-    let mut png = Vec::new();
-    let mut encoder =
-        png::Encoder::new(&mut png, u32::try_from(out_w).ok()?, u32::try_from(out_h).ok()?);
+    let png = png_of(&out, u32::try_from(out_w).ok()?, u32::try_from(out_h).ok()?)?;
+    Some(data_url("image/png", &png))
+}
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+pub fn png_of(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(&out).ok()?;
+    writer.write_image_data(rgba).ok()?;
     writer.finish().ok()?;
-    Some(data_url("image/png", &png))
+    Some(out)
 }
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -224,19 +228,9 @@ pub fn drawn(image: &objc2_app_kit::NSImage) -> Option<String> {
     (!bytes.is_empty()).then(|| data_url("image/png", &bytes))
 }
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
 
-    pub fn png_of(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
-        let mut out = Vec::new();
-        let mut encoder = png::Encoder::new(&mut out, width, height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().unwrap();
-        writer.write_image_data(rgba).unwrap();
-        writer.finish().unwrap();
-        out
-    }
     fn read_back(url: &str) -> (Vec<u8>, u32, u32) {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(url.trim_start_matches("data:image/png;base64,"))
@@ -245,9 +239,9 @@ pub mod tests {
     }
     #[test]
     fn sends_a_small_png_as_it_is_and_makes_a_large_one_small() {
-        let small = png_of(&[255, 0, 0, 255].repeat(16 * 16), 16, 16);
+        let small = png_of(&[255, 0, 0, 255].repeat(16 * 16), 16, 16).unwrap();
         assert_eq!(png_url(&small), Some(data_url("image/png", &small)));
-        let large = png_of(&[0, 0, 255, 255].repeat(256 * 128), 256, 128);
+        let large = png_of(&[0, 0, 255, 255].repeat(256 * 128), 256, 128).unwrap();
         let (rgba, width, height) = read_back(&png_url(&large).unwrap());
         assert_eq!((width, height), (SIDE, SIDE / 2));
         assert_eq!(&rgba[..4], &[0, 0, 255, 255]);
