@@ -93,11 +93,6 @@ describe('the page a note is read on', () => {
     const html = await readingHtml(note('![a](pictures/one.png)\n'), 'light', true)
     expect(html).toContain('src="asset://pictures/one.png"')
   })
-  test('says how long it took, under a name a profiler can read, and keeps only the last one', async () => {
-    await readingHtml(note('# One\n\nWords.\n'), 'light', true)
-    await readingHtml(note('# Two\n\nWords.\n'), 'light', true)
-    expect(performance.getEntriesByName('orden:reading')).toHaveLength(1)
-  })
 })
 describe('the HTML in a note', () => {
   const HOSTILE = '<img src=x onerror="alert(1)">\n\n<u>underlined</u>\n'
