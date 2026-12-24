@@ -30,7 +30,6 @@ let target: HTMLDivElement
 let drawn: ReturnType<typeof mount>
 beforeEach(() => {
   world.posted.length = 0
-  world.channels.length = 0
   visible = 'visible'
   target = document.createElement('div')
   document.body.append(target)
@@ -62,12 +61,13 @@ const type = (words: string) => {
 }
 const send = () => {
   press('Enter')
-  const task = world.posted.filter((one) => one.kind === 'task').at(-1)
+  const task = world.posted.filter((one) => one.kind === 'quick-add').at(-1)
   expect(task).toBeDefined()
   return task!.id
 }
-const answer = async (id: unknown, ok: boolean) => {
-  world.channels[0]!.onmessage?.(new MessageEvent('message', { data: { kind: 'added', id, ok } }))
+const answer = async (id: unknown, done: boolean) => {
+  const data = { kind: 'answered', from: 'the app', id, done }
+  world.channels[0]!.onmessage?.(new MessageEvent('message', { data }))
   await new Promise((done) => setTimeout(done, 0))
   flushSync()
 }

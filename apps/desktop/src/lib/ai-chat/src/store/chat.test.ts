@@ -1921,7 +1921,9 @@ describe('an answer on its way', () => {
       expect(two.running).toEqual([])
       expect(engine.send).toHaveBeenCalledTimes(1)
       await two.saw(thread.id)
-      expect(toldOthers('thread-fields').map((one) => Object.keys(one.fields as object))).toEqual([['seen']])
+      expect(toldOthers('thread-fields').map((one) => Object.keys((one.what as { fields: object }).fields))).toEqual([
+        ['seen'],
+      ])
       ends.shift()?.()
       await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
       const second = engine.send.mock.calls[1]
@@ -2111,14 +2113,6 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     withLocks({ request: () => Promise.reject(new Error('no')), query: () => Promise.reject(new Error('no')) })
     const chat = await launched()
     const thread = await answeredByB()
-    const line = windowsLine() as (Line & { postMessage: (message: Record<string, unknown>) => void }) | undefined
-    if (!line) throw new Error('no line')
-    const post = line.postMessage
-    line.postMessage = (message: Record<string, unknown>) => {
-      post(message)
-      if (message.kind === 'thread-answering?')
-        queueMicrotask(() => fromWindowB('thread-answering', { id: message.id }))
-    }
     vi.useFakeTimers()
     reads.count = 0
     reads.limit = 20

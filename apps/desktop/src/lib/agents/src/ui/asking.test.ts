@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
+import { Windows } from '../../../platform/src/api'
 import { asking } from './asking.svelte'
 
 const question = (agent: string) => ({
@@ -25,6 +26,23 @@ describe('the reader’s questions', () => {
     expect(await asking.heard(open.id, 0)).toBeNull()
     expect(asking.knows('here', kept.id)).toBe(true)
     expect(await asking.heard(kept.id, 0)).toEqual({ answer: 'that one' })
+  })
+  test('one of another window stays in sight until that window has the answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const other = new Windows(() => new BroadcastChannel('orden:windows'))
+    const ask = { ...question('beside'), id: 'ask_1' }
+    const shown = () => asking.of('beside').length
+    other.say('reader-asked', { ask })
+    await vi.waitFor(() => expect(shown()).toBe(1))
+    asking.answer(ask.id, 'lost')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(shown()).toBe(1)
+    const heard: unknown[] = []
+    other.answers('reader-answer', (answer, id) => heard.push([id, answer]) > 0)
+    asking.answer(ask.id, 'this one')
+    await vi.waitFor(() => expect(shown()).toBe(0))
+    expect(heard).toEqual([['ask_1', 'this one']])
+    vi.useRealTimers()
   })
   test('a wait that was stopped before it began is over at once', async () => {
     const { id } = asking.ask(question('stopped'))

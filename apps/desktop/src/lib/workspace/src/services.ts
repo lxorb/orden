@@ -34,8 +34,7 @@ interface PdfPages {
   readonly keepPaper: (ws: Workspace, note: NoteDoc, path: string) => Promise<void>
 }
 interface WebSites {
-  readonly heldElsewhere: (path: string) => Promise<boolean>
-  readonly showElsewhere: (path: string) => Promise<void>
+  readonly openElsewhere: (path: string, show: boolean) => Promise<boolean>
   readonly asShortcut: (ws: Workspace, path: string) => Promise<string | null>
   readonly convertWebsites: (ws: Workspace) => Promise<number>
   readonly webUrlOf: (text: string | null) => Promise<string | null>
@@ -110,8 +109,7 @@ let served: WorkspaceServices = {
     }),
   pdfPages: missing,
   sites: {
-    heldElsewhere: () => Promise.resolve(false),
-    showElsewhere: none,
+    openElsewhere: () => Promise.resolve(false),
     asShortcut: () => Promise.resolve(null),
     convertWebsites: () => Promise.resolve(0),
     webUrlOf: () => Promise.resolve(null),

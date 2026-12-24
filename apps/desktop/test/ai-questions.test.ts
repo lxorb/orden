@@ -157,7 +157,7 @@ test('a question is open in every window, answered once from any of them, and go
   const heard = asking.heard(one.id, 60_000)
   there.answer(one.id, 'Here')
   expect(await heard).toEqual({ answer: 'Here' })
-  expect([asking.waiting, there.waiting]).toEqual([[], []])
+  await vi.waitFor(() => expect([asking.waiting, there.waiting]).toEqual([[], []]))
   asking.answer(open(asking).id, 'Mine')
   await vi.waitFor(() => expect(there.waiting).toEqual([]))
   open(there)

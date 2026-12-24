@@ -174,17 +174,18 @@ export class TodoStore {
   todo(id: string): Todo | null {
     return this.todos.find((one) => one.id === id) ?? null
   }
-  async add(from: TodoList | null, patch: TodoPatch & { title: string }): Promise<Result<Todo>> {
-    const made = await this.made(patch)
+  async add(from: TodoList | null, patch: TodoPatch & { title: string }, id = newId()): Promise<Result<Todo>> {
+    const made = await this.made(patch, id)
     if (made.ok) from?.stay(made.value.id)()
     return made
   }
-  private async made(patch: TodoPatch & { title: string }): Promise<Result<Todo>> {
+  private async made(patch: TodoPatch & { title: string }, id: string): Promise<Result<Todo>> {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     const read = checked(patch, await tools())
     if (!read.ok) return read
-    const id = newId()
+    const there = this.todo(id)
+    if (there) return ok(there)
     const now = this.world.now()
     const fields = fieldsOf({
       description: '',

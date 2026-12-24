@@ -1,75 +1,47 @@
 import { untrack } from 'svelte'
-import { invoke } from '../../platform/src/api'
+import { unawaited } from '@orden/contracts'
+import { holdIfFree, invoke, locksHere, oneAtATime, windows } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
-interface Said {
-  window?: unknown
-  held?: unknown
-  ask?: unknown
-  show?: unknown
-  to?: unknown
+const lockOf = (path: string) => `orden:web-page:${path}`
+const webTabs = () => workspace.tabs.filter((one) => one.kind === 'web')
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- how each page is let go; nothing renders from it
+const held = new Map<string, () => void>()
+export async function openElsewhere(path: string, show: boolean): Promise<boolean> {
+  const locks = await (await locksHere())?.query()
+  if (held.has(path) || !locks?.held?.some((one) => one.name === lockOf(path))) return false
+  return !show || (await windows.ask('web-page', path))
 }
-const me = crypto.randomUUID()
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- what the other windows said; nothing renders from it
-const others = new Map<string, Map<string, number>>()
-let mine = new Map<string, number>()
-let channel: BroadcastChannel | null = null
-const say = (what: object) => channel?.postMessage({ window: me, ...what })
-export function heldElsewhere(path: string): boolean {
-  return [...others.values()].some((held) => held.has(path))
-}
-export function showElsewhere(path: string): void {
-  const to = [...others.entries()].find(([, held]) => held.has(path))?.[0]
-  if (to) say({ show: path, to })
-}
-function heard(said: Said) {
-  if (said.ask === true) say({ held: [...mine] })
-  if (typeof said.window !== 'string' || said.window === me) return
-  if (typeof said.show === 'string' && said.to === me) show(said.show)
-  if (!Array.isArray(said.held)) return
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- what one window said; nothing renders from it
-  const theirs = new Map<string, number>()
-  for (const one of said.held as unknown[]) {
-    if (Array.isArray(one) && typeof one[0] === 'string' && typeof one[1] === 'number') {
-      theirs.set(one[0], one[1])
-    }
+const settle = oneAtATime(async () => {
+  for (const [path, free] of held) {
+    if (webTabs().some((one) => one.path === path)) continue
+    held.delete(path)
+    free()
   }
-  others.set(said.window, theirs)
-  settle(said.window, theirs)
-}
-function settle(window: string, theirs: Map<string, number>) {
-  for (const [path, since] of mine) {
-    const other = theirs.get(path)
-    if (other === undefined) continue
-    if (since < other || (since === other && me < window)) continue
-    const tab = workspace.tabs.find((one) => one.kind === 'web' && one.path === path)
-    if (tab) workspace.asUnsaved(tab, tab)
+  for (const tab of webTabs()) {
+    const { path } = tab
+    if (path === null || held.has(path)) continue
+    const free = await holdIfFree(lockOf(path))
+    if (free) held.set(path, free)
+    else if (tab.path === path) workspace.asUnsaved(tab, tab)
   }
-}
-function show(path: string) {
-  const tab = workspace.tabs.find((one) => one.kind === 'web' && one.path === path)
-  if (!tab) return
-  workspace.activate(tab.id)
-  void invoke('show_window').catch(() => undefined)
-}
+})
 let started = false
 function start(): void {
-  if (started || typeof BroadcastChannel !== 'function' || typeof window === 'undefined') return
+  if (started || typeof window === 'undefined') return
   started = true
-  channel = new BroadcastChannel('orden:web-notes')
-  channel.onmessage = (event: MessageEvent<Said>) => {
-    heard(event.data)
-  }
-  say({ ask: true })
-  window.addEventListener('pagehide', () => say({ held: [] }))
+  windows.answers('web-page', (path: string) => {
+    const tab = webTabs().find((one) => one.path === path)
+    if (!tab) return null
+    workspace.activate(tab.id)
+    unawaited(invoke('show_window').catch(() => undefined))
+    return true
+  })
   $effect.root(() => {
     $effect(() => {
-      const paths = workspace.tabs.flatMap((one) => (one.kind === 'web' && one.path !== null ? [one.path] : []))
+      const paths = webTabs().map((one) => one.path)
       untrack(() => {
-        const now = Date.now()
-        mine = new Map(paths.map((path) => [path, mine.get(path) ?? now]))
-        say({ held: [...mine] })
-        for (const [window, theirs] of others) settle(window, theirs)
+        if (paths.length || held.size) void settle()
       })
     })
   })

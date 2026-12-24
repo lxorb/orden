@@ -411,12 +411,10 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
   }
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
-  test('a window that says nothing has gone, and the thread can be written again', async () => {
+  test('an answer nobody holds is stopped, and the thread can be written again', async () => {
     const thread = answeringOne()
     inFile(thread)
-    const reading = readThread('work', thread.id)
-    await vi.advanceTimersByTimeAsync(2_000)
-    const read = await reading
+    const read = await readThread('work', thread.id)
     expect(read?.elsewhere).toBeUndefined()
     expect(read?.turns[0]?.parts.at(-1)).toEqual({ kind: 'notice', code: 'stopped', text: '' })
     const before = writes.length
@@ -426,8 +424,6 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
   test('an answer whose lock nobody holds is over at once, without asking the windows', async () => {
     const thread = answeringOne()
     inFile(thread)
-    const asked: unknown[] = []
-    const stop = other.hear('thread-answering?', (said) => asked.push(said.id))
     const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
@@ -441,11 +437,9 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
       const read = await readThread('work', thread.id)
       expect(read?.elsewhere).toBeUndefined()
       expect(read?.turns[0]?.parts.at(-1)).toEqual({ kind: 'notice', code: 'stopped', text: '' })
-      expect(asked).toEqual([])
     } finally {
       if (had) Object.defineProperty(navigator, 'locks', had)
       else Reflect.deleteProperty(navigator, 'locks')
-      stop()
     }
   })
   test.each(['keeps the change', 'closes before it kept the change'])(
@@ -470,10 +464,10 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
       await keepThread(Object.assign(read, { title: 'Herons' }))
       await elapse(5_000)
       expect(writes).toHaveLength(before)
-      expect(told.map((one) => one.fields)).toEqual([{ title: 'Herons', pinned: null }])
+      expect(told.map((one) => one.what)).toEqual([{ id: thread.id, fields: { title: 'Herons', pinned: null } }])
       expect(keepOwed()).toHaveLength(1)
       if (how === 'keeps the change') {
-        other.say('thread-fields-kept', { id: thread.id, change: told[0]?.change })
+        other.say('answered', { id: told[0]?.id, done: true })
         await elapse(5_000)
         expect(writes).toHaveLength(before)
       } else {
@@ -491,10 +485,12 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
     await keepThread(thread)
     onTestFinished(() => unclaimAnswer(thread.id))
     const kept: unknown[] = []
-    onTestFinished(other.hear('thread-fields-kept', (said) => kept.push([said.change, writes.at(-1)])))
-    other.say('thread-fields', { id: thread.id, change: 'c1', fields: { title: 'Herons', pinned: null } })
+    const told = other
+      .ask('thread-fields', { id: thread.id, fields: { title: 'Herons', pinned: null } })
+      .then((done) => kept.push([done, writes.at(-1)]))
     await vi.advanceTimersByTimeAsync(100)
-    expect(kept).toEqual([['c1', writes.at(-1)]])
+    await told
+    expect(kept).toEqual([[true, writes.at(-1)]])
     expect(JSON.parse(writes.at(-1) ?? '{}')).toMatchObject({ title: 'Herons' })
     expect(JSON.parse(writes.at(-1) ?? '{}')).not.toHaveProperty('pinned')
   })
@@ -529,10 +525,9 @@ describe('a file another window is still answering in', () => {
     onTestFinished(() => query.mockRestore())
     expect((await readThread('work', thread.id))?.turns[0]?.parts).toEqual([{ kind: 'text', text: 'Herons' }])
   })
-  test('is asked after among the windows where the locks list but do not work', async () => {
+  test('is left alone for as long as it was written lately, where the locks list but do not work', async () => {
     const thread = newThread('work', 'p', 'm')
     put(thread, 'Her', { answering: 'm1', answeringAt: Date.now() })
-    onTestFinished(other.hear('thread-answering?', ({ id }) => other.say('thread-answering', { id })))
     const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
     const locks = {
       query: () => Promise.resolve({ held: [] }),
@@ -544,6 +539,8 @@ describe('a file another window is still answering in', () => {
       else Reflect.deleteProperty(navigator, 'locks')
     })
     expect((await readThread('work', thread.id))?.elsewhere).toBe(true)
+    put(thread, 'Her', { answering: 'm1', answeringAt: Date.now() - 4 * 60_000 })
+    expect((await readThread('work', thread.id))?.elsewhere).toBeUndefined()
   })
   test('is told by who holds the answer, so a tab made as a copy of that window does not cut it off', async () => {
     const thread = newThread('work', 'p', 'm')

@@ -1919,13 +1919,7 @@ class Workspace {
       this.showTab(held, how)
       return
     }
-    if (isDesktop) {
-      const { sites } = services()
-      if (await sites.heldElsewhere(path)) {
-        if (how.activate !== false) unawaited(sites.showElsewhere(path))
-        return
-      }
-    }
+    if (isDesktop && (await services().sites.openElsewhere(path, how.activate !== false))) return
     if (!isWebTarget(path) && !canWriteAt(path)) {
       await this.browseOldWebsite(path, how)
       return

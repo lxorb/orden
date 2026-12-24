@@ -47,8 +47,7 @@ serveWorkspace({
 if (__ORDEN_APP__ === 'orden') {
   serveWorkspace({
     sites: {
-      heldElsewhere: async (path) => (await oneWindow()).heldElsewhere(path),
-      showElsewhere: async (path) => (await oneWindow()).showElsewhere(path),
+      openElsewhere: async (path, show) => (await oneWindow()).openElsewhere(path, show),
       asShortcut: async (ws, path) => (await websiteConverting()).asShortcut(ws, path),
       convertWebsites: async (ws) => (await websiteConverting()).convertWebsites(ws),
       webUrlOf: async (text) => (await webNotes()).webUrlOf(text),

@@ -98,46 +98,21 @@ export function branchThread(thread: Thread, upTo: string, title?: string): Thre
     updated: now,
   }
 }
-const SAYS_WITHIN = 1_500
 const KEEP_WAITS = { first: 30_000, most: 300_000 }
 function answeringHere(id: string): Thread | null {
   const thread = oneHere(id)
   return thread?.answering && !thread.elsewhere ? thread : null
 }
-function saidAnswering(id: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const stop = windows.hear('thread-answering', (said) => {
-      if (said.id !== id) return
-      clearTimeout(timer)
-      stop()
-      resolve(true)
-    })
-    const timer = setTimeout(() => {
-      stop()
-      resolve(false)
-    }, SAYS_WITHIN)
-    windows.say('thread-answering?', { id })
-  })
-}
 let answersOthers = false
 function answerOthers(): void {
   if (answersOthers) return
   answersOthers = true
-  heardOf('thread-answering?')((id) => {
-    if (answeringHere(id)) windows.say('thread-answering', { id })
-  })
-  windows.hear('thread-fields', ({ id, change, fields }) => {
-    const thread = isString(id) ? answeringHere(id) : null
-    if (!thread || !isRecord(fields)) return
+  windows.answers('thread-fields', async ({ id, fields }: { id: string; fields: Fields }) => {
+    const thread = answeringHere(id)
+    if (!thread) return null
     putFields(thread, fields)
-    void keepThread(thread)
-      .then(() => {
-        if (!isLost(thread.id)) windows.say('thread-fields-kept', { id, change })
-      })
-      .catch(() => undefined)
-  })
-  windows.hear('thread-fields-kept', ({ id, change }) => {
-    if (isString(id) && asked.get(id)?.change === change) fieldsKept(id)
+    await keepThread(thread)
+    return !isLost(id)
   })
 }
 type Fields = Record<string, unknown>
@@ -184,7 +159,12 @@ function askFields({ id, space }: Thread, fields: Fields): void {
   }
   one.change = crypto.randomUUID()
   one.fields = { ...one.fields, ...fields }
-  windows.say('thread-fields', { id, change: one.change, fields: one.fields })
+  tellFields(id, one)
+}
+function tellFields(id: string, { change, fields }: Asked): void {
+  void windows.ask('thread-fields', { id, fields }, change).then((kept) => {
+    if (kept && asked.get(id)?.change === change) fieldsKept(id)
+  })
 }
 async function untilKept(space: string, id: string, one: Asked): Promise<void> {
   const waiting = () => asked.get(id) === one
@@ -194,7 +174,7 @@ async function untilKept(space: string, id: string, one: Asked): Promise<void> {
     try {
       const read = mine ? await readThread(space, id).catch(() => undefined) : undefined
       if (!waiting()) return true
-      if (!mine || read?.elsewhere) windows.say('thread-fields', { id, change: one.change, fields: one.fields })
+      if (!mine || read?.elsewhere) tellFields(id, one)
       else if (read !== undefined) {
         if (read) await keepThread(read).catch(() => undefined)
         fieldsKept(id)
@@ -352,7 +332,7 @@ async function fileOf(space: string, id: string): Promise<{ thread: Thread; valu
     if (!text || !isRecord(value)) return null
     const marked = isString(value.answering) && text !== over
     const at = marked ? (await whoAnswers())(id) : 'nowhere'
-    const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value) && (await saidAnswering(id)))
+    const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
     if (!marked || elsewhere) {
       const thread = threadIn(elsewhere ? value : withLeft(id, value), elsewhere)
       return thread && { thread, value, text }

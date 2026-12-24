@@ -70,7 +70,7 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
     await expect(sites.asShortcut(workspace, '/s/Trip/Notes.md')).resolves.toBe(null)
     await expect(sites.webUrlOf('---\nurl: https://example.com\n---\n')).resolves.toBe(null)
     await expect(sites.convertWebsites(workspace)).resolves.toBe(0)
-    await expect(sites.heldElsewhere('/s/Trip/Notes.md')).resolves.toBe(false)
+    await expect(sites.openElsewhere('/s/Trip/Notes.md', true)).resolves.toBe(false)
   })
   test('has no terminal to preview', async () => {
     const { askOf } = await import('../src/lib/overview/src/warm')

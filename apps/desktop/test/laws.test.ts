@@ -403,9 +403,7 @@ test('windows ring each other on one channel; a channel of its own is only a que
     'lib/hub/src/hub.svelte.ts',
     'lib/platform/src/locks.ts',
     'lib/platform/src/windows.ts',
-    'lib/quick-add/src/channel.ts',
     'lib/web-backend/src/web/carry-database.ts',
-    'lib/web-tab/src/one-window.svelte.ts',
   ]
   const own = files.filter((one) => one.text.includes('new BroadcastChannel(')).map((one) => one.name)
   expect(own.sort()).toEqual(ASKING)

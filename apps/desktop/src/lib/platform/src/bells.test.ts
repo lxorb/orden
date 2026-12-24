@@ -104,3 +104,59 @@ test('whatever bells are lost, doubled or late, and whichever window froze or di
     for (const one of all) one.stop()
   }
 })
+test('whatever messages are lost, doubled or late, a question answered yes was done, once, by the window that holds the thing', async () => {
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const below = diced(seed)
+    const room = new Room(below)
+    const [mine, ...others] = [0, 1, 2].map(() => room.line())
+    const [asker, ...holders] = [mine!, ...others].map(
+      (line) =>
+        new Windows(
+          () => line,
+          () => undefined,
+        ),
+    )
+    let holds = 0
+    const ran: string[] = []
+    for (const [at, one] of holders.entries())
+      one.answers('quick-add', async (what: string, id) => {
+        if (at !== holds) return null
+        await wait(below(400))
+        if (below(5) === 0) throw new Error('the disk did not answer')
+        if (below(5) === 0) return false
+        ran.push(`${what} ${id}`)
+        return true
+      })
+    for (let count = 0; count < 5; count += 1) {
+      const id = String(count)
+      holds = below(2)
+      for (let tries = 1, done = false; !done; tries += 1) {
+        const lost = tries < 5 && below(2) > 0
+        for (const line of [mine!, ...others]) room.lines.set(line, { frozen: lost && below(2) > 0 })
+        const asked = asker!.ask('quick-add', 'milk', id)
+        await pass(10_000)
+        done = await asked
+        if (done) expect(ran, `seed ${String(seed)}`).toContain(`milk ${id}`)
+      }
+    }
+    expect(ran).toEqual([0, 1, 2, 3, 4].map((id) => `milk ${String(id)}`))
+  }
+})
+test('a window that does not hold the thing stays silent, so the one that does is heard, and a yes is for its own question only', async () => {
+  const room = new Room(() => 1)
+  const [asker, other, holder] = [0, 1, 2].map(() => {
+    const line = room.line()
+    return new Windows(
+      () => line,
+      () => undefined,
+    )
+  })
+  for (const ask of ['quick-add', 'web-page'] as const) other!.answers(ask, () => null)
+  holder!.answers('quick-add', async () => {
+    await wait(50)
+    return true
+  })
+  const asked = [asker!.ask('web-page', '/Site.url'), asker!.ask('quick-add', 'milk')]
+  await pass(10_000)
+  expect(await Promise.all(asked)).toEqual([false, true])
+})

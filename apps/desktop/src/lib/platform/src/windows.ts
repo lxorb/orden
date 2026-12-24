@@ -9,6 +9,9 @@ export interface Said {
   [field: string]: unknown
 }
 export type Bell = 'pass' | 'todos' | 'time' | 'rows' | 'locks' | `internal:${string}`
+export type Ask = 'quick-add' | 'reader-answer' | 'thread-fields' | 'web-page'
+type Done = boolean | null
+const ANSWERED_WITHIN = 10_000
 type Look = () => Promise<void>
 export interface Following {
   look: Look
@@ -81,6 +84,40 @@ export class Windows {
   follow(bell: Bell, version: () => Promise<unknown>, read: () => Promise<unknown>): Following {
     const look = followed(version, read)
     return { look, stop: this.reads(bell, look) }
+  }
+  ask(ask: Ask, what: unknown, id: string = crypto.randomUUID()): Promise<boolean> {
+    return new Promise((resolve) => {
+      const over = (done: boolean) => {
+        clearTimeout(limit)
+        unheard()
+        resolve(done)
+      }
+      const unheard = this.hear('answered', (said) => {
+        if (said.id === id) over(said.done === true)
+      })
+      const limit = setTimeout(() => over(false), ANSWERED_WITHIN)
+      this.post({ kind: ask, id, what })
+    })
+  }
+  answers(ask: Ask, run: (what: never, id: string) => Done | Promise<Done>): () => void {
+    const runs = new Map<string, Promise<Done>>()
+    const running = async (what: unknown, id: string): Promise<Done> => {
+      try {
+        return await run(what as never, id)
+      } catch (error) {
+        log('warn', `${ask} was not done: ${String(error)}`)
+        return false
+      }
+    }
+    return this.hear(ask, (said) => {
+      const { id, what } = said as Said & { id: string }
+      const one = runs.get(id) ?? running(what, id)
+      runs.set(id, one)
+      void one.then((done) => {
+        if (!done) runs.delete(id)
+        if (done !== null) this.post({ kind: 'answered', id, done })
+      })
+    })
   }
   private lookAgain(): void {
     for (const look of [...this.looks]) look()

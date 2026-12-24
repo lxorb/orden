@@ -1,25 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { invoke, region, whenBack } from '../../platform/src/api'
-  import { asking, talking } from './channel'
+  import { invoke, region, whenBack, windows } from '../../platform/src/api'
+  import { quickAdd } from './asked.svelte'
   import type { Entry } from './entry'
   import QuickAdd from './QuickAdd.svelte'
+  import { sent } from './sent'
 
-  let langs = $state<string[]>([region()])
-  let smart = $state(true)
   let shown = $state(0)
-  const { say, close } = talking((said) => {
-    if (said.kind === 'added') asked.answered(said.id, said.ok)
-    if (said.kind === 'world') [langs, smart] = [[said.lang], said.smart]
-  })
-  const asked = asking(say, 10_000)
   const hide = (raise = false) => void invoke('quick_add_hide', { raise }).catch(() => undefined)
   let sending = 0
   let failed = false
   async function added(entry: Entry, open: boolean): Promise<boolean> {
     sending++
     try {
-      const ok = await asked.ask(entry, open)
+      const ok = await sent(entry, open)
       failed = !ok
       return ok
     } finally {
@@ -31,9 +25,9 @@
     hide()
   }
   onMount(() => {
+    windows.say('hello')
     const again = () => {
       if (!sending && !failed) shown++
-      say({ kind: 'hello' })
     }
     if (document.visibilityState === 'visible') again()
     const stopBack = whenBack(again)
@@ -42,7 +36,6 @@
     return () => {
       stopBack()
       window.removeEventListener('blur', left)
-      close()
     }
   })
 </script>
@@ -50,8 +43,8 @@
 <main>
   {#key shown}
     <QuickAdd
-      {langs}
-      {smart}
+      langs={[region()]}
+      smart={quickAdd.smart.on}
       dictates={false}
       onsubmit={added}
       ondone={hide}

@@ -32,8 +32,10 @@ class Asking {
       if (!this.find(theirs.id)) this.put(theirs.id, { ask: theirs, state: 'theirs', from })
     })
     windows.hear('reader-gone', ({ id }) => this.put(String(id), null))
-    windows.hear('reader-answer', ({ id, answer }) => {
-      if (this.find(String(id))?.state === 'open') this.answer(String(id), typeof answer === 'string' ? answer : null)
+    windows.answers('reader-answer', (answer: string | null, id) => {
+      if (this.find(id)?.state !== 'open') return null
+      this.answer(id, answer)
+      return true
     })
     windows.hear('reader-asked?', () => {
       for (const { ask, state } of this.all) if (state === 'open') windows.say('reader-asked', { ask })
@@ -97,8 +99,7 @@ class Asking {
     const one = this.find(id)
     if (!one || one.state === 'answered') return
     if (one.state === 'theirs') {
-      windows.say('reader-answer', { id, answer })
-      this.put(id, null)
+      void windows.ask('reader-answer', answer, id).then((done) => done && this.put(id, null))
       return
     }
     const said = { answer }

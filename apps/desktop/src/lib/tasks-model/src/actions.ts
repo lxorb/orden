@@ -34,10 +34,10 @@ export async function addTask(text: string, options: { typed?: boolean } = {}): 
   const read = parseTodo(said, [region()], new Date())
   return addEntry({ ...read, title: read.title.trim() || said })
 }
-export async function addEntry(entry: TodoPatch & { title: string }): Promise<Todo | null> {
+export async function addEntry(entry: TodoPatch & { title: string }, id?: string): Promise<Todo | null> {
   const { title, description: whole } = titledOf(entry.title)
   const description = fittedDescription([whole, entry.description].filter(Boolean).join('\n\n'))
-  const made = await todos.add(NO_LIST, { ...entry, title, description })
+  const made = await todos.add(NO_LIST, { ...entry, title, description }, id)
   return made.ok ? made.value : null
 }
 export async function listed(): Promise<{ total: number; tasks: TaskOut[] }> {
