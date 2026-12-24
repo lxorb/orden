@@ -1391,6 +1391,46 @@ describe('a chat while it answers', () => {
     await settled()
     expect([chat.thread?.provider, chat.thread?.model]).toEqual(['other', 'm2'])
   })
+  test('goes on with what it began with when another model, effort and speed are chosen, and the next one has them (lxorb/orden-issues#2845)', async () => {
+    const chat = await asked()
+    const thread = chat.thread!
+    const { ai } = await import('../../../ai-providers/src/store.svelte')
+    const provider = ai.providerFor('ask')!
+    vi.spyOn(ai, 'provider').mockImplementation((id) => ({ ...provider, id }))
+    chat.models = {
+      p: [{ id: 'm', name: 'M', efforts: ['auto', 'high'], window: 200_000 } as never],
+      q: [{ id: 'theirs', name: 'Theirs', efforts: ['auto', 'high'], fast: true, window: 32_000 } as never],
+    }
+    const used = { input: 700, cached: 0, output: 1, reasoning: 0, window: 200_000 }
+    const runsWith = () => ({
+      provider: thread.provider,
+      model: thread.model,
+      effort: thread.effort,
+      fast: !!thread.fast,
+    })
+    engine.release.mockClear()
+    stoppable()
+    chat.text = 'second'
+    chat.submit(around)
+    await waitFor(() => expect(words(thread).at(-1)).toBe('second'))
+    const began = runsWith()
+    thread.usage = used
+    await chat.chooseModel('q', 'theirs')
+    chat.setEffort('high')
+    chat.setFast(true)
+    chat.setMode('auto')
+    const chosen = { provider: 'q', model: 'theirs', effort: 'high', fast: true }
+    expect(runsWith()).toEqual(began)
+    expect(chat.head).toMatchObject({ ...chosen, mode: 'auto', usage: used })
+    expect(thread.mode).toBe('auto')
+    expect(engine.release).not.toHaveBeenCalled()
+    await waitFor(() => expect(onDisk(thread.id)).toMatchObject(chosen))
+    chat.stop()
+    await waitFor(() => expect(chat.busy).toBe(false))
+    expect(runsWith()).toEqual(chosen)
+    expect(chat.head?.usage).toMatchObject({ input: 0, window: 32_000 })
+    await waitFor(() => expect(engine.release).toHaveBeenCalledTimes(1))
+  })
   test('keeps the message of a chat whose delete was refused while it was gathered', async () => {
     const chat = await asked(['work', 'home'])
     const id = String(chat.thread?.id)

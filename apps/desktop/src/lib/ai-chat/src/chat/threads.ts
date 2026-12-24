@@ -83,8 +83,8 @@ export function forgetCutCompaction(thread: Thread): void {
   if (!thread.turns.some((one) => one.id === thread.compaction?.upTo)) delete thread.compaction
 }
 export function branchThread(thread: Thread, upTo: string, title?: string): Thread {
-  const copy = copied(thread)
-  takeBack(copy)
+  const copy = copied({ ...thread, ...thread.own })
+  delete copy.own
   const at = copy.turns.findIndex((one) => one.id === upTo)
   if (at >= 0) copy.turns = copy.turns.slice(0, at + 1)
   forgetCutCompaction(copy)
@@ -151,21 +151,29 @@ interface Asked {
   done: Promise<void>
 }
 const asked = new Map<string, Asked>()
+const CHOSEN = ['provider', 'model', 'effort', 'fast'] as const
 export function putFields(thread: Thread, fields: Fields): void {
+  const held = thread.own?.provider === undefined ? null : thread.own
   for (const [name, value] of Object.entries(fields)) {
-    if (thread.own) Reflect.deleteProperty(thread.own, name)
-    if (value === null) Reflect.deleteProperty(thread, name)
-    else Object.assign(thread, { [name]: value })
+    if (held && CHOSEN.some((one) => one === name)) Object.assign(held, { [name]: value ?? undefined })
+    else if (!held || name !== 'usage') {
+      if (thread.own) Reflect.deleteProperty(thread.own, name)
+      if (value === null) Reflect.deleteProperty(thread, name)
+      else Object.assign(thread, { [name]: value })
+    }
   }
 }
 type Own = NonNullable<Thread['own']>
 export function lend(thread: Thread, fields: Own): void {
   const names = Object.keys(fields) as (keyof Own)[]
-  thread.own = Object.fromEntries(names.map((name) => [name, thread[name]]))
+  thread.own = { ...Object.fromEntries(names.map((name) => [name, thread[name]])), ...thread.own }
   Object.assign(thread, fields)
 }
+export const hold = (thread: Thread): void =>
+  lend(thread, Object.fromEntries(CHOSEN.map((name) => [name, thread[name]])))
 export function takeBack(thread: Thread): void {
   Object.assign(thread, thread.own)
+  if (!thread.fast) delete thread.fast
   delete thread.own
 }
 function askFields({ id, space }: Thread, fields: Fields): void {
