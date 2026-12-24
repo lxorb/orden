@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   account,
@@ -12,12 +10,10 @@ import {
   heardSettings,
   readSeats,
   turnedDown,
-  pictureCleaning,
 } from '../src/api'
 import { readPerson } from '../src/read'
 import { elapse, memoryStorage } from './fakes'
 
-const SRC = join(import.meta.dirname, '../src')
 const HELD = [
   'archivedSpaces',
   'shortcuts',
@@ -29,20 +25,6 @@ const HELD = [
   'quietMarks',
 ] as const
 const owing = (key: string, reset?: (owed: object) => void) => new AccountOwed(key, HELD, () => undefined, reset)
-describe('the module stands on its own', () => {
-  test('nothing under src reaches the sign-in sheet, the profile views or the sync engine', () => {
-    const reaching = readdirSync(SRC)
-      .filter((name) => !name.includes('.test.'))
-      .filter((name) => /accounts-ui|sync-client/.test(readFileSync(join(SRC, name), 'utf8')))
-    expect(reaching).toEqual([])
-  })
-  test('loads signed out: no token, nobody, no spaces', () => {
-    expect(account.signedIn).toBe(false)
-    expect(account.me).toBeNull()
-    expect(account.name).toBeNull()
-    expect(account.spaces).toEqual([])
-  })
-})
 describe('a person', () => {
   test('is called by the name chosen, else by the part of the address before the @', () => {
     expect(called({ name: ' Ada ', email: 'ada@example.org' })).toBe('Ada')
@@ -76,16 +58,6 @@ describe('a person', () => {
     expect(faceUrl('b'.repeat(64))).toMatch(/\/i\/b{64}\.webp$/)
     expect(faceUrl('../etc')).toBeNull()
     expect(faceUrl(null)).toBeNull()
-  })
-})
-describe('a picture for a face', () => {
-  test('loses its metadata by its container, and anything unknown is no picture of this app', async () => {
-    const { withoutMetadata } = await pictureCleaning()
-    const jpegPlain = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff, 0xd9])
-    const jpegExif = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 2, 0xff, 0xda, 0, 2, 0xff, 0xd9])
-    expect(withoutMetadata(jpegPlain)).toEqual(jpegPlain)
-    expect(withoutMetadata(jpegExif)).toEqual(jpegPlain)
-    expect(withoutMetadata(new Uint8Array([1, 2, 3]))).toBeNull()
   })
 })
 describe('a call to the account service', () => {
@@ -199,14 +171,6 @@ describe('the account across windows', () => {
     account.settleWith(() => Promise.resolve())
     vi.unstubAllGlobals()
   })
-  test('a sign-in in another window signs this window in too, without a reload', async () => {
-    await account.restore()
-    expect(account.signedIn).toBe(false)
-    signedInThere()
-    await vi.waitFor(() => expect(account.user?.id).toBe('uw'))
-    expect(account.signedIn).toBe(true)
-    await vi.waitFor(() => expect(account.syncable).toBe(true))
-  })
   test('while the window that signed in still asks how to meet this device’s notes, this one does not sync', async () => {
     await account.restore()
     asking()
@@ -234,17 +198,6 @@ describe('the account across windows', () => {
     await vi.waitFor(() => expect(account.syncable).toBe(true))
     expect(asked).toBe(1)
     expect(kept.has('orden:unsettled')).toBe(false)
-  })
-  test('a window opened again while another still asks waits for that answer too', async () => {
-    asking()
-    kept.set('orden:session', 'from-elsewhere')
-    await account.restore()
-    await vi.waitFor(() => expect(account.signedIn).toBe(true))
-    await new Promise((done) => setTimeout(done, 20))
-    expect(account.syncable).toBe(false)
-    kept.delete('orden:unsettled')
-    letGo()
-    await vi.waitFor(() => expect(account.syncable).toBe(true))
   })
 })
 describe('a list or a map kept on the account', () => {

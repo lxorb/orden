@@ -105,12 +105,6 @@ describe('the pasted token', () => {
     expect(connectors.token?.readOnly).toBe(true)
     expect(connectors.readOnly).toBe(false)
   })
-  test('says why a mint did not happen', async () => {
-    server.refuse = true
-    await connectors.createToken()
-    expect(connectors.freshToken).toBeNull()
-    expect(connectors.error).toBe('the service said no')
-  })
   test('says why a revoke did not happen, and keeps showing the token', async () => {
     await connectors.createToken()
     server.refuse = true
@@ -139,9 +133,10 @@ describe('another account signing in on this device', () => {
     expect(connectors.freshToken).toBeNull()
     expect(connectors.busy).toBe(false)
   })
-  test('starts without the last one’s error', async () => {
+  test('starts without the last one’s error, which said why no token was made', async () => {
     server.refuse = true
     await connectors.createToken()
+    expect([connectors.freshToken, connectors.error]).toEqual([null, 'the service said no'])
     switchTo('other')
     expect(connectors.error).toBeNull()
   })
