@@ -84,9 +84,11 @@ export async function versionBack(held: Held, id: string, rev: number): Promise<
   })
 }
 export async function historyCleared(held: Held, id: string): Promise<Change> {
-  const { row, item } = heldItem(held, id)
+  const { row } = heldItem(held, id)
   const unsent = [...(await unsentFiles(deviceRows, id))]
-  const unlisted = unsent.filter((file) => !item.attachments.some((one) => one.id === file))
+  const places = [...held.places.values()].filter((one) => one.row.id === id)
+  const listed = new Set(places.flatMap(({ item }) => item.attachments.map((one) => one.id)))
+  const unlisted = unsent.filter((file) => !listed.has(file))
   return { dropVersions: [row], ...(await forgottenUploads(deviceRows, id, unlisted)) }
 }
 export async function deletedItems(held: Held): Promise<Item[]> {

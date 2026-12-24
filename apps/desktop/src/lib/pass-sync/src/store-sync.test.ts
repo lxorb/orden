@@ -208,6 +208,22 @@ describe('the store under sync', () => {
       { item: copy.id, file: copied, parts: 1, gone: null },
     ])
   })
+  test('clears the history of an item, and not a file still to be sent from the vault it was moved out of', async () => {
+    const store = await opened()
+    store.fileSource = () => Promise.resolve(null)
+    await store.createVault({ name: 'Work' })
+    const [shown = '', left = ''] = store.vaults.map((one) => one.id).sort()
+    const { id } = await store.create(shown, { ...blank('note'), title: 'Deed' })
+    const [moved] = await readItems()
+    if (!moved) throw new Error('nothing was kept')
+    await store.move([id], left)
+    const scan = { name: 'scan.pdf', type: 'application/pdf', bytes: new Uint8Array([4, 2]) }
+    const { attachments } = await store.attach(id, scan)
+    await store.exclusive(() => Promise.resolve({ change: { items: [{ ...moved, pending: false }] }, answer: null }))
+    expect(store.items).toMatchObject([{ id, vault: shown, attachments: [] }])
+    await store.clearHistory(id)
+    expect(await readFileParts(id, attachments[0]?.id ?? '')).toHaveLength(1)
+  })
   test('keeps what another window wrote last when it takes a renewed vault key', async () => {
     const ahead = await opened()
     const vault = ahead.vaults[0]
