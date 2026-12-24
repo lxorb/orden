@@ -1,7 +1,7 @@
 <script lang="ts">
   import { protection } from '../../../protect/src/api'
   import { untrack } from 'svelte'
-  import { Lit } from '../../../ui-kit/src/api'
+  import { Lit } from '../../../ui-controls/src/api'
   import { dur, slide, insideSpace } from '../../../platform/src/api'
   import { workspace } from '../../../workspace/src/api'
   import type { Thread } from '../../../ai-providers/src/api'

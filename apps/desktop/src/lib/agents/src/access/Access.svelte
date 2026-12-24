@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localDate, dur, slide, keep, storedText, invoke, isDesktop, platform } from '../../../platform/src/api'
-  import { BackLayer, Facts, arrive, held, Unloaded } from '../../../ui-kit/src/api'
+  import { BackLayer, arrive, held, Unloaded } from '../../../ui-kit/src/api'
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { account, connectors } from '../../../accounts/src/api'
@@ -11,7 +11,7 @@
   import AccountSteps from './AccountSteps.svelte'
   import { type Choice, choices, onThisComputer, shownFirst, viaAccount } from './choices'
   import LocalSteps from './LocalSteps.svelte'
-  import { Hint, Segmented, Switch } from '../../../ui-controls/src/api'
+  import { Facts, Hint, Segmented, Switch } from '../../../ui-controls/src/api'
 
   const { ondetail }: { ondetail?: (open: boolean) => void } = $props()
   const CHOICE_KEY = 'orden:access-choice'

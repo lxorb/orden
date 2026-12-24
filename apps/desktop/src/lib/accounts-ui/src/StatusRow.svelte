@@ -1,8 +1,8 @@
 <script lang="ts">
   import { account, changeProfile, stands } from '../../accounts/src/api'
   import { type Box, Glyph } from '../../chat-kit/src/api'
-  import { EditRow, EditSheet, Select } from '../../ui-controls/src/api'
-  import { Portal, retried, Unloaded } from '../../ui-kit/src/api'
+  import { EditRow, EditSheet, Portal, Select } from '../../ui-controls/src/api'
+  import { retried, Unloaded } from '../../ui-kit/src/api'
   import { CLEARS, type Clears, clearsAt, clearsOn } from './clears'
 
   const CLEAR_WORDS: Record<Clears, string> = {

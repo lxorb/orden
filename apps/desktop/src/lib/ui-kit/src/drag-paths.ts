@@ -2,7 +2,7 @@ import type { Bookmark } from '@orden/contracts'
 import type { CarriedFiles } from '@orden/editor'
 import type { Action } from 'svelte/action'
 import type { Platform } from './keys'
-import type { Followed } from './lit.svelte'
+import type { Followed } from './list-keys'
 
 const ONE = 'text/orden-path'
 const MANY = 'text/orden-paths'

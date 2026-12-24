@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Facts, busy, Sweep } from '../../ui-kit/src/api'
+  import { Facts } from '../../ui-controls/src/api'
+  import { busy, Sweep } from '../../ui-kit/src/api'
 
   const DELAY = 200
   let showing = $state(false)

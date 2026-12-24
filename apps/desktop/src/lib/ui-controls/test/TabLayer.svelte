@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { layer } from '../src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { tabLayers } from './tab-layers.svelte'
 
   const { name }: { name: string } = $props()

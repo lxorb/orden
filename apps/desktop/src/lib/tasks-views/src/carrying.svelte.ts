@@ -1,4 +1,5 @@
 import { type Grouping, keepsSort, movedPatch, type Todo, todos as held } from '../../tasks-model/src/api'
+import { slotOf } from '../../ui-controls/src/api'
 import {
   carryTodo,
   carryTodoColumn,
@@ -7,7 +8,6 @@ import {
   isTodoDrag,
   isTreeDrag,
   prompt,
-  slotOf,
   touchLift,
 } from '../../ui-kit/src/api'
 import { linkNotes, patchTodos, placeTodos } from './acts'

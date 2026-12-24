@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, localDate, slide, whenQuiet } from '../../../platform/src/api'
-  import { Facts } from '../../../ui-kit/src/api'
+  import { Facts } from '../../../ui-controls/src/api'
   import { workspace } from '../../../workspace/src/api'
   import { ACTIVE_FOR } from '../../../agent-protocol/src/api'
   import { asking } from './asking.svelte'

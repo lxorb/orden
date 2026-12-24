@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import ActivityMark from './ActivityMark.svelte'
-  import { Lit } from '../../ui-kit/src/api'
+  import { Lit } from '../../ui-controls/src/api'
   import { activityName } from './records'
   import { time } from './time.svelte'
 

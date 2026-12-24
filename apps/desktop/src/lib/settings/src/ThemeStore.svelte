@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { BackButton, BackLayer, Cross, Facts, layer, scrollbar, viewport } from '../../ui-kit/src/api'
-  import { Select, trap } from '../../ui-controls/src/api'
+  import { BackButton, BackLayer, Cross, layer, scrollbar, viewport } from '../../ui-kit/src/api'
+  import { Facts, Select, trap } from '../../ui-controls/src/api'
   import { type Scheme, theme } from '../../theme/src/api'
   import {
     FRAME,
