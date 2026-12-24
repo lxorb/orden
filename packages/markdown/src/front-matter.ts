@@ -1,6 +1,6 @@
 import { endingOf, oneEdit, type TextEdit } from './edits'
 import { frontMatterLines, isKeyLine, valueEnd } from './front-matter-lines'
-import { flowItem, flowItems, listItem, scalar, uncommented, unquoted, writtenListItem } from './yaml'
+import { flowItems, listItem, scalar, uncommented, unquoted, type Value, valueWritten, writtenListItem } from './yaml'
 
 export { oneLine } from './yaml'
 export interface FrontMatterBlock {
@@ -37,14 +37,8 @@ export function frontMatterBlock(source: string): FrontMatterBlock | null {
 export type FrontMatterRow = readonly [key: string, value: string | number | boolean | readonly string[]]
 export function writeFrontMatter(rows: readonly FrontMatterRow[]): string {
   if (!rows.length) return ''
-  const said = rows.map(([key, value]) => `${keyWritten(key)}: ${valueOf(value)}`)
+  const said = rows.map(([key, value]) => `${keyWritten(key)}: ${valueWritten(value)}`)
   return `---\n${said.join('\n')}\n---`
-}
-function valueOf(value: FrontMatterRow[1]): string {
-  if (typeof value === 'string') return scalar(value)
-  if (typeof value === 'boolean') return String(value)
-  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : "''"
-  return `[${value.map(flowItem).join(', ')}]`
 }
 export function frontMatter(source: string): string | null {
   const block = frontMatterBlock(source)
@@ -123,7 +117,7 @@ function keyLine(source: string, block: FrontMatterBlock, key: string): KeyLine 
   }
   return other
 }
-export function frontMatterEdits(source: string, keys: readonly (readonly [string, string | null])[]): TextEdit | null {
+export function frontMatterEdits(source: string, keys: readonly (readonly [string, Value | null])[]): TextEdit | null {
   let after = source
   for (const [key, value] of keys) {
     const edit = frontMatterEdit(after, key, value)
@@ -146,11 +140,8 @@ export function frontMatterEntry(source: string, key: string, indent = ''): stri
     })
     .join('\n')
 }
-export function frontMatterEdit(
-  source: string,
-  key: string,
-  value: string | null,
-): { from: number; to: number; insert: string } | null {
+export function frontMatterEdit(source: string, key: string, said: Value | null): TextEdit | null {
+  const value = said === null ? null : valueWritten(said)
   const nl = endingOf(source)
   const block = frontMatterBlock(source)
   if (!block) {

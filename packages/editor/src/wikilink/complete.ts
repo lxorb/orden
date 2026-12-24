@@ -2,8 +2,8 @@ import type { Completion, CompletionContext, CompletionResult } from '@codemirro
 import { MapMode, StateEffect, StateField } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { headingWords } from '@orden/markdown/escapes'
-import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { blocksOf, commentedLines, foldName, headingText, isHeading, type Row, rowsOf } from '@orden/markdown/links'
+import { matterEdits } from '@orden/markdown/matter-edits'
 import { inCode } from '../code'
 import { bestShown } from './best-shown'
 import { blockNamer } from './block-namer'
@@ -50,21 +50,12 @@ const insert = (target: LinkWrite) => (view: EditorView, _completion: Completion
   const inTable = wiki && bar !== -1 && kept.includes('\\|')
   const written = inTable ? `${linked.slice(0, bar)}\\${linked.slice(bar)}` : linked
   const end = rest === null ? to : to + rest.length + 2
-  const text = !wiki && plainInMatter(view, start, end) ? JSON.stringify(linked) : written
+  const changes = matterEdits(view.state.doc.toString(), [{ from: start, to: end, insert: written }])
   view.dispatch({
-    changes: { from: start, to: end, insert: text },
-    selection: { anchor: start + text.length },
+    changes,
+    selection: { anchor: (changes[0]?.from ?? start) + (changes[0]?.insert.length ?? 0) },
     userEvent: 'input.complete',
   })
-}
-const OPENS_VALUE = /^[ \t]*(?:-[ \t]+|[^\s#:-][^:]*:[ \t]+)$/
-function plainInMatter(view: EditorView, from: number, to: number): boolean {
-  const doc = view.state.doc
-  if (doc.sliceString(0, 3) !== '---') return false
-  const block = frontMatterBlock(doc.toString())
-  if (!block || from < block.body.from || to > block.body.to) return false
-  const line = doc.lineAt(from)
-  return OPENS_VALUE.test(doc.sliceString(line.from, from)) && !doc.sliceString(to, line.to).trim()
 }
 function keptOf(rest: string, fragmentChosen: boolean): string {
   const marks = fragmentChosen ? ['|'] : ['#', '|']

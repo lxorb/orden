@@ -1,19 +1,11 @@
 import { endingOf, oneEdit, type TextEdit } from './edits'
 import { frontMatterBlock, frontMatterEdit } from './front-matter'
 import { type Property, type PropertyKind, keyCalled, readProperties } from './properties'
-import { flowItem, scalar } from './yaml'
+import { type AsWritten, type Item, itemWritten, type Value, valueWritten } from './yaml'
 
-export type ListItem = string | number | boolean | null | KeptItem
-interface KeptItem {
-  asWritten: string
+export type ListItem = Exclude<Item, AsWritten> | KeptItem
+interface KeptItem extends AsWritten {
   block?: true
-}
-export const writtenList = (items: readonly ListItem[]): string => `[${items.map(writtenItem).join(', ')}]`
-function writtenItem(item: ListItem): string {
-  if (item === null || typeof item === 'boolean') return String(item)
-  if (typeof item === 'object') return item.asWritten
-  if (typeof item === 'number') return Number.isFinite(item) ? String(item) : flowItem(String(item))
-  return flowItem(item)
 }
 export function listItems(property: Property): ListItem[] {
   const quoted = property.quotedItems ?? []
@@ -34,14 +26,14 @@ const ONLY_QUOTED = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')$/
 const BLOCK_ONLY = /(?:^|\s)#|^-(?:\s|$)|^[?:](?:\s|$)|:(?:\s|$)|^[|>]/
 export function listLines(key: string, items: readonly ListItem[], source = ''): string {
   const block = items.some((one) => one !== null && typeof one === 'object' && one.block)
-  if (!block) return `${key}: ${writtenList(items)}`
+  if (!block) return `${key}: ${valueWritten(items)}`
   const indent = frontMatterBlock(source)?.indent ?? ''
-  return [`${key}:`, ...items.map((one) => `${indent}  - ${writtenItem(one)}`)].join(endingOf(source))
+  return [`${key}:`, ...items.map((one) => `${indent}  - ${itemWritten(one)}`)].join(endingOf(source))
 }
-function written(value: string, kind: PropertyKind): string {
-  if (kind === 'checkbox') return value.toLowerCase() === 'true' ? 'true' : 'false'
-  if (kind === 'number' && /^-?\d+(?:\.\d+)?$/.test(value.trim())) return value.trim()
-  return scalar(value)
+function typed(value: string, kind: PropertyKind): Value {
+  if (kind === 'checkbox') return value.toLowerCase() === 'true'
+  if (kind === 'number' && /^-?\d+(?:\.\d+)?$/.test(value.trim())) return { asWritten: value.trim() }
+  return value
 }
 export function writeProperty(
   source: string,
@@ -49,12 +41,12 @@ export function writeProperty(
   value: string | null,
   kind: PropertyKind = 'text',
 ): TextEdit | null {
-  return frontMatterEdit(source, key, value === null ? null : written(value, kind))
+  return frontMatterEdit(source, key, value === null ? null : typed(value, kind))
 }
 export function writeList(source: string, key: string, items: readonly ListItem[]): TextEdit | null {
   const rows = readProperties(source)
   const found = rows && keyCalled(rows, key)
-  if (!found) return frontMatterEdit(source, key, writtenList(items))
+  if (!found) return frontMatterEdit(source, key, items)
   const lines = listLines(found.key, items, source)
   const after = `${source.slice(0, found.from)}${lines}${source.slice(found.to)}`
   return oneEdit(source, after)

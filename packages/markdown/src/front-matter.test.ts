@@ -21,7 +21,8 @@ import { renderMarkdown } from './index'
 
 type Edit = ReturnType<typeof frontMatterEdit>
 const applied = (note: string, edit: Edit) => appliedEdits(note, edit ? [edit] : [])
-const set = (note: string, key: string, value: string | null) => applied(note, frontMatterEdit(note, key, value))
+const set = (note: string, key: string, value: string | null) =>
+  applied(note, frontMatterEdit(note, key, value === null ? null : { asWritten: value }))
 const front = (body: string) => `---\n${body}\n---\nrest\n`
 const windows = (note: string) => note.replaceAll('\n', '\r\n')
 
@@ -210,11 +211,11 @@ describe('setting a key', () => {
   test.each([
     ['icon: rocket', 'icon', 'rocket', false],
     ['icon: "rocket"', 'icon', 'rocket', false],
-    ["status: 'yes'", 'status', "'yes'", false],
-    ['status: "yes"', 'status', "'yes'", false],
-    ['status: yes', 'status', "'yes'", true],
-    ['done: "true"', 'done', 'true', true],
-    ["count: '3'", 'count', '3', true],
+    ["status: 'yes'", 'status', 'yes', false],
+    ['status: "yes"', 'status', 'yes', false],
+    ['status: yes', 'status', 'yes', true],
+    ['done: "true"', 'done', true, true],
+    ["count: '3'", 'count', 3, true],
   ])('over %j, %s as %s is written: %s', (body, key, value, written) => {
     expect(frontMatterEdit(front(body), key, value) !== null).toBe(written)
   })

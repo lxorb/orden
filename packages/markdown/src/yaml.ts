@@ -73,13 +73,18 @@ export function writtenListItem(line: string): string | null {
   return found === null ? null : (found[1] ?? '').trim()
 }
 export const oneLine = (value: string): string => value.replace(/\s+/gu, ' ').trim()
+const marked = (value: string): boolean => !value || /^[-?:,[\]{}#&*!|>'"%@`]/.test(value) || /:\s|:$|\s#/.test(value)
 const ambiguous = (value: string): boolean =>
-  !value ||
-  /^[-?:,[\]{}#&*!|>'"%@`]/.test(value) ||
-  /:\s|:$|\s#/.test(value) ||
+  marked(value) ||
   /^(true|false|null|yes|no|on|off|~)$/i.test(value) ||
   /^[-+]?[\d._]+([eE][-+]?\d+)?$/.test(value) ||
   /^0x[\da-f_]+$|^0o[0-7_]+$|^0b[01_]+$|^[-+]?\.(inf|nan)$/i.test(value)
+export function plainHolds(value: string, flow: boolean): boolean {
+  const link = /^\[\[([^[\]\n]*)\]\]$/.exec(value)?.[1]
+  const said = link ?? value
+  if (link === undefined ? ambiguous(said) : marked(said)) return false
+  return (link === undefined && !flow) || !/[,[\]{}]/.test(said)
+}
 const quoted = (value: string): string => (value.includes("'") ? JSON.stringify(value) : `'${value}'`)
 export function scalar(value: string): string {
   const said = oneLine(value)
@@ -88,6 +93,20 @@ export function scalar(value: string): string {
 export function flowItem(value: string): string {
   const said = oneLine(value)
   return /[,[\]{}]/.test(said) || ambiguous(said) ? quoted(said) : said
+}
+export interface AsWritten {
+  asWritten: string
+}
+export type Item = string | number | boolean | null | AsWritten
+export type Value = Exclude<Item, null> | readonly Item[]
+export function itemWritten(item: Item): string {
+  if (typeof item === 'string' || (typeof item === 'number' && !Number.isFinite(item))) return flowItem(String(item))
+  return item !== null && typeof item === 'object' ? item.asWritten : String(item)
+}
+const isList = (value: Value): value is readonly Item[] => Array.isArray(value)
+export function valueWritten(value: Value): string {
+  if (isList(value)) return `[${value.map(itemWritten).join(', ')}]`
+  return typeof value === 'string' ? scalar(value) : itemWritten(value)
 }
 const SCALAR_OPENS = /(?:^\s*(?:-\s+)?|[:[,]\s*)$/
 export interface ReadLine {

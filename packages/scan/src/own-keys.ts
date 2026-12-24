@@ -1,6 +1,5 @@
 import { COVER_KEY, COVER_POSITION_KEY, coverSrc } from '@orden/markdown/cover'
 import { frontMatterEdits, frontMatterValue } from '@orden/markdown/front-matter'
-import { scalar } from '@orden/markdown/yaml'
 import { appliedEdits } from '@orden/markdown/edits'
 import { ICON_COLOUR_KEY, ICON_KEY } from './scan-note'
 
@@ -9,7 +8,7 @@ export function withOwnKeys(text: string, meta: Readonly<Record<string, string>>
   if (!meta) return text
   const rows = OWN_KEYS.flatMap((key): [string, string][] => {
     const said = meta[key]
-    return said ? [[key, scalar(said)]] : []
+    return said ? [[key, said]] : []
   })
   if (!rows.length) return text
   const edit = frontMatterEdits(text, rows)
