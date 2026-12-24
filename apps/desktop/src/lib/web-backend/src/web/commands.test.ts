@@ -494,6 +494,25 @@ describe('reading a whole space for the link index', () => {
     await webInvoke('delete_note', { path: numbered(7) })
     expect((await scan()).notes).toEqual(second.notes.filter((_, at) => at !== 7))
   })
+  test('marks a note anew when it is written or has another name, and not when only its folder does', async () => {
+    const marks = async () => {
+      const { notes } = await scan()
+      const listed = await webInvoke<unknown[]>('list_stamps', { root: '/Notes' })
+      for (const { path, stamp } of notes) expect(listed).toContainEqual({ path: `/Notes/${path}`, stamp })
+      return notes.map((one) => one.stamp?.mark)
+    }
+    await write('/Notes/Old/Plan.md', 'x')
+    await older('stats', (rows) => rows.put({ path: '/Notes/Old/Plan.md', modified: 1, created: 1 }))
+    await older('files', (rows) => rows.put({ path: '/Notes/Old/Plan.md', content: 'x', modified: 1, created: 1 }))
+    const seen = await marks()
+    await rename('/Notes/Old', '/Notes/New')
+    expect(await marks()).toEqual(seen)
+    await rename('/Notes/New/Plan.md', '/Notes/New/Other.md')
+    seen.push(...(await marks()))
+    await write('/Notes/New/Other.md', 'x')
+    seen.push(...(await marks()))
+    expect(new Set(seen).size).toBe(3)
+  })
   test('keeps nothing it read of a note that was written over, or whose space is gone', async () => {
     for (const name of ['Locked', 'Plan']) await write(`/Notes/${name}.md`, `# ${name}`)
     await scan()
@@ -527,13 +546,10 @@ describe('reading a whole space for the link index', () => {
       for (let at = 0; at < 200; at++) rows.put({ path: numbered(at), content: page, modified: 1, created: 1 })
       rows.put({ path: '/Notes/Board.canvas', content: drawn, modified: 1, created: 1 })
     })
-    const first = await chunks(scan)
-    expect(first.map((rows) => rows.length)).toEqual([1, 128, 72])
     let said: SpaceLinks | undefined
-    const second = await chunks(async () => (said = await scan()))
+    const first = await chunks(async () => (said = await scan()))
     expect(said?.notes[0]?.icon).toBe('rocket')
-    expect(second.flat()).toHaveLength(201)
-    expect(Math.max(...second.map((rows) => rows.length))).toBeLessThan(128)
+    expect(first.map((rows) => rows.length)).toEqual([1, 128, 72])
     expect(await chunks(scan)).toEqual([])
   })
   test('leaves out the app’s own files, scaffolding and other spaces, and keeps the files beside the notes', async () => {
