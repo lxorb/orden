@@ -96,6 +96,13 @@ const mark = (at: number) => ({ kind: 'search', path: '', text: `${at}` }) as co
 const DIALS = ['orphans', 'attachments', 'gather', 'arrows', 'sized'] as const
 const map = (key: string) => server.held[key] as Record<string, unknown>
 const dial = (at: number) => ({ ...DEFAULT_GRAPH, ...map('graph') })[DIALS[at]!]
+const keptBefore = (sent: boolean) => {
+  for (const key of Object.keys(localStorage)) {
+    const rows = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, Wire>
+    const older = Object.entries(rows).map(([root, { said: _said, tried: _tried, ...row }]) => [root, { ...row, sent }])
+    localStorage.setItem(key, JSON.stringify(Object.fromEntries(older)))
+  }
+}
 const ROUNDS = Number(process.env.ROUNDS ?? 60)
 let clock = 0
 const kinds: Record<string, Kind> = {
@@ -273,19 +280,56 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
     server.lost = sent ? null : 'asked'
     before.turn(0)
     await settled()
-    for (const key of Object.keys(localStorage)) {
-      const rows = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, Wire>
-      const older = Object.entries(rows).map(([root, { said: _said, tried: _tried, ...row }]) => [
-        root,
-        { ...row, sent },
-      ])
-      localStorage.setItem(key, JSON.stringify(Object.fromEntries(older)))
-    }
+    keptBefore(sent)
     kind.there(3)
     server.sent = 0
     await kind.open().adopt()
     await settled()
     expect([kind.on(0), kind.on(3), server.sent]).toEqual([true, true, sent ? 0 : 1])
+  })
+  test('is sent when it is the first change after an update, made before the account was heard', async () => {
+    server.held = structuredClone(kind.first)
+    const before = kind.open()
+    await before.adopt()
+    before.turn(0)
+    before.turn(1)
+    await settled()
+    keptBefore(true)
+    const here = kind.open()
+    here.turn(0)
+    here.turn(2)
+    await settled()
+    kind.there(3)
+    await kind.open().adopt()
+    await settled()
+    expect([0, 1, 2, 3].map(kind.on)).toEqual([false, true, true, true])
+  })
+  test('stays gone when another device took it back while the app was updated', async () => {
+    server.held = structuredClone(kind.first)
+    const before = kind.open()
+    await before.adopt()
+    before.turn(0)
+    before.turn(1)
+    await settled()
+    keptBefore(true)
+    kind.there(0)
+    server.sent = 0
+    await kind.open().adopt()
+    await settled()
+    expect([kind.on(0), kind.on(1), server.sent]).toEqual([false, true, 0])
+  })
+  test('is owed no more once the account tells it, though the answer to it was lost', async () => {
+    server.held = structuredClone(kind.first)
+    const here = kind.open()
+    await here.adopt()
+    server.lost = 'answer'
+    here.turn(0)
+    await settled()
+    await here.adopt()
+    here.turn(1)
+    here.turn(1)
+    await settled()
+    expect([kind.on(0), kind.on(1), server.sent]).toEqual([true, false, kind.stamped ? 2 : 1])
   })
   test('is sent by who may only read the space where it is their own list, and else stays here', async () => {
     server.held = structuredClone(kind.first)

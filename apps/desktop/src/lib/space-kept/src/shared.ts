@@ -102,7 +102,7 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
   ) {
     const told = (one: Record<string, unknown>): Told<Own> => ({
       said: isRecord(one.said) ? one.said : one.sent === false ? {} : undefined,
-      tried: isRecord(one.tried) ? own(one.tried) : undefined,
+      tried: isRecord(one.tried) ? own(one.tried) : one.sent === true ? own(one) : undefined,
     })
     super(
       key,
@@ -129,20 +129,22 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
     return telling
   }
   private owes(root: string, held: Held<Own>): boolean {
-    return !!held.said && (!!held.tried || !this.folding.same(this.with(root, held, held.said), held))
+    return !!held.tried || (!!held.said && !this.folding.same(this.with(root, held, held.said), held))
   }
   private met(root: string, said: Said, account: string, readOnly = false): boolean {
     let tell = false
     this.alter(root, (held) => {
       const theirs = this.with(root, held, said)
       const { fold } = this.folding
-      const based = held.account === account && held.said ? this.with(root, held, held.said) : undefined
-      const base = based && held.tried ? fold(based, held.tried, true, held) : based
+      const ours = held.account === account
+      const based = ours && held.said ? this.with(root, held, held.said) : undefined
+      const tried = ours ? held.tried : undefined
+      const base = based && tried ? fold(based, tried, true, held) : (based ?? tried)
       const known = { account: held.account, sent: !this.owes(root, held) }
       const met = meet<Own>(known, account, held, theirs, this.folding, readOnly, base)
       tell = met?.tell ?? false
-      const tried = tell && based && held.tried ? this.bare(fold(theirs, held.tried, true, based)) : undefined
-      return { ...held, ...(met?.value ?? theirs), account, said, tried }
+      const still = tell && based && tried ? this.bare(fold(theirs, tried, true, based)) : undefined
+      return { ...held, ...(met?.value ?? theirs), account, said, tried: still }
     })
     return tell
   }
