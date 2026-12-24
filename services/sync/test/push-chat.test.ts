@@ -1,7 +1,6 @@
 import { chatPushOf } from '@orden/chats/push'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { reachAs } from '../src/sync-server-chats/src/chats/reach'
-import { sendDue } from '../src/sync-server/src/push/reminders'
 import { chatLogs, hangUp, open } from './chat-fakes'
 import { google, type Pushed } from './google-fakes'
 import { call, chatsOn, signIn, type TestEnv, testEnv, pastGuest } from './harness'
@@ -238,21 +237,6 @@ describe('a chat push', () => {
       expect(env.db.prepare('select count(*) as many from push_targets where failed_at is not null').get()).toEqual({
         many: 0,
       })
-    })
-  })
-  describe('beside a reminder', () => {
-    test('a reminder goes to the full Orden and never to the Chat app', async () => {
-      env.db
-        .prepare(
-          `insert into push_reminders
-             (note_id, id, user_id, space_id, at, title, body, path, hash, line, sent_at, tries, retry_at)
-           values (?, 'r1', ?, ?, ?, 'Call the bank', '', 'todo', 'h', 0, null, 0, null)`,
-        )
-        .run(`inbox:${ids.writer}`, ids.writer, space, Date.now())
-      const own = (await call(env, '/v1/spaces', { token: writer })).json.spaces as { id: string }[]
-      env.db.prepare('update push_reminders set space_id = ?').run(own[0]?.id ?? space)
-      expect(await sendDue(env, Date.now())).toBe(1)
-      expect(pushed.map((one) => [one.token, one.data.kind])).toEqual([['writer-orden', 'reminder']])
     })
   })
 })

@@ -15,7 +15,7 @@ export interface Target {
   app: PushApp
 }
 export interface Message {
-  kind: 'reminder' | 'chat'
+  kind: 'chat'
   id: string
   title: string
   body: string
@@ -38,10 +38,9 @@ function toPhone(env: Env, target: Target, message: Message, options: { now: num
 function toIPhone(env: Env, target: Target, message: Message, options: { now: number; fetch: typeof fetch }) {
   const topic = target.app === 'chat' ? env.APNS_TOPIC_CHAT : env.APNS_TOPIC
   if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || !topic) return 'off'
-  const { id, title, body, fields } = message
   return sendApns(
     target.token,
-    { title, body, id, ...(message.kind === 'chat' ? { category: 'orden.chat', fields } : {}) },
+    message,
     {
       key: env.APNS_KEY,
       keyId: env.APNS_KEY_ID,

@@ -7,7 +7,6 @@ import {
   forgetBodies,
   forgetEmptyGuest,
   forgetPictures,
-  forgetReminders,
   forgetVersions,
   forgetWords,
   FRONT_REV,
@@ -192,7 +191,6 @@ async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: str
     ).bind(note.id, at),
     versions,
     leftover(wordsLeftover(note.id)),
-    forgetReminders(env, note.id),
     forgetPictures(env, note.id),
     env.DB.prepare("update notes set size = 0, hash = '', paper = null, deleted_at = null where id = ?").bind(note.id),
     ...noteUnused(env, note.space_id, used, at),
@@ -277,7 +275,7 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
            select distinct 'versions/' || hash, ?2 from note_versions where note_id in ${these}`,
       `insert or ignore into retired_notes (id, since) select id, ?2 from notes where id in ${these}`,
     ]
-    const gone = ['note_search where note_id', 'push_reminders where note_id', 'notes where id']
+    const gone = ['note_search where note_id', 'notes where id']
     await env.DB.batch([
       ...kept.map((sql) => env.DB.prepare(sql).bind(list, at)),
       ...gone.map((from) => env.DB.prepare(`delete from ${from} in ${these}`).bind(list)),

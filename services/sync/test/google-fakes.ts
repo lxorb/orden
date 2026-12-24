@@ -1,4 +1,3 @@
-import { forgetAccess } from '../src/sync-server/src/push/fcm'
 import type { TestEnv } from './harness'
 
 export interface Pushed {
@@ -13,10 +12,9 @@ export async function serviceAccount(): Promise<string> {
   )) as CryptoKeyPair
   const der = new Uint8Array((await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer)
   const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`
-  return JSON.stringify({ client_email: 'orden@x.iam', private_key: pem, project_id: 'orden-test' })
+  return JSON.stringify({ client_email: `${crypto.randomUUID()}@x.iam`, private_key: pem, project_id: 'orden-test' })
 }
 export async function google(env: TestEnv) {
-  forgetAccess()
   env.FCM_SERVICE_ACCOUNT = await serviceAccount()
   const pushed: Pushed[] = []
   const send: typeof fetch = (input, init) => {

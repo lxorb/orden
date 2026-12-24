@@ -110,7 +110,6 @@ const createUnder = async (as: { token: string; space: string }, id: string, op 
     .results[0]
 const KEPT = {
   search: 'note_search where note_id',
-  reminders: 'push_reminders where note_id',
   pictures: 'note_pictures where note_id',
   versions: 'note_versions where note_id',
   answers: 'form_answers where note_id',
@@ -136,7 +135,6 @@ async function held(path = 'Held.md'): Promise<string> {
   const here = { space_id: space, created_at: 1 }
   const own = { note_id: id, space_id: space }
   insert('note_search', { ...own, path, title: 'T', body: 'WORDS' })
-  insert('push_reminders', { ...own, id: 'r', user_id: 'u', at: 1, title: 'T', body: 'T', path, hash: 'h', line: 1 })
   insert('note_pictures', { note_id: id, hash: HASH })
   insert('note_versions', { note_id: id, at: 1, hash: shaOf(id), size: 1, by: '', held: 0 })
   await env.NOTES.put(versionOf(id), 'OLD WORDS')
@@ -351,7 +349,6 @@ describe('a note restored and purged at once', () => {
 describe('a purge the database fails part way', () => {
   test.each([
     ['who once held it', /delete from once_shared/],
-    ['its reminders', /delete from push_reminders/],
     ['its pictures', /delete from note_pictures/],
     ['its versions', /delete from note_versions/],
     ['the blobs it stops using', /insert into unused_blobs/],
