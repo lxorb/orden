@@ -93,10 +93,12 @@ function placed(found: readonly number[], before: number, alike: Alike, even: bo
     return now
   })
 }
-function lettersAlike(one: Cells = [], other: Cells = [], even = false): boolean {
-  const [mine, theirs] = [one.join(''), other.join('')]
+function lettersAlike(one: Cells = [], other: Cells = []): boolean {
+  const [mine, theirs] = [one.join(' '), other.join(' ')]
+  if (!mine || !theirs) return false
+  if (shared(mine.split(/\s+/), theirs.split(/\s+/))) return true
   const codes = (text: string) => Int32Array.from({ length: text.length }, (_, at) => text.charCodeAt(at))
-  return half(inCommon(codes(mine), codes(theirs)).length, mine.length, theirs.length, even)
+  return inCommon(codes(mine), codes(theirs)).length * 2 >= Math.max(mine.length, theirs.length)
 }
 function sameNames(was: Table, now: Table): number[] {
   const under = ({ rows }: Table, at: number) =>
@@ -155,14 +157,19 @@ function sideOf(was: Table, now: Table): Side {
     })
   const [before, after] = [cellsBy(was.rows, 0), cellsBy(rows, 1)]
   const filled = (cells: Cells) => cells.filter(Boolean).length
+  const apart = (one: Cells, other: Cells) => !!one[0] && !!other[0] && one[0] !== other[0]
   const same = (one: Cells, other: Cells) => {
+    if (apart(one, other)) return 0
     const count = one.filter((cell, at) => cell && cell === other[at]).length
     return (one[0] && one[0] === other[0]) || half(count, filled(one), filled(other), false) ? count : 0
   }
   const found = inPlace(likest(before, after, same), before.length, (place, at, even) => {
     const [one, other] = [before[place] ?? [], after[at] ?? []]
     const known = [one, other].filter((cells) => !cells[0]?.includes('\n'))
-    return known.length === 2 ? lettersAlike(one, other, even) : even && known.length === 1
+    if (known.length < 2) return even && known.length === 1
+    const [mine, theirs] = known.map((cells) => cells.filter((_, column) => one[column] && other[column]))
+    if (!mine?.length) return even && !(filled(one) && filled(other))
+    return !apart(one, other) && lettersAlike(mine, theirs)
   })
   const rowOf = [0, 1, ...found.map((row) => (row < 0 ? row : row + HEAD))]
   const wrote = { columns: new Set<number>(), rows: new Set<number>() }
