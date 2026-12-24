@@ -3,10 +3,13 @@ import {
   awayFromSegment,
   type Box,
   boxOf,
+  edgeBox,
   edgeCurve,
-  edgeEnds,
+  type EdgeEnds,
+  grown,
   HANDLES,
   type HandleId,
+  linesOf,
   nodeAt,
   type Point,
   SIDES,
@@ -32,7 +35,7 @@ export interface Where {
   ports: boolean
   coarse: boolean
   lassoed: boolean
-  near?: (box: Box) => InkStroke[]
+  near: (box: Box) => InkStroke[]
 }
 export function hitAt(where: Where, point: Point): Hit {
   const unit = 1 / where.scale
@@ -56,15 +59,9 @@ export function hitAt(where: Where, point: Point): Hit {
   if (node) return { ...NOTHING, node: node.id }
   const edge = edgeAt(where.canvas, point, edgeReach)
   if (edge) return { ...NOTHING, edge }
+  const inside = where.lassoed && where.box !== null && within(where.box, point)
   const stroke = strokeAt(where, point, 2 * unit + slack)
-  if (stroke) {
-    if (where.lassoed && where.box && within(where.box, point)) {
-      return { ...NOTHING, ink: 'inside', stroke }
-    }
-    return { ...NOTHING, stroke }
-  }
-  if (where.lassoed && where.box && within(where.box, point)) return { ...NOTHING, ink: 'inside' }
-  return NOTHING
+  return stroke || inside ? { ...NOTHING, ink: inside ? 'inside' : null, stroke } : NOTHING
 }
 function handleAt(where: Where, point: Point, slack: number): HandleId | null {
   const box = where.box
@@ -80,21 +77,12 @@ function handleAt(where: Where, point: Point, slack: number): HandleId | null {
   return null
 }
 function endpointAt(where: Where, point: Point, reach: number): Hit['endpoint'] {
-  if (!where.picked.length) return null
   const wanted = new Set(where.picked)
   const picked = where.canvas.edges.filter((edge) => wanted.has(edge.id))
   if (!picked.length) return null
-  const byId = new Map(where.canvas.nodes.map((node) => [node.id, node]))
-  for (const edge of picked) {
-    const from = byId.get(edge.fromNode)
-    const to = byId.get(edge.toNode)
-    if (!from || !to) continue
-    const ends = edgeEnds(edge, boxOf(from), boxOf(to))
-    if (Math.hypot(point.x - ends.from.x, point.y - ends.from.y) <= reach) {
-      return { id: edge.id, end: 'from' }
-    }
-    if (Math.hypot(point.x - ends.to.x, point.y - ends.to.y) <= reach) {
-      return { id: edge.id, end: 'to' }
+  for (const { edge, ends } of linesOf(where.canvas.nodes, picked)) {
+    for (const end of ['from', 'to'] as const) {
+      if (Math.hypot(point.x - ends[end].x, point.y - ends[end].y) <= reach) return { id: edge.id, end }
     }
   }
   return null
@@ -149,40 +137,14 @@ function depth(box: Box, side: Side, point: Point): number {
 const SAMPLES = 40
 function edgeAt(canvas: Canvas, point: Point, reach: number, apart: string | null = null): string | null {
   if (!canvas.edges.length) return null
-  const byId = new Map(canvas.nodes.map((node) => [node.id, node]))
-  for (let index = canvas.edges.length - 1; index >= 0; index--) {
-    const edge = canvas.edges[index]
-    if (!edge || edge.fromNode === apart || edge.toNode === apart) continue
-    const from = byId.get(edge.fromNode)
-    const to = byId.get(edge.toNode)
-    if (!from || !to) continue
-    if (onCurve(edgeEnds(edge, boxOf(from), boxOf(to)), point, reach)) return edge.id
-  }
-  return null
+  const others = canvas.edges.filter((edge) => edge.fromNode !== apart && edge.toNode !== apart)
+  const topmost = linesOf(canvas.nodes, others).reverse()
+  return topmost.find(({ ends }) => onCurve(ends, point, reach))?.edge.id ?? null
 }
-function onCurve(ends: ReturnType<typeof edgeEnds>, point: Point, reach: number): boolean {
-  const curve = edgeCurve(ends)
-  if (!nearCurve(curve, point, reach)) return false
-  const walked = curvePoints(curve)
-  for (let one = 1; one < walked.length; one++) {
-    const a = walked[one - 1]
-    const b = walked[one]
-    if (a && b && awayFromSegment(point, a, b) <= reach) return true
-  }
-  return false
-}
-function nearCurve(curve: readonly Point[], point: Point, reach: number): boolean {
-  let least = Infinity
-  let most = -Infinity
-  let lowest = Infinity
-  let highest = -Infinity
-  for (const at of curve) {
-    if (at.x < least) least = at.x
-    if (at.x > most) most = at.x
-    if (at.y < lowest) lowest = at.y
-    if (at.y > highest) highest = at.y
-  }
-  return point.x >= least - reach && point.x <= most + reach && point.y >= lowest - reach && point.y <= highest + reach
+function onCurve(ends: EdgeEnds, point: Point, reach: number): boolean {
+  if (!within(grown(edgeBox(ends), reach), point)) return false
+  const walked = curvePoints(edgeCurve(ends))
+  return walked.slice(1).some((to, index) => awayFromSegment(point, walked[index] ?? to, to) <= reach)
 }
 function curvePoints(curve: readonly [Point, Point, Point, Point]): Point[] {
   const [first, second, third, last] = curve
@@ -198,20 +160,8 @@ function curvePoints(curve: readonly [Point, Point, Point, Point]): Point[] {
   return out
 }
 function strokeAt(where: Where, point: Point, reach: number): string | null {
-  const ink = where.canvas.ink
-  const room = reach + 1
-  const near = where.near?.({ x: point.x - room, y: point.y - room, width: 2 * room, height: 2 * room })
-  if (near) {
-    let top = -1
-    for (const stroke of near) {
-      if (!nearStroke(stroke, point, reach)) continue
-      top = Math.max(top, ink.lastIndexOf(stroke))
-    }
-    return ink[top]?.id ?? null
-  }
-  for (let index = ink.length - 1; index >= 0; index--) {
-    const stroke = ink[index]
-    if (stroke && nearStroke(stroke, point, reach)) return stroke.id
-  }
-  return null
+  const { ink } = where.canvas
+  const near = where.near(grown({ ...point, width: 0, height: 0 }, reach + 1))
+  const met = near.filter((stroke) => nearStroke(stroke, point, reach)).map((stroke) => ink.lastIndexOf(stroke))
+  return ink[Math.max(-1, ...met)]?.id ?? null
 }
