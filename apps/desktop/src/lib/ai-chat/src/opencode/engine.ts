@@ -27,6 +27,7 @@ export interface Wiring {
   follow(on: (event: Event) => void): Promise<unknown>
   configured?(): string | undefined
 }
+type Said = ReturnType<Feed['turns']>[number]
 const LOOK_EVERY = 5_000
 const LOOKS_FOR = 60_000
 const STOPS = { first: 500, most: 5_000 }
@@ -89,9 +90,9 @@ export function createOpenCodeEngine(
     loaded.add(session)
     return left?.error ?? null
   }
-  async function quietEnd(session: string): Promise<End> {
+  async function quietEnd(session: string, said: () => readonly Said[]): Promise<End> {
     await load(session).catch(() => undefined)
-    const last = feed.turns(session).at(-1)
+    const last = said().at(-1)
     return last?.role === 'model' && last.took !== undefined ? { stop: 'end' } : { stop: 'error', text: FAILED }
   }
   function halt(session: string, begun: () => boolean, signal: AbortSignal): Promise<true | null> {
@@ -105,6 +106,7 @@ export function createOpenCodeEngine(
   }
   async function fellQuiet(
     session: string,
+    said: () => readonly Said[],
     begun: () => boolean,
     cut: () => boolean,
     signal: AbortSignal,
@@ -119,7 +121,8 @@ export function createOpenCodeEngine(
       )
       if (going === false && !begun() && Date.now() - asked < LOOKS_FOR) continue
       if (going === null && last === null) return { stop: 'error', text: FAILED }
-      if (going === false && last === false) return cut() ? { stop: 'stopped' } : await until(signal, quietEnd(session))
+      if (going === false && last === false)
+        return cut() ? { stop: 'stopped' } : await until(signal, quietEnd(session, said))
       last = going
     }
   }
@@ -178,21 +181,22 @@ export function createOpenCodeEngine(
     pen.open()
     const session = await until(signal, readied(thread, preset))
     const before = new Set(feed.turns(session).map((one) => one.id))
+    const said = () => feed.turns(session).filter((one) => !before.has(one.id))
     const mine = new Map<string, { turn: Turn; seen: string[] }>()
     const sync = () => {
-      for (const said of feed.turns(session)) {
-        if (said.role !== 'model' || before.has(said.id)) continue
-        const { turn, seen } = mine.get(said.id) ?? { turn: pen.begin(), seen: [] }
-        mine.set(said.id, { turn, seen })
-        said.parts.forEach((part, index) => {
+      for (const { id, role, parts, provider, model, usage } of said()) {
+        if (role !== 'model') continue
+        const { turn, seen } = mine.get(id) ?? { turn: pen.begin(), seen: [] }
+        mine.set(id, { turn, seen })
+        parts.forEach((part, index) => {
           const mark = JSON.stringify(part)
           if (seen[index] === mark) return
           seen[index] = mark
           pen.put(turn, index, part)
         })
-        if (said.provider && said.model) turn.model = `${said.provider}/${said.model}`
-        if (said.usage) {
-          turn.usage = { ...said.usage, window: thread.usage.window }
+        if (provider && model) turn.model = `${provider}/${model}`
+        if (usage) {
+          turn.usage = { ...usage, window: thread.usage.window }
           pen.used(turn.usage)
         }
       }
@@ -222,7 +226,7 @@ export function createOpenCodeEngine(
       const stopTaken = () => asked.then(() => halt(session, begun, over.signal))
       const answered = Promise.race([asked.then(() => ended), ended])
       const cut = () => signal.aborted && landed
-      unawaited(fellQuiet(session, begun, cut, over.signal).then(settle, () => undefined))
+      unawaited(fellQuiet(session, said, begun, cut, over.signal).then(settle, () => undefined))
       return await ending(signal, answered, stopTaken, () => ({ stop: 'stopped' }))
     }
     try {

@@ -456,8 +456,11 @@ describe('an answer always ends (lxorb/orden-issues#1743)', () => {
     await vi.advanceTimersByTimeAsync(11_000)
     expect(events.at(-1)).toEqual({ type: 'done', stop: 'error', error: 'OpenCode failed' })
   })
-  test('an OpenCode slow to begin is given a minute, then it ends as failed', async () => {
-    const { engine } = wired(() => undefined, { busy: () => Promise.resolve(false) })
+  test('an OpenCode slow to begin is given a minute, then it ends as failed, whatever it answered before', async () => {
+    const { engine } = wired(() => undefined, {
+      busy: () => Promise.resolve(false),
+      messages: said({ time: { created: 2, completed: 9 } }),
+    })
     const events: EngineEvent[] = []
     const { signal } = new AbortController()
     void engine.send(thread(), { text: 'Hi', attachments: [] }, (event) => events.push(event), signal)
