@@ -5,7 +5,7 @@
 
 {#if dragging.row}
   <div
-    class="ghost"
+    class="ghost orden-one-line"
     data-covers
     style:translate={`${dragging.x + 12}px ${dragging.y + 8}px`}
     transition:scale={{ start: 0.94, duration: dur(130) }}
@@ -23,7 +23,6 @@
     z-index: var(--z-carried);
     max-width: 280px;
     padding: var(--space-2) var(--space-3);
-    overflow: hidden;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
@@ -31,8 +30,6 @@
     color: var(--text-strong);
     font-family: var(--font-ui);
     font-size: var(--text-row);
-    text-overflow: ellipsis;
-    white-space: nowrap;
     rotate: 1.5deg;
     pointer-events: none;
   }

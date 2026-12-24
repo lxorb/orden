@@ -32,7 +32,7 @@
       <AgentMark name={client} />
       <span class="client">{client} wants to connect</span>
     </p>
-    <div class="rows">
+    <div class="rows orden-acts">
       <button class="orden-button is-quiet" onclick={() => answer(false)}>Don’t allow</button>
       <button class="orden-button" onclick={() => answer(true)}>Allow</button>
     </div>
@@ -64,10 +64,5 @@
   .client {
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-  .rows {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
 </style>

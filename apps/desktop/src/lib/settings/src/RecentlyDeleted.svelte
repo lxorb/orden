@@ -133,7 +133,7 @@
         {#if left <= SOON}<span class="soon">{left === 1 ? 'Gone tomorrow' : `Gone in ${left} days`}</span>{/if}
       </small>
     </span>
-    <span class="acts">
+    <span class="acts orden-acts">
       <button
         class="orden-chip"
         disabled={trash.busy || !trash.restorable(item)}
@@ -169,7 +169,7 @@
         onchange={(event) => pickAll(event.currentTarget.checked)}
       />
       <span class="count">{picked.length} selected</span>
-      <span class="acts chosen">
+      <span class="acts chosen orden-acts">
         <button class="orden-chip" disabled={trash.busy} onclick={() => void restoreChosen()}>Restore</button>
         <button class="orden-chip is-danger" disabled={trash.busy} onclick={() => void purgeChosen()}
           >Delete forever</button
@@ -313,10 +313,7 @@
     color: var(--danger);
   }
   .acts {
-    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
   .empty {
     display: flex;

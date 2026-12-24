@@ -87,7 +87,7 @@
   >
     <svg viewBox="0 0 13 13" aria-hidden="true"><path d={BACK_MARK} /></svg>
   </button>
-  <span class="title" data-track-title>{titleOf(range, today)}</span>
+  <span class="title orden-one-line" data-track-title>{titleOf(range, today)}</span>
   <button
     type="button"
     class="orden-glyph step"
@@ -112,7 +112,7 @@
   <Pie slices={totals.slices} ms={totals.ms} tracked={totals.untracked > 0 ? totals.ms - totals.untracked : null} />
 </div>
 {#if totals.slices.length}
-  <ul class="card" aria-label="Activities">
+  <ul class="card orden-plain-list" aria-label="Activities">
     {#each totals.slices as row (row.activity)}
       {@const activity = row.activity}
       <li>
@@ -145,7 +145,7 @@
     Nothing tracked {quiet}. Start a timer on Now, or add a block on Day.
   </p>
 {/if}
-<div class="card">
+<div class="card orden-plain-list">
   <SwitchRow label="Untracked" on={untracked} data-track-untracked onchange={onuntracked} />
   {#if placed}
     <span class="places" data-track-places>
@@ -155,7 +155,7 @@
 </div>
 {#if goals.length}
   <h2 class="orden-section">Goals</h2>
-  <ul class="card" aria-label="Goals">
+  <ul class="card orden-plain-list" aria-label="Goals">
     {#each goals as goal (goal.id)}
       <li class="orden-row row goal" style:--tint={tintOf(goal.activity)}>
         <ActivityMark activity={goal.activity} size={20} />
@@ -195,14 +195,10 @@
   }
   .title {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
     color: var(--text-strong);
     font-size: var(--text-row);
     font-weight: var(--weight-strong);
     text-align: center;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .today {
     flex: none;
@@ -248,9 +244,6 @@
   }
   .card {
     flex: none;
-    margin: 0;
-    padding: 0;
-    list-style: none;
     display: flex;
     flex-direction: column;
     border-radius: var(--card-radius);

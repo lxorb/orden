@@ -95,7 +95,7 @@
       >
         <div class="head">
           <span class="mark"><TabMark {tab} /></span>
-          <span class="name" dir="auto">{tab.shown}</span>
+          <span class="name orden-one-line" dir="auto">{tab.shown}</span>
           <button
             class="shut"
             aria-label="Close {tab.shown}"
@@ -191,10 +191,6 @@
   }
   .name {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .shut {
     flex: none;

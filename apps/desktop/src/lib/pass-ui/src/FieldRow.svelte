@@ -32,12 +32,17 @@
   {#if sealed}
     <span class="pass-tap" title="Hidden from viewers">
       <span class="pass-label">{label}</span>
-      <span class="value is-mono">{dots}</span>
+      <span class="value is-mono orden-one-line">{dots}</span>
     </span>
   {:else}
     <button class="pass-tap" type="button" title="Copy {label}" onclick={() => void copyField(label, value)}>
       <span class="pass-label">{label}</span>
-      <span class="value" dir="auto" class:is-mono={mono || hidden} class:is-multiline={multiline && !masked}>
+      <span
+        class="value orden-one-line"
+        dir="auto"
+        class:is-mono={mono || hidden}
+        class:is-multiline={multiline && !masked}
+      >
         {masked ? dots : value}
       </span>
     </button>
@@ -96,9 +101,6 @@
     cursor: default;
   }
   .value {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: var(--text-row);
     color: var(--text-strong);
     -webkit-user-select: text;

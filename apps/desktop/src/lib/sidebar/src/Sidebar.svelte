@@ -587,7 +587,7 @@
           use:keeps={id === showing}
         >
           {#if held && holdable && id === showing}
-            <p class="holding">{workspace.panelTab?.shown ?? ''}</p>
+            <p class="holding orden-one-line">{workspace.panelTab?.shown ?? ''}</p>
           {/if}
 
           {#if id === 'tree'}
@@ -891,9 +891,6 @@
     padding: 0 var(--row-pad) var(--space-1);
     color: var(--muted);
     font-size: var(--text-xs);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .tools {
     flex: none;

@@ -24,6 +24,7 @@
 </script>
 
 <ul
+  class="orden-plain-list"
   use:roving={{
     inner: depth > 0,
     rows: '.row',
@@ -82,11 +83,6 @@
 </ul>
 
 <style>
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
   .line {
     display: flex;
     align-items: center;

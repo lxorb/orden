@@ -19,7 +19,7 @@
         onclick={() => onpick(item)}
       >
         {#if item.icon?.length}
-          <svg class="mark" viewBox="0 0 24 24" aria-hidden="true" style:color={item.tint}>
+          <svg class="mark orden-stroked" viewBox="0 0 24 24" aria-hidden="true" style:color={item.tint}>
             {#each item.icon as [tag, attrs], index (index)}
               <svelte:element this={tag} {...attrs} />
             {/each}
@@ -54,11 +54,7 @@
     height: var(--icon-md);
     margin-inline-end: var(--space-3);
     color: var(--muted);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.75;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .row:global(.is-danger) .mark {
     color: inherit;

@@ -46,7 +46,7 @@
   }}
   quiet={{ label: 'Not now', disabled: stage !== 'asking', onclick: () => setup.next('import') }}
 >
-  <ul class="o-list rise">
+  <ul class="o-list rise orden-plain-list">
     {#each BROUGHT as one (one)}
       <li class="o-row">{one}</li>
     {/each}
@@ -100,11 +100,6 @@
       background: var(--accent);
       transform: scale(1.4);
     }
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .bar {
     width: min(320px, 100%);

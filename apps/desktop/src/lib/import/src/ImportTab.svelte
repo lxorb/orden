@@ -110,19 +110,19 @@
     <div class="route" aria-hidden="true">
       <div class="end">
         <span class="tile"><Icon icon={slug ? readIcon(brandIcon(slug)) : null} fallback={FolderOpen} /></span>
-        <span class="said" title={run?.bring.where ?? undefined}
+        <span class="said orden-one-line" title={run?.bring.where ?? undefined}
           >{run?.bring.title ?? run?.bring.where?.split('/').pop() ?? saved?.label}</span
         >
       </div>
       <span class="arrow"><Icon icon={null} fallback={ArrowRight} /></span>
       <div class="end">
         <img class="own" src="/icon-256.png" alt="" draggable="false" />
-        <span class="said">{spaceName}</span>
+        <span class="said orden-one-line">{spaceName}</span>
       </div>
     </div>
 
     {#if working && run}
-      <div class="doing">{doing}</div>
+      <div class="doing orden-one-line">{doing}</div>
       <div
         class="orden-meter"
         role="progressbar"
@@ -133,7 +133,7 @@
       >
         <div class="orden-meter-fill" style:width="{percent}%"></div>
       </div>
-      <div class="left"><span>{counted}</span><span>{run.left ?? ''}</span></div>
+      <div class="left orden-one-line"><span>{counted}</span><span>{run.left ?? ''}</span></div>
     {:else if said}
       {#if mood}<div class="face"><Mascot {mood} /></div>{/if}
       <h2>{said.head}</h2>
@@ -158,7 +158,7 @@
         <div class="list">
           {#each rows as row, index (index)}
             <div class="row" class:failed={row.kind === 'failed'}>
-              <span class="name">{row.path || row.why}</span>
+              <span class="name orden-one-line">{row.path || row.why}</span>
               {#if row.path && row.why}<span class="why">{row.why}</span>{/if}
             </div>
           {:else}
@@ -285,9 +285,6 @@
   }
   .said {
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--muted);
     font-size: var(--text-sm);
   }
@@ -306,9 +303,6 @@
   .doing,
   .left {
     align-self: stretch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     text-align: left;
   }
   .left {
@@ -394,9 +388,6 @@
     border-bottom: none;
   }
   .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--text);
   }
   .why {

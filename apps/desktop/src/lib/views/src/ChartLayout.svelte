@@ -101,7 +101,7 @@
         {/each}
         <text class="middle" x="0" y="8" text-anchor="middle">{localNumber(live.answer?.total ?? 0)}</text>
       </svg>
-      <ul class="legend">
+      <ul class="legend orden-plain-list">
         {#each points as point, at (groupName(point.key))}
           <li>
             <span class="swatch" style:background={tone(at)}></span>{label(at)}<span class="value">{said(at)}</span>
@@ -123,7 +123,7 @@
     <div class="hbars">
       {#each points as point, at (groupName(point.key))}
         <div class="hbar">
-          <span class="name">{label(at)}</span>
+          <span class="name orden-one-line">{label(at)}</span>
           <span class="track"
             ><span class="fill" style:width={`${(fractions[at] ?? 0) * 100}%`} style:background={tone(at)}></span></span
           >
@@ -210,9 +210,6 @@
     font-weight: var(--weight-strong);
   }
   .legend {
-    margin: 0;
-    padding: 0;
-    list-style: none;
     color: var(--text);
     font-size: var(--text-row);
   }
@@ -244,10 +241,7 @@
     font-size: var(--text-row);
   }
   .name {
-    overflow: hidden;
     color: var(--text);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .track {
     height: 14px;

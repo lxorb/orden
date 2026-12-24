@@ -114,7 +114,7 @@
   </EditCard>
 {:else}
   {#if fresh}
-    <p class="pass-quiet" role={wrong ? 'alert' : null}>
+    <p class="orden-quiet" role={wrong ? 'alert' : null}>
       {wrong ??
         (looking
           ? 'Asking the alias service…'

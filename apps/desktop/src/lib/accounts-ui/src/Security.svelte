@@ -34,7 +34,7 @@
 
 <div class="card">
   {#if sessions === 'offline'}
-    <div class="orden-setting setting"><span class="text" role="status">Offline</span></div>
+    <div class="orden-setting setting"><span class="text orden-one-line" role="status">Offline</span></div>
   {:else if sessions !== 'unread'}
     {#each sessions as session (session.id)}
       <div class="orden-setting setting">
@@ -42,7 +42,7 @@
           {session.name || 'A device'}
           {#if session.current}<small>this one</small>{/if}
         </span>
-        <span class="text">{when(session.lastUsedAt)}</span>
+        <span class="text orden-one-line">{when(session.lastUsedAt)}</span>
         {#if !session.current}
           <button class="orden-chip is-danger" onclick={() => void end(session)}>End</button>
         {/if}
@@ -58,10 +58,7 @@
 
 <style>
   .text {
-    overflow: hidden;
     color: var(--muted-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   small {
     margin-inline-start: var(--space-2);

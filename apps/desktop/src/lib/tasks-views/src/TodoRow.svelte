@@ -29,7 +29,7 @@
 >
   <div class="under" aria-hidden="true">
     <span class="mark finish">
-      <svg viewBox="0 0 24 24"
+      <svg class="orden-stroked" viewBox="0 0 24 24"
         ><circle class="ring" cx="12" cy="12" r="9" /><path
           class="stroke"
           pathLength="1"
@@ -38,7 +38,7 @@
       ><span class="say">{todo.done ? 'Not done' : 'Done'}</span>
     </span>
     <span class="mark bin">
-      <span class="say">Delete</span><svg viewBox="0 0 24 24"
+      <span class="say">Delete</span><svg class="orden-stroked" viewBox="0 0 24 24"
         ><g class="lid"><path d="M4 6.5h16" /><path d="M9.5 6.5V4.2h5v2.3" /></g><path
           d="M6.2 6.5l1 13.3h9.6l1-13.3"
         /><path d="M10 10.5v5.5M14 10.5v5.5" /></svg
@@ -69,7 +69,9 @@
           event.currentTarget.checked = todo.done
         }}
       />
-      <svg class="draw" viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3.8 8.3l2.7 2.7 5.6-6" /></svg>
+      <svg class="draw orden-stroked" viewBox="0 0 16 16" aria-hidden="true"
+        ><path pathLength="1" d="M3.8 8.3l2.7 2.7 5.6-6" /></svg
+      >
     </label>
     <button type="button" class="body" aria-expanded={open} onclick={(event) => rows.press(event, todo.id)}>
       <span class="title">{todo.title}</span>
@@ -81,14 +83,14 @@
           {/if}
           {#if todo.deadline !== null}
             <span class="deadline" class:late data-deadline={todo.deadline} title={late ? 'Overdue' : undefined}>
-              <svg viewBox="0 0 16 16" aria-hidden="true"
+              <svg class="orden-stroked" viewBox="0 0 16 16" aria-hidden="true"
                 ><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></svg
               >{momentWords(todo.deadline, todo.deadlineTime, dayIn(now), 'short')}</span
             >
           {/if}
           {#if todo.repeat !== null}
             <span class="repeat" data-repeat>
-              <svg class="wide" viewBox="0 0 24 24" aria-hidden="true"
+              <svg class="wide orden-stroked" viewBox="0 0 24 24" aria-hidden="true"
                 ><path d="m17 2 4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="m7 22-4-4 4-4" /><path
                   d="M21 13v1a4 4 0 0 1-4 4H3"
                 /></svg
@@ -97,8 +99,8 @@
           {/if}
           {#if todo.subtasks.length}
             <span class="subtasks">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3L13 5" /></svg>{subtasksDone}/{todo
-                .subtasks.length}</span
+              <svg class="orden-stroked" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3L13 5" /></svg
+              >{subtasksDone}/{todo.subtasks.length}</span
             >
           {/if}
           {#if showLabels}
@@ -113,9 +115,9 @@
       <span class="acts">
         {#each notes as name (name)}
           <button type="button" class="act note" title={`Open ${name}`} onclick={() => void openNote(name)}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /></svg><span
-              class="name">{name}</span
-            >
+            <svg class="orden-stroked" viewBox="0 0 16 16" aria-hidden="true"
+              ><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /></svg
+            ><span class="name orden-one-line">{name}</span>
           </button>
         {/each}
         {#if byAi}
@@ -127,7 +129,7 @@
             data-todo-ai
             onclick={() => void doWithAi(todo, host.shown.space?.id ?? null)}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true"
+            <svg class="orden-stroked" viewBox="0 0 16 16" aria-hidden="true"
               ><path
                 d="M8 2.2l1.3 3.4 3.5 1.4-3.5 1.4L8 11.8 6.7 8.4 3.2 7l3.5-1.4zM12.6 10.6l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"
               /></svg
@@ -451,11 +453,7 @@
   svg {
     width: 11px;
     height: 11px;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   svg.wide {
     stroke-width: 2;
@@ -517,10 +515,7 @@
   }
 
   .act .name {
-    overflow: hidden;
     max-width: 8rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   @media (hover: hover) {
     .act:hover {

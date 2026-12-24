@@ -725,7 +725,7 @@
             >
             {#if tab.reading}
               <svg
-                class="reading"
+                class="reading orden-stroked"
                 class:hidden={!parts.title}
                 viewBox="0 0 14 12"
                 role="img"
@@ -1155,11 +1155,7 @@
     width: var(--icon-sm);
     height: var(--icon-sm);
     flex: none;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.1;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     opacity: 0.75;
   }
   .here {

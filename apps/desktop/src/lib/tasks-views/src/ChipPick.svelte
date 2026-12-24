@@ -93,8 +93,8 @@
     onclick={() => (open ? (open = false) : void show())}
   >
     {#if name}<span class="name">{name}</span>{/if}
-    <span class="text">{current ?? ''}</span>
-    <svg class="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" /></svg>
+    <span class="text orden-one-line">{current ?? ''}</span>
+    <svg class="chevron orden-stroked" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" /></svg>
   </button>
   {#if open}
     <div
@@ -131,7 +131,7 @@
         </button>
       {/each}
       {#if search !== undefined && !shown.length}
-        <p class="none">No {label.toLowerCase()} matches</p>
+        <p class="none orden-quiet">No {label.toLowerCase()} matches</p>
       {/if}
     </div>
   {/if}
@@ -151,20 +151,11 @@
   .name {
     color: var(--muted);
   }
-  .text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .chevron {
     flex: none;
     width: 9px;
     height: 9px;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     transition: transform var(--dur-fast) var(--ease-out);
   }
   [aria-expanded='true'] .chevron {
@@ -189,9 +180,6 @@
     flex: none;
   }
   .none {
-    margin: 0;
     padding: var(--space-1) var(--space-2);
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
 </style>

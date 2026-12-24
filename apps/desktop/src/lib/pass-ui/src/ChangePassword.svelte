@@ -34,7 +34,7 @@
     />
   {/if}
   <NewPassword label="New Pass password" wrong={doing.wrong} onchosen={(next: string | null) => (password = next)} />
-  <div class="pass-buttons">
+  <div class="orden-acts">
     {#if oncancel}
       <button class="orden-button is-quiet" type="button" onclick={oncancel}>Cancel</button>
     {/if}

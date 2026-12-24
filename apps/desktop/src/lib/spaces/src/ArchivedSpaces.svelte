@@ -27,10 +27,10 @@
     <div class="orden-setting row" transition:slide={{ duration: dur(180), easing: cubicOut }}>
       <SpaceBadge {space} />
       <span class="name">
-        <span class="title">{space.name}</span>
+        <span class="title orden-one-line">{space.name}</span>
         {#if given(space)}<small>Shared with you</small>{/if}
       </span>
-      <span class="acts">
+      <span class="acts orden-acts">
         <button
           class="orden-chip"
           disabled={busy || workspace.openedArchived === space.id}
@@ -60,21 +60,13 @@
     gap: 2px;
     min-width: 0;
   }
-  .title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .row small {
     font-size: var(--text-xs);
     font-weight: 400;
     color: var(--muted);
   }
   .acts {
-    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
   .empty {
     display: flex;

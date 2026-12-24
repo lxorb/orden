@@ -79,7 +79,7 @@
       onpin={pin}
     />
     {#if totals.slices.length}
-      <ul class="legend">
+      <ul class="legend orden-plain-list">
         {#each totals.slices as slice (slice.activity)}
           {@const goal = goalOf(slice.activity)}
           <li>
@@ -102,7 +102,7 @@
                 <ActivityMark activity={slice.activity} />
               {/if}
               <span class="orden-row-label named">
-                <span class="name" dir="auto">{nameOf(slice.activity, 'Not set')}</span>
+                <span class="name orden-one-line" dir="auto">{nameOf(slice.activity, 'Not set')}</span>
                 {#if goal}
                   <span class="goal"
                     ><span style:width="{Math.min(1, slice.ms / goal.ms) * 100}%" style:--tint={tintOf(slice.activity)}
@@ -143,7 +143,7 @@
         {#if !group.list.length}
           <p class="none">Nothing yet</p>
         {/if}
-        <ul>
+        <ul class="orden-plain-list">
           {#each all === group.lane ? group.list : group.list.slice(0, TOP) as place (place.key)}
             {@const rule = time.ruleFor(group.lane, place.key)}
             <li>
@@ -158,7 +158,7 @@
               >
                 <PlaceIcon lane={group.lane} place={place.key} name={place.name} />
                 <span class="orden-row-label named">
-                  <span class="name" dir="auto"
+                  <span class="name orden-one-line" dir="auto"
                     >{group.lane === 'app' ? appName(place.key, place.name) : place.name}</span
                   >
                 </span>
@@ -207,11 +207,6 @@
     background: var(--surface);
     box-shadow: var(--shadow-sm);
   }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   .slice {
     transition:
       opacity var(--dur-fast) var(--ease-out),
@@ -229,12 +224,6 @@
     justify-content: center;
     gap: 3px;
     min-width: 0;
-  }
-  .name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .goal {
     display: block;

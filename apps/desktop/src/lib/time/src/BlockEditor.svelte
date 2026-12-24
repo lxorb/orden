@@ -48,7 +48,7 @@
         >
           <ActivityMark activity={span.activity} size={20} />
           <span class="orden-row-label" dir="auto">{nameOf(span.activity, 'Choose activity')}</span>
-          <svg class="next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
+          <svg class="orden-next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
         </button>
         <button type="button" class="orden-glyph" aria-label="Close" title="Close" onclick={onclose}><Cross /></button>
       </div>
@@ -77,7 +77,7 @@
       <div class="list">
         {#each acts as act (act.label)}
           <button type="button" class="orden-row act" class:is-danger={act.danger} onclick={act.run}>
-            <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+            <svg class="mark orden-stroked" viewBox="0 0 24 24" aria-hidden="true">
               {#each act.icon as [tag, attrs], index (index)}
                 <svelte:element this={tag} {...attrs} />
               {/each}
@@ -129,16 +129,6 @@
     font-size: var(--text-head);
     font-weight: var(--weight-strong);
   }
-  .next {
-    flex: none;
-    width: var(--touch-mark);
-    height: var(--touch-mark);
-    fill: none;
-    stroke: var(--muted);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
   .bare .clocks {
     padding-inline-end: 0;
   }
@@ -163,11 +153,7 @@
     width: var(--icon-md);
     height: var(--icon-md);
     color: var(--muted);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.75;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .is-danger .mark {
     color: inherit;

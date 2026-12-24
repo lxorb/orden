@@ -71,7 +71,7 @@
       {content.privateKey.trim() === '' ? 'Generate key' : 'Generate a new key'}
     </button>
   {/if}
-  {#if generating.wrong}<p class="pass-wrong" role="alert">{generating.wrong}</p>{/if}
+  {#if generating.wrong}<p class="orden-wrong" role="alert">{generating.wrong}</p>{/if}
 {:else if content.kind === 'wifi'}
   <EditCard>
     <EditField label="Network name" icon={FIELD_ICONS.network} bind:value={content.ssid} {oninput} />

@@ -94,7 +94,7 @@
   <div class="mark">
     <span class="big"><TabMark {tab} /></span>
     <span class="name">{tab.shown}</span>
-    {#if whence}<span class="whence">{whence}</span>{/if}
+    {#if whence}<span class="whence orden-one-line">{whence}</span>{/if}
   </div>
 {/snippet}
 
@@ -249,11 +249,8 @@
   }
   .whence {
     max-width: 80%;
-    overflow: hidden;
     color: var(--faint, var(--muted));
     font-size: calc(1.5 * var(--text-base));
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .name {
     max-width: 80%;

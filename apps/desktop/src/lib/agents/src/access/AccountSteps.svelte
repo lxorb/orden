@@ -30,7 +30,7 @@
 {#key client}
   <div class="steps-wrap" in:fly={{ y: 6, duration: dur(180), easing: cubicOut }}>
     {#if client === 'claude'}
-      <ol class="steps">
+      <ol class="steps orden-plain-list">
         <li>
           <p>In Claude, open Settings → Connectors and click Add custom connector.</p>
           <button class="link" onclick={() => void openExternal(CLAUDE_CONNECTORS)}
@@ -52,7 +52,7 @@
         <p class="hint">Run it in a terminal, then type /mcp in Claude Code to sign in.</p>
       </Fold>
     {:else if client === 'chatgpt'}
-      <ol class="steps">
+      <ol class="steps orden-plain-list">
         <li>
           <p>In ChatGPT, open Settings → Plugins and click the plus button.</p>
           <button class="link" onclick={() => void openExternal(CHATGPT_PLUGINS)}> Open ChatGPT’s plugins </button>
@@ -132,9 +132,6 @@
     gap: var(--space-3);
   }
   .steps {
-    margin: 0;
-    padding: 0;
-    list-style: none;
     counter-reset: step;
     display: flex;
     flex-direction: column;

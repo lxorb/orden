@@ -20,7 +20,7 @@
   <span class="mark">
     {#if glyph}{@render glyph()}{:else}<Logo {name} {icon} {colour} />{/if}
   </span>
-  <span class="label">{name}</span>
+  <span class="label orden-one-line">{name}</span>
   {#if later}<span class="soon">{later}</span>{/if}
 </button>
 
@@ -68,9 +68,6 @@
   .label {
     display: block;
     max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .soon {
     position: absolute;

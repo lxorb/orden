@@ -95,12 +95,12 @@
             onclick={() => shown.fold(group.key)}
           >
             <svg class="caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2l3 3-3 3" /></svg>
-            <span class="name">{group.name}</span>
+            <span class="name orden-one-line">{group.name}</span>
             <span class="count">{group.todos.length}</span>
           </button>
         {/if}
         {#if !folded}
-          <ul class="list" data-todos-list transition:slide={{ duration: dur(180), easing: cubicOut }}>
+          <ul class="list orden-plain-list" data-todos-list transition:slide={{ duration: dur(180), easing: cubicOut }}>
             {#each listed as todo (todo.id)}
               {@const here = open?.id === todo.id ? open : null}
               <li out:away>
@@ -189,11 +189,6 @@
   [aria-expanded='false'] .caret {
     transform: none;
   }
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .count {
     min-width: 18px;
     padding: 0 5px;
@@ -210,9 +205,6 @@
     flex-direction: column;
     gap: var(--space-1);
     min-height: var(--space-6);
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .sheet {
     padding: var(--space-1) 0 var(--space-2);

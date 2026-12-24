@@ -142,7 +142,7 @@
   {/if}
 </div>
 
-{#if wrong}<p class="pass-wrong" role="alert">{wrong}</p>{/if}
+{#if wrong}<p class="orden-wrong" role="alert">{wrong}</p>{/if}
 
 {#if imported}
   <h3 class="orden-section">Ready to import</h3>
@@ -150,11 +150,11 @@
     {#each imported.vaults as vault, index (index)}
       <div class="orden-setting">
         <span class="name">{vault.name}</span>
-        <span class="text meta">{vault.items.length === 1 ? '1 item' : `${vault.items.length} items`}</span>
+        <span class="text meta orden-quiet">{vault.items.length === 1 ? '1 item' : `${vault.items.length} items`}</span>
       </div>
     {/each}
     {#if imported.skipped.length}
-      <p class="meta">
+      <p class="meta orden-quiet">
         {imported.skipped.length === 1 ? '1 item cannot be read' : `${imported.skipped.length} items cannot be read`}
       </p>
     {/if}
@@ -184,7 +184,7 @@
       {done.added === 1 ? '1 item imported' : `${done.added} items imported`}
     </p>
     {#each done.skipped as one, index (index)}
-      <p class="meta">{one.title || 'Untitled'}: {one.reason}</p>
+      <p class="meta orden-quiet">{one.title || 'Untitled'}: {one.reason}</p>
     {/each}
   </div>
 {/if}
@@ -256,11 +256,6 @@
   }
   .orden-section {
     margin: var(--space-3) 0 0;
-  }
-  .meta {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
   .buttons {
     display: flex;

@@ -39,7 +39,7 @@
   transition:fly={{ y: -6, duration: dur(120), easing: cubicOut }}
 >
   {#if extensions.list.length}
-    <ul>
+    <ul class="orden-plain-list">
       {#each extensions.list as one (one.id)}
         <li class:off={!one.enabled}>
           <button
@@ -53,7 +53,7 @@
             {:else}
               <Glyph icon={Puzzle} />
             {/if}
-            <span class="words">{one.name}</span>
+            <span class="words orden-one-line">{one.name}</span>
           </button>
           {#if one.action && one.enabled && one.cannotRun === null}
             <button
@@ -106,7 +106,7 @@
     }}
   >
     <Glyph icon={Settings} />
-    <span class="words">Manage extensions</span>
+    <span class="words orden-one-line">Manage extensions</span>
   </button>
 </div>
 
@@ -125,9 +125,6 @@
     gap: var(--space-1);
   }
   ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
     display: flex;
     flex-direction: column;
   }
@@ -177,10 +174,6 @@
   }
   .words {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   form {
     display: flex;

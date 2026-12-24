@@ -57,7 +57,7 @@
       <span>Add numbers</span>
     </label>
   </div>
-  <ol class="names">
+  <ol class="names orden-plain-list">
     {#each names as name, at (paths[at])}
       <li class:is-wrong={clashes.has(at)}>
         <span class="was">{name}</span>
@@ -65,7 +65,7 @@
       </li>
     {/each}
   </ol>
-  <div class="buttons">
+  <div class="buttons orden-acts">
     <button type="button" class="orden-button is-quiet" onclick={onclose}>Cancel</button>
     <button type="button" class="orden-button" disabled={!changed || clashes.size > 0} onclick={apply}>Rename</button>
   </div>
@@ -105,10 +105,7 @@
   .names {
     flex: 1;
     min-height: 0;
-    margin: 0;
-    padding: 0;
     overflow-y: auto;
-    list-style: none;
   }
   .names li {
     display: grid;
@@ -126,10 +123,5 @@
     color: var(--text-strong);
     overflow-wrap: anywhere;
     unicode-bidi: isolate;
-  }
-  .buttons {
-    display: flex;
-    gap: var(--space-2);
-    justify-content: flex-end;
   }
 </style>

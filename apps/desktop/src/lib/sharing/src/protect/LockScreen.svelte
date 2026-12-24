@@ -45,7 +45,7 @@
 
 <div class="locked" data-region="editor" role="group" aria-label="Protected">
   <span class="mark" aria-hidden="true"><Icon icon={null} fallback={Lock} /></span>
-  <p class="name">{shownName(nameOf(path))}</p>
+  <p class="name orden-one-line">{shownName(nameOf(path))}</p>
   {#if device}
     <button class="orden-button" class:is-quiet={password} disabled={busy} onclick={byDevice}>
       Use {deviceName()}
@@ -68,7 +68,7 @@
     </form>
   {/if}
   {#if wrong}
-    <p class="wrong" role="alert">Wrong password</p>
+    <p class="wrong orden-wrong" role="alert">Wrong password</p>
   {/if}
   {#if (wrong || !password) && !device}
     <p class="note">
@@ -101,9 +101,6 @@
   .name {
     margin: 0;
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: var(--text-base);
     font-weight: var(--weight-strong);
     color: var(--text-strong);
@@ -116,11 +113,6 @@
   .unlock .orden-field {
     flex: 1;
     min-width: 0;
-  }
-  .wrong {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--danger);
   }
   .note {
     margin: 0;

@@ -45,7 +45,7 @@
           onclick={() => prompt.pick(one.id)}>{one.label}</button
         >
       {/each}
-      <div class="acts">
+      <div class="acts orden-acts">
         <button type="button" class="orden-button is-quiet" onclick={() => prompt.dismiss()}>Cancel</button>
         {#if prompt.mode === 'text' || prompt.mode === 'confirm'}
           <button
@@ -81,11 +81,6 @@
   .prompt :global(input),
   .prompt :global(button) {
     min-height: var(--touch-target);
-  }
-  .acts {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
   .acts button {
     min-width: 5.5rem;

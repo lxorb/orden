@@ -20,7 +20,7 @@
 
 <section class="settings" aria-label="Settings">
   <header class="head">
-    <h2 class="pass-title">Settings</h2>
+    <h2 class="orden-title">Settings</h2>
     <div class="orden-segmented tabs" role="tablist" aria-label="Settings">
       {#each SETTINGS_TABS as one (one)}
         <button

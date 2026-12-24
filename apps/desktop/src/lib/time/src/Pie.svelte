@@ -61,7 +61,7 @@
   <figcaption>
     {#if shown}
       <strong>{length(shown.ms)}</strong>
-      <span class="name" dir="auto">{nameOf(shown.activity, 'Not set')}</span>
+      <span class="name orden-one-line" dir="auto">{nameOf(shown.activity, 'Not set')}</span>
     {:else if ms > 0}
       <strong>{length(ms)}</strong>
       <span>{tracked === null ? 'tracked' : `${length(tracked)} tracked`}</span>
@@ -117,10 +117,7 @@
   }
   .name {
     max-width: 7.5rem;
-    overflow: hidden;
     color: var(--muted-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   strong {
     color: var(--text-strong);

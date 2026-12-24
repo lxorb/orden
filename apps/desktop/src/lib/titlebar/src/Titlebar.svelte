@@ -198,7 +198,7 @@
     {/if}
 
     <h1
-      class="title"
+      class="title orden-title"
       data-save-anchor
       data-turns-pages={touchTabs || undefined}
       onpointerdown={(event) => (pressed = { x: event.clientX, y: event.clientY, tab: showing })}
@@ -209,7 +209,7 @@
       {#if renamable}
         <button
           type="button"
-          class="name renames"
+          class="name renames orden-one-line"
           data-renames
           aria-label="Rename {title}"
           aria-haspopup="dialog"
@@ -220,7 +220,7 @@
           }}>{title}</button
         >
       {:else}
-        <span class="name">{title}</span>
+        <span class="name orden-one-line">{title}</span>
       {/if}
       {#if showing && isDraft(showing.note)}
         <button class="orden-glyph" aria-label="Save" onclick={() => askPlace(showing.id)}
@@ -385,22 +385,12 @@
   .title {
     flex: 1;
     min-width: 0;
-    margin: 0;
     align-self: center;
     display: flex;
     align-items: center;
     gap: var(--row-gap);
     font-family: var(--font-ui);
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
     touch-action: pan-y;
-  }
-  .name {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .renames {
     min-width: var(--touch-target);

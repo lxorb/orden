@@ -32,7 +32,7 @@
         <Glyph icon={Puzzle} />
       {/if}
       <span class="what">
-        <span class="named">{one.name}</span>
+        <span class="named orden-one-line">{one.name}</span>
         {#if one.cannotRun !== null}
           <small class="warn">{NOT_WORKING}</small>
         {:else if one.problem}
@@ -64,7 +64,7 @@
         <ExtensionGaps gaps={one.gaps} />
       {/if}
       {#if one.permissions.length}
-        <ul class="asks" aria-label="Permissions">
+        <ul class="asks orden-plain-list" aria-label="Permissions">
           {#each one.permissions as ask (ask)}
             <li>{ask}</li>
           {/each}
@@ -134,11 +134,6 @@
     flex-direction: column;
     gap: 1px;
   }
-  .named {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   small {
     color: var(--muted-strong);
     font-size: var(--text-xs);
@@ -157,9 +152,6 @@
     font-size: var(--text-xs);
   }
   .asks {
-    margin: 0;
-    padding: 0;
-    list-style: none;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);

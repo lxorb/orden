@@ -48,7 +48,7 @@
           {named(row)}
           <small><Facts parts={facts(row)} /></small>
         </span>
-        <div class="chips">
+        <div class="chips orden-acts">
           {#if !row.ended}
             <button class="orden-chip" onclick={() => held.open(row)}>Open</button>
             <button class="orden-chip" onclick={() => void rename(row)}>Rename</button>
@@ -77,7 +77,7 @@
           {row.name}
           <small><Facts parts={[row.program, row.folder, row.attached ? 'Attached' : null, when(row.last)]} /></small>
         </span>
-        <div class="chips">
+        <div class="chips orden-acts">
           <button class="orden-chip" onclick={() => held.adopt(row)}>Open</button>
         </div>
       </div>
@@ -96,9 +96,6 @@
     gap: var(--space-3);
   }
   .chips {
-    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
 </style>

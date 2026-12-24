@@ -92,7 +92,7 @@
   <button class="orden-button is-quiet is-soft attach" type="button" onclick={choose}>
     <Glyph icon={Paperclip} />Attach file
   </button>
-  {#if wrong}<p class="pass-wrong" role="alert">{wrong}</p>{/if}
+  {#if wrong}<p class="orden-wrong" role="alert">{wrong}</p>{/if}
 </section>
 
 <style>

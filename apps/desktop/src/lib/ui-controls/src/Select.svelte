@@ -137,7 +137,7 @@
     <div class="orden-scrim scrim" transition:fade={{ duration: dur(130) }} onclick={close}></div>
 
     <div class="sheet" data-covers transition:fly={{ y: 32, duration: dur(220), easing: cubicOut }}>
-      {#if label}<p class="heading">{label}</p>{/if}
+      {#if label}<p class="heading orden-quiet">{label}</p>{/if}
 
       <ul {id} role="listbox" aria-label={label}>
         {#each options as option, index (option.value)}
@@ -357,12 +357,9 @@
   }
   .heading {
     flex: none;
-    margin: 0;
     padding: 14px 20px 8px;
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-    color: var(--muted);
   }
   .sheet ul {
     flex: 1;

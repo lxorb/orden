@@ -56,7 +56,7 @@
       {@const words = leaving(one)}
       <p class="title">{words.title}</p>
       <p class="said">Changes you made may not be saved.</p>
-      <div class="rows">
+      <div class="rows orden-acts">
         <button class="orden-button is-quiet" onclick={() => asked.answerDialog(one, false)}>{words.no}</button>
         <button class="orden-button is-primary" onclick={() => asked.answerDialog(one, true)}>{words.ok}</button>
       </div>
@@ -78,7 +78,7 @@
         placeholder="Password"
         autocomplete="current-password"
       />
-      <div class="rows">
+      <div class="rows orden-acts">
         <button class="orden-button is-quiet" onclick={() => asked.answerDialog(one, false)}>Cancel</button>
         <button class="orden-button is-primary" onclick={() => answer(one)}>Sign in</button>
       </div>
@@ -88,7 +88,7 @@
       {#if one.kind === 'prompt'}
         <input class="orden-field" bind:value={typed} aria-label={one.message || 'Answer'} spellcheck="false" />
       {/if}
-      <div class="rows">
+      <div class="rows orden-acts">
         {#if one.kind !== 'alert'}
           <button class="orden-button is-quiet" onclick={() => asked.answerDialog(one, false)}>Cancel</button>
         {/if}
@@ -107,7 +107,7 @@
     transition:fly={{ y: -8, duration: dur(140), easing: cubicOut }}
   >
     <p class="title">{siteOf(one.origin)} wants to use your {asksOf(one)}</p>
-    <div class="rows">
+    <div class="rows orden-acts">
       <button class="orden-button is-quiet" onclick={() => asked.answerPermission(one, false)}>Block</button>
       <button class="orden-button is-primary" onclick={() => asked.answerPermission(one, true)}>Allow</button>
     </div>
@@ -136,10 +136,5 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     color: var(--text);
-  }
-  .rows {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
 </style>

@@ -83,7 +83,7 @@
       <code>{command}</code>
     {/await}
 
-    <div class="actions">
+    <div class="actions orden-acts">
       <button class="orden-button is-quiet" onclick={ondismiss}>Later</button>
     </div>
   {:else}
@@ -96,7 +96,7 @@
         <Cross />
       </button>
     {:else}
-      <div class="actions">
+      <div class="actions orden-acts">
         <button class="orden-button is-quiet" onclick={ondismiss}>Later</button>
         <button class="orden-button" disabled={restarting} onclick={restart}
           >{system ? 'Update' : moving ? 'Move to Applications' : 'Restart now'}</button
@@ -141,10 +141,7 @@
     align-items: stretch;
   }
   .actions {
-    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
     margin-inline-start: auto;
   }
   .orden-button {

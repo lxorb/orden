@@ -46,11 +46,11 @@
     {:else}
       <FileMark mark="web" />
     {/if}
-    <span class="site">{site ?? activity.nameOf(approval.agent)}</span>
+    <span class="site orden-one-line">{site ?? activity.nameOf(approval.agent)}</span>
   </p>
   <p class="summary">{approval.summary}</p>
 
-  <div class="rows">
+  <div class="rows orden-acts">
     {#if approval.category === 'takeover'}
       {#if approval.tab !== undefined}
         <button class="orden-button is-quiet" onclick={goThere}>Open</button>
@@ -92,10 +92,6 @@
     font-weight: var(--weight-strong);
   }
   .site {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     unicode-bidi: isolate;
   }
   .mark {
@@ -111,10 +107,7 @@
     overflow-wrap: anywhere;
   }
   .rows {
-    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
     margin-top: var(--space-2);
   }
   .always {

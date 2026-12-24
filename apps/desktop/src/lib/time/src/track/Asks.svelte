@@ -58,7 +58,7 @@
         <Wheel label="Hours" words={hours} at={hour} onpick={(at: number) => (hour = at)} />
         <Wheel label="Minutes" words={minutes} at={minute} onpick={(at: number) => (minute = at)} />
       </div>
-      <div class="acts">
+      <div class="acts orden-acts">
         {#if had}
           <button type="button" class="orden-button is-quiet" data-track-goal-none onclick={() => aimed(null)}
             >No goal</button
@@ -95,11 +95,6 @@
   }
   .wheels {
     display: flex;
-    gap: var(--space-2);
-  }
-  .acts {
-    display: flex;
-    justify-content: flex-end;
     gap: var(--space-2);
   }
   .acts button {

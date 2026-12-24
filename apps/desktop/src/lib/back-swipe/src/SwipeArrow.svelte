@@ -62,7 +62,7 @@
       <svg class="ring" viewBox="0 0 40 40">
         <circle cx="20" cy="20" r="18" pathLength="1" style:stroke-dashoffset={1 - filled} />
       </svg>
-      <svg class="arrow" viewBox="0 0 24 24">
+      <svg class="arrow orden-stroked" viewBox="0 0 24 24">
         {#each ArrowLeft as [tag, attrs], index (index)}
           <svelte:element this={tag} {...attrs} />
         {/each}
@@ -97,11 +97,7 @@
   .arrow {
     width: 24px;
     height: 24px;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .orden-swipe.right .arrow {
     transform: scaleX(-1);

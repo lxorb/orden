@@ -140,23 +140,6 @@
     z-index: var(--z-screen);
     padding: var(--space-5);
   }
-  input {
-    width: 100%;
-    min-height: var(--row-height);
-    padding: var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-base);
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
-  }
-  input::placeholder {
-    color: var(--muted);
-  }
   .sent {
     margin: 0 0 var(--space-4);
     font-size: var(--text-sm);

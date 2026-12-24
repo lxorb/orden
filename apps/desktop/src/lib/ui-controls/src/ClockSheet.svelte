@@ -40,7 +40,7 @@
       <span class="colon" aria-hidden="true">:</span>
       <Wheel label="Minute" words={MINUTES} at={minute} onpick={(at: number) => (minute = at)} />
     </div>
-    <div class="acts">
+    <div class="acts orden-acts">
       {#if clearable && value}
         <button type="button" class="orden-button is-quiet" onclick={() => onpick('')}>Clear</button>
       {/if}
@@ -72,11 +72,6 @@
     color: var(--muted);
     font-size: var(--text-row);
     font-weight: var(--weight-strong);
-  }
-  .acts {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
   .acts button {
     min-width: calc(var(--touch-target) * 2);

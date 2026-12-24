@@ -85,8 +85,8 @@
       </button>
     </form>
   {/if}
-  {#if wrong}<p class="pass-wrong" role="alert">{WAYS[way].wrong}</p>{/if}
-  {#if pass.error}<p class="pass-wrong" role="alert">{pass.error}</p>{/if}
+  {#if wrong}<p class="orden-wrong" role="alert">{WAYS[way].wrong}</p>{/if}
+  {#if pass.error}<p class="orden-wrong" role="alert">{pass.error}</p>{/if}
   {#if way === 'pin' && pass.pinTries < PIN_TRIES}
     <p class="tries">
       {pass.pinTries === 1 ? '1 try left' : `${pass.pinTries} tries left`}

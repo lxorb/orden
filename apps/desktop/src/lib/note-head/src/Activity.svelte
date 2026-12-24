@@ -40,13 +40,13 @@
   {#each updates as update (`${update.at}:${update.kind}`)}
     <button class="act" type="button" role="menuitem" onclick={() => onpick(update.at)}>
       <span class="mark"><Icon icon={ICONS[update.kind]} /></span>
-      <span class="what">{saidOf(update)}</span>
+      <span class="what orden-one-line">{saidOf(update)}</span>
       <span class="when">{agoShort(update.at, 'en')}</span>
     </button>
   {/each}
   <button class="act all" type="button" role="menuitem" onclick={() => onpick()}>
     <span class="mark plain"><Icon icon={RotateCcwClock} /></span>
-    <span class="what">All updates</span>
+    <span class="what orden-one-line">All updates</span>
     <Icon icon={ChevronRight} />
   </button>
 </div>
@@ -107,10 +107,6 @@
   }
   .what {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .when {
     flex: none;

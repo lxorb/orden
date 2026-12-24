@@ -34,7 +34,7 @@
   {#each content.mailboxes as mailbox (mailbox)}
     <div class="line">
       <span class="label">Forwards to</span>
-      <span class="value">{mailbox}</span>
+      <span class="value orden-one-line">{mailbox}</span>
     </div>
   {/each}
   {#if stats}
@@ -45,7 +45,7 @@
       <span><strong>{stats.blocked}</strong> blocked</span>
     </div>
   {/if}
-  {#if doing.wrong}<p class="wrong pass-wrong" role="alert">{doing.wrong}</p>{/if}
+  {#if doing.wrong}<p class="wrong orden-wrong" role="alert">{doing.wrong}</p>{/if}
 </section>
 
 <style>
@@ -69,10 +69,6 @@
     flex: 1;
   }
   .value {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--text);
   }
   .stats {

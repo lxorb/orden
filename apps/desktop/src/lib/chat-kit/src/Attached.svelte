@@ -30,7 +30,7 @@
   {#if named.length}
     <div class="went">
       {#each named as { label }, at (at)}
-        <span>{label}</span>
+        <span class="orden-one-line">{label}</span>
       {/each}
     </div>
   {/if}
@@ -96,8 +96,5 @@
     color: var(--muted-strong);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>
