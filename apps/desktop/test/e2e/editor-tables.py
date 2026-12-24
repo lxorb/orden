@@ -148,6 +148,44 @@ def reshaped(page) -> None:
     was, grip = head.bounding_box()["width"], middle(head.locator(".orden-table-resize"))
     note.drag(grip, (grip[0] + 80, grip[1]))
     check(abs(head.bounding_box()["width"] - was - 80) < 4, f"a column pulled 80px wider went from {was} to {head.bounding_box()['width']}")
+@DRIVE.part(**kit.DESK)
+def dashes(page) -> None:
+    text = "| Ma | Mb |\n| --- | --- |\n| - | - |\n| one | two |\n| --- | :-: |\n\nend"
+    note = Note(DRIVE, page, f"{text}§")
+    rows = "window.orden.state.doc.toString().split('\\n').filter((one, at) => at !== 1 && one.startsWith('|')).map((one) => one.split('|').slice(1, -1).map((said) => said.trim()).join()).join('/')"
+    def holds(wanted: str, after: str) -> None:
+        if not DRIVE.waited(page, f"{rows} === 'Ma,Mb/{wanted}'", f"{wanted} after {after}", 5):
+            DRIVE.say(f"the note is {note.read()!r}")
+    def column(label: str) -> None:
+        cell(page, 1).hover()
+        page.locator(".cm-content .orden-table-grip-column").click()
+        page.wait_for_selector("[role=menu] [role=menuitem]")
+        note.menu(label)
+    cell(page, 1).click()
+    note.keys("End")
+    note.type(" more")
+    holds("-,-/one more,two/---,:-:", "typing beside a row of dashes")
+    note.keys("Tab")
+    note.type("new")
+    note.keys("Enter Enter")
+    note.type("last")
+    holds("-,-/one more,new/---,:-:/,last", "Tab and Enter past a row of dashes")
+    column("Sort descending")
+    holds("one more,new/---,:-:/-,-/,last", "sorting rows of dashes")
+    column("Align centre")
+    DRIVE.waited(page, "/^\\| :-+: +\\| -+ +\\|$/.test(window.orden.state.doc.line(2).text)", "the line under the heading alone to take the alignment", 5)
+    cell(page, 1).click()
+    note.keys("Alt+ArrowUp")
+    holds("---,:-:/one more,new/-,-/,last", "moving a row of dashes under the heading")
+    cell(page, 2).click()
+    note.paste("p\tq\nr\ts")
+    holds("---,:-:/one more,new/p,q/r,s", "pasting cells over a row of dashes")
+    for _ in range(30):
+        if note.read() == text:
+            break
+        note.keys("Control+z")
+        DRIVE.settled(page)
+    note.reads(text, "undoing it all")
 def wide(page) -> None:
     note = Note(DRIVE, page, f"{WIDE}\n\n> {WIDE.replace(chr(10), chr(10) + '> ')}\n\nend§")
     page.locator(".cm-content td").nth(8).wait_for()

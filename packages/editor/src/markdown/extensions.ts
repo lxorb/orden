@@ -12,7 +12,6 @@ import {
   Wikilink,
 } from './constructs'
 import { FencedCode } from './fences'
-import { Table } from './table'
 
 export const NoSetextHeadings: MarkdownConfig = { remove: ['SetextHeading'] }
 export const ordenMarkdownExtensions = [
@@ -27,7 +26,6 @@ export const ordenMarkdownExtensions = [
   DefinitionList,
   Abbreviation,
   FencedCode,
-  Table,
   NoSetextHeadings,
 ]
 export const ordenMarkdownParser = parser.configure([GFM, ...ordenMarkdownExtensions])

@@ -123,6 +123,10 @@ describe('what a note is read as', () => {
       expect(lines.join('')).toBe(shown.join(''))
     },
   )
+  test('a table with rows of dashes, which are rows below its second line', () => {
+    const doc = '| a | b |\n| - | - |\n| - | - |\n| x | y |\n| :-: | --- |'
+    expect(['Paragraph', 'Table', 'TableHeader', 'TableRow'].map((name) => names(doc, name))).toEqual([0, 1, 1, 3])
+  })
   test('lists and quotes 100 deep, as the page is drawn', () => {
     expect(names(`${'- '.repeat(150)}x\n`, 'ListItem')).toBe(100)
     expect(names(`${'- '.repeat(99)}x\n`, 'ListItem')).toBe(99)
