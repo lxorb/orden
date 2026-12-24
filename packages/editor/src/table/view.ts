@@ -88,7 +88,8 @@ import { type Grid, mayHoldTable, spreadOver, tabbedGrid, typedRow, writtenGrid 
 import { type CellPlace, edited, leftCell } from './widget'
 import { filesOver, takeFiles } from '../images'
 import { pastedMarkdown } from '../paste'
-import { runHere } from '../writing'
+import { wrapIn } from '../wrap'
+import { runHere, takesHere } from '../writing'
 import { cellState, inlineShortcut, runInCell } from './shortcuts'
 
 export interface TableSource {
@@ -1043,6 +1044,11 @@ export class TableView {
     const type = event.inputType
     if (type.startsWith('format') || type === 'insertParagraph' || type === 'insertLineBreak') {
       event.preventDefault()
+    } else if (type === 'insertText' && event.data) {
+      const wrap = wrapIn(event.data)
+      if (!takesHere(this.editor, wrap)) return
+      event.preventDefault()
+      runHere(this.editor, wrap)
     } else if (type === 'historyUndo') {
       this.history(event, undoEdit, cell, at)
     } else if (type === 'historyRedo') {

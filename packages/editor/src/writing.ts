@@ -127,7 +127,7 @@ function asks(state: EditorState, command: WritingCommand): { ran: boolean; spec
   const ran = command({ state, dispatch: (spec) => void specs.push(spec) })
   return { ran, spec: specs[0] ?? null }
 }
-function takesHere(view: EditorView, command: WritingCommand): boolean {
+export function takesHere(view: EditorView, command: WritingCommand): boolean {
   if (view.state.readOnly) return false
   const cell = cellPlace(view, false)
   if (!cell) return true
