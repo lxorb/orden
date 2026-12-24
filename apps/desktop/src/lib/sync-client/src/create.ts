@@ -161,7 +161,10 @@ export function atOrUnder(space: SpaceState, path: string): EntryRow[] {
 }
 export function moved(core: Core, space: SpaceState, from: string, to: string): void {
   const entry = space.knownAt(from)
-  if (!entry) return
+  if (!entry) {
+    carried(space, from, to)
+    return
+  }
   const parent = folderFor(core, space, folderOf(to))
   carried(space, from, to)
   placing(core, space, entry, parent, keptName(space, entry, from, to))
@@ -190,9 +193,7 @@ export function intended(
   placing(core, space, entry, folderFor(core, space, folderOf(to)), name)
 }
 export function carried(space: SpaceState, from: string, to: string): void {
-  for (const one of atOrUnder(space, from)) {
-    space.put(one, { local_path: `${to}${one.local_path.slice(from.length)}` })
-  }
+  space.carries(atOrUnder(space, from), from, to)
 }
 function placing(core: Core, space: SpaceState, entry: EntryRow, parent: string | null, name: string): void {
   const { id } = entry

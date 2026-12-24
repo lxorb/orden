@@ -1215,6 +1215,7 @@ class Runner {
         const mergeable = this.mergeables.delete(op.path) ? '' : undefined
         const back = op.back ? await engine.restored(op.path, op.back) : false
         if (!back && kept) await engine.created(op.path, op.kind === 'folder', kept.text, mergeable)
+        else if (!back) await engine.foreign(op.path)
         this.rebind()
       } else if (op.op === 'moved') {
         if (op.kind === 'space') {

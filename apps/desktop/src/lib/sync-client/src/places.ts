@@ -157,6 +157,10 @@ interface View {
 }
 export type Act = <T>(id: string, doing: Doing, run: (disk: RootDisk) => Promise<T>) => Promise<T>
 export type Owe = <T extends TableName>(table: T, key: string, now?: () => Rows[T] | null | undefined) => void
+export interface Went {
+  readonly from: string
+  readonly to: string
+}
 export class SpaceState {
   readonly disk: Looks
   private readonly hands: RootDisk
@@ -204,6 +208,7 @@ export class SpaceState {
     private readonly lastByMe: (id: string) => boolean = () => false,
     private readonly owe: Owe = () => undefined,
     private readonly commit: () => Promise<void> = () => Promise.resolve(),
+    private readonly went: Went[] = [],
   ) {
     this.hands = new RootDisk(world, this)
     this.disk = this.hands
@@ -354,6 +359,10 @@ export class SpaceState {
         throw error
       }
     })
+  }
+  carries(rows: readonly EntryRow[], from: string, to: string): void {
+    if (rows.length !== 1 || rows[0]?.kind === 'folder') this.went.push({ from: this.full(from), to: this.full(to) })
+    for (const one of rows) this.put(one, { local_path: `${to}${one.local_path.slice(from.length)}` })
   }
   drop(id: string): void {
     const had = this.rows.get(id)
@@ -1006,15 +1015,9 @@ function depth(path: string): number {
 }
 export function carry(space: SpaceState, entry: EntryRow, to: string, moved: Set<EntryRow>) {
   const from = entry.local_path
-  if (entry.kind === 'folder') {
-    for (const one of space.inside(from)) {
-      if (one === entry) continue
-      space.put(one, { local_path: `${to}${one.local_path.slice(from.length)}` })
-      moved.add(one)
-    }
-  }
-  space.put(entry, { local_path: to })
-  moved.add(entry)
+  const rows = new Set([...(entry.kind === 'folder' ? space.inside(from) : []), entry])
+  space.carries([...rows], from, to)
+  for (const one of rows) moved.add(one)
 }
 function madeByAnother(entry: EntryRow): boolean {
   return entry.kind === 'url' && entry.deleted && entry.name === entry.id

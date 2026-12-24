@@ -394,9 +394,47 @@ export class Engine implements AskedEngine {
       ...(text === undefined ? {} : { text }),
       ...(mergeable === undefined ? {} : { mergeable }),
     })
-    const id = fits(ready) && ready ? makes(this.core, placed.space, ready) : null
+    const at = await this.standing(path)
+    if (at !== null && at !== path) return this.make(at, folder, text, mergeable, fits)
+    if (at === null) this.unheard.set(path, folder)
+    const id =
+      fits(ready) && ready && at !== null && !placed.space.heldAt(placed.path)
+        ? makes(this.core, placed.space, ready)
+        : null
     await this.settle(placed.space)
     return id
+  }
+  private followed(path: string): { places: string[]; moves: number } {
+    const places = [path]
+    let moves = 0
+    for (const { from, to } of this.core.went) {
+      const rests = places.flatMap((one) => within(from, one, this.core.world.foldsCase) ?? [])
+      moves += rests.length
+      for (const rest of rests) {
+        const at = rest ? this.core.world.join(to, rest) : to
+        if (!places.includes(at)) places.push(at)
+      }
+    }
+    return { places, moves }
+  }
+  private async standing(path: string): Promise<string | null> {
+    const changing = (one: string) => {
+      const placed = this.placed(one)
+      return placed?.space.changing(placed.path)
+    }
+    for (;;) {
+      const { places, moves } = this.followed(path)
+      let found: string | null = null
+      for (const one of places) {
+        for (let ends = changing(one); ends; ends = changing(one)) await ends
+        if (one !== path && this.entryAt(one)) continue
+        if (!(await this.placed(one)?.space.disk.exists(one))) continue
+        found = one
+        break
+      }
+      const looked = found === null ? places : [found]
+      if (moves === this.followed(path).moves && !looked.some((one) => changing(one) !== undefined)) return found
+    }
   }
   moved(from: string, to: string): Promise<void> {
     return this.at(from, async () => {
@@ -422,6 +460,7 @@ export class Engine implements AskedEngine {
       const inside = atOrUnder(was.space, was.path)
         .map((entry) => ({ kind: entry.kind, rest: entry.local_path.slice(was.path.length) }))
         .sort((a, b) => a.rest.split('/').length - b.rest.split('/').length)
+      this.core.went.push({ from, to })
       await this.remove(from, 'person')
       if (!inside.length && !this.leavesOut(to)) {
         const seen = await now.space.disk.look(to)
@@ -471,7 +510,10 @@ export class Engine implements AskedEngine {
     const now = this.placed(to)
     const entry = was?.space.knownAt(was.path)
     if (was && was.space !== now?.space) {
-      await this.leaving(was, entry?.id, run)
+      await this.leaving(was, entry?.id, async () => {
+        await run()
+        if (now) this.core.went.push({ from, to })
+      })
       return
     }
     if (was && !this.core.firsts.has(was.space.id)) {
@@ -483,6 +525,7 @@ export class Engine implements AskedEngine {
     }
     if (!was || !now || !entry || was.space !== now.space || (await this.heldPaper(to))) {
       await run()
+      if (was && now && !entry) carried(was.space, was.path, now.path)
       return
     }
     const { space } = was
@@ -796,7 +839,11 @@ export class Engine implements AskedEngine {
     const changing = space.changing(placed.path)
     if (changing) return changing.then(() => false)
     const entry = this.entryAt(path)
-    if (!entry) return this.core.oneAt(path, () => this.met(placed, path, folder, settled))
+    if (!entry) {
+      const at = this.core.went.length ? await this.standing(path) : path
+      if (at !== null && at !== path) return this.known(at, folder, settled, stamp)
+      return this.core.oneAt(path, () => this.met(placed, path, folder, settled))
+    }
     if (folder) return true
     if (stamp) this.core.stampWaiting.set(entry.id, { mtime: stamp.mtime, size: stamp.size })
     if (entry.kind === 'file') this.core.touched.add(entry.id)

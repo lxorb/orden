@@ -3,7 +3,7 @@ import { createSubscriber, SvelteMap } from 'svelte/reactivity'
 import { Doc } from './docs'
 import { endedDoings } from './doing'
 import { holdsDocument, type Judged, shapeOf, type Shape } from './kinds'
-import { type Owe, SpaceState, Unsent, type Outboxed } from './places'
+import { type Owe, SpaceState, Unsent, type Outboxed, type Went } from './places'
 import {
   againstBytes,
   againstOf,
@@ -134,6 +134,7 @@ export class Core {
   readonly stampWaiting = new Map<string, Stamp>()
   readonly toldToStay = new Set<string>()
   readonly unread = new Map<string, number>()
+  readonly went: Went[] = []
   readonly refusedBytes = new Map<string, Refusal>()
   readonly events: Partial<CoreEvents> = {}
   readonly inHand = new Map<string, number>()
@@ -273,8 +274,17 @@ export class Core {
     const owe: Owe = (table, key, now) => {
       if (this.spaces.get(row.space_id) === space) this.owe(table, key, now)
     }
-    const space = new SpaceState(row, entries, outbox, this.device, this.whole, ordering, this.lastByMe, owe, () =>
-      this.commit(true),
+    const space = new SpaceState(
+      row,
+      entries,
+      outbox,
+      this.device,
+      this.whole,
+      ordering,
+      this.lastByMe,
+      owe,
+      () => this.commit(true),
+      this.went,
     )
     return space
   }

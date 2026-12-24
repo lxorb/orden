@@ -137,6 +137,7 @@ describe('places', () => {
     const one = await device()
     await one.engine.pass(SPACE)
     await one.engine.arrange(ROOT, ['Ideas.md', 'Plan.md'], 2)
+    await one.disk.typed(`${ROOT}/New.md`, 'new')
     await one.engine.created(`${ROOT}/New.md`, false, 'new')
     one.keeps = false
     one.old = true
@@ -147,6 +148,7 @@ describe('places', () => {
     expect((await one.account.view()).entries.map((entry) => entry.name)).toContain('New.md')
     one.sent.length = 0
     expect(await one.engine.arrange(ROOT, ['Plan.md', 'Ideas.md'], 2)).toBe(false)
+    await one.disk.typed(`${ROOT}/Other.md`, 'other')
     await one.engine.created(`${ROOT}/Other.md`, false, 'other')
     await one.engine.pass(SPACE)
     expect(one.sent.some((op) => op.t === 'place' || op.pos !== undefined)).toBe(false)
@@ -207,6 +209,7 @@ describe("an item's metadata", () => {
     const one = await device()
     await one.engine.pass(SPACE)
     await one.engine.describe(ROOT, { 'Plan.md': { icon: 'x' } })
+    await one.disk.typed(`${ROOT}/New.md`, 'new')
     await one.engine.created(`${ROOT}/New.md`, false, 'new')
     one.describes = false
     one.oldMeta = true

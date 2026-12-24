@@ -1611,6 +1611,27 @@ describe('a move to another space', () => {
       .map((entry) => `${entry.local_path} ${entry.kind}`)
       .sort()
   }
+  test('a file made in a folder on its way to another space is a note there, though a pass ends in between (lxorb/orden-issues#3068)', async () => {
+    const here = await twoSpaces()
+    here.engine.core.firsts.add(WORK)
+    const [old, to] = [`${ROOT}/Old`, `${WORK_ROOT}/Old`]
+    await here.disk.mkdir(old)
+    await here.engine.created(old, true)
+    await here.disk.typed(`${old}/New.md`, 'words mk5z')
+    let passing: Promise<unknown> | undefined
+    await here.engine.moving(old, to, async () => {
+      await here.disk.move(old, to)
+      expect(await here.engine.created(`${old}/New.md`, false, 'words mk5z')).toBeNull()
+      passing = here.engine.pass(SPACE)
+      await settled()
+    })
+    await passing
+    await here.engine.moved(old, to)
+    await here.engine.pass(SPACE)
+    expect(held(here, WORK)).toEqual(['Old folder', 'Old/New.md note'])
+    const doc = await noteOf(here.engine, here.engine.entryAt(`${to}/New.md`)?.id ?? '')
+    expect(doc.text()).toBe('words mk5z')
+  })
   test('a note that will not read is made in another space without words, to wait for them', async () => {
     const here = await twoSpaces()
     await here.disk.mkdir(`${ROOT}/Trip`)
@@ -1843,6 +1864,103 @@ describe('the folder watcher', () => {
       expect(here.engine.entryAt(beside)?.id).toBe(PLAN)
     },
   )
+  test.each(['told at once', 'told by the watcher'])(
+    'a file made in a folder while sync moves the folder is a note where the folder went, %s (lxorb/orden-issues#3068)',
+    async (how) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const [here, there] = [await device(account, 'd0'), await device(account, 'd1')]
+      const [old, fresh] = [`${ROOT}/Old`, `${ROOT}/Fresh`]
+      await there.disk.mkdir(old)
+      await there.engine.created(old, true)
+      await there.engine.pass(SPACE)
+      await here.engine.pass(SPACE)
+      await there.engine.moving(old, fresh, () => there.disk.move(old, fresh))
+      await there.engine.pass(SPACE)
+      await here.disk.typed(`${old}/New.md`, 'words mk3z')
+      const move = here.disk.move.bind(here.disk)
+      let told: Promise<string | null> | undefined
+      here.disk.move = async (from, to) => {
+        await move(from, to)
+        if (how === 'told at once') told = here.engine.created(`${old}/New.md`, false, 'words mk3z')
+      }
+      await here.engine.pass(SPACE)
+      if (how === 'told by the watcher') await here.engine.foreign(`${old}/New.md`)
+      const entry = here.engine.entryAt(`${fresh}/New.md`)
+      expect(entry).not.toBeNull()
+      if (told) expect(await told).toBe(entry?.id)
+      expect(here.engine.entryAt(`${old}/New.md`)).toBeNull()
+      await here.engine.pass(SPACE)
+      const { entries, texts } = await account.view()
+      expect(entries.map((one) => one.name).sort()).toEqual(['Fresh', 'Ideas.md', 'New.md', 'Plan.md'])
+      expect(texts[entry?.id ?? '']).toBe('words mk3z')
+    },
+  )
+  test.each([
+    'told by the watcher',
+    'told before the move',
+    'told as the move begins',
+    'told as the folder is moved',
+    'told after it',
+  ])(
+    'a file made in a folder a person moves is a note where the folder went, %s (lxorb/orden-issues#3068)',
+    async (how) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const here = await device(account)
+      const [old, fresh] = [`${ROOT}/Old`, `${ROOT}/Fresh`]
+      await here.disk.mkdir(old)
+      await here.engine.created(old, true)
+      await here.engine.pass(SPACE)
+      await here.disk.typed(`${old}/New.md`, 'words mk3z')
+      let told: Promise<unknown> | undefined
+      const tell = (now: string) => {
+        if (now === how) told = here.engine.created(`${old}/New.md`, false, 'words mk3z')
+      }
+      tell('told before the move')
+      await here.engine.moving(old, fresh, async () => {
+        tell('told as the move begins')
+        await settled()
+        await here.disk.move(old, fresh)
+        tell('told as the folder is moved')
+        await settled()
+      })
+      tell('told after it')
+      if (how === 'told by the watcher') await here.engine.foreign(`${old}/New.md`)
+      await told
+      await here.engine.pass(SPACE)
+      await here.engine.pass(SPACE)
+      expect(here.engine.entryAt(`${old}/New.md`)).toBeNull()
+      const id = here.engine.entryAt(`${fresh}/New.md`)?.id ?? ''
+      const { entries, texts } = await account.view()
+      expect(entries.map((one) => one.name).sort()).toEqual(['Fresh', 'Ideas.md', 'New.md', 'Plan.md'])
+      expect(texts[id]).toBe('words mk3z')
+    },
+  )
+  test('a new file waits for the changes at its own place alone (lxorb/orden-issues#3068)', async () => {
+    const here = await device()
+    await here.engine.pass(SPACE)
+    const space = here.engine.core.spaces.get(SPACE)
+    if (!space) throw new Error('no space')
+    const busy = { going: true }
+    const elsewhere = (async () => {
+      for (let at = 0; busy.going; at++) {
+        await space.changes(
+          `:Other ${String(at)}`,
+          { t: 'make', to: `Other ${String(at)}` },
+          () => new Promise((resolve) => setTimeout(resolve, 1)),
+        )
+        if (at > 300) throw new Error('the new file waited for changes elsewhere')
+      }
+    })()
+    await here.disk.typed(`${ROOT}/New.md`, 'words mk4z')
+    const exists = here.disk.exists.bind(here.disk)
+    here.disk.exists = async (path) => {
+      await new Promise((resolve) => setTimeout(resolve, 2))
+      return exists(path)
+    }
+    expect(await here.engine.created(`${ROOT}/New.md`, false, 'words mk4z')).not.toBeNull()
+    busy.going = false
+    await elsewhere
+  })
   test('reads a message that comes late against the disk as it is now (#1068)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')

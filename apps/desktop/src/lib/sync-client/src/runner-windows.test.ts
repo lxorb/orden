@@ -358,7 +358,8 @@ describe('a note open in the engine’s window', () => {
   })
   test('one that fails to attach keeps no other from its live session', async () => {
     failing(1)
-    const { engine, note, open } = await opened()
+    const { engine, disk, note, open } = await opened()
+    await disk.typed('/s/b.md', 'more')
     const id = await engine.created('/s/b.md', false, 'more')
     expect(id).not.toBeNull()
     const second = { key: 'l', path: '/s/b.md', kind: 'note' } as unknown as NoteDoc
