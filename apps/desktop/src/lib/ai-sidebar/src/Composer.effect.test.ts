@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { draw, panel, press } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
@@ -142,6 +143,18 @@ describe('what is pasted beside the words', () => {
     pasted(field, [file('shot.png', 'x', 'image/png'), file('notes.txt', 'plain words')])
     press(field, 'Enter')
     await vi.waitFor(() => expect(sent).toEqual([['notes.txt', 'shot.png']]))
+  })
+  test('holds the message back when it cannot be read, says so, and lets the next Enter send the rest', async () => {
+    const { field } = composer('what is this?')
+    pasted(field, [file('shot.png', 'x', 'image/png'), file('tool.bin', 'a\u0000b', '')])
+    press(field, 'Enter')
+    press(field, 'Enter')
+    await vi.waitFor(() => expect(panel.chips).toHaveLength(1))
+    await vi.waitFor(() => expect(panel.trouble).toContain('tool.bin was not added'))
+    await settle()
+    expect(panel.submit).not.toHaveBeenCalled()
+    press(field, 'Enter')
+    await vi.waitFor(() => expect(panel.submit).toHaveBeenCalledTimes(1))
   })
   test('stops at as much text as a message takes, though every file came at once, and says so', async () => {
     const { field } = composer()
