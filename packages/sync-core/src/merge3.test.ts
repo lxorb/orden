@@ -218,11 +218,25 @@ describe('mergedOn takes nothing from either side', () => {
       '- milk and bread monday\n- eggs plan early\n- shop\n',
     ],
     [
+      'a line both sides wrote stands once, also when one wrote it in place of another',
+      '- milk\n- eggs\n',
+      '- milk\n- the new bread\n',
+      '- milk\n- the new bread\n- eggs\n',
+      '- milk\n- the new bread\n',
+    ],
+    [
       'an edited line the other side deleted stays whole, also when a line beside it got some of its words',
       '- send rent to the shop\n- send keys to the team\n',
       '- send rent to the shop and the milk\n',
       '- send rent to the shop\n- send soon keys to the team\n',
       '- send rent to the shop and the milk\n- send soon keys to the team\n',
+    ],
+    [
+      'a line written anew is no edit, so an edit of the older line stays beside it',
+      '- milk\n- eggs\n',
+      '- milk\n- bread\n',
+      '- milk\n- eggs and ham\n',
+      '- milk\n- eggs and ham\n- bread\n',
     ],
     [
       'a task that was only ticked goes when the other side deleted it',
