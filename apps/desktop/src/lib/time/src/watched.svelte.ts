@@ -1,4 +1,4 @@
-import { whileShown } from '../../platform/src/api'
+import { whileShown, quietly } from '../../platform/src/api'
 import type { Minute } from './minutes'
 import { besideOf, type MinutesRead } from './minutes-read'
 import { time } from './time.svelte'
@@ -12,8 +12,8 @@ export function watchedMinutes(range: () => readonly [number, number]): { list: 
     void of.read(from, to).then((list) => {
       const [first, last] = range()
       if (first === from && last === to) shown = { of, from, to, list }
-      for (const [a, b] of besideOf(from, to)) if (!of.of(a, b)) void of.read(a, b)
-    })
+      for (const [a, b] of besideOf(from, to)) if (!of.of(a, b)) void of.read(a, b).catch(quietly)
+    }, quietly)
   }
   $effect(load)
   whileShown(AGAIN, load)

@@ -25,7 +25,7 @@ export class MinutesRead {
     return this.held.get(keyOf(from, to)) ?? null
   }
   async read(from: number, to: number): Promise<Minute[]> {
-    const list = (await this.disk?.minutes(from, to).catch(() => [])) ?? []
+    const list = (await this.disk?.minutes(from, to)) ?? []
     const key = keyOf(from, to)
     this.held.delete(key)
     this.held.set(key, list)

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import type { ComponentProps } from 'svelte'
   import { portOf, type SiteIconsHeld, timePlaces, webPages } from '@orden/contracts'
   import { Icon, iconLibrary, inkOf } from '../../glyphs/src/api'
@@ -64,7 +65,8 @@
       if (!pen) return
       pen.drawImage(image, 0, 0, 16, 16)
       measured(src, lightness(pen.getImageData(0, 0, 16, 16).data))
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       measured(src, UNSEEN)
     }
   }

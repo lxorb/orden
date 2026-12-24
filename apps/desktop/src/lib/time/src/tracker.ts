@@ -1,3 +1,4 @@
+import { tried } from '../../platform/src/api'
 import { type Lane, LANES } from './records'
 
 export interface Place {
@@ -75,11 +76,7 @@ export const tabPlace = (tab: Tabbed | null | undefined): Place | null =>
   !tab || tab.inPrivate ? null : { key: tab.path ?? `${tab.kind}:${tab.name}`, name: tab.shown }
 export function siteOf(address: string | null | undefined): string | null {
   if (!address) return null
-  try {
-    const url = new URL(address)
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
-    return url.hostname.replace(/^www\./, '') || null
-  } catch {
-    return null
-  }
+  const url = tried(() => new URL(address))
+  if (url?.protocol !== 'https:' && url?.protocol !== 'http:') return null
+  return url.hostname.replace(/^www\./, '') || null
 }
