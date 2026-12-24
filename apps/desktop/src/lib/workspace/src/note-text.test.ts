@@ -169,6 +169,14 @@ describe('a replacement across the space', () => {
     await expect(replaceInNotes(ws, all)).rejects.toThrow('a could not be written.')
     expect([...disk.values()]).toEqual(['x', 'y'])
     expect(ws.undone.stack).toMatchObject([{ notes: [{ path: `${SPACE}/b.md` }] }])
+    told.length = 0
+    disk.set(`${SPACE}/b.md`, 'x')
+    const full = () => {
+      throw new Error('the disk is full')
+    }
+    vi.spyOn(disk, 'set').mockImplementationOnce(full).mockImplementationOnce(full)
+    await expect(replaceInNotes(ws, all)).rejects.toThrow('a, b could not be written.')
+    expect(told).toEqual([])
   })
   test('writes no file that is not a note, unless the caller says it may', async () => {
     const shortcut = '[InternetShortcut]\r\nOrden-Icon=star\r\n'
