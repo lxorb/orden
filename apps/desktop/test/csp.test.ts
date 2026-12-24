@@ -12,6 +12,7 @@ const SECURITY = (
 ).app.security
 const PAGES = ['index', 'quick-add', 'handoff', 'pass', 'chat', 'todo', 'track'].map((name) => read(`../${name}.html`))
 const FRAME = read('../../../packages/editor/src/frame-script.js')
+const START = read('../src/start-whole.js')
 const directives = new Map(CSP.split('; ').map((one) => [one.split(' ')[0] ?? '', one.split(' ').slice(1)]))
 const said = (name: string) => directives.get(name) ?? []
 const hashOf = (text: string) =>
@@ -36,8 +37,10 @@ describe('the content policy', () => {
       said('script-src')
         .filter((one) => one.startsWith("'sha256-"))
         .sort(),
-    ).toEqual([...new Set([...inline, hashOf(FRAME)])].sort())
-    expect(FRAME).not.toMatch(/<\/script|<!--/i)
+    ).toEqual([...new Set([...inline, hashOf(FRAME), hashOf(START)])].sort())
+    for (const path of ['../pass-link.html', '../../../services/sync/src/sync-server-pass/src/link-page.ts'])
+      expect(/script-src [^;"]*/.exec(read(path))?.[0], path).toBe(`script-src 'self' ${hashOf(START)}`)
+    for (const one of [FRAME, START]) expect(one).not.toMatch(/<\/script|<!--/i)
     for (const name of ['default-src', 'script-src', 'worker-src'])
       expect(
         said(name).filter((one) => /^(?:'unsafe-inline'|https?:|data:)/.test(one)),

@@ -1,8 +1,9 @@
 const THEME_SCRIPT = "'sha256-Au923IYcH7+6qRdLlrmSj5UNUZVgm5uFPwfJTwhC2b4='"
 const FRAME_SCRIPT = "'sha256-TsTBXVwbl7s/mHb/97ssPfGFV+yHR9AAjZvz00Cfnzo='"
+const START_SCRIPT = "'sha256-ONowCCeOLq1N+KqH9A+sLRTZY00ZjuPpXbtCt5sWYfQ='"
 const POLICY: readonly string[] = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-eval' ${THEME_SCRIPT} ${FRAME_SCRIPT}`,
+  `script-src 'self' 'unsafe-eval' ${THEME_SCRIPT} ${FRAME_SCRIPT} ${START_SCRIPT}`,
   "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https: asset: http://asset.localhost",
