@@ -119,6 +119,12 @@ function importsOf(text) {
   return specifiers
 }
 const FAKES = /^test\/(?:fakes|sim)(?:\.ts)?$/
+function bareHelper(target, module) {
+  if (!module.host || !target.startsWith(join(module.host.dir, 'test') + sep)) return false
+  const file = `${target}.ts`
+  if (!existsSync(file)) return false
+  return importsOf(readFileSync(file, 'utf8')).every((one) => one === 'vitest' || one.startsWith('node:'))
+}
 function standsAlone(module, test, problems, modules) {
   if (module.lang !== 'ts') return
   const text = readFileSync(join(module.absolute, test), 'utf8')
@@ -133,7 +139,7 @@ function standsAlone(module, test, problems, modules) {
         other &&
         module.dependsOn.includes(other.name) &&
         FAKES.test(relative(other.absolute, target).split(sep).join('/'))
-      if (!fake) {
+      if (!fake && !bareHelper(target, module)) {
         problems.push(`${module.dir}/${test}: reaches outside the module with '${specifier}'`)
       }
       continue
