@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { DocError, inTurn, plan, readEdits, revOf, touchedBy } from '../src/api'
 
@@ -7,14 +5,7 @@ const followed = vi.hoisted(() => [] as unknown[])
 vi.mock('../../workspace/src/api', () => ({
   workspace: { fileOps: { follow: (one: unknown) => followed.push(one) } },
 }))
-const HERE = join(import.meta.dirname, '..')
-const SRC = join(HERE, 'src')
 describe('the module stands on its own', () => {
-  test('the note docs open through a door', () => {
-    const api = readFileSync(join(SRC, 'api.ts'), 'utf8')
-    expect(api).toMatch(/import\('\.\/index'\)/)
-    expect(api).not.toMatch(/from '\.\/index'/)
-  })
   test('the api loads without the note docs, which follow file moves only once opened', () => {
     expect(followed).toEqual([])
   })

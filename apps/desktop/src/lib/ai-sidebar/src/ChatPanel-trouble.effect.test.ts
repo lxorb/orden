@@ -36,7 +36,7 @@ describe('the approve and deny keys answer only the chat drawn where they are pr
     return [...answered]
   }
   beforeEach(async () => {
-    const { crateAnswers, side } = await import('./chat-parts')
+    const { crateAnswers, side } = await import('../../ai-chat/src/late')
     vi.spyOn(crateAnswers, 'answer').mockImplementation(async (id, yes) => {
       answered.push([id, yes])
       return true

@@ -6,7 +6,7 @@ vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
-const docs = await import('./index')
+const docs = await import('./late')
 const { forReader } = await import('../../platform/src/api')
 async function fresh(files: Record<string, string>) {
   await workspace.writesSettled()
