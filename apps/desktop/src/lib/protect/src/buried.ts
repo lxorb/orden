@@ -74,10 +74,10 @@ async function exactly(
   const away = known[named]
   const twins = (name: string) => !kept && (name === named || (away !== undefined && known[name] === away))
   const others = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([name]) => !twins(name)))
-  histories.change(others)
   if (away !== undefined) await rehome(away, pathOf(root, at))
   const ways = buried.now[named]
   buried.change(others)
+  histories.change(others)
   const came: Record<string, Way> = {}
   for (const [rest, way] of Object.entries(ways ?? {})) {
     const key = fitted(landed(at, rest))
