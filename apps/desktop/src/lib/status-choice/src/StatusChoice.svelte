@@ -7,7 +7,7 @@
     AVAILABILITY_LOOKS,
     availabilityOf,
   } from '../../accounts/src/api'
-  import { chooseAvailability } from '../../profiles/src/api'
+  import { choose } from './availability-rows'
 
   const now = $derived(availabilityOf(account.user))
   onMount(() => void account.reread())
@@ -23,7 +23,7 @@
         class="orden-row one"
         aria-checked={now === one}
         data-status={one}
-        onclick={() => void chooseAvailability(one).catch(() => undefined)}
+        onclick={() => choose(one)}
       >
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" style:color={look.tint}>
           {#each look.icon as [tag, attrs], at (at)}
