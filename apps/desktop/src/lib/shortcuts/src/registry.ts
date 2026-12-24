@@ -9,14 +9,21 @@ import {
   workspace,
 } from '../../workspace/src/api'
 import { modes } from '../../modes/src/api'
-import { commandRows, commandRowsLoaded, searching, runCommand, settingsWindow, showQuickAdd } from '@orden/contracts'
+import {
+  commandRows,
+  commandRowsLoaded,
+  searching,
+  runCommand,
+  settingsWindow,
+  showQuickAdd,
+  unawaited,
+} from '@orden/contracts'
 import { chatsOn, explorerOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
 import { closeWindow, invoke, isDesktop, reload } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
 import { type Toward, type Around, closeAfterLabel } from '../../panes/src/api'
-import { ran } from '../../usage/src/api'
 import type { UsageVia } from '@orden/sync-core'
 
 const askedAgain = new Set<() => boolean>()
@@ -554,7 +561,7 @@ export const runnable = (id: string): boolean => SHORTCUTS.some((one) => one.id 
 export function runEntry(id: string, context: AppContext, via?: UsageVia): boolean {
   const entry = BY_ID.get(id)
   if (!entry?.run || !offeredHere(entry) || (entry.scope === 'editor' && !context.view)) return false
-  if (via) ran(id, via)
+  if (via) unawaited(import('../../usage/src/api').then((one) => one.ran(id, via)))
   entry.run(context)
   return true
 }
