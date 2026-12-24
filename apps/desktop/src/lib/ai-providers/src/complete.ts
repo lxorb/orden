@@ -1,8 +1,8 @@
 import { providerFetch } from './fetching'
 import { readKey } from './keys'
 import { isLocal } from './kinds'
-import { bodyFor, conversationUrl, deltaIn, headersFor, LOGIN, type Message, modelsIn } from './providers'
-import { modelsUrl, type Provider, reachable, type SignedIn, talkable, troubleIn, usable } from './providers'
+import { bodyFor, conversationUrl, cutShort, deltaIn, endIn, headersFor, LOGIN, type Message } from './providers'
+import { modelsIn, modelsUrl, type Provider, reachable, type SignedIn, talkable, troubleIn, usable } from './providers'
 import { record } from './read'
 import { ai } from './store.svelte'
 import { sseEvents, sseJson } from './stream'
@@ -32,14 +32,21 @@ export async function complete(ask: Ask): Promise<string> {
   })
   ask.named?.(provider.model)
   let answer = ''
-  for await (const event of response.body ? sseEvents(response.body) : []) {
+  let end = ''
+  const done = () => {
+    end ||= 'stop'
+  }
+  for await (const event of response.body ? sseEvents(response.body, done) : []) {
     const said = troubleIn(event)
     if (said) throw new Error((await planSaid(provider, 0, record(event).response ?? event)) ?? said)
+    end = endIn(provider.kind, event) || end
     const piece = deltaIn(provider.kind, event)
     if (!piece) continue
     answer += piece
     ask.stream?.(piece)
   }
+  const cut = cutShort(end)
+  if (cut) throw new Error(cut)
   return answer
 }
 export async function signedIn(provider: Provider): Promise<SignedIn> {

@@ -21,8 +21,9 @@ interface Wire {
   key(apiKey: string): Record<string, string>
   body(model: string, messages: readonly Message[]): object
   words(event: Record<string, unknown>): string
+  ended(event: Record<string, unknown>): string
 }
-const MOST_TOKENS = 4096
+const MOST_TOKENS = 32_000
 const system = (messages: readonly Message[]) =>
   messages
     .filter((one) => one.role === 'system')
@@ -46,6 +47,7 @@ const WIRES: Record<Api, Wire> = {
       messages: said(messages),
     }),
     words: ({ type, delta }) => (type === 'content_block_delta' ? text(record(delta).text) : ''),
+    ended: ({ type, delta }) => (type === 'message_delta' ? text(record(delta).stop_reason) : ''),
   },
   responses: {
     path: () => '/responses',
@@ -58,12 +60,17 @@ const WIRES: Record<Api, Wire> = {
       stream: true,
     }),
     words: ({ type, delta }) => (type === 'response.output_text.delta' ? text(delta) : ''),
+    ended: ({ type, response }) =>
+      /^response\.(?:completed|done|incomplete)$/.test(text(type))
+        ? text(record(record(response).incomplete_details).reason) || 'stop'
+        : '',
   },
   completions: {
     path: () => '/chat/completions',
     key: bearer,
     body: (model, messages) => ({ model, stream: true, messages }),
     words: ({ choices }) => text(record(record(list(choices)[0]).delta).content),
+    ended: ({ choices }) => text(record(list(choices)[0]).finish_reason),
   },
   gemini: {
     path: (model) => `/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
@@ -80,6 +87,8 @@ const WIRES: Record<Api, Wire> = {
         .map(record)
         .map((part) => (part.thought === true ? '' : text(part.text)))
         .join(''),
+    ended: ({ candidates, promptFeedback }) =>
+      text(record(promptFeedback).blockReason) ? 'SAFETY' : text(record(list(candidates)[0]).finishReason),
   },
 }
 function wireOf(kind: ProviderKind): Wire {
@@ -125,6 +134,16 @@ export function bodyFor({ kind, model }: Provider, messages: readonly Message[])
 }
 export function deltaIn(kind: ProviderKind, event: unknown): string {
   return wireOf(kind).words(record(event))
+}
+export function endIn(kind: ProviderKind, event: unknown): string {
+  return wireOf(kind).ended(record(event))
+}
+const TOO_LONG = /^(?:max_tokens|model_context_window_exceeded|max_output_tokens|length|MAX_TOKENS)$/
+const DECLINED = /^(?:refusal|content_filter|SAFETY|RECITATION|BLOCKLIST|PROHIBITED_CONTENT|SPII|LANGUAGE)$/
+export function cutShort(end: string): string | null {
+  if (!end) return 'The connection closed before the answer was finished.'
+  if (TOO_LONG.test(end)) return 'Length limit'
+  return DECLINED.test(end) ? 'Declined' : null
 }
 export function troubleIn(body: unknown): string | null {
   if (Array.isArray(body)) return troubleIn(body[0])
