@@ -69,10 +69,6 @@ export function numberedApart(space: SpaceState, ops: readonly Op[]): Op[] {
     return op
   })
 }
-export function movedAs(space: SpaceState, one: Outboxed | undefined, name: string): void {
-  if (one?.record.t !== 'op' || one.record.op.t !== 'move') return
-  space.reword(one, { t: 'op', op: { name, ...one.record.op } })
-}
 export function lastPlaced(ops: readonly Op[]): ReadonlySet<string> {
   const last = new Map<string, string>()
   const placed = new Map<string, string>()
