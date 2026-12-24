@@ -47,6 +47,7 @@ import {
   clientFrameOf,
   type DownReason,
   INPUT_RATE,
+  isReport,
   linkFrame,
   type MachineFrame,
   MOST_INPUT,
@@ -89,6 +90,8 @@ const SEEN_EVERY = MINUTE
 const OPENS_A_MINUTE = 10
 const CALLBACKS_A_MINUTE = 10
 const LIST_WAIT = 3_000
+const KEYS_WAIT = 3 * MINUTE
+const MOST_KEYS = 1024 * 1024
 const PROVISION_EVERY = 10_000
 const FIRST_LOOK = 1_000
 const FIRST_BOOT_LIMIT = 20 * MINUTE
@@ -132,6 +135,7 @@ export interface Viewer {
   parked?: boolean
   lost?: boolean
 }
+type Keys = Extract<MachineFrame, { t: 'in' }>
 interface Held {
   socket: WebSocket
   viewer: Viewer
@@ -196,6 +200,7 @@ export class Machine implements DurableObject {
   private diskSaid = false
   private relinked = 0
   private backupNow = false
+  private early: { at: number; who: string; frame: Keys }[] = []
   private listing: ((sessions: SessionNow[] | null) => void)[] = []
   private readonly lock: SocketLock<Viewer>
   private readonly env: Env
@@ -309,6 +314,7 @@ export class Machine implements DurableObject {
     this.say(server, { t: 'role', type: maySocketType(viewer) })
     const reason = await this.down()
     this.say(server, { t: 'machine', state, ...(reason ? { reason } : {}) })
+    if (state === 'awake' && !this.link) this.say(server, { t: 'link', up: false })
     const news = this.news.get(viewer.session)
     if (news?.size) this.say(server, news.size)
     if (news?.program) this.say(server, news.program)
@@ -333,7 +339,7 @@ export class Machine implements DurableObject {
     const viewer = viewerOf(socket)
     if (!viewer) return
     if (typeof message !== 'string') {
-      if (!viewer.parked) this.input(socket, viewer, new Uint8Array(message))
+      if (!viewer.parked) this.input(socket, viewer, new Uint8Array(message), true)
       return
     }
     const frame = clientFrameOf(message)
@@ -354,7 +360,7 @@ export class Machine implements DurableObject {
         await this.lock.leave(socket)
         break
       case 'in':
-        this.input(socket, viewer, encoder.encode(frame.data))
+        this.input(socket, viewer, encoder.encode(frame.data), isReport(frame.data))
         break
       case 'size':
         this.resized(socket, frame.cols, frame.rows)
@@ -404,11 +410,16 @@ export class Machine implements DurableObject {
       })
     }
     this.tell({ t: 'want', session: viewer.session, since: since ?? 0 })
+    await this.roused(socket, viewer)
+  }
+  private async roused(socket: WebSocket, viewer: Viewer): Promise<Refusal | null> {
     if (!this.link) aside('machine recover', this.recover())
-    if (viewer.owns && (await this.state()) === 'asleep' && (await this.mayWake()) === null) {
-      await this.recheck()
-      if (socket.readyState === OPEN) await this.wake()
-    }
+    if (!viewer.owns || !['asleep', 'stopping'].includes(await this.state())) return null
+    const refused = await this.mayWake()
+    if (refused) return refused
+    await this.recheck()
+    if (socket.readyState === OPEN) await this.wake()
+    return null
   }
   private admitted(socket: WebSocket, viewer: Viewer, size: number): boolean {
     if (!maySocketType(viewer)) {
@@ -429,19 +440,35 @@ export class Machine implements DurableObject {
     }
     return true
   }
-  private input(socket: WebSocket, viewer: Viewer, data: Uint8Array): void {
-    if (!this.admitted(socket, viewer, data.length)) return
+  private input(socket: WebSocket, viewer: Viewer, data: Uint8Array, report: boolean): void {
+    if (!this.admitted(socket, viewer, data.length) || (report && !this.link)) return
     const now = Date.now()
     const wasTyping = now - (this.lastKey.get(viewer.who) ?? 0) < TYPING_FOR
     this.lastKey.set(viewer.who, now)
     if (viewer.owns) this.lastDevice.set(viewer.session, viewer.device)
     this.typedBy(viewer, now)
     this.ensureOpen(viewer)
-    this.tell({ t: 'in', session: viewer.session, data })
-    if (!this.link) aside('machine recover', this.recover())
+    if (!this.key(viewer.who, { t: 'in', session: viewer.session, data }))
+      this.say(socket, { t: 'refused', error: 'large' })
+    if (!this.link) {
+      const rousing = this.roused(socket, viewer).then((error) => {
+        if (error) this.say(socket, { t: 'refused', error })
+      })
+      aside('machine rouse', rousing)
+    }
     if (now - viewer.seen > SEEN_EVERY) amend(socket, { seen: now })
     this.toSession(viewer.session, { t: 'typed', who: viewer.who, seq: this.ends.get(viewer.session) ?? 0 }, socket)
     if (!wasTyping) this.people(viewer.session)
+  }
+  private key(who: string, frame: Keys): boolean {
+    if (this.link && this.opened.has(frame.session)) {
+      this.tell(frame)
+      return true
+    }
+    const waiting = this.early.reduce((sum, one) => sum + one.frame.data.length, 0)
+    if (waiting + frame.data.length > MOST_KEYS) return false
+    this.early.push({ at: Date.now(), who, frame })
+    return true
   }
   private typedBy(viewer: Viewer, at: number): void {
     const list = (this.typed.get(viewer.session) ?? []).filter((one) => one.who !== viewer.who)
@@ -477,7 +504,7 @@ export class Machine implements DurableObject {
     const restored = (await this.ctx.storage.get<Record<string, string | null>>(RESTORED)) ?? {}
     const command = resumeOf(restored[viewer.session] ?? null)
     if (!command) return
-    this.input(socket, viewer, encoder.encode(command))
+    this.input(socket, viewer, encoder.encode(command), false)
     const me = await this.me()
     if (me) await audit(this.env, me.id, 'resume', { who: viewer.who, device: viewer.device })
   }
@@ -526,6 +553,14 @@ export class Machine implements DurableObject {
     }
     this.opened.add(viewer.session)
     this.tell({ t: 'open', session: viewer.session, ...size })
+    const typists = this.viewers(viewer.session).filter(
+      (one) => one.socket.readyState === OPEN && maySocketType(one.viewer),
+    )
+    const early = this.early.filter(({ at }) => Date.now() - at < KEYS_WAIT)
+    this.early = early.filter(({ frame }) => frame.session !== viewer.session)
+    for (const { who, frame } of early) {
+      if (frame.session === viewer.session && typists.some((one) => one.viewer.who === who)) this.tell(frame)
+    }
   }
   private sessions(): Promise<SessionNow[] | null> {
     if (!this.link) return Promise.resolve(null)
