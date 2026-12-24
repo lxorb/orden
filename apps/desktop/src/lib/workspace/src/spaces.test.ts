@@ -44,7 +44,9 @@ vi.mock('../../accounts/src/account.svelte', () => ({
   },
 }))
 vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owner') }))
-vi.mock('../../sync-store/src/api', () => ({ sync: { ending: () => () => Promise.resolve() } }))
+vi.mock('../../sync-store/src/api', () => ({
+  sync: { ending: () => Promise.resolve({ owe: () => undefined, tell: () => Promise.resolve() }) },
+}))
 vi.mock('../../left-spaces/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../left-spaces/src/api')>()),
   leftByAnother: (root: string) => {

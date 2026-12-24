@@ -67,6 +67,7 @@ vi.mock('../../space-owed/src/api', () => ({
 }))
 vi.mock('../../platform/src/api', () => ({
   samePath: (one: string, other: string) => one === other,
+  nameOf: (path: string) => path.slice(1),
   invoke: () => Promise.reject(new Error('no disk')),
   isNative: true,
 }))

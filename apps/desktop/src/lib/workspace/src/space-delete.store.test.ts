@@ -167,7 +167,7 @@ test('a space the disk would not delete is not ended on the account (lxorb/orden
   vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
   const { sync } = await import('../../sync-store/src/api')
   const told = vi.fn(() => Promise.resolve())
-  const ending = vi.spyOn(sync, 'ending').mockReturnValue(told)
+  const ending = vi.spyOn(sync, 'ending').mockResolvedValue({ owe: () => undefined, tell: told })
   const { deleteSpace } = await import('../../spaces/src/api')
   const refusing = vi.spyOn(disk, 'invoke').mockRejectedValue(new Error('in use'))
   await deleteSpace(WORK)

@@ -33,6 +33,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
       get who() {
         return world.who
       },
+      spaceEnded: () => undefined,
     },
     api: {
       leaveSpace: ask('leave'),

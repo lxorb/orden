@@ -1,4 +1,4 @@
-import { account, type Account, arriving, GUEST_WAS, type SignIn, type SpaceRole } from '../../accounts/src/api'
+import { account, type Account, arriving, GUEST_WAS, type SpaceRole } from '../../accounts/src/api'
 import {
   forget,
   isDesktop,
@@ -195,19 +195,22 @@ class Sync {
   marked(op: FileOp) {
     if (!this.local) this.first?.marked(op)
   }
-  ending(root: string, role: SpaceRole | null): () => Promise<void> {
-    const { signIn } = account
+  async ending(root: string, role: SpaceRole | null): Promise<{ owe: () => void; tell: () => Promise<void> }> {
     const shared = this.first?.shares(root) ?? false
     const how = shared || (role !== null && role !== 'owner') ? 'leave' : role && 'delete'
     const spaceId = this.remoteIdFor(root)
-    return () => this.ended(root, signIn, spaceId, how)
-  }
-  private async ended(root: string, signIn: SignIn | null, spaceId: string | null, how: 'leave' | 'delete' | null) {
-    if (this.local) await this.local.forget(root)
-    if (spaceId === null) return
-    await this.running?.forget(root)
-    const owes = how ? await owing(signIn) : null
-    if (owes && how) unawaited(owes.endSpace(owes.signIn, owes.who, spaceId, how))
+    const owes = how && spaceId !== null ? await owing(account.signIn) : null
+    return {
+      owe: () => {
+        if (owes && how && spaceId !== null) owes.oweEnd(owes.who, spaceId, how)
+      },
+      tell: async () => {
+        if (this.local) await this.local.forget(root)
+        if (spaceId === null) return
+        await this.running?.forget(root)
+        if (owes?.signIn.stands()) unawaited(owes.settleEnds(owes.signIn, owes.who))
+      },
+    }
   }
   async pushIcon(root: string, icon: string | null, tint: string | null = null) {
     const spaceId = this.remoteIdFor(root)

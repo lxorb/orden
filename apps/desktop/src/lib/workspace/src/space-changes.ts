@@ -104,7 +104,7 @@ export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false, end
   const space = ws.spaces.find((entry) => entry.id === id)
   if (!space) return false
   const { sync } = await import('../../sync-store/src/api')
-  const tellAccount = keep ? null : sync.ending(space.root, await roleAsked(space.root))
+  const end = keep ? null : await sync.ending(space.root, await roleAsked(space.root))
   const toAccount = account.signedIn && (await accountHoldsSpace(space.root, keep))
   const gone = await (
     toAccount
@@ -119,8 +119,8 @@ export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false, end
   })
   if (!gone) return false
   if (toAccount) leftGone(space.root)
-  await spaceGone(ws, space, gone.back, ended)
-  await tellAccount?.()
+  await spaceGone(ws, space, gone.back, ended, end?.owe)
+  await end?.tell()
   return true
 }
 export function cameBack(saved: unknown, spaces: readonly Space[], from: string, at: string): unknown[] {
@@ -145,9 +145,10 @@ export async function dropSpace(ws: HoldsSpaces, root: string) {
   leftGone(root)
   await spaceGone(ws, space)
 }
-async function spaceGone(ws: HoldsSpaces, space: Space, back?: string, ended?: () => void) {
+async function spaceGone(ws: HoldsSpaces, space: Space, back?: string, ended?: () => void, owe?: () => void) {
   const id = space.id
   await ws.fileGone(space.root, 'space', back)
+  owe?.()
   ws.changeSpaces((all) => all.filter((entry) => entry.id !== id))
   spaceDeleted(space.root, back)
   ws.archivedSpaces.set(space.root, false)

@@ -528,6 +528,10 @@ class Holder {
       return who.user ?? {}
     })
   }
+  spaceEnded(id: string) {
+    this.listings.past()
+    this.spaces = this.spaces.filter((one) => one.id !== id)
+  }
   async loadSpaces() {
     const signIn = this.signIn
     if (!signIn) return
