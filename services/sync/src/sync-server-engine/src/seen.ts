@@ -1,5 +1,6 @@
 import { DIAGRAM, type Env, guestIsIn, shutFor, type Variables, writesUnder } from '../../sync-server/src/api'
 import { reachedNote } from './notes'
+import { holdsWhole } from './spaces/space'
 import { readSpaceFiles } from './spaces/files'
 
 type Who = Variables['who']
@@ -40,7 +41,7 @@ export async function seesPicture(env: Env, who: Who, hash: string): Promise<boo
     .all<{ id: string; trusted: number }>()
   for (const one of results) {
     const found = await reachedNote(env, who, one.id)
-    if (found && (!found.only || one.trusted === 1)) return true
+    if (found && (holdsWhole(found, 'read') || one.trusted === 1)) return true
   }
   return false
 }

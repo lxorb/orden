@@ -29,7 +29,7 @@ import { addNote, cleanPath, MAX_NOTE_BYTES, noteAt, NoteTaken, presentNote, rea
 import { deviceOf } from '../sync2/device'
 import { fileAnswer } from '../sync2/file-answer'
 import { NO_SUCH_FILE } from '../sync2/files'
-import { allows, refusal } from './space'
+import { allows, holdsWhole, refusal, type Standing } from './space'
 
 const ID_LIMIT = 64
 const NOT_A_FOLDER = 'this note was shared with you, not its folder'
@@ -39,10 +39,10 @@ const MOST_ALIKE = 500
 export async function opensFolder(
   env: Env,
   who: Whoever,
-  found: { note: Note; only: boolean },
+  found: Standing & { note: Note },
   role: 'write' | 'read',
 ): Promise<boolean> {
-  if (!found.only) return true
+  if (holdsWhole(found, role)) return true
   const guest = who.kind === 'guest'
   const held = await env.DB.prepare(`select ${holdsFolder(guest, '?1', '?2', '?3', role)} as held`)
     .bind(guest ? who.guest.id : who.user.email, found.note.space_id, found.note.id)
@@ -69,7 +69,7 @@ function askedPath(notePath: string, name: string): string | null {
 async function fileFor(
   env: Env,
   who: Whoever,
-  found: { note: Note; only: boolean },
+  found: Standing & { note: Note },
   src: string,
   plain: boolean,
 ): Promise<Note | null> {
@@ -78,7 +78,7 @@ async function fileFor(
   const guest = who.kind === 'guest'
   const opens = async (file: Note): Promise<boolean> => {
     if (shut?.(file.space_id, file.path)) return false
-    if (!found.only) return true
+    if (holdsWhole(found, 'read')) return true
     const held = await env.DB.prepare(
       `select 1 as held where ${shownBy('?1', '?2', '?5')} or ${holdsFile(guest, '?3', '?4', '?2')}`,
     )

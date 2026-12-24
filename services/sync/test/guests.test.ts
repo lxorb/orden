@@ -364,6 +364,37 @@ test('a seat on a shared folder answers a request for a note in it', async () =>
   expect(env.db.prepare('select 1 from space_requests').all()).toEqual([])
   expect((await follow(await shareLink('read', 'approval', inside), stranger)).json.item.id).toBe(inside)
 })
+describe('somebody who may read the whole space and write one note', () => {
+  let stranger: string
+  const right = (role: Given) => ask(owner, 'PATCH', `/share/members/${STRANGER}`, { role })
+  beforeEach(async () => {
+    stranger = await signIn(env, STRANGER)
+    await follow(await shareLink('read', 'open', ''), stranger)
+    await follow(await shareLink('write', 'approval'), stranger)
+    expect((await write(stranger)).status).toBe(403)
+    expect((await acceptAccount()).status).toBe(200)
+  })
+  test('writes that note, and neither moves nor deletes it, nor writes another', async () => {
+    expect((await write(stranger)).status).toBe(200)
+    const other = await makeNote('other.md', '# Other\n')
+    const refused = [
+      ask(stranger, 'PUT', `/v1/notes/${note}`, { content: 'x', path: 'moved.md' }),
+      ask(stranger, 'DELETE', `/v1/notes/${note}`),
+      ask(stranger, 'PUT', `/v1/notes/${other}`, { content: 'x' }),
+      ask(stranger, 'POST', `/v1/shared/${note}/notes`, { path: 'beside.md' }),
+    ]
+    expect((await Promise.all(refused)).map(({ status }) => status)).toEqual([403, 403, 403, 403])
+    expect((await read(stranger, other)).status).toBe(200)
+  })
+  test('may only read that note too once the owner lowers the right on the space', async () => {
+    await right('read')
+    expect((await write(stranger)).status).toBe(200)
+    await right('write')
+    await right('read')
+    expect((await write(stranger)).status).toBe(403)
+    expect((await noteView()).members.map(({ role }) => role)).toEqual(['read'])
+  })
+})
 describe('a guest session', () => {
   let guest: string
   const guestId = async () => (await noteView()).members[0]?.guest ?? ''

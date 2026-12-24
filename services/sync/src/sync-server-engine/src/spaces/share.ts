@@ -39,6 +39,7 @@ import {
   admit,
   amend,
   asShown,
+  capped,
   atPlace,
   dropRequest,
   MOST_IN_A_SPACE,
@@ -327,7 +328,8 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
   const letter: Letter | null = may.ok
     ? { key: `invite/${place.join('/')}`, to: email, message, about: ['invite', JSON.stringify(place)] }
     : null
-  const { wrote, before } = await reseat(env, 'space_members', place, withLetter(env, invite, letter), shown)
+  const pages = capped(env, 'space_members', place, role)
+  const { wrote, before } = await reseat(env, 'space_members', place, withLetter(env, invite, letter), shown, pages)
   if (!wrote) return context.json({ error: (await noRoom(env, place)) ?? WIDTH_CHANGED }, 409)
   if (before?.role !== role) await told(context, 'shared', email, role)
   await sendLetter(env, letter)
@@ -340,7 +342,8 @@ share.patch('/:id/share/members/:email', manages(), about(true), async (context)
   if (!granted) return context.json({ error: SAY_WHICH_ROLE }, 400)
   const place = addressed(context)
   const given = [granted.role, granted.admin ? 1 : 0]
-  const { wrote } = await amend(context.env, 'space_members', place, 'role = ?4, admin = ?5', given)
+  const pages = capped(context.env, 'space_members', place, granted.role)
+  const { wrote } = await amend(context.env, 'space_members', place, 'role = ?4, admin = ?5', given, 'true', pages)
   if (!wrote) return context.json({ error: NOBODY_THERE }, 404)
   return await sheet(context)
 })
@@ -442,7 +445,8 @@ share.patch('/:id/share/guests/:guest', manages(), about(true), async (context) 
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!isGiven(role)) return context.json({ error: SAY_WHICH_ROLE }, 400)
   const place = guested(context)
-  const { wrote } = await amend(context.env, 'guest_members', place, 'role = ?4', [role])
+  const pages = capped(context.env, 'guest_members', place, role)
+  const { wrote } = await amend(context.env, 'guest_members', place, 'role = ?4', [role], 'true', pages)
   if (!wrote) return context.json({ error: 'nobody by that name' }, 404)
   return await sheet(context)
 })

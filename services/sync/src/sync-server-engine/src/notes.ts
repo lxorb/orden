@@ -26,7 +26,6 @@ import {
   presentVersion,
   programShut,
   PROTECTED,
-  type Reached,
   readBody,
   ROOM_AWAY,
   saidAs,
@@ -46,7 +45,7 @@ import { metaText, isName, type ItemMeta } from '@orden/sync-core'
 import { isPagesTarget } from '@orden/markdown/links'
 import { freePath, keptBeside } from '@orden/markdown/paths'
 import { byOf, keepDone } from './activity'
-import { allows, atLeast, keepMarks, reachedItem, reachedSpace, refusal, spaceOf } from './spaces/space'
+import { allows, atLeast, holdsWhole, keepMarks, refusal, spaceOf, type Standing, standingAt } from './spaces/space'
 import { ingestInto, sharedTreeMoved, writtenPastRoom } from './rooms'
 import { noteKind, readsAs } from './rooms/kind'
 import { deviceOf } from './sync2/device'
@@ -427,17 +426,14 @@ export async function reachedNote(
   env: Env,
   who: Variables['who'],
   noteId: string,
-): Promise<{ note: Note; space: Reached; only: boolean } | null> {
+): Promise<(Standing & { note: Note }) | null> {
   const note = await noteById(env, noteId)
   if (!note || HIDDEN_FROM_V1.has(note.kind ?? 'note')) return null
   if ((await programShut(env, who))?.(note.space_id, note.path)) return null
   if (note.deleted && note.deleted_at === null) return null
   if (await madeByAnother(env, note, who)) return null
-  const space = await reachedSpace(env, who, note.space_id)
-  if (space) return { note, space, only: false }
-  if (note.deleted) return null
-  const item = await reachedItem(env, who, note)
-  return item ? { note, space: item, only: true } : null
+  const standing = await standingAt(env, who, note)
+  return standing && { ...standing, note }
 }
 notes.get('/notes/:id', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
@@ -468,7 +464,7 @@ notes.get('/notes/:id/paper', async (context) => {
 notes.put('/notes/:id/paper', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
-  if (found.only || !allows(found.space.role, 'write')) {
+  if (!holdsWhole(found, 'write')) {
     return context.json({ error: refusal('write') }, 403)
   }
   const { note, space } = found
@@ -539,7 +535,7 @@ notes.put('/notes/:id', async (context) => {
   }
   const path = given === undefined || given === note.path ? note.path : cleanPath(given)
   if (!path) return context.json({ error: NOT_A_PATH }, 400)
-  if (found.only && path !== note.path) {
+  if (path !== note.path && !holdsWhole(found, 'write')) {
     return context.json({ error: 'this note was shared with you, not its folder' }, 403)
   }
   if (path !== note.path && (await programShut(context.env, context.get('who')))?.(note.space_id, path)) {
@@ -566,7 +562,7 @@ notes.put('/notes/:id', async (context) => {
   try {
     written = await writeWords(context.env, note, content, placed ? note.path : path, {
       device,
-      vouches: !found.only,
+      vouches: holdsWhole(found, 'write'),
       who: whoIs(context.get('who')),
       ...(baseVersion === undefined ? {} : { base: baseVersion }),
     })
@@ -608,7 +604,7 @@ notes.delete('/notes/:id', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
   if (!found) return context.json({ error: NO_SUCH_NOTE }, 404)
   if (!allows(found.space.role, 'write')) return context.json({ error: refusal('write') }, 403)
-  if (found.only) {
+  if (!holdsWhole(found, 'write')) {
     return context.json({ error: 'this note was shared with you, not its folder' }, 403)
   }
   const { note } = found

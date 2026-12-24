@@ -5,6 +5,7 @@ import {
   type Env,
   guestIsIn,
   NO_SUCH_SPACE,
+  type Note,
   now,
   presentSite,
   type Reached,
@@ -55,14 +56,19 @@ export function spaceMade(
      returning *`,
   ).bind(id, userId, name, icon, now(), MOST_OWN_SPACES)
 }
+const writesAPage = (seats: string, isTheirs: string): string =>
+  `exists (select 1 from ${seats} page
+            where page.space_id = sp.id and ${isTheirs} and page.item <> '' and page.role = 'write') as writes_a_page`
 const REACHED = `select sp.*,
     case when sp.user_id = ?2 then 'owner' else m.role end as role,
     case when sp.user_id = ?2 then 1 else coalesce(m.admin, 0) end as manages,
+    ${writesAPage('space_members', 'page.email = ?3')},
     m.seen_at as seen_at
   from spaces sp
   left join space_members m on m.space_id = sp.id and m.email = ?3 and m.item = ''
  where sp.id = ?1 and sp.deleted = 0`
-const GUEST_REACHED = `select sp.*, g.role as role, 0 as manages, g.seen_at as seen_at
+const GUEST_REACHED = `select sp.*, g.role as role, 0 as manages, g.seen_at as seen_at,
+    ${writesAPage('guest_members', 'page.guest_id = ?2')}
   from spaces sp
   join guest_members g on g.space_id = sp.id and g.guest_id = ?2 and g.item = '' and ${guestIsIn('g')}
  where sp.id = ?1 and sp.deleted = 0`
@@ -83,11 +89,7 @@ export async function reachedSpace(env: Env, who: Whoever, spaceId: string): Pro
   if (!row || !isRole(row.role)) return null
   return { ...row, role: row.role, manages: row.manages === 1 }
 }
-export async function reachedItem(
-  env: Env,
-  who: Whoever,
-  note: { id: string; space_id: string },
-): Promise<Reached | null> {
+async function reachedItem(env: Env, who: Whoever, note: { id: string; space_id: string }): Promise<Reached | null> {
   const row =
     who.kind === 'user'
       ? await env.DB.prepare(ITEM_REACHED)
@@ -98,6 +100,25 @@ export async function reachedItem(
           .first<Space & { role: string | null }>()
   if (!row || !isRole(row.role)) return null
   return { ...row, role: row.role, manages: false }
+}
+export interface Standing {
+  space: Reached
+  whole: Role | null
+}
+export const holdsWhole = ({ whole }: Pick<Standing, 'whole'>, needed: Role): boolean =>
+  whole !== null && allows(whole, needed)
+export async function standingAt(
+  env: Env,
+  who: Whoever,
+  note: Pick<Note, 'id' | 'space_id' | 'deleted'>,
+  known?: Reached | null,
+): Promise<Standing | null> {
+  const space = known === undefined ? await reachedSpace(env, who, note.space_id) : known
+  const whole = space?.role ?? null
+  const asksThePage = !note.deleted && (!space || (whole === 'read' && space.writes_a_page === 1))
+  const page = asksThePage ? await reachedItem(env, who, note) : null
+  if (!space) return page && { space: page, whole }
+  return { space: page ? { ...space, role: page.role } : space, whole }
 }
 function gate(param: string, refused: (space: Reached) => string | null): MiddlewareHandler<App> {
   return async (context, next) => {

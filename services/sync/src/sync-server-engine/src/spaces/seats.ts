@@ -95,6 +95,16 @@ export async function reseat(
 ): Promise<Reseated> {
   return await written(env, seats, place, writes, [...arrives, ...(await widthFor(env, place[0], place[1], shown))])
 }
+export function capped(env: Env, seats: Held, [space, item, person]: Place, to: Given): D1PreparedStatement[] {
+  if (item || to === 'write') return []
+  return [
+    env.DB.prepare(
+      `update ${seats} set role = 'read' where space_id = ?1 and ${PERSON[seats]} = ?2 and item <> '' and exists (
+         select 1 from ${seats} whole
+          where whole.space_id = ?1 and whole.${PERSON[seats]} = ?2 and whole.item = '' and whole.role = 'write')`,
+    ).bind(space, person),
+  ]
+}
 export async function amend(
   env: Env,
   seats: Held,
@@ -102,9 +112,10 @@ export async function amend(
   set: string,
   given: readonly (string | number)[],
   only = 'true',
+  ahead: readonly D1PreparedStatement[] = [],
 ): Promise<Reseated> {
   const update = env.DB.prepare(`update ${seats} set ${set} where ${atPlace(seats)} and ${only}`)
-  return await written(env, seats, place, [update.bind(...place, ...given)])
+  return await written(env, seats, place, [update.bind(...place, ...given)], ahead)
 }
 export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
   const which = atPlace(seats)

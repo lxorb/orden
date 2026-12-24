@@ -1,6 +1,6 @@
 import { type Context, Hono } from 'hono'
 import { type App, readBody, askHub, newId, now, objectIn, type Env, within } from '../../../sync-server/src/api'
-import { reachedItem, reachedSpace } from '../../../sync-server-engine/src/api'
+import { standingAt } from '../../../sync-server-engine/src/api'
 import { askMachine, stateSaid } from './ask'
 import { audit } from './audit'
 import { spentOn } from './budget'
@@ -151,10 +151,10 @@ online.post('/terms', async (context) => {
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!(await allowed(env, user.id))) return context.json(refused('list'), 403)
   if (!term) return await makeSession(context, env, user.id, null)
-  const file = await env.DB.prepare('select id, space_id from notes where id = ? and deleted = 0')
+  const file = await env.DB.prepare('select id, space_id, deleted from notes where id = ? and deleted = 0')
     .bind(term)
-    .first<{ id: string; space_id: string }>()
-  const reached = file ? ((await reachedSpace(env, who, file.space_id)) ?? (await reachedItem(env, who, file))) : null
+    .first<{ id: string; space_id: string; deleted: number }>()
+  const reached = file && (await standingAt(env, who, file))?.space
   if (!file || !reached) return context.json({ error: NOT_FOUND }, 404)
   if (reached.role === 'read') return context.json(refused('role'), 403)
   const adopted = named ? await adopt(env, user.id, term, named) : null

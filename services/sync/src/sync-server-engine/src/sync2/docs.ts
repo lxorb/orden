@@ -19,7 +19,6 @@ import {
   LATE,
   type Note,
   note as noted,
-  type Role,
   sha256,
   madeByAnother,
   programShut,
@@ -30,18 +29,14 @@ import {
 import { askRoom } from '../rooms'
 import { seedOf, seedsAnything, snapshotKey } from '../rooms/epoch'
 import { noteKind } from '../rooms/kind'
-import { allows, reachedItem, reachedSpace } from '../spaces/space'
+import { allows, holdsWhole, reachedSpace, type Standing, standingAt } from '../spaces/space'
 import { noteText } from '../text'
 import { prepareSpace } from './prepare'
 import { DOCUMENT_KINDS } from './tree'
 
 type Asking = Whoever & { program?: true }
-interface Reached {
-  note: Note
-  role: Role
-  whole: boolean
-}
-async function reachedNotes(env: Env, who: Asking, ids: readonly string[]): Promise<Map<string, Reached>> {
+type Held = Standing & { note: Note }
+async function reachedNotes(env: Env, who: Asking, ids: readonly string[]): Promise<Map<string, Held>> {
   const shut = await programShut(env, who)
   const { results } = await env.DB.prepare(
     `select * from notes where id in (select value from json_each(?))
@@ -49,26 +44,18 @@ async function reachedNotes(env: Env, who: Asking, ids: readonly string[]): Prom
   )
     .bind(JSON.stringify([...new Set(ids)]))
     .all<Note>()
-  const spaces = new Map<string, Role | null>()
-  const out = new Map<string, Reached>()
+  const spaces = new Map<string, Standing['space'] | null>()
+  const out = new Map<string, Held>()
   for (const note of results) {
     if (shut?.(note.space_id, note.path)) continue
     if (await madeByAnother(env, note, who)) continue
-    if (!spaces.has(note.space_id)) {
-      spaces.set(note.space_id, (await reachedSpace(env, who, note.space_id))?.role ?? null)
-    }
-    const role = spaces.get(note.space_id) ?? null
-    if (role) {
-      out.set(note.id, { note, role, whole: true })
-      continue
-    }
-    if (note.deleted) continue
-    const item = await reachedItem(env, who, note)
-    if (item) out.set(note.id, { note, role: item.role, whole: false })
+    if (!spaces.has(note.space_id)) spaces.set(note.space_id, await reachedSpace(env, who, note.space_id))
+    const standing = await standingAt(env, who, note, spaces.get(note.space_id) ?? null)
+    if (standing) out.set(note.id, { ...standing, note })
   }
   return out
 }
-async function onEpochs(env: Env, found: Map<string, Reached>): Promise<void> {
+async function onEpochs(env: Env, found: Map<string, Held>): Promise<void> {
   const spaces = new Set<string>()
   for (const { note } of found.values()) {
     if ((note.epoch ?? 0) === 0 && DOCUMENT_KINDS.has(note.kind ?? 'note')) spaces.add(note.space_id)
@@ -141,7 +128,7 @@ export async function pullDocs(
   }
   return out
 }
-async function pulled(env: Env, found: Reached | undefined, doc: PullDoc): Promise<PullAnswer | null> {
+async function pulled(env: Env, found: Held | undefined, doc: PullDoc): Promise<PullAnswer | null> {
   const note = found?.note
   if (!note || !DOCUMENT_KINDS.has(note.kind ?? 'note')) return { id: doc.id, refused: 'gone' }
   const epoch = note.epoch ?? 0
@@ -185,14 +172,14 @@ function refused(id: string, why: DocRefusal): PushAnswer {
 }
 async function pushed(
   env: Env,
-  found: Reached | undefined,
+  found: Held | undefined,
   doc: PushDoc,
   device: string,
   pusher: string,
 ): Promise<PushAnswer> {
   const note = found?.note
   if (!note || !DOCUMENT_KINDS.has(note.kind ?? 'note')) return refused(doc.id, 'gone')
-  if (!allows(found.role, 'write')) return refused(doc.id, 'role')
+  if (!allows(found.space.role, 'write')) return refused(doc.id, 'role')
   if (doc.update.length > MOST_UPDATE_BYTES) return refused(doc.id, 'large')
   const epoch = note.epoch ?? 0
   if (epoch !== doc.epoch) return { id: doc.id, epoch }
@@ -209,7 +196,7 @@ async function pushed(
       at: doc.at,
       device,
     }),
-    found.whole,
+    holdsWhole(found, 'write'),
     pusher,
   )
   if (answer === LATE || !answer?.ok) return refused(doc.id, 'gone')
@@ -228,7 +215,7 @@ async function pushed(
 export async function keepDoc(env: Env, who: Asking, request: KeepRequest): Promise<'kept' | 'gone' | 'role' | 'full'> {
   const found = (await reachedNotes(env, who, [request.id])).get(request.id)
   if (!found || !DOCUMENT_KINDS.has(found.note.kind ?? 'note')) return 'gone'
-  if (!allows(found.role, 'write')) return 'role'
+  if (!allows(found.space.role, 'write')) return 'role'
   if (!(await versionsFit(env, found.note.id, byteLength(request.text)))) return 'full'
   await keepVersionNow(env, found.note.id, request.text, whoIs(who))
   return 'kept'
