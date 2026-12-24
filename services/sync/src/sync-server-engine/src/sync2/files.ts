@@ -21,6 +21,7 @@ import {
   pokeSpace,
   sha256,
   type Variables,
+  whoIs,
 } from '../../../sync-server/src/api'
 import { atNextSeq, changesBy, PLACED_ON_WORDS, TAKEN_SEQ } from '../notes'
 import { allows, atLeast, reachedSpace, refusal, spaceOf } from '../spaces/space'
@@ -242,7 +243,7 @@ v2Files.put('/:space/:id', atLeast('write', 'space'), async (context) => {
   const size = (await blobSizes(context.env, space, who.kind === 'user' ? who.user.id : null, [hash])).get(hash)
   if (size === undefined) return context.json({ error: NO_SUCH_FILE, blob: hash }, 404)
   const device = await deviceOf(context)
-  if (file.deleted) await revive(context.env, space.id, device, id)
+  if (file.deleted) await revive(context.env, space.id, device, id, whoIs(who))
   const { seq, changes } = await atNextSeq(
     context.env,
     space.id,

@@ -775,7 +775,8 @@ export class NoteRoom implements DurableObject {
     if (crossing || (await sha256(settled)) !== held.hash) {
       const back = document && !!file.deleted
       if (back) {
-        await revive(this.env, held.spaceId, this.settlingDevice, held.noteId, this.state.changedAt)
+        const by = this.settling || null
+        await revive(this.env, held.spaceId, this.settlingDevice, held.noteId, by, this.state.changedAt)
         file = await kept()
         if (!file) return false
       }

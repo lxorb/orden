@@ -7,8 +7,9 @@ import {
   now,
   objectBody,
   type Reached,
+  whoIs,
 } from '../../../sync-server/src/api'
-import { byOf, type Done, keepDone } from '../activity'
+import { type Done, type Telling, telling } from '../activity'
 import {
   archivedOf,
   arrangedOf,
@@ -62,14 +63,15 @@ async function keptOver(
   was: unknown,
   written: Parameters<typeof writeColumns>[2],
   seen: (space: Reached) => Record<string, unknown>,
+  lines?: Telling,
 ): Promise<Response | null> {
   const space = spaceOf(context)
   if (was === undefined) {
-    await writeColumns(context.env, space, written)
+    await writeColumns(context.env, space, written, false, lines)
     return null
   }
-  if (isBasedOn(was, seen(space), Object.keys(written)) && (await writeColumns(context.env, space, written, true)))
-    return null
+  const based = isBasedOn(was, seen(space), Object.keys(written))
+  if (based && (await writeColumns(context.env, space, written, true, lines))) return null
   const now = await context.env.DB.prepare('select * from spaces where id = ?').bind(space.id).first<Reached>()
   return context.json({ error: CHANGED_SINCE, ...seen(now ?? space) }, 409)
 }
@@ -80,7 +82,7 @@ function column<T>(
   keep: (sent: unknown) => T,
   read: (raw: string) => T,
   tooMuch: string,
-  heard?: (context: Asked, before: Reached, kept: T) => Promise<void>,
+  linesFor?: (context: Asked, kept: T) => Promise<Telling>,
 ) {
   setup.put(`/:id/${name}`, atLeast('write'), async (context) => {
     const body = await objectBody(context)
@@ -90,10 +92,9 @@ function column<T>(
     const kept = keep(body[name])
     const written = JSON.stringify(kept)
     if (!fits(written, name)) return context.json({ error: tooMuch }, 413)
-    const refused = await keptOver(context, body.was, { [name]: written }, (space) => ({ [name]: read(space[name]) }))
-    if (refused) return refused
-    await heard?.(context, spaceOf(context), kept)
-    return context.json({ [name]: kept })
+    const seen = (space: Reached) => ({ [name]: read(space[name]) })
+    const lines = await linesFor?.(context, kept)
+    return (await keptOver(context, body.was, { [name]: written }, seen, lines)) ?? context.json({ [name]: kept })
   })
 }
 column('graph', wrongGraph, graphOf, readGraph, 'that is more than a space keeps about its graph')
@@ -111,24 +112,25 @@ column(
   archivedOf,
   readArchived,
   'that is more archived paths than a space holds',
-  tellArchived,
+  archivedLines,
 )
-async function tellArchived(context: Asked, space: Reached, after: Record<string, number>): Promise<void> {
+async function archivedLines(context: Asked, after: Record<string, number>): Promise<Telling> {
+  const space = spaceOf(context)
   const before = readArchived(space.archived)
   const turned = [...new Set([...Object.keys(after), ...Object.keys(before)])].filter(
     (path) => Object.hasOwn(after, path) !== Object.hasOwn(before, path),
   )
-  if (!turned.length) return
   const { results } = await context.env.DB.prepare(
     'select id, path from notes where space_id = ? and deleted = 0 and path in (select value from json_each(?))',
   )
     .bind(space.id, JSON.stringify(turned))
     .all<{ id: string; path: string }>()
-  const by = byOf(context.get('who'))
+  const by = whoIs(context.get('who'))
   const done = results.map(({ id, path }): Done => {
     return { space: space.id, note: id, kind: Object.hasOwn(after, path) ? 'archived' : 'unarchived', by }
   })
-  await keepDone(context.env, done)
+  const holds = 'exists (select 1 from spaces where id = ?2 and archived = ?3)'
+  return telling(context.env, done, holds, space.id, JSON.stringify(after))
 }
 setup.put('/:id/sort', atLeast('write'), async (context) => {
   const sort = (await objectBody(context))?.sort

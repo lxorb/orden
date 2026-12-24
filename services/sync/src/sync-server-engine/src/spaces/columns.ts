@@ -10,6 +10,7 @@ import {
   type Reached,
   staysInside,
 } from '../../../sync-server/src/api'
+import { type Telling, UNTOLD } from '../activity'
 
 export const MOST_BYTES = {
   sort: 32,
@@ -30,15 +31,15 @@ export async function writeColumns(
   space: Reached,
   written: Partial<Record<Column, string>>,
   onlyOver = false,
+  { ahead, behind }: Telling = UNTOLD,
 ): Promise<boolean> {
   const columns = Object.keys(written) as Column[]
-  const { meta } = await env.DB.prepare(
+  const write = env.DB.prepare(
     `update spaces set ${columns.map((one) => `${one} = ?`).join(', ')}, updated_at = ?
       where id = ?${onlyOver ? columns.map((one) => ` and ${one} = ?`).join('') : ''}`,
-  )
-    .bind(...Object.values(written), now(), space.id, ...(onlyOver ? columns.map((one) => space[one]) : []))
-    .run()
-  return meta.changes > 0
+  ).bind(...Object.values(written), now(), space.id, ...(onlyOver ? columns.map((one) => space[one]) : []))
+  const done = await env.DB.batch([...ahead, write, ...behind])
+  return !!done[ahead.length]?.meta.changes
 }
 export const CHANGED_SINCE = 'that has changed since'
 const sorted = (_: string, one: unknown) =>

@@ -27,6 +27,7 @@ import {
   picturesOfMeta,
   webNoteIn,
 } from '../../../sync-server/src/api'
+import { type Done, told } from '../activity'
 import { sharedTreeMoved } from '../rooms'
 import { marksKept } from '../spaces/space'
 
@@ -165,6 +166,7 @@ export class Tree {
   private unmarked = false
   somethingLeft = false
   maker: string | null = null
+  by: string | null = null
   readonly after: D1PreparedStatement[] = []
   constructor(
     readonly spaceId: string,
@@ -301,6 +303,15 @@ export class Tree {
     }
     return out
   }
+  private doneTo(entry: TreeEntry): Done[] {
+    const before = this.before.get(entry.id)
+    if (!before || entry.deleted || entry.kind === 'folder') return []
+    const from = (before.name || this.paths.get(entry.id)?.split('/').pop()) ?? entry.name
+    const one = { space: this.spaceId, note: entry.id, by: this.by }
+    const done: Done[] = before.deleted ? [{ ...one, kind: 'restored' }] : []
+    if (from !== entry.name) done.push({ ...one, kind: 'renamed', detail: { from, to: entry.name } })
+    return done
+  }
   private rowOf(entry: TreeEntry, moved: ReadonlyMap<string, string>): Record<string, unknown> {
     const before = this.before.get(entry.id)
     const gone = before && before.deleted !== entry.deleted ? Number(entry.deleted) : 2
@@ -385,7 +396,8 @@ export class Tree {
     }
     const kept = `insert or ignore into tree_ops (op_id, space_id, result, at)
              select ${field('id')}, ?2, ${field('result')}, ?3 from json_each(?1)`
-    return [...out, ...inPieces(ops, 200, kept, space, at), ...this.after]
+    const done = changed.flatMap((entry) => this.doneTo(entry))
+    return [...out, ...inPieces(ops, 200, kept, space, at), ...told(env, done), ...this.after]
   }
 }
 function markEpochs(db: D1Database, space: string): D1PreparedStatement {
@@ -684,7 +696,7 @@ export async function changeTree<T>(
     const tree = reaching
       ? await readReach(env, spaceId, device, reaching, maker)
       : await readTree(env, spaceId, device)
-    tree.maker = maker
+    tree.maker = tree.by = maker
     if (opIds.length) tree.remember(await answeredBefore(env, spaceId, opIds))
     const value = await work(tree)
     const batch = tree.statements(env)

@@ -91,11 +91,13 @@ describe('a room', () => {
   test('keeps words typed into a note that was deleted meanwhile, also in a space from before the tree', async () => {
     env.db.prepare('update notes set epoch = 0, epoch_base = null where id = ?').run(noteId)
     const { room: made, state } = room(env)
-    const one = await arrive(made, state, { id: noteId, spaceId })
+    const one = await arrive(made, state, { id: noteId, spaceId, who: 'ada' })
     await call(env, `/v1/notes/${noteId}`, { method: 'DELETE', token })
     await say(made, state, one.socket, one.type(11, 'written after\n'))
     await made.alarm()
     await made.alarm()
+    const lines = env.db.prepare('select kind, by_user from note_activity').all()
+    expect(lines).toEqual([{ kind: 'restored', by_user: 'ada' }])
     expect((await call(env, `/v1/notes/${noteId}`, { token })).json.content).toBe('# Together\nwritten after\n')
   })
   test('closes back a device that closed, so its phone lets the socket go at once (lxorb/orden-issues#1508)', async () => {

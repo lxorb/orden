@@ -402,7 +402,7 @@ trash.post('/notes/:id/restore', async (context) => {
   const note = await deletedNote(env, user.id, context.req.param('id'))
   if (!note) return context.json({ error: 'nothing to restore' }, 404)
   if (note.space_deleted) return context.json({ error: 'restore its space first' }, 409)
-  await deleteById(env, note.space_id, await deviceOf(context), note.id, true)
+  await deleteById(env, note.space_id, await deviceOf(context), note.id, user.id)
   const back = await noteById(env, note.id)
   if (!back || back.deleted) return context.json({ error: 'nothing to restore' }, 404)
   return context.json({ note: presentNote(back) })
@@ -413,7 +413,7 @@ trash.post('/folders/:id/restore', async (context) => {
   const folder = await deletedFolder(env, user.id, context.req.param('id'))
   if (!folder) return context.json({ error: 'nothing to restore' }, 404)
   if (folder.space_deleted) return context.json({ error: 'restore its space first' }, 409)
-  const back = await deleteById(env, folder.space_id, await deviceOf(context), folder.id, true)
+  const back = await deleteById(env, folder.space_id, await deviceOf(context), folder.id, user.id)
   if ('refused' in back) return context.json({ error: 'nothing to restore' }, 404)
   const path = (await folderPaths(env, [folder.id])).get(folder.id) ?? ''
   return context.json({ folder: { id: folder.id, spaceId: folder.space_id, path } })

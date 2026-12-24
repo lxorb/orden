@@ -12,6 +12,7 @@ import {
   tellHubs,
   type Whoever,
 } from '../../../sync-server/src/api'
+import { type Telling, telling, UNTOLD } from '../activity'
 import { roomsRevoked } from '../rooms'
 import { prepareSpace } from '../sync2/prepare'
 import { type Given, marked, MOST_ITEMS } from './space'
@@ -67,16 +68,40 @@ interface Reseated {
   before: Seat | null
   after: Seat | null
 }
+export interface Said {
+  by: string
+  to: string
+  role?: Given
+}
+const HELD = {
+  space_members: 'space_members where space_id = ?2 and item = ?3 and email = ?4',
+  guest_members: 'guest_members where space_id = ?2 and item = ?3 and guest_id = ?4 and joined_at is not null',
+  space_links: "space_links where space_id = ?2 and item = ?3 and ?4 = 'link' and mode = 'open'",
+}
+export function sharing(env: Env, held: keyof typeof HELD, place: Place, said?: Said): Telling {
+  const [space, note] = place
+  if (!said || !note) return UNTOLD
+  const { by, ...detail } = said
+  const line = { space, note, by, detail }
+  const { role } = said
+  return role
+    ? telling(env, [{ ...line, kind: 'shared' }], `exists (select 1 from ${HELD[held]} and role = ?5)`, ...place, role)
+    : telling(env, [{ ...line, kind: 'unshared' }], `not exists (select 1 from ${HELD[held]})`, ...place)
+}
 async function written(
   env: Env,
   seats: Held,
   place: Place,
   writes: readonly D1PreparedStatement[],
-  ahead: readonly D1PreparedStatement[] = [],
+  said?: Said,
+  first: readonly D1PreparedStatement[] = [],
 ): Promise<Reseated> {
   const [space, item, person] = place
   const seat = env.DB.prepare(`select * from ${seats} where ${atPlace(seats)}`).bind(...place)
-  const settled = [marked(env, space, item), answered(env, 'space_id = ? and email = ?', space, person)]
+  const lines = sharing(env, seats, place, said)
+  const ahead = [...first, ...lines.ahead]
+  const requests = answered(env, 'space_id = ? and email = ?', space, person)
+  const settled = [...lines.behind, marked(env, space, item), requests]
   const done = await env.DB.batch<Seat>([seat, ...ahead, ...writes, ...settled, seat])
   const before = done[0]?.results[0] ?? null
   const after = done.at(-1)?.results[0] ?? null
@@ -90,10 +115,10 @@ export async function reseat(
   seats: Held,
   place: Place,
   writes: readonly D1PreparedStatement[],
-  shown?: string,
-  arrives: readonly D1PreparedStatement[] = [],
+  { said, shown, ahead = [] }: { said?: Said; shown?: string | undefined; ahead?: readonly D1PreparedStatement[] } = {},
 ): Promise<Reseated> {
-  return await written(env, seats, place, writes, [...arrives, ...(await widthFor(env, place[0], place[1], shown))])
+  const first = [...ahead, ...(await widthFor(env, place[0], place[1], shown))]
+  return await written(env, seats, place, writes, said, first)
 }
 export function capped(env: Env, seats: Held, [space, item, person]: Place, to: Given): D1PreparedStatement[] {
   if (item || to === 'write') return []
@@ -115,27 +140,26 @@ export async function amend(
   ahead: readonly D1PreparedStatement[] = [],
 ): Promise<Reseated> {
   const update = env.DB.prepare(`update ${seats} set ${set} where ${atPlace(seats)} and ${only}`)
-  return await written(env, seats, place, [update.bind(...place, ...given)], ahead)
+  return await written(env, seats, place, [update.bind(...place, ...given)], undefined, ahead)
 }
-export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
+export async function takeOut(env: Env, seats: Held, place: Place, said?: Said): Promise<void> {
   const which = atPlace(seats)
   const gone =
     seats === 'guest_members'
       ? seatsGone(env, which, ...place)
       : [env.DB.prepare(`delete from ${seats} where ${which}`).bind(...place)]
-  const { before } = await written(env, seats, place, gone)
+  const { before } = await written(env, seats, place, gone, said)
   if (!before) await tellSeated(env, seats, place, 'none')
-  return before !== null
 }
-export async function admit(env: Env, place: Place, role: Given, changesRole = false): Promise<Reseated | null> {
+export async function admit(env: Env, place: Place, role: Given, approval?: Said): Promise<Reseated | null> {
   const write = env.DB.prepare(
     `insert into space_members (space_id, item, email, role, joined_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?5
       where ${roomForMember('?1', '?3', '?2', '?6')} and ${roomForPerson('?1', '?2', '?5', '?3')}
      on conflict(space_id, email, item) do update set
-       ${changesRole ? 'role = excluded.role, ' : ''}${arrived('excluded.joined_at')}`,
+       ${approval ? 'role = excluded.role, ' : ''}${arrived('excluded.joined_at')}`,
   ).bind(...place, role, now(), MOST_MEMBERS)
-  const seated = await reseat(env, 'space_members', place, [write])
+  const seated = await reseat(env, 'space_members', place, [write], approval && { said: approval })
   return seated.wrote ? seated : null
 }
 export async function putLink(
@@ -143,10 +167,13 @@ export async function putLink(
   space: string,
   item: string,
   link: D1PreparedStatement,
+  said: Said,
   shown?: string,
 ): Promise<boolean> {
-  const done = await env.DB.batch([...(await widthFor(env, space, item, shown)), link])
-  return !!done.at(-1)?.meta.changes
+  const { ahead, behind } = sharing(env, 'space_links', [space, item, 'link'], said)
+  const first = [...(await widthFor(env, space, item, shown)), ...ahead]
+  const done = await env.DB.batch([...first, link, ...behind])
+  return !!done[first.length]?.meta.changes
 }
 async function widthFor(env: Env, space: string, item: string, shown?: string): Promise<D1PreparedStatement[]> {
   if (!item) return []

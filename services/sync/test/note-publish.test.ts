@@ -172,6 +172,72 @@ describe("a note's activity (#2624, #2625)", () => {
     expect((await kinds(note)).slice(0, 3)).toEqual(['locked', 'unarchived', 'archived'])
     expect((await call(env, `/v1/notes/${note}/activity`, { token: owner, body: { kind: 'shared' } })).status).toBe(400)
   })
+  const PUT = (path: string, body: object) => call(env, path, { method: 'PUT', token: owner, body })
+  const DELETE = (path: string) => call(env, path, { method: 'DELETE', token: owner })
+  const invited = (role: string) =>
+    call(env, `/v1/spaces/${space}/share/invite?item=${note}`, {
+      token: owner,
+      body: { email: 'friend@example.com', role },
+    })
+  const friend = () => `/v1/spaces/${space}/share/members/friend@example.com?item=${note}`
+  const CHANGES: [string, () => Promise<unknown>][] = [
+    ['published', () => publish(note)],
+    ['unpublished', () => DELETE(`/v1/spaces/${space}/publish/${note}`)],
+    ['shared', () => invited('read')],
+    ['shared', () => invited('write')],
+    ['unshared', () => DELETE(friend())],
+    ['shared', () => linkTo(note, 'open')],
+    ['unshared', () => DELETE(`/v1/spaces/${space}/share/link?item=${note}`)],
+    ['archived', () => PUT(`/v1/spaces/${space}/archived`, { archived: { 'Trip to Lisbon.md': 5 } })],
+    ['unarchived', () => PUT(`/v1/spaces/${space}/archived`, { archived: {} })],
+    ['renamed', () => PUT(`/v1/notes/${note}`, { path: 'Lisbon.md', content: '# Words\n' })],
+    ['restored', () => call(env, `/v1/trash/notes/${note}/restore`, { method: 'POST', token: owner })],
+  ]
+  test('tells each change once, however often it is asked for, and who made it', async () => {
+    const told = async () =>
+      (await events(note)).events.filter((one) => one.kind !== 'edited' && one.kind !== 'created')
+    for (const [at, [kind, change]] of CHANGES.entries()) {
+      if (kind === 'restored') await DELETE(`/v1/notes/${note}`)
+      await change()
+      await change()
+      const said = await told()
+      expect([said.length, said.map((one) => one.kind).includes(kind as NoteEvent['kind'])]).toEqual([at + 1, true])
+      expect(said.every((one) => one.by)).toBe(true)
+    }
+  })
+  test('is written with the change or neither is', async () => {
+    const rows = () =>
+      ['published_notes', 'space_members', 'space_links', 'note_activity'].map((table) =>
+        env.db.prepare(`select * from ${table} order by 1, 2, 3`).all(),
+      )
+    const held = () => [...rows(), env.db.prepare('select path, deleted from notes').all(), archived()]
+    const archived = () => env.db.prepare('select archived from spaces order by id').all()
+    for (const [kind, change] of CHANGES) {
+      if (kind === 'restored') await DELETE(`/v1/notes/${note}`)
+      const before = held()
+      env.db.exec(`create trigger full before insert on note_activity begin select raise(abort, 'full'); end`)
+      await change()
+      env.db.exec('drop trigger full')
+      expect(held(), kind).toEqual(before)
+      await change()
+      expect(held(), kind).not.toEqual(before)
+    }
+  })
+  test('a guest is let in with the role the answer was given for, or not yet', async () => {
+    env.db.prepare("insert into guests (id, name, created_at) values ('g', 'Guest', 1)").run()
+    env.db
+      .prepare("insert into guest_members (space_id, item, guest_id, role, created_at) values (?, ?, 'g', 'write', 1)")
+      .run(space, note)
+    const letIn = () => call(env, `/v1/spaces/${space}/share/guests/g?item=${note}`, { method: 'POST', token: owner })
+    env.justBefore(/select name from guests/, () => {
+      env.db.prepare("update guest_members set role = 'read'").run()
+    })
+    const early = await letIn()
+    expect([early.status, early.json.error]).toEqual([409, 'what is shared with this note has changed, look again'])
+    expect((await kinds(note)).includes('shared')).toBe(false)
+    expect((await letIn()).status).toBe(200)
+    expect((await events(note)).events[0]).toMatchObject({ kind: 'shared', to: 'Guest', role: 'read' })
+  })
   test('is read by a reader of the note, and the lock is not theirs to report', async () => {
     const reader = await joined(env, owner, space, 'reader@example.com', 'read')
     expect((await call(env, `/v1/notes/${note}/activity`, { token: reader })).status).toBe(200)

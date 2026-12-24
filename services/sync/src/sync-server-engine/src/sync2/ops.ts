@@ -8,7 +8,6 @@ import {
   type ItemMeta,
 } from '@orden/sync-core'
 import { type Env, newId, type Reached } from '../../../sync-server/src/api'
-import { type Done, keepDone } from '../activity'
 import { type Changed, changeTree, type Content, kindOfName, type Reach, reachOf, type Tree } from './tree'
 
 const SAW_EVERYTHING = Number.MAX_SAFE_INTEGER
@@ -68,35 +67,15 @@ export async function applyOps(
   const sizes = await blobSizes(env, space, asker, createdHashes(ops))
   const taken = await takenIds(env, space.id, ops)
   const context: OpContext = { role: space.role, device }
-  let done: Done[] = []
-  const changed = await changeTree(
+  return await changeTree(
     env,
     space.id,
     device,
-    (tree) => {
-      done = []
-      return ops.map((op) => {
-        const was = tree.entry(op.t === 'create' || op.t === 'mkdir' ? '' : op.id)
-        const name = was?.name
-        const deleted = was?.deleted
-        const result = applied(tree, op, context, sizes, taken)
-        const now = was ? tree.entry(was.id) : undefined
-        if (!now || now.kind === 'folder' || !('ok' in result)) return result
-        if (name !== undefined && now.name !== name && !now.deleted) {
-          done.push({ space: space.id, note: now.id, kind: 'renamed', by: asker, detail: { from: name, to: now.name } })
-        }
-        if (op.t === 'restore' && deleted && !now.deleted) {
-          done.push({ space: space.id, note: now.id, kind: 'restored', by: asker })
-        }
-        return result
-      })
-    },
+    (tree) => ops.map((op) => applied(tree, op, context, sizes, taken)),
     ops.map((op) => op.op),
     reachOf(ops),
     maker,
   )
-  if (changed.changed) await keepDone(env, done)
-  return changed
 }
 function applied(
   tree: Tree,
@@ -231,22 +210,29 @@ export async function moveByPath(
   device: string | undefined,
   id: string,
   path: string,
+  by: string | null = null,
 ): Promise<string | null> {
   const { reach, work } = movingTo(id, path, device)
-  const { value } = await changeTree(env, spaceId, device, (tree) => work(tree), [], reach)
-  return value
+  const move = (tree: Tree) => {
+    tree.by = by
+    return work(tree)
+  }
+  return (await changeTree(env, spaceId, device, move, [], reach)).value
 }
 export async function deleteById(
   env: Env,
   spaceId: string,
   device: string | undefined,
   id: string,
-  restore = false,
+  restorer?: string,
 ): Promise<OpResult> {
   const context: OpContext = { role: 'write', ...(device === undefined ? {} : { device }) }
-  const op: Op = { op: newId(), t: restore ? 'restore' : 'delete', id, seen: SAW_EVERYTHING }
-  const { value } = await changeTree(env, spaceId, device, (tree) => tree.apply(op, context), [], reachOf([op]))
-  return value
+  const op: Op = { op: newId(), t: restorer === undefined ? 'delete' : 'restore', id, seen: SAW_EVERYTHING }
+  const work = (tree: Tree) => {
+    tree.by = restorer ?? null
+    return tree.apply(op, context)
+  }
+  return (await changeTree(env, spaceId, device, work, [], reachOf([op]))).value
 }
 interface Act {
   at: number
@@ -261,6 +247,7 @@ export async function revive(
   spaceId: string,
   device: string | undefined,
   id: string,
+  by: string | null,
   wroteAt?: number,
 ): Promise<void> {
   await changeTree(
@@ -270,6 +257,7 @@ export async function revive(
     async (tree) => {
       const entry = tree.entry(id)
       if (!entry?.deleted) return
+      tree.by = by
       if (wroteAt !== undefined) {
         const row = await env.DB.prepare('select deleted_at from notes where id = ?')
           .bind(id)

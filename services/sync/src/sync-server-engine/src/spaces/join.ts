@@ -174,7 +174,7 @@ async function writeGuestMember(
     'delete from guests where id = ?1 and not exists (select 1 from guest_members where guest_id = ?1)',
   ).bind(place[2])
   const writes = [...withLetter(env, seat, letter), nobody]
-  if (!waiting) return !!(await reseat(env, 'guest_members', place, writes, undefined, arrives)).after
+  if (!waiting) return !!(await reseat(env, 'guest_members', place, writes, { ahead: arrives })).after
   const done = await env.DB.batch([...arrives, ...writes])
   if (!done[arrives.length]?.meta.changes && !(await seatAt(env, 'guest_members', place))) return false
   await sendLetter(env, letter)

@@ -44,7 +44,6 @@ import {
 import { metaText, isName, type ItemMeta } from '@orden/sync-core'
 import { isPagesTarget } from '@orden/markdown/links'
 import { keptBeside } from '@orden/markdown/paths'
-import { byOf, keepDone } from './activity'
 import { allows, atLeast, holdsWhole, refusal, spaceOf, type Standing, standingAt } from './spaces/space'
 import { ingestInto, writtenPastRoom } from './rooms'
 import { noteKind, readsAs } from './rooms/kind'
@@ -559,17 +558,10 @@ notes.put('/notes/:id', async (context) => {
   if (written === UNREADABLE) return context.json({ error: NOT_A_CANVAS }, 422)
   let saved = written
   if (path !== note.path && path !== saved.path) {
-    await moveByPath(context.env, note.space_id, device, note.id, path)
+    await moveByPath(context.env, note.space_id, device, note.id, path, whoIs(context.get('who')))
     saved = (await noteById(context.env, note.id)) ?? saved
   }
   await pokeSpace(context.env, laterOf(context), note.space_id, saved.seq, device)
-  const from = note.path.split('/').pop() ?? note.path
-  const to = saved.path.split('/').pop() ?? saved.path
-  if (from !== to) {
-    await keepDone(context.env, [
-      { space: note.space_id, note: note.id, kind: 'renamed', by: byOf(context.get('who')), detail: { from, to } },
-    ])
-  }
   return context.json({ note: presentNote(saved) })
 })
 async function conflict(context: Context<{ Bindings: Env; Variables: Variables }>, noteId: string): Promise<Response> {
@@ -668,7 +660,7 @@ export async function keepAssets(
     .bind(note.id, note.space_id)
     .all<{ id: string }>()
   for (const one of results) {
-    await revive(env, note.space_id, undefined, one.id).catch(() => undefined)
+    await revive(env, note.space_id, undefined, one.id, null).catch(() => undefined)
     const row = await env.DB.prepare('select seq from notes where id = ?').bind(one.id).first<{ seq: number }>()
     if (row) await pokeNow(env, note.space_id, row.seq).catch(() => undefined)
   }

@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import {
   type App,
+  chunks,
   type Env,
   NO_SUCH_NOTE,
   newId,
@@ -8,7 +9,7 @@ import {
   objectBody,
   objectIn,
   versionPerson,
-  type Whoever,
+  whoIs,
 } from '../../sync-server/src/api'
 import { avatarIn } from './people/avatar'
 import { reachedNote } from './notes'
@@ -29,21 +30,33 @@ const FOLDS = 30 * 60 * 1000
 const MOST = 200
 const SHOWN = 50
 const VERSIONS_READ = 1000
-export function byOf(who: Whoever | undefined): string | null {
-  if (!who) return null
-  return who.kind === 'user' ? who.user.id : who.guest.id
-}
-function noted(env: Env, done: readonly Done[]): D1PreparedStatement[] {
+const FIELDS = ['id', 'space', 'note', 'kind', 'by', 'at', 'detail'].map((one) => `json_extract(value, '$.${one}')`)
+const LINES = `insert into note_activity (id, space_id, note_id, kind, by_user, at, detail)
+               select ${FIELDS.join(', ')} from json_each(?1)`
+function rowsOf(done: readonly Done[]): string[] {
   const at = now()
-  return done.map((one) =>
-    env.DB.prepare(
-      'insert into note_activity (id, space_id, note_id, kind, by_user, at, detail) values (?, ?, ?, ?, ?, ?, ?)',
-    ).bind(newId(), one.space, one.note, one.kind, one.by, at, JSON.stringify(one.detail ?? {})),
-  )
+  return chunks(
+    done.map((one) => ({ detail: {}, ...one, id: newId(), at })),
+    500,
+  ).map((some) => JSON.stringify(some))
 }
-export async function keepDone(env: Env, done: readonly Done[]): Promise<void> {
-  if (!done.length) return
-  await env.DB.batch(noted(env, done)).catch(() => undefined)
+export const told = (env: Env, done: readonly Done[]): D1PreparedStatement[] =>
+  rowsOf(done).map((rows) => env.DB.prepare(LINES).bind(rows))
+export interface Telling {
+  ahead: readonly D1PreparedStatement[]
+  behind: readonly D1PreparedStatement[]
+}
+export const UNTOLD: Telling = { ahead: [], behind: [] }
+export function telling(env: Env, done: readonly Done[], came: string, ...bound: readonly string[]): Telling {
+  const rows = rowsOf(done)
+  const each = (sql: string) => rows.map((some) => env.DB.prepare(sql).bind(some, ...bound))
+  return {
+    ahead: each(`${LINES} where not ${came}`),
+    behind: each(
+      `delete from note_activity
+        where id in (select json_extract(value, '$.id') from json_each(?1)) and not ${came}`,
+    ),
+  }
 }
 interface Person {
   id: string
@@ -162,8 +175,7 @@ activity.post('/notes/:id/activity', async (context) => {
   if (typeof kind !== 'string' || !SAID_BY_THE_APP.has(kind as Told)) {
     return context.json({ error: 'say locked or unlocked' }, 400)
   }
-  await keepDone(context.env, [
-    { space: found.note.space_id, note: found.note.id, kind: kind as Told, by: byOf(context.get('who')) },
-  ])
+  const said = { space: found.note.space_id, note: found.note.id, kind: kind as Told, by: whoIs(context.get('who')) }
+  await context.env.DB.batch(told(context.env, [said]))
   return context.json({ ok: true })
 })

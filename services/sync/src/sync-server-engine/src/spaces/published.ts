@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { isCanvasTarget, isChatTarget, isPagesTarget } from '@orden/markdown/links'
 import {
   type Camera,
@@ -17,8 +17,9 @@ import {
   shutFor,
   siteOrigin,
   type Whoever,
+  whoIs,
 } from '../../../sync-server/src/api'
-import { byOf, keepDone } from '../activity'
+import { telling } from '../activity'
 import { readNames } from '../site/fill'
 import { NOT_ALONE } from './share'
 import { atLeast, manages, spaceOf } from './space'
@@ -150,30 +151,35 @@ published.put('/:id/publish/:note', manages(), async (context) => {
   const kept = JSON.stringify(camera ? { ...options, camera } : options)
   const slug = slugFor(note.path)
   await readNames(context.env, note)
-  const row = await context.env.DB.prepare(
+  const write = context.env.DB.prepare(
     `insert into published_notes (note_id, space_id, slug, options, published_at, updated_at)
      values (?1, ?2, ?3, ?4, ?5, ?5)
      on conflict(note_id) do update set options = excluded.options, updated_at = excluded.updated_at
       where published_notes.space_id = excluded.space_id
      on conflict(slug) do nothing
      returning ${ROW}`,
-  )
-    .bind(note.id, space.id, slug, kept, now())
-    .first<Row>()
+  ).bind(note.id, space.id, slug, kept, now())
+  const row = await withLine(context, note.id, 'published', write)
   if (!row) return context.json({ error: 'no free address for this page, try again' }, 503)
-  if (row.slug === slug) {
-    await keepDone(context.env, [{ space: space.id, note: note.id, kind: 'published', by: byOf(context.get('who')) }])
-  }
   return context.json(presented(context.env, row))
 })
+async function withLine(
+  context: Context<App>,
+  note: string,
+  kind: 'published' | 'unpublished',
+  write: D1PreparedStatement,
+): Promise<Row | undefined> {
+  const space = spaceOf(context).id
+  const isOut = 'exists (select 1 from published_notes where note_id = ?2 and space_id = ?3)'
+  const line = { space, note, kind, by: whoIs(context.get('who')) }
+  const { ahead, behind } = telling(context.env, [line], kind === 'published' ? isOut : `not ${isOut}`, note, space)
+  const done = await context.env.DB.batch<Row>([...ahead, write, ...behind])
+  return done[ahead.length]?.results[0]
+}
 published.delete('/:id/publish/:note', manages(), async (context) => {
   const space = spaceOf(context)
   const noteId = context.req.param('note')
-  const gone = await context.env.DB.prepare('delete from published_notes where note_id = ? and space_id = ?')
-    .bind(noteId, space.id)
-    .run()
-  if (gone.meta.changes) {
-    await keepDone(context.env, [{ space: space.id, note: noteId, kind: 'unpublished', by: byOf(context.get('who')) }])
-  }
+  const gone = context.env.DB.prepare('delete from published_notes where note_id = ? and space_id = ?')
+  await withLine(context, noteId, 'unpublished', gone.bind(noteId, space.id))
   return context.json({ ok: true })
 })
