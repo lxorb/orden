@@ -11,7 +11,16 @@ test.each([
   ['an input method at a table that opens the note', inputMethod, `‸${TABLE}`, `‸\n${TABLE}`],
   ['a letter at the end of a table that ends the note', letter, `${TABLE}‸`, `${TABLE}\n\n‸`],
 ])('%s finds a line to write on', (_, press, before, after) => {
-  const view = noteView(before)
+  const view = noteView(before.replace('‸', ''), { selection: { anchor: before.indexOf('‸') } })
   view.contentDOM.dispatchEvent(press())
   expect(shown(view.state)).toBe(after)
+})
+test('a letter typed after a press beside a table is written at the caret of the note', () => {
+  const view = noteView(`on‸e\n\n${TABLE}`)
+  view.focus()
+  const picked = document.getSelection()!
+  picked.collapse(view.contentDOM.querySelector('table')!.parentElement, 0)
+  document.dispatchEvent(new Event('selectionchange'))
+  view.contentDOM.dispatchEvent(letter())
+  expect(view.posAtDOM(picked.focusNode!, picked.focusOffset)).toBe(2)
 })
