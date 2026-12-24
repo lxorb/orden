@@ -13,7 +13,7 @@ import {
 } from '../../platform/src/api'
 import type { Blobs } from './files'
 import type { EntryRow } from './store'
-import { ChangedSince, type Disk, type FileKind, type World } from './world'
+import { ChangedSince, type Disk, type FileKind, type Kept, type World } from './world'
 
 export const LEFT: Read = { kind: 'unread' }
 export type Bare = Pick<World, 'disk' | 'blobs' | 'list' | 'drives' | 'rootIdentity'>
@@ -28,7 +28,7 @@ interface Place {
   now: RootId | null
 }
 export type Looks = Omit<RootDisk, 'write' | 'writeBytes' | 'move' | 'remove' | 'removeCopy' | 'mkdir'>
-export class RootDisk implements Required<Disk> {
+export class RootDisk implements Required<Omit<Disk, 'keep'>> {
   constructor(
     private readonly bare: Bare,
     private readonly space: Rooted,
@@ -122,8 +122,8 @@ export class RootDisk implements Required<Disk> {
   evicted(path: string): Promise<boolean> {
     return this.bare.disk.evicted(path)
   }
-  keep(path: string, text: string): Promise<unknown> {
-    return this.bare.disk.keep(path, text)
+  async keep(path: string, text: string): Promise<Kept | null> {
+    return (await this.bare.disk.keep(path, text)) ? ({ text } as Kept) : null
   }
   write(path: string, text: string, was: Read): Promise<void> {
     return this.does([path], () => this.bare.disk.write(path, text, was))

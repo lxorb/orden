@@ -103,7 +103,14 @@ export interface OpRecord {
   sent?: boolean
   base?: string
 }
-export type Outgoing = OpRecord | { t: 'keep'; keep: KeepRequest } | { t: 'merge'; merge: Merging }
+export interface KeepRecord {
+  t: 'keep'
+  keep: KeepRequest
+  at?: string
+}
+export type Outgoing = OpRecord | KeepRecord | { t: 'merge'; merge: Merging }
+export const keepRecord = (keep: KeepRequest, at: unknown): KeepRecord =>
+  typeof at === 'string' ? { t: 'keep', keep, at } : { t: 'keep', keep }
 export function withBase(record: OpRecord, base: string | undefined): OpRecord {
   return base === undefined || record.op.t !== 'create' || record.op.hash === undefined ? record : { ...record, base }
 }
@@ -124,7 +131,7 @@ export function outgoingOf(bytes: Uint8Array): Outgoing | null {
     if (typeof id !== 'string' || typeof text !== 'string' || typeof device !== 'string') {
       return null
     }
-    return { t: 'keep', keep: { id, text, device } }
+    return keepRecord({ id, text, device }, value.at)
   }
   if (value.t === 'merge' && isRecord(value.merge)) {
     const { mine, into, create, after } = value.merge

@@ -57,7 +57,7 @@ function commandsDisk(): Disk {
       await webInvoke('create_folder', { path: folderOf(path) })
       await webInvoke('write_note', { path, content: text })
     },
-    keep: () => Promise.resolve(),
+    keep: () => Promise.resolve(true),
     evicted: () => Promise.resolve(false),
     move: (from, to) => webInvoke('rename_note', { from, to, alone: true }),
     remove: (path) => webInvoke('delete_note', { path }),

@@ -611,6 +611,24 @@ describe('an open note', () => {
     expect(one.disk.kept.map(({ text }) => text)).toEqual([theirs])
     part?.()
   })
+  test('a version of a note that is gone, refused by the account, stays queued until this device keeps it', async () => {
+    const one = await device()
+    const space = one.engine.core.spaces.get(SPACE)
+    if (!space) throw new Error('no space')
+    const queued = () => space.outbox.flatMap(({ record }) => (record.t === 'keep' ? [record.keep.text] : []))
+    await one.engine.keepLost(PLAN, { local: true, remote: false }, 'The words that lost.\n', 'The others.\n')
+    one.refuses = (route) => route === 'keep'
+    one.refusal = new Refused(404, 'no such note')
+    await one.engine.removing(`${ROOT}/Plan.md`, () => one.disk.remove(`${ROOT}/Plan.md`))
+    const keep = one.disk.keep.bind(one.disk)
+    one.disk.keep = () => Promise.resolve(false)
+    await one.engine.pass(SPACE)
+    expect(queued()).toEqual(['The words that lost.\n'])
+    one.disk.keep = keep
+    await one.engine.pass(SPACE)
+    expect(queued()).toEqual([])
+    expect(one.disk.kept).toContainEqual({ path: `${ROOT}/Plan.md`, text: 'The words that lost.\n' })
+  })
   test('a version the full account has no room for waits, and the rest of the space still goes', async () => {
     const one = await device()
     one.online = false
@@ -1105,6 +1123,23 @@ describe('a push the account refuses', () => {
     one.disk.bytes.set(file, latin)
     await one.engine.pass(SPACE)
     expect(one.disk.trashed.map((gone) => gone.bytes)).toEqual([latin])
+    expect(one.disk.kept.map((kept) => kept.text.startsWith('kept '))).toEqual([true])
+    expect(one.disk.files.get(file)).toBe(await textOn(one.account, PLAN))
+  })
+  test('lowered to reading with an edit no version can be kept of, leaves the edit and the file as they are until one can', async () => {
+    const { one, later } = await refusing('role')
+    const file = `${ROOT}/Plan.md`
+    const latin = new Uint8Array([0x6b, 0x65, 0x70, 0x74, 0x20, 0xe9, 0x0a])
+    one.disk.files.delete(file)
+    one.disk.bytes.set(file, latin)
+    const keep = one.disk.keep.bind(one.disk)
+    one.disk.keep = () => Promise.resolve(false)
+    await one.engine.pass(SPACE)
+    expect((await noteOf(one.engine, PLAN))?.text().startsWith('kept ')).toBe(true)
+    expect(one.disk.bytes.get(file)).toEqual(latin)
+    one.disk.keep = keep
+    later(2_001)
+    await one.engine.pass(SPACE)
     expect(one.disk.kept.map((kept) => kept.text.startsWith('kept '))).toEqual([true])
     expect(one.disk.files.get(file)).toBe(await textOn(one.account, PLAN))
   })

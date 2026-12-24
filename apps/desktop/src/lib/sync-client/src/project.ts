@@ -1,7 +1,7 @@
 import { shownPath } from '@orden/markdown/shown'
 import { RootLeft, rowName, shownName } from '../../platform/src/api'
 import type { Core } from './core'
-import { ChangedSince } from './world'
+import { ChangedSince, type Kept } from './world'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
 import { type Act, norm, type SpaceState } from './places'
@@ -115,7 +115,7 @@ export async function setAside(
   core: Core,
   space: SpaceState,
   entry: EntryRow,
-  text: string,
+  { text }: Kept,
   theirs: string,
   act: Act,
 ): Promise<void> {
@@ -126,9 +126,8 @@ export async function setAside(
     const seen = await disk.look(full)
     const was = seen.kind === 'text' ? seen.text : null
     let mine = seen
-    if (seen.kind === 'unread') await disk.keep(full, text)
-    else if (was === null || unixLines(was) !== unixLines(text)) {
-      if (was?.trim()) await disk.keep(full, was)
+    if (seen.kind !== 'unread' && (was === null || unixLines(was) !== unixLines(text))) {
+      if (was?.trim() && !(await disk.keep(full, was))) return
       await act(id, { t: 'write', to: path, hash: await core.world.digest(unixLines(text)) }, (hands) =>
         hands.write(full, text, seen),
       )
@@ -140,6 +139,6 @@ export async function setAside(
     await act(id, { t: 'write', to: path, hash }, (hands) => hands.write(full, theirs, { kind: 'gone' }))
     readOnlyMoved(core, path)
   } catch {
-    await disk.keep(full, text)
+    core.readsAgain(id)
   }
 }

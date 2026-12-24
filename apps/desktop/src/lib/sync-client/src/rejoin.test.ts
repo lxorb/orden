@@ -63,8 +63,9 @@ function here(local: string) {
   }
   type(local)
   doc.flush()
+  const space = { paths: () => new Map<string, string>() }
   const meet = (update: Uint8Array, seq: number) =>
-    rejoin(core as unknown as Core, null as unknown as SpaceState, doc, update, seq, 5, null)
+    rejoin(core as unknown as Core, space as unknown as SpaceState, doc, update, seq, 5, null)
   const state = () => ({ text: doc.text(), account: doc.confirmedText(), seq: doc.seq, epoch: doc.epoch, held, lost })
   const goes = () => {
     kept = false
