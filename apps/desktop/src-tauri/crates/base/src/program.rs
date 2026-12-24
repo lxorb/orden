@@ -89,6 +89,21 @@ pub fn which(command: &str) -> Option<PathBuf> {
 pub fn needed(command: &str) -> PathBuf {
     which(command).unwrap_or_else(|| panic!("this test runs {command}: install it"))
 }
+#[cfg(all(any(test, feature = "testing"), unix))]
+pub fn script(path: &Path, text: &str) {
+    use std::io::Write as _;
+
+    let mut writer = crate::outside::command("/bin/sh")
+        .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("a shell to write it");
+    let mut input = writer.stdin.take().expect("its input");
+    input.write_all(text.as_bytes()).expect("the script");
+    drop(input);
+    assert!(writer.wait().expect("its end").success(), "{} is not written", path.display());
+}
 fn on(command: &str, path: &OsStr) -> Option<PathBuf> {
     let home = dirs::home_dir();
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
@@ -150,17 +165,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_login_shell_that_leaves_something_holding_its_output_is_not_waited_for() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let dir = std::env::temp_dir().join(format!("orden-login-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
         let shell = dir.join("shell");
-        crate::paths::put(
-            &shell,
-            format!("#!/bin/sh\nsleep 30 &\nprintf '\\n{MARK}%s\\n' /from/the/shell\n"),
-        )
-        .expect("a shell");
-        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+        let said = format!("#!/bin/sh\nsleep 30 &\nprintf '\\n{MARK}%s\\n' /from/the/shell\n");
+        script(&shell, &said);
         let started = std::time::Instant::now();
         let found =
             path_from_shell(std::process::Command::new(&shell), std::time::Duration::from_secs(20));

@@ -801,32 +801,18 @@ mod tests {
     }
     fn fake_program(dir: &Path, tool: Tool) -> Program {
         let name = tool.command();
+        let fake = fake_script();
+        let fake = fake.display();
         #[cfg(windows)]
-        let (exe, text) = (
-            dir.join(format!("{name}.cmd")),
-            format!(
-                "@node \"{}\" {name} %*
-",
-                fake_script().display()
-            ),
-        );
+        let exe = dir.join(format!("{name}.cmd"));
+        #[cfg(windows)]
+        orden_base::paths::put(&exe, format!("@node \"{fake}\" {name} %*\n")).expect("the shim");
         #[cfg(not(windows))]
-        let (exe, text) = (
-            dir.join(name),
-            format!(
-                "#!/bin/sh
-exec node '{}' {name} \"$@\"
-",
-                fake_script().display()
-            ),
-        );
-        orden_base::paths::put(&exe, text).expect("the shim");
+        let exe = dir.join(name);
         #[cfg(not(windows))]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755))
-                .expect("runnable");
-        }
+        let text = format!("#!/bin/sh\nexec node '{fake}' {name} \"$@\"\n");
+        #[cfg(not(windows))]
+        orden_base::program::script(&exe, &text);
         Program { exe, path: std::env::var_os("PATH").unwrap_or_default() }
     }
     #[test]
