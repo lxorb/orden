@@ -45,5 +45,7 @@ describe('where the offers go', () => {
     const open = tab('w', 'Svelte', { kind: 'web', url: 'https://svelte.dev/' })
     const rows = candidates(world({ tabs: [open] })).map((one) => one.item)
     expect(offered(rows, 'svelte.dev', null)).toEqual(['tab Svelte'])
+    const note = candidates(world({ tabs: [tab('n', 'Plan')] })).map((one) => one.item)
+    expect(offered(note, `svelte.dev/${'a'.repeat(3000)}`, null)).toHaveLength(2)
   })
 })
