@@ -54,6 +54,14 @@ test('one written again since it was measured is read again', async () => {
   expect(await widthOf('/s/a.pdf')).toBe(2)
   expect(disk.open).toBe(0)
 })
+test('one written again while it is measured is read again', async () => {
+  const measured = pageSizes('/s/a.pdf')
+  disk.bytes = 2
+  lentRewritten('/s/a.pdf')
+  await measured
+  expect(await widthOf('/s/a.pdf')).toBe(2)
+  expect(disk.open).toBe(0)
+})
 test('one nobody opens after it was measured is closed ten seconds later, or when the next is measured', async () => {
   await pageSizes('/s/a.pdf')
   await pageSizes('/s/b.pdf')

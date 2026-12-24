@@ -61,6 +61,7 @@ export interface OpenPdf {
   close: () => Promise<void>
 }
 let lent: { path: string; opened: OpenPdf } | null = null
+let rewritten = 0
 const unlent = whenQuiet(() => lend(null), LENT_FOR)
 function lend(next: typeof lent) {
   void lent?.opened.close().catch(() => undefined)
@@ -72,6 +73,7 @@ export function lentMoved(from: string, to: string) {
   if (lent?.path === from) lent.path = to
 }
 export function lentRewritten(path: string) {
+  rewritten += 1
   if (lent && samePath(lent.path, path)) lend(null)
 }
 export async function openDocument(path: Reached): Promise<OpenPdf> {
@@ -93,10 +95,11 @@ async function opening(library: Library, data: Uint8Array): Promise<OpenPdf> {
 }
 const AT_ONCE = 200
 export async function pageSizes(from: string | Uint8Array): Promise<{ width: number; height: number }[]> {
+  const before = rewritten
   const opened = await (typeof from === 'string' ? openDocument(forReader(from)) : openBytes(from.slice()))
   try {
     const sizes = await sizesOf(opened.doc)
-    if (typeof from === 'string') lend({ path: from, opened })
+    if (typeof from === 'string' && rewritten === before) lend({ path: from, opened })
     return sizes
   } finally {
     if (lent?.opened !== opened) await opened.close().catch(() => undefined)
