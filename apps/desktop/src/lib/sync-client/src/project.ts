@@ -62,7 +62,7 @@ export function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
   return space.placing([entry.id], (act) => projecting(core, space, entry, doc, act))
 }
 async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, act: Act): Promise<void> {
-  if (core.pinned.has(entry.id) || space.foreign(entry.id)) return
+  if (core.pinned.has(entry.id)) return
   const path = space.belongsAt(entry)
   const full = core.world.join(space.row.root, path ?? '')
   if (core.inHand.has(entry.id) || (path && core.handOn(norm(space.row.root, full)))) {

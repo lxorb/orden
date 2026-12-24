@@ -48,12 +48,12 @@ export async function localFirst(
     if (core.life !== life) return false
     const full = core.world.join(space.row.root, one.path)
     await core.oneAt(full, async () => {
-      if (space.heldAt(one.path)) return
+      const id = carried.get(space.key(one.path))
+      if (space.heldAt(one.path) || (id === undefined && space.leavesOut(one.path))) return
       const document = !one.dir && holdsDocument(kindOfName(one.path))
       const kept = document ? await wordsToKeep(space.disk, full) : {}
       if (kept === null) return
       const text = kept.text
-      const id = carried.get(space.key(one.path))
       await made(core, space, {
         path: one.path,
         folder: one.dir,

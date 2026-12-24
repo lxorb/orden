@@ -2304,20 +2304,16 @@ describe('another sync tool’s copy', () => {
     expect(here.engine.entryAt(`${ROOT}/${CLASH}`)).toBeNull()
     expect(here.engine.waiting(SPACE)).toBe(false)
   })
-  test('one the account has from before is not written onto a disk without it', async () => {
-    const account = new ReferenceAccount(new Clock(), WITH_CLASH)
-    const fresh = await device(account, 'd1', [])
-    await fresh.engine.pass(SPACE)
-    expect(fresh.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)
-    expect(fresh.disk.files.has(`${ROOT}/${CLASH}`)).toBe(false)
-  })
-  test('and is not sent when it changes here', async () => {
+  test('one the account has is a note like any other', async () => {
     const account = new ReferenceAccount(new Clock(), WITH_CLASH)
     const here = await device(account, 'd0', WITH_CLASH)
+    const fresh = await device(account, 'd1', [])
     here.disk.files.set(`${ROOT}/${CLASH}`, 'theirs, edited\n')
     await here.engine.foreign(`${ROOT}/${CLASH}`)
     await here.engine.pass(SPACE)
-    expect(await textOn(account, 'n9')).toBe('theirs\n')
+    await fresh.engine.pass(SPACE)
+    expect(await textOn(account, 'n9')).toBe('theirs, edited\n')
+    expect(fresh.disk.files.get(`${ROOT}/${CLASH}`)).toBe('theirs, edited\n')
   })
   test('is counted, and taken off the account on request with every file left', async () => {
     const account = new ReferenceAccount(new Clock(), WITH_CLASH)
@@ -2333,16 +2329,46 @@ describe('another sync tool’s copy', () => {
     expect(here.engine.foreignCopies()).toEqual([])
     expect(there.engine.foreignCopies()).toEqual([])
   })
-  test('is not what a note becomes when the tool puts it aside under that name', async () => {
+  test('a folder of such a name is a folder like any other, and its files are left when it is taken off', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account)
-    const words = here.disk.files.get(`${ROOT}/Plan.md`) ?? ''
-    here.disk.files.delete(`${ROOT}/Plan.md`)
-    here.disk.files.set(`${ROOT}/${CLASH}`, words)
-    await here.engine.moved(`${ROOT}/Plan.md`, `${ROOT}/${CLASH}`)
+    const there = await device(account, 'd1')
+    const [work, named] = [`${ROOT}/Work`, `${ROOT}/Work (conflicted copy 2026-10-05 093612)`]
+    here.disk.folders.add(work)
+    await here.engine.created(work, true)
+    for (const name of ['a.md', 'b.md']) {
+      here.disk.files.set(`${work}/${name}`, name)
+      await here.engine.created(`${work}/${name}`, false, name)
+    }
+    await here.engine.moving(work, named, () => here.disk.move(work, named))
     await here.engine.pass(SPACE)
+    await there.engine.pass(SPACE)
+    expect(there.disk.files.get(`${named}/a.md`)).toBe('a.md')
+    await there.engine.removing(`${named}/a.md`, () => Promise.resolve(there.disk.files.delete(`${named}/a.md`)))
+    await there.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    expect(here.disk.files.has(`${named}/a.md`)).toBe(false)
+    expect(await here.engine.unsync()).toBe(1)
+    await here.engine.pass(SPACE)
+    await there.engine.pass(SPACE)
     expect(await names(account)).toEqual(['Plan.md', 'Ideas.md'])
-    expect(here.engine.core.spaces.get(SPACE)?.entries.get(PLAN)?.local_path).toBe('Plan.md')
+    expect(here.disk.files.get(`${named}/b.md`)).toBe('b.md')
+    expect(there.disk.files.get(`${named}/b.md`)).toBe('b.md')
+  })
+  test.each(['Orden', 'another program'])('is not what a note renamed to such a name by %s is', async (by) => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account)
+    const there = await device(account, 'd1')
+    const [plan, named] = [`${ROOT}/Plan.md`, `${ROOT}/Offer-LAPTOP-THINKPAD.md`]
+    if (by === 'Orden') await here.engine.moving(plan, named, () => here.disk.move(plan, named))
+    else {
+      await here.disk.move(plan, named)
+      await here.engine.moved(plan, named)
+    }
+    await here.engine.pass(SPACE)
+    await there.engine.pass(SPACE)
+    expect((await account.view()).entries.find((entry) => entry.id === PLAN)?.name).toBe('Offer-LAPTOP-THINKPAD.md')
+    expect(there.disk.files.get(named)).toBe(SEEDED[0]?.text)
   })
 })
 describe('another program’s unreadable canvas', () => {

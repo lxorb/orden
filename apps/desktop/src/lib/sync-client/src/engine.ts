@@ -1,12 +1,5 @@
 import { absurd } from '@orden/contracts'
-import {
-  foreignCopy,
-  inForeignCopy,
-  repositioned,
-  type ItemMeta,
-  type MetaPatch,
-  type TreeEntry,
-} from '@orden/sync-core'
+import { foreignCopy, repositioned, type ItemMeta, type MetaPatch, type TreeEntry } from '@orden/sync-core'
 import type { EngineEvents, Engine as AskedEngine } from './asking.svelte'
 import { type Answer, Core } from './core'
 import {
@@ -168,15 +161,23 @@ export class Engine implements AskedEngine {
   }
   entryAt(path: string) {
     const placed = this.placed(path)
-    if (!placed || inForeignCopy(placed.path)) return null
-    return placed.space.knownAt(placed.path)
+    return placed?.space.knownAt(placed.path) ?? null
+  }
+  leavesOut(path: string): boolean {
+    const placed = this.placed(path)
+    return placed?.space.leavesOut(placed.path) ?? false
   }
   foreignCopies(): { space: SpaceState; entry: EntryRow }[] {
     const found: { space: SpaceState; entry: EntryRow }[] = []
     for (const space of this.core.spaces.values()) {
       for (const entry of space.entries.values()) {
         if (entry.seq === null || !space.isLive(entry.id)) continue
-        if (!foreignCopy(entry.name) || (entry.parent && space.foreign(entry.parent))) continue
+        const above =
+          space
+            .paths()
+            .get(entry.parent ?? '')
+            ?.split('/') ?? []
+        if (!foreignCopy(entry.name) || above.some(foreignCopy)) continue
         found.push({ space, entry })
       }
     }
@@ -358,7 +359,10 @@ export class Engine implements AskedEngine {
     return this.core.use(() => trim(this.core, budget, how))
   }
   created(path: string, folder: boolean, text?: string, mergeable?: string): Promise<string | null> {
-    return this.at(path, () => this.core.oneAt(path, () => this.make(path, folder, text, mergeable)))
+    return this.at(path, () => {
+      if (this.leavesOut(path)) return Promise.resolve(null)
+      return this.core.oneAt(path, () => this.make(path, folder, text, mergeable))
+    })
   }
   private async make(
     path: string,
@@ -417,7 +421,7 @@ export class Engine implements AskedEngine {
         .map((entry) => ({ kind: entry.kind, rest: entry.local_path.slice(was.path.length) }))
         .sort((a, b) => a.rest.split('/').length - b.rest.split('/').length)
       await this.remove(from, 'person')
-      if (!inside.length) {
+      if (!inside.length && !this.leavesOut(to)) {
         const seen = await now.space.disk.look(to)
         switch (seen.kind) {
           case 'text':
@@ -477,7 +481,7 @@ export class Engine implements AskedEngine {
       })
       return
     }
-    if (!was || !now || !entry || was.space !== now.space || inForeignCopy(now.path) || (await this.heldPaper(to))) {
+    if (!was || !now || !entry || was.space !== now.space || (await this.heldPaper(to))) {
       await run()
       return
     }
@@ -639,7 +643,7 @@ export class Engine implements AskedEngine {
     const { root } = space.row
     const full = (entry: EntryRow) => this.core.world.join(root, entry.local_path)
     const known = [...space.entries.values()].filter(
-      (entry) => entry.local_path && !entry.deleted && !hiddenPath(entry.local_path) && !space.foreign(entry.id),
+      (entry) => entry.local_path && !entry.deleted && !hiddenPath(entry.local_path),
     )
     const files = known.filter((entry) => entry.kind !== 'folder')
     const looks = scanning || space.rootId === null
@@ -794,7 +798,7 @@ export class Engine implements AskedEngine {
     return this.entryAt(path) === entry
   }
   private async met({ space, path }: Placed, full: string, folder: boolean, settled: boolean): Promise<boolean> {
-    if (inForeignCopy(path)) return true
+    if (space.leavesOut(path)) return true
     if (space.knownAt(path)) return false
     if (!this.core.firsts.has(space.id)) return true
     const awaited = space.wantedAt(path).flatMap((id) => space.entries.get(id) ?? [])

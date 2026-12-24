@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { foreignCopy, inForeignCopy } from './foreign'
+import { foreignCopy, isForeignCopy, unownedNames } from './foreign'
 
 describe('foreignCopy', () => {
   test.each([
@@ -75,14 +75,21 @@ describe('foreignCopy', () => {
     )
   })
 })
-describe('inForeignCopy', () => {
-  test('a copy, or anything inside one, either separator', () => {
-    expect(inForeignCopy('Work/Plan (# Name clash 2026-10-05 a1b2c3C #).md')).toBe(true)
-    expect(inForeignCopy('Work (# Name clash 2026-10-05 a1b2c3C #)/Plan.md')).toBe(true)
-    expect(inForeignCopy('C:\\Orden\\Work (# Name clash 2026-10-05 a1b2c3C #)\\Plan.md')).toBe(true)
+describe('the names no note stands for', () => {
+  const PLAN = 'Plan (# Name clash 2026-10-05 a1b2c3C #).md'
+  const WORK = 'Work (# Name clash 2026-10-05 a1b2c3C #)'
+  const copy = (path: string, ...owned: string[]) =>
+    unownedNames(path, (one) => owned.includes(one)).some(isForeignCopy)
+  test('are a copy when one of them is marked, either separator', () => {
+    expect(copy(`Work/${PLAN}`, 'Work')).toBe(true)
+    expect(copy(`${WORK}/Plan.md`)).toBe(true)
+    expect(copy(`${WORK}\\Plan.md`)).toBe(true)
+    expect(copy('Work/Plan (1)/Plan 2.md')).toBe(false)
+    expect(copy('')).toBe(false)
   })
-  test('a note of somebody’s own, at any depth', () => {
-    expect(inForeignCopy('Work/Plan (1)/Plan 2.md')).toBe(false)
-    expect(inForeignCopy('')).toBe(false)
+  test('hold neither a note there is nor the folders above it', () => {
+    expect(copy(`Work/${PLAN}`, `Work/${PLAN}`)).toBe(false)
+    expect(copy(`${WORK}/Plan.md`, WORK)).toBe(false)
+    expect(copy(`${WORK}/${PLAN}`, WORK)).toBe(true)
   })
 })

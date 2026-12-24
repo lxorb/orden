@@ -559,7 +559,6 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
 }
 function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!Core.isDocument(entry) || entry.seq === null || !space.isLive(entry.id)) return false
-  if (space.foreign(entry.id)) return false
   if (core.isHeld(entry.id) || core.carried.has(entry.id) || core.hasPending(entry.id)) return false
   if (!keptHere(core, space, entry)) return false
   return core.wanted(space.id).has(entry.id) || !core.hasDoc(entry.id)

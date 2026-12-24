@@ -1,6 +1,6 @@
 import { fitted } from '@orden/markdown/paths'
 import { untilLoaded } from '@orden/contracts'
-import { foreignCopy, inForeignCopy } from '@orden/sync-core'
+import { foreignCopy } from '@orden/sync-core'
 import {
   foldsIn,
   insideSpace,
@@ -77,11 +77,11 @@ function originalName(part: string): string {
   return name
 }
 function copiedFrom(path: string): string | null {
-  if (!inForeignCopy(path)) return null
-  return path
+  const original = path
     .split(/([\\/])/)
     .map(originalName)
     .join('')
+  return original === path ? null : original
 }
 function holderOf(path: string): string | null {
   return /\.pages\.pdf$/i.test(path) ? path.slice(0, -'.pdf'.length) : null

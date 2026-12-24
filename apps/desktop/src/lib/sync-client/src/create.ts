@@ -1,7 +1,7 @@
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { freeName, freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
-import { inForeignCopy, kindOfName, type MetaPatch, type EntryKind, type Op } from '@orden/sync-core'
+import { kindOfName, type MetaPatch, type EntryKind, type Op } from '@orden/sync-core'
 import type { Core } from './core'
 import { type Doc, MINE } from './docs'
 import { holdsDocument, type Shape, shapeOf, turn, unixLines } from './kinds'
@@ -88,7 +88,7 @@ export interface Ready {
   bytes: Pick<EntryRow, 'written_hash' | 'size'> | null
 }
 export async function readied(core: Core, space: SpaceState, what: Made): Promise<Ready | null> {
-  if (inForeignCopy(what.path) || hiddenPath(what.path) || !(await space.disk.here())) return null
+  if (hiddenPath(what.path) || !(await space.disk.here())) return null
   const text = unixLines(what.text ?? '')
   const kind = what.folder ? 'folder' : (what.kind ?? kindOfName(nameOf(what.path)))
   const bytes = kind === 'file' ? await fileMade(core, space, what.path) : null
@@ -164,7 +164,7 @@ export function atOrUnder(space: SpaceState, path: string): EntryRow[] {
 }
 export function moved(core: Core, space: SpaceState, from: string, to: string): void {
   const entry = space.knownAt(from)
-  if (!entry || (inForeignCopy(to) && !inForeignCopy(from))) return
+  if (!entry) return
   const parent = folderFor(core, space, folderOf(to))
   carried(space, from, to)
   placing(core, space, entry, parent, keptName(space, entry, from, to))

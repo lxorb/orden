@@ -1,11 +1,9 @@
 import { askSheet, type Listed, untilLoaded } from '@orden/contracts'
 import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '../../crate/src/api'
-import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
-import { inForeignCopy } from '@orden/sync-core'
 import { isPictureCopy, keptShaped, ONE, samePath } from '../../platform/src/api'
 import type { Engine as WholeEngine } from './engine'
-import type { SpaceState } from './places'
+import { hiddenPath, type SpaceState } from './places'
 import type { EntryRow } from './store'
 import { wentAway } from './went'
 import { holdsDocument } from './kinds'
@@ -16,22 +14,15 @@ import { workspace } from './ports'
 
 const BATCH = 100
 type Engine = Omit<WholeEngine, 'removed' | 'removing'>
-function hidden(path: string): boolean {
-  const parts = path.replace(/\\/g, '/').split('/')
-  const name = parts.at(-1) ?? ''
-  return parts.some((part, at) => part.startsWith('.') && !(at === parts.length - 1 && carriedOwn(name)))
-}
-function foreign(path: string): boolean {
-  if (!inForeignCopy(path)) return false
-  void askSheet('sync-mark')
-  return true
+function carries(engine: Engine, path: string, dir: boolean): boolean {
+  if (hiddenPath(engine.placed(path)?.path ?? path) || (!dir && isPictureCopy(path))) return false
+  return dir || holdsDocument(kindOfName(path)) || !!engine.core.world.blobs
 }
 export function kept(engine: Engine, path: string, dir: boolean): boolean {
-  const inside = [...engine.core.spaces.values()]
-    .map((space) => relative(space.row.root, path, engine.core.world.foldsCase))
-    .find((one) => one !== null)
-  if (hidden(inside ?? path) || foreign(path) || (!dir && isPictureCopy(path))) return false
-  return dir || holdsDocument(kindOfName(path)) || !!engine.core.world.blobs
+  if (!carries(engine, path, dir)) return false
+  if (!engine.leavesOut(path)) return true
+  void askSheet('sync-mark')
+  return false
 }
 let toldOfLimit = false
 async function limitReached(): Promise<void> {
@@ -174,7 +165,7 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
   if (!space || !how.ready(space.id) || !(await space.disk.here())) return
   const { disk } = space
   if (change.kind === 'renamed') {
-    if (!kept(engine, change.path, change.dir)) {
+    if (!(engine.entryAt(change.from) ? carries : kept)(engine, change.path, change.dir)) {
       if (!kept(engine, change.from, change.dir)) return
       lockedAlike(change.from, change.path)
       return gone(engine, change.from)
@@ -238,11 +229,11 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     const inside = relative(root, one.path, engine.core.world.foldsCase)
     return inside === null ? [] : [{ one, inside }]
   })
-  const ours = listed.filter(({ one, inside }) => kept(engine, inside, one.dir))
+  const ours = listed.filter(({ one }) => carries(engine, one.path, one.dir))
   const seen = new Set(listed.map(({ inside }) => space.key(inside)))
   const unread = listed.filter(({ one }) => one.unlisted).map(({ inside }) => `${space.key(inside)}/`)
   const known = [...space.entries.values()].filter(
-    (entry) => entry.local_path && !entry.deleted && !hidden(entry.local_path) && !inForeignCopy(entry.local_path),
+    (entry) => entry.local_path && !entry.deleted && !hiddenPath(entry.local_path),
   )
   const isUnread = (path: string) => unread.some((folder) => space.key(path).startsWith(folder))
   const away = () => known.filter(({ local_path }) => !seen.has(space.key(local_path)) && !isUnread(local_path))
@@ -266,7 +257,7 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
   }
   const found = strangers.filter(({ one, inside }) => (one.dir || !one.unlisted) && !isUnread(inside))
   await followed(how, space, away(), new Map(found.map(({ one, inside }) => [inside, one])))
-  for (const one of strangers) await take(one)
+  for (const stranger of strangers) if (kept(engine, stranger.one.path, stranger.one.dir)) await take(stranger)
   await engine.missed(space, known, away())
   const { disk } = space
   for (const twin of madeTwice(space)) {

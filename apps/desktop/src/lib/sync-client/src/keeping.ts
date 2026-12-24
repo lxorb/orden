@@ -18,8 +18,7 @@ export const listedOnly = (core: Core, space: SpaceState, entry: EntryRow): bool
   space.keepsFew && holdsDocument(entry.kind) && !entry.written_hash && !core.hasDoc(entry.id)
 export function away(space: SpaceState, entry: EntryRow): boolean {
   if (!space.keepsFew || !holdsDocument(entry.kind) || entry.seq === null) return false
-  if (entry.local_path || !space.isLive(entry.id)) return false
-  return !space.foreign(entry.id)
+  return !entry.local_path && space.isLive(entry.id)
 }
 export function awayUnder(space: SpaceState, path: string): EntryRow[] {
   if (!space.keepsFew) return []
