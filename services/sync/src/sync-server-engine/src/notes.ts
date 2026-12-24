@@ -50,6 +50,7 @@ import { noteKind, readsAs } from './rooms/kind'
 import { deviceOf } from './sync2/device'
 import { fileAnswer } from './sync2/file-answer'
 import { createByPath, deleteById, moveByPath, revive } from './sync2/ops'
+import { prepareSpace } from './sync2/prepare'
 import { DOCUMENT_KINDS, kindOfName } from './sync2/tree'
 import { copyText, noteText } from './text'
 
@@ -242,7 +243,6 @@ export interface Saving {
   writers?: readonly string[]
   docBy?: string
   epoch?: number
-  staysDeleted?: boolean
   versionBy?: string
 }
 export async function writtenWhole(env: Env, spaceId: string): Promise<boolean> {
@@ -269,24 +269,21 @@ export async function saveNote(
   const size = byteLength(content)
   const hash = await sha256(content)
   if (hash === note.hash) return note
-  const staysDeleted = !!saving.staysDeleted && !!note.deleted
   const unvouched = [...(saving.unvouched ?? []), ...(saving.vouches ? await namesUnread(env, note) : [])]
   const device = saving.docBy ?? null
   const updated: Note = {
     ...note,
     version: note.version + 1,
     updated_at: now(),
-    deleted: staysDeleted ? 1 : 0,
     size,
     hash,
     front: writeFront(content),
     front_rev: NAMES_REV,
     doc_by: device,
-    updated_by: staysDeleted ? (note.updated_by ?? null) : device,
+    updated_by: note.deleted ? (note.updated_by ?? null) : device,
   }
   const update = env.DB.prepare(
     `update notes set seq = ${TAKEN_SEQ}, version = ?2, updated_at = ?3,
-                      deleted = ${staysDeleted ? 'deleted' : '0'},
                       size = ?4, hash = ?5, front = ?6, front_rev = ?7,
                       doc_seq = ${TAKEN_SEQ}, doc_by = ?8, updated_by = ?9, ${changesBy('?8')},
                       ${PLACED_ON_WORDS}
@@ -611,6 +608,11 @@ export async function writeWords(
     if (answer && 'refused' in answer && answer.refused === UNREADABLE) return UNREADABLE
     if (!answer || 'refused' in answer) return null
     return 'conflict' in answer ? MOVED : answer.note
+  }
+  if (note.deleted) {
+    await prepareSpace(env, note.space_id, writer.device)
+    const held = await noteById(env, note.id)
+    return held?.epoch ? await writeWords(env, held, text, writer) : MOVED
   }
   const saved = await saveNote(env, note, text, writer.who ?? '', {
     ...(writer.device === undefined ? {} : { docBy: writer.device }),

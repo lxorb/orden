@@ -168,6 +168,17 @@ describe('preparing a space', () => {
     expect(folders()[0]?.deleted).toBe(0)
     expect(row(gone)).toMatchObject({ deleted: 0, path: 'Old/x.md' })
   })
+  test('is asked for by words saved into a note in Recently deleted, which bring it back', async () => {
+    const gone = await made('Old/x.md')
+    env.db.prepare('update notes set deleted = 1, deleted_at = 1 where id = ?').run(gone)
+    const answer = await call(env, `/v1/notes/${gone}`, { method: 'PUT', token, body: { content: 'back' } })
+    expect(answer.status).toBe(200)
+    expect(row(gone)).toMatchObject({ deleted: 0, deleted_at: null, path: 'Old/x.md' })
+    expect((await call(env, `/v1/notes/${gone}`, { token })).json.content).toBe('back')
+    expect(env.db.prepare('select kind, by_user is null as nobody from note_activity').all()).toEqual([
+      { kind: 'restored', nobody: 0 },
+    ])
+  })
   test('is asked for by the first read of the tree when nobody asked', async () => {
     const a = await made('a.md')
     const page = await feed()
