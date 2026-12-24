@@ -440,7 +440,11 @@ export class SpaceState {
       const taken = new Set<string>()
       const own = new Set(siblings.map((entry) => this.key(this.spelled(entry.name))))
       names.set(parent, { taken, own })
-      for (const entry of siblings) {
+      const at = this.entries.get(parent ?? '')?.local_path ?? ''
+      const lies = ({ id, name }: TreeEntry) =>
+        this.key(this.entries.get(id)?.local_path ?? '') === this.key(joined(at, this.spelled(name)))
+      const first = own.size < siblings.length ? siblings.filter(lies) : []
+      for (const entry of new Set([...first, ...siblings])) {
         const wanted = this.spelled(entry.name)
         if (hiddenName(wanted)) continue
         const name = freePath(wanted, (one) => taken.has(this.key(one)) || (one !== wanted && own.has(this.key(one))))

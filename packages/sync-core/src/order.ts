@@ -86,5 +86,7 @@ export function repositioned(
     before = row.pos ?? null
   })
   fill(null)
-  return out
+  if ([...out.values()].every(isPosition)) return out
+  const fresh = spread(null, null, standing.length)
+  return new Map(standing.map(({ id }, at) => [id, fresh[at] ?? '']))
 }

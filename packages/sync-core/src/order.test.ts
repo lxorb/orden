@@ -74,6 +74,16 @@ describe('positions for an order', () => {
     expect([...moved.keys()]).toEqual(['d'])
     expect(drawn(rows, moved)).toEqual(['d', 'a', 'b', 'c'])
   })
+  test('a thousand rows put in at one place never need a position the server refuses', () => {
+    let rows: { id: string; pos: string }[] = [{ id: 'first', pos: 'V' }]
+    for (let at = 0; at < 1000; at++) {
+      const wanted = [...rows.slice(0, 1), { id: `r${String(at)}` }, ...rows.slice(1)]
+      const moved = repositioned(wanted, wanted.length)
+      expect([...moved.values()].every(isPosition)).toBe(true)
+      expect(drawn(wanted, moved)).toEqual(wanted.map((row) => row.id))
+      rows = wanted.map((row) => ({ id: row.id, pos: moved.get(row.id) ?? ('pos' in row ? row.pos : '') }))
+    }
+  })
   test('a placed row trimmed off the end still stands where the order says', () => {
     const rows = [{ id: 'a', pos: 'V' }, { id: 'b' }, { id: 'c', pos: 'G' }]
     const moved = repositioned(rows, 1)

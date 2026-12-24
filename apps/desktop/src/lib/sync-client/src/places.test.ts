@@ -512,6 +512,29 @@ describe('the names a space shows for what the account holds', () => {
     expect(named('/Users/me/Notes', 'mac')).toEqual(['Q1_ costs.md', 'What? Now.md'])
   })
 })
+test.each([
+  ['A', 'What_.md', 'F/What_.md'],
+  ['Z', 'What_.md', 'F/What_.md'],
+  ['A', 'what?.md', 'F/what_.md'],
+])(
+  'a note keeps its name on a disk that cannot tell another one from it, whichever came first: %s, %s',
+  async (id, name, kept) => {
+    const disk = new MemoryDisk('windows')
+    for (const path of ['/r', '/r/F']) disk.folders.add(path)
+    disk.files.set('/r/F/What_.md', 'mine')
+    const rows = [row('F', 'folder', null, 'F', 'F'), row('M', 'note', 'F', name, 'F/What_.md')]
+    const space = new SpaceState(spaceRow('s', '/r', 9), rows, [], 'd', {
+      platform: 'windows',
+      foldsCase: true,
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    space.add(row(id, 'note', 'F', 'What?.md', ''))
+    space.changed()
+    await settle(space, { keeps: () => false, judged: looks(disk, '/r'), forget: () => undefined })
+    expect([space.entries.get('M')?.local_path, space.placeOf(id)]).toEqual([kept, 'F/What_ 2.md'])
+  },
+)
 describe('an answer to a folder op', () => {
   const space = (rows: EntryRow[], outbox: Op[] = []) =>
     new SpaceState(
