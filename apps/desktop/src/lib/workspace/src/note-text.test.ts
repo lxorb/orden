@@ -1,11 +1,9 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import type { Was } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
 import { tokenOf, withLook } from '../../../../test/look'
 import { disk as drive, machine } from '../../../../test/machine'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const told: string[] = []

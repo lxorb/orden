@@ -1,5 +1,4 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const asked = vi.hoisted(() => ({ prompts: 0, stored: 0 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
@@ -30,7 +29,6 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pdf/src/api')>()),
   pdfjs: () => Promise.reject(new Error('no PDF here')),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { run, place, putWords } = await import('./actions')
 const { CanvasStore } = await import('./store.svelte')
 const { NoteDoc, Tab } = await import('../../documents/src/api')

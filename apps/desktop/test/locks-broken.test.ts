@@ -91,6 +91,7 @@ test('a main thread busy past the timer does not make working locks look broken 
   const free = ifFree(slow(2_001), 'orden:window:1', () => Promise.resolve())
   await vi.advanceTimersByTimeAsync(5_000)
   expect([await works, await free]).toEqual([true, 'held'])
+  localStorage.removeItem('orden:locks-answered')
   const slower = slow(4_000)
   const looked = locksWork(slower)
   await vi.advanceTimersByTimeAsync(2_500)

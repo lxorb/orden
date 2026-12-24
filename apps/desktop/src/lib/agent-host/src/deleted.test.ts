@@ -3,8 +3,6 @@ import { callerOf } from '../../automation/src/api'
 import type { TrashItem } from '../../trash/src/api'
 import { serveSyncStore } from '../../../../test/sync-store'
 
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const restored: string[] = []
 const items: TrashItem[] = []
 vi.mock('../../trash/src/api', () => ({

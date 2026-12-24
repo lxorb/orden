@@ -40,7 +40,6 @@ import {
   restarted,
   spaceRow,
 } from './sim-device'
-import { memoryStorage } from './test-device'
 import { noteOf } from './note-of'
 import { dropLeft, leftHere, ownRoots, unsentRoots } from '../src/left'
 
@@ -405,7 +404,7 @@ describe('the device a request names (#2280)', () => {
       },
     }).ask('push', { docs: [] }, 's')
     expect(asked[0]?.headers.get('x-orden-device-id')).toBe(kept)
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
     try {
       expect(hubDeviceOf('not ok!', 'u1')).toBe(madeDeviceId('u1'))
     } finally {
@@ -421,7 +420,7 @@ describe('a space signed out of (#2252)', () => {
     } as never)
   }
   async function signedOutOf(run: () => Promise<void>) {
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
     try {
       await run()
     } finally {

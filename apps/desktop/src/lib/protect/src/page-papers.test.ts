@@ -1,9 +1,7 @@
-import { beforeEach, describe, expect, test } from 'vitest'
-import '../test/storage'
+import { describe, expect, test } from 'vitest'
 
 const { Protection } = await import('./protection.svelte')
 const ROOT = '/space'
-beforeEach(() => localStorage.clear())
 describe('the paper of a notebook', () => {
   test('stays locked after its notebook is renamed', () => {
     const protection = new Protection()

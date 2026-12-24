@@ -1,9 +1,7 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { readBase } from '@orden/bases'
 import { render } from 'svelte/server'
-import { describe, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
+import { describe, expect, test } from 'vitest'
 const theirs = new SpaceRoles()
 
 const { kitFor } = await import('./kit')

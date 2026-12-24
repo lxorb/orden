@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const world = vi.hoisted(() => ({
   disk: new Map<string, string>(),
   remote: [] as Record<string, unknown>[],

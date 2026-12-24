@@ -1,16 +1,5 @@
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 const gates = await import('../src/api')
 const { shownOf } = await import('../src/gates.svelte')
 describe('the kinds and the experiments that are on', () => {

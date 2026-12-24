@@ -1,6 +1,5 @@
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const landing = { now: (): unknown => undefined }
 vi.mock('../../platform/src/tauri', (original) =>
@@ -15,7 +14,6 @@ vi.mock('../../platform/src/tauri', (original) =>
     },
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()

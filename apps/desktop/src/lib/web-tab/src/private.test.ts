@@ -1,5 +1,4 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const told: { tab: string; muted: boolean }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -10,7 +9,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   },
 }))
 const tabs: { id: string; kind: string }[] = []
-vi.stubGlobal('localStorage', memoryStorage())
 const { heard } = await import('./heard')
 const { Page } = await import('./pages.svelte')
 const sites = await import('./sites')

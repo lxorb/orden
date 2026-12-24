@@ -1,3 +1,4 @@
+import { memoryStorage } from '../../../../test/storage'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { HALF_LIFE, trimmed, type Use, used, usesFrom, worth } from './frecency'
 
@@ -38,28 +39,16 @@ describe('the store', () => {
   beforeEach(() => {
     held.clear()
     vi.resetModules()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => held.get(key) ?? null,
-      setItem: (key: string, value: string) => void held.set(key, value),
-      removeItem: (key: string) => void held.delete(key),
-    })
+    vi.stubGlobal('localStorage', memoryStorage(held))
   })
   test('reads nothing until something asks, and keeps what was used meanwhile', async () => {
-    const reads: string[] = []
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => {
-        reads.push(key)
-        return held.get(key) ?? null
-      },
-      setItem: (key: string, value: string) => void held.set(key, value),
-      removeItem: (key: string) => void held.delete(key),
-    })
+    const reads = vi.spyOn(localStorage, 'getItem')
     const { frecency } = await import('./frecency')
     frecency.use('note:/a.md', NOW)
-    expect(reads).toEqual([])
+    expect(reads).not.toHaveBeenCalled()
     expect(frecency.worth('note:/a.md', NOW)).toBe(1)
     expect(frecency.last('note:/a.md')).toBe(NOW)
-    expect(reads).toContain('orden:palette-picks')
+    expect(reads).toHaveBeenCalledWith('orden:palette-picks')
   })
   test('takes the commands the palette kept before, newest first, and forgets their list', async () => {
     held.set('orden:palette-used', JSON.stringify(['reopen', 'print']))

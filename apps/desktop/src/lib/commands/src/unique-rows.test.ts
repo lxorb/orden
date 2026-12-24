@@ -1,6 +1,5 @@
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { appCommands } = await import('./api')
 describe('the palette’s commands', () => {

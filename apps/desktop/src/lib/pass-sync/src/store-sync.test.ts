@@ -5,7 +5,6 @@ import { newKeyring, sealVault, wrapVaultKey } from '@orden/pass/keys'
 import { keyProofOf } from '@orden/pass/trust'
 import type { VaultRow } from '@orden/pass/wire'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import '../test/fake-device'
 import { deviceRows } from './device-rows'
 import {
@@ -38,7 +37,7 @@ async function kept(...meta: Meta[]): Promise<void> {
 }
 beforeEach(async () => {
   await forgetLocal()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 describe('the store under sync', () => {
   test('tells its listeners after a change of its own, and not after one sync made', async () => {

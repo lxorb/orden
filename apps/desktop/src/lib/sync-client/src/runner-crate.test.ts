@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { crate, crateStore } from './memory-crate'
 import { locksOf } from '../test/window-pair'
 vi.mock('./store', (original) => crateStore(original as never))
@@ -10,7 +9,6 @@ vi.mock('./app-world', async () => {
   return { appWorld: () => testWorld(new MemoryDisk()) }
 })
 crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
-vi.stubGlobal('localStorage', memoryStorage())
 const settle = (ms = 50) => new Promise((done) => setTimeout(done, ms))
 async function aWindow() {
   vi.resetModules()

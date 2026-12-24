@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
-import { memoryStorage } from '../../../../test/disk'
 
 const said = vi.hoisted(() => ({
   told: [] as string[],
@@ -108,7 +107,7 @@ const EVERY: Record<keyof Settings, Tried> = {
   tourSeen: { to: true, account: true },
 }
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   const put = (target: Record<string, string>, name: string, value: string) => {
     said.told.push(`${name} ${value}`)
     return Reflect.set(target, name, value)

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { settle } from '../../../../test/effects/settle'
 import type { AccountDouble, Me } from '../test/fakes'
 
@@ -65,7 +64,6 @@ async function release() {
   for (const one of held) one()
   await settle()
 }
-vi.stubGlobal('localStorage', memoryStorage())
 let connectors: typeof import('./connectors.svelte').connectors
 await import('./connectors.svelte')
 beforeEach(async () => {

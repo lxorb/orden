@@ -4,7 +4,6 @@ import { appliedEdits, type TextEdit as Edit } from '@orden/markdown/edits'
 import { frontMatterValue } from '@orden/markdown/front-matter'
 const readOnly = new SpaceRoles()
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const space = { id: 'work', name: 'Work', root: '/Work' }
 let named: string | null = null
 let scanning: Promise<void> = Promise.resolve()

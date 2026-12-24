@@ -1,7 +1,7 @@
 import { providePort } from '@orden/contracts'
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../../test/disk'
+import { memoryStorage } from '../../../../../test/storage'
 import { brokeAsMeant } from '../../../../../test/invariants'
 
 vi.hoisted(() => vi.stubGlobal('window', Object.assign(new EventTarget(), { __TAURI_INTERNALS__: {} })))

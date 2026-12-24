@@ -1,8 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { changesIn } from '../../../../test/changes'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const { written, listed, moved, plan, before, writing, ran, shut, disk } = vi.hoisted(() => ({

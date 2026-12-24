@@ -1,8 +1,6 @@
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { commandRowsLoaded, registerCommandRows } from '@orden/contracts'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { blockCommands, blockRows } = await import('../src/api')
 test('Dictate typed after a slash starts in the note it was typed in, as it does from the palette', async () => {
   const seen: unknown[] = []

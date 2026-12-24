@@ -1,8 +1,6 @@
 import { SpaceRoles } from '../../../../../test/roles'
-import { memoryStorage } from '../../../../../test/disk'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { newThread } from '../chat/threads'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const TEXTS: Record<string, string> = {

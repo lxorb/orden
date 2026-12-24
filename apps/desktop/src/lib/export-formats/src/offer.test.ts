@@ -14,7 +14,6 @@ import {
   labelOf,
   offeredBy,
 } from './offer'
-import { memoryStorage } from '../../../../test/disk'
 
 const TEN = EXPORT_FORMATS.map((format) => format.id)
 const VARIANTS = EXPORT_VARIANTS.map((variant) => variant.id)
@@ -104,7 +103,6 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
   pageSizes: () => Promise.resolve([{ width: 794, height: 1123 }]),
 }))
 vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')

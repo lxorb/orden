@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from './machine'
-import { memoryStorage } from './disk'
 
 vi.mock('../src/lib/platform/src/tauri', (original) => machine(original))
 const { files, unreadable } = disk
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { account } = await import('../src/lib/accounts/src/account.svelte')

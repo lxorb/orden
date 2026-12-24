@@ -1,7 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { providePort, type SyncFileOp, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 const readOnly = new SpaceRoles()
@@ -181,7 +180,6 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
     signOut: async () => ({ ok: true }),
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { account } = await import('../../accounts/src/api')
 type RemoteSpace = import('../../accounts/src/api').RemoteSpace

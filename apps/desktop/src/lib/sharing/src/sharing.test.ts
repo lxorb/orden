@@ -245,7 +245,7 @@ import { pairSpaces } from '../../space-pairing/src/api'
 import type { RemoteSpace, SharedItem, SharedTree } from '../../accounts/src/routes'
 import type { NoteDoc } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)
 function rolesOnDevice(roles: Record<string, unknown>) {

@@ -1,7 +1,5 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const THEIRS = { id: 'theirs', name: 'Theirs', root: '/theirs' }

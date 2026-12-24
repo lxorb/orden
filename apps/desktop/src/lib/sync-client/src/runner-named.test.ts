@@ -1,8 +1,6 @@
 import '../../sync-ports'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const sent = vi.hoisted(() => [] as [string, string][])
 const line = vi.hoisted(() => ({ up: true }))
 vi.mock('../../accounts/src/client', async (importOriginal) => {

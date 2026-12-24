@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { MOST_OF_A_PAGE, PagesStore, PEEK, READING } = await import('./store.svelte')
 const { viewport } = await import('../../ui-kit/src/api')
@@ -329,7 +327,7 @@ describe('turning to a page', () => {
 describe('a scroll that comes to rest', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
   })
   function resting(by: number) {
     vi.stubGlobal('requestAnimationFrame', undefined)
@@ -394,7 +392,7 @@ function played() {
 function unplayed() {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 }
 describe('a step of a mouse wheel', () => {
   function gliding() {
@@ -482,7 +480,7 @@ describe('a glide to a page that is still going', () => {
     expect(store.showing).toBe(page)
     vi.useRealTimers()
     vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
   })
 })
 describe('a notebook zooms smoothly', () => {

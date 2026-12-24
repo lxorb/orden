@@ -17,7 +17,7 @@ vi.mock('../../accounts/src/api', async (original) => {
     },
   }
 })
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const d = new Disk()
 const ROOT = '/s'
 let PATH = ''
@@ -36,7 +36,6 @@ providePort('backend.web', {
     return out as T
   }),
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../../workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { sha256 } = await import('../../platform/src/api')

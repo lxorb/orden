@@ -13,10 +13,9 @@ vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   invoke: (command: string, args?: Record<string, unknown>) => held.disk!.invoke(command, args),
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk
-vi.stubGlobal('localStorage', memoryStorage())
 const { notices, workspace } = await import('./api')
 const { links } = await import('../../link-index/src/api')
 const { startup } = await import('../../launch/src/api')

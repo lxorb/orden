@@ -1,7 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const homes = vi.hoisted(() => ({ left: ['/old/ch.emilvinu.x'] as string[] | null }))
 vi.mock('../../platform/src/tauri', async (real) => ({
   ...(await real<typeof import('../../platform/src/tauri')>()),

@@ -9,7 +9,6 @@ import {
   SpaceGraphSettings,
 } from '../src/lib/space-kept/src/api'
 import { Arranged } from '../src/lib/tree/src/api'
-import { memoryStorage } from './disk'
 
 const ROOT = '/s'
 const at = (name: string) => `${ROOT}/${name}`
@@ -88,7 +87,7 @@ const stores: Record<string, () => Opened> = {
   },
 }
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 const kept = (open: () => Opened, root = ROOT) => open().names(root).sort()
 test.each(Object.entries(stores))(

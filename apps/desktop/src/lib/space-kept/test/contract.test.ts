@@ -37,17 +37,6 @@ vi.mock('../../accounts/src/api', () => ({
     },
   },
 }))
-const stored = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => stored.get(key) ?? null,
-  setItem: (key: string, value: string) => void stored.set(key, value),
-  removeItem: (key: string) => void stored.delete(key),
-  key: (index: number) => [...stored.keys()][index] ?? null,
-  get length() {
-    return stored.size
-  },
-  clear: () => stored.clear(),
-})
 beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()

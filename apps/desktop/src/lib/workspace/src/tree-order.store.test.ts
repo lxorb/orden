@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const held = vi.hoisted(() => ({
   slow: null as string | null,
@@ -21,7 +20,6 @@ disk.folders.add('/spaces/One')
 disk.folders.add('/spaces/Two')
 disk.files.set('/spaces/One/one.md', 'one\n')
 disk.files.set('/spaces/Two/two.md', 'two\n')
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: '' })
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 const { workspace } = await import('./workspace.svelte')

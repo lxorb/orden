@@ -2,9 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
 import type { By } from '../../accounts/src/api'
 import { familyName } from './modes.svelte'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const styled = new Map<string, string>()
 const root = {
   style: { setProperty: (name: string, value: string) => void styled.set(name, value) },

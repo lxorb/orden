@@ -1,8 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { disk as drive, machine } from '../../../../test/machine'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { files } = drive
 const cleared: unknown[] = []
 const asked: string[] = []

@@ -1,11 +1,9 @@
 import { SpaceRoles } from './roles'
-import { memoryStorage } from './disk'
 import { providePort, runAgentVerb, settingsWindow, webPages } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from './disk'
 import { callerOf, type Caller } from '../src/lib/automation/src/api'
 import { tellAgents } from '../src/lib/automation/test/fakes'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })

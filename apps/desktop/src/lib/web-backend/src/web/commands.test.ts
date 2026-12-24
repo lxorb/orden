@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SpaceLinks } from '@orden/scan/note'
 import { indexed } from '@orden/scan/indexed'
-import { memoryStorage } from '../../../../../test/disk'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { forgetSeedStore, rememberSeedIn, seedSpaceRoot } from '../../../seeded/src/api'
 import { openerFor } from '../../../workspace/src/openers'
@@ -27,7 +26,6 @@ interface Listed {
   evicted?: boolean
   children: Listed[]
 }
-vi.stubGlobal('localStorage', memoryStorage())
 const { words } = rowsAt('/')
 const write = (path: string, content = '', more = {}) => webInvoke('write_note', { path, content, ...more })
 const read = (path: string) => webInvoke<string>('read_note', { path })

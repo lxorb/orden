@@ -9,8 +9,6 @@ vi.mock('../../web-backend/src/api', async (importOriginal) => ({
     return Promise.resolve(`/picked/${name}`)
   },
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')
 const { exportUnprotected, leftOutWords, SPACE_PROTECTED } = await import('./space-out')
 const ROOT = '/spaces/Mine'

@@ -1,10 +1,8 @@
 import { getDomain } from 'tldts'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { hostOf } from '@orden/scan/visits'
 import { siteOf, storeName } from './web-data'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const registrable = (host: string) => getDomain(host, { allowPrivateDomains: true })
 const site = (url: string) => siteOf(hostOf(url) ?? '', registrable)
 describe('what a site is', () => {

@@ -1,10 +1,8 @@
 import type { ItemMeta, MetaPatch } from '@orden/sync-core'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { keeping } from '../../file-ops/src/api'
 import { type Describing, ItemMetaStore } from './item-meta.svelte'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 const OTHER = '/other'
 const rootOf = (path: string | null) => (path?.startsWith(OTHER) ? OTHER : ROOT)

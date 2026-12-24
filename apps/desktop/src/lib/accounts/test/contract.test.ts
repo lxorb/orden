@@ -15,7 +15,8 @@ import {
   pictureCleaning,
 } from '../src/api'
 import { readPerson } from '../src/read'
-import { elapse, memoryStorage } from './fakes'
+import { elapse } from './fakes'
+import { memoryStorage } from '../../../../test/storage'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -468,7 +469,7 @@ describe('the account a sign-in leaves', () => {
   let reached = true
   beforeEach(() => {
     reached = true
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
     vi.stubGlobal('fetch', (url: string) => {
       if (url.endsWith('/v1/auth/verify'))
         return Promise.resolve(new Response(JSON.stringify({ token: 'coded', user })))

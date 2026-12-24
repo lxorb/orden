@@ -1,11 +1,9 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 // @vitest-environment jsdom
 import { EditorState, EditorView } from '@orden/editor'
 import { select } from '@orden/editor/agent-hands'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 interface FakeTab {

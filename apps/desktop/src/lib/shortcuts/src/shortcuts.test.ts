@@ -2,9 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { defaultKeyFor } from '@orden/editor'
 import { parseCombination, sameCombination } from '../../ui-kit/src/keys'
 import { BROWSER_KEYS, SYSTEM_KEYS } from './registry'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 let registry: typeof import('./shortcuts.svelte')
 let shortcuts: typeof registry.shortcuts

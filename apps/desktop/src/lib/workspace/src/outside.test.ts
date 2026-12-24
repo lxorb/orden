@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const asked = vi.hoisted(() => [] as { command: string; args?: unknown }[])
 const answer = vi.hoisted((): { taken: unknown } => ({ taken: null }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({

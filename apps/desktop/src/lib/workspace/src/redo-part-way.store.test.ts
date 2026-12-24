@@ -1,8 +1,8 @@
 import '../../sync-ports'
 import { providePort } from '@orden/contracts'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const d = new Disk()
 const stuck = new Set<string>()
 providePort('backend.web', {
@@ -11,7 +11,6 @@ providePort('backend.web', {
     return (await d.invoke(command, args)) as T
   },
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { acrossStarting, notices, workspace } = await import('./api')
 await (await acrossStarting()).startAcross()
 const { failed } = await notices()

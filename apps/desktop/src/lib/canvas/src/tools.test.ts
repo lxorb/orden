@@ -1,13 +1,5 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', {
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
-  clear: () => undefined,
-  key: () => null,
-  length: 0,
-})
 const { HOLD, tools } = await import('./tools.svelte')
 const key = (timeStamp: number, repeat = false) => ({ code: 'KeyQ', timeStamp, repeat })
 describe("the lasso's key (#349)", () => {

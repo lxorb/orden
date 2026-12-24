@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { freePath } from '@orden/markdown/paths'
 import { withLook } from '../../../../test/look'
 
@@ -213,7 +212,6 @@ vi.mock('../../save-place/src/api', () => ({
   askPlace: () => undefined,
   saveFront: () => undefined,
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { nameFault } = await import('./naming')
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()

@@ -1,8 +1,6 @@
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { commandRowsLoaded, registerCommandRows } from '@orden/contracts'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { blockCommands, blockRows } = await import('../src/api')
 test('every slash row has a group and an icon, starting with the basic blocks', () => {
   const rows = blockRows()

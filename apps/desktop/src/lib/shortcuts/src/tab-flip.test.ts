@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { sameCombination } from '../../ui-kit/src/keys'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const ran = vi.hoisted(() => [] as string[])
 vi.mock('@orden/contracts', async (importOriginal) => ({

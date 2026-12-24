@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 import { flushSync } from 'svelte'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, spaceSets } = await import('../../workspace/src/api')
 const { autoTidy, seen, startAutoTidy } = await import('./api')
 const HOUR = 3_600_000

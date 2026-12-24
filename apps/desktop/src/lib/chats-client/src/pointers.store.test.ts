@@ -1,6 +1,5 @@
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 import { serveSyncStore } from '../../../../test/sync-store'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
@@ -17,7 +16,6 @@ vi.mock('./http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./http')>()),
   makeChat: async () => ({ chat: 'new-chat', space: 'remote-away' }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { placesHere } = await import('./places-here.svelte')
 test("a chat made for a note of another space steps past that space's Chat.chat", async () => {

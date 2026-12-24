@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { onlyNames } from '../../../../test/window-lives'
 import { type Draft, loadSessionsLeft, loadWritten, readSession, type Session } from '../src/api'
 

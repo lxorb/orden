@@ -1,7 +1,6 @@
 import { agentVerbNames } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 vi.mock('../../tasks-model/src/api', async (actual) => {
   const real = await actual<typeof import('../../tasks-model/src/api')>()
   const { MemoryTodoDisk } = await import('../../tasks-model/test/fakes')

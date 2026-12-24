@@ -24,8 +24,6 @@ vi.mock('../../../platform/src/secrets', async (original) => ({
   forgetSecret: (id: string) => Promise.resolve(void Reflect.deleteProperty(ring, id)),
 }))
 vi.useFakeTimers()
-const { memoryStorage } = await import('../../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 await import('../../../sync-client/src/api')
 const { ai } = await import('../store.svelte')
 const { startVault, vault, world } = await import('./start.svelte')

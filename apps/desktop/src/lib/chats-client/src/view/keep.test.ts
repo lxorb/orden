@@ -1,8 +1,6 @@
 import { SpaceRoles } from '../../../../../test/roles'
-import { memoryStorage } from '../../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import './host-here'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const wrote = vi.hoisted(() => [] as string[])

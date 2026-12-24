@@ -2,7 +2,7 @@ import '../src/lib/sync-ports'
 import { providePort } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { withLook } from './look'
-const { Disk, memoryStorage } = await import('./disk')
+const { Disk } = await import('./disk')
 const disk = new Disk()
 const ROOT = '/space'
 const PLAN = `${ROOT}/Plan.md`
@@ -23,7 +23,6 @@ providePort('backend.web', {
     return disk.invoke(command, args) as Promise<T>
   }),
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { links } = await import('../src/lib/link-index/src/api')

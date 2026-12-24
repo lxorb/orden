@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { takenOnDisk } = await import('../../platform/src/on-disk')
 const { hearWrites, changeText, writeBytes, writeIfAbsent } = await import('../../file-writes/src/api')

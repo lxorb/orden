@@ -1,8 +1,6 @@
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { sameCombination } from '../../ui-kit/src/api'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { BY_ID, SHORTCUTS, shortcuts } = await import('./api')
 const ELSEWHERE = ['win', 'linux'] as const
 const ID = 'app.duplicate-tab'

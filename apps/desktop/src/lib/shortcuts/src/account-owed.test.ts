@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const world = vi.hoisted(() => ({
   saved: [] as unknown[],
@@ -42,7 +41,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
     },
   }
 })
-vi.stubGlobal('localStorage', memoryStorage())
 function signedOut() {
   for (const clear of world.leaving) clear()
   world.user = null

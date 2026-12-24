@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { disk, machine } from '../../../../test/machine'
 
 const KEPT = 'data:image/png;base64,iVBORw0KGgo='
@@ -16,7 +15,6 @@ const SPACE: Record<string, string> = {
 const notes = disk.files
 vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.mock('../../sync-store/src/api', () => ({ sync: { pushIcon: () => Promise.resolve() } }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { keepWebIcons } = await import('./web-icons')
 const { workspace } = await import('../../workspace/src/api')
 const { links } = await import('../../link-index/src/api')

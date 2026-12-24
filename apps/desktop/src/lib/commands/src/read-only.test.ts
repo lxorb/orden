@@ -1,7 +1,5 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const { workspace } = await import('../../workspace/src/api')

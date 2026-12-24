@@ -1,9 +1,7 @@
-import { beforeEach, describe, expect, test } from 'vitest'
-import '../test/storage'
+import { describe, expect, test } from 'vitest'
 
 const { Protection, protectedMap } = await import('./protection.svelte')
 const ROOT = '/space'
-beforeEach(() => localStorage.clear())
 describe('a locked note whose name begins with a letter and a colon', () => {
   test('is locked when the reader locks it, and after the app starts again', () => {
     const protection = new Protection()

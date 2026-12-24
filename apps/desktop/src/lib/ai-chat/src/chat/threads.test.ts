@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../../test/disk'
 import { elapse } from '../../../../../test/effects/settle'
 
 const disk = new Map<string, { head: unknown; body: string }>()
@@ -817,7 +816,7 @@ describe('a window on a busy computer, whose Web Locks answer late', () => {
     expect(await claimed).toBe(false)
   })
   test('never answers it either when even its first look at the locks is late', async () => {
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
     onTestFinished(() => void vi.unstubAllGlobals())
     const { locksWork } = await import('../../../platform/src/api')
     await locksWork(late('none', () => false))

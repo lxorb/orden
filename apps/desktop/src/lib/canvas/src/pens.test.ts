@@ -1,7 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { penWidth } from '../../pen-button/src/api'
 import { INK_STYLES } from '../../plane/src/api'
-import { memoryStorage } from '../../../../test/disk'
 import {
   carriedMiddle,
   drawnWidth,
@@ -19,7 +18,7 @@ import {
 
 const tools = (saved: unknown) => readPens(saved).pens.map((one) => one.tool)
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   penWidth.set('page')
   pens.keep({})
 })

@@ -1,6 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 vi.mock('../../platform/src/tauri', (original) =>
   machine(original, {
@@ -10,7 +9,6 @@ vi.mock('../../platform/src/tauri', (original) =>
     },
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 disk.spaces = ['/s']
 const { workspace } = await import('./workspace.svelte')
 const NOTES = Array.from({ length: 30 }, (_, at) => `/s/Big/n${String(at)}.md`)

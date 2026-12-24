@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const refreshing = vi.hoisted(() => ({ calls: 0, answer: (): Promise<void> => Promise.resolve() }))
 vi.mock('./refresh', () => ({
   refreshHere: () => {

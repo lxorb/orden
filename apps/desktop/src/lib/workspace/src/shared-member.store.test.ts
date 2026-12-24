@@ -1,10 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 import { providePort } from '@orden/contracts'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { account } = await import('../../accounts/src/api')
 account.token = 'guest-session'

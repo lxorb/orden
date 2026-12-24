@@ -1,5 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/storage'
 import { isEmpty, isHandoff, pack, unpack } from './handoff'
 
 interface Origin {
@@ -11,15 +12,7 @@ function origin(): Origin {
 }
 function at(place: Origin) {
   vi.stubGlobal('indexedDB', place.indexedDB)
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => place.local.get(key) ?? null,
-    setItem: (key: string, value: string) => void place.local.set(key, value),
-    removeItem: (key: string) => void place.local.delete(key),
-    key: (index: number) => [...place.local.keys()][index] ?? null,
-    get length() {
-      return place.local.size
-    },
-  })
+  vi.stubGlobal('localStorage', memoryStorage(place.local))
 }
 function opened(name: string, version: number, make: (db: IDBDatabase) => void) {
   return new Promise<IDBDatabase>((resolve, reject) => {

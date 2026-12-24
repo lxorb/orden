@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const world = vi.hoisted(() => ({
   answer: null as string | null,
@@ -25,7 +24,6 @@ vi.mock('./online/calls', () => ({
     return Promise.resolve()
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { serveWorkspace } = await import('../../workspace/src/services')
 serveWorkspace({ mayEnd: (await import('./closing')).mayEnd })

@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { FolderIcons, folderIconMap, MOST_FOLDER_ICONS } from './folder-icons.svelte'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 let icons: FolderIcons
 beforeEach(() => {

@@ -1,13 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
 
-vi.stubGlobal('localStorage', {
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
-  clear: () => undefined,
-  key: () => null,
-  length: 0,
-} satisfies Storage)
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { linkTo } = await import('./link')
 const { readUri } = await import('../../automation/src/uri')

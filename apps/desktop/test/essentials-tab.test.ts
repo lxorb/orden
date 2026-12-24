@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
 import { withLook } from './look'
 
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   invoke: withLook((command: string) => Promise.resolve(command === 'read_note' ? '# a' : undefined)),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, essentials } = await import('../src/lib/workspace/src/api')
 const { keepAsTab, openEssential } = await essentials()
 const { droppedEssential } = await import('../src/lib/tab-strip/src/essential-drop')

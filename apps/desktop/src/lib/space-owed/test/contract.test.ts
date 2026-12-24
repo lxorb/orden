@@ -1,16 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 const world = vi.hoisted(() => ({
   who: null as string | null,
   answer: 0,
@@ -46,7 +35,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
 })
 const owed = await import('../src/api')
 beforeEach(() => {
-  held.clear()
+  localStorage.clear()
   world.who = null
   world.answer = 0
   world.asked = []

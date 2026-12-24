@@ -1,7 +1,6 @@
 import { registerTabKind } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from './machine'
-import { memoryStorage } from './disk'
 
 const CHAT = `c_${'0'.repeat(32)}`
 vi.mock('../src/lib/platform/src/tauri', (original) => machine(original))
@@ -16,7 +15,6 @@ vi.mock('../src/lib/chats-client/src/store.svelte', async () => {
   return { chats: { ready: true, make } }
 })
 const { files, folders } = disk
-vi.stubGlobal('localStorage', memoryStorage())
 registerTabKind('chat', async () => (await import('../src/lib/chats-client/src/api')).chatTabKind)
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { sync } = await import('../src/lib/sync-store/src/api')

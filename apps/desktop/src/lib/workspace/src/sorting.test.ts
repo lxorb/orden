@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { serveSyncStore } from '../../../../test/sync-store'
 
 const sent = vi.hoisted(() => [] as string[])

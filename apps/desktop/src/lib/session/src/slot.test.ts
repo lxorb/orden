@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { loadSessionsLeft } from './api'
 import { FIRST_SESSION, sessionOf, slotOf, takeSlot } from './slot'
 

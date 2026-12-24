@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const shell = vi.hoisted(() => ({
   os: 'linux',
@@ -35,7 +34,7 @@ async function launched(os: string) {
 }
 const kept = () => JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.stubGlobal('document', {
     documentElement: {
       style: { setProperty: () => undefined },

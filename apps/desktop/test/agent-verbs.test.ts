@@ -15,9 +15,8 @@ import TOOL_TABLE from '../src/lib/agent-protocol/src/tools.json'
 import { answerThreadSpaces, type Caller, callerOf, READER } from '../src/lib/automation/src/api'
 import { tellAgents } from '../src/lib/automation/test/fakes'
 import { type FileOp, FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
-import { freshAnswer, memoryStorage } from './disk'
+import { freshAnswer } from './disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 type Args = Record<string, unknown>
 const work = { id: 'work', name: 'Work', root: '/s/Work' }

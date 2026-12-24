@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
 const versions = vi.hoisted(() => [] as string[])
@@ -14,7 +13,6 @@ vi.mock('../../platform/src/tauri', (original) =>
     }),
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
 await startAcross()

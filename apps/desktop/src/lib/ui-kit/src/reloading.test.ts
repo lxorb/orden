@@ -1,3 +1,4 @@
+import { memoryStorage } from '../../../../test/storage'
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 import { entryOf, verdict } from './reload-when'
 
@@ -62,11 +63,7 @@ beforeEach(() => {
   serve = vi.fn(() => Promise.resolve(new Response(page('/assets/index-new.js'))))
   vi.stubGlobal('fetch', serve)
   storage = new Map()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => storage.set(key, value),
-    removeItem: (key: string) => storage.delete(key),
-  })
+  vi.stubGlobal('localStorage', memoryStorage(storage))
 })
 afterEach(() => {
   vi.useRealTimers()

@@ -13,7 +13,6 @@ vi.mock('../../accounts/src/api', () => ({
     return api.fails ? Promise.reject(api.fails) : Promise.resolve(api.answer)
   },
 }))
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { feedback } = await import('./feedback.svelte')
 const { log } = await import('../../platform/src/api')
 beforeEach(() => {

@@ -1,12 +1,11 @@
 import '../../no-workspace-ports'
 import { providePort, workspaceView } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { Disk, memoryStorage } from '../../../../test/disk'
+import { Disk } from '../../../../test/disk'
 
 const PATH = '/s/Plan.md'
 const theirs = vi.hoisted(() => ({ version: 1, words: '' }))
 const d = new Disk()
-vi.stubGlobal('localStorage', memoryStorage())
 providePort('backend.web', {
   invoke: async <T>(command: string, args?: Record<string, unknown>) =>
     (command === 'list_snapshots' ? [] : await d.invoke(command, args)) as T,

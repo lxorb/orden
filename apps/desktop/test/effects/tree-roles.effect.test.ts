@@ -65,7 +65,8 @@ test('a note inside another is one level deeper, and counted among its own', asy
   expect([said(PLAN, 'aria-posinset'), said(PLAN, 'aria-setsize')]).toEqual(['2', '2'])
 })
 test('a folder shut says so, and a row picked says it is selected', () => {
-  if (workspace.isExpanded(FIELD)) workspace.toggleFolder(FIELD)
+  if (!workspace.isExpanded(FIELD)) workspace.toggleFolder(FIELD)
+  workspace.toggleFolder(FIELD)
   flushSync()
   expect(said(FIELD, 'aria-expanded')).toBe('false')
   expect(said(PLAN, 'aria-expanded')).toBeNull()

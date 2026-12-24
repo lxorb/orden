@@ -1,9 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 const docs = await import('./index')

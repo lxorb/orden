@@ -1,8 +1,6 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
 import type { Pane } from '../src/lib/settings/src/fields'
-import { memoryStorage } from './disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { preferences } = await import('../src/lib/settings/src/preferences')
 const { search } = await import('../src/lib/settings/src/settings-search')

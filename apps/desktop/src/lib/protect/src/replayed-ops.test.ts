@@ -1,5 +1,4 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import '../test/storage'
 
 const rehomes = vi.hoisted(() => [] as (() => void)[])
 vi.mock('../../platform/src/api', async (original) => ({

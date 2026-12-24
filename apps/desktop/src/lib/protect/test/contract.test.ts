@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { AccountDouble } from '../../accounts/test/fakes'
-import './storage'
 import { protection, unlocks } from '../src/api'
 
 const signedIn = vi.hoisted(() => ({ account: null as AccountDouble | null }))

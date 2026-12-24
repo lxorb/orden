@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { elapse } from '../../../../test/effects/settle'
 import { serveSyncStore } from '../../../../test/sync-store'
 
@@ -70,7 +69,6 @@ vi.mock('../../accounts/src/api', () => {
     },
   }
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { Archive, Bookmarks, Excluded, FolderIcons, SpaceGraphSettings } = await import('./api')
 const { Arranged } = await import('../../tree/src/api')
 const ROOT = '/s'

@@ -1,8 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { Draft, Session } from '../../session/src/api'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { firstScreen, frontOf, KEY } = await import('./first-screen.svelte')
 const { wordsHash } = await import('../../platform/src/api')
 const PATH = 'C:\\Orden\\Work\\Plan.md'

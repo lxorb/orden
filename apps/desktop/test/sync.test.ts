@@ -1,6 +1,6 @@
 import type { Bookmark } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { memoryStorage } from './storage'
 import { withLook } from './look'
 
 let ApiError: typeof import('../src/lib/accounts/src/client').ApiError
@@ -236,7 +236,6 @@ vi.mock('../src/lib/collab/src/api', () => ({
     present: {},
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('BroadcastChannel', undefined)
 await import('../src/lib/workspace/src/api')
 await import('../src/lib/sync-store/src/api')
@@ -249,7 +248,7 @@ let workspace: typeof import('../src/lib/workspace/src/api').workspace
 let windowed = false
 beforeEach(async () => {
   fake.reset()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.stubGlobal('BroadcastChannel', undefined)
   vi.resetModules()
   await import('../src/lib/sync-ports')

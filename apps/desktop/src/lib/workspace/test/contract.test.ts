@@ -3,17 +3,6 @@ import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { type Entry, providePort } from '@orden/contracts'
 
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 const ending = vi.hoisted(() => ({ refuse: false, asked: [] as string[][] }))
 vi.mock('../src/services', async (original) => {
   const real = await original<typeof import('../src/services')>()

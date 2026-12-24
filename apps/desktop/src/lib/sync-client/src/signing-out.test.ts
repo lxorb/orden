@@ -2,7 +2,6 @@ import type { SyncSignIn } from '@orden/contracts'
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedIn } from '../../../../test/signed-in'
-import { memoryStorage } from '../../../../test/disk'
 
 const forgotten = vi.hoisted(() => [] as string[])
 vi.mock('./store', async (importOriginal) => ({
@@ -23,7 +22,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => ({
     return devices.answer()
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
 const { DeviceNames } = await import('./device-names')
 const { workspace } = await import('../../workspace/src/api')

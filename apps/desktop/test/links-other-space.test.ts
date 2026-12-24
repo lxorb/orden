@@ -1,6 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from './machine'
-import { memoryStorage } from './disk'
 
 const assets: unknown[] = []
 vi.mock('../src/lib/platform/src/tauri', (original) =>
@@ -22,7 +21,6 @@ vi.mock('../src/lib/search/src/api', async (importOriginal) => ({
   },
 }))
 const { files } = disk
-vi.stubGlobal('localStorage', memoryStorage())
 await import('../src/lib/chats-client/src/view/host-here')
 const { workspace, storeBeside } = await import('../src/lib/workspace/src/api')
 const { links, notePicture, serveLinks } = await import('../src/lib/link-index/src/api')

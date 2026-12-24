@@ -9,8 +9,6 @@ vi.mock('../../platform/src/api', async (original) => ({
     return Promise.resolve(path === git || (repository.whole && inside.includes(path)) ? 'there' : 'gone')
   },
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 await import('../../terminal-ports')
 const { answerTheCrate } = await import('./crate')
 const { workspace } = await import('../../workspace/src/api')

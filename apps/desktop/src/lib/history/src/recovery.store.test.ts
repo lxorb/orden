@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import type { Me } from '../../accounts/test/fakes'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const sent = vi.hoisted(() => ({
   calls: [] as { command: string; args: Record<string, unknown> }[],
   full: false,

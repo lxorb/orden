@@ -5,7 +5,6 @@ import type { Answers } from '../chat/approvals'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { createOpenCodeEngine, modelOf, presetOf, type Wiring } from './engine'
 
-vi.stubGlobal('localStorage', new Map() as unknown)
 const S = 'ses_1'
 const tokens = { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } }
 const answer = {

@@ -23,8 +23,7 @@ test("sends nothing of a space's AGENTS.md or CLAUDE.md, the reader's own or a s
   expect(await instructionsOf(newThread('team', 'p', 'm'))).toBe('')
 })
 test("sends the reader's standing instructions first, counts them, and nothing once they are cleared", async () => {
-  const { memoryStorage } = await import('../../../../../test/disk')
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   try {
     instructionsKept.set('Keep explanations short and concise.')
     const thread = newThread('own', 'p', 'm')

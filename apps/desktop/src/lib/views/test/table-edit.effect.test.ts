@@ -1,5 +1,4 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { rowsOf } from '@orden/bases/rows'
 import { scanRows } from '@orden/bases/scan'
 import { scanNote } from '@orden/scan/note'
@@ -11,7 +10,6 @@ import { links } from '../../link-index/src/api'
 import { rows } from '../../rows/src/api'
 import { workspace } from '../../workspace/src/api'
 import { loadViewTab } from '../src/api'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const write = vi.hoisted(() => vi.fn<typeof import('../src/act').writeRow>())

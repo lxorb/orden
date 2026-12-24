@@ -1,10 +1,7 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { describe, expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { buried, protection } = await import('../../protect/src/api')
 const { calledAlso, revived } = await import('./revived')
-beforeEach(() => localStorage.clear())
 describe('a locked note deleted here that sync brings back', () => {
   test('is locked again, because an edit elsewhere beat the delete', async () => {
     protection.set('/s', '/s/Diary.md', 'password')

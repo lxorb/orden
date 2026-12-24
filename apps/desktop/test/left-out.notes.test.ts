@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { chatsEnding, portProvided, type PortName, showQuickAdd } from '@orden/contracts'
 import { leftOut } from '../app-build'
-import { memoryStorage } from './disk'
+import { memoryStorage } from './storage'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))

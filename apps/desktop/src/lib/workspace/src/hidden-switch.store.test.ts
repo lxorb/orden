@@ -30,11 +30,10 @@ vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
     },
   },
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const { settle } = await import('../../../../test/effects/settle')
 world.disk = new Disk()
 world.disk.folders.add('/spaces/Work').add('/spaces/Food')
-vi.stubGlobal('localStorage', memoryStorage())
 const { spaceSets, tabHiding, workspace } = await import('./api')
 const { hiddenTabs } = await tabHiding()
 const { pages } = await import('../../web-tab/src/api')

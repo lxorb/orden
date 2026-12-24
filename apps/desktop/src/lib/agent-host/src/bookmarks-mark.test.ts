@@ -1,8 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const work = { id: 'work', root: '/s/Work', name: 'Work' }

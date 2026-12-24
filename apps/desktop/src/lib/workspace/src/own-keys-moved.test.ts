@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const held = vi.hoisted(() => ({
   texts: new Map<string, string>(),
@@ -32,7 +31,6 @@ vi.mock('../../platform/src/tauri', async (original) => ({
     return Promise.reject(new Error(`${command} is not here`))
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { ItemMetaStore } = await import('../../space-kept/src/api')
 const { moveOwnKeysSoon } = await import('./own-keys-moved')
 const workspace = {

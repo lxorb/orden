@@ -28,10 +28,9 @@ vi.mock('../../gates/src/api', async (original) => ({
   ...(await original<typeof import('../../gates/src/api')>()),
   basesOn: () => true,
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk
-vi.stubGlobal('localStorage', memoryStorage())
 const { notices, SHARED_TO_READ, storeImage, workspace } = await import('./api')
 let why: 'read' | 'unguarded' = 'read'
 const { WRITES } = await import('../../platform/src/api')

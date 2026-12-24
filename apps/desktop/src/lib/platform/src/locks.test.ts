@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { fakeLocks } from '../../../../test/fake-locks'
 import {
   ifFree,
@@ -95,7 +94,7 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   vi.useFakeTimers()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 afterEach(() => vi.useRealTimers())
 afterAll(() => vi.unstubAllGlobals())

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { memoryStorage } from './storage'
 
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(store))

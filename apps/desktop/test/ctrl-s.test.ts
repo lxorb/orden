@@ -1,5 +1,4 @@
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
 
 const writeNow = vi.fn(() => Promise.resolve())
 const note = { path: null as string | null, shared: null, kind: 'note' }
@@ -9,7 +8,6 @@ vi.mock('../src/lib/workspace/src/api', () => ({
 const askPlace = vi.fn()
 vi.mock('../src/lib/save-place/src/ask', () => ({ askPlace }))
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
-vi.stubGlobal('localStorage', memoryStorage())
 const { shortcuts } = await import('../src/lib/shortcuts/src/shortcuts.svelte')
 
 test.each([

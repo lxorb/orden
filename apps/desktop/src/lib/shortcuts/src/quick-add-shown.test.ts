@@ -1,7 +1,5 @@
-import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { describe, expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { BY_ID, offeredHere } = await import('./registry')
 const { todosOn } = await import('../../gates/src/api')
 describe('Add task', () => {

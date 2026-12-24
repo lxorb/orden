@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { stripMenu } = await import('./strip-menu')
 const { workspace } = await import('../../workspace/src/api')
 const { shortcuts } = await import('../../shortcuts/src/shortcuts.svelte')

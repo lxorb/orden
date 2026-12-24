@@ -1,14 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { linearly } from '../../../../../../scripts/growth'
 
-vi.stubGlobal('localStorage', {
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
-  clear: () => undefined,
-  key: () => null,
-  length: 0,
-})
 const exporting = vi.hoisted(() => ({ fails: false }))
 vi.mock('../../plane/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../plane/src/api')>()),

@@ -1,8 +1,6 @@
 import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const online = { made: null as string[] | null }
 const noting = (what: string) => () => {
   online.made?.push(what)

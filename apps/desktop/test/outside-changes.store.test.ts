@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from './machine'
-import { memoryStorage } from './disk'
 
 const versions: string[] = []
 const writes: string[] = []
@@ -14,7 +13,6 @@ vi.mock('../src/lib/platform/src/tauri', (original) =>
   }),
 )
 const { files } = disk
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
 await import('../src/lib/workspace-ports')
 await (await import('../src/lib/workspace/src/across')).startAcross()

@@ -1,5 +1,4 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { toBase64 } from '../../platform/src/bytes'
@@ -8,7 +7,6 @@ import type { Planned } from './plan'
 import type { Arriving } from './run.svelte'
 import { mozLz4Of, SIDEBAR } from './zen.fixture'
 import { ZEN_1_17, ZEN_1_17_PLACES } from './zen-versions.fixture'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const disk = new Map<string, string>()

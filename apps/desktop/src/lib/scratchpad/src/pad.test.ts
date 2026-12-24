@@ -1,6 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const PAD = '/app/Scratchpad.md'
 const WRITING = 'orden:scratchpad-writing'
@@ -12,7 +11,6 @@ vi.mock('../../platform/src/tauri', (original) =>
     },
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../../workspace/src/api')
 const { takeLeftBehind } = await import('./left-behind')
 const { scratchpad } = await import('./pad')

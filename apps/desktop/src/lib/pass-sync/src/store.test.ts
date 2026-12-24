@@ -4,7 +4,6 @@ import { openExport } from '@orden/pass/export'
 import { parseOrden } from '@orden/pass/import/orden'
 import type { Login, Website } from '@orden/pass/types'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { fake } from '../test/fake-device'
 import { forgetLocal } from './local'
 import { configurePass, PassStore } from './store.svelte'
@@ -59,7 +58,7 @@ async function everythingKept(): Promise<string> {
 }
 beforeEach(async () => {
   await forgetLocal()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 describe('setting up and unlocking', () => {
   test('a first setup opens Pass with one vault, Personal, and a recovery code', async () => {

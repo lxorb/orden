@@ -1,10 +1,8 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { providePort } from '@orden/contracts'
 const theirs = new SpaceRoles()
 
-vi.stubGlobal('localStorage', memoryStorage())
 const shareable = { yes: false }
 vi.mock('../../sharing/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../sharing/src/api')>()),

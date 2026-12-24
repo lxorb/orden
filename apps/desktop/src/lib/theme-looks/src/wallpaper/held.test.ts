@@ -1,14 +1,11 @@
+import { memoryStorage } from '../../../../../test/storage'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { heldWallpaper, WALLPAPER_KEY } from './held'
 
 const entries = new Map<string, string>()
 beforeEach(() => {
   entries.clear()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => entries.get(key) ?? null,
-    setItem: (key: string, value: string) => void entries.set(key, value),
-    removeItem: (key: string) => void entries.delete(key),
-  })
+  vi.stubGlobal('localStorage', memoryStorage(entries))
 })
 const GOOD = {
   picture: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==',

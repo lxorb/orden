@@ -1,10 +1,8 @@
-import { beforeEach, describe, expect, test } from 'vitest'
-import '../test/storage'
+import { describe, expect, test } from 'vitest'
 
 const { Protection } = await import('./protection.svelte')
 const ROOT = '/space'
 const deep = `${'Projects '.repeat(20).trim()}/${'Quarterly notes '.repeat(12).trim()}`
-beforeEach(() => localStorage.clear())
 describe('a locked note moved to a path too long to keep', () => {
   test('stays locked after the app starts again, under the folder above it that fits', () => {
     const protection = new Protection()

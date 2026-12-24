@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SignedIn } from '../../../ai-providers/src/api'
 
-vi.stubGlobal('localStorage', (await import('../../../../../test/disk')).memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 let apiKey = ''
 vi.mock('../../../ai-providers/src/api', async (original) => {

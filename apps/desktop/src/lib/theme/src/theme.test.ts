@@ -2,7 +2,7 @@ import { glassCss } from '@orden/themes/glass'
 import { graphiteCss } from '@orden/themes/graphite'
 import { wallpaperCss } from '@orden/themes/wallpaper'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import '../../theme-ports'
 
 let kept = memoryStorage()

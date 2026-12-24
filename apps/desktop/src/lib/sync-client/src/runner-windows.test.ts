@@ -5,7 +5,6 @@ import type { PlaneSurface } from '@orden/markdown/plane'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Said } from '../../platform/src/api'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
-import { memoryStorage } from '../../../../test/disk'
 import { noteOf } from '../test/note-of'
 import { forgiven, owesWords, settled } from '../test/owes'
 import { freshDevice } from '../test/sim-device'
@@ -65,7 +64,6 @@ vi.mock('./binding', async (original) => {
     },
   }
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const channel = await import('../../platform/src/windows')
 const { windows } = channel
 const { other, third } = channel as unknown as Record<'other' | 'third', typeof windows>
@@ -126,7 +124,7 @@ afterEach(async () => {
   await runner.stop()
   await forgiven('a')
   vi.unstubAllGlobals()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 describe('a window with no engine and nobody who has one', () => {
   test('after an engine that would not start, a pass answers at once', async () => {

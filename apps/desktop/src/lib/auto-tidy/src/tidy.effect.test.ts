@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { flushSync } from 'svelte'
 import { providePort, webPages } from '@orden/contracts'
-import { memoryStorage } from '../../../../test/disk'
 
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: (command: string) => Promise.resolve(command === 'read_note' ? '' : undefined),
   readText: () => Promise.resolve(''),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, agentMarks } = await import('../../workspace/src/api')
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { autoTidy, seen, startAutoTidy, sweep, tidyable } = await import('./api')

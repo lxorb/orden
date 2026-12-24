@@ -1,7 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 const readOnly = new SpaceRoles()
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
@@ -13,7 +12,6 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
       { width: 816, height: 1056 },
     ]),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 await import('../../pdf/src/api')
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')

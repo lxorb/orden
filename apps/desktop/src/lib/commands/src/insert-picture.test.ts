@@ -1,6 +1,5 @@
 import { editorState, HeldState } from '@orden/editor'
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { disk, machine } from '../../../../test/machine'
 
 const chosen = vi.hoisted((): { choose: ((files: File[]) => void) | null } => ({ choose: null }))
@@ -9,7 +8,6 @@ vi.mock('../../ui-controls/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../ui-controls/src/api')>()),
   chooseFiles: () => new Promise((resolve) => (chosen.choose = resolve)),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { insertPicture } = await import('./insert-picture')
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()

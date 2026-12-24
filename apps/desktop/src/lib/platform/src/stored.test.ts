@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/storage'
 import {
   forget,
   isBoolean,
@@ -16,6 +17,9 @@ import {
   stringList,
 } from './stored'
 
+const blocked = () => {
+  throw new Error('site data is blocked')
+}
 describe('parsing what storage holds', () => {
   test('reads plain JSON', () => {
     expect(parsed('{"a":1}')).toEqual({ a: 1 })
@@ -30,56 +34,35 @@ describe('parsing what storage holds', () => {
 })
 describe('reading a key as the word it was written as', () => {
   test('comes back as it went in', () => {
-    const store = new Map([['k', 'yes']])
-    vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null })
+    localStorage.setItem('k', 'yes')
     expect(storedText('k')).toBe('yes')
     expect(storedText('missing')).toBeNull()
   })
   test('survives a browser that refuses storage outright', () => {
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('site data is blocked')
-      },
-    })
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(blocked)
     expect(storedText('k')).toBeNull()
   })
 })
 describe('reading a key', () => {
   test('comes back parsed', () => {
-    const store = new Map([['k', '[1,2]']])
-    vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null })
+    localStorage.setItem('k', '[1,2]')
     expect(stored('k')).toEqual([1, 2])
     expect(stored('missing')).toBeNull()
   })
   test('survives a browser that refuses storage outright', () => {
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('site data is blocked')
-      },
-    })
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(blocked)
     expect(stored('k')).toBeNull()
   })
 })
 describe('writing one down', () => {
   test('says whether storage took it, and does not throw when it would not', () => {
-    const store = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      setItem: (key: string, value: string) => {
-        if (value.length > 8) throw new Error('quota exceeded')
-        store.set(key, value)
-      },
-      removeItem: (key: string) => store.delete(key),
-    })
+    vi.stubGlobal('localStorage', memoryStorage(undefined, 8))
     expect(keep('k', 'small')).toBe(true)
     expect(keep('k', 'a value too long for this storage')).toBe(false)
-    expect(store.get('k')).toBe('small')
+    expect(localStorage.getItem('k')).toBe('small')
   })
   test('and forgetting one is quiet whatever storage does', () => {
-    vi.stubGlobal('localStorage', {
-      removeItem: () => {
-        throw new Error('site data is blocked')
-      },
-    })
+    vi.spyOn(localStorage, 'removeItem').mockImplementationOnce(blocked)
     expect(() => forget('k')).not.toThrow()
   })
 })

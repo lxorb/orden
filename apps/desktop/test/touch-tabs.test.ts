@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
 import { disk, machine } from './machine'
 
 const notes = disk.files
@@ -8,7 +7,6 @@ vi.mock('../src/lib/pdf/src/api', async (importOriginal) => ({
   pageSizes: () => Promise.resolve([{ width: 794, height: 1123 }]),
 }))
 vi.mock('../src/lib/platform/src/tauri', (original) => machine(original))
-vi.stubGlobal('localStorage', memoryStorage())
 const { howFor, workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 await import('../src/lib/workspace-ports')

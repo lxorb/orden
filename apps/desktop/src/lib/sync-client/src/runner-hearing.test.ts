@@ -16,8 +16,6 @@ vi.mock('./app-world', async () => {
   const { testWorld } = await import('../test/test-world')
   return { appWorld: () => testWorld(here.disk as Disk) }
 })
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { MemoryDisk, runner } = await import('./api')
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
@@ -50,7 +48,7 @@ afterEach(async () => {
   await runner.stop()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
+  localStorage.clear()
   Object.assign(account, { user: null })
   here.files.clear()
 })

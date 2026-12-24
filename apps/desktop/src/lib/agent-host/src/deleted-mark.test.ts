@@ -1,9 +1,7 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 import type { TrashItem } from '../../trash/src/api'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const restored: string[] = []

@@ -1,7 +1,5 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { describe, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 theirs.add('/home/me/Orden/Shared')
 

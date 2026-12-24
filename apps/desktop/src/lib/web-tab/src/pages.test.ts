@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Tab } from '../../documents/src/api'
-import { memoryStorage } from '../../../../test/disk'
 
 interface Call {
   command: string
   args: Record<string, unknown>
 }
 const calls: Call[] = []
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('window', {})
 const turn = (): Promise<void> => new Promise((go) => setTimeout(go, 0))
 vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0))

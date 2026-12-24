@@ -14,8 +14,6 @@ vi.mock('./faces', async (real) => ({
   },
   readFaces: () => Promise.resolve([]),
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { pages } = await import('../../web-tab/src/pages.svelte')
 const { faces } = await import('./faces.svelte')

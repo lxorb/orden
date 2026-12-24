@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const said: { command: string; args: Record<string, unknown> }[] = []
 const files = new Map<string, unknown>()

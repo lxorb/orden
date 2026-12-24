@@ -19,8 +19,6 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { hiddenTabs } = await import('./hidden-tabs.svelte')
 const { pages } = await import('../../web-tab/src/pages.svelte')
 const { agentMarks } = await import('./agent-marks.svelte')

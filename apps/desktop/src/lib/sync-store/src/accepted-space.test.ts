@@ -1,6 +1,6 @@
 import { providePort, type SyncPairing, type SyncWorkspacePort } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))

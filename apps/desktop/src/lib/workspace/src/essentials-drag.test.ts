@@ -1,11 +1,9 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { disk, machine } from '../../../../test/machine'
 const readOnly = new SpaceRoles()
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 const { place, unkeepInto } = await import('./essentials.svelte')
 type Entry = import('./api').Entry

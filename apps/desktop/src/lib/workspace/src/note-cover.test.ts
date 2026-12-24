@@ -1,5 +1,4 @@
 import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { disk, machine } from '../../../../test/machine'
 
 const SPACE: Record<string, string> = {
@@ -10,7 +9,6 @@ const SPACE: Record<string, string> = {
 }
 const notes = disk.files
 vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.stubGlobal('localStorage', memoryStorage())
 const { removeCover, setCover } = await import('./note-cover')
 const { workspace } = await import('./api')
 function written(path: string): string | null {

@@ -1,7 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const machine = vi.hoisted(() => ({ os: 'macos', keys: new Set<string>(), signedIn: false }))
 vi.mock('../../platform/src/tauri', async (original) => ({
   ...(await original<object>()),

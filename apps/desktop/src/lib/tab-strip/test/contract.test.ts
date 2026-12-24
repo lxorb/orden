@@ -1,19 +1,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { registerTabKind, tabKindParts } from '@orden/contracts'
 
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 const { tabMenus, unloadTabs } = await import('../src/api')
 const { placed } = await import('../src/layout')
 const { twins } = await import('../src/twins')
@@ -54,7 +43,7 @@ describe('the strip', () => {
   test('keeps its choices: unloading from the menu is off', () => {
     expect(unloadTabs.on).toBe(false)
     unloadTabs.set(true)
-    expect(held.get('orden:unload-tabs')).toBe('yes')
+    expect(localStorage.getItem('orden:unload-tabs')).toBe('yes')
   })
 })
 describe('the tab menu', () => {

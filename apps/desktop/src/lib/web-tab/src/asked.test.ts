@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { settle } from '../../../../test/effects/settle'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const calls: { command: string; args: Record<string, unknown> }[] = []
 let took = 0
 let holding = false

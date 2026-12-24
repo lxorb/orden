@@ -1,7 +1,6 @@
 import '../../sync-ports'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
-import { memoryStorage } from '../../../../test/disk'
 import { owesWords } from '../test/owes'
 import { seededStore, spaceRows } from '../test/sim-device'
 import { testWorld, through } from '../test/test-world'
@@ -25,7 +24,6 @@ vi.mock('./index-store', async (original) => ({
   ...(await original<object>()),
   openIndex: () => Promise.reject(new Error('no index here')),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const channel = await import('../../platform/src/windows')
 const { other } = channel as unknown as { other: typeof channel.windows }
 const { MemoryDisk, MemoryStore, runner } = await import('./api')
@@ -116,7 +114,7 @@ afterEach(async () => {
   await runner.stop()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   Object.assign(account, { user: null })
   keptAway.clear()
 })

@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const server = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[], offline: false }))
 const held = new Map<string, string>()

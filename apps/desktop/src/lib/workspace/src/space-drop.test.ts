@@ -20,7 +20,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return Promise.resolve(null)
   },
 }))
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { dropSpace } = await import('./space-changes')
 const { leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
 describe('a space dropped for good', () => {

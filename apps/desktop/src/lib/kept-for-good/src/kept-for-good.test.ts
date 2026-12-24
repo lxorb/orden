@@ -1,3 +1,4 @@
+import { memoryStorage } from '../../../../test/storage'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 let kept: Map<string, string>
@@ -8,11 +9,7 @@ beforeEach(() => {
   kept = new Map()
   answer = false
   asked = 0
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => kept.get(key) ?? null,
-    setItem: (key: string, value: string) => kept.set(key, value),
-    removeItem: (key: string) => kept.delete(key),
-  })
+  vi.stubGlobal('localStorage', memoryStorage(kept))
   vi.stubGlobal('navigator', {
     storage: {
       persist: () => {

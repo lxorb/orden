@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Modifier } from '../../double-tap/src/api'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { hear, hearTaps, heard, listenForTaps, runTap } = await import('./tapped')
 const { shortcuts } = await import('./shortcuts.svelte')

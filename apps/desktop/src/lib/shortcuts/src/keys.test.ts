@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { shortcuts } = await import('./shortcuts.svelte')
 const { viewport } = await import('../../ui-kit/src/api')
 afterEach(() => {

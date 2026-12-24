@@ -1,6 +1,5 @@
 import type { Entry } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
 const { told, disk, listed, reads, scanned } = vi.hoisted(() => ({
@@ -40,7 +39,6 @@ vi.mock('../../file-writes/src/api', async (original) => ({
   },
   writeBytes: async () => undefined,
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { serveWorkspace } = await import('./services')
 serveWorkspace({
   rowsCopied: () =>

@@ -1,8 +1,6 @@
 import { providePort } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const opened: (string | undefined)[] = []
 vi.mock('../../platform/src/tauri', async (actual) => ({
   ...(await actual<typeof import('../../platform/src/tauri')>()),

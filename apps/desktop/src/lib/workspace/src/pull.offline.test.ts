@@ -1,10 +1,5 @@
 import { expect, test, vi } from 'vitest'
 
-vi.stubGlobal('localStorage', {
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
-})
 vi.mock('./refresh', () => {
   throw new TypeError('Failed to fetch dynamically imported module: /assets/refresh.js')
 })

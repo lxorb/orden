@@ -1,7 +1,7 @@
 import '../../sync-ports'
 import { providePort } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { Disk, memoryStorage } from '../../../../test/disk'
+import { Disk } from '../../../../test/disk'
 
 const disk = new Disk()
 providePort('backend.web', {
@@ -14,7 +14,6 @@ const world = vi.hoisted(() => ({
   full: 0,
   sizes: [] as { width: number; height: number }[],
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const paper = {
   createElement: () => {
     const sheet = { width: 0, height: 0 }
@@ -124,7 +123,7 @@ test('a card drawn while the pages render is kept, beside every page', async () 
     await run.dropPdf(store, pdf, { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
   }
   const ids = store.canvas.nodes.map((node) => node.id)
   expect(ids).toContain('mine')
@@ -140,7 +139,7 @@ async function dropped(store: ReturnType<typeof board>) {
     await run.dropPdf(store, pdf, { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
   }
 }
 const PAGES = ['space/assets/page-1.png', 'space/assets/page-2.png']
@@ -248,7 +247,7 @@ test('files dropped together are laid one below another, none over the last, and
     await run.dropFiles(store, [picture('a.png'), pdf, picture('b.png')], { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
   }
   const cards = store.canvas.nodes.filter((node) => node.type === 'file')
   expect(cards).toHaveLength(4)
@@ -277,7 +276,7 @@ test('a picture added to a canvas keeps its own shape instead of being cut to a 
     await run.dropImage(store, new File(['png'], 'phone.png', { type: 'image/png' }), { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
   }
   const [card] = store.canvas.nodes
   expect(card?.height).toBe(320)
@@ -290,7 +289,7 @@ test('a tiny picture is drawn big enough to take hold of', async () => {
     await run.dropImage(store, new File(['png'], 'icon.png', { type: 'image/png' }), { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
   }
   const [card] = store.canvas.nodes
   expect(card?.width).toBe(80)
@@ -303,7 +302,7 @@ test('a picture dragged in from the files keeps its shape, and what comes after 
     await run.dropPaths(store, ['/space/shots/phone.png', '/space/Ideas.md'], { x: 0, y: 0 })
   } finally {
     vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
+    localStorage.clear()
   }
   const [shot, note] = store.canvas.nodes
   expect(shot).toMatchObject({ file: 'shots/phone.png', width: 144, height: 320 })

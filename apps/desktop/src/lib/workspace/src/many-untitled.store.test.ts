@@ -1,11 +1,9 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 import { awaitedGrowth, GROWS_AT_MOST, spent } from '../../../../../../scripts/growth'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
 disk.folds = true
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 const ROOT = '/space'
 async function spaceOf(size: number) {

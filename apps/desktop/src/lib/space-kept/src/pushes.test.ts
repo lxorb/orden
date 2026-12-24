@@ -1,7 +1,6 @@
 import { providePort, type SyncStorePort } from '@orden/contracts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { settleUp } from '../../parting/src/api'
-import { memoryStorage } from '../../../../test/disk'
 
 const sent = vi.hoisted(() => ({ icons: 0, archive: 0, graph: 0 }))
 vi.mock('../../accounts/src/api', () => ({
@@ -21,7 +20,6 @@ vi.mock('../../accounts/src/api', () => ({
     },
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { Archive, FolderIcons, SpaceGraphSettings } = await import('./api')
 const ROOT = '/space'
 let gone: () => void = () => undefined

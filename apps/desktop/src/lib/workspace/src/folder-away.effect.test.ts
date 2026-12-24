@@ -1,7 +1,8 @@
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { Disk, memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
+import { Disk } from '../../../../test/disk'
 import { fakeLocks } from '../../../../test/fake-locks'
 import { endLife, firstStart, onlyNames } from '../../../../test/window-lives'
 

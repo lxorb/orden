@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const saved = vi.hoisted(() => [] as [string, unknown][])
 const net = vi.hoisted(() => ({ down: false }))
 vi.mock('../../accounts/src/client', async (actual) => ({

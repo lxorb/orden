@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../../test/machine'
-import { memoryStorage } from '../../../../../test/disk'
 import { fakeLocks } from '../../../../../test/fake-locks'
 import { serveSyncStore } from '../../../../../test/sync-store'
 import type { Piece } from './pieces'
@@ -45,7 +44,6 @@ vi.mock('@orden/contracts', async (importOriginal) => ({
   sayNotice: (words: string) => void said.push(words),
 }))
 vi.stubGlobal('navigator', { userAgent: '', locks: fakeLocks() })
-vi.stubGlobal('localStorage', memoryStorage())
 const { acrossStarting, workspace } = await import('../../../workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { account } = await import('../../../accounts/src/api')

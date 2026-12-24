@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import '../test/storage'
 
 const server = vi.hoisted(() => ({
   answer: undefined as object | undefined,

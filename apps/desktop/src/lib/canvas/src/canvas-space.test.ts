@@ -1,7 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { run } = await import('./actions')
 const { CanvasStore } = await import('./store.svelte')
 const { blankCanvas } = await import('@orden/markdown/canvas')

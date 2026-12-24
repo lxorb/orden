@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Listed } from '../../space-pairing/src/seed-space'
-import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 import { disk, machine } from '../../../../test/machine'
 
@@ -17,7 +16,6 @@ vi.mock('../../platform/src/tauri', (original) =>
   }),
 )
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { firstSpace } = await import('./first-space.svelte')
 const { WELCOME, WELCOME_NAME, WELCOME_SPACE, isUntouchedWelcome } = await import('@orden/contracts')

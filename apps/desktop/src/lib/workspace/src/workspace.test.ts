@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { freshAnswer, memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
+import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 import { firstStart } from '../../../../test/window-lives'
 

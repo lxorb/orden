@@ -14,8 +14,6 @@ vi.mock('../../theme-looks/src/api', async (real) => ({
     place: () => undefined,
   },
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { pictureField } = await import('./appearance-pane')
 function shown() {
   const field = pictureField()

@@ -21,9 +21,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   isNative: true,
   invoke: () => Promise.resolve(undefined),
 }))
-const { memoryStorage } = await import('../../../../test/disk')
 const { fakeLocks } = await import('../../../../test/fake-locks')
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { TheWatch, hearOutside, heardNews } = await import('./outside.svelte')
 const { links } = await import('../../link-index/src/api')

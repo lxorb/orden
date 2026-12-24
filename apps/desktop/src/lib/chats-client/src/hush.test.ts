@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const saved = vi.hoisted(() => [] as Record<string, unknown>[])
 vi.mock('../../accounts/src/account.svelte', () => ({
@@ -13,7 +12,6 @@ vi.mock('../../accounts/src/client', () => ({
     },
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { hush, WEEKDAYS } = await import('./hush.svelte')
 describe('hush', () => {
   it('keeps hours that read, and null for every hour', async () => {

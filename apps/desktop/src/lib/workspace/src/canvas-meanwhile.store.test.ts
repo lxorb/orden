@@ -1,10 +1,10 @@
 import '../../sync-ports'
 import { providePort } from '@orden/contracts'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { type Canvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
 
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const d = new Disk()
 const versions: string[] = []
 providePort('backend.web', {
@@ -13,7 +13,6 @@ providePort('backend.web', {
     return (command === 'list_snapshots' ? Promise.resolve([]) : d.invoke(command, args)) as Promise<T>
   },
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('./api')
 const across = await (await acrossStarting()).startAcross()
 const ROOT = '/s'

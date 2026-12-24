@@ -2,7 +2,6 @@ import { disk, machine } from '../../../../test/machine'
 import { withLook } from '../../../../test/look'
 import '../../sync-ports'
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const refused = vi.hoisted(() => ({ times: 0, unsure: false }))
 vi.mock('../../platform/src/tauri', (original) =>
@@ -19,7 +18,6 @@ vi.mock('../../platform/src/tauri', (original) =>
     }),
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
 await startAcross()

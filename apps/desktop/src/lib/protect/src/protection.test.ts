@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import '../test/storage'
 import { Protection, protectedMap, SPACE, STORAGE_KEY } from './protection.svelte'
 import { unlocks } from './unlocked.svelte'
 import { account } from '../../accounts/src/api'

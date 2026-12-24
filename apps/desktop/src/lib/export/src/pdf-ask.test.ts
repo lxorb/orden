@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { PageSetup } from '@orden/contracts'
-import { memoryStorage } from '../../../../test/disk'
 
 const ran = vi.hoisted(() => [] as { id: string; page?: PageSetup | undefined; answer?: unknown }[])
 const beside = vi.hoisted(() => [] as unknown[])
@@ -44,7 +43,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: () => Promise.resolve(undefined),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
 const { choices } = await import('../../modes/src/api')

@@ -82,6 +82,15 @@ const LAWS = {
         "vi.mock('../../platform/src/tauri', () => ({ isNative: true }))",
     },
   },
+  'own-storage': {
+    files: TESTS,
+    message:
+      'Every test has an empty localStorage of its own: put what it starts with there, spy on it to make it refuse, or give a second window memoryStorage() from apps/desktop/test/storage.ts.',
+    broken: {
+      "CallExpression[callee.property.name='stubGlobal'][arguments.0.value='localStorage'][arguments.1.type='ObjectExpression']":
+        "vi.stubGlobal('localStorage', { getItem: () => null })",
+    },
+  },
   'read-by-path': {
     files: TESTS,
     message:

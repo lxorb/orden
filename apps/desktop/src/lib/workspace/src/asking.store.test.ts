@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.stubGlobal('localStorage', memoryStorage())
 const shared = vi.hoisted(() => ({ answer: null as boolean | null, asked: 0, readOnly: [] as string[] }))
 vi.mock('../../sharing/src/sharing.svelte', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../sharing/src/sharing.svelte')>()

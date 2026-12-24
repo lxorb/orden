@@ -1,7 +1,6 @@
 import '../../sync-ports'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { crate, crateStore } from './memory-crate'
 const folder = vi.hoisted((): { listed: [] | null } => ({ listed: [] }))
 vi.mock('./store', (original) => crateStore(original as never))
@@ -29,7 +28,6 @@ vi.mock('./app-world', async () => {
   return { appWorld: () => testWorld(new MemoryDisk(), { list: () => Promise.resolve(folder.listed) }) }
 })
 crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
-vi.stubGlobal('localStorage', memoryStorage())
 const { get, MemoryStore, put, runner, scan } = await import('./api')
 const { entryRow, spaceRow } = await import('../test/sim-device')
 const { account } = await import('../../accounts/src/account.svelte')

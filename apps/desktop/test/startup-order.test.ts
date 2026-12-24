@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
 import { withLook } from './look'
 
 let frames = 0
@@ -42,7 +41,6 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
     return command === 'scan_links' ? { notes: [], files: [] } : undefined
   }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { links } = await import('../src/lib/link-index/src/api')
 const { startup } = await import('../src/lib/launch/src/api')

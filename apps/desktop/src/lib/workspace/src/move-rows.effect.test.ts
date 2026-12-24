@@ -1,7 +1,6 @@
 import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const held = { refuse: false, reading: Promise.resolve() }
 vi.mock('../../platform/src/tauri', (original) =>
@@ -14,7 +13,6 @@ vi.mock('../../platform/src/tauri', (original) =>
     },
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 const { arriving } = await import('../../accounts/src/api')
 const { workspace } = await import('./workspace.svelte')
 const { flatRows } = await import('../../tree/src/api')

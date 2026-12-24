@@ -3,9 +3,7 @@ import { join, relative } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { parseCombination } from '../../ui-kit/src/keys'
 import { LAYOUTS, letterUnder, pressOn, readsLayout } from '../../ui-kit/test/layouts'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { shortcuts, SHORTCUTS } = await import('./shortcuts.svelte')
 const PLATFORMS = ['win', 'linux', 'mac'] as const
 const onPlatform = (platform: string) => {
@@ -16,7 +14,7 @@ const onPlatform = (platform: string) => {
 afterEach(async () => {
   await readsLayout(null, vi.stubGlobal)
   vi.unstubAllGlobals()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 describe.each(Object.keys(LAYOUTS))('on the %s layout', (name) => {
   const layout = LAYOUTS[name] ?? {}

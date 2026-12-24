@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const refused = vi.hoisted(() => ({ write: false }))
 vi.mock('../../platform/src/tauri', (original) =>
@@ -17,7 +16,6 @@ vi.mock('../../platform/src/tauri', (original) =>
 )
 const writes: string[] = []
 const versions: string[] = []
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
 await startAcross()

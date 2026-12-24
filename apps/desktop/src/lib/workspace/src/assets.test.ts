@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const api = vi.hoisted(() => ({ BASE: '' }))
 const asset = vi.hoisted(() => ({ relative: null as string | null, asked: [] as Record<string, unknown>[] }))
@@ -27,7 +26,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   },
 }))
 vi.stubGlobal('location', { href: 'https://orden.so/s/notes' })
-vi.stubGlobal('localStorage', memoryStorage())
 const { accountAddress, assetFolder, storeAttachment, storeBeside, storeImage } = await import('./assets')
 const { account, usage } = await import('../../accounts/src/api')
 const { imageUrl } = await import('../../platform/src/api')
