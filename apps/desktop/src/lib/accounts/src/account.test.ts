@@ -412,21 +412,24 @@ test('a window that hears late that its account was left takes nothing of the ne
   expect(kept).toEqual(next)
 })
 describe('what is here for one account', () => {
-  test.each<[string, () => Promise<void>, typeof US | typeof GUEST, (string | null)[]]>([
+  test.each<[string, () => Promise<void>, typeof US | typeof GUEST, (string | null)[], string?]>([
     ['nobody', () => Promise.resolve(), US, []],
     ['the same account', () => account.arrive('first', US), US, []],
     ['another account', () => account.arrive('first', OTHER), US, ['u2']],
     ['the same account, never reached', () => offlineAs(), US, []],
     ['another account, never reached', () => offlineAs(OTHER), US, ['u2']],
     ['somebody unknown, never reached', () => offlineAs({}), US, [null]],
-    ['a guest who then signs in', () => account.arrive('first', GUEST), US, []],
+    ['a guest who then signs in', () => account.arrive('first', GUEST), US, [], 'guest:g1'],
     ['an account a guest follows', () => account.arrive('first', US), GUEST, ['u1']],
-  ])('is let go of before the next arrives, unless it is the same person: %s', async (_was, before, next, left) => {
-    await before()
-    const told = forgetting()
-    await account.arrive('next', next)
-    expect(told).toEqual(left)
-    expect(saved()).toBe('next')
-    expect(await account.signIn?.ask((token) => Promise.resolve(token))).toBe('next')
-  })
+  ])(
+    'is let go of before the next arrives, unless it is the same person: %s',
+    async (_was, before, next, left, was) => {
+      await before()
+      const told = forgetting()
+      await account.arrive('next', next, { was })
+      expect(told).toEqual(left)
+      expect(saved()).toBe('next')
+      expect(await account.signIn?.ask((token) => Promise.resolve(token))).toBe('next')
+    },
+  )
 })
