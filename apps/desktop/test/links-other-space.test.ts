@@ -132,7 +132,7 @@ test('a rename in one space takes its links along from another, and so do its un
   await workspace.undoFileAction()
   await goTo('a', A)
   await workspace.rename(`${A}/Plan.md`, 'Roadmap.md')
-  await workspace.selectSpace('b')
+  await workspace.showSpace('b')
   await links.scanned()
   await workspace.undoFileAction()
   expect([files.has(`${A}/Plan.md`), link()]).toEqual([true, 'Plan'])

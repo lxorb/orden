@@ -64,10 +64,10 @@ def the_drafts_of_every_window(browser: Browser) -> None:
     DRIVE.check(b.evaluate(f"() => {WS}.tabs.length") == 0, "a new window opened with copies of the first one's tabs")
     space = b.evaluate(f"() => {WS}.activeSpaceId")
     b.evaluate(
-        f"async () => {{ await {WS}.addSpace('Other'); await {WS}.selectSpace({WS}.spaces.find((one) => one.name === 'Other').id) }}"
+        f"async () => {{ await {WS}.addSpace('Other'); await {WS}.showSpace({WS}.spaces.find((one) => one.name === 'Other').id) }}"
     )
     draft(DRIVE, b, "OUT-OF-SIGHT")
-    b.evaluate(f"async (id) => {WS}.selectSpace(id)", space)
+    b.evaluate(f"async (id) => {WS}.showSpace(id)", space)
     draft(DRIVE, b, "ONLY-IN-B")
     b.evaluate(f"() => {WS}.persist()")
     b.reload()
@@ -149,14 +149,14 @@ def a_launch_cut_short(browser: Browser) -> None:
     home = page.evaluate(f"() => {WS}.activeSpaceId")
     draft(DRIVE, page, HERE)
     page.evaluate(
-        f"async () => {{ await {WS}.addSpace('Other'); await {WS}.selectSpace({WS}.spaces.find((one) => one.name === 'Other').id) }}"
+        f"async () => {{ await {WS}.addSpace('Other'); await {WS}.showSpace({WS}.spaces.find((one) => one.name === 'Other').id) }}"
     )
     DRIVE.seed(page, *(f"# S{at}\n\nwords {at}\n" for at in range(10)))
     for at in range(10):
         DRIVE.open_note(page, f"S{at}")
         page.evaluate(f"() => {WS}.keep({WS}.activeTabId)")
     draft(DRIVE, page, AWAY)
-    page.evaluate(f"async (id) => {WS}.selectSpace(id)", home)
+    page.evaluate(f"async (id) => {WS}.showSpace(id)", home)
     tabs = page.evaluate(f"() => {WS}.tabs.length")
     for how in ("writes its session", "closed with its list up", "closed as its spaces open"):
         page.evaluate(f"() => {WS}.persist()")

@@ -2197,11 +2197,8 @@ class Workspace {
   applySpaceOrder(roots: string[]): boolean {
     return spaces.applySpaceOrder(this, roots)
   }
-  async selectSpace(id: string) {
-    await spaces.selectSpace(this, id)
-  }
   async showSpace(id: string) {
-    await spaces.selectSpace(this, id)
+    await spaces.showSpace(this, id)
   }
   async leaveArchived(): Promise<void> {
     const open = this.activeSpace

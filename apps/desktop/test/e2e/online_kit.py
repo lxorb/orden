@@ -141,7 +141,7 @@ class Online(harness.Worker):
     def into(self, page: Any, space: str) -> None:
         named = f"window.ordenApp.workspace.spaces.find((one) => one.name === {json.dumps(space)})"
         self.drive.wait_for(page, f"!!{named}", f"the space {space}")
-        page.evaluate(f"async () => {{ await window.ordenApp.workspace.selectSpace({named}.id) }}")
+        page.evaluate(f"async () => {{ await window.ordenApp.workspace.showSpace({named}.id) }}")
         page.evaluate("() => { const ws = window.ordenApp.workspace; if (ws.panel !== 'tree') ws.showPanel('tree') }")
 
     def opens(self, page: Any, path: str) -> None:

@@ -215,11 +215,11 @@ run("orden.workspace.addSpace('Tidy Y').then(() => 'added')", 30)
 y = until(f"(() => {{ const one = orden.workspace.spaces.find((space) => space.name === 'Tidy Y'); return one ? one.id : null }})()", 20)
 if not y:
     fail("the second space was not made")
-run(f"orden.workspace.selectSpace({json.dumps(y)}).then(() => 'away')", 20)
+run(f"orden.workspace.showSpace({json.dumps(y)}).then(() => 'away')", 20)
 if not until(f"orden.workspace.activeSpaceId === {json.dumps(y)}", 10):
     fail("the window did not switch to the second space")
 time.sleep(TIMEOUT + 2)
-run(f"orden.workspace.selectSpace({json.dumps(x)}).then(() => 'back')", 20)
+run(f"orden.workspace.showSpace({json.dumps(x)}).then(() => 'back')", 20)
 if not until(f"orden.workspace.activeSpaceId === {json.dumps(x)}", 10):
     fail("the window did not switch back")
 back = time.monotonic()

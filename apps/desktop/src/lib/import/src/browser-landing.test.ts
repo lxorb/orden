@@ -76,7 +76,7 @@ vi.mock('../../workspace/src/api', () => {
         active = space.id
         return Promise.resolve(space)
       },
-      selectSpace: (id: string) => {
+      showSpace: (id: string) => {
         active = id
         return Promise.resolve()
       },
