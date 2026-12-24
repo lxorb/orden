@@ -133,9 +133,6 @@
   .join {
     align-self: flex-start;
   }
-  .join button {
-    padding: 0 var(--space-3);
-  }
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1fr) auto;

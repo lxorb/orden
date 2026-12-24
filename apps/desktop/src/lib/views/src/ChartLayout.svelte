@@ -158,9 +158,6 @@
   .pick {
     width: 180px;
   }
-  .kinds button {
-    padding: 0 var(--space-3);
-  }
   .plot {
     width: 100%;
     max-height: 420px;
