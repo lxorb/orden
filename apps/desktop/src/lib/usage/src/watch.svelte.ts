@@ -13,6 +13,7 @@ import {
   isMobile,
   isNative,
   invoke,
+  thisApp,
 } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Tally, usageChoice } from './choice.svelte'
@@ -93,11 +94,10 @@ function idle(work: () => void): void {
 }
 async function held(): Promise<boolean> {
   if (!isNative || isMobile) return false
-  try {
-    return await invoke<boolean>('usage_held')
-  } catch {
-    return true
-  }
+  return thisApp().then(
+    (app) => app.usageHeld,
+    () => true,
+  )
 }
 export async function watchUsage(sending: boolean): Promise<() => void> {
   if (!sending || !sendable({ release: release(), held: await held() })) return () => undefined

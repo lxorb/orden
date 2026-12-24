@@ -34,12 +34,10 @@ fn stuck_bundle() -> Option<PathBuf> {
     stuck_at(&bundle, read_only(&bundle)).then_some(bundle)
 }
 #[cfg(target_os = "macos")]
-#[tauri::command]
 pub fn app_stuck() -> bool {
     stuck_bundle().is_some()
 }
 #[cfg(not(target_os = "macos"))]
-#[tauri::command]
 pub fn app_stuck() -> bool {
     false
 }

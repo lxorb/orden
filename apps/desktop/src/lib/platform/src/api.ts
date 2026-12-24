@@ -51,6 +51,7 @@ export * from './records'
 export * from './kept.svelte'
 export * from './space-paths'
 export * from './space-relative'
+export { thisApp } from './this-app'
 export * from './stored'
 export {
   assetPath,

@@ -1,5 +1,4 @@
 #[cfg(target_os = "linux")]
-#[tauri::command(async)]
 pub(crate) fn sandbox_blocked() -> bool {
     tauri_runtime_cef::sandbox_blocked_by_apparmor() && linux::appimage().is_some()
 }
@@ -11,7 +10,6 @@ pub(crate) async fn sandbox_allow() -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "linux"))]
-#[tauri::command(async)]
 pub(crate) fn sandbox_blocked() -> bool {
     false
 }
