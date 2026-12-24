@@ -16,9 +16,8 @@ function spotOf(said: Said): readonly unknown[] {
   const points = said.get('points')
   return Array.isArray(points) ? points.slice(0, 2) : [said.get('x'), said.get('y')]
 }
-function shiftFrom(thing: Thing, said: Said): [number, number] {
+function shiftFrom(thing: Thing, [left, top]: readonly unknown[]): [number, number] {
   const at = 'points' in thing ? thing.points[0] : 'x' in thing ? thing : undefined
-  const [left, top] = spotOf(said)
   return [Number(left) - (at?.x ?? NaN), Number(top) - (at?.y ?? NaN)]
 }
 export function cornersIn(canvas: Canvas): (thing: Thing) => Corner | null {
@@ -33,12 +32,12 @@ export function placeWritten(fields: Readonly<Fields>, { id, x, y }: Corner): [s
   const place = PLACE.filter((key) => key in fields).map((key): [string, unknown] => [key, fields[key]])
   return [...place, [ON, [id, x, y, ...spotOf(saidIn(fields))]]]
 }
-export function cornerOf(said: Said): Corner | null {
+export function cornerOf(said: Said, spot = spotOf(said)): Corner | null {
   const on = said.get(ON)
   if (!Array.isArray(on)) return null
-  const [id, x, y, ...spot] = on as unknown[]
+  const [id, x, y, left, top] = on as unknown[]
   if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x + y)) return null
-  return spotOf(said).every((one, at) => one === spot[at]) ? { id, x, y } : null
+  return spot[0] === left && spot[1] === top ? { id, x, y } : null
 }
 const far = (by: number): boolean => Math.abs(by) >= 1
 export type Laying = <T extends Thing>(said: Said, held: T | undefined, read: () => T | null) => T | null
@@ -47,11 +46,12 @@ export function columnFrom(stored: readonly PageNode[], taken: ReadonlySet<strin
   const still = stored.every((page) => shift(page).every((by) => !by))
   const stood = placing(stored.filter(({ id }) => !taken.has(id)).sort((one, other) => one.y - other.y))
   return (said, held, read) => {
-    const corner = cornerOf(said)
+    const spot = spotOf(said)
+    const corner = cornerOf(said, spot)
     const fresh = corner || still ? null : read()
     const [x, y] = shift(corner ?? (fresh && stood(fresh).page))
     if (held) {
-      const [across, down] = shiftFrom(held, said)
+      const [across, down] = shiftFrom(held, spot)
       if (!far(across + x) && !far(down + y)) return held
     }
     const thing = fresh ?? read()
@@ -61,8 +61,9 @@ export function columnFrom(stored: readonly PageNode[], taken: ReadonlySet<strin
 const seen = new WeakMap<Y.Doc, Map<string, On>>()
 const spotted = (id: string, said: Said) => JSON.stringify([id, ...spotOf(said)])
 export function cornerSeen(said: Said, thing: Thing, corner: Corner | null): Corner | null {
-  const [across, down] = shiftFrom(thing, said)
-  return cornerOf(said) ?? (corner && { id: corner.id, x: corner.x + across, y: corner.y + down })
+  const spot = spotOf(said)
+  const [across, down] = shiftFrom(thing, spot)
+  return cornerOf(said, spot) ?? (corner && { id: corner.id, x: corner.x + across, y: corner.y + down })
 }
 export function remember(doc: Y.Doc, id: string, said: Said, at = cornerOf(said)) {
   if (!at || !Number.isFinite(at.x + at.y)) return
