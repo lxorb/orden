@@ -65,6 +65,7 @@ import { documentOf, fromInput, type SharedDoc, sharing, undoSteps } from './sha
 import { boundKeymap, type KeyOverrides, shortcutExtensions } from './shortcuts'
 import { tableBindings } from './table/keymap'
 import { ordenHighlightStyle, ordenEditorTheme } from './theme'
+import { signsAsPressed } from './typography'
 
 export interface StateOptions {
   doc?: string
@@ -151,6 +152,7 @@ export function editorState(options: StateOptions): EditorState {
       ...(options.coveredBelow ? [coveredBelow(options.coveredBelow)] : []),
       EditorView.contentAttributes.of({ class: 'orden-write' }),
       keyboardHelp,
+      signsAsPressed,
       syntaxHighlighting(ordenHighlightStyle),
       codeHighlighting,
       modeExtensions(text.length, options.readOnly === true),
