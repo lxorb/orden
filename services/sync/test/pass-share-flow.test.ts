@@ -212,6 +212,26 @@ describe('sharing a vault', () => {
     expect(again.item(id)).toMatchObject({ pinned: true, content: { password: 'two' } })
     expect(again.rows.versionRows.filter((one) => one.vault === vault && one.id === id)).toHaveLength(1)
   })
+  test('an item the account has where this device threw away its own unsent one is shown there again', async () => {
+    const { a, id } = await family()
+    const own = a.vaults.find((one) => one.name === 'Personal')!.id
+    const again = new k.TestDevice(FAST)
+    await synced(again, ada)
+    expect(await again.unlock(PASSWORD)).toBe(true)
+    await synced(again, ada)
+    await a.move(id, own)
+    await synced(a, ada)
+    await again.move(id, own)
+    again.rows.keyringRow!.pending = true
+    flow.tamper = ({ method, url }, answer) =>
+      method === 'PUT' && url.endsWith('/keyring') ? Response.json({ error: 'not now' }, { status: 400 }) : answer
+    expect(await synced(again, ada)).toBe('unsent')
+    flow.tamper = null
+    await again.remove(id)
+    expect(await synced(again, ada)).toBe('synced')
+    expect(await apiOf(ada).allVaultItems(own)).toHaveLength(1)
+    expect(again.item(id).vault).toBe(own)
+  })
   test('an item moved, changed and moved back while the account does not answer is the same on all devices', async () => {
     const { a, id, vault } = await family()
     const own = a.vaults.find((one) => one.name === 'Personal')!.id

@@ -176,7 +176,8 @@ async function settledItem(world: SyncWorld, sent: ItemRow, landed: Landed): Pro
 }
 async function settledTombstone(world: SyncWorld, sent: ItemRow, rev: number | null): Promise<Sent> {
   return await world.exclusive(async () => {
-    const meta = itemBaseMeta(sent.vault, sent.id, null)
+    const isKnown = await itemBaseOf(world.rows, sent.vault, sent.id)
+    const meta = [...itemBaseMeta(sent.vault, sent.id, null), ...(isKnown ? [] : [readAgain(world)])]
     const now = await world.rows.item(sent.vault, sent.id)
     const items = now?.pending && now.deleted ? [{ ...now, rev: rev ?? now.rev, pending: false }] : []
     return { change: { meta, items }, answer: 'sent' }

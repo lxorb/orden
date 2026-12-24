@@ -34,6 +34,7 @@ export interface PersonShown {
 }
 export interface Device {
   rows: {
+    keyringRow: { pending: boolean } | null
     versionRows: VersionRow[]
     itemRows: Map<string, { pending: boolean }>
     meta: Map<string, unknown>

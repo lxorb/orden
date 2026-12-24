@@ -16,7 +16,6 @@ import {
   baseOf,
   cursorMeta,
   invitesMeta,
-  itemAskedOf,
   itemBaseMeta,
   itemBaseOf,
   replacedMeta,
@@ -198,14 +197,11 @@ async function forgottenFiles({ world: { rows }, change }: Applying, copied: rea
   const gone = change.items.filter((one) => !live.has(one.id)).map((one) => one.id)
   return await forgottenItemFiles(rows, gone, copied)
 }
-async function isUnseen({ rows }: Exchange, local: ItemRow): Promise<boolean> {
-  return local.deleted && !(await itemBaseOf(rows, local.vault, local.id)) && !(await itemAskedOf(rows, local))
-}
 async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
   const { world, held, change, was, kept } = doing
   const local = await world.rows.item(row.vault, row.id)
   if (!row.deleted) world.gone.delete(refOf(row))
-  if (kept.has(refOf(row)) || (local?.pending && !(await isUnseen(world, local)))) return
+  if (local?.pending || kept.has(refOf(row))) return
   const known = local && !local.deleted ? local : null
   if (row.deleted && !known) return
   if (known && !row.deleted && isReplayed(known.body, row.body)) {
