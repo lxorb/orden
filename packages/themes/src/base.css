@@ -663,6 +663,24 @@ select option {
     visibility: visible;
   }
 }
+.orden-pulse {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: orden-pulse 0.9s var(--ease-in-out) infinite alternate;
+}
+@keyframes orden-pulse {
+  from {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orden-pulse {
+    animation: none;
+  }
+}
 .orden-bar button {
   min-width: var(--row-height-sm);
   height: var(--row-height-sm);

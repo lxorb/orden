@@ -4,7 +4,6 @@
   import { joining, whatIsShared, whoShares } from './joining.svelte'
   import { dur, fade, LAYER, scale } from '../../platform/src/api'
   import { layer } from '../../ui-kit/src/api'
-  import Pulse from './Pulse.svelte'
   import { trap } from '../../ui-controls/src/api'
 
   const who = $derived(whoShares(joining.invitation))
@@ -58,7 +57,7 @@
       </form>
     {:else if joining.step === 'waiting'}
       <p class="quiet">
-        <Pulse />
+        <span class="orden-pulse"></span>
         Waiting for {who}
       </p>
       <div class="actions">

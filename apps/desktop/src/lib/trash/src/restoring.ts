@@ -50,13 +50,14 @@ export async function restored(item: TrashItem, me: SignIn | null): Promise<void
   const was = note?.path ?? ''
   let landed = was
   if (kind === 'space') {
-    await api.restoreSpace(me, ref)
+    await api.restore(me, kind, ref)
     await account.loadSpaces()
   } else {
     const root = rootNow() ?? null
     await protection.returning(ref, root, joinPath(root ?? '', was), kind === 'folder' ? kind : 'file', async () => {
-      const put = kind === 'folder' ? (await api.restoreFolder(me, ref)).folder : (await api.restoreNote(me, ref)).note
-      landed = put.path || was
+      const { note: file, folder } = await api.restore(me, kind, ref)
+      const put = (file ?? folder)?.path
+      if (put) landed = put
       return joinPath(root ?? '', landed)
     })
   }

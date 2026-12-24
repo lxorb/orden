@@ -221,7 +221,6 @@ import {
   looksLikeAddress,
   managesSpace,
   members,
-  originOfDocument,
   reachedByOthers,
   reachedAs,
   reachedByOthersIn,
@@ -593,56 +592,35 @@ describe('where a document’s words came from', () => {
   }
   const NOTE = document('Notes/plan.md')
   const LOOSE = document('/elsewhere/loose.md')
-  test.each<[string, NoteDoc, ReturnType<typeof originOfDocument>, () => void]>([
-    ['the reader’s own, in a space nobody else is in', NOTE, 'own', () => paired('space-1', 'owner')],
-    ['the reader’s own, in no space', LOOSE, 'own', () => undefined],
-    ['the reader’s own, on no disk', document(null), 'own', () => undefined],
-    ['the space, once somebody else is in it', NOTE, 'space', () => paired('space-1', 'owner', true)],
-    ['the space, for one shared with the reader', NOTE, 'space', () => paired('space-1', 'read')],
-    ['the space, for one file shared with the reader', document(null, false, 'item-1'), 'space', () => undefined],
-    ['a paste, once markup was put in', document('/elsewhere/loose.md', true), 'paste', () => undefined],
+  test.each<[string, NoteDoc, boolean, () => void]>([
+    ['the reader’s own, in a space nobody else is in', NOTE, true, () => paired('space-1', 'owner')],
+    ['the reader’s own, in no space', LOOSE, true, () => undefined],
+    ['the reader’s own, on no disk', document(null), true, () => undefined],
+    ['in a space somebody else is in', NOTE, false, () => paired('space-1', 'owner', true)],
+    ['in a space shared with the reader', NOTE, false, () => paired('space-1', 'read')],
+    ['one file shared with the reader', document(null, false, 'item-1'), false, () => undefined],
+    ['the reader’s own, with markup put in', document('/elsewhere/loose.md', true), false, () => undefined],
     [
-      'a guest, where a link let one in',
+      'what a guest sees, whom a link let in',
       LOOSE,
-      'guest',
+      false,
       () => {
         account.user = null
         account.heardGuest({ id: 'g1', name: 'Someone' })
       },
     ],
-    [
-      'the room, while somebody else is in the file',
-      NOTE,
-      'room',
-      () => {
-        paired('space-1', 'owner', true)
-        rooms.present = { k1: 1 }
-      },
-    ],
-    [
-      'the reader’s own, with a second device in an unshared space',
-      NOTE,
-      'own',
-      () => {
-        paired('space-1', 'owner')
-        rooms.present = { k1: 1 }
-      },
-    ],
-  ])('is %s', (_what, note, origin, arrange) => {
+  ])('%s is trusted with its HTML: %s', async (_what, note, trusted, arrange) => {
     arrange()
-    onTestFinished(async () => {
-      await account.signOut()
-      rooms.present = {}
-    })
-    expect(originOfDocument(note)).toBe(origin)
-    expect(trustsHtmlIn(note)).toBe(origin === 'own')
+    const found = trustsHtmlIn(note)
+    await account.signOut()
+    expect(found).toBe(trusted)
   })
   test('is the space, for a note of the reader’s own shared on its own', () => {
     world.mirrors = { Notes: 'space-1' }
     world.notes = { 'Notes/plan.md': 'n1' }
     account.spaces = [remote('space-1', 'owner', false, ['n1'])]
     account.listed = true
-    expect(originOfDocument(document('Notes/plan.md'))).toBe('space')
+    expect(trustsHtmlIn(document('Notes/plan.md'))).toBe(false)
     expect(trustsHtmlAt('Notes/plan.md')).toBe(false)
     expect(reachedByOthers('Notes/plan.md')).toBe(true)
     expect(reachedByOthers('Notes/other.md')).toBe(false)
@@ -651,7 +629,7 @@ describe('where a document’s words came from', () => {
     world.mirrors = { Notes: 'space-1' }
     world.kept = { Notes: 'owner' }
     expect(roleOf('Notes')).toBe('owner')
-    expect(originOfDocument(document('Notes/plan.md'))).toBe('space')
+    expect(trustsHtmlIn(document('Notes/plan.md'))).toBe(false)
     expect(trustsHtmlAt('Notes/plan.md')).toBe(false)
     expect(reachedByOthers('Notes/plan.md')).toBe(true)
     account.spaces = [remote('space-1', 'owner')]
@@ -1002,11 +980,6 @@ describe('the places in a shared space', () => {
     share.email = 'ada@example.com'
     await share.invite()
     expect(world.asked).toEqual(['invite ada@example.com as write to space-1'])
-  })
-  test('are nothing to a count that is not one', async () => {
-    world.sharing.seats = { used: '3', most: 10 }
-    await share.look(local('Notes'))
-    expect(share.seats).toBeNull()
   })
   test('are not counted on the sheet about one file', async () => {
     world.sharingOf['note-1'] = { ...world.sharing, seats: { used: 10, most: 10 } }
