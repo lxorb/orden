@@ -50,13 +50,18 @@ export async function settled(asking: Promise<unknown>): Promise<boolean> {
 }
 async function told(token: By, accountId: string, spaceId: string, how: Ending) {
   const asking = how === 'leave' ? api.leaveSpace(token, spaceId) : api.deleteSpace(token, spaceId)
-  if (await settled(asking)) ends.paid(accountId, spaceId, how)
+  if (!(await settled(asking))) return
+  if (holder() === accountId) account.spaceEnded(spaceId)
+  ends.paid(accountId, spaceId, how)
 }
 export function endsOwed(accountId: string): Set<string> {
   return new Set(Object.keys(ends.of(accountId)))
 }
-export async function endSpace(token: By, accountId: string, spaceId: string, how: Ending): Promise<void> {
+export function oweEnd(accountId: string, spaceId: string, how: Ending): void {
   ends.put(accountId, spaceId, how)
+}
+export async function endSpace(token: By, accountId: string, spaceId: string, how: Ending): Promise<void> {
+  oweEnd(accountId, spaceId, how)
   await told(token, accountId, spaceId, how)
 }
 export async function settleEnds(token: By, accountId: string): Promise<void> {

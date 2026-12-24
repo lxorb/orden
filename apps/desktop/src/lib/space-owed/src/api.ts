@@ -5,6 +5,7 @@ export {
   iconOwed,
   iconSent,
   orderSent,
+  oweEnd,
   sendIcon,
   sendName,
   sendOrder,
