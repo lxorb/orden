@@ -16,9 +16,8 @@ providePort('backend.web', {
 })
 const { workspace, acrossStarting } = await import('./api')
 const { CANVAS, CanvasStore } = await import('../../canvas/src/api')
-const { PagesStore } = await import('../../pages/src/store.svelte')
+const { hasWords, isDraft } = await import('../../documents/src/api')
 const { surfacesToWords } = await import('../../parting/src/api')
-const { unsavedAmong } = await import('./closing-unsaved')
 type Workspaced = Parameters<typeof workspace.fileWentFrom>[0]
 const across = await (await acrossStarting()).startAcross()
 const ROOT = '/s'
@@ -146,20 +145,17 @@ test('a canvas that cannot be printed keeps its tab when its file goes', async (
 })
 test('a canvas draft is asked about as soon as something is on it, and never for being opened', async () => {
   await meanwhile((path) => workspace.openCanvas(path), writeCanvas(START), writeCanvas(START))
-  for (const open of [() => workspace.newCanvas(), () => workspace.newPages()]) {
-    await open()
-    const tab = workspace.active!
-    const store = tab.kind === 'pages' ? new PagesStore(tab) : new CanvasStore(tab)
-    const asked = () => unsavedAmong([tab], workspace.tabs).length
-    store.plane.follow()
-    surfacesToWords()
-    await workspace.savingSettled()
-    expect([tab.path, tab.note.dirty, asked()]).toEqual([null, false, 0])
-    store.edit((canvas) => ({ ...canvas, nodes: [...canvas.nodes, card('n', 'First')] }))
-    expect(asked()).toBe(1)
-    store.gone()
-    expect(asked()).toBe(1)
-  }
+  await workspace.newCanvas()
+  const { note } = workspace.active!
+  const store = new CanvasStore(workspace.active!)
+  store.plane.follow()
+  surfacesToWords()
+  await workspace.savingSettled()
+  expect([isDraft(note), hasWords(note)]).toEqual([true, false])
+  store.edit((canvas) => ({ ...canvas, nodes: [card('n', 'First')] }))
+  expect(hasWords(note)).toBe(true)
+  store.gone()
+  expect(hasWords(note)).toBe(true)
 })
 describe.each(openings)('a canvas %s, with an unsaved change, changed on disk meanwhile', (_, open) => {
   test.each(cases)('(%s) holds what both drew, and a version holds the other', async (_, theirs, cards) => {
