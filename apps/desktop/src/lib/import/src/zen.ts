@@ -1,6 +1,6 @@
-import { asRecord, isRecord } from '../../platform/src/api'
+import { asRecord, isRecord, parsed } from '../../platform/src/api'
 import { readBookmarks } from './firefox'
-import { list, parsedJson, type Said, text } from './said'
+import { list, type Said, text } from './said'
 import type { Sidebar, SidebarFolder, SidebarSpace, SidebarTab } from './sidebar'
 import { containerOf, Made, shownEntry, siteMark } from './sidebar-made'
 
@@ -55,9 +55,9 @@ function fromWindows(windows: Said[]): Said {
 const spaceRow = (row: Said): Said => ({
   ...row,
   containerTabId: row.container_id,
-  theme: { gradientColors: parsed(row.theme_colors) },
+  theme: { gradientColors: unpacked(row.theme_colors) },
 })
-const parsed = (value: unknown): unknown => (typeof value === 'string' ? parsedJson(value) : value)
+const unpacked = (value: unknown): unknown => (typeof value === 'string' ? parsed(value) : value)
 function spaceOf(one: Said): SidebarSpace | null {
   const id = text(one.uuid)
   if (!id) return null
@@ -103,7 +103,7 @@ function tabsOf(tabs: Said[]): SidebarTab[] {
 function tabOf(one: Said): SidebarTab | null {
   const entry = shownEntry(one)
   const initial = asRecord(one._zenPinnedInitialState)
-  const first = asRecord(initial.entry ?? parsed(one.zenPinnedEntry))
+  const first = asRecord(initial.entry ?? unpacked(one.zenPinnedEntry))
   const url = text(entry?.url) ?? text(one.userTypedValue) ?? text(first.url)
   if (!url || url === 'about:blank') return null
   const essential = flag(one.zenEssential)

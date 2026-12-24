@@ -1,11 +1,11 @@
 import { escapeText, plainWords } from '@orden/markdown/escapes'
 import { plainTaskWords } from '@orden/markdown/task-line'
-import { folderOf, isRecord, nameOf } from '../../platform/src/api'
+import { folderOf, isRecord, nameOf, parsed } from '../../platform/src/api'
 import { archivedLine, binnedLine, missingLine, unreadLine } from './counted'
 import { dayOf, noteText } from './meta'
 import { joined, Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
-import { list, oneLine, parsedJson, type Said, text } from './said'
+import { list, oneLine, type Said, text } from './said'
 import type { Source } from './sources'
 import { linkPath } from './words'
 
@@ -27,8 +27,8 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
   let unreadable = 0
   for (const source of sources) if (!JSON_FILE.test(source.path)) attachments.set(source.path.toLowerCase(), source)
   for (const source of sources.filter((one) => JSON_FILE.test(one.path))) {
-    const note = parsedJson(await source.text())
-    if (note === undefined) {
+    const note = parsed(await source.text())
+    if (note === null) {
       unreadable += 1
       continue
     }

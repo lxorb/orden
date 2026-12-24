@@ -12,6 +12,7 @@ import {
   mimeOfPath,
   pictureBytes,
   printsOut,
+  quietly,
   reachedAt,
   toBase64,
 } from '../../platform/src/api'
@@ -53,11 +54,11 @@ const AWAY = /^(?:data:|blob:|https?:|\/\/)/i
 const kept = (src: string): boolean => src.startsWith('blob:') || isKeptPicture(src.replace(/[?#].*$/, ''))
 const away = (src: string): boolean => assetPath(src) === null && AWAY.test(src)
 export async function readPicture(src: string, resolve: Resolve): Promise<Blob | null | undefined> {
-  const picture = kept(src) || away(src) ? await pictureBytes(src).catch(() => null) : null
+  const picture = kept(src) || away(src) ? await pictureBytes(src).catch(quietly) : null
   if (picture || away(src)) return picture ?? undefined
   const path = await resolve(src)
   if (path === null) return null
-  const bytes = await fileBytes(path).catch(() => null)
+  const bytes = await fileBytes(path).catch(quietly)
   return bytes?.length ? new Blob([bytes.slice()], { type: mimeOfPath(src) ?? '' }) : undefined
 }
 export interface Sheet {
@@ -142,7 +143,7 @@ export async function pdfOut(
   if (target) {
     const bytes = new Uint8Array(await (await wholeSheet(sheet)).arrayBuffer())
     const write = () => invoke('print_pdf', { bytes, output: target, page: sheet.page }).then(() => target)
-    const written = await asked(write).catch(() => undefined)
+    const written = await asked(write).catch(quietly)
     if (written !== undefined) return written
   }
   if (answer) throw new Error('the PDF could not be written to that path')

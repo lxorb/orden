@@ -7,7 +7,7 @@ import { links, pictureBeside, picturePath, picturesOf, picturesWrittenOut } fro
 import { choices } from '../../modes/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
 import { customSheet, theme } from '../../theme/src/api'
-import { assetPath, isNative, reachedAt } from '../../platform/src/api'
+import { assetPath, isNative, quietly, reachedAt } from '../../platform/src/api'
 import { assetWithin, policyFor } from '../../files-out/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { TabKind } from '../../tab-kinds/src/api'
@@ -49,10 +49,10 @@ async function look(appearance: Appearance): Promise<Pick<HtmlOptions, 'scheme' 
   const chosen = { accent: theme.accent }
   if (appearance !== 'app') return { ...chosen, scheme: appearance }
   const sheets = await Promise.all([
-    theme.active.seeThrough === true ? '' : theme.wornSheet().catch(() => ''),
-    isNative ? customSheet().catch(() => '') : '',
+    theme.active.seeThrough === true ? '' : theme.wornSheet().catch(quietly),
+    isNative ? customSheet().catch(quietly) : '',
   ])
-  return { ...chosen, scheme: theme.current, css: sheets.filter((css) => css.trim()).join('\n') }
+  return { ...chosen, scheme: theme.current, css: sheets.filter((css) => css?.trim()).join('\n') }
 }
 export async function renderOptions(
   target: Target,

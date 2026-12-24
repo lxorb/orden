@@ -1,5 +1,4 @@
-import { asRecord, isString } from '../../platform/src/api'
-import { parsedJson } from './said'
+import { asRecord, isString, parsed } from '../../platform/src/api'
 
 export interface Kept {
   id: string
@@ -11,7 +10,7 @@ export interface Kept {
 }
 export const keptText = (kept: Kept): string => JSON.stringify(kept)
 export function readKept(text: string): Kept | null {
-  const one = asRecord(parsedJson(text))
+  const one = asRecord(parsed(text))
   if (!isString(one.id) || !isString(one.space) || !isString(one.label)) return null
   return {
     id: one.id,

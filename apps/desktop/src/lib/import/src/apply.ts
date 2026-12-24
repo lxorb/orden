@@ -6,15 +6,16 @@ import {
   insideOnly,
   invoke,
   isMarkdownPath,
+  joinPath,
   log,
   nameOf,
-  onDisk,
-  takenOnDisk,
-  joinPath,
   nameOnDisk,
+  onDisk,
+  quietly,
   samePath,
   sha256,
   shownName,
+  takenOnDisk,
 } from '../../platform/src/api'
 import { holderOf, pairOf, paperOf } from '@orden/markdown/pages'
 import type { FileAction } from '../../file-undo/src/api'
@@ -197,7 +198,7 @@ async function takenIn(target: ImportTarget): Promise<Set<string>> {
 }
 async function filesIn(root: string): Promise<Entry[]> {
   const options = workspace.treeOptions
-  const tree = await invoke<Entry>('read_tree', { root, options }).catch(() => null)
+  const tree = await invoke<Entry>('read_tree', { root, options }).catch(quietly)
   const files: Entry[] = []
   const walk = (entry: Entry) => {
     for (const child of entry.children) {

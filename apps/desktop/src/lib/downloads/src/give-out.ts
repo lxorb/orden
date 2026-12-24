@@ -1,7 +1,7 @@
 import { fileNameOf } from '@orden/chats/file-name'
 import { portOf, unawaited } from '@orden/contracts'
 import { diskName } from '@orden/markdown/disk-names'
-import { folderOf, handOut, handsOut, joinPath, keep, nameOf, storedText } from '../../platform/src/api'
+import { folderOf, handOut, handsOut, joinPath, keep, nameOf, quietly, storedText } from '../../platform/src/api'
 import { said } from '../../ui-kit/src/api'
 import { downloadStarted, lastPress, savesHere, type Origin } from './api'
 
@@ -48,7 +48,7 @@ function linked(name: string, blob: Blob, from: Origin) {
 }
 async function saying(name: string, from: Origin): Promise<void> {
   const press = lastPress()
-  const flight = await import('./flight').catch(() => null)
+  const flight = await import('./flight').catch(quietly)
   if (flight) unawaited(flight.started(name, from, press))
 }
 const going = new Set<string>()
@@ -65,7 +65,8 @@ async function savedHere(name: string, handed: Handed, from: Origin, key: string
     await writer.value.write(target, bytes)
     savedTo(target)
     return nameOf(target)
-  } catch {
+  } catch (error) {
+    quietly(error)
     said.say('That did not work')
     return null
   } finally {
@@ -79,7 +80,8 @@ export async function giveOut(name: string, handed: Handed, from: Origin, key: s
     linked(name, blob, from)
     return name
   }
-  const given = await handOut(name, blob).catch(() => {
+  const given = await handOut(name, blob).catch((error: unknown) => {
+    quietly(error)
     said.say('That did not work')
     return false
   })

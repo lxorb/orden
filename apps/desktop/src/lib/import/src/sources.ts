@@ -1,6 +1,6 @@
 import type { PickedFile } from '@orden/contracts'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
-import { invoke } from '../../platform/src/api'
+import { invoke, quietly, tried } from '../../platform/src/api'
 import { tidyPath } from '../../ui-controls/src/api'
 
 export interface Times {
@@ -63,7 +63,7 @@ async function expand(file: Source, depth: number): Promise<Source[]> {
   const bytes = await file.bytes()
   if (!isZip(file.path, bytes)) return [file]
   const { default: JSZip } = await import('jszip')
-  const zip = await JSZip.loadAsync(bytes, { decodeFileName: zipName }).catch(() => null)
+  const zip = await JSZip.loadAsync(bytes, { decodeFileName: zipName }).catch(quietly)
   if (!zip) return [file]
   const inside: Source[] = []
   const entries: Source[] = []
@@ -105,15 +105,14 @@ function oemCodePage(): string | null {
   const parts = tag.split('-')
   return OEM[parts.slice(0, 2).join('-')] ?? OEM[parts[0] ?? ''] ?? null
 }
+const decodedAs = (page: string, bytes: Uint8Array): string | null =>
+  tried(() => new TextDecoder(page, { fatal: true }).decode(bytes))
 function zipName(bytes: Uint8Array | readonly unknown[]): string {
   const said = Uint8Array.from(bytes as ArrayLike<number>)
   for (const page of ['utf-8', oemCodePage()]) {
     if (page === null) continue
-    try {
-      return new TextDecoder(page, { fatal: true }).decode(said)
-    } catch {
-      // Not that code page; the next one is tried.
-    }
+    const name = decodedAs(page, said)
+    if (name !== null) return name
   }
   return Array.from(said, (one) => (one < 0x80 ? String.fromCharCode(one) : (CP437[one - 0x80] ?? ''))).join('')
 }
@@ -140,9 +139,5 @@ function isZip(path: string, bytes: Uint8Array): boolean {
 export function decoded(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes)
-  }
+  return decodedAs('utf-8', bytes) ?? new TextDecoder('windows-1252').decode(bytes)
 }

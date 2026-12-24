@@ -1,4 +1,4 @@
-import { invoke, readDisk, sha256 } from '../../platform/src/api'
+import { invoke, quietly, readDisk, sha256 } from '../../platform/src/api'
 import type { Planned } from './plan'
 
 const encoder = new TextEncoder()
@@ -21,12 +21,11 @@ async function formsOf(file: Planned): Promise<Uint8Array[]> {
 }
 export const hashesOf = async (file: Planned): Promise<string[]> => Promise.all((await formsOf(file)).map(sha256))
 export async function sameAs(file: Planned, path: string): Promise<boolean | null> {
-  try {
+  const held = async () => {
     for (const form of await formsOf(file)) if (await holds(path, form)) return true
     return false
-  } catch {
-    return null
   }
+  return (await held().catch(quietly)) ?? null
 }
 export async function verified(file: Planned, path: string): Promise<string | null> {
   if (file.kind === 'file' && file.pages) return null

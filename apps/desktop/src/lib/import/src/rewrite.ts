@@ -6,7 +6,7 @@ import { embedSize, endsAs, findLinks, foldName } from '@orden/markdown/links'
 import { type LinkFormat, linkTo, linkWriting } from '../../link-format/src/api'
 import { grouped, type Paths, type Written } from '../../link-index/src/api'
 import { aboutIn, inTableRow, pathsAs, reachedIn, retargetLinks } from '../../link-index/src/late'
-import { folderOf, isMarkdownPath, nameOf, withoutExtension } from '../../platform/src/api'
+import { folderOf, isMarkdownPath, nameOf, parsed, tried, withoutExtension } from '../../platform/src/api'
 import { joined } from './names'
 import type { FormatId } from './plan'
 
@@ -99,13 +99,11 @@ function styled(text: string, from: string, here: Paths): string {
   }
   return appliedEdits(text, edits)
 }
+const wordsIn = (bytes: Uint8Array): string | null =>
+  tried(() => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes))
 export function canvasFollowed(bytes: Uint8Array, moved: ReadonlyMap<string, string>, under = ''): Uint8Array {
-  let text: string
-  try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
-  } catch {
-    return bytes
-  }
+  const text = wordsIn(bytes)
+  if (text === null) return bytes
   const followed = text.replace(
     /("(?:file|background)"\s*:\s*)("(?:[^"\\]|\\.)*")/g,
     (whole, key: string, said: string) => {
@@ -117,12 +115,8 @@ export function canvasFollowed(bytes: Uint8Array, moved: ReadonlyMap<string, str
   return followed === text ? bytes : new TextEncoder().encode(followed)
 }
 export function baseFollowed(bytes: Uint8Array, under: string, moved?: (path: string) => string): Uint8Array {
-  let text: string
-  try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
-  } catch {
-    return bytes
-  }
+  const text = wordsIn(bytes)
+  if (text === null) return bytes
   const followed = baseUnder(text, under, moved)
   return followed === text ? bytes : new TextEncoder().encode(followed)
 }
@@ -142,12 +136,8 @@ function isSpacePath(path: string): boolean {
   return path !== '' && !/^[/\\]/.test(path) && !/^[a-z][a-z0-9+.-]*:/i.test(path)
 }
 function jsonString(said: string): string | null {
-  try {
-    const value: unknown = JSON.parse(said)
-    return typeof value === 'string' ? value : null
-  } catch {
-    return null
-  }
+  const value = parsed(said)
+  return typeof value === 'string' ? value : null
 }
 export function isCanvas(path: string): boolean {
   return /\.canvas$/i.test(path)

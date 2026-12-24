@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import { untrack } from 'svelte'
   import { DEFAULT_PAGE_SETUP, EVERYWHERE, type PageSetup, PAPER_SIZES } from '@orden/contracts'
   import { choices } from '../../modes/src/api'
@@ -46,10 +47,7 @@
     if (!pdfAsk.open) return
     const page = choices.page
     const appearance = choices.exportAppearance
-    const timer = setTimeout(
-      () => void draw(page, appearance).catch(() => undefined),
-      untrack(() => preview) ? SETTLE : 0,
-    )
+    const timer = setTimeout(() => void draw(page, appearance).catch(quietly), untrack(() => preview) ? SETTLE : 0)
     return () => clearTimeout(timer)
   })
   function choosePaper(value: string) {
