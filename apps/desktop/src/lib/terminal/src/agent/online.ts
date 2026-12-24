@@ -27,7 +27,7 @@ export async function newOnline(call: Call): Promise<string | null> {
   const { madeOnline } = await import('../online/open')
   const made = await madeOnline(workspace.activeTabId, false)
   if (typeof made === 'string') throw refusedOf(made)
-  return openedBy(call, made, false)?.id ?? null
+  return openedBy(call, made)?.id ?? null
 }
 export async function listOnline(call: Call): Promise<AgentAnswer> {
   if (!account.me) throw refusedOf('signed-out')

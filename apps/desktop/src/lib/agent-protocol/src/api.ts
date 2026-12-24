@@ -7,6 +7,7 @@ export {
   type Approval,
   CAPTURE_AS,
   type CaptureAs,
+  type Captured,
   type Category,
   type Code,
   CRATE_ASKS,

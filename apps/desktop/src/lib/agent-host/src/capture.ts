@@ -3,35 +3,31 @@ import { pictureWritten } from '@orden/markdown/pictures-written'
 import { webPages } from '@orden/contracts'
 import { stripFrontMatter, writeFrontMatter } from '@orden/markdown/front-matter'
 import { asWords } from '@orden/markdown/words'
-import { type AgentAnswer, signedBy } from '../../automation/src/api'
+import { signedBy } from '../../automation/src/api'
 import { choices } from '../../modes/src/api'
 import { paperInches } from '../../files-out/src/api'
 import { fromBase64, invoke, isPicturePath } from '../../platform/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
-import { CAPTURE_AS, type CaptureAs, type Overview } from '../../agent-protocol/src/api'
+import { CAPTURE_AS, type CaptureAs, type Captured, type Overview } from '../../agent-protocol/src/api'
 import {
   askCrate,
-  permitted,
   type Call,
   done,
   flag,
+  markdownNote,
   maybe,
   need,
   needScope,
-  oneOf,
-  Refused,
-  judgedForWriting,
-  markdownNote,
   onDisk,
-  type Place,
-  placeFor,
+  oneOf,
+  permitted,
   placeOf,
   tabsInReach,
   writableAt,
 } from '../../agent-verbs/src/api'
+import { judgedForWriting, type Place, placeFor, readable, Refused } from '../../reader-verbs/src/api'
 import { madeOrAdded } from './notes'
 import { freshPath } from './new-files'
-import { readable } from '../../reader-verbs/src/api'
 import { noteBehind } from '../../protect/src/api'
 
 const SHAPES = [...CAPTURE_AS, 'link'] as const
@@ -104,7 +100,7 @@ async function captured(call: Call, tab: string, shape: CaptureAs): Promise<Page
   return page
 }
 function pageOf(record: Record<string, unknown>, shape: CaptureAs): Page {
-  const words = (key: string) => (typeof record[key] === 'string' ? record[key] : '')
+  const words = (key: keyof Captured) => (typeof record[key] === 'string' ? record[key] : '')
   const base64 = shape === 'screenshot' ? words('png') : shape === 'pdf' ? words('pdf') : ''
   return {
     url: words('url'),
@@ -115,20 +111,14 @@ function pageOf(record: Record<string, unknown>, shape: CaptureAs): Page {
 }
 async function wordsFor(page: Page, shape: Shape, embed: string | null): Promise<string> {
   if (shape === 'clip') return webPages().clipNote(page, new Date())
-  const title = page.title.trim() || page.url
-  const shown = embed ?? `<${page.url}>`
-  return `${frontMatter(page, title)}\n\n# ${asWords(title)}\n\n${shown}\n`
-}
-function frontMatter(page: Page, title: string): string {
-  return writeFrontMatter([
+  const matter = writeFrontMatter([
     ['source', page.url],
-    ['title', title],
+    ['title', titleOf(page)],
     ['date', new Date().toISOString()],
   ])
+  return `${matter}\n\n# ${asWords(titleOf(page))}\n\n${embed ?? `<${page.url}>`}\n`
 }
-function body(words: string): string {
-  return stripFrontMatter(words).trim()
-}
+const titleOf = (page: Page): string => page.title.trim() || page.url
 function stemOf(title: string): string {
   const words = title
     .replace(/[\\/:*?"<>|#^[\]]+/g, ' ')
@@ -136,7 +126,7 @@ function stemOf(title: string): string {
     .replace(/^[\s.]+/, '')
   return words.trim().slice(0, 80) || 'Untitled'
 }
-export async function captureToNote(call: Call): Promise<AgentAnswer> {
+export async function captureToNote(call: Call) {
   const shape = oneOf('as', maybe(call, 'as') ?? 'clip', SHAPES)
   const place = placeOf(call)
   const folder = maybe(call, 'folder')
@@ -154,8 +144,10 @@ export async function captureToNote(call: Call): Promise<AgentAnswer> {
   const embed = page.file ? await attachment(place, path, page.file) : null
   const words = await wordsFor(page, shape, embed)
   const under = maybe(call, 'under')
-  const title = page.title.trim() || page.url
-  const section = `## ${asWords(title)}\n\n${shape === 'clip' ? `<${page.url}>\n\n` : ''}${body(words).replace(/^# .*\n+/, '')}`
+  const body = stripFrontMatter(words)
+    .trim()
+    .replace(/^# .*\n+/, '')
+  const section = `## ${asWords(titleOf(page))}\n\n${shape === 'clip' ? `<${page.url}>\n\n` : ''}${body}`
   const at = under === null ? { end: true } : { heading: under }
   const created = await madeOrAdded(call, { place, relative }, words, { at, insert_after: section })
   return done({ path: relative, space: place.space.id, source: page.url, created }, page.url)

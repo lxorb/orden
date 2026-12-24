@@ -4,7 +4,8 @@ import { invoke, isRecord } from '../../platform/src/api'
 import { actOf, type Category } from '../../agent-protocol/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Call, inTime, maybe } from './call'
-import { type Code, Refused, Unapproved } from './problem'
+import { type Code, Refused } from '../../reader-verbs/src/api'
+import { Unapproved } from './problem'
 
 export function readersOwn(call: Call, why: string): void {
   if (!fullPermissions(call.caller.agent)) throw new Refused('by_hand', why)

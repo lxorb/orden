@@ -1,8 +1,9 @@
-import { type AgentAnswer, holds } from '../../automation/src/api'
+import { holds } from '../../automation/src/api'
 import { helperRun } from '../../ai-chat/src/api'
 import { type Mode, modeOfGrant } from '../../ai-providers/src/api'
 import type { AgentScope as Scope, OverWhy } from '@orden/contracts'
-import { type Call, done, answerOf, Refused, threadOf } from '../../agent-verbs/src/api'
+import { answerOf, type Call, done, threadOf } from '../../agent-verbs/src/api'
+import { Refused } from '../../reader-verbs/src/api'
 
 const BUILT_IN: readonly Scope[] = [
   'context',
@@ -54,9 +55,7 @@ function askerOf(call: Call) {
     ...(agent ? { reach: agent } : {}),
   }
 }
-async function answered(
-  ask: (helpers: Awaited<ReturnType<typeof helperRun>>) => Promise<unknown>,
-): Promise<AgentAnswer> {
+async function answered(ask: (helpers: Awaited<ReturnType<typeof helperRun>>) => Promise<unknown>) {
   const said = await ask(await helperRun())
   if (typeof said === 'object' && said !== null && 'refused' in said) {
     const { refused, code } = said as { refused: string; code?: OverWhy['code'] }
@@ -64,11 +63,11 @@ async function answered(
   }
   return done(said)
 }
-export async function runAgent(call: Call): Promise<AgentAnswer> {
+export async function runAgent(call: Call) {
   reachesAsFar(call)
   return await answered((helpers) => helpers.runAgent(call.args, askerOf(call), call.over))
 }
-export async function agentResult(call: Call): Promise<AgentAnswer> {
+export async function agentResult(call: Call) {
   reachesAsFar(call)
   return await answered((helpers) => helpers.agentResult(call.args, threadOf(call), call.over))
 }

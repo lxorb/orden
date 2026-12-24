@@ -10,14 +10,13 @@ import {
   type Stretch,
   unfoldLine,
 } from '@orden/editor/agent-hands'
-import type { AgentAnswer } from '../../automation/src/api'
 import { views } from '../../panes/src/api'
 import { isRecord } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
-import { type Call, docSource, done, need, oneOf, Refused, namedTab } from '../../agent-verbs/src/api'
+import { type Call, docSource, done, namedTab, need, oneOf } from '../../agent-verbs/src/api'
+import { readable, Refused } from '../../reader-verbs/src/api'
 import { readersView } from './reader-view'
-import { readable } from '../../reader-verbs/src/api'
 
 const MOST_MARKS = 500
 const MOST_SELECTIONS = 500
@@ -75,7 +74,7 @@ function listOf(call: Call, name: string, most: number): Record<string, unknown>
 }
 const OPS = ['selection', 'select', 'mark', 'clear_marks', 'fold', 'unfold', 'reveal'] as const
 const SEVERITIES: readonly Severity[] = ['error', 'warning', 'info']
-export async function noteEditor(call: Call): Promise<AgentAnswer> {
+export async function noteEditor(call: Call) {
   const agent = call.caller.agent
   const { tab, relative } = namedTab(call, ['note'], 'a note')
   if (tab.note.path !== null) await readable(call, tab.note.path, relative ?? tab.note.path)
@@ -109,7 +108,7 @@ export async function noteEditor(call: Call): Promise<AgentAnswer> {
   }
   switch (op) {
     case 'selection':
-      return done({ tab: tab.id, ...selectionsShown(view) }, sourceOfNote(tab))
+      return done({ tab: tab.id, ...selectionsShown(view) }, docSource(tab.note))
     case 'select': {
       readersView(call, 'moving the reader’s caret')
       const stretches: Stretch[] = listOf(call, 'selections', MOST_SELECTIONS).map((one, at) => {
@@ -121,7 +120,7 @@ export async function noteEditor(call: Call): Promise<AgentAnswer> {
       })
       if (!stretches.length) throw new Refused('bad_arguments', 'say at least one selection')
       selectStretches(view, stretches)
-      return done({ tab: tab.id, ...selectionsShown(view) }, sourceOfNote(tab))
+      return done({ tab: tab.id, ...selectionsShown(view) }, docSource(tab.note))
     }
     case 'fold':
     case 'unfold': {
@@ -144,9 +143,6 @@ function selectionsShown(view: EditorView) {
     selections: selectionsOf(view, MOST_SELECTIONS, LONGEST_SELECTED),
     ...(more > 0 ? { more } : {}),
   }
-}
-function sourceOfNote(tab: Tab): string | null {
-  return docSource({ path: tab.note.path, shared: tab.note.shared })
 }
 function lineOf(call: Call): number {
   const line = Number(call.args.line)

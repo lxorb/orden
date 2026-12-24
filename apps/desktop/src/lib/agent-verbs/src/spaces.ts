@@ -69,14 +69,3 @@ export function writableAt(place: Place, path: string): void {
     throw new Refused('read_only', `${place.space.name} is shared with you to read`)
   }
 }
-export {
-  agentReach,
-  bytesAt,
-  judged,
-  judgedForWriting,
-  type Place,
-  placeFor,
-  reachable,
-  reachesSpace,
-  readable,
-} from '../../reader-verbs/src/api'

@@ -1,12 +1,12 @@
 import { syncStore } from '@orden/contracts'
 import { shownPath } from '@orden/markdown/shown'
-import type { AgentAnswer } from '../../automation/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 import { buried } from '../../protect/src/api'
 import { folderOf, spaceHolding, within } from '../../platform/src/api'
 import type { TrashItem } from '../../trash/src/api'
 import { reachedByOthersIn } from '../../sharing/src/api'
-import { permitted, type Call, done, need, Refused, reachable } from '../../agent-verbs/src/api'
+import { type Call, done, need, permitted } from '../../agent-verbs/src/api'
+import { reachable, Refused } from '../../reader-verbs/src/api'
 
 interface Place {
   space: Space
@@ -40,10 +40,8 @@ export async function nothingLockedWaits(item: TrashItem | null): Promise<void> 
   )
 }
 function sourceOf(rows: readonly { space: Space | null }[]): string | null {
-  const shared = [
-    ...new Set(rows.flatMap(({ space }) => (space !== null && reachedByOthersIn(space.root) ? [space.name] : []))),
-  ]
-  return shared.length ? `shared space ${shared.join(', ')}` : null
+  const shared = new Set(rows.flatMap(({ space }) => (space && reachedByOthersIn(space.root) ? [space.name] : [])))
+  return shared.size ? `shared space ${[...shared].join(', ')}` : null
 }
 async function listed(call: Call) {
   const { trash } = await import('../../trash/src/api')
@@ -56,7 +54,7 @@ async function listed(call: Call) {
     return [{ item, space: where.space, row: { id, kind, name, from: where.from, deleted } }]
   })
 }
-export async function recentlyDeleted(call: Call): Promise<AgentAnswer> {
+export async function recentlyDeleted(call: Call) {
   const op = need(call, 'op')
   const rows = await listed(call)
   if (op === 'list') {

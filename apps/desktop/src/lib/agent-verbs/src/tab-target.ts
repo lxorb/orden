@@ -2,8 +2,8 @@ import type { Tab } from '../../documents/src/api'
 import { within } from '../../platform/src/api'
 import type { TabKind } from '../../documents/src/api'
 import { type Call, maybe, need } from './call'
-import { Refused } from './problem'
-import { type Place, placeFor, tabsInReach } from './spaces'
+import { type Place, placeFor, Refused } from '../../reader-verbs/src/api'
+import { tabsInReach } from './spaces'
 
 interface Named {
   tab: Tab

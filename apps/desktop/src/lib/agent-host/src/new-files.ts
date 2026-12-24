@@ -1,26 +1,23 @@
 import { shownPath } from '@orden/markdown/shown'
 import { isCanvasTarget, isPagesTarget, isWebTarget } from '@orden/markdown/links'
-import type { AgentAnswer } from '../../automation/src/api'
 import { shownName, takenOnDisk, nameOf } from '../../platform/src/api'
 import { pairOf } from '@orden/markdown/pages'
 import { isWebAddress } from '@orden/scan/web-address'
 import { workspace } from '../../workspace/src/api'
 import { fileNamed } from '../../documents/src/api'
 import {
-  permitted,
   type Call,
   done,
   flag,
   maybe,
   need,
-  oneOf,
-  text,
-  Refused,
-  judgedForWriting,
   onDisk,
-  type Place,
+  oneOf,
+  permitted,
+  text,
   writableAt,
 } from '../../agent-verbs/src/api'
+import { judgedForWriting, type Place, Refused } from '../../reader-verbs/src/api'
 
 const FILE_KINDS = ['note', 'canvas', 'pages', 'web'] as const
 type FileKind = (typeof FILE_KINDS)[number]
@@ -31,18 +28,22 @@ export function fileKindOf(call: Call): FileKind {
   if (isWebTarget(path)) return 'web'
   return oneOf('kind', maybe(call, 'kind') ?? 'note', FILE_KINDS)
 }
+export async function blankOf(kind: 'canvas' | 'pages'): Promise<string> {
+  if (kind === 'canvas') return (await import('@orden/markdown/canvas')).blankCanvas()
+  const { blankPages } = await import('@orden/markdown/pages')
+  const { modes } = await import('../../modes/src/api')
+  return blankPages(modes.pagesPaper)
+}
 async function firstWords(call: Call, kind: Exclude<FileKind, 'note'>, name: string) {
   switch (kind) {
     case 'canvas': {
-      const { blankCanvas, readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
       const sent = text(call, 'content')
-      return sent?.trim() ? writeCanvas(readCanvas(sent)) : blankCanvas()
+      if (!sent?.trim()) return blankOf(kind)
+      const { readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
+      return writeCanvas(readCanvas(sent))
     }
-    case 'pages': {
-      const { blankPages } = await import('@orden/markdown/pages')
-      const { modes } = await import('../../modes/src/api')
-      return blankPages(modes.pagesPaper)
-    }
+    case 'pages':
+      return blankOf(kind)
     case 'web': {
       const url = maybe(call, 'url')
       if (url === null || !isWebAddress(url)) {
@@ -70,7 +71,7 @@ export async function createFile(
   place: Place,
   kind: Exclude<FileKind, 'note'>,
   make: (call: Call, place: Place, relative: string, words: string, open: boolean) => Promise<object>,
-): Promise<AgentAnswer> {
+) {
   const relative = fileNamed(judgedForWriting(need(call, 'path')), kind)
   const path = onDisk(place, relative)
   writableAt(place, path)

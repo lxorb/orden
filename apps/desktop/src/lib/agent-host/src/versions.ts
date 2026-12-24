@@ -1,23 +1,10 @@
 import { shownPath } from '@orden/markdown/shown'
-import type { AgentAnswer } from '../../automation/src/api'
 import { notePath, versionKept } from '../../platform/src/api'
 import { type Version, versionsOf, versionText } from '../../history/src/api'
-import {
-  permitted,
-  type Call,
-  done,
-  need,
-  Refused,
-  judged,
-  judgedForWriting,
-  onDisk,
-  type Place,
-  placeOf,
-  sharedSource,
-} from '../../agent-verbs/src/api'
-import { readable } from '../../reader-verbs/src/api'
+import { type Call, done, need, onDisk, permitted, placeOf, sharedSource } from '../../agent-verbs/src/api'
+import { judged, judgedForWriting, type Place, readable, Refused } from '../../reader-verbs/src/api'
 import { notes } from './docs'
-import { at, judgedNote, noteWritten, writing } from './written'
+import { at, noteWritten, Writing } from './written'
 
 function idOf(version: Version): string {
   return `${version.path === null ? 'account' : 'device'}:${version.at}`
@@ -26,7 +13,7 @@ function located(call: Call, writes: boolean): { place: Place; relative: string 
   const asked = (writes ? judgedForWriting : judged)(need(call, 'path'))
   return { place: placeOf(call), relative: notePath(asked) ?? asked }
 }
-export async function listVersions(call: Call): Promise<AgentAnswer> {
+export async function listVersions(call: Call) {
   const { place, relative } = located(call, false)
   const versions = await versionsOf(await readable(call, onDisk(place, relative), relative))
   return done(
@@ -39,10 +26,10 @@ export async function listVersions(call: Call): Promise<AgentAnswer> {
     sharedSource(place, relative),
   )
 }
-export async function restoreVersion(call: Call): Promise<AgentAnswer> {
+export async function restoreVersion(call: Call) {
   const { place, relative } = located(call, true)
-  const note = await writing(call, { place, relative })
-  const path = judgedNote(note).reached
+  const note = await Writing.of(call, { place, relative })
+  const path = note.judged.reached
   if (path === null) throw new Refused('no_such_file', `there is no note at ${relative}`)
   const wanted = need(call, 'version')
   const version = (await versionsOf(path)).find((one) => idOf(one) === wanted)
@@ -50,7 +37,7 @@ export async function restoreVersion(call: Call): Promise<AgentAnswer> {
     throw new Refused('no_such_version', `${relative} has no version ${wanted}: list_versions`)
   }
   const words = await versionText(version, path)
-  const now = await notes.readNote(at(judgedNote(note)), path, ['text'])
+  const now = await notes.readNote(at(note.judged), path, ['text'])
   const when = new Date(version.at).toISOString().slice(0, 16).replace('T', ' ')
   await permitted(call, 'deleting', `Put back ${shownPath(relative)} as it was at ${when}`)
   if (now.text && !(await versionKept(path, now.text))) {
