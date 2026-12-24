@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 
 import { drags } from '../../ui-kit/src/api'
 import { holdPanes, letPanes, SidebarWidth } from './sidebar-width.svelte'
