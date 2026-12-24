@@ -14,6 +14,7 @@ export interface Heard {
   read(who: Who, seq: number): void
   here(who: Who[]): void
   profile(who: Who): void
+  scheduled(): void
   state(open: boolean): void
   ended(): void
 }
@@ -173,6 +174,9 @@ export class ChatSocket implements Live {
         break
       case 'profile':
         this.heard.profile(frame.who)
+        break
+      case 'scheduled':
+        this.heard.scheduled()
         break
       case 'placed':
       case 'refused':

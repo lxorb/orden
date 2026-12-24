@@ -49,6 +49,7 @@ export type ServerFrame =
   | { t: 'read'; who: Who; seq: number }
   | { t: 'here'; who: Who[] }
   | { t: 'profile'; who: Who }
+  | { t: 'scheduled' }
 export const text = (frame: ClientFrame | ServerFrame | ChatPoke): string => JSON.stringify(frame)
 export interface ChatPoke {
   t: 'chat'
@@ -414,6 +415,8 @@ export function serverFrameOf(raw: string): ServerFrame | null {
     }
     case 'profile':
       return isWho(value.who) ? { t: 'profile', who: value.who } : null
+    case 'scheduled':
+      return { t: 'scheduled' }
     default:
       return null
   }

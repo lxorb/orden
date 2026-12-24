@@ -289,6 +289,7 @@ describe('the socket', () => {
     { t: 'read', who: 'user:lucile', seq: 7 },
     { t: 'here', who: ['user:lucile', 'program:ci'] },
     { t: 'profile', who: 'user:lucile' },
+    { t: 'scheduled' },
   ]
   it.each(server.map((frame) => [frame.t, frame] as const))('carries the object’s %s', (_, frame) => {
     expect(serverFrameOf(text(frame))).toEqual(frame)
