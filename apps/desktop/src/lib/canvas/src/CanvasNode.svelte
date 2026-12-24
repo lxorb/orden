@@ -489,6 +489,7 @@
   }
   .node.bare .card,
   .node.bare .editor :global(#write) {
+    --table-edge: 6px;
     padding: 4px 6px;
     color: var(--card-colour, var(--text));
     font-size: var(--card-size, 16px);
@@ -685,6 +686,7 @@
   }
   .editor :global(#write) {
     max-width: none;
+    --table-edge: 12px;
     margin: 0;
     padding: 8px 12px;
     font-size: var(--card-size, 13px);

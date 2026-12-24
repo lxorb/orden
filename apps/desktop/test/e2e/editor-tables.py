@@ -151,6 +151,8 @@ def reshaped(page) -> None:
 def wide(page) -> None:
     note = Note(DRIVE, page, f"{WIDE}\n\n> {WIDE.replace(chr(10), chr(10) + '> ')}\n\nend§")
     page.locator(".cm-content td").nth(8).wait_for()
+    for at in range(2):
+        page.locator(".cm-content .orden-table").nth(at).locator("td").first.focus()
     for scroller, table in ((".cm-scroller", ".orden-table-scroll"), (".scroller:has(article.orden-write)", ".reading-table")):
         spill = page.evaluate("(one) => { const box = document.querySelector(one); return box.scrollWidth - box.clientWidth }", scroller)
         check(spill <= 1, f"a wide table pushes the whole note {spill}px sideways in {scroller}")
