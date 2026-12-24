@@ -725,10 +725,17 @@ export interface Settling {
   forget: (id: string) => void
   busy?: (id: string) => boolean
 }
-const ASIDE = '.orden-moving-'
-const ownHidden = (path: string) => path.split(/[\\/]/).some((name) => hiddenName(name) && !name.startsWith(ASIDE))
-function aside(path: string, id: string): string {
-  return joined(folderOf(path), `${ASIDE}${hash32(id).toString(36)}`)
+const FORMER_ASIDE = '.orden-moving-'
+const ownHidden = (path: string) =>
+  path.split(/[\\/]/).some((name) => hiddenName(name) && !name.startsWith(FORMER_ASIDE))
+const ASIDE_KEEPS = 40
+function aside(entry: EntryRow, at: string): string {
+  const mark = ` (moving ${hash32(entry.id).toString(36)})`
+  const name = nameOf(entry.local_path).replace(/^\.+/, '')
+  const end = entry.kind === 'folder' ? '' : (/\.[^\s.]{1,16}$/.exec(name)?.[0] ?? '')
+  const stem = name.slice(0, name.length - end.length)
+  const short = stem.endsWith(mark) ? stem.slice(0, -mark.length) : Array.from(stem).slice(0, ASIDE_KEEPS).join('')
+  return joined(folderOf(at), `${short}${mark}${end}`)
 }
 export async function leftBehind(space: SpaceState, folder: string) {
   const { disk } = space
@@ -765,11 +772,12 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
         work,
       )
       .catch(() => false)
-  const moves = async (entry: EntryRow, to: string) => {
+  const still = (entry: EntryRow, to: string) => space.paths().get(entry.id) === to
+  const moves = async (entry: EntryRow, to: string, holds = () => still(entry, to)) => {
     const from = entry.local_path
     if (!from || from === to || withInside(entry).some((one) => busy(one.id))) return false
     const move = async (act: Act) => {
-      if (!hiddenPath(to) && space.paths().get(entry.id) !== to) return false
+      if (!holds()) return false
       const kind = entry.kind === 'folder' ? 'folder' : 'file'
       await act(entry.id, { t: 'move', from, to }, (hands) => hands.move(full(from), full(to), kind))
       carry(space, entry, to, moved)
@@ -784,6 +792,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     if (!done) await lostFrom(entry, from)
     return done
   }
+  const stepsAside = (entry: EntryRow, at = entry.local_path) => moves(entry, aside(entry, at), () => true)
   const going = new Map<string, Read | null>()
   const toGo = async (entry: EntryRow): Promise<Read | 'folder' | null> => {
     if (entry.kind === 'folder') return entry.kind
@@ -896,7 +905,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     for (let at = folder; at; at = folderOf(at)) {
       const holder = space.heldAt(at)
       if (!holder || holder.kind === 'folder') continue
-      if (busy(holder.id) || !(await moves(holder, aside(holder.local_path, holder.id)))) return false
+      if (busy(holder.id) || !(await stepsAside(holder))) return false
     }
     return true
   }
@@ -934,8 +943,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       const want = wanted.get(entry.id)
       if (want === undefined || !entry.local_path || entry.local_path === want) continue
       if (space.key(want).startsWith(space.key(`${entry.local_path}${SEP}`))) {
-        const out = aside(entry.local_path, entry.id)
-        if (!(await moves(entry, out))) continue
+        if (!(await stepsAside(entry))) continue
         progress += 1
         continue
       }
@@ -943,11 +951,10 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       const holder = space.heldAt(want)
       if (holder && holder !== entry && busy(holder.id)) continue
       if (holder && holder !== entry) {
-        const out = aside(holder.local_path, holder.id)
-        if (!(await moves(holder, out))) continue
+        if (!(await stepsAside(holder))) continue
       } else if (!holder && (await disk.exists(full(want)))) {
         if (inside(want, entry.local_path) && (await holdsOnly(want, entry.local_path))) {
-          if (await moves(entry, aside(want, entry.id))) progress += 1
+          if (await stepsAside(entry, want)) progress += 1
           continue
         }
         const orphan = [...space.emptied].find((one) => space.key(one) === space.key(want))
