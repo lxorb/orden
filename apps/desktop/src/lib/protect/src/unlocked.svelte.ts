@@ -125,7 +125,7 @@ class Unlocks {
   private readonly relock = new Relock(
     'orden:protect-lock',
     () => RELOCK_MINUTES,
-    () => this.shutAll(),
+    () => this.shutThe(this.open),
   )
   private provenUntil = 0
   private watching = false
@@ -165,33 +165,27 @@ class Unlocks {
   lockAll(): void {
     this.relock.lock()
   }
-  private shutAll(): void {
-    this.provenUntil = 0
-    if (!this.open.size) return
-    this.open = new Set()
-    this.shutting()
-  }
-  private remapped(to: (one: string) => string): void {
-    this.agents = new Set([...this.agents].map(to))
-    this.open = new Set([...this.open].map(to))
+  private remapped(to: (root: string, key: string) => Pick<Lock, 'root' | 'key'> | null): void {
+    const named = (one: string) => {
+      const [root = '', key = ''] = one.split('\u0000')
+      const now = to(root, key)
+      return now ? keyOf(now) : one
+    }
+    this.agents = new Set([...this.agents].map(named))
+    this.open = new Set([...this.open].map(named))
   }
   moved(from: string, to: string, root: string | null): void {
     if (root === null || !this.open.size) return
     const was = relativeTo(root, from)
     const now = relativeTo(root, to)
-    this.remapped((one) => {
-      const [at = '', key = ''] = one.split('\u0000')
-      if (!key || !samePath(at, root)) return one
-      const moved = movedTo(key, was, now, root)
-      return moved === null ? one : keyOf({ root: at, key: moved })
+    this.remapped((at, key) => {
+      const moved = key && samePath(at, root) ? movedTo(key, was, now, root) : null
+      return moved === null ? null : { root: at, key: moved }
     })
   }
   spaceMoved(from: string, to: string): void {
     if (!this.open.size) return
-    this.remapped((one) => {
-      const [at = '', key = ''] = one.split('\u0000')
-      return samePath(at, from) ? keyOf({ root: to, key }) : one
-    })
+    this.remapped((at, key) => (samePath(at, from) ? { root: to, key } : null))
   }
   private watch(): void {
     if (this.watching) return
