@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { decodeTarget, findLinks } from '@orden/markdown/links'
 import { extracted, splitAt } from './carve'
 import { merged } from './composer'
-import { linkTo } from './link-format'
+import { linkTo } from './api'
 
 describe('merging one note into another', () => {
   test('puts a rule at the seam and keeps both texts', () => {
