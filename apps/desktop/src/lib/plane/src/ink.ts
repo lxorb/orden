@@ -10,7 +10,18 @@ import {
   type InkTool,
   roundedTo,
 } from '@orden/markdown/canvas'
-import { around, awayFromSegment, type Box, grown, insidePolygon, type Point, within } from './geometry'
+import {
+  around,
+  awayFromSegment,
+  type Box,
+  centreOf,
+  cornersOf,
+  grown,
+  insidePolygon,
+  type Point,
+  spotIn,
+  within,
+} from './geometry'
 
 export interface InkStyle {
   thinning: number
@@ -23,84 +34,22 @@ export interface InkStyle {
   grain: boolean
   size: number
 }
+const PLAIN = { opacity: 1, multiply: false, taper: 0, nib: null, grain: false }
+const flow = (size: number, thinning: number, smoothing: number, streamline: number) => ({
+  ...PLAIN,
+  size,
+  thinning,
+  smoothing,
+  streamline,
+})
 export const INK_STYLES: Record<InkTool, InkStyle> = {
-  pen: {
-    thinning: 0.12,
-    smoothing: 0.5,
-    streamline: 0.5,
-    opacity: 1,
-    multiply: false,
-    taper: 0,
-    nib: null,
-    grain: false,
-    size: 2,
-  },
-  fountain: {
-    thinning: 0.75,
-    smoothing: 0.55,
-    streamline: 0.45,
-    opacity: 1,
-    multiply: false,
-    taper: 12,
-    nib: null,
-    grain: false,
-    size: 4,
-  },
-  pencil: {
-    thinning: 0.45,
-    smoothing: 0.4,
-    streamline: 0.35,
-    opacity: 0.9,
-    multiply: true,
-    taper: 4,
-    nib: null,
-    grain: true,
-    size: 3.5,
-  },
-  marker: {
-    thinning: 0,
-    smoothing: 0.6,
-    streamline: 0.55,
-    opacity: 0.95,
-    multiply: false,
-    taper: 0,
-    nib: null,
-    grain: false,
-    size: 8,
-  },
-  highlighter: {
-    thinning: 0,
-    smoothing: 0.7,
-    streamline: 0.6,
-    opacity: 0.32,
-    multiply: true,
-    taper: 0,
-    nib: null,
-    grain: false,
-    size: 18,
-  },
-  brush: {
-    thinning: 0.85,
-    smoothing: 0.6,
-    streamline: 0.4,
-    opacity: 0.95,
-    multiply: false,
-    taper: 26,
-    nib: null,
-    grain: false,
-    size: 7,
-  },
-  calligraphy: {
-    thinning: 0.3,
-    smoothing: 0.5,
-    streamline: 0.45,
-    opacity: 1,
-    multiply: false,
-    taper: 0,
-    nib: -40,
-    grain: false,
-    size: 9,
-  },
+  pen: flow(2, 0.12, 0.5, 0.5),
+  fountain: { ...flow(4, 0.75, 0.55, 0.45), taper: 12 },
+  pencil: { ...flow(3.5, 0.45, 0.4, 0.35), taper: 4, opacity: 0.9, multiply: true, grain: true },
+  marker: { ...flow(8, 0, 0.6, 0.55), opacity: 0.95 },
+  highlighter: { ...flow(18, 0, 0.7, 0.6), opacity: 0.32, multiply: true },
+  brush: { ...flow(7, 0.85, 0.6, 0.4), taper: 26, opacity: 0.95 },
+  calligraphy: { ...flow(9, 0.3, 0.5, 0.45), nib: -40 },
 }
 export const ribbons = (style: InkStyle): boolean => style.nib !== null
 export function inkOpacity(stroke: InkStroke): number {
@@ -442,23 +391,13 @@ export function strokesInLasso(strokes: readonly InkStroke[], lasso: readonly Po
     .map((stroke) => stroke.id)
 }
 export function cardsInLasso(
-  nodes: readonly { id: string; x: number; y: number; width: number; height: number }[],
+  nodes: readonly ({ id: string } & Box)[],
   lasso: readonly Point[],
   partly = false,
 ): string[] {
   if (lasso.length < 3) return []
   return nodes
-    .filter((node) => {
-      const corners = [
-        { x: node.x, y: node.y },
-        { x: node.x + node.width, y: node.y },
-        { x: node.x, y: node.y + node.height },
-        { x: node.x + node.width, y: node.y + node.height },
-      ]
-      return partly
-        ? insidePolygon(lasso, { x: node.x + node.width / 2, y: node.y + node.height / 2 })
-        : corners.every((corner) => insidePolygon(lasso, corner))
-    })
+    .filter((node) => (partly ? [centreOf(node)] : cornersOf(node)).every((spot) => insidePolygon(lasso, spot)))
     .map((node) => node.id)
 }
 export interface InkTransform {
@@ -510,7 +449,7 @@ export function assisted(stroke: InkStroke): Assisted | null {
     for (const point of points) worst = Math.max(worst, awayFromSegment(point, first, last))
     return worst <= ends * STRAIGHT ? 'line' : null
   }
-  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const middle = centreOf(box)
   const radii = points.map((point) => Math.hypot(point.x - middle.x, point.y - middle.y))
   const mean = radii.reduce((sum, one) => sum + one, 0) / radii.length
   if (mean === 0) return null
@@ -519,20 +458,15 @@ export function assisted(stroke: InkStroke): Assisted | null {
 }
 const SIDES = 64
 export function tidyShape(stroke: InkStroke, shape: Assisted): InkStroke {
-  const box = strokeBox(stroke)
-  const room = stroke.size
-  const inner = {
-    x: box.x + room,
-    y: box.y + room,
-    width: Math.max(0, box.width - 2 * room),
-    height: Math.max(0, box.height - 2 * room),
-  }
+  const inner = grown(strokeBox(stroke), -stroke.size)
+  const first = stroke.points[0]
   const last = stroke.points[stroke.points.length - 1]
   const span = last?.t ?? 0
   const at = (points: Point[]): InkStroke => ({
     ...stroke,
-    points: points.map((point, index) => ({
-      ...point,
+    points: points.map(({ x, y }, index) => ({
+      x,
+      y,
       pressure: 0.6,
       tiltX: 0,
       tiltY: 0,
@@ -540,33 +474,16 @@ export function tidyShape(stroke: InkStroke, shape: Assisted): InkStroke {
     })),
   })
   switch (shape) {
-    case 'line': {
-      const first = stroke.points[0]
-      if (!first || !last) return stroke
-      return at([
-        { x: first.x, y: first.y },
-        { x: last.x, y: last.y },
-      ])
-    }
+    case 'line':
+      return first && last ? at([first, last]) : stroke
     case 'rectangle':
-      return at([
-        { x: inner.x, y: inner.y },
-        { x: inner.x + inner.width, y: inner.y },
-        { x: inner.x + inner.width, y: inner.y + inner.height },
-        { x: inner.x, y: inner.y + inner.height },
-        { x: inner.x, y: inner.y },
-      ])
-    case 'ellipse': {
-      const middle = { x: inner.x + inner.width / 2, y: inner.y + inner.height / 2 }
-      const points: Point[] = []
-      for (let one = 0; one <= SIDES; one++) {
-        const angle = (one / SIDES) * Math.PI * 2
-        points.push({
-          x: middle.x + (Math.cos(angle) * inner.width) / 2,
-          y: middle.y + (Math.sin(angle) * inner.height) / 2,
-        })
-      }
-      return at(points)
-    }
+      return at([...cornersOf(inner), spotIn(inner, 0, 0)])
+    case 'ellipse':
+      return at(
+        Array.from({ length: SIDES + 1 }, (_, one) => {
+          const angle = (one / SIDES) * Math.PI * 2
+          return spotIn(inner, (1 + Math.cos(angle)) / 2, (1 + Math.sin(angle)) / 2)
+        }),
+      )
   }
 }

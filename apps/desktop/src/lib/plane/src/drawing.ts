@@ -52,7 +52,8 @@ export async function planeSvg(plane: PlaneShown): Promise<string | null> {
   await linkHostsRead(canvas.nodes)
   const faces = await pdfFaces(canvas.nodes, { note: plane.note, root: drawing.root }, drawing.reach)
   const holder = document.createElement('div')
-  holder.innerHTML = canvasSvg(canvas, drawing.palette, drawing.path, drawing.root, true, false, faces, view)
+  const { palette, path, root } = drawing
+  holder.innerHTML = canvasSvg(canvas, palette, { path, root, plain: true, faces }, view)
   const picture = holder.firstElementChild
   if (!(picture instanceof SVGSVGElement)) return null
   picture.removeAttribute('width')

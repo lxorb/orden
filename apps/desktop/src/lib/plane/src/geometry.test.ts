@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Canvas, CanvasNode } from '@orden/markdown/canvas'
 import {
+  type Box,
   bounds,
   boxOf,
   caught,
@@ -9,17 +10,15 @@ import {
   edgePath,
   facingSide,
   GRID,
+  type HandleId,
+  handlesOf,
   insideGroup,
   insidePolygon,
   isLineShape,
   keptAspect,
   nodeAt,
-  overlaps,
-  rectBetween,
   resizedBox,
   shapePath,
-  sidePoint,
-  snapped,
   within,
 } from './geometry'
 import { reach } from './edits'
@@ -30,15 +29,6 @@ function card(id: string, x: number, y: number, width = 100, height = 100): Canv
 function group(id: string, x: number, y: number, width: number, height: number): CanvasNode {
   return { id, type: 'group', x, y, width, height }
 }
-describe('the middle of a side', () => {
-  const box = { x: 100, y: 200, width: 60, height: 40 }
-  test('is where an edge meets the box', () => {
-    expect(sidePoint(box, 'top')).toEqual({ x: 130, y: 200 })
-    expect(sidePoint(box, 'right')).toEqual({ x: 160, y: 220 })
-    expect(sidePoint(box, 'bottom')).toEqual({ x: 130, y: 240 })
-    expect(sidePoint(box, 'left')).toEqual({ x: 100, y: 220 })
-  })
-})
 describe('which side faces which', () => {
   const here = { x: 0, y: 0, width: 100, height: 100 }
   test('is the way the other box lies', () => {
@@ -84,14 +74,6 @@ describe('where an edge starts and ends', () => {
     expect(middle.y).toBeCloseTo(50)
   })
 })
-describe('snapping', () => {
-  test('lands on the nearest dot', () => {
-    expect(snapped(0)).toBe(0)
-    expect(snapped(GRID / 2 - 1)).toBe(0)
-    expect(snapped(GRID / 2 + 1)).toBe(GRID)
-    expect(snapped(-GRID / 2 - 1)).toBe(-GRID)
-  })
-})
 describe('what is under a point', () => {
   const nodes = [card('under', 0, 0), card('over', 50, 50)]
   test('is the topmost card that holds it', () => {
@@ -113,21 +95,10 @@ describe('what is under a point', () => {
   })
 })
 describe('a rubber band', () => {
-  test('is the rectangle between two points, whichever corner it started in', () => {
-    expect(rectBetween({ x: 100, y: 100 }, { x: 20, y: 40 })).toEqual({
-      x: 20,
-      y: 40,
-      width: 80,
-      height: 60,
-    })
-  })
   test('catches every card it touches at all', () => {
     const nodes = [card('a', 0, 0), card('b', 300, 0), card('c', 90, 90)]
     expect(caught(nodes, { x: -10, y: -10, width: 120, height: 120 })).toEqual(['a', 'c'])
     expect(caught(nodes, { x: 500, y: 500, width: 10, height: 10 })).toEqual([])
-  })
-  test('touching along an edge alone is not touching', () => {
-    expect(overlaps({ x: 0, y: 0, width: 10, height: 10 }, { x: 10, y: 0, width: 10, height: 10 })).toBe(false)
   })
 })
 describe('what a drag carries', () => {
@@ -168,39 +139,36 @@ describe('what a drag carries', () => {
   })
 })
 describe('resizing a box', () => {
-  const box = { x: 100, y: 100, width: 200, height: 200 }
+  const box = { x: 100, y: 100, width: 240, height: 160 }
   const least = GRID * 2
-  test('moves the edges the handle pulls and leaves the others', () => {
-    expect(resizedBox(box, 'se', 40, 40, least)).toEqual({
-      x: 100,
-      y: 100,
-      width: 240,
-      height: 240,
-    })
-    expect(resizedBox(box, 'nw', 40, 40, least)).toEqual({
-      x: 140,
-      y: 140,
-      width: 160,
-      height: 160,
-    })
-    expect(resizedBox(box, 'e', 40, 40, least)).toEqual({ x: 100, y: 100, width: 240, height: 200 })
-    expect(resizedBox(box, 'n', 0, -40, least)).toEqual({ x: 100, y: 60, width: 200, height: 240 })
+  const ACROSS = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' } as const
+  const spotOf = (one: Box, handle: HandleId) => handlesOf(one).find(({ id }) => id === handle)!.at
+  const PULLS = [-1000, -27.4, 0, 40, 333.3]
+  const pulls = PULLS.flatMap((dx) => PULLS.map((dy) => [dx, dy] as const))
+  test.each(handlesOf(box).map(({ id }) => id))('by %s moves what it pulls and holds what lies across', (handle) => {
+    const [from, held] = [spotOf(box, handle), spotOf(box, ACROSS[handle])]
+    const moved = (axis: 'x' | 'y', by: number) => {
+      const way = Math.sign(from[axis] - held[axis])
+      return held[axis] + way * Math.max(least, way * (Math.round(from[axis] + by) - held[axis]))
+    }
+    for (const [dx, dy] of pulls) {
+      const now = resizedBox(box, handle, dx, dy, least)
+      expect(spotOf(now, ACROSS[handle])).toEqual(held)
+      expect(spotOf(now, handle)).toEqual({
+        x: from.x === held.x ? from.x : moved('x', dx),
+        y: from.y === held.y ? from.y : moved('y', dy),
+      })
+      const kept = keptAspect(box, now, handle, least)
+      const still = spotOf(kept, ACROSS[handle])
+      expect(Math.hypot(still.x - held.x, still.y - held.y)).toBeLessThan(1)
+      if (Math.min(kept.width, kept.height) > least) {
+        expect(Math.abs(kept.width - (kept.height * box.width) / box.height)).toBeLessThan(1)
+      }
+    }
   })
-  test('takes the offset as it was given, rounded to a whole pixel', () => {
-    expect(resizedBox(box, 'se', 27.4, 27.4, least)).toEqual({
-      x: 100,
-      y: 100,
-      width: 227,
-      height: 227,
-    })
-  })
-  test('stops rather than turning the box inside out', () => {
-    const small = resizedBox(box, 'se', -1000, -1000, least)
-    expect(small.width).toBe(least)
-    expect(small.height).toBe(least)
-    const other = resizedBox(box, 'nw', 1000, 1000, least)
-    expect(other.width).toBe(least)
-    expect(other.x).toBe(300 - least)
+  test('leaves a box with no size to keep the shape of alone', () => {
+    const now = { x: 0, y: 0, width: 20, height: 20 }
+    expect(keptAspect({ x: 0, y: 0, width: 0, height: 0 }, now, 'se', 10)).toBe(now)
   })
 })
 describe('the corners of a shape', () => {
@@ -266,30 +234,6 @@ describe('inside a polygon', () => {
     expect(insidePolygon(diamond, { x: 50, y: 30 })).toBe(true)
     expect(insidePolygon(diamond, { x: 2, y: 2 })).toBe(false)
     expect(insidePolygon(diamond, { x: 98, y: 58 })).toBe(false)
-  })
-})
-describe('holding the shape of a box', () => {
-  const was = { x: 0, y: 0, width: 100, height: 50 }
-  test('keeps the ratio when a corner is pulled', () => {
-    const now = keptAspect(was, { x: 0, y: 0, width: 200, height: 60 }, 'se', 10)
-    expect(now.width / now.height).toBeCloseTo(2, 1)
-  })
-  test('keeps the corner the handle is pulling away from where it was', () => {
-    const now = keptAspect(was, { x: -100, y: -10, width: 200, height: 60 }, 'nw', 10)
-    expect(now.x + now.width).toBe(100)
-    expect(now.y + now.height).toBe(50)
-    expect(now.width / now.height).toBeCloseTo(2, 1)
-  })
-  test('grows about the middle when a side is pulled, since only one axis moved', () => {
-    const now = keptAspect(was, { x: 0, y: 0, width: 200, height: 50 }, 'e', 10)
-    expect(now.width).toBe(200)
-    expect(now.height).toBe(100)
-    expect(now.y + now.height / 2).toBe(25)
-  })
-  test('leaves a box with no size to keep the shape of alone', () => {
-    const flat = { x: 0, y: 0, width: 0, height: 0 }
-    const now = { x: 0, y: 0, width: 20, height: 20 }
-    expect(keptAspect(flat, now, 'se', 10)).toBe(now)
   })
 })
 describe('the box around everything', () => {

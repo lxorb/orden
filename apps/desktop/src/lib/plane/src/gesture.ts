@@ -2,7 +2,7 @@ import { settledTurn, TURN_DEADBAND } from '../../camera/src/api'
 import { type InkPoint, type InkTool, SHAPES, type Side } from '@orden/markdown/canvas'
 import type { PenAsk } from './contacts'
 import { type Drawn, drawnFrom, drawnOn, drawnTo } from './drawn'
-import { type Box, type HandleId, isLineShape, type Point, within } from './geometry'
+import { type Box, centreOf, facing, grown, type HandleId, isLineShape, type Point, within } from './geometry'
 import { assisted, type InkTransform, leadPoint, rubbedBetween, tidyShape } from './ink'
 
 const MODES = ['select', 'hand', 'draw', 'erase', 'lasso'] as const
@@ -368,9 +368,7 @@ function pressed(held: Pressed, input: Down, context: Context): Step {
 function carrying(held: Pressed, input: Down, context: Context, box: Box): Step | null {
   if (input.hit.ink) return inkHeld(held, input, context)
   if (input.hit.handle) return select(held, input, context)
-  const slack = FORGIVING / context.scale
-  const around = { x: box.x - slack, y: box.y - slack, width: box.width + 2 * slack, height: box.height + 2 * slack }
-  if (!within(around, input.at)) return null
+  if (!within(grown(box, FORGIVING / context.scale), input.at)) return null
   return go(held, { kind: 'drag', ids: [...context.picked], from: input.at, screen: input.screen, dx: 0, dy: 0 })
 }
 function inkHeld(held: Pressed, { hit, at }: Down, context: Context): Step {
@@ -520,7 +518,7 @@ function onPinch(machine: Pressed, one: Of<'pinch'>, input: Move): Step {
 }
 export function inkBy({ how, box, from, to }: Of<'ink'>): Partial<InkTransform> {
   if (how === 'move') return { dx: to.x - from.x, dy: to.y - from.y }
-  const about = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const about = centreOf(box)
   if (how === 'turn') return { about, turn: angleOf(about, to) - angleOf(about, from) }
   const was = between(from, about)
   const scale = was > Math.max(box.width, box.height, 1) * 0.05 ? Math.max(0.05, between(to, about) / was) : 1
@@ -586,12 +584,6 @@ function released(one: Gesture, press: Press, { at, screen, hit, lift }: Up, con
     case 'ink':
       return one.to === one.from ? [] : [{ do: 'write' }]
   }
-}
-function facing(from: Point, to: Point): Side {
-  const across = to.x - from.x
-  const down = to.y - from.y
-  if (Math.abs(across) >= Math.abs(down)) return across >= 0 ? 'right' : 'left'
-  return down >= 0 ? 'bottom' : 'top'
 }
 const HOLDS: ReadonlySet<Gesture['kind']> = new Set<Gesture['kind']>(['pan', 'drag', 'ink'])
 function onHeld(machine: Machine, context: Context): Step {
