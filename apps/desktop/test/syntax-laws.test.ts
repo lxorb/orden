@@ -12,6 +12,7 @@ const AT = [
   'apps/desktop/src/lib/a/src/A.svelte',
   'services/sync/src/a.ts',
   'apps/desktop/src/lib/a/src/a.test.ts',
+  'apps/desktop/src/lib/a/test/fakes.ts',
 ]
 test.each(syntaxBroken)('the law $name is heard over $code', ({ name, code }) => {
   const rules = syntaxRules as Record<string, Rule.RuleModule>
@@ -43,6 +44,7 @@ test('every law is on for the files it names, whatever other laws the same files
     ['note-writes', 'account-token', 'ime-keys', 'typed-surfaces'],
     ['stored-fetch'],
     ['read-by-path', 'empty-passes'],
+    ['read-by-path', 'fakes-api'],
   ])
 })
 test('no list of forbidden forms is given twice, since the second would replace the first', async () => {
