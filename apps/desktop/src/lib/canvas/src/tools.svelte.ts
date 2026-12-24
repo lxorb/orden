@@ -1,7 +1,6 @@
 import { type InkTool } from '@orden/markdown/canvas'
 import { drawnWidth, nibFor, pens } from './pens.svelte'
-import { DEFAULT_INK } from '../../plane/src/api'
-import { type Tool } from './pointer'
+import { DEFAULT_INK, type Tool } from '../../plane/src/api'
 
 export const HOLD = 250
 const SPRUNG: ReadonlySet<Tool> = new Set<Tool>(['lasso'])

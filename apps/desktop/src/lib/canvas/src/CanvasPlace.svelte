@@ -2,7 +2,7 @@
   import { CanvasKey } from '../../ui-controls/src/api'
   import { isShape } from '@orden/markdown/canvas'
   import { hinted, PLACING } from './glyphs'
-  import { type Tool } from './pointer'
+  import type { Tool } from '../../plane/src/api'
   import { tools } from './tools.svelte'
 
   const { onchoose }: { onchoose: (tool: Tool) => void } = $props()

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import type { Canvas, CanvasEdge, CanvasNode, Side } from '@orden/markdown/canvas'
-import { edgeEnds, edgeMiddle, boxOf, SIDES, sidePoint } from '../../plane/src/api'
-import { hitAt, type Where } from './hit'
+import { edgeEnds, edgeMiddle, boxOf, hitAt, SIDES, sidePoint } from './api'
+
+type Where = Parameters<typeof hitAt>[0]
 
 const card = (id: string, x: number, y: number): CanvasNode => ({
   id,

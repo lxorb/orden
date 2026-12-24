@@ -12,7 +12,6 @@
   import { said, surfaceScrollbar, tabKeys, viewport, menu, type MenuEntry } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import {
-    type Asked,
     barOver,
     boxStyle,
     type BarRoom,
@@ -29,11 +28,9 @@
     atRest,
     type Found,
     freeScroll,
-    type Hit,
     LEAST_TEXT,
     matches,
     middleDrag,
-    NOTHING,
     nudged,
     pasteText,
     Pointing,
@@ -41,8 +38,6 @@
     run,
     sections,
     Stage,
-    tapped,
-    type Tool,
     toolPressed,
     tools,
     typing,
@@ -56,6 +51,11 @@
   import PagesZoom from './PagesZoom.svelte'
   import { ctrlWheelZoom, heldGestures, NOTCH, pinching, turnOf, wheelEase } from '../../camera/src/api'
   import {
+    type Asked,
+    type Hit,
+    NOTHING,
+    tapped,
+    type Tool,
     type Box,
     DEFAULT_INK,
     grown,
