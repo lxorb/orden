@@ -15,7 +15,7 @@ const FILES = svelteFiles(LIB).map((path) => ({
   path: path.slice(LIB.length),
   source: readFileSync(path, 'utf8'),
 }))
-const PANES = FILES.filter((one) => one.source.includes('orden-setting'))
+const PANES = FILES.filter((one) => /\borden-setting\b|<(\w+)?Setting\b/.test(one.source))
 const ROWS = PANES.filter((one) => !one.path.startsWith('views/'))
 const styleOf = (source: string) => /<style>([\s\S]*)<\/style>/.exec(source)?.[1] ?? ''
 const NOT_VALUES = [
@@ -39,6 +39,12 @@ describe('a setting', () => {
   })
   test('draws no field of its own', () => {
     const own = PANES.filter(({ source }) => /class="[^"]*\binline\b|\.inline\b/.test(source))
+    expect(own.map((one) => one.path)).toEqual([])
+  })
+  test('that is pressed or typed into as a whole row is the one of the kit', () => {
+    const own = PANES.filter(({ path }) => !path.startsWith('ui-controls/')).filter(({ source }) =>
+      /<label\b[^>]*\borden-setting\b|class="orden-setting [^"]*\bpressable\b/.test(source),
+    )
     expect(own.map((one) => one.path)).toEqual([])
   })
   test('puts its value in the one column, not at a width of its own', () => {

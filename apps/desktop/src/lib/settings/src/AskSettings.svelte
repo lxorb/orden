@@ -64,7 +64,7 @@
 </script>
 
 <div class="asker">
-  <button class="orden-setting setting ask" disabled={busy} onclick={() => void ask()}>
+  <button class="orden-setting ask" disabled={busy} onclick={() => void ask()}>
     <svg class="spark" viewBox="0 0 13 13" aria-hidden="true"><path d={SPARK} /></svg>
     <span class="name">Ask AI “{said}”</span>
   </button>
@@ -177,6 +177,7 @@
     min-width: 0;
   }
   .row small {
+    margin: 0;
     color: var(--muted);
     font-size: var(--text-xs);
   }

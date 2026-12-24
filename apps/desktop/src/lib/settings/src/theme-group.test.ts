@@ -11,7 +11,7 @@ const snippet = (name: string) => {
   const start = PANEL.indexOf(`{#snippet ${name}()}`)
   return start < 0 ? '' : PANEL.slice(start, PANEL.indexOf('{/snippet}', start))
 }
-const named = (source: string) => [...source.matchAll(/<span class="name">([^<{]+)<\/span>/g)].map((hit) => hit[1])
+const named = (source: string) => [...source.matchAll(/<Setting label="([^"]+)"/g)].map((hit) => hit[1])
 describe('the Theme group in Appearance', () => {
   test('is found by Settings search, and each link lands on a row that carries its name', () => {
     const rows = named(snippet('themeTools'))
