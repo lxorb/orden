@@ -7,17 +7,17 @@ import {
   edgeCurve,
   type EdgeEnds,
   grown,
-  HANDLES,
   type HandleId,
+  handlesOf,
   linesOf,
   nodeAt,
   type Point,
   SIDES,
   sidePoint,
   within,
-  nearStroke,
-} from '../../plane/src/api'
-import { FORGIVING, type Hit, NOTHING } from './pointer'
+} from './geometry'
+import { FORGIVING, type Hit, NOTHING } from './gesture'
+import { nearStroke } from './ink'
 
 export const HANDLE = 9
 export const PORT = 9
@@ -26,7 +26,7 @@ const PORT_INSIDE = 4
 const ROOM = 3
 export const roomFor = (box: Box, scale: number, size: number): boolean =>
   Math.min(box.width, box.height) * scale >= ROOM * size
-export interface Where {
+interface Where {
   canvas: Canvas
   picked: readonly string[]
   box: Box | null
@@ -67,14 +67,8 @@ function handleAt(where: Where, point: Point, slack: number): HandleId | null {
   const box = where.box
   if (!box || !roomFor(box, where.scale, HANDLE)) return null
   const reach = HANDLE / 2 / where.scale + slack
-  for (const handle of HANDLES) {
-    const at = {
-      x: box.x + ((handle.x + 1) / 2) * box.width,
-      y: box.y + ((handle.y + 1) / 2) * box.height,
-    }
-    if (Math.abs(point.x - at.x) <= reach && Math.abs(point.y - at.y) <= reach) return handle.id
-  }
-  return null
+  const met = handlesOf(box).find(({ at }) => within(grown({ ...at, width: 0, height: 0 }, reach), point))
+  return met?.id ?? null
 }
 function endpointAt(where: Where, point: Point, reach: number): Hit['endpoint'] {
   const wanted = new Set(where.picked)
@@ -162,6 +156,6 @@ function curvePoints(curve: readonly [Point, Point, Point, Point]): Point[] {
 function strokeAt(where: Where, point: Point, reach: number): string | null {
   const { ink } = where.canvas
   const near = where.near(grown({ ...point, width: 0, height: 0 }, reach + 1))
-  const met = near.filter((stroke) => nearStroke(stroke, point, reach)).map((stroke) => ink.lastIndexOf(stroke))
-  return ink[Math.max(-1, ...met)]?.id ?? null
+  const met = near.filter((stroke) => nearStroke(stroke, point, reach))
+  return ink[met.reduce((top, stroke) => Math.max(top, ink.lastIndexOf(stroke)), -1)]?.id ?? null
 }

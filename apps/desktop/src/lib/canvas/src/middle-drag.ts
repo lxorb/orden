@@ -1,4 +1,4 @@
-import { SLOP } from './pointer'
+import { SLOP } from '../../plane/src/api'
 
 export function middleDrag(node: HTMLElement) {
   let from: { x: number; y: number } | null = null

@@ -8,7 +8,6 @@ export const handwriting = () => import('./handwrite')
 export { middleDrag } from './middle-drag'
 export { type BarRoom, pens } from './pens.svelte'
 export { type KeptView, viewOf } from './place'
-export { type Asked, type Hit, NOTHING, tapped, type Tool } from './pointer'
 export { Pointing } from './pointing.svelte'
 export { CanvasStore, type Sighted } from './store.svelte'
 export { boxStyle, partStyle } from './placed'

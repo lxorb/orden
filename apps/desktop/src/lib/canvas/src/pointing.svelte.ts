@@ -1,23 +1,31 @@
 import type { Canvas, InkPoint } from '@orden/markdown/canvas'
 import { Coast, graphPoint, screenPoint } from '../../camera/src/api'
 import {
+  type Asked,
   type Box,
+  caught,
   Contacts,
+  type Effect,
+  gestureStart,
+  gestureStep,
+  type Hit,
   hovering,
+  inkBy,
   inkCarried,
+  type Input,
+  type Machine,
   penFelt,
   type Point,
   rectBetween,
+  rubReach,
   samplesOf,
   Stylus,
-  caught,
 } from '../../plane/src/api'
 import { menu, withoutPalms } from '../../ui-kit/src/api'
 import { run } from './actions'
 import { hand, kindOf } from './hand.svelte'
 import { InkIndex } from './ink-grid'
 import { pens } from './pens.svelte'
-import { type Asked, type Effect, type Hit, inkBy, type Input, type Machine, rubReach, start, step } from './pointer'
 import { RightPan } from './right-pan'
 import { Rubbing } from './rub'
 import type { CanvasStore } from './store.svelte'
@@ -67,7 +75,7 @@ export class Pointing {
   #rubs: Rubbing
   #rubbed = $state(0)
   readonly index = new InkIndex()
-  machine = $state.raw<Machine>(start())
+  machine = $state.raw<Machine>(gestureStart())
   at = $state.raw<Point | null>(null)
   arrow = $state.raw<(Spot & { coarse: boolean }) | null>(null)
   lastPen = false
@@ -166,7 +174,7 @@ export class Pointing {
     if (!this.gesture && input.kind === 'down') tools.used()
     const { scale } = store.camera
     const { box: lassoBox, straighten } = pens.held
-    const next = step(this.machine, input, {
+    const next = gestureStep(this.machine, input, {
       ...{ tool: tools.which, picked: store.picked, editing: store.editing, scale },
       ...{ pen: tools.inkAt(scale), eraser: pens.eraser, lassoBox, straighten },
       ...{

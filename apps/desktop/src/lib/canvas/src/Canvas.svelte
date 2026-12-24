@@ -56,7 +56,7 @@
     type Box,
     boxOf,
     edgeMiddle,
-    HANDLES,
+    handlesOf,
     isLineShape,
     linesOf,
     loneText,
@@ -65,6 +65,14 @@
     type Point,
     rectBetween,
     shapePath,
+    type Asked,
+    HANDLE,
+    type Hit,
+    hitAt,
+    NOTHING,
+    PORT,
+    puts,
+    roomFor,
   } from '../../plane/src/api'
   import { type Canvas as Plane, type Shape } from '@orden/markdown/canvas'
   import { clips, copyPicked, pasteText, typing } from './clip'
@@ -74,9 +82,7 @@
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
   import { middleDrag } from './middle-drag'
   import { drawnWidth, pens } from './pens.svelte'
-  import { hitAt, HANDLE, PORT, roomFor } from './hit'
   import { boxStyle } from './placed'
-  import { type Asked, type Hit, NOTHING, puts } from './pointer'
   import { Pointing } from './pointing.svelte'
   import { NO_SNAP, snapMove, snapPoint, snapResize } from './snap'
   import { CanvasStore } from './store.svelte'
@@ -445,7 +451,6 @@
     const look = () => (arrow ? hitFor(pointing.planeAt(arrow), arrow.coarse) : NOTHING)
     hover = still ? look() : untrack(look)
   })
-  const putting = () => ({ colour: tools.colour })
   function apply(effect: Asked) {
     switch (effect.do) {
       case 'connect':
@@ -456,12 +461,12 @@
         run.reattach(store, effect.edge, effect.end, effect.to)
         break
       case 'pull':
-        void pull(store, effect.tool, effect.from, effect.to, putting())
+        void pull(store, effect.tool, effect.from, effect.to, { colour: tools.colour })
         tools.done()
         break
       case 'place':
         if (effect.tool === 'words') writeText(store, effect.at, pointing.inWindow(effect.at))
-        else void place(store, effect.tool, effect.at, putting())
+        else void place(store, effect.tool, effect.at, { colour: tools.colour })
         tools.done()
         break
       case 'zoom':
@@ -520,10 +525,9 @@
   }
   function showMenu(point: Point, about = false, buttons = 0) {
     const found = hitFor(point, viewport.touch)
-    if (found.node && !store.isPicked(found.node)) store.pick(found.node)
-    if (found.edge && !store.isPicked(found.edge)) store.pick(found.edge)
-    if (found.stroke && !store.isPicked(found.stroke)) store.pick(found.stroke)
-    const bare = !about && !found.node && !found.edge && !found.stroke && !found.ink && !found.handle
+    const thing = found.node ?? found.edge ?? found.stroke
+    if (thing && !store.isPicked(thing)) store.pick(thing)
+    const bare = !about && !thing && !found.ink && !found.handle
     const under = about ? null : nodeAt(shown.nodes, point, 12)
     const { x: clientX, y: clientY } = pointing.inWindow(point)
     const screen = { clientX, clientY }
@@ -678,17 +682,11 @@
     if (found.port || found.endpoint) return 'port'
     return found.node || found.edge || found.stroke ? 'thing' : null
   }
-  const inHand = $derived.by(() => {
-    const which = tools.which
-    if (which === 'hand' || which === 'draw' || which === 'erase' || which === 'lasso') return which
-    if (puts(which)) return 'put' as const
-    return 'select' as const
-  })
   const cursor = $derived.by(() => {
     if (viewport.touch) return undefined
     const { whole, size, stroke } = pens.eraser
     return cursorFor({
-      tool: inHand,
+      tool: puts(tools.which) ? 'put' : tools.which,
       busy: gesture !== null,
       holding: pointing.machine.spacing,
       over: overOf(hover),
@@ -832,10 +830,8 @@
       {#if box && !lone}
         <div class="frame" style={boxStyle(box)} style:border-width="{unit}px"></div>
 
-        {#each roomFor(box, camera.scale, HANDLE) ? HANDLES : [] as handle (handle.id)}
-          {@const x = box.x + ((handle.x + 1) / 2) * box.width}
-          {@const y = box.y + ((handle.y + 1) / 2) * box.height}
-          <div class="handle" style={dotStyle({ x, y }, HANDLE)}></div>
+        {#each roomFor(box, camera.scale, HANDLE) ? handlesOf(box) : [] as { id, at } (id)}
+          <div class="handle" style={dotStyle(at, HANDLE)}></div>
         {/each}
 
         {#if lassoed}

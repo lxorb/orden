@@ -346,7 +346,7 @@ export function gathered(
   }
   return reached
 }
-export const HANDLES = [
+const HANDLES = [
   { id: 'nw', x: -1, y: -1 },
   { id: 'n', x: 0, y: -1 },
   { id: 'ne', x: 1, y: -1 },
@@ -357,6 +357,11 @@ export const HANDLES = [
   { id: 'w', x: -1, y: 0 },
 ] as const
 export type HandleId = (typeof HANDLES)[number]['id']
+export const handlesOf = (box: Box): { id: HandleId; at: Point }[] =>
+  HANDLES.map(({ id, x, y }) => ({
+    id,
+    at: { x: box.x + ((x + 1) / 2) * box.width, y: box.y + ((y + 1) / 2) * box.height },
+  }))
 export function resizedBox(box: Box, handle: HandleId, dx: number, dy: number, least: number): Box {
   const pull = HANDLES.find((one) => one.id === handle)
   if (!pull) return box
