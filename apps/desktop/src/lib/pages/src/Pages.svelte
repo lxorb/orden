@@ -99,7 +99,7 @@
   untrack(() => {
     const file = store.pages.find((one) => one.file)?.file
     const note = tab.note.path
-    if (file) paperAhead({ file, note, root: workspace.rootHolding(note), shared: tab.note.shared })
+    if (file) paperAhead({ file, note, root: workspace.rootAround(note), shared: tab.note.shared })
   })
   const PAPER_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['select', 'hand', 'draw', 'erase', 'lasso', 'words'])
   const follows = (_value: unknown) => undefined
@@ -197,7 +197,7 @@
   })
   const palette = $derived(stage.palette)
   const gesture = $derived(pointing.gesture)
-  const root = $derived(workspace.rootHolding(tab.note.path))
+  const root = $derived(workspace.rootAround(tab.note.path))
   const backing = $derived(pages.find((one) => one.file)?.file ?? null)
   const backed = $derived(backing === null ? null : store.paperAt(backing, root))
   const paperOf = (page: PageNode) => (page.file === backing ? page.page : undefined)

@@ -90,7 +90,7 @@
       unfollow?.()
     }
   })
-  const spaceRoot = $derived(workspace.rootHolding(store?.path ?? null))
+  const spaceRoot = $derived(workspace.rootAround(store?.path ?? null))
   const on = $derived(store?.showing ?? 0)
   const backing = $derived(pages.find((one) => one.file)?.file ?? null)
   let kit = $state.raw<Awaited<ReturnType<typeof outlineKit>> | null>(null)

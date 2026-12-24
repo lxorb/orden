@@ -13,7 +13,7 @@ vi.mock('../../workspace/src/api', () => ({
         note: { path: '/space/Board.canvas', shared: null },
       }
     },
-    rootHolding: () => '/space',
+    rootAround: () => '/space',
   },
 }))
 const { openTarget } = await import('./context')

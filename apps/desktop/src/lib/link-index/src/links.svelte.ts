@@ -648,7 +648,7 @@ class Links {
       render: (source, from) => this.shownHtml(source, from),
       ...(!this.top && {
         tags: this.spaceTags,
-        query: (code) => queryRowsHtml(code, 'Nothing found'),
+        query: (code) => queryRowsHtml(code, 'Nothing found', this.root),
         pressRow: pressQueryRow,
         drawFile: (card, file) => this.drawnFile(card, file),
         mountBase: (host, ask) => this.mountedBase(host, ask, path, !!stranger),

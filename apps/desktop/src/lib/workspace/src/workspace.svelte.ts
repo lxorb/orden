@@ -66,6 +66,7 @@ import {
   within,
   spaceHolding,
   withinSpace,
+  ownerOf,
   nameFromContent,
   shownName,
   afterQuiet,
@@ -1631,10 +1632,7 @@ class Workspace {
     this.scheduleSession()
   }
   spaceOf(note: NoteDoc): string | null {
-    const path = note.path
-    if (path === null) return note.home ?? this.activeSpaceId
-    const holding = spaceHolding(this.spaces, path)
-    return holding?.id ?? this.activeSpaceId
+    return ownerOf(note.path, note.home, this.spaces)
   }
   born(path: string) {
     this.showEntry(this.freshEntry(path, false))
@@ -2479,7 +2477,7 @@ class Workspace {
     putAt(tab, this.positions.of(path))
   }
   openRelative(relative: string, how: OpenHow, from: string | null = null) {
-    const root = this.rootHolding(from)
+    const root = this.rootAround(from)
     if (!root) return
     void this.openEntry(insideSpace(root, relative), how)
   }
@@ -3334,10 +3332,12 @@ class Workspace {
       this.protection.returning(back, root, path, kind, run),
     )
   }
-  rootHolding(path: string | null): string | null {
-    if (path === null) return this.activeSpace?.root ?? null
-    const holding = spaceHolding(this.spaces, path)
-    return holding?.root ?? this.activeSpace?.root ?? null
+  rootHolding(path: string): string | null {
+    return spaceHolding(this.spaces, path)?.root ?? null
+  }
+  rootAround(path: string | null): string | null {
+    const goesAlong = path === null || services().scratchpad.holds(path)
+    return goesAlong ? (this.activeSpace?.root ?? null) : this.rootHolding(path)
   }
   remove(asked: string, folder: boolean): Promise<void> {
     const id = rowIds.idOf(asked)
@@ -3457,7 +3457,7 @@ class Workspace {
       return
     }
     const source = from === undefined ? (this.active?.path ?? null) : from
-    const root = this.rootHolding(source)
+    const root = this.rootAround(source)
     if (!root) return
     const path = jump.path ? insideSpace(root, jump.path) : await this.linkedOrMade(jump, root, source)
     if (!path) return
@@ -3859,7 +3859,7 @@ account.forgetWithSession((how, user, here) => {
   unawaited(workspace.sharedFor())
 })
 links.archivedIn = (root) => workspace.archive.keysOf(root)
-links.spaceOf = (path) => workspace.rootHolding(path)
+links.spaceOf = (path) => workspace.rootAround(path)
 links.lockedAt = (path) => protection.locked(path)
 links.locksSeen = () => protection.seen
 providePort('workspace.view', {
@@ -3885,9 +3885,6 @@ providePort('workspace.view', {
   follow: (follower) => workspace.fileOps.follow(follower),
 })
 providePort('workspace.notes', {
-  get activeRoot() {
-    return workspace.activeSpace?.root ?? null
-  },
   documentAt: (path) => workspace.documentAt(path),
   leftOut: (root) => workspace.leftOutOf(root),
   openAt: async (path, line) => {

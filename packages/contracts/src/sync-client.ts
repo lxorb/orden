@@ -91,7 +91,7 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   readonly openNotes: readonly SyncOpenNote<Note>[]
   readonly openPaths: ReadonlySet<string>
   entryAt(path: string): Entry | null
-  rootHolding(path: string | null): string | null
+  rootHolding(path: string): string | null
   listedSpaceAt(root: string): Promise<string | null>
   locked(path: string): boolean
   copied(from: string, to: string, root: string | null, into: string | null): void

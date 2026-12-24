@@ -15,7 +15,7 @@ beforeEach(() => {
   workspace.protection.set(ROOT, NOTE, 'password')
   unlocks.lockAll()
   vi.spyOn(links, 'targetOf').mockReturnValue('Diary.md')
-  vi.spyOn(workspace, 'rootHolding').mockReturnValue(ROOT)
+  vi.spyOn(workspace, 'rootAround').mockReturnValue(ROOT)
   vi.spyOn(workspace, 'noteText').mockResolvedValue('# Diary\n\nwhat nobody may read')
 })
 afterEach(() => {

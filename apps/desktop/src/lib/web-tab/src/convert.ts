@@ -23,7 +23,7 @@ export interface Converts extends HoldsOpen {
   readonly activeSpace: Space | null
   readonly protection: Pick<Protection, 'copied'>
   isOpen(path: string): boolean
-  rootHolding(path: string | null): string | null
+  rootHolding(path: string): string | null
   entryAt(path: string): Entry | null
   freeNameOnDisk(dir: string, wanted: string): Promise<string>
   showEntry(entry: Entry): void

@@ -11,7 +11,7 @@ import {
   insideSpace,
   nameOf,
   relativeTo,
-  spaceHolding,
+  rootedAt,
   samePath,
   shownName,
   within,
@@ -25,8 +25,7 @@ import { clockHere } from './days'
 
 export const templatesFolder = async (root: string): Promise<string> => (await vaultTemplates(root)) || 'Templates'
 type Home = { root: string } | null
-export const homeOf = (file: string | null): Home =>
-  (file === null ? null : spaceHolding(workspace.spaces, file)) ?? workspace.activeSpace
+export const homeOf = (file: string | null): Home => rootedAt(workspace.spaces, workspace.rootAround(file)) ?? null
 async function notesIn(root: string): Promise<{ path: string; relative: string; name: string }[]> {
   if (samePath(root, workspace.activeSpace?.root))
     return workspace.notes.map(({ path, name }) => ({ path, relative: relativeTo(root, path), name }))

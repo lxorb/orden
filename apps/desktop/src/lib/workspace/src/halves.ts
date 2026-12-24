@@ -24,7 +24,7 @@ export interface Finishes extends HoldsOpen {
   fileGone(path: string, kind: 'file', back?: string): Promise<void>
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
   loadTree(): Promise<void>
-  rootHolding(path: string | null): string | null
+  rootHolding(path: string): string | null
   missing(path: string): Promise<Missing | null>
   readonly protection: {
     copied(from: string, to: string, root: string | null, into: string | null): void

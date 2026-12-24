@@ -748,7 +748,7 @@
           canvasPath={tab.path}
           trusted={trustsHtmlIn(tab.note)}
           vault={sharedFromVault(tab.note)}
-          root={workspace.rootHolding(tab.path)}
+          root={workspace.rootAround(tab.path)}
           picked={picked.has(node.id)}
           dimmed={narrowed && !picked.has(node.id)}
           paper={onPaper(node, papers)}

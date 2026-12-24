@@ -11,7 +11,7 @@ interface Bins {
   readonly fileOps: FileOps
   savedUnder(paths: readonly string[]): Promise<void>
   documentAt(path: string): { readonly text: string } | null
-  rootHolding(path: string | null): string | null
+  rootHolding(path: string): string | null
   loadTree(): Promise<void>
 }
 export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binning = {}): Promise<Kept | null> {

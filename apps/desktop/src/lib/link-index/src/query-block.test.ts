@@ -14,7 +14,6 @@ serveLinks({
   },
 })
 providePort('workspace.notes', {
-  activeRoot: '/space',
   documentAt: () => null,
   leftOut: () => ['Archive', 'AGENTS.md'],
   openAt: () => Promise.resolve(),
@@ -31,11 +30,15 @@ const hit = (over: Partial<Hit> = {}): Hit => ({
   ranges: [{ from: 4, to: 8 }],
   ...over,
 })
-const answered = (code: string) => queryRowsHtml(code, 'Nothing found')
+const answered = (code: string) => queryRowsHtml(code, 'Nothing found', '/space')
 beforeEach(() => {
   asked.length = 0
   answering = []
   ended = 'whole'
+})
+test('a fence of a note in no space reads none', async () => {
+  await expect(queryRowsHtml('plan', 'Nothing found', null)).resolves.toBeNull()
+  expect(asked).toEqual([])
 })
 describe('what a fence answers with', () => {
   test('is the search panel s rows, a word over each note', async () => {

@@ -100,7 +100,7 @@ export function fenceSource(code: string, path: string | null, stranger = false)
   }
 }
 export function embeddedPath(target: string, from: string | null): string | null {
-  const root = workspace.rootHolding(from)
+  const root = workspace.rootAround(from)
   if (root === null) return null
   const plain = target.split('#')[0] ?? target
   const found = links.targetOf(from, { kind: 'wikilink', target: plain })

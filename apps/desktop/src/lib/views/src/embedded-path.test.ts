@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    rootHolding: (path: string | null) => (path?.startsWith('/s/Work/') ? '/s/Work' : '/s/Home'),
+    rootAround: (path: string | null) => (path?.startsWith('/s/Work/') ? '/s/Work' : '/s/Home'),
   },
 }))
 vi.mock('../../rows/src/rows.svelte', () => ({ rows: { of: () => [] } }))

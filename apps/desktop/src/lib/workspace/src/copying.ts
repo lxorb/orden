@@ -31,7 +31,7 @@ import { filesOf } from './space-files.svelte'
 export interface Copies extends HoldsOpen {
   readonly undone: FileActions
   readonly protection: Pick<Protection, 'copied' | 'moved'>
-  rootHolding(path: string | null): string | null
+  rootHolding(path: string): string | null
   readonly itemMeta: Pick<ItemMetaStore, 'copied' | 'moved' | 'set'>
   showEntry(entry: Entry): void
   heardGone(path: string): void

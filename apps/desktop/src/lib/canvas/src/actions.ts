@@ -557,7 +557,7 @@ function ownBox(tool: PutTool, at: Point): Box {
   const { width, height } = ownSize(tool)
   return placedAt(at, width, height)
 }
-const canvasRoot = (store: CanvasStore): string | null => workspace.rootHolding(store.path)
+const canvasRoot = (store: CanvasStore): string | null => workspace.rootAround(store.path)
 function storedFile(store: CanvasStore, notePath: string | null, stored: string): string | null {
   const root = canvasRoot(store)
   return accountAddress(stored) ?? (root && notePath ? spaceRelative(root, notePath, stored) : stored)

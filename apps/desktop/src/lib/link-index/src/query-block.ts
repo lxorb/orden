@@ -38,11 +38,9 @@ function row(hit: Hit, hashOf: (words: string) => string): string {
     `${task.done ? ' checked' : ''} aria-label="${escapeAll(task.text)}">`
   return `<button type="button" class="orden-row is-short" ${where}>${box}${marked(task)}</button>`
 }
-export async function queryRowsHtml(code: string, nothing: string, root: string | null = null): Promise<string | null> {
+export async function queryRowsHtml(code: string, nothing: string, root: string | null): Promise<string | null> {
   const said = queryIn(code)
-  if (!said) return null
-  root ??= workspaceNotes().activeRoot
-  if (!root) return null
+  if (!said || !root) return null
   const query = parseQuery(said)
   const answer = await services().search(root, query, MOST, workspaceNotes().leftOut(root))
   const hits = answer.ended === 'whole' ? answer.hits : answer.some

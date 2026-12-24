@@ -29,7 +29,8 @@ const { readingHtml } = await import('../src/lib/reading/src/render')
 const { fileSource } = await import('../src/lib/plane/src/render')
 const { bodyHtml } = await import('../src/lib/chats-client/src/view/body')
 void (await import('../src/lib/launch/src/api')).startup.shown()
-const [A, B] = ['/home/me/A', '/home/me/B']
+await import('../src/lib/workspace-ports')
+const [A, B, PAD, LETTER] = ['/home/me/A', '/home/me/B', '/app/Scratchpad.md', '/home/me/Downloads/Letter.md']
 const NOTE = `${A}/Note.md`
 const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)
 const goTo = async (id: string, root: string) => {
@@ -95,14 +96,7 @@ test.each([
     true,
   ],
   ['the note of the space the link is in', null, jump('Only A.md', 'Only A'), NOTE, `${A}/Only A.md`, false],
-  [
-    'from the scratchpad the one of the open space',
-    NOTE,
-    jump('Plan.md', 'Plan'),
-    '/app/pad.md',
-    `${B}/Plan.md`,
-    false,
-  ],
+  ['from the scratchpad the one of the open space', NOTE, jump('Plan.md', 'Plan'), PAD, `${B}/Plan.md`, false],
 ])('a link followed opens %s', async (_what, front, link, from, opens, makes) => {
   if (front) await workspace.open(front)
   const before = [...files.keys()]
@@ -110,6 +104,16 @@ test.each([
   await workspace.writesSettled()
   expect(workspace.active?.path).toBe(opens)
   expect([...files.keys()].filter((path) => !before.includes(path))).toEqual(makes ? [opens] : [])
+})
+test('a file outside every space is in none: its links and searches never reach the space in front', async () => {
+  files.set(LETTER, '[[Answer]]')
+  await workspace.open(LETTER)
+  expect([workspace.spaceOf(workspace.active!.note), workspace.rootHolding(LETTER)]).toEqual([null, null])
+  const before = [...files.keys()]
+  await workspace.followLink(jump(null, 'Answer'))
+  expect([...files.keys()]).toEqual(before)
+  await readingHtml({ text: '```query\nplan\n```\n', path: LETTER }, 'light', true)
+  expect(searched).toEqual([])
 })
 test('a note a message of another space links opens in that space', async () => {
   workspace.openRelative('Plan.md', {}, `${A}/Team.chat`)

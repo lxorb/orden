@@ -60,7 +60,7 @@ const EMPTY: Held = { items: {}, unsent: {}, adopted: false, moved: false, accou
 export class ItemMetaStore extends KeptByPath<Held, Described, Record<string, ItemMeta>> {
   private describing: Describing | null = null
   private hearing: ((path: string) => void)[] = []
-  constructor(private readonly rootOf: (path: string | null) => string | null) {
+  constructor(private readonly rootOf: (path: string) => string | null) {
     super(STORAGE_KEY, read, EMPTY, {
       read: buriedOf,
       cut: ({ items, unsent }, at, root) => {

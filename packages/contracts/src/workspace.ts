@@ -26,7 +26,6 @@ interface TextChanged {
   readonly after: string
 }
 export interface WorkspaceNotesPort {
-  readonly activeRoot: string | null
   documentAt(path: string): OpenNote | null
   leftOut(root: string): readonly string[]
   openAt(path: string, line: number): Promise<void>
@@ -67,7 +66,6 @@ export interface WorkspacePorts {
   readonly 'workspace.view': WorkspaceViewPort
 }
 export const NO_WORKSPACE_NOTES: WorkspaceNotesPort = {
-  activeRoot: null,
   documentAt: () => null,
   leftOut: () => [],
   openAt: () => Promise.resolve(),

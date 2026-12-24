@@ -23,7 +23,7 @@ vi.mock('../../workspace/src/api', () => ({
     get active() {
       return world.active
     },
-    rootHolding: () => null,
+    rootAround: () => null,
     protection: { locked: () => false },
   },
 }))

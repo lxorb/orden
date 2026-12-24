@@ -62,7 +62,7 @@ hostChats({
   },
   followHref: (href, press) => followHref(href, press),
   openRelative: (relative, from) => workspace.openRelative(relative, {}, from),
-  rootHolding: (path) => workspace.rootHolding(path),
+  rootHolding: (path) => workspace.rootAround(path),
   linkTarget: (from, target) => links.targetOf(from, { kind: 'wikilink', target }),
   linksVersion: () => links.version,
   locksSeen: () => links.locksSeen(),

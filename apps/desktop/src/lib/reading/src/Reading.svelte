@@ -87,7 +87,7 @@
       if (kept) keep()
       else show(tab.anchor ?? 0)
       undrawn?.()
-      const stops = [inlineFiles(element, workspace.rootHolding(tab.path)), basesIn(element, tab.path)]
+      const stops = [inlineFiles(element, workspace.rootAround(tab.path)), basesIn(element, tab.path)]
       undrawn = () => {
         for (const stop of stops) stop()
       }

@@ -61,7 +61,6 @@ describe('the link index', () => {
     const asked: (readonly string[])[] = []
     const unbind = providePort('workspace.notes', {
       ...workspaceNotes(),
-      activeRoot: '/s',
       leftOut: () => ['Archive'],
     })
     serveLinks({
@@ -70,7 +69,7 @@ describe('the link index', () => {
         return Promise.resolve({ ended: 'whole', hits: [] })
       },
     })
-    await expect(queryRowsHtml('tag:#plan', 'Nothing found')).resolves.toContain('Nothing found')
+    await expect(queryRowsHtml('tag:#plan', 'Nothing found', '/s')).resolves.toContain('Nothing found')
     unbind()
     expect(asked).toEqual([['Archive']])
   })

@@ -30,7 +30,7 @@ export function serveLinks(part: Partial<LinkServices>): void {
 }
 export const services = (): LinkServices => served
 let loaded: typeof import('./query-block') | null = null
-export async function queryRowsHtml(code: string, nothing: string, root: string | null = null): Promise<string | null> {
+export async function queryRowsHtml(code: string, nothing: string, root: string | null): Promise<string | null> {
   loaded ??= await import('./query-block')
   return loaded.queryRowsHtml(code, nothing, root)
 }

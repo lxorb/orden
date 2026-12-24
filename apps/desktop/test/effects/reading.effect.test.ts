@@ -57,7 +57,7 @@ const tab = {
 }
 vi.mock('../../src/lib/workspace/src/api', () => ({
   workspace: {
-    rootHolding: () => null,
+    rootAround: () => null,
     notePlace: (_id: string, _scroll: number, anchor: number) => {
       tab.anchor = anchor
     },

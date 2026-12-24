@@ -38,7 +38,7 @@ export function openTarget(): OpenTarget {
     text: source,
     name: tab?.name ?? 'Untitled.md',
     path,
-    root: workspace.rootHolding(path),
+    root: workspace.rootAround(path),
     shared: tab?.note.shared ?? null,
     trusted: tab ? trustsHtmlIn(tab.note) : true,
   }

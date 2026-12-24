@@ -27,7 +27,7 @@ export const withPictures = (html: string, note: Note, drawn: ReadonlySet<string
 export const tagAnchor: TagHref = (tag) => `#${tag}`
 export async function readingHtml(note: Note, scheme: Scheme, trusted: boolean, tagHref?: TagHref): Promise<string> {
   const { prepareNote } = await import('../../fences/src/api')
-  const root = note.path === null ? null : links.spaceOf(note.path)
+  const root = note.path === null ? links.rootOf() : links.spaceOf(note.path)
   const { fence, embed } = await prepareNote(note.text, scheme, (target) => links.embedNote(target, note.path), {
     query: (code) => queryRowsHtml(code, 'Nothing found', root),
     base: true,

@@ -13,7 +13,7 @@ export async function mountPreview(
   note: PreviewNote,
   from: string | null = null,
 ): Promise<(() => void) | null> {
-  const root = workspace.rootHolding(from)
+  const root = workspace.rootAround(from)
   if (root === null) return null
   const path = insideSpace(root, note.path)
   const glance = await workspace.glance(path)

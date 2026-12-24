@@ -2,6 +2,7 @@ import { type Base, BUTTON, groupName, type Row, type Value } from '@orden/bases
 import type { RowChange } from '../../rows/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { rootedAt } from '../../platform/src/api'
+import { homeOf } from './templates'
 import { workspace } from '../../workspace/src/api'
 import { notePath, writeRow } from './act'
 import { addNote } from './add'
@@ -63,8 +64,8 @@ export function kitFor(live: LiveView, file: string | null, compact: boolean): K
     },
     get adds() {
       if (!reachable() || live.kinds === 'tasks') return false
-      const to = kit.home ?? workspace.activeSpace?.root
-      return to === undefined || canWriteAt(to)
+      const root = homeOf(kit.home)?.root
+      return root !== undefined && canWriteAt(kit.home ?? root)
     },
     open(row, tab = false) {
       const path = notePath(row)

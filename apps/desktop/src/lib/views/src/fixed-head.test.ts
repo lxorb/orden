@@ -4,6 +4,9 @@ import { render } from 'svelte/server'
 import { describe, expect, test } from 'vitest'
 const theirs = new SpaceRoles()
 
+const { workspace } = await import('../../workspace/src/api')
+workspace.changeSpaces(() => [{ id: 'mine', name: 'Mine', root: '/mine' }])
+workspace.activeSpaceId = 'mine'
 const { kitFor } = await import('./kit')
 const { contextFor } = await import('./context')
 const { default: ViewHead } = await import('./ViewHead.svelte')
