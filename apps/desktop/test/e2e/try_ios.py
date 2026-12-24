@@ -603,7 +603,7 @@ if not until(90, lambda: ev("!!window.ordenApp", 5)):
     shot("dead")
     say("the page never answered")
     sys.exit(1)
-for step in (starts, events, marks, lists, held):
+for step in (starts, words, links, lists, events, marks, held, turns):
     say(f"== {step.__name__}")
     try:
         step()

@@ -77,7 +77,7 @@ jobs:
       actions: read
     env:
       APP: notes
-      REUSE: '51460476543'
+      REUSE: ''
       APPLE_DEVELOPMENT_TEAM: AAAAAAAAAA
       GH_TOKEN: ${{ github.token }}
     steps:
