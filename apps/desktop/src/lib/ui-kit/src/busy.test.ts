@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { writeOwed } from '../../parting/src/api'
 import { busy } from './busy.svelte'
 
 function holding() {
@@ -8,8 +7,7 @@ function holding() {
   return { held, letGo }
 }
 afterEach(() => {
-  busy.clear()
-  vi.useRealTimers()
+  busy.troubles.only()
 })
 describe('the line across the top of the document', () => {
   test('is on while work is running and off when it ends', async () => {
@@ -47,29 +45,6 @@ describe('what the line says went wrong', () => {
     expect(busy.trouble).toBeNull()
     busy.failed('That went to the print dialog')
     expect(busy.trouble).toBe('That went to the print dialog')
-  })
-  test('goes by itself after a moment, and not sooner when what is owed is written', () => {
-    vi.useFakeTimers()
-    busy.failed('That went to the print dialog')
-    writeOwed()
-    expect(busy.trouble).toBe('That went to the print dialog')
-    vi.advanceTimersByTime(4000)
-    expect(busy.trouble).toBe('That went to the print dialog')
-    vi.advanceTimersByTime(2000)
-    expect(busy.trouble).toBeNull()
-  })
-  test('is the newest of them, and its own moment starts again', () => {
-    vi.useFakeTimers()
-    busy.failed('The first')
-    vi.advanceTimersByTime(4000)
-    busy.failed('The second')
-    vi.advanceTimersByTime(4000)
-    expect(busy.trouble).toBe('The second')
-  })
-  test('goes when the next piece of work starts', async () => {
-    busy.failed('That went to the print dialog')
-    await busy.run('Exporting', () => Promise.resolve())
-    expect(busy.trouble).toBeNull()
   })
   test('stays while work that is already running fails', async () => {
     await busy.run('Exporting', async () => {

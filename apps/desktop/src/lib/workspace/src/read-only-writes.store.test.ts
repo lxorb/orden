@@ -32,7 +32,7 @@ const { Disk, memoryStorage } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk
 vi.stubGlobal('localStorage', memoryStorage())
-const { notices, SHARED_TO_READ, storeImage, workspace } = await import('./api')
+const { SHARED_TO_READ, storeImage, workspace } = await import('./api')
 let why: 'read' | 'unguarded' = 'read'
 const { WRITES } = await import('../../platform/src/api')
 const { providePort } = await import('@orden/contracts')
@@ -40,12 +40,12 @@ providePort('writes.gate', {
   refuses: (path) => (path === THEIRS || path.startsWith(`${THEIRS}/`) ? why : null),
   holdsSpaceAt: (path) => path === THEIRS || path === '/notes/Mine',
 })
-const { gateNote: told } = await notices()
+const { notice } = await import('../../ui-kit/src/api')
 const said: string[] = []
 providePort('shell.notice', {
   say: (words) => {
     said.push(words)
-    told.show(words)
+    notice.say(words)
   },
 })
 const { startup } = await import('../../launch/src/api')
@@ -92,17 +92,16 @@ beforeEach(async () => {
   why = 'read'
   held.checked = true
   await workspace.loadTree()
-  ;(await notices()).gateNote.dismiss()
+  notice.only()
 })
 test('every change asked of a folder that may only be read writes nothing there and tells the person', async () => {
-  const { gateNote } = await notices()
   const there = () => [...disk.files.keys(), ...disk.folders].filter((one) => one.startsWith(THEIRS)).sort()
   const before = there()
   const told: Record<string, string | null> = {}
   for (const [name, write] of Object.entries(writes)) {
-    gateNote.dismiss()
+    notice.only()
     await write()
-    told[name] = gateNote.said
+    told[name] = notice.now
   }
   expect(told).toEqual(Object.fromEntries(Object.keys(writes).map((name) => [name, SHARED_TO_READ])))
   expect(there()).toEqual(before)
@@ -157,30 +156,28 @@ test('a new tab for a note, canvas or pages does not open there, and tells the p
   expect(workspace.tabs).toHaveLength(1)
 })
 test('a draft a phone keeps on its own as another tab comes in front says nothing where it may not be kept', async () => {
-  const { gateNote } = await notices()
   const { viewport } = await import('../../ui-kit/src/api')
   const touch = vi.spyOn(viewport, 'touch', 'get').mockReturnValue(true)
   try {
     workspace.openBlank('Draft', 'Draft words')
-    gateNote.dismiss()
+    notice.only()
     const saving = vi.spyOn(workspace, 'save')
     await workspace.open(NOTE)
     await vi.waitFor(() => expect(saving).toHaveBeenCalled())
     await Promise.all(saving.mock.results.map((one) => one.value as Promise<string | null>))
-    expect(gateNote.said).toBeNull()
+    expect(notice.now).toBeNull()
     expect([...disk.files.keys()].filter((one) => one.startsWith(`${THEIRS}/`))).toEqual([NOTE])
   } finally {
     touch.mockRestore()
   }
 })
 test('a space whose role is not known is told as shared to read, by the check before a write and by the gate alike', async () => {
-  const { gateNote } = await notices()
   why = 'unguarded'
   const told: string[] = []
   for (const write of [() => workspace.noteFrom('Some words', THEIRS), () => workspace.createNote(THEIRS, 'New')]) {
-    gateNote.dismiss()
+    notice.only()
     await write()
-    told.push(gateNote.said ?? '')
+    told.push(notice.now ?? '')
   }
   expect(told).toEqual([SHARED_TO_READ, SHARED_TO_READ])
   expect([...disk.files.keys()].filter((one) => one.startsWith(`${THEIRS}/`))).toEqual([NOTE])

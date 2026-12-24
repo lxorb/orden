@@ -39,10 +39,10 @@ beforeEach(() => {
   world.shared = false
   world.native = true
   world.printed = 0
-  busy.clear()
+  busy.troubles.only()
 })
 afterEach(() => {
-  busy.clear()
+  busy.troubles.only()
 })
 describe('a PDF going out', () => {
   test('is printed by the machine to the file that was chosen, without a word', async () => {

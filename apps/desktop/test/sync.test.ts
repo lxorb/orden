@@ -485,7 +485,7 @@ describe('a space', () => {
     await sync.pass()
     expect([remote.calls, sync.status]).toEqual([['createNote Z.md'], 'idle'])
     const { unsynced } = await import('../src/lib/sync-client/src/unsynced.svelte')
-    await vi.waitFor(() => expect(unsynced.said).toBe('A too big.md'))
+    await vi.waitFor(() => expect(unsynced.now).toEqual(['A too big.md']))
     remote.calls = []
     const end = await sync.ending('/Theirs', 'write')
     end.owe()

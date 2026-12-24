@@ -3,7 +3,7 @@ import Globe from 'lucide/dist/esm/icons/globe.mjs'
 import type { IconNode } from 'lucide'
 import { menu, prompt } from '../../ui-kit/src/api'
 import { asked } from '../../platform/src/api'
-import { notices, workspace } from '../../workspace/src/api'
+import { unread, workspace } from '../../workspace/src/api'
 import { changeText } from '../../file-writes/src/api'
 import { drop, named, sweep, textOf } from './dropped'
 import { keepNow } from './keep'
@@ -17,7 +17,7 @@ const WHERE: readonly Where[] = ['global', 'separate']
 export async function showWebData(path: string): Promise<void> {
   const read = await textOf(path)
   if (read.kind !== 'text') {
-    await (await notices()).unread.there(path)
+    await unread.there(path)
     return
   }
   const now: Where = readWebFile(path, read.text)?.own ? 'separate' : 'global'

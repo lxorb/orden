@@ -1,26 +1,13 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
-import { UNDO_LINGER } from '../../undo-toast/src/api'
+import { expect, test } from 'vitest'
 import { syncTrouble } from './trouble.svelte'
 
-describe('what went wrong in a sync', () => {
-  afterEach(() => {
-    syncTrouble.forget()
-    vi.useRealTimers()
-  })
-  test('shows for a moment, and stays as the last word of the Sync page', () => {
-    vi.useFakeTimers()
-    syncTrouble.show('No room on the account for photo.png')
-    expect(syncTrouble.said).toBe('No room on the account for photo.png')
-    vi.advanceTimersByTime(UNDO_LINGER + 1)
-    expect(syncTrouble.said).toBeNull()
-    expect(syncTrouble.last).toBe('No room on the account for photo.png')
-  })
-  test('the newest word wins, and signing out forgets it', () => {
-    syncTrouble.show('The account would not take a.png')
-    syncTrouble.show('Plan is too large to sync')
-    expect(syncTrouble.last).toBe('Plan is too large to sync')
-    syncTrouble.forget()
-    expect(syncTrouble.said).toBeNull()
-    expect(syncTrouble.last).toBeNull()
-  })
+test('what went wrong in a sync stays as the last word of the Sync page until the reader signs out', () => {
+  syncTrouble.say('The account would not take a.png')
+  syncTrouble.dismiss()
+  syncTrouble.say('Plan is too large to sync')
+  syncTrouble.dismiss()
+  expect([syncTrouble.now, syncTrouble.last]).toEqual([null, 'Plan is too large to sync'])
+  syncTrouble.say('No room on the account for photo.png')
+  syncTrouble.forget()
+  expect([syncTrouble.now, syncTrouble.last]).toEqual([null, null])
 })

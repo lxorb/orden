@@ -212,6 +212,6 @@ describe('an export row run by an agent', () => {
       ['export-pdf', 'canvas pdf could not be written'],
       ['export-pdf', 'pages pdf could not be written'],
     ])
-    busy.clear()
+    busy.troubles.only()
   })
 })

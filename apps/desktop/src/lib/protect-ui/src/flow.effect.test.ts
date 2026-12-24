@@ -25,7 +25,7 @@ const NOTE = `${ROOT}/Plans.md`
 let shown: ReturnType<typeof mount> | undefined
 beforeEach(() => {
   owner.says = 'yes'
-  busy.clear()
+  busy.troubles.only()
   const target = document.createElement('div')
   document.body.append(target)
   shown = mount(PromptSheet, { target, intro: false })

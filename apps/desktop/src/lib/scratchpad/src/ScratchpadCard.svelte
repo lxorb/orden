@@ -3,10 +3,10 @@
 </script>
 
 <script lang="ts">
-  import { unawaited, untilLoaded } from '@orden/contracts'
+  import { unawaited } from '@orden/contracts'
   import { createEditor, EditorView, flushTableEdits, letGo, setNoteIndex } from '@orden/editor'
   import { onMount } from 'svelte'
-  import { followHref, followNoteFrom, notices, workspace } from '../../workspace/src/api'
+  import { followHref, followNoteFrom, unread, workspace } from '../../workspace/src/api'
   import { pickedLink } from '../../link-format/src/api'
   import { links } from '../../link-index/src/api'
   import { modes } from '../../modes/src/api'
@@ -36,7 +36,7 @@
       }
       if (!held) {
         shown.hide()
-        unawaited(untilLoaded(notices).then((one) => one.unread.there(at)))
+        unawaited(unread.there(at))
         return
       }
       path = at

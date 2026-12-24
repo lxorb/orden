@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { followHref, openOutside } from './open-link'
-import { gateNote } from './notices.svelte'
+import { notice } from '../../ui-kit/src/api'
 import { viewport } from '../../ui-kit/src/viewport.svelte'
 import { workspace } from './workspace.svelte'
 
@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.stubGlobal('window', { open: (url: string) => void outside.push(url) })
 })
 afterEach(() => {
-  gateNote.dismiss()
+  notice.only()
   viewport.device = was
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -39,7 +39,7 @@ describe.each(PRESSES)('%s', (_, press) => {
     'on %j says it cannot be opened',
     async (href) => {
       followHref(href, press)
-      await vi.waitFor(() => expect(gateNote.said).toBe(CANNOT))
+      await vi.waitFor(() => expect(notice.now).toBe(CANNOT))
       expect([pages, outside]).toEqual([[], []])
     },
   )
@@ -48,7 +48,7 @@ describe('the system browser', () => {
   test('is given the same page', async () => {
     await openOutside('https:://wikipedia.com/')
     expect(outside).toEqual(['https://wikipedia.com/'])
-    expect(gateNote.said).toBeNull()
+    expect(notice.now).toBeNull()
   })
   test('that refuses a link is said', async () => {
     vi.stubGlobal('window', {
@@ -57,6 +57,6 @@ describe('the system browser', () => {
       },
     })
     await openOutside('https://wikipedia.com/')
-    expect(gateNote.said).toBe(CANNOT)
+    expect(notice.now).toBe(CANNOT)
   })
 })

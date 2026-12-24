@@ -17,7 +17,6 @@ import {
   whenPortProvided,
   OPENCODE_GROUPS,
   pressLoaded,
-  untilLoaded,
 } from '@orden/contracts'
 import { agentVerbTables } from './agent-verb-table'
 import { loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
@@ -28,13 +27,13 @@ import { iconChoice } from './icon-picker/src/api'
 import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
 import { loadSavePlace } from './save-place/src/api'
-import { keyboardDoors, overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
+import { keyboardDoors, notice, overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
 import { samePath, idle, isDesktop } from './platform/src/api'
 import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
 import { warmCalls } from './accounts/src/api'
-import { focusEditor, focusShown, noteCovers, notices, paneMoves } from './workspace/src/api'
+import { focusEditor, focusShown, noteCovers, paneMoves } from './workspace/src/api'
 import { previewCards, surfacesWarm } from './pane-tree/src/api'
 import { startup } from './launch/src/api'
 import { registerMarks } from './marks/src/api'
@@ -95,11 +94,7 @@ if (__AI__)
   })
 providePort('shell.sheets', sheets)
 providePort('shell.focus', { editor: focusEditor, shown: focusShown })
-providePort('shell.notice', {
-  say: (words) => {
-    void untilLoaded(notices).then(({ gateNote }) => gateNote.show(words))
-  },
-})
+providePort('shell.notice', notice)
 providePort('icons.choice', iconChoice)
 if (__ORDEN_APP__ === 'orden')
   providePort('quick-add.show', {
@@ -350,7 +345,6 @@ export async function warmDoors(): Promise<void> {
       () => import('./tab-cycle/src/api'),
       () => reloadWhen(),
       () => undoToastNotice.warm(),
-      notices,
       () => findBar(),
       () => loadFind(),
     ].map(knock),

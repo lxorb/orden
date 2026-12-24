@@ -1,11 +1,14 @@
 <script lang="ts">
   import { providePort } from '@orden/contracts'
-  import { toastDoor } from '../../ui-kit/src/api'
-  import { UNDO_WORDS, undoToast } from './undo-toast.svelte'
+  import { notice, toastDoor } from '../../ui-kit/src/api'
+  import { UNDO_WORDS, undoToast } from '../../undo-toast/src/api'
 
   const Toast = $derived(toastDoor.one)
   void toastDoor.ask()
-  $effect(() => providePort('shell.notice', { say: (words) => undoToast.say(words) }))
+  providePort('shell.notice', notice)
+  $effect(() => {
+    if (undoToast.own) notice.pass()
+  })
   const said = $derived(undoToast.own?.said ?? null)
   function undo() {
     const own = undoToast.own
@@ -15,8 +18,8 @@
 </script>
 
 <div class="own">
-  {#if undoToast.notice && Toast}
-    <Toast words={undoToast.notice} ongone={() => undoToast.dismiss()} data-own-notice />
+  {#if notice.now && Toast}
+    <Toast words={notice.now} ongone={() => notice.dismiss()} data-own-notice {@attach notice.card} />
   {:else if said && Toast}
     <Toast
       words={UNDO_WORDS[said]}
@@ -24,8 +27,7 @@
       actions={[{ label: 'Undo', run: undo }]}
       ongone={() => undoToast.dismiss()}
       data-own-undo
-      onpointerenter={() => undoToast.hold()}
-      onpointerleave={() => undoToast.linger()}
+      {@attach undoToast.card}
     />
   {/if}
 </div>

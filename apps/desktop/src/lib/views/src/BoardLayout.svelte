@@ -45,7 +45,7 @@
     setSort,
     setSummary,
   } from './edit'
-  import { claimsGesture, drawer, isFinger, notices, rightDrawer } from '../../workspace/src/api'
+  import { claimsGesture, drawer, failed, isFinger, rightDrawer } from '../../workspace/src/api'
   import { laneKeys, rowKey } from './list-items'
   import type { Kit } from './kit'
   import { groupLabel, noteNames, propertyName, summaryName } from './words'
@@ -258,7 +258,7 @@
         moves = moves.map((one, at) => (answered(one, at) ? { ...one, until: before } : one))
       } else {
         moves = moves.filter((one) => one !== moving)
-        ;(await notices()).failed.tell('Not moved', () => carryTo(row, from, group, laneKey, index))
+        failed.tell('Not moved', () => carryTo(row, from, group, laneKey, index))
       }
     }
     void write()

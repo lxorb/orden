@@ -15,7 +15,7 @@
 </script>
 
 {#if busy.trouble}
-  <div class="track failed" role="status" data-covers>
+  <div class="track failed" role="status" data-covers {@attach busy.troubles.card}>
     <div class="line"></div>
     <p class="said">{busy.trouble}</p>
   </div>

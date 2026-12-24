@@ -1,4 +1,5 @@
 import { log } from '../../platform/src/api'
+import { failed } from './notices.svelte'
 
 export async function each<T, Done>(
   all: readonly T[],
@@ -18,9 +19,8 @@ export async function each<T, Done>(
   }
   return { went, left, why }
 }
-export async function tellLeft<T>(left: T[], words: 'Not moved' | 'Not done', retry: (left: T[]) => unknown) {
+export function tellLeft<T>(left: T[], words: 'Not moved' | 'Not done', retry: (left: T[]) => unknown) {
   if (left.length) {
-    const { failed } = await import('./notices.svelte')
     failed.tell(words, () => void retry(left))
   }
   return left

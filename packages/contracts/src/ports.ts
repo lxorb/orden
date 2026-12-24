@@ -97,7 +97,10 @@ export function showTime(spec: string): boolean {
   return portProvided('time.open')
 }
 export function sayNotice(words: string): void {
-  if (words) provided['shell.notice']?.say(words)
+  if (words)
+    whenPortProvided('shell.notice', (notice) => {
+      notice.say(words)
+    })
 }
 export const focusEditorRegion = (): boolean => provided['shell.focus']?.editor() ?? false
 export const focusShownPane = (): boolean => provided['shell.focus']?.shown() ?? false

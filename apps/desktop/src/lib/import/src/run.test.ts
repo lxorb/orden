@@ -195,7 +195,7 @@ beforeEach(() => {
   ws.deleted = []
   ws.binned = []
   ws.spaces = [{ id: 'old', name: 'Old', root: '/spaces/Old' }]
-  busy.clear()
+  busy.troubles.only()
 })
 describe('an import', () => {
   test('brings files and changes no setting, whatever the app it came from had set', async () => {

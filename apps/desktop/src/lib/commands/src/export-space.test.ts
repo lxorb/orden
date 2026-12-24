@@ -26,7 +26,7 @@ describe('exporting a space right after typing', () => {
     const row = appCommands().find((one) => one.id === 'export-space')
     row?.run()
     await vi.waitFor(() => expect(order).toEqual(['saved', 'read the space']))
-    busy.clear()
+    busy.troubles.only()
   })
 })
 describe('exporting a space for an agent', () => {
@@ -46,6 +46,6 @@ describe('exporting a space for an agent', () => {
     waiting.splice(0).forEach((go) => go())
     await going
     expect(answers).toEqual([answer])
-    busy.clear()
+    busy.troubles.only()
   })
 })

@@ -36,7 +36,7 @@ vi.mock('../../workspace/src/api', () => ({
     },
     restoreVersion: (text: string) => Promise.resolve(!open.refuses && open.putBack.push(text) > 0),
   },
-  notices: () => Promise.resolve({ failed: { tell: (words: string) => open.told.push(words) } }),
+  failed: { tell: (words: string) => open.told.push(words) },
 }))
 const server = vi.hoisted(() => {
   const settings: Record<string, Record<string, unknown>> = {}

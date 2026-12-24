@@ -35,10 +35,9 @@ vi.stubGlobal('window', {
   __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'linux' },
 })
 vi.stubGlobal('localStorage', memoryStorage())
-const { fileClipboard, notices, workspace } = await import('../../workspace/src/api')
+const { failed, fileClipboard, workspace } = await import('../../workspace/src/api')
 const { carry, trash } = await import('./api')
 const { modes } = await import('../../modes/src/api')
-const { failed } = await notices()
 modes.set('confirmCopy', false)
 const HIDDEN = '/s/.env'
 const LATE = '/s/Deep/Down/late.txt'

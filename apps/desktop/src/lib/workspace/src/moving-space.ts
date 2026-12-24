@@ -5,6 +5,7 @@ import { archivedRefused, workspace } from './workspace.svelte'
 import { mayCarry } from './chat-carry'
 import type { Draft } from '../../session/src/api'
 import { carried, movingOf, spacesFor } from './space-move'
+import { failed } from './notices.svelte'
 import { services } from './services'
 
 export { mayCarry, pointersMoving } from './chat-carry'
@@ -51,7 +52,6 @@ export async function moveToSpace(ids: readonly string[], space: string): Promis
     await sets.adopt(moved, space)
   }
   if (refused.length) {
-    const { failed } = await import('./notices.svelte')
     failed.tell('Not moved', () => void moveToSpace(refused, space))
   }
   return tabs.every((tab) => moved.includes(tab))

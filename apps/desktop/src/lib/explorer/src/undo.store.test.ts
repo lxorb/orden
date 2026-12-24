@@ -71,9 +71,8 @@ vi.stubGlobal('window', {
 })
 vi.stubGlobal('localStorage', memoryStorage())
 await import('../../workspace-ports')
-const { notices, workspace } = await import('../../workspace/src/api')
+const { failed, workspace } = await import('../../workspace/src/api')
 const { redoOutside } = await import('./api')
-const { failed } = await notices()
 const START = { '/x/m': 'new', '/y/m': 'old', '/x/c': 'copied', '/x/a': 'a', '/x/b': 'b', '/x/t': 'gone' }
 const AFTER = { '/y/m': 'new', '/x/c': 'copied', '/y/c': 'copied', '/x/a': 'b', '/x/b': 'a' }
 const moved = (from: string, to: string): OutsideStep => ({ op: 'moved', from, to })

@@ -56,10 +56,7 @@ vi.mock('../../workspace/src/api', () => ({
       world.done.push(`unsaved ${kind} ${name}: ${text}`)
     },
   },
-  notices: () =>
-    Promise.resolve({
-      unread: { say: (path: string) => void world.done.push(`could not read ${path}`) },
-    }),
+  unread: { say: (path: string) => void world.done.push(`could not read ${path}`) },
 }))
 vi.mock('../../platform/src/tauri', async (actual) => ({
   ...(await actual<typeof import('../../platform/src/tauri')>()),
