@@ -36,7 +36,7 @@ import {
 } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
 import { bodyFor } from '@orden/markdown/note-name'
-import { fileAddress, openerFor, sharedKind } from './openers'
+import { fileAddress, openerFor, opensAsWords, sharedKind } from './openers'
 import { links, type Retargeting } from '../../link-index/src/api'
 import {
   GONE_KEY,
@@ -743,6 +743,7 @@ class Workspace {
   }
   async glance(asked: string): Promise<{ note: NoteDoc; release: () => void } | null> {
     const path = this.spelled(asked)
+    if (!opensAsWords(path)) return null
     const held = await this.opened.glance(path, async (path) => {
       const text = await readText(path)
       return () =>
@@ -2407,6 +2408,7 @@ class Workspace {
   }
   async open(asked: string, options: OpenHow & { blank?: boolean; asNote?: boolean } = {}) {
     const path = this.spelled(asked)
+    if (!opensAsWords(path)) return this.openEntry(path, options)
     const inTab = this.tabs.some((one) => samePath(one.path, path))
     if (services().scratchpad.holds(path) && !options.asNote && options.activate !== false && !inTab) {
       await services().scratchpad.open()

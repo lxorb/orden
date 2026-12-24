@@ -23,6 +23,10 @@ export function openerFor(path: string, isUrlNote: (path: string) => boolean): O
   if (isTermTarget(path)) return 'term'
   return 'note'
 }
+export function opensAsWords(path: string): boolean {
+  const opener = openerFor(path, () => false)
+  return opener === 'note' || opener === 'html'
+}
 export function fileAddress(path: string): string {
   const slashed = path.replace(/\\/g, '/').replace(/%/g, '%25')
   const url = new URL('file:///')

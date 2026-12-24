@@ -3031,6 +3031,13 @@ describe('a file asked for as a note and then as a website', () => {
     expect(sent.filter((one) => one.command === 'write_note')).toEqual([])
   })
 })
+test('a plane a backlink or a changed file leads to opens as a plane, not as its text', async () => {
+  onePane()
+  inSpace()
+  expect(await workspace.glance('/space/plan.canvas')).toBeNull()
+  await workspace.open('/space/plan.canvas')
+  expect(workspace.active).toMatchObject({ kind: 'canvas', path: '/space/plan.canvas' })
+})
 describe('an address typed into a website bar', () => {
   beforeEach(() => {
     workspace.tabs = []
