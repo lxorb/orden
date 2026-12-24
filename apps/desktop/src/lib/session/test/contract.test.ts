@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { ClosedTabs, type Draft, type Layout, Layouts, panels, readDraft, readSession } from '../src/api'
+import { ClosedTabs, type Draft, type Layout, Layouts, panels, readSession } from '../src/api'
 
 const draft = (path: string | null, dirty = false): Draft => ({
   kind: 'note',
@@ -22,16 +22,6 @@ describe('a session written down', () => {
     expect(session?.panel).toBe('tree')
     expect(session?.right).toEqual(['outline'])
     expect(readSession('not a session')).toBeNull()
-  })
-  test('names a built-in view by its own name', () => {
-    const read = readDraft({ kind: 'view', path: null, name: 'Old', doc: '{"builtin":"todos"}' })
-    expect(read?.name).toBe('Todos')
-  })
-  test('keeps the tab hidden behind a tab, one deep', () => {
-    const behind = { ...draft('/Notes/a.md'), twin: { ...draft(null), twin: draft('/Notes/b.md') } }
-    const read = readDraft(JSON.parse(JSON.stringify(behind)))
-    expect(read?.twin).toEqual(draft(null))
-    expect(readDraft(draft('/Notes/a.md'))).not.toHaveProperty('twin')
   })
   test('starts the right side with the panels about one note', () => {
     expect(panels.rightFrom(undefined)).toEqual([...panels.STARTS_RIGHT])

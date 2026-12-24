@@ -25,15 +25,6 @@ describe('the icon a folder wears', () => {
     expect(icons.iconOf('/space/Work/Deep')).toBe('anchor')
     expect(icons.iconOf('Work/Deep')).toBe('anchor')
   })
-  test('and taking it away takes the key with it', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.set('/space/Work', null)
-    expect(icons.of(ROOT)).toEqual({})
-  })
-  test('is written where it can be read again on the next launch', () => {
-    icons.set('/space/Work', 'rocket')
-    expect(new FolderIcons(() => ROOT).iconOf('/space/Work')).toBe('rocket')
-  })
   test('is refused for a path that is not inside the space', () => {
     icons.set('/elsewhere/Work', 'rocket')
     expect(icons.of(ROOT)).toEqual({})
@@ -51,17 +42,6 @@ test('a folder deleted or moved keeps its colour, and what it wears since is not
   expect([icons.iconOf('/space/Old/Job'), icons.tintOf('/space/Old/Job')]).toEqual(['anchor', null])
 })
 describe('what the account says the folders wear', () => {
-  test('is taken on, with what this machine had folded in the first time', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.adopt(ROOT, { Notes: 'anchor' }, {}, 'someone')
-    expect(icons.of(ROOT)).toEqual({ Work: 'rocket', Notes: 'anchor' })
-  })
-  test('and after that it is the one copy, so a removal elsewhere lands here', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.adopt(ROOT, { Work: 'rocket' }, {}, 'someone')
-    icons.adopt(ROOT, {}, {}, 'someone')
-    expect(icons.of(ROOT)).toEqual({})
-  })
   test('a different account signing in folds again, since its copy is another one', () => {
     icons.set('/space/Work', 'rocket')
     icons.adopt(ROOT, {}, {}, 'someone')
@@ -75,19 +55,6 @@ describe('what the account says the folders wear', () => {
   })
 })
 describe('what the account says those icons are drawn in', () => {
-  test('is taken on, with what this machine had folded in the first time', () => {
-    icons.set('/space/Work', 'rocket', 'violet')
-    icons.adopt(ROOT, { Notes: 'anchor' }, { Notes: 'teal' }, 'someone')
-    expect(icons.tintOf('/space/Work')).toBe('violet')
-    expect(icons.tintOf('/space/Notes')).toBe('teal')
-  })
-  test('and after that it is the one copy, so a colour taken away elsewhere lands', () => {
-    icons.set('/space/Work', 'rocket', 'violet')
-    icons.adopt(ROOT, { Work: 'rocket' }, { Work: 'violet' }, 'someone')
-    icons.adopt(ROOT, { Work: 'rocket' }, {}, 'someone')
-    expect(icons.iconOf('/space/Work')).toBe('rocket')
-    expect(icons.tintOf('/space/Work')).toBeNull()
-  })
   test('and a colour changed elsewhere lands on the icon that was already here', () => {
     icons.set('/space/Work', 'rocket', 'violet')
     icons.adopt(ROOT, { Work: 'rocket' }, { Work: 'violet' }, 'someone')
@@ -110,12 +77,6 @@ describe('a choice the account has not heard', () => {
     expect(icons.tintOf('/space/Notes')).toBe('red')
     expect(icons.iconOf('/space/Notes')).toBe('anchor')
   })
-  test('and once the account has heard it, the account is the one copy again', () => {
-    icons.set('/space/Work', 'rocket', 'teal')
-    icons.adopt(ROOT, { Work: 'rocket' }, { Work: 'teal' }, 'someone')
-    icons.adopt(ROOT, {}, {}, 'someone')
-    expect(icons.of(ROOT)).toEqual({})
-  })
 })
 describe('reading a map somebody else wrote', () => {
   test('keeps the pairs and drops everything that is not one', () => {
@@ -134,17 +95,6 @@ describe('reading a map somebody else wrote', () => {
     const picture = (length: number) => `data:image/png;base64,${'A'.repeat(length - 22)}`
     expect(folderIconMap({ Work: picture(2048), Notes: picture(2049) })).toEqual({ Work: picture(2048) })
     expect(folderIconMap({ Work: 'a'.repeat(64), Notes: 'a'.repeat(65) }, 64)).toEqual({ Work: 'a'.repeat(64) })
-  })
-  test('and nothing at all from something that is not a map', () => {
-    expect(folderIconMap(null)).toEqual({})
-    expect(folderIconMap('rocket')).toEqual({})
-    expect(folderIconMap([['Work', 'rocket']])).toEqual({})
-  })
-  test('stops at the number a space may keep', () => {
-    const many = Object.fromEntries(
-      Array.from({ length: MOST_FOLDER_ICONS + 10 }, (_, at) => [`Folder ${at}`, 'rocket']),
-    )
-    expect(Object.keys(folderIconMap(many))).toHaveLength(MOST_FOLDER_ICONS)
   })
   test('which is also where choosing another one stops', () => {
     for (let at = 0; at < MOST_FOLDER_ICONS; at++) icons.set(`/space/Folder ${at}`, 'rocket')

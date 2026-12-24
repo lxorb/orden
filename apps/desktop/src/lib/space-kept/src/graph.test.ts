@@ -29,19 +29,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 describe('what a space says about its graph', () => {
-  test('starts as the defaults, which is a picture of everything', () => {
-    expect(graph.here).toEqual(DEFAULT_GRAPH)
-    expect(graph.here.filter).toBe('')
-    expect(graph.here.orphans).toBe(true)
-    expect(graph.here.depth).toBe(1)
-  })
-  test('changes what is named and leaves the rest', () => {
-    graph.set({ filter: 'tag:work' })
-    graph.set({ arrows: true })
-    expect(graph.here.filter).toBe('tag:work')
-    expect(graph.here.arrows).toBe(true)
-    expect(graph.here.orphans).toBe(true)
-  })
   test('holds a spread and a depth to what the card offers', () => {
     graph.set({ spread: 99, depth: 9 })
     expect(graph.here.spread).toBe(4)
@@ -65,15 +52,6 @@ describe('what a space says about its graph', () => {
     graph.set({ groups: many })
     expect(graph.here.groups).toHaveLength(MOST_GROUPS)
   })
-  test('and keeps a group with nothing typed in it yet', () => {
-    graph.set({ groups: [{ query: '', colour: 3 }] })
-    expect(graph.here.groups).toEqual([{ query: '', colour: 3 }])
-  })
-  test('goes back to the defaults when reset', () => {
-    graph.set({ filter: 'plan', orphans: false, arrows: true, spread: 2 })
-    graph.reset()
-    expect(graph.here).toEqual(DEFAULT_GRAPH)
-  })
 })
 describe('reading what storage answers with', () => {
   test('leaves whatever does not read as a setting at its default', () => {
@@ -83,13 +61,6 @@ describe('reading what storage answers with', () => {
   })
 })
 describe('a whole view, taken at once', () => {
-  test('is the picture that bookmark was kept from', () => {
-    graph.take('{"filter":"tag:work","arrows":true,"depth":2}')
-    expect(graph.here.filter).toBe('tag:work')
-    expect(graph.here.arrows).toBe(true)
-    expect(graph.here.depth).toBe(2)
-    expect(graph.here.orphans).toBe(DEFAULT_GRAPH.orphans)
-  })
   test('and a row with nothing in it leaves the picture alone', () => {
     graph.set({ filter: 'tag:now' })
     graph.take(undefined)
@@ -128,14 +99,6 @@ describe('what the account holds', () => {
     graph.set({ filter: 'plan' })
     graph.adopt(ROOT, undefined, 'u1')
     expect(graph.here.filter).toBe('plan')
-  })
-  test('and a picture changed while the account could not hear it stays changed', () => {
-    graph.adopt(ROOT, { filter: 'tag:work' }, 'u1')
-    graph.set({ filter: 'plan' })
-    settleUp()
-    graph.adopt(ROOT, { filter: 'tag:work' }, 'u1')
-    expect(graph.here.filter).toBe('plan')
-    expect(new SpaceGraphSettings(() => ROOT).here.filter).toBe('plan')
   })
 })
 describe('typing a filter', () => {

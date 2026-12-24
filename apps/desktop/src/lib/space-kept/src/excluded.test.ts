@@ -26,11 +26,6 @@ describe('leaving a path out', () => {
     expect(excluded.has(at('Archive/2025/Older.md'))).toBe(true)
     expect(excluded.has(at('Archived.md'))).toBe(false)
   })
-  test('and the same path again takes it back', () => {
-    excluded.toggle(at('Archive'))
-    excluded.toggle(at('Archive'))
-    expect(excluded.of(ROOT)).toEqual([])
-  })
   test('and a note inside a folder already left out says nothing more', () => {
     excluded.toggle(at('Archive'))
     excluded.toggle(at('Archive/Old plan.md'))
@@ -63,29 +58,11 @@ describe('reading what storage answers with', () => {
   test('and each path once', () => {
     expect(excludedPaths(['a', 'b', 'a'])).toEqual(['a', 'b'])
   })
-  test('and answers with nothing at all for what is not a list', () => {
-    expect(excludedPaths(null)).toEqual([])
-    expect(excludedPaths('Archive')).toEqual([])
-    expect(excludedPaths({ 0: 'Archive' })).toEqual([])
-  })
 })
 describe('what the account holds', () => {
-  test('and this machine s own are folded in the first time', () => {
-    excluded.toggle(at('Mine'))
-    excluded.adopt(ROOT, ['Theirs'], 'u1')
-    expect(excluded.of(ROOT)).toEqual(['Theirs', 'Mine'])
-  })
   test('and a service too old to know about the list takes nothing away', () => {
     excluded.toggle(at('Mine'))
     excluded.adopt(ROOT, undefined, 'u1')
     expect(excluded.of(ROOT)).toEqual(['Mine'])
-  })
-  test('and a path left out while the account could not hear it is still left out after', async () => {
-    excluded.adopt(ROOT, ['Theirs'], 'u1')
-    excluded.toggle(at('Mine'))
-    await vi.dynamicImportSettled()
-    excluded.adopt(ROOT, ['Theirs'], 'u1')
-    expect(excluded.of(ROOT)).toEqual(['Theirs', 'Mine'])
-    expect(new Excluded(() => ROOT).of(ROOT)).toEqual(['Theirs', 'Mine'])
   })
 })

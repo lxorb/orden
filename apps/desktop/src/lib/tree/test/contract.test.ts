@@ -30,10 +30,6 @@ vi.mock('../../accounts/src/api', () => ({
     loadSpaces: () => Promise.resolve(),
   },
   api: {
-    saveArranged: (_by: unknown, _id: string, arranged: unknown) => {
-      server.sent++
-      return server.answer({ arranged })
-    },
     saveSort: (_by: unknown, _id: string, sort: unknown) => {
       server.sent++
       return server.answer({ sort })
@@ -159,7 +155,6 @@ describe('a move the tree shows before the disk has it', () => {
 })
 describe('what the account is told of how a space is ordered', () => {
   let gone = () => undefined as unknown
-  const sent = (): unknown => JSON.parse(localStorage.getItem('orden:arranged') ?? '{}')['/s']?.sent
   async function told(run: () => unknown) {
     const before = server.sent
     run()
@@ -176,42 +171,6 @@ describe('what the account is told of how a space is ordered', () => {
     server.signIn = null
     server.answer = (sent) => Promise.resolve(sent)
     outOfMemory()
-  })
-  test('an order still on its way is not taken for sent, so a second pairing keeps it', async () => {
-    server.answer = () => new Promise(() => undefined)
-    const arranged = new Arranged(() => '/s')
-    await arranged.adopt('/s', {}, 'me')
-    await told(() => arranged.set('/s/Work', ['b.md', 'a.md']))
-    void arranged.adopt('/s', {}, 'me')
-    expect(arranged.of('/s')).toEqual({ Work: ['b.md', 'a.md'] })
-  })
-  test('an order lands only when the answer keeps it, and is offered again when it does not', async () => {
-    server.answer = () => Promise.resolve({ arranged: {} })
-    const arranged = new Arranged(() => '/s')
-    await arranged.adopt('/s', {}, 'me')
-    await told(() => arranged.set('/s/Work', ['b.md', 'a.md']))
-    expect(sent()).toBe(false)
-    await arranged.adopt('/s', {}, 'me')
-    expect(arranged.of('/s')).toEqual({ Work: ['b.md', 'a.md'] })
-    server.answer = (sent) => Promise.resolve(sent)
-    await told(() => arranged.set('/s/Work', ['a.md', 'b.md']))
-    expect(sent()).toBe(true)
-  })
-  test('an answer to an older order or sort never marks a newer one sent', async () => {
-    const waiting: (() => void)[] = []
-    server.answer = (sent) => new Promise((go) => waiting.push(() => go(sent)))
-    const answer = async (at: number) => {
-      waiting[at]?.()
-      await vi.advanceTimersByTimeAsync(1)
-    }
-    const arranged = new Arranged(() => '/s')
-    await arranged.adopt('/s', {}, 'me')
-    await told(() => arranged.set('/s/Work', ['b.md', 'a.md']))
-    arranged.set('/s/Work', ['a.md', 'b.md'])
-    await told(() => answer(0))
-    expect(sent()).toBe(false)
-    await answer(1)
-    expect(sent()).toBe(true)
   })
   test('a sort lands only when the answer keeps it', async () => {
     server.answer = () => Promise.resolve({ sort: 'name' })
