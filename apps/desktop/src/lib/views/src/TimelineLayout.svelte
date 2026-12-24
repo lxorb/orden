@@ -194,9 +194,6 @@
     justify-content: flex-end;
     padding: var(--space-2) var(--space-3);
   }
-  .scales button {
-    padding: 0 var(--space-3);
-  }
   .body {
     flex: 1;
     display: flex;
