@@ -24,14 +24,17 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 const open = vi.hoisted(() => ({
   notes: [] as { key: string; path: string; text: string; revision: number }[],
   putBack: [] as string[],
+  refuses: false,
+  told: [] as string[],
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     get worthKeeping() {
       return open.notes
     },
-    restoreVersion: (text: string) => Promise.resolve(open.putBack.push(text)),
+    restoreVersion: (text: string) => Promise.resolve(!open.refuses && open.putBack.push(text) > 0),
   },
+  notices: () => Promise.resolve({ failed: { tell: (words: string) => open.told.push(words) } }),
 }))
 const server = vi.hoisted(() => {
   const settings: Record<string, Record<string, unknown>> = {}
@@ -112,10 +115,15 @@ describe('the versions kept while a note is being written in', () => {
   test('an older version is put over the words only once those are kept', async () => {
     const tab = { path: '/notes/a.md', note: { text: 'typed since' } } as unknown as Tab
     sent.full = true
-    expect(await recovery.putBack('older', tab)).toBe(false)
-    expect(open.putBack).toEqual([])
+    const put = () => recovery.putBack('older', tab, () => undefined)
+    expect(await put()).toBe(false)
+    expect([open.putBack, open.told]).toEqual([[], ['Not done']])
     sent.full = false
-    expect(await recovery.putBack('older', tab)).toBe(true)
+    open.refuses = true
+    expect(await put()).toBe(false)
+    expect([open.putBack, open.told]).toEqual([[], ['Not done']])
+    open.refuses = false
+    expect(await put()).toBe(true)
     expect(open.putBack).toEqual(['older'])
     expect(sent.calls.at(-1)?.args).toEqual({ path: '/notes/a.md', content: 'typed since' })
   })

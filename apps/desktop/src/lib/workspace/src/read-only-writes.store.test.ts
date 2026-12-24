@@ -69,7 +69,7 @@ const writes: Record<string, () => Promise<unknown>> = {
   'a duplicate': () => workspace.duplicateMany([NOTE]),
   'a version put back': async () => {
     await workspace.open(NOTE)
-    await workspace.restoreVersion('Before')
+    if (workspace.active) expect(await workspace.restoreVersion('Before', workspace.active)).toBe(false)
   },
   'a draft kept there': async () => {
     workspace.openBlank('Draft', 'Draft words')

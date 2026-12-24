@@ -2737,10 +2737,10 @@ class Workspace {
   wordsNow() {
     this.saving.wordsNow()
   }
-  async restoreVersion(text: string, target?: Tab) {
-    const path = (target ?? this.active)?.path
-    if (path && !(await this.takesWritesAt(path))) return
-    this.saving.restoreVersion(text, target)
+  async restoreVersion(text: string, tab: Tab): Promise<boolean> {
+    if (tab.path !== null && !(await this.takesWritesAt(tab.path))) return false
+    this.saving.restoreVersion(text, tab.note)
+    return true
   }
   get worthKeeping(): { key: string; path: string; text: string; revision: number }[] {
     return this.saving.worthKeeping
