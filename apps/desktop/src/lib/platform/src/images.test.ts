@@ -107,6 +107,19 @@ describe('a picture the account keeps, drawn for someone signed in', () => {
     await settled()
     expect(asked).toBe(1)
   })
+  test('one refused to one sign-in is asked for at once with the next, though the refusal comes late', async () => {
+    const hash = '6f'.repeat(32)
+    const address = `https://orden.so/i/${hash}.png`
+    let refuse = (_: null): void => undefined
+    fetchPicturesWith(() => new Promise((done) => (refuse = done)))
+    imageUrl(address, NOTE)
+    fetchPicturesWith(async () => new Blob([new Uint8Array([7])], { type: 'image/png' }))
+    refuse(null)
+    await settled()
+    expect(imageUrl(address, NOTE).startsWith('data:image/gif')).toBe(true)
+    await settled()
+    expect(imageUrl(address, NOTE).startsWith('blob:')).toBe(true)
+  })
   test('is left to the browser while nobody is signed in', () => {
     const hash = '3c'.repeat(32)
     fetchPicturesWith(
