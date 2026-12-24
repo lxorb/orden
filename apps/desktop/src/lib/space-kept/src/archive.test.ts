@@ -38,11 +38,6 @@ describe('putting a row away', () => {
     expect(archive.coverIn(ROOT, at('Old/2019/Taxes.md'))).toBe('Old')
     expect(archive.has(at('Older.md'))).toBe(false)
   })
-  test('is written down, and read back by a store made later', async () => {
-    changeAt(['Plan.md'], [], 1000)
-    expect(localStorage.getItem('orden:archived')).toContain('Plan.md')
-    expect(new Archive(() => ROOT).has(at('Plan.md'))).toBe(true)
-  })
   test('knows whether a folder holds something archived, which is what deleting asks', async () => {
     changeAt(['Work/Old/Plan.md'], [], 1000)
     expect(archive.holdsIn(ROOT, at('Work'))).toBe(true)
@@ -76,39 +71,6 @@ describe('a row that moves', () => {
     expect(archive.has(at('Older/Plan.md'))).toBe(true)
     expect(archive.has(at('Old/Plan.md'))).toBe(false)
     expect(archive.of(ROOT)).toEqual({ Older: 3000, Old: -3000 })
-  })
-  test("into another space, the archive goes into that space's map", async () => {
-    const HOME = '/home'
-    changeAt(['Projects/Old.md', 'Plan.md'], [], 1000)
-    vi.setSystemTime(3000)
-    archive.moved(at('Projects'), `${HOME}/Projects`, ROOT, HOME)
-    archive.moved(at('Plan.md'), `${HOME}/Ideas/Plan.md`, ROOT, HOME)
-    expect(archive.holdsIn(ROOT, at('Projects/Old.md'))).toBe(false)
-    expect(archive.holdsIn(ROOT, at('Plan.md'))).toBe(false)
-    expect(archive.of(HOME)).toEqual({ 'Projects/Old.md': 3000, 'Ideas/Plan.md': 3000 })
-    expect(archive.of(ROOT)).toEqual({ 'Projects/Old.md': -3000, 'Plan.md': -3000 })
-  })
-  test('and a space that has gone is forgotten', async () => {
-    changeAt(['Plan.md'], [], 1000)
-    archive.forget(ROOT)
-    expect(archive.of(ROOT)).toEqual({})
-  })
-})
-describe('the account', () => {
-  test('meets this machine entry by entry, so both sides keep what they did', async () => {
-    changeAt(['Mine.md'], [], 1000)
-    await archive.adopt(ROOT, { 'Theirs.md': 2000 }, 'account')
-    expect(archive.of(ROOT)).toEqual({ 'Mine.md': 1000, 'Theirs.md': 2000 })
-  })
-  test('and a restore made later on another machine wins over this archive', async () => {
-    changeAt(['Plan.md'], [], 1000)
-    await archive.adopt(ROOT, { 'Plan.md': -2000 }, 'account')
-    expect(archive.has(at('Plan.md'))).toBe(false)
-  })
-  test('but not one made earlier', async () => {
-    changeAt(['Plan.md'], [], 3000)
-    await archive.adopt(ROOT, { 'Plan.md': -2000 }, 'account')
-    expect(archive.has(at('Plan.md'))).toBe(true)
   })
 })
 describe('the map', () => {

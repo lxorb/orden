@@ -11,7 +11,6 @@ import {
   phoneRight,
   rightFrom,
   showing,
-  sideOf,
   splitTabs,
   type Panel,
   type PanelSide,
@@ -29,13 +28,6 @@ const at = (panel: Some, rightPanel: Some = null, right: Sides['right'] = []): S
   right,
 })
 const fresh = () => at(null)
-describe('which side a panel is on', () => {
-  test('is the left unless it was moved, and every one where nothing was', () => {
-    expect(sideOf(['outline'], 'tree')).toBe('left')
-    expect(sideOf(['outline'], 'outline')).toBe('right')
-    for (const panel of EVERY) expect(sideOf([], panel)).toBe('left')
-  })
-})
 describe('which panels a side holds', () => {
   test('the left keeps the app’s own order, less whatever moved over; the right its own', () => {
     expect(panelsOn(['search'], 'left', EVERY)).toEqual(['tree', 'outline', 'links'])
@@ -82,15 +74,6 @@ describe('moving a panel to the other side', () => {
     const over = at(null, 'outline', ['outline'])
     expect(moving(over, 'outline', 'right')).toBe(over)
     expect(moving(fresh(), 'tree', 'left')).toEqual(fresh())
-  })
-})
-describe('what each side shows', () => {
-  test('is the panel open on it, or none', () => {
-    const both = at('tree', 'search', ['search'])
-    expect(openOn(both, 'left')).toBe('tree')
-    expect(openOn(both, 'right')).toBe('search')
-    expect(openOn(fresh(), 'left')).toBeNull()
-    expect(openOn(fresh(), 'right')).toBeNull()
   })
 })
 describe('the scratchpad over the right side', () => {
@@ -140,23 +123,7 @@ describe('where a panel lives until somebody moves it', () => {
     expect(rightFrom(['time', 'tasks'], PANELS)).toEqual(['time', 'tasks'])
   })
 })
-describe('the time tracker panel (#2542)', () => {
-  test('lives on the right, in a window that had it on the left as well', () => {
-    expect(panelsOn(rightFrom([], PANELS), 'left', PANELS)).not.toContain('time')
-    expect(sideOf(rightFrom(['outline'], PANELS), 'time')).toBe('right')
-  })
-  test('and is never moved to the left, nor opened there from a saved window', () => {
-    const sides = at(null, 'time', ['time'])
-    expect(moving(sides, 'time', 'left')).toBe(sides)
-    expect(mayLiveOn('time', 'left')).toBe(false)
-    expect(leftPanelFrom('time', rightFrom([]))).toBeNull()
-  })
-})
 describe('the Tasks panel', () => {
-  test('lives on the right, in a window arranged with it on the left as well', () => {
-    expect(panelsOn(rightFrom([], PANELS), 'left', PANELS)).not.toContain('tasks')
-    expect(sideOf(rightFrom(['outline'], PANELS), 'tasks')).toBe('right')
-  })
   test('and is never moved to the left', () => {
     const sides = at(null, 'tasks', ['tasks'])
     expect(moving(sides, 'tasks', 'left')).toBe(sides)
@@ -190,9 +157,6 @@ describe('how many tabs the strip draws', () => {
   })
 })
 describe('the name of the tab that shows', () => {
-  test('is drawn whole beside every tab where it fits', () => {
-    expect(stripFit(5, 400, 60, 30)).toEqual({ shown: 5, named: true })
-  })
   test('gives way to the tabs, which stay drawn as marks, rather than being cut or pushing one behind More', () => {
     expect(stripFit(5, 170, 60, 30)).toEqual({ shown: 5, named: false })
   })

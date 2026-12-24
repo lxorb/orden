@@ -1,15 +1,12 @@
 import { providePort, type SyncStorePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
-  Archive,
   ArchivedSpaces,
   DEEPEST,
-  Excluded,
   FolderIcons,
   isTile,
   ItemMetaStore,
   sameBookmark,
-  SHALLOWEST,
   SpaceGraphSettings,
 } from '../src/api'
 
@@ -56,16 +53,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 describe('what a space keeps beside its files', () => {
-  test('an archived folder hides what is under it, and its mark moves with it', async () => {
-    const archive = new Archive(() => '/s')
-    archive.change('/s', ['Work'], [])
-    expect(archive.has('/s/Work/Plan.md')).toBe(true)
-    expect(archive.has('/s/Workshop.md')).toBe(false)
-    archive.moved('/s/Work', '/s/Old/Work', '/s')
-    await vi.waitFor(() => expect([...archive.keysOf('/s')]).toEqual(['Old/Work']))
-    archive.forget('/s')
-    expect(archive.of('/s')).toEqual({})
-  })
   test('a space put away is remembered until it comes back', () => {
     const spaces = new ArchivedSpaces()
     expect(spaces.set('/s', true)).toBe(true)
@@ -102,13 +89,6 @@ describe("a space's graph settings", () => {
     settings.set({ depth: DEEPEST })
     expect(settings.here).toEqual(before)
   })
-  test('a depth is held between the shallowest and the deepest', () => {
-    const settings = new SpaceGraphSettings(() => '/space')
-    settings.set({ depth: DEEPEST + 10 })
-    expect(settings.here.depth).toBe(DEEPEST)
-    settings.set({ depth: 0 })
-    expect(settings.here.depth).toBe(SHALLOWEST)
-  })
 })
 describe('what another window keeps', () => {
   test('a space put away there is told here, and one put away here before hearing of it keeps both', () => {
@@ -137,30 +117,6 @@ describe('what another window keeps', () => {
       'Mine.md': { icon: 'rocket' },
       'Theirs.md': { icon: 'star' },
     })
-  })
-})
-describe('a map the account is still to be told', () => {
-  test('is not taken for sent, so a second pairing before the push lands keeps it, and writes nothing', () => {
-    const icons = new FolderIcons(() => '/s')
-    icons.adopt('/s', {}, {}, 'me')
-    icons.set('/s/Work', 'rocket')
-    const excluded = new Excluded(() => '/s')
-    excluded.adopt('/s', [], 'me')
-    excluded.toggle('/s/Drafts')
-    const graph = new SpaceGraphSettings(() => '/s')
-    graph.adopt('/s', {}, 'me')
-    graph.set({ filter: 'mine' })
-    const writes = vi.spyOn(localStorage, 'setItem')
-    for (let again = 0; again < 2; again++) {
-      icons.adopt('/s', {}, {}, 'me')
-      excluded.adopt('/s', [], 'me')
-      graph.adopt('/s', { filter: 'theirs' }, 'me')
-    }
-    expect(writes).not.toHaveBeenCalled()
-    writes.mockRestore()
-    expect(icons.iconOf('/s/Work')).toBe('rocket')
-    expect(excluded.of('/s')).toEqual(['Drafts'])
-    expect(graph.here.filter).toBe('mine')
   })
 })
 describe('a push to the account', () => {

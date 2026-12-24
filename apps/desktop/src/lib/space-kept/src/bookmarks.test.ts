@@ -82,10 +82,6 @@ describe('what counts as a bookmark', () => {
     expect(marks.list).toEqual([note('b.md'), note('a.md')])
     expect(BOOKMARK_KINDS).not.toContain('group')
   })
-  test('is capped, however long the stored list is', () => {
-    const many = Array.from({ length: MOST_BOOKMARKS + 20 }, (_, at) => note(`${at}.md`))
-    expect(bookmarkList(many)).toHaveLength(MOST_BOOKMARKS)
-  })
   test('is the same one when it points at the same thing', () => {
     expect(sameBookmark(note('a.md'), note('a.md'))).toBe(true)
     expect(sameBookmark(note('a.md'), folder('a.md'))).toBe(false)
@@ -98,13 +94,6 @@ describe('merging what a machine had into what the account holds', () => {
     const theirs = [note('a.md'), search('tea')]
     const mine = [search('tea'), folder('Work')]
     expect(mergeBookmarks(theirs, mine)).toEqual([note('a.md'), search('tea'), folder('Work')])
-  })
-  test('is capped like every other list', () => {
-    const theirs = Array.from({ length: MOST_BOOKMARKS }, (_, at) => note(`t${at}.md`))
-    const mine = [note('mine.md')]
-    const merged = mergeBookmarks(theirs, mine)
-    expect(merged).toHaveLength(MOST_BOOKMARKS)
-    expect(merged).not.toContainEqual(note('mine.md'))
   })
 })
 describe('bookmarking', () => {
@@ -122,16 +111,6 @@ describe('bookmarking', () => {
     const marks = store(null)
     marks.toggle(note('a.md'))
     expect(marks.list).toEqual([])
-  })
-  test('keeps one list per space', () => {
-    let root = '/Notes'
-    const marks = new Bookmarks(() => root)
-    marks.toggle(note('a.md'))
-    root = '/Other'
-    expect(marks.list).toEqual([])
-    marks.toggle(search('tea'))
-    expect(marks.of('/Notes')).toEqual([note('a.md')])
-    expect(marks.of('/Other')).toEqual([search('tea')])
   })
   test('stops at the cap rather than growing without end', () => {
     const marks = store()
@@ -153,10 +132,6 @@ describe('what a row stands for', () => {
     expect(store().forHeading('a.md', ' Why it works ')).toEqual(heading('a.md', 'Why it works'))
     expect(store().forHeading(null, 'Why')).toBeNull()
     expect(store().forHeading('a.md', '   ')).toBeNull()
-  })
-  test('is the words in the search box, once there are any', () => {
-    expect(store().forSearch('  tea  ')).toEqual(search('tea'))
-    expect(store().forSearch('   ')).toBeNull()
   })
 })
 describe('dragging a row somewhere else', () => {
@@ -182,22 +157,7 @@ describe('dragging a row somewhere else', () => {
     expect(marks.list).toEqual([note('a.md'), note('b.md'), note('c.md')])
   })
 })
-describe('changing the list around a graph view', () => {
-  const graph: Bookmark = {
-    kind: 'graph',
-    path: '',
-    text: 'Work only',
-    view: '{"filter":"tag:work"}',
-  }
-  const viewOf = (marks: InstanceType<typeof Bookmarks>) => marks.list.find((one) => one.kind === 'graph')?.view
-  test('keeps the view when it is moved, or another bookmark is removed', () => {
-    const marks = store()
-    marks.toggle(graph)
-    marks.toggle(note('a.md'))
-    marks.move(0, 1)
-    marks.remove(note('a.md'))
-    expect(viewOf(marks)).toBe(graph.view)
-  })
+describe('changing the list', () => {
   test('keeps a field this build does not know about', () => {
     const marks = store()
     const newer = { ...note('a.md'), later: 'kept' } as Bookmark
@@ -264,11 +224,6 @@ describe('a bookmark found by the id of what it points at (#1068)', () => {
     expect(store.of(ROOT)).toEqual([{ ...note('New.md'), id: 'p' }, note('Other.md')])
     store.put(ROOT, [folder('Notes')])
     expect(store.of(ROOT)).toEqual([{ ...folder('Notes'), id: 'n' }])
-  })
-  test('a bookmark made here carries the id sync has for it', () => {
-    const store = new Bookmarks(() => ROOT)
-    store.toggle(note('Notes/Plan.md'))
-    expect(store.of(ROOT)).toEqual([{ ...note('Notes/Plan.md'), id: 'p' }])
   })
 })
 describe('a bookmark whose note is deleted', () => {

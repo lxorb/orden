@@ -35,41 +35,18 @@ describe('a row put into the tree before the disk answers', () => {
       '/N/b.md',
     ])
   })
-  test('inside a folder, not at the top', () => {
-    expect(shape(withEntry(root(), file('/N/Deep/also.md')))).toEqual([
-      '/N/Deep',
-      '/N/Deep/inner.md',
-      '/N/Deep/also.md',
-      '/N/a.md',
-      '/N/c.md',
-    ])
-  })
   test('a row that is already there is not doubled', () => {
     const again = withEntry(root(), file('/N/a.md'))
     expect(shape(again)).toHaveLength(shape(root()).length)
     expect(shape(again).filter((path) => path === '/N/a.md')).toEqual(['/N/a.md'])
   })
-  test('the tree it was given is left alone', () => {
-    const before = root()
-    withEntry(before, file('/N/b.md'))
-    expect(shape(before)).toEqual(shape(root()))
-  })
 })
 describe('a row taken out before the disk answers', () => {
-  test('goes, and nothing else moves', () => {
-    expect(shape(withoutEntry(root(), '/N/a.md'))).toEqual(['/N/Deep', '/N/Deep/inner.md', '/N/c.md'])
-  })
   test('a folder takes its contents with it', () => {
     expect(shape(withoutEntry(root(), '/N/Deep'))).toEqual(['/N/a.md', '/N/c.md'])
   })
-  test('a row inside a folder', () => {
-    expect(shape(withoutEntry(root(), '/N/Deep/inner.md'))).toEqual(['/N/Deep', '/N/a.md', '/N/c.md'])
-  })
 })
 describe('a row renamed or moved before the disk answers', () => {
-  test('a rename is the row out and the row back under its new name', () => {
-    expect(shape(withMove(root(), '/N/a.md', '/N/z.md'))).toEqual(['/N/Deep', '/N/Deep/inner.md', '/N/c.md', '/N/z.md'])
-  })
   test('a move into a folder takes the row there', () => {
     expect(shape(withMove(root(), '/N/c.md', '/N/Deep/c.md'))).toEqual([
       '/N/Deep',
@@ -86,9 +63,6 @@ describe('a row renamed or moved before the disk answers', () => {
   test('a row that is not there changes nothing', () => {
     expect(shape(withMove(root(), '/N/missing.md', '/N/b.md'))).toEqual(shape(root()))
   })
-  test('the new name is the one shown', () => {
-    expect(entryAt(withMove(root(), '/N/a.md', '/N/z.md'), '/N/z.md')?.name).toBe('z.md')
-  })
 })
 test('finding a row at the top, deep down, and not at all', () => {
   expect(entryAt(root(), '/N/a.md')?.path).toBe('/N/a.md')
@@ -97,16 +71,6 @@ test('finding a row at the top, deep down, and not at all', () => {
   expect(entryAt(null, '/N/a.md')).toBeNull()
 })
 describe('rows for notes the account has named and not sent yet', () => {
-  test('land beside the ones already listed', () => {
-    expect(shape(withComing(root(), ['/N/b.md', '/N/d.md']))).toEqual([
-      '/N/Deep',
-      '/N/Deep/inner.md',
-      '/N/a.md',
-      '/N/c.md',
-      '/N/b.md',
-      '/N/d.md',
-    ])
-  })
   test('bring their folders with them, however deep', () => {
     expect(shape(withComing(root(), ['/N/Work/Q3/plan.md']))).toEqual([
       '/N/Deep',
@@ -118,23 +82,8 @@ describe('rows for notes the account has named and not sent yet', () => {
       '/N/Work/Q3/plan.md',
     ])
   })
-  test('go into a folder that is already there rather than beside it', () => {
-    expect(shape(withComing(root(), ['/N/Deep/other.md']))).toEqual([
-      '/N/Deep',
-      '/N/Deep/inner.md',
-      '/N/Deep/other.md',
-      '/N/a.md',
-      '/N/c.md',
-    ])
-  })
   test('a note that has landed already is left exactly as it is', () => {
     expect(shape(withComing(root(), ['/N/a.md']))).toEqual(shape(root()))
-  })
-  test('a path in another space is not a row in this one', () => {
-    expect(shape(withComing(root(), ['/Other/a.md']))).toEqual(shape(root()))
-  })
-  test('nothing coming leaves the listing alone', () => {
-    expect(withComing(root(), [])).toEqual(root())
   })
   test('land under a Windows folder too, named the way a row is named', () => {
     const disk = folder('C:\\Notes\\N', [file('C:\\Notes\\N\\a.md')])

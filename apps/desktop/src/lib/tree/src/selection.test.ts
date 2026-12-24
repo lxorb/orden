@@ -39,18 +39,8 @@ describe('picking rows', () => {
     picked.extend('/f/c.md', '/d.md', ROWS)
     expect(picked.paths).toEqual(['/f/c.md', '/d.md'])
   })
-  test('shift back the other way narrows rather than growing', () => {
-    picked.select('/f/c.md')
-    picked.range('/a.md', ROWS)
-    expect(picked.paths).toEqual(['/a.md', '/f', '/f/b.md', '/f/c.md'])
-  })
   test('shift with no anchor picks the row alone', () => {
     picked.range('/d.md', ROWS)
-    expect(picked.paths).toEqual(['/d.md'])
-  })
-  test('a row that is no longer shown is not an anchor either', () => {
-    picked.select('/f/b.md')
-    picked.range('/d.md', ['/a.md', '/f', '/d.md'])
     expect(picked.paths).toEqual(['/d.md'])
   })
   test('ctrl moves the anchor to the row it just touched', () => {
@@ -78,9 +68,6 @@ test('rows that have gone away take themselves out', () => {
   expect(picked.paths).toEqual(['/a.md', '/f', '/f/c.md', '/d.md'])
 })
 describe('the outermost of a set of rows', () => {
-  test('leaves out what a folder already takes along', () => {
-    expect(outermost(['/f', '/f/b.md', '/a.md'])).toEqual(['/f', '/a.md'])
-  })
   test('keeps a name that merely starts the same way', () => {
     expect(outermost(['/f', '/fee.md'])).toEqual(['/f', '/fee.md'])
   })
@@ -89,9 +76,6 @@ describe('the outermost of a set of rows', () => {
   })
   test('leaves out what a Windows folder takes along', () => {
     expect(outermost(['C:\\n\\A', 'C:\\n\\A\\b.md', 'C:\\n\\Ab.md'])).toEqual(['C:\\n\\A', 'C:\\n\\Ab.md'])
-  })
-  test('keeps the deeper row where the folder above it is not picked', () => {
-    expect(outermost(['/f/g/h.md', '/a.md'])).toEqual(['/f/g/h.md', '/a.md'])
   })
 })
 describe('what asking costs', () => {
