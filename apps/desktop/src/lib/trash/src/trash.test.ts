@@ -312,7 +312,7 @@ describe('signed out', () => {
     landsAt = '/space 2'
     const told = vi.spyOn(workspace, 'spaceCameBack').mockResolvedValue()
     await trash.restore(only)
-    expect(told).toHaveBeenCalledWith('/space', '/space 2')
+    expect(told).toHaveBeenCalledWith('/space', '/space 2', only.ref)
     told.mockRestore()
   })
   test.each([
@@ -335,7 +335,7 @@ describe('signed out', () => {
       const told = vi.spyOn(workspace, 'spaceCameBack').mockResolvedValue()
       const unburied = vi.spyOn(protection, 'unbury').mockResolvedValue()
       await trash.restore(only)
-      expect(told).toHaveBeenCalledWith(was, now)
+      expect(told).toHaveBeenCalledWith(was, now, 'k1')
       expect(unburied).toHaveBeenCalledWith('k1', now, '')
       told.mockRestore()
       unburied.mockRestore()

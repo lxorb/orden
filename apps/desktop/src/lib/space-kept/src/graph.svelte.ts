@@ -1,5 +1,6 @@
 import { turned } from '@orden/contracts'
 import { isBoolean, isNumber, isRecord, isString } from '../../platform/src/api'
+import { NOWHERE } from './by-path'
 import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
@@ -109,6 +110,7 @@ export class SpaceGraphSettings extends SharedBySpace<Settings> {
               : theirs,
         same: (one, other) => sameGraph(one.settings, other.settings),
       },
+      NOWHERE,
       { saving: SETTLING, sending: SETTLING },
     )
   }

@@ -21,7 +21,7 @@ import {
   withOrWithout,
 } from '../../platform/src/api'
 import { account } from '../../accounts/src/api'
-import { carried, moving, type Moving } from '../../file-ops/src/api'
+import { landed, moving, type Moving, parted } from '../../file-ops/src/api'
 import type { Cost } from './scrypt'
 import { unlocks } from './unlocked.svelte'
 
@@ -399,19 +399,16 @@ export class Protection {
       this.put(root, (held) => Object.fromEntries(Object.entries(held).map(([key, way]) => [named(key), way])))
       return
     }
-    const parted = (ways: Ways) =>
-      carried(
-        Object.entries(without(ways, SPACE)),
-        move,
-        ([key]) => key,
-        ([, way], path) => [path, way] as [string, Way],
-      )
-    const { went } = parted(this.ways(root))
+    const { was, there, now } = move
+    let went: Ways = {}
     this.put(root, (held) => {
-      const space = held[SPACE]
-      return { ...Object.fromEntries(parted(held).left), ...(space && { [SPACE]: space }) }
+      const parts = parted(held, was, root)
+      went = parts.went
+      return parts.left
     })
-    this.put(move.there, (held) => ({ ...held, ...Object.fromEntries(went) }))
+    if (now === null) return
+    const came = Object.entries(went).map(([rest, way]) => [landed(now, rest), way] as const)
+    this.put(there, (held) => ({ ...held, ...Object.fromEntries(came) }))
   }
   copied(from: string, to: string, root: string | null, into: string | null): void {
     this.reread()

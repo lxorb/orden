@@ -1,6 +1,7 @@
 import { untrack } from 'svelte'
 import { unlike } from '@orden/contracts'
-import { type Folded, type Folding, isRecord, KeptBySpace, meet, type Pace, spacesOf } from '../../platform/src/api'
+import { type Folded, type Folding, isRecord, meet, type Pace, spacesOf } from '../../platform/src/api'
+import { KeptByPath, type Lying } from './by-path'
 import type { By, Calls, Said } from './pushing'
 
 interface Told<Own> {
@@ -10,7 +11,7 @@ interface Told<Own> {
 }
 type Held<Own> = Own & Folded & Told<Own>
 const differ = (one: object, other: object) => unlike({ ...one }, { ...other }).length > 0
-export abstract class SharedBySpace<Own extends object> extends KeptBySpace<Held<Own>> {
+export abstract class SharedBySpace<Own extends object, Went = never> extends KeptByPath<Held<Own>, Own, Went> {
   protected readonly readers: boolean = false
   private readonly telling = new Map<string, Promise<void>>()
   constructor(
@@ -18,6 +19,7 @@ export abstract class SharedBySpace<Own extends object> extends KeptBySpace<Held
     private readonly own: (one: Record<string, unknown>) => Own,
     empty: Own,
     private readonly folding: Folding<Own>,
+    lying: Lying<Own, Went>,
     pace?: Pace,
   ) {
     const told = (one: Record<string, unknown>): Told<Own> => ({
@@ -29,6 +31,7 @@ export abstract class SharedBySpace<Own extends object> extends KeptBySpace<Held
       key,
       (saved) => spacesOf(saved, (one) => ({ ...own(one), ...told(one) })),
       { ...empty, account: null, sent: true, said: undefined, tried: undefined },
+      lying,
       pace,
     )
   }

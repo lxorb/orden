@@ -122,8 +122,9 @@ export abstract class KeptBySpace<T extends Folded> {
       return held ? { ...without(spaces, from), [to]: held } : spaces
     })
   }
-  forget(root: string): void {
-    this.remake((spaces) => (root in spaces ? without(spaces, root) : spaces))
+  forget(root: string, back?: string): void {
+    if (back) this.spaceMoved(root, back)
+    else this.remake((spaces) => (root in spaces ? without(spaces, root) : spaces))
   }
   protected held(root: string): T {
     return this.keeping.value[root] ?? this.empty

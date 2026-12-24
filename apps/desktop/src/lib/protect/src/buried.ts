@@ -10,6 +10,7 @@ import {
   withNewest,
 } from '../../platform/src/api'
 import { syncStore } from '@orden/contracts'
+import { landed } from '../../file-ops/src/api'
 import { fitted, lockable, type Way } from './protection.svelte'
 
 const MOST_BURIED = 1000
@@ -63,9 +64,6 @@ export async function bury(
   }
   await rehome(pathOf(root, at), away)
 }
-function landedAt(at: string, rest: string): string {
-  return at && rest ? `${at}/${rest}` : at || rest
-}
 async function exactly(
   named: string,
   root: string,
@@ -83,8 +81,8 @@ async function exactly(
   buried.change(others)
   const came: Record<string, Way> = {}
   for (const [rest, way] of Object.entries(ways ?? {})) {
-    const landed = fitted(landedAt(at, rest))
-    if (inSpace(landed) && !(landed in held)) came[landed] = way
+    const key = fitted(landed(at, rest))
+    if (inSpace(key) && !(key in held)) came[key] = way
   }
   return came
 }
@@ -96,11 +94,11 @@ async function under(root: string, was: string, at: string, held: Record<string,
     const folder = folderIn(name, root)
     if (folder === null || folder === was || within(folder, was, root) === null) continue
     for (const [rest, way] of Object.entries(ways)) {
-      const key = landedAt(folder, rest)
+      const key = landed(folder, rest)
       const inside = within(was, key, root)
-      const landed = fitted(inside === null ? key : landedAt(at, inside))
+      const now = fitted(inside === null ? key : landed(at, inside))
       const near = inside !== null || within(key, was, root) !== null
-      if (near && inSpace(landed) && !(landed in held)) came[landed] = way
+      if (near && inSpace(now) && !(now in held)) came[now] = way
     }
     const away = known[name]
     const from = `${away}${there.slice(pathOf(root, folder).length)}`

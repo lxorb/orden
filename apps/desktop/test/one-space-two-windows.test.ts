@@ -15,7 +15,10 @@ const ROOT = '/s'
 const at = (name: string) => `${ROOT}/${name}`
 interface Opened {
   store: {
-    moved?: (from: string, to: string) => void
+    moved: (from: string, to: string, root: string, into?: string) => void
+    gone: (path: string, root: string, back?: string) => void
+    cameBack: (path: string, root: string, back: string) => void
+    forget: (root: string, back?: string) => void
     spaceMoved: (from: string, to: string) => void
   }
   add: (name: string) => unknown
@@ -102,8 +105,8 @@ test.each(Object.entries(stores))(
     await here.meets()
     settleUp()
     expect(kept(open)).toEqual(['one', 'two'])
-    there.store.moved?.(at('one'), at('uno'))
-    const both = there.store.moved ? ['two', 'uno'] : ['one', 'two']
+    there.store.moved(at('one'), at('uno'), ROOT)
+    const both = there.store instanceof SpaceGraphSettings ? ['one', 'two'] : ['two', 'uno']
     await vi.waitFor(() => expect(kept(open)).toEqual(both))
     here.store.spaceMoved(ROOT, '/moved')
     settleUp()
@@ -111,6 +114,37 @@ test.each(Object.entries(stores))(
     expect(kept(open)).toEqual([])
   },
 )
+const byPath = Object.entries(stores).filter(([name]) => name !== 'graph')
+test.each(byPath)(
+  '%s: a folder deleted, moved or moved away takes along what is under it, and brings it back',
+  (_, open) => {
+    const all = ['Work/a', 'Work/b', 'Workshop']
+    const { store, add, names } = open()
+    for (const name of all) void add(name)
+    store.gone(at('Work'), ROOT, 'back')
+    expect(names(ROOT)).toEqual(['Workshop'])
+    open().store.cameBack(at('Work'), ROOT, 'back')
+    expect(kept(open)).toEqual(all)
+    store.gone(at('Work'), ROOT)
+    expect(kept(open)).toEqual(all)
+    store.moved(at('Work'), at('Job/Work'), ROOT)
+    expect(kept(open)).toEqual(['Job/Work/a', 'Job/Work/b', 'Workshop'])
+    store.moved(at('Job/Work'), '/other/Work', ROOT, '/other')
+    expect([kept(open), kept(open, '/other')]).toEqual([['Workshop'], ['Work/a', 'Work/b']])
+    store.moved('/other/Work', at('Work'), '/other', ROOT)
+    expect([kept(open), kept(open, '/other')]).toEqual([all, []])
+  },
+)
+test.each(Object.entries(stores))('%s: a space put back from the trash has what it had', async (_, open) => {
+  const { store, add } = open()
+  void add('one')
+  store.forget(ROOT, 'trashed')
+  settleUp()
+  expect(kept(open)).toEqual([])
+  open().store.spaceMoved('trashed', '/s 2')
+  settleUp()
+  expect(kept(open, '/s 2')).toEqual(['one'])
+})
 test('undoing a pin takes back that pin and not one another window made since', () => {
   const [here, there] = [new Bookmarks(() => ROOT), new Bookmarks(() => ROOT)]
   const pin = (path: string) => ({ kind: 'note', path, text: '' }) as const

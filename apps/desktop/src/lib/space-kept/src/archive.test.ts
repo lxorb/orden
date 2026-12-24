@@ -72,22 +72,10 @@ describe('a row that moves', () => {
   test('carries the archive to its new path, and takes it back at the old one', async () => {
     changeAt(['Old'], [], 1000)
     vi.setSystemTime(3000)
-    archive.moved(at('Old'), at('Older'))
+    archive.moved(at('Old'), at('Older'), ROOT)
     expect(archive.has(at('Older/Plan.md'))).toBe(true)
     expect(archive.has(at('Old/Plan.md'))).toBe(false)
     expect(archive.of(ROOT)).toEqual({ Older: 3000, Old: -3000 })
-  })
-  test('and everything archived inside a folder that moves goes with it', async () => {
-    changeAt(['Work/Old/Plan.md'], [], 1000)
-    archive.moved(at('Work'), at('Jobs'))
-    expect(archive.has(at('Jobs/Old/Plan.md'))).toBe(true)
-  })
-  test('goes with a deleted note, so a new one of its name is not away, and comes back with it', async () => {
-    changeAt(['Work', 'Work/Old.md', 'Plan.md'], [], 1000)
-    archive.gone(at('Work'), ROOT, 't1')
-    expect([...archive.keysOf(ROOT)]).toEqual(['Plan.md'])
-    archive.cameBack(at('Work 2'), ROOT, 't1')
-    expect([...archive.keysOf(ROOT)].sort()).toEqual(['Plan.md', 'Work 2', 'Work 2/Old.md'])
   })
   test("into another space, the archive goes into that space's map", async () => {
     const HOME = '/home'
@@ -99,12 +87,6 @@ describe('a row that moves', () => {
     expect(archive.holdsIn(ROOT, at('Plan.md'))).toBe(false)
     expect(archive.of(HOME)).toEqual({ 'Projects/Old.md': 3000, 'Ideas/Plan.md': 3000 })
     expect(archive.of(ROOT)).toEqual({ 'Projects/Old.md': -3000, 'Plan.md': -3000 })
-  })
-  test('a space renamed takes its archive along', async () => {
-    changeAt(['Plan.md'], [], 1000)
-    archive.spaceMoved(ROOT, '/renamed')
-    expect(archive.of('/renamed')).toEqual({ 'Plan.md': 1000 })
-    expect(archive.of(ROOT)).toEqual({})
   })
   test('and a space that has gone is forgotten', async () => {
     changeAt(['Plan.md'], [], 1000)

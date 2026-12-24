@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { shownNames } from './tree-order'
 import { Arranged, arrangedMap, MOST_ARRANGED, MOST_NAMES, STORAGE_KEY } from './arranged.svelte'
 import { memoryStorage } from '../../../../test/disk'
 
@@ -79,74 +80,38 @@ describe('a drag that has not been dropped yet', () => {
 describe('a row that has been renamed', () => {
   test('keeps the place it was arranged into', () => {
     arranged.set('/space/Work', ['c.md', 'a.md'])
-    arranged.moved('/space/Work/c.md', '/space/Work/zebra.md')
+    arranged.moved('/space/Work/c.md', '/space/Work/zebra.md', ROOT)
     expect(arranged.listOf('/space/Work')).toEqual(['zebra.md', 'a.md'])
   })
   test('at the top of the space as well as inside a folder', () => {
     arranged.set(ROOT, ['c.md', 'a.md'])
-    arranged.moved('/space/c.md', '/space/zebra.md')
+    arranged.moved('/space/c.md', '/space/zebra.md', ROOT)
     expect(arranged.listOf(ROOT)).toEqual(['zebra.md', 'a.md'])
   })
   test('costs nothing where the folder it sits in arranged nothing', () => {
-    arranged.moved('/space/Work/c.md', '/space/Work/zebra.md')
+    arranged.moved('/space/Work/c.md', '/space/Work/zebra.md', ROOT)
     expect(arranged.of(ROOT)).toEqual({})
   })
 })
-describe('a row that has moved to another folder', () => {
-  test('leaves the list it was in', () => {
-    arranged.set(ROOT, ['c.md', 'a.md'])
-    arranged.moved('/space/c.md', '/space/Work/c.md')
-    expect(arranged.listOf(ROOT)).toEqual(['a.md'])
-  })
-  test('and falls to the end of the one it arrives in, which is no list at all', () => {
-    arranged.set('/space/Work', ['b.md'])
-    arranged.moved('/space/c.md', '/space/Work/c.md')
-    expect(arranged.listOf('/space/Work')).toEqual(['b.md'])
-  })
+test('a row moved away or deleted has its place again when it is back, in whatever order', () => {
+  arranged.set(ROOT, ['c.md', 'b.md', 'a.md'])
+  arranged.moved('/space/c.md', '/space/Work/c.md', ROOT)
+  arranged.gone('/space/b.md', ROOT, 'back')
+  const names = (...here: string[]) =>
+    shownNames(
+      here.map((name) => ({ name, is_dir: false })),
+      arranged.listOf(ROOT),
+    )
+  expect(names('a.md', 'new.md')).toEqual(['a.md', 'new.md'])
+  arranged.moved('/space/Work/c.md', '/space/c.md', ROOT)
+  arranged.cameBack('/space/b.md', ROOT, 'back')
+  expect(names('a.md', 'b.md', 'c.md', 'new.md')).toEqual(['c.md', 'b.md', 'a.md', 'new.md'])
 })
 describe('a folder that has moved', () => {
-  test('takes its own list and every list under it along', () => {
-    arranged.set('/space/Work', ['b.md'])
-    arranged.set('/space/Work/Deep', ['inner.md'])
-    arranged.moved('/space/Work', '/space/Archive')
-    expect(arranged.of(ROOT)).toEqual({ Archive: ['b.md'], 'Archive/Deep': ['inner.md'] })
-  })
   test('and is renamed in the list of the folder that holds it', () => {
     arranged.set(ROOT, ['Work', 'Alpha'])
-    arranged.moved('/space/Work', '/space/Archive')
+    arranged.moved('/space/Work', '/space/Archive', ROOT)
     expect(arranged.listOf(ROOT)).toEqual(['Archive', 'Alpha'])
-  })
-})
-describe('a row that has gone', () => {
-  test('leaves the list of the folder it sat in', () => {
-    arranged.set('/space/Work', ['c.md', 'a.md'])
-    arranged.gone('/space/Work/c.md')
-    expect(arranged.listOf('/space/Work')).toEqual(['a.md'])
-  })
-  test('and a folder takes every list under it with it', () => {
-    arranged.set(ROOT, ['Work'])
-    arranged.set('/space/Work', ['b.md'])
-    arranged.set('/space/Work/Deep', ['inner.md'])
-    arranged.gone('/space/Work')
-    expect(arranged.of(ROOT)).toEqual({})
-  })
-  test('a row nothing arranged is nothing to forget', () => {
-    arranged.set('/space/Work', ['c.md'])
-    arranged.gone('/space/Work/a.md')
-    expect(arranged.of(ROOT)).toEqual({ Work: ['c.md'] })
-  })
-})
-describe('a space that moved or went', () => {
-  test('a renamed space folder re-keys the whole map', () => {
-    arranged.set('/space/Work', ['b.md'])
-    arranged.spaceMoved(ROOT, '/elsewhere')
-    expect(arranged.of('/elsewhere')).toEqual({ Work: ['b.md'] })
-    expect(arranged.of(ROOT)).toEqual({})
-  })
-  test('a space that is no longer here is forgotten', () => {
-    arranged.set('/space/Work', ['b.md'])
-    arranged.forget(ROOT)
-    expect(arranged.of(ROOT)).toEqual({})
   })
 })
 describe('what survives a relaunch', () => {

@@ -1,6 +1,6 @@
 import { turned } from '@orden/contracts'
-import { insideItsSpace, relativeTo, isRecord, isString, withOrWithout } from '../../platform/src/api'
-import { carriedKeys, keysOutside, moving, rekeyed } from '../../file-ops/src/api'
+import { insideItsSpace, relativeTo, isRecord, isString, readEach, withOrWithout } from '../../platform/src/api'
+import { landed, parted } from '../../file-ops/src/api'
 import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
@@ -28,7 +28,20 @@ function same(one: Record<string, string>, other: Record<string, string>): boole
   const keys = Object.keys(one)
   return keys.length === Object.keys(other).length && keys.every((key) => one[key] === other[key])
 }
-export class FolderIcons extends SharedBySpace<Looks> {
+interface Worn {
+  icon: string
+  tint: string | null
+}
+function wornIn(saved: unknown): Worn | null {
+  const { icon, tint } = isRecord(saved) ? saved : {}
+  return isString(icon) ? { icon, tint: isString(tint) ? tint : null } : null
+}
+function dressed({ icons, colors }: Looks, at: string, name: string | null, tint: string | null): Looks {
+  return name !== null && Object.keys(icons).length >= MOST_FOLDER_ICONS && !(at in icons)
+    ? { icons, colors }
+    : { icons: withOrWithout(icons, at, name), colors: withOrWithout(colors, at, name === null ? null : tint) }
+}
+export class FolderIcons extends SharedBySpace<Looks, Record<string, Worn>> {
   constructor(private readonly root: () => string | null) {
     super(
       STORAGE_KEY,
@@ -40,6 +53,21 @@ export class FolderIcons extends SharedBySpace<Looks> {
           colors: folderIconMap(turned(mine.colors, base?.colors ?? {}, theirs.colors), LONGEST_TINT),
         }),
         same: (one, other) => same(one.icons, other.icons) && same(one.colors, other.colors),
+      },
+      {
+        read: (saved) => readEach(saved, wornIn),
+        cut: ({ icons, colors }, at, root) => {
+          const [icon, color] = [parted(icons, at, root), parted(colors, at, root)]
+          const went = Object.entries(icon.went).map(([rest, name]) => {
+            return [rest, { icon: name, tint: color.went[rest] ?? null }] as const
+          })
+          return went.length ? { left: { icons: icon.left, colors: color.left }, went: Object.fromEntries(went) } : null
+        },
+        lay: (held, at, went, how) =>
+          Object.entries(went).reduce((looks, [rest, { icon, tint }]) => {
+            const path = landed(at, rest)
+            return how === 'back' && path in held.icons ? looks : dressed(looks, path, icon, tint)
+          }, held),
       },
       { sending: SETTLING },
     )
@@ -60,46 +88,7 @@ export class FolderIcons extends SharedBySpace<Looks> {
     if (root === null) return
     const at = relativeTo(root, path)
     if (!insideItsSpace(at) || (name?.length ?? 0) > LONGEST_ICON || (tint?.length ?? 0) > LONGEST_TINT) return
-    this.mine(root, ({ icons, colors }) =>
-      name !== null && Object.keys(icons).length >= MOST_FOLDER_ICONS && !(at in icons)
-        ? {}
-        : { icons: withOrWithout(icons, at, name), colors: withOrWithout(colors, at, name === null ? null : tint) },
-    )
-  }
-  moved(from: string, to: string, root = this.root(), into: string | null = root) {
-    if (root === null || from === to) return
-    const move = moving(from, to, root, into)
-    if (!move.was) return
-    if (!move.across) {
-      this.mine(root, ({ icons, colors }) => ({ icons: rekeyed(icons, move), colors: rekeyed(colors, move) }))
-      return
-    }
-    let gone: Looks = { icons: {}, colors: {} }
-    this.mine(root, (held) => {
-      const icons = carriedKeys(held.icons, move)
-      const colors = carriedKeys(held.colors, move)
-      gone = { icons: icons.went, colors: colors.went }
-      return { icons: icons.left, colors: colors.left }
-    })
-    this.mine(move.there, (held) => {
-      const icons = { ...held.icons }
-      for (const [path, name] of Object.entries(gone.icons)) {
-        if (Object.keys(icons).length >= MOST_FOLDER_ICONS && !(path in icons)) break
-        icons[path] = name
-      }
-      const colors = { ...held.colors }
-      for (const [path, colour] of Object.entries(gone.colors)) if (path in icons) colors[path] = colour
-      return { icons, colors }
-    })
-  }
-  gone(path: string, root = this.root()) {
-    if (root === null) return
-    const at = relativeTo(root, path)
-    if (!at) return
-    this.mine(root, ({ icons, colors }) => ({
-      icons: keysOutside(at, icons, root),
-      colors: keysOutside(at, colors, root),
-    }))
+    this.mine(root, (held) => dressed(held, at, name, tint))
   }
   adopt(root: string, theirs: unknown, theirTints: unknown, accountId: string, readOnly = false) {
     void this.meets(root, { icons: theirs, tints: theirTints }, accountId, readOnly)
