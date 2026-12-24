@@ -465,11 +465,7 @@ async function movedOn(
 }
 function naming(space: SpaceState, id: string): boolean {
   return space.outbox.some(
-    ({ record }) =>
-      record.t === 'op' &&
-      !record.sent &&
-      record.op.id === id &&
-      ['create', 'mkdir', 'rename', 'move'].includes(record.op.t),
+    ({ record }) => record.t === 'op' && !record.sent && record.op.id === id && 'name' in record.op,
   )
 }
 const unstacking = new WeakMap<SpaceState, Set<string>>()
