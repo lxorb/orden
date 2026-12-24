@@ -180,7 +180,8 @@ describe('removing a member', () => {
       const real = sharing(a, ada)
       const rotate = () => Promise.reject(new k.Refused(status, error, { error }))
       const api = Object.assign(Object.create(real.api) as typeof real.api, { rotate })
-      await expect(k.removedMember({ ...real, api }, vault, bob.email)).rejects.toThrow()
+      const done = k.removedMember({ ...real, api }, vault, bob.email)
+      await (status === 413 ? expect(done).rejects.toThrow() : done)
       await expect(apiOf(bob).allVaultItems(vault)).rejects.toThrow()
       const old = b.held!.vaults.get(vault)!.key
       expect(await synced(c, cy)).toBe('synced')
@@ -302,6 +303,7 @@ describe('removing a member', () => {
     const saying = (password: string) => (one: Item) => ({ ...one, content: { ...one.content, password } as Login })
     const file = { id: crypto.randomUUID(), name: 'scan.pdf', type: 'application/pdf', size: 1, key: '' }
     const moved = await b.create(own, login('Moved', { password: 'one' }))
+    await synced(b, bob)
     await b.change(moved, (one) => ({ ...saying('two')(one), attachments: [file] }))
     await b.change(id, (one) => ({ ...saying('mine')(one), attachments: [{ ...file, id: 'refused' }] }))
     b.rows.meta.set('files-waiting', [{ item: id, file: 'refused', parts: 1, gone: null }])
@@ -370,6 +372,17 @@ describe('removing a member', () => {
       expect(one).not.toContain(bob.email)
       expect(one).toContain(cy.email)
     }
+  })
+  test('ends well for two managers who take the same person out at once', async () => {
+    const { a, vault, id } = await family()
+    const b = await joined(a, vault, bob, 'manager')
+    await joined(a, vault, cy, 'editor')
+    expect(await synced(b, bob)).toBe('synced')
+    await k.removedMember(sharing(a, ada), vault, cy.email)
+    await k.removedMember(sharing(b, bob), vault, cy.email)
+    expect(await synced(b, bob)).toBe('synced')
+    expect(b.held!.vaults.get(vault)!.row.keyVersion).toBe(2)
+    expect(content(b, id).password).toBe('one')
   })
   test('also renews the key of an invitation still waiting, which keeps working', async () => {
     const { a, vault, id } = await family()

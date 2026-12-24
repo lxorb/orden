@@ -141,7 +141,7 @@ async function rostered(
   const vouch = await vouchOf(sharing, vault, owners, members)
   const placed = given?.key ? await placedBy(signerOf(sharing.held), vault, given.email, given.key, vouch) : null
   let from = await startOf(sharing, vault)
-  for (let tries = 0; tries < TRIES; tries++) {
+  for (;;) {
     const now = await openVault(from.key, vault, from.meta)
     const whole = await wholeRoster(sharing, vault, owners, members, now.people)
     if (whole === null) return null
@@ -151,10 +151,9 @@ async function rostered(
     const answer = await sharing.api.putVault(vault, { rev: from.rev, meta })
     if (answer.ok) return { ...from, rev: answer.value.rev, meta }
     const current = answer.error === STALE ? vaultRowIn(answer.current) : null
-    if (current?.keyVersion !== from.keyVersion) throw new Refused(answer.status, answer.error)
-    from = { ...from, rev: current.rev, meta: current.meta }
+    if (current === null) throw new Refused(answer.status, answer.error)
+    from = await startFrom(sharing, current)
   }
-  throw new Error('pass: the vault kept changing while its members were written')
 }
 export async function invitedState(
   sharing: Sharing,
@@ -237,14 +236,17 @@ export async function acceptedInvite(sharing: Sharing, invite: Invite): Promise<
   await sharing.api.accept(invite.vault, await acceptedOf(signer, invite.vault, owner))
 }
 async function startOf(sharing: Sharing, vault: string): Promise<KeyAt> {
-  const box = heldVault(sharing.held, vault)
-  const base = await vaultBaseOf(sharing.rows, vault)
-  return {
-    key: box.key,
-    rev: base?.rev ?? box.row.rev,
-    keyVersion: box.row.keyVersion,
-    meta: base?.meta ?? box.row.meta,
+  const read = async () => (await sharing.rows.vaults()).find((one) => one.id === vault && !one.deleted)
+  for (let row = await read(); row;) {
+    const base = row.pending ? await vaultBaseOf(sharing.rows, vault) : null
+    const now = await read()
+    if (now?.keyVersion === row.keyVersion) {
+      const key = await unwrapVaultKey(row.key, sharing.held.opened.pair, vault)
+      return { key, keyVersion: row.keyVersion, rev: (base ?? row).rev, meta: (base ?? row).meta }
+    }
+    row = now
   }
+  throw new Error('pass: no such vault')
 }
 async function startFrom(sharing: Sharing, current: WireVault): Promise<KeyAt> {
   if (current.key === null || current.deleted) throw new Error('pass: no such vault')
@@ -315,7 +317,10 @@ async function rotationOf(sharing: Sharing, vault: string, from: KeyAt, gone: st
   if (wrapped === null) return null
   const keyVersion = from.keyVersion + 1
   const items: Record<string, Resealed> = {}
-  for (const row of rows) if (!row.deleted) items[row.id] = await renewedItem(row, from.key, next, keyVersion)
+  for (const row of rows) {
+    if (row.deleted || row.keyVersion !== from.keyVersion) continue
+    items[row.id] = await renewedItem(row, from.key, next, keyVersion)
+  }
   return {
     rev: from.rev,
     keyVersion,
@@ -342,7 +347,7 @@ async function renewedKey(sharing: Sharing, vault: string, gone: string, at: Key
       from = await startFrom(sharing, current)
     }
   }
-  throw new Error('pass: the vault kept changing while its key was renewed')
+  return false
 }
 export async function removedMember(sharing: Sharing, vault: string, email: string): Promise<void> {
   const gone = emailOf(email)
@@ -352,7 +357,11 @@ export async function removedMember(sharing: Sharing, vault: string, email: stri
   } catch (error) {
     if (refusalOf(error)?.error !== 'no such member') throw error
   }
-  await renewedKey(sharing, vault, gone, at)
+  try {
+    await renewedKey(sharing, vault, gone, at)
+  } catch (error) {
+    if (!willPass(error)) throw error
+  }
 }
 async function ownerOfMembers(sharing: Sharing, vault: string): Promise<string | null> {
   const owner = (await sharing.api.members(vault)).find((one) => one.role === 'owner')
