@@ -4,13 +4,7 @@ import type { Hit } from '@orden/scan/search/match'
 const streams: ((hits: Hit[]) => void)[] = []
 const ends: (() => void)[] = []
 vi.mock('./space', () => ({
-  searchSpace: (
-    _root: string,
-    _query: unknown,
-    _terms: unknown,
-    _most: number,
-    batch: (found: { hits: Hit[]; loose: Hit[] }) => void,
-  ) =>
+  searchSpace: (_asked: unknown, batch: (found: { hits: Hit[]; loose: Hit[] }) => void) =>
     new Promise<void>((done) => {
       streams.push((hits) => batch({ hits, loose: [] }))
       ends.push(done)

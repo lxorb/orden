@@ -21,17 +21,14 @@ class Warm {
     await startup.turn('search')
     unawaited(this.hearing().catch(() => undefined))
     if (this.root !== root) return
-    if (!isNative) {
-      await warmSpace(root, (warmth) => {
-        this.held = warmth
-      })
-      return
+    const heard = (found: unknown) => {
+      if (this.root === root && isWarmth(found)) this.held = found
     }
+    if (!isNative) return warmSpace(root, heard)
     mark('warm_search asked')
     const kept = internal.routed ? await warmInternal(root).catch(() => null) : null
-    const found = kept ?? (await invoke<unknown>('warm_search', { root }).catch(() => null))
+    heard(kept ?? (await invoke<unknown>('warm_search', { root }).catch(() => null)))
     mark('warm_search answered')
-    if (this.root === root && isWarmth(found)) this.held = found
   }
 }
 export const warm = new Warm()

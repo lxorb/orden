@@ -9,7 +9,7 @@
   import { OPERATORS, toldOf } from '@orden/scan/search/query'
   import { searchWarmth, type Warming } from './api'
   import { chosen, completing, naming, nearest, offered } from '@orden/scan/search/suggest'
-  import { type Hit, lineNow, type Range } from '@orden/scan/search/match'
+  import { type Hit, lineNow } from '@orden/scan/search/match'
   import { pieces, taskOf, taskWordsOf } from '@orden/scan/search/task'
   import { Suggest } from '../../matching/src/api'
   import { nodesIn, tagTree } from './tag-tree'
@@ -42,30 +42,19 @@
   let focused = $state(false)
   let shut = $state(false)
   let caret = $state(0)
+  const foldersIn = (entry: Entry): string[] =>
+    entry.children.flatMap((one) => (one.is_dir ? [one.path, ...foldersIn(one)] : []))
   const folders = $derived.by(() => {
-    const root = workspace.activeSpace?.root
-    const tree = workspace.tree
-    if (!root || !tree) return []
-    const out: string[] = []
-    const walk = (entry: Entry) => {
-      for (const child of entry.children) {
-        if (!child.is_dir) continue
-        out.push(`${relativeTo(root, child.path).replace(/\\/g, '/')}/`)
-        walk(child)
-      }
-    }
-    walk(tree)
-    return out.sort()
+    const { activeSpace, tree } = workspace
+    if (!activeSpace || !tree) return []
+    return foldersIn(tree)
+      .map((path) => `${relativeTo(activeSpace.root, path)}/`)
+      .sort()
   })
-  const names = $derived(
-    [
-      ...new Set(
-        workspace.notes
-          .filter((note) => search.archived || !workspace.archive.has(note.path))
-          .map((note) => shownName(note.name)),
-      ),
-    ].sort(),
-  )
+  const names = $derived.by(() => {
+    const notes = workspace.notes.filter((note) => search.archived || !workspace.archive.has(note.path))
+    return [...new Set(notes.map((note) => shownName(note.name)))].sort()
+  })
   const tags = $derived(tagTree(workspace.tags))
   const tagPaths = $derived(nodesIn(tags).map((node) => node.path))
   const asking = $derived(focused && !shut ? (completing(search.text, caret) ?? naming(search.text, caret)) : null)
@@ -91,24 +80,20 @@
   const searchMark = $derived(search.asks ? workspace.bookmarks.forSearch(search.text) : null)
   const unfinished = $derived(toldOf(search.ended, search.hits.length > 0))
   const groups = $derived.by(() => {
-    const out: { path: string; name: string; loose: boolean; archived: boolean; hits: Hit[] }[] = []
+    const out: { first: Hit; archived: boolean; hits: Hit[] }[] = []
     for (const hit of search.hits) {
       const last = out.at(-1)
-      if (last?.path === hit.path) last.hits.push(hit)
-      else {
-        out.push({
-          path: hit.path,
-          name: hit.name,
-          loose: hit.score !== undefined,
-          archived: search.archived && workspace.archive.has(hit.path),
-          hits: [hit],
-        })
-      }
+      if (last?.first.path === hit.path) last.hits.push(hit)
+      else out.push({ first: hit, archived: search.archived && workspace.archive.has(hit.path), hits: [hit] })
     }
     return [...out.filter((group) => !group.archived), ...out.filter((group) => group.archived)]
   })
-  function typing(event: Event & { currentTarget: HTMLInputElement }) {
-    caret = event.currentTarget.selectionStart ?? event.currentTarget.value.length
+  type InField = Event & { currentTarget: HTMLInputElement }
+  const follow = ({ currentTarget }: InField) => {
+    caret = currentTarget.selectionStart ?? currentTarget.value.length
+  }
+  function typing(event: InField) {
+    follow(event)
     shut = false
     search.ask(event.currentTarget.value)
   }
@@ -140,8 +125,6 @@
     event.preventDefault()
     act()
   }
-  const shown = (hit: Hit, task: { text: string; ranges: Range[] } | null) =>
-    task ? pieces(task.text, task.ranges) : pieces(hit.text, hit.ranges)
   async function ticked(event: Event, hit: Hit) {
     event.preventDefault()
     event.stopPropagation()
@@ -152,19 +135,12 @@
   async function openHit(hit: Hit, press: MouseEvent) {
     const ask = tabAsk(press)
     const how = howFor(ask, viewport.touch ? { preview: true } : {})
-    if (hit.page !== undefined) {
-      await workspace.openPdf(hit.path, hit.page, how)
-      return
-    }
+    if (hit.page !== undefined) return workspace.openPdf(hit.path, hit.page, how)
     if (hit.tab !== undefined) {
       workspace.activate(hit.tab)
-      ongoto?.(hit.line)
-      return
+      return ongoto?.(hit.line)
     }
-    if (isScratchpad(hit.path)) {
-      ;(await pad()).show(hit.line)
-      return
-    }
+    if (isScratchpad(hit.path)) return (await pad()).show(hit.line)
     await workspace.open(hit.path, how)
     const note = workspace.documentAt(hit.path)
     if (note && ask !== 'behind') workspace.goto = { path: hit.path, line: lineNow(hit, note.text) }
@@ -183,8 +159,8 @@
         class:wide={search.asks}
         value={search.text}
         oninput={typing}
-        onkeyup={(event) => (caret = event.currentTarget.selectionStart ?? caret)}
-        onclick={(event) => (caret = event.currentTarget.selectionStart ?? caret)}
+        onkeyup={follow}
+        onclick={follow}
         onfocus={() => (focused = true)}
         onblur={() => (focused = false)}
         onkeydown={onKeydown}
@@ -209,11 +185,12 @@
 
         {#if searchMark}
           {@const kept = workspace.bookmarks.has(searchMark)}
+          {@const label = kept ? 'Remove from Essentials' : 'Add to Essentials'}
           <button
             class="star"
             class:on={kept}
-            title={kept ? 'Remove from Essentials' : 'Add to Essentials'}
-            aria-label={kept ? 'Remove from Essentials' : 'Add to Essentials'}
+            title={label}
+            aria-label={label}
             aria-pressed={kept}
             onclick={() => workspace.bookmarks.toggle(searchMark)}
             transition:fly={{ x: 6, duration: dur(130), easing: cubicOut }}
@@ -234,30 +211,16 @@
       {/if}
     </div>
 
+    {#snippet swap(label: string, on: boolean, d: string, press: () => void)}
+      <button class="swap" class:active={on} title={label} aria-label={label} aria-pressed={on} onclick={press}>
+        <svg viewBox="0 0 13 13"><path {d} /></svg>
+      </button>
+    {/snippet}
     {#if search.writable}
-      <button
-        class="swap"
-        class:active={search.replacing}
-        title="Replace"
-        aria-label="Replace"
-        aria-pressed={search.replacing}
-        onclick={() => search.toggleReplace()}
-      >
-        <svg viewBox="0 0 13 13"><path d={SWAP} /></svg>
-      </button>
+      {@render swap('Replace', search.replacing, SWAP, () => search.toggleReplace())}
     {/if}
-
     {#if workspace.archive.any || search.archived}
-      <button
-        class="swap"
-        class:active={search.archived}
-        title="Archived"
-        aria-label="Archived"
-        aria-pressed={search.archived}
-        onclick={() => search.showArchived(!search.archived)}
-      >
-        <svg viewBox="0 0 13 13"><path d={ARCHIVE_MARK} /></svg>
-      </button>
+      {@render swap('Archived', search.archived, ARCHIVE_MARK, () => search.showArchived(!search.archived))}
     {/if}
   </div>
 
@@ -303,18 +266,19 @@
       },
     }}
   >
-    {#each groups as group, index (`${group.path}:${index}`)}
+    {#each groups as group, index (`${group.first.path}:${index}`)}
       <li class="group">
         <div class="orden-section note">
-          {#if group.loose}<span class="guess" title="Close match">~</span>{/if}{#if group.archived}<svg
-              class="archived"
-              viewBox="0 0 13 13"
-              aria-label="Archived"><path d={ARCHIVE_MARK} /></svg
-            >{/if}{shownName(group.name)}
+          {#if group.first.score !== undefined}<span class="guess" title="Close match">~</span
+            >{/if}{#if group.archived}<svg class="archived" viewBox="0 0 13 13" aria-label="Archived"
+              ><path d={ARCHIVE_MARK} /></svg
+            >{/if}{shownName(group.first.name)}
         </div>
 
         {#each group.hits as hit (hitKey(hit))}
           {@const task = hit.tab === undefined ? taskOf(hit) : null}
+          {@const { text, ranges } = task ?? hit}
+          {@const show = (event: MouseEvent) => void openHit(hit, event)}
           <div class="line">
             {#if search.replacing && hit.tab === undefined && !hit.bare}
               <button
@@ -338,12 +302,8 @@
                 onclick={(event) => void ticked(event, hit)}
               />
             {/if}
-            <button
-              class="orden-row is-short hit"
-              onclick={(event) => void openHit(hit, event)}
-              use:middleOpens={(event) => void openHit(hit, event)}
-            >
-              {#each shown(hit, task) as piece, at (at)}
+            <button class="orden-row is-short hit" onclick={show} use:middleOpens={show}>
+              {#each pieces(text, ranges) as piece, at (at)}
                 {#if piece.mark}<mark>{piece.text}</mark>{:else}{piece.text}{/if}
               {/each}
 
@@ -406,41 +366,10 @@
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
-  .star {
-    pointer-events: auto;
-    width: calc(var(--row-height) - 6px);
-    height: calc(var(--row-height) - 6px);
-    display: grid;
-    place-items: center;
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
-    color: var(--muted);
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
-  }
-  .star:hover {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
-  .star:active {
-    transform: scale(0.88);
-  }
-  .star.on {
-    color: var(--accent);
-  }
-  .star.on svg {
-    fill: currentColor;
-  }
-  .star:focus-visible {
-    outline-offset: -1px;
-  }
-  .swap {
+  .star,
+  .swap,
+  .tick {
     flex: none;
-    width: var(--row-height);
     display: grid;
     place-items: center;
     border: 1px solid transparent;
@@ -451,11 +380,35 @@
     transition:
       background var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-spring);
   }
+  .star:hover,
   .swap:hover {
     background: var(--surface-hover);
     color: var(--text);
+  }
+  .star:focus-visible,
+  .swap:focus-visible {
+    outline-offset: -1px;
+  }
+  .star {
+    pointer-events: auto;
+    width: calc(var(--row-height) - 6px);
+    height: calc(var(--row-height) - 6px);
+    border: none;
+  }
+  .star:active {
+    transform: scale(0.88);
+  }
+  .star.on {
+    color: var(--accent);
+  }
+  .star.on svg {
+    fill: currentColor;
+  }
+  .swap {
+    width: var(--row-height);
   }
   .swap:active {
     background: var(--surface-press);
@@ -464,9 +417,6 @@
     border-color: var(--accent-line);
     background: var(--accent-soft);
     color: var(--accent);
-  }
-  .swap:focus-visible {
-    outline-offset: -1px;
   }
   .apply {
     flex: none;
@@ -496,7 +446,8 @@
     color: inherit;
     opacity: 0.75;
   }
-  .apply:focus-visible {
+  .apply:focus-visible,
+  .tick:focus-visible {
     outline-offset: 1px;
   }
   ul {
@@ -518,9 +469,12 @@
     margin-inline-end: 3px;
     color: var(--muted);
   }
+  .tick svg,
   svg.archived {
     width: var(--icon-sm);
     height: var(--icon-sm);
+  }
+  svg.archived {
     margin-inline-end: var(--space-1);
     vertical-align: -2px;
   }
@@ -550,23 +504,13 @@
     font-weight: var(--weight-strong);
   }
   .tick {
-    flex: none;
     width: var(--icon-md);
     height: var(--icon-md);
-    display: grid;
-    place-items: center;
     margin-inline-start: 4px;
     padding: 0;
-    border: 1px solid var(--line-strong);
+    border-color: var(--line-strong);
     border-radius: 4px;
-    background: none;
     color: transparent;
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
   }
   .tick:hover {
     border-color: var(--accent-line);
@@ -578,13 +522,6 @@
     border-color: var(--accent);
     background: var(--accent);
     color: var(--accent-ink);
-  }
-  .tick:focus-visible {
-    outline-offset: 1px;
-  }
-  .tick svg {
-    width: var(--icon-sm);
-    height: var(--icon-sm);
   }
   .none {
     display: flex;
