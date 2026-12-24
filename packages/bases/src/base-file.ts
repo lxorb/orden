@@ -162,13 +162,12 @@ export function readBase(yaml: string): Base {
   else if (plain.filters !== undefined) base.kept.filters = plain.filters
   return base
 }
-const ordenViewPlain = ({ kept, ...orden }: OrdenView): Plain =>
-  present([
-    ...Object.keys(ORDEN_VIEW).map((key): [string, unknown] => [key, held(orden, key)]),
-    ...Object.entries(kept),
-  ])
-const viewPlain = (view: View): Plain =>
-  present([
+const ordenViewPlain = ({ kept, ...orden }: OrdenView): Plain => ({
+  ...present(Object.keys(ORDEN_VIEW).map((key) => [key, held(orden, key)])),
+  ...kept,
+})
+const viewPlain = (view: View): Plain => ({
+  ...present([
     ['type', view.type],
     ['name', view.name],
     ['filters', view.filters ?? view.options.filters],
@@ -177,13 +176,13 @@ const viewPlain = (view: View): Plain =>
     ['groupBy', view.groupBy],
     ['limit', view.limit ?? view.options.limit],
     ['summaries', view.summaries],
-    ...Object.entries(rest(view.options, ['filters', 'limit'])),
-    ['orden', ordenViewPlain(view.orden)],
-  ])
-const optionPlain = ({ kept, ...option }: SelectOption): Plain =>
-  present([...Object.entries(option), ...Object.entries(kept ?? {})])
-const ordenBasePlain = (orden: OrdenBase): Plain =>
-  present([
+  ]),
+  ...rest(view.options, ['filters', 'limit']),
+  ...present([['orden', ordenViewPlain(view.orden)]]),
+})
+const optionPlain = ({ kept, ...option }: SelectOption): Plain => ({ ...present(Object.entries(option)), ...kept })
+const ordenBasePlain = (orden: OrdenBase): Plain => ({
+  ...present([
     ['template', orden.template],
     [
       'id',
@@ -198,20 +197,23 @@ const ordenBasePlain = (orden: OrdenBase): Plain =>
       Object.fromEntries(
         Object.entries(orden.properties).map(([key, one]) => [
           key,
-          present([
-            ['options', one.options?.map(optionPlain)],
-            ['format', one.format],
-            ['one', one.one],
-            ...Object.entries(one.kept),
-          ]),
+          {
+            ...present([
+              ['options', one.options?.map(optionPlain)],
+              ['format', one.format],
+              ['one', one.one],
+            ]),
+            ...one.kept,
+          },
         ]),
       ),
     ],
     ['locked', orden.locked],
-    ...Object.entries(orden.kept),
-  ])
-const basePlain = (base: Base): Plain =>
-  present([
+  ]),
+  ...orden.kept,
+})
+const basePlain = (base: Base): Plain => ({
+  ...present([
     ['filters', base.filters ?? base.kept.filters],
     ['formulas', base.formulas],
     [
@@ -219,15 +221,16 @@ const basePlain = (base: Base): Plain =>
       Object.fromEntries(
         Object.entries(base.properties).map(([key, one]) => [
           key,
-          present([['displayName', one.displayName], ...Object.entries(one.kept)]),
+          { ...present([['displayName', one.displayName]]), ...one.kept },
         ]),
       ),
     ],
     ['summaries', base.summaries],
     ['views', base.views.map(viewPlain)],
-    ...Object.entries(rest(base.kept, ['filters'])),
-    ['orden', ordenBasePlain(base.orden)],
-  ])
+  ]),
+  ...rest(base.kept, ['filters']),
+  ...present([['orden', ordenBasePlain(base.orden)]]),
+})
 const keyText = (key: unknown): string => (isScalar(key) ? String(key.value) : String(key))
 function renamed(node: YAMLMap): void {
   if (node.items.some((item) => keyText(item.key) === 'orden')) return
