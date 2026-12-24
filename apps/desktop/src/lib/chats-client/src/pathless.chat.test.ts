@@ -21,8 +21,11 @@ vi.mock('./http', () => ({
       ],
     }
   },
+  makeChat: () => Promise.resolve({ v: 1, chat: CHAT }),
 }))
 const { chats } = await import('./store.svelte')
+const { makeIn } = await import('./account-chats')
+const { account } = await import('../../accounts/src/api')
 const { chatsOn } = await import('../../gates/src/api')
 beforeEach(async () => {
   disk.asked = []
@@ -48,4 +51,19 @@ test('nothing looks for pointer files, reads one or makes one', async () => {
   expect(await chats.noteReach(CHAT, '/space/Note.md')).toBeNull()
   expect(disk.asked).toEqual([])
   expect(chats.list.map((one) => one.id)).toEqual([CHAT, OTHER])
+})
+test('a new chat whose file was written though the answer was lost is that chat, under its own name (lxorb/orden-issues#3008)', async () => {
+  const sent: { path: string; content: string }[] = []
+  vi.stubGlobal('fetch', (_url: string, { body }: { body: string }) => {
+    sent.push(JSON.parse(body))
+    const [first] = sent
+    if (sent.length === 1) return Promise.reject(new TypeError('Failed to fetch'))
+    const there = { error: 'a note already lives there', content: first?.content }
+    return Promise.resolve(new Response(JSON.stringify(there), { status: 409 }))
+  })
+  account.token = 'token'
+  expect(await makeIn('space-1', 'Plans', null)).toBe(CHAT)
+  expect(sent.map((one) => one.path)).toEqual(['Plans.chat', 'Plans.chat'])
+  account.token = null
+  vi.unstubAllGlobals()
 })
