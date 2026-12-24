@@ -201,6 +201,12 @@ function heldAbove(state: EditorState, line: Line): Line {
     .at(-1)
   return holder ? state.doc.lineAt(holder.from) : line
 }
+function takingSelection(state: EditorState, spec: ChangeSpec, by: number) {
+  const changes = state.changes(spec)
+  const { anchor, head } = state.selection.main
+  const at = (pos: number) => Math.min(pos + by, changes.newLength)
+  return { changes, selection: EditorSelection.range(at(anchor), at(head)) }
+}
 function movedWithFolds(
   target: { state: EditorState; dispatch: (transaction: Transaction) => void },
   first: Line,
@@ -227,12 +233,10 @@ function movedWithFolds(
   const rises = under.from - top.from
   const sinks = lower.length + 1
   const shifted = (span: Span, by: number) => foldEffect.of({ from: span.from + by, to: span.to + by })
-  const range = state.selection.main
-  const shift = delta < 0 ? -rises : sinks
+  const changes = { from: top.from, to: under.to, insert: `${lower}\n${upper}` }
   target.dispatch(
     state.update({
-      changes: { from: top.from, to: under.to, insert: `${lower}\n${upper}` },
-      selection: EditorSelection.range(range.anchor + shift, range.head + shift),
+      ...takingSelection(state, changes, delta < 0 ? -rises : sinks),
       effects: [
         ...foldsBetween(state, top.from, top.to).map((span) => shifted(span, sinks)),
         ...foldsBetween(state, under.from, under.to).map((span) => shifted(span, -rises)),
@@ -313,23 +317,18 @@ export function moveLineOver(delta: -1 | 1): StateCommand {
     const under = isWritten(state, last.number + 1) ? `\n${lead}` : ''
     const held = block.to - block.from
     const shift = delta < 0 ? block.from - first.from : over.length + held + lead.length + 2
-    settling(target, block).dispatch(
-      state.update({
-        changes:
-          delta < 0
-            ? [
-                { from: block.from, insert: `${moved}\n${lead}\n` },
-                { from: block.to, to: last.to, insert: under },
-              ]
-            : [
-                { from: first.from, to: block.from, insert: over },
-                { from: block.to, insert: `\n${lead}\n${moved}` },
-              ],
-        selection: EditorSelection.range(range.anchor + shift, range.head + shift),
-        scrollIntoView: true,
-        userEvent: 'move.line',
-      }),
-    )
+    const changes =
+      delta < 0
+        ? [
+            { from: block.from, insert: `${moved}\n${lead}\n` },
+            { from: block.to, to: last.to, insert: under },
+          ]
+        : [
+            { from: first.from, to: block.from, insert: over },
+            { from: block.to, insert: `\n${lead}\n${moved}` },
+          ]
+    const taken = takingSelection(state, changes, shift)
+    settling(target, block).dispatch(state.update({ ...taken, scrollIntoView: true, userEvent: 'move.line' }))
     return true
   }
 }
