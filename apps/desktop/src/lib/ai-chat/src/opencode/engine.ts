@@ -34,8 +34,6 @@ const LOOK_EVERY = 5_000
 const LOOKS_FOR = 60_000
 const STOP_AGAIN = 500
 const FAILED = 'OpenCode failed'
-const ALL_KEEP =
-  'Every OpenCode model you can use may keep or train on your data. Allow them in Settings or connect another provider.'
 const after = <T>(ms: number, value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms))
 export function presetOf(mode: Thread['mode']): Preset {
   return mode === 'auto' || mode === 'full' ? mode : 'approve'
@@ -184,7 +182,7 @@ export function createOpenCodeEngine(
       ...connected.flatMap((one) => (given.default[one.id] ? [`${one.id}/${given.default[one.id] ?? ''}`] : [])),
       ...connected.flatMap((one) => Object.keys(one.models).map((model) => `${one.id}/${model}`)),
     ].find((one) => modelOf(one).modelID && !hidden(one))
-    if (!picked) throw new Error(ALL_KEEP)
+    if (!picked) throw new Error(FAILED)
     return picked
   }
   async function run(thread: Thread, message: Draft, on: (event: EngineEvent) => void, signal: AbortSignal) {
