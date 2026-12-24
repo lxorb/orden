@@ -1,21 +1,52 @@
-import type { Env } from '../../../sync-server/src/api'
+import { type Env, note } from '../../../sync-server/src/api'
 import { noteChatFiles } from '../../../sync-server-engine/src/api'
+import { linking, pointersIn } from './pointer'
 
 const AT_ONCE = 80
 const KEPT_FOR = 30 * 24 * 60 * 60 * 1000
 const ORPHANED_AFTER = 7 * 24 * 60 * 60 * 1000
+interface Unpointed {
+  chat: string
+  space: string
+  file: string | null
+  ends: number
+}
+async function pointedAgainOrEnded(env: Env, at: number): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `select ch.id as chat, ch.space_id as space, ch.file_id as file,
+            case when ch.file_id is null then coalesce(ch.last_at, ch.created_at) < ?1
+                 else n.id is null or n.deleted_at is null end as ends
+       from chats ch join spaces s on s.id = ch.space_id and s.deleted = 0
+       left join notes n on n.id = ch.file_id
+      where ch.ended_at is null and (n.id is null or n.deleted = 1)
+      order by ends desc limit ?2`,
+  )
+    .bind(at - ORPHANED_AFTER, AT_ONCE)
+    .all<Unpointed>()
+  for (const space of new Set(results.map((one) => one.space))) {
+    const pointers = await pointersIn(env, space).catch((error: unknown) => {
+      note(`chats of ${space}`, error, null)
+    })
+    if (!pointers) continue
+    const settled = results.flatMap((one) => {
+      if (one.space !== space) return []
+      const to = pointers.get(one.chat)
+      if (to !== undefined) return [linking(env, one, to)]
+      const ending = 'update chats set ended_at = ? where id = ? and file_id is ? and ended_at is null'
+      return one.ends ? [env.DB.prepare(ending).bind(at, one.chat, one.file)] : []
+    })
+    if (settled.length) await env.DB.batch(settled)
+  }
+}
 export async function sweepChats(env: Env, at: number): Promise<number> {
   await env.DB.prepare(
-    `update chats set ended_at = ?1
+    `update chats set ended_at = ?
       where ended_at is null
-        and ((file_id is not null and not exists (select 1 from notes n where n.id = chats.file_id
-                                                     and not (n.deleted = 1 and n.deleted_at is null)))
-             or exists (select 1 from spaces s where s.id = chats.space_id
-                           and s.deleted = 1 and s.deleted_at is null)
-             or (file_id is null and coalesce(last_at, created_at) < ?2))`,
+        and exists (select 1 from spaces s where s.id = chats.space_id and s.deleted = 1 and s.deleted_at is null)`,
   )
-    .bind(at, at - ORPHANED_AFTER)
+    .bind(at)
     .run()
+  await pointedAgainOrEnded(env, at)
   const { results } = await env.DB.prepare('select id from chats where ended_at is not null and ended_at < ? limit ?')
     .bind(at - KEPT_FOR, AT_ONCE)
     .all<{ id: string }>()
