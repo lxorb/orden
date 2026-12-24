@@ -45,7 +45,7 @@ vi.mock('../../../platform/src/tauri', () => ({
     return Promise.resolve('')
   },
 }))
-const { arrange, GIVEN_THEMES, RETIRED_THEMES, store, unretired } = await import('./store.svelte')
+const { arrange, GIVEN_THEMES, store, unretired } = await import('./store.svelte')
 const { theme } = await import('../../../theme/src/theme.svelte')
 const { stamped } = await import('../../../theme/src/stamp')
 function entry(patch: Record<string, unknown> = {}) {
@@ -143,12 +143,14 @@ describe('the catalogue', () => {
     await store.load()
     expect(asked).toEqual([expect.stringContaining('index.json')])
     expect(store.themes).toHaveLength(1)
-    await store.load(true)
+    store.themes = []
+    await store.load()
     expect(asked).toHaveLength(2)
   })
   test('has no card for a theme the app ships with', async () => {
     serving([entry(), entry({ id: 'contrast', name: 'Contrast' })])
-    await store.load(true)
+    store.themes = []
+    await store.load()
     expect(store.themes.map((one) => one.id)).toEqual(['warm-paper'])
   })
   test('a registry that will not answer says so and shows nothing', async () => {
@@ -169,32 +171,6 @@ describe('installing, updating and removing', () => {
     expect(store.installed('warm-paper')).toBe(true)
     expect(store.using('warm-paper')).toBe(true)
     expect(theme.active.name).toBe('Warm Paper')
-  })
-  test('a pair opens on the side the app was already showing', async () => {
-    serving([entry({ variants: ['light', 'dark'] })], PAIR)
-    await store.load()
-    theme.setScheme('dark')
-    await store.install(entry({ variants: ['light', 'dark'] }) as never)
-    expect(theme.current).toBe('dark')
-    expect(theme.active.variants).toEqual(['light', 'dark'])
-  })
-  test('a pair is switched inside itself rather than swapped for a built-in', async () => {
-    serving([entry({ variants: ['light', 'dark'] })], PAIR)
-    await store.load()
-    theme.setScheme('light')
-    await store.install(entry({ variants: ['light', 'dark'] }) as never)
-    theme.toggle()
-    expect(theme.current).toBe('dark')
-    expect(store.using('warm-paper')).toBe(true)
-    theme.toggle()
-    expect(theme.current).toBe('light')
-    expect(store.using('warm-paper')).toBe(true)
-  })
-  test('a theme that brings an accent keeps it, and one that does not lets it go', async () => {
-    await installedFrom(undefined, `[data-theme='light'] { --bg: #fff; --accent: #a0522d; }`)
-    expect(theme.accentIsTheme).toBe(true)
-    await store.remove('warm-paper')
-    expect(theme.accentIsTheme).toBe(false)
   })
   test('offers an update only when the catalogue is ahead', async () => {
     await installedFrom()
@@ -309,10 +285,6 @@ describe('keeping up with the catalogue', () => {
 })
 describe('the stock themes', () => {
   const given = () => GIVEN_THEMES.map((id) => entry({ id, name: id }))
-  test('every stock theme is given, so none waits for an Install press', () => {
-    expect([...GIVEN_THEMES].sort()).toEqual(['mono', 'newsprint', 'rose', 'solar', 'warm-paper'])
-    expect(GIVEN_THEMES.filter((id) => (RETIRED_THEMES as readonly string[]).includes(id))).toEqual([])
-  })
   test('Graphite, built in now, is neither given nor offered, though the catalogue keeps it for older builds', async () => {
     serving([...given(), entry({ id: 'graphite', name: 'Graphite' })])
     await store.keepUp()
@@ -374,16 +346,5 @@ describe('a retired theme', () => {
     expect(theme.id).toBe('default')
     const kept = { ...look, theme: 'file:rose' }
     expect(unretired(kept)).toBe(kept)
-  })
-})
-describe('the light and dark switch', () => {
-  test('is dead on a theme file that states one scheme, switching nothing, until it is removed', async () => {
-    await installedFrom()
-    expect(theme.switchable).toBe(false)
-    theme.toggle()
-    expect(store.using('warm-paper')).toBe(true)
-    expect(theme.current).toBe('light')
-    await store.remove('warm-paper')
-    expect(theme.switchable).toBe(true)
   })
 })

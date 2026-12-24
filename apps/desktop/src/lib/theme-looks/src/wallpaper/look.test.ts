@@ -12,17 +12,12 @@ import {
   grainOf,
   placement,
   TINT_INITIAL,
-  tintOf,
   wallpaperRule,
 } from './look'
 
 const SIDES = ['dark', 'light'] as const
 type Side = (typeof SIDES)[number]
-function palette(side: Side): Palette {
-  const found = paletteOf(wallpaperCss, side)
-  if (!found) throw new Error(`wallpaper.css states no ${side} palette`)
-  return found
-}
+const palette = (side: Side): Palette => paletteOf(wallpaperCss, side)
 const PAPER: Record<Side, Rgb> = { dark: [14, 16, 19], light: [251, 252, 253] }
 function colours(side: Side): Colours {
   const one = palette(side)
@@ -57,7 +52,7 @@ describe('every end of every dial', () => {
         for (const grain of [0, 100]) {
           test(`${side}, ${name}, blur ${blur}, grain ${grain}`, () => {
             const sides = colours(side)
-            const floors = floorsOf(held(span), side, { blur, grain }, sides, 0.5)
+            const floors = floorsOf(held(span), side, { blur, grain, tint: 50 }, sides, 0.5)
             const under = grained(span, grain)
             const aim = aimFor(blur)
             for (const dim of [0, 0.9]) {
@@ -80,8 +75,8 @@ describe('every end of every dial', () => {
     expect(aimFor(8)).toBeGreaterThan(AA)
     const sides = colours('dark')
     const span = PICTURES['a bright sky']!
-    const sharp = floorsOf(held(span), 'dark', { blur: 0, grain: 0 }, sides, 0.5)
-    const soft = floorsOf(held(span), 'dark', { blur: 40, grain: 0 }, sides, 0.5)
+    const sharp = floorsOf(held(span), 'dark', { blur: 0, grain: 0, tint: 50 }, sides, 0.5)
+    const soft = floorsOf(held(span), 'dark', { blur: 40, grain: 0, tint: 50 }, sides, 0.5)
     expect(sharp.chrome).toBeGreaterThan(soft.chrome)
   })
   test('grain widens what the picture holds, and only as far as its noise reaches', () => {
@@ -101,7 +96,7 @@ describe('every end of every dial', () => {
       dark: { floor: 0.52, ground: '#202630' },
       light: { floor: 0.61, ground: '#e9ecf2' },
     }
-    const floors = floorsOf(older, 'dark', { blur: 28, grain: 0 }, colours('dark'), 0.5)
+    const floors = floorsOf(older, 'dark', { blur: 28, grain: 0, tint: 50 }, colours('dark'), 0.5)
     expect(floors.chrome).toBe(0.52)
   })
 })
@@ -114,7 +109,7 @@ describe('where the picture is laid', () => {
   })
 })
 describe('the rule', () => {
-  const dials: Dials = { blur: 28, dim: 10, grain: 0, empty: true, tint: TINT_INITIAL }
+  const dials: Dials = { blur: 28, dim: 10, grain: 0, empty: true, tint: TINT_INITIAL, saturation: 1 }
   const both = { dark: colours('dark'), light: colours('light') }
   const fields = { dark: 0.53, light: 0.51 }
   test('says the picture, each side’s floor, the tint and the dials', () => {
@@ -132,9 +127,6 @@ describe('the rule', () => {
       const rule = wallpaperRule({ light: held(PICTURES.white!), dark: null }, { ...dials, tint }, both, fields)
       expect(rule).toContain(`--wallpaper-tint: ${tint}%;`)
     }
-    expect(tintOf(-5)).toBe(0)
-    expect(tintOf(140)).toBe(100)
-    expect(tintOf(Number.NaN)).toBe(TINT_INITIAL)
     expect(TINT_INITIAL).toBeGreaterThan(20)
     expect(TINT_INITIAL).toBeLessThan(80)
     expect(wallpaperCss).toContain('--content-alpha: var(--wallpaper-tint, 50%);')
@@ -161,10 +153,6 @@ describe('the rule', () => {
       const field = wallpaperRule({ light: null, dark: null }, { ...dials, tint: 0 }, both, fields)
       expect(floorOf(field, side)).toBe(0)
     }
-    const chrome = (said: object) =>
-      floorsOf(held(PICTURES.white!), 'dark', { blur: 28, grain: 0, ...said }, colours('dark'), 0.5).chrome
-    expect(chrome({ tint: -3 })).toBe(0)
-    expect(chrome({})).toBeGreaterThan(0)
     expect(wallpaperCss).toMatch(/prefers-reduced-transparency[\s\S]*--wallpaper-floor: max\(85%/)
   })
   test('an empty pane shows the picture or the tinted paper', () => {

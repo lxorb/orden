@@ -4,7 +4,7 @@ import { wallpaperCss } from '@orden/themes/wallpaper'
 import { describe, expect, test } from 'vitest'
 import { ACCENTS } from '../../../theme/src/accents'
 import { AA, type Lift, over, ratio, type Rgb, rgbOf, type Span } from '../../../theme/src/legibility'
-import { floorFor, type Palette, paletteOf } from './floors'
+import { colourOf, floorFor, type Palette, paletteOf } from './floors'
 
 const TOKENS = readFileSync(
   fileURLToPath(new URL('../../../../../../../packages/themes/src/tokens.css', import.meta.url)),
@@ -15,11 +15,7 @@ const BLACK: Rgb = [0, 0, 0]
 const SIDES = ['dark', 'light'] as const
 type Side = (typeof SIDES)[number]
 const accents = (side: Side): Rgb[] => ACCENTS.map((one) => rgbOf(one[side])!)
-function palette(side: Side): Palette {
-  const found = paletteOf(wallpaperCss, side)
-  if (!found) throw new Error(`wallpaper.css states no ${side} palette`)
-  return found
-}
+const palette = (side: Side): Palette => paletteOf(wallpaperCss, side)
 function stacks(one: Palette): Lift[][] {
   expect(wallpaperCss).toContain(
     '--item-hover-bg-color: color-mix(in srgb, var(--text) 8%, var(--wallpaper-scrim) 40%);',
@@ -32,11 +28,6 @@ function readsEverywhere(one: Palette, alpha: number, under: Rgb): boolean {
     const ground = lifts.reduce((below, lift) => over(lift.colour, lift.alpha, below), over(one.scrim, alpha, under))
     return ratio(one.ink, ground) >= AA
   })
-}
-function tokenOf(css: string, side: Side, name: string): Rgb {
-  const head = new RegExp(String.raw`\[data-theme='${side}'\]\s*\{`).exec(css)!
-  const block = css.slice(head.index, css.indexOf('}', head.index))
-  return rgbOf(new RegExp(String.raw`${name}:\s*([^;]+);`).exec(block)![1]!)!
 }
 describe('the palette', () => {
   test('is read out of the sheet, both sides', () => {
@@ -62,8 +53,8 @@ describe('the open note’s row', () => {
       /--active-file-bg-color:\s*color-mix\(in srgb, var\(--accent\) 16%, var\(--wallpaper-scrim\)\)/,
     )
     for (const side of SIDES) {
-      const scrim = tokenOf(wallpaperCss, side, '--wallpaper-scrim')
-      const strong = tokenOf(wallpaperCss, side, '--muted-strong')
+      const scrim = colourOf(wallpaperCss, side, '--wallpaper-scrim')
+      const strong = colourOf(wallpaperCss, side, '--muted-strong')
       for (const accent of accents(side)) {
         expect(ratio(strong, over(accent, 0.16, scrim)), `${side} ${String(accent)}`).toBeGreaterThanOrEqual(AA)
       }
@@ -94,10 +85,10 @@ describe('the accent field, before a picture is chosen', () => {
   }
   const share = (token: string) => Number(new RegExp(String.raw`var\(${token}\) (\d+)%`).exec(wallpaperCss)?.[1]) / 100
   function fieldOf(side: Side, accent: Rgb): Span {
-    const canvas = tokenOf(TOKENS, side, '--canvas-5')
+    const canvas = colourOf(TOKENS, side, '--canvas-5')
     const grounds = [
-      tokenOf(wallpaperCss, side, '--wallpaper-base-1'),
-      tokenOf(wallpaperCss, side, '--wallpaper-base-2'),
+      colourOf(wallpaperCss, side, '--wallpaper-base-1'),
+      colourOf(wallpaperCss, side, '--wallpaper-base-2'),
     ]
     const lit = grounds.map((ground) => over(accent, share('--accent'), ground))
     const colours = [...grounds, ...lit, ...[...grounds, ...lit].map((one) => over(canvas, share('--canvas-5'), one))]

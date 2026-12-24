@@ -1,4 +1,3 @@
-import type { Scheme } from '@orden/contracts'
 import { type Rgb, type Span } from '../../../theme/src/api'
 import { isNumber, isRecord, isString, parsed, storedText } from '../../../platform/src/api'
 
@@ -37,11 +36,10 @@ function spanOf(said: unknown): Span | undefined {
   const most = rgb(said.most)
   return least && most ? { least, most } : undefined
 }
-function pairOf(said: unknown, low: number, high: number): [number, number] | null {
-  if (!Array.isArray(said) || said.length !== 2) return null
-  const [x, y] = said as unknown[]
-  if (!isNumber(x) || !isNumber(y)) return null
-  return [Math.min(high, Math.max(low, x)), Math.min(high, Math.max(low, y))]
+function focusOf(said: unknown): [number, number] {
+  const [x, y] = Array.isArray(said) && said.length === 2 ? (said as unknown[]) : []
+  const inside = (one: number) => Math.min(1, Math.max(0, one))
+  return isNumber(x) && isNumber(y) ? [inside(x), inside(y)] : [0.5, 0.5]
 }
 const read = new Map<string, { text: string | null; held: Held | null }>()
 function heldIn(text: string | null): Held | null {
@@ -59,7 +57,7 @@ function heldIn(text: string | null): Held | null {
     ...(isString(said.tone) ? { tone: said.tone } : {}),
     ...(span ? { span } : {}),
     ...(isString(said.mean) && COLOUR.test(said.mean) ? { mean: said.mean } : {}),
-    focus: pairOf(said.focus, 0, 1) ?? [0.5, 0.5],
+    focus: focusOf(said.focus),
     ...(dark && light ? { dark, light } : {}),
   }
 }
@@ -76,7 +74,4 @@ export function heldWallpaper(): Held | null {
 }
 export function heldDark(): Held | null {
   return heldAt(DARK_KEY)
-}
-export function heldFor(scheme: Scheme): Held | null {
-  return (scheme === 'dark' ? heldDark() : null) ?? heldWallpaper()
 }
