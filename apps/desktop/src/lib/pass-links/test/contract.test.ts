@@ -1,9 +1,9 @@
-import { newKey } from '@orden/pass/crypto'
 import { expect, test } from 'vitest'
 import { linkUrl, newLinkId } from '../src/api'
 import { linkIdOf } from '../src/link-page'
 import { base64url, linkKeyIn, unbase64url } from '../src/link-seal'
 
+const newKey = () => crypto.getRandomValues(new Uint8Array(32))
 test('a secure link keeps its key after the #, so the server never sees it, and gives id and key back', () => {
   const key = newKey()
   const id = newLinkId()

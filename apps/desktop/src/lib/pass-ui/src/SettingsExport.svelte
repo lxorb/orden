@@ -51,8 +51,13 @@
     {/each}
   </div>
   {#if format === 'sealed'}
-    <input {...secret('Passphrase for the file', 'new-password')} bind:value={passphrase} />
     <input
+      class="orden-field is-value"
+      {...secret('Passphrase for the file', 'new-password')}
+      bind:value={passphrase}
+    />
+    <input
+      class="orden-field is-value"
       {...secret('Type it again', 'new-password')}
       aria-invalid={again !== '' && again !== passphrase}
       bind:value={again}
@@ -60,7 +65,12 @@
   {:else}
     <p class="warn">This file is not encrypted. Anyone who has it can read every password.</p>
   {/if}
-  <input {...secret('Pass password', 'current-password')} bind:value={password} oninput={() => (doing.wrong = '')} />
+  <input
+    class="orden-field is-value"
+    {...secret('Pass password', 'current-password')}
+    bind:value={password}
+    oninput={() => (doing.wrong = '')}
+  />
   {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
   {#if saved}<p class="orden-quiet" role="status">{saved}</p>{/if}
   <div class="orden-acts">

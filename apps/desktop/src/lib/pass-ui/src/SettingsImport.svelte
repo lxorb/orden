@@ -128,7 +128,7 @@
       }}
     >
       <span class="name">Passphrase</span>
-      <input {...secret('Passphrase', 'off')} bind:value={passphrase} />
+      <input class="orden-field is-value" {...secret('Passphrase', 'off')} bind:value={passphrase} />
       <button class="orden-chip" type="submit" disabled={busy || passphrase === ''}>Open</button>
     </form>
   {/if}

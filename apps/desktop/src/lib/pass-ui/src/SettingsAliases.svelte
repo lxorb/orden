@@ -107,7 +107,7 @@
       />
     </div>
     <div class="key">
-      <input {...secret('API key', 'off')} bind:value={key} />
+      <input class="orden-field is-value" {...secret('API key', 'off')} bind:value={key} />
       <button
         class="orden-chip"
         type="button"

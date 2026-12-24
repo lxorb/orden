@@ -13,7 +13,19 @@
   const typed = () => onchosen(password.length >= LEAST && again === password ? password : null)
 </script>
 
-<input {...secret(label, 'new-password', '')} aria-invalid={short} bind:value={password} oninput={typed} />
+<input
+  class="orden-field"
+  {...secret(label, 'new-password')}
+  aria-invalid={short}
+  bind:value={password}
+  oninput={typed}
+/>
 <StrengthMeter {password} />
-<input {...secret('Type it again', 'new-password', '')} aria-invalid={differ} bind:value={again} oninput={typed} />
+<input
+  class="orden-field"
+  {...secret('Type it again', 'new-password')}
+  aria-invalid={differ}
+  bind:value={again}
+  oninput={typed}
+/>
 {#if said}<p class="orden-wrong" role="alert">{said}</p>{/if}

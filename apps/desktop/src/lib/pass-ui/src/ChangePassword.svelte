@@ -24,7 +24,8 @@
 <form class="change" onsubmit={changed}>
   {#if asksOld}
     <input
-      {...secret('Current Pass password', 'current-password', '')}
+      class="orden-field"
+      {...secret('Current Pass password', 'current-password')}
       aria-invalid={doing.wrong !== ''}
       bind:value={old}
       oninput={() => (doing.wrong = '')}

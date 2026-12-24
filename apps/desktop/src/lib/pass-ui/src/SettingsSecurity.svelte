@@ -76,7 +76,7 @@
   {#if choosingPin}
     <form class="orden-setting row" onsubmit={keptPin}>
       <span class="name">New PIN</span>
-      <input {...secret('New PIN', 'off')} inputmode="numeric" bind:value={pin} />
+      <input class="orden-field is-value" {...secret('New PIN', 'off')} inputmode="numeric" bind:value={pin} />
       <button class="orden-chip" type="submit" disabled={doing.busy || pin === ''}>Use PIN</button>
     </form>
     <p class="hint">
@@ -134,7 +134,11 @@
   {:else if askingRecovery}
     <form class="orden-setting" onsubmit={madeRecovery}>
       <span class="name">Pass password</span>
-      <input {...secret('Pass password', 'current-password')} bind:value={recoveryPassword} />
+      <input
+        class="orden-field is-value"
+        {...secret('Pass password', 'current-password')}
+        bind:value={recoveryPassword}
+      />
       <button class="orden-chip" type="submit" disabled={doing.busy || recoveryPassword === ''}>Make a new key</button>
     </form>
   {:else}

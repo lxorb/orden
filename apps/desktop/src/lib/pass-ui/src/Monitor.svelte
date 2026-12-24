@@ -174,7 +174,7 @@
           keepKey(typedKey.trim())
         }}
       >
-        <input {...secret('API key', 'off')} bind:value={typedKey} />
+        <input class="orden-field is-value" {...secret('API key', 'off')} bind:value={typedKey} />
         <button class="orden-button" type="submit" disabled={!typedKey.trim()}>Save</button>
       </form>
     {:else if key !== ''}

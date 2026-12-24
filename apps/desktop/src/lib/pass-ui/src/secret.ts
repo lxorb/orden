@@ -1,6 +1,5 @@
-export function secret(label: string, autocomplete: 'off' | 'current-password' | 'new-password', kind = 'is-value') {
+export function secret(label: string, autocomplete: 'off' | 'current-password' | 'new-password') {
   return {
-    class: `orden-field ${kind}`,
     type: 'password',
     autocomplete,
     placeholder: label,

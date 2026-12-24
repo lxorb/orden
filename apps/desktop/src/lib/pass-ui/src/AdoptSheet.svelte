@@ -29,7 +29,12 @@
       Another device made a Pass for this account first. Enter that Pass’s password to use it here; what is on this
       device moves into a vault of its own.
     </p>
-    <input {...secret('Pass password', 'current-password')} bind:value={password} data-lands />
+    <input
+      class="orden-field is-value"
+      {...secret('Pass password', 'current-password')}
+      bind:value={password}
+      data-lands
+    />
     {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
     <div class="orden-acts">
       <button class="orden-button is-quiet" type="button" onclick={ui.close}>Later</button>
