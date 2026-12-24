@@ -1,3 +1,4 @@
+import { LONGEST_PATH } from '@orden/markdown/paths'
 import { decodeTarget } from '@orden/markdown/links'
 import { nameKey } from '@orden/sync-core'
 import { Hono } from 'hono'
@@ -11,7 +12,6 @@ import {
   holdsFile,
   holdsFolder,
   laterOf,
-  LONGEST_PATH,
   NO_SUCH_NOTE,
   NOT_A_PATH,
   type Note,

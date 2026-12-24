@@ -1,7 +1,8 @@
+import { fitted } from '@orden/markdown/paths'
 import { syncStore } from '@orden/contracts'
 import { invoke, relativeTo, samePath, within } from '../../platform/src/api'
 import { protection } from './protection.svelte'
-import { fitted, lockable, SPACE, type Way } from './ways'
+import { lockable, SPACE, type Way } from './ways'
 
 interface Listed {
   path: string

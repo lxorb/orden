@@ -1,15 +1,6 @@
+import { LONGEST_PATH, staysInside } from '@orden/markdown/paths'
 import { isIcon, isName } from '@orden/sync-core'
-import {
-  byteLength,
-  type Env,
-  isObject,
-  listIn,
-  LONGEST_PATH,
-  now,
-  objectIn,
-  type Reached,
-  staysInside,
-} from '../../../sync-server/src/api'
+import { byteLength, type Env, isObject, listIn, now, objectIn, type Reached } from '../../../sync-server/src/api'
 import { type Telling, UNTOLD } from '../activity'
 
 export const MOST_BYTES = {

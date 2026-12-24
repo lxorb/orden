@@ -1,8 +1,8 @@
+import { fitted, LONGEST_PATH, lockable } from '@orden/markdown/paths'
 import { Hono } from 'hono'
 import { isObject, objectBody, objectIn } from './body'
 import { byteLength } from './crypto'
 import { NOT_AN_OBJECT } from './refused'
-import { LONGEST_PATH, lockable } from './paths'
 import type { App, Env, Whoever } from './types'
 
 type Way = 'password' | 'device'
@@ -35,7 +35,6 @@ function passwordOf(value: unknown): Password | null {
   if (!whole(at, Number.MAX_SAFE_INTEGER)) return null
   return { n, r, p, salt, hash, at }
 }
-const fitted = (key: string) => (key.length > LONGEST_PATH ? key.slice(0, LONGEST_PATH).replace(/\/?[^/]*$/, '') : key)
 function waysOf(value: unknown): Record<string, Way> {
   const out: Record<string, Way> = {}
   for (const [given, way] of Object.entries(isObject(value) ? value : {})) {
