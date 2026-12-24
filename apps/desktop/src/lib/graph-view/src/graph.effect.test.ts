@@ -26,7 +26,7 @@ vi.mock('../../workspace/src/api', () => ({
     },
   },
 }))
-const { default: Graph } = await import('./Graph.svelte')
+const { default: Graph } = await (await import('./api')).loadGraph()
 const tagged = (...tags: string[]): NoteGraph => ({
   nodes: [{ id: 'Plan.md', name: 'Plan', path: 'Plan.md', degree: 0, tags }],
   edges: [],
