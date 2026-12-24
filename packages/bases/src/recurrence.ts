@@ -24,7 +24,7 @@ export interface Rule {
   count?: number
 }
 const AMOUNTS = numbered(1, ['one', 'two other', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'])
-const dayOf = (word: string): number | undefined => DAYS_EN.get(word)
+export const dayOf = (word: string): number | undefined => DAYS_EN.get(word) ?? DAYS_EN.get(word.replace(/s$/, ''))
 const monthOf = (word: string): number | undefined => MONTHS_EN.get(word)
 function ordinal(word: string): number | null {
   const found = /^(\d+)(?:st|nd|rd|th)?$/.exec(word)
@@ -55,20 +55,22 @@ function readUntil(words: string): string | null {
     else if (/^\d{4}$/.test(part)) year = Number(part)
     else if (ordinal(part) !== null) day = ordinal(part)
   }
-  if (year === null || month === null || day === null || day > daysInMonth(year, month)) return null
-  return isoOf(year, month, day)
+  if (year === null || month === null || day === null) return null
+  const iso = isoOf(year, month, day)
+  return civil(iso) && iso
 }
+export const everyDay = (): Rule => ({
+  every: 1,
+  unit: 'day',
+  weekdays: [],
+  monthDays: [],
+  months: [],
+  whenDone: false,
+})
 export function parseRule(written: string): Rule | null {
   const { rule: said, whenDone } = countedRule(written.replace(/\s+/g, ' '))
   let text = said.toLowerCase()
-  const rule: Rule = {
-    every: 1,
-    unit: 'day',
-    weekdays: [],
-    monthDays: [],
-    months: [],
-    whenDone,
-  }
+  const rule: Rule = { ...everyDay(), whenDone }
   const count = / for (\d+) times?$/.exec(text)
   if (count) {
     rule.count = Number(count[1])
@@ -133,7 +135,7 @@ export function parseRule(written: string): Rule | null {
   function readWeekdays(): { day: number; nth?: number }[] {
     const out: { day: number; nth?: number }[] = []
     while (at < words.length) {
-      const day = dayOf(peek().replace(/s$/, '')) ?? dayOf(peek())
+      const day = dayOf(peek())
       if (day === undefined) break
       out.push({ day })
       at++

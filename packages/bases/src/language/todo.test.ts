@@ -96,7 +96,7 @@ test.each([
   ['call by 2020-01-01', 'en', { deadline: '2020-01-01' }],
   ['call by 4pm friday', 'en', { deadline: '2026-10-09', deadlineTime: '16:00' }],
   ['call bis zum 5.', 'de', { deadline: '2026-11-05' }],
-  ['call {oct 20}', 'en', { deadline: '2026-10-20' }],
+  ['call { oct 20 }', 'en', { deadline: '2026-10-20' }],
   ['call {friday 13:00}', 'en', { deadline: '2026-10-09', deadlineTime: '13:00' }],
 ])('a time is on the day it is said with, and by, due, bis or braces make the deadline: %s', (text, lang, read) => {
   expect(said(text, lang)).toEqual({ title: 'call', ...read })
@@ -117,6 +117,8 @@ describe('a repeat', () => {
     ['every monday starting oct 19', 'every week on Monday', '2026-10-19'],
     ['every 2 weeks from 2026-10-01', 'every 2 weeks', '2026-10-15'],
     ['every week fri', 'every week', '2026-10-09'],
+    ['every last saturday', 'every month on the last Saturday', '2026-10-31'],
+    ['every wednesdays', 'every week on Wednesday', '2026-10-07'],
   ])('%s', (rule, repeat, start) => {
     expect(said(`Water ${rule}`)).toEqual({ title: 'Water', repeat, start })
   })
@@ -132,6 +134,7 @@ describe('a repeat', () => {
     ['jeden 14. Februar', 'every February on the 14th', '2027-02-14'],
     ['jeden Tag bis morgen', 'every day until October 8, 2026', '2026-10-07'],
     ['jeden Montag ab 19.10.', 'every week on Monday', '2026-10-19'],
+    ['jeden Mai', 'every May', '2027-05-07'],
   ])('%s', (rule, repeat, start) => {
     expect(said(`Gießen ${rule}`, 'de')).toEqual({ title: 'Gießen', repeat, start })
   })
@@ -149,6 +152,10 @@ describe('a repeat', () => {
   })
   test('on a day the month never has is none', () => {
     expect(said('Party every feb 30').repeat).not.toContain('30')
+  })
+  test('leaves the word that joins the next thing, and one of no days is none', () => {
+    expect(said('Run every friday and rest').title).toBe('Run and rest')
+    expect(todo('Lauf alle 0 Tage', 'de')).toEqual(nothing('Lauf alle 0 Tage'))
   })
 })
 describe('the marks', () => {

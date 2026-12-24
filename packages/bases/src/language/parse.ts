@@ -67,17 +67,12 @@ function deadline(at: number, end: number, day: string, time: string | undefined
   }
 }
 function bracedAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): Found | null {
-  const first = words[at]
-  if (!first?.raw.startsWith('{')) return null
+  if (!words[at]?.raw.startsWith('{')) return null
   let close = at
   while (close < words.length && !(words[close]?.raw.endsWith('}') ?? false)) close++
   if (close >= words.length || close - at > 5) return null
-  const inner = words.slice(at, close + 1).map((word, index, all) => {
-    let raw = word.raw
-    if (index === 0) raw = raw.slice(1)
-    if (index === all.length - 1) raw = raw.slice(0, -1)
-    return { ...word, raw, key: raw.toLowerCase().replace(/[,;]+$/u, '') }
-  })
+  const braced = words.slice(at, close + 1).map(({ raw }) => raw)
+  const inner = wordsOf(braced.join(' ').slice(1, -1))
   const day = dayAt(inner, 0, g, clock, true)
   const time = day && askedTime(inner, day.end, g)
   if (!day || (time ?? day).end !== inner.length) return null
