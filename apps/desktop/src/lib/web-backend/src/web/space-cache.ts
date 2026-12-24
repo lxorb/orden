@@ -2,11 +2,11 @@ import { lineStarts } from '@orden/scan/search/lines'
 import { fold } from '@orden/markdown/words'
 import type { SearchNote } from '@orden/scan/search/match'
 import type { Warmth } from '@orden/scan/search/warmth'
-import { hiddenUnder, isMarkdown, normalise, under, breathe } from '../../../platform/src/api'
+import { hiddenUnder, isMarkdownPath, normalise, under, breathe } from '../../../platform/src/api'
 import { type FileRow, rowsAt, unmarked } from './store'
 
 function searched(base: string, path: string): boolean {
-  return under(base, path) && isMarkdown(path) && !hiddenUnder(base, path)
+  return under(base, path) && isMarkdownPath(path) && !hiddenUnder(base, path)
 }
 const CAP = 24_000_000
 let cap = CAP

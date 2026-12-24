@@ -8,7 +8,7 @@ import {
   type Was,
   type WroteOver,
 } from '@orden/contracts'
-import { BASE, pictureBytes } from './images'
+import { BASE, literal, PICTURE_HOST, pictureBytes } from './images'
 import { fileThere } from './root-there'
 import { internal, isNative, joinPath } from './tauri'
 import { invoke, invokeArriving } from './writes'
@@ -18,10 +18,10 @@ import { Unanswered } from './locks'
 import { waited } from './timing'
 import { turnsAt, windows } from './windows'
 
-const HOSTS = ['orden.so', 'www.orden.so', 'api.orden.so', 'nibeditor.com', 'www.nibeditor.com', 'api.nibeditor.com']
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const OWN = [...HOSTS.map((host) => `(?:https?:)?//${escaped(host)}`), escaped(BASE)].join('|')
-const ADDRESS = new RegExp(`(?:${OWN})/i/([0-9a-fA-F]{64})((?:\\.[0-9a-zA-Z]+)?)(?![0-9a-zA-Z])`, 'g')
+const ADDRESS = new RegExp(
+  `(?:${PICTURE_HOST}|${literal(BASE)})/i/([0-9a-fA-F]{64})((?:\\.[0-9a-zA-Z]+)?)(?![0-9a-zA-Z])`,
+  'g',
+)
 const COPY = /(?<![\w./-])(?:\.\/)?assets\/([0-9a-f]{64})((?:\.[0-9a-z]+)?)(?![0-9a-z./])/gi
 const HOLDS_PICTURES = /\.(md|markdown|mdown|mkd|canvas)$/i
 const hasFilesBeside = (path: string): boolean =>

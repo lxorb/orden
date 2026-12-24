@@ -642,7 +642,6 @@ describe('a write into a space asks the one gate first', () => {
         why: 'the gate’s own way to the app, behind writes.ts; also asks whether it runs in the app and how files are shown',
         writes: true,
       },
-      'apps/desktop/src/lib/web-backend/src/web/store.ts': { why: 'asks whether it runs in the app', writes: false },
       'apps/desktop/src/lib/web-backend/src/internal/route.ts': {
         why: 'the internal backend, reached only behind the gated invoke',
         writes: true,
