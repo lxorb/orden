@@ -179,12 +179,14 @@ export interface Trashed {
   trashedAt: number
   apart?: boolean
   arrived?: boolean
+  of?: string
 }
 function entryOf(value: unknown): Trashed[] {
   if (!isRecord(value)) return []
-  const { id, kind, name, from, trashedAt, apart, arrived } = value
+  const { id, kind, name, from, trashedAt, apart, arrived, of } = value
   if (!isString(id) || !isString(kind) || !isString(name) || !isString(from) || !isNumber(trashedAt)) return []
-  const flags = { ...(apart === true ? { apart } : {}), ...(arrived === true ? { arrived } : {}) }
+  const said = arrived === true ? { arrived } : {}
+  const flags = { ...(apart === true ? { apart } : {}), ...said, ...(isString(of) ? { of } : {}) }
   return [{ id, kind, name, from, trashedAt, ...flags }]
 }
 function binOf(kept: string | undefined): Trashed[] {
@@ -515,21 +517,33 @@ const OWN: Rows = {
     },
   },
 }
-const lookOf = (stats: readonly StatRow[]): SpaceLook => stats.map(({ path, turn }) => [path, turn])
+const lookOf = (rows: readonly StatRow[]): SpaceLook => rows.map(({ path, turn }) => [path, turn])
+function* deletedFrom(change: Change, space: string): Steps<Map<string, StatRow[]>> {
+  const out = new Map<string, StatRow[]>()
+  for (const { id, from, of } of yield* change.bin()) {
+    if (of === undefined && (from === space || under(space, from))) out.set(id, yield* change.under(`${TRASH}/${id}`))
+  }
+  return out
+}
 export const lookAt = (space: string): Promise<SpaceLook> =>
   Change.over(function* (change) {
-    return lookOf(yield* change.under(space))
+    const rows = yield* change.under(space)
+    return lookOf([...rows, ...[...(yield* deletedFrom(change, space)).values()].flat()])
   })
-export const dropUnchanged = (space: string, look: SpaceLook): Promise<boolean> =>
+export const dropSeen = (space: string, look: SpaceLook, of: string): Promise<boolean> =>
   Change.over(function* (change) {
+    const seen = new Set(look.map((one) => JSON.stringify(one)))
+    const isSeen = (rows: readonly StatRow[]) => lookOf(rows).every((one) => seen.has(JSON.stringify(one)))
     const going = yield* change.under(space)
-    if (JSON.stringify(lookOf(going)) !== JSON.stringify(look)) return false
-    const inside = ({ from }: Trashed) => from === space || under(space, from)
-    const deleted = (yield* change.bin()).filter(inside)
-    for (const { id } of deleted) going.push(...(yield* change.under(`${TRASH}/${id}`)))
+    if (!isSeen(going)) return false
+    const deleted = yield* deletedFrom(change, space)
+    const gone = new Set([...deleted].filter(([, rows]) => isSeen(rows)).map(([id]) => id))
+    for (const id of gone) going.push(...(deleted.get(id) ?? []))
     change.ended = space
     yield* change.drop(going.map((one) => one.path))
-    yield* change.binned((all) => all.filter((one) => !inside(one)))
+    yield* change.binned((all) =>
+      all.filter((one) => !gone.has(one.id)).map((one) => (deleted.has(one.id) ? { ...one, of } : one)),
+    )
     return true
   })
 const mounts = new Map<string, Rows>()

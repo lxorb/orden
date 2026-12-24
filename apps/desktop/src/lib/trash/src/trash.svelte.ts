@@ -111,7 +111,8 @@ class Trash {
   }
   private async fromDevice(asked: number): Promise<TrashItem[]> {
     const read = await readDisk('list_trash')
-    const entries = read.kind === 'there' ? read.value : []
+    const all = read.kind === 'there' ? read.value : []
+    const entries = all.filter(({ of }) => of === undefined || of === account.accountId)
     const settled = entries.every((one) => placed(one.from))
     const home = settled ? '' : await invoke<string>('spaces_root').catch(() => null)
     if ((read.kind === 'unread' || home === null) && asked === this.asked) {

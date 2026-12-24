@@ -1,5 +1,5 @@
 import type { SpaceLook } from '@orden/contracts'
-import { type HoldCheck, spend } from '@orden/sync-core'
+import { type HoldCheck, kindOfName, spend } from '@orden/sync-core'
 import { leftByAnother } from '../../left-spaces/src/api'
 import { amend, asRecord, log, samePath, windows, without } from '../../platform/src/api'
 import { MIRRORS_KEY } from '../../sync-mirror/src/api'
@@ -42,8 +42,21 @@ export async function accountHolds(engine: Engine, path: string, how: HoldCheck 
   if (!bytes || !spend(how, bytes.byteLength)) return false
   return (await blobs.hash(bytes)) === entry.written_hash
 }
+async function accountTook({ core }: Engine, space: SpaceState, path: string): Promise<boolean> {
+  const document = holdsDocument(kindOfName(path))
+  const seen = document ? await space.disk.look(path) : null
+  const bytes = document ? null : await space.disk.readBytes(path)
+  const words = seen?.kind === 'text' ? await core.world.digest(unixLines(seen.text)) : null
+  const hash = bytes ? await core.world.blobs?.hash(bytes) : words
+  if (!hash) return false
+  return [...space.entries.values()].some((one) => {
+    if (one.seq === null || one.written_hash !== hash) return false
+    return document ? core.binned.get(one.id)?.pending === false : one.file_key === hash
+  })
+}
+const holdsNothing = (path: string): boolean => path.endsWith('/.keep')
 async function sentWhole(engine: Engine, look: SpaceLook): Promise<boolean> {
-  const files = look.map(([path]) => path).filter((path) => !path.endsWith('/.keep'))
+  const files = look.map(([path]) => path).filter((path) => !holdsNothing(path))
   let whole = true
   for (let from = 0; from < files.length; from += READ_AT_ONCE) {
     const some = files.slice(from, from + READ_AT_ONCE)
@@ -77,7 +90,12 @@ export async function sentRoots(
       .catch(() => null)
     const space = [...engine.core.spaces.values()].find((one) => samePath(one.row.root, root))
     if (!look || !space || !(await done(space.id)) || owes(engine, space)) continue
-    if (await sentWhole(engine, look)) sent.set(root, look)
+    const known = look.filter(([path]) => engine.placed(path))
+    if (!(await sentWhole(engine, known))) continue
+    for (const row of look.filter(([path]) => !engine.placed(path))) {
+      if (holdsNothing(row[0]) || (await accountTook(engine, space, row[0]))) known.push(row)
+    }
+    sent.set(root, known)
   }
   return sent
 }

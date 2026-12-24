@@ -13,6 +13,7 @@ interface Entry {
   from: string
   trashedAt: number
   arrived?: boolean
+  of?: string
 }
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const notes = new Map<string, string>()
@@ -442,6 +443,13 @@ describe('signed in', () => {
   afterEach(() => {
     account.spaces = []
     vi.restoreAllMocks()
+  })
+  test('a deleted note another account left on this device is not in the list', async () => {
+    deviceTrash = [
+      { ...local, of: 'u' },
+      { ...local, id: 'd2', of: 'another' },
+    ]
+    expect((await onlyItem()).id).toBe('device:d1')
   })
   test('deleting removes the local copy; the account keeps it', async () => {
     await workspace.remove('/space/Idea.md', false)

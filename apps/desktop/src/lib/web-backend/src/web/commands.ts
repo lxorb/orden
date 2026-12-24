@@ -35,7 +35,7 @@ import { markSeeded, markSeedSpace, wasSeeded } from '../../../seeded/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
 import { listStamps, scanLinks, spaceList, tree } from './listing'
 import {
-  dropUnchanged,
+  dropSeen,
   lookAt,
   everyRows,
   type Held,
@@ -311,6 +311,7 @@ interface Args {
   modified: number
   created?: number
   look: SpaceLook
+  of: string
 }
 function spaceNamed(name: string): string {
   const wanted = safeName(name)
@@ -450,7 +451,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     keptAway.letGoUnder(space)
   },
   look_space: ({ path }) => lookAt(aSpace(path)),
-  drop_space: ({ path, look }) => dropUnchanged(aSpace(path), look),
+  drop_space: ({ path, look, of }) => dropSeen(aSpace(path), look, of),
   async trash_item({ path, kind, alone, arrived, was }) {
     const asked = askedOf(path, was)
     const seen = asked && (await seenAt(path, asked))

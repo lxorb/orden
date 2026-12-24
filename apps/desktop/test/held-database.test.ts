@@ -11,7 +11,7 @@ import { forgetOthers, keepSource } from '../src/lib/theme-looks/src/wallpaper/k
 import { openTimeDisk } from '../src/lib/time/src/disk'
 import { carryDatabase } from '../src/lib/web-backend/src/web/carry-database'
 import { scans } from '../src/lib/web-backend/src/web/scans'
-import { dropUnchanged, lookAt, meta, rowsAt, snapshots } from '../src/lib/web-backend/src/web/store'
+import { dropSeen, lookAt, meta, rowsAt, snapshots } from '../src/lib/web-backend/src/web/store'
 import { memoryStorage } from './storage'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -83,7 +83,7 @@ const USERS: [string, string, () => Promise<unknown>, () => Promise<unknown>][] 
     'a space let go',
     'orden',
     () => rows.trash.take('/s/a.md', binned, []),
-    async () => dropUnchanged('/s', await lookAt('/s')),
+    async () => dropSeen('/s', await lookAt('/s'), 'a'),
   ],
   ['a scratchpad', 'orden-pad', () => padDisk().keep({ a: 1 }), () => padDisk().keep({ a: 2, b: 3 })],
   [

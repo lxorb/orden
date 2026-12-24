@@ -60,6 +60,26 @@ describe('a space signed out of (#2252)', () => {
     expect(await goes()).toBe(gone)
     hidden()
   })
+  test('takes along what was deleted in it only where the account took those very words', async () => {
+    const { engine, disk, root, hidden, sent } = await sentSpace()
+    const binned = async (name: string, words: string) => {
+      await disk.remove(`${root}/${name}`)
+      await engine.removed(`${root}/${name}`)
+      await disk.typed(`/.trash/${name}`, words)
+    }
+    const plan = disk.files.get(`${root}/Plan.md`) ?? ''
+    await disk.typed(`${root}/Mine.md`, 'Deleted before it went up\n')
+    await engine.foreign(`${root}/Mine.md`)
+    await binned('Mine.md', 'Deleted before it went up\n')
+    await binned('Plan.md', plan)
+    await disk.typed('/.trash/Idea.md', 'A draft that was closed\n')
+    await engine.pass('sim')
+    const gone = () => sent().then((all) => all.get(root)?.map(([path]) => path))
+    expect(await gone()).toEqual([`${root}/Ideas.md`, '/.trash/Plan.md'])
+    await disk.typed('/.trash/Plan.md', `${plan}one more line\n`)
+    expect(await gone()).toEqual([`${root}/Ideas.md`])
+    hidden()
+  })
   test('with words not yet sent stays on this device as the leaving account’s, and is no other account’s', async () => {
     const { engine, disk, root, dropped, hidden, sent, goes } = await sentSpace()
     expect(await goes()).toBe(true)

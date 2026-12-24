@@ -4,7 +4,15 @@ export type Found<T> = { kind: 'there'; value: T } | { kind: 'gone' } | { kind: 
 export interface Findable {
   file_stamp: { modified: number; created?: number; len: number }
   list_snapshots: { taken_at: number; size: number; path: string }[]
-  list_trash: { id: string; kind: string; name: string; from: string; trashedAt: number; arrived?: boolean }[]
+  list_trash: {
+    id: string
+    kind: string
+    name: string
+    from: string
+    trashedAt: number
+    arrived?: boolean
+    of?: string
+  }[]
 }
 type NoAnswer = ReturnType<() => void>
 export interface Invoke<Args = Record<string, unknown>> {

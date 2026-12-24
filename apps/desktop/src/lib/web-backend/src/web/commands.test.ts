@@ -301,26 +301,35 @@ describe('spaces', () => {
       expect(await webInvoke('root_identity', { path: '/Notes' })).toBeNull()
     },
   )
-  test('are dropped with what was deleted in them, unless something in them changed since the look the drop was decided on', async () => {
+  test('are dropped unless they hold what the look the drop was decided on has not seen', async () => {
     await write('/Notes/Plan.md', 'ship it')
-    await write('/Notes/Old.md', 'gone')
     await write('/Notebook/Kept.md', 'beside')
     const look = () => webInvoke('look_space', { path: '/Notes' })
     for (const change of [
-      () => trash('/Notes/Old.md', 'note'),
-      () => webInvoke('rename_note', { from: '/Notebook/Kept.md', to: '/Notes/Kept.md' }),
-      () => webInvoke('rename_note', { from: '/Notes/Kept.md', to: '/Notebook/Kept.md' }),
+      () => rename('/Notebook/Kept.md', '/Notes/Kept.md'),
       () => webInvoke('set_file_times', { path: '/Notes/Plan.md', modified: 1000, created: 1000 }),
     ]) {
       const before = await look()
       await change()
-      expect(await webInvoke('drop_space', { path: '/Notes', look: before })).toBe(false)
+      expect(await webInvoke('drop_space', { path: '/Notes', look: before, of: 'alice' })).toBe(false)
     }
     expect(await names()).toContain('/Notes')
-    expect(await webInvoke('list_trash')).toHaveLength(1)
-    expect(await webInvoke('drop_space', { path: '/Notes', look: await look() })).toBe(true)
+    expect(await webInvoke('drop_space', { path: '/Notes', look: await look(), of: 'alice' })).toBe(true)
     expect(await names()).toEqual(['/Notebook'])
-    expect(await webInvoke('list_trash')).toEqual([])
+  })
+  test('take the deleted notes along that the look names, and leave the others in the trash as those of who left', async () => {
+    await write('/Notes/Old.md', 'the account has these')
+    await write('/Notes/Mine.md', 'nobody else has these')
+    const { id: old } = await trash('/Notes/Old.md')
+    const { id: mine } = await trash('/Notes/Mine.md')
+    const { id: draft } = await webInvoke<{ id: string }>('trash_words', { path: '/Notes/Idea.md', content: 'a draft' })
+    const look = await webInvoke<[string, string][]>('look_space', { path: '/Notes' })
+    expect(look.map(([path]) => path)).toContain(`/.trash/${mine}/Mine.md`)
+    const known = look.filter(([path]) => !path.startsWith('/.trash/') || path.includes(old))
+    expect(await webInvoke('drop_space', { path: '/Notes', look: known, of: 'alice' })).toBe(true)
+    const left = await webInvoke<{ id: string; of?: string }[]>('list_trash')
+    expect(left.map(({ id, of }) => `${id} ${of}`).sort()).toEqual([`${mine} alice`, `${draft} alice`].sort())
+    expect(await got(`/.trash/${mine}/Mine.md`)).toBe('nobody else has these')
   })
   test('are refused, and so is a place in none, by every command for a note or a folder (lxorb/orden-issues#2552)', async () => {
     await write('/Notes/Notes.md', 'home')
