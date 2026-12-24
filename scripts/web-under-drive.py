@@ -423,9 +423,9 @@ def main() -> int:
         app.eval(
             "const row = document.createElement('div'); row.dataset.notices = ''; row.id = 'drive-notices';"
             f"Object.assign(row.style, {{ position: 'fixed', left: '{pane['x'] + pane['width'] - 420}px',"
-            f" top: '{pane['y'] + low}px', width: '400px', height: '70px', zIndex: 9999 }});"
+            f" top: '{pane['y'] + low}px', width: '400px', height: '70px', zIndex: 9999, pointerEvents: 'none' }});"
             "const card = document.createElement('div');"
-            "Object.assign(card.style, { width: '400px', height: '70px', background: 'rgb(0,160,0)', borderRadius: '8px' });"
+            "Object.assign(card.style, { width: '400px', height: '70px', background: 'rgb(0,160,0)', borderRadius: '8px', pointerEvents: 'auto' });"
             "row.append(card); document.body.append(row); return true"
         )
         time.sleep(1.5)
