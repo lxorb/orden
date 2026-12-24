@@ -195,7 +195,7 @@ def unanswered(app: App) -> str:
     log = places(app.config.name)["logs"] / "orden.log"
     print("::group::the app never answered: the end of its log, and where its threads are", flush=True)
     print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]) if log.exists() else f"there is no {log}", flush=True)
-    if sys.platform == "win32":
+    if sys.platform != "linux":
         print(stacks(app.pid), flush=True)
     print("::endgroup::", flush=True)
     return f"asked with 40 s of patience it said {said}; {state(app.config, app.pid)}"
@@ -213,6 +213,11 @@ def children(pid: int) -> list[tuple[int, str]]:
             found.append((int(child), kind or "?"))
     return found
 def stacks(pid: int, symbols: str = "", seconds: float = 60) -> str:
+    if sys.platform == "darwin":
+        try:
+            return subprocess.run(["/usr/bin/sample", str(pid), "2", "-mayDie"], capture_output=True, text=True, errors="replace", check=False, timeout=seconds).stdout[:200_000]
+        except subprocess.TimeoutExpired:
+            return "sample took too long"
     kits = [pathlib.Path(root) / "Windows Kits" / "10" / "Debuggers" for root in (r"C:\Program Files (x86)", r"C:\Program Files")]
     arch = "arm64" if os.environ.get("PROCESSOR_ARCHITECTURE", "").upper() == "ARM64" else "x64"
     debugger = next((one for one in (kit / arch / "cdb.exe" for kit in kits) if one.is_file()), None)
