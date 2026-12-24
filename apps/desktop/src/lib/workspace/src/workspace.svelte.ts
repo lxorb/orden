@@ -1056,14 +1056,9 @@ class Workspace {
           log('info', `restore: ${draft.path} is outside every space, so its tab is not put back`)
           return null
         }
-        const shared = draft.share ? this.opened.withKey(draft.share) : null
-        const same =
-          shared && samePath(shared.path, draft.path)
-            ? shared
-            : draft.share
-              ? this.opened.cameBackAs(draft.share)
-              : null
+        const same = draft.share ? this.opened.knownAs(draft.share, draft.path, draft.dirty) : null
         const view = (note: NoteDoc) => {
+          if (draft.share) note.keys.push(draft.share)
           const tab = this.viewOf(note, paneId, draft)
           return this.opened.put(made.find((one) => one?.note === note && one.essential === tab.essential) ?? tab)
         }
@@ -1123,21 +1118,16 @@ class Workspace {
     if (open.text === words) return open
     const holds = open.text
     const merged = wordsOnto(draft, open.kind, holds)
-    let met = open
-    if (merged === null || open.live.holdingBack) {
-      met = this.wordsAlone(draft)
-    } else if (merged !== holds) {
+    if (merged === null || open.live.holdingBack) return this.wordsAlone(draft)
+    if (merged !== holds) {
       if (path !== null) unawaited(invoke('snapshot_note', { path, content: holds }).catch(() => undefined))
       open.replace(merged)
     }
-    if (draft.share !== undefined) this.opened.cameBack(draft.share, met)
-    return met
+    return open
   }
-  private wordsAlone({ kind, path, name, doc, share }: Draft): NoteDoc {
+  private wordsAlone({ kind, path, name, doc }: Draft): NoteDoc {
     const home = path === null ? null : this.spaceIdAt(path)
-    const note = this.opened.make({ kind, path: null, name, text: unixLines(doc), dirty: true, home })
-    if (share !== undefined) this.opened.cameBack(share, note)
-    return note
+    return this.opened.make({ kind, path: null, name, text: unixLines(doc), dirty: true, home })
   }
   private spaceIdAt(path: string): string | null {
     return spaceHolding(this.spaces, path)?.id ?? null
@@ -1164,7 +1154,6 @@ class Workspace {
         seenIn: draft.seenIn,
       })
       note.onDisk = back.onDisk
-      if (draft.share !== undefined) this.opened.cameBack(draft.share, note)
       return note
     }
   }
