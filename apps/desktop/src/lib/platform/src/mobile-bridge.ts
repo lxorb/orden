@@ -34,7 +34,8 @@ export interface OrdenSystem {
   replies(said: string): string
   replyTaken(said: string, id: string): void
   trackState(said: string, json: string): void
-  trackTaken(said: string): string
+  trackAsked(said: string): string
+  trackTaken(said: string, press: string): void
   handOut(said: string, name: string, mime: string, base64: string): boolean
   printOut(said: string, html: string, paper: string): boolean
   drawn(): void

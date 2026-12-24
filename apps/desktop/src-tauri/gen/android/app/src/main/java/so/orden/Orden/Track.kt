@@ -43,24 +43,24 @@ object Track {
     drawn(activity, state)
   }
 
+  private val presses = Presses("do", "id", "at")
+
+  fun asked(context: Context): String = prefs(context).getString(ASKED, "[]") ?: "[]"
+
   @Synchronized
-  fun taken(context: Context): String {
-    val prefs = prefs(context)
-    val held = prefs.getString(ASKED, "[]") ?: "[]"
-    prefs.edit().remove(ASKED).apply()
-    return held
+  fun taken(context: Context, press: String) {
+    prefs(context).edit().putString(ASKED, presses.without(asked(context), press)).commit()
   }
 
   @Synchronized
   fun pressed(context: Context, press: String) {
-    val prefs = prefs(context)
     val (next, asked) = TrackTimer.pressed(held(context), press, System.currentTimeMillis())
     if (asked == null) return
-    prefs
+    prefs(context)
       .edit()
       .putString(STATE, TrackTimer.toJson(next))
-      .putString(ASKED, TrackTimer.asked(prefs.getString(ASKED, "[]") ?: "[]", asked))
-      .apply()
+      .putString(ASKED, presses.with(asked(context), asked))
+      .commit()
     drawn(context, next)
     MainActivity.told(HEARD)
   }

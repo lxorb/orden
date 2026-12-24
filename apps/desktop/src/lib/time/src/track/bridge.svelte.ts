@@ -1,9 +1,11 @@
+import { unawaited } from '@orden/contracts'
 import {
   answer,
   isNumber,
   isRecord,
   isString,
   method,
+  oneAtATime,
   parsed,
   telling,
   whenBack,
@@ -54,29 +56,33 @@ export function trackAsks(json: string): TrackAsk[] {
     })
     .sort((one, other) => one.at - other.at)
 }
-export function runAsks(
-  asks: readonly TrackAsk[],
-  timer: { start(id: string, at: number): unknown; stop(at: number): void },
-  now = Date.now(),
-): void {
-  for (const ask of asks) {
-    const at = Math.min(ask.at, now)
-    if (ask.do === 'stop') timer.stop(at)
-    else timer.start(ask.id, at)
-  }
+async function answered(ask: TrackAsk): Promise<boolean> {
+  if (!time.ready) return false
+  const at = Math.min(ask.at, Date.now())
+  const kept = await time.keeps(() => {
+    if (ask.do === 'start') time.start(ask.id, at, `press-${String(ask.at)}`)
+    else if (time.current && time.current.start <= at) time.stop(at)
+    return true
+  })
+  return kept === true
 }
 export function watchTrack(): () => void {
   const tell = telling('trackState')
-  const take = method('trackTaken')
-  if (!tell || !take) return () => undefined
-  const taken = () => {
-    if (time.ready) void wordSaid().then((word) => runAsks(trackAsks(take(word)), time))
-  }
-  answer('__ordenTrack', taken)
-  const stopBack = whenBack(taken)
+  const [held, taken] = [method('trackAsked'), method('trackTaken')]
+  if (!tell || !held || !taken) return () => undefined
+  const answers = oneAtATime(async () => {
+    const word = await wordSaid()
+    for (const ask of trackAsks(held(word))) {
+      if (!(await answered(ask))) return
+      taken(word, JSON.stringify(ask))
+    }
+  })
+  const hear = () => unawaited(answers())
+  answer('__ordenTrack', hear)
+  const stopBack = whenBack(hear)
   const stop = $effect.root(() => {
     $effect(() => {
-      if (time.ready) taken()
+      if (time.ready) hear()
     })
     $effect(() => {
       if (time.ready) tell(trackSeen(time.current, time.activities, time.lastUsed?.id ?? null, tintOf))

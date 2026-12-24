@@ -396,10 +396,10 @@ export class TimeStore {
   turnTo(activity: string): void {
     if (this.current?.activity !== activity) this.start(activity)
   }
-  start(activity: string, at = Date.now()): Span | null {
+  start(activity: string, at = Date.now(), id: string = crypto.randomUUID()): Span | null {
     const found = this.activity(activity)
-    if (!found) return null
-    const span = this.made({ start: at, activity, source: 'timer' })
+    if (!found || this.ledger.get('span', id)) return null
+    const span = this.made({ id, start: at, activity, source: 'timer' })
     this.did(() => [
       ...(found.archived ? [this.write('activity', found.id, activityValue({ ...found, archived: false }))] : []),
       ...this.running.map((one) => this.ended(one, at)),

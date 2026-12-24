@@ -15,7 +15,6 @@ data class TrackState(
 
 object TrackTimer {
   const val MOST = 8
-  const val MOST_ASKED = 32
   const val LONGEST_ID = 64
 
   val NOTHING = TrackState(null, emptyList(), "")
@@ -114,17 +113,4 @@ object TrackTimer {
       }
       else -> state to null
     }
-
-  fun asked(held: String, added: JSONObject): String {
-    val before =
-      try {
-        JSONArray(held)
-      } catch (error: Exception) {
-        JSONArray()
-      }
-    val after = JSONArray()
-    val from = maxOf(0, before.length() - (MOST_ASKED - 1))
-    for (at in from until before.length()) before.optJSONObject(at)?.let { after.put(it) }
-    return after.put(added).toString()
-  }
 }

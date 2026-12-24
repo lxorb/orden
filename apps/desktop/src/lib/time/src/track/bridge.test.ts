@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { runAsks, trackAsks, trackSeen } from './bridge.svelte'
+import { trackAsks, trackSeen } from './bridge.svelte'
 
 const WORK = { id: 'work', name: 'Work', archived: false }
 const UNI = { id: 'uni', name: 'Uni', archived: false }
@@ -55,21 +55,5 @@ describe('what the phone asked of the timer while the page was away', () => {
     ])
     expect(trackAsks('')).toEqual([])
     expect(trackAsks('{"do":"stop"}')).toEqual([])
-  })
-  test('is done at the moment of the press, never later than now', () => {
-    const done: string[] = []
-    const timer = {
-      start: (id: string, at: number) => done.push(`start ${id} ${String(at)}`),
-      stop: (at: number) => void done.push(`stop ${String(at)}`),
-    }
-    runAsks(
-      [
-        { do: 'stop', at: 200 },
-        { do: 'start', id: 'work', at: 9_000 },
-      ],
-      timer,
-      1_000,
-    )
-    expect(done).toEqual(['stop 200', 'start work 1000'])
   })
 })

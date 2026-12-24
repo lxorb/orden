@@ -88,6 +88,8 @@ object Reminders {
     }
   }
 
+  private val named = Presses("act", "path", "hash")
+
   fun presses(context: Context): String = prefs(context).getString(PRESSES, "[]") ?: "[]"
 
   @Synchronized
@@ -96,9 +98,9 @@ object Reminders {
   }
 
   fun pressed(context: Context, act: String, todo: String, day: String?) =
-    keep(context) { Presses.with(it, act, todo, day) }
+    keep(context) { named.with(it, JSONObject().put("act", act).put("path", todo).put("hash", day)) }
 
-  fun pressTaken(context: Context, press: String) = keep(context) { Presses.without(it, press) }
+  fun pressTaken(context: Context, press: String) = keep(context) { named.without(it, press) }
 
   private fun show(context: Context, alarm: Alarm, now: Long, silent: Boolean) {
     channel(context)

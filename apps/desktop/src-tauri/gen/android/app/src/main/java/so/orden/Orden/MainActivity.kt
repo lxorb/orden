@@ -479,8 +479,13 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
-    fun trackTaken(said: String): String =
-      if (said == frame) Track.taken(this@MainActivity) else "[]"
+    fun trackAsked(said: String): String =
+      if (said == frame) Track.asked(this@MainActivity) else "[]"
+
+    @JavascriptInterface
+    fun trackTaken(said: String, press: String) {
+      if (said == frame) Track.taken(this@MainActivity, press)
+    }
 
     @JavascriptInterface
     fun handOut(said: String, name: String, mime: String, base64: String): Boolean {

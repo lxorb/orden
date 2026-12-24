@@ -21,11 +21,8 @@ window.ordenPhone = { states: [], asked: '[]', link: '' }
 window.__ORDEN_SYSTEM__ = {
     askForTheFrame: () => setTimeout(() => window.__ordenFrame?.('word'), 0),
     trackState: (said, json) => { if (said === 'word') window.ordenPhone.states.push(JSON.parse(json)) },
-    trackTaken: (said) => {
-      const asked = window.ordenPhone.asked
-      window.ordenPhone.asked = '[]'
-      return said === 'word' ? asked : '[]'
-    },
+    trackAsked: (said) => (said === 'word' ? window.ordenPhone.asked : '[]'),
+    trackTaken: (said) => { if (said === 'word') window.ordenPhone.asked = '[]' },
     handed: () => {
       const link = window.ordenPhone.link
       window.ordenPhone.link = ''
