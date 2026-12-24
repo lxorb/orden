@@ -1,13 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { cubicOut } from 'svelte/easing'
   import { FileMark, SpaceMark } from '../../marks/src/api'
-  import { layer, prompt, rank, selectAll } from '../../ui-kit/src/api'
+  import { prompt, rank, selectAll } from '../../ui-kit/src/api'
   import { ListView, measuredRow, offsetOf, type Rows, windowFor } from '../../windows/src/api'
-  import { TickBox, trap } from '../../ui-controls/src/api'
-  import { fade, isDesktop, LAYER, platform, scale } from '../../platform/src/api'
+  import { TickBox } from '../../ui-controls/src/api'
+  import { isDesktop, platform } from '../../platform/src/api'
+  import Asking from './Asking.svelte'
 
-  $effect(() => layer(prompt.open, () => prompt.dismiss()))
   const MOST_SHOWN = 8
   const OVERSCAN = 6
   const LEAST = 32
@@ -17,9 +16,10 @@
   )
   let list = $state<HTMLUListElement>()
   const where = new ListView()
+  const height = $derived(where.row || LEAST)
   const rows = $derived<Rows>({
     count: matches.length,
-    height: where.row || LEAST,
+    height,
     top: where.top,
     room: where.room,
     overscan: OVERSCAN,
@@ -27,25 +27,19 @@
   })
   const view = $derived(windowFor(rows))
   const drawn = $derived.by(() => {
-    const out: { at: number; option: (typeof matches)[number]; away: boolean }[] = []
-    const add = (at: number, away: boolean) => {
-      const option = matches[at]
-      if (option) out.push({ at, option, away })
-    }
-    for (const at of view.pinned) if (at < view.first) add(at, true)
-    for (let at = view.first; at <= view.last; at++) add(at, false)
-    for (const at of view.pinned) if (at > view.last) add(at, true)
-    return out
+    const { first, last, pinned } = view
+    const near = Array.from({ length: last - first + 1 }, (_, one) => first + one)
+    return [...pinned, ...near]
+      .sort((one, other) => one - other)
+      .flatMap((at) => {
+        const option = matches[at]
+        return option ? [{ at, option, away: at < first || at > last }] : []
+      })
   })
-  $effect(() => {
-    const ul = list
-    if (!ul) return
-    return where.follow(ul, (one) => measuredRow(one, LEAST))
-  })
+  $effect(() => list && where.follow(list, (one) => measuredRow(one, LEAST)))
   function reach(index: number) {
     const box = where.box
     if (!box) return
-    const height = where.row || LEAST
     const top = offsetOf(index, rows) + (box.scrollTop - where.top)
     if (top < box.scrollTop) box.scrollTop = top
     else if (top + height > box.scrollTop + box.clientHeight) box.scrollTop = top + height - box.clientHeight
@@ -61,7 +55,7 @@
   })
   function onFindKey(event: KeyboardEvent) {
     const count = Math.max(matches.length, 1)
-    const page = Math.max(1, MOST_SHOWN - 1)
+    const page = MOST_SHOWN - 1
     const moves: Record<string, number> = {
       ArrowDown: (cursor + 1) % count,
       ArrowUp: (cursor - 1 + count) % count,
@@ -76,111 +70,92 @@
   }
   const mac = isDesktop && platform() === 'macos'
   const answers = $derived(
-    mac
-      ? [...prompt.options.filter((one) => !one.primary), ...prompt.options.filter((one) => one.primary)]
-      : prompt.options,
+    mac ? [false, true].flatMap((last) => prompt.options.filter((one) => !!one.primary === last)) : prompt.options,
   )
-  function submitFind() {
+  function submit(event: SubmitEvent) {
+    event.preventDefault()
+    if (prompt.mode !== 'find') return prompt.submit()
     const chosen = matches[cursor]
     if (chosen) prompt.pick(chosen.id)
   }
 </script>
 
-{#if prompt.open}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={() => prompt.dismiss()}></div>
+<Asking open={prompt.open} label={prompt.title} onclose={() => prompt.dismiss()}>
+  <p class="title">{prompt.title}</p>
+  <form class:orden-ask={prompt.mode === 'text'} onsubmit={submit}>
+    {#if prompt.mode === 'text'}
+      <input
+        bind:value={prompt.value}
+        placeholder={prompt.placeholder}
+        aria-label={prompt.title}
+        spellcheck="false"
+        use:selectAll
+      />
+    {:else if prompt.mode === 'find'}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        bind:value={prompt.value}
+        placeholder={prompt.placeholder}
+        aria-label={prompt.title}
+        spellcheck="false"
+        onkeydown={onFindKey}
+        autofocus
+      />
 
-  <div
-    class="orden-screen sheet"
-    use:trap
-    role="dialog"
-    aria-modal="true"
-    aria-label={prompt.title}
-    transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
-  >
-    <p class="title">{prompt.title}</p>
-    <form
-      class:orden-ask={prompt.mode === 'text'}
-      onsubmit={(event) => {
-        event.preventDefault()
-        if (prompt.mode === 'find') submitFind()
-        else prompt.submit()
-      }}
-    >
-      {#if prompt.mode === 'text'}
-        <input
-          bind:value={prompt.value}
-          placeholder={prompt.placeholder}
-          aria-label={prompt.title}
-          spellcheck="false"
-          use:selectAll
-        />
-      {:else if prompt.mode === 'find'}
-        <!-- svelte-ignore a11y_autofocus -->
-        <input
-          bind:value={prompt.value}
-          placeholder={prompt.placeholder}
-          aria-label={prompt.title}
-          spellcheck="false"
-          onkeydown={onFindKey}
-          autofocus
-        />
-
-        {#if matches.length}
-          <div class="found-box" style:max-height="{MOST_SHOWN * (where.row || LEAST)}px">
-            <ul class="found" bind:this={list}>
-              <li class="gap" style:height="{view.above}px" aria-hidden="true"></li>
-              {#each drawn as { at: index, option, away } (option.id)}
-                <li data-row={index} class:away style:top={away ? `${offsetOf(index, rows)}px` : undefined}>
-                  <button
-                    type="button"
-                    class="found-row"
-                    class:at={index === cursor}
-                    onmousemove={() => (cursor = index)}
-                    onclick={() => prompt.pick(option.id)}
-                  >
-                    {#if option.space}
-                      <span class="space"><SpaceMark {...option.space} /></span>
-                    {:else if option.picture}
-                      <img class="picture" src={option.picture} alt="" draggable="false" decoding="async" />
-                    {:else if option.mark}
-                      <FileMark mark={option.mark} path={option.id} />
-                    {/if}
-                    <span class="found-label">{option.label}</span>
-                  </button>
-                </li>
-              {/each}
-              <li class="gap" style:height="{view.below}px" aria-hidden="true"></li>
-            </ul>
-          </div>
-        {:else}
-          <p class="detail">Nothing found</p>
-        {/if}
-      {:else if prompt.detail}
-        <p class="detail">{prompt.detail}</p>
+      {#if matches.length}
+        <div class="found-box" style:max-height="{MOST_SHOWN * height}px">
+          <ul class="found" bind:this={list}>
+            <li class="gap" style:height="{view.above}px" aria-hidden="true"></li>
+            {#each drawn as { at: index, option, away } (option.id)}
+              <li data-row={index} class:away style:top={away ? `${offsetOf(index, rows)}px` : undefined}>
+                <button
+                  type="button"
+                  class="found-row"
+                  class:at={index === cursor}
+                  onmousemove={() => (cursor = index)}
+                  onclick={() => prompt.pick(option.id)}
+                >
+                  {#if option.space}
+                    <span class="space"><SpaceMark {...option.space} /></span>
+                  {:else if option.picture}
+                    <img class="picture" src={option.picture} alt="" draggable="false" decoding="async" />
+                  {:else if option.mark}
+                    <FileMark mark={option.mark} path={option.id} />
+                  {/if}
+                  <span class="found-label">{option.label}</span>
+                </button>
+              </li>
+            {/each}
+            <li class="gap" style:height="{view.below}px" aria-hidden="true"></li>
+          </ul>
+        </div>
+      {:else}
+        <p class="detail">Nothing found</p>
       {/if}
+    {:else if prompt.detail}
+      <p class="detail">{prompt.detail}</p>
+    {/if}
 
-      <div class="row">
-        {#if prompt.tick}
-          <TickBox label={prompt.tick} checked={prompt.ticked} onchange={(on: boolean) => (prompt.ticked = on)} />
-        {/if}
-        {#if prompt.mode === 'choose'}
-          {#each answers as option (option.id)}
-            <button
-              type="button"
-              class="orden-button"
-              class:is-danger={option.danger}
-              class:is-quiet={!option.primary && !option.danger}
-              data-lands={option.lands || (prompt.tick && option.primary) ? '' : undefined}
-              onclick={() => prompt.pick(option.id)}
-            >
-              {option.label}
-            </button>
-          {/each}
-        {:else if prompt.mode === 'find'}
-          <button type="button" class="orden-button is-quiet" onclick={() => prompt.dismiss()}>Cancel</button>
-        {:else}
-          <button type="button" class="orden-button is-quiet" onclick={() => prompt.dismiss()}>Cancel</button>
+    <div class="row">
+      {#if prompt.tick}
+        <TickBox label={prompt.tick} checked={prompt.ticked} onchange={(on: boolean) => (prompt.ticked = on)} />
+      {/if}
+      {#if prompt.mode === 'choose'}
+        {#each answers as option (option.id)}
+          <button
+            type="button"
+            class="orden-button"
+            class:is-danger={option.danger}
+            class:is-quiet={!option.primary && !option.danger}
+            data-lands={option.lands || (prompt.tick && option.primary) ? '' : undefined}
+            onclick={() => prompt.pick(option.id)}
+          >
+            {option.label}
+          </button>
+        {/each}
+      {:else}
+        <button type="button" class="orden-button is-quiet" onclick={() => prompt.dismiss()}>Cancel</button>
+        {#if prompt.mode !== 'find'}
           <button
             type="submit"
             class="orden-button"
@@ -191,33 +166,14 @@
             {prompt.confirmLabel}
           </button>
         {/if}
-      </div>
-    </form>
-  </div>
-{/if}
+      {/if}
+    </div>
+  </form>
+</Asking>
 
 <style>
-  .sheet {
-    --screen-width: var(--screen-ask);
-    z-index: var(--z-sheet);
-    padding: var(--space-5);
-  }
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
   .title {
-    margin: 0 0 var(--space-4);
-    font-size: var(--text-base);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
-  }
-  .detail {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: 1.5;
-    color: var(--muted-strong);
+    margin-bottom: var(--space-4);
   }
   .found-box {
     margin: calc(var(--space-4) * -1 + var(--space-1)) 0 0;
@@ -278,37 +234,7 @@
     background: var(--accent-soft);
     color: var(--text-strong);
   }
-  input:not([type='checkbox']) {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-base);
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
-  :global([data-touch]) .sheet {
-    padding-bottom: var(--touch-bottom);
-  }
-  :global([data-touch]) input:not([type='checkbox']),
-  :global([data-touch]) .title {
-    font-size: var(--touch-text);
-  }
-  :global([data-touch]) input:not([type='checkbox']) {
-    min-height: var(--touch-row);
-    padding: 0 var(--touch-pad);
-  }
+  :global([data-touch]) input,
   :global([data-touch]) .found-row {
     min-height: var(--touch-row);
     padding: 0 var(--touch-pad);

@@ -1,12 +1,10 @@
 <script lang="ts">
-  import { Cross, dropOver, layer } from '../../ui-kit/src/api'
+  import { Cross, listenOver } from '../../ui-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { cubicOut } from 'svelte/easing'
   import { MOST_PICTURES, type Picture, picturesAmong, pictureOf, feedback } from '../../feedback/src/api'
-  import { fade, LAYER, scale } from '../../platform/src/api'
   import { followHref } from '../../workspace/src/api'
-  import { trap } from '../../ui-controls/src/api'
   import { chooseFiles, Hint } from '../../ui-controls/src/api'
+  import Asking from './Asking.svelte'
 
   let text = $state('')
   let pictures = $state.raw<Picture[]>([])
@@ -15,7 +13,6 @@
   let pictureError = $state<string | null>(null)
   let looking = $state(false)
   const received = $derived(feedback.received)
-  $effect(() => layer(feedback.open, () => feedback.close()))
   $effect(() => {
     if (feedback.open) looking = false
   })
@@ -68,213 +65,170 @@
     event.preventDefault()
     void add(files)
   }
-  function carriesFiles(event: DragEvent): boolean {
-    return event.dataTransfer?.types.includes('Files') ?? false
+  function takes(event: DragEvent): boolean {
+    const files = event.dataTransfer?.types.includes('Files') ?? false
+    if (received || !files) return false
+    event.preventDefault()
+    return true
   }
 </script>
 
-{#if feedback.open}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={() => feedback.close()}></div>
-
-  <div
-    class="orden-screen sheet"
-    use:trap
-    role="dialog"
-    aria-modal="true"
-    aria-label="Send feedback"
-    tabindex="-1"
-    transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
-    use:dropOver={(event) => {
-      if (!received && carriesFiles(event)) event.preventDefault()
-    }}
-    ondrop={(event) => {
-      if (received || !carriesFiles(event)) return
-      event.preventDefault()
-      void add(event.dataTransfer?.files ?? [])
-    }}
-  >
-    {#if received}
-      <div class="received" role="status">
-        <Mascot mood="love" size={32} />
-        <p class="title">Report received</p>
-        {#if received.url}
-          <p class="detail">Your report reached us. You can follow it here:</p>
-          <a
-            class="link"
-            href={received.url}
-            onclick={(event) => {
-              event.preventDefault()
-              followHref(received.url ?? '', event)
-              feedback.close()
-            }}>View your report</a
-          >
-        {/if}
-        <div class="row">
-          <button type="button" class="orden-button" onclick={() => feedback.close()}>Done</button>
-        </div>
+<Asking
+  open={feedback.open}
+  label="Send feedback"
+  onclose={() => feedback.close()}
+  tabindex={-1}
+  {@attach (node: HTMLElement) => listenOver(node, takes)}
+  ondrop={(event: DragEvent) => {
+    if (takes(event)) void add(event.dataTransfer?.files ?? [])
+  }}
+>
+  {#if received}
+    <div class="received" role="status">
+      <Mascot mood="love" size={32} />
+      <p class="title">Report received</p>
+      {#if received.url}
+        <p class="detail">Your report reached us. You can follow it here:</p>
+        <a
+          class="link"
+          href={received.url}
+          onclick={(event) => {
+            event.preventDefault()
+            followHref(received.url ?? '', event)
+            feedback.close()
+          }}>View your report</a
+        >
+      {/if}
+      <div class="row">
+        <button type="button" class="orden-button" onclick={() => feedback.close()}>Done</button>
       </div>
-    {:else if looking}
-      <div class="received">
-        <p class="title">Past requests</p>
-        <ul class="past">
-          {#each feedback.past as one (one.url)}
+    </div>
+  {:else if looking}
+    <div class="received">
+      <p class="title">Past requests</p>
+      <ul class="past">
+        {#each feedback.past as one (one.url)}
+          <li>
+            <a
+              class="orden-row"
+              href={one.url}
+              onclick={(event) => {
+                event.preventDefault()
+                followHref(one.url, event)
+              }}
+            >
+              <span class="orden-row-label">{one.title}</span>
+              <span class="when">{day(one.at)}</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+      <div class="row">
+        <button type="button" class="orden-button is-quiet" onclick={() => (looking = false)}>Back</button>
+      </div>
+    </div>
+  {:else}
+    <form
+      onsubmit={(event) => {
+        event.preventDefault()
+        void send()
+      }}
+    >
+      <p class="title">Send feedback</p>
+
+      <!-- svelte-ignore a11y_autofocus -->
+      <textarea
+        bind:value={text}
+        placeholder="Describe the issue"
+        aria-label="Describe the issue"
+        rows="6"
+        autofocus
+        disabled={sending}
+        onpaste={pasted}
+        onkeydown={(event) => {
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault()
+            void send()
+          }
+        }}></textarea>
+
+      {#if pictures.length}
+        <ul class="pictures">
+          {#each pictures as picture (picture.id)}
             <li>
-              <a
-                class="orden-row"
-                href={one.url}
-                onclick={(event) => {
-                  event.preventDefault()
-                  followHref(one.url, event)
-                }}
+              <img src={picture.preview} alt="" draggable="false" />
+              <button
+                type="button"
+                class="remove"
+                title="Remove image"
+                aria-label="Remove image"
+                disabled={sending}
+                onclick={() => remove(picture.id)}
               >
-                <span class="orden-row-label">{one.title}</span>
-                <span class="when">{day(one.at)}</span>
-              </a>
+                <Cross small />
+              </button>
             </li>
           {/each}
         </ul>
-        <div class="row">
-          <button type="button" class="orden-button is-quiet" onclick={() => (looking = false)}>Back</button>
-        </div>
+      {/if}
+
+      <div class="add">
+        <button
+          type="button"
+          class="orden-chip is-quiet"
+          disabled={sending || pictures.length >= MOST_PICTURES}
+          onclick={() => void chooseFiles({ accept: 'image/*', multiple: true }).then(add)}>Add images</button
+        >
       </div>
-    {:else}
-      <form
-        onsubmit={(event) => {
-          event.preventDefault()
-          void send()
-        }}
-      >
-        <p class="title">Send feedback</p>
 
-        <!-- svelte-ignore a11y_autofocus -->
-        <textarea
-          bind:value={text}
-          placeholder="Describe the issue"
-          aria-label="Describe the issue"
-          rows="6"
-          autofocus
-          disabled={sending}
-          onpaste={pasted}
-          onkeydown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault()
-              void send()
-            }
-          }}></textarea>
+      {#if pictureError}
+        <p class="detail error" role="alert">{pictureError}</p>
+      {/if}
 
-        {#if pictures.length}
-          <ul class="pictures">
-            {#each pictures as picture (picture.id)}
-              <li>
-                <img src={picture.preview} alt="" draggable="false" />
-                <button
-                  type="button"
-                  class="remove"
-                  title="Remove image"
-                  aria-label="Remove image"
-                  disabled={sending}
-                  onclick={() => remove(picture.id)}
-                >
-                  <Cross small />
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
+      <p class="detail promise">
+        <span
+          >We will answer every single request personally<Hint
+            text="This report includes your description and images, your account if you are signed in, Orden’s version, your platform and the recent app log, with file paths removed."
+            snug
+          /></span
+        >
+        {#if feedback.signedIn}<span>We will email you when it is fixed.</span>{/if}
+        <span>Emil and David (Orden founders)</span>
+      </p>
 
-        <div class="add">
-          <button
-            type="button"
-            class="orden-chip is-quiet"
-            disabled={sending || pictures.length >= MOST_PICTURES}
-            onclick={() => void chooseFiles({ accept: 'image/*', multiple: true }).then(add)}>Add images</button
-          >
-        </div>
-
-        {#if pictureError}
-          <p class="error" role="alert">{pictureError}</p>
-        {/if}
-
-        <p class="detail promise">
-          <span
-            >We will answer every single request personally<Hint
-              text="This report includes your description and images, your account if you are signed in, Orden’s version, your platform and the recent app log, with file paths removed."
-              snug
-            /></span
-          >
-          {#if feedback.signedIn}<span>We will email you when it is fixed.</span>{/if}
-          <span>Emil and David (Orden founders)</span>
+      {#if error}
+        <p class="detail error" role="alert">
+          Not sent. Your text is kept, so you can try again.
+          {error}
         </p>
+      {/if}
 
-        {#if error}
-          <p class="error" role="alert">
-            Not sent. Your text is kept, so you can try again.
-            {error}
-          </p>
+      <div class="row">
+        {#if feedback.past.length}
+          <button type="button" class="see" onclick={() => (looking = true)}>See past requests</button>
         {/if}
-
-        <div class="row">
-          {#if feedback.past.length}
-            <button type="button" class="see" onclick={() => (looking = true)}>See past requests</button>
-          {/if}
-          <button
-            type="button"
-            class="orden-button is-quiet"
-            onclick={() => {
-              clear()
-              feedback.close()
-            }}>Cancel</button
-          >
-          <button type="submit" class="orden-button" disabled={!text.trim() || sending}> Send </button>
-        </div>
-      </form>
-    {/if}
-  </div>
-{/if}
+        <button
+          type="button"
+          class="orden-button is-quiet"
+          onclick={() => {
+            clear()
+            feedback.close()
+          }}>Cancel</button
+        >
+        <button type="submit" class="orden-button" disabled={!text.trim() || sending}> Send </button>
+      </div>
+    </form>
+  {/if}
+</Asking>
 
 <style>
-  .sheet {
-    --screen-width: var(--screen-ask);
-    z-index: var(--z-sheet);
-    padding: var(--space-5);
-  }
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-  .title {
-    margin: 0;
-    font-size: var(--text-base);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
-  }
   textarea {
-    width: 100%;
     min-height: 7.5rem;
     resize: vertical;
-    padding: 10px 12px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-base);
     line-height: 1.45;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
   }
   textarea::placeholder {
     color: var(--muted);
-  }
-  .detail,
-  .error {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: 1.5;
-    color: var(--muted-strong);
   }
   .error {
     color: var(--danger);
@@ -379,20 +333,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
-  :global([data-touch]) .sheet {
-    padding-bottom: var(--touch-bottom);
-  }
-  :global([data-touch]) textarea,
-  :global([data-touch]) .title {
-    font-size: var(--touch-text);
   }
   :global([data-touch]) textarea {
     padding: var(--touch-pad);
