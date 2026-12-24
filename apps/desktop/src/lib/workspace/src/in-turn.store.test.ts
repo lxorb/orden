@@ -349,7 +349,7 @@ describe('a write that never answers', () => {
     expect(disk.files.get(PATH)?.split('more')).toHaveLength(2)
     expect(disk.files.has(from)).toBe(false)
   })
-  test('by an undo of a merge that landed after all is undone the rest of the way by the next undo', async () => {
+  test('by an undo of a merge that landed after all has the note back once and is undone the rest of the way by the next undo', async () => {
     await opened('a\n')
     const from = `${ROOT}/b.md`
     disk.files.set(from, 'more\n')
@@ -359,9 +359,10 @@ describe('a write that never answers', () => {
     workspace.tabs = []
     hung('at once')
     await after(TURN_HUNG_AFTER, () => workspace.undoFileAction())
-    expect([disk.files.get(PATH), disk.files.has(from), workspace.undone.stack.length]).toEqual(['a\n', false, 1])
+    const now = () => [disk.files.get(PATH), disk.files.get(from), disk.files.size, workspace.undone.stack.length]
+    expect(now()).toEqual(['a\n\n---\n\nmore\n', 'more\n', 2, 1])
     await workspace.undoFileAction()
-    expect([disk.files.get(PATH), disk.files.get(from), workspace.undone.stack.length]).toEqual(['a\n', 'more\n', 0])
+    expect(now()).toEqual(['a\n', 'more\n', 2, 0])
   })
 })
 describe('a disk that answers after 40 seconds', () => {

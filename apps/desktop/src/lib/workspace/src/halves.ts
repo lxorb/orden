@@ -72,20 +72,16 @@ export function turnBack({ path, before, after }: Rewrote): Turn {
 const halves = new Kept('orden:composing', (saved) => readEach(saved, halfIn))
 export const noted = (half: Half) => halves.change((all) => ({ ...all, [half.from]: half }))
 const over = (from: string) => halves.change((all) => without(all, from))
-const oneAtATime = <T>(run: () => Promise<T>) => inTurn(() => 'orden:composing', run)
-export const asOne = <T>(from: string, run: () => Promise<T>) => oneAtATime(() => run().finally(() => over(from)))
+const inItsTurn = <T>(from: string, run: () => Promise<T>) => inTurn(() => `orden:composing:${from}`, run)
+export const asOne = <T>(from: string, run: () => Promise<T>) => inItsTurn(from, () => run().finally(() => over(from)))
 export async function finishHalves(ws: Finishes): Promise<void> {
-  if (!Object.keys(halves.now).length) return
-  await oneAtATime(async () => {
-    for (const half of Object.values(halves.now)) {
-      const done = await finished(ws, half).catch((error: unknown) => {
-        log('warn', `${half.from} is still in two places: ${String(error)}`)
-        return false
-      })
-      if (done) over(half.from)
-    }
-  })
-  await ws.loadTree()
+  const left = Object.keys(halves.now)
+  for (const from of left)
+    await inItsTurn(from, async () => {
+      const half = halves.now[from]
+      if (half && (await finished(ws, half))) over(from)
+    }).catch((error: unknown) => log('warn', `${from} is still in two places: ${String(error)}`))
+  if (left.length) await ws.loadTree()
 }
 async function finished(ws: Finishes, { from, was, to, says, cut, links }: Half): Promise<boolean> {
   const [there, left] = [await look(to), await look(from)]
