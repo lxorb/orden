@@ -83,6 +83,40 @@ window.__beat.worst = 0
 window.__beat.long = 0
 return said
 """
+LOOK = """
+const seen = (window.__seen = [])
+const named = (one) => one instanceof Element ? one.localName + '.' + String(one.getAttribute('class')).slice(0, 50) + '[' + (one.getAttribute('aria-label') ?? '') + ']@' + (one.closest('[data-region]')?.dataset.region ?? '-') : String(one === window ? 'window' : one === document ? 'document' : one)
+const say = (what) => seen.push(Math.round(performance.now()) + ' ' + what + ' focus=' + document.hasFocus() + ' active=' + named(document.activeElement) + ' paged=' + document.documentElement.hasAttribute('data-keyboard-in-page'))
+window.__named = named
+if (window.__lookedOnce) return true
+window.__lookedOnce = true
+const fetched = window.fetch
+window.fetch = function (...given) {
+  const url = String(given[0]?.url ?? given[0])
+  const answer = fetched.apply(this, given)
+  if (/keyboard_|web_place|take_keyboard/.test(url)) {
+    const name = url.split('/').pop()
+    const body = given[1]?.body
+    if (!/web_place/.test(name)) say('asks ' + name + ' ' + (typeof body === 'string' ? body : body ? new TextDecoder().decode(body) : ''))
+    else say('asks web_place')
+    answer.then((one) => one.clone().text()).then((text) => say('answered ' + name + ' ' + text.slice(0, 60)), () => {})
+  }
+  return answer
+}
+addEventListener('keydown', (e) => queueMicrotask(() => say('keydown ' + e.key + ' prevented=' + e.defaultPrevented)), true)
+addEventListener('pointerdown', (e) => say('pointerdown on ' + named(e.target)), true)
+addEventListener('pointerup', (e) => say('pointerup on ' + named(e.target)), true)
+for (const kind of ['focus', 'blur', 'keydown', 'keyup']) addEventListener(kind, (e) => say(kind + ' ' + (e.key ?? '') + (e.shiftKey ? '+shift' : '') + ' trusted=' + e.isTrusted + ' on ' + named(e.target)), true)
+for (const kind of ['focus', 'blur']) { const was = HTMLElement.prototype[kind]; HTMLElement.prototype[kind] = function (...given) { say(kind + '() of ' + named(this) + ' by ' + String(new Error().stack).split(String.fromCharCode(10)).slice(2, 7).map((line) => line.trim().replace(/https?:[^ ]*assets./, '')).join(' < ')); return was.apply(this, given) } }
+new MutationObserver(() => say('attribute')).observe(document.documentElement, { attributes: true, attributeFilter: ['data-keyboard-in-page'] })
+return true
+"""
+TOLD = """
+const seen = window.__seen.splice(0)
+const over = [...document.querySelectorAll('.orden-layer, .orden-bubble, .orden-screen, [class*=card], [class*=peek], [popover]')].filter((one) => one.getClientRects().length).map(window.__named)
+const regions = [...document.querySelectorAll('[data-region]')].map((one) => one.dataset.region + (one.getClientRects().length ? '' : ' hidden') + (one.closest('[inert]') ? ' inert' : '') + ' children=' + one.childElementCount + ' entry=' + [...one.querySelectorAll('[data-entry]')].map(window.__named))
+return JSON.stringify({ focus: document.hasFocus(), active: window.__named(document.activeElement), paged: document.documentElement.hasAttribute('data-keyboard-in-page'), over, regions, seen }, null, 1)
+"""
 class Pulse(threading.Thread):
     def __init__(self, app: App) -> None:
         super().__init__(daemon=True)
@@ -207,8 +241,24 @@ class Drive:
         self.typed(scene, "back")
     def stepped(self, scene: str) -> None:
         self.scene_now = scene + ", stepped with F6"
+        self.app.eval(LOOK)
+        print("before " + str(self.app.eval(TOLD)), flush=True)
         for down in (True, False):
             self.hand.key("F6", down)
+        time.sleep(2)
+        print("after F6 " + str(self.app.eval(TOLD)), flush=True)
+        for name, down in (("Shift_L", True), ("F6", True), ("F6", False), ("Shift_L", False)):
+            if name == "F6" or sys.platform != "darwin":
+                self.hand.key(name, down, self.hand.Q.kCGEventFlagMaskShift if sys.platform == "darwin" else 0)
+        time.sleep(2)
+        print("after Shift+F6 " + str(self.app.eval(TOLD)), flush=True)
+        for _ in range(3):
+            for down in (True, False):
+                self.hand.key("F6", down)
+            time.sleep(1.5)
+            print("after F6 " + str(self.app.eval(TOLD)), flush=True)
+        print("the page heard " + str([one for one in HEARD if one["kind"].endswith("keydown")][-8:]), flush=True)
+        raise SystemExit("looked")
         out = self.app.until("return document.hasFocus() && document.activeElement?.closest('[data-region]')?.dataset.region || null", 5)
         print(f"{self.scene_now}: from the page to {out}", flush=True)
         if out in (None, "editor"):
@@ -406,6 +456,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         ended(app.process)
         measured(app, args, drive, pulse, was)
 def scenes(app: Driven, args: argparse.Namespace, site: Site, drive: Drive, pulse: Pulse, was: dict[str, Any]) -> None:
+    print("look " + str(app.eval(LOOK)), flush=True)
     drive.web = web = app.opened(site.url + "input")
     box(app, web)
     if not site.heard("ready", seconds=30):
@@ -416,6 +467,7 @@ def scenes(app: Driven, args: argparse.Namespace, site: Site, drive: Drive, puls
         raise SystemExit("the app's window never came to rest after its start")
     was["stalls"] = len(stalls(args.identifier))
     pulse.start()
+    print("opened " + str(app.eval(TOLD)), flush=True)
     drive.scene("alone")
     drive.stepped("alone")
     drive.web = app.opened(site.url + "words")
