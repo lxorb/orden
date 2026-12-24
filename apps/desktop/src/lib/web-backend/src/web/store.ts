@@ -324,8 +324,8 @@ class Change {
   private async tell() {
     if (!this.told.size) return
     const change = this.news()
-    if (onPage) await shown(change)
     bus()?.postMessage(change)
+    if (onPage) await shown(change)
   }
   private store(name: Kind | 'stats' | 'meta'): IDBObjectStore {
     return this.transaction.objectStore(name)
