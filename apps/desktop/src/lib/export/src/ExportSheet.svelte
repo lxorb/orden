@@ -1,6 +1,6 @@
 <script lang="ts">
   import { exportCommands } from './commands'
-  import { Sheet, Switch } from '../../ui-controls/src/api'
+  import { Sheet, SwitchSetting } from '../../ui-controls/src/api'
   import { picker } from './picker.svelte'
   import { commandFor, shelved, type Tile } from './tiles'
   import PdfSheet from './PdfSheet.svelte'
@@ -54,11 +54,12 @@
   {/each}
 
   {#if chosen?.option}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="orden-setting pressable option" onclick={() => (optioned = !optioned)}>
-      <span class="name">{chosen.option.label}</span>
-      <Switch on={optioned} label={chosen.option.label} onchange={(on: boolean) => (optioned = on)} />
-    </div>
+    <SwitchSetting
+      class="option"
+      label={chosen.option.label}
+      on={optioned}
+      onchange={(on: boolean) => (optioned = on)}
+    />
   {/if}
 
   {#snippet foot()}
@@ -123,7 +124,7 @@
   .tile.on svg {
     color: var(--accent);
   }
-  .option {
+  :global(.orden-setting.option) {
     margin: 0 var(--space-2);
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);

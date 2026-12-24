@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Hint, Select, TextSetting } from '../../ui-controls/src/api'
+  import { Select, Setting, SwitchSetting, TextSetting } from '../../ui-controls/src/api'
   import { type Mode, MODES, modeWord } from '../../ai-providers/src/api'
   import { DEFAULT_ASK, rememberTaskAsk, rememberTaskMode, rememberTaskUses } from './chat-parts'
   import { TASK_TOOLS, type TaskTool, taskAsk, taskMode, taskUses } from './chat-parts'
@@ -28,13 +28,8 @@
   }
 </script>
 
-{#snippet hinted(label: string, text: string)}
-  <span class="name"><span class="orden-named">{label}<Hint {text} /></span></span>
-{/snippet}
-
 <div class="card">
-  <div class="orden-setting setting">
-    {@render hinted('Do with AI', 'Whether a task done with AI asks before each change or makes them on its own.')}
+  <Setting label="Do with AI" hint="Whether a task done with AI asks before each change or makes them on its own.">
     <div class="orden-setting-value">
       <Select
         value={tasked}
@@ -47,7 +42,7 @@
         plain
       />
     </div>
-  </div>
+  </Setting>
   <TextSetting
     label="Instructions"
     hint="What a task done with AI is asked to do. It still ticks the task when done, or asks in a comment."
@@ -62,28 +57,12 @@
 <div class="card" data-permissions>
   {#each TASK_TOOLS as tool (tool)}
     {@const words = TOOL_WORDS[tool]}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="orden-setting setting pressable" onclick={() => turnTaskTool(tool)}>
-      {@render hinted(words.label, words.hint)}
-      <span
-        class="orden-switch"
-        class:on={taskTools[tool]}
-        role="switch"
-        tabindex="0"
-        aria-checked={taskTools[tool]}
-        aria-label={words.label}
-        onkeydown={(event) => {
-          if (event.key !== ' ' && event.key !== 'Enter') return
-          event.preventDefault()
-          turnTaskTool(tool)
-        }}
-      ></span>
-    </div>
+    <SwitchSetting label={words.label} hint={words.hint} on={taskTools[tool]} onchange={() => turnTaskTool(tool)} />
   {/each}
 </div>
 
 <style>
-  .pressable {
+  [data-permissions] > :global(.pressable) {
     cursor: pointer;
   }
 </style>

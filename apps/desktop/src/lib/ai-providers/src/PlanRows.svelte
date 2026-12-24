@@ -61,7 +61,7 @@
   }
 </script>
 
-<div class="orden-setting setting">
+<div class="orden-setting">
   <span class="name">Account</span>
   <div class="row">
     {#if plan.state === 'unknown' && (kind === 'chatgpt' || !plan.program)}
@@ -94,19 +94,19 @@
   </div>
 </div>
 {#if limited}
-  <div class="orden-setting setting" transition:slide={{ duration: dur(160) }}>
+  <div class="orden-setting" transition:slide={{ duration: dur(160) }}>
     <span class="name hint">{limited}</span>
     <button class="orden-chip" onclick={() => void openExternal(pages.usage)}> Manage usage </button>
   </div>
 {/if}
 
 <style>
-  .setting .name {
+  .name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .setting .name.hint {
+  .name.hint {
     white-space: normal;
   }
   .row {

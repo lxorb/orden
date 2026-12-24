@@ -11,7 +11,7 @@
   import AccountSteps from './AccountSteps.svelte'
   import { type Choice, choices, onThisComputer, shownFirst, viaAccount } from './choices'
   import LocalSteps from './LocalSteps.svelte'
-  import { Facts, Hint, Segmented, Switch } from '../../../ui-controls/src/api'
+  import { Facts, Segmented, SwitchSetting } from '../../../ui-controls/src/api'
 
   const { ondetail }: { ondetail?: (open: boolean) => void } = $props()
   const CHOICE_KEY = 'orden:access-choice'
@@ -156,17 +156,12 @@
 
         {#if enrolled !== null}
           <div class="card">
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="orden-setting pressable" onclick={enroll}>
-              <span class="name"
-                ><span class="orden-named"
-                  >Agents on this computer connect on their own<Hint
-                    text="Adds Orden to the AI agent programs on this computer, so they reach your notes with nothing to set up."
-                  /></span
-                ></span
-              >
-              <Switch on={enrolled} label="Agents on this computer connect on their own" onchange={enroll} />
-            </div>
+            <SwitchSetting
+              label="Agents on this computer connect on their own"
+              hint="Adds Orden to the AI agent programs on this computer, so they reach your notes with nothing to set up."
+              on={enrolled}
+              onchange={enroll}
+            />
           </div>
         {/if}
 
@@ -219,16 +214,6 @@
   .agents {
     margin-top: var(--space-4);
   }
-  .agents :global(.orden-setting .name) {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-  .agents :global(.orden-setting .name small) {
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
   .agents :global(.chevron) {
     flex: none;
     width: 14px;
@@ -252,14 +237,7 @@
     overflow-x: auto;
     color: var(--muted-strong);
   }
-  @media (hover: hover) {
-    .agents :global(button.orden-setting:hover),
-    .agents :global(.orden-setting.pressable:hover) {
-      color: var(--text-strong);
-    }
-  }
-  .agents :global(button.orden-setting:focus-visible),
-  .agents :global(.orden-setting.pressable:focus-visible) {
+  .agents :global(button.orden-setting:focus-visible) {
     outline-offset: 2px;
     border-radius: var(--radius-sm);
   }

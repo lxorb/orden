@@ -13,7 +13,7 @@
   import type { Adding } from '../../ai-providers/src/api'
   import { message, held, Unloaded } from '../../ui-kit/src/api'
   import { whileShown } from '../../panes/src/api'
-  import { Select, Hint } from '../../ui-controls/src/api'
+  import { FieldSetting, Select, Setting } from '../../ui-controls/src/api'
   import { canDictate, type Engine, engines, local } from '../../dictation/src/api'
   import StandingInstructions from './StandingInstructions.svelte'
 
@@ -152,10 +152,6 @@
   const doWithAi = held(() => import('./DoWithAiCard.svelte'))
 </script>
 
-{#snippet hinted(label: string, text: string)}
-  <span class="name hinted"><span class="orden-named">{label}<Hint {text} /></span></span>
-{/snippet}
-
 <h3>Accounts</h3>
 
 {#if ai.accounts.length}
@@ -164,7 +160,7 @@
     {@const siblings = ai.accountsOf(vendorOf(provider)).length}
     {@const week = usage.of(provider.id)}
     <div class="card boxed" class:fallback data-account={provider.id} transition:slide={{ duration: dur(160) }}>
-      <div class="orden-setting setting">
+      <div class="orden-setting">
         <span class="name strong"><ProviderMark account={provider} />{named(vendorOf(provider))}</span>
         <div class="row">
           {#if fallback}
@@ -176,39 +172,27 @@
         </div>
       </div>
       {#if isLocal(provider.kind)}
-        <div class="orden-setting setting">
-          <span class="name">{labelOf(provider)}</span>
-        </div>
+        <Setting label={labelOf(provider)} />
       {/if}
       {#if provider.kind === 'compatible' || siblings > 1}
-        <label class="orden-setting setting">
-          <span class="name">Name</span>
-          <input
-            class="orden-field is-value"
-            value={provider.name}
-            placeholder={provider.kind === 'compatible' ? 'OpenAI-compatible' : accountName({ ...provider, name: '' })}
-            spellcheck="false"
-            onchange={(event) => ai.update(provider.id, { name: event.currentTarget.value })}
-          />
-        </label>
+        <FieldSetting
+          label="Name"
+          value={provider.name}
+          placeholder={provider.kind === 'compatible' ? 'OpenAI-compatible' : accountName({ ...provider, name: '' })}
+          onchange={(event) => ai.update(provider.id, { name: event.currentTarget.value })}
+        />
       {/if}
       {#if provider.kind === 'compatible'}
-        <label class="orden-setting setting">
-          <span class="name">Base URL</span>
-          <input
-            class="orden-field is-value"
-            value={provider.baseUrl ?? ''}
-            placeholder={EXAMPLE_URL}
-            spellcheck="false"
-            autocapitalize="off"
-            autocorrect="off"
-            autocomplete="off"
-            onchange={(event) => {
-              ai.update(provider.id, { baseUrl: event.currentTarget.value })
-              void refresh({ ...provider, baseUrl: event.currentTarget.value })
-            }}
-          />
-        </label>
+        <FieldSetting
+          label="Base URL"
+          value={provider.baseUrl ?? ''}
+          placeholder={EXAMPLE_URL}
+          autocorrect="off"
+          onchange={(event) => {
+            ai.update(provider.id, { baseUrl: event.currentTarget.value })
+            void refresh({ ...provider, baseUrl: event.currentTarget.value })
+          }}
+        />
       {/if}
       {#if isLocal(provider.kind) || provider.kind === 'chatgpt'}
         {#await loadPlanRows() then { default: PlanRows }}
@@ -216,31 +200,24 @@
         {:catch}
           <Unloaded />
         {/await}
+      {:else if keyed[provider.id]}
+        <Setting label="API key">
+          <div class="row">
+            <span class="hint">Set</span>
+            <button class="orden-chip is-danger" onclick={() => void drop(provider)}>Remove</button>
+          </div>
+        </Setting>
       {:else}
-        <div class="orden-setting setting">
-          <span class="name">API key</span>
-          {#if keyed[provider.id]}
-            <div class="row">
-              <span class="hint">Set</span>
-              <button class="orden-chip is-danger" onclick={() => void drop(provider)}>Remove</button>
-            </div>
-          {:else}
-            <input
-              class="orden-field is-value"
-              type="password"
-              value=""
-              placeholder={provider.kind === 'compatible' ? 'Optional' : provider.kind === 'gemini' ? 'AIza' : 'sk-'}
-              aria-label="API key"
-              spellcheck="false"
-              autocomplete="off"
-              onchange={(event) => {
-                const typed = event.currentTarget.value
-                event.currentTarget.value = ''
-                void take(provider, typed)
-              }}
-            />
-          {/if}
-        </div>
+        <FieldSetting
+          label="API key"
+          type="password"
+          placeholder={provider.kind === 'compatible' ? 'Optional' : provider.kind === 'gemini' ? 'AIza' : 'sk-'}
+          onchange={(event) => {
+            const typed = event.currentTarget.value
+            event.currentTarget.value = ''
+            void take(provider, typed)
+          }}
+        />
       {/if}
       {#if week}
         {@const words = weekWords(week)}
@@ -287,8 +264,7 @@
   <h3 transition:slide={{ duration: dur(160) }}>Used for</h3>
   <div class="card" transition:slide={{ duration: dur(160) }}>
     {#each FEATURES as feature (feature.id)}
-      <div class="orden-setting setting">
-        {@render hinted(feature.label, 'Which of your AI accounts this feature asks.')}
+      <Setting label={feature.label} hint="Which of your AI accounts this feature asks.">
         <div class="orden-setting-value">
           <Select
             value={ai.uses[feature.id] ?? ''}
@@ -298,7 +274,7 @@
             plain
           />
         </div>
-      </div>
+      </Setting>
     {/each}
   </div>
 {/if}
@@ -308,8 +284,7 @@
 {#if canDictate()}
   <h3>Dictation</h3>
   <div class="card">
-    <div class="orden-setting setting">
-      {@render hinted('Dictate with', 'Where your voice goes to be turned into words.')}
+    <Setting label="Dictate with" hint="Where your voice goes to be turned into words.">
       <div class="orden-setting-value">
         <Select
           value={engines.chosen ?? ''}
@@ -322,13 +297,12 @@
           plain
         />
       </div>
-    </div>
+    </Setting>
     {#if local.fits}
-      <div class="orden-setting setting">
-        {@render hinted(
-          'Speech model',
-          `${local.machine?.model.name ?? ''}, on this computer. Nothing you say leaves it.`,
-        )}
+      <Setting
+        label="Speech model"
+        hint={`${local.machine?.model.name ?? ''}, on this computer. Nothing you say leaves it.`}
+      >
         <div class="orden-setting-value">
           {#if local.fetching}
             <span class="caption"
@@ -342,7 +316,7 @@
             >
           {/if}
         </div>
-      </div>
+      </Setting>
       {#if local.trouble}
         <p class="hint caption">{local.trouble}</p>
       {/if}
@@ -357,7 +331,8 @@
 {/await}
 
 <style>
-  .setting .name:not(.hinted) {
+  .strong {
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -370,9 +345,6 @@
   }
   .hint.caption {
     padding: 0 2px;
-  }
-  .strong {
-    font-weight: 600;
   }
   .name > :global(.mark) {
     margin-inline-end: var(--space-2);
