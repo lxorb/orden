@@ -5,7 +5,7 @@ import '@orden/markdown/eager'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { noteState } from '../../test/notes'
 import { keptViews } from '../../test/views'
-import { carryIntoEditors, createEditor, editorState } from '../editor'
+import { carryIntoEditors, createEditor } from '../editor'
 import { HeldState } from '../held'
 import { SharedDoc } from '../shared'
 import { todayHere } from '../task-days'
@@ -50,8 +50,10 @@ function asked(marked: string) {
       return ask
     },
     get asking() {
-      const { doc } = view.state
-      return Array.from({ length: doc.lines }, (_, at) => doc.line(at + 1).from).some((at) => askingAt(view.state, at))
+      const { state } = this.view
+      return Array.from({ length: state.doc.lines }, (_, at) => state.doc.line(at + 1).from).some((at) =>
+        askingAt(state, at),
+      )
     },
     get aborted() {
       return aborted
@@ -63,21 +65,21 @@ function asked(marked: string) {
   }
 }
 type Asked = ReturnType<typeof asked>
-function elsewhere({ view, note }: Asked, text: string) {
+function elsewhere(run: Asked, text: string) {
   const other = new SharedDoc(text)
-  const here = HeldState.shownIn(note, view)
-  const there = HeldState.waiting(other, editorState({ shared: other }))
+  let held: HeldState | null = null
   return {
-    here,
     other,
     away: () => {
-      here.take(view)
-      there.give(view)
+      held = HeldState.left(run.note, run.view)
+      run.view.destroy()
+      open.push(createEditor({ parent: document.body, shared: other }))
     },
     back: () => {
-      there.take(view)
-      here.give(view)
+      run.view = held!.show(document.body)
+      open.push(run.view)
     },
+    close: () => held!.release(),
   }
 }
 const text = (view: EditorView) => view.state.doc.toString()
@@ -194,7 +196,7 @@ describe('an answer to a note the pane has left', () => {
     const closed = asked(NOTE)
     const pane = elsewhere(closed, OTHER)
     pane.away()
-    pane.here.release()
+    pane.close()
     closed.ask.wrote('more')
     expect(closed.aborted).toBe(true)
     const reused = asked(NOTE)

@@ -1,5 +1,5 @@
 import { untrack } from 'svelte'
-import { HeldState, letGo, type SharedDoc, type StateView } from '@orden/editor'
+import { type DocView, type EditorView, HeldState, letGo, type SharedDoc } from '@orden/editor'
 
 const FOLD_AFTER = 24
 
@@ -28,24 +28,16 @@ export class Parked<T extends NoteTab = NoteTab> {
   private readonly kept = new Map<T, { readonly note: Note; readonly state: HeldState }>()
   private open = true
   constructor(private readonly wanted: (tab: T) => boolean) {}
-  park(tab: T, note: Note, view: StateView) {
-    if (this.open && this.wanted(tab)) {
-      const state = HeldState.shownIn(note.live, view)
-      state.take(view)
-      this.kept.set(tab, { note, state })
-    }
+  park(tab: T, note: Note, view: DocView) {
+    if (this.open && this.wanted(tab)) this.kept.set(tab, { note, state: HeldState.left(note.live, view) })
     letGo(view)
   }
-  resume(tab: T, view: StateView): boolean {
+  resume(tab: T, parent: HTMLElement): EditorView | null {
     const one = this.kept.get(tab)
     this.kept.delete(tab)
-    if (one?.note !== untrack(() => tab.note)) {
-      one?.state.release()
-      return false
-    }
-    one.state.unplace()
-    one.state.give(view)
-    return true
+    if (one?.note === untrack(() => tab.note)) return one.state.show(parent)
+    one?.state.release()
+    return null
   }
   shut() {
     this.open = false

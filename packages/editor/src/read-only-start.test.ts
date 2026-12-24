@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { EditorView } from '@codemirror/view'
 import { expect, test } from 'vitest'
-import { noteView, typed } from '../test/notes'
+import { typed } from '../test/notes'
 import { createEditor, editorState } from './editor'
 import { HeldState } from './held'
 import { setReadOnlyMode } from './modes'
@@ -9,11 +9,8 @@ import { SharedDoc } from './shared'
 
 const NOTE = 'words a guest may only read'
 const made = (note: SharedDoc, readOnly: boolean) => createEditor({ parent: document.body, shared: note, readOnly })
-const waiting = (note: SharedDoc) => {
-  const view = noteView('')
-  HeldState.waiting(note, editorState({ shared: note, readOnly: true })).give(view)
-  return view
-}
+const waiting = (note: SharedDoc) =>
+  HeldState.waiting(note, editorState({ shared: note, readOnly: true })).show(document.body)
 const freed = (note: SharedDoc) => {
   const view = made(note, true)
   setReadOnlyMode(view, false)

@@ -24,9 +24,8 @@ function type(view: EditorView, at: number) {
 test('an undo after typing at the caret a tab opened with goes back to that caret', () => {
   const note = new SharedDoc(NOTE)
   const at = NOTE.indexOf('line 30')
-  const view = createEditor({ parent: document.body, doc: '' })
+  const view = HeldState.waiting(note, editorState({ shared: note, selection: { anchor: at } })).show(document.body)
   open.push(view)
-  HeldState.waiting(note, editorState({ shared: note, selection: { anchor: at } })).give(view)
   type(view, at)
   undoEdit(view)
   expect(view.state.doc.toString()).toBe(NOTE)

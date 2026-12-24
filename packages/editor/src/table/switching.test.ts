@@ -3,7 +3,7 @@ import { forceParsing } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import { beforeEach, expect, test } from 'vitest'
 import { keptViews } from '../../test/views'
-import { createEditor, editorState } from '../editor'
+import { createEditor } from '../editor'
 import { HeldState } from '../held'
 import { SharedDoc } from '../shared'
 
@@ -29,14 +29,14 @@ async function left(elsewhere: string, write: (view: EditorView) => void) {
   const second = new SharedDoc(elsewhere)
   const view = createEditor({ parent: document.body, shared: first, selection: { anchor: 0 } })
   open.push(view)
-  const firstHeld = HeldState.shownIn(first, view)
-  const secondHeld = HeldState.waiting(second, editorState({ shared: second }))
   write(view)
-  firstHeld.take(view)
-  secondHeld.give(view)
+  const held = HeldState.left(first, view)
+  view.destroy()
+  const next = createEditor({ parent: document.body, shared: second })
+  open.push(next)
   for (let round = 0; round < 3; round++) await Promise.resolve()
   const own = first.text.toString()
-  expect([firstHeld.state.doc.toString(), second.text.toString(), view.state.doc.toString()]).toEqual([
+  expect([held.state.doc.toString(), second.text.toString(), next.state.doc.toString()]).toEqual([
     own,
     elsewhere,
     elsewhere,

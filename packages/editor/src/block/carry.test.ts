@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, expect, test } from 'vitest'
-import { createEditor, editorState } from '../editor'
+import { createEditor } from '../editor'
 import { HeldState } from '../held'
 import { SharedDoc } from '../shared'
 
@@ -24,17 +24,16 @@ test('a block carried while the pane moves to another note is let go, and neithe
     posAtCoords: ({ y }: { y: number }) => (y > 50 ? view.state.doc.length : 0),
     lineBlockAt: () => ({ top: 0, bottom: 10 }),
   })
-  const firstHeld = HeldState.shownIn(first, view)
-  const secondHeld = HeldState.waiting(second, editorState({ shared: second }))
   const handle = view.dom.querySelector<HTMLElement>('.orden-block-handle')
   if (!handle) throw new Error('no block handle drawn')
   handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientY: 0 }))
-  firstHeld.take(view)
-  secondHeld.give(view)
-  const doc = view.dom.ownerDocument
-  doc.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientY: 100 }))
-  doc.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientY: 100 }))
-  expect(view.state.doc.toString()).toBe(theirs)
+  HeldState.left(first, view)
+  view.destroy()
+  const next = createEditor({ parent: document.body, shared: second })
+  open.push(next)
+  document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientY: 100 }))
+  document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientY: 100 }))
+  expect(next.state.doc.toString()).toBe(theirs)
   expect(second.text.toString()).toBe(theirs)
   expect(first.text.toString()).toBe(mine)
 })
