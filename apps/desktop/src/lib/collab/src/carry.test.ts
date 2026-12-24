@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const made = vi.hoisted(() => ({ rooms: 0, left: 0, meets: [] as (() => Promise<unknown>)[] }))
-const session = vi.hoisted(() => ({ stood: true, recheck: () => Promise.resolve() }))
+const session = vi.hoisted(() => ({ stood: true, recheck: () => Promise.resolve(), name: null, user: null }))
 const signIn = { stands: () => session.stood }
 vi.mock('../../accounts/src/api', () => ({ account: { ...session, signIn } }))
-vi.mock('./who', () => ({ whoHere: () => ({ name: 'Phone', accent: 'blue' }) }))
 vi.mock('../../collab-rooms/src/api', () => {
   class Room {
     readonly awareness = {}
@@ -24,7 +23,7 @@ vi.mock('../../collab-rooms/src/api', () => {
   }
   return { CarriedRoom: Room, CarriedPlaneRoom: Room }
 })
-const { rooms } = await import('./rooms.svelte')
+const { rooms } = await import('./api')
 
 function carried(noteId: string) {
   return {
