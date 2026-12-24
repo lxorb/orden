@@ -1,10 +1,9 @@
 import { untilLoaded } from '@orden/contracts'
 import type { Entry } from '@orden/contracts'
 import { tick } from 'svelte'
-import { dropTarget, entryAt, landsIn, shownNames, targetFor } from '../../tree/src/api'
+import { dropTarget, entryAt, landsIn, placedBeside, shownNames, stepped, targetFor, trimmed } from '../../tree/src/api'
 import { dur, folderOf, nameOf } from '../../platform/src/api'
 import { spaceDropping } from '../../tab-strip/src/api'
-import { placedBeside, stepped, trimmed } from './tree-arranging'
 import { workspace } from '../../workspace/src/api'
 
 type Band = 'before' | 'on' | 'after'

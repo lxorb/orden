@@ -1,7 +1,6 @@
 import type { Entry } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import { orderedTree, shownNames } from '../../tree/src/api'
-import { placedBeside } from './tree-arranging'
+import { orderedTree, placedBeside, shownNames } from '../../tree/src/api'
 
 interface Built extends Entry {
   readonly children: Entry[]
