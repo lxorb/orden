@@ -11,6 +11,7 @@ import {
   TodoNav,
   widgetOf,
 } from '../src/api'
+import { inView } from '../src/views'
 import { todoOf } from '../../tasks-model/test/fakes'
 
 const TODAY = '2026-11-28'
@@ -76,7 +77,7 @@ describe('Today, Upcoming and All', () => {
     expect(
       titles(
         groupsOf(
-          all.filter((one) => !one.done),
+          all.filter((one) => !one.done && inView(one, 'today', TODAY)),
           'today',
           NOW,
         ),
@@ -97,7 +98,7 @@ describe('Today, Upcoming and All', () => {
     expect(
       titles(
         groupsOf(
-          all.filter((one) => !one.done),
+          all.filter((one) => !one.done && inView(one, 'upcoming', TODAY)),
           'upcoming',
           NOW,
         ),

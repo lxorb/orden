@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { addTask, todos } from '../../tasks-model/src/api'
-import { TodoEditor } from '../src/api'
+import { shellWorld, Shown, TodoEditor } from '../src/api'
 
 let close: (() => void) | undefined
 afterEach(async () => {
@@ -29,7 +29,7 @@ async function opened(labels: string[], subtasks: string[]) {
         if (!now) throw new Error('gone')
         return now
       },
-      shown: { labels: [], space: null },
+      shown: new Shown(shellWorld(() => [])),
       onclose: () => undefined,
     },
   })

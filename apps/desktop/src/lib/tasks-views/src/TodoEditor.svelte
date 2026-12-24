@@ -22,7 +22,7 @@
     bare = false,
   }: {
     todo: Todo
-    shown: Pick<Shown, 'labels' | 'space'>
+    shown: Shown
     onclose: () => void
     bare?: boolean
   } = $props()
@@ -69,7 +69,7 @@
   )
   const subtasksDone = $derived(todo.subtasks.filter((one) => one.done).length)
   async function change(patch: TodoChange) {
-    refused = await patchTodo(todo.id, patch)
+    refused = await patchTodo(shown, todo.id, patch)
   }
   function saveTitle() {
     const next = title.replace(/[\r\n]+/g, ' ').trim()
