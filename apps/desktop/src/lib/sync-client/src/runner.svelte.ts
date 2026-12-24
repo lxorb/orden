@@ -115,9 +115,9 @@ class Runner {
   get accountNow(): string | null {
     return this.accountId
   }
-  private guest: string | null = null
   holderNow(): string | null {
-    return account.user?.id ?? this.guest
+    const { user, guest } = account
+    return user?.id ?? (guest ? `guest:${guest.id}` : null)
   }
   private stops: (() => void)[] = []
   private due = new Set<string>()
@@ -153,11 +153,10 @@ class Runner {
     this.lane = next.catch(() => undefined)
     return next
   }
-  async start(guest?: string): Promise<void> {
+  async start(): Promise<void> {
     if (this.leaving) await this.leaving.catch(() => undefined)
     if (this.local) await this.inLane(() => this.carryLocal())
     if (this.current && this.attempt !== this.leadOf) await this.inLane(() => Promise.resolve())
-    this.guest = account.user || !guest ? null : `guest:${guest}`
     const id = this.holderNow()
     const user = id === null ? null : { id }
     if (!user || this.current || this.giving) return
@@ -182,7 +181,7 @@ class Runner {
     try {
       const engine = await this.inLane(async () => {
         if (!live()) return null
-        if (!this.guest) await this.carryLocal()
+        if (account.user) await this.carryLocal()
         return this.running(user, live)
       })
       if (engine) await this.tookOver(engine)

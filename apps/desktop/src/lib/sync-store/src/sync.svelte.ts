@@ -159,7 +159,7 @@ class Sync {
       }
       keep(VERSION, '2')
       this.by = { first: null, engine: runner }
-      await runner.start(account.guest?.id)
+      await runner.start()
     })()
   }
   private startLocal(mine: number) {
