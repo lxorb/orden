@@ -1,5 +1,5 @@
 import { createSubscriber } from 'svelte/reactivity'
-import type { Event, Message, Notify, Post, Who } from '@orden/chats'
+import type { Event, Kept, Message, Notify, Post, Who } from '@orden/chats'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ulid } from '@orden/chats/ids'
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
@@ -17,7 +17,7 @@ import { Once } from './once'
 import { forgetMoves, ownPointersHere, ownPointersOf } from './places'
 import { Pointed } from './pointed'
 import { chatName } from './pointers'
-import { linksTo, searchCopy } from './search'
+import { chatsAsked, linksTo, MOST_HITS, searchCopy, withMore } from './search'
 import { type Grounds, onAccount, remoteFor } from './server'
 import {
   type Act,
@@ -32,6 +32,7 @@ import {
 } from './shapes'
 import { type Host, View } from './view.svelte'
 
+const ASKED_AT_ONCE = 8
 const BLOCKED = 'orden:chat-blocked'
 const neverShared = (path: string) => /\.url$/i.test(path)
 const newId = () => ulid(Date.now(), Math.random)
@@ -431,15 +432,31 @@ class Store {
       return seen ? [{ chat, message: seen }] : []
     })
   }
-  async search(query: string, chat?: string): Promise<Hit[] | null> {
+  async search(query: string, chat?: string, early?: (held: Hit[]) => boolean): Promise<Hit[] | null> {
     const { me, list, here } = this
     if (!here || !me) return null
-    const members = (id: string) => this.members(id)
-    const asked: Promise<Hit[] | null> = isNative
-      ? searchCopy(here.cache, query, { chat, list, me, myName: account.name, members })
-      : this.on.server.searchOnAccount(query, chat)
-    const found = await asked.catch(() => null)
-    return found && this.hits(found).slice(0, 100)
+    const onAccount = (id?: string) => this.on.server.searchOnAccount(query, id).catch(() => null)
+    const newest = (found: readonly Hit[]) =>
+      this.hits(found)
+        .sort((a, b) => b.message.at - a.message.at)
+        .slice(0, MOST_HITS)
+    if (!isNative) {
+      const found = await onAccount(chat)
+      return found && newest(found)
+    }
+    const chats = chat ? [chat] : chatsAsked(query, list)
+    const within = { chats, list, me, myName: account.name, members: (id: string) => this.members(id) }
+    let found = await searchCopy(here.cache, query, within).catch(() => null)
+    if (!found) return null
+    const parts = chats.filter((id) => !here.engine.holds(id))
+    while (parts.length && early?.(newest(found)) !== false) {
+      const asked = await Promise.all(parts.splice(0, ASKED_AT_ONCE).map(onAccount))
+      found = withMore(
+        found,
+        asked.flatMap((one) => one ?? []),
+      )
+    }
+    return newest(found)
   }
   async linking(names: readonly string[]): Promise<Hit[]> {
     return this.here ? this.hits(await linksTo(this.here.cache, names)) : []
@@ -449,17 +466,28 @@ class Store {
     const { engine, cache } = this.here
     await engine.sync(chat).catch(() => undefined)
     const { around: id, parent, ...where } = ask
-    const found = id === undefined ? undefined : (await cache.messages(chat, [id]))[0]?.message
+    const one = async (message: string) => {
+      const held = () => cache.messages(chat, [message])
+      return (await engine.reach(chat, held, (some) => some.length > 0)).rows[0]?.message
+    }
+    const found = id === undefined ? undefined : await one(id)
     if (id !== undefined && !found) return []
     const replies = parent ?? (found && !isMain(found) ? found.parent : undefined)
-    const kept = await cache.window({
+    if (replies !== undefined) await one(replies)
+    const limit = Math.max(1, ask.limit)
+    const window = {
       ...where,
       chat,
-      limit: Math.max(1, ask.limit),
+      limit,
       ...(replies === undefined ? {} : { parent: replies }),
       ...(found ? { around: found.seq } : {}),
-    })
-    return kept.flatMap((one) => this.seen(one.message) ?? [])
+    }
+    const enough = (some: readonly Kept[]) =>
+      replies !== undefined ||
+      where.after !== undefined ||
+      (found ? some.filter((kept) => kept.message.seq < found.seq).length >= limit >> 1 : some.length >= limit)
+    const { rows } = await engine.reach(chat, () => cache.window(window), enough)
+    return rows.flatMap((kept) => this.seen(kept.message) ?? [])
   }
   private async remoteNote(path: string): Promise<{ space: string; note: string } | null> {
     const where = await this.on.places()
