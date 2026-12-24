@@ -5,6 +5,7 @@ const RENAMED: readonly (readonly [string, string])[] = [
   ['nib.', 'orden.'],
 ]
 const GONE: readonly string[] = [
+  'orden:device',
   'orden:todos-device',
   'orden:toolbar',
   'orden:toolbar-owed',

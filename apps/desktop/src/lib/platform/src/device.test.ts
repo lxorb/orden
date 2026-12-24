@@ -1,5 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/storage'
+import { describe, expect, test, vi } from 'vitest'
 
 vi.mock('./tauri', () => ({
   isNative: true,
@@ -14,11 +13,9 @@ async function named(width: number, height: number): Promise<string> {
   const { deviceName } = await import('./device')
   return deviceName()
 }
-beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()))
 describe('what an iOS build calls itself', () => {
   test('an iPad, whichever way round it is held, though its WebKit says Mac', async () => {
     expect(await named(1024, 1366)).toBe('iPad')
-    localStorage.clear()
     expect(await named(1366, 1024)).toBe('iPad')
   })
   test('an iPhone', async () => {
