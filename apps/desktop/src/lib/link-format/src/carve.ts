@@ -1,8 +1,9 @@
 import { encodeTarget, findLinks, isTabFile, sectionOf, wikilinkCannotName } from '@orden/markdown/links'
 import { headingWords } from '@orden/markdown/escapes'
 import { nameFromContent } from '../../platform/src/api'
-import { linkTo } from './composer'
+import { linkTo } from './link-format'
 
+export { merged } from './composer'
 export interface Split {
   kept: string
   taken: string

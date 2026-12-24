@@ -1,6 +1,5 @@
 import { isAudioTarget, isImageTarget, isVideoTarget, type LinkKind } from '@orden/markdown/links'
-import { about } from './complete'
-import { type LinkWrite, type NoteIndex, resolveFile, shortestReaching } from './notes'
+import { about, type LinkWrite, type NoteIndex, resolveFile, shortestReaching } from './notes'
 
 export function noteLinks(index: NoteIndex, paths: readonly string[], write: (target: LinkWrite) => string): string {
   return paths.map((path) => linkFor(index, path, write)).join('\n')

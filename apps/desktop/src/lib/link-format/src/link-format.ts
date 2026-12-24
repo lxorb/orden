@@ -1,4 +1,5 @@
 import { encodeTarget, slugify, wikilinkCannotName } from '@orden/markdown/links'
+import type { LinkWrite } from '@orden/editor'
 import { folderOf, nameOf, relativePath } from '../../platform/src/api'
 
 export type LinkFormat = 'wikilink' | 'shortest' | 'relative' | 'absolute'
@@ -56,3 +57,17 @@ function markdownFragment(fragment: string): string {
   if (fragment.startsWith('^') || /^page=\d+$/i.test(fragment)) return fragment
   return slugify(fragment)
 }
+export const linkTo = (
+  name: string,
+  shown?: string | null,
+  about: Omit<LinkTarget, 'name' | 'shown'> = {},
+  format: LinkFormat = linkWriting(),
+): string => formatLink({ ...about, name, ...(shown ? { shown } : {}) }, format)
+export const pickedLink = (target: LinkWrite): string =>
+  linkTo(target.name, target.shown ?? null, {
+    markdown: target.markdown ?? null,
+    path: target.path ?? null,
+    from: target.from ?? null,
+    fragment: target.fragment ?? null,
+    file: target.file ?? null,
+  })

@@ -1,5 +1,5 @@
-export { aboutIn, broughtLinks, type Paths, pathsAs, reachedIn, type Written } from './brought'
-export { inTableRow, retargetLinks } from './link-rewrite'
+export type { Paths, Written } from './brought'
+export const rewriting = () => import('./brought')
 export { grouped } from './told'
 export { links, type Outgoing, readsWords, type Reference, type Retargeting, spaceLinks } from './links.svelte'
 export { notePicture, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from './note-images'
