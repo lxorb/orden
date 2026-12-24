@@ -23,9 +23,6 @@ fn key_allowed(asked: Option<String>, probe: Option<String>, away: bool) -> Opti
 }
 #[tauri::command]
 pub fn quick_add_key(app: AppHandle, webview: Webview, key: Option<String>) -> Option<String> {
-    if !orden_base::labels::is_document_window(webview.label()) {
-        return None;
-    }
     let probe = std::env::var(PROBE_KEY).ok();
     let wanted = key_allowed(key, probe, orden_placement::placement::away().is_some());
     *HOST.held() = Some(webview.label().to_owned());
@@ -107,20 +104,14 @@ fn under_pointer(app: &AppHandle, window: &tauri::WebviewWindow<orden_base::Engi
 }
 const TALL: f64 = 420.0;
 #[tauri::command]
-pub fn quick_add_tall(app: AppHandle, webview: Webview, tall: bool) {
-    if webview.label() != LABEL {
-        return;
-    }
+pub fn quick_add_tall(app: AppHandle, tall: bool) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let height = if tall { TALL } else { HEIGHT };
         let _ = window.set_size(tauri::LogicalSize::new(WIDTH, height));
     }
 }
 #[tauri::command]
-pub fn quick_add_hide(app: AppHandle, webview: Webview, raise: bool) {
-    if webview.label() != LABEL {
-        return;
-    }
+pub fn quick_add_hide(app: AppHandle, raise: bool) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.hide();
     }

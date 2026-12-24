@@ -3,14 +3,13 @@ use tauri::AppHandle;
 
 use orden_agents::grants::Grant;
 use orden_agents::running::By;
-use orden_agents::verbs::{self, Answer, Approval, Code};
+use orden_agents::verbs::{self, Answer, Approval};
 use orden_agents::{approvals, shell, state, stop};
 
 use crate::{browser, capture, tabs};
 
 #[tauri::command(async)]
-pub fn agents_state(webview: tauri::Webview, app: AppHandle) -> Result<Overview, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_state(app: AppHandle) -> Result<Overview, String> {
     let agents = state(&app).grants.all(&app)?;
     let tabs = agents
         .iter()
@@ -40,28 +39,15 @@ pub struct Overview {
     pub connected: Vec<String>,
 }
 #[tauri::command(async)]
-pub fn agents_adopt(
-    webview: tauri::Webview,
-    app: AppHandle,
-    agent_tab: String,
-    tab: String,
-) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_adopt(app: AppHandle, agent_tab: String, tab: String) {
     tabs::adopt(&app, &agent_tab, &tab);
-    Ok(())
 }
 #[tauri::command(async)]
-pub fn agents_peek(
-    webview: tauri::Webview,
-    app: AppHandle,
-    tab: String,
-) -> Result<verbs::Picture, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_peek(app: AppHandle, tab: String) -> Result<verbs::Picture, String> {
     browser::peek(&app, &tab)
 }
 #[tauri::command]
 pub async fn agents_capture(
-    webview: tauri::Webview,
     app: AppHandle,
     by: By,
     tab: String,
@@ -70,9 +56,6 @@ pub async fn agents_capture(
     page: Option<orden_documents::pdf::PdfPage>,
 ) -> Answer {
     orden_base::lane::off_the_runtime(move || -> Answer {
-        if let Err(why) = orden_base::labels::from_the_app(&webview) {
-            return Answer::error(Code::NotGranted, why);
-        }
         let caller = match by.caller(&app) {
             Ok(caller) => caller,
             Err(refused) => return refused,

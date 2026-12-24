@@ -6,12 +6,8 @@ pub(crate) mod restore_view;
 use tauri::Webview;
 
 pub(super) const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
-fn ours(webview: &Webview) -> Result<(), String> {
-    orden_base::labels::own_window(webview).map(drop)
-}
 #[tauri::command]
 pub async fn web_merge(webview: Webview, from: String, origins: Vec<String>) -> Result<(), String> {
-    ours(&webview)?;
     let Some(from) = crate::web_stores::named(Some(&from))? else {
         return Err("the shared store is merged into nothing".to_owned());
     };
@@ -24,7 +20,6 @@ pub async fn web_copy(
     into: String,
     origins: Vec<String>,
 ) -> Result<(), String> {
-    ours(&webview)?;
     let (from, into) = copy_stores(&from, &into)?;
     merge::merge(&webview, from, Some(into), &origins).await
 }

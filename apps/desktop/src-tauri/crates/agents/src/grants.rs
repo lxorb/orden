@@ -657,27 +657,15 @@ pub fn same(one: &str, other: &str) -> bool {
     differences == 0
 }
 #[tauri::command(async)]
-pub fn agents_read(webview: tauri::Webview, app: AppHandle) -> Result<Vec<Grant>, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_read(app: AppHandle) -> Result<Vec<Grant>, String> {
     crate::state(&app).grants.all(&app)
 }
 #[tauri::command(async)]
-pub fn agents_write(
-    webview: tauri::Webview,
-    app: AppHandle,
-    was: Grant,
-    now: Option<Grant>,
-) -> Result<Vec<Grant>, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_write(app: AppHandle, was: Grant, now: Option<Grant>) -> Result<Vec<Grant>, String> {
     crate::state(&app).grants.replace(&app, &was, now)
 }
 #[tauri::command(async)]
-pub fn agents_mint(
-    webview: tauri::Webview,
-    app: AppHandle,
-    name: String,
-) -> Result<Minted, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn agents_mint(app: AppHandle, name: String) -> Result<Minted, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("an agent needs a name".into());

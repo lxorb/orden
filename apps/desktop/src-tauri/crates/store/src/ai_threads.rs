@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 
-use crate::ai_accounts::ours;
 use orden_base::mark::mark_of;
 use orden_base::paths::{cannot, made, unless_missing, write_privately};
 use orden_base::words::is_id;
@@ -99,43 +98,24 @@ pub fn delete(root: &Path, space: &str, id: &str) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command(async)]
-pub fn ai_threads_list(
-    webview: tauri::Webview,
-    app: AppHandle,
-    space: String,
-) -> Result<Vec<Value>, String> {
-    ours(&webview)?;
+pub fn ai_threads_list(app: AppHandle, space: String) -> Result<Vec<Value>, String> {
     list(&root(&app)?, &space)
 }
 #[tauri::command(async)]
-pub fn ai_thread_read(
-    webview: tauri::Webview,
-    app: AppHandle,
-    space: String,
-    id: String,
-) -> Result<Option<String>, String> {
-    ours(&webview)?;
+pub fn ai_thread_read(app: AppHandle, space: String, id: String) -> Result<Option<String>, String> {
     read(&root(&app)?, &space, &id)
 }
 #[tauri::command(async)]
 pub fn ai_thread_write(
-    webview: tauri::Webview,
     app: AppHandle,
     space: String,
     id: String,
     body: String,
 ) -> Result<(), String> {
-    ours(&webview)?;
     write(&root(&app)?, &space, &id, &body)
 }
 #[tauri::command(async)]
-pub fn ai_thread_delete(
-    webview: tauri::Webview,
-    app: AppHandle,
-    space: String,
-    id: String,
-) -> Result<(), String> {
-    ours(&webview)?;
+pub fn ai_thread_delete(app: AppHandle, space: String, id: String) -> Result<(), String> {
     delete(&root(&app)?, &space, &id)
 }
 #[cfg(test)]
