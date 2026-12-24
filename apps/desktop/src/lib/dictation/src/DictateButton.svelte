@@ -19,7 +19,7 @@
   function down(event: PointerEvent) {
     if (event.button !== 0) return
     event.preventDefault()
-    press.down()
+    press.down(event)
   }
   function clicked(event: MouseEvent) {
     if (event.detail === 0) void voice.toggle(owner)
