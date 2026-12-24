@@ -6,6 +6,7 @@ import {
   isShared,
   namesItsFolder,
   now,
+  seatFor,
   seatsGone,
   SPACE_IS_FULL,
   tellHubs,
@@ -20,6 +21,7 @@ export type Seats = keyof typeof PERSON
 type Held = Exclude<Seats, 'space_requests'>
 export type Place = readonly [space: string, item: string, person: string]
 interface Seat {
+  item: string
   role: Given
   admin?: number
   joined_at?: number | null
@@ -32,6 +34,11 @@ export const seatsOf = (who: Whoever): [Held, string] =>
 export function seatAt(env: Env, seats: Seats, place: Place): Promise<Seat | null> {
   return env.DB.prepare(`select * from ${seats} where ${atPlace(seats)}`)
     .bind(...place)
+    .first<Seat>()
+}
+export function seatGiving(env: Env, place: Place, role: Given): Promise<Seat | null> {
+  return env.DB.prepare(`select seat.* ${seatFor('?1', '?2', '?3', '?4')} order by seat.role = 'write' desc limit 1`)
+    .bind(...place, role)
     .first<Seat>()
 }
 export async function dropRequest(env: Env, place: Place): Promise<void> {
@@ -67,9 +74,9 @@ async function written(
   writes: readonly D1PreparedStatement[],
   ahead: readonly D1PreparedStatement[] = [],
 ): Promise<Reseated> {
-  const [space, item] = place
+  const [space, item, person] = place
   const seat = env.DB.prepare(`select * from ${seats} where ${atPlace(seats)}`).bind(...place)
-  const settled = [marked(env, space, item), answered(env, 'space_id = ? and item = ?', space, item)]
+  const settled = [marked(env, space, item), answered(env, 'space_id = ? and email = ?', space, person)]
   const done = await env.DB.batch<Seat>([seat, ...ahead, ...writes, ...settled, seat])
   const before = done[0]?.results[0] ?? null
   const after = done.at(-1)?.results[0] ?? null

@@ -1,6 +1,6 @@
 export { accountAddress, movedAddress } from './addresses'
 export { forgetKey, keyFor, mayStore, opened, sealed, setKey } from './ai-key'
-export { answered, arrived } from './arrived'
+export { answered, arrived, seatFor } from './arrived'
 export {
   type Body,
   bytesAtMost,

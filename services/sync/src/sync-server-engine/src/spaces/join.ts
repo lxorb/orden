@@ -21,6 +21,7 @@ import {
   readBody,
   refusedMail,
   requestMessage,
+  seatFor,
   seatsGone,
   sendLetter,
   sha256,
@@ -42,6 +43,7 @@ import {
   reseat,
   roomForPerson,
   seatAt,
+  seatGiving,
   WAITING,
   whyFull,
 } from './seats'
@@ -259,23 +261,26 @@ async function asAnAccount(context: Reply, found: Leads, user: User) {
     if (!seated) return context.json({ error: await whyFull(env, place) }, 409)
     return await landed(seated.after?.role ?? found.role)
   }
-  const already = await seatAt(env, 'space_members', place)
-  if (already) {
-    await amend(env, 'space_members', place, arrived('?4'), [now()])
-    return await landed(already.role)
+  const letIn = async () => {
+    const seat = await seatGiving(env, place, found.role)
+    if (!seat) return null
+    await amend(env, 'space_members', [found.space.id, seat.item, user.email], arrived('?4'), [now()])
+    return await landed(seat.role)
   }
+  const already = await letIn()
+  if (already) return already
   if (asked?.again === true && !(await seatAt(env, 'space_requests', place))) {
     return context.json({ error: NO_LONGER_WAITING }, 410)
   }
   if (!(await roomToWait(env, found))) return tooManyWaiting(context)
   const request = env.DB.prepare(
     `insert into space_requests (space_id, item, email, role, created_at)
-     select ?1, ?2, ?3, ?4, ?5 where ${waitingIn} < ?6
+     select ?1, ?2, ?3, ?4, ?5 where ${waitingIn} < ?6 and not exists (select 1 ${seatFor('?1', '?2', '?3', '?4')})
      on conflict(space_id, email, item) do update set created_at = created_at`,
   ).bind(...place, found.role, now(), MOST_WAITING)
   const letter = await letterToTheOwner(context, found, place, personName(user))
   const [waits] = await env.DB.batch(withLetter(env, request, letter))
-  if (!waits?.meta.changes) return tooManyWaiting(context)
+  if (!waits?.meta.changes) return (await letIn()) ?? tooManyWaiting(context)
   await sendLetter(env, letter)
   const owner = await ownerOf(env, found.space)
   return context.json({ waiting: true, from: owner && personName(owner) })

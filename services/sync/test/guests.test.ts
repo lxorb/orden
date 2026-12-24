@@ -332,6 +332,38 @@ test.each(['open', 'approval'] as const)(
     expect([...members, ...requests].map((one) => one.email)).toEqual([STRANGER])
   },
 )
+test.each([
+  ['read', 'write', true],
+  ['write', 'write', false],
+  ['read', 'read', false],
+] as const)(
+  'a seat to %s the whole space leaves a request to %s a note standing only if it gives less, whichever came first',
+  async (whole, asks, waits) => {
+    const stranger = await signIn(env, STRANGER)
+    const waiting = () => env.db.prepare('select role from space_requests').all().length > 0
+    await follow(await shareLink(asks, 'approval'), stranger)
+    await follow(await shareLink(whole, 'open', ''), stranger)
+    expect(waiting()).toBe(waits)
+    env.db.prepare('delete from space_requests').run()
+    const link = await shareLink(asks, 'approval')
+    const guest = (await follow(link, null, { name: 'Ada' })).json.token
+    await signIn(env, STRANGER, guest)
+    expect(waiting()).toBe(waits)
+    env.db.prepare('delete from space_requests').run()
+    const { json } = await follow(link, stranger)
+    expect(json).toMatchObject(waits ? { waiting: true } : { item: { role: whole } })
+    expect(waiting()).toBe(waits)
+  },
+)
+test('a seat on a shared folder answers a request for a note in it', async () => {
+  const stranger = await signIn(env, STRANGER)
+  const head = await makeNote('Team/Team.md', '# Team\n')
+  const inside = await makeNote('Team/plan.md', '# Plan\n')
+  await follow(await shareLink('read', 'approval', inside), stranger)
+  await follow(await shareLink('read', 'open', head), stranger)
+  expect(env.db.prepare('select 1 from space_requests').all()).toEqual([])
+  expect((await follow(await shareLink('read', 'approval', inside), stranger)).json.item.id).toBe(inside)
+})
 describe('a guest session', () => {
   let guest: string
   const guestId = async () => (await noteView()).members[0]?.guest ?? ''
