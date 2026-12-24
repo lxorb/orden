@@ -1,6 +1,7 @@
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, SNAPSHOT_MINUTES, snapshotMinutes } from '../../snapshots/src/api'
 import { invoke, isRecord, Kept, keepVersion } from '../../platform/src/api'
+import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 
 const STORAGE_KEY = 'orden:recovery'
@@ -73,6 +74,11 @@ class Recovery {
   }
   async keep(path: string, content: string): Promise<boolean> {
     return !content.trim() || (await keepVersion(path, content))
+  }
+  async putBack(text: string, tab: Tab): Promise<boolean> {
+    if (tab.path === null || !(await this.keep(tab.path, tab.note.text))) return false
+    await workspace.restoreVersion(text, tab)
+    return true
   }
   private async snapshot() {
     const now: Record<string, number> = {}
