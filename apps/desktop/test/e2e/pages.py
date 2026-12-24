@@ -117,14 +117,14 @@ def locked(page) -> None:
     DRIVE.seed(page, "# Long\n\n" + "\n\n".join(f"Line {at} of the note." for at in range(120)))
     DRIVE.open_note(page, "Long")
     page.evaluate("() => { document.querySelector('[data-region=editor] .cm-scroller').scrollTop = 300 }")
-    where = "() => Math.round(document.querySelector('[data-region=editor] .cm-scroller').scrollTop)"
-    top = page.evaluate(where)
+    line = page.locator("[data-region=editor] .cm-line", has_text="Line 10 of the note.")
+    stood = line.bounding_box()["y"]
     page.click('[data-note-head] button[aria-label="More"]')
     for label, other, writable in (("Lock page", "Unlock page", "false"), ("Unlock page", "Lock page", "true")):
         page.get_by_role("menuitem", name=label, exact=True).click()
         page.get_by_role("menuitem", name=other, exact=True).wait_for()
         page.locator(f'[data-region=editor] .cm-content[contenteditable="{writable}"]').wait_for()
-        DRIVE.check(abs(page.evaluate(where) - top) <= 2, f"{label} scrolled the note")
+        DRIVE.check(abs(line.bounding_box()["y"] - stood) <= 2, f"{label} scrolled the note")
     page.keyboard.press("Escape")
     ck.notebook(DRIVE, page)
     page.click('[data-note-head] button[aria-label="More"]')
