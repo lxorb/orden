@@ -11,6 +11,7 @@ export const ASKS = 'ask_reader'
 export interface Asked {
   id: string
   verb: string
+  call?: string
   category: string
   site?: string
   summary?: string
@@ -32,7 +33,7 @@ export function askedAt(parts: readonly Part[], asked: Asked): number {
       (part) =>
         part.kind === 'tool' &&
         part.state === 'running' &&
-        actOf(part.verb, record(part.args)) === asked.verb &&
+        (asked.call ? part.id === asked.call : actOf(part.verb, record(part.args)) === asked.verb) &&
         fits(record(part.args)),
     )
   if (said === undefined) return at(() => true)

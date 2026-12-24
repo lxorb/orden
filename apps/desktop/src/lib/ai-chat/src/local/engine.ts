@@ -1,29 +1,14 @@
-import { unawaited } from '@orden/contracts'
 import { ending, until } from '../chat/stopping'
-import {
-  continuedWith,
-  errorText,
-  modelTurn,
-  openTurn,
-  penOf,
-  readOutside,
-  sinceCompaction,
-  summaryOf,
-  textOf,
-  userStep,
-  youTurn,
-} from '../chat/transcript'
+import { readOutside, sinceCompaction, summaryOf, textOf, userStep } from '../chat/transcript'
 import { estimateText, spend } from '../chat/usage'
 import { windowOf } from '../chat/window'
+import { type End, goesOn, type Pen, type Sent, type Setup, standingFor, written } from '../chat/writing'
 import { instructionsKept } from '../store/standing.svelte'
 import {
-  type Draft,
   type Effort,
   type Engine,
-  type EngineEvent,
   type ModelInfo,
   type Part,
-  type Stop,
   type Thread,
   type Turn,
   type Usage,
@@ -38,19 +23,9 @@ import {
   type Session,
   steers,
 } from '../../../ai-providers/src/api'
-import { type Answers, type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import { agentOf } from '../review/changes'
 
 const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf } = localCli
-export interface LocalSetup {
-  provider(id: string): Provider | null
-  answers?: Answers
-  instructions?(thread: Thread): Promise<string>
-}
-interface End {
-  stop: Stop
-  error?: string
-}
 interface Live {
   session: Session
   reach: string
@@ -79,11 +54,6 @@ function pay(thread: Thread, live: Live, { spent, total }: Read, on: 'answer' | 
   }
   spend(thread, since, on)
   live.total = total
-}
-interface Running {
-  thread: Thread
-  on: (event: EngineEvent) => void
-  steered: (text: string) => void
 }
 function levelOf(kind: LocalKind, effort: Effort): Level | null {
   if (effort === 'auto' || kind === 'gemini-cli') return null
@@ -126,10 +96,9 @@ function seeded(thread: Thread, instructions: string, message: string, window: n
 function reachOf(thread: Thread): string {
   return JSON.stringify([thread.mode, thread.space, thread.without ?? [], thread.only ?? null])
 }
-export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
+export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
   const sessions = new Map<string, Live>()
-  const running = new Map<string, Running>()
-  const answers = setup.answers ?? crateAnswers
+  const running = new Map<string, (text: string) => void>()
   const windows = new Map<string, number>()
   const releasing = new Set<string>()
   let listed: ModelInfo[] = []
@@ -210,91 +179,38 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       live.fast = !!thread.fast
     }
   }
-  async function run(
-    thread: Thread,
-    message: Draft,
-    on: (event: EngineEvent) => void,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const switched = [...thread.turns].reverse().find((one) => one.role === 'model')?.model
+  async function answer({ thread, message, signal }: Sent, pen: Pen): Promise<End> {
     const before: Thread = { ...thread, turns: [...thread.turns] }
-    openTurn(thread, message, on)
-    const { begin, put, ...pen } = penOf(thread, on)
-    let turn = begin(modelTurn(thread))
-    const first = thread.turns.length - 1
-    const say = (part: Part) => pen.say(turn, part)
-    const grow = (index: number, part: Part) => put(turn, index, part)
-    const partOf = (is: (part: Extract<Part, { kind: 'tool' }>, home: Turn) => boolean): [Turn, number] => {
-      for (const home of thread.turns.slice(first)) {
-        const at = home.parts.findIndex((part) => part.kind === 'tool' && is(part, home))
-        if (at >= 0) return [home, at]
-      }
-      return [turn, -1]
-    }
-    const over = new AbortController()
-    const open = new Map<string, Asked>()
-    const place = () => {
-      for (const asked of open.values()) {
-        if (partOf((part) => part.result?.approval === asked.id)[1] >= 0) continue
-        const at = askedAt(turn.parts, asked)
-        const part = turn.parts[at]
-        if (part?.kind === 'tool') grow(at, { ...part, state: 'asking', result: askedResult(asked) })
-      }
-    }
-    const moved = continuedWith(before, setup.provider(thread.provider)?.name ?? thread.provider)
-    if (moved) say(moved)
-    else if (switched && thread.model && switched !== thread.model)
-      say({ kind: 'notice', code: 'model', text: thread.model })
-    const conclude = ({ stop, error }: End) => {
-      for (const home of thread.turns.slice(first))
-        for (const part of home.parts)
-          if (part.kind === 'tool' && (part.state === 'running' || part.state === 'asking')) part.state = 'error'
-      if (stop === 'stopped') say({ kind: 'notice', code: 'stopped', text: '' })
-      else if (stop === 'error') say({ kind: 'notice', code: 'error', text: error ?? '' })
-      on(error === undefined ? { type: 'done', stop } : { type: 'done', stop, error })
-    }
-    const failed = (error: unknown) =>
-      conclude(signal.aborted ? { stop: 'stopped' } : { stop: 'error', error: errorText(error) })
-    let live: Live
-    let provider: Provider
-    try {
-      provider = providerOf(thread)
-      live = await liveFor(thread, provider, lastAsked(before.turns), signal)
-      await retell(live, thread, signal)
-    } catch (error) {
-      failed(error)
-      return
-    }
+    pen.open()
+    pen.begin()
+    pen.switched(setup.provider(thread.provider)?.name ?? thread.provider, thread.model)
+    const provider = providerOf(thread)
+    const live = await liveFor(thread, provider, lastAsked(before.turns), signal)
+    await retell(live, thread, signal)
     const read: (line: string) => Read = PROGRAMS[kind].reader()
     const heard: Read = {}
     let answered = ''
-    let named = false
     let thinkingAt = 0
     const finished = new Promise<End>((resolve) => {
-      const close = (stop: Stop, error?: string) => resolve(error === undefined ? { stop } : { stop, error })
+      const broke = (end: Parameters<typeof troubleOf>[2]) =>
+        resolve(
+          signal.aborted || end.stopped
+            ? { stop: 'stopped' }
+            : { stop: 'error', text: troubleOf(kind, heard, end, !!answered) ?? 'The model did not answer.' },
+        )
       const ended = (how: NonNullable<Read['ended']>) => {
-        if (signal.aborted || how === 'stopped') {
-          close('stopped')
-          return
-        }
-        if (how === 'end') {
-          close('end')
-          return
-        }
-        const end = { code: 1, timedOut: false, stopped: false, err: '' }
-        close('error', troubleOf(kind, heard, end, !!answered) ?? 'The model did not answer.')
+        if (how === 'end' && !signal.aborted) resolve({ stop: 'end' })
+        else broke({ code: 1, timedOut: false, stopped: how === 'stopped', err: '' })
       }
+      const grow = (part: Part) => pen.put(pen.turn, pen.turn.parts.length - 1, part)
       const line = (text: string) => {
         const said = read(text)
-        if (said.model && !named) {
-          named = true
-          on({ type: 'model', model: said.model })
-        }
+        if (said.model) pen.named(said.model)
         if (said.limit) {
           const until = said.limit.until ?? (heard.limit?.state === 'reached' ? heard.limit.until : null)
           heard.limit = { ...said.limit, until }
           plans.heard(live.session.opening.login, heard.limit)
-          on({ type: 'limit', limit: heard.limit })
+          pen.limited(heard.limit)
         }
         if (said.trouble) heard.trouble = said.trouble
         if (said.signedOut) {
@@ -302,46 +218,31 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
           plans.signedOut(live.session.opening.login)
         }
         if (said.thinking) {
-          const last = turn.parts.at(-1)
-          if (last?.kind === 'thinking') {
-            grow(turn.parts.length - 1, {
-              ...last,
-              text: last.text + said.thinking,
-              ms: Date.now() - thinkingAt,
-            })
-          } else {
+          const last = pen.turn.parts.at(-1)
+          if (last?.kind === 'thinking') grow({ ...last, text: last.text + said.thinking, ms: Date.now() - thinkingAt })
+          else {
             thinkingAt = Date.now()
-            say({ kind: 'thinking', text: said.thinking, ms: 0 })
+            pen.say({ kind: 'thinking', text: said.thinking, ms: 0 })
           }
         }
         if (said.text) {
           answered += said.text
-          const last = turn.parts.at(-1)
-          if (last?.kind === 'text') grow(turn.parts.length - 1, { ...last, text: last.text + said.text })
-          else say({ kind: 'text', text: said.text })
+          const last = pen.turn.parts.at(-1)
+          if (last?.kind === 'text') grow({ ...last, text: last.text + said.text })
+          else pen.say({ kind: 'text', text: said.text })
         }
         if (said.tool) {
           const { id, name, args, done } = said.tool
-          const [home, at] = partOf(
-            (one, home) => one.id === id && (home === turn || one.state === 'running' || one.state === 'asking'),
-          )
-          const part = home.parts[at]
-          const outcome = done
-            ? {
-                state: done.error ? ('error' as const) : ('ok' as const),
-                result: { text: done.text, images: [], error: done.error },
-                at: Date.now(),
-              }
-            : null
-          if (part?.kind === 'tool' && outcome) {
-            const asks = part.result?.asks
-            const approval = part.result?.approval ?? ''
-            if (!open.get(approval)?.questions) open.delete(approval)
-            put(home, at, { ...part, ...outcome, result: { ...outcome.result, ...(asks ? { asks } : {}) } })
-          } else if (at < 0) say({ kind: 'tool', id, verb: name, args: args ?? {}, state: 'running', ...outcome })
-          place()
+          const row = pen.find((one, turn) => one.id === id && (turn === pen.turn || goesOn(one)))
+          const outcome = done && {
+            state: done.error ? ('error' as const) : ('ok' as const),
+            result: { text: done.text, images: [], error: done.error },
+            at: Date.now(),
+          }
+          if (!row) pen.say({ kind: 'tool', id, verb: name, args: args ?? {}, state: 'running', ...outcome })
+          else if (outcome) pen.put(row.turn, row.index, { ...row.part, ...outcome })
         }
-        if (said.compacted) say({ kind: 'notice', code: 'compacted', text: '' })
+        if (said.compacted) pen.say({ kind: 'notice', code: 'compacted', text: '' })
         pay(thread, live, said, 'answer')
         if (said.usage) counted(said.usage)
         if (said.ended) ended(said.ended)
@@ -357,68 +258,36 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
           reasoning: usage.reasoning ?? 0,
           window,
         }
-        thread.usage = now
-        turn.usage = now
-        on({ type: 'usage', usage: now })
+        pen.turn.usage = now
+        pen.used(now)
       }
       const hear = (said: Heard) => {
         if (said.kind === 'line') line(said.line)
         else if (said.kind === 'reply' && said.error && said.to !== 'model') {
           heard.trouble = said.error
           ended('error')
-        } else if (said.kind === 'end') {
-          if (signal.aborted || said.end.stopped) {
-            close('stopped')
-            return
-          }
-          close('error', troubleOf(kind, heard, said.end, !!answered) ?? 'The model did not answer.')
-        }
+        } else if (said.kind === 'end') broke(said.end)
       }
       live.hear = hear
       const early = live.early.splice(0)
       if (live.told === null) for (const said of early) hear(said)
     })
     const steered = (text: string) => {
-      live.told = begin(youTurn(thread, { text, attachments: [] }, { steered: true })).id
-      turn = begin(modelTurn(thread))
+      live.told = pen.steered(text).id
+      pen.begin()
     }
-    running.set(thread.id, { thread, on, steered })
-    let unhear: (() => void) | null = null
+    running.set(thread.id, steered)
     try {
-      unhear = await until(
-        signal,
-        answers
-          .asked({ agent: agentOf(provider.id), thread: thread.id }, (asked) => {
-            open.set(asked.id, asked)
-            place()
-            void answers.answered(asked.id, over.signal).then(() => {
-              if (over.signal.aborted) return
-              open.delete(asked.id)
-              const [home, at] = partOf((part) => part.result?.approval === asked.id)
-              const now = home.parts[at]
-              if (now?.kind !== 'tool') return
-              const result = { text: '', images: [], error: false, ...(asked.summary ? { asks: asked.summary } : {}) }
-              put(home, at, { ...now, state: 'running', result })
-            })
-          })
-          .catch(() => null),
-        (hearing) => hearing?.(),
-      )
+      await until(signal, pen.hear(agentOf(provider.id)))
       const fresh = live.told === null
-      const instructions =
-        fresh && setup.instructions
-          ? await until(
-              signal,
-              setup.instructions(thread).catch(() => ''),
-            )
-          : ''
+      const instructions = fresh ? await until(signal, standingFor(setup, thread)) : ''
       const step = userStep(message)
       const seeding = fresh && !!(instructions || before.turns.length)
       const seed = seeding ? seeded(before, instructions, step.text, windowFor(before)) : null
-      if (seed?.left) say({ kind: 'notice', code: 'compacted', text: '' })
+      if (seed?.left) pen.say({ kind: 'notice', code: 'compacted', text: '' })
       const words = lastAsked(thread.turns)
       const asked = live.session.say({ kind: 'turn', text: seed ? seed.text : step.text, images: step.images })
-      const end = await ending(
+      return await ending(
         signal,
         asked.then(() => {
           live.told = words
@@ -430,18 +299,9 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
           return { stop: 'stopped' }
         },
       )
-      conclude(end)
-    } catch (error) {
-      failed(error)
     } finally {
-      over.abort()
-      unhear?.()
-      for (const [id, asked] of open)
-        if (asked.questions || partOf((part) => part.result?.approval === id)[1] >= 0)
-          unawaited(answers.answer(id, false))
       running.delete(thread.id)
       live.hear = null
-      thread.updated = Date.now()
       if (releasing.has(thread.id)) letGo(thread.id)
     }
   }
@@ -451,13 +311,16 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       listed = await listedModels(kind, provider.id)
       return listed.map((one) => ({ ...one, window: one.window ?? windows.get(one.id) ?? null }))
     },
-    send: run,
+    send(thread, message, on, signal) {
+      const sent = { thread, message, signal }
+      return written(setup, sent, on, (pen) => answer(sent, pen))
+    },
     async steer(thread, text) {
-      const flight = running.get(thread.id)
+      const steered = running.get(thread.id)
       const live = sessions.get(thread.id)
-      if (!flight || !live || live.session.ended || !steers(kind)) return false
+      if (!steered || !live || live.session.ended || !steers(kind)) return false
       await live.session.say({ kind: 'steer', text })
-      flight.steered(text)
+      steered(text)
       return true
     },
     async compact(thread, focus, signal) {
