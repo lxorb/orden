@@ -19,14 +19,15 @@ export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) 
     fired = false
     if (event.cancelable) event.preventDefault()
   }
-  const onMove = ({ touches: [touch] }: TouchEvent) => {
+  const onMove = (event: TouchEvent) => {
+    const touch = event.touches[0]
     if (!touch) return
     const far = Math.max(Math.abs(touch.clientX - start.clientX), Math.abs(touch.clientY - start.clientY))
     if (far > SLOP) cancel()
   }
   const onStart = (event: TouchEvent) => {
     cancel()
-    const [touch, second] = event.touches
+    const [touch, second] = Array.from(event.touches)
     if (!touch || second) return
     start = { clientX: touch.clientX, clientY: touch.clientY }
     fired = false

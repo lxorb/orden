@@ -159,6 +159,7 @@ function keepsPage(event: TouchEvent) {
 }
 export function drags(node: HTMLElement, given: Grip | null) {
   let grip = given
+  let unheld: () => void = () => undefined
   const down = (event: PointerEvent) => {
     if (!grip || event.button !== 0 || (grip.takes && !grip.takes(event))) return
     const field = event.target instanceof Element ? event.target.closest(FIELDS) : null
@@ -170,10 +171,10 @@ export function drags(node: HTMLElement, given: Grip | null) {
   const take = (next: Grip | null) => {
     grip = next
     node.style.setProperty('-webkit-touch-callout', grip?.hold === undefined ? '' : 'none')
-    if (grip?.hold === undefined) node.removeEventListener('touchmove', keepsPage)
-    else node.addEventListener('touchmove', keepsPage, { passive: false })
+    unheld()
+    unheld = grip?.hold === undefined ? () => undefined : hear(node, { touchmove: keepsPage }, { passive: false })
   }
-  node.addEventListener('pointerdown', down)
+  const unheard = hear(node, { pointerdown: down })
   take(given)
   return {
     update: (next: Grip | null) => {
@@ -181,7 +182,7 @@ export function drags(node: HTMLElement, given: Grip | null) {
       if (!grip) hand?.without(node)
     },
     destroy: () => {
-      node.removeEventListener('pointerdown', down)
+      unheard()
       take(null)
       hand?.without(node)
     },
