@@ -137,6 +137,23 @@ describe('the pages of a paper', () => {
     expect(await second).not.toBe(was)
     expect(held.drawn).toEqual(['1 at 1600', '1 at 1600'])
   })
+  test.each([
+    ['InvalidPDFException', 0],
+    ['AbortException', 1],
+  ])('of a paper that failed with %s are asked for again: %i more reads until it is written', async (name, more) => {
+    held.opening = Promise.reject(Object.assign(new Error('no paper'), { name }))
+    const before = held.opened
+    const asked = () => paperOf(AT, 1, new AbortController().signal)
+    expect(await asked()).toBeNull()
+    const once = held.opened - before
+    expect(await asked()).toBeNull()
+    expect(held.opened - before).toBe(once * (1 + more))
+    held.opening = Promise.resolve()
+    paperRewritten('/s/Thick.pages.pdf')
+    const good = asked()
+    await drawNext()
+    expect(await good).not.toBeNull()
+  })
   test('are drawn one at a time, in the order they were asked for', async () => {
     const first = paperOf(AT, 1, new AbortController().signal)
     const second = paperOf(AT, 2, new AbortController().signal)
