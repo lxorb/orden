@@ -20,7 +20,6 @@ const { ASK_MARK, GRAPH_MARK, panelIcon, TASKS_MARK } = await import('../../ui-k
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { pages } = await import('../../web-tab/src/api')
 const { writeShortcut } = await import('@orden/scan/shortcut')
-const { writeViewSpec } = await import('../../tab-kinds/src/api')
 const { HISTORY } = await import('@orden/scan/own-pages')
 const TabMark = (await import('./TabMark.svelte')).default
 iconLibrary.set = await loadIcons()
@@ -90,12 +89,12 @@ describe('a tab wearing the mark of what it holds', () => {
     expect(drawn(tabFor('chat', null))).toContain(ASK_MARK)
   })
   test('and the todos are the Todos panel s picture, while any other view is a table', () => {
-    const todos = drawn(tabFor('view', null, writeViewSpec({ builtin: 'todos' })))
+    const todos = drawn(tabFor('view', null, '{"builtin":"todos"}'))
     expect(todos).toContain(TASKS_MARK)
     for (const stroke of strokes(MARKS.base)) expect(todos).not.toContain(stroke)
     for (const other of [
-      drawn(tabFor('view', null, writeViewSpec({ tag: 'todos' }))),
-      drawn(tabFor('view', 'Todos.base', writeViewSpec({ path: 'Todos.base' }))),
+      drawn(tabFor('view', null, '{"tag":"todos"}')),
+      drawn(tabFor('view', 'Todos.base', '{"path":"Todos.base"}')),
     ]) {
       expect(other).not.toContain(TASKS_MARK)
       for (const stroke of strokes(MARKS.base)) expect(other).toContain(stroke)
