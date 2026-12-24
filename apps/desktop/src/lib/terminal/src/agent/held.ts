@@ -49,7 +49,6 @@ export async function heldCall(call: Call): Promise<Call> {
   openedBy(
     call,
     workspace.tabs.find((one) => one.id === tab),
-    false,
   )
   return { ...call, args: { ...call.args, tab } }
 }

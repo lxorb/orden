@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { describe, expect, test } from 'vitest'
-import { type Box, fieldsOf, scaled, type Sheet, type Words } from './page-fields'
+import type { Box } from '../../plane/src/api'
+import { fieldsOf, scaled, type Sheet, type Words } from './page-fields'
 import { marksOf, sheetOf } from './page-fields-pdf'
 
 const SIZE = 11

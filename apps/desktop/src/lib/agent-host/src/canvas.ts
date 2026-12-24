@@ -1,34 +1,36 @@
 import { shownPath } from '@orden/markdown/shown'
-import type { AgentAnswer } from '../../automation/src/api'
-import { readable as guarded, wordsAt } from '../../reader-verbs/src/api'
 import { type Canvas, readCanvas as parse, writeCanvas } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
 import { isRecord, type Reached } from '../../platform/src/api'
 import { type NoteDoc } from '../../documents/src/api'
-import { fileChanged, judgedNote, writing as writingNote, type Writing } from './written'
+import { fileChanged, Writing } from './written'
 import { workspace } from '../../workspace/src/api'
 import { isPagesTarget, isPlaneTarget } from '@orden/markdown/links'
 import {
-  agentReach,
   byPath,
-  permitted,
   type Call,
+  docSource,
   done,
   inTime,
   maybe,
-  need,
-  Refused,
   namedTab,
-  tabsOwnSpace,
-  docSource,
-  judged,
-  judgedForWriting,
+  need,
   onDisk,
-  type Place,
+  permitted,
   placeOf,
   sharedSource,
+  tabsOwnSpace,
   tabWithId,
 } from '../../agent-verbs/src/api'
+import {
+  agentReach,
+  judged,
+  judgedForWriting,
+  type Place,
+  readable as guarded,
+  Refused,
+  wordsAt,
+} from '../../reader-verbs/src/api'
 import { applied, readable, withPicture } from './canvas-ops'
 import { givenPicture, kept, nothingCarried, pictureNotes, placeAsked, sidesAsked } from './pictures'
 import { readablePages } from './pages-ops'
@@ -41,8 +43,7 @@ interface Target {
   place: Place
   relative: string
   path: string | null
-  reached: Reached | null
-  writing: Writing | null
+  file: Reached | Writing | null
   draft: NoteDoc | null
 }
 async function canvasOf(call: Call, writing: boolean): Promise<Target> {
@@ -54,11 +55,8 @@ async function canvasOf(call: Call, writing: boolean): Promise<Target> {
     throw new Refused('bad_arguments', `${relative} is not a canvas or a notebook`)
   }
   const path = onDisk(place, relative)
-  if (writing) {
-    const note = await writingNote(call, { place, relative })
-    return { place, relative, path, reached: judgedNote(note).reached, writing: note, draft: null }
-  }
-  return { place, relative, path, reached: await guarded(call, path, relative), writing: null, draft: null }
+  const file = await (writing ? Writing.of(call, { place, relative }) : guarded(call, path, relative))
+  return { place, relative, path, file, draft: null }
 }
 const PLANES = kindsWhere((one) => one.plane)
 async function canvasInTab(call: Call, writing: boolean): Promise<Target> {
@@ -69,7 +67,7 @@ async function canvasInTab(call: Call, writing: boolean): Promise<Target> {
     throw new Refused('by_hand', `tab ${tab.id} is a canvas somebody shared, kept by its room`)
   }
   tabsOwnSpace(call, tab, place)
-  return { place, relative: '', path: null, reached: null, writing: null, draft: tab.note }
+  return { place, relative: '', path: null, file: null, draft: tab.note }
 }
 function openAs(target: Target): NoteDoc | null {
   return target.draft ?? (target.path === null ? null : workspace.documentAt(target.path))
@@ -85,7 +83,8 @@ async function canvasAt(target: Target): Promise<Canvas> {
   if (drawn) return drawn.canvas
   const open = openAs(target)
   if (open) return parse(open.text)
-  const words = target.reached === null ? null : await wordsAt(target.reached, target.relative)
+  const reached = target.file instanceof Writing ? target.file.judged.reached : target.file
+  const words = reached === null ? null : await wordsAt(reached, target.relative)
   if (words === null) throw new Refused('no_such_file', 'there is no canvas there')
   return parse(words)
 }
@@ -124,7 +123,7 @@ export async function canvasShown(call: Call) {
     source: sourceOf(target),
   }
 }
-export async function readCanvas(call: Call): Promise<AgentAnswer> {
+export async function readCanvas(call: Call) {
   const target = await canvasOf(call, false)
   const canvas = await canvasAt(target)
   const read = isPages(target)
@@ -137,7 +136,7 @@ async function printedSizes(target: Target, canvas: Canvas, ops: unknown, call: 
   if (!isPages(target) || !placing) return new Map()
   return sizesOf(pagesOf(canvas), paperPlace(target, call))
 }
-export async function editCanvas(call: Call): Promise<AgentAnswer> {
+export async function editCanvas(call: Call) {
   const target = await canvasOf(call, true)
   const before = await canvasAt(target)
   const sizes = await printedSizes(target, before, call.args.ops, call)
@@ -147,7 +146,7 @@ export async function editCanvas(call: Call): Promise<AgentAnswer> {
   const made = await edited(call, target, (canvas) => applied(canvas, call.args.ops, sizes))
   return done({ path: target.relative, made })
 }
-export async function addPictureCard(call: Call): Promise<AgentAnswer> {
+export async function addPictureCard(call: Call) {
   const target = await canvasOf(call, true)
   const at = placeAsked(call, {})
   const { width, height } = sidesAsked(call)
@@ -168,9 +167,7 @@ async function edited(call: Call, target: Target, asked: Change): Promise<string
     return asked(canvas)
   }
   const drawn = await drawnAt(target)
-  if (drawn) {
-    return drawn.make(change)?.made ?? []
-  }
+  if (drawn) return drawn.make(change)?.made ?? []
   let made: string[] = []
   const make = (now: string) => {
     const before = parse(now)
@@ -179,6 +176,6 @@ async function edited(call: Call, target: Target, asked: Change): Promise<string
     return writeCanvas(stamped(before, done.canvas, Date.now()))
   }
   if (target.draft) target.draft.replace(make(target.draft.text))
-  else if (target.writing) await fileChanged(target.writing, make, true)
+  else if (target.file instanceof Writing) await fileChanged(target.file, make, true)
   return made
 }

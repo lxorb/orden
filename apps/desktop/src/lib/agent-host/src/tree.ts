@@ -1,30 +1,34 @@
 import { shownPath } from '@orden/markdown/shown'
 import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/markdown/links'
-import type { AgentAnswer } from '../../automation/src/api'
 import { automationMoving } from '../../automation/src/api'
 import { isMarkdownPath, notePath, relativeTo, invoke, coveredBy } from '../../platform/src/api'
 import { entryAt, withoutPictureFolders } from '../../tree/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
 import { revOf } from '../../agent-docs/src/api'
 import {
-  permitted,
   type Call,
   count,
   done,
   flag,
   maybe,
   need,
-  Refused,
-  judged,
-  judgedForWriting,
   onDisk,
-  type Place,
+  permitted,
   placeOf,
   sharedSource,
   writableAt,
 } from '../../agent-verbs/src/api'
 import { links } from '../../link-index/src/api'
-import { readable, unlocked, unlockedAll, wordsAt } from '../../reader-verbs/src/api'
+import {
+  judged,
+  judgedForWriting,
+  type Place,
+  readable,
+  Refused,
+  unlocked,
+  unlockedAll,
+  wordsAt,
+} from '../../reader-verbs/src/api'
 import { inFlight as moving } from '../../file-ops/src/api'
 import { readersView } from './reader-view'
 
@@ -58,7 +62,7 @@ async function named(place: Place, asked: string): Promise<{ relative: string; e
   if (note !== null && found) return { relative: note, entry: found }
   throw new Refused('no_such_file', `there is nothing at ${asked} in ${place.space.name}`)
 }
-export async function listNotes(call: Call): Promise<AgentAnswer> {
+export async function listNotes(call: Call) {
   const place = placeOf(call)
   const asked = maybe(call, 'folder')
   const folder = asked === null ? null : judged(asked)
@@ -87,7 +91,7 @@ export async function listNotes(call: Call): Promise<AgentAnswer> {
   rows.sort((one, other) => one.path.localeCompare(other.path, undefined, { sensitivity: 'base', numeric: true }))
   return done(rows.slice(0, count(call, 'limit', ROWS, MOST_ROWS)), sharedSource(place))
 }
-export async function moveFile(call: Call): Promise<AgentAnswer> {
+export async function moveFile(call: Call) {
   const place = placeOf(call)
   const { relative: from, entry } = await named(place, need(call, 'path'))
   const { movedIn, movedPath } = await automationMoving()
@@ -122,7 +126,7 @@ async function movedAway(place: Place, from: string, to: string, folder: boolean
 function everyPathIn(entry: Entry): string[] {
   return [entry.path, ...entry.children.flatMap(everyPathIn)]
 }
-export async function trashFile(call: Call): Promise<AgentAnswer> {
+export async function trashFile(call: Call) {
   const place = placeOf(call)
   const { relative, entry } = await named(place, need(call, 'path'))
   const path = onDisk(place, relative)
@@ -151,7 +155,7 @@ export async function trashFile(call: Call): Promise<AgentAnswer> {
   await workspace.remove(path, entry.is_dir)
   return done({ path: relative, trashed: true, space: place.space.id })
 }
-export async function createFolder(call: Call): Promise<AgentAnswer> {
+export async function createFolder(call: Call) {
   const place = placeOf(call)
   const relative = judgedForWriting(need(call, 'path'))
   if (await entryIn(place, relative)) return done({ path: relative, made: false })

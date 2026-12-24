@@ -84,7 +84,7 @@ const LAWS: Record<string, Law> = {
     kept: [
       ['lib/agent-host/src/verbs.ts', 'write_note: writeNote,', NAME],
       [
-        'lib/agent-host/src/reader-view.ts',
+        'lib/agent-host/src/tabs.ts',
         "readersView(call, 'showing the scratchpad (write to it with write_note, tab scratchpad)')",
         NAME,
       ],

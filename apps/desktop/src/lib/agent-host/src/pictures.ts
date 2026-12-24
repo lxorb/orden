@@ -5,8 +5,9 @@ import { BASE } from '../../accounts/src/api'
 import { signedBy } from '../../automation/src/api'
 import { decoded, fromBase64, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
 import { type FoundPicture, keepPicture, picturesFound, uploadsPictures } from '../../workspace/src/api'
-import { askCrate, permitted, type Call, flag, maybe, needScope, Refused, type Place } from '../../agent-verbs/src/api'
 import { links } from '../../link-index/src/api'
+import { askCrate, type Call, flag, maybe, needScope, permitted } from '../../agent-verbs/src/api'
+import { type Place, Refused } from '../../reader-verbs/src/api'
 
 export interface Carried {
   moved: Map<string, string>
@@ -25,6 +26,10 @@ async function fileOf(bytes: Uint8Array, name: string): Promise<File> {
   const file = pictureFile(bytes, name)
   if (typeof file === 'string') throw new Refused('bad_arguments', file)
   return file
+}
+async function dataFile(address: string): Promise<File | null> {
+  const bytes = await decoded(address).catch(() => null)
+  return bytes?.byteLength ? fileOf(bytes, 'picture') : null
 }
 const SIGN_IN =
   'nothing was written: pictures an agent adds are kept in the reader’s Orden account, and no one is signed in on this device'
@@ -60,10 +65,9 @@ async function carriedOne(place: Place, note: string | null, target: string, car
     return true
   }
   if (source.kind === 'data') {
-    const bytes = await decoded(target).catch(() => null)
-    if (!bytes?.byteLength) return false
-    carried.moved.set(target, await kept(await fileOf(bytes, 'picture'), note, carried))
-    return true
+    const file = await dataFile(target)
+    if (file) carried.moved.set(target, await kept(file, note, carried))
+    return file !== null
   }
   const found = await foundPicture(place, note, source.path)
   if (!found) return false
@@ -80,12 +84,9 @@ export async function carryPictures(
   const carried = nothingCarried()
   if (!pictured(texts)) return carried
   const had = new Set(pictureLinks(before).map((one) => one.target))
-  const fresh = [...new Set(texts.flatMap((one) => pictureLinks(one).map((link) => link.target)))].filter(
-    (one) => !had.has(one),
-  )
   const missing: string[] = []
-  for (const target of fresh) {
-    if (!(await carriedOne(place, note, target, carried))) missing.push(target)
+  for (const target of new Set(texts.flatMap((one) => pictureLinks(one).map((link) => link.target)))) {
+    if (!had.has(target) && !(await carriedOne(place, note, target, carried))) missing.push(target)
   }
   if (missing.length) {
     const named = missing.map((one) => (one.startsWith('data:') ? 'a data: picture' : one)).join(', ')
@@ -158,10 +159,9 @@ export async function givenPicture(call: Call, place: Place, note: string | null
   }
   if (source === 'data') {
     await permitted(call, null, adding)
-    const address = said.startsWith('data:') ? said : `data:application/octet-stream;base64,${said}`
-    const bytes = await decoded(address).catch(() => null)
-    if (!bytes?.byteLength) throw new Refused('bad_arguments', 'data is not a picture in base64 or a data: address')
-    return fileOf(bytes, 'picture')
+    const file = await dataFile(said.startsWith('data:') ? said : `data:application/octet-stream;base64,${said}`)
+    if (!file) throw new Refused('bad_arguments', 'data is not a picture in base64 or a data: address')
+    return file
   }
   const found = await pictureAt(place, note, said)
   if (found) {
