@@ -503,7 +503,7 @@
     store.camera = panned(camera, -by.x, -by.y)
   }
   function onDoubleClick(event: MouseEvent) {
-    if (touchMultiTapAt > 0 && performance.now() - touchMultiTapAt < 300) return
+    if (touchMultiTapAt > 0 && event.timeStamp - touchMultiTapAt < 300) return
     if (tools.which !== 'select') return
     const point = pointing.planeAt(event)
     const hit = hitFor(point, false)
@@ -516,9 +516,9 @@
       return
     }
     const pointerType = 'pointerType' in event ? (event as PointerEvent).pointerType : ''
-    const touch = pointerType === 'touch' || performance.now() - pointing.touchUpAt < 350
+    const touch = pointerType === 'touch' || event.timeStamp - pointing.touchUpAt < 350
     if (!touch || store.editing !== null || event.detail !== 2) return
-    touchMultiTapAt = performance.now()
+    touchMultiTapAt = event.timeStamp
     event.preventDefault()
     if (pointing.idleTaps < 2) return
     if (invites) void run.open(store, NOTHING, pointing.planeAt(event))
