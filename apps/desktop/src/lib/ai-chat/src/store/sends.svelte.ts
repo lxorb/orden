@@ -1,3 +1,4 @@
+import type { Thread, Turn } from '../../../ai-providers/src/api'
 import { without } from '../../../platform/src/api'
 import type { Ended, Way } from '../commands/types'
 import type { Around } from './gather'
@@ -11,6 +12,7 @@ export interface Queued {
   once?: Way
   signal?: AbortSignal
   settle?: (ended: Ended) => void
+  turn?: Turn
   at: 'leaving' | 'steering' | 'next' | 'back'
 }
 type Line = readonly Queued[]
@@ -68,15 +70,18 @@ export class Sends {
   hold(id: string, back: boolean): void {
     this.mark(id, isQueued, back ? 'back' : 'next')
   }
-  took(id: string, text: string): void {
-    const first = this.lines[id]?.find((one) => isSteering(one) && one.text === text)
-    this.mark(id, (one) => one === first, 'leaving')
+  took(id: string, turn: Turn): void {
+    const first = this.lines[id]?.find((one) => isSteering(one) && one.text === turn.draft?.text)
+    if (!first || !turn.draft) return
+    turn.draft.id = first.id
+    this.line(id, (was) => was.map((one) => (one === first ? { ...one, at: 'leaving', turn } : one)))
   }
   refused(id: string, send: string, back: boolean): void {
     this.mark(id, (one) => isSteering(one) && one.id === send, back ? 'back' : 'next')
   }
-  unsaid(id: string, send: string | undefined, back: boolean): void {
-    this.mark(id, (one) => isSteering(one) || (isLeaving(one) && one.id === send), back ? 'back' : 'next')
+  unsaid({ id, turns }: Thread, send: string | undefined, back: boolean): void {
+    const left = (one: Queued) => isLeaving(one) && (one.id === send || (!!one.turn && !turns.includes(one.turn)))
+    this.mark(id, (one) => isSteering(one) || left(one), back ? 'back' : 'next')
   }
   leaving(id: string): (written: boolean) => void {
     const sent = this.lines[id]?.filter(isLeaving) ?? []

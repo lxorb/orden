@@ -577,7 +577,7 @@ class Chat implements Panel {
       this.changed.add(event.turn.id)
       if (event.turn.role === 'you') {
         if (!answerIn(thread.own?.turns)) delete thread.own?.turns
-        if (event.turn.steered) this.sends.took(thread.id, event.turn.draft?.text ?? '')
+        if (event.turn.steered) this.sends.took(thread.id, event.turn)
         else {
           this.step(thread.id, { type: 'asked' })
           if (thread === this.open) this.redraw()
@@ -979,7 +979,7 @@ class Chat implements Panel {
     const { id } = thread
     const was = this.step(id, { type: 'end', until: null })
     takeBack(thread)
-    this.sends.unsaid(id, send?.id, isLive(was) && was.stopped)
+    this.sends.unsaid(thread, send?.id, isLive(was) && was.stopped)
     this.relist()
     if (thread === this.open) this.redraw()
     if (!thread.elsewhere) void this.readAgain(id)
@@ -1017,7 +1017,7 @@ class Chat implements Panel {
     this.relist()
     this.move(thread, { type: 'end', stop, busy: tasks.of(thread.id).length > 0 })
     const life = isLive(was) ? was : null
-    this.sends.unsaid(thread.id, life?.lost && !send?.settle ? send?.id : undefined, !!life?.stopped)
+    this.sends.unsaid(thread, life?.lost && !send?.settle ? send?.id : undefined, !!life?.stopped)
     const over = this.sends.leaving(thread.id)
     const kept = this.kept(thread)
     if (!onceKept(thread.id, over)) over(!thread.elsewhere)
