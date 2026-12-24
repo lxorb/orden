@@ -187,6 +187,56 @@ describe('a delete or a new folder the disk refuses', () => {
     expect(disk.folders.has('/r/F')).toBe(false)
   })
 })
+describe('a folder deleted on another device', () => {
+  test('takes no file with it that was just put into a new folder at its place', async () => {
+    const disk = new MemoryDisk()
+    disk.folders.add('/r')
+    disk.folders.add('/r/F')
+    const gone = { ...row('X', 'folder', null, 'F', 'F'), deleted: true }
+    const space = new SpaceState(spaceRow('s', '/r', 9), [gone], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    const [fresh, picture] = [row('Y', 'folder', null, 'F', 'F'), row('P', 'file', 'Y', 'P.png', 'F/P.png')]
+    const exists = disk.exists.bind(disk)
+    disk.exists = async (path) => {
+      if (path === '/r/F' && !space.entries.has('P')) {
+        disk.files.set('/r/F/P.png', 'mine')
+        space.add(fresh)
+        space.add(picture)
+        space.changed()
+      }
+      return exists(path)
+    }
+    const how = { keeps: () => false, judged: looks(disk), forget: () => undefined }
+    await settle(space, how)
+    expect(disk.files.get('/r/F/P.png')).toBe('mine')
+    await settle(space, how)
+    expect(disk.files.get('/r/F/P.png')).toBe('mine')
+    expect([gone.local_path, fresh.local_path, picture.local_path]).toEqual(['', 'F', 'F/P.png'])
+  })
+  test('gives its place up to one spelled in other capitals, and a deleted note in it is forgotten', async () => {
+    const disk = new MemoryDisk()
+    for (const path of ['/r', '/r/work']) disk.folders.add(path)
+    disk.files.set('/r/work/a.md', 'mine')
+    const gone = [row('X', 'folder', null, 'Work', 'Work'), row('O', 'note', 'X', 'a.md', 'Work/a.md')]
+    const here = [row('Y', 'folder', null, 'work', 'work'), row('N', 'note', 'Y', 'a.md', 'work/a.md')]
+    const rows = [...gone.map((one) => ({ ...one, deleted: true })), ...here]
+    const space = new SpaceState(spaceRow('s', '/r', 9), rows, [], 'd', {
+      platform: 'windows',
+      foldsCase: true,
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    const forget = vi.fn()
+    await settle(space, { keeps: () => false, judged: looks(disk), forget })
+    expect(disk.files.get('/r/work/a.md')).toBe('mine')
+    expect(rows.map((one) => one.local_path)).toEqual(['', '', 'work', 'work/a.md'])
+    expect(forget.mock.calls).toEqual([['O']])
+  })
+})
 describe('a file waiting aside', () => {
   test.each(['../../Private/AGENTS.md', '..\\..\\Private\\AGENTS.md', 'C:evil', 'plain'])(
     'stays in its folder whatever its id is: %s',
