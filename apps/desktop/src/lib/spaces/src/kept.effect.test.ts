@@ -66,7 +66,7 @@ async function client(
   role: Remote['role'],
   before: (
     workspace: Workspace,
-    adoptKept: (root: string, remote: Remote, who: string) => Promise<void>,
+    adoptKept: (root: string, remote: Remote, who: string) => Promise<unknown>,
   ) => Promise<void> = async () => undefined,
 ) {
   vi.resetModules()
@@ -93,8 +93,11 @@ async function asking() {
   localStorage.clear()
   onTestFinished(() => {
     vi.doUnmock('../../accounts/src/api')
+    vi.doUnmock('./vault')
     vi.restoreAllMocks()
   })
+  const vault = { told: true }
+  vi.doMock('./vault', () => ({ adoptVault: () => Promise.resolve(vault.told) }))
   const answers: ((said: Remote | null) => void)[] = []
   const spaceSetup = () => new Promise((answer) => answers.push(answer))
   const saveSpacePart = () => Promise.reject(new Error('offline'))
@@ -110,10 +113,10 @@ async function asking() {
   vi.spyOn(account, 'signIn', 'get').mockReturnValue({ stands: () => true } as never)
   vi.spyOn(account, 'who', 'get').mockReturnValue('u1')
   account.spaces = [remote('owner', { updatedAt: 1 })]
-  return { account, workspace, fetchKept, paired, answers }
+  return { account, workspace, fetchKept, paired, answers, vault }
 }
 test('what a space keeps is asked for only when the list says it changed, or a change made here is still owed (lxorb/orden-issues#3002)', async () => {
-  const { account, workspace, fetchKept, answers } = await asking()
+  const { account, workspace, fetchKept, answers, vault } = await asking()
   const asked = async (said: Remote | null) => {
     const before = answers.length
     const fetched = fetchKept(ROOT, 'r1')
@@ -125,6 +128,9 @@ test('what a space keeps is asked for only when the list says it changed, or a c
     account.spaces = [remote(role, { updatedAt })]
   }
   expect(await asked(null)).toBe(true)
+  vault.told = false
+  expect(await asked(remote('owner', { updatedAt: 1 }))).toBe(true)
+  vault.told = true
   expect(await asked(remote('owner', { updatedAt: 1 }))).toBe(true)
   expect(await asked(null)).toBe(false)
   listed('owner', 1)

@@ -92,9 +92,9 @@ test('an account that does not keep this yet is told nothing, and the device sta
 test('a telling that fails changes nothing here and is tried again', async () => {
   held.down = true
   disk.set('/a/.vault.json', '{"folder":"Vorlagen"}')
-  await passes('/a')
+  expect(await passes('/a')).toBe(false)
   held.down = false
-  await passes('/a')
+  expect(await passes('/a')).toBe(true)
   expect(held.vault).toBe('Vorlagen')
   expect(mark('/a')).toBe('{"folder":"Vorlagen"}')
 })
