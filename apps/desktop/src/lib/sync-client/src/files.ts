@@ -281,7 +281,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
     if (entry.deleted && !heardGone) continue
     if (core.isHeld(entry.id) || (!heardGone && !space.isLive(entry.id)) || space.foreign(entry.id)) continue
     if (waitingCreate(space, entry.id)) continue
-    const path = entry.local_path || space.placeOf(entry.id)
+    const path = space.belongsAt(entry)
     if (!path) continue
     const changedThere = entry.file_key !== null && entry.file_key !== entry.written_hash
     if (!core.touched.has(entry.id) && !changedThere && entry.local_path) continue
@@ -352,7 +352,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       if (bytes === 'gone') continue
       try {
         await space.placing([entry.id], async (act) => {
-          if (core.inHand.has(entry.id) || (entry.local_path || path) !== path) throw new ChangedSince(full)
+          if (core.inHand.has(entry.id) || space.belongsAt(entry) !== path) throw new ChangedSince(full)
           const was = entry.local_path && here ? here.was : GONE
           await act(entry.id, { t: 'write', to: path, hash }, (disk) => disk.writeBytes(full, bytes, was))
           space.put(entry, { local_path: path, file_key: hash, written_hash: hash, size: bytes.byteLength })
@@ -477,6 +477,7 @@ export async function claimed(
   }
   const here = await readBytes(core, space, path)
   if (!here || typeof here === 'string' || here.hash !== entry.file_key) return false
+  if (space.heldAt(path) || space.awaitedAt(path) !== entry) return false
   space.put(entry, { local_path: path, written_hash: here.hash, size: here.bytes.byteLength })
   space.changed()
   await core.commit()

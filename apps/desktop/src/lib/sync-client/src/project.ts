@@ -63,7 +63,7 @@ export function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
 }
 async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, act: Act): Promise<void> {
   if (core.pinned.has(entry.id) || space.foreign(entry.id)) return
-  const path = entry.local_path || space.placeOf(entry.id)
+  const path = space.belongsAt(entry)
   const full = core.world.join(space.row.root, path ?? '')
   if (core.inHand.has(entry.id) || (path && core.handOn(norm(space.row.root, full)))) {
     core.readsAgain(entry.id)
@@ -77,7 +77,7 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   const digest = await core.world.digest(words)
   const { local_path: local, written_hash: written } = entry
   const seen = await space.disk.look(full)
-  if (seen === LEFT || (entry.local_path || space.placeOf(entry.id)) !== path) return
+  if (seen === LEFT || space.belongsAt(entry) !== path) return
   const was = seen.kind === 'text' ? seen.text : null
   const same = was !== null && unixLines(was) === words
   if (!local && !same && was !== null) return

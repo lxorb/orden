@@ -123,6 +123,46 @@ describe('a file changed on another device', () => {
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(held.has('a')).toBe(true)
   })
+  test('is not put back once a person deleted it while its bytes came down', async () => {
+    const { disk, entry, space, core } = fixture('mine')
+    space.put(entry, { local_path: 'App.application', written_hash: 'hash:mine', file_key: 'hash:theirs' })
+    const { down } = core.world.blobs
+    core.world.blobs.down = async (spaceId: string, id: string) => {
+      await disk.remove(`${ROOT}/App.application`)
+      space.put(entry, { local_path: '' })
+      const op = { op: 'd.1', t: 'delete', id: 'a', seen: 9 } as const
+      const row = { space_id: 's', op_id: op.op, op: new Uint8Array(), seen: 9, made_at: 1 }
+      space.outbox = [{ row, record: { t: 'op', op } }]
+      space.changed()
+      return down(spaceId, id)
+    }
+    await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })
+    expect([...disk.bytes.keys()]).toEqual([])
+    expect(entry.local_path).toBe('')
+  })
+  test.each(['no row yet', 'a row of its own'])(
+    'nor is a file the person put back then taken for it, with %s',
+    async (how) => {
+      const { disk, entry, space, core } = fixture('mine')
+      space.put(entry, { local_path: 'App.application', written_hash: 'hash:mine', file_key: 'hash:theirs' })
+      const { down } = core.world.blobs
+      core.world.blobs.down = async (spaceId: string, id: string) => {
+        const op = { op: 'd.1', t: 'delete', id: 'a', seen: 9 } as const
+        const row = { space_id: 's', op_id: op.op, op: new Uint8Array(), seen: 9, made_at: 1 }
+        space.put(entry, { local_path: '' })
+        space.outbox = [{ row, record: { t: 'op', op } }]
+        await disk.remove(`${ROOT}/App.application`)
+        await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('theirs'))
+        if (how === 'a row of its own') space.add({ ...entry, id: 'b', local_path: 'App.application' })
+        space.changed()
+        return down(spaceId, id)
+      }
+      await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })
+      await settleDisk(core as never, space)
+      expect([...disk.bytes.keys()]).toEqual([`${ROOT}/App.application`])
+      expect(entry.local_path).toBe('')
+    },
+  )
   test('nor over a file another program puts at its place while its bytes come down', async () => {
     const { disk, entry, space, core } = fixture('old')
     await disk.remove(`${ROOT}/App.application`)
