@@ -1,31 +1,22 @@
-import { describe, expect, test } from 'vitest'
-import { FIRST_MODE, MODES, modeIn, modeOfGrant, nextMode } from './modes'
+import { expect, test } from 'vitest'
+import { FIRST_MODE, MODES, modeIn, modeOfGrant, nextMode, noMoreThan } from './modes'
 
-describe('the permission modes', () => {
-  test('are Approve, Auto and Full permissions, least to most, and then Plan', () => {
-    expect(MODES).toEqual(['approve', 'auto', 'full', 'plan'])
-    expect(FIRST_MODE).toBe('approve')
+test('a mode asked for is never more than the one held', () => {
+  const allowed = MODES.map((held) => MODES.filter((asked) => noMoreThan(asked, held)).join(' '))
+  expect(Object.fromEntries(MODES.map((held, at) => [held, allowed[at]]))).toEqual({
+    approve: 'approve',
+    auto: 'approve auto plan',
+    full: 'approve auto full plan',
+    plan: 'plan',
   })
-  test('read the words older threads and notes wrote', () => {
-    expect(modeIn('ask')).toBe('approve')
-    expect(modeIn('agent')).toBe('full')
-    expect(modeIn('auto')).toBe('auto')
-    expect(modeIn('bypassPermissions')).toBeNull()
-    expect(modeIn(3)).toBeNull()
-  })
-  test('step with Shift+Tab through Approve, Auto and Plan, never into Full permissions', () => {
-    const seen = new Set<string>()
-    let mode = FIRST_MODE
-    for (let step = 0; step < 6; step++) {
-      seen.add(mode)
-      mode = nextMode(mode)
-    }
-    expect([...seen].sort()).toEqual(['approve', 'auto', 'plan'])
-    expect(nextMode('full')).toBe('plan')
-  })
-  test('are what an outside agent’s grant supervises its helper as', () => {
-    expect(modeOfGrant('confirm')).toBe('approve')
-    expect(modeOfGrant('unsupervised')).toBe('auto')
-    expect(modeOfGrant('autonomous')).toBe('full')
-  })
+})
+test('the words older threads and notes wrote still read, and nothing else does', () => {
+  expect(['ask', 'agent', 'auto', 'bypassPermissions', 3].map(modeIn)).toEqual(['approve', 'full', 'auto', null, null])
+})
+test('Shift+Tab goes through Approve, Auto and Plan, never into Full permissions', () => {
+  expect(FIRST_MODE).toBe('approve')
+  expect((['approve', 'auto', 'plan', 'full'] as const).map(nextMode)).toEqual(['auto', 'plan', 'approve', 'plan'])
+})
+test('a grant that asks for confirmation acts only on approval', () => {
+  expect((['confirm', 'unsupervised', 'autonomous'] as const).map(modeOfGrant)).toEqual(['approve', 'auto', 'full'])
 })

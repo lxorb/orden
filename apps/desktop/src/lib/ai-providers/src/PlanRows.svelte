@@ -1,50 +1,44 @@
 <script lang="ts">
-  import { signInToPlan, signOutOfPlan, USAGE } from './chatgpt'
+  import { signInToPlan, signOutOfPlan } from './chatgpt'
   import { ai } from './store.svelte'
   import ChatGptMark from './ChatGptMark.svelte'
-  import { plans } from './local/status.svelte'
+  import { PROGRAMS } from './local/programs'
+  import { type LocalAccount, plans } from './local/status.svelte'
   import { limitSentence } from './local/trouble'
-  import type { Limit } from './local/heard'
-  import type { LocalKind, Provider } from './providers'
+  import { KINDS, type LocalKind } from './kinds'
+  import type { Provider } from './providers'
+  import { reason } from './read'
   import { message } from '../../ui-kit/src/api'
   import { dur, slide, openExternal } from '../../platform/src/api'
 
   interface Props {
     provider: Provider
-    kind: LocalKind | 'chatgpt'
+    kind: LocalAccount['kind']
     refresh: (provider: Provider) => Promise<void>
     trouble: (said: string) => void
   }
   const { provider, kind, refresh, trouble }: Props = $props()
+  const FAILED = 'Could not sign in.'
   let signingIn = $state(false)
   let signIns = 0
-  const INSTALL: Record<LocalKind, string> = {
-    'claude-code': 'https://code.claude.com/docs/en/setup',
-    codex: 'https://developers.openai.com/codex/cli',
-    'gemini-cli': 'https://geminicli.com/docs/get-started/installation/',
-  }
-  const USAGE_OF: Record<LocalKind | 'chatgpt', string> = {
-    'claude-code': 'https://claude.ai/settings/usage',
-    codex: USAGE,
-    'gemini-cli': 'https://geminicli.com/docs/resources/quota-and-pricing/',
-    chatgpt: USAGE,
-  }
-  const PLAN_OF: Record<LocalKind | 'chatgpt', string> = {
-    'claude-code': 'Claude',
-    codex: 'ChatGPT',
-    'gemini-cli': 'Gemini',
-    chatgpt: 'ChatGPT',
-  }
+  const plan = $derived(plans.of(provider.id))
+  const pages = $derived(PROGRAMS[kind === 'chatgpt' ? 'codex' : kind])
+  const seen = $derived(ai.seen[provider.id])
+  const limited = $derived.by(() => {
+    const { limit } = plan
+    if (!limit || limit.state === 'fine') return ''
+    return limit.state === 'near' ? `Your ${KINDS[kind].plan} plan is near its limit.` : limitSentence(kind, limit)
+  })
   async function signInTo(kind: LocalKind) {
-    const plan = plans.of(provider.id)
-    if (!plan.program) return
+    const { program } = plan
+    if (!program) return
     const { signIn } = await import('./local/signin')
     const account = { id: provider.id, kind }
     try {
-      await signIn(account, plan.program)
+      await signIn(account, program)
       plans.watch(account)
     } catch (error) {
-      trouble(message(error, 'Could not sign in.'))
+      trouble(message(error, FAILED))
     }
   }
   async function continueWithChatgpt() {
@@ -55,88 +49,54 @@
       await signInToPlan(provider.id)
       await refresh(provider)
     } catch (error) {
-      const said = error instanceof Error ? error.message : String(error)
-      if (said !== 'stopped') {
-        trouble(said === 'timed out' ? 'Could not sign in.' : message(new Error(said), 'Could not sign in.'))
-      }
+      const said = reason(error)
+      if (said !== 'stopped') trouble(said === 'timed out' ? FAILED : message(new Error(said), FAILED))
     } finally {
       if (signIns === mine) signingIn = false
     }
   }
-  async function signOutOfChatgpt() {
-    await signOutOfPlan(provider.id).catch((error: unknown) => {
-      trouble(message(error, 'Could not sign out.'))
-    })
-  }
-  function limitWords(kind: LocalKind | 'chatgpt', limit: Limit | null): string {
-    if (!limit || limit.state === 'fine') return ''
-    if (limit.state === 'reached') return limitSentence(PLAN_OF[kind], limit)
-    return `Your ${PLAN_OF[kind]} plan is near its limit.`
+  function signOutOfChatgpt() {
+    void signOutOfPlan(provider.id).catch((error: unknown) => trouble(message(error, 'Could not sign out.')))
   }
 </script>
 
-{#snippet program(kind: LocalKind)}
-  {@const plan = plans.of(provider.id)}
-  <div class="orden-setting setting">
-    <span class="name">Account</span>
-    <div class="row">
-      {#if plan.state === 'unknown' && !plan.program}
-        <span class="hint">Asking…</span>
-      {:else if plan.state === 'missing'}
-        <span class="hint">Not installed</span>
-        <button class="orden-chip" onclick={() => void openExternal(INSTALL[kind])}> Install </button>
-        <button class="orden-chip" onclick={() => void plans.check({ id: provider.id, kind })}> Check again </button>
-      {:else if plan.state === 'in'}
-        <span class="hint" title={plan.account ?? ''}>
-          {plan.plan === 'API key' ? 'API key' : plan.plan ? `${plan.plan} plan` : 'Signed in'}
-        </span>
-      {:else if ai.seen[provider.id]}
-        <span class="hint">{ai.seen[provider.id]}</span>
-        <button class="orden-chip" disabled={!plan.program} onclick={() => void signInTo(kind)}> Sign in here </button>
-      {:else}
-        <button class="orden-chip" disabled={!plan.program} onclick={() => void signInTo(kind)}> Sign in </button>
-      {/if}
-    </div>
-  </div>
-  {@render limited(kind, plan.limit)}
-{/snippet}
-
-{#snippet chatgpt()}
-  {@const plan = plans.of(provider.id)}
-  <div class="orden-setting setting">
-    <span class="name">Account</span>
-    <div class="row">
+<div class="orden-setting setting">
+  <span class="name">Account</span>
+  <div class="row">
+    {#if plan.state === 'unknown' && (kind === 'chatgpt' || !plan.program)}
+      <span class="hint">Asking…</span>
+    {:else if kind === 'chatgpt'}
       {#if plan.state === 'in'}
         <span class="hint">{plan.account ?? 'Signed in'}</span>
-        <button class="orden-chip is-danger" onclick={() => void signOutOfChatgpt()}> Sign out </button>
-      {:else if plan.state === 'out'}
-        {#if signingIn}<span class="hint">Asking…</span>
-        {:else if ai.seen[provider.id]}<span class="hint">{ai.seen[provider.id]}</span>{/if}
+        <button class="orden-chip is-danger" onclick={signOutOfChatgpt}> Sign out </button>
+      {:else}
+        {#if signingIn || seen}<span class="hint">{signingIn ? 'Asking…' : seen}</span>{/if}
         <button class="orden-chip continue" onclick={() => void continueWithChatgpt()}>
           <ChatGptMark />
           Continue with ChatGPT
         </button>
-      {:else}
-        <span class="hint">Asking…</span>
       {/if}
-    </div>
+    {:else if plan.state === 'missing'}
+      <span class="hint">Not installed</span>
+      <button class="orden-chip" onclick={() => void openExternal(pages.install)}> Install </button>
+      <button class="orden-chip" onclick={() => void plans.check({ id: provider.id, kind })}> Check again </button>
+    {:else if plan.state === 'in'}
+      <span class="hint" title={plan.account ?? ''}>
+        {plan.plan === 'API key' ? 'API key' : plan.plan ? `${plan.plan} plan` : 'Signed in'}
+      </span>
+    {:else}
+      {#if seen}<span class="hint">{seen}</span>{/if}
+      <button class="orden-chip" disabled={!plan.program} onclick={() => void signInTo(kind)}>
+        {seen ? 'Sign in here' : 'Sign in'}
+      </button>
+    {/if}
   </div>
-  {@render limited('chatgpt', plan.limit)}
-{/snippet}
-
-{#snippet limited(kind: LocalKind | 'chatgpt', limit: Limit | null)}
-  {#if limitWords(kind, limit)}
-    <div class="orden-setting setting" transition:slide={{ duration: dur(160) }}>
-      <span class="name hint">{limitWords(kind, limit)}</span>
-      <button class="orden-chip" onclick={() => void openExternal(USAGE_OF[kind])}> Manage usage </button>
-    </div>
-  {/if}
-{/snippet}
-
-{#if kind === 'chatgpt'}
-  {@render chatgpt()}
-{:else}
-  {@render program(kind)}
+</div>
+{#if limited}
+  <div class="orden-setting setting" transition:slide={{ duration: dur(160) }}>
+    <span class="name hint">{limited}</span>
+    <button class="orden-chip" onclick={() => void openExternal(pages.usage)}> Manage usage </button>
+  </div>
 {/if}
 
 <style>

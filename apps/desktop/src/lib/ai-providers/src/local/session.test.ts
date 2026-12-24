@@ -25,18 +25,16 @@ vi.mock('../../../platform/src/tauri', async (original) => ({
 }))
 const { openSession } = await import('./session')
 const settle = () => new Promise((done) => setTimeout(done, 0))
+const opening = {
+  tool: 'codex',
+  login: 'codex/its-own',
+  agent: { id: 'cx', name: 'Codex' },
+  mode: 'auto',
+  model: null,
+  effort: null,
+} as const
 test('what is said to a session reaches it one at a time, in the order it was said', async () => {
-  const session = await openSession(
-    {
-      tool: 'codex',
-      login: 'codex/',
-      agent: { id: 'cx', name: 'Codex' },
-      mode: null,
-      model: null,
-      effort: null,
-    },
-    () => undefined,
-  )
+  const session = await openSession(opening, () => undefined)
   const model = session.say({ kind: 'model', model: 'gpt' })
   const interrupt = session.say({ kind: 'interrupt' })
   const turn = session.say({ kind: 'turn', text: 'hi', images: [] })
@@ -58,50 +56,15 @@ test('what is said to a session reaches it one at a time, in the order it was sa
 test('a session of an account the vault moved to a fresh id goes by the agent rights it had, as that account', async () => {
   const { keepMoves } = await import('../moves')
   keepMoves({ cx: 'cx-2' })
-  await openSession(
-    {
-      tool: 'codex',
-      login: 'codex/its-own',
-      agent: { id: 'cx-2', name: 'Codex' },
-      mode: 'auto',
-      model: null,
-      effort: null,
-    },
-    () => undefined,
-  )
-  expect(opened.at(-1)).toMatchObject({
-    agent: { id: 'cx', name: 'Codex' },
-    home: 'its-own',
-  })
+  await openSession({ ...opening, agent: { id: 'cx-2', name: 'Codex' } }, () => undefined)
+  expect(opened.at(-1)).toMatchObject({ agent: { id: 'cx', name: 'Codex' }, home: 'its-own' })
 })
-test('a session opened with only some tools names just those, and an empty list allows none, while one without a list names no list', async () => {
-  const opening = {
-    tool: 'codex',
-    login: 'codex/',
-    agent: { id: 'cx', name: 'Codex' },
-    mode: 'auto',
-    model: null,
-    effort: null,
-  } as const
-  await openSession({ ...opening, only: ['task_set', 'task_note'] }, () => undefined)
-  expect(opened.at(-1)?.only).toEqual(['task_set', 'task_note'])
-  await openSession({ ...opening, only: [] }, () => undefined)
-  expect(opened.at(-1)?.only).toEqual([])
+test('a session is opened with the tools, the thread and the space it was given, and names none it was not', async () => {
+  const given = [{ only: ['task_set'] }, { only: [] }, { thread: 't1', space: 'work' }]
+  for (const one of given) {
+    await openSession({ ...opening, ...one }, () => undefined)
+    expect(opened.at(-1)).toMatchObject(one)
+  }
   await openSession(opening, () => undefined)
-  expect(opened.at(-1)).not.toHaveProperty('only')
-})
-test('a session opened for a thread of a space names the space, and one of no space names none', async () => {
-  const opening = {
-    tool: 'codex',
-    login: 'codex/',
-    agent: { id: 'cx', name: 'Codex' },
-    mode: 'auto',
-    model: null,
-    effort: null,
-    thread: 't1',
-  } as const
-  await openSession({ ...opening, space: 'work' }, () => undefined)
-  expect(opened.at(-1)).toMatchObject({ thread: 't1', space: 'work' })
-  await openSession(opening, () => undefined)
-  expect(opened.at(-1)).not.toHaveProperty('space')
+  expect(Object.keys(opened.at(-1) ?? {}).sort()).toEqual(['agent', 'effort', 'home', 'mode', 'model', 'tool'])
 })

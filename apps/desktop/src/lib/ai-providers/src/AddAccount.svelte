@@ -1,9 +1,7 @@
 <script lang="ts">
   import { Sheet } from '../../ui-controls/src/api'
-  import { type Adding, type Maker, keyed, makersOf, ROAD_HINTS, ROAD_NAMES } from './add-paths'
-  import { roadsOf } from './add-paths'
+  import { type Adding, keyed, KINDS, type Maker, MAKERS, makersOf, type ProviderKind, roadsOf } from './kinds'
   import ProviderMark from './ProviderMark.svelte'
-  import { KIND_NAMES, type ProviderKind } from './providers'
 
   interface Props {
     open: boolean
@@ -20,12 +18,11 @@
   let baseUrl = $state('')
   let asked = $state<symbol | null>(null)
   let trouble = $state('')
-  const makers = $derived(makersOf(offered))
+
   const roads = $derived(maker ? roadsOf(maker, offered) : [])
-  const hint = $derived(road ? ROAD_HINTS[road] : '')
-  const brand = $derived(makers.find((one) => one.id === maker) ?? null)
+  const hint = $derived(road ? KINDS[road].hint : '')
   const ready = $derived(
-    !!road && !asked && (road === 'compatible' ? !!baseUrl.trim() : !keyed(road) || !!typed.trim()),
+    !!road && !asked && !!(road === 'compatible' ? baseUrl.trim() : !keyed({ kind: road }) || typed.trim()),
   )
   $effect(() => {
     if (open) return
@@ -71,16 +68,16 @@
 </script>
 
 {#snippet badge()}
-  {#if brand}<ProviderMark account={{ kind: brand.mark, name: '' }} />{/if}
+  {#if maker}<ProviderMark account={{ kind: MAKERS[maker].mark, name: '' }} />{/if}
 {/snippet}
 
-<Sheet {open} title="Add an AI account" width="30rem" {...brand ? { mark: badge } : {}} {onclose}>
+<Sheet {open} title="Add an AI account" width="30rem" {...maker ? { mark: badge } : {}} {onclose}>
   {#if !maker}
     <div class="tiles" data-step="maker">
-      {#each makers as one (one.id)}
-        <button type="button" class="tile" data-maker={one.id} onclick={() => choose(one.id)}>
-          <ProviderMark account={{ kind: one.mark, name: '' }} />
-          <span class="tile-name">{one.name}</span>
+      {#each makersOf(offered) as one (one)}
+        <button type="button" class="tile" data-maker={one} onclick={() => choose(one)}>
+          <ProviderMark account={{ kind: MAKERS[one].mark, name: '' }} />
+          <span class="tile-name">{MAKERS[one].name}</span>
         </button>
       {/each}
     </div>
@@ -89,7 +86,7 @@
       {#each roads as one (one)}
         <button type="button" class="road" data-road={one} onclick={() => (road = one)}>
           <ProviderMark account={{ kind: one, name: '' }} />
-          <span class="tile-name">{ROAD_NAMES[one]}</span>
+          <span class="tile-name">{KINDS[one].road}</span>
         </button>
       {/each}
     </div>
@@ -103,13 +100,11 @@
         void add()
       }}
     >
-      {#if hint}
-        <p class="tile-hint">{hint}</p>
-      {/if}
+      {#if hint}<p class="tile-hint">{hint}</p>{/if}
       {#if road === 'compatible'}
         <label class="field">
           <span>Name</span>
-          <input class="orden-field" bind:value={name} placeholder={KIND_NAMES.compatible} spellcheck="false" />
+          <input class="orden-field" bind:value={name} placeholder={KINDS.compatible.name} spellcheck="false" />
         </label>
         <label class="field">
           <span>Base URL</span>
@@ -125,7 +120,7 @@
           />
         </label>
       {/if}
-      {#if keyed(road)}
+      {#if keyed({ kind: road })}
         <label class="field">
           <span>API key</span>
           <!-- svelte-ignore a11y_autofocus -->

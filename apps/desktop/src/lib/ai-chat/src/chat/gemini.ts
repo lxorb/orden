@@ -1,4 +1,4 @@
-import { geminiUrl, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
+import { conversationUrl, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
 import { wireEffort } from './effort'
 import { learnt } from './learned'
 import type { Call, Step } from './transcript'
@@ -105,7 +105,7 @@ export const gemini: Wire = {
           : {}),
       },
     }
-    return { url: geminiUrl(ask.provider, ask.model.id), body, headers: {} }
+    return { url: conversationUrl(ask.provider, ask.model.id), body, headers: {} }
   },
   reader(window) {
     return new GeminiReader(window)

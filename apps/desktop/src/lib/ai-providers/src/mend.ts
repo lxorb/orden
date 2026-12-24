@@ -1,8 +1,7 @@
 import { log } from '../../platform/src/api'
 import { type Accounts, resolve } from './accounts'
 import { listModels } from './complete'
-import { firstModel } from './providers'
-import { stuck } from './stuck'
+import { firstModel, stuck } from './providers'
 
 interface Store {
   readonly state: Accounts

@@ -1,34 +1,30 @@
 import { identifier, invoke } from '../../../platform/src/api'
 import { Channel } from '../../../crate/src/api'
+import type { ModelInfo } from '../chat/types'
+import { KINDS, type LocalKind } from '../kinds'
 import { rightsKey } from '../moves'
 import type { Mode } from '../modes'
-import type { LocalKind } from '../providers'
-import { record, text } from '../read'
+import { reason, record, text } from '../read'
 import { ai } from '../store.svelte'
 import { nameIn } from '../vault/shelf'
+import { PROGRAMS } from './programs'
 import type { Ending } from './trouble'
 
-type ToolsOf = Mode | null
 export type Level = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
-export interface Opening {
+interface Opening {
   tool: LocalKind
   login: string
   agent: { id: string; name: string }
-  mode: ToolsOf
+  mode: Mode | null
   model: string | null
   effort: Level | null
-  forkOf?: string
   thread?: string
   without?: string[]
   only?: string[]
   space?: string
 }
-interface Picture {
-  mime: string
-  data: string
-}
 type Say =
-  | { kind: 'turn'; text: string; images: Picture[] }
+  | { kind: 'turn'; text: string; images: { mime: string; data: string }[] }
   | { kind: 'steer'; text: string }
   | { kind: 'interrupt' }
   | { kind: 'model'; model: string }
@@ -39,27 +35,31 @@ export type Heard =
   | { kind: 'line'; line: string }
   | { kind: 'reply'; to: string; result: unknown; error: string | null }
   | { kind: 'end'; end: Ending }
-export function heardIn(value: unknown): Heard | null {
-  const said = record(value)
-  if (said.kind === 'line' && typeof said.line === 'string') return { kind: 'line', line: said.line }
-  if (said.kind === 'reply' && typeof said.to === 'string') {
-    return {
-      kind: 'reply',
-      to: said.to,
-      result: said.result ?? null,
-      error: typeof said.error === 'string' ? said.error : null,
-    }
+function heardIn(value: unknown): Heard | null {
+  const { kind, line, to, result = null, error, code, timedOut, stopped, err } = record(value)
+  if (kind === 'line') return { kind, line: text(line) }
+  if (kind === 'reply') return { kind, to: text(to), result, error: typeof error === 'string' ? error : null }
+  if (kind !== 'end') return null
+  const end = { timedOut: timedOut === true, stopped: stopped === true, err: text(err) }
+  return { kind, end: { ...end, code: typeof code === 'number' ? code : null } }
+}
+export async function started(
+  tool: LocalKind,
+  command: 'ai_cli_ask' | 'ai_cli_open',
+  args: Record<string, unknown>,
+  heard: (said: Heard) => void,
+): Promise<string> {
+  const id = identifier()
+  const output = new Channel<unknown>()
+  output.onmessage = (value) => {
+    const said = heardIn(value)
+    if (said) heard(said)
   }
-  if (said.kind !== 'end') return null
-  return {
-    kind: 'end',
-    end: {
-      code: typeof said.code === 'number' ? said.code : null,
-      timedOut: said.timedOut === true,
-      stopped: said.stopped === true,
-      err: text(said.err),
-    },
-  }
+  await invoke(command, { id, ...args, output }).catch((error: unknown) => {
+    const said = reason(error)
+    throw new Error(said === 'missing' ? `${KINDS[tool].name} is not installed.` : said, { cause: error })
+  })
+  return id
 }
 export interface Session {
   readonly id: string
@@ -69,31 +69,12 @@ export interface Session {
   close(): Promise<void>
 }
 export async function openSession(opening: Opening, heard: (said: Heard) => void): Promise<Session> {
-  const id = `s-${identifier()}`
   let ended = false
-  const channel = new Channel<unknown>()
-  channel.onmessage = (value) => {
-    const said = heardIn(value)
-    if (!said) return
+  const { login, agent, ...rest } = opening
+  const asked = { ...rest, agent: { ...agent, id: rightsKey(agent.id) }, home: nameIn(login) }
+  const id = await started(opening.tool, 'ai_cli_open', { opening: asked }, (said) => {
     if (said.kind === 'end') ended = true
     heard(said)
-  }
-  await invoke('ai_cli_open', {
-    id,
-    opening: {
-      tool: opening.tool,
-      agent: { ...opening.agent, id: rightsKey(opening.agent.id) },
-      mode: opening.mode,
-      model: opening.model,
-      effort: opening.effort,
-      ...(opening.forkOf ? { forkOf: opening.forkOf } : {}),
-      home: nameIn(opening.login),
-      ...(opening.thread ? { thread: opening.thread } : {}),
-      ...(opening.without?.length ? { without: opening.without } : {}),
-      ...(opening.only ? { only: opening.only } : {}),
-      ...(opening.space ? { space: opening.space } : {}),
-    },
-    output: channel,
   })
   let last: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
@@ -116,6 +97,7 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
     },
   }
 }
-export async function listedModels(tool: LocalKind, account: string): Promise<unknown> {
-  return await invoke<unknown>('ai_cli_models', { tool, home: nameIn(await ai.login(account)) })
+export async function listedModels(tool: LocalKind, account: string): Promise<ModelInfo[]> {
+  const asks = tool !== 'gemini-cli'
+  return PROGRAMS[tool].models(asks && (await invoke('ai_cli_models', { tool, home: nameIn(await ai.login(account)) })))
 }

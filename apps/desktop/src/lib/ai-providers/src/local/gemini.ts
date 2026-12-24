@@ -1,61 +1,52 @@
-import { record, text } from '../read'
-import { eventIn, type Heard, saysLimit, saysSignedOut } from './heard'
+import type { ModelInfo } from '../chat/types'
+import { number, record, text } from '../read'
+import { eventIn, type Heard, type SignIn, troubled } from './heard'
 
 const OWN = /^mcp_orden_/
 const QUOTA = /quota|resource_exhausted|\b429\b/i
+const trouble = (words: string): Heard => troubled(words, false, QUOTA.test(words))
 export function geminiReader(): (line: string) => Heard {
   let streamed = false
   return (line) => {
     const event = eventIn(line)
-    if (!event) return {}
+    const id = text(event.tool_id)
+    const failed = text(record(event.error).message)
     switch (event.type) {
       case 'init':
         streamed = false
-        return typeof event.model === 'string' && event.model ? { model: event.model } : {}
-      case 'message': {
-        if (event.role !== 'assistant' || typeof event.content !== 'string') return {}
-        if (event.delta === true) streamed = true
-        else if (streamed) return {}
-        return event.content ? { text: event.content } : {}
-      }
+        return text(event.model) ? { model: text(event.model) } : {}
+      case 'message':
+        if (event.role !== 'assistant' || !text(event.content) || (streamed && event.delta !== true)) return {}
+        streamed ||= event.delta === true
+        return { text: text(event.content) }
       case 'tool_use':
-        if (typeof event.tool_id !== 'string' || typeof event.tool_name !== 'string') return {}
-        return {
-          tool: {
-            id: event.tool_id,
-            name: event.tool_name.replace(OWN, ''),
-            args: event.parameters ?? {},
-          },
-        }
+        return { tool: { id, name: text(event.tool_name).replace(OWN, ''), args: event.parameters ?? {} } }
       case 'tool_result': {
-        if (typeof event.tool_id !== 'string') return {}
-        const failed = event.status === 'error'
-        const words = (failed && text(record(event.error).message)) || text(event.output)
-        return { tool: { id: event.tool_id, name: '', done: { text: words, error: failed } } }
+        const error = event.status === 'error'
+        return { tool: { id, name: '', done: { text: (error && failed) || text(event.output), error } } }
       }
       case 'error':
-        return event.severity === 'error' && typeof event.message === 'string' ? trouble(event.message) : {}
+        return event.severity === 'error' && text(event.message) ? trouble(text(event.message)) : {}
       case 'result': {
-        const usage = usageOf(record(event.stats))
-        if (event.status !== 'error') return { ...usage, ended: 'end' }
-        return { ...usage, ended: 'error', ...trouble(text(record(event.error).message) || 'error') }
+        const { input_tokens: input, output_tokens: output, cached } = record(event.stats)
+        const usage = { input: number(input), cached: number(cached), output: number(output) }
+        const spent = usage.input || usage.output ? { usage } : {}
+        if (event.status !== 'error') return { ...spent, ended: 'end' }
+        return { ...spent, ended: 'error', ...trouble(failed || 'error') }
       }
       default:
         return {}
     }
   }
 }
-function trouble(words: string): Heard {
-  const limited = saysLimit(words) || QUOTA.test(words)
-  return {
-    trouble: words,
-    ...(saysSignedOut(words) ? { signedOut: true } : {}),
-    ...(limited ? { limit: { state: 'reached', until: null, untilWords: null } } : {}),
-  }
+const PLANS: Record<string, string> = { 'api-key': 'API key', vertex: 'Vertex AI' }
+export function geminiStanding(out: string): SignIn {
+  const status = eventIn(out)
+  if (status.signedIn !== true) return { state: Object.keys(status).length ? 'out' : 'unknown' }
+  return { state: 'in', plan: PLANS[text(status.method)] ?? null, account: text(status.email) || null }
 }
-function usageOf(stats: Record<string, unknown>): Heard {
-  const number = (key: string) => (typeof stats[key] === 'number' ? stats[key] : 0)
-  const input = number('input_tokens')
-  if (!input && !number('output_tokens')) return {}
-  return { usage: { input, cached: number('cached'), output: number('output_tokens') } }
+export function geminiModels(): ModelInfo[] {
+  const names = { auto: 'Auto', pro: 'Pro', flash: 'Flash', 'flash-lite': 'Flash-Lite' }
+  const plain = { window: null, efforts: ['auto' as const], images: false, fast: false }
+  return Object.entries(names).map(([id, name]) => ({ id, name, ...plain }))
 }

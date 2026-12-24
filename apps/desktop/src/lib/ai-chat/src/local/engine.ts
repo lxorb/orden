@@ -27,7 +27,6 @@ import {
   type Turn,
   type Usage,
   ai,
-  KIND_NAMES,
   type Heard,
   type Level,
   type LocalKind,
@@ -41,7 +40,7 @@ import {
 import { type Answers, type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import { agentOf } from '../review/changes'
 
-const { listedModels, modelsIn, openSession, PLANS, plans, promptFor, readerOf, troubleOf } = await localCli()
+const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf } = await localCli()
 export interface LocalSetup {
   provider(id: string): Provider | null
   answers?: Answers
@@ -133,34 +132,26 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     const fits = mine && held.reach === reachOf(thread) && held.standing === instructionsKept.text
     if (held && !held.session.ended && fits) return [held, false]
     if (held) await held.session.close()
-    let session: Session
     const early: Heard[] = []
     const box: { live?: Live } = {}
-    try {
-      session = await openSession(
-        {
-          tool: kind,
-          login,
-          agent: { id: provider.id, name: provider.name },
-          mode: thread.mode,
-          model: thread.model || null,
-          effort: levelOf(kind, thread.effort),
-          thread: thread.id,
-          ...(thread.without?.length ? { without: thread.without } : {}),
-          ...(thread.only ? { only: thread.only } : {}),
-          ...(thread.space ? { space: thread.space } : {}),
-        },
-        (said) => {
-          if (box.live?.hear) box.live.hear(said)
-          else (box.live?.early ?? early).push(said)
-        },
-      )
-    } catch (error) {
-      const words = errorText(error)
-      throw new Error(words === 'missing' ? `${KIND_NAMES[kind]} is not installed.` : words, {
-        cause: error,
-      })
-    }
+    const session = await openSession(
+      {
+        tool: kind,
+        login,
+        agent: { id: provider.id, name: provider.name },
+        mode: thread.mode,
+        model: thread.model || null,
+        effort: levelOf(kind, thread.effort),
+        thread: thread.id,
+        ...(thread.without?.length ? { without: thread.without } : {}),
+        ...(thread.only ? { only: thread.only } : {}),
+        ...(thread.space ? { space: thread.space } : {}),
+      },
+      (said) => {
+        if (box.live?.hear) box.live.hear(said)
+        else (box.live?.early ?? early).push(said)
+      },
+    )
     const live: Live = {
       session,
       reach: reachOf(thread),
@@ -241,7 +232,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       failed(error)
       return
     }
-    const read: (line: string) => Read = readerOf(kind)
+    const read: (line: string) => Read = PROGRAMS[kind].reader()
     const heard: Read = {}
     let answered = ''
     let named = false
@@ -263,11 +254,8 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
           close('end')
           return
         }
-        const name = KIND_NAMES[kind]
-        const words =
-          troubleOf(name, PLANS[kind], heard, { code: 1, timedOut: false, stopped: false, err: '' }, !!answered) ??
-          'The model did not answer.'
-        close('error', words)
+        const end = { code: 1, timedOut: false, stopped: false, err: '' }
+        close('error', troubleOf(kind, heard, end, !!answered) ?? 'The model did not answer.')
       }
       const line = (text: string) => {
         const said = read(text)
@@ -355,9 +343,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
             close('stopped')
             return
           }
-          const words =
-            troubleOf(KIND_NAMES[kind], PLANS[kind], heard, said.end, !!answered) ?? 'The model did not answer.'
-          close('error', words)
+          close('error', troubleOf(kind, heard, said.end, !!answered) ?? 'The model did not answer.')
         }
       }
       live.hear = hear
@@ -429,7 +415,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
   return {
     async models(provider) {
       if (provider.kind !== kind) return []
-      listed = kind === 'gemini-cli' ? modelsIn(kind, null) : modelsIn(kind, await listedModels(kind, provider.id))
+      listed = await listedModels(kind, provider.id)
       return listed.map((one) => ({ ...one, window: one.window ?? windows.get(one.id) ?? null }))
     },
     send: run,
@@ -445,7 +431,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       const live = sessions.get(thread.id)
       if (!live || live.session.ended || running.has(thread.id) || signal.aborted) return
       await new Promise<void>((resolve) => {
-        const read: (line: string) => Read = readerOf(kind)
+        const read: (line: string) => Read = PROGRAMS[kind].reader()
         const timer = setTimeout(() => done(), 120_000)
         const done = () => {
           clearTimeout(timer)
