@@ -2,8 +2,8 @@ import { type AgentAsked, portOf } from '@orden/contracts'
 import { actOf } from '../../../agent-protocol/src/api'
 import { hearAgents, verdictOn } from '../../../automation/src/api'
 import { invoke } from '../../../platform/src/api'
-import { type Part, type Question, record, type ToolOutput } from '../../../ai-providers/src/api'
-import { halted } from './transcript'
+import { type Part, present, type Question, record, type ToolOutput } from '../../../ai-providers/src/api'
+import { until } from './stopping'
 
 const OPENCODE = 'per_'
 const READER = 'ask_'
@@ -47,8 +47,7 @@ export function askedResult(asked: Asked): ToolOutput {
     error: false,
     approval: asked.id,
     ...(asked.questions ? { questions: asked.questions } : { category: asked.category }),
-    ...(asked.site ? { site: asked.site } : {}),
-    ...(asked.summary ? { asks: asked.summary } : {}),
+    ...present({ site: asked.site, asks: asked.summary }),
   }
 }
 const reader = () => {
@@ -82,9 +81,8 @@ export const crateAnswers: Answers = {
       )
     }
     if (id.startsWith(READER)) {
-      if (allow) return false
-      await replyTo(id, null)
-      return true
+      if (!allow) await replyTo(id, null)
+      return !allow
     }
     return invoke('agents_answer', { id, allow, always: always ? 'thread' : null }).then(
       () => true,
@@ -96,7 +94,10 @@ export const crateAnswers: Answers = {
       await reader()?.gone(id, signal)
       return !signal.aborted
     }
-    return Promise.race([verdictOn(id), halted(signal, false)])
+    return until(signal, verdictOn(id)).catch((error: unknown) => {
+      if (signal.aborted) return false
+      throw error
+    })
   },
   async asked(of, on) {
     const theirs = (one: { agent: string; thread?: string }) => one.agent === of.agent && one.thread === of.thread
@@ -106,7 +107,7 @@ export const crateAnswers: Answers = {
     const unhear = await hearAgents((event) => {
       if (event.kind !== 'asked' || !theirs(event.approval)) return
       const { id, verb = '', category, site, summary } = event.approval
-      on({ id, verb, category, ...(site ? { site } : {}), ...(summary ? { summary } : {}) })
+      on({ id, verb, category, ...present({ site, summary }) })
     }).catch((error: unknown) => {
       unasked?.()
       throw error

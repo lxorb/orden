@@ -47,11 +47,6 @@ export function youTurn(thread: Thread, draft: Draft, more: Partial<Turn> = {}):
   const { effort, mode } = thread
   return { id: crypto.randomUUID(), role: 'you', at: Date.now(), draft, parts: [], effort, mode, ...more }
 }
-export const halted = <T>(signal: AbortSignal, as: T): Promise<T> =>
-  new Promise((resolve) => {
-    if (signal.aborted) resolve(as)
-    else signal.addEventListener('abort', () => resolve(as), { once: true })
-  })
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const MARK = 'untrusted'
 function attribute(label: string): string {

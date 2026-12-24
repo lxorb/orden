@@ -1,10 +1,11 @@
 import { agentArguments } from '../../../agent-protocol/src/api'
 import { isDesktop, invoke } from '../../../platform/src/api'
 import type { Provider } from '../../../ai-providers/src/api'
-import { rightsKey } from '../../../ai-providers/src/api'
+import { list, present, rightsKey } from '../../../ai-providers/src/api'
 import type { Mode, Thread, ToolOutput } from '../../../ai-providers/src/api'
 import { heardTools } from './outside'
 import { reachOf } from './reach'
+import { errorText } from './transcript'
 import { record, text, type ToolDef } from './wire'
 
 export interface Tools {
@@ -33,52 +34,43 @@ function toolIn(value: unknown): ToolDef | null {
 }
 export function outputIn(value: unknown): ToolOutput {
   const result = record(value)
-  const content = Array.isArray(result.content) ? result.content.map(record) : []
+  const content = list(result.content).map(record)
   const given = record(result._meta)
   const meta = record(given['so.orden.Orden/answer'])
   const said = record(meta.result)
   const approval = meta.status === 'needs_approval' ? text(meta.approval) : ''
+  const about = { approval, category: text(meta.category), site: text(meta.site), asks: text(meta.summary) }
   return {
-    text: content
-      .filter((one) => one.type === 'text')
-      .map((one) => text(one.text))
-      .join('\n'),
+    text: content.flatMap((one) => (one.type === 'text' ? [text(one.text)] : [])).join('\n'),
     images: content
       .filter((one) => one.type === 'image')
       .map((one) => ({ mime: text(one.mimeType) || 'image/png', data: text(one.data) })),
     error: result.isError === true,
-    ...(approval ? { approval } : {}),
-    ...(said.waiting === true && text(said.id) ? { waits: text(said.id) } : {}),
-    ...(approval && text(meta.category) ? { category: text(meta.category) } : {}),
-    ...(approval && text(meta.site) ? { site: text(meta.site) } : {}),
-    ...(approval && text(meta.summary) ? { asks: text(meta.summary) } : {}),
+    ...present({ waits: said.waiting === true && text(said.id), ...(approval ? about : {}) }),
   }
 }
+const refused = (text: string): ToolOutput => ({ text, images: [], error: true })
 export const crateTools: Tools = {
   async list(provider, mode) {
     if (!isDesktop) return { instructions: '', tools: [] }
     const listed = record(await invoke<unknown>('ai_agent_tools', { agent: agentOf(provider), mode }))
-    const given = Array.isArray(listed.tools) ? listed.tools : []
-    const tools = given.map(toolIn).filter((one): one is ToolDef => one !== null)
+    const tools = list(listed.tools)
+      .map(toolIn)
+      .filter((one): one is ToolDef => one !== null)
     heardTools(tools)
     return { instructions: text(listed.instructions), tools }
   },
   async context(provider, thread) {
     if (!isDesktop) return ''
     const said = await invoke<unknown>('ai_agent_context', { agent: agentOf(provider), thread })
-    return Array.isArray(said)
-      ? said
-          .map(outputIn)
-          .filter((one) => !one.error && one.text)
-          .map((one) => one.text)
-          .join('\n\n')
-      : ''
+    const heard = list(said).map(outputIn)
+    return heard.flatMap((one) => (one.error || !one.text ? [] : [one.text])).join('\n\n')
   },
   async call(provider, mode, name, args, thread) {
     try {
       if (name === 'run_agent' || name === 'agent_result') {
         const checked = agentArguments(name, record(args))
-        if ('refused' in checked) return { text: checked.refused, images: [], error: true }
+        if ('refused' in checked) return refused(checked.refused)
         const { answerText, helperHere } = await import('../helpers/run')
         const answered = await helperHere(name, checked.args, { thread: thread.id, mode, ...reachOf(thread) })
         return {
@@ -98,11 +90,7 @@ export const crateTools: Tools = {
       })
       return outputIn(answered)
     } catch (error) {
-      return {
-        text: error instanceof Error ? error.message : String(error),
-        images: [],
-        error: true,
-      }
+      return refused(errorText(error))
     }
   },
 }

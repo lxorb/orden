@@ -1,6 +1,7 @@
 import { atMoment } from '../../../platform/src/api'
 import { whilePursuing } from '../chat/claims'
-import { halted, readOutside } from '../chat/transcript'
+import { until } from '../chat/stopping'
+import { readOutside } from '../chat/transcript'
 import type { Goal, GoalState, Thread } from '../../../ai-providers/src/api'
 import { tokens } from './account'
 import { askOnce } from './conversation'
@@ -21,7 +22,8 @@ const GOAL_WORDS: Record<GoalState, string> = {
 const goalLine = ({ state }: Goal, more: string) => `◎ ${GOAL_WORDS[state]}${more && `: ${more}`}`
 async function waitFor(ms: number, signal: AbortSignal): Promise<void> {
   let stop = (): void => undefined
-  await Promise.race([halted(signal, undefined), new Promise<void>((done) => (stop = atMoment(Date.now() + ms, done)))])
+  const moment = new Promise<void>((done) => (stop = atMoment(Date.now() + ms, done)))
+  await until(signal, moment).catch(() => undefined)
   stop()
 }
 function goalStatus(goal: Goal): string {

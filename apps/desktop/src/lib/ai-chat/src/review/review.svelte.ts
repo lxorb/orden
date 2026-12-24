@@ -1,4 +1,4 @@
-import { unawaited, untilLoaded } from '@orden/contracts'
+import { unawaited } from '@orden/contracts'
 import { SvelteSet } from 'svelte/reactivity'
 import { carryIntoEditors, type SharedDoc, StateEffect } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
@@ -10,7 +10,7 @@ import { type NoteDoc } from '../../../documents/src/api'
 import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
 import { forgetCutCompaction } from '../chat/threads'
 import { readOutside, SUMMED_OUTSIDE, toldTurn } from '../chat/transcript'
-import type { Thread, Turn } from '../../../ai-providers/src/api'
+import { ai, present, type Thread, type Turn } from '../../../ai-providers/src/api'
 import { cutForEdit, switchBranch as switchTail } from './branches'
 import {
   agentOf,
@@ -109,14 +109,8 @@ class Review {
         if (open) track.catchUp(open)
         for (const id of track.ids) {
           const thread = track.threadOf(id)
-          edits.push({
-            id,
-            agent,
-            path,
-            at: track.madeAt(id),
-            spots: track.spansOf(id),
-            ...(thread ? { thread } : {}),
-          })
+          const at = track.madeAt(id)
+          edits.push({ id, agent, path, at, spots: track.spansOf(id), ...present({ thread }) })
         }
       }
     }
@@ -255,13 +249,8 @@ class Review {
       const fading = this.fading.has(edit.id)
       if ((this.kept.has(edit.id) || this.direct.has(edit.id)) && !fading) continue
       for (const spot of edit.spots) {
-        marks.push({
-          id: edit.id,
-          from: spot.from,
-          to: spot.to,
-          removed: spot.removed,
-          ...(fading ? { fading: true } : {}),
-        })
+        const { from, to, removed } = spot
+        marks.push({ id: edit.id, from, to, removed, ...present({ fading }) })
       }
     }
     return marks
@@ -426,7 +415,6 @@ async function alone(
   )
 }
 async function rewound(thread: Thread): Promise<void> {
-  const { ai } = await untilLoaded(() => import('../../../ai-providers/src/api'))
   const provider = ai.provider(thread.provider)
   if (!provider) return
   const engine = await engineOf(provider.kind).catch(() => null)

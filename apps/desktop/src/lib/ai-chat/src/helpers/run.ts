@@ -2,7 +2,7 @@ import { type OverWhy, overWhy } from '@orden/contracts'
 import { covers, fullPermissions, siteNamed, siteRule, strictnessOf } from '../../../automation/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
-import { isEffort, type Mode, text as textIn, type Thread, usable, ai } from '../../../ai-providers/src/api'
+import { isEffort, type Mode, present, text as textIn, type Thread, usable, ai } from '../../../ai-providers/src/api'
 import { answerFor, type Helper, helpers } from './helpers.svelte'
 import { atMost } from '../chat/stopping'
 import type { Offered } from './route'
@@ -77,7 +77,7 @@ export function offeredWithin(
 ): Offered[] {
   if (!reach) return [...listed]
   const kept = all?.find((one) => one.id === reach.id)
-  const asker = kept ? { ...kept, ...(reach.mode ? { mode: reach.mode } : {}) } : reach
+  const asker = kept ? { ...kept, ...present({ mode: reach.mode }) } : reach
   return listed.filter(({ provider }) => {
     if (provider.id === parent) return true
     const theirs = all === null ? null : grantOf(all, provider.id)
@@ -154,16 +154,13 @@ export async function runAgent(args: Record<string, unknown>, asker: Asker, over
     .start(
       {
         parent,
-        ...(asker.thread ? { asking: asker.thread } : {}),
         space,
         prompt,
         description: word(args, 'description'),
         model: first(word(args, 'model'), profile?.model),
-        ...(isEffort(effort) ? { effort } : {}),
         mode: parent?.mode ?? asker.mode,
-        ...(asker.without ? { without: asker.without } : {}),
-        ...(asker.only ? { only: asker.only } : {}),
-        ...(instructions ? { instructions } : {}),
+        ...present({ asking: asker.thread, without: asker.without, only: asker.only, instructions }),
+        ...(isEffort(effort) ? { effort } : {}),
       },
       {
         offered: async () => offeredWithin(await offered(over), reach, parent?.provider ?? null, all),
