@@ -47,6 +47,8 @@ function sortedIn(saved: unknown): Sorting | null {
   const kept = prioritiesOf(saved)
   return kept.lessons.length || Object.keys(kept.assigned).length ? kept : null
 }
+const alike = (one: Assigned | undefined, other: Assigned | undefined) =>
+  one?.level === other?.level && one?.by === other?.by && one?.at === other?.at
 export class Priorities {
   private readonly kept = new KeptByAccount(KEY, sortedIn, prioritiesOf(null), (one) =>
     written(wasOn(stored(KEY)), one ?? prioritiesOf(null)),
@@ -93,11 +95,12 @@ export class Priorities {
     if (held && held.at >= last.at) return held.level
     const level = levelIn(await asker(priorityAsk(title, newest, this.lessons)))
     if (!level) return null
-    this.kept.change((now) => ({
-      ...now,
-      assigned: { ...now.assigned, [chat]: { level, by: 'ai', at: last.at } },
-    }))
-    return level
+    this.kept.change((now) =>
+      alike(now.assigned[chat], held)
+        ? { ...now, assigned: { ...now.assigned, [chat]: { level, by: 'ai', at: last.at } } }
+        : now,
+    )
+    return this.levelOf(chat)
   }
 }
 export const priorities = new Priorities()
