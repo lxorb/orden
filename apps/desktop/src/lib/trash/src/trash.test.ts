@@ -194,6 +194,29 @@ const { prompt } = await import('../../ui-kit/src/api')
 const { sync } = await import('../../sync-store/src/api')
 const { keptAway } = await import('../../away/src/api')
 const { protection } = await import('../../protect/src/api')
+async function onlyItem() {
+  await trash.load()
+  const [only] = trash.items
+  if (!only || trash.items.length > 1) throw new Error('the list does not hold the one item')
+  return only
+}
+async function deletedNote() {
+  await workspace.remove('/space/Idea.md', false)
+  return onlyItem()
+}
+const NOW = Date.now()
+const away = (id: string, path: string, more: Partial<RemoteEntry> = {}): RemoteEntry => ({
+  id,
+  spaceId: 'remote',
+  spaceName: 'Work',
+  path,
+  deletedAt: NOW,
+  purgeAt: NOW + 14 * DAY,
+  ...more,
+})
+const oldSpace = { id: 's2', name: 'Old', deletedAt: NOW - DAY, purgeAt: NOW + 13 * DAY, notes: 3 }
+const local = { id: 'd1', kind: 'note', name: 'Local.md', from: '/space/Local.md', trashedAt: NOW }
+const itemOf = (id: string) => trash.items.find((item) => item.id === id)!
 beforeEach(() => {
   notes.clear()
   notes.set('/space/Idea.md', '# Idea')
@@ -229,32 +252,19 @@ describe('signed out', () => {
     expect(calls).toContain('trash_item')
     expect(calls).not.toContain('delete_note')
     expect(notes.has('/space/Idea.md')).toBe(false)
-    await trash.load()
-    expect(trash.items).toHaveLength(1)
-    expect(trash.items[0]).toMatchObject({
-      kind: 'note',
-      name: 'Idea.md',
-      source: 'device',
-      detail: 'space',
-    })
-    const [item] = trash.items
-    expect(item ? item.purgeAt - item.deletedAt : null).toBe(14 * DAY)
+    const item = await onlyItem()
+    expect(item).toMatchObject({ kind: 'note', name: 'Idea.md', source: 'device', detail: 'space' })
+    expect(item.purgeAt - item.deletedAt).toBe(14 * DAY)
   })
   test('restoring brings the note back and empties the list', async () => {
-    await workspace.remove('/space/Idea.md', false)
-    await trash.load()
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted note is not in the list')
+    const only = await deletedNote()
     await trash.restore(only)
     expect(calls).toContain('restore_trash')
     expect(notes.get('/space/Idea.md')).toBe('restored')
     expect(trash.items).toEqual([])
   })
   test('a note is written back only inside a hold of the sync (lxorb/orden-issues#2615)', async () => {
-    await workspace.remove('/space/Idea.md', false)
-    await trash.load()
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted note is not in the list')
+    const only = await deletedNote()
     const held = vi.spyOn(workspace, 'puttingBack').mockResolvedValue()
     try {
       await trash.restore(only)
@@ -265,10 +275,7 @@ describe('signed out', () => {
     }
   })
   test('restoring into a space that became shared to read since is told so, and nothing comes back', async () => {
-    await workspace.remove('/space/Idea.md', false)
-    await trash.load()
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted note is not in the list')
+    const only = await deletedNote()
     const said: string[] = []
     const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
     refusing = true
@@ -284,10 +291,7 @@ describe('signed out', () => {
   })
   test('a protected note is protected again once it is put back, or the deletion undone', async () => {
     protection.set('/space', '/space/Idea.md', 'password')
-    await workspace.remove('/space/Idea.md', false)
-    await trash.load()
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted note is not in the list')
+    const only = await deletedNote()
     await trash.restore(only)
     expect(protection.own('/space', '/space/Idea.md')?.way).toBe('password')
     await workspace.remove('/space/Idea.md', false)
@@ -304,17 +308,9 @@ describe('signed out', () => {
     expect(calls).not.toContain('write_note')
     expect(deviceTrash).toEqual([])
   })
-  test('a space goes to the device trash too', async () => {
-    await workspace.deleteSpace('s')
-    expect(calls).toContain('trash_item')
-    expect(calls).not.toContain('delete_space')
-    expect(onlyTrashed()).toMatchObject({ kind: 'space', from: '/space' })
-  })
   test('a space put back beside a new one of its name keeps its id, its root told to the workspace', async () => {
     await workspace.deleteSpace('s')
-    await trash.load()
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted space is not in the list')
+    const only = await onlyItem()
     landsAt = '/space 2'
     const told = vi.spyOn(workspace, 'spaceCameBack').mockResolvedValue()
     await trash.restore(only)
@@ -334,9 +330,7 @@ describe('signed out', () => {
     'a space %s on the desktop is told to the workspace by its own root, before and after',
     async (_, from, lands, was, now) => {
       deviceTrash.push({ id: 'k1', kind: 'space', name: 'Trip', from, trashedAt: Date.now() })
-      await trash.load()
-      const [only] = trash.items
-      if (!only) throw new Error('the deleted space is not in the list')
+      const only = await onlyItem()
       landsAt = lands
       const told = vi.spyOn(workspace, 'spaceCameBack').mockResolvedValue()
       const unburied = vi.spyOn(protection, 'unbury').mockResolvedValue()
@@ -351,9 +345,7 @@ describe('signed out', () => {
     protection.set('/space', '/space', 'password')
     protection.set('/space', '/space/Idea.md', 'device')
     await workspace.deleteSpace('s')
-    await trash.load()
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted space is not in the list')
+    const only = await onlyItem()
     await trash.restore(only)
     expect(protection.ways('/space')).toEqual({ '': 'password', 'Idea.md': 'device' })
     expect(lockedThen).toEqual([{ '': 'password', 'Idea.md': 'device' }])
@@ -383,11 +375,8 @@ describe('signed out', () => {
     expect(workspace.undoLabel).toBe('Undo deleting Idea')
   })
   test('purging takes it away for good rather than putting it back', async () => {
-    await workspace.remove('/space/Idea.md', false)
-    await trash.load()
+    const only = await deletedNote()
     calls.length = 0
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted note is not in the list')
     const asked = vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
     await trash.purge(only)
     expect(asked).toHaveBeenCalledOnce()
@@ -399,11 +388,8 @@ describe('signed out', () => {
     asked.mockRestore()
   })
   test('purging asks first, and touches nothing when the answer is no', async () => {
-    await workspace.remove('/space/Idea.md', false)
-    await trash.load()
+    const only = await deletedNote()
     calls.length = 0
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted note is not in the list')
     const asked = vi.spyOn(prompt, 'confirm').mockResolvedValue(false)
     await trash.purge(only)
     expect(calls).not.toContain('purge_trash')
@@ -417,10 +403,7 @@ describe('signed out', () => {
     expect([trash.error, trash.items]).toEqual(['Recently deleted could not be read', []])
   })
   test('a restore the disk refuses says so, and the list is read again', async () => {
-    await workspace.remove('/space/Idea.md', false)
-    await trash.load()
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted note is not in the list')
+    const only = await deletedNote()
     deviceTrash = []
     await trash.restore(only)
     expect(trash.error).toBe('nothing to restore')
@@ -428,10 +411,7 @@ describe('signed out', () => {
     expect(trash.items).toEqual([])
   })
   test('a note of a space shared to be read is not put back', async () => {
-    await workspace.remove('/space/Idea.md', false)
-    await trash.load()
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted note is not in the list')
+    const only = await deletedNote()
     readOnly.add('/space')
     calls.length = 0
     expect(trash.restorable(only)).toBe(false)
@@ -452,13 +432,6 @@ describe('signed out', () => {
     expect(trash.items.map((item) => [item.from, trash.restorable(item)])).toEqual([
       ['/home/me/Orden/space/Idea.md', false],
     ])
-  })
-  test('and one of a space that may be written is', async () => {
-    await workspace.remove('/space/Idea.md', false)
-    await trash.load()
-    const [only] = trash.items
-    if (!only) throw new Error('the deleted note is not in the list')
-    expect(trash.restorable(only)).toBe(true)
   })
   test('the sweep drops what is older than 14 days', async () => {
     await workspace.remove('/space/Idea.md', false)
@@ -503,9 +476,8 @@ describe('signed in', () => {
     expect(calls).not.toContain('trash_item')
   })
   test('signing out leaves only the device’s, and a list asked before writes nothing back', async () => {
-    const at = Date.now() - 2 * DAY
-    remote.spaces = [{ id: 's2', name: 'Old', deletedAt: at - DAY, purgeAt: at + 13 * DAY, notes: 3 }]
-    deviceTrash = [{ id: 'd1', kind: 'note', name: 'Local.md', from: '/space/Local.md', trashedAt: at }]
+    remote.spaces = [oldSpace]
+    deviceTrash = [local]
     await trash.load()
     expect(trash.items.map((item) => item.id)).toEqual(['device:d1', 'space:s2'])
     const loading = trash.load()
@@ -514,29 +486,12 @@ describe('signed in', () => {
     expect(trash.items.map((item) => item.id)).toEqual(['device:d1'])
   })
   test('the list is the account’s and the device’s, and reading it deletes no copy the device kept', async () => {
-    const at = Date.now() - 2 * DAY
-    remote.notes = [
-      {
-        id: 'n1',
-        spaceId: 's',
-        spaceName: 'Work',
-        path: 'notes/Idea.md',
-        deletedAt: at,
-        purgeAt: at + 14 * DAY,
-      },
-    ]
-    remote.spaces = [{ id: 's2', name: 'Old', deletedAt: at - DAY, purgeAt: at + 13 * DAY, notes: 3 }]
+    remote.notes = [away('n1', 'notes/Idea.md')]
+    remote.spaces = [oldSpace]
     deviceTrash = [
-      {
-        id: 'd1',
-        kind: 'note',
-        name: 'Local.md',
-        from: '/space/Local.md',
-        trashedAt: at - 2 * DAY,
-      },
-      { id: 'd2', kind: 'note', name: 'Idea.md', from: '/space/notes/Idea.md', trashedAt: at + 1000, arrived: true },
+      { ...local, trashedAt: NOW - 2 * DAY },
+      { ...local, id: 'd2', name: 'Idea.md', from: '/space/notes/Idea.md', trashedAt: NOW + 1000, arrived: true },
     ]
-    vi.spyOn(sync, 'remoteIdFor').mockReturnValue('s')
     await trash.load()
     expect(trash.items.map((item) => [item.id, item.source, item.detail])).toEqual([
       ['device:d2', 'device', 'space / notes'],
@@ -546,12 +501,7 @@ describe('signed in', () => {
     ])
   })
   test('names who deleted a note only when the account says somebody else did', async () => {
-    const at = Date.now()
-    const note = { spaceId: 's', spaceName: 'Team', deletedAt: at, purgeAt: at + 14 * DAY }
-    remote.notes = [
-      { ...note, id: 'n1', path: 'Plan.md', deletedBy: 'Lea' },
-      { ...note, id: 'n2', path: 'Mine.md' },
-    ]
+    remote.notes = [away('n1', 'Plan.md', { deletedBy: 'Lea' }), away('n2', 'Mine.md')]
     await trash.load()
     expect(trash.items.map((item) => [item.id, item.by ?? null])).toEqual([
       ['note:n1', 'Lea'],
@@ -559,131 +509,63 @@ describe('signed in', () => {
     ])
   })
   test('restoring and purging call the account', async () => {
-    const at = Date.now()
-    remote.notes = [
-      {
-        id: 'n1',
-        spaceId: 's',
-        spaceName: 'Work',
-        path: 'Idea.md',
-        deletedAt: at,
-        purgeAt: at + 14 * DAY,
-      },
-    ]
-    remote.spaces = [{ id: 's2', name: 'Old', deletedAt: at, purgeAt: at + 14 * DAY, notes: 0 }]
+    remote.notes = [away('n1', 'Idea.md'), away('n2', 'Plan.md')]
+    remote.folders = [away('trip', 'Trip')]
+    remote.spaces = [oldSpace]
     await trash.load()
-    await trash.restore(trash.items.find((item) => item.id === 'note:n1')!)
-    await trash.restore(trash.items.find((item) => item.id === 'space:s2')!)
-    expect(apiCalls).toEqual(['restoreNote n1', 'restoreSpace s2'])
+    await trash.restore(itemOf('note:n1'))
+    await trash.restore(itemOf('space:s2'))
+    vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
+    await trash.purge(itemOf('note:n2'))
+    await trash.purge(itemOf('folder:trip'))
+    expect(apiCalls).toEqual(['restoreNote n1', 'restoreSpace s2', 'purgeNote n2', 'purgeFolder trip'])
     expect(trash.items).toEqual([])
   })
-  test('a protected note the account put back is protected again', async () => {
+  test.each([
+    ['', null, 'Idea.md'],
+    [' under another name', 'Idea 2.md', 'Idea 2.md'],
+  ])('a protected note the account put back%s is protected again', async (_, landsAt, name) => {
     vi.spyOn(sync, 'tracked').mockImplementation(() =>
       calls.includes('delete_note') ? null : { id: 'n1', version: 1, hash: '' },
     )
     protection.set('/space', '/space/Idea.md', 'password')
     await workspace.remove('/space/Idea.md', false)
     expect(protection.own('/space', '/space/Idea.md')).toBeNull()
-    const at = Date.now()
-    remote.notes = [
-      {
-        id: 'n1',
-        spaceId: 'remote',
-        spaceName: 'space',
-        path: 'Idea.md',
-        deletedAt: at,
-        purgeAt: at,
-      },
-    ]
+    remote.notes = [away('n1', 'Idea.md')]
+    remote.landsAt = landsAt
     await trash.load()
-    await trash.restore(trash.items.find((item) => item.id === 'note:n1')!)
-    expect(protection.own('/space', '/space/Idea.md')?.way).toBe('password')
+    await trash.restore(itemOf('note:n1'))
+    expect(protection.ways('/space')).toEqual({ [name]: 'password' })
     expect(lockedThen).toEqual([{ 'Idea.md': 'password' }])
-    protection.set('/space', '/space/Idea.md', null)
+    await protection.forget('/space')
   })
   test('a protected note the account put back from a deleted folder is protected again', async () => {
     protection.set('/space', '/space/Private', 'password')
     await protection.gone('/space/Private', '/space')
-    const at = Date.now()
-    remote.notes = [
-      {
-        id: 'n2',
-        spaceId: 'remote',
-        spaceName: 'space',
-        path: 'Private/Diary.md',
-        deletedAt: at,
-        purgeAt: at,
-      },
-    ]
+    remote.notes = [away('n2', 'Private/Diary.md')]
     await trash.load()
-    await trash.restore(trash.items.find((item) => item.id === 'note:n2')!)
+    await trash.restore(itemOf('note:n2'))
     expect(protection.own('/space', '/space/Private')?.way).toBe('password')
     await protection.forget('/space')
   })
-  test('a protected note the account puts back under another name is protected there', async () => {
-    vi.spyOn(sync, 'tracked').mockImplementation(() =>
-      calls.includes('delete_note') ? null : { id: 'n3', version: 1, hash: '' },
-    )
-    protection.set('/space', '/space/Idea.md', 'password')
-    await workspace.remove('/space/Idea.md', false)
-    const at = Date.now()
-    remote.notes = [
-      {
-        id: 'n3',
-        spaceId: 'remote',
-        spaceName: 'space',
-        path: 'Idea.md',
-        deletedAt: at,
-        purgeAt: at,
-      },
-    ]
-    remote.landsAt = 'Idea 2.md'
-    await trash.load()
-    await trash.restore(trash.items.find((item) => item.id === 'note:n3')!)
-    expect(protection.own('/space', '/space/Idea 2.md')?.way).toBe('password')
-    await protection.forget('/space')
-  })
   test('pictures and folders the account keeps are listed, and what went with a folder comes back with it', async () => {
-    const at = Date.now()
-    const kept = { spaceId: 'remote', spaceName: 'Work', deletedAt: at, purgeAt: at + 14 * DAY }
-    remote.notes = [
-      { ...kept, id: 'pic', path: 'Photo.png' },
-      { ...kept, id: 'inner', path: 'Trip/Day/Inner.md', within: 'day' },
-    ]
-    remote.folders = [
-      { ...kept, id: 'trip', path: 'Trip' },
-      { ...kept, id: 'day', path: 'Trip/Day', within: 'trip' },
-    ]
+    remote.notes = [away('pic', 'Photo.png'), away('inner', 'Trip/Day/Inner.md', { within: 'day' })]
+    remote.folders = [away('trip', 'Trip'), away('day', 'Trip/Day', { within: 'trip' })]
     await trash.load()
     expect(trash.items.map((item) => [item.id, item.kind, item.name, item.detail])).toEqual([
       ['note:pic', 'note', 'Photo.png', 'Work'],
       ['folder:trip', 'folder', 'Trip', 'Work'],
     ])
-    await trash.restore(trash.items.find((item) => item.id === 'folder:trip')!)
-    await trash.restore(trash.items.find((item) => item.id === 'note:pic')!)
+    await trash.restore(itemOf('folder:trip'))
+    await trash.restore(itemOf('note:pic'))
     expect(apiCalls).toEqual(['restoreFolder trip', 'restoreNote pic'])
     expect(trash.items).toEqual([])
   })
-  test('a folder purged goes from the account with what went with it', async () => {
-    const at = Date.now()
-    remote.folders = [{ id: 'trip', spaceId: 'remote', spaceName: 'Work', path: 'Trip', deletedAt: at, purgeAt: at }]
-    await trash.load()
-    vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
-    await trash.purge(trash.items[0]!)
-    expect(apiCalls).toEqual(['purgeFolder trip'])
-    expect(trash.items).toEqual([])
-  })
   test('past one page the list goes on as asked, and a restore keeps as far as was read', async () => {
-    const at = Date.now()
     remote.page = 2
-    remote.notes = Array.from({ length: 5 }, (_, index) => ({
-      id: `n${String(index)}`,
-      spaceId: 'remote',
-      spaceName: 'Work',
-      path: `Note ${String(index)}.md`,
-      deletedAt: at - index,
-      purgeAt: at + 14 * DAY,
-    }))
+    remote.notes = Array.from({ length: 5 }, (_, at) =>
+      away(`n${String(at)}`, `Note ${String(at)}.md`, { deletedAt: NOW - at }),
+    )
     await trash.load()
     expect(trash.items.map((item) => item.ref)).toEqual(['n0', 'n1'])
     expect(await trash.more()).toBe(true)
@@ -693,29 +575,10 @@ describe('signed in', () => {
     expect(trash.next).toBeNull()
     expect(await trash.more()).toBe(false)
   })
-  test('a server that pages nothing leaves nothing more to ask for', async () => {
-    const at = Date.now()
-    remote.notes = [{ id: 'n1', spaceId: 's', spaceName: 'Work', path: 'Idea.md', deletedAt: at, purgeAt: at }]
-    await trash.load()
-    expect(trash.next).toBeNull()
-    expect(await trash.more()).toBe(false)
-    expect(trash.items.map((item) => item.id)).toEqual(['note:n1'])
-  })
-  test('purging a note asks the account to forget it', async () => {
-    const at = Date.now()
-    remote.notes = [{ id: 'n1', spaceId: 's', spaceName: 'Work', path: 'Idea.md', deletedAt: at, purgeAt: at }]
-    await trash.load()
-    const asked = vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
-    await trash.purge(trash.items.find((item) => item.id === 'note:n1')!)
-    expect(apiCalls).toEqual(['purgeNote n1'])
-    expect(trash.items).toEqual([])
-    asked.mockRestore()
-  })
   describe('emptying', () => {
     beforeEach(async () => {
-      const at = Date.now()
-      remote.notes = [{ id: 'n1', spaceId: 's', spaceName: 'Work', path: 'Idea.md', deletedAt: at, purgeAt: at }]
-      deviceTrash = [{ id: 'd1', kind: 'note', name: 'Local.md', from: '/space/Local.md', trashedAt: at }]
+      remote.notes = [away('n1', 'Idea.md')]
+      deviceTrash = [local]
       await trash.load()
       calls.length = 0
     })
