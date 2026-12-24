@@ -343,24 +343,27 @@ function markdownFound(
     targetTo: targetFrom + target.length,
   }
 }
-function blanked(text: string, mark: string, endOf: (at: number, after: number) => number): string {
+function blanked(text: string, mark: RegExp, endOf: (at: number, after: number) => number): string {
+  const marks = new RegExp(mark, 'g')
   let out = ''
   let after = 0
-  for (let at = text.indexOf(mark); at !== -1;) {
-    const end = endOf(at, after)
-    if (end !== -1) {
-      out += text.slice(after, at) + text.slice(at, end).replace(/[^\n]/g, ' ')
-      after = end
-    }
-    at = text.indexOf(mark, end === -1 ? at + 1 : end)
+  for (let found = marks.exec(text); found; found = marks.exec(text)) {
+    const end = endOf(found.index, after)
+    if (end === -1) continue
+    out += text.slice(after, found.index) + text.slice(found.index, end).replace(/[^\n]/g, ' ')
+    after = marks.lastIndex = end
   }
   return out + text.slice(after)
 }
 function commentsBlanked(text: string): string {
   const last = text.lastIndexOf('-->')
-  return blanked(text, '<!--', (at) => (at + 4 > last ? -1 : text.indexOf('-->', at + 4) + 3))
+  return blanked(text, /<!--/, (at) => (at + 4 > last ? -1 : text.indexOf('-->', at + 4) + 3))
 }
-const mathsBlanked = (text: string): string => blanked(text, '$', (at, after) => mathsEnd(text, at, after))
+const MATHS_OR_WIKILINK = new RegExp(String.raw`\$|(?<!\\)\[\[${WIKILINK_INNER}\]\]`)
+const mathsBlanked = (text: string): string =>
+  text.includes('$')
+    ? blanked(text, MATHS_OR_WIKILINK, (at, after) => (text[at] === '$' ? mathsEnd(text, at, after) : -1))
+    : text
 function mathsEnd(text: string, at: number, after: number): number {
   if (escaped(text, after, at)) return -1
   if (text[at + 1] === '$') {

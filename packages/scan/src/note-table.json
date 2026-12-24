@@ -17,6 +17,33 @@
     }
   ],
   ["v1.2 plan.md", "# Plan\n\nWords.\n", { "name": "v1.2 plan", "headings": ["Plan"] }],
+  [
+    "Sums.md",
+    "[[Cost $a$ b]], [[a $x]] or [[b y$]], not $a [[c$ d]] $e [[f$]]\n",
+    {
+      "name": "Sums",
+      "links": [
+        {
+          "kind": "wikilink",
+          "target": "Cost $a$ b",
+          "line": 0,
+          "text": "[[Cost $a$ b]], [[a $x]] or [[b y$]], not $a [[c$ d]] $e [[f$]]"
+        },
+        {
+          "kind": "wikilink",
+          "target": "a $x",
+          "line": 0,
+          "text": "[[Cost $a$ b]], [[a $x]] or [[b y$]], not $a [[c$ d]] $e [[f$]]"
+        },
+        {
+          "kind": "wikilink",
+          "target": "b y$",
+          "line": 0,
+          "text": "[[Cost $a$ b]], [[a $x]] or [[b y$]], not $a [[c$ d]] $e [[f$]]"
+        }
+      ]
+    }
+  ],
   ["Plan.md", "", { "name": "Plan", "bare": true }],
   ["Plan.md", "  \n\n\t\n", { "name": "Plan", "bare": true }],
   ["Trips/Plan.md", "## Plan ##\r\n\r\n", { "name": "Plan", "headings": ["Plan"], "bare": true }],
