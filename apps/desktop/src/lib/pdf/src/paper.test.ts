@@ -92,8 +92,18 @@ class Sheet {
 }
 const gpu = vi.hoisted(() => ({ now: 0 }))
 vi.mock('../../repaints/src/api', () => ({ repaints: gpu }))
-const { closeUpOf, densityFor, holdPaper, PapersHeld, paperBytesOf, paperEdition, paperOf, paperRewritten, viewOf } =
-  await import('./paper')
+const {
+  closeUpOf,
+  densityFor,
+  holdPaper,
+  PapersHeld,
+  paperBytesOf,
+  paperEdition,
+  paperOf,
+  paperRewritten,
+  papersCaughtUp,
+  viewOf,
+} = await import('./paper')
 const AT = { file: 'Thick.pages.pdf', note: '/s/Thick.pages', root: '/s' }
 async function drawNext() {
   await settle()
@@ -150,6 +160,21 @@ describe('the pages of a paper', () => {
     expect(held.opened - before).toBe(once * (1 + more))
     held.opening = Promise.resolve()
     paperRewritten('/s/Thick.pages.pdf')
+    const good = asked()
+    await drawNext()
+    expect(await good).not.toBeNull()
+  })
+  test('of a damaged paper are asked for again once its space is looked through, and no other space', async () => {
+    held.opening = Promise.reject(Object.assign(new Error('no paper'), { name: 'InvalidPDFException' }))
+    const asked = () => paperOf(AT, 1, new AbortController().signal)
+    expect(await asked()).toBeNull()
+    held.opening = Promise.resolve()
+    const edition = paperEdition(AT)
+    papersCaughtUp('/other')
+    expect(paperEdition(AT)).toBe(edition)
+    expect(await asked()).toBeNull()
+    papersCaughtUp('/s')
+    expect(paperEdition(AT)).toBeGreaterThan(edition)
     const good = asked()
     await drawNext()
     expect(await good).not.toBeNull()
