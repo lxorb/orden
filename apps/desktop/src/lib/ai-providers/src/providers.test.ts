@@ -48,7 +48,7 @@ describe('a question', () => {
       of('anthropic'),
       'https://api.anthropic.com/v1/messages',
       { 'x-api-key': 'k', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      { model: 'm', max_tokens: 4096, stream: true, system, messages: said },
+      { model: 'm', max_tokens: 32_000, stream: true, system, messages: said },
       { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Herons' } },
     ],
     [

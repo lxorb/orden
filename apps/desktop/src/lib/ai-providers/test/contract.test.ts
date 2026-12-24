@@ -135,7 +135,7 @@ describe('a request to a provider', () => {
     const page = vi.spyOn(globalThis, 'fetch')
     const pieces = ['Hel', 'lo', ' there']
     const lines = pieces.map((one) => said(`data: ${JSON.stringify({ choices: [{ delta: { content: one } }] })}\n\n`))
-    answering(200, [...lines, { end: true }], false)
+    answering(200, [...lines, said('data: [DONE]\n\n'), { end: true }], false)
     const heard: string[] = []
     await expect(
       complete({

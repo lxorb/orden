@@ -31,16 +31,42 @@ test('a provider with no key on this device is asked nothing, neither a question
   await expect(listModels(HOSTED)).rejects.toThrow(/not set up/)
   expect(sent).toEqual([])
   key = 'sk-test'
-  answer = line({ type: 'response.output_text.delta', delta: 'said' })
+  answer = `${line({ type: 'response.output_text.delta', delta: 'said' })}\n${line({ type: 'response.completed' })}`
   expect(await complete({ provider: HOSTED, model: HOSTED.model, messages })).toBe('said')
   expect(sent).toEqual(['https://api.openai.com/v1/responses'])
 })
 test('a model on this machine wants no key, and its last line is kept though no line break follows it', async () => {
-  const piece = (content: string) => line({ choices: [{ delta: { content } }] })
-  answer = `${piece('one ')}\n${piece('two')}`
+  const piece = (content: string, finish_reason?: string) => line({ choices: [{ delta: { content }, finish_reason }] })
+  answer = `${piece('one ')}\n${piece('two', 'stop')}`
   const pieces: string[] = []
   const stream = (one: string) => pieces.push(one)
   expect(await complete({ provider: OWN, model: OWN.model, messages, stream })).toBe('one two')
   expect(pieces).toEqual(['one ', 'two'])
   expect(sent).toEqual(['http://localhost:11434/v1/chat/completions'])
+})
+const CLOSED = 'The connection closed before the answer was finished.'
+const stops = (delta: object) => line({ type: 'message_delta', delta })
+const over = (reason: string) => line({ type: 'response.incomplete', response: { incomplete_details: { reason } } })
+const chose = (finish_reason: string | null) => line({ choices: [{ delta: {}, finish_reason }] })
+const drew = (finishReason: string) => line({ candidates: [{ finishReason }] })
+test.each([
+  ['anthropic', stops({}), CLOSED],
+  ['anthropic', stops({ stop_reason: 'end_turn' }), null],
+  ['anthropic', stops({ stop_reason: 'max_tokens' }), 'Length limit'],
+  ['anthropic', stops({ stop_reason: 'refusal' }), 'Declined'],
+  ['openai', line({ type: 'response.in_progress' }), CLOSED],
+  ['openai', over('max_output_tokens'), 'Length limit'],
+  ['openai', over('content_filter'), 'Declined'],
+  ['compatible', chose(null), CLOSED],
+  ['compatible', 'data: [DONE]', null],
+  ['compatible', `${chose('length')}\ndata: [DONE]`, 'Length limit'],
+  ['gemini', line({ candidates: [{}] }), CLOSED],
+  ['gemini', drew('STOP'), null],
+  ['gemini', drew('MAX_TOKENS'), 'Length limit'],
+  ['gemini', line({ promptFeedback: { blockReason: 'OTHER' } }), 'Declined'],
+] as const)('an answer of %s ending in %s counts as whole only when it is', async (kind, last, trouble) => {
+  key = 'sk-test'
+  answer = last
+  const asking = complete({ provider: { ...OWN, kind }, model: 'm', messages })
+  await (trouble === null ? expect(asking).resolves.toBe('') : expect(asking).rejects.toThrow(trouble))
 })
