@@ -1,13 +1,13 @@
 import type { OpenHow } from '@orden/contracts'
 import { chatLinkOf } from '@orden/chats/links'
 import { account } from '../../../accounts/src/api'
-import { until } from '../../../platform/src/api'
 import { busy } from '../../../ui-kit/src/api'
 import { chatsIn, chatsOn } from '../../../gates/src/api'
 import { chatsView } from './chats-view.svelte'
 import { host } from './host'
 import { store } from './source.svelte'
 import { chatName } from '../pointers'
+import { chatsCame } from '../server'
 
 const OFF_HERE = 'Chats are off in this space. Its owner or an admin turns them on in Settings, Space.'
 export function chatsAreOn(): boolean {
@@ -25,7 +25,7 @@ export async function openChatLink(href: string, how: OpenHow = {}): Promise<voi
   const link = chatLinkOf(href)
   if (!link || !chatsAreOn()) return
   const chats = store()
-  await until(() => chats.ready)
+  await chatsCame(chats)
   const entry = chats.entry(link.chat)
   if (entry && host().opens(entry)) host().openEntry(entry, link.message, how)
   else busy.failed('that link could not be followed')
