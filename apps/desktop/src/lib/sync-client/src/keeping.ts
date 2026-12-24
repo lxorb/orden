@@ -11,7 +11,8 @@ function alwaysKept(space: SpaceState, entry: EntryRow): boolean {
 }
 export function keptHere(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!space.keepsFew || entry.local_path) return true
-  return core.hasDoc(entry.id) || core.asked.has(entry.id) || alwaysKept(space, entry)
+  if (core.hasDoc(entry.id) || core.asked.has(entry.id) || alwaysKept(space, entry)) return true
+  return space.outbox.some(({ record }) => record.t === 'merge' && record.merge.into === entry.id)
 }
 export function away(space: SpaceState, entry: EntryRow): boolean {
   if (!space.keepsFew || !holdsDocument(entry.kind) || entry.seq === null) return false
