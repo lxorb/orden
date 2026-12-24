@@ -265,6 +265,19 @@ describe('an edit to a closed note', () => {
     expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine', revOf('two!')))).toBe('rev_changed')
     expect(fileOf('log.md')).toBe('two')
   })
+  test('a whole text goes over an empty note, and over words only with the rev they were read at', async () => {
+    const { desk, disk, fileOf } = deskWith({ 'log.md': '' })
+    await writeNote(desk, anAgent(), LOG, 'one', revOf(''))
+    disk.set('/space/log.md', 'one and theirs')
+    const over = (rev: string) => writeNote(desk, anAgent(), LOG, 'mine', rev)
+    const now = expect.stringContaining(revOf('one and theirs')) as string
+    for (const rev of [revOf(''), revOf('one')]) {
+      await expect(over(rev)).rejects.toMatchObject({ code: 'rev_changed', message: now })
+    }
+    expect(fileOf('log.md')).toBe('one and theirs')
+    await over(revOf('one and theirs'))
+    expect(fileOf('log.md')).toBe('mine')
+  })
   test('is resolved against the words with one line ending, whatever the file has', async () => {
     const { desk, fileOf } = deskWith({ 'crlf.md': '# Title\r\n\r\nline one\r\nline two\r\n' })
     const answer = await editNote(desk, anAgent(), { path: 'crlf.md' }, [

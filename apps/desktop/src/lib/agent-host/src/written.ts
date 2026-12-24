@@ -1,6 +1,5 @@
 import { type Call, onDisk, writableAt, writerOf } from '../../agent-verbs/src/api'
 import { type Place, readable, Refused, unlocked } from '../../reader-verbs/src/api'
-import { revOf } from '../../agent-docs/src/api'
 import { type Changed, changeText, type Make } from '../../file-writes/src/api'
 import { fileThere, type Reached } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -37,10 +36,6 @@ export class Writing {
   get judged(): Readonly<Judged> {
     return this.#judged
   }
-}
-export async function revNow({ judged }: Writing): Promise<string> {
-  if (judged.tab === undefined && judged.reached === null) return revOf('')
-  return (await notes.readNote(at(judged), judged.reached, [])).rev
 }
 export const noteWritten = (call: Call, note: Writing, text: string, ifRev: string) =>
   notes.writeNote(writerOf(call), at(note.judged), text, ifRev, call.over)

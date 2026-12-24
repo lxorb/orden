@@ -8,7 +8,7 @@ import { bodyFor } from '@orden/markdown/note-name'
 import { notePath, joinPath, isMarkdownPath, isRecord, nameOf, shownName } from '../../platform/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { workspace } from '../../workspace/src/api'
-import { inTurn, type NoteRead, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
+import { inTurn, type NoteRead, revOf, SCRATCHPAD_TAB, startsBefore, taskIn } from '../../agent-docs/src/api'
 import { SCRATCHPAD } from '../../scratchpad/src/api'
 import {
   byPath,
@@ -33,7 +33,7 @@ import {
 import { judged, judgedForWriting, type Place, placeFor, readable, Refused, seen } from '../../reader-verbs/src/api'
 import { openFile } from './reader-view'
 import { createFile, fileKindOf, nothingAt, taken } from './new-files'
-import { at, type Judged, type Named, noteChanged, noteEdited, noteWritten, revNow, Writing } from './written'
+import { at, type Judged, type Named, noteChanged, noteEdited, noteWritten, Writing } from './written'
 import { notes } from './docs'
 import { pictureWritten } from '@orden/markdown/pictures-written'
 import {
@@ -160,7 +160,7 @@ async function sent(call: Call, note: Writing, doing: string, change: (words: st
 }
 export async function writeNote(call: Call) {
   const note = await noteWriting(call)
-  const rev = ifRev(call) ?? (await revNow(note))
+  const rev = ifRev(call) ?? revOf('')
   return sent(call, note, 'Write', (words) => noteWritten(call, note, words, rev))
 }
 export async function appendNote(call: Call) {

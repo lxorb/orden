@@ -103,10 +103,11 @@ function changed(asked: Asked): Promise<NoteEdited> {
   return startsBefore(over, late, (go) => inTurnOf(agent, note, go), run)
 }
 function refuseStale(text: string, { ifRev, note }: Asked) {
-  if (ifRev !== undefined && revOf(text) !== ifRev) throw stale(note)
+  if (ifRev !== undefined && revOf(text) !== ifRev) throw stale(note, text)
 }
-function stale(note: Located): DocError {
-  return new DocError('rev_changed', note.relative, `${note.relative} has changed since it was read`)
+function stale({ relative }: Located, text: string): DocError {
+  const why = `${relative} holds words this call has not read: read it, then send its rev, ${revOf(text)} now`
+  return new DocError('rev_changed', relative, why)
 }
 function selectedIn(desk: Desk, open: NoteDoc): Selected | null {
   const { from, to } = desk.frontView(open)?.state.selection.main ?? {}

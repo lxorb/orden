@@ -1378,6 +1378,11 @@ describe('a note', () => {
       vi.useRealTimers()
     }
   })
+  test('is written whole at the rev the agent read, or, with none said, only while it is empty', async () => {
+    await inSoup('write_note', { content: 'New.' })
+    await inSoup('write_note', { content: 'New.', if_rev: 'r1' })
+    expect(docs.writeNote.mock.calls.map((one) => one[3])).toEqual([revOf(''), 'r1'])
+  })
   test('version put back keeps the words that were there', async () => {
     await inSoup('restore_version', { version: 'device:1000' })
     const was = { path: '/s/Home/Soup.md', content: '# Soup\n\n- [ ] Buy milk\n' }
