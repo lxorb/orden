@@ -240,4 +240,25 @@ describe('a turn rebuilt from its parts', () => {
       },
     ])
   })
+  test('leaves out words that are only blanks, which Claude refuses, also in its own record', () => {
+    const blank = { type: 'text', text: '\n\n' }
+    const call = { type: 'tool_use', id: 't1', name: 'read_note', input: {} }
+    const messages = messagesOf([
+      {
+        role: 'native',
+        messages: [
+          { role: 'assistant', content: [blank, call] },
+          { role: 'assistant', content: [blank] },
+        ],
+      },
+      { role: 'tool', results: [{ id: 't1', name: 'read_note', output: { text: ' ', images: [], error: false } }] },
+    ])
+    expect(messages).toEqual([
+      { role: 'assistant', content: [call] },
+      {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: '(no words)' }] }],
+      },
+    ])
+  })
 })
