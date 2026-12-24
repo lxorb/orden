@@ -45,6 +45,32 @@ test('two windows of one device that change a todo in the same instant end with 
   expect(['Call Ann', 'Call Ben']).toContain(first.todo(id)?.title)
   expect(second.todo(id)?.title).toBe(first.todo(id)?.title)
 })
+test('two devices apart under one stamp of an older app are the same again once the todo travels', async () => {
+  const stamp = inboxStamp(NOON, 0, 'phone')
+  const saying = (title: string) => ({
+    id: 'tapart',
+    fields: { kind: 'todo', title, done: false },
+    stamps: { kind: stamp, title: stamp, done: stamp },
+  })
+  for (const [here, there] of [
+    ['Call Ann', 'Call Ben'],
+    ['Call Ben', 'Call Ann'],
+  ] as const) {
+    const server = new MemoryTodoServer()
+    await server.forUser('u').push([saying(there)])
+    const disk = new MemoryTodoDisk()
+    await disk.put([{ ...saying(here), dirty: [] }], 1)
+    const openDisk = (owner: string | null) => Promise.resolve(owner === null ? new MemoryTodoDisk() : disk)
+    const [laptop, phone] = [storeOn(disk, { openDisk }), storeOn(new MemoryTodoDisk())]
+    for (const one of [laptop, phone]) {
+      await one.opened({ owner: 'u', server: server.forUser('u') })
+      await one.exchange()
+    }
+    await phone.update('tapart', { done: true })
+    for (const one of [phone, laptop, laptop, phone]) await one.exchange()
+    expect([laptop, phone].map((one) => one.todo('tapart')?.title)).toEqual(['Call Ben', 'Call Ben'])
+  }
+})
 test('a todo changed over a stamp from a clock far ahead does not carry that clock into the stamps of other todos', async () => {
   const server = new MemoryTodoServer()
   const ahead = inboxStamp(NOON + 365 * 86_400_000, 0, 'other')
