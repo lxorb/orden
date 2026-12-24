@@ -16,15 +16,10 @@ const world: NoticeWorld = {
   account: () => chats.accountId,
   chat(chat) {
     const entry = chats.entry(chat)
-    if (!entry) return Promise.resolve(null)
+    if (!entry) return null
     const space = account.spaces.find((one) => one.id === entry.space)?.name ?? null
-    return Promise.resolve({
-      place: entry.name ? `#${entry.name}` : space,
-      members: entry.members,
-      notify: entry.notify,
-      mutedUntil: entry.mutedUntil,
-      readSeq: entry.readSeq,
-    })
+    const { members, notify, mutedUntil, readSeq } = entry
+    return { place: entry.name ? `#${entry.name}` : space, members, notify, mutedUntil, readSeq }
   },
   authorOf: async (chat, message) => (await chats.message(chat, message))?.author ?? null,
   async nameOf(chat, who) {

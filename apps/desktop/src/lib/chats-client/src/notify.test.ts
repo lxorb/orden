@@ -21,20 +21,16 @@ function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chose
   let me: Who | null = ME
   let id: string | null = 'me'
   let refusing: Error | 'account' | null = null
+  let during: () => unknown = () => undefined
   const made: NoticeWorld = {
     me: () => me,
     account: () => id,
-    chat: () =>
-      Promise.resolve({
-        place: '#thesis',
-        members: 3,
-        notify: null,
-        mutedUntil: null,
-        readSeq: 0,
-        ...change,
-      }),
+    chat: () => ({ place: '#thesis', members: 3, notify: null, mutedUntil: null, readSeq: 0, ...change }),
     authorOf: (_chat, id) => Promise.resolve(log.find((one) => one.id === id)?.author ?? null),
-    nameOf: (_chat, who) => Promise.resolve(who === LUCILE ? 'Lucile' : 'Mia'),
+    nameOf: (_chat, who) => {
+      during()
+      return Promise.resolve(who === LUCILE ? 'Lucile' : 'Mia')
+    },
     chosen: () => ({
       hours: null,
       dndUntil: null,
@@ -73,6 +69,7 @@ function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chose
         log.filter((one) => one.seq <= upTo),
       ),
     look: (on: boolean) => (seen = on),
+    meanwhile: (act: () => unknown) => (during = act),
     switchTo: (who: Who | null) => {
       me = who
       id = who ? who.slice(who.indexOf(':') + 1) : null
@@ -207,6 +204,16 @@ describe('ChatNotices', () => {
     one.arrive(1)
     await settled()
     expect(one.shown).toHaveLength(2)
+  })
+  it('tells nothing that was read, muted or signed out of while it asked for the name (lxorb/orden-issues#2891)', async () => {
+    for (const change of [{ readSeq: 1 }, { mutedUntil: NOW + 1000 }, null]) {
+      const told = {}
+      const one = world([message(1)], told)
+      one.meanwhile(() => (change ? Object.assign(told, change) : one.switchTo('user:other')))
+      one.arrive(1)
+      await settled()
+      expect(one.shown).toEqual([])
+    }
   })
   it('tells what an open chat placed, skipping what was deleted', async () => {
     const one = world([])
