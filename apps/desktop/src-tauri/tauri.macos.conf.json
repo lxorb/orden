@@ -11,6 +11,7 @@
         "minHeight": 400,
         "decorations": true,
         "visible": false,
+        "disableInputAccessoryView": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true
       }
