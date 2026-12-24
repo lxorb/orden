@@ -17,6 +17,7 @@ import {
   quietly,
   readText,
   removeTaking,
+  wordsHash,
   writeNoteNew,
 } from '../../platform/src/api'
 import type { Retargeting } from '../../link-index/src/api'
@@ -38,6 +39,7 @@ import {
   runsBy,
 } from '../../file-undo/src/api'
 import { type LeftTab, tabMoved } from '../../session/src/api'
+import { asOne, noted, saidBesideLinks, turnBack } from './halves'
 import { failed } from './notices.svelte'
 import { services } from './services'
 
@@ -379,10 +381,16 @@ export async function putWordsBack(ws: HoldsOpen, step: Replaced): Promise<Repla
   if (left.length === step.notes.length) return left.length ? step : null
   return left.length ? { ...step, notes: left } : null
 }
-async function saysAgain(ws: PutsBack, path: string, after: string, before: string) {
+async function saysAgain(ws: PutsBack, path: string, after: string, before: string, first?: () => Promise<void>) {
   const [was, words] = [unixLines(after), unixLines(before)]
-  const { kind } = await changeText(ws, path, (now) => (now === was || now === words ? words : null))
-  if (kind === 'left') throw new Error(`${path} has been written in since`)
+  const back = (now: string) => (now === was || now === words ? words : null)
+  const since = () => new Error(`${path} has been written in since`)
+  if (first) {
+    if (back(unixLines(ws.documentAt(path)?.text ?? (await readText(path)) ?? '')) === null) throw since()
+    await first()
+  }
+  const { kind } = await changeText(ws, path, back)
+  if (kind === 'left') throw since()
 }
 export function undoOf(changes: readonly Rewrote[]): Replaced {
   const notes: { path: string; content: string; after: string }[] = []
@@ -421,25 +429,55 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
   await spaces?.tabsFollow(to)
   return left
 }
-async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) {
-  await saysAgain(ws, action.into, action.intoAfter, action.intoContent)
-  const { fromContent: content, back } = action
-  const from = await putBack(ws, { kind: 'delete', path: action.from, content, back })
-  const others = (path: string) => !samePath(path, action.into) && !samePath(path, action.from)
-  const relinks = samePath(from, action.from) ? action.relinks.filter((one) => others(one.path)) : []
-  const left = await putWordsBack(ws, undoOf(relinks))
-  const restored = relinks.filter((one) => !left?.notes.some((note) => samePath(note.path, one.path)))
-  const only = action.relinked.filter(others).filter((path) => !restored.some((one) => samePath(one.path, path)))
-  if (only.length) await ws.retarget(action.into, from, { only })
-}
-async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split' | 'extract' }>) {
-  const untouched = await stillSaying(ws, action.created, action.createdContent)
-  await saysAgain(ws, action.from, action.fromAfter, action.fromContent)
-  if (untouched) {
-    await removeTaking(action.created, untouched)
-    await ws.fileGone(action.created, 'file')
-  }
-  const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)
-  const relinks = action.relinks.filter((one) => others(one.path))
-  return putWordsBack(ws, undoOf(relinks))
-}
+const unmerge = (ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) =>
+  asOne(action.into, async () => {
+    const { from: was, fromContent: content, into, intoContent, intoAfter, back } = action
+    const others = (path: string) => !samePath(path, into) && !samePath(path, was)
+    let from = was
+    let relinks = action.relinks.filter((one) => others(one.path))
+    const { edits, ...half } = turnBack({ path: into, before: intoContent, after: intoAfter })
+    const note = () =>
+      noted({
+        from: into,
+        was: half.was,
+        to: from,
+        says: saidBesideLinks(content),
+        cut: edits,
+        links: relinks.map(turnBack),
+      })
+    await saysAgain(ws, into, intoAfter, intoContent, async () => {
+      note()
+      const there = await look(was)
+      if (there.kind === 'text' && unixLines(there.text) === unixLines(content)) return
+      from = await putBack(ws, { kind: 'delete', path: was, content, back })
+      if (samePath(from, was)) return
+      relinks = []
+      note()
+    })
+    const left = await putWordsBack(ws, undoOf(relinks))
+    const restored = relinks.filter((one) => !left?.notes.some((note) => samePath(note.path, one.path)))
+    const only = action.relinked.filter(others).filter((path) => !restored.some((one) => samePath(one.path, path)))
+    if (only.length) await ws.retarget(into, from, { only })
+  })
+const uncarve = (ws: PutsBack, action: Extract<FileAction, { kind: 'split' | 'extract' }>) =>
+  asOne(action.created, async () => {
+    const { from, fromContent, created, createdContent } = action
+    const others = (path: string) => !samePath(path, from) && !samePath(path, created)
+    const relinks = action.relinks.filter((one) => others(one.path))
+    const untouched = await stillSaying(ws, created, createdContent)
+    if (untouched)
+      noted({
+        from: created,
+        was: wordsHash(createdContent),
+        to: from,
+        says: saidBesideLinks(fromContent),
+        cut: null,
+        links: relinks.map(turnBack),
+      })
+    await saysAgain(ws, from, action.fromAfter, fromContent)
+    if (untouched) {
+      await removeTaking(created, untouched)
+      await ws.fileGone(created, 'file')
+    }
+    return putWordsBack(ws, undoOf(relinks))
+  })

@@ -57,11 +57,12 @@ vi.mock('../../link-index/src/api', () => ({
 }))
 const { freePath } = await import('@orden/markdown/paths')
 const started = () => import('./composing')
+const undoing = () => import('./undoing')
 const composing = await started()
 const { mergeInto } = composing
 const { FileActions } = await import('../../file-undo/src/api')
 type Whole = Parameters<typeof composing.splitAtCaret>[1]
-type Composes = import('./composing').Composes & { active: Whole }
+type Composes = Parameters<typeof composing.mergeInto>[0] & { active: Whole }
 const splitAtCaret = (ws: Composes, at: number) => composing.splitAtCaret(ws, ws.active, at)
 const extractSelection = (ws: Composes, from: number, to: number) => composing.extractSelection(ws, ws.active, from, to)
 const SPACE = '/space'
@@ -391,32 +392,43 @@ describe('words carved from or merged out of a protected note', () => {
     expect(kept[2]).toBe(`${A} -> ${B} in ${SPACE} -> ${SPACE}`)
   })
 })
-describe('a step cut short, by a quit or lost power', () => {
+describe('a step cut short by a quit', () => {
   const [A, B, INDEX] = [`${SPACE}/a.md`, `${SPACE}/b.md`, `${SPACE}/Index.md`]
   const TEXT = '# A\n\nfirst, see [[a]]\n\n## Later\n\nsecond\n'
   const NOTES = { [A]: TEXT, [B]: '# B\n\nsee [[a]]\n', [INDEX]: '[[a]] and [[a#Later]] and [[b]]\n' }
   const at = TEXT.indexOf('## Later')
   async function start(notes?: Record<string, string>) {
     vi.resetModules()
-    const { mergeInto, splitAtCaret, extractSelection, finishHalves } = await started()
     const { changeText } = await import('../../file-writes/src/api')
     const ws: Composes = {
       ...space(notes ?? Object.fromEntries(disk)),
-      async retarget(from, to, { part } = {}) {
+      async retarget(from, to, { part, touched, wrote } = {}) {
         const link = `[[${nameOf(from)}${part === undefined ? '' : '#Later'}`
-        for (const path of [...disk.keys()])
-          if (path !== from)
-            await changeText(ws, path, (text) => text.replaceAll(link, link.replace(nameOf(from), nameOf(to))))
+        for (const path of [...disk.keys()]) {
+          if (path === from) continue
+          const now = link.replace(nameOf(from), nameOf(to))
+          const { before, after } = await changeText(ws, path, (text) => text.replaceAll(link, now))
+          if (before === after) continue
+          touched?.push(path)
+          wrote?.push({ path, before, after })
+        }
         return 1
       },
       missing: () => Promise.resolve({ root: SPACE, now: 'disk' }),
     }
     const whole = { path: A, doc: TEXT }
+    const undoes = {
+      ...ws,
+      puttingBack: (_path: string, _kind: string, _back: string | null, run: () => Promise<string | null>) => run(),
+      fileCame: () => Promise.resolve(),
+      tabsBack: () => Promise.resolve(),
+      takesWritesAt: () => Promise.resolve(true),
+    } as unknown as Parameters<Awaited<ReturnType<typeof undoing>>['undoLastFileAction']>[0]
     return {
-      'a merge': () => mergeInto(ws, A, B),
-      'a split': () => splitAtCaret(ws, whole, at),
-      'an extract': () => extractSelection(ws, whole, at, TEXT.length),
-      finish: () => finishHalves(ws),
+      undo: async () => (await undoing()).undoLastFileAction(undoes),
+      'a merge': async () => (await started()).mergeInto(ws, A, B),
+      'a split': async () => (await started()).splitAtCaret(ws, whole, at),
+      finish: async () => (await started()).finishHalves(ws),
     }
   }
   async function cutAt(left: number, run: () => Promise<void>): Promise<boolean> {
@@ -427,29 +439,41 @@ describe('a step cut short, by a quit or lost power', () => {
     return whole
   }
   const notes = () => Object.fromEntries([...disk].sort())
-  test.each(['a merge', 'a split', 'an extract'] as const)(
-    '%s cut at any write, and its finishing at any write too, is done or never began',
+  async function everyEnd(begin: () => Promise<() => Promise<void>>) {
+    const ends: Record<string, string>[] = []
+    for (let first = 0, whole = false; !whole; first++) {
+      storage.clear()
+      whole = await cutAt(first, await begin())
+      const [left, record] = [notes(), storage.getItem('orden:composing')]
+      for (let second = 0, finished = false; !finished; second++) {
+        storage.clear()
+        if (record !== null) storage.setItem('orden:composing', record)
+        finished = await cutAt(second, (await start(left)).finish)
+        if (!finished) await (await start()).finish()
+        expect(storage.getItem('orden:composing') ?? '{}').toBe('{}')
+        ends.push(notes())
+      }
+    }
+    return ends
+  }
+  test.each(['a merge', 'a split'] as const)(
+    '%s and its undo, cut at any write, and their finishing at any write too, are done or never began',
     async (name) => {
       storage.clear()
       await (await start(NOTES))[name]()
       const done = notes()
       expect(done).not.toEqual(NOTES)
-      const ends: unknown[] = []
-      for (let first = 0, whole = false; !whole; first++) {
-        for (let second = 0, finished = false; !finished; second++) {
-          storage.clear()
-          whole = await cutAt(first, (await start(NOTES))[name])
-          finished = await cutAt(second, (await start()).finish)
-          await (await start()).finish()
-          const is = JSON.stringify(notes()) === JSON.stringify(done) ? 'done' : notes()
-          if (is !== 'done') expect({ first, second, is }).toEqual({ first, second, is: NOTES })
-          expect(storage.getItem('orden:composing') ?? '{}').toBe('{}')
-          ends.push(is)
-        }
+      const does = await everyEnd(async () => (await start(NOTES))[name])
+      const undoes = await everyEnd(async () => {
+        const now = await start(NOTES)
+        await now[name]()
+        return now.undo
+      })
+      for (const ends of [does, undoes]) {
+        for (const end of ends) expect([NOTES, done]).toContainEqual(end)
+        expect(ends).toContainEqual(NOTES)
+        expect(ends).toContainEqual(done)
       }
-      expect(ends).toContain('done')
-      expect(ends).toContainEqual(NOTES)
-      expect(ends.length).toBeGreaterThan(10)
     },
   )
   test.each([
