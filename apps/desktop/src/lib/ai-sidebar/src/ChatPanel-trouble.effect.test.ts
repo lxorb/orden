@@ -70,6 +70,7 @@ describe('the approve and deny keys answer only the chat drawn where they are pr
   })
 })
 test('a tab whose chat was still opening when another was chosen keeps it, and lets go only of a chat that is gone', async () => {
+  panel.newThread.mockImplementation(() => (panel.head = null))
   const opened = async (found: object | null, host: string) => {
     panel.threadOf = () => found
     panel.head = { id: 'main', kept: true, title: 'Main chat' }
