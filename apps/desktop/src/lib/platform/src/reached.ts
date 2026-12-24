@@ -19,6 +19,11 @@ export async function reachedAt(reach: Reach, path: string): Promise<Reached | n
   const held = await heldAt(path)
   return inItsSpace(held) && reach(held.path) ? (held.path as Reached) : null
 }
+export async function isOwnFile(path: string): Promise<boolean | null> {
+  if (!isNative) return true
+  const held = await heldAt(path)
+  return held && (held.root === null ? inItsSpace(held) : samePath(held.path, path))
+}
 export async function staysInItsSpace(path: string): Promise<boolean> {
   return !isNative || inItsSpace(await heldAt(path))
 }
