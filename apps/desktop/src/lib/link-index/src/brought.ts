@@ -38,7 +38,9 @@ export function broughtLinks(text: string, { was, now, there, here, landed, rena
     const reaches = (target: string) => reachedIn(here, now, { kind: link.kind, target }) === at
     if (link.kind === 'markdown') {
       const fromTop = foldName(link.target) === foldName(meant) && relativePath(folderOf(was), meant) !== meant
-      return reaches(link.target) && (!fromTop || at === meant) ? null : { path: at, reaches, fromTop }
+      return reaches(link.target) && !renamed(meant) && (!fromTop || at === meant)
+        ? null
+        : { path: at, reaches, fromTop }
     }
     if (reaches(link.target)) return null
     const kept = !renamed(meant) && !link.target.startsWith('/') && link.heading === null && link.block === null
