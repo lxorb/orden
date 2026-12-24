@@ -294,6 +294,28 @@ describe('three devices in one chat', () => {
     await settle([ana])
     expect(await ana.cache.outbox()).toEqual([])
   })
+  test('a message that went is let go by itself once the disk that refused it writes again (lxorb/orden-issues#2755)', async () => {
+    const account = new Account()
+    const ana = await device(account, 'user:ana')
+    const write = ana.cache.write.bind(ana.cache)
+    let full = true
+    vi.spyOn(ana.cache, 'write').mockImplementation((changes) =>
+      full && changes.some((one) => one.t === 'unqueue')
+        ? Promise.reject(new Error('the disk is full'))
+        : write(changes),
+    )
+    vi.useFakeTimers()
+    try {
+      await ana.engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'hello' })
+      await elapse(1_000)
+      expect([account.head, await ana.cache.outbox()]).toMatchObject([1, [{ id: 'e1' }]])
+      full = false
+      await elapse(60_000)
+      expect(await ana.cache.outbox()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   test('a message taken back just as its answer comes keeps its files for the draft (lxorb/orden-issues#2755)', async () => {
     const account = new Account()
     const cache = new MemoryCache()

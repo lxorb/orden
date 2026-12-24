@@ -144,9 +144,7 @@ describe('a chat’s window', () => {
     expect(view.messages.at(-1)?.seq).toBe(1300)
     await engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'mine', body: 'hello' })
     expect(view.pending.map((one) => one.id)).toEqual(['mine'])
-    await engine.flush(CHAT)
-    await engine.sync(CHAT)
-    expect(view.messages.at(-1)?.id).toBe('mine')
+    await vi.waitFor(() => expect(view.messages.at(-1)?.id).toBe('mine'))
     open()
     await paging
     expect(view.messages.map((one) => one.seq)).toEqual(Array.from({ length: 1000 }, (_, at) => 101 + at))
@@ -215,9 +213,7 @@ describe('a chat’s window', () => {
     const drawn: number[] = []
     stops.push(view.watch(() => drawn.push(view.pending.length + view.messages.length)))
     await engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'mine', body: 'hello' })
-    await engine.flush(CHAT)
-    await engine.sync(CHAT)
-    expect(view.pending).toEqual([])
+    await vi.waitFor(() => expect(view.pending).toEqual([]))
     expect(view.messages.at(-1)).toMatchObject({ id: 'mine', body: 'hello', sending: false })
     expect(Math.min(...drawn)).toBeGreaterThanOrEqual(3)
   })
