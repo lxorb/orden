@@ -7,8 +7,8 @@ use tauri::AppHandle;
 
 use orden_base::letters::within;
 use orden_base::paths::{
-    at_most, claimed, folded, held_paper, in_spaces, is_reserved, lies, made, piece_of,
-    really_under, space_root, spaces_dir, Place,
+    at_most, claimed, folded, held_paper, in_spaces, is_reserved, lies_in, made, piece_of,
+    really_under, space_root, spaces_dir,
 };
 use orden_base::trees::trees_of;
 
@@ -117,23 +117,16 @@ fn trimmed(folder: &str) -> &str {
 }
 fn asset_dir(note_folder: &Path, folder: &str, limit: &Path) -> Result<PathBuf, String> {
     let asked = Path::new(folder);
-    let from_the_root =
-        asked.components().any(|part| matches!(part, Component::Prefix(_) | Component::RootDir));
-    if from_the_root {
-        return Err(format!("{folder} is not a folder inside the space"));
-    }
-    let hidden = asked.components().any(|part| match part {
-        Component::Normal(name) => name.to_string_lossy().starts_with('.'),
-        _ => false,
+    let plain = asked.components().all(|part| match part {
+        Component::Prefix(_) | Component::RootDir => false,
+        Component::Normal(name) => !name.to_string_lossy().starts_with('.'),
+        Component::CurDir | Component::ParentDir => true,
     });
-    if hidden {
+    let target = folded(&note_folder.join(asked));
+    if !plain || !lies_in(limit, &target) {
         return Err(format!("{folder} is not a folder inside the space"));
     }
-    let target = folded(&note_folder.join(asked));
-    match lies(limit, &target) {
-        Place::In => really_under(limit, &target).map(|()| target),
-        Place::Out | Place::Unsure => Err(format!("{folder} is not a folder inside the space")),
-    }
+    really_under(limit, &target).map(|()| target)
 }
 fn within_name(whole: &str) -> String {
     if whole.len() <= MAX_NAME {

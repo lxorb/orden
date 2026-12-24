@@ -136,9 +136,8 @@ export async function pdfOut(
   answer: DialogAnswer | undefined,
   made: () => Promise<Required<Sheet>>,
 ): Promise<string | null> {
-  const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
-  const target = native ? await chooseTarget(name, 'pdf', 'PDF', answer) : null
-  if (native && !target) return null
+  const target = isDesktop ? await chooseTarget(name, 'pdf', 'PDF', answer) : null
+  if (isDesktop && !target) return null
   const sheet = onPaper(await made())
   if (target) {
     const bytes = new Uint8Array(await (await wholeSheet(sheet)).arrayBuffer())

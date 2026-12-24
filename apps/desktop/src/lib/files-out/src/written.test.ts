@@ -10,9 +10,10 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  isDesktop: true,
+  get isDesktop() {
+    return world.native
+  },
   invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'pdf_supported') return Promise.resolve(world.native)
     if (world.shared) return Promise.reject(new WriteRefused(String(args?.output), 'read'))
     world.asked.push({ command, output: args?.output, bytes: args?.bytes })
     return world.refuse ? Promise.reject(new Error(world.refuse)) : Promise.resolve(undefined)

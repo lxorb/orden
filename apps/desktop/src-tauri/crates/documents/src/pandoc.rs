@@ -6,7 +6,9 @@ use std::time::Duration;
 use tauri::AppHandle;
 
 use crate::assets::safe_name;
-use orden_base::paths::{below, cannot, chosen, in_spaces, space_root, spaces_dir, MOST_PICTURE};
+use orden_base::paths::{
+    below, cannot, chosen, in_spaces, slashed, space_root, spaces_dir, MOST_PICTURE,
+};
 use orden_base::real::{real_inside, real_spelling};
 use orden_base::trees::trees_of;
 
@@ -186,11 +188,7 @@ fn gathered(
         let (Some(relative), Ok(bytes)) = (below(top, &path), fs::read(&path)) else {
             continue;
         };
-        let link = relative
-            .components()
-            .map(|part| part.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/");
+        let link = slashed(relative);
         pictures
             .push(Picture { link, data: base64::engine::general_purpose::STANDARD.encode(bytes) });
     }
