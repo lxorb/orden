@@ -96,7 +96,8 @@ export class MemoryServer implements ChatServer {
     const mention = who !== this.me && logged.mentions?.includes(this.me) === true
     const heard = who === this.me ? { readSeq: seq } : { mentions: row.mentions + Number(mention) }
     room.row = { ...room.row, lastAt: at, lastBy: who, ...heard }
-    this.shown?.poked({ t: 'chat', chat, seq, at, by: who, mention })
+    const { readSeq, mentions } = room.row
+    this.shown?.poked({ t: 'chat', chat, seq, at, by: who, mention, readSeq, mentions })
     return result
   }
   speak(chat: string, who: Who, body: string, more: Partial<Post> = {}): string {

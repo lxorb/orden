@@ -155,9 +155,9 @@ describe('blocking and reporting in chats', () => {
     test('a mention is not pushed, not counted and not poked as one, while everybody else still gets theirs', async () => {
       await says(owner, post('Both of you', { mentions: [who('writer'), who('reader')] }))
       expect(phones.tokens()).toEqual(['reader-chat'])
+      expect((await listedFor(writer))?.mentions).toBe(0)
       expect(pokedOf('writer')).toEqual([])
       expect(pokedOf('reader')).toEqual(['yes'])
-      expect((await listedFor(writer))?.mentions).toBe(0)
       expect((await listedFor(reader))?.mentions).toBe(1)
     })
     test('a mention of everyone leaves the blocker out too', async () => {
@@ -178,6 +178,7 @@ describe('blocking and reporting in chats', () => {
     })
     test('a message that names nobody pokes the others and not the blocker', async () => {
       await says(owner, post('Morning'))
+      await flushed()
       expect(pokedOf('writer')).toEqual([])
       expect(pokedOf('reader')).toEqual(['no'])
     })
@@ -197,13 +198,14 @@ describe('blocking and reporting in chats', () => {
     test('a block takes hold at once, in a chat that has just been busy', async () => {
       await unblock(writer, who('owner'))
       await says(owner, post('Before', { mentions: [who('writer')] }))
+      await flushed()
       expect(pokedOf('writer')).toEqual(['yes'])
       running.asked.length = 0
       await block(writer, who('owner'))
       tick(3000)
       await says(owner, post('After', { mentions: [who('writer')] }))
-      expect(pokedOf('writer')).toEqual([])
       expect((await listedFor(writer))?.mentions).toBe(1)
+      expect(pokedOf('writer')).toEqual([])
     })
     test('what they write, change, react and vote does not reach the blocker’s open chat, and reaches the others', async () => {
       const blocker = await socketOf('writer')

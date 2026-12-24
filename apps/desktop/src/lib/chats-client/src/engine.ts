@@ -54,6 +54,7 @@ export class ChatEngine {
   private readonly lines = new Map<string, Promise<unknown>>()
   private readonly fills = new Map<string, { since: Logged[]; done: Promise<boolean> }>()
   private readonly sending = new Set<string>()
+  private readonly told = new Set<string>()
   private readonly retries = new Map<string, Retrying>()
   private readonly listeners = new Set<(change: Change) => void>()
   private blocks: readonly Who[] = []
@@ -105,6 +106,7 @@ export class ChatEngine {
   private async relisted(): Promise<boolean> {
     if (this.halted()) return false
     const { blocks } = this
+    this.told.clear()
     const listed = await this.remote.list()
     if (!listed || this.halted()) return false
     if (this.blocks !== blocks) return this.relisted()
@@ -121,9 +123,11 @@ export class ChatEngine {
     for (const row of listed.chats) {
       if (!this.lists(row.id)) this.chats.delete(row.id)
       const chat = this.chatOf(row.id, row.space)
+      const was = chat.row ?? row
+      const { lastSeq, lastAt, lastBy, meta } = was.lastSeq > row.lastSeq ? was : row
+      const { readSeq, mentions } = this.told.has(row.id) ? was : row
       chat.space = row.space
-      chat.row = row
-      chat.readSeq = row.readSeq
+      chat.row = { ...row, lastSeq, lastAt, lastBy, meta, readSeq, mentions }
       also.push({ t: 'chat', chat: { ...chat } })
     }
     const refused = this.rows.filter((row) => row.refused)
@@ -150,21 +154,17 @@ export class ChatEngine {
     }
   }
   poked(poke: ChatPoke): void {
+    const { seq, readSeq, mentions } = poke
     const chat = this.lists(poke.chat) ? this.chats.get(poke.chat) : undefined
-    if (chat?.row && poke.seq > chat.row.lastSeq) {
-      const mine = poke.by === this.me()
-      chat.row = {
-        ...chat.row,
-        lastSeq: poke.seq,
-        lastAt: poke.at,
-        lastBy: poke.by,
-        mentions: chat.row.mentions + (poke.mention && !mine ? 1 : 0),
-        readSeq: mine ? Math.max(chat.row.readSeq, poke.seq) : chat.row.readSeq,
-      }
-      this.say({ t: 'list' })
+    if (!chat?.row || readSeq === undefined || mentions === undefined) {
+      unawaited(this.refresh().catch(() => false))
+      return
     }
-    if (chat) void this.sync(poke.chat).catch(() => this.refresh().catch(() => undefined))
-    else void this.refresh()
+    const head = seq >= chat.row.lastSeq ? { lastSeq: seq, lastAt: poke.at, lastBy: poke.by } : {}
+    chat.row = { ...chat.row, ...head, readSeq, mentions }
+    this.told.add(chat.id)
+    this.say({ t: 'list' })
+    if (seq > chat.seq) unawaited(this.sync(chat.id).catch(() => undefined))
   }
   standUnder(blocks: readonly Who[]): void {
     if (sameWho(blocks, this.blocks)) return

@@ -227,6 +227,20 @@ describe('three devices in one chat', () => {
     await vi.waitFor(async () => expect(await cache.outbox()).toEqual([]))
     expect(again.engine.rowOf(CHAT)?.notify).toBe('nothing')
   })
+  test('a list asked for before a poke came does not put back what the poke said (lxorb/orden-issues#2817)', async () => {
+    const account = new Account()
+    account.place('user:ben', { kind: 'post', id: 'p1', message: 'm1', body: 'one' })
+    account.row = { mentions: 1 }
+    const ana = await device(account, 'user:ana')
+    await settle([ana])
+    const listing = ana.engine.refresh()
+    ana.engine.poked({ t: 'chat', chat: CHAT, seq: 1, at: 1, by: 'user:ben', mention: false, readSeq: 1, mentions: 0 })
+    await listing
+    expect(ana.engine.rowOf(CHAT)).toMatchObject({ readSeq: 1, mentions: 0 })
+    account.row = { readSeq: 0, mentions: 2 }
+    await ana.engine.refresh()
+    expect(ana.engine.rowOf(CHAT)).toMatchObject({ readSeq: 0, mentions: 2 })
+  })
   test('of what the account refuses only words stay, and an edit whose message is gone is sent as a new message once tried again (lxorb/orden-issues#2178)', async () => {
     const account = new Account()
     const ana = await device(account, 'user:ana')

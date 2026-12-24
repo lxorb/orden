@@ -172,9 +172,9 @@ chats.delete('/:chat', async (context) => {
   const env = context.env
   const who = context.get('who')
   const chat = context.req.param('chat')
-  const held = await env.DB.prepare('select space_id, last_seq, ended_at from chats where id = ?')
+  const held = await env.DB.prepare('select space_id, ended_at from chats where id = ?')
     .bind(chat)
-    .first<{ space_id: string; last_seq: number; ended_at: number | null }>()
+    .first<{ space_id: string; ended_at: number | null }>()
   if (!held) return context.json({ error: NO_SUCH_CHAT }, 404)
   const space = await reachedSpace(env, who, held.space_id)
   if (!space) {
@@ -183,23 +183,12 @@ chats.delete('/:chat', async (context) => {
   }
   if (!allows(space.role, 'write')) return context.json({ error: refusal('write') }, 403)
   if (held.ended_at !== null) return context.body(null, 204)
-  const at = now()
   const ended = await env.DB.prepare('update chats set ended_at = ? where id = ? and ended_at is null')
-    .bind(at, chat)
+    .bind(now(), chat)
     .run()
   if (ended.meta.changes) {
     const members = await membersOf(env, chat)
-    await Promise.all(
-      members.map((one) =>
-        askHub(env, hubIdOf(one.who), 'chat', {
-          'x-orden-chat': chat,
-          'x-orden-seq': String(held.last_seq),
-          'x-orden-at': String(at),
-          'x-orden-by': personOf(who),
-          'x-orden-mention': 'no',
-        }),
-      ),
-    )
+    await Promise.all(members.map((one) => askHub(env, hubIdOf(one.who), 'chats')))
   }
   return context.body(null, 204)
 })
@@ -295,6 +284,7 @@ const keepMine = inChat(async (context, reached) => {
       until === undefined ? 0 : 1,
     )
     .first<{ notify: string | null; muted_until: number | null }>()
+  await askHub(context.env, reached.id, 'chats')
   return context.json({ notify: row?.notify ?? null, mutedUntil: row?.muted_until ?? null })
 })
 chats.put('/:chat/me', keepMine)
