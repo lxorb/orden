@@ -548,7 +548,12 @@ const OWN: Rows = {
         await change.binned((all) => [...all, entry])
         return entry
       }),
-    list: async () => binOf(await meta.get(BIN)),
+    list: () =>
+      within(['meta', 'stats'], 'readonly', async (transaction) => {
+        const all = binOf((await asked(transaction.objectStore('meta').get(BIN))) as string | undefined)
+        const held = await Promise.all(all.map((one) => heldIn(transaction, `${TRASH}/${one.id}`)))
+        return all.filter((_, at) => held[at])
+      }),
     restore: (id, to) =>
       Change.over(async (change) => {
         const item = (await change.bin()).find((one) => one.id === id)
@@ -560,11 +565,12 @@ const OWN: Rows = {
         await change.binned((all) => all.filter((one) => one.id !== id))
         return held.length > 0
       }),
-    purge: (id) =>
-      Change.over(async (change) => {
-        await change.drop(await change.under(`${TRASH}/${id}`))
-        await change.binned((all) => all.filter((one) => one.id !== id))
-      }),
+    purge: async (id) => {
+      await Change.over(async (change) => change.drop(await change.under(`${TRASH}/${id}`)))
+      await Change.over((change) => change.binned((all) => all.filter((one) => one.id !== id))).catch(
+        (error: unknown) => log('warn', `store: the list of what was deleted stays as it was: ${String(error)}`),
+      )
+    },
   },
 }
 function native(): boolean {
