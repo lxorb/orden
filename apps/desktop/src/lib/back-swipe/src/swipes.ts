@@ -163,7 +163,7 @@ function settle(one: Live, how: 'lifted' | 'dropped', at?: number) {
   if (how === 'lifted') {
     const when = at ?? one.at + (performance.now() - one.heardAt)
     const shown = one.swipe.lift(when)
-    if (!one.decided && shown.phase !== 'idle') landed(one, { ...shown, progress: 0, travel: 0 })
+    if (!one.decided && shown.phase !== 'idle') landed(one, shown)
     if (one.decided === 'went' && !one.told) settling = one.happened + (when - one.at) + SETTLE
   }
   if (one.shown && !one.decided) decide(one, 'stayed', one.swipe.shown.side)

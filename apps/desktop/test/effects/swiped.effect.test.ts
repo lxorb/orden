@@ -140,13 +140,16 @@ test.each([
   letGo()
   expect(pressed).toEqual([])
 })
-test('a finger goes back from the side of the pane alone', () => {
+test('a finger goes back from the side of the pane alone, and its arrow fades where it was let go', () => {
   drag(300, 700)
   touch('touchend', 700)
   expect(pressed).toEqual([])
   drag(4, 404)
+  const place = /translate\([^)]*\)/.exec(arrow()?.getAttribute('style') ?? '')?.[0]
   touch('touchend', 404)
   expect(pressed).toEqual(['back n1'])
+  expect(place).toBeTruthy()
+  expect(arrow()?.getAttribute('style')).toContain(place)
 })
 test('a swipe over a page steps its tab, also when the page went behind its picture on the way', () => {
   page('wheel', 4)
