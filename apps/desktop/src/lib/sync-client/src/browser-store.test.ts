@@ -1,6 +1,7 @@
 import '../../sync-ports'
 import 'fake-indexeddb/auto'
-import { describe, expect, test } from 'vitest'
+import { forceCloseDatabase } from 'fake-indexeddb'
+import { describe, expect, test, vi } from 'vitest'
 import {
   clear,
   forgetSyncStore,
@@ -136,6 +137,26 @@ describe('the browser sync store', () => {
     await store.write([put('written', { id: 'n', text })])
     expect((await store.read([get('written', 'n')]))[0]?.text).toBe(text)
     await store.close()
+  })
+  test.each([
+    ['goes on in the same store', false],
+    ['makes no new one in the place of a store that is gone', true],
+  ])('whose connection the browser ends %s', async (_what, gone) => {
+    const name = account()
+    const opening = vi.spyOn(indexedDB, 'open')
+    const store = await openWeb(name)
+    const held = opening.mock.results.at(-1)?.value as IDBOpenDBRequest
+    opening.mockRestore()
+    await store.write([file('a')])
+    forceCloseDatabase(held.result as never)
+    if (gone) await forgetWeb(name)
+    const after = store.write([file('b')]).then(() => store.read([scan('files')]))
+    if (gone) await expect(after).rejects.toThrow()
+    else expect((await after)[0]).toHaveLength(2)
+    await store.close()
+    const again = await openWeb(name)
+    expect(again.opened.device === store.opened.device).toBe(!gone)
+    await again.close()
   })
   test('is gone after signing out', async () => {
     const name = account()
