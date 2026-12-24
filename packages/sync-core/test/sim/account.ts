@@ -179,6 +179,10 @@ export class ReferenceAccount implements AccountAdapter {
     })
     return { docs }
   }
+  private readonly wrote: { id: string; seq: number; text: string }[] = []
+  heldAt(id: string, seq: number): string {
+    return this.wrote.filter((one) => one.id === id && one.seq <= seq).at(-1)?.text ?? ''
+  }
   private push(device: string, value: unknown) {
     const request = pushRequestOf(value)
     if (!request) throw new Error('push: not a request')
@@ -201,6 +205,7 @@ export class ReferenceAccount implements AccountAdapter {
       held.seq += 1
       held.at = this.clock.now
       contentChanged(this.tree, pushed.id, device)
+      this.wrote.push({ id: pushed.id, seq: this.tree.cursor, text: held.doc.getText(TEXT).toJSON() })
       const answer: PushAnswer = {
         id: pushed.id,
         ok: true,

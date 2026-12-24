@@ -559,7 +559,7 @@ export class EngineDevice implements DeviceAdapter {
         texts[id] = (await engine.core.doc(id))?.text() ?? ''
       }
       const far = entries.filter((entry) => !kept(entry.id)).map((entry) => entry.id)
-      return far.length ? { entries, texts, away: far } : { entries, texts }
+      return far.length ? { entries, texts, away: far, heard: space?.row.cursor ?? 0 } : { entries, texts }
     })
   }
   async filed(): Promise<{ missing: string[]; stray: string[] }> {
