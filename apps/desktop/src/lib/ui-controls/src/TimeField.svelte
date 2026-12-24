@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { viewport } from '../../ui-kit/src/api'
+  import { focusWhen, viewport } from '../../ui-kit/src/api'
   import { clockAfter, clockWords, readClock } from './calendar'
   import ClockSheet from './ClockSheet.svelte'
 
@@ -8,7 +8,6 @@
     onchange,
     label,
     placeholder = '',
-    disabled = false,
     autofocus = false,
     clearable = true,
   }: {
@@ -16,7 +15,6 @@
     onchange: (clock: string) => void
     label: string
     placeholder?: string
-    disabled?: boolean
     autofocus?: boolean
     clearable?: boolean
   } = $props()
@@ -53,9 +51,6 @@
     field.removeAttribute('aria-invalid')
     onchange(asked)
   }
-  function focusOnMount(node: HTMLElement) {
-    if (autofocus) node.focus()
-  }
 </script>
 
 {#if viewport.touch}
@@ -65,8 +60,7 @@
     class:empty={!shown}
     aria-label="{label}{shown ? `, ${shown}` : ''}"
     aria-haspopup="dialog"
-    {disabled}
-    use:focusOnMount
+    use:focusWhen={autofocus}
     onclick={() => (open = true)}>{shown || placeholder || label}</button
   >
   <ClockSheet
@@ -89,9 +83,8 @@
     spellcheck="false"
     aria-label={label}
     {placeholder}
-    {disabled}
     value={shown}
-    use:focusOnMount
+    use:focusWhen={autofocus}
     onchange={(event) => settle(event.currentTarget)}
     onblur={() => (asked = null)}
     {onkeydown}

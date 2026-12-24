@@ -7,7 +7,7 @@
 
 <div class="travel" data-todos-travel>
   <DateField
-    chip
+    form="chip"
     label="Travel in time"
     value={shown.travelled ?? ''}
     clearable={false}

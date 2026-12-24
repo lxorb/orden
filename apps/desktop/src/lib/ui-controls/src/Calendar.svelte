@@ -36,27 +36,12 @@
     grid?.querySelector<HTMLElement>(`[data-day="${iso}"]`)?.focus()
   }
   function stepped(key: string, shift: boolean, rtl: boolean): string | null {
-    const side = rtl ? -1 : 1
-    switch (key) {
-      case 'ArrowLeft':
-        return addDays(cursor, -side)
-      case 'ArrowRight':
-        return addDays(cursor, side)
-      case 'ArrowUp':
-        return addDays(cursor, -7)
-      case 'ArrowDown':
-        return addDays(cursor, 7)
-      case 'Home':
-        return weekBounds(cursor, first).from
-      case 'End':
-        return weekBounds(cursor, first).to
-      case 'PageUp':
-        return addMonths(cursor, shift ? -12 : -1)
-      case 'PageDown':
-        return addMonths(cursor, shift ? 12 : 1)
-      default:
-        return null
-    }
+    const days = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1, ArrowUp: -7, ArrowDown: 7 }[key]
+    if (days !== undefined) return addDays(cursor, days)
+    const months = { PageUp: -1, PageDown: 1 }[key]
+    if (months !== undefined) return addMonths(cursor, shift ? months * 12 : months)
+    const week = weekBounds(cursor, first)
+    return key === 'Home' ? week.from : key === 'End' ? week.to : null
   }
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }) {
     const next = stepped(event.key, event.shiftKey, getComputedStyle(event.currentTarget).direction === 'rtl')
@@ -72,25 +57,17 @@
   }
 </script>
 
+{#snippet turn(label: string, by: number, line: string)}
+  <button type="button" class="orden-glyph turn" aria-label={label} onclick={() => (cursor = addMonths(cursor, by))}>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d={line} /></svg>
+  </button>
+{/snippet}
+
 <div class="calendar">
   <div class="head">
-    <button
-      type="button"
-      class="orden-glyph turn"
-      aria-label="Previous month"
-      onclick={() => (cursor = addMonths(cursor, -1))}
-    >
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
-    </button>
+    {@render turn('Previous month', -1, 'M10 3L5 8l5 5')}
     <span class="month" aria-live="polite">{titled}</span>
-    <button
-      type="button"
-      class="orden-glyph turn"
-      aria-label="Next month"
-      onclick={() => (cursor = addMonths(cursor, 1))}
-    >
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
-    </button>
+    {@render turn('Next month', 1, 'M6 3l5 5-5 5')}
   </div>
   <table role="grid" aria-label="{label}, {titled}" bind:this={grid}>
     <thead>
@@ -117,9 +94,7 @@
                 aria-current={day.iso === today ? 'date' : undefined}
                 aria-disabled={passed(day.iso) || undefined}
                 use:focusOnMount={day.iso === cursor}
-                onclick={() => {
-                  if (!passed(day.iso)) onpick(day.iso)
-                }}
+                onclick={() => passed(day.iso) || onpick(day.iso)}
                 {onkeydown}>{day.day}</button
               >
             </td>
@@ -150,11 +125,6 @@
   .turn > svg {
     width: var(--icon-md);
     height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .turn:dir(rtl) > svg {
     transform: scaleX(-1);
@@ -193,7 +163,6 @@
     font: inherit;
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
-    cursor: default;
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);

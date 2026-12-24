@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { cubicOut } from 'svelte/easing'
-  import { hang, layer, viewport } from '../../ui-kit/src/api'
-  import { dayOf, dur, fade, fly } from '../../platform/src/api'
+  import { dayOf } from '../../platform/src/api'
+  import { focusWhen } from '../../ui-kit/src/api'
   import Calendar from './Calendar.svelte'
   import { dayWords, momentShown, readDate, readMoment } from './calendar'
+  import Popup from './Popup.svelte'
   import TimeField from './TimeField.svelte'
 
   const {
@@ -13,10 +13,8 @@
     label,
     placeholder = 'No date',
     clearable = true,
-    disabled = false,
     autofocus = false,
-    bare = false,
-    chip = false,
+    form = 'box',
     fromToday = false,
   }: {
     value: string
@@ -25,17 +23,14 @@
     label: string
     placeholder?: string
     clearable?: boolean
-    disabled?: boolean
     autofocus?: boolean
-    bare?: boolean
-    chip?: boolean
+    form?: 'box' | 'bare' | 'chip'
     fromToday?: boolean
   } = $props()
   let open = $state(false)
   let host = $state<HTMLElement>()
   let field = $state<HTMLInputElement>()
   let opener = $state<HTMLButtonElement>()
-  let pop = $state<HTMLElement>()
   let wrong = $state<'unread' | 'passed' | null>(null)
   const timed = $derived(time !== undefined)
   let draft = $state.raw<{ iso: string; clock: string } | null>(null)
@@ -74,9 +69,8 @@
   }
   function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (event.key === 'Escape') event.currentTarget.value = shown
-    else if (event.key === 'Enter') {
-      settle(event.currentTarget)
-    } else if (event.key === 'ArrowDown' && !open) {
+    else if (event.key === 'Enter') settle(event.currentTarget)
+    else if (event.key === 'ArrowDown' && !open) {
       event.preventDefault()
       open = true
     }
@@ -97,53 +91,18 @@
     'aria-haspopup': 'dialog',
     'aria-expanded': open,
     'aria-controls': open ? popId : undefined,
-    disabled,
     onclick: () => (open ? close() : (open = true)),
   } as const)
-  function focusOnMount(node: HTMLElement) {
-    if (autofocus) node.focus()
-  }
-  $effect(() =>
-    layer(
-      open,
-      () => close(),
-      () => [host, pop],
-      opener ?? null,
-    ),
-  )
 </script>
 
-{#snippet picker()}
-  <Calendar value={moment.iso} {label} {fromToday} autofocus onpick={pick} />
-  {#if timed}
-    <div class="time">
-      <TimeField
-        label="Time"
-        placeholder="No time"
-        value={moment.clock}
-        onchange={(next: string) => keep(moment.iso || (next && dayOf()), next)}
-      />
-    </div>
-  {/if}
-  <div class="foot">
-    <button type="button" class="orden-chip" onclick={() => pick(dayOf())}>Today</button>
-    {#if clearable && moment.iso}
-      <button type="button" class="orden-chip" onclick={() => pick('')}>Clear</button>
-    {/if}
-    {#if timed}
-      <button type="button" class="orden-chip" onclick={() => close(true)}>Done</button>
-    {/if}
-  </div>
-{/snippet}
-
-<div class="date" class:is-chip={chip} bind:this={host}>
-  {#if chip}
+<div class="date" class:is-chip={form === 'chip'} bind:this={host}>
+  {#if form === 'chip'}
     <button bind:this={opener} class="orden-chip" class:is-on={value} {...opens}>
       {label}
       {#if value}<span class="day">{dayWords(value)}</span>{/if}
     </button>
   {:else}
-    <div class={bare ? 'bare' : 'box orden-field is-value'} class:open>
+    <div class={form === 'bare' ? 'bare' : 'box orden-field is-value'} class:open>
       <span class="fit">
         <span class="room" aria-hidden="true">{shown || placeholder || ' '}</span>
         <input
@@ -153,10 +112,9 @@
           spellcheck="false"
           aria-label={label}
           {placeholder}
-          {disabled}
           value={shown}
           aria-invalid={wrong ? 'true' : undefined}
-          use:focusOnMount
+          use:focusWhen={autofocus}
           oninput={() => (wrong = null)}
           onchange={(event) => settle(event.currentTarget)}
           onkeydown={onFieldKey}
@@ -169,40 +127,43 @@
       </button>
     </div>
   {/if}
-  {#if wrong === 'passed'}<p class="passed" role="alert">Choose today or later</p>{/if}
+  {#if wrong === 'passed'}<p class="passed orden-wrong" role="alert">Choose today or later</p>{/if}
 
-  {#if open && viewport.touch}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="orden-scrim scrim" transition:fade={{ duration: dur(130) }} onclick={() => close()}></div>
-    <div
-      id={popId}
-      class="sheet"
-      data-covers
-      role="dialog"
-      aria-label={label}
-      tabindex="-1"
-      bind:this={pop}
-      onkeydown={onPopKey}
-      transition:fly={{ y: 32, duration: dur(220), easing: cubicOut }}
-    >
-      <p class="heading orden-quiet">{label}</p>
-      {@render picker()}
+  <Popup
+    {open}
+    title={label}
+    from={host}
+    opener={opener ?? null}
+    onclose={() => close()}
+    id={popId}
+    role="dialog"
+    aria-label={label}
+    tabindex={-1}
+    onkeydown={onPopKey}
+  >
+    <div class="picker">
+      <Calendar value={moment.iso} {label} {fromToday} autofocus onpick={pick} />
+      {#if timed}
+        <div class="time">
+          <TimeField
+            label="Time"
+            placeholder="No time"
+            value={moment.clock}
+            onchange={(next: string) => keep(moment.iso || (next && dayOf()), next)}
+          />
+        </div>
+      {/if}
+      <div class="foot">
+        <button type="button" class="orden-chip" onclick={() => pick(dayOf())}>Today</button>
+        {#if clearable && moment.iso}
+          <button type="button" class="orden-chip" onclick={() => pick('')}>Clear</button>
+        {/if}
+        {#if timed}
+          <button type="button" class="orden-chip" onclick={() => close(true)}>Done</button>
+        {/if}
+      </div>
     </div>
-  {:else if open}
-    <div
-      id={popId}
-      class="orden-layer pop"
-      role="dialog"
-      aria-label={label}
-      tabindex="-1"
-      bind:this={pop}
-      use:hang={{ side: 'below', gap: 4, from: host ?? null }}
-      onkeydown={onPopKey}
-      transition:fly={{ y: -4, duration: dur(120), easing: cubicOut }}
-    >
-      {@render picker()}
-    </div>
-  {/if}
+  </Popup>
 </div>
 
 <style>
@@ -259,59 +220,25 @@
     width: 22px;
     height: 22px;
   }
-  .orden-glyph > svg {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.3;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
   .passed {
-    margin: var(--space-1) 0 0;
-    color: var(--danger);
-    font-size: var(--text-sm);
-  }
-  .pop {
-    z-index: var(--z-menu);
+    margin-top: var(--space-1);
   }
   :global([data-touch]) .box {
     min-height: var(--touch-target);
     font-size: var(--touch-text);
   }
-  .time {
-    display: flex;
-    align-self: stretch;
-    padding: 0 var(--space-2) var(--space-2);
-  }
+  .time,
   .foot {
     display: flex;
     gap: var(--space-2);
     padding: 0 var(--space-2) var(--space-2);
   }
-  .scrim {
-    --scrim-z: var(--z-menu);
-    --scrim-ink: 55%;
-    --scrim-blur: 2px;
+  .time {
+    align-self: stretch;
   }
-  .sheet {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--keyboard);
-    z-index: var(--z-menu);
+  :global([data-touch]) .picker {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding-bottom: var(--touch-bottom);
-    background: var(--surface);
-    border-top: 1px solid var(--line-strong);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    box-shadow: var(--shadow-lg);
-  }
-  .heading {
-    align-self: stretch;
-    padding: 14px 20px 0;
-    font-family: var(--font-ui);
-    font-weight: var(--weight-strong);
   }
 </style>

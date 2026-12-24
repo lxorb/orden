@@ -134,7 +134,7 @@ test('as a chip it names its day, and its picker opens from it and gives the foc
   shown = mount(DateField, {
     target: document.body,
     props: {
-      chip: true,
+      form: 'chip',
       label: 'Deadline',
       value: '2026-12-08',
       onchange: (iso: string, at: string) => told.push([iso, at]),
