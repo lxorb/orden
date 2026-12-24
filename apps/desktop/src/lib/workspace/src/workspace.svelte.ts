@@ -3459,7 +3459,7 @@ class Workspace {
     const line = tab ? lineOfTarget(tab.doc, at) : null
     if (line !== null) this.goto = { path, line }
   }
-  goto = $state.raw<{ path: string; line: number } | null>(null)
+  goto = $state.raw<{ path: string | null; line: number } | null>(null)
   private async linkedOrMade(jump: NoteJump, root: string, source: string | null): Promise<string | null> {
     const kind = jump.kind ?? 'wikilink'
     const known = await links.targetWhenRead(source, { kind, target: jump.target })
