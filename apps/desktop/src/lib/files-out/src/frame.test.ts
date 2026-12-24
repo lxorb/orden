@@ -39,8 +39,8 @@ describe('printing on an iPhone', () => {
     await printOnPhone(new Blob(['<p>hello</p>']))
     expect(world.asked[0]?.args?.page).toBeNull()
   })
-  test('lets the caller go when the sheet cannot be shown', async () => {
+  test('says so when the sheet cannot be shown', async () => {
     world.refuse = true
-    await expect(printOnPhone(new Blob(['<p>hello</p>']), PAGE)).resolves.toBeUndefined()
+    await expect(printOnPhone(new Blob(['<p>hello</p>']), PAGE)).rejects.toThrow('no')
   })
 })
