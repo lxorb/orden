@@ -3,7 +3,7 @@ import { runCommand } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { modes } from '../../modes/src/api'
 import { askToShow, notify } from '../../notify/src/api'
-import { dayOf, heldForLife, instantAt, invoke, isDesktop } from '../../platform/src/api'
+import { dayOf, heldForLife, instantAt, invoke, isDesktop, log } from '../../platform/src/api'
 import {
   keepMoments,
   REMIND_AT,
@@ -72,5 +72,7 @@ export function startTodoReminders(): void {
   startTodos()
   heldForLife('orden:todo-reminders', lead)
   if (!isDesktop) return
-  void hearThenTake('orden://reminder', () => void answerPresses())
+  hearThenTake('orden://reminder', () => void answerPresses()).catch((error: unknown) =>
+    log('warn', `reminders are not heard: ${String(error)}`),
+  )
 }
