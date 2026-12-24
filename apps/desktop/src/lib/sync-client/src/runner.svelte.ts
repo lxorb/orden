@@ -1165,14 +1165,9 @@ class Runner {
     if (key && this.own.has(key)) return undefined
     const done = (async () => {
       if (op.op === 'created') {
-        const document = op.key ? workspace().documents.find((one) => one.key === op.key) : undefined
         const disk = engine.placed(op.path)?.space.disk
         const kept =
-          op.kind === 'folder' || !holdsDocument(kindOfName(op.path))
-            ? {}
-            : document
-              ? { text: document.text }
-              : disk && (await wordsToKeep(disk, op.path))
+          op.kind === 'folder' || !holdsDocument(kindOfName(op.path)) ? {} : disk && (await wordsToKeep(disk, op.path))
         const mergeable = this.mergeables.delete(op.path) ? '' : undefined
         const back = op.back ? await engine.restored(op.path, op.back) : false
         if (!back && kept) await engine.created(op.path, op.kind === 'folder', kept.text, mergeable)

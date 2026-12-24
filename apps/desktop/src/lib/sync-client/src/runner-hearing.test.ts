@@ -21,6 +21,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { MemoryDisk, runner } = await import('./api')
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
+const { NoteDoc } = await import('../../documents/src/api')
 const { writeBy } = await import('../../file-writes/src/api')
 async function engineHearing() {
   const disk = new MemoryDisk()
@@ -76,6 +77,17 @@ describe('every file the app writes in a space (#2301)', () => {
     await vi.waitFor(() =>
       expect(told).toEqual(['created /s/Latin.md false undefined', 'created /s/Latin.md false # Latin\n']),
     )
+  })
+  test('a note typed on in while its first save is told is made with the words of its file', async () => {
+    const { told, disk } = await engineHearing()
+    await disk.typed('/s/New.md', 'saved')
+    const note = new NoteDoc(
+      { kind: 'note', path: '/s/New.md', name: 'New.md', text: 'saved and more', dirty: true },
+      () => undefined,
+    )
+    vi.spyOn(workspace, 'documents', 'get').mockReturnValue([note])
+    await runner.follow({ op: 'created', kind: 'file', path: '/s/New.md', root: '/s', key: note.key })
+    expect(told).toEqual(['created /s/New.md false saved'])
   })
   test('a file rewritten by its bytes reaches the engine as changed, to be read again and sent (#2301)', async () => {
     const { told } = await engineHearing()

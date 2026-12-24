@@ -39,9 +39,6 @@ providePort('sync.workspace', {
   get activePath() {
     return workspace.active?.path ?? null
   },
-  get documents() {
-    return workspace.documents
-  },
   get openNotes() {
     return workspace.openNotes
   },

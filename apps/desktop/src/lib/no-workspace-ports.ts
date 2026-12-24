@@ -10,7 +10,6 @@ providePort('sync.workspace', {
   tree: null,
   activeSpace: null,
   activePath: null,
-  documents: [],
   openNotes: [],
   openPaths: new Set(),
   entryAt: () => null,
