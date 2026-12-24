@@ -8,7 +8,6 @@
 
   const Toast = $derived(toastDoor.one)
   void toastDoor.ask()
-  undoToast.know(workspace.undone.stack)
   $effect(() => {
     const stack = workspace.undone.stack
     untrack(() => undoToast.heard(stack))

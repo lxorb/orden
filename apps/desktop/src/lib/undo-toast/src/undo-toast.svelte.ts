@@ -70,9 +70,6 @@ class UndoToast {
     const first = this.batch[0]
     return first ? toldOf(first) : null
   }
-  know(stack: readonly FileAction[]) {
-    for (const action of stack) this.seen.add(action)
-  }
   say(words: string) {
     this.dismiss()
     this.notice = words
@@ -95,7 +92,7 @@ class UndoToast {
   }
   heard(stack: readonly FileAction[]) {
     const fresh = stack.filter((action) => !this.seen.has(action))
-    this.know(fresh)
+    for (const action of fresh) this.seen.add(action)
     if (this.own && !fresh.length) return
     if (fresh.length) this.offered = null
     this.batch = nextBatch(this.batch, fresh, stack)

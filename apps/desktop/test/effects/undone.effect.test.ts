@@ -44,6 +44,13 @@ test('Undo takes back everything deleted while it was up, and gives the note the
   await vi.waitFor(() => expect(document.activeElement?.className).toBe('cm-content'))
   expect(undoToast.kind).toBeNull()
 })
+test('offers what was deleted before it was there to see it', async () => {
+  await unmount(shown)
+  deleted('Early.md')
+  shown = mount(UndoToast, { target: document.body })
+  flushSync()
+  expect(undoToast.kind).toBe('delete')
+})
 test('stays as long as the keyboard is on it', () => {
   vi.useFakeTimers()
   deleted('A.md')

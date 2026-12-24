@@ -53,9 +53,10 @@ describe('the toast', () => {
     undoToast.dismiss()
     vi.useRealTimers()
   })
-  test('what was on the stack before is not news', () => {
+  test('what it has said once is not news', () => {
     const old = deleted('Old.md')
-    undoToast.know([old])
+    undoToast.heard([old])
+    undoToast.dismiss()
     undoToast.heard([old])
     expect(undoToast.kind).toBeNull()
     const fresh = moved('New.md')
