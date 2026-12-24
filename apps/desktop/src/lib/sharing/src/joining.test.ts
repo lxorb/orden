@@ -22,6 +22,7 @@ interface World {
   unreachable: boolean
   invitationDown: boolean
   asked: { key: string; options: Record<string, unknown> }[]
+  askedAt: number[]
   shown: string | null
   passes: number
   path: string
@@ -44,6 +45,7 @@ const { fresh, world } = vi.hoisted(() => {
     unreachable: false,
     invitationDown: false,
     asked: [],
+    askedAt: [],
     shown: null,
     passes: 0,
     path: `/join/${'a'.repeat(64)}`,
@@ -77,6 +79,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
                   }),
                 ),
       join: async (key: string, options: Record<string, unknown> & { token?: SignIn } = {}) => {
+        world.askedAt.push(Date.now())
         world.asked.push({ key, options: options.token ? { ...options, token: await said(options.token) } : options })
         if (world.gate) await world.gate
         if (world.unreachable) return Promise.reject(new Error('the network is not there'))
@@ -501,22 +504,12 @@ describe('the asking behind a wait', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(world.asked.length - asks).toBe(20)
   })
-  test('is slower step by step after them: 20 s, 40 s, 80 s, then every 2 min', async () => {
-    await vi.advanceTimersByTimeAsync(120_000)
-    const gaps: number[] = []
-    for (let gap = 0, asks = world.asked.length; gaps.length < 5; gap += 1) {
-      await vi.advanceTimersByTimeAsync(1000)
-      if (world.asked.length === asks) continue
-      asks = world.asked.length
-      gaps.push(gap + 1)
-      gap = -1
-    }
-    expect(gaps).toEqual([20, 40, 80, 120, 120])
-  })
-  test('is a few dozen asks in an hour, not a thousand', async () => {
-    const asks = world.asked.length
+  test('is slower step by step after them, and a few dozen asks in an hour', async () => {
     await vi.advanceTimersByTimeAsync(3_600_000)
-    expect(world.asked.length - asks).toBeLessThan(90)
+    const at = world.askedAt
+    const gaps = at.slice(1).map((one, before) => (one - (at[before] ?? 0)) / 1000)
+    expect([...new Set(gaps)]).toEqual([3, 20, 40, 80, 120])
+    expect(gaps.length).toBeLessThan(90)
   })
 })
 describe('a link that asks first, put aside before anything is typed', () => {
