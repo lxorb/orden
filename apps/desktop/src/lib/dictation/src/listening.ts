@@ -61,12 +61,12 @@ const joinedWords = (all: readonly string[]) => all.filter(Boolean).join(' ')
 export class Session implements Listening {
   private readonly ear = new Ear()
   private sound: Float32Array = new Float32Array()
-  private take: Pick<Take, 'microphone' | 'stop' | 'drop' | 'letGo'> | null = null
+  private take: Take | null = null
   private over = false
   private spot: Spot | null = null
   private writing: object | null = null
   private live: 'ready' | 'asking' | 'off' = 'ready'
-  private shown: { from: number; said: string }[] = []
+  private shown: { from: number; to: number; said: string }[] = []
   private from = 0
   private shownTo = 0
   private owedFrom = 0
@@ -124,9 +124,10 @@ export class Session implements Listening {
     this.askedTo = to
     try {
       const { from } = this
-      const said = await this.hear(from, to, this.shownIn(0, from), false)
+      const heard = await this.hear(from, to, this.shownIn(0, from), false)
       if (this.over) return
-      this.shown = [...this.shown.filter((one) => one.from < from), { from, said }]
+      const said = heard || this.shownIn(from, to)
+      this.shown = [...this.shown.filter((one) => one.from < from), { from, to, said }]
       this.place().show(this.shownIn(0, to), true)
       this.shownTo = to
       if (ends) this.from = to
@@ -137,7 +138,7 @@ export class Session implements Listening {
     return this.hearLive()
   }
   private shownIn(from: number, to: number): string {
-    const within = this.shown.filter((one) => one.from >= from && one.from < to)
+    const within = this.shown.filter((one) => one.to > from && one.from < to)
     return joinedWords(within.map((one) => one.said))
   }
   private async hear(from: number, to: number, said: string, final: boolean): Promise<string> {
@@ -155,6 +156,8 @@ export class Session implements Listening {
       this.letGo()
       this.field = again.field
     }
+    const shown = this.shownIn(0, Infinity)
+    if (!this.spot && shown) this.place().show(shown, false)
     if (again && again.engine !== 'device') {
       const hears = await hearsOn(again.engine, again.words)
       if (this.writing !== run) return
@@ -164,16 +167,14 @@ export class Session implements Listening {
     try {
       const span = this.ear.trimmed(this.owedFrom, this.ear.levels.length)
       let said = ''
-      let at = this.owedFrom
       for (const { from, to } of span ? this.ear.piecesOf(span.from, span.to, PIECE) : []) {
         const words = await this.hear(from, to, said, true)
         if (this.writing !== run) return
-        said = joinedWords([said, words || this.shownIn(at, to)])
-        at = to
+        said = joinedWords([said, words || this.shownIn(from, to)])
       }
       this.place().show(said, false)
       this.letGo()
-      unawaited(this.take?.drop())
+      if (this.take) unawaited(this.take.drop())
     } catch (error) {
       if (this.writing !== run) return
       this.spot?.plain()

@@ -192,12 +192,27 @@ describe('a dictation', () => {
       expect(back.value).toBe('Notiz: Endlich.')
     },
   )
-  test('failed in one field and tried again in another, moves its words there', async () => {
+  test.each([4, 40])(
+    'shown words stay where later passes hear nothing, the last ones too: %s seconds',
+    async (more) => {
+      const one = await hearing(joined(room(0.5), voice(2)))
+      expect(field.value).toBe('Notiz: live words')
+      answer = () => ''
+      feeding?.(joined(room(0.5), voice(more)))
+      await settled()
+      expect(field.value).toBe('Notiz: live words')
+      await one.finish()
+      expect(field.value).toBe('Notiz: live words')
+    },
+  )
+  test('failed in one field and tried again in another, moves its words there, also when that fails', async () => {
     const one = await hearing(joined(room(0.5), voice(2)))
     answer = () => Promise.reject(new Error('the network'))
     await expect(one.finish()).rejects.toThrow('the network')
     const other = document.createElement('textarea')
     box.append(other)
+    await expect(one.finish({ field: other, engine: 'device', words: [] })).rejects.toThrow('the network')
+    expect([field.value, other.value]).toEqual(['Notiz: ', 'live words'])
     answer = () => 'Endlich.'
     await one.finish({ field: other, engine: 'device', words: [] })
     expect([field.value, other.value]).toEqual(['Notiz: ', 'Endlich.'])
