@@ -121,6 +121,19 @@ describe('words no file has yet', () => {
       expect(await wordsBack()).toEqual([shared])
     }
   })
+  test.each([0, 1, 2, 3, 4, 5, 6, 7])('are the last that landed, once, beside a session %i writes old', async (at) => {
+    const olds: string[] = []
+    const last = draft('a', '123', { path: '/s/b.md', name: 'b.md' })
+    for (const tabs of [[], [draft('a', '')], [draft('a', '12')], [last]]) {
+      void writeSession(KEY, session(tabs))
+      olds.unshift(localStorage.getItem(KEY)!)
+      await onlyNames()
+      olds.unshift(localStorage.getItem(KEY)!)
+    }
+    localStorage.setItem(KEY, olds[at]!)
+    await startAgain()
+    expect([...(await wordsBack()), ...(await takenAsDrafts())]).toEqual([last])
+  })
   test('outlast any run of typing, starts and kills', async () => {
     vi.stubGlobal('localStorage', memoryStorage(undefined, 150_000))
     const long = 'x'.repeat(100_001)
@@ -309,7 +322,7 @@ describe('a store that will not take them', () => {
     await startAgain()
     expect([...(await wordsBack()), ...(await takenAsDrafts())].map((one) => one.doc)).toEqual(['WORDS'])
   })
-  test('says that words are not kept while the next start would read older ones', async () => {
+  test('has words that landed at the next start, though the session could not say so', async () => {
     const broken = refusing()
     await writeSession(KEY, session([draft('a', 'OLD', { path: null })]))
     await vi.waitFor(() => expect(broken).toHaveBeenCalled())
@@ -317,7 +330,9 @@ describe('a store that will not take them', () => {
     vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
     })
-    expect(await writeSession(KEY, session([draft('a', 'NEW', { path: null })]))).toBe(false)
+    expect(await writeSession(KEY, session([draft('a', 'NEW', { path: null })]))).toBe(true)
+    await startAgain()
+    expect((await wordsBack()).map((one) => one.doc)).toEqual(['NEW'])
   })
   test('says that words are not kept while the next start would take them for done with', async () => {
     const words = session([draft('a', 'WORDS', { path: null })])
