@@ -1,5 +1,6 @@
 export { ADD_MARK, BACK_MARK, NEXT_MARK, TICK_MARK } from './marks'
-export { claims, goesBack, PUSH_MS, pushed, settleMs } from './push'
+export { pushed } from './push'
+export { SideSwipe } from './side-swipe.svelte'
 export { default as EmptyState } from './EmptyState.svelte'
 export { default as NextRow } from './NextRow.svelte'
 export { default as PhoneBar } from './PhoneBar.svelte'
