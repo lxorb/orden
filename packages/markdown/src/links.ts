@@ -264,14 +264,15 @@ export function withoutCode(line: string): string {
   const parts = codeAndWords(line)
   return parts.map((one) => (one.code ? ' '.repeat(one.text.length) : one.text)).join('')
 }
-export function findLinks(text: string, loose = false): FoundLink[] {
+const rowsIn = (note: string | readonly Row[]): readonly Row[] => (typeof note === 'string' ? rowsOf(note) : note)
+export function findLinks(note: string | readonly Row[], loose = false): FoundLink[] {
   const found: FoundLink[] = []
   let group: Row[] = []
   const flush = () => {
     if (group.length) collectIn(group, found, loose)
     group = []
   }
-  for (const row of rowsOf(text)) {
+  for (const row of rowsIn(note)) {
     if (found.length >= MOST_LINKS) break
     if (row.matter) {
       flush()
@@ -592,13 +593,13 @@ export interface HeadingRow {
   from: number
 }
 export function headingRows(note: string | readonly Row[]): HeadingRow[] {
-  return (typeof note === 'string' ? rowsOf(note) : note).flatMap((row) => {
+  return rowsIn(note).flatMap((row) => {
     const skipped = !!row.code || row.matter || row.hidden || !!row.held
     const mark = skipped ? undefined : HEADING.exec(row.text)?.[1]
     return mark ? [{ level: mark.length, text: headingText(row.shown), line: row.line, from: row.from }] : []
   })
 }
-export const headingsOf = (text: string): string[] => headingRows(text).map((one) => one.text)
+export const headingsOf = (note: string | readonly Row[]): string[] => headingRows(note).map((one) => one.text)
 export function sectionOf(source: string, link: Pick<Wikilink, 'heading' | 'block'>): string | null {
   if (link.block !== null) return blockSection(source, link.block)?.text ?? null
   if (link.heading !== null) return headingSection(source, link.heading)
@@ -802,8 +803,8 @@ export function freeBlockId(taken: ReadonlySet<string>): string {
     if (id.length === 6 && !taken.has(id)) return id
   }
 }
-export const blockIds = (text: string): { id: string; line: number }[] =>
-  rowsOf(text).flatMap((row) => {
+export const blockIds = (note: string | readonly Row[]): { id: string; line: number }[] =>
+  rowsIn(note).flatMap((row) => {
     const id = idOf(row)
     return id ? [{ id, line: row.line }] : []
   })

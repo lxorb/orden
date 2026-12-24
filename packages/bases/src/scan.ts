@@ -30,11 +30,10 @@ interface Open {
   task: ScannedTask | null
   told: boolean
 }
-export function scanRows(content: string): ScannedRows {
+export function scanRows(content: string, rows = rowsOf(content)): ScannedRows {
   const tasks: ScannedTask[] = []
   const section: { level: number; text: string }[] = []
   const open: Open[] = []
-  const rows = rowsOf(content)
   const heads = new Map(headingRows(rows).map((one) => [one.line, one]))
   for (const { text, line: index, matter, code } of rows) {
     if (matter || code) continue

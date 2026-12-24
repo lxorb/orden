@@ -1,7 +1,7 @@
 import { COVER_KEY } from '@orden/markdown/cover'
 import { frontMatterList, frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
 import { isHeading } from '@orden/markdown/lead'
-import { blockIds, findLinks, headingsOf, headingText, type LinkKind } from '@orden/markdown/links'
+import { blockIds, findLinks, headingsOf, headingText, type LinkKind, type Row, rowsOf } from '@orden/markdown/links'
 import type { ScannedTask, Stamp } from '@orden/bases/scan'
 import { tagsIn } from './search/tags'
 import { readWebFile } from './shortcut'
@@ -47,14 +47,14 @@ export interface SpaceLinks {
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 const BASE_FENCE = /(?:^|\n)[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)/
 const CONTEXT = 200
-export function scanNote(path: string, content: string): ScannedNote {
+export function scanNote(path: string, content: string, rows = rowsOf(content)): ScannedNote {
   const name = (path.split('/').pop() ?? path).replace(MARKDOWN, '')
   return {
     path,
     name,
-    headings: headingsOf(content),
-    blocks: blockIds(content).map((one) => one.id),
-    tags: noteTags(content),
+    headings: headingsOf(rows),
+    blocks: blockIds(rows).map((one) => one.id),
+    tags: noteTags(content, rows),
     icon: frontMatterValue(content, ICON_KEY),
     iconColor: frontMatterValue(content, ICON_COLOUR_KEY),
     aliases: frontMatterList(content, 'aliases'),
@@ -64,7 +64,7 @@ export function scanNote(path: string, content: string): ScannedNote {
     cover: frontMatterValue(content, COVER_KEY),
     bare: saysNothing(content, name),
     ...(BASE_FENCE.test(content) ? { bases: true } : {}),
-    links: findLinks(content).map((link) => ({
+    links: findLinks(rows).map((link) => ({
       kind: link.kind,
       target: link.target,
       heading: link.heading,
@@ -95,7 +95,9 @@ export function scanShortcut(path: string, content: string): ScannedNote {
     links: [],
   }
 }
-const noteTags = (content: string): string[] => [...new Set(tagsIn(content).map((tag) => tag.slice(1).toLowerCase()))]
+const noteTags = (content: string, rows: Row[]): string[] => [
+  ...new Set(tagsIn(content, rows).map((tag) => tag.slice(1).toLowerCase())),
+]
 function contextAt(text: string, at: number): string {
   const from = text.lastIndexOf('\n', at) + 1
   const end = text.indexOf('\n', at)

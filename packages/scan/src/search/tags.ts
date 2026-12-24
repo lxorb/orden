@@ -1,6 +1,6 @@
 import { type FrontMatterBlock, frontMatterBlock, keyLines } from '@orden/markdown/front-matter'
 import { isHeading } from '@orden/markdown/lead'
-import { rowsOf } from '@orden/markdown/links'
+import { type Row, rowsOf } from '@orden/markdown/links'
 import { codeSpans, inCode, TAG_NAME, tagAt } from '@orden/markdown/tags'
 
 export interface TagUse {
@@ -13,14 +13,14 @@ const HASH = /#/g
 const KEY = /^tags?$/i
 const ITEM = /^\s*-\s*([^\n]*?)\s*$/
 const VALUE = /[^\s,[\]'"]+/g
-export function tagUses(body: string): TagUse[] {
+export function tagUses(body: string, rows = rowsOf(body)): TagUse[] {
   const out: TagUse[] = []
   const front = frontMatterBlock(body)
   if (front) readFront(body, front, out)
-  readInline(body, out)
+  readInline(body, rows, out)
   return out
 }
-export const tagsIn = (body: string): string[] => tagUses(body).map((use) => `#${use.tag}`)
+export const tagsIn = (body: string, rows = rowsOf(body)): string[] => tagUses(body, rows).map((use) => `#${use.tag}`)
 export const tagPath = (tag: string): string =>
   tag
     .toLowerCase()
@@ -139,8 +139,8 @@ function readValues(from: number, text: string, out: TagUse[]) {
     out.push({ tag: name, from: at, to: at + name.length })
   }
 }
-function readInline(body: string, out: TagUse[]) {
-  for (const [from, to] of blocksOf(body)) {
+function readInline(body: string, rows: readonly Row[], out: TagUse[]) {
+  for (const [from, to] of blocksOf(rows, body.length)) {
     const block = body.slice(from, to)
     if (!block.includes('#')) continue
     const code = codeSpans(block)
@@ -155,10 +155,10 @@ function readInline(body: string, out: TagUse[]) {
   }
 }
 const OPENS_BLOCK = /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|>|#{1,6}(?:[ \t]|$))/
-function blocksOf(body: string): [number, number][] {
+function blocksOf(rows: readonly Row[], end: number): [number, number][] {
   const out: [number, number][] = []
   let start = -1
-  for (const { text: line, from: at, matter, code } of rowsOf(body)) {
+  for (const { text: line, from: at, matter, code } of rows) {
     if (matter) continue
     const stop = at + line.length
     const words = !code
@@ -175,6 +175,6 @@ function blocksOf(body: string): [number, number][] {
       }
     }
   }
-  if (start !== -1) out.push([start, body.length])
+  if (start !== -1) out.push([start, end])
   return out
 }
