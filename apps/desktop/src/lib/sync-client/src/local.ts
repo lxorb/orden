@@ -104,7 +104,7 @@ async function applied(core: Core, space: SpaceState): Promise<void> {
     )
   for (let next = unready(); next; next = unready()) ready.set(next[0].op, await readiedAnew(core, space, next[0]))
   const { state, refusals } = applying(core, space)
-  space.outbox = space.outbox.filter(({ record }) => record.t === 'keep')
+  space.unqueue(space.outbox.filter(({ record }) => record.t !== 'keep'))
   for (const { id, parent, name, deleted, seq } of state.entries.values()) {
     const entry = space.entries.get(id)
     if (!entry) continue
@@ -112,12 +112,10 @@ async function applied(core: Core, space: SpaceState): Promise<void> {
     space.put(entry, { parent, name, deleted, seq })
   }
   space.says({ cursor: state.cursor })
-  space.changed()
   for (const [op, why] of refusals) {
     if (why === 'gone' && madeBy(op)) madeAnew(core, space, op, ready.get(op.op) ?? null)
     else refused(core, space, op, why, ready.get(op.op) ?? null)
   }
-  space.changed()
 }
 async function confirmed(core: Core, space: SpaceState): Promise<number> {
   let count = 0

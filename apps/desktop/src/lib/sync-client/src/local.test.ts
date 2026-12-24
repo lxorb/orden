@@ -172,7 +172,6 @@ describe('a space used signed out', () => {
     }
     const entry = space.entries.get(made)
     if (entry) space.put(entry, { parent: 'nowhere' })
-    space.changed()
     await here.engine.pass(here.space)
     const idea = spaceOf(here).knownAt('Work/Idea.md')
     expect(idea?.id).not.toBe(made)

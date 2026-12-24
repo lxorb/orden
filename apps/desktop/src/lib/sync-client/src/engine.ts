@@ -640,7 +640,6 @@ export class Engine implements AskedEngine {
   }
   private async comeBack(space: SpaceState, lost: ReadonlySet<EntryRow>): Promise<void> {
     for (const one of lost) if (one.kind !== 'file' || one.seq !== null) space.put(one, { local_path: '' })
-    space.changed()
     await this.settle(space)
   }
   rooted(space: SpaceState): Promise<boolean> {
@@ -690,7 +689,6 @@ export class Engine implements AskedEngine {
     const here = mark.replaced ? files.filter((entry) => !missing.has(entry)) : []
     for (const entry of here) space.put(entry, { written_hash: UNPROVEN })
     await arrived(this.core, space, standing)
-    space.changed()
     this.core.rootSeen(space, mark)
     await (standing.length ? this.settle(space) : this.core.commit())
     return true

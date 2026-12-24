@@ -25,6 +25,7 @@ import {
 import {
   coalesce,
   feedPageOf,
+  type OpsResponse,
   opsResponseOf,
   PULL_BATCH,
   pullResponseOf,
@@ -106,7 +107,7 @@ async function sendKeeps(turn: Turn, room: Room): Promise<void> {
   for (const one of [...space.outbox]) {
     if (one.record.t !== 'keep') continue
     try {
-      await turn.ask('keep', one.record.keep)
+      await turn.ask('keep', one.record.keep, () => true)
     } catch (error) {
       if (!(error instanceof Refused)) throw error
       const full = error.status === FULL
@@ -159,19 +160,16 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
       space.reword(one, withBase({ t: 'op', op: named, sent: true }, base))
       return named
     })
-    space.changed()
     await turn.commit(true)
     if (!sent.length) continue
-    let reply: unknown
+    let answer: OpsResponse
     try {
-      reply = await turn.ask('ops', { ops: sent })
+      answer = await turn.ask('ops', { ops: sent }, opsResponseOf)
     } catch (error) {
       if (!(error instanceof Refused) || !unplaced(space, batch.flatMap(opIn), error)) throw error
       await core.commit()
       continue
     }
-    const answer = opsResponseOf(reply)
-    if (!answer) throw new Error('the account answered the ops with something else')
     const gone = new Set(answer.results.flatMap((one) => ('refused' in one && one.refused === 'gone' ? [one.op] : [])))
     const refusedGone = sent.filter((op) => gone.has(op.op))
     const lost = await lostBytes(core, space, refusedGone)
@@ -251,12 +249,10 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
       space.answered(op, result)
     }
     leave()
-    space.changed()
     await turn.commit()
     for (const { one, op } of unread) await deletedAsRead(turn, one, op)
     if (!restored.size) continue
     space.unqueue(restored)
-    space.changed()
     await core.commit()
   }
 }
@@ -290,7 +286,6 @@ async function deletedAsRead(turn: Turn, sent: Outboxed, op: Op & { t: 'delete' 
     for (const id of goes) deleted(core, space, id, seen, 'person')
     refused(core, space, op, 'edited', null)
   }
-  space.changed()
   await turn.commit()
 }
 export function handing(space: SpaceState, id: string): Outboxed | undefined {
@@ -328,14 +323,12 @@ function fitted(space: SpaceState, ops: Op[]): Op[] {
 function unplaced(space: SpaceState, batch: readonly Queued[], error: Refused) {
   if (error.status !== 400) return false
   const placing = ({ op }: Queued) => op.t === 'place' || ((op.t === 'move' || madeBy(op)) && op.pos !== undefined)
-  const places = space.ordering.on && batch.some(placing)
-  const describes = space.ordering.describes && batch.some(({ op }) => op.t === 'meta')
-  if (!places && !describes) return false
-  if (places) space.ordering.on = false
-  if (describes) space.ordering.describes = false
-  space.reordered()
+  const { on, describes } = space.ordering
+  const places = on && batch.some(placing)
+  const tells = describes && batch.some(({ op }) => op.t === 'meta')
+  if (!places && !tells) return false
+  space.orders(on && !places, describes && !tells)
   for (const { one, op, base } of batch) space.reword(one, withBase({ t: 'op', op }, base))
-  space.changed()
   return true
 }
 export function refused(core: Core, space: SpaceState, op: Op, why: string, ready: Ready | null, base?: string): void {
@@ -389,7 +382,6 @@ export function madeAnew(core: Core, space: SpaceState, op: Op, ready: Ready | n
   if (!ready || space.entries.get(op.id)?.local_path !== ready.what.path) return
   const words = core.isHeld(op.id) ? undefined : core.docs.get(op.id)?.text()
   if (op.t !== 'restore') core.drop(space, op.id)
-  space.changed()
   const id = makes(core, space, ready, words)
   space.refusals.delete(id)
   if (holdsDocument(ready.kind)) core.readsAgain(id)
@@ -398,8 +390,7 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
   const { core, space } = turn
   let since = core.filesHeard.has(space.id) ? space.row.cursor : 0
   for (let page = 0; page < 10_000; page += 1) {
-    const read = feedPageOf(await turn.ask('feed', { since }))
-    if (!read) throw new Error('the account answered the feed with something else')
+    const read = await turn.ask('feed', { since }, feedPageOf)
     if (read.device !== undefined) core.mine.add(read.device)
     const wanted = core.wanted(space.id)
     for (const said of read.items) {
@@ -434,13 +425,9 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
         }
       }
     }
-    const { ordering, keeping } = space
-    const [on, describes, few] = [read.order === true, read.meta === true, read.index === true]
-    if (ordering.on !== on || ordering.describes !== describes) {
-      Object.assign(ordering, { on, describes })
-      space.reordered()
-    }
-    if (keeping.on !== few) space.keeps(few ? { on: few } : { on: few, refused: false })
+    const few = read.index === true
+    space.orders(read.order === true, read.meta === true)
+    if (space.keeping.on !== few) space.keeps(few ? { on: few } : { on: few, refused: false })
     space.says({ cursor: Math.max(space.row.cursor, read.cursor) })
     const whole = !read.more || read.cursor <= since
     since = read.cursor
@@ -448,7 +435,6 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
       sure(space)
       core.heardFiles(space.id)
     }
-    space.changed()
     await turn.commit()
     if (whole) return
   }
@@ -545,8 +531,7 @@ async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<number>
       asked.set(id, doc)
       asking.push({ id, epoch, sv: doc && !other ? doc.confirmedSv() : EMPTY_SV })
     }
-    const answer = pullResponseOf(await turn.ask('pull', { docs: asking, part: true }))
-    if (!answer) throw new Error('the account answered the pull with something else')
+    const answer = await turn.ask('pull', { docs: asking, part: true }, pullResponseOf)
     const filing: Promise<void>[] = []
     for (const one of answer.docs) {
       const entry = space.entries.get(one.id)
@@ -627,7 +612,6 @@ async function mergeDays(core: Core, space: SpaceState) {
       const sides = { base, local: words, remote, times: { local: ours.pendingAt, remote: theirs.pendingAt } }
       merges(core, space, theirs, sides, { t: 'merge', base, local: words, from: mine }, core.by.get(into) ?? null)
     }
-    space.changed()
     if (!core.isHeld(into)) await project(core, space, target, theirs)
     await core.commit()
   }
@@ -704,8 +688,7 @@ async function pushDocs(turn: Turn): Promise<number> {
     }
     await turn.commit()
     if (!going.length) continue
-    const answer = pushResponseOf(await turn.ask('push', { docs: going }))
-    if (!answer) throw new Error('the account answered the push with something else')
+    const answer = await turn.ask('push', { docs: going }, pushResponseOf)
     for (const one of answer.docs) {
       const doc = docs.get(one.id)
       const entry = space.entries.get(one.id)
@@ -763,7 +746,7 @@ export async function readOnly(core: Core, space: SpaceState, entry: EntryRow, d
 async function newEpoch(turn: Turn, entry: EntryRow, doc: Doc, epoch: number): Promise<void> {
   const { core, space } = turn
   const asked = { docs: [{ id: doc.id, epoch, sv: EMPTY_SV }], part: true }
-  const whole = pullResponseOf(await turn.ask('pull', asked))?.docs.find((one) => one.id === doc.id)
+  const whole = (await turn.ask('pull', asked, pullResponseOf)).docs.find((one) => one.id === doc.id)
   if (!whole || !('update' in whole)) return
   const remote = fileOfUpdates(doc.shape, whole.update)
   const base = doc.baseAgainst(remote)

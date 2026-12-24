@@ -133,8 +133,7 @@ describe('a file changed on another device', () => {
       space.put(entry, { local_path: '' })
       const op = { op: 'd.1', t: 'delete', id: 'a', seen: 9 } as const
       const row = { space_id: 's', op_id: op.op, op: new Uint8Array(), seen: 9, made_at: 1 }
-      space.outbox = [{ row, record: { t: 'op', op } }]
-      space.changed()
+      space.queue({ row, record: { t: 'op', op } })
       return down(spaceId, id)
     }
     await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
@@ -151,11 +150,10 @@ describe('a file changed on another device', () => {
         const op = { op: 'd.1', t: 'delete', id: 'a', seen: 9 } as const
         const row = { space_id: 's', op_id: op.op, op: new Uint8Array(), seen: 9, made_at: 1 }
         space.put(entry, { local_path: '' })
-        space.outbox = [{ row, record: { t: 'op', op } }]
+        space.queue({ row, record: { t: 'op', op } })
         await disk.remove(`${ROOT}/App.application`)
         await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('theirs'))
         if (how === 'a row of its own') space.add({ ...entry, id: 'b', local_path: 'App.application' })
-        space.changed()
         return down(spaceId, id)
       }
       await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })

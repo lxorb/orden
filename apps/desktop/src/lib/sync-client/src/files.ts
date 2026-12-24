@@ -352,7 +352,6 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
         else await claimed(core, space, entry, path)
         continue
       }
-      space.changed()
       await core.commit()
     }
   }
@@ -458,7 +457,6 @@ export async function claimed(
   if (!here || typeof here === 'string' || here.hash !== entry.file_key) return false
   if (space.heldAt(path) || space.awaitedAt(path) !== entry) return false
   space.put(entry, { local_path: path, written_hash: here.hash, size: here.bytes.byteLength })
-  space.changed()
   await core.commit()
   return true
 }

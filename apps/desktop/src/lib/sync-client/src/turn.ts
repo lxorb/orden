@@ -24,11 +24,13 @@ export class Turn {
     await this.core.commit(lasts)
     this.goesOn()
   }
-  async ask(route: Parameters<Ask>[0], body: Parameters<Ask>[1]): Promise<unknown> {
+  async ask<T>(route: Parameters<Ask>[0], body: Parameters<Ask>[1], read: (reply: unknown) => T | null): Promise<T> {
     const reply = await this.core.world.account.ask(route, body, this.space.id)
     if (reply === null) throw new Over()
     await this.stillStands()
-    return reply
+    const said = read(reply)
+    if (said === null) throw new Error(`the account answered the ${route} with something else`)
+    return said
   }
 }
 export async function unlessOver<T>(work: Promise<T>, over: T): Promise<T> {

@@ -22,7 +22,6 @@ export async function endedDoings(core: Core, space: SpaceState): Promise<void> 
     }
     if (await space.disk.here()) space.doing.delete(id)
   }
-  space.changed()
 }
 async function unmade(space: SpaceState, path: string): Promise<void> {
   const full = space.full(path)

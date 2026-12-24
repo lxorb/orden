@@ -253,8 +253,8 @@ export async function pullWhole<T extends { entry: EntryRow; item: Pick<FeedItem
     let batch = needs.slice(at, at + PULL_BATCH)
     while (batch.length) {
       const docs = batch.map((one) => ({ id: one.entry.id, epoch: one.item.epoch ?? 1, sv: EMPTY_SV }))
-      const reply = await turn.ask('pull', { docs, part: true })
-      const answered = new Map((pullResponseOf(reply)?.docs ?? []).map((doc) => [doc.id, doc]))
+      const reply = await turn.ask('pull', { docs, part: true }, pullResponseOf)
+      const answered = new Map(reply.docs.map((doc) => [doc.id, doc]))
       for (const one of batch) {
         const whole = answered.get(one.entry.id)
         if (whole && 'update' in whole) await each(one, whole.update, whole.seq)

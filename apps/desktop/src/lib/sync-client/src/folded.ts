@@ -99,15 +99,17 @@ export function foldedInto(space: SpaceState, mine: string, into: string): void 
     else if (!theirs.local_path) space.put(theirs, { local_path: ours.local_path })
     else if (ours.local_path && ours.local_path !== theirs.local_path) space.emptied.add(ours.local_path)
   }
-  const positioned = movedKey(space.ordering.positions, mine, into)
-  if (movedKey(space.ordering.meta, mine, into) || positioned) space.reordered()
+  const { positions, meta } = space.ordering
+  space.heardPos(into, positions.get(into) ?? positions.get(mine))
+  space.heardPos(mine, undefined)
+  space.heardMeta(into, meta.get(into) ?? meta.get(mine))
+  space.heardMeta(mine, undefined)
   const binned = [...space.gone.values()].filter((went) => movedKey(went.paths, mine, into))
   for (const went of binned) {
     movedKey(went.hashes, mine, into)
     if (went.id === mine) went.id = into
   }
   if (binned.length) space.goneChanged()
-  space.changed()
 }
 export async function emptiedGone(space: SpaceState) {
   const { disk } = space

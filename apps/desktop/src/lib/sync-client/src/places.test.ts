@@ -206,7 +206,6 @@ describe('a folder deleted on another device', () => {
         disk.files.set('/r/F/P.png', 'mine')
         space.add(fresh)
         space.add(picture)
-        space.changed()
       }
       return exists(path)
     }
@@ -408,7 +407,6 @@ describe('a tree of many folders gone from the account', () => {
     } as never)
     const top = space.entries.get('top')
     if (top) space.put(top, { deleted: true })
-    space.changed()
     for (const one of rows) {
       if (one.kind === 'folder') await disk.mkdir(`/r/${one.local_path}`)
       else disk.files.set(`/r/${one.local_path}`, 'x')
@@ -530,7 +528,6 @@ test.each([
       join: (a: string, b: string) => `${a}/${b}`,
     } as never)
     space.add(row(id, 'note', 'F', 'What?.md', ''))
-    space.changed()
     await settle(space, { keeps: () => false, judged: looks(disk, '/r'), forget: () => undefined })
     expect([space.entries.get('M')?.local_path, space.placeOf(id)]).toEqual([kept, 'F/What_ 2.md'])
   },

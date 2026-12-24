@@ -188,13 +188,11 @@ export function intended(
   name = keptName(space, entry, entry.local_path, to),
 ): void {
   placing(core, space, entry, folderFor(core, space, folderOf(to)), name)
-  space.changed()
 }
 export function carried(space: SpaceState, from: string, to: string): void {
   for (const one of atOrUnder(space, from)) {
     space.put(one, { local_path: `${to}${one.local_path.slice(from.length)}` })
   }
-  space.changed()
 }
 function placing(core: Core, space: SpaceState, entry: EntryRow, parent: string | null, name: string): void {
   const { id } = entry
@@ -275,7 +273,7 @@ export function removed(core: Core, space: SpaceState, path: string, by: 'person
   }
   space.goneChanged()
   const going = new Set(gone.map((one) => one.id))
-  space.outbox = space.outbox.filter(({ record }) => record.t !== 'merge' || !going.has(record.merge.mine))
+  space.unqueue(space.outbox.filter(({ record }) => record.t === 'merge' && going.has(record.merge.mine)))
   for (const one of gone) {
     space.put(one, { local_path: '' })
     if (one.kind !== 'folder') core.bin(one.id)
@@ -284,7 +282,6 @@ export function removed(core: Core, space: SpaceState, path: string, by: 'person
   untied(core, space, pruned)
   deleted(core, space, entry.id, Math.min(heard, read), by, heard)
   dropUnmade(core, space, pruned)
-  space.changed()
 }
 function untied(core: Core, space: SpaceState, ids: Iterable<string>): void {
   for (const id of ids) {
@@ -311,7 +308,6 @@ function itself(space: SpaceState, id: string, name: string): void {
     if (named.t === 'mkdir') delete named.mergeable
     space.reword(one, { t: 'op', op: named })
   }
-  space.changed()
 }
 export async function restored(core: Core, space: SpaceState, key: string, path: string): Promise<boolean> {
   const went = space.gone.get(key)
@@ -418,7 +414,6 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     space,
     [...was.keys()].filter((one) => !core.binned.get(one)?.pending),
   )
-  space.changed()
   return true
 }
 async function movedOn(

@@ -1580,7 +1580,6 @@ describe('a note the account will not make under its id (#1068)', () => {
         space.reword(one, { t: 'op', op: { ...one.record.op, id: gone, op: 'carried.c' } })
       }
     }
-    space.changed()
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)
     const idea = (await account.view()).entries.find((one) => one.name === 'Idea.md')
@@ -2184,7 +2183,6 @@ describe('the folder watcher', () => {
     if (!space || !entry) throw new Error('no entry')
     await here.disk.move(`${ROOT}/Plan.md`, `${ROOT}/_Plan.md`)
     space.put(entry, { local_path: '_Plan.md' })
-    space.changed()
     await here.engine.moving(`${ROOT}/_Plan.md`, `${ROOT}/Work/_Plan.md`, () =>
       here.disk.move(`${ROOT}/_Plan.md`, `${ROOT}/Work/_Plan.md`),
     )

@@ -137,6 +137,11 @@ function taken(map: Map<string, Set<string>>, key: string, id: string) {
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.byteLength === b.byteLength && a.every((byte, at) => byte === b[at])
 }
+const SHOWN = ['kind', 'parent', 'name', 'deleted', 'seq'] as const
+function sameShown(was: EntryRow | undefined, now: EntryRow | undefined): boolean {
+  const [had, has] = [was, now].map((one) => (one?.seq == null ? undefined : one))
+  return SHOWN.every((field) => had?.[field] === has?.[field])
+}
 const touched = (one: Doing): string[] => [...('from' in one ? [one.from] : []), ...('to' in one ? [one.to] : [])]
 const adds = (one: Doing) => one.t === 'write' || one.t === 'make'
 interface Placement {
@@ -184,6 +189,8 @@ export class SpaceState {
     this.owe('meta', doingKey(this.id, id), () => doingRow(this.id, id, this.doing.get(id))),
   )
   private view: View | null = null
+  private readonly positions: Map<string, string>
+  private readonly meta: Map<string, ItemMeta>
   private readonly holding = new Map<string, Set<string>>()
   private readonly within = new Map<string, Set<string>>()
   private readonly keys = new Map<string, string>()
@@ -193,7 +200,7 @@ export class SpaceState {
     outbox: readonly Outboxed[],
     private readonly device: string,
     private readonly world: Pick<World, 'platform' | 'foldsCase' | 'lazy' | 'join'> & Bare,
-    readonly ordering: Ordering = emptyOrdering(),
+    private order: Ordering = emptyOrdering(),
     private readonly lastByMe: (id: string) => boolean = () => false,
     private readonly owe: Owe = () => undefined,
     private readonly commit: () => Promise<void> = () => Promise.resolve(),
@@ -205,6 +212,12 @@ export class SpaceState {
       this.hold(row.id, row.local_path)
     }
     this.waiting = sentFirst(outbox)
+    this.positions = new Map(order.positions)
+    this.meta = new Map(order.meta)
+    this.order = { ...order, positions: this.positions, meta: this.meta }
+  }
+  get ordering(): Ordering {
+    return this.order
   }
   get id(): string {
     return this.row.space_id
@@ -217,28 +230,35 @@ export class SpaceState {
   }
   says(to: Partial<SpaceRow>): void {
     this.own = { ...this.own, ...to }
+    this.view = null
     this.owe('spaces', this.id, () => this.own)
   }
   keeps(to: Partial<Pick<Keeping, 'on' | 'refused'>>): void {
     Object.assign(this.keeping, to)
     this.owe('meta', keepKey(this.id), () => keepingRow(this.id, this.keeping))
   }
-  reordered(): void {
+  orders(on: boolean, describes: boolean): void {
+    if (this.order.on === on && this.order.describes === describes) return
+    this.order = { ...this.order, on, describes }
+    this.reordered()
+  }
+  private reordered(): void {
     this.reorders += 1
+    this.view = null
     this.owe('meta', orderKey(this.id), () => orderingRow(this.id, this.ordering))
   }
   goneChanged(): void {
     this.owe('meta', goneKey(this.id), () => goneRow(this.id, this.gone))
   }
   add(entry: EntryRow): void {
-    const from = this.rows.get(entry.id)?.local_path ?? ''
+    const was = this.rows.get(entry.id)
     this.rows.set(entry.id, entry)
-    this.placed(entry.id, from, entry.local_path)
+    this.placed(entry.id, was, entry)
   }
   put(entry: EntryRow, to: Partial<EntryRow>): void {
-    const from = entry.local_path
+    const was = { ...entry }
     Object.assign(entry, to)
-    if (this.rows.get(entry.id) === entry) this.placed(entry.id, from, entry.local_path)
+    if (this.rows.get(entry.id) === entry) this.placed(entry.id, was, entry)
   }
   leftOver(): [string, Doing][] {
     return [...this.doing].filter(([id]) => !this.ending.has(id))
@@ -322,10 +342,7 @@ export class SpaceState {
   }
   leaves(entry: EntryRow, run: (disk: RootDisk) => Promise<void>): Promise<boolean> {
     const from = entry.local_path
-    const at = (local_path: string) => {
-      this.put(entry, { local_path })
-      this.changed()
-    }
+    const at = (local_path: string) => this.put(entry, { local_path })
     return this.placing([entry.id], async (act) => {
       if (entry.local_path !== from) return false
       at('')
@@ -340,11 +357,11 @@ export class SpaceState {
   }
   drop(id: string): void {
     const had = this.rows.get(id)
-    if (!had) return
-    this.rows.delete(id)
-    this.placed(id, had.local_path, '')
+    if (this.rows.delete(id)) this.placed(id, had, undefined)
   }
-  private placed(id: string, from: string, to: string): void {
+  private placed(id: string, was: EntryRow | undefined, now: EntryRow | undefined): void {
+    if (!sameShown(was, now)) this.view = null
+    const [from, to] = [was?.local_path ?? '', now?.local_path ?? '']
     if (from !== to) {
       this.unhold(id, from)
       this.hold(id, to)
@@ -358,14 +375,6 @@ export class SpaceState {
   get outbox(): readonly Outboxed[] {
     return this.waiting
   }
-  set outbox(ones: readonly Outboxed[]) {
-    const had = new Set(this.waiting)
-    const has = new Set(ones)
-    for (const one of had) if (!has.has(one)) this.owe('outbox', one.row.op_id)
-    for (const one of has) if (!had.has(one)) this.owe('outbox', one.row.op_id, () => one.row)
-    this.waiting = sentFirst(ones)
-    this.changed()
-  }
   ops(id?: string): Queued[] {
     const about = ({ record }: Outboxed) => id === undefined || (record.t === 'op' && record.op.id === id)
     return this.waiting.filter(about).flatMap(opIn)
@@ -375,7 +384,9 @@ export class SpaceState {
   }
   unqueue(ones: Iterable<Outboxed>): void {
     const done = new Set(ones)
-    this.outbox = this.waiting.filter((one) => !done.has(one))
+    for (const one of this.waiting) if (done.has(one)) this.owe('outbox', one.row.op_id)
+    this.waiting = sentFirst(this.waiting.filter((one) => !done.has(one)))
+    this.view = null
   }
   reword(one: Outboxed, record: Outgoing, op_id = one.row.op_id): void {
     const op = outgoingBytes(record)
@@ -383,11 +394,9 @@ export class SpaceState {
     const same = row.op_id === op_id && sameBytes(row.op, op)
     Object.assign(one, { record, row: same ? row : { ...row, op_id, op } })
     if (same || !this.waiting.includes(one)) return
+    this.view = null
     if (row.op_id !== op_id) this.owe('outbox', row.op_id)
     this.owe('outbox', op_id, () => one.row)
-  }
-  changed() {
-    this.view = null
   }
   looseIds(): ReadonlySet<string> | undefined {
     return this.view?.loose
@@ -399,7 +408,7 @@ export class SpaceState {
     const entries: TreeEntry[] = []
     for (const entry of this.entries.values()) {
       if (entry.seq === null) continue
-      const [pos, meta] = [this.ordering.positions.get(entry.id), this.ordering.meta.get(entry.id)]
+      const [pos, meta] = [this.positions.get(entry.id), this.meta.get(entry.id)]
       entries.push({
         id: entry.id,
         kind: entry.kind as TreeEntry['kind'],
@@ -649,15 +658,15 @@ export class SpaceState {
     this.view = goesOn ? { state, paths, ...(loose && { loose: loose.add(op.id) }) } : { state }
   }
   heardPos(id: string, pos: string | undefined) {
-    if (pos === this.ordering.positions.get(id)) return
-    if (pos === undefined) this.ordering.positions.delete(id)
-    else this.ordering.positions.set(id, pos)
+    if (pos === this.positions.get(id)) return
+    if (pos === undefined) this.positions.delete(id)
+    else this.positions.set(id, pos)
     this.reordered()
   }
   heardMeta(id: string, meta: ItemMeta | undefined) {
-    if (sameMeta(this.ordering.meta.get(id), meta)) return
-    if (meta === undefined) this.ordering.meta.delete(id)
-    else this.ordering.meta.set(id, meta)
+    if (sameMeta(this.meta.get(id), meta)) return
+    if (meta === undefined) this.meta.delete(id)
+    else this.meta.set(id, meta)
     this.reordered()
   }
   answered(op: Op, result: OpResult): void {
@@ -680,9 +689,9 @@ export class SpaceState {
         }
       }
     } else if (op.t === 'meta') {
-      this.heardMeta(op.id, patched(this.ordering.meta.get(op.id), op.meta))
+      this.heardMeta(op.id, patched(this.meta.get(op.id), op.meta))
     } else if ('parent' in result) {
-      this.heardPos(op.id, positionAfter(op, this.ordering.positions.get(op.id), entry.parent, result.parent))
+      this.heardPos(op.id, positionAfter(op, this.positions.get(op.id), entry.parent, result.parent))
       this.put(entry, { parent: result.parent, name: result.name, deleted: false })
       const passed = new Set<string>()
       for (let at = result.parent; at !== null && !passed.has(at);) {
@@ -694,7 +703,6 @@ export class SpaceState {
       }
     }
     this.put(entry, { seq: entry.seq ?? 0 })
-    this.changed()
   }
 }
 function positionAfter(op: Op, had: string | undefined, before: string | null, after: string | null) {
@@ -990,8 +998,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     if (!entry.local_path) return want !== undefined && entry.kind === 'folder'
     return want !== entry.local_path
   })
-  if (moved.size) space.changed()
-  else space.settledBut(wanted, unsettled)
+  space.settledBut(wanted, unsettled)
   return [...moved]
 }
 function depth(path: string): number {

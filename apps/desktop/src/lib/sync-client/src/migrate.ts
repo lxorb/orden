@@ -91,7 +91,7 @@ async function attempt(
     return mark && { ...look.seen, mark }
   }
   if (!(await lookNow())) return false
-  await turn.ask('prepare', {})
+  await turn.ask('prepare', {}, () => true)
   for (const { id, seq, kind, local_path } of space.entries.values()) {
     if (seq === null && kind !== 'folder' && local_path) carried.set(space.key(local_path), id)
   }

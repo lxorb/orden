@@ -270,10 +270,10 @@ export function doingOf(row: MetaRow): { space: string; id: string; doing: Doing
   return null
 }
 export interface Ordering {
-  on: boolean
-  positions: Map<string, string>
-  describes: boolean
-  meta: Map<string, ItemMeta>
+  readonly on: boolean
+  readonly positions: ReadonlyMap<string, string>
+  readonly describes: boolean
+  readonly meta: ReadonlyMap<string, ItemMeta>
 }
 export function emptyOrdering(): Ordering {
   return { on: false, positions: new Map(), describes: false, meta: new Map() }

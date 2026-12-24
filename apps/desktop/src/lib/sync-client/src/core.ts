@@ -341,7 +341,7 @@ export class Core {
       if (this.hasDoc(id) || this.binned.has(id)) this.forget(id)
       space.drop(id)
     }
-    space.outbox = []
+    space.unqueue(space.outbox)
     space.keeping.used.clear()
     space.doing.clear()
     this.wants.get(spaceId)?.clear()
