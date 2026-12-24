@@ -1,4 +1,4 @@
-use crate::{blank, lines, pieces, written, Written};
+use crate::{blank, lines, pieces, Written};
 use std::borrow::Cow;
 
 const BLANKS: [char; 2] = [' ', '\t'];
@@ -33,12 +33,12 @@ const SENTENCE_VALUE_WORDS: usize = 3;
 const MOST_KEY_LENGTH: usize = 1024;
 fn not_the_first_key(text: &str) -> bool {
     static OTHER: Written =
-        Written::new(|| written(r"^(?:[-+][ \t]|<[A-Za-z/!?]|[0-9]+[.)][ \t])"));
+        Written::new(&["-", "+", "<", ".", ")"], r"^(?:[-+][ \t]|<[A-Za-z/!?]|[0-9]+[.)][ \t])");
     OTHER.is_match(text)
 }
 fn is_tight_key(text: &str) -> bool {
     static TIGHT: Written =
-        Written::new(|| written(r"^[A-Za-z_][A-Za-z0-9_.$-]*:(?:[^\s:/]|/(?:[^/]|$))"));
+        Written::new(&[":"], r"^[A-Za-z_][A-Za-z0-9_.$-]*:(?:[^\s:/]|/(?:[^/]|$))");
     TIGHT.is_match(text)
 }
 fn is_key_line(text: &str) -> bool {
@@ -177,16 +177,16 @@ fn value_end(rest: &str) -> Option<usize> {
     None
 }
 fn is_block_scalar(said: &str) -> bool {
-    static SCALAR: Written = Written::new(|| written(r"^[|>][-+0-9]*[ \t]*(?:#|$)"));
+    static SCALAR: Written = Written::new(&["|", ">"], r"^[|>][-+0-9]*[ \t]*(?:#|$)");
     SCALAR.is_match(said)
 }
 fn without_properties(said: &str) -> &str {
-    static PROPERTIES: Written = Written::new(|| written(r"^(?:[&!][^ \t]*[ \t]*)+"));
+    static PROPERTIES: Written = Written::new(&["&", "!"], r"^(?:[&!][^ \t]*[ \t]*)+");
     PROPERTIES.find(said).and_then(|one| said.get(one.end()..)).unwrap_or(said)
 }
 #[allow(clippy::too_many_lines)]
 fn closing_fence(body: &str, from: usize) -> Option<(usize, usize)> {
-    static DASHES: Written = Written::new(|| written(r"^[ \t]*(?:(-)(?:[ \t]+|$))*"));
+    static DASHES: Written = Written::new(&[""], r"^[ \t]*(?:(-)(?:[ \t]+|$))*");
     let mut base: Option<usize> = None;
     let mut comment = false;
     let mut list = false;
@@ -390,7 +390,7 @@ fn opens_scalar(before: &str) -> bool {
     lead.is_empty() || (lead == "-" && trimmed.len() < before.len())
 }
 pub fn read_in_quotes(line: &str) -> String {
-    static ESCAPED: Written = Written::new(|| written(r#"\\(["\\/])"#));
+    static ESCAPED: Written = Written::new(&["\\"], r#"\\(["\\/])"#);
     let part = |from: usize, to: usize| line.get(from..to).unwrap_or_default();
     let mut text = String::with_capacity(line.len());
     let mut done = 0;
@@ -411,7 +411,7 @@ pub fn read_in_quotes(line: &str) -> String {
             let inside = if one == "'" {
                 Cow::Owned(inside.replace("''", "'"))
             } else {
-                ESCAPED.replace_all(inside, "$1")
+                ESCAPED.replaced(inside, "$1")
             };
             text.extend([part(done, at + 1), &inside, one]);
             done = close;

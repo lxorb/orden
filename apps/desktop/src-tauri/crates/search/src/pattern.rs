@@ -1,18 +1,15 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use regex_syntax::hir::{Class, HirKind};
-
+use crate::letters::{folded, merged, named, not, Set, DIGIT, ENDS_A_LINE, SPACE, WORD};
 use crate::steps::Letters;
 pub(crate) use crate::steps::Pattern;
-use crate::{SPACE, WORD};
 
 const LEAST_BUDGET: usize = 250_000;
 const STEPS_PER_BYTE: usize = 200;
 const MOST_BUDGET: usize = 100_000_000;
 const LONGEST_SOURCE: usize = 4096;
 const DEEPEST: usize = 64;
-const WITHIN_A_LINE: &str = "[^\n\r\u{2028}\u{2029}]";
 const LOOKS: [(&str, bool, bool); 4] =
     [("?=", false, false), ("?!", false, true), ("?<=", true, false), ("?<!", true, true)];
 
@@ -70,12 +67,8 @@ impl Node<'_> {
         }
     }
 }
-fn literal(c: char) -> String {
-    if c.is_ascii() && !c.is_ascii_alphanumeric() {
-        format!(r"\x{{{:X}}}", u32::from(c))
-    } else {
-        c.to_string()
-    }
+fn just(one: char) -> Set {
+    vec![(one, one)]
 }
 struct Reader<'a> {
     left: &'a str,
@@ -115,11 +108,11 @@ impl<'a> Reader<'a> {
                 return self.digits().parse().ok().map(Node::Called);
             }
             '\\' => self.escaped()?,
-            '.' => WITHIN_A_LINE.to_owned(),
+            '.' => not(ENDS_A_LINE.to_vec()),
             '[' => self.class()?,
-            c => literal(c),
+            c => just(c),
         };
-        letters_of(&said, self.fold).map(Node::One)
+        Some(Node::One(Arc::from(self.made(said, false))))
     }
     fn group(&mut self) -> Option<Node<'a>> {
         let look = LOOKS.into_iter().find(|(said, ..)| self.eat(said));
@@ -228,17 +221,24 @@ impl<'a> Reader<'a> {
         }
         char::decode_utf16(units).next()?.ok()
     }
-    fn escaped(&mut self) -> Option<String> {
+    fn made(&self, set: Set, others: bool) -> Set {
+        let set = if self.fold { folded(set) } else { merged(set) };
+        if others {
+            not(set)
+        } else {
+            set
+        }
+    }
+    fn escaped(&mut self) -> Option<Set> {
         let c = self.letter()?;
         let set = match c.to_ascii_lowercase() {
-            'd' => Some("0-9"),
-            'w' => Some(WORD),
-            's' => Some(SPACE),
+            'd' => Some(DIGIT.to_vec()),
+            'w' => Some(WORD.to_vec()),
+            's' => Some(SPACE.to_vec()),
             _ => None,
         };
         if let Some(set) = set {
-            let not = if c.is_ascii_uppercase() { "^" } else { "" };
-            return Some(format!("[{not}{set}]"));
+            return Some(self.made(set, c.is_ascii_uppercase()));
         }
         let said = match c {
             'n' => '\n',
@@ -253,54 +253,47 @@ impl<'a> Reader<'a> {
                 char::from_u32(u32::from(self.letter().filter(char::is_ascii_alphabetic)?) % 32)?
             }
             'p' | 'P' if self.eat("{") => {
-                let named = self.until('}')?;
-                let fits = named.bytes().all(|b| b.is_ascii_alphanumeric() || b"_=".contains(&b));
-                return fits.then(|| format!(r"[\{c}{{{named}}}]"));
+                let set = named(self.until('}')?)?;
+                return Some(self.made(set, c == 'P'));
             }
             _ if !c.is_alphanumeric() => c,
             _ => return None,
         };
-        Some(literal(said))
+        Some(just(said))
     }
-    fn member(&mut self) -> Option<String> {
+    fn member(&mut self) -> Option<Set> {
         if self.eat(r"\b") {
-            return Some(literal('\u{8}'));
+            return Some(just('\u{8}'));
         }
         match self.letter()? {
             '\\' => self.escaped(),
-            c => Some(literal(c)),
+            c => Some(just(c)),
         }
     }
-    fn class(&mut self) -> Option<String> {
-        let mut said = String::from(if self.eat("^") { "[^" } else { "[" });
+    fn class(&mut self) -> Option<Set> {
+        let others = self.eat("^");
+        let mut set = Set::new();
         loop {
             let low = self.member()?;
-            said.push_str(&low);
             if self.left.starts_with('-') && !self.left.starts_with("-]") {
                 self.eat("-");
                 let high = self.member()?;
-                let a_set = low.starts_with('[') || high.starts_with('[');
-                said.push_str(if a_set { r"\x{2D}" } else { "-" });
-                said.push_str(&high);
+                match (low.as_slice(), high.as_slice()) {
+                    (&[(first, one)], &[(last, other)]) if first == one && last == other => {
+                        if first > last {
+                            return None;
+                        }
+                        set.push((first, last));
+                    }
+                    _ => set.extend(low.into_iter().chain(high).chain(just('-'))),
+                }
+            } else {
+                set.extend(low);
             }
             if self.eat("]") {
-                said.push(']');
-                return Some(said);
+                return Some(self.made(set, others));
             }
         }
-    }
-}
-fn letters_of(said: &str, fold: bool) -> Option<Arc<Letters>> {
-    let mut parser = regex_syntax::ParserBuilder::new().case_insensitive(fold).build();
-    match parser.parse(said).ok()?.into_kind() {
-        HirKind::Class(Class::Unicode(class)) => {
-            Some(class.iter().map(|one| (one.start(), one.end())).collect())
-        }
-        HirKind::Class(Class::Bytes(none)) if none.ranges().is_empty() => Some(Arc::from([])),
-        HirKind::Literal(one) => {
-            Some(std::str::from_utf8(&one.0).ok()?.chars().map(|one| (one, one)).collect())
-        }
-        _ => None,
     }
 }
 #[cfg(test)]
@@ -322,6 +315,8 @@ mod tests {
         let cases: &[(&str, &str, &[&str])] = &[
             ("a+", "b aa aaa", &["aa", "aaa"]),
             (r"\p{L}+|[\p{Nd}-]+|\P{Script=Latin}", "aß12-3!", &["aß", "12-3", "!"]),
+            (r"\p{Lu}+|\p{ASCII}|\P{Assigned}", "ÄBä1\u{378}", &["ÄB", "1", "\u{378}"]),
+            (r"\p{sc=Grek}+|\p{Emoji_Presentation}|[^\P{Any}x]", "αβx🎉z", &["αβ", "🎉", "z"]),
             ("a.", "aä a\n a\r a\u{2028}", &["aä"]),
             ("^b|a$", "a\nb", &[]),
             ("ab|a", "ab a", &["ab", "a"]),
@@ -381,6 +376,9 @@ mod tests {
             ("[^a]", "A", &[]),
             (r"(a)\1(?!b)", "aA", &["aA"]),
             (r"\x41", "a", &["a"]),
+            ("ß", "ẞß", &["ẞ", "ß"]),
+            (r"\p{Lu}", "aß1", &["a", "ß"]),
+            (r"\P{Lu}|[^\W_a-z]", "aK_1", &["_", "1"]),
             (r"\b\w+\b", "k\u{212a} \u{17f}s", &["k\u{212a}", "\u{17f}s"]),
         ];
         for &(source, text, hits) in cases {
@@ -392,7 +390,7 @@ mod tests {
     fn a_pattern_the_browser_refuses_does_not_compile() {
         let brackets = "( ) (a a) [ [a [a- [z-a] (?i)a (?>a) (?#a) (?<x>a)(?<x>b) (?<1x>a)";
         let counts = r"a{2,1} *a {2}a (*a) a|* a** a++ a*?? a{1}{2} ^* \b{2} (?=a)*";
-        let escapes = r"\1 (a)\2 [\1] \k<x> \p{L \a \A \01 \x4 \u{110000} \uD83D a\";
+        let escapes = r"\1 (a)\2 [\1] \k<x> \p{L \p{l} \p{Greek} \p{Script=greek} \a \A \01 \x4 \u{110000} \uD83D a\";
         for source in [brackets, counts, escapes].into_iter().flat_map(|all| all.split(' ')) {
             assert!(Pattern::compile(source, false).is_none(), "{source} should not compile");
         }

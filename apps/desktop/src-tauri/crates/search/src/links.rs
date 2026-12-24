@@ -8,7 +8,7 @@ use tauri::AppHandle;
 
 use crate::code_blocks::{code_spans, heading, rows, without_comments, Kind};
 use crate::tags::tags_in;
-use crate::{blank, front_matter, lines, pieces, written, Written};
+use crate::{blank, front_matter, lines, pieces, Written};
 use orden_base::mark::mark_of;
 use orden_base::paths::{
     is_canvas, is_markdown, is_pages, is_shortcut, relative_to, walked_in_spaces, HIGHLIGHTS,
@@ -285,16 +285,16 @@ fn says_nothing(body: &str, name: &str) -> bool {
     heading(first) && !name.is_empty() && loose(&heading_words(first)) == name
 }
 fn heading_words(line: &str) -> String {
-    static CLOSING: Written = Written::new(|| written(r"[ \t]#+[ \t]*$"));
+    static CLOSING: Written = Written::new(&["#"], r"[ \t]#+[ \t]*$");
     let shown = without_comments(line, &mut None, false);
-    let words = BLOCK_ID.replace(shown.trim_start_matches(blank).trim_start_matches('#'), "");
-    CLOSING.replace(&words, "").trim_matches(blank).to_string()
+    let words = BLOCK_ID.replaced(shown.trim_start_matches(blank).trim_start_matches('#'), "");
+    CLOSING.replaced(&words, "").trim_matches(blank).to_string()
 }
 fn opens_base(line: &str) -> bool {
-    static BASE: Written = Written::new(|| written(r"^[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)"));
+    static BASE: Written = Written::new(&["base"], r"^[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)");
     BASE.is_match(line)
 }
-static BLOCK_ID: Written = Written::new(|| written(r"(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$"));
+static BLOCK_ID: Written = Written::new(&["^"], r"(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$");
 fn block_id_of(line: &str) -> Option<String> {
     Some(BLOCK_ID.captures(line)?[1].to_string())
 }
@@ -391,23 +391,24 @@ fn links_in(group: &[(usize, &str)], links: &mut Vec<Link>) {
     }
 }
 fn definition(line: &str) -> Option<(usize, Link)> {
-    static DEFINITION: Written = Written::new(|| {
-        written(concat!(
+    static DEFINITION: Written = Written::new(
+        &["]:"],
+        concat!(
             r"^( {0,3})\[((?:[^\[\]\\^]|\\.)(?:[^\[\]\\]|\\.)*)\]:[ \t]*",
-            r"(?:<([^<>]*)>|([^<\s]\S*))",
+            r"(?:<([^<>]*)>|([^\s<]\S*))",
             r#"(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$"#,
-        ))
-    });
+        ),
+    );
     let found = DEFINITION.captures(line)?;
     let target = found.get(3).or(found.get(4))?;
     Some((found[1].len(), note_link(&found[2], target.as_str(), false)?))
 }
 fn comments_blanked(text: &str) -> String {
-    static COMMENT: Written = Written::new(|| written("(?s)<!--.*?-->"));
-    let blank = |found: &regex::Captures| -> String {
+    static COMMENT: Written = Written::new(&["<!--"], "(?s)<!--.*?-->");
+    let blank = |found: &regex_lite::Captures| -> String {
         found[0].chars().map(|one| if one == '\n' { one } else { ' ' }).collect()
     };
-    COMMENT.replace_all(text, blank).into_owned()
+    COMMENT.replaced(text, blank).into_owned()
 }
 fn without_maths(text: &str) -> String {
     if !text.contains('$') {
@@ -635,11 +636,11 @@ fn is_note_target(target: &str) -> bool {
         || !scheme.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '+' | '.' | '-'))
 }
 fn decode(target: &str) -> String {
-    static ESCAPED: Written = Written::new(|| written(r"\\[[:punct:]]"));
+    static ESCAPED: Written = Written::new(&["\\"], r"\\[[:punct:]]");
     let part = |span: Range<usize>| percent_decode_str(target.get(span).unwrap_or_default());
     let mut out: Vec<u8> = Vec::with_capacity(target.len());
     let mut at = 0;
-    for found in ESCAPED.find_iter(target) {
+    for found in ESCAPED.on(target).into_iter().flat_map(|made| made.find_iter(target)) {
         out.extend(part(at..found.start()));
         out.extend(found.as_str().bytes().skip(1));
         at = found.end();

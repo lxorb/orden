@@ -1,6 +1,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::letters::holds;
 use crate::pattern::Node;
 use crate::turn::{Budget, Turn};
 
@@ -366,8 +367,4 @@ fn short(place: usize) -> u32 {
 }
 fn long(place: u32) -> usize {
     place as usize
-}
-fn holds(letters: &Letters, one: char) -> bool {
-    let after = letters.partition_point(|(_, last)| *last < one);
-    letters.get(after).is_some_and(|(first, _)| *first <= one)
 }

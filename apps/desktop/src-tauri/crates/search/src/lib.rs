@@ -1,8 +1,13 @@
+use regex_lite::{Captures, Match, Regex, Replacer};
+use std::borrow::Cow;
+use std::sync::OnceLock;
+
 #[cfg_attr(not(test), deny(clippy::indexing_slicing))]
 pub mod code_blocks;
 #[cfg_attr(not(test), deny(clippy::indexing_slicing))]
 pub mod front_matter;
 pub mod fuzzy;
+mod letters;
 #[cfg_attr(not(test), deny(clippy::indexing_slicing))]
 pub mod links;
 pub mod matcher;
@@ -16,17 +21,39 @@ pub mod tags;
 pub mod tasks;
 pub mod turn;
 
-type Written = std::sync::LazyLock<regex::Regex>;
-const SPACE: &str =
-    r"\t-\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}";
-const WORD: &str = "0-9A-Za-z_";
-fn written(source: &str) -> regex::Regex {
-    let source = source
-        .replace(r"\s", &format!("[{SPACE}]"))
-        .replace(r"\S", &format!("[^{SPACE}]"))
-        .replace(r"\w", &format!("[{WORD}]"))
-        .replace(r"\b", r"(?-u:\b)");
-    regex::Regex::new(&source).expect("a pattern of our own")
+struct Written {
+    marks: &'static [&'static str],
+    source: &'static str,
+    made: OnceLock<Regex>,
+}
+impl Written {
+    const fn new(marks: &'static [&'static str], source: &'static str) -> Self {
+        Written { marks, source, made: OnceLock::new() }
+    }
+    fn on(&self, text: &str) -> Option<&Regex> {
+        self.marks.iter().any(|mark| text.contains(mark)).then(|| {
+            self.made.get_or_init(|| {
+                let space: String =
+                    letters::SPACE.into_iter().flat_map(|(from, to)| [from, '-', to]).collect();
+                let source = self.source.replace(r"[^\s", &format!("[^{space}"));
+                let source = source.replace(r"\s", &format!("[{space}]"));
+                Regex::new(&source.replace(r"\S", &format!("[^{space}]")))
+                    .expect("a pattern of our own")
+            })
+        })
+    }
+    fn is_match(&self, text: &str) -> bool {
+        self.on(text).is_some_and(|made| made.is_match(text))
+    }
+    fn captures<'t>(&self, text: &'t str) -> Option<Captures<'t>> {
+        self.on(text)?.captures(text)
+    }
+    fn find<'t>(&self, text: &'t str) -> Option<Match<'t>> {
+        self.on(text)?.find(text)
+    }
+    fn replaced<'t>(&self, text: &'t str, with: impl Replacer) -> Cow<'t, str> {
+        self.on(text).map_or(Cow::Borrowed(text), |made| made.replace_all(text, with))
+    }
 }
 fn blank(one: char) -> bool {
     one == '\u{feff}' || (one != '\u{85}' && one.is_whitespace())

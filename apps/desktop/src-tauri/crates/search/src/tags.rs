@@ -1,5 +1,5 @@
 use crate::code_blocks::{code_spans, heading, rows, Kind};
-use crate::{blank, front_matter, lines, written, Written};
+use crate::{blank, front_matter, lines, Written};
 use icu_properties::props::{ExtendedPictographic, GeneralCategory, GeneralCategoryGroup};
 use icu_properties::{CodePointMapData, CodePointSetData};
 
@@ -153,7 +153,9 @@ fn blocks(words: &str) -> Vec<&str> {
     out
 }
 fn opens_block(line: &str) -> bool {
-    static OPENS: Written =
-        Written::new(|| written(r"^ {0,3}(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$))"));
+    static OPENS: Written = Written::new(
+        &[">", "-", "*", "+", ".", ")"],
+        r"^ {0,3}(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$))",
+    );
     OPENS.is_match(line) || heading(line)
 }

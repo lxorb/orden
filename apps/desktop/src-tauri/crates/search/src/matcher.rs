@@ -13,7 +13,7 @@ use crate::query::{Compare, Query, Unit};
 use crate::tags::tags_in;
 use crate::tasks::task_at;
 use crate::turn::{Budget, Turn};
-use crate::{blank, written, Written};
+use crate::{blank, Written};
 
 const LINE: usize = 200;
 #[derive(Clone, Copy)]
@@ -82,12 +82,15 @@ impl<'a> Note<'a> {
 }
 fn blanked(body: &str) -> (Option<String>, Vec<Region>) {
     static PICTURE: Written =
-        Written::new(|| written("data:image/[A-Za-z0-9_.+;=-]{1,99};base64,"));
+        Written::new(&[";base64,"], "^data:image/[A-Za-z0-9_.+;=-]{1,99};base64,");
     let mut pictures = Vec::new();
     let mut seen = String::new();
     let mut at = 0;
-    while let Some(start) = PICTURE.find_at(body, at) {
-        let from = start.end();
+    for (start, _) in body.match_indices("data:image/") {
+        let Some(head) = body.get(start..).and_then(|rest| PICTURE.find(rest)) else {
+            continue;
+        };
+        let from = start + head.end();
         let data = |one: char| one.is_ascii_alphanumeric() || matches!(one, '+' | '/' | '=');
         let rest = body.get(from..).unwrap_or_default();
         let to = body.len() - rest.trim_start_matches(data).len();
@@ -568,17 +571,18 @@ fn past_front_matter(body: &str, starts: &[usize]) -> usize {
     starts.iter().position(|&start| start > block.close).unwrap_or(starts.len())
 }
 fn a_number(said: &str) -> bool {
-    static NUMBER: Written = Written::new(|| written(r"^-?[0-9]+(?:\.[0-9]+)?$"));
+    static NUMBER: Written = Written::new(&[""], r"^-?[0-9]+(?:\.[0-9]+)?$");
     NUMBER.is_match(said)
 }
 fn wall_clock(said: &str) -> Option<&str> {
-    static CLOCK: Written = Written::new(|| {
-        written(concat!(
+    static CLOCK: Written = Written::new(
+        &["-"],
+        concat!(
             "^(?:([0-9]{4}-[0-9]{2}-[0-9]{2})|",
             "([0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}(?::[0-9]{2})?)",
             r"(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:?[0-9]{2})?)$",
-        ))
-    });
+        ),
+    );
     Some(CLOCK.captures(said)?.iter().flatten().nth(1)?.as_str())
 }
 fn says_null(value: &str) -> bool {

@@ -1,5 +1,5 @@
 use crate::front_matter::block;
-use crate::{blank, written, Written};
+use crate::{blank, Written};
 use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
@@ -97,9 +97,10 @@ impl CodeBlocks {
             self.leaf = Leaf::Nothing;
         }
         if let Leaf::Fence(marks) = &self.leaf {
-            static CLOSES: Written = Written::new(|| {
-                written(r"^ {0,3}(`{3,}|~{3,})[ \t]*(?:[ \t]\^([A-Za-z0-9-]+)[ \t]*)?$")
-            });
+            static CLOSES: Written = Written::new(
+                &["```", "~~~"],
+                r"^ {0,3}(`{3,}|~{3,})[ \t]*(?:[ \t]\^([A-Za-z0-9-]+)[ \t]*)?$",
+            );
             if let Some(found) = CLOSES.captures(rest).filter(|one| one[1].starts_with(marks)) {
                 self.leaf = Leaf::Nothing;
                 self.named = found.get(2).map(|one| one.as_str().to_string());
@@ -160,7 +161,7 @@ impl CodeBlocks {
 }
 fn closer_of(line: &str) -> Option<String> {
     static OPENS: Written =
-        Written::new(|| written(r"^\s*(?:(\$\$)\s*$|<((?i-u:pre|script|style|textarea))\b)"));
+        Written::new(&["$$", "<"], r"^\s*(?:(\$\$)\s*$|<((?i:pre|script|style|textarea))\b)");
     let found = OPENS.captures(line)?;
     let Some(tag) = found.get(2) else {
         return Some("$$".to_string());
@@ -169,7 +170,7 @@ fn closer_of(line: &str) -> Option<String> {
     (!closes_apart(line, &closer)).then_some(closer)
 }
 fn closes_apart(line: &str, closer: &str) -> bool {
-    static MATHS: Written = Written::new(|| written(r"^\s*\$\$\s*(?:\^[\w-]+\s*)?$"));
+    static MATHS: Written = Written::new(&["$$"], r"^\s*\$\$\s*(?:\^[\w-]+\s*)?$");
     if closer == "$$" {
         MATHS.is_match(line)
     } else {
@@ -189,7 +190,7 @@ impl NoteLines {
         self.within.as_ref().unwrap_or(&self.code)
     }
     fn line<'a>(&mut self, line: &'a str, closed_below: bool) -> (CodeLine, Cow<'a, str>) {
-        static LEAD: Written = Written::new(|| written(r"^(?:[ \t]*>)+"));
+        static LEAD: Written = Written::new(&[">"], r"^(?:[ \t]*>)+");
         let lead = || LEAD.find(line).map_or("", |one| one.as_str());
         if let Some(within) = self.within.as_mut() {
             let kind = within.line(line);
@@ -233,13 +234,13 @@ pub(crate) fn without_comments(
     inside: &mut Option<&'static str>,
     closed_below: bool,
 ) -> String {
-    static NEXT: Written = Written::new(|| written(r"\\.|`+|<!--|%%"));
-    static HOLDERS: Written = Written::new(|| {
-        written(concat!(
+    static HOLDERS: Written = Written::new(
+        &[""],
+        concat!(
             r"^(?:[ \t]*(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]+|$)",
             r"(?:\[[ xX]\][ \t]+)?))*[ \t]*",
-        ))
-    });
+        ),
+    );
     let mut shown = String::new();
     let mut rest = line;
     loop {
@@ -250,11 +251,9 @@ pub(crate) fn without_comments(
             *inside = None;
             rest = after;
         }
-        let Some(next) = NEXT.find(rest) else {
+        let Some((before, mark, after)) = next_mark(rest) else {
             return shown + rest;
         };
-        let mark = next.as_str();
-        let (before, after) = rest.split_once(mark).unwrap_or_default();
         let at = line.len() - rest.len() + before.len();
         shown.push_str(before);
         rest = after;
@@ -276,9 +275,22 @@ pub(crate) fn without_comments(
         }
     }
 }
+fn next_mark(line: &str) -> Option<(&str, &str, &str)> {
+    line.match_indices(['\\', '`', '<', '%']).find_map(|(at, begins)| {
+        let (before, rest) = line.split_at_checked(at)?;
+        let long = match begins {
+            "\\" => 1 + rest.chars().nth(1)?.len_utf8(),
+            "`" => ticks(rest, 0),
+            other => {
+                let mark = if other == "<" { "<!--" } else { "%%" };
+                rest.starts_with(mark).then_some(mark.len())?
+            }
+        };
+        rest.split_at_checked(long).map(|(mark, after)| (before, mark, after))
+    })
+}
 fn code_end(mark: &str, after: &str) -> usize {
-    static TICKS: Written = Written::new(|| written("`+"));
-    TICKS.find_iter(after).find(|one| one.as_str() == mark).map_or(0, |one| one.end())
+    tick_runs(after).find(|run| run.len() == mark.len()).map_or(0, |run| run.end)
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -377,33 +389,51 @@ fn marker(text: &str, interrupting: bool) -> Option<usize> {
     Some(if !words || spaces > 4 { mark + 1 } else { mark + spaces })
 }
 fn fence(line: &str) -> Option<&str> {
-    static OPENS: Written = Written::new(|| written(r"^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$"));
+    static OPENS: Written = Written::new(&["```", "~~~"], r"^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$");
     Some(OPENS.captures(line)?.iter().flatten().nth(1)?.as_str())
 }
 pub(crate) fn thematic_break(line: &str) -> bool {
-    static BREAK: Written =
-        Written::new(|| written(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$"));
+    static BREAK: Written = Written::new(
+        &["-", "*", "_"],
+        r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$",
+    );
     BREAK.is_match(line)
 }
 pub(crate) fn heading(line: &str) -> bool {
-    static HEADING: Written = Written::new(|| written(r"^ {0,3}#{1,6}(?:[ \t]|$)"));
+    static HEADING: Written = Written::new(&["#"], r"^ {0,3}#{1,6}(?:[ \t]|$)");
     HEADING.is_match(line)
 }
+fn tick_runs(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        let start = at + text.get(at..)?.find('`')?;
+        at = start + ticks(text, start);
+        Some(start..at)
+    })
+}
+fn ticks(text: &str, at: usize) -> usize {
+    text.as_bytes().get(at..).map_or(0, |rest| rest.iter().take_while(|&&one| one == b'`').count())
+}
 pub(crate) fn code_spans(text: &str) -> Vec<Range<usize>> {
-    static OPENS: Written = Written::new(|| written(r"(?s)\\.|`+"));
-    static TICKS: Written = Written::new(|| written("`+"));
-    let mut runs: HashMap<&str, VecDeque<usize>> = HashMap::new();
-    for run in TICKS.find_iter(text) {
-        runs.entry(run.as_str()).or_default().push_back(run.end());
+    let mut runs: HashMap<usize, VecDeque<usize>> = HashMap::new();
+    for run in tick_runs(text) {
+        runs.entry(run.len()).or_default().push_back(run.end);
     }
     let mut spans = Vec::new();
     let mut at = 0;
-    while let Some(open) = OPENS.find_at(text, at) {
-        at = open.end();
-        while let Some(end) = runs.get_mut(open.as_str()).and_then(VecDeque::pop_front) {
-            if end > open.end() {
+    while let Some(next) = text.get(at..).and_then(|rest| rest.find(['\\', '`'])) {
+        let start = at + next;
+        let long = ticks(text, start);
+        if long == 0 {
+            let escaped = text.as_bytes().get(start + 1);
+            at = start + 1 + usize::from(matches!(escaped, Some(b'\\' | b'`')));
+            continue;
+        }
+        at = start + long;
+        while let Some(end) = runs.get_mut(&long).and_then(VecDeque::pop_front) {
+            if end > start + long {
                 at = end;
-                spans.push(open.start()..at);
+                spans.push(start..at);
                 break;
             }
         }

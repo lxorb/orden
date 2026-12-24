@@ -1,11 +1,11 @@
-use crate::{written, Written};
+use crate::Written;
 
 pub struct TaskItem {
     pub done: bool,
     pub marker: usize,
 }
 static TASK: Written =
-    Written::new(|| written(r"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+\[([^\]])\](?:[ \t]+|$)"));
+    Written::new(&["["], r"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+\[([^\]])\](?:[ \t]+|$)");
 #[must_use]
 pub fn task_at(line: &str) -> Option<TaskItem> {
     let found = TASK.captures(line)?;
