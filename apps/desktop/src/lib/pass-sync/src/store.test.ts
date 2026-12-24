@@ -3,11 +3,13 @@ import { blank } from '@orden/pass/envelope'
 import { openExport } from '@orden/pass/export'
 import { parseOrden } from '@orden/pass/import/orden'
 import type { Login, Website } from '@orden/pass/types'
+import { MOST_VAULTS, TOO_MANY_VAULTS } from '@orden/pass/wire'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { fake } from '../test/fake-device'
 import { forgetLocal } from './local'
 import { configurePass, PassStore } from './store.svelte'
+import { syncWord } from './words'
 
 const FAST = { m: 64, t: 1, p: 1 }
 const PASSWORD = 'correct horse battery staple'
@@ -395,6 +397,20 @@ describe('import and export', () => {
     const bank = imported.find((item) => item.content.title === 'Bank')
     expect(bank?.content).toMatchObject({ password: SECRET })
     expect(into?.folders.find((folder) => folder.id === bank?.folder)?.name).toBe('Banks')
+  })
+  test('a vault more than the account holds is not made, nor imported, and one made elsewhere is told', async () => {
+    const { store } = await fresh()
+    for (let at = 1; at < MOST_VAULTS; at++) await store.createVault({ name: `Vault ${String(at)}` })
+    const item = { content: login('In'), created: 5, modified: 6, pinned: false, trashed: false, folder: null }
+    const more = { vaults: [{ name: 'Elsewhere', items: [item] }], skipped: [] }
+    await expect(store.createVault({ name: 'More' })).rejects.toThrow(TOO_MANY_VAULTS)
+    await expect(store.importItems(more, 'new')).rejects.toThrow(TOO_MANY_VAULTS)
+    expect([store.vaults.length, store.items.length]).toEqual([MOST_VAULTS, 0])
+    expect(syncWord('unsent', store.vaults)).toBe('Not uploaded yet')
+    const [one] = store.vaults
+    if (!one) throw new Error('no vault')
+    expect(syncWord('unsent', [...store.vaults, { ...one, role: 'editor' }])).toBe('Not uploaded yet')
+    expect(syncWord('unsent', [...store.vaults, one])).toBe(`Not uploaded, ${TOO_MANY_VAULTS}`)
   })
   test('an import into a vault adds to it', async () => {
     const { store } = await fresh()

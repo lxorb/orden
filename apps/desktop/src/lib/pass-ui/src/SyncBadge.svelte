@@ -19,7 +19,7 @@
     'other-account': TriangleAlert,
   }
   const state = $derived(passSync.state)
-  const word = $derived(syncWord(state))
+  const word = $derived(syncWord(state, pass.vaults))
   const icon = $derived(ICONS[state])
   const at = $derived(
     state === 'synced' && passSync.at !== null

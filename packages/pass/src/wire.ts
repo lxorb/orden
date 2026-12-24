@@ -4,6 +4,7 @@ import { ROLES, type Role } from './types'
 
 export { isCount } from './shape'
 export const MOST_VAULTS = 50
+export const TOO_MANY_VAULTS = 'that is as many vaults as one account holds'
 export const MOST_MEMBERS = 10
 export const MOST_ITEMS = 10000
 export const MOST_ITEM_BYTES = 64 * 1024
