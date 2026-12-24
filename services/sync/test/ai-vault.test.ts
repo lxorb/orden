@@ -59,6 +59,15 @@ describe('the AI accounts of an account', () => {
     expect((await write(1, '{"keys":{}}')).json.rev).toBe(2)
     expect((await read()).json.contents).toBe('{"keys":{}}')
   })
+  test('answer a write with the number that write got, not with a later one', async () => {
+    await write(0, CONTENTS)
+    const prepare = env.DB.prepare.bind(env.DB)
+    env.DB.prepare = (sql) => {
+      if (sql.startsWith('select rev from ai_accounts')) env.db.exec('update ai_accounts set rev = rev + 1')
+      return prepare(sql)
+    }
+    expect((await write(1, '{"keys":{}}')).json.rev).toBe(2)
+  })
   test('are no other account’s', async () => {
     await write(0, CONTENTS)
     const other = await signIn(env, 'someone@example.com')
