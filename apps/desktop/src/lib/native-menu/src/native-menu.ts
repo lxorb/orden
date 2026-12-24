@@ -1,7 +1,7 @@
 import { tapOf } from '../../double-tap/src/api'
 import {
+  CODES,
   matchesCombination,
-  PHYSICAL,
   parseCombination,
   DIVIDER,
   isFunctionKey,
@@ -123,7 +123,7 @@ export function keystrokeOf(text: string): (Keypress & { code: string }) | null 
   const combination = parseCombination(text, 'mac')
   if (!combination) return null
   const { key } = combination
-  const code = Object.keys(PHYSICAL).find((one) => PHYSICAL[one] === key) ?? (key === ' ' ? 'Space' : key)
+  const code = CODES[key] ?? key
   return {
     key,
     code,
