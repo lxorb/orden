@@ -409,7 +409,7 @@ test('a window that hears late that its account was left takes nothing of the ne
   expect(next.get('orden:account-known')).toContain('other@example.com')
   await late.signOut('expired')
   expect(late.known).toBeNull()
-  expect(kept).toEqual(next)
+  await vi.waitFor(() => expect(kept).toEqual(next))
 })
 describe('what is here for one account', () => {
   test.each<[string, () => Promise<void>, typeof US | typeof GUEST, (string | null)[], string?]>([
