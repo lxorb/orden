@@ -38,7 +38,7 @@
 <style>
   .phone {
     flex: none;
-    padding: 0 var(--inset-right) max(0px, calc(var(--inset-bottom) - var(--keyboard, 0px))) var(--inset-left);
+    padding: 0 var(--inset-right) max(0px, calc(var(--inset-bottom) - var(--keyboard))) var(--inset-left);
     background: var(--bg);
   }
 </style>

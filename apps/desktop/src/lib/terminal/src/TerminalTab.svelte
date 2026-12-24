@@ -105,7 +105,7 @@
     transition: opacity var(--dur-base) var(--ease-out);
   }
   .place.turns {
-    margin-inline-end: 32px;
+    margin-inline-end: var(--space-6);
   }
   .turn {
     position: absolute;

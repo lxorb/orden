@@ -128,7 +128,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     min-height: var(--row-height);
     color: var(--text);

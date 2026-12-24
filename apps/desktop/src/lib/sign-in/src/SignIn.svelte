@@ -138,7 +138,7 @@
     font-size: 14px;
     cursor: pointer;
     min-height: 48px;
-    padding-inline: 12px;
+    padding-inline: var(--space-3);
   }
   .link:disabled {
     color: var(--muted);

@@ -77,7 +77,7 @@
   .side {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     padding: 7px 6px;
     background: var(--side-bar-bg-color);
     border-inline-end: 1px solid var(--line);

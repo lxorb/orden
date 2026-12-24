@@ -32,7 +32,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 0 8px;
+    padding: 0 var(--space-2);
     overflow: hidden;
     white-space: nowrap;
     border-radius: var(--radius-md);

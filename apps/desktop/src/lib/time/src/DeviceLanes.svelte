@@ -115,7 +115,7 @@
   .labels {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 4.5rem;
     color: var(--muted);
     font-size: var(--text-xs);
@@ -135,7 +135,7 @@
   .track {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
   }
   .lane {

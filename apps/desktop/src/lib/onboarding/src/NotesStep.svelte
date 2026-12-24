@@ -101,14 +101,14 @@
   .anyway {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .anyway-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     color: var(--text-strong);
   }
   .prompt {

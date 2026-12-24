@@ -85,7 +85,7 @@
     flex: none;
     min-width: 15px;
     height: 15px;
-    padding: 0 4px;
+    padding: 0 var(--space-1);
     border-radius: 99px;
     background: var(--accent);
     color: var(--accent-ink);

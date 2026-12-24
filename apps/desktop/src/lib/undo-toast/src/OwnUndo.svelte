@@ -34,7 +34,7 @@
   .own {
     position: fixed;
     inset-inline: 0;
-    bottom: calc(max(var(--inset-bottom, 0px) + var(--touch-row), var(--tools-bottom, 0px)) + var(--space-3));
+    bottom: calc(max(var(--inset-bottom) + var(--touch-row), var(--tools-bottom, 0px)) + var(--space-3));
     z-index: var(--z-sheet);
     display: grid;
     grid-template-columns: minmax(0, 28rem);
@@ -43,7 +43,7 @@
     pointer-events: none;
   }
   :global(body:has([data-phone-add])) .own {
-    bottom: calc(var(--inset-bottom, 0px) + 2 * var(--touch-row) + var(--space-4) + var(--space-3));
+    bottom: calc(var(--inset-bottom) + 2 * var(--touch-row) + var(--space-4) + var(--space-3));
   }
   .own > :global(*) {
     pointer-events: auto;

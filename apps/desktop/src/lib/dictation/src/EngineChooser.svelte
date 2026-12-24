@@ -95,7 +95,7 @@
     z-index: var(--z-popover);
     width: max-content;
     max-width: min(20rem, var(--most));
-    padding: 4px;
+    padding: var(--space-1);
   }
   .head {
     margin: 0;

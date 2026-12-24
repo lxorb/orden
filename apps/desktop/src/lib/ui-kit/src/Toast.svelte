@@ -187,7 +187,7 @@
     box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
   }
   .toast.android {
-    margin-bottom: var(--keyboard, 0px);
+    margin-bottom: var(--keyboard);
     min-height: 48px;
     padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
     border: none;

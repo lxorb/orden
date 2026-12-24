@@ -175,6 +175,6 @@
     }
   }
   :global([data-touch]:not([data-device='phone'])) .foot {
-    margin-bottom: max(var(--card-inset), calc(var(--inset-bottom) - var(--keyboard, 0px)));
+    margin-bottom: max(var(--card-inset), calc(var(--inset-bottom) - var(--keyboard)));
   }
 </style>

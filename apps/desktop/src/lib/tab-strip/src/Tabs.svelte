@@ -1063,7 +1063,7 @@
     display: flex;
     align-items: center;
     min-width: 0;
-    padding: 0 8px var(--tab-top);
+    padding: 0 var(--space-2) var(--tab-top);
     border-radius: var(--round) var(--round) 0 0;
     overflow: hidden;
     white-space: nowrap;
@@ -1071,7 +1071,7 @@
     touch-action: none;
   }
   .tab.closable .pick {
-    padding-inline-end: calc(8px + 16px + 4px);
+    padding-inline-end: calc(var(--space-2) + var(--space-4) + var(--space-1));
   }
   .pick.centred {
     justify-content: center;
@@ -1200,7 +1200,7 @@
   .shut::after {
     content: '';
     position: absolute;
-    inset: -4px;
+    inset: calc(-1 * var(--space-1));
   }
   .shut.hidden {
     display: none;

@@ -55,7 +55,7 @@
     width: 100%;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    gap: var(--space-3);
   }
   .mini {
     width: 100%;
@@ -70,10 +70,10 @@
     padding: 6px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .m {
-    padding: 8px;
+    padding: var(--space-2);
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -127,7 +127,7 @@
   }
   @media (max-width: 640px) {
     .cards {
-      gap: 8px;
+      gap: var(--space-2);
     }
   }
 </style>

@@ -255,7 +255,7 @@
   .ticks span {
     position: absolute;
     top: 6px;
-    padding-inline-start: 4px;
+    padding-inline-start: var(--space-1);
     color: var(--muted);
     font-size: var(--text-xs);
     white-space: nowrap;

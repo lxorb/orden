@@ -344,9 +344,9 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--keyboard, 0px);
+    bottom: var(--keyboard);
     z-index: var(--z-menu);
-    max-height: min(70dvh, calc(100dvh - var(--keyboard, 0px) - var(--inset-top)));
+    max-height: min(70dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));
     display: flex;
     flex-direction: column;
     padding-bottom: var(--touch-bottom);
@@ -368,7 +368,7 @@
     flex: 1;
     min-height: 0;
     margin: 0;
-    padding: 4px 8px 8px;
+    padding: var(--space-1) var(--space-2) var(--space-2);
     list-style: none;
     overflow-y: auto;
   }

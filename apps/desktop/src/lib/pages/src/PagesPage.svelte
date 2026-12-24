@@ -302,7 +302,7 @@
     inset-inline: 0;
     top: calc(12px * var(--unit));
     color: var(--muted);
-    font: calc(12px * var(--unit)) / 1.4 var(--font-ui, inherit);
+    font: calc(12px * var(--unit)) / 1.4 var(--font-ui);
     text-align: center;
     user-select: none;
     -webkit-user-select: none;
@@ -312,7 +312,7 @@
     inset-inline-end: calc(10px * var(--unit));
     bottom: calc(6px * var(--unit));
     color: var(--muted);
-    font: calc(11px * var(--unit)) / 1 var(--font-ui, inherit);
+    font: calc(11px * var(--unit)) / 1 var(--font-ui);
     opacity: 0.55;
     user-select: none;
     -webkit-user-select: none;

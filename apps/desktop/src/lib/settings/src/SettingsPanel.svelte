@@ -1461,7 +1461,7 @@
     position: absolute;
     width: 8px;
     height: 8px;
-    margin: -4px 0 0 -4px;
+    margin: calc(-1 * var(--space-1)) 0 0 calc(-1 * var(--space-1));
     border-radius: 50%;
     box-shadow:
       0 0 0 1.5px #fff,
@@ -1471,7 +1471,7 @@
   .drop {
     position: absolute;
     top: -8px;
-    inset-inline-end: -8px;
+    inset-inline-end: calc(-1 * var(--space-2));
     width: 20px;
     height: 20px;
     border-radius: 50%;
