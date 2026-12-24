@@ -1,55 +1,65 @@
 import { type EditorView, later, typedOver } from '@orden/editor'
 import { sayNotice } from '@orden/contracts'
-import { busy, message } from '../../ui-kit/src/api'
+import { busy, message, reloading } from '../../ui-kit/src/api'
 import { views } from '../../panes/src/api'
-import { workspace } from '../../workspace/src/api'
+import { type NoteDoc, workspace } from '../../workspace/src/api'
 import { recognise } from './device'
 import { deviceHears } from './engines.svelte'
+import { shownIn } from './recorder/note'
+import type { Spoken } from './recorder/words'
 import { spacedIn } from './spot'
 
 let stop: (() => void) | null = null
+const stopped = () => new Promise<void>((done) => (stop = done))
 export const dictatingInNote = (): boolean => stop !== null
 export function canDictateInNote(view?: EditorView): boolean {
-  return !!view && !view.state.readOnly && !!workspace.active && deviceHears()
+  return dictatingInNote() || (!!view && !view.state.readOnly && !!workspace.active && deviceHears())
 }
-export function toggleInNote(view: EditorView): void {
+export function toggleInNote(): void {
+  const note = workspace.active?.note
   if (stop) stop()
-  else busy.start('Listening', () => listening(view))
+  else if (note) busy.start('Listening', () => listening(note))
 }
-async function listening(view: EditorView): Promise<void> {
-  let mine = (): void => undefined
-  const stopped = new Promise<void>((done) => {
-    mine = () => {
-      if (stop === mine) stop = null
-      done()
-    }
-  })
-  stop = mine
+async function listening(note: NoteDoc): Promise<void> {
+  const over = stopped()
   try {
-    const recogniser = await recognise({
-      heard: (words, sure) => {
-        if (sure && words.trim()) put(view, words.trim())
-      },
-      level: () => undefined,
-      ended: (trouble) => {
-        if (trouble) sayNotice(trouble)
-        mine()
-      },
-    })
-    await stopped
-    await recogniser.finish()
+    const { finishTake, takeWords } = await import('./recorder/words')
+    const taken = await takeWords(note)
+    try {
+      const recogniser = await recognise({
+        heard: (words, sure) => {
+          if (sure && words.trim()) placeFor(note, taken.microphone)(words.trim())
+        },
+        level: () => undefined,
+        ended: (trouble) => {
+          if (trouble) sayNotice(trouble)
+          stop?.()
+        },
+      })
+      await over
+      await recogniser.finish()
+    } finally {
+      while (!(await finishTake(taken))) await stopped()
+    }
   } catch (error) {
     sayNotice(message(error, 'That microphone could not be opened.'))
   } finally {
-    mine()
+    stop = null
   }
 }
-function put(view: EditorView, words: string): void {
-  const into = [views.of(workspace.panes.focusedId), view].find((one) => one && !one.state.readOnly)
-  if (!into) return
+function placeFor(note: NoteDoc, { keep }: Spoken): (words: string) => void {
+  const shown = [views.of(workspace.panes.focusedId), shownIn((one) => one === note)]
+  const into = shown.find((one) => one && !one.state.readOnly)
+  if (!into) return keep
   const land = later(into, undefined, true)
-  land((state) => {
-    const { from } = state.selection.main
-    return typedOver(state, spacedIn(state.sliceDoc(Math.max(0, from - 1), from), words, ''))
-  })
+  return (words) =>
+    land((state) => {
+      if (state.readOnly) {
+        keep(words)
+        return null
+      }
+      const { from } = state.selection.main
+      return typedOver(state, spacedIn(state.sliceDoc(Math.max(0, from - 1), from), words, ''))
+    })
 }
+reloading.holds(dictatingInNote)

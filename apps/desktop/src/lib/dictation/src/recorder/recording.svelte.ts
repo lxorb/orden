@@ -4,6 +4,7 @@ import { busy, message, reloading } from '../../../ui-kit/src/api'
 import { askSheet, sayNotice, unawaited } from '@orden/contracts'
 import { dropOf, finish } from './finish'
 import { later } from '@orden/editor'
+import { listen } from './microphone'
 import { noteToRecordInto, onOwnLine, viewFor } from './note'
 import { type Take, take, UNSAVED } from './take'
 
@@ -31,7 +32,8 @@ class Recorder {
     try {
       const note = await noteToRecordInto()
       if (!note?.path) throw new Error('Open a space to record into.')
-      const held = await take(note, note.path, (why) => void this.stop().then(() => busy.failed(why)))
+      const full = (why: string) => void this.stop().then(() => busy.failed(why))
+      const held = await take(note, note.path, full, listen)
       const stopAsked = this.stopWasAsked()
       this.now = { at: 'recording', take: held }
       const at = performance.now()
