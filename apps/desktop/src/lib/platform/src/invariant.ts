@@ -9,9 +9,9 @@ export type Invariant =
   | 'one answer at a time in a chat'
   | 'one object for each chat'
 const said = new Set<Invariant>()
-export function stands(holds: boolean, name: Invariant): boolean {
+export function stands(holds: boolean, name: Invariant, seen = ''): boolean {
   if (holds) return true
-  const broken = `invariant broken: ${name}`
+  const broken = `invariant broken: ${name}${seen && `, but for ${seen}`}`
   if (!said.has(name)) {
     said.add(name)
     log('error', broken)

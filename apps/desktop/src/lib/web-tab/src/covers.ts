@@ -181,14 +181,15 @@ export function moving(hole: HTMLElement): boolean {
   }
   return false
 }
-function outermost(node: Element, hole: HTMLElement): Element {
-  let top = node
-  while (top.parentElement && !top.parentElement.contains(hole) && top.parentElement !== document.body) {
-    top = top.parentElement
+const NAMED_AT_MOST = 4
+function pathOf(node: Element, hole: HTMLElement): string {
+  const names: string[] = []
+  for (let at: Element | null = node; at && !at.contains(hole); at = at.parentElement) {
+    names.unshift([at.localName, ...at.classList].join('.'))
   }
-  return top
+  return names.slice(0, NAMED_AT_MOST).join(' > ')
 }
-export function strangerOver(hole: HTMLElement): Element | null {
+export function strangerOver(hole: HTMLElement): string | null {
   if (typeof document.elementFromPoint !== 'function') return null
   const box = hole.getBoundingClientRect()
   for (const x of [0.08, 0.5, 0.92]) {
@@ -196,7 +197,7 @@ export function strangerOver(hole: HTMLElement): Element | null {
       const on = document.elementFromPoint(box.x + box.width * x, box.y + box.height * y)
       if (on === null || on === hole || hole.contains(on) || on.contains(hole)) continue
       if (on.closest(ANY) || on.closest(UNDER)) continue
-      return outermost(on, hole)
+      return pathOf(on, hole)
     }
   }
   return null
