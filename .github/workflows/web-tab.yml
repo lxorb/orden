@@ -20,6 +20,7 @@ on:
       - scripts/html-file-drive.py
       - scripts/system-open-drive.py
       - scripts/web-switch-drive.py
+      - scripts/web-plays-drive.py
       - scripts/web-alone-drive.py
       - scripts/sites-drive.py
       - scripts/pane-front-drive.py
@@ -277,6 +278,17 @@ jobs:
               xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
               ;;
             *) python "${drive[@]}" ;;
+          esac
+
+      - name: A page that sounds plays on in the background
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-plays ')) }}
+        timeout-minutes: 10
+        run: |
+          drive=(scripts/web-plays-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: The pane shows the tab in front, on the screen

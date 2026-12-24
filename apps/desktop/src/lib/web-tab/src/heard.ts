@@ -10,7 +10,7 @@ import { asideFor, isMuted, keepZoom } from './sites'
 import { settled, type Failure } from './upgrade'
 
 export type Said = { tab: string } & (
-  | { said: 'sound'; playing: boolean; muted: boolean }
+  | { said: 'sound'; playing: boolean }
   | { said: 'fill'; on: boolean }
   | { said: 'zoom'; factor: number }
   | { said: 'step'; step: ZoomStep }
@@ -46,9 +46,7 @@ export interface Found {
 export function readSaid(value: unknown): Said | null {
   if (!isRecord(value) || typeof value.tab !== 'string') return null
   const { tab, said } = value
-  if (said === 'sound') {
-    return { tab, said, playing: value.playing === true, muted: value.muted === true }
-  }
+  if (said === 'sound') return { tab, said, playing: value.playing === true }
   if (said === 'fill') return { tab, said, on: value.on === true }
   if (said === 'zoom' && typeof value.factor === 'number' && value.factor > 0) {
     return { tab, said, factor: value.factor }
@@ -85,9 +83,8 @@ export function heard(
     case 'sound': {
       if (page.playing && !said.playing) page.heard = Date.now()
       page.playing = said.playing
-      page.muted = said.muted
       const quiet = isMuted(siteOf(page.url), asideFor(said.tab, page))
-      if (said.playing && said.muted !== quiet) mute(said.tab, page, quiet)
+      if (said.playing && page.muted !== quiet) mute(said.tab, page, quiet)
       return
     }
     case 'fill':

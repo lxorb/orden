@@ -4,7 +4,8 @@ use tauri::AppHandle;
 const SAID: &str = "orden://web-page";
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "said", rename_all = "lowercase")]
-pub enum Said {
+enum Said {
+    Sound { playing: bool },
     Zoom { factor: f64 },
     Step { step: Step },
     Arrived { url: String, failure: Failure, bare: bool },
@@ -58,6 +59,9 @@ pub fn failed(app: &AppHandle, page: &str, url: &str, code: i32) {
 }
 pub fn stepped(app: &AppHandle, page: &str, step: Step) {
     said_by(app, page, Said::Step { step });
+}
+pub fn sounds(view: &tauri::Webview, playing: bool) {
+    heard(view, Said::Sound { playing });
 }
 fn said_by(app: &AppHandle, page: &str, said: Said) {
     use tauri::Manager;

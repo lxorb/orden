@@ -13,6 +13,9 @@ const ON_EVERY_PAGE: &str = "Page.addScriptToEvaluateOnNewDocument";
 fn registering(source: &str) -> Ask {
     (ON_EVERY_PAGE, json!({ "source": source, "worldName": WORLD }))
 }
+fn sounding() -> Ask {
+    (ON_EVERY_PAGE, json!({ "source": crate::web_sound::PAGE_SCRIPT }))
+}
 fn attaching() -> Ask {
     let asked = json!({
         "autoAttach": true,
@@ -22,7 +25,7 @@ fn attaching() -> Ask {
     });
     ("Target.setAutoAttach", asked)
 }
-fn bindings() -> [Ask; 6] {
+fn bindings() -> [Ask; 7] {
     [
         crate::web_opens::BINDING,
         crate::web_swipe::BINDING,
@@ -30,6 +33,7 @@ fn bindings() -> [Ask; 6] {
         crate::web_painted::BINDING,
         crate::web_pass::BINDING,
         crate::web_typed::BINDING,
+        crate::web_sound::BINDING,
     ]
     .map(|name| ("Runtime.addBinding", json!({ "name": name, "executionContextName": WORLD })))
 }
@@ -37,7 +41,7 @@ fn attached<'a>(event: &'a Value, scripts: &str) -> Option<(&'a str, Vec<Ask>)> 
     let session = event["sessionId"].as_str()?;
     if event["targetInfo"]["type"] == "iframe" {
         let mut asks = Vec::from(bindings());
-        asks.extend([("Page.enable", json!({})), registering(scripts), attaching()]);
+        asks.extend([("Page.enable", json!({})), registering(scripts), sounding(), attaching()]);
         asks.push((LET_GO, json!({})));
         return Some((session, asks));
     }
@@ -78,6 +82,9 @@ pub fn asking(view: &Webview, app: &tauri::AppHandle, window: &str) {
                 crate::web_pass::binding_called(&page, &app, &window, &tab, session, params);
                 return;
             }
+            Some(crate::web_sound::BINDING) => {
+                return crate::web_sound::heard(&page, session, params);
+            }
             Some(crate::web_typed::BINDING) => return crate::web_typed::heard(page.label()),
             _ => return,
         };
@@ -95,6 +102,7 @@ pub fn sent(view: &Webview, scripts: &str, go_on: impl FnOnce()) -> Sent {
     let ours = enabled && called(view, registering(scripts));
     let frames = following(view, scripts);
     let _ = called(view, (ON_EVERY_PAGE, json!({ "source": crate::web_opens::PAGE_SCRIPT })));
+    let _ = called(view, sounding());
     if ours && frames && scripts.contains(crate::web_typed::SCRIPT) {
         crate::web_typed::followed(view.label());
     }
@@ -107,12 +115,16 @@ fn following(view: &Webview, scripts: &str) -> bool {
     let heard = devtools::hear(view, move |method, session, params| match method {
         "Page.frameNavigated" => {
             crate::web_typed::arrived(telling.label(), session, params);
+            crate::web_sound::arrived(&telling, session, params);
             devtools::tell(&telling, session, bindings().into());
         }
         "Target.attachedToTarget" => {
             if let Some((session, asks)) = attached(params, &scripts) {
                 devtools::tell(&telling, Some(session), asks);
             }
+        }
+        "Target.detachedFromTarget" => {
+            crate::web_sound::left(&telling, params["sessionId"].as_str().unwrap_or_default());
         }
         _ => {}
     });
@@ -156,7 +168,7 @@ pub fn evaluated(
 mod tests {
     use serde_json::json;
 
-    use super::{attached, attaching, bindings, registering, Sent, LET_GO, WORLD};
+    use super::{attached, attaching, bindings, registering, sounding, Sent, LET_GO, WORLD};
 
     #[test]
     fn the_trace_says_what_was_put_in() {
@@ -173,12 +185,15 @@ mod tests {
         });
         let (session, asks) = attached(&frame, "(function () {})()").expect("a frame");
         assert_eq!(session, "S1");
-        let (bound, rest) = asks.split_at(6);
+        let (bound, rest) = asks.split_at(7);
         assert_eq!(bound, bindings());
         assert!(bound.iter().all(|(_, params)| params["executionContextName"] == WORLD));
         let script = registering("(function () {})()");
         assert_eq!(script.1["worldName"], WORLD);
-        assert_eq!(rest, [("Page.enable", json!({})), script, attaching(), (LET_GO, json!({}))]);
+        assert_eq!(
+            rest,
+            [("Page.enable", json!({})), script, sounding(), attaching(), (LET_GO, json!({}))]
+        );
         assert_eq!(attaching().1["waitForDebuggerOnStart"], true);
     }
     #[test]
