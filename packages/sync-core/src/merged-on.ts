@@ -60,9 +60,11 @@ function partsOf(base: Lines, side: Lines, own: Places, others: Places): Part[] 
 }
 function united(one: Lines, other: Lines, free: (line: Line) => boolean): Lines | null {
   if (!one.length && !other.length) return one
+  const pairs = alike(one, other)
+  if (!pairs) return null
   const out: Line[] = []
   let [from, until] = [0, 0]
-  for (const [here, there] of [...alike(one, other), [one.length, other.length] as const]) {
+  for (const [here, there] of [...pairs, [one.length, other.length] as const]) {
     const [mine, theirs] = [one.slice(from, here), other.slice(until, there)]
     if (mine.length && theirs.length) return null
     const added = [...mine, ...theirs]
@@ -76,7 +78,10 @@ function united(one: Lines, other: Lines, free: (line: Line) => boolean): Lines 
   return out
 }
 function joined(base: Lines, one: Lines, other: Lines, counts: Counts): Lines | null {
-  const [own, others] = [new Map(alike(base, one)), new Map(alike(base, other))]
+  const near = alike(base, one)
+  const far = near && alike(base, other)
+  if (!far) return null
+  const [own, others] = [new Map(near), new Map(far)]
   const [mine, theirs] = [partsOf(base, one, own, others), partsOf(base, other, others, own)]
   if (!mine || !theirs) return null
   const known = ({ code }: Line) => (counts.was[code] ?? 0) > 0
