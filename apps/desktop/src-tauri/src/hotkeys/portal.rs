@@ -239,7 +239,7 @@ fn presses(bus: &Connection, app: &AppHandle) -> zbus::Result<()> {
         let body = message.body();
         match header.member().map(zbus::names::MemberName::as_str) {
             Some("Activated") => {
-                let (session, id, _at, options): (
+                let (session, id, _at, _options): (
                     OwnedObjectPath,
                     String,
                     u64,
@@ -249,9 +249,8 @@ fn presses(bus: &Connection, app: &AppHandle) -> zbus::Result<()> {
                 else {
                     continue;
                 };
-                let token = options.get("activation_token").and_then(|value| text(value));
                 let pressing = app.clone();
-                let _ = app.run_on_main_thread(move || super::pressed(&pressing, which, token));
+                let _ = app.run_on_main_thread(move || super::pressed(&pressing, which));
             }
             Some("ShortcutsChanged") => {
                 let (session, shortcuts): (OwnedObjectPath, Listed) = body.deserialize()?;
