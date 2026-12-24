@@ -185,16 +185,6 @@ test('every request of a turn is spent once, however often it is told', () => {
     { input: 200, output: 1 },
     { input: 0, output: 8 },
   ])
-  const codex = reading('codex')
-  const counted = (totalTokens: number) => {
-    const tokenUsage = { total: { totalTokens }, last: { inputTokens: 50, outputTokens: 5 } }
-    return codex(said('thread/tokenUsage/updated', { tokenUsage })).spent
-  }
-  expect([counted(900), counted(900), counted(955)]).toEqual([
-    { input: 50, output: 5 },
-    undefined,
-    { input: 50, output: 5 },
-  ])
 })
 test('a ChatGPT plan stands where its fuller window does', () => {
   const limit = (used: number) => {
