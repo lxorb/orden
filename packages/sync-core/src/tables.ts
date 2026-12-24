@@ -27,7 +27,7 @@ type Swap = Span & { now: string }
 type Both = (base: string, one: string, other: string) => string
 const HEAD = 2
 const MOST_PAIRS = 40_000
-export const LOOKED = 8
+const LOOKED = 8
 const DELIMITER = /^\s*:?-+:?\s*$/
 const AFTER_CELLS = /^[ \t]*(?:<!--.*-->)?[ \t]*(?:\^[A-Za-z0-9-]+)?\s*$/
 function rowFrom(line: string): Row {

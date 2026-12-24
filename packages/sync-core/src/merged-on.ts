@@ -1,6 +1,6 @@
 import { coder, inCommon, linesOf, type Pair } from './diff'
 import { HELD_WHOLE } from './merge3'
-import { LOOKED, withTables } from './tables'
+import { withTables } from './tables'
 import { charAt, charBefore, isWordChar, tokens } from './words'
 
 interface Piece {
@@ -70,6 +70,7 @@ function alike(one: Pieces, other: Pieces, sticks = false): readonly Pair[] {
   }
   return pairs
 }
+const LOOKED = 8
 function paired(one: Pieces, other: Pieces, fits: (one: string, other: string) => number): Pair[] {
   const out: Pair[] = []
   let [at, there] = [0, 0]
