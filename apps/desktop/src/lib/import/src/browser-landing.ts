@@ -3,17 +3,16 @@ import type { Space } from '../../workspace/src/api'
 import type { Arriving } from './run.svelte'
 import { arcSidebar } from './arc'
 import { droppedLine, withMarks } from './browser-extras'
-import { BROWSER_NAMES, browserFile, browserJson, type BrowserProfile } from './browsers'
+import { BROWSER_NAMES, browserFile, browserJson, type BrowserProfile, openAccess } from './browsers'
 import { chromiumSidebar } from './chromium'
 import { firefoxSidebar } from './firefox'
 import { mozJson } from './mozlz4'
-import { parsedJson } from './said'
 import type { Sidebar } from './sidebar'
 import { landSpaces } from './sidebar-landing'
 import { sidebarImport } from './sidebar-plan'
 import { type SafariFiles, safariSidebar } from './safari'
 import { readSnss, type SnssSession } from './snss'
-import { invoke, nameOf } from '../../platform/src/api'
+import { invoke, nameOf, parsed } from '../../platform/src/api'
 
 interface Read {
   sidebar: Sidebar
@@ -36,7 +35,7 @@ export async function landBrowser(profile: BrowserProfile, several: boolean, tol
   const name = several ? `${browser} (${profile.name})` : browser
   const firefox = profile.browser === 'firefox'
   const nothing = `Nothing could be read out of ${browser}.`
-  const read = await readProfile(profile, name)
+  const read = await readProfile(profile, name, told)
   if (!read) throw new Error(nothing)
   const sidebar = await withMarks(read.sidebar, profile.browser, profile.path)
   const { spaces, lost } = sidebarImport(sidebar, new Date(), firefox ? CONTAINERS : null)
@@ -44,35 +43,35 @@ export async function landBrowser(profile: BrowserProfile, several: boolean, tol
   const lines = [...lost, ...read.lost, ...droppedLine(sidebar), ...(kept ? [kept(browser)] : [])]
   return landSpaces(spaces, lines, nothing, told)
 }
-async function readProfile(profile: BrowserProfile, name: string): Promise<Read | null> {
+async function readProfile(profile: BrowserProfile, name: string, told: Arriving): Promise<Read | null> {
   if (profile.browser === 'safari') return readSafari(name)
-  if (profile.browser === 'firefox') return readFirefox(profile, name)
-  if (profile.browser === 'arc') return (await readArc(profile)) ?? readChromium(profile, name)
-  return readChromium(profile, name)
+  if (profile.browser === 'firefox') return readFirefox(profile, name, told)
+  if (profile.browser === 'arc') return (await readArc(profile, told)) ?? readChromium(profile, name, told)
+  return readChromium(profile, name, told)
 }
-async function readFirefox(profile: BrowserProfile, name: string): Promise<Read | null> {
+async function readFirefox(profile: BrowserProfile, name: string, told: Arriving): Promise<Read | null> {
   let session: unknown = null
   for (const file of profile.files.filter((one) => one.includes('sessionstore'))) {
-    session = mozJson(await browserFile(profile, file))
+    session = mozJson(await browserFile(told, profile, file))
     if (session) break
   }
   let bookmarks: unknown = null
   if (profile.files.includes('places.sqlite')) {
-    bookmarks = await browserJson('read_firefox_places', { profile: profile.path })
+    bookmarks = await browserJson(told, 'places.sqlite', 'read_firefox_places', profile.path)
   }
   const backup = profile.files.find((one) => one.startsWith('bookmarkbackups/'))
-  if (!bookmarks && backup) bookmarks = mozJson(await browserFile(profile, backup))
+  if (!bookmarks && backup) bookmarks = mozJson(await browserFile(told, profile, backup))
   if (!session && !bookmarks) return null
   return { sidebar: firefoxSidebar(session, bookmarks, name), lost: [] }
 }
 const BOOKMARK_FILES = ['Bookmarks', 'AccountBookmarks']
 const isSession = (file: string): boolean =>
   file.startsWith('Sessions') || file === 'Current Session' || file === 'Last Session'
-async function readChromium(profile: BrowserProfile, name: string): Promise<Read | null> {
+async function readChromium(profile: BrowserProfile, name: string, told: Arriving): Promise<Read | null> {
   let session: SnssSession | null = null
   let locked = false
   for (const file of profile.files.filter(isSession)) {
-    const bytes = await browserFile(profile, file)
+    const bytes = await browserFile(told, profile, file)
     const read = bytes ? readSnss(bytes) : null
     if (read === 'locked') locked = true
     else if (read) {
@@ -82,7 +81,7 @@ async function readChromium(profile: BrowserProfile, name: string): Promise<Read
   }
   const [bookmarks, account] = await Promise.all(
     BOOKMARK_FILES.map(async (file) =>
-      profile.files.includes(file) ? jsonIn(await browserFile(profile, file)) : null,
+      profile.files.includes(file) ? jsonIn(await browserFile(told, profile, file)) : null,
     ),
   )
   if (!session && !bookmarks && !account) return null
@@ -92,14 +91,14 @@ async function readChromium(profile: BrowserProfile, name: string): Promise<Read
       : []
   return { sidebar: chromiumSidebar(session, bookmarks, name, account), lost }
 }
-async function readArc(profile: BrowserProfile): Promise<Read | null> {
-  const said = await browserJson('read_arc_sidebar', { profile: profile.path })
+async function readArc(profile: BrowserProfile, told: Arriving): Promise<Read | null> {
+  const said = await browserJson(told, 'StorableSidebar.json', 'read_arc_sidebar', profile.path)
   const arc = arcSidebar(said, nameOf(profile.path))
   if (!arc) return null
   const lost = arc.stayed ? ['Easels and notes stay in Arc'] : []
   return { sidebar: arc.sidebar, lost }
 }
-const jsonIn = (bytes: Uint8Array | null): unknown => bytes && parsedJson(new TextDecoder().decode(bytes))
+const jsonIn = (bytes: Uint8Array | null): unknown => bytes && parsed(new TextDecoder().decode(bytes))
 const NO_ACCESS = 'no access'
 async function readSafari(name: string): Promise<Read | null> {
   let said: string
@@ -107,7 +106,7 @@ async function readSafari(name: string): Promise<Read | null> {
     said = await invoke<string>('read_safari')
   } catch (error) {
     if (error === NO_ACCESS || (error instanceof Error && error.message === NO_ACCESS)) {
-      await invoke('open_full_disk_access').catch(() => undefined)
+      await openAccess()
       throw new Error(
         'macOS keeps Safari’s tabs and bookmarks behind Full Disk Access. Turn Orden on there, then ask again.',
         { cause: error },

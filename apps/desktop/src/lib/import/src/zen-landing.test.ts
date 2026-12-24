@@ -187,6 +187,9 @@ test('a space of the same name shared to be read is told as not written, while t
   const first = await landZen(PROFILE, told)
   expect(first.name).toBe('Home')
   expect(written.map((one) => one.root)).toEqual(['/spaces/Home'])
-  expect(told.failed).toEqual([{ path: 'Work', why: 'unwritable' }])
+  expect(told.failed).toEqual([
+    { path: 'zen-sessions-backup/clean.jsonlz4', why: 'No such file' },
+    { path: 'Work', why: 'unwritable' },
+  ])
   expect(done.filter((one) => one.includes('/spaces/Work') || one.includes('Work '))).toEqual([])
 })

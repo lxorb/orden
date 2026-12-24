@@ -13,7 +13,8 @@
   import { FORMATS } from './plan'
   import type { RowKind } from './progress'
   import { readKept } from './kept'
-  import { kept, openAccess, removed, runs } from './run.svelte'
+  import { openAccess } from './browsers'
+  import { kept, removed, runs } from './run.svelte'
 
   const { tab }: { tab: Tab } = $props()
   const saved = untrack(() => readKept(tab.doc))

@@ -4,6 +4,7 @@
   import { choices } from '../../modes/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { onMac } from './folder-name'
+  import { openAccess } from './browsers'
   import { importing } from './importing.svelte'
   import { FORMATS } from './plan'
   import type { Rows } from './table'
@@ -77,7 +78,7 @@
         </div>
         {#if importing.noAccess}
           <p class="hint">Turn Orden on under Full Disk Access, then ask again.</p>
-          <button class="orden-chip" onclick={() => void importing.openAccess()}> Open the setting </button>
+          <button class="orden-chip" onclick={() => void openAccess()}> Open the setting </button>
         {/if}
       </div>
     {/if}

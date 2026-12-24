@@ -19,7 +19,7 @@ export async function landSpaces(
     if (space) landed.push(space)
   }
   const [first] = landed
-  if (!first) throw new Error(told.failed.length ? UNWRITABLE : none)
+  if (!first) throw new Error(spaces.length ? UNWRITABLE : none)
   told.lost.push(...lost)
   return first
 }
