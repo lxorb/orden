@@ -11,6 +11,7 @@ import {
   forget,
   isRecord,
   Kept,
+  readEach,
   stored,
   storedText,
   without,
@@ -55,31 +56,19 @@ export interface Hashed extends Cost {
 const MOST_N = 1 << 20
 const MOST_WORK = 1 << 19
 export function hashedOf(value: unknown): Hashed | null {
-  if (typeof value !== 'object' || value === null) return null
-  const { n, r, p, salt, hash } = value as Record<string, unknown>
+  if (!isRecord(value)) return null
+  const { n, r, p, salt, hash, at } = value
   const whole = (one: unknown, most: number): one is number =>
     Number.isInteger(one) && (one as number) > 0 && (one as number) <= most
   if (!whole(n, MOST_N) || (n & (n - 1)) !== 0 || !whole(r, 32) || !whole(p, 16)) return null
   if (n * r * p > MOST_WORK) return null
   if (typeof salt !== 'string' || typeof hash !== 'string') return null
   if (!/^[A-Za-z0-9+/=]{4,64}$/.test(salt) || !/^[A-Za-z0-9+/=]{4,128}$/.test(hash)) return null
-  const at = (value as Record<string, unknown>).at
-  return {
-    n,
-    r,
-    p,
-    salt,
-    hash,
-    ...(typeof at === 'number' && whole(at, Number.MAX_SAFE_INTEGER) ? { at } : {}),
-  }
+  return { n, r, p, salt, hash, ...(whole(at, Number.MAX_SAFE_INTEGER) && { at }) }
 }
 type Spaces = Record<string, Held>
 export const buried = () => import('./buried')
 const synced = () => import('./synced')
-interface Shut {
-  folds: boolean
-  keys: { key: string; under: string }[]
-}
 function originalName(part: string): string {
   let name = part
   for (let copy = foreignCopy(name); copy !== null && copy.original !== name; copy = foreignCopy(name)) {
@@ -106,21 +95,12 @@ function paperMoving(from: string, to: string): [string, string] | null {
   return /\.pages$/i.test(from) && /\.pages$/i.test(to) ? [`${from}.pdf`, `${to}.pdf`] : null
 }
 function passwordsIn(saved: unknown): Record<string, Hashed> {
-  if (!isRecord(saved)) {
-    const old = hashedOf(stored(PASSWORD_KEY))
-    return old ? { [storedText(OWNER_KEY) ?? DEVICE]: old } : {}
-  }
-  const out: Record<string, Hashed> = {}
-  for (const [who, one] of Object.entries(saved)) {
-    const hashed = hashedOf(one)
-    if (hashed) out[who] = hashed
-  }
-  return out
+  if (isRecord(saved)) return readEach(saved, hashedOf)
+  const old = hashedOf(stored(PASSWORD_KEY))
+  return old ? { [storedText(OWNER_KEY) ?? DEVICE]: old } : {}
 }
 const signedInAs = () => account.user?.id ?? null
-function covers(key: string, at: string, root: string): boolean {
-  return key === SPACE || within(key, at, root) !== null
-}
+const keyAt = (root: string, path: string) => (path === root ? SPACE : relativeTo(root, path))
 export class Protection {
   private revision = $state(0)
   private readonly keptSpaces = new Kept(STORAGE_KEY, spacesIn, { heard: () => this.revision++ })
@@ -138,65 +118,50 @@ export class Protection {
   private ownerOf(root: string): string {
     return this.spaces[root]?.account ?? this.me
   }
-  private reread(): void {
-    this.keptSpaces.reread()
-  }
   get any(): boolean {
     return Object.values(this.spaces).some((one) => Object.keys(one.ways).length > 0)
   }
   get seen(): string {
     return `${String(this.revision)}:${String(unlocks.revision)}`
   }
-  private shutHeld: { spaces: Spaces; revision: number; shut: Shut[] } | null = null
-  private shutNow(): Shut[] {
-    const spaces = this.spaces
-    const revision = unlocks.revision
-    const held = this.shutHeld
-    if (held?.spaces === spaces && held.revision === revision) return held.shut
-    const shut = Object.entries(spaces)
-      .map(([root, kept]) => {
+  private readonly shut = $derived(
+    Object.keys(this.spaces)
+      .map((root) => {
         const folds = foldsIn(root)
-        return {
-          folds,
-          keys: Object.entries(kept.ways)
-            .filter(([key, way]) => unlocks.shut([{ root, key, way }]))
-            .map(([key]) => pathKeyAs(key === SPACE ? root : insideSpace(root, key), folds))
-            .map((key) => ({ key, under: `${key}/` })),
-        }
+        const keys = this.shutOf(root).map((key) => pathKeyAs(key === SPACE ? root : insideSpace(root, key), folds))
+        return { folds, keys: keys.map((key) => ({ key, under: `${key}/` })) }
       })
-      .filter((one) => one.keys.length)
-    this.shutHeld = { spaces, revision, shut }
-    return shut
-  }
+      .filter((one) => one.keys.length),
+  )
   locked(path: string | null | undefined): boolean {
-    if (!path) return false
-    const shut = this.shutNow()
-    if (!shut.length) return false
-    return this.shutAt(shut, path) || originalsOf(path).some((one) => this.shutAt(shut, one))
+    if (!path || !this.shut.length) return false
+    return [path, ...originalsOf(path)].some((one) => this.shutAt(one))
   }
-  private shutAt(shut: Shut[], path: string): boolean {
+  private shutAt(path: string): boolean {
     const exact = pathKeyAs(path, false)
     let folded: string | null = null
-    return shut.some(({ folds, keys }) => {
+    return this.shut.some(({ folds, keys }) => {
       const at = folds ? (folded ??= pathKeyAs(path, true)) : exact
       return keys.some(({ key, under }) => at === key || at.startsWith(under))
     })
   }
+  private locksOf(root: string): Lock[] {
+    return Object.entries(this.ways(root)).map(([key, way]) => ({ root, key, way }))
+  }
+  private shutOf(root: string): string[] {
+    return this.locksOf(root)
+      .filter((one) => unlocks.shut([one]))
+      .map((one) => one.key)
+  }
   shutIn(root: string): string[] | null {
-    const shut = Object.entries(this.ways(root))
-      .filter(([key, way]) => unlocks.shut([{ root, key, way }]))
-      .map(([key]) => key)
+    const shut = this.shutOf(root)
     return shut.includes(SPACE) ? null : shut
   }
   agentsMayAllOf(root?: string | null): boolean {
-    return (root ? [root] : Object.keys(this.spaces)).every((one) =>
-      Object.entries(this.ways(one)).every(([key, way]) => unlocks.agentsMay([{ root: one, key, way }])),
-    )
+    return (root ? [root] : Object.keys(this.spaces)).every((one) => unlocks.agentsMay(this.locksOf(one)))
   }
   agentsMay(path: string | null | undefined): boolean {
-    if (!path || !this.any) return true
-    const locks = this.covering(path)
-    return !locks.length || unlocks.agentsMay(locks)
+    return !path || !this.any || unlocks.agentsMay(this.covering(path))
   }
   get password(): Hashed | null {
     return this.passwords[this.me] ?? null
@@ -273,19 +238,14 @@ export class Protection {
     return out
   }
   private coveringAt(path: string): Lock[] {
-    const out: Lock[] = []
-    for (const [root, kept] of Object.entries(this.spaces)) {
+    return Object.keys(this.spaces).flatMap((root) => {
       const at = within(root, path, root)
-      if (at === null) continue
-      for (const [key, way] of Object.entries(kept.ways)) {
-        if (covers(key, at, root)) out.push({ root, key, way })
-      }
-    }
-    return out
+      return at === null ? [] : this.locksOf(root).filter(({ key }) => within(key, at, root) !== null)
+    })
   }
   own(root: string, path: string): Lock | null {
-    const key = path === root ? SPACE : relativeTo(root, path)
-    const way = this.spaces[root]?.ways[key]
+    const key = keyAt(root, path)
+    const way = this.ways(root)[key]
     return way ? { root, key, way } : null
   }
   marked(root: string, path: string): boolean {
@@ -297,20 +257,18 @@ export class Protection {
     return this.spaces[root]?.ways ?? {}
   }
   set(root: string, path: string, way: Way | null): void {
-    const key = path === root ? SPACE : relativeTo(root, path)
+    const key = keyAt(root, path)
     if (key !== SPACE && !lockable(fitted(key))) return
     const held = this.ways(root)
-    if (way && !(key in held) && isFull(held)) {
-      throw new Error(TOO_MANY)
-    }
+    if (way && !(key in held) && isFull(held)) throw new Error(TOO_MANY)
     this.put(root, (now) => withOrWithout(now, key, way))
   }
   keyed(root: string, came: Ways): void {
     const fresh = Object.entries(came).filter(([key]) => lockable(key) && fitted(key) === key)
-    this.put(root, (held) => ({ ...Object.fromEntries(fresh), ...held }))
+    this.locks.lay(root, Object.fromEntries(fresh))
   }
   unkeyed(root: string, keys: readonly string[]): void {
-    this.put(root, (held) => Object.fromEntries(Object.entries(held).filter(([key]) => !keys.includes(key))))
+    this.locks.lift(root, (key) => keys.includes(key))
   }
   bytesWith(root: string, ways: Ways): number {
     const all = Object.fromEntries(Object.entries(this.spaces).map(([one, kept]) => [one, kept.ways]))
@@ -349,7 +307,7 @@ export class Protection {
       const way = lockable(fitted(key)) && this.covering(insideSpace(root, key))[0]?.way
       if (way) came[key] = way
     }
-    this.put(root, (held) => ({ ...came, ...held }))
+    this.locks.lay(root, came)
   }
   private copiesKept(path: string, root: string): void {
     this.insideCopiesKept(path, root)
@@ -362,10 +320,10 @@ export class Protection {
       const key = relativeTo(root, one)
       if (way && !this.coveringAt(one).length && lockable(fitted(key))) came[key] = way
     }
-    this.put(root, (held) => ({ ...held, ...came }))
+    this.locks.lay(root, came)
   }
   moved(from: string, to: string, root: string | null, into: string | null = root): void {
-    this.reread()
+    this.keptSpaces.reread()
     if (root === null || from === to) return
     void buried().then((one) => one.follow(from, to))
     this.copiesKept(from, root)
@@ -373,12 +331,12 @@ export class Protection {
     if (!move.was) return
     const above = this.covering(from).find((one) => one.key !== move.was)
     this.carry(move, root)
-    if (above && move.now && !this.covering(to).length) {
-      const now = move.now
-      this.put(move.there, (held) => ({ ...held, [now]: above.way }))
-    }
+    if (move.now) this.carryAround(from, to, root, move.there, above)
+  }
+  private carryAround(from: string, to: string, root: string, into: string, above: Lock | undefined): void {
+    if (above && !this.covering(to).length) this.locks.lay(into, { [relativeTo(into, to)]: above.way })
     const paper = paperMoving(from, to)
-    if (paper) this.copied(paper[0], paper[1], root, into)
+    if (paper) this.copied(...paper, root, into)
   }
   private carry(move: Moving, root: string): void {
     if (!move.across) {
@@ -387,18 +345,14 @@ export class Protection {
       return
     }
     const { was, there, now } = move
-    let went: Ways = {}
-    this.put(root, (held) => {
-      const parts = parted(held, was, root)
-      went = parts.went
-      return parts.left
-    })
+    const { went } = parted(this.ways(root), was, root)
+    this.locks.lift(root, (key) => within(was, key, root) !== null)
     if (now === null) return
     const came = Object.entries(went).map(([rest, way]) => [landed(now, rest), way] as const)
     this.put(there, (held) => ({ ...held, ...Object.fromEntries(came) }))
   }
   copied(from: string, to: string, root: string | null, into: string | null): void {
-    this.reread()
+    this.keptSpaces.reread()
     if (root === null || into === null) return
     this.insideCopiesKept(from, root)
     const was = relativeTo(root, from)
@@ -410,15 +364,13 @@ export class Protection {
       if (at !== null) came[at] = way
     }
     const above = this.covering(from).find((one) => one.key !== was)
-    if (!(now in came) && above && !this.covering(to).length) came[now] = above.way
     this.put(into, (held) => ({ ...held, ...came }))
-    const paper = paperMoving(from, to)
-    if (paper) this.copied(paper[0], paper[1], root, into)
+    this.carryAround(from, to, root, into, above)
   }
   async gone(path: string, root: string | null, back?: string): Promise<void> {
     if (root === null) return
     const burying = await buried()
-    this.reread()
+    this.keptSpaces.reread()
     this.copiesKept(path, root)
     const at = relativeTo(root, path)
     const went = (key: string) => key !== SPACE && within(at, key, root) !== null
@@ -464,7 +416,7 @@ export class Protection {
   }
   async forget(root: string, back?: string): Promise<void> {
     const burying = await buried()
-    this.reread()
+    this.keptSpaces.reread()
     if (!(root in this.spaces)) return
     await burying.bury(root, SPACE, back, this.ways(root), this.locks)
   }
