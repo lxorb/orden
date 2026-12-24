@@ -135,7 +135,7 @@ serveLinks({
           limit,
         ),
       )
-    return Promise.resolve(answerOf(matcher.ended, hits))
+    return Promise.resolve(answerOf(matcher.ended, hits.slice(0, limit)))
   },
 })
 const { changeText } = await import('../src/lib/file-writes/src/api')
@@ -368,6 +368,16 @@ describe('what a link reaches', () => {
     const found = await links.unlinked(at('Plan.md'), ROOT)
     expect(found.map((one) => one.path).sort()).toEqual(['Alias.md', 'Beside.md', 'Yes.md'])
     expect(await links.unlinked(at('A.md'), ROOT)).toEqual([])
+  })
+  test('mentions of a note are found however many lines link to it, and however late in a long line', async () => {
+    const long = `# Z\r\n${'some words '.repeat(40)}`
+    await space({
+      'Plan.md': '',
+      'Links.md': 'see [[Plan]]\n'.repeat(900),
+      'Y.md': `${long} and [[Plan B]]`,
+      'Z.md': `${long} and the Plan`,
+    })
+    expect((await links.unlinked(at('Plan.md'), ROOT)).map((one) => one.path)).toEqual(['Z.md'])
   })
 })
 
