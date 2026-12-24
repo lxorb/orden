@@ -606,12 +606,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("ssh");
         let config = dir.path().join("config");
-        orden_base::paths::put(
+        orden_base::program::script(
             &fake,
             "#!/bin/sh\ngrep -q ConnectTimeout \"$3\" && echo 'connecttimeout 60' || echo 'connecttimeout none'\n",
-        )
-        .unwrap();
-        fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        );
         orden_base::paths::put(&config, "Host pi\n").unwrap();
         let args = arguments(&Target::Config("pi"), Some(&config));
         assert_eq!(bounded(&fake, args.clone(), false)[..2], ["-o", CONNECT_TIMEOUT]);
@@ -693,9 +691,8 @@ mod tests {
         let tmux = orden_base::program::needed("tmux");
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("ssh");
-        orden_base::paths::put(&fake, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n")
-            .unwrap();
-        fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let last = "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n";
+        orden_base::program::script(&fake, last);
         let sockets = dir.path().join("tmux");
         fs::create_dir_all(&sockets).unwrap();
         let place = Place { folder: dir.path().join("held"), starter: hold::tests::starter() };

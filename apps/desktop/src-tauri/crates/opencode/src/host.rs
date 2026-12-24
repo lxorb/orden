@@ -378,13 +378,11 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[-1])), Server).serve_
     #[test]
     #[cfg(target_os = "linux")]
     fn what_is_asked_after_any_restart_reaches_the_new_engine_once() {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("opencode");
         std::fs::create_dir_all(&root).expect("made");
         let binary = dir.path().join("fake");
-        orden_base::paths::put(&binary, FAKE).expect("written");
-        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).expect("set");
+        orden_base::program::script(&binary, FAKE);
         let busy = root.join("busy");
         let named = |name: &str| Launch {
             binary: binary.clone(),

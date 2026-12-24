@@ -60,7 +60,6 @@ fn key(at: usize) -> String {
 }
 impl World {
     fn new(seed: u64, far: bool) -> Self {
-        use std::os::unix::fs::PermissionsExt as _;
         let logs = tempfile::tempdir().expect("a folder");
         let speaker = logs.path().join("speaker.py");
         orden_base::paths::put(&speaker, include_str!("speaker.py")).expect("a program");
@@ -70,8 +69,7 @@ impl World {
             speaker.display(),
             logs.path().display()
         );
-        orden_base::paths::put(&begins, line).expect("a shell");
-        std::fs::set_permissions(&begins, std::fs::Permissions::from_mode(0o755)).expect("a shell");
+        orden_base::program::script(&begins, &line);
         let place = Place { folder: logs.path().join("held"), starter: hold::tests::starter() };
         Self {
             far,
