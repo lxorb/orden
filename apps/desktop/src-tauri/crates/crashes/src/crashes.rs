@@ -97,6 +97,7 @@ pub fn start(app: &AppHandle) {
     let booted = orden_base::clock::booted();
     let before = exit::Before { last: exit::read(&dir), booted, version: version.clone() };
     for report in exit::after_last_run(&dir, &before) {
+        orden_base::logs::say(app, "warn", &format!("the last run: {}", report.summary));
         let _ = report::keep_in(&dir, &report, false);
     }
     exit::begin(&dir, &version);
