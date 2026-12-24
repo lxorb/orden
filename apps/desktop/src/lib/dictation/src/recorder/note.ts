@@ -5,9 +5,10 @@ import { views } from '../../../panes/src/api'
 import { type NoteDoc, workspace } from '../../../workspace/src/api'
 import { recordingNoteName } from './transcript'
 
-export function viewFor(path: string): EditorView | null {
+export const viewFor = (path: string): EditorView | null => shownIn((note) => note.path === path)
+export function shownIn(is: (note: NoteDoc) => boolean): EditorView | null {
   for (const tab of workspace.tabs) {
-    if (tab.note.path !== path || workspace.showing(tab.paneId) !== tab) continue
+    if (!is(tab.note) || workspace.showing(tab.paneId) !== tab) continue
     const view = views.of(tab.paneId)
     if (view) return view
   }
