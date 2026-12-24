@@ -1,6 +1,6 @@
 <script lang="ts">
   import { prompt } from '../../../ui-kit/src/api'
-  import { DetailHead, Select, Swatches, Switch } from '../../../ui-controls/src/api'
+  import { DetailHead, FieldSetting, Select, Setting, Swatches, SwitchSetting } from '../../../ui-controls/src/api'
   import HostMark from './HostMark.svelte'
   import {
     type About,
@@ -90,38 +90,26 @@
 </DetailHead>
 
 <div class="card">
-  <label class="orden-setting">
-    <span class="name">Address</span>
-    {#if host.own}
-      <input
-        class="orden-field is-value mono"
-        value={address}
-        aria-label="Address"
-        spellcheck="false"
-        autocomplete="off"
-        onchange={(event) => placed(event.currentTarget.value, event.currentTarget)}
-      />
-    {:else}
-      <span class="value">{host.detail ?? host.name}</span>
-    {/if}
-  </label>
-
-  <label class="orden-setting">
-    <span class="name">Command</span>
-    <input
-      class="orden-field is-value mono"
-      value={host.command ?? ''}
-      placeholder="tmux new -A -s main"
-      aria-label="Command"
-      spellcheck="false"
-      autocomplete="off"
-      autocapitalize="off"
-      onchange={(event) => about({ command: event.currentTarget.value.trim() || undefined })}
+  {#if host.own}
+    <FieldSetting
+      label="Address"
+      mono
+      value={address}
+      onchange={(event) => placed(event.currentTarget.value, event.currentTarget)}
     />
-  </label>
+  {:else}
+    <Setting label="Address"><span class="value">{host.detail ?? host.name}</span></Setting>
+  {/if}
 
-  <div class="orden-setting">
-    <span class="name">Colour</span>
+  <FieldSetting
+    label="Command"
+    mono
+    value={host.command ?? ''}
+    placeholder="tmux new -A -s main"
+    onchange={(event) => about({ command: event.currentTarget.value.trim() || undefined })}
+  />
+
+  <Setting label="Colour">
     <div class="orden-setting-value is-wrapping">
       <Swatches
         options={colours}
@@ -130,10 +118,9 @@
         onchoose={(value: string) => about({ colour: (value || undefined) as About['colour'] })}
       />
     </div>
-  </div>
+  </Setting>
 
-  <div class="orden-setting">
-    <span class="name">Group</span>
+  <Setting label="Group">
     <Select
       plain
       label="Group"
@@ -141,13 +128,9 @@
       options={groupChoices}
       onchange={(value: string) => void grouped(value)}
     />
-  </div>
+  </Setting>
 
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="orden-setting pressable" onclick={() => about({ pinned: !host.pinned })}>
-    <span class="name">Pin</span>
-    <Switch on={host.pinned} label="Pin" onchange={(on: boolean) => about({ pinned: on })} />
-  </div>
+  <SwitchSetting label="Pin" on={host.pinned} onchange={(on: boolean) => about({ pinned: on })} />
 </div>
 
 {#if problem}
@@ -180,9 +163,6 @@
   }
   input.title {
     margin-inline-start: calc(-1px - var(--space-2));
-  }
-  .mono {
-    font-family: var(--font-mono);
   }
   .value {
     color: var(--muted-strong);

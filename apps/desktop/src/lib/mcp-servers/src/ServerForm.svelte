@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { DetailHead, Segmented } from '../../ui-controls/src/api'
+  import { AddSetting, DetailHead, FieldSetting, Segmented, Setting } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
   import { draftOf, madeOf, type ServerView } from './mcp'
   import { mcp } from './servers.svelte'
@@ -43,72 +43,26 @@
 <DetailHead {onback} title={view ? `Edit ${view.name}` : 'Add server'} />
 
 <div class="card">
-  <label class="orden-setting">
-    <span class="name">Name</span>
-    <input
-      class="orden-field is-value"
-      bind:value={draft.name}
-      placeholder="Files"
-      aria-label="Name"
-      spellcheck="false"
-      autocomplete="off"
-    />
-  </label>
-  <div class="orden-setting">
-    <span class="name">Runs</span>
+  <FieldSetting label="Name" bind:value={draft.name} placeholder="Files" />
+  <Setting label="Runs">
     <Segmented
       label="Runs"
       options={RUNS}
       value={draft.kind}
       onpick={(kind: typeof draft.kind) => (draft.kind = kind)}
     />
-  </div>
+  </Setting>
   {#if stdio}
-    <label class="orden-setting">
-      <span class="name">Command</span>
-      <input
-        class="orden-field is-value mono"
-        bind:value={draft.command}
-        placeholder="npx"
-        aria-label="Command"
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </label>
-    <label class="orden-setting">
-      <span class="name">Arguments</span>
-      <input
-        class="orden-field is-value mono"
-        bind:value={draft.args}
-        placeholder="-y @modelcontextprotocol/server-everything"
-        aria-label="Arguments"
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </label>
-    <label class="orden-setting">
-      <span class="name">Working folder</span>
-      <input
-        class="orden-field is-value mono"
-        bind:value={draft.cwd}
-        placeholder="Optional"
-        aria-label="Working folder"
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </label>
+    <FieldSetting label="Command" mono bind:value={draft.command} placeholder="npx" />
+    <FieldSetting
+      label="Arguments"
+      mono
+      bind:value={draft.args}
+      placeholder="-y @modelcontextprotocol/server-everything"
+    />
+    <FieldSetting label="Working folder" mono bind:value={draft.cwd} placeholder="Optional" />
   {:else}
-    <label class="orden-setting">
-      <span class="name">URL</span>
-      <input
-        class="orden-field is-value mono"
-        bind:value={draft.url}
-        placeholder="https://example.com/mcp"
-        aria-label="URL"
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </label>
+    <FieldSetting label="URL" mono bind:value={draft.url} placeholder="https://example.com/mcp" />
   {/if}
 </div>
 
@@ -143,12 +97,7 @@
       </button>
     </div>
   {/each}
-  <button class="orden-setting add" onclick={addRow}>
-    <span class="orden-setting-mark plus" aria-hidden="true"
-      ><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg></span
-    >
-    <span class="name">{stdio ? 'Add variable' : 'Add header'}</span>
-  </button>
+  <AddSetting label={stdio ? 'Add variable' : 'Add header'} onadd={addRow} />
 </div>
 
 {#if problem}
@@ -176,19 +125,5 @@
     flex: 1;
     color: var(--muted-strong);
     font-size: var(--text-sm);
-  }
-  .plus svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  @media (hover: hover) {
-    .add:hover {
-      color: var(--text-strong);
-    }
   }
 </style>
