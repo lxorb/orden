@@ -226,7 +226,7 @@ const WORK = {
   },
   ownPass: async (at, _chance, run) => {
     if (run.world.devices.length > 5) return
-    await run.withOwnPass(at.device.person)
+    await run.withOwnPass(at)
   },
   adopt: (at) => at.adopted(),
   sync: (at) => at.synced(),
@@ -314,21 +314,24 @@ export class Run {
       throw error
     }
   }
-  async withOwnPass(person: Person): Promise<void> {
+  async withOwnPass(at: Window): Promise<void> {
     const { devices } = this.world
+    const { person } = at.device
     const count = devices.filter((one) => one.person === person).length
     const device = new Device(`${person.email.split('@')[0] ?? ''}${String(count + 1)}`, person)
     device.online = false
     const window = await device.open()
+    const token = this.token(device)
     await window.run(async () => {
       await window.pass.setup(person.passwords[0] ?? '')
-      const token = this.token(device)
       const { id, vault } = await window.pass.create(window.pass.vaultForNew(), {
         ...blank('login'),
         title: token.token,
       })
-      Object.assign(token, { kept: true, vault, item: id })
+      Object.assign(token, { vault, item: id })
     })
+    if (!at.alive) return
+    token.kept = true
     devices.push(device)
   }
   async start(devices: readonly number[]): Promise<void> {
