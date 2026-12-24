@@ -38,8 +38,12 @@ export interface Found {
 }
 export type Below = { all: Found[] } | { some: Found[]; unread: string[] }
 export const isTheirs = ({ path, dir }: Found): boolean => !isHousekeeping(dir ? `${path}/` : path)
-export async function below(root: string, wanted: (one: Found) => boolean = () => true): Promise<Below> {
-  const options = { every: true, papers: true, showHidden: true }
+export async function below(
+  root: string,
+  showHidden: boolean,
+  wanted: (one: Found) => boolean = () => true,
+): Promise<Below> {
+  const options = { every: true, papers: true, showHidden }
   const unread: string[] = []
   const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
   const walk = (node: Listed): Found[] => {
@@ -58,9 +62,9 @@ export function whole(found: Below): Found[] {
   throw notRead(found.unread)
 }
 export async function contents(root: string, beside: readonly string[]): Promise<Below> {
-  const found = await below(root, isTheirs)
+  const found = await below(root, false)
   const out = 'all' in found ? found.all : found.some
-  for (const path of beside) {
+  for (const path of ['.Inbox.md', ...beside]) {
     if (await mustRead('file_stamp', { path: joinPath(root, path) }, invoke)) out.push({ path, dir: false })
   }
   return found
