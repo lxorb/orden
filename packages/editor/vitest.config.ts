@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
 import { fakeTimers } from '../../scripts/test-clock'
+import { pool } from '../../scripts/test-ends'
 
-export default defineConfig({ test: { fakeTimers, setupFiles: ['test/table-loaded.ts'], testTimeout: 60_000 } })
+export default defineConfig({ test: { fakeTimers, pool, setupFiles: ['test/table-loaded.ts'], testTimeout: 60_000 } })
