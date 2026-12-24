@@ -9,7 +9,7 @@ export const layoutsFor = (kit: Kit): Layout[] =>
   LAYOUTS.filter(
     (one) =>
       (one !== 'timeline' || (!kit.compact && viewport.device !== 'phone')) &&
-      (one !== 'form' || (kit.live.view?.orden.rows ?? 'notes') === 'notes'),
+      (one !== 'form' || kit.live.kinds === 'notes'),
   )
 export const pickLayout = (kit: Kit, next: Layout) => kit.change(switched, next, kit.live.rows)
 export function switched(base: Base, at: number, layout: Layout, rows: readonly Row[]): Base {

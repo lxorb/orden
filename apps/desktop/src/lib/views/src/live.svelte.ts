@@ -1,10 +1,19 @@
 import { unawaited } from '@orden/contracts'
-import { answer as answered, type Answer, type Base, cellValue, type Context, type Row, type View } from '@orden/bases'
+import {
+  answer as answered,
+  type Answer,
+  type Base,
+  cellValue,
+  type Context,
+  type Row,
+  type Value,
+  type View,
+} from '@orden/bases'
 import { guardedAt, rows as store } from '../../rows/src/api'
 import { whenQuiet } from '../../platform/src/api'
 import { followed, menu } from '../../ui-kit/src/api'
 import { toneColour } from './chips'
-import { columnsOf } from './columns'
+import { columnsOf, holdsOf, knownProperties } from './columns'
 import { contextFor } from './context'
 import { day } from './day.svelte'
 import { nowHere } from './days'
@@ -138,12 +147,21 @@ export class LiveView {
   })
   readonly locked = $derived(this.base?.orden.locked === true || this.view?.orden.locked === true)
   colourOf(row: Row): string | null {
-    const base = this.base
     const expression = this.view?.orden.colour
-    if (!base || !expression) return null
-    const tone = cellValue(base, expression, row, this.context)
+    const tone = expression && this.value(row, expression)
     return typeof tone === 'string' ? toneColour(tone) : null
   }
+  readonly value = (row: Row, property: string): Value =>
+    this.base ? cellValue(this.base, property, row, this.context) : null
+  readonly kinds = $derived(this.view?.orden.rows ?? 'notes')
+  readonly properties = $derived.by((): string[] =>
+    this.base ? knownProperties(this.base, this.kinds, this.rows) : [],
+  )
+  firstProperty(ofTasks: string): string {
+    if (this.kinds !== 'notes') return ofTasks
+    return this.properties.find((one) => one.startsWith('note.')) ?? 'file.name'
+  }
+  readonly holds = $derived(this.base ? holdsOf(this.base, this.rows) : undefined)
   readonly columns = $derived.by((): string[] => (this.base ? columnsOf(this.base, this.at, this.rows) : []))
   search(words: string) {
     this.typed = words

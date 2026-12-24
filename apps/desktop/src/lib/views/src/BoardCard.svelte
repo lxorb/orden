@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cellValue, type Row } from '@orden/bases'
+  import type { Row } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { cardLine, type CardLine } from './board'
   import { toneColour, valueText } from './chips'
@@ -45,13 +45,7 @@
         const option = optionAt(base, property, value)
         return option ? toneColour(option.tone) : undefined
       }
-      return cardLine(
-        cellValue(base, property, row, live.context),
-        optionTone,
-        (value) => valueText(value, live.today),
-        live.today,
-        done,
-      )
+      return cardLine(live.value(row, property), optionTone, (value) => valueText(value, live.today), live.today, done)
     })
   })
   const slots = $derived(Array.from({ length: lines.props }, (_, at) => values[at] ?? null))

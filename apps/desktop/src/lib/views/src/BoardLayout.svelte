@@ -4,17 +4,7 @@
   import Hash from 'lucide/dist/esm/icons/hash.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { drags, type Grip, keyElsewhere, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
-  import {
-    type Answer,
-    cellValue,
-    groupName,
-    type Group,
-    held,
-    orderId,
-    type Row,
-    rowId,
-    type Value,
-  } from '@orden/bases'
+  import { type Answer, groupName, type Group, held, orderId, type Row, rowId, type Value } from '@orden/bases'
   import { tick } from 'svelte'
   import { asOneUndo, writeRow } from './act'
   import {
@@ -82,12 +72,11 @@
   const property = $derived(view?.groupBy?.property)
   const sub = $derived(view?.orden.subGroupBy?.property)
   const hidden = $derived(view?.orden.hidden ?? [])
-  const kinds = $derived(view?.orden.rows ?? 'notes')
-  const notes = $derived(kinds === 'notes')
+  const notes = $derived(live.kinds === 'notes')
   const pages = $derived(kit.adds)
   const grows = $derived(!kit.compact && kit.writable)
   const sorted = $derived((view?.sort.length ?? 0) > 0)
-  const carries = $derived(droppableBy(property, kinds))
+  const carries = $derived(droppableBy(property, live.kinds))
   const coloured = $derived(view?.orden.colourColumns !== false)
   const phone = $derived(viewport.device === 'phone')
   const options = $derived(base && property ? optionsAt(base, property) : [])
@@ -198,7 +187,7 @@
   }
   const has = (rows: readonly Row[], row: Row) => rows.some((one) => rowKey(one) === rowKey(row))
   function onlyPlace(row: Row, on: string | undefined, among: readonly Group[] | undefined): Group | undefined {
-    if (!base || on === undefined || Array.isArray(cellValue(base, on, row, live.context))) return undefined
+    if (on === undefined || Array.isArray(live.value(row, on))) return undefined
     return among?.find((one) => has(one.rows, row))
   }
   function whereIs(row: Row, taken: Cell | null, to: Group, toLane: Value | undefined): Cell {

@@ -2,7 +2,6 @@
   import { fromTodoist } from '@orden/bases'
   import { region } from '../../platform/src/api'
   import ConditionRow from './ConditionRow.svelte'
-  import { holdsOf, knownProperties } from './columns'
   import { edited, setFilter, setViewOrden } from './edit'
   import { type FilterRow, type FilterRows, filterOf, rowFor, rowsOf, takesValue, type ValueRow } from './filter-rows'
   import type { Kit } from './kit'
@@ -12,10 +11,7 @@
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
   const view = $derived(live.view)
-  const holds = $derived(live.base ? holdsOf(live.base, live.rows) : undefined)
-  const rows = $derived(rowsOf(view?.filters, holds))
-  const kinds = $derived(view?.orden.rows ?? 'notes')
-  const properties = $derived(live.base ? knownProperties(live.base, kinds, live.rows) : [])
+  const rows = $derived(rowsOf(view?.filters, live.holds))
   let drafts = $state.raw<{ at: number; row: FilterRow }[]>([])
   const listed = $derived.by(() => {
     const all = rows.rows.map((row) => ({ row, draft: false }))
@@ -25,7 +21,7 @@
   let typed = $state('')
   const EXAMPLE = 'today & #work | overdue'
   function write(change: (now: FilterRows) => FilterRows) {
-    const asked = holds
+    const asked = live.holds
     void kit.changed((base, at) => setFilter(base, at, filterOf(change(rowsOf(base.views[at]?.filters, asked)), asked)))
   }
   const unfinished = ({ op, value }: ValueRow) =>
@@ -44,8 +40,7 @@
     })
   }
   function add() {
-    const property = kinds === 'notes' ? (properties.find((one) => one.startsWith('note.')) ?? 'file.name') : 'task.due'
-    drafts = [...drafts, { at: listed.length, row: rowFor(property) }]
+    drafts = [...drafts, { at: listed.length, row: rowFor(live.firstProperty('task.due')) }]
   }
   function readTyped() {
     const words = typed.trim()
@@ -77,7 +72,7 @@
   />
 </div>
 
-{#if kinds !== 'notes'}
+{#if live.kinds !== 'notes'}
   <button
     type="button"
     class="orden-chip completed"
@@ -114,7 +109,12 @@
     {#if 'kept' in row}
       <code class="kept orden-one-line">{describe(row.kept)}</code>
     {:else}
-      <ConditionRow base={live.base} {properties} {row} onchange={(next: ValueRow) => changeRow(at, next)} />
+      <ConditionRow
+        base={live.base}
+        properties={live.properties}
+        {row}
+        onchange={(next: ValueRow) => changeRow(at, next)}
+      />
     {/if}
     <Remove onclick={() => changeRow(at, null)} />
   </div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addDays, cellValue, type Row, type Value } from '@orden/bases'
+  import { addDays } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { on } from 'svelte/events'
   import { drags, type Grip } from '../../ui-kit/src/api'
@@ -9,7 +9,7 @@
   import { changeOf } from './columns'
   import { dateAt } from './days'
   import { inOne } from './drop'
-  import { plain } from './inline'
+  import { rowTitle } from './inline'
   import type { Kit } from './kit'
   import { everyRow, rowKey } from './list-items'
   import { HOLD, SLOP } from './drag.svelte'
@@ -37,15 +37,9 @@
     quarter: 'Quarters',
   }
   const rows = $derived(everyRow(live.answer?.groups ?? []))
-  const bars = $derived.by((): Bar[] => {
-    const base = live.base
-    if (!base) return []
-    const read = (row: Row, property: string): Value => cellValue(base, property, row, live.context)
-    return rows.flatMap((row) => {
-      const bar = barOf(row, { start: view?.orden.date, end: view?.orden.end }, read)
-      return bar ? [bar] : []
-    })
-  })
+  const bars = $derived(
+    rows.flatMap((row) => barOf(row, { start: view?.orden.date, end: view?.orden.end }, live.value) ?? []),
+  )
   const span = $derived(spanOf(bars, live.today))
   const todayShown = $derived(live.today >= span.first && live.today <= span.last)
   const width = $derived(DAY_WIDTH[scale])
@@ -128,7 +122,7 @@
       <div class="corner"></div>
       {#each bars as bar (rowKey(bar.row))}
         <button type="button" class="name orden-one-line" onclick={(event) => kit.open(bar.row, linkModifier(event))}>
-          {bar.row.task ? plain(bar.row.task.text) : bar.row.file.basename}
+          {rowTitle(bar.row)}
         </button>
       {/each}
     </div>
@@ -156,7 +150,7 @@
           {#each bars as bar, at (rowKey(bar.row))}
             {@const drawn = drawnOf(bar, span)}
             {@const long = (daysBetween(drawn.start, drawn.end) + 1) * width}
-            {@const words = bar.row.task ? plain(bar.row.task.text) : bar.row.file.basename}
+            {@const words = rowTitle(bar.row)}
             <div
               class="span"
               class:done={bar.row.task?.done}

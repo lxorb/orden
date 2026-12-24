@@ -20,7 +20,7 @@ describe('a database written in a note', () => {
   })
   test('of tasks offers no adding, as a note added there would never show', () => {
     const base = readBase('views:\n  - type: table\n    name: T\n    orden:\n      rows: tasks\n')
-    const live = { base, at: 0, view: base.views[0], writtenAt: '/s/Plans/Plans.md', fixed: false }
+    const live = { base, at: 0, kinds: 'tasks', writtenAt: '/s/Plans/Plans.md', fixed: false }
     const kit = kitFor(live as unknown as Parameters<typeof kitFor>[0], {}, null, true)
     expect(kit.adds).toBe(false)
   })

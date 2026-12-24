@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cellValue, groupName, type Row } from '@orden/bases'
+  import { groupName, type Row } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { notePicture } from '../../link-index/src/api'
   import { notePath } from './act'
@@ -25,9 +25,8 @@
       .slice(0, 4),
   )
   function coverOf(row: Row): { src: string } | { host: string } | null {
-    const base = live.base
-    if (!base || image === null) return null
-    const value = cellValue(base, image, row, live.context)
+    if (image === null) return null
+    const value = live.value(row, image)
     const target = typeof value === 'string' ? value : isLinkValue(value) ? value.target : null
     if (!target) return null
     if (/^https?:\/\//i.test(target)) {
@@ -84,7 +83,7 @@
             <span>{title}</span>
           </div>
           {#each shown as one (one)}
-            {@const value = live.base ? valueText(cellValue(live.base, one, row, live.context), live.today) : ''}
+            {@const value = valueText(live.value(row, one), live.today)}
             {#if value}
               <div class="prop">
                 <span class="key">{propertyName(one, live.base)}</span>
