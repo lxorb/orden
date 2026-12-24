@@ -1,5 +1,5 @@
 import { unawaited, untilLoaded } from '@orden/contracts'
-import { amend, forget, isRecord, localDate, locksHere, stored, waited } from '../../platform/src/api'
+import { amend, every, forget, isRecord, localDate, locksHere, stored } from '../../platform/src/api'
 import { busy } from '../../ui-kit/src/api'
 import { api, ApiError } from './client'
 import type { Account } from './routes'
@@ -29,19 +29,20 @@ export async function joinInTurn<T>(turn: () => Promise<T>): Promise<T> {
 }
 export class Countdown {
   left = $state(0)
-  private turn = 0
+  private ticking: (() => void) | undefined
   get words(): string {
     return this.left > 0 ? `Resend in ${this.left}s` : 'Send a new code'
   }
-  async from(seconds: number) {
-    const turn = ++this.turn
-    for (this.left = seconds; this.left > 0; this.left -= 1) {
-      await waited(1000)
-      if (this.turn !== turn) return
-    }
+  from(seconds: number) {
+    this.stop()
+    this.left = seconds
+    this.ticking = every(() => {
+      this.left -= 1
+      if (this.left <= 0) this.stop()
+    }, 1000)
   }
   stop() {
-    this.turn += 1
+    this.ticking?.()
   }
 }
 interface Whose {
@@ -95,7 +96,7 @@ export class SignInForm {
     this.email = email
     this.error = null
     this.step = 'code'
-    void this.resend.from(resendIn)
+    this.resend.from(resendIn)
   }
   private async tried<T>(work: () => Promise<T>): Promise<T | null> {
     this.busy = true

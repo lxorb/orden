@@ -1,7 +1,7 @@
 import { unawaited } from '@orden/contracts'
 import { account, api, ApiError, type SignIn, usage, whenSignedIn } from '../../accounts/src/api'
 import { heldDatabase, within } from '../../held-database/src/api'
-import { holdPicture, markPicture, picturesMoved } from '../../platform/src/api'
+import { holdPicture, markPicture, picturesMoved, retrying } from '../../platform/src/api'
 
 export interface Owed {
   hash: string
@@ -14,13 +14,14 @@ const STORE = 'owed'
 const database = heldDatabase('orden-pictures-owed', 1, (request) => {
   request.result.createObjectStore(STORE, { keyPath: 'hash' })
 })
-const WAITS = [2_000, 10_000, 30_000, 120_000, 600_000]
+const MOST_WAIT = 600_000
+const WAITS = { first: 2_000, most: MOST_WAIT }
+const FULL_WAITS = { first: MOST_WAIT, most: MOST_WAIT }
 export const NOT_YET = 'Not uploaded yet. Orden keeps trying.'
 export const FULL = 'Not uploaded, your storage is full. Orden keeps trying.'
 const owing = new Map<string, Owed>()
 const going = new Map<string, Promise<boolean>>()
-let waits = 0
-let clock: ReturnType<typeof setTimeout> | undefined
+const retry = retrying(carryAll)
 let resumed: Promise<void> | null = null
 function hold(one: Owed): void {
   owing.set(one.hash, one)
@@ -56,6 +57,7 @@ async function upload(one: Owed, me: SignIn): Promise<boolean> {
   try {
     await api.putBlob(me, one.hash, one.type, one.bytes, {}, one.space)
     owing.delete(one.hash)
+    if (!owing.size) retry.rest()
     markPicture(one.hash, null)
     await write((store) => store.delete(one.hash))
     unawaited(usage.refresh())
@@ -64,13 +66,11 @@ async function upload(one: Owed, me: SignIn): Promise<boolean> {
     const full = isFull(error)
     markPicture(one.hash, full ? FULL : NOT_YET)
     if (full) unawaited(usage.refresh())
-    clearTimeout(clock)
-    clock = setTimeout(() => carryAll(waits + 1), WAITS[Math.min(waits, WAITS.length - 1)])
+    retry.again(full ? FULL_WAITS : WAITS)
     return false
   }
 }
-function carryAll(waited = 0): void {
-  waits = waited
+function carryAll(): void {
   for (const one of owing.values()) unawaited(carry(one))
 }
 export function carryOwed(): Promise<void> {
@@ -78,8 +78,7 @@ export function carryOwed(): Promise<void> {
     const owed = await everyOwed()
     for (const one of owed) hold(one)
     if (owed.length) picturesMoved()
-    if ('addEventListener' in globalThis) globalThis.addEventListener('online', () => carryAll())
-    whenSignedIn(() => carryAll())
+    whenSignedIn(retry.now)
   })()
   return resumed
 }

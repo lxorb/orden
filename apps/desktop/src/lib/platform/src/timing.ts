@@ -1,5 +1,5 @@
 import { eachAlone, owes, writing } from '../../parting/src/api'
-import { roomDelay, SAVE_AT_MOST } from './backoff'
+import { ROOM_WAITS, SAVE_AT_MOST, waitBefore, type Waits } from './backoff'
 import { isMobile } from './tauri'
 
 export const waited = (ms = 0): Promise<void> => new Promise((go) => setTimeout(go, ms))
@@ -115,12 +115,16 @@ export function whenReached(run: () => void): () => void {
     page?.removeEventListener('visibilitychange', looked)
   }
 }
-export function whileSeen(run: () => void, every: number): void {
+export function every(run: () => void, ms: number): () => void {
+  const timer = setInterval(run, ms)
+  return () => clearInterval(timer)
+}
+export function whileSeen(run: () => void, ms: number): void {
   whenReached(run)
-  setInterval(ifSeen(run), every)
+  every(ifSeen(run), ms)
 }
 export interface Retrying {
-  again: (wait?: (tries: number) => number) => void
+  again: (waits?: Waits) => void
   now: () => void
   rest: () => void
 }
@@ -139,7 +143,14 @@ export function atMoment(at: number, run: () => void): () => void {
   let stop = wait()
   return () => stop()
 }
-export function retrying(run: () => void, on: { after?: typeof after; reached?: typeof whenReached } = {}): Retrying {
+const hiddenNow = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
+interface Trying {
+  waits?: Waits
+  after?: typeof after
+  reached?: typeof whenReached
+  hidden?: () => boolean
+}
+export function retrying(run: () => void, on: Trying = {}): Retrying {
   let tries = 0
   let waiting: (() => void)[] = []
   const wake = () => {
@@ -154,15 +165,43 @@ export function retrying(run: () => void, on: { after?: typeof after; reached?: 
     rest()
     run()
   }
-  const again = (wait = roomDelay) => {
+  const again = (waits = on.waits ?? ROOM_WAITS) => {
     if (waiting.length) return
     const due = () => {
       wake()
       run()
     }
-    waiting = [(on.reached ?? whenReached)(now), (on.after ?? after)(due, wait(++tries))]
+    const wait = waitBefore(waits, ++tries, (on.hidden ?? hiddenNow)())
+    waiting = [(on.reached ?? whenReached)(now), (on.after ?? after)(due, wait)]
   }
   return { again, now, rest }
+}
+type Found<T> = T | null
+interface Finding extends Trying {
+  tries?: number
+  within?: number
+  signal?: AbortSignal
+}
+export function found<T>(look: () => Found<T> | Promise<Found<T>>, on: Finding = {}): Promise<Found<T>> {
+  const { signal, tries = Infinity, within = Infinity } = on
+  const until = Date.now() + within
+  let left = tries
+  let stop = (): void => undefined
+  return new Promise<Found<T>>((done, failed) => {
+    const looked = (one: Found<T>) => {
+      left -= 1
+      if (one !== null || left <= 0 || Date.now() >= until) done(one)
+      else if (!signal?.aborted) retry.again()
+    }
+    const retry = retrying(() => void (async () => look())().then(looked, failed), on)
+    stop = () => {
+      retry.rest()
+      done(null)
+    }
+    signal?.addEventListener('abort', stop, { once: true })
+    if (signal?.aborted) stop()
+    else retry.now()
+  }).finally(() => signal?.removeEventListener('abort', stop))
 }
 export function onceAFrame(run: () => void): Later {
   let frame: number | undefined

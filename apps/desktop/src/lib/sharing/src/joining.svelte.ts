@@ -1,19 +1,16 @@
 import { api, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
-import { forget, inFront, keep, pollDelay, shownName, storedText } from '../../platform/src/api'
+import { forget, inFront, keep, retrying, shownName, storedText } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
 import { settling } from '../../sync-mirror/src/api'
 
 const PATH = /^\/join\/([a-f0-9]{16,128})(?:\/([\w-]{1,128}))?\/?$/
 const WAITING_KEY = 'orden:waiting'
-const ASK_EVERY = 3000
-const QUICK_ASKS = 40
+const QUICK_FOR = 120_000
+const QUICK = { first: 3_000, most: 3_000 }
+const LATER = { first: 20_000, most: 120_000 }
 const COVER_AT_MOST = 30_000
 const TOO_LONG = 'That link is taking too long to open'
-function askDelay(asked: number, hidden: boolean): number {
-  if (asked < QUICK_ASKS && !hidden) return ASK_EVERY
-  return pollDelay(Math.max(0, asked - QUICK_ASKS), hidden)
-}
 export type Step = 'asking' | 'waiting' | 'declined' | 'gone' | 'unreached'
 function said(text: string): { name: string } | { email: string } {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text) ? { email: text } : { name: text }
@@ -43,8 +40,8 @@ class Joining {
   }
   private token: string | null = null
   private wanted: string | null = null
-  private asking: (() => void) | undefined
-  private asks = 0
+  private readonly asking = retrying(() => this.askNow(), { after: inFront })
+  private waitingSince = 0
   private stall: ReturnType<typeof setTimeout> | undefined
   watch() {
     clearTimeout(this.stall)
@@ -114,7 +111,7 @@ class Joining {
     }
     this.token = held
     this.closed = true
-    this.step = 'waiting'
+    this.nowWaiting()
     this.invitation = await api.invitation(held).catch(() => null)
     await this.walkThrough()
   }
@@ -147,7 +144,7 @@ class Joining {
       if (this.token !== token) return
       if (!turnedDown(error)) {
         this.error = message(error, 'could not reach the server')
-        if (this.step === 'waiting') this.later()
+        if (this.step === 'waiting') this.askSoon()
         else if (this.step !== 'asking') this.step = 'unreached'
         return
       }
@@ -218,36 +215,25 @@ class Joining {
     this.token = null
     this.invitation = null
   }
-  private wait() {
-    if (this.step !== 'waiting') this.asks = 0
+  private nowWaiting() {
+    if (this.step !== 'waiting') this.waitingSince = Date.now()
     this.step = 'waiting'
-    if (this.token) keep(WAITING_KEY, this.token)
-    this.later()
   }
-  private later() {
-    if (this.asking) return
-    const page = typeof document === 'undefined' ? null : document
-    if (page && !this.watching) page.addEventListener('visibilitychange', this.seen)
-    this.watching = page
-    this.asking = inFront(() => this.askNow(), askDelay(this.asks, page?.visibilityState === 'hidden'))
+  private wait() {
+    this.nowWaiting()
+    if (this.token) keep(WAITING_KEY, this.token)
+    this.askSoon()
+  }
+  private askSoon() {
+    this.asking.again(Date.now() - this.waitingSince < QUICK_FOR ? QUICK : LATER)
   }
   private askNow() {
-    this.asking?.()
-    this.asking = undefined
-    this.asks += 1
     void this.walkThrough().finally(() => {
-      if (this.step === 'waiting') this.later()
+      if (this.step === 'waiting') this.askSoon()
     })
   }
-  private readonly seen = () => {
-    if (this.watching?.visibilityState === 'visible' && this.asking) this.askNow()
-  }
-  private watching: Document | null = null
   private stopAsking() {
-    this.asking?.()
-    this.asking = undefined
-    this.watching?.removeEventListener('visibilitychange', this.seen)
-    this.watching = null
+    this.asking.rest()
     forget(WAITING_KEY)
   }
   close() {
@@ -259,8 +245,7 @@ class Joining {
   async cancel() {
     const token = this.token
     if (this.step === 'waiting' && token && account.signIn) {
-      this.asking?.()
-      this.asking = undefined
+      this.asking.rest()
       try {
         await api.withdraw(token, account.signIn)
       } catch (error) {
@@ -268,7 +253,7 @@ class Joining {
         if (!(fromServer(error) && error.status === 404)) {
           this.error = message(error, 'Try again')
           this.closed = false
-          this.later()
+          this.askSoon()
           return
         }
       }

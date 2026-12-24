@@ -1,3 +1,5 @@
+import { whenQuiet } from '../../platform/src/api'
+
 export const GRACE = 150
 export const EDGE = 3
 export interface Moved {
@@ -13,11 +15,10 @@ export interface Room {
   over: (x: number, y: number) => boolean
   busy: () => boolean
 }
-type Timer = ReturnType<typeof setTimeout>
 export class EdgePeek {
   out = $state(false)
   private room: Room | null = null
-  private going: Timer | null = null
+  private readonly leaving = whenQuiet(() => this.gone(), GRACE, GRACE)
   watch(room: Room): () => void {
     this.room = room
     return () => {
@@ -46,21 +47,15 @@ export class EdgePeek {
     this.out = false
   }
   private stay() {
-    if (this.going === null) return
-    clearTimeout(this.going)
-    this.going = null
+    this.leaving.cancel()
   }
   private leave() {
-    this.going ??= setTimeout(() => this.gone(), GRACE)
+    this.leaving()
   }
   private gone() {
-    this.going = null
     if (!this.out) return
-    if (this.room?.busy()) {
-      this.going = setTimeout(() => this.gone(), GRACE)
-      return
-    }
-    this.out = false
+    if (this.room?.busy()) this.leave()
+    else this.out = false
   }
 }
 export const edgePeek = new EdgePeek()

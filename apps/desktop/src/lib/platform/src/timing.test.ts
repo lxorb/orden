@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settleUp, stillWriting, written } from '../../parting/src/api'
-import { afterQuiet, atMoment, onceAFrame, retrying, waited, whenQuiet } from './api'
+import { afterQuiet, atMoment, found, onceAFrame, retrying, waited, whenQuiet } from './api'
 import { elapse } from '../../../../test/effects/settle'
 
 const device = vi.hoisted(() => ({ mobile: false }))
@@ -299,33 +299,63 @@ describe('a call put off while the phone has the app in the background', () => {
   })
 })
 describe('what is tried again', () => {
-  test('waits longer after each failure, one wait at a time, and goes at once from the start when the network or the person is back', async () => {
+  const WAITS = { first: 100, most: 400 }
+  const failing = (hidden: boolean) => {
     const hearing = new Set<() => void>()
-    const waits: number[] = []
-    let up = false
-    let runs = 0
+    const runs: number[] = []
+    const start = Date.now()
     const retry = retrying(
       () => {
-        runs++
-        if (up) retry.rest()
-        else fail()
+        runs.push(Date.now() - start)
+        retry.again()
+        retry.again()
       },
-      { reached: (back) => (hearing.add(back), () => hearing.delete(back)) },
+      { waits: WAITS, hidden: () => hidden, reached: (back) => (hearing.add(back), () => hearing.delete(back)) },
     )
-    const fail = () =>
-      retry.again((tries) => {
-        waits.push(tries)
-        return tries * 100
-      })
-    fail()
-    fail()
+    retry.now()
+    return { runs, retry, back: () => [...hearing].forEach((one) => one()), hearing }
+  }
+  test.each([
+    ['in front', false, [0, 100, 300, 700, 1100, 1500]],
+    ['hidden', true, [0, 100, 300, 700, 1500, 3100]],
+  ])('waits longer after each failure, one wait at a time, up to its most: %s', async (_name, hidden, runs) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const one = failing(hidden)
+    await elapse(3100)
+    expect(one.runs.slice(0, 6)).toEqual(runs)
+  })
+  test('goes at once and from the start when the network or the person is back, and ends with its owner', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const one = failing(false)
+    await elapse(350)
+    one.back()
     await elapse(100)
-    await elapse(199)
-    expect([runs, waits, hearing.size]).toEqual([1, [1, 2], 1])
-    for (const back of [...hearing]) back()
-    expect([runs, waits, hearing.size]).toEqual([2, [1, 2, 1], 1])
-    up = true
+    one.retry.rest()
+    one.back()
     await elapse(60_000)
-    expect([runs, hearing.size]).toEqual([3, 0])
+    expect([one.runs, one.hearing.size]).toEqual([[0, 100, 300, 350, 450], 0])
+  })
+  const goneIn = (ms: number) => {
+    const leaving = new AbortController()
+    void waited(ms).then(() => leaving.abort())
+    return leaving.signal
+  }
+  test.each([
+    ['until it is there', () => ({}), 3, 'there'],
+    ['as often as it may', () => ({ tries: 2 }), 2, null],
+    ['as long as it may', () => ({ within: 50 }), 2, null],
+    ['until its owner goes', () => ({ signal: goneIn(50) }), 1, null],
+  ])('looks %s', async (_name, on, most, answer) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    let looks = 0
+    const looked = found(() => (++looks === 3 ? 'there' : null), { waits: WAITS, ...on() })
+    await elapse(5_000)
+    expect([await looked, looks]).toEqual([answer, most])
+  })
+  test('what is thrown is not tried again', async () => {
+    const look = vi.fn(() => Promise.reject(new Error('gone')))
+    await expect(found(look)).rejects.toThrow('gone')
+    await elapse(60_000)
+    expect(look).toHaveBeenCalledTimes(1)
   })
 })
