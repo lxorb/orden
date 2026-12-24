@@ -9,7 +9,6 @@
   import Scan from 'lucide/dist/esm/icons/scan.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import ZoomIn from 'lucide/dist/esm/icons/zoom-in.mjs'
-  import type { IconNode } from 'lucide'
   import { said, surfaceScrollbar, tabKeys, viewport, menu, type MenuEntry } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import {
@@ -28,7 +27,6 @@
     clips,
     copyPicked,
     atRest,
-    type Found,
     freeScroll,
     LEAST_TEXT,
     matches,
@@ -240,14 +238,10 @@
   })
   const shownHit = $derived(paperHits.find((hit) => hitId(hit) === looking) ?? null)
   const sought = $derived(marking ? paperHits : shownHit ? [shownHit] : [])
-  const found = $derived<Found[]>(
-    finding
-      ? [
-          ...paperHits.map((hit) => ({ id: hitId(hit) })),
-          ...matches(canvas, term).filter((one) => cards.some((card) => card.id === one.id)),
-        ]
-      : [],
-  )
+  const found = $derived([
+    ...paperHits.map(hitId),
+    ...matches(canvas, finding ? term : '').filter((id) => cards.some((card) => card.id === id)),
+  ])
   function pickFound(id: string) {
     const hit = paperHits.find((one) => hitId(one) === id)
     if (hit) {
@@ -425,54 +419,38 @@
   function deletePicked() {
     if (writable) run.remove(store, pickedThings)
   }
-  async function runCommandRow(id: string) {
-    const { runRow } = await pressLoaded(() => import('../../commands/src/api'))
-    await runRow(id)
-  }
-  const command = (id: string, label: string, icon: IconNode): MenuEntry => ({
-    label,
-    icon,
-    run: () => void runCommandRow(id),
-  })
+  const command = (id: string) => () =>
+    void pressLoaded(() => import('../../commands/src/api')).then(({ runRow }) => runRow(id))
   function pagesMenu(point: Point): MenuEntry[] {
     const page = pageAt(pages, point)
-    const picked = writable && pickedThings.length > 0
     const chosen = chosenIn(host)
     const copy = shortcuts.hint('fixed.copy')
     const duplicate = shortcuts.hint('canvas.duplicate')
+    const addAfter = (id: string) => {
+      const at = store.addPage(id)
+      if (at) store.glideTo(at)
+    }
     return sections(
-      chosen ? [{ label: 'Copy', icon: Copy, hint: copy, run: () => void copyText(chosen) }] : [],
-      picked
-        ? [
-            { label: 'Duplicate', icon: CopyPlus, hint: duplicate, run: duplicatePicked },
-            { label: 'Delete', icon: Trash2, danger: true, run: deletePicked },
-          ]
-        : [],
-      page && writable
-        ? [
-            {
-              label: 'Add a page after this',
-              icon: FilePlus,
-              run: () => {
-                const at = store.addPage(page.id)
-                if (at) store.glideTo(at)
-              },
-            },
-          ]
-        : [],
+      chosen && [{ label: 'Copy', icon: Copy, hint: copy, run: () => void copyText(chosen) }],
+      writable &&
+        pickedThings.length > 0 && [
+          { label: 'Duplicate', icon: CopyPlus, hint: duplicate, run: duplicatePicked },
+          { label: 'Delete', icon: Trash2, danger: true, run: deletePicked },
+        ],
+      page && writable && [{ label: 'Add a page after this', icon: FilePlus, run: () => addAfter(page.id) }],
       [
         { label: 'Fit width', icon: MoveHorizontal, run: () => store.fitAgain() },
         { label: 'Fit page', icon: Scan, run: () => store.fitPage() },
         { label: '100%', icon: ZoomIn, run: () => store.zoomTo(1) },
       ],
-      [command('export-pdf', 'Export as PDF', Download), command('print', 'Print', Printer)],
+      [
+        { label: 'Export as PDF', icon: Download, run: command('export-pdf') },
+        { label: 'Print', icon: Printer, run: command('print') },
+      ],
     )
   }
   function showMenu(event: MouseEvent) {
-    menu.show(event, pagesMenu(pointing.planeAt(event)), {
-      title: 'Pages',
-      near: viewport.touch,
-    })
+    menu.show(event, pagesMenu(pointing.planeAt(event)), { title: 'Pages', near: viewport.touch })
   }
   function menuAt(point: Point | null, buttons = 0) {
     const chosen = point ? undefined : getSelection()?.getRangeAt(0).getBoundingClientRect()
@@ -576,61 +554,53 @@
     const at = hand && pageAt(pages, hand) ? hand : { x: camera.x, y: camera.y }
     pasteText(store, event, at, true)
   }
-  function keyed(event: KeyboardEvent) {
-    if (store.editing !== null || typing(event.target)) return
+  const MOVES: readonly (readonly [string, () => void])[] = [
+    ['pages.zoom.in', () => store.zoomBy(NOTCH)],
+    ['pages.zoom.out', () => store.zoomBy(1 / NOTCH)],
+    ['pages.fit', () => store.fitAgain()],
+    ['pages.fit.page', () => store.fitPage()],
+    ['pages.add', madePage],
+  ]
+  const TURNS: Readonly<Record<string, number>> = { PageDown: 1, PageUp: -1 }
+  function moved(event: KeyboardEvent): boolean {
+    const turn = TURNS[event.key]
+    const move = turn ? () => store.turnTo(showing + turn) : MOVES.find(([id]) => shortcuts.pressed(id, event))?.[1]
+    if (!move) return false
+    store.halt()
+    move()
+    return true
+  }
+  function acted(event: KeyboardEvent): boolean {
     if (shortcuts.pressed('canvas.find', event)) {
-      event.preventDefault()
       finding = true
       askedFind++
-      return
+      return true
     }
     const wanted = toolPressed(event)
     if (wanted && PAPER_TOOLS.has(wanted)) {
-      event.preventDefault()
       tools.pressed(wanted, event)
-      return
+      return true
     }
-    for (const [id, run] of [
-      ['pages.zoom.in', () => store.zoomBy(NOTCH)],
-      ['pages.zoom.out', () => store.zoomBy(1 / NOTCH)],
-      ['pages.fit', () => store.fitAgain()],
-      ['pages.fit.page', () => store.fitPage()],
-      ['pages.add', () => madePage()],
-    ] as const) {
-      if (!shortcuts.pressed(id, event)) continue
-      event.preventDefault()
-      store.halt()
-      run()
-      return
-    }
+    if (moved(event)) return true
     if (shortcuts.pressed('edit.select-all', event)) {
-      event.preventDefault()
       chooseAllWords()
-      return
+      return true
     }
-    if (undoKeys(store, event)) return
-    if (shortcuts.pressed('canvas.duplicate', event) && pickedThings.length) {
-      event.preventDefault()
+    if (undoKeys(store, event)) return true
+    if (!pickedThings.length) return false
+    if (shortcuts.pressed('canvas.duplicate', event)) {
       duplicatePicked()
-      return
+      return true
     }
-    if (writable && pickedThings.length && nudged(store, event)) {
-      event.preventDefault()
-      return
-    }
-    if (event.key === 'Delete' || event.key === 'Backspace') {
-      if (!store.picked.length || !writable) return
-      event.preventDefault()
-      deletePicked()
-      return
-    }
-    if (event.key === 'PageDown' || event.key === 'PageUp') {
-      event.preventDefault()
-      store.halt()
-      store.turnTo(showing + (event.key === 'PageDown' ? 1 : -1))
-      return
-    }
-    if (event.key === 'Escape') {
+    if (!writable) return false
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return nudged(store, event)
+    deletePicked()
+    return true
+  }
+  function keyed(event: KeyboardEvent) {
+    if (store.editing !== null || typing(event.target)) return
+    if (acted(event)) event.preventDefault()
+    else if (event.key === 'Escape') {
       store.clearPicked()
       letGo(host)
     }

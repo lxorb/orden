@@ -11,7 +11,7 @@ import type { CanvasStore } from './store.svelte'
 import { textHeight } from './text-height'
 
 const CARD_MARGIN = 24
-export const BAR_ROOM = 72
+const BAR_ROOM = 72
 interface Size {
   width: number
   height: number

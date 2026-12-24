@@ -39,10 +39,10 @@
   } from '../../camera/src/api'
   import { actualSize, canvasMenu, isPdfFile, LEAST_TEXT, put, run, writeText } from './actions'
   import {
-    coloured,
     joined,
     movedBy,
     pickedBox,
+    reattached,
     renewed,
     resizedPick,
     subset,
@@ -87,7 +87,7 @@
   import { Pointing } from './pointing.svelte'
   import { NO_SNAP, snapMove, snapPoint, snapResize } from './snap'
   import { CanvasStore } from './store.svelte'
-  import { BAR_ROOM, barOver, Stage, undoKeys } from './stage.svelte'
+  import { barOver, Stage, undoKeys } from './stage.svelte'
   import { tools } from './tools.svelte'
   import { followNote, workspace } from '../../workspace/src/api'
   import { dur, fade } from '../../platform/src/api'
@@ -447,7 +447,7 @@
         tools.done()
         break
       case 'reconnect':
-        run.reattach(store, effect.edge, effect.end, effect.to)
+        store.edit((canvas) => reattached(canvas, effect.edge, effect.end, effect.to))
         break
       case 'pull':
         void put(store, effect.tool, effect.from, effect.to)
@@ -565,16 +565,7 @@
       return
     }
     if (store.editing !== null) return
-    if (
-      run.keys(store, event, {
-        width,
-        height,
-        path: tab.path,
-        name: tab.name,
-        palette,
-        onfind: find,
-      })
-    ) {
+    if (run.keys(store, event, { width, height, onfind: find })) {
       event.preventDefault()
       return
     }
@@ -601,49 +592,32 @@
     const data = event.clipboardData
     const files = filesIn(data).filter(isCanvasFile)
     const words = wordsBesidePicture(data?.getData('text/html') ?? '', data?.getData('text/plain') ?? '')
-    if (files.length && !words) {
-      event.preventDefault()
-      placeFiles(files, pasteSpot())
+    if (!files.length || words) {
+      pasteText(store, event, pasteSpot())
       return
     }
-    pasteText(store, event, pasteSpot())
+    event.preventDefault()
+    void run.dropFiles(store, files, pasteSpot())
   }
   function onDrop(event: DragEvent) {
     const point = pointing.planeAt(event)
-    const paths = draggedPaths(event.dataTransfer)
-    if (paths.length) {
-      event.preventDefault()
-      void run.dropPaths(store, paths, point)
-      return
-    }
-    const transfer = event.dataTransfer
-    const dropped = filesIn(transfer)
-    const reading = dropped.length ? null : carriedFiles.read(transfer ?? null)
-    if (reading) {
-      event.preventDefault()
-      void reading.then((read) => placeFiles(read.filter(isCanvasFile), point))
-      return
-    }
+    const { dataTransfer } = event
+    const paths = draggedPaths(dataTransfer)
+    const dropped = filesIn(dataTransfer)
     const files = dropped.filter(isCanvasFile)
-    if (!files.length) return
+    const reading = paths.length || dropped.length ? null : carriedFiles.read(dataTransfer)
+    if (paths.length) void run.dropPaths(store, paths, point)
+    else if (reading) void reading.then((read) => run.dropFiles(store, read.filter(isCanvasFile), point))
+    else if (files.length) void run.dropFiles(store, files, point)
+    else return
     event.preventDefault()
-    placeFiles(files, point)
   }
-  function filesIn(transfer: DataTransfer | null | undefined): File[] {
-    if (!transfer) return []
-    const listed = [...transfer.files]
-    if (listed.length) return listed
-    return [...transfer.items]
-      .filter((item) => item.kind === 'file')
-      .map((item) => item.getAsFile())
-      .filter((file): file is File => file !== null)
+  function filesIn(transfer: DataTransfer | null): File[] {
+    const listed = [...(transfer?.files ?? [])]
+    return listed.length ? listed : [...(transfer?.items ?? [])].flatMap((item) => item.getAsFile() ?? [])
   }
-  function placeFiles(files: readonly File[], point: { x: number; y: number }) {
-    void run.dropFiles(store, files, point)
-  }
-  function isCanvasFile(file: File): boolean {
-    return file.type.startsWith('image/') || isPicture(file.name) || isPdfFile(file)
-  }
+  const isCanvasFile = (file: File): boolean =>
+    file.type.startsWith('image/') || isPicture(file.name) || isPdfFile(file)
   const pickedColour = $derived.by(() => {
     const first = store.picked[0]
     if (!first) return null
@@ -651,7 +625,7 @@
     return node?.color ?? store.canvas.edges.find((one) => one.id === first)?.color ?? null
   })
   function colourPicked(colour: string | null) {
-    store.edit((canvas) => coloured(canvas, store.picked, colour))
+    run.colour(store, colour)
     if (colour !== null) tools.colour = colour
   }
   const pickedSpan = $derived.by(() => {
@@ -662,8 +636,7 @@
   const overPicked = $derived.by(() => {
     const box = pickedSpan
     if (!box || gesture || store.editing !== null || !store.picked.length) return null
-    const { at, below } = barOver(camera, { width, height }, box)
-    return { at: { ...at, x: Math.min(Math.max(at.x, BAR_ROOM), Math.max(BAR_ROOM, width - BAR_ROOM)) }, below }
+    return barOver(camera, { width, height }, box)
   })
   function overOf(found: Hit): Over {
     if (found.handle) return found.handle
@@ -1011,8 +984,6 @@
   }
   .port.near {
     opacity: 1;
-  }
-  .port.near {
     scale: 1.5;
   }
   .port.aiming {
