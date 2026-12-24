@@ -1,3 +1,4 @@
+import { isUntouchedWelcome } from '@orden/contracts'
 import { holderOf } from '@orden/markdown/pages'
 import type { Mirror, Moving, Tracked, Untold } from '../../sync-mirror/src/api'
 import { holdsDocuments, UNPROVEN } from './arrived'
@@ -344,6 +345,8 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
     // A plane another program cut short or left with conflict markers is no edit of it:
     // the account's stands, as v1's own merge has it, and the file is kept as a version
     // before it is written (`project`).
+  } else if (isUntouchedWelcome(one.entry.local_path, local)) {
+    // Orden's own words, and nobody's: the account's note is the one there is.
   } else if (one.tracked?.hash === remoteDigest) {
     take(local)
   } else {
