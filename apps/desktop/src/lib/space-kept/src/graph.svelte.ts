@@ -106,7 +106,7 @@ export class SpaceGraphSettings extends SharedBySpace<Settings> {
               : theirs,
       },
       NOWHERE,
-      { saving: SETTLING, sending: SETTLING },
+      { sending: SETTLING },
     )
   }
   of(root: string): GraphSettings {

@@ -11,11 +11,8 @@ import {
   MOST_PUSH,
   SpaceGraphSettings,
 } from './graph.svelte'
-import { settleUp } from '../../parting/src/api'
 
-const store = memoryStorage()
-const set = vi.spyOn(store, 'setItem')
-vi.stubGlobal('localStorage', store)
+vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 let graph: SpaceGraphSettings
 beforeEach(() => {
@@ -24,7 +21,6 @@ beforeEach(() => {
   graph = new SpaceGraphSettings(() => ROOT)
 })
 afterEach(() => {
-  settleUp()
   if (vi.isFakeTimers()) vi.clearAllTimers()
   vi.useRealTimers()
 })
@@ -99,32 +95,5 @@ describe('what the account holds', () => {
     graph.set({ filter: 'plan' })
     graph.adopt(ROOT, undefined, 'u1')
     expect(graph.here.filter).toBe('plan')
-  })
-})
-describe('typing a filter', () => {
-  test('writes storage once when the typing stops, not once a letter, in one space and then another', () => {
-    vi.useFakeTimers()
-    try {
-      let root = ROOT
-      graph = new SpaceGraphSettings(() => root)
-      set.mockClear()
-      for (const filter of ['t', 'ta', 'tag', 'tag:', 'tag:w', 'tag:wo', 'tag:work']) {
-        graph.set({ filter })
-      }
-      expect(set).toHaveBeenCalledTimes(0)
-      expect(graph.here.filter).toBe('tag:work')
-      root = '/other'
-      for (const filter of ['o', 'on', 'one', 'one ', 'one m', 'one mo', 'one mor', 'one more']) {
-        vi.advanceTimersByTime(200)
-        graph.set({ filter })
-      }
-      expect(set).toHaveBeenCalledTimes(0)
-      settleUp()
-      expect(set).toHaveBeenCalledTimes(1)
-      expect(new SpaceGraphSettings(() => ROOT).here.filter).toBe('tag:work')
-      expect(new SpaceGraphSettings(() => root).here.filter).toBe('one more')
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
