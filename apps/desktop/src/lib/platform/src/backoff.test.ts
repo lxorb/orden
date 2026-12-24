@@ -10,7 +10,7 @@ test.each<[number, ...Parameters<typeof waitBefore>]>([
   [400, ROOM_WAITS, 1, false, 0.5],
   [800, ROOM_WAITS, 2, false, 0.5],
   [20 * SECOND, ROOM_WAITS, 5000, false, 0.5],
-  [80 * SECOND, ROOM_WAITS, 5000, true, 0.5],
+  [20 * SECOND, ROOM_WAITS, 5000, true, 0.5],
   [280, ROOM_WAITS, 1, false, 0],
   [520, ROOM_WAITS, 1, true, 1],
   [250, LINK_WAITS, 0, false, 0.5],

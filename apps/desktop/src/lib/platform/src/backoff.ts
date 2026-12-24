@@ -7,13 +7,15 @@ export const pollDelay = (quiet: number, hidden: boolean): number =>
 export interface Waits {
   first: number
   most: number
+  hidden?: number
 }
-export const ROOM_WAITS: Waits = { first: 400, most: 20_000 }
+export const ROOM_WAITS: Waits = { first: 400, most: 20_000, hidden: 20_000 }
 export const LINK_WAITS: Waits = { first: 250, most: 5_000 }
 const HIDDEN = 4
 const SPREAD = 0.3
-export function waitBefore({ first, most }: Waits, tries: number, hidden: boolean, spread = Math.random()): number {
-  const wait = Math.min(first * 2 ** Math.max(0, tries - 1), hidden ? most * HIDDEN : most)
+export function waitBefore(waits: Waits, tries: number, hidden: boolean, spread = Math.random()): number {
+  const { first, most } = waits
+  const wait = Math.min(first * 2 ** Math.max(0, tries - 1), hidden ? (waits.hidden ?? most * HIDDEN) : most)
   return Math.round(wait * (1 + SPREAD * (spread * 2 - 1)))
 }
 export const SAVE_DELAY = 400
