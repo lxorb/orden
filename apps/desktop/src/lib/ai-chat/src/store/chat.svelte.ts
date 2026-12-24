@@ -1045,8 +1045,12 @@ class Chat implements Panel {
     const provider = providerOf(thread)
     if (!provider || !thread.turns.length) return
     return await this.alone(thread, async (signal) => {
-      const work = engineOf(provider.kind).then((one) => signal.aborted || one.compact(thread, focus, signal))
-      const ended = await until(signal, work).then(() => endedBy('end'), refused)
+      const work = async () => {
+        const engine = await until(signal, engineOf(provider.kind))
+        await until(signal, engine.compact(thread, focus, signal))
+        return endedBy('end')
+      }
+      const ended = await work().catch(refused)
       if (signal.aborted) thread.turns.push(toldTurn({ kind: 'notice', code: 'stopped', text: '' }))
       else this.unsent(thread, ended)
       return ended.stop
