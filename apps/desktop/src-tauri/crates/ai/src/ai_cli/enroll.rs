@@ -135,9 +135,12 @@ fn each(app: &AppHandle, act: fn(&Program, Tool, &Path, &Path, Option<&Path>)) {
     });
 }
 pub fn keep_enrolled(app: &AppHandle) {
-    if offered(app) {
-        each(app, if is_on(app) { enroll } else { carry_over });
-    }
+    let app = app.clone();
+    orden_base::lane::aside(move || {
+        if offered(&app) {
+            each(&app, if is_on(&app) { enroll } else { carry_over });
+        }
+    });
 }
 #[derive(Serialize)]
 pub struct Standing {

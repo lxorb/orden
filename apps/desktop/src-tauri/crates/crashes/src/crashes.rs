@@ -260,6 +260,10 @@ pub fn crash_report_invariant(name: String) {
         report::keep(&report, false);
     }
 }
+pub fn window_may_wait(at: String) {
+    orden_base::logs::note("warn", &format!("stall: {at}"));
+    orden_base::lane::aside(move || crash_report_invariant(at));
+}
 #[tauri::command(async)]
 pub fn crash_alive(webview: Webview, visible: bool) {
     let label = webview.label().to_owned();
