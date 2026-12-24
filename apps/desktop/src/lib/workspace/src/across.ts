@@ -326,19 +326,13 @@ export class Across {
     this.listAgain()
   }
 }
-interface Leaves {
-  forgetWithSession(clear: (how: End) => void): void
-  signOut(how: End): Promise<unknown>
-}
-export function relaySignOut(account: Leaves, windows: Pick<Windows, 'say' | 'hear'>): void {
-  let told = false
+export function saySignedOut(
+  account: { readonly holdsSession: boolean; forgetWithSession(clear: (how: End) => void): void },
+  windows: Pick<Windows, 'say'>,
+): void {
   account.forgetWithSession((how) => {
     const accountGone = how === 'deleted'
-    if (!told) windows.say('signed-out', { kept: accountGone, accountGone, pressed: how !== 'expired' })
-  })
-  windows.hear('signed-out', ({ accountGone, pressed }) => {
-    told = true
-    void account.signOut(accountGone ? 'deleted' : pressed ? 'told' : 'expired').finally(() => (told = false))
+    if (account.holdsSession) windows.say('signed-out', { kept: accountGone, accountGone, pressed: how !== 'expired' })
   })
 }
 export async function startAcross(): Promise<Across> {
@@ -364,6 +358,6 @@ export async function startAcross(): Promise<Across> {
     pause: () => waited(RENAME_NEWS),
   })
   meetAcross(across)
-  relaySignOut(account, theWindows)
+  saySignedOut(account, theWindows)
   return across
 }

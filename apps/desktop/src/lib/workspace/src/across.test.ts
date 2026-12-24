@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
 import { oneWriteAt, Windows } from '../../platform/src/windows'
 import { NoteDoc } from '../../documents/src/api'
-import { Across, type Desk, relaySignOut } from './across'
+import { Across, type Desk, saySignedOut } from './across'
 import type { FileOp } from '../../file-ops/src/api'
-import type { End } from '../../accounts/src/api'
 
 vi.mock('../../platform/src/log', () => ({ log: vi.fn() }))
 function fakeLocks(): LockManager {
@@ -1005,42 +1004,15 @@ describe('a space made in another window', () => {
     expect(lists).toBe(1)
   })
 })
-describe('leaving the account in one window (lxorb/orden-issues#2175)', () => {
-  test.each([
-    ['told', { kept: false, accountGone: false, pressed: true }],
-    ['deleted', { kept: true, accountGone: true, pressed: true }],
-    ['expired', { kept: false, accountGone: false, pressed: false }],
-  ] as const)('is said as %s in the words a tab of an older version reads', async (how, words) => {
-    const say = vi.fn()
-    const here = anAccount()
-    relaySignOut(here, { say, hear: () => () => undefined })
-    await here.signOut(how)
-    expect(say).toHaveBeenCalledWith('signed-out', words)
-  })
-  function anAccount() {
-    type Clear = Parameters<Parameters<typeof relaySignOut>[0]['forgetWithSession']>[0]
-    const hooks: Clear[] = []
-    const left: string[] = []
-    return {
-      left,
-      forgetWithSession: (clear: Clear) => void hooks.push(clear),
-      signOut: (how: End) => {
-        left.push(how)
-        for (const clear of hooks) clear(how)
-        return Promise.resolve()
-      },
-    }
-  }
-  test('signs every other window out the same way, a deleted account as deleted, and is not said back', async () => {
-    for (const how of ['told', 'deleted', 'expired'] as const) {
-      const line = channel()
-      const [here, there] = [anAccount(), anAccount()]
-      const ends = [line.end(), line.end()]
-      relaySignOut(here, new Windows(() => ends[0] ?? null))
-      relaySignOut(there, new Windows(() => ends[1] ?? null))
-      await here.signOut(how)
-      await line.deliver()
-      expect([how, here.left, there.left]).toEqual([how, [how], [how]])
-    }
-  })
+test.each([
+  ['told', { kept: false, accountGone: false, pressed: true }],
+  ['deleted', { kept: true, accountGone: true, pressed: true }],
+  ['expired', { kept: false, accountGone: false, pressed: false }],
+] as const)('a session that ended is said as %s in the words a tab of an older version reads', (how, words) => {
+  const say = vi.fn()
+  const forgetWithSession = (clear: (how: 'told' | 'deleted' | 'expired') => void) => clear(how)
+  saySignedOut({ holdsSession: false, forgetWithSession }, { say })
+  expect(say, 'the device holds a newer session').not.toHaveBeenCalled()
+  saySignedOut({ holdsSession: true, forgetWithSession }, { say })
+  expect(say).toHaveBeenCalledWith('signed-out', words)
 })
