@@ -29,3 +29,17 @@ test('work under one key runs in order, also past a failure, and work under anot
   await expect(second).resolves.toBe(2)
   await expect(inTurn('a', () => Promise.resolve('again'))).resolves.toBe('again')
 })
+test('the end of one turn does not let the next asker past a turn that still runs', async () => {
+  const inTurn = onePerKey()
+  const order: string[] = []
+  let end: () => void = () => undefined
+  const first = inTurn('a', () => Promise.resolve())
+  const second = inTurn('a', () => new Promise<void>((go) => (end = go)).then(() => order.push('second')))
+  await first
+  await Promise.resolve()
+  const third = inTurn('a', () => Promise.resolve(order.push('third')))
+  await inTurn('b', () => Promise.resolve())
+  end()
+  await Promise.all([second, third])
+  expect(order).toEqual(['second', 'third'])
+})
