@@ -14,6 +14,8 @@ export function keptHere(core: Core, space: SpaceState, entry: EntryRow): boolea
   if (core.hasDoc(entry.id) || core.asked.has(entry.id) || alwaysKept(space, entry)) return true
   return space.outbox.some(({ record }) => record.t === 'merge' && record.merge.into === entry.id)
 }
+export const listedOnly = (core: Core, space: SpaceState, entry: EntryRow): boolean =>
+  space.keepsFew && holdsDocument(entry.kind) && !entry.written_hash && !core.hasDoc(entry.id)
 export function away(space: SpaceState, entry: EntryRow): boolean {
   if (!space.keepsFew || !holdsDocument(entry.kind) || entry.seq === null) return false
   if (entry.local_path || !space.isLive(entry.id)) return false

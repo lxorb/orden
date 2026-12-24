@@ -31,6 +31,7 @@ interface Device {
   routes: string[]
   pulled: string[]
   online: boolean
+  unanswered: string[]
   engine: Engine
 }
 async function fresh(
@@ -58,12 +59,13 @@ async function fresh(
     routes: [],
     pulled: [],
     online: true,
+    unanswered: ['prepare'],
     engine: null as unknown as Engine,
   }
   const world = testWorld(disk, {
     account: {
       ask: async (route, body, space) => {
-        if (!made.online || route === 'prepare') return null
+        if (!made.online || made.unanswered.includes(route)) return null
         const to = work && space === WORK ? work : account
         made.routes.push(route)
         if (route === 'pull') {
@@ -519,6 +521,35 @@ describe('a browser that keeps only the words it uses', () => {
     await browser.engine.pass(SPACE)
     expect(account.tree.entries.get(IDEAS)?.deleted).toBe(true)
     expect(browser.engine.awayFiles().map((one) => one.path)).toEqual([`${ROOT}/Plan.md`])
+  })
+  test('and takes them too where the account keeps another note of the folder, whose newer words this device never showed', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const other = await fresh(account, 'o', { lazy: false })
+    await other.engine.pass(SPACE)
+    await other.disk.mkdir(`${ROOT}/Box`)
+    await other.engine.created(`${ROOT}/Box`, true)
+    for (const name of ['Ideas.md', 'Plan.md']) {
+      await other.engine.moving(`${ROOT}/${name}`, `${ROOT}/Box/${name}`, () =>
+        other.disk.move(`${ROOT}/${name}`, `${ROOT}/Box/${name}`),
+      )
+    }
+    await other.engine.pass(SPACE)
+    const browser = await fresh(account, 'b')
+    await browser.engine.pass(SPACE)
+    await browser.engine.fetch(`${ROOT}/Box/Plan.md`)
+    const doc = await other.engine.hold(PLAN)
+    doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'Later. '), HERE)
+    await pageSaves(other, `${ROOT}/Box/Plan.md`, doc?.text() ?? '')
+    await other.engine.letGo(PLAN)
+    await other.engine.pass(SPACE)
+    browser.unanswered.push('pull')
+    await browser.engine.pass(SPACE)
+    browser.unanswered.pop()
+    await browser.engine.removing(`${ROOT}/Box`, () => browser.disk.remove(`${ROOT}/Box`))
+    await browser.engine.pass(SPACE)
+    await browser.engine.pass(SPACE)
+    expect(account.tree.entries.get(IDEAS)?.deleted).toBe(true)
+    expect(account.tree.entries.get(PLAN)?.deleted).toBe(false)
   })
   test('a canvas, a pages file and a folder never fetched move to another space whole (#1187)', async () => {
     const { account, work, browser } = await keptAwayInHome()
