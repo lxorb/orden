@@ -26,10 +26,8 @@
     ctrlWheelZoom,
     graphPoint,
     heldGestures,
-    intoSight,
     panned,
     pinching,
-    screenPoint,
     settledTurn,
     snapped,
     turned,
@@ -47,19 +45,11 @@
     renewed,
     resizedPick,
     subset,
-    sized,
-    type WordsChange,
-    wordsChanged,
-    wordsLook,
     withWidth,
     inkColour,
-    readPalette,
     isPicture,
-    inkOnPaper,
     isPaper,
-    liveOnPaper,
     onPaper,
-    paperInk,
     facingSide,
     SIDES,
     sidePoint,
@@ -83,23 +73,22 @@
   import { hand } from './hand.svelte'
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
   import { middleDrag } from './middle-drag'
-  import { drawnWidth, pens, shownWidth } from './pens.svelte'
+  import { drawnWidth, pens } from './pens.svelte'
   import { hitAt, HANDLE, PORT, roomFor } from './hit'
   import { type Asked, type Hit, NOTHING, puts } from './pointer'
   import { Pointing } from './pointing.svelte'
   import { NO_SNAP, snapMove, snapPoint, snapResize } from './snap'
   import { CanvasStore } from './store.svelte'
-  import { textHeight } from './text-height'
+  import { BAR_ROOM, barOver, Stage, undoKeys } from './stage.svelte'
   import { tools } from './tools.svelte'
   import { followNote, workspace } from '../../workspace/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { SideGrips } from '../../ui-controls/src/api'
-  import { rooms } from '../../collab/src/api'
   import { trustsHtmlIn, sharedFromVault } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
-  import { freeScroll, holdFreeScroll } from './free-scroll'
+  import { freeScroll } from './free-scroll'
 
   const { tab, focused }: { tab: Tab; focused: boolean } = $props()
   const store = untrack(() => new CanvasStore(tab))
@@ -108,15 +97,12 @@
   const MOST_CARDS = 300
   const MADE_A_FRAME = 60
   const STILL: Point = { x: 0, y: 0 }
-  const ROOM = 72
-  const CARD_MARGIN = 24
   let host = $state<HTMLElement>()
   let paper = $state<HTMLElement>()
   let width = $state(0)
   let height = $state(0)
   let hover = $state.raw<Hit>(NOTHING)
   let touchMultiTapAt = 0
-  let palette = $state.raw<Record<string, string>>({})
   let placed = $state(false)
   let narrowed = $state(false)
   let finding = $state(false)
@@ -158,23 +144,6 @@
     twisted = settledTurn(twisted + by)
     store.camera = turned(camera, width, height, x, y, snapped(twisted) - turn)
     twistedTo = turnOf(store.camera)
-  }
-  const onScreen = (point: { x: number; y: number }) => screenPoint(camera, width, height, point)
-  function screenBox(box: { x: number; y: number; width: number; height: number }) {
-    const corners = [
-      onScreen(box),
-      onScreen({ x: box.x + box.width, y: box.y }),
-      onScreen({ x: box.x, y: box.y + box.height }),
-      onScreen({ x: box.x + box.width, y: box.y + box.height }),
-    ]
-    const xs = corners.map((one) => one.x)
-    const ys = corners.map((one) => one.y)
-    return {
-      left: xs.reduce((low, one) => Math.min(low, one), Infinity),
-      right: xs.reduce((high, one) => Math.max(high, one), -Infinity),
-      top: ys.reduce((low, one) => Math.min(low, one), Infinity),
-      bottom: ys.reduce((high, one) => Math.max(high, one), -Infinity),
-    }
   }
   const THINNING = 210
   let crossing = untrack(() => settled(latticeLevel(camera.scale)))
@@ -219,6 +188,8 @@
     menu: (point, buttons) => showMenu(point, false, buttons),
     drop: () => menu.hide(),
   })
+  const stage = new Stage(pointing, measure)
+  const palette = $derived(stage.palette)
   const gesture = $derived(pointing.gesture)
   const pulled = $derived(gesture && 'dx' in gesture && (gesture.dx || gesture.dy) ? gesture : null)
   const drag = $derived(pulled?.kind === 'drag' ? pulled : null)
@@ -413,61 +384,12 @@
     if (store.follow() && !store.framed && width && height) store.fit(width, height)
   })
   $effect(() => {
-    const id = store.editing
-    const room = height - viewport.covered
-    if (id === null || !viewport.touch || !viewport.typing || room <= 0) return
-    untrack(() => {
-      const node = store.canvas.nodes.find((one) => one.id === id)
-      if (!node) return
-      const { top, bottom } = screenBox(node)
-      const by = intoSight(top, bottom, room, CARD_MARGIN)
-      if (by) store.camera = panned(camera, 0, -by)
-    })
-  })
-  $effect(() => {
     const ink = tools.which === 'draw' || tools.which === 'erase' || tools.which === 'lasso'
     if (ink) untrack(() => (store.editing !== null ? (store.editing = null) : undefined))
-  })
-  $effect(() => {
-    const element = host
-    if (!element) return
-    const watcher = new ResizeObserver(() => measure(element))
-    watcher.observe(element)
-    measure(element)
-    palette = readPalette(element)
-    return () => watcher.disconnect()
-  })
-  $effect(() => {
-    const element = host
-    if (!element || typeof MutationObserver === 'undefined') return
-    const watcher = new MutationObserver(() => (palette = readPalette(element)))
-    watcher.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class', 'style', 'data-theme'],
-    })
-    return () => watcher.disconnect()
   })
   const lockState = $derived(pageLock.state(tab.path))
   $effect(() => {
     store.readOnly = !pageLock.editable(tab.note)
-  })
-  $effect(() => {
-    rooms.drawing(tab.note.key, store)
-    return () => {
-      store.gone()
-      rooms.drawing(tab.note.key, null)
-    }
-  })
-  $effect(() => {
-    const shared = store.shared
-    if (!shared) return
-    shared.hand(pointing.at, pointing.live)
-  })
-  $effect(() => {
-    const element = host
-    if (!element) return
-    store.heightOf = (node) => textHeight(element, node, { path: tab.path, trusted: trustsHtmlIn(tab.note) })
-    return () => (store.heightOf = null)
   })
   $effect(() => {
     if (focused && store.editing === null && !finding) host?.focus({ preventScroll: true })
@@ -580,7 +502,6 @@
     const by = freeScroll.wheel(event)
     store.camera = panned(camera, -by.x, -by.y)
   }
-  $effect(() => holdFreeScroll())
   function onDoubleClick(event: MouseEvent) {
     if (touchMultiTapAt > 0 && event.timeStamp - touchMultiTapAt < 300) return
     if (tools.which !== 'select') return
@@ -675,15 +596,7 @@
       store.pickAll([...store.canvas.nodes.map((node) => node.id), ...store.canvas.ink.map((stroke) => stroke.id)])
       return
     }
-    if (shortcuts.pressed('edit.undo', event)) {
-      event.preventDefault()
-      store.undo()
-      return
-    }
-    if (shortcuts.pressed('edit.redo', event) || shortcuts.pressed('edit.redo.alt', event)) {
-      event.preventDefault()
-      store.redo()
-    }
+    undoKeys(store, event)
   }
   function onKeyUp(event: KeyboardEvent) {
     if (event.key === ' ') letGoOfSpace()
@@ -762,11 +675,8 @@
   const overPicked = $derived.by(() => {
     const box = pickedSpan
     if (!box || gesture || store.editing !== null || !store.picked.length) return null
-    const seen = screenBox(box)
-    const middle = (seen.left + seen.right) / 2
-    const below = seen.top < ROOM
-    const x = Math.min(Math.max(middle, ROOM), Math.max(ROOM, width - ROOM))
-    return { at: { x, y: below ? seen.bottom : seen.top }, below }
+    const { at, below } = barOver(camera, { width, height }, box)
+    return { at: { ...at, x: Math.min(Math.max(at.x, BAR_ROOM), Math.max(BAR_ROOM, width - BAR_ROOM)) }, below }
   })
   function overOf(found: Hit): Over {
     if (found.handle) return found.handle
@@ -795,18 +705,10 @@
       rub: { size: whole ? stroke : size, whole },
     })
   })
-  const pickedWidth = $derived.by(() => {
-    const stroke = store.canvas.ink.find((one) => store.isPicked(one.id))
-    return stroke && shownWidth(stroke.size, camera.scale)
-  })
-  const pickedWords = $derived(wordsLook(store.canvas, store.picked))
   const onFrame = $derived(store.canvas.nodes.some((node) => node.type === 'group' && picked.has(node.id)))
   const empty = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
   const invites = $derived(empty && tools.which === 'select' && !store.readOnly)
   const papers = $derived(store.canvas.nodes.filter(isPaper))
-  const inkOfPaper = $derived(paperInk(papers))
-  const inkShown = $derived(inkOnPaper(shown.ink, papers, inkOfPaper))
-  const liveShown = $derived(pointing.live && liveOnPaper(pointing.live, papers, inkOfPaper))
 </script>
 
 <svelte:window onblur={letGoOfSpace} />
@@ -1071,8 +973,9 @@
     </div>
 
     <CanvasInk
-      ink={inkShown}
-      live={liveShown}
+      ink={shown.ink}
+      live={pointing.live}
+      {papers}
       ahead={pointing.ahead}
       {camera}
       width={spanX}
@@ -1089,33 +992,17 @@
   {/if}
 
   {#if !lockState && !(viewport.touch && viewport.typing)}
-    <CanvasBar
-      canundo={store.canUndo}
-      canredo={store.canRedo}
-      onundo={() => store.undo()}
-      onredo={() => store.redo()}
-      onerase={() => run.eraseAll(store)}
-      scale={camera.scale}
-      onactual={() => actualSize(store, { width, height })}
-    />
+    <CanvasBar {store} scale={camera.scale} onactual={() => actualSize(store, { width, height })} />
   {/if}
 
   {#if overPicked}
     <CanvasPicked
-      at={overPicked.at}
-      below={overPicked.below}
+      {store}
+      {...overPicked}
       colour={pickedColour}
-      size={pickedWidth}
-      words={pickedWords}
-      recent={pens.held.recent}
       grouping={onFrame ? 'ungroup' : store.picked.length > 1 ? 'group' : null}
       oncolour={colourPicked}
-      onsize={(size: number, drag: string) =>
-        store.edit((canvas) => sized(canvas, store.picked, drawnWidth(size, camera.scale)), drag)}
-      onwords={(change: WordsChange) => store.edit((canvas) => wordsChanged(canvas, store.picked, change))}
-      onduplicate={() => run.duplicate(store)}
       ondelete={() => run.remove(store)}
-      ongroup={() => (onFrame ? run.ungroup(store) : run.group(store))}
       onmore={() => {
         if (pickedSpan) showMenu({ x: pickedSpan.x + pickedSpan.width / 2, y: pickedSpan.y }, true)
       }}
