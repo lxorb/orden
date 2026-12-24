@@ -362,7 +362,7 @@ function heldCarets(): Extension {
               sides,
               top: top - dom.top,
               bottom: dom.bottom - bottom,
-              left: view.contentDOM.getBoundingClientRect().left - dom.left,
+              left: parseFloat(getComputedStyle(view.contentDOM).paddingLeft),
             }
           },
           write: (held: Held | null) => this.draw(held),

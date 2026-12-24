@@ -36,12 +36,7 @@
     const same =
       Math.abs(area.clientWidth - what.area.width) < 1 &&
       Math.abs(area.clientHeight - what.area.height) < 1 &&
-      Object.entries(what.look).every(([name, value]) =>
-        name === 'left'
-          ? `${String(Math.round(content.getBoundingClientRect().left - surface.getBoundingClientRect().left))}px` ===
-            value
-          : now.getPropertyValue(name) === value,
-      )
+      Object.entries(what.look).every(([name, value]) => now.getPropertyValue(name) === value)
     if (!same) {
       style.remove()
       firstScreen.drop()

@@ -685,9 +685,7 @@
     height: 100%;
   }
   .editor :global(#write) {
-    max-width: none;
     --table-edge: 12px;
-    margin: 0;
     padding: 8px 12px;
     font-size: var(--card-size, 13px);
     line-height: 1.55;

@@ -576,9 +576,7 @@
     line-height: var(--composer-line);
   }
   .editor :global(.cm-content:is(#write, .orden-write)) {
-    max-width: none;
     --table-edge: 0px;
-    margin: 0;
     padding: calc((var(--composer-tool) - var(--composer-line)) / 2) 0;
     min-height: 0;
     font-family: var(--font-ui);

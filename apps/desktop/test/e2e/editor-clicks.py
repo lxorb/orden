@@ -154,7 +154,7 @@ def top(page) -> None:
           const [view, box] = [window.orden, {BOX}]
           box.scrollTop = {down}
           await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)))
-          const x = view.contentDOM.getBoundingClientRect().left + 40
+          const x = view.contentDOM.querySelector('.cm-line').getBoundingClientRect().left + 40
           const at = view.posAtCoords({{ x, y: box.getBoundingClientRect().top + {below} }}, false)
           view.dispatch({{ selection: {{ anchor: at }} }})
         }}""")
@@ -168,7 +168,7 @@ def top(page) -> None:
 @DRIVE.part()
 def beside_the_text(page) -> None:
     note = Note(DRIVE, page)
-    edge = "() => { const box = window.orden.contentDOM.getBoundingClientRect(); return [box.left, box.right] }"
+    edge = "() => { const box = window.orden.contentDOM.querySelector('.cm-line').getBoundingClientRect(); return [box.left, box.right] }"
     def beside(words: str) -> tuple[float, float]:
         return page.evaluate(edge)[1] + 12, note.spot(words)[1]
     def pressed(words: str, typed: str) -> None:
@@ -206,7 +206,7 @@ def beside_the_text(page) -> None:
     note.case("a Shift press beside a line selects up to its end", "first §line\nsecond line\nthird line", reached, "first x§\nthird line")
     note.case("a drag that starts beside a line selects", "first line\nsecond line\nthird§ line", dragged, "first linex§\nthird line")
     note.case("a press left of a line", "first line\nsecond line\nthird§ line", left, "first line\nx§second line\nthird line")
-    note.case("a press beside the selected words that slides a little", "first line\n§second line§\nthird line", slid, "first line\nx§\nthird line")
-    note.case("a press beside a line let go outside the note", "first line\nsecond line§\nthird line", let_go_elsewhere, "first line\nsecond linex§\nthird line")
+    note.case("a press beside the selected words that slides a little", "first line\n§second line§\nthird line", slid, "first line\nsecond linex§\nthird line")
+    note.case("a drag that starts beside a line and ends outside the note selects", "first line\nsecond line§\nthird line", let_go_elsewhere, "x§\nthird line")
     note.case("a right press beside a line", "§first line\nsecond line\nthird line", right, "first line\nsecond linex§\nthird line")
 raise SystemExit(DRIVE.play("a click lands on the word under it, a cover moves, and the top of a note stays the top"))

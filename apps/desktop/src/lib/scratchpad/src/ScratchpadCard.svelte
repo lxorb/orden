@@ -204,10 +204,8 @@
     background: none;
   }
   :global(html[data-device='desktop']) .host :global(#write) {
-    max-width: none;
     --table-edge: var(--space-4);
-    margin: 0 var(--table-edge);
-    padding: var(--space-4) 0 var(--space-7);
+    padding: var(--space-4) var(--table-edge) var(--space-7);
   }
   .edge {
     position: absolute;
