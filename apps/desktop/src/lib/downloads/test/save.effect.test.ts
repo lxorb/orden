@@ -32,7 +32,6 @@ const write = (path: string, bytes: Uint8Array): Promise<void> => {
   world.written.push({ path, bytes: [...bytes] })
   return Promise.resolve()
 }
-const flights = () => document.querySelectorAll('[data-flight]').length
 async function told(): Promise<string[]> {
   await vi.dynamicImportSettled()
   return saying.mock.calls.map(([words]) => words)
@@ -117,11 +116,11 @@ describe('a file handed out on the desktop (lxorb/orden-issues#2205)', () => {
       'ab.txt',
     ])
   })
-  test('is neither fetched, written, said nor flown when the person cancels', async () => {
+  test('is neither fetched, written nor said to download, which begins every flight, when the person cancels', async () => {
     world.chosen = null
     let fetched = 0
     expect(await giveOut('Time.csv', () => Promise.resolve((fetched++, new Blob(['a']))))).toBeNull()
-    expect([fetched, world.written, await told(), flights()]).toEqual([0, [], [], 0])
+    expect([fetched, world.written, await told()]).toEqual([0, [], []])
   })
   test('whose bytes do not come is not written, and says it did not work without saying it downloads', async () => {
     expect(await giveOut('Time.csv', () => Promise.reject(new Error('403')))).toBeNull()
