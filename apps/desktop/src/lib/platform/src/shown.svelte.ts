@@ -27,6 +27,30 @@ export function whileShown(every: number | (() => number), run: () => void): voi
     return stop
   })
 }
+class Loaded<K, V> {
+  value = $state.raw<V>()
+  constructor(readonly of: K) {}
+}
+export function loadedFor<K, V>(pick: () => K | null, load: (picked: K) => Promise<V>) {
+  const picked = $derived(pick())
+  const now = $derived(picked === null ? null : new Loaded<K, V>(picked))
+  $effect(() => {
+    const into = now
+    if (!into) return
+    let last = true
+    void load(into.of).then((value) => {
+      if (last) into.value = value
+    })
+    return () => {
+      last = false
+    }
+  })
+  return {
+    get now() {
+      return now
+    },
+  }
+}
 const LONGEST = 2 ** 31 - 1
 export async function until(ready: () => boolean, most = 8000): Promise<boolean> {
   if (ready()) return true
