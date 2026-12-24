@@ -14,7 +14,6 @@ import {
   blockIds,
   decodeTarget,
   foldName,
-  type FoundLink,
   freeBlockId,
   isChatTarget,
   isPagesTarget,
@@ -1178,7 +1177,7 @@ class Links {
     const text = root === other ? await readText(path) : await this.readNote(found)
     return text === null ? null : { path, text }
   }
-  relativeTarget(link: FoundLink, from: string | null): string | null {
+  relativeTarget(link: { kind: LinkKind; target: string }, from: string | null): string | null {
     const other = from === null ? null : this.otherHolding(from)
     const source = from === null ? null : other !== null ? within(other, from) : this.relative(from)
     if (source === null) return null

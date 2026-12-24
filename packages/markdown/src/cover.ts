@@ -1,4 +1,5 @@
-import { frontMatterValue } from './front-matter'
+import { appliedEdits } from './edits'
+import { frontMatterEdits, frontMatterValue } from './front-matter'
 import { attributeUrl, escape, safeSrc } from './html'
 
 export const COVER_KEY = 'cover'
@@ -27,6 +28,12 @@ export function coverOf(source: string): Cover | null {
   const src = coverSrc(said)
   if (!src) return null
   return { src, position: coverPosition(frontMatterValue(source, COVER_POSITION_KEY)) }
+}
+export function withCover(source: string, to: (src: string) => string | null): string {
+  const src = coverOf(source)?.src
+  const wanted = src === undefined ? null : to(src)
+  const edit = wanted === null || wanted === src ? null : frontMatterEdits(source, [[COVER_KEY, wanted]])
+  return edit ? appliedEdits(source, [edit]) : source
 }
 export function coverFigure(cover: Cover | null): string {
   if (cover === null || !safeSrc(cover.src)) return ''
