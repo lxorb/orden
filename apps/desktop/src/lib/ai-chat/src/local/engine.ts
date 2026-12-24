@@ -62,7 +62,9 @@ interface Live {
 function pay(thread: Thread, live: Live, { spent, total }: Read): void {
   if (spent) spend(thread, spent)
   if (!total) return
-  spend(thread, { input: total.input - live.total.input, output: total.output - live.total.output })
+  const anew = total.input < live.total.input || total.output < live.total.output
+  const from = anew ? { input: 0, output: 0 } : live.total
+  spend(thread, { input: total.input - from.input, output: total.output - from.output })
   live.total = total
 }
 interface Running {
