@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { cellValue } from '../answer'
 import { readBase, writeBase } from '../base-file'
 import { BasesError } from '../errors'
-import { contextAt, noteRow } from '../fixtures/rows'
+import { contextAt, noteRow, worth } from '../fixtures/rows'
 import type { Base, Row, Value } from '../types'
 import { compile } from './compile'
 import { patternAllowed, refusedPattern } from './pattern'
@@ -23,7 +23,7 @@ const book = noteRow(
   { tags: ['book/sf', 'classic'], links: ['Textbook', 'Frank Herbert'] },
 )
 const run = (source: string, row: Row | null = book, formulas: Record<string, string> = {}): Value =>
-  compile(source).evaluate(row, context, formulas)
+  worth(source, row, context, formulas)
 const DOCUMENTED: [string, Value][] = [
   ['"hello".contains("ell")', true],
   ['"hello".containsAll("h", "e")', true],
@@ -220,12 +220,12 @@ describe('this', () => {
   const resolve = (target: string) => (target === 'Frank Herbert' ? 'People/Frank Herbert.md' : null)
   const withThis = { ...context, this: author, resolve }
   test('is the embedding note: its file, its properties, a link to it', () => {
-    expect(compile('this.file.name').evaluate(book, withThis)).toBe('Frank Herbert.md')
-    expect(compile('this.born').evaluate(book, withThis)).toBe(1920)
-    expect(compile('author == this').evaluate(book, withThis)).toBe(true)
-    expect(compile('list(author).contains(this)').evaluate(book, withThis)).toBe(true)
-    expect(compile('file.hasLink(this)').evaluate(book, withThis)).toBe(true)
-    expect(compile('file.hasLink(this.file)').evaluate(book, withThis)).toBe(true)
+    expect(worth('this.file.name', book, withThis)).toBe('Frank Herbert.md')
+    expect(worth('this.born', book, withThis)).toBe(1920)
+    expect(worth('author == this', book, withThis)).toBe(true)
+    expect(worth('list(author).contains(this)', book, withThis)).toBe(true)
+    expect(worth('file.hasLink(this)', book, withThis)).toBe(true)
+    expect(worth('file.hasLink(this.file)', book, withThis)).toBe(true)
   })
   test('is nothing where nothing embeds the base', () => {
     expect(run('this')).toBeNull()
@@ -236,10 +236,8 @@ describe('this', () => {
       ...withThis,
       row: (path: string) => (path === author.path ? author : undefined),
     }
-    expect(compile('author.asFile().properties.born').evaluate(book, lookup)).toBe(1920)
-    expect(compile('file(author).file.name').evaluate(book, lookup)).toBe('Frank Herbert.md')
-    expect(compile('author.asFile().properties.born').local).toBe(false)
-    expect(compile('note.price').local).toBe(true)
+    expect(worth('author.asFile().properties.born', book, lookup)).toBe(1920)
+    expect(worth('file(author).file.name', book, lookup)).toBe('Frank Herbert.md')
   })
 })
 describe('mistakes', () => {

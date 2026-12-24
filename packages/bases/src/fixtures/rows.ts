@@ -1,4 +1,6 @@
 import { readTask } from '@orden/markdown/task-line'
+import { compile, scopeFor } from '../expr/compile'
+import { settled } from '../expr/runtime'
 import { noteValues } from '../note-values'
 import { taskHash } from '../task-hash'
 import type { Context, FileInfo, Row, TaskRow, Value } from '../types'
@@ -61,6 +63,12 @@ export function taskRow(
     task,
   }
 }
+export const worth = (
+  source: string,
+  row: Row | null,
+  context: Context,
+  formulas: Record<string, string> = {},
+): Value => settled(compile(source)(scopeFor(row, context, formulas)))
 export const contextAt = (extra: Partial<Context> = {}): Context => ({
   today: '2026-10-04',
   now: '2026-10-04T10:00:00',

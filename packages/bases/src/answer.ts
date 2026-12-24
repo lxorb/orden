@@ -1,30 +1,16 @@
 import { shownName } from '@orden/markdown/note-name'
-import { compile, formulaReader } from './expr/compile'
+import { BasesError } from './errors'
+import { compile, type Expression, scopeFor } from './expr/compile'
 import { refusing, underGuard } from './expr/pattern'
-import { fieldOf, type Scope, settled, sortCompare, text, type Val } from './expr/runtime'
+import { fieldOf, settled, sortCompare, text, type Val } from './expr/runtime'
 import { compileFilters } from './filter'
 import { bare, held } from './plain'
 import { summarize } from './summaries'
 import type { Answer, Base, Context, Group, Row, Sort, Value, View } from './types'
-import { BasesError } from './errors'
 
-interface RowFacts {
-  pass: boolean
-  sort: Val[]
-  group: Val
-  sub: Val
-  words: string | null
-}
-interface Getter {
-  run: (scope: Scope) => Val
-}
 const PLAIN_NAME = /^[A-Za-z_$][\w$]*$/
-function keyNamed(property: string): string | null {
-  const name = bare(property)
-  return /^(file|formula|task|this)\./.test(property) || PLAIN_NAME.test(name) ? null : name
-}
 const orNull =
-  (run: Getter['run']): Getter['run'] =>
+  (run: Expression): Expression =>
   (scope) => {
     try {
       return run(scope)
@@ -32,31 +18,26 @@ const orNull =
       return null
     }
   }
-function getter(base: Base, property: string): Getter {
-  const formula = property.startsWith('formula.') ? property.slice(8) : null
-  if (formula !== null && held(base.formulas, formula) !== undefined)
-    return { run: orNull((scope) => (scope.row ? scope.formula(formula, scope.row) : null)) }
+function getter(base: Base, property: string): Expression {
+  const formula = property.startsWith('formula.') ? property.slice(8) : ''
+  if (held(base.formulas, formula) !== undefined)
+    return orNull((scope) => scope.row && scope.formula(formula, scope.row))
+  const name = bare(property)
+  const own: Expression = ({ row }) => row && fieldOf(row.note, name)
   try {
-    const compiled = compile(property)
-    const key = keyNamed(property)
-    const run = orNull(compiled.run)
-    return {
-      run: (scope) =>
-        key !== null && scope.row && Object.hasOwn(scope.row.note, key) ? fieldOf(scope.row.note, key) : run(scope),
-    }
+    const run = orNull(compile(property))
+    if (/^(file|formula|task|this)\./.test(property) || PLAIN_NAME.test(name)) return run
+    return (scope) => (scope.row && Object.hasOwn(scope.row.note, name) ? own : run)(scope)
   } catch (error) {
     if (!(error instanceof BasesError)) throw error
-    const name = bare(property)
-    return { run: (scope) => (scope.row ? fieldOf(scope.row.note, name) : null) }
+    return own
   }
 }
-const NONE: Getter = { run: () => null }
-const KEYED = ['today', 'me', 'zone'] as const
 export function viewOf(base: Base, view: string | number | undefined): View | undefined {
   if (typeof view === 'number') return base.views[view]
   return base.views.find((one) => one.name === view) ?? base.views[0]
 }
-export const groupName = (key: Value): string => (key === null ? '' : text(key))
+export const groupName = (key: Value): string => text(key)
 function spaceKey(name: string, taken: readonly string[]): string {
   const key = `${name}//`
   return taken.includes(key) ? spaceKey(key, taken) : key
@@ -71,12 +52,6 @@ function byNoteName(a: string, b: string): number {
   const name = (path: string) => shownName(path.slice(path.lastIndexOf('/') + 1))
   return sortCompare(name(a), name(b)) || sortCompare(a, b)
 }
-const optionOrder = (base: Base, property: string): string[] =>
-  held(base.orden.properties, bare(property))?.options?.map((option) => option.value) ?? []
-export interface CompiledView {
-  view: View
-  answer: (rows: readonly Row[], context: Context) => Answer
-}
 export const blankView = (type = 'table', name = ''): View => ({
   type,
   name,
@@ -86,25 +61,46 @@ export const blankView = (type = 'table', name = ''): View => ({
   orden: { kept: {} },
   options: {},
 })
-export function compileView(base: Base, which?: string | number): CompiledView {
+interface Member {
+  row: Row
+  sort: Val[]
+  group: Val
+  sub: Val
+  words?: string
+}
+interface Split {
+  key: Value
+  members: Member[]
+}
+const KEYED = ['today', 'me', 'zone'] as const
+export function compileView(base: Base, which?: string | number): (rows: readonly Row[], context: Context) => Answer {
   const view = viewOf(base, which) ?? blankView()
-  const filter = compileFilters(base.filters, view.filters)
-  const sorts = view.sort.map((sort) => ({
-    get: getter(base, sort.property),
-    descending: sort.direction === 'DESC',
+  const { groupBy, orden, limit = 0 } = view
+  const { subGroupBy } = orden
+  const passes = compileFilters(base.filters, view.filters)
+  const sorts = view.sort.map(({ property, direction }) => ({
+    read: getter(base, property),
+    descending: direction === 'DESC',
   }))
-  const group = view.groupBy ? getter(base, view.groupBy.property) : NONE
-  const sub = view.orden.subGroupBy ? getter(base, view.orden.subGroupBy.property) : NONE
+  const groupOf = groupBy ? getter(base, groupBy.property) : () => null
+  const subOf = subGroupBy ? getter(base, subGroupBy.property) : () => null
   const shown = view.order.map((column) => getter(base, column))
-  const kinds = view.orden.rows ?? 'notes'
-  const fanOut = view.type === 'kanban' || view.type === 'board' || view.groupBy?.property === 'task.tags'
-  const showCompleted = view.orden.showCompleted ?? false
-  let facts = new WeakMap<Row, RowFacts>()
-  let factsFor = ''
-  const answer = (rows: readonly Row[], context: Context): Answer => {
+  const totals = Object.entries(view.summaries).map(([property, name]) => ({
+    property,
+    name,
+    read: getter(base, property),
+  }))
+  const kinds = orden.rows ?? 'notes'
+  const fanOut = view.type === 'kanban' || view.type === 'board' || groupBy?.property === 'task.tags'
+  const optionsOf = ({ property }: Sort) =>
+    held(base.orden.properties, bare(property))?.options?.map((option) => option.value) ?? []
+  let ofRowAlone = new WeakMap<Row, Member | null>()
+  let keptFor = ''
+
+  return (rows, context) => {
     const key = KEYED.map((name) => context[name] ?? '').join('\n')
-    if (key !== factsFor) facts = new WeakMap()
-    factsFor = key
+    if (key !== keptFor) ofRowAlone = new WeakMap()
+    keptFor = key
     let beyondRow = 0
     const watched = new Proxy(context, {
       get(target, name): unknown {
@@ -112,201 +108,138 @@ export function compileView(base: Base, which?: string | number): CompiledView {
         return Reflect.get(target, name)
       },
     })
-    const read = formulaReader(base.formulas)
-    const scope: Scope = {
-      row: null,
-      context: watched,
-      locals: null,
-      formula: (name, row) => read(name, row, scope),
-    }
-    const onRow = <T>(row: Row, run: () => T): T => {
+    const scope = scopeFor(null, watched, base.formulas)
+    const onRow = <T>(row: Row, read: () => T): T => {
       scope.row = row
       const before = beyondRow
-      const { value, partial } = refusing(run)
-      if (beyondRow > before || partial) facts.delete(row)
+      const { value, partial } = refusing(read)
+      if (beyondRow > before || partial) ofRowAlone.delete(row)
       return value
     }
-    const words = (context.search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-    const factsOf = (row: Row): RowFacts =>
-      facts.get(row) ??
-      onRow(row, () => {
-        const pass = filter.test(scope)
-        const made: RowFacts = pass
-          ? {
-              pass,
-              sort: sorts.map((one) => one.get.run(scope)),
-              group: group.run(scope),
-              sub: sub.run(scope),
-              words: null,
-            }
-          : { pass, sort: [], group: null, sub: null, words: null }
-        facts.set(row, made)
+    const memberOf = (row: Row): Member | null => {
+      const known = ofRowAlone.get(row)
+      if (known !== undefined) return known
+      return onRow(row, () => {
+        const made = passes(scope)
+          ? { row, sort: sorts.map(({ read }) => read(scope)), group: groupOf(scope), sub: subOf(scope) }
+          : null
+        ofRowAlone.set(row, made)
         return made
       })
-    const wordsOf = (row: Row, one: RowFacts): string =>
-      (one.words ??= onRow(row, () =>
-        [row.file.basename, row.task?.text ?? '', ...shown.map((get) => text(get.run(scope)))].join('\n').toLowerCase(),
+    }
+    const wordsOf = (member: Member): string =>
+      (member.words ??= onRow(member.row, () =>
+        [member.row.file.basename, member.row.task?.text ?? '', ...shown.map((read) => text(read(scope)))]
+          .join('\n')
+          .toLowerCase(),
       ))
-    const kept: { row: Row; facts: RowFacts; at: number }[] = []
+
+    const words = (context.search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
     const spaces = new Map<string, Row>()
-    rows.forEach((row, at) => {
-      if (kinds === 'notes' && row.kind !== 'note') return
-      if (kinds === 'tasks' && row.kind !== 'task') return
+    const kept: Member[] = []
+    for (const row of rows) {
+      if (kinds !== 'both' && kinds !== `${row.kind}s`) continue
       if (!spaces.has(row.root)) spaces.set(row.root, row)
-      if (!showCompleted && row.task && (row.task.done || row.task.cancelled)) return
-      const one = factsOf(row)
-      if (!one.pass) return
-      if (words.length && !words.every((word) => wordsOf(row, one).includes(word))) return
-      kept.push({ row, facts: one, at })
-    })
+      if (!orden.showCompleted && (row.task?.done || row.task?.cancelled)) continue
+      const member = memberOf(row)
+      if (member && words.every((word) => wordsOf(member).includes(word))) kept.push(member)
+    }
     kept.sort((a, b) => {
-      for (let index = 0; index < sorts.length; index++) {
-        const order = sortCompare(a.facts.sort[index] ?? null, b.facts.sort[index] ?? null, context.zone)
-        if (order !== 0) {
-          const nullLast = a.facts.sort[index] === null || b.facts.sort[index] === null
-          return sorts[index]?.descending && !nullLast ? -order : order
-        }
+      for (const [at, { descending }] of sorts.entries()) {
+        const [one = null, other = null] = [a.sort[at], b.sort[at]]
+        const order = sortCompare(one, other, context.zone)
+        if (order) return descending && one !== null && other !== null ? -order : order
       }
-      return a.at - b.at
+      return 0
     })
     const spaceKeys = new Map<string, string>()
-    if (spaces.size > 1 && [view.groupBy, view.orden.subGroupBy].some((by) => by?.property === 'file.path'))
+    if (spaces.size > 1)
       for (const [root, row] of spaces) spaceKeys.set(root, spaceKey(row.file.space, [...spaceKeys.values()]))
-    const limit = view.limit && view.limit > 0 ? view.limit : null
-    const cut = <T>(members: T[]): T[] => (limit === null ? members : members.slice(0, limit))
-    const summaries = (members: readonly { row: Row; facts: RowFacts }[]) => {
-      const out: Record<string, Value> = {}
-      for (const [property, name] of Object.entries(view.summaries)) {
-        const get = getter(base, property)
-        const values = members.map((one) => {
-          scope.row = one.row
-          return settled(get.run(scope))
-        })
-        out[property] = summarize(name, values, base.summaries, context)
+
+    const inOrder = <T extends { key: Value }>(keys: T[], by: Sort): T[] => {
+      if (orden.groupOrder === 'rows') return keys
+      const placed = [...(orden.groups ?? []), ...optionsOf(by)]
+      const rank = (key: Value) => {
+        const at = placed.indexOf(groupName(key))
+        return at === -1 ? placed.length : at
       }
-      return out
-    }
-    const orderKeys = <T extends { key: Value }>(keys: T[], by: Sort): T[] => {
-      const options = optionOrder(base, by.property)
-      const placed = view.orden.groups ?? []
-      const rank = (key: Value): number => {
-        const name = groupName(key)
-        const own = placed.indexOf(name)
-        if (own !== -1) return own
-        const option = options.indexOf(name)
-        return placed.length + (option === -1 ? options.length : option)
-      }
-      const noneFirst = view.orden.noneFirst === true
-      if (view.orden.groupOrder !== 'rows')
-        keys.sort((a, b) => {
-          if (a.key === null || b.key === null) return a.key === b.key ? 0 : (a.key === null) !== noneFirst ? 1 : -1
-          const byRank = rank(a.key) - rank(b.key)
-          if (byRank !== 0) return byRank
-          const order =
-            by.property === 'file.path' && typeof a.key === 'string' && typeof b.key === 'string'
-              ? byNoteName(a.key, b.key)
-              : sortCompare(a.key, b.key, context.zone)
-          return by.direction === 'DESC' ? -order : order
-        })
-      return keys
-    }
-    const lanesOf = (groups: Group[], by: Sort): Value[] => {
-      const seen = new Map<string, { key: Value }>()
-      for (const group of groups)
-        for (const one of group.sub ?? []) {
-          const name = groupName(one.key)
-          if (!seen.has(name)) seen.set(name, { key: one.key })
-        }
-      return orderKeys([...seen.values()], by).map((one) => one.key)
-    }
-    const grouped = (
-      members: { row: Row; facts: RowFacts }[],
-      keyOf: (one: RowFacts) => Val,
-      by: Sort | undefined,
-      inner?: (members: { row: Row; facts: RowFacts }[]) => Group[],
-      top = false,
-    ): Group[] => {
-      const cutGroup = (inGroup: { row: Row; facts: RowFacts }[], name: string) =>
-        top ? cut(ordered(inGroup, name)) : inGroup
-      if (!by) {
-        const only = cutGroup(members, '')
-        return [{ key: null, rows: only.map((one) => one.row), summaries: summaries(only) }]
-      }
-      const options = optionOrder(base, by.property)
-      const groups = new Map<string, { key: Value; members: { row: Row; facts: RowFacts }[] }>()
-      for (const option of options) groups.set(option, { key: option, members: [] })
-      const into = (key: Value, one: { row: Row; facts: RowFacts }) => {
-        const name = groupName(key)
-        const found = groups.get(name)
-        if (found) {
-          if (found.members.at(-1) !== one) found.members.push(one)
-        } else groups.set(name, { key, members: [one] })
-      }
-      for (const one of members) {
-        const said = settled(keyOf(one.facts))
-        const key =
-          by.property === 'file.path' && typeof said === 'string' ? (spaceKeys.get(one.row.root) ?? '') + said : said
-        if (fanOut && Array.isArray(key)) {
-          const each = key.filter((member) => member !== null && groupName(member) !== '')
-          if (!each.length) into(null, one)
-          for (const member of each) into(member, one)
-        } else into(key, one)
-      }
-      const keys = orderKeys([...groups.values()], by)
-      return keys.map(({ key, members: inGroup }) => {
-        const only = cutGroup(inGroup, groupName(key))
-        const out: Group = {
-          key,
-          rows: only.map((one) => one.row),
-          summaries: summaries(only),
-        }
-        if (inner) out.sub = inner(only)
-        return out
+      return keys.sort(({ key: a }, { key: b }) => {
+        if (a === null || b === null) return a === b ? 0 : (a === null) === (orden.noneFirst === true) ? -1 : 1
+        const paths = by.property === 'file.path' && typeof a === 'string' && typeof b === 'string'
+        const order = paths ? byNoteName(a, b) : sortCompare(a, b, context.zone)
+        return rank(a) - rank(b) || (by.direction === 'DESC' ? -order : order)
       })
     }
-    const ordered = <T extends { row: Row }>(members: T[], name: string): T[] => {
-      const manual = held(view.orden.order, name)
+    const split = (members: Member[], fact: 'group' | 'sub', by: Sort | undefined): Split[] => {
+      if (!by) return [{ key: null, members }]
+      const splits = new Map<string, Split>(optionsOf(by).map((key) => [key, { key, members: [] }]))
+      for (const member of members) {
+        const said = settled(member[fact])
+        const key =
+          by.property === 'file.path' && typeof said === 'string' ? (spaceKeys.get(member.row.root) ?? '') + said : said
+        const each = fanOut && Array.isArray(key) ? key.filter((one) => groupName(one) !== '') : [key]
+        for (const one of each.length ? each : [null]) {
+          const into = splits.get(groupName(one)) ?? { key: one, members: [] }
+          splits.set(groupName(one), into)
+          if (into.members.at(-1) !== member) into.members.push(member)
+        }
+      }
+      return inOrder([...splits.values()], by)
+    }
+    const summaries = (members: readonly Member[]): Record<string, Value> =>
+      Object.fromEntries(
+        totals.map(({ property, name, read }) => {
+          const values = members.map(({ row }) => {
+            scope.row = row
+            return settled(read(scope))
+          })
+          return [property, summarize(name, values, base.summaries, context)]
+        }),
+      )
+    const byHand = (members: Member[], name: string): Member[] => {
+      const manual = held(orden.order, name)
       if (!manual?.length) return members
       const place = new Map(manual.map((id, at) => [id, at]))
-      const rank = (one: T) => place.get(orderId(one.row)) ?? place.get(rowId(one.row)) ?? manual.length
+      const rank = ({ row }: Member) => place.get(orderId(row)) ?? place.get(rowId(row)) ?? manual.length
       return [...members].sort((a, b) => rank(a) - rank(b))
     }
-    const subBy = view.orden.subGroupBy
-    const groups = grouped(
-      kept,
-      (one) => one.group,
-      view.groupBy,
-      subBy ? (members) => grouped(members, (one) => one.sub, subBy) : undefined,
-      true,
-    )
-    const laned = subBy ? { lanes: lanesOf(groups, subBy) } : {}
-    if (limit === null) return { groups, ...laned, total: kept.length, summaries: summaries(kept) }
+    const grouped = ({ key, members }: Split): Group => ({
+      key,
+      rows: members.map(({ row }) => row),
+      summaries: summaries(members),
+    })
+    const groups = split(kept, 'group', groupBy).map(({ key, members: all }) => {
+      const ordered = byHand(all, groupName(key))
+      const members = limit > 0 ? ordered.slice(0, limit) : ordered
+      const sub = groupBy && subGroupBy && split(members, 'sub', subGroupBy).map(grouped)
+      return { ...grouped({ key, members }), ...(sub && { sub }) }
+    })
+    const lanes = new Map<string, { key: Value }>()
+    for (const { key } of groups.flatMap(({ sub }) => sub ?? []))
+      if (!lanes.has(groupName(key))) lanes.set(groupName(key), { key })
     const onScreen = new Set(groups.flatMap((group) => group.rows))
-    const limited = kept.filter((one) => onScreen.has(one.row))
-    return { groups, ...laned, total: limited.length, summaries: summaries(limited) }
+    const limited = kept.filter(({ row }) => onScreen.has(row))
+    return {
+      groups,
+      ...(subGroupBy && { lanes: inOrder([...lanes.values()], subGroupBy).map(({ key }) => key) }),
+      total: limited.length,
+      summaries: summaries(limited),
+    }
   }
-  return { view, answer }
 }
 export const rowId = (row: Row): string => (row.anchor ? `${row.path}#${row.anchor.line}` : row.path)
 export const orderId = (row: Row): string => (row.anchor ? `${row.path}#^${row.anchor.hash}` : row.path)
-const compiledViews = new WeakMap<Base, Map<string | number, CompiledView>>()
-export function answer(base: Base, view: string | number | undefined, rows: readonly Row[], context: Context): Answer {
-  const { value, partial } = refusing(() => underGuard(base.guarded, () => answerOf(base, view, rows, context)))
+const compiledViews = new WeakMap<Base, Map<string | number, ReturnType<typeof compileView>>>()
+function compiled(base: Base, which: string | number): ReturnType<typeof compileView> {
+  const views = compiledViews.get(base) ?? new Map<string | number, ReturnType<typeof compileView>>()
+  compiledViews.set(base, views)
+  const view = views.get(which) ?? compileView(base, which)
+  views.set(which, view)
+  return view
+}
+export function answer(base: Base, view: string | number = 0, rows: readonly Row[], context: Context): Answer {
+  const { value, partial } = refusing(() => underGuard(base.guarded, () => compiled(base, view)(rows, context)))
   return partial ? { ...value, partial } : value
 }
-function answerOf(base: Base, view: string | number | undefined, rows: readonly Row[], context: Context): Answer {
-  const views = compiledViews.get(base) ?? new Map<string | number, CompiledView>()
-  compiledViews.set(base, views)
-  const key = view ?? 0
-  let compiled = views.get(key)
-  if (!compiled) {
-    compiled = compileView(base, view)
-    views.set(key, compiled)
-  }
-  return compiled.answer(rows, context)
-}
-export function cellValue(base: Base, property: string, row: Row, context: Context): Value {
-  const read = formulaReader(base.formulas)
-  const scope: Scope = { row, context, locals: null, formula: (name, at) => read(name, at, scope) }
-  return underGuard(base.guarded, () => settled(getter(base, property).run(scope)))
-}
+export const cellValue = (base: Base, property: string, row: Row, context: Context): Value =>
+  underGuard(base.guarded, () => settled(getter(base, property)(scopeFor(row, context, base.formulas))))

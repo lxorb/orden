@@ -1,63 +1,51 @@
 import { frontMatterList, isPropertyName } from '@orden/markdown/front-matter'
 import { type ListItem, writeList, writeProperty } from '@orden/markdown/property-edits'
 import { blankView } from '../answer'
+import { readSort } from '../base-file'
 import { type Node, parseExpression } from '../expr/parse'
 import { readFilter } from '../filter'
-import { bare, held, isNoteProperty, isPlain } from '../plain'
+import { bare, held, isNoteProperty, isPlain, type Plain, word } from '../plain'
 import { fillTemplate, withoutTemplateKeys } from '../templates'
-import type { Base, Context, Filter, Sort, View } from '../types'
+import type { Base, Context, Filter, RowKinds, Sort, View } from '../types'
 import { AgentError } from './error'
 
-type Args = Record<string, unknown>
+const refuse = (message: string) => new AgentError('bad_arguments', message)
 function keyOf(name: string): string | null {
   const key = bare(name)
   return isNoteProperty(key) && isPropertyName(key) ? key : null
 }
-export function rowWords(text: string, ...sets: Args[]): string {
-  const merged: Args = {}
-  for (const one of sets) Object.assign(merged, one)
-  if (sets.some((one) => 'tags' in one)) {
-    const tags = [frontMatterList(text, 'tags'), ...sets.map((one) => tagsIn(one.tags))]
-      .flat()
-      .map((tag) => tag.replace(/^#/, '').trim())
-      .filter(Boolean)
-    merged.tags = [...new Set(tags)]
+export function rowWords(text: string, ...sets: Plain[]): string {
+  const merged: Plain = Object.fromEntries(sets.flatMap(Object.entries))
+  if ('tags' in merged) {
+    const said = sets.flatMap(({ tags }) =>
+      Array.isArray(tags) ? tags.map(String) : typeof tags === 'string' ? tags : [],
+    )
+    const tags = [...frontMatterList(text, 'tags'), ...said].map((tag) => tag.replace(/^#/, '').trim())
+    merged.tags = [...new Set(tags.filter(Boolean))]
   }
   return withProperties(text, merged)
 }
-function tagsIn(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(String)
-  return typeof value === 'string' ? [value] : []
-}
-export function withProperties(text: string, properties: Args): string {
+const listItem = (value: unknown): ListItem =>
+  value === null || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string'
+    ? value
+    : JSON.stringify(value)
+export function withProperties(text: string, properties: Plain): string {
   let after = text
   for (const [name, value] of Object.entries(properties)) {
     const key = keyOf(name)
-    if (key === null) throw new AgentError('bad_arguments', `${name} is not a property name`)
+    if (key === null) throw refuse(`${name} is not a property name`)
+    const kind = typeof value === 'boolean' ? 'checkbox' : typeof value === 'number' ? 'number' : 'text'
+    const said = Array.isArray(value) || value === null ? null : word(value)
+    if (said === undefined) throw refuse(`${key} is words, a number, true or false, a list, or null`)
     const edit = Array.isArray(value)
       ? writeList(after, key, value.map(listItem))
-      : value === null
-        ? writeProperty(after, key, null)
-        : typeof value === 'boolean'
-          ? writeProperty(after, key, String(value), 'checkbox')
-          : typeof value === 'number'
-            ? writeProperty(after, key, String(value), 'number')
-            : typeof value === 'string'
-              ? writeProperty(after, key, value)
-              : undefined
-    if (edit === undefined)
-      throw new AgentError('bad_arguments', `${key} is words, a number, true or false, a list, or null`)
+      : writeProperty(after, key, said, kind)
     if (edit) after = after.slice(0, edit.from) + edit.insert + after.slice(edit.to)
   }
   return after
 }
-function listItem(value: unknown): ListItem {
-  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value
-  return typeof value === 'string' ? value : JSON.stringify(value)
-}
-function every(node: Node): Node[] {
-  return node.type === 'logical' && node.op === '&&' ? [...every(node.left), ...every(node.right)] : [node]
-}
+const every = (node: Node): Node[] =>
+  node.type === 'binary' && node.op === '&&' ? [...every(node.left), ...every(node.right)] : [node]
 function required(filter: Filter | undefined): Node[] {
   if (filter === undefined) return []
   if (typeof filter !== 'string') return 'and' in filter ? filter.and.flatMap(required) : []
@@ -78,13 +66,6 @@ function said(node: Node | undefined): null | boolean | number | string {
   if (node?.type === 'call' && named(node.callee, 'date')) return said(node.args[0])
   return node?.type === 'literal' ? node.value : null
 }
-function linkName(link: string | undefined): string | undefined {
-  const name = link
-    ?.replace(/^\[\[|\]\]$/g, '')
-    .split('|')[0]
-    ?.trim()
-  return name === '' ? undefined : name
-}
 export const NO_TEMPLATE = 'There is no note at the template this view names'
 export async function rowTemplate(
   link: string | undefined,
@@ -103,32 +84,35 @@ export function viewNamed(base: Base, name: string | undefined): View | undefine
   if (!view) throw new AgentError('not_found', `there is no view called ${name}`)
   return view
 }
-export function rowPlace(base: Base, view = base.views[0]): { folder?: string; properties: Args; template?: string } {
-  const template = linkName(view?.orden.template ?? base.orden.template)
-  const properties: Args = {}
+export function rowPlace(base: Base, view = base.views[0]): { folder?: string; properties: Plain; template?: string } {
+  const link = view?.orden.template ?? base.orden.template
+  const template = link
+    ?.replace(/^\[\[|\]\]$/g, '')
+    .replace(/\|.*$/s, '')
+    .trim()
+  const properties: Plain = {}
   const tags: string[] = []
   let folder: string | undefined
-  for (const node of [...required(base.filters), ...required(view?.filters)]) {
+  for (const node of [base.filters, view?.filters].flatMap(required)) {
     if (node.type === 'call' && node.callee.type === 'member' && named(node.callee.object, 'file')) {
       const value = said(node.args[0])
       if (typeof value !== 'string' || node.args.length > 1) continue
       if (node.callee.name === 'inFolder') folder = value
       if (node.callee.name === 'hasTag') tags.push(value.replace(/^#/, ''))
     } else if (node.type === 'binary' && node.op === '==') {
+      const { left } = node
       const value = said(node.right)
-      const key = noteKey(node.left)
+      const key = noteKey(left)
       if (value === null) continue
       if (key !== null && keyOf(key) === key) properties[key] = value
-      else if (node.left.type === 'member' && node.left.name === 'folder' && named(node.left.object, 'file'))
-        folder = String(value)
+      else if (left.type === 'member' && left.name === 'folder' && named(left.object, 'file')) folder = String(value)
     }
   }
-  folder = folder?.replace(/^\/+|\/+$/g, '')
   if (tags.length) properties.tags = tags
   return {
-    ...(folder === undefined ? {} : { folder }),
+    ...(folder !== undefined && { folder: folder.replace(/^\/+|\/+$/g, '') }),
     properties,
-    ...(template === undefined ? {} : { template }),
+    ...(template && { template }),
   }
 }
 export function noteName(title: string): string {
@@ -141,129 +125,114 @@ export function noteName(title: string): string {
   return name.replace(/\.+$/, '') || 'Untitled'
 }
 function words(value: unknown, name: string): string {
-  if (typeof value !== 'string' || !value.trim()) throw new AgentError('bad_arguments', `say ${name}`)
+  if (typeof value !== 'string' || !value.trim()) throw refuse(`say ${name}`)
   return value.trim()
 }
-function sortsOf(value: unknown): Sort[] {
-  const list = Array.isArray(value) ? value : value === undefined ? [] : [value]
-  return list.map((one) => {
-    if (typeof one === 'string') return { property: one, direction: 'ASC' }
-    if (!isPlain(one) || typeof one.property !== 'string') {
-      throw new AgentError('bad_arguments', 'a sort is {property, direction: ASC or DESC}')
-    }
-    return {
-      property: one.property,
-      direction: String(one.direction).toUpperCase() === 'DESC' ? 'DESC' : 'ASC',
-    }
-  })
+function sortOf(value: unknown): Sort {
+  const sort = readSort(value)
+  if (!sort) throw refuse('a sort is {property, direction: ASC or DESC}')
+  return sort
 }
 function filterOf(value: unknown): Filter {
   const filter = readFilter(value)
-  if (filter === null) throw new AgentError('bad_arguments', 'a filter is an expression, or {and|or|not: [filters]}')
+  if (filter === null) throw refuse('a filter is an expression, or {and|or|not: [filters]}')
   return filter
 }
-function viewWith(view: View, said: Args): View {
+function orderOf(value: unknown): string[] {
+  if (Array.isArray(value) && value.every((one) => typeof one === 'string')) return value
+  throw refuse('order is a list of properties')
+}
+function limitOf(value: unknown): number {
+  if (typeof value === 'number' && value > 0) return Math.floor(value)
+  throw refuse('limit is a number')
+}
+function rowsOf(value: unknown): RowKinds {
+  if (value === 'notes' || value === 'tasks' || value === 'both') return value
+  throw refuse('rows is notes, tasks or both')
+}
+function set<T extends object, K extends string & keyof T>(
+  on: T,
+  key: K,
+  said: unknown,
+  read: (said: unknown) => T[K],
+) {
+  if (said === null) Reflect.deleteProperty(on, key)
+  else if (said !== undefined) on[key] = read(said)
+}
+function viewWith(view: View, said: Plain): View {
   const next: View = { ...view, orden: { ...view.orden }, options: { ...view.options } }
   if (said.type !== undefined) next.type = words(said.type, 'type')
   if (said.name !== undefined) next.name = words(said.name, 'name')
-  if (said.filters !== undefined) {
-    delete next.options.filters
-    if (said.filters === null) delete next.filters
-    else next.filters = filterOf(said.filters)
-  }
-  if (said.order !== undefined) {
-    if (!Array.isArray(said.order) || !said.order.every((one) => typeof one === 'string')) {
-      throw new AgentError('bad_arguments', 'order is a list of properties')
-    }
-    next.order = said.order
-  }
-  if (said.sort !== undefined) next.sort = sortsOf(said.sort)
-  if (said.groupBy !== undefined) {
-    if (said.groupBy === null) delete next.groupBy
-    else {
-      const [group] = sortsOf(said.groupBy)
-      if (group) next.groupBy = group
-    }
-  }
-  if (said.limit !== undefined) {
-    delete next.options.limit
-    if (said.limit === null) delete next.limit
-    else if (typeof said.limit === 'number' && said.limit > 0) next.limit = Math.floor(said.limit)
-    else throw new AgentError('bad_arguments', 'limit is a number')
-  }
-  if (said.rows !== undefined) {
-    if (said.rows !== 'notes' && said.rows !== 'tasks' && said.rows !== 'both') {
-      throw new AgentError('bad_arguments', 'rows is notes, tasks or both')
-    }
-    next.orden.rows = said.rows
-  }
+  for (const key of ['filters', 'limit'] as const)
+    if (said[key] !== undefined) Reflect.deleteProperty(next.options, key)
+  set(next, 'filters', said.filters, filterOf)
+  set(next, 'limit', said.limit, limitOf)
+  set(next, 'groupBy', [said.groupBy].flat()[0], sortOf)
+  if (said.order !== undefined) next.order = orderOf(said.order)
+  if (said.sort !== undefined) next.sort = [said.sort].flat().map(sortOf)
+  if (said.rows !== undefined) next.orden.rows = rowsOf(said.rows)
   return next
 }
 function changedView(base: Base, said: unknown, make: (view: View) => View[]): void {
-  if (typeof said !== 'string') throw new AgentError('bad_arguments', 'say which view')
+  if (typeof said !== 'string') throw refuse('say which view')
   const view = viewNamed(base, said)
   base.views = base.views.flatMap((one) => (one === view ? make(one) : [one]))
 }
 function newlyNamed(base: Base, view: View): View {
-  if (!view.name) throw new AgentError('bad_arguments', "say the view's name")
-  if (base.views.some((one) => one.name === view.name))
-    throw new AgentError('bad_arguments', `there is a view called ${view.name} already`)
+  if (!view.name) throw refuse("say the view's name")
+  if (base.views.some((one) => one.name === view.name)) throw refuse(`there is a view called ${view.name} already`)
   return view
+}
+const OPS: Record<string, (base: Base, said: Plain) => void> = {
+  add_view(base, said) {
+    base.views.push(newlyNamed(base, viewWith(blankView(), said)))
+  },
+  edit_view(base, said) {
+    changedView(base, said.view ?? said.name, (view) => {
+      const made = viewWith(view, { ...said, name: said.view === undefined ? undefined : said.name })
+      return [made.name === view.name ? made : newlyNamed(base, made)]
+    })
+  },
+  remove_view(base, said) {
+    changedView(base, said.view ?? said.name, () => [])
+  },
+  set_filter(base, { view, filter }) {
+    if (view === undefined) {
+      delete base.kept.filters
+      if (filter === null) delete base.filters
+      else base.filters = filterOf(filter)
+    } else changedView(base, view, (one) => [viewWith(one, { filters: filter })])
+  },
+  add_formula(base, said) {
+    base.formulas[words(said.name, 'name')] = words(said.formula, 'formula')
+  },
+  add_property(base, { name, displayName }) {
+    const key = words(name, 'name')
+    const kept = held(base.properties, key) ?? { kept: {} }
+    base.properties[key] = typeof displayName === 'string' && displayName ? { ...kept, displayName } : kept
+  },
 }
 const MOST_OPS = 500
 export function editedBase(base: Base, ops: unknown): Base {
-  if (!Array.isArray(ops) || !ops.length) throw new AgentError('bad_arguments', 'ops is a list of edits')
-  if (ops.length > MOST_OPS) throw new AgentError('bad_arguments', `at most ${MOST_OPS} ops a call`)
-  let next: Base = {
+  if (!Array.isArray(ops) || !ops.length) throw refuse('ops is a list of edits')
+  if (ops.length > MOST_OPS) throw refuse(`at most ${MOST_OPS} ops a call`)
+  const next: Base = {
     ...base,
     views: [...base.views],
     formulas: { ...base.formulas },
     properties: { ...base.properties },
+    kept: { ...base.kept },
   }
   for (const raw of ops) {
-    if (!isPlain(raw)) throw new AgentError('bad_arguments', 'an op is an object with op')
-    switch (raw.op) {
-      case 'add_view':
-        next.views.push(newlyNamed(next, viewWith(blankView(), raw)))
-        break
-      case 'edit_view': {
-        const said = { ...raw, name: raw.view === undefined ? undefined : raw.name }
-        changedView(next, raw.view ?? raw.name, (view) => {
-          const made = viewWith(view, said)
-          return [made.name === view.name ? made : newlyNamed(next, made)]
-        })
-        break
-      }
-      case 'remove_view':
-        changedView(next, raw.view ?? raw.name, () => [])
-        break
-      case 'set_filter': {
-        if (raw.view === undefined) {
-          next = { ...next, kept: { ...next.kept } }
-          delete next.kept.filters
-          if (raw.filter === null) delete next.filters
-          else next.filters = filterOf(raw.filter)
-        } else changedView(next, raw.view, (view) => [viewWith(view, { filters: raw.filter })])
-        break
-      }
-      case 'add_formula':
-        next.formulas[words(raw.name, 'name')] = words(raw.formula, 'formula')
-        break
-      case 'add_property': {
-        const name = words(raw.name, 'name')
-        const displayName = typeof raw.displayName === 'string' ? raw.displayName : undefined
-        next.properties[name] = {
-          ...(held(next.properties, name) ?? { kept: {} }),
-          ...(displayName ? { displayName } : {}),
-        }
-        break
-      }
-      default:
-        throw new AgentError(
-          'bad_arguments',
-          'op is add_view, edit_view, remove_view, set_filter, add_formula or add_property',
-        )
-    }
+    if (!isPlain(raw)) throw refuse('an op is an object with op')
+    const op = held(OPS, String(raw.op))
+    if (!op)
+      throw refuse(
+        `op is ${Object.keys(OPS)
+          .join(', ')
+          .replace(/, (?=\w+$)/, ' or ')}`,
+      )
+    op(next, raw)
   }
   return next
 }

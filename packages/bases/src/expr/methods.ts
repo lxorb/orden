@@ -1,331 +1,235 @@
-import { formatDate, msOf, onClock, readDate, relative } from '../dates'
+import { formatDate, msOf, onClock, relative } from '../dates'
 import { BasesError } from '../errors'
-import type { DateValue, Row, Value } from '../types'
-import { average, deviation, median, numbersOf, total } from './numbers'
-import { readPattern, spend, stepsOfText } from './pattern'
+import { held } from '../plain'
+import type { DateValue, LinkValue, Row, ValueRecord } from '../types'
+import { mean, median, stddev, sum } from './numbers'
+import { readPattern, spend, spendText } from './pattern'
 import {
   equal,
-  FileRef,
+  extreme,
   fileOf,
   isDate,
   isLink,
   isObject,
-  kindName,
-  NoteRef,
+  kindOf,
+  linkTo,
+  nowOf,
   plainTarget,
   pointsAt,
+  Ref,
   type Scope,
-  sortCompare,
-  TaskRef,
+  sorted,
   text,
   textsOf,
-  ThisRef,
   truthy,
   type Val,
 } from './runtime'
 
-export type Arg = (locals?: Record<string, Val>) => Val
-const evaluated = (args: readonly Arg[]) => args.map((arg) => arg())
-const number = (value: Val, method: string): number => {
+type Arg = (locals?: Record<string, Val>) => Val
+export type Args = readonly Arg[]
+type Methods<T> = Record<string, (on: T, args: Args, scope: Scope) => Val>
+const all = (args: Args) => args.map((arg) => arg())
+export const first = (args: Args): Val => args[0]?.() ?? null
+const words = (args: Args) => text(first(args))
+function numberFor(method: string, value: Val): number {
   if (typeof value !== 'number') throw new BasesError(`${method}() takes a number`)
   return value
 }
-function anyMethod(receiver: Val, name: string, args: readonly Arg[]): { value: Val } | null {
-  switch (name) {
-    case 'isTruthy':
-      return { value: truthy(receiver) }
-    case 'isType': {
-      const wanted = text(args[0]?.() ?? null).toLowerCase()
-      const kind = kindName(receiver)
-      return { value: kind === wanted || (wanted === 'file' && kind === 'file') }
-    }
-    case 'toString':
-      return { value: text(receiver) }
-    default:
-      return null
-  }
+function bounds(args: Args): [number, number | undefined] {
+  const [start = null, end = null] = all(args)
+  return [numberFor('slice', start ?? 0), end === null ? undefined : numberFor('slice', end)]
 }
+function stepOf(method: string, [step]: Args): Arg {
+  if (!step) throw new BasesError(`${method}() takes an expression`)
+  return step
+}
+
 const tagKey = (tag: string) => tag.replace(/^#/, '').toLowerCase()
-function hasTag(tags: readonly string[], wanted: readonly Val[]): boolean {
+function hasTag(tags: readonly string[], args: Args): boolean {
   const keys = tags.map(tagKey)
-  return wanted.some((one) => {
+  return all(args).some((one) => {
     const key = tagKey(text(one))
     return keys.some((tag) => tag === key || tag.startsWith(`${key}/`))
   })
 }
 function linksTo(row: Row, other: Val, scope: Scope): boolean {
-  const target = fileOf(other, scope)
-  if (target) return row.file.links.some((link) => pointsAt(link, target.path, row, scope.context))
-  if (typeof other === 'string' || isLink(other)) {
-    const wanted = plainTarget(typeof other === 'string' ? other : other.target)
-    return row.file.links.some((link) => plainTarget(link) === wanted)
-  }
-  return false
+  const file = fileOf(other, scope)
+  if (file) return row.file.links.some((link) => pointsAt(link, file.path, row, scope.context))
+  const target = isLink(other) ? other.target : other
+  if (typeof target !== 'string') return false
+  const wanted = plainTarget(target)
+  return row.file.links.some((link) => plainTarget(link) === wanted)
 }
-function fileMethod(row: Row, name: string, args: readonly Arg[], scope: Scope): { value: Val } | null {
-  switch (name) {
-    case 'asLink': {
-      const display = args[0]?.()
-      return {
-        value:
-          display === undefined || display === null
-            ? { kind: 'link', target: row.file.path, exact: true }
-            : { kind: 'link', target: row.file.path, display: text(display), exact: true },
-      }
-    }
-    case 'hasLink':
-      return { value: linksTo(row, args[0]?.() ?? null, scope) }
-    case 'hasProperty':
-      return { value: Object.hasOwn(row.note, text(args[0]?.() ?? null)) }
-    case 'hasTag':
-      return { value: hasTag(row.file.tags, evaluated(args)) }
-    case 'inFolder': {
-      const folder = text(args[0]?.() ?? null).replace(/^\/+|\/+$/g, '')
-      const own = row.file.folder
-      return { value: folder === '' || own === folder || own.startsWith(`${folder}/`) }
-    }
-    default:
-      return null
-  }
+const ANY: Methods<Val> = {
+  isTruthy: truthy,
+  isType: (on, args) => kindOf(on) === words(args).toLowerCase(),
+  toString: text,
 }
-function stringMethod(value: string, name: string, args: readonly Arg[]): { value: Val } | null {
-  const all = () => evaluated(args).map(text)
-  switch (name) {
-    case 'contains':
-      return { value: value.includes(text(args[0]?.() ?? null)) }
-    case 'containsAll':
-      return { value: all().every((one) => value.includes(one)) }
-    case 'containsAny':
-      return { value: all().some((one) => value.includes(one)) }
-    case 'startsWith':
-      return { value: value.startsWith(text(args[0]?.() ?? null)) }
-    case 'endsWith':
-      return { value: value.endsWith(text(args[0]?.() ?? null)) }
-    case 'isEmpty':
-      return { value: value.length === 0 }
-    case 'lower':
-      return { value: value.toLowerCase() }
-    case 'upper':
-      return { value: value.toUpperCase() }
-    case 'title':
-      return {
-        value: value.replace(/(^|\s)(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toUpperCase()),
-      }
-    case 'trim':
-      return { value: value.trim() }
-    case 'reverse':
-      return { value: Array.from(value).reverse().join('') }
-    case 'repeat': {
-      const times = Math.max(0, number(args[0]?.() ?? null, 'repeat'))
-      spend(stepsOfText(value.length * times))
-      return { value: value.repeat(times) }
-    }
-    case 'slice': {
-      const [start, end] = evaluated(args)
-      return {
-        value: value.slice(number(start ?? 0, 'slice'), end == null ? undefined : number(end, 'slice')),
-      }
-    }
-    case 'replace': {
-      const [pattern = null, replacement = null] = evaluated(args)
-      const by = text(replacement)
-      spend(stepsOfText(value.length * by.length))
-      if (pattern instanceof RegExp) {
-        const copy = new RegExp(pattern.source, pattern.flags)
-        return { value: readPattern(pattern, value, () => value.replace(copy, by)) }
-      }
-      return { value: value.replaceAll(text(pattern), () => by) }
-    }
-    case 'split': {
-      const [separator = null, limit] = evaluated(args)
-      const parts =
-        separator instanceof RegExp
-          ? readPattern(separator, value, () => value.split(separator))
-          : value.split(text(separator))
-      spend(parts.length)
-      return { value: limit == null ? parts : parts.slice(0, number(limit, 'split')) }
-    }
-    default:
-      return null
-  }
+const FILE: Methods<Row> = {
+  asLink: ({ file }, args) => linkTo(file.path, first(args), true),
+  hasLink: (row, args, scope) => linksTo(row, first(args), scope),
+  hasProperty: ({ note }, args) => Object.hasOwn(note, words(args)),
+  hasTag: ({ file }, args) => hasTag(file.tags, args),
+  inFolder: ({ file }, args) => {
+    const folder = words(args).replace(/^\/+|\/+$/g, '')
+    return folder === '' || file.folder === folder || file.folder.startsWith(`${folder}/`)
+  },
 }
-function numberMethod(value: number, name: string, args: readonly Arg[]): { value: Val } | null {
-  switch (name) {
-    case 'abs':
-      return { value: Math.abs(value) }
-    case 'ceil':
-      return { value: Math.ceil(value) }
-    case 'floor':
-      return { value: Math.floor(value) }
-    case 'round': {
-      const digits = args[0] ? number(args[0](), 'round') : 0
-      const scale = 10 ** digits
-      return { value: Math.round(value * scale) / scale }
-    }
-    case 'toFixed':
-      return { value: value.toFixed(number(args[0]?.() ?? 0, 'toFixed')) }
-    case 'isEmpty':
-      return { value: false }
-    default:
-      return null
-  }
+const TASK: Methods<Row> = { hasTag: ({ task }, args) => hasTag(task?.tags ?? [], args) }
+const STRING: Methods<string> = {
+  contains: (on, args) => on.includes(words(args)),
+  containsAll: (on, args) =>
+    all(args)
+      .map(text)
+      .every((one) => on.includes(one)),
+  containsAny: (on, args) =>
+    all(args)
+      .map(text)
+      .some((one) => on.includes(one)),
+  startsWith: (on, args) => on.startsWith(words(args)),
+  endsWith: (on, args) => on.endsWith(words(args)),
+  isEmpty: (on) => on === '',
+  lower: (on) => on.toLowerCase(),
+  upper: (on) => on.toUpperCase(),
+  title: (on) => on.replace(/(^|\s)(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toUpperCase()),
+  trim: (on) => on.trim(),
+  reverse: (on) => Array.from(on).reverse().join(''),
+  repeat: (on, args) => {
+    const times = Math.max(0, numberFor('repeat', first(args)))
+    spendText(on.length * times)
+    return on.repeat(times)
+  },
+  slice: (on, args) => on.slice(...bounds(args)),
+  replace: (on, args) => {
+    const [pattern = null, replacement = null] = all(args)
+    const by = text(replacement)
+    spendText(on.length * by.length)
+    if (!(pattern instanceof RegExp)) return on.replaceAll(text(pattern), () => by)
+    return readPattern(pattern, on, () => on.replace(new RegExp(pattern), by))
+  },
+  split: (on, args) => {
+    const [by = null, limit = null] = all(args)
+    const parts = by instanceof RegExp ? readPattern(by, on, () => on.split(by)) : on.split(text(by))
+    spend(parts.length)
+    return limit === null ? parts : parts.slice(0, numberFor('split', limit))
+  },
 }
-function listMethod(list: readonly Val[], name: string, args: readonly Arg[], scope: Scope): { value: Val } | null {
-  const has = (wanted: Val) => list.some((one) => equal(one, wanted, scope))
-  switch (name) {
-    case 'contains':
-      return { value: has(args[0]?.() ?? null) }
-    case 'containsAll':
-      return { value: evaluated(args).every(has) }
-    case 'containsAny':
-      return { value: evaluated(args).some(has) }
-    case 'isEmpty':
-      return { value: list.length === 0 }
-    case 'filter': {
-      const keep = args[0]
-      if (!keep) throw new BasesError('filter() takes an expression')
-      return { value: list.filter((value, index) => truthy(keep({ value, index }))) as Value[] }
-    }
-    case 'map': {
-      const each = args[0]
-      if (!each) throw new BasesError('map() takes an expression')
-      return { value: list.map((value, index) => each({ value, index })) as Value[] }
-    }
-    case 'reduce': {
-      const step = args[0]
-      if (!step) throw new BasesError('reduce() takes an expression')
-      let acc = args[1]?.() ?? null
-      list.forEach((value, index) => {
-        acc = step({ value, index, acc })
-      })
-      return { value: acc }
-    }
-    case 'flat':
-      return { value: flattened(list) }
-    case 'join': {
-      const by = text(args[0]?.() ?? ',')
-      spend(stepsOfText(by.length * list.length))
-      return { value: textsOf(list).join(by) }
-    }
-    case 'reverse':
-      return { value: [...list].reverse() as Value[] }
-    case 'sort':
-      return {
-        value: [...list].sort((a, b) => sortCompare(a, b, scope.context.zone)) as Value[],
-      }
-    case 'unique':
-      spend((list.length * list.length) / 64)
-      return {
-        value: list.filter((one, at) => list.findIndex((other) => equal(one, other, scope)) === at) as Value[],
-      }
-    case 'slice': {
-      const [start, end] = evaluated(args)
-      return {
-        value: list.slice(number(start ?? 0, 'slice'), end == null ? undefined : number(end, 'slice')) as Value[],
-      }
-    }
-    case 'sum':
-      return { value: total(numbersOf(list)) }
-    case 'mean':
-    case 'average':
-      return { value: average(numbersOf(list)) }
-    case 'median':
-      return { value: median(numbersOf(list)) }
-    case 'stddev':
-      return { value: deviation(numbersOf(list)) }
-    case 'min':
-    case 'max': {
-      const present = list.filter((one) => one !== null)
-      if (!present.length) return { value: null }
-      const sorted = [...present].sort((a, b) => sortCompare(a, b, scope.context.zone))
-      return { value: (name === 'min' ? sorted[0] : sorted.at(-1)) ?? null }
-    }
-    default:
-      return null
-  }
+const NUMBER: Methods<number> = {
+  abs: Math.abs,
+  ceil: Math.ceil,
+  floor: Math.floor,
+  round: (on, args) => {
+    const scale = 10 ** (args.length ? numberFor('round', first(args)) : 0)
+    return Math.round(on * scale) / scale
+  },
+  toFixed: (on, args) => on.toFixed(numberFor('toFixed', first(args) ?? 0)),
+  isEmpty: () => false,
 }
-function dateMethod(written: DateValue, name: string, args: readonly Arg[], scope: Scope): { value: Val } | null {
-  const date = onClock(written, scope.context.zone)
-  switch (name) {
-    case 'date':
-      return { value: { kind: 'date', iso: date.iso } }
-    case 'format':
-      return { value: formatDate(date, text(args[0]?.() ?? 'YYYY-MM-DD')) }
-    case 'time':
-      return { value: formatDate(date, 'HH:mm:ss') }
-    case 'relative': {
-      const now = readDate(scope.context.now) ?? { kind: 'date', iso: scope.context.today }
-      return { value: relative(msOf(date), msOf(now)) }
-    }
-    case 'isEmpty':
-      return { value: false }
-    default:
-      return null
-  }
-}
-function objectMethod(object: Record<string, Value>, name: string): { value: Val } | null {
-  switch (name) {
-    case 'isEmpty':
-      return { value: Object.keys(object).length === 0 }
-    case 'keys':
-      return { value: Object.keys(object) }
-    case 'values':
-      return { value: Object.values(object) }
-    default:
-      return null
-  }
-}
-export function callMethod(receiver: Val, name: string, args: readonly Arg[], scope: Scope): Val {
-  const any = anyMethod(receiver, name, args)
-  if (any) return any.value
-  if (receiver === null) return name === 'isEmpty' ? true : null
-  let found: { value: Val } | null = null
-  if (receiver instanceof FileRef || receiver instanceof ThisRef) {
-    found = fileMethod(receiver.row, name, args, scope)
-  } else if (receiver instanceof TaskRef) {
-    found = name === 'hasTag' ? { value: hasTag(receiver.row.task?.tags ?? [], evaluated(args)) } : null
-  } else if (receiver instanceof NoteRef) {
-    found = objectMethod(receiver.row.note, name)
-  } else if (receiver instanceof RegExp) {
-    if (name === 'matches') {
-      const pattern = new RegExp(receiver.source, receiver.flags.replace('g', ''))
-      const value = text(args[0]?.() ?? null)
-      found = { value: readPattern(receiver, value, () => pattern.test(value)) }
-    }
-  } else if (typeof receiver === 'string') {
-    spend(1 + stepsOfText(receiver.length))
-    found = stringMethod(receiver, name, args)
-  } else if (typeof receiver === 'number') {
-    found = numberMethod(receiver, name, args)
-  } else if (typeof receiver === 'boolean') {
-    found = name === 'isEmpty' ? { value: false } : null
-  } else if (Array.isArray(receiver)) {
-    spend(1 + receiver.length)
-    found = listMethod(receiver, name, args, scope)
-  } else if (isDate(receiver)) {
-    found = dateMethod(receiver, name, args, scope)
-  } else if (isLink(receiver)) {
-    if (name === 'asFile') {
-      const row = fileOf(receiver, scope)
-      found = { value: row ? new FileRef(row) : null }
-    } else if (name === 'linksTo') {
-      const row = fileOf(receiver, scope)
-      found = { value: row ? linksTo(row, args[0]?.() ?? null, scope) : false }
-    } else {
-      spend(1 + stepsOfText(receiver.target.length))
-      found = stringMethod(receiver.target, name, args)
-    }
-  } else if (isObject(receiver)) {
-    found = objectMethod(receiver, name)
-  }
-  if (!found) throw new BasesError(`${kindName(receiver)} has no ${name}()`)
-  return found.value
-}
-function flattened(list: readonly Val[], out: Value[] = []): Value[] {
+function flattened(list: readonly Val[], out: Val[] = []): Val[] {
   spend(list.length)
   for (const one of list) {
     if (Array.isArray(one)) flattened(one, out)
-    else out.push(one as Value)
+    else out.push(one)
   }
   return out
+}
+const LIST: Methods<readonly Val[]> = {
+  contains: (on, args, scope) => {
+    const wanted = first(args)
+    return on.some((one) => equal(one, wanted, scope))
+  },
+  containsAll: (on, args, scope) => all(args).every((wanted) => on.some((one) => equal(one, wanted, scope))),
+  containsAny: (on, args, scope) => all(args).some((wanted) => on.some((one) => equal(one, wanted, scope))),
+  isEmpty: (on) => on.length === 0,
+  filter: (on, args) => {
+    const keep = stepOf('filter', args)
+    return on.filter((value, index) => truthy(keep({ value, index })))
+  },
+  map: (on, args) => {
+    const each = stepOf('map', args)
+    return on.map((value, index) => each({ value, index }))
+  },
+  reduce: (on, args) => {
+    const step = stepOf('reduce', args)
+    return on.reduce<Val>((acc, value, index) => step({ value, index, acc }), args[1]?.() ?? null)
+  },
+  flat: (on) => flattened(on),
+  join: (on, args) => {
+    const by = text(first(args) ?? ',')
+    spendText(by.length * on.length)
+    return textsOf(on).join(by)
+  },
+  reverse: (on) => [...on].reverse(),
+  sort: (on, _, { context }) => sorted(on, context.zone),
+  unique: (on, _, scope) => {
+    spend((on.length * on.length) / 64)
+    return on.filter((one, at) => on.findIndex((other) => equal(one, other, scope)) === at)
+  },
+  slice: (on, args) => on.slice(...bounds(args)),
+  sum,
+  mean,
+  average: mean,
+  median,
+  stddev,
+  min: (on, _, { context }) => extreme('min', on, context.zone),
+  max: (on, _, { context }) => extreme('max', on, context.zone),
+}
+const DATE: Methods<DateValue> = {
+  date: ({ iso }) => ({ kind: 'date', iso }),
+  format: (on, args) => formatDate(on, text(first(args) ?? 'YYYY-MM-DD')),
+  time: (on) => formatDate(on, 'HH:mm:ss'),
+  relative: (on, _, { context }) => relative(msOf(on), msOf(nowOf(context))),
+  isEmpty: () => false,
+}
+const LINK: Methods<LinkValue> = {
+  asFile: (on, _, scope) => {
+    const row = fileOf(on, scope)
+    return row && new Ref('file', row)
+  },
+  linksTo: (on, args, scope) => {
+    const row = fileOf(on, scope)
+    return row !== null && linksTo(row, first(args), scope)
+  },
+}
+const OBJECT: Methods<ValueRecord> = {
+  isEmpty: (on) => Object.keys(on).length === 0,
+  keys: (on) => Object.keys(on),
+  values: (on) => Object.values(on),
+}
+const PATTERN: Methods<RegExp> = {
+  matches: (on, args) => {
+    const value = words(args)
+    return readPattern(on, value, () => new RegExp(on.source, on.flags.replace('g', '')).test(value))
+  },
+}
+const BOOLEAN: Methods<boolean> = { isEmpty: () => false }
+
+export function callMethod(on: Val, name: string, args: Args, scope: Scope): Val {
+  const from = <T>(methods: Methods<T>, one: T): Val | undefined => held(methods, name)?.(one, args, scope)
+  const inText = (one: string) => {
+    spend(1)
+    spendText(one.length)
+    return from(STRING, one)
+  }
+  const own = (): Val | undefined => {
+    if (on === null) return name === 'isEmpty' ? true : null
+    if (on instanceof RegExp) return from(PATTERN, on)
+    if (on instanceof Ref) {
+      if (on.of === 'note') return from(OBJECT, on.row.note)
+      return from(on.of === 'task' ? TASK : FILE, on.row)
+    }
+    if (typeof on === 'string') return inText(on)
+    if (typeof on === 'number') return from(NUMBER, on)
+    if (typeof on === 'boolean') return from(BOOLEAN, on)
+    if (Array.isArray(on)) {
+      spend(1 + on.length)
+      return from(LIST, on)
+    }
+    if (isDate(on)) return from(DATE, onClock(on, scope.context.zone))
+    if (isLink(on)) return held(LINK, name) ? from(LINK, on) : inText(on.target)
+    return isObject(on) ? from(OBJECT, on) : undefined
+  }
+  const value = from(ANY, on) ?? own()
+  if (value === undefined) throw new BasesError(`${kindOf(on)} has no ${name}()`)
+  return value
 }

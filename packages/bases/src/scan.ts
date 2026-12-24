@@ -83,14 +83,6 @@ function under(open: Open[], line: string, isTask: boolean, task: ScannedTask | 
     owner.task.description = clipped(words, LONGEST_DESCRIPTION)
   }
 }
-function lineOf(content: string, at: number): number {
-  let lines = 0
-  for (let found = content.indexOf('\n'); found !== -1 && found < at; found = content.indexOf('\n', found + 1)) {
-    lines++
-  }
-  return lines
-}
-function clipped(text: string, most: number): string {
-  if (text.length <= most) return text
-  return Array.from(text).slice(0, most).join('')
-}
+const lineOf = (content: string, at: number): number => content.slice(0, at).split('\n').length - 1
+const clipped = (text: string, most: number): string =>
+  text.length <= most ? text : Array.from(text).slice(0, most).join('')

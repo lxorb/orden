@@ -1,22 +1,20 @@
+import { escaped } from './plain'
 import type { Row, Value } from './types'
 
 export const idText = (prefix: string, number: number): string => (prefix ? `${prefix}-${number}` : String(number))
 export function idNumber(value: Value | undefined, prefix: string): number | null {
   if (typeof value === 'number') return !prefix && Number.isInteger(value) ? value : null
   if (typeof value !== 'string') return null
-  const pattern = prefix ? new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(\\d+)$`, 'i') : /^(\d+)$/
-  const found = pattern.exec(value.trim())
-  return found?.[1] ? Number(found[1]) : null
+  const pattern = prefix ? new RegExp(`^${escaped(prefix)}-(\\d+)$`, 'i') : /^(\d+)$/
+  const found = pattern.exec(value.trim())?.[1]
+  return found ? Number(found) : null
 }
-export function nextId(rows: readonly Row[], property: string, prefix: string): string {
-  let highest = 0
-  for (const row of rows) {
-    if (row.kind !== 'note') continue
-    const number = idNumber(row.note[property], prefix)
-    if (number !== null && number > highest) highest = number
-  }
-  return idText(prefix, highest + 1)
+function nextNumber(rows: readonly Row[], property: string, prefix: string): number {
+  const used = rows.map((row) => (row.kind === 'note' ? (idNumber(row.note[property], prefix) ?? 0) : 0))
+  return used.reduce((most, one) => Math.max(most, one), 0) + 1
 }
+export const nextId = (rows: readonly Row[], property: string, prefix: string): string =>
+  idText(prefix, nextNumber(rows, property, prefix))
 const FORBIDDEN = '<>:"\\|?*'
 function spelledAlike(path: string): string[] {
   const names = path
@@ -50,7 +48,7 @@ export function idRepairs(
   missing = true,
 ): { row: Row; id: string }[] {
   const notes = rows.filter((row) => row.kind === 'note').sort(byPath)
-  let next = idNumber(nextId(notes, property, prefix), prefix) ?? 1
+  let next = nextNumber(notes, property, prefix)
   const seen = new Set<number>()
   const twins: Row[] = []
   const without: Row[] = []

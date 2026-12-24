@@ -270,9 +270,9 @@ describe('answering again', () => {
       readBase('views:\n  - type: table\n    name: T\n    sort:\n      - property: size\n        direction: ASC\n'),
     )
     const rows = [1, 2, 3].map((size) => noteRow(`n${size}.md`, { size }))
-    view.answer(rows, context)
+    view(rows, context)
     const changed = noteRow('n1.md', { size: 100 })
-    expect(view.answer([changed, ...rows.slice(1)], context).groups[0]?.rows.at(-1)).toBe(changed)
+    expect(view([changed, ...rows.slice(1)], context).groups[0]?.rows.at(-1)).toBe(changed)
   })
   test('starts again when the day changes', () => {
     const today = readBase('views:\n  - type: table\n    name: T\n    filters:\n      and:\n        - due == today()\n')

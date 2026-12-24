@@ -1,9 +1,10 @@
 import { BasesError } from '../errors'
-import type { Context, Row, Value } from '../types'
-import { callGlobal, GLOBALS } from './globals'
-import { fileField, indexed, member, taskField } from './members'
-import { type Arg, callMethod } from './methods'
-import { type Node, parseExpression } from './parse'
+import { held } from '../plain'
+import type { Context, Row } from '../types'
+import { globalNamed } from './globals'
+import { indexed, member } from './members'
+import { type Args, callMethod } from './methods'
+import { type BinaryOp, type Node, parseExpression } from './parse'
 import { evaluation, spend } from './pattern'
 import {
   add,
@@ -11,121 +12,73 @@ import {
   compare,
   equal,
   fieldOf,
-  FileRef,
-  isDuration,
-  NoteRef,
+  Ref,
   type Scope,
   settled,
+  signed,
   subtract,
-  TaskRef,
-  ThisRef,
   truthy,
   type Val,
   weigh,
 } from './runtime'
 
-type Fn = (scope: Scope) => Val
-const BOUND = new Set(['value', 'index', 'acc', 'values'])
-const READS_OTHERS = new Set(['asFile', 'linksTo', 'backlinks', 'hasLink', 'link'])
-export interface Compiled {
-  source: string
-  local: boolean
-  clock: boolean
-  formulas: string[]
-  run: (scope: Scope) => Val
-  evaluate: (row: Row | null, context: Context, formulas?: Record<string, string>) => Value
+export type Expression = (scope: Scope) => Val
+const NAMES: Record<string, Expression> = {
+  file: ({ row }) => row && new Ref('file', row),
+  note: ({ row }) => row && new Ref('note', row),
+  task: ({ row }) => (row?.task ? new Ref('task', row) : null),
+  this: ({ context }) => (context.this ? new Ref('this', context.this) : null),
+  formula: () => null,
 }
-interface Facts {
-  local: boolean
-  clock: boolean
-  formulas: Set<string>
+const ordered =
+  (holds: (by: number) => boolean) =>
+  (a: Val, b: Val, { context }: Scope): Val =>
+    holds(compare(a, b, context.zone) ?? NaN)
+const BINARY: Record<Exclude<BinaryOp, '&&' | '||'>, (a: Val, b: Val, scope: Scope) => Val> = {
+  '==': equal,
+  '!=': (a, b, scope) => !equal(a, b, scope),
+  '<': ordered((by) => by < 0),
+  '>': ordered((by) => by > 0),
+  '<=': ordered((by) => by <= 0),
+  '>=': ordered((by) => by >= 0),
+  '+': add,
+  '-': (a, b, { context }) => subtract(a, b, context.zone),
+  '*': (a, b) => arithmetic('*', a, b),
+  '/': (a, b) => arithmetic('/', a, b),
+  '%': (a, b) => arithmetic('%', a, b),
 }
-const CLOCK = new Set(['now', 'relative'])
-const literal =
-  (value: Val): Fn =>
-  () =>
-    value
-function compileName(name: string): Fn {
-  switch (name) {
-    case 'file':
-      return (scope) => (scope.row ? new FileRef(scope.row) : null)
-    case 'note':
-      return (scope) => (scope.row ? new NoteRef(scope.row) : null)
-    case 'task':
-      return (scope) => (scope.row?.task ? new TaskRef(scope.row) : null)
-    case 'this':
-      return (scope) => (scope.context.this ? new ThisRef(scope.context.this) : null)
-    case 'formula':
-      return () => null
-    default:
-      if (BOUND.has(name)) {
-        return (scope) => {
-          const locals = scope.locals
-          if (locals && name in locals) return locals[name] ?? null
-          return scope.row ? fieldOf(scope.row.note, name) : null
-        }
-      }
-      return (scope) => (scope.row ? fieldOf(scope.row.note, name) : null)
-  }
-}
-function compileMember(node: Extract<Node, { type: 'member' }>, facts: Facts): Fn {
-  const { name } = node
-  if (READS_OTHERS.has(name)) facts.local = false
-  if (node.object.type === 'name' && !BOUND.has(node.object.name)) {
-    switch (node.object.name) {
-      case 'formula':
-        facts.formulas.add(name)
-        return (scope) => (scope.row ? scope.formula(name, scope.row) : null)
-      case 'note':
-        return (scope) => (scope.row ? fieldOf(scope.row.note, name) : null)
-      case 'file':
-        return (scope) => (scope.row ? fileField(scope.row, name, scope) : null)
-      case 'task':
-        return (scope) => (scope.row?.task ? taskField(scope.row, name, scope) : null)
-    }
-  }
-  const object = compileNode(node.object, facts)
-  return (scope) => member(object(scope), name, scope)
-}
-const thunks = (args: readonly Fn[], scope: Scope): Arg[] =>
-  args.map(
-    (arg): Arg =>
-      (locals) =>
-        locals ? arg({ ...scope, locals: { ...scope.locals, ...locals } }) : arg(scope),
-  )
+const thunks = (args: readonly Expression[], scope: Scope): Args =>
+  args.map((arg) => (locals) => arg(locals ? { ...scope, locals: { ...scope.locals, ...locals } } : scope))
 const NODES_A_STEP = 32
 function sizeOf(part: unknown): number {
   if (typeof part !== 'object' || part === null) return 0
   return Object.values(part).reduce<number>((sum, one) => sum + sizeOf(one), 1)
 }
-function compileCall(node: Extract<Node, { type: 'call' }>, facts: Facts): Fn {
-  const args = node.args.map((arg) => compileNode(arg, facts))
-  const { callee } = node
-  if ((callee.type === 'name' || callee.type === 'member') && CLOCK.has(callee.name)) facts.clock = true
+function compileCall({ callee, args: written, at }: Extract<Node, { type: 'call' }>): Expression {
+  const args = written.map(compileNode)
   if (callee.type === 'name') {
-    const name = callee.name
-    if (!GLOBALS.has(name)) throw new BasesError(`There is no function ${name}()`, callee.at)
-    if (name === 'file' || name === 'random' || READS_OTHERS.has(name)) facts.local = false
-    if (name === 'today' && !args.length) return (scope) => ({ kind: 'date', iso: scope.context.today })
-    return (scope) => callGlobal(name, thunks(args, scope), scope)
+    const call = globalNamed(callee.name)
+    if (!call) throw new BasesError(`There is no function ${callee.name}()`, callee.at)
+    return (scope) => call(thunks(args, scope), scope)
   }
-  if (callee.type === 'member') {
-    if (READS_OTHERS.has(callee.name)) facts.local = false
-    const receiver = compileNode(callee.object, facts)
-    const name = callee.name
-    const each = Math.floor(sizeOf(node.args) / NODES_A_STEP)
-    return (scope) => {
-      const on = receiver(scope)
-      if (each > 0 && Array.isArray(on)) spend(on.length * each)
-      return callMethod(on, name, thunks(args, scope), scope)
-    }
+  if (callee.type !== 'member') throw new BasesError('Only a function or a method can be called', at)
+  const receiver = compileNode(callee.object)
+  const each = Math.floor(sizeOf(written) / NODES_A_STEP)
+  return (scope) => {
+    const on = receiver(scope)
+    if (Array.isArray(on)) spend(on.length * each)
+    return callMethod(on, callee.name, thunks(args, scope), scope)
   }
-  throw new BasesError('Only a function or a method can be called', node.at)
 }
-function compileNode(node: Node, facts: Facts): Fn {
+function compileMember(object: Node, name: string): Expression {
+  if (object.type === 'name' && object.name === 'formula') return ({ row, formula }) => row && formula(name, row)
+  const on = compileNode(object)
+  return (scope) => member(on(scope), name, scope)
+}
+function compileNode(node: Node): Expression {
   switch (node.type) {
     case 'literal':
-      return literal(node.value)
+      return () => node.value
     case 'regex': {
       let pattern: RegExp
       try {
@@ -133,150 +86,90 @@ function compileNode(node: Node, facts: Facts): Fn {
       } catch {
         throw new BasesError(`/${node.pattern}/ is not a pattern`)
       }
-      return literal(pattern)
+      return () => pattern
     }
     case 'list': {
-      const items = node.items.map((item) => compileNode(item, facts))
+      const items = node.items.map(compileNode)
       return (scope) => {
         spend(items.length)
-        return items.map((item) => item(scope)) as Value[]
+        return items.map((item) => item(scope))
       }
     }
     case 'object': {
-      const entries = node.entries.map(([key, value]) => [key, compileNode(value, facts)] as const)
+      const entries = node.entries.map(([key, value]) => [key, compileNode(value)] as const)
       return (scope) => Object.fromEntries(entries.map(([key, value]) => [key, settled(value(scope))]))
     }
-    case 'name':
-      if (node.name === 'this') facts.local = false
-      return compileName(node.name)
+    case 'name': {
+      const { name } = node
+      return (
+        held(NAMES, name) ??
+        (({ row, locals }) =>
+          (locals && Object.hasOwn(locals, name) ? locals[name] : row && fieldOf(row.note, name)) ?? null)
+      )
+    }
     case 'member':
-      return compileMember(node, facts)
+      return compileMember(node.object, node.name)
     case 'index': {
-      if (
-        node.object.type === 'name' &&
-        node.object.name === 'formula' &&
-        node.index.type === 'literal' &&
-        typeof node.index.value === 'string'
-      ) {
-        const name = node.index.value
-        facts.formulas.add(name)
-        return (scope) => (scope.row ? scope.formula(name, scope.row) : null)
-      }
-      const object = compileNode(node.object, facts)
-      const index = compileNode(node.index, facts)
+      if (node.index.type === 'literal' && typeof node.index.value === 'string')
+        return compileMember(node.object, node.index.value)
+      const [object, index] = [compileNode(node.object), compileNode(node.index)]
       return (scope) => indexed(object(scope), index(scope), scope)
     }
     case 'call':
-      return compileCall(node, facts)
+      return compileCall(node)
     case 'unary': {
-      const argument = compileNode(node.argument, facts)
+      const argument = compileNode(node.argument)
       if (node.op === '!') return (scope) => !truthy(argument(scope))
       const sign = node.op === '-' ? -1 : 1
-      return (scope) => {
-        const value = argument(scope)
-        if (typeof value === 'number') return sign * value
-        if (isDuration(value)) return { kind: 'duration', ms: sign * value.ms, months: sign * value.months }
-        if (value === null) return null
-        throw new BasesError(`Cannot negate ${typeof value}`)
-      }
-    }
-    case 'logical': {
-      const left = compileNode(node.left, facts)
-      const right = compileNode(node.right, facts)
-      return node.op === '&&'
-        ? (scope) => {
-            const value = left(scope)
-            return truthy(value) ? right(scope) : value
-          }
-        : (scope) => {
-            const value = left(scope)
-            return truthy(value) ? value : right(scope)
-          }
+      return (scope) => signed(argument(scope), sign)
     }
     case 'binary': {
-      const left = compileNode(node.left, facts)
-      const right = compileNode(node.right, facts)
-      switch (node.op) {
-        case '==':
-          return (scope) => equal(left(scope), right(scope), scope)
-        case '!=':
-          return (scope) => !equal(left(scope), right(scope), scope)
-        case '<':
-          return (scope) => (compare(left(scope), right(scope), scope.context.zone) ?? NaN) < 0
-        case '>':
-          return (scope) => (compare(left(scope), right(scope), scope.context.zone) ?? NaN) > 0
-        case '<=':
-          return (scope) => (compare(left(scope), right(scope), scope.context.zone) ?? NaN) <= 0
-        case '>=':
-          return (scope) => (compare(left(scope), right(scope), scope.context.zone) ?? NaN) >= 0
-        case '+':
-          return (scope) => add(left(scope), right(scope))
-        case '-':
-          return (scope) => subtract(left(scope), right(scope), scope.context.zone)
-        case '*':
-        case '/':
-        case '%': {
-          const op = node.op
-          return (scope) => arithmetic(op, left(scope), right(scope))
+      const { op } = node
+      const [left, right] = [compileNode(node.left), compileNode(node.right)]
+      if (op === '&&' || op === '||')
+        return (scope) => {
+          const value = left(scope)
+          return truthy(value) === (op === '&&') ? right(scope) : value
         }
-      }
+      const work = BINARY[op]
+      return (scope) => work(left(scope), right(scope), scope)
     }
   }
 }
-export function formulaReader(formulas: Record<string, string>): (name: string, row: Row, scope: Scope) => Val {
-  const compiled = new Map<string, Compiled>()
-  const cache = new WeakMap<Row, Map<string, Val>>()
-  const running = new Set<string>()
-  return (name, row, scope) => {
-    const kept = cache.get(row)?.get(name)
-    if (kept !== undefined) return kept
-    const source = Object.hasOwn(formulas, name) ? formulas[name] : undefined
-    if (source === undefined) return null
-    if (running.has(name)) throw new BasesError(`formula.${name} refers to itself`)
-    let formula = compiled.get(name)
-    if (!formula) {
-      formula = compile(source)
-      compiled.set(name, formula)
-    }
-    running.add(name)
-    try {
-      const value = formula.run({ ...scope, row, locals: null })
-      const forRow = cache.get(row) ?? new Map<string, Val>()
-      forRow.set(name, value)
-      cache.set(row, forRow)
-      return value
-    } finally {
-      running.delete(name)
-    }
-  }
+const MOST_KEPT = 4000
+const kept = new Map<string, Expression>()
+export function compile(source: string): Expression {
+  const known = kept.get(source)
+  if (known) return known
+  const run = compileNode(parseExpression(source))
+  const compiled: Expression = (scope) => evaluation(run, scope, weigh)
+  if (kept.size >= MOST_KEPT) kept.clear()
+  kept.set(source, compiled)
+  return compiled
 }
 export function scopeFor(row: Row | null, context: Context, formulas: Record<string, string> = {}): Scope {
-  const read = formulaReader(formulas)
+  const known = new WeakMap<Row, Map<string, Val>>()
+  const running = new Set<string>()
   const scope: Scope = {
     row,
     context,
     locals: null,
-    formula: (name, at) => read(name, at, scope),
+    formula: (name, at) => {
+      const made = known.get(at) ?? new Map<string, Val>()
+      known.set(at, made)
+      const value = made.get(name)
+      const source = held(formulas, name)
+      if (value !== undefined || source === undefined) return value ?? null
+      if (running.has(name)) throw new BasesError(`formula.${name} refers to itself`)
+      running.add(name)
+      try {
+        const now = compile(source)({ ...scope, row: at, locals: null })
+        made.set(name, now)
+        return now
+      } finally {
+        running.delete(name)
+      }
+    },
   }
   return scope
-}
-const MOST_KEPT = 4000
-const kept = new Map<string, Compiled>()
-export function compile(source: string): Compiled {
-  const known = kept.get(source)
-  if (known) return known
-  const facts: Facts = { local: true, clock: false, formulas: new Set() }
-  const node = compileNode(parseExpression(source), facts)
-  const run: Fn = (scope) => evaluation(node, scope, weigh)
-  const compiled: Compiled = {
-    source,
-    local: facts.local,
-    clock: facts.clock,
-    formulas: [...facts.formulas],
-    run,
-    evaluate: (row, context, formulas) => settled(run(scopeFor(row, context, formulas))),
-  }
-  if (kept.size >= MOST_KEPT) kept.clear()
-  kept.set(source, compiled)
-  return compiled
 }

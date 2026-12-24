@@ -8,60 +8,66 @@ const MOST_MS = 250
 const MOST_STEPS_ONE = 1e6
 const MOST_EVALUATING_MS = 500
 const STEPS_A_LOOK = 4096
-const measured = new WeakMap<RegExp, boolean>()
-export function patternAllowed(pattern: RegExp): boolean {
-  const kept = measured.get(pattern)
-  if (kept !== undefined) return kept
-  let allowed = false
+function onceEach(measure: (pattern: RegExp) => boolean): (pattern: RegExp) => boolean {
+  const kept = new WeakMap<RegExp, boolean>()
+  return (pattern) => {
+    const known = kept.get(pattern) ?? measure(pattern)
+    kept.set(pattern, known)
+    return known
+  }
+}
+const wildly = onceEach((pattern) => backtracksWildly(pattern.source, pattern.flags))
+export const patternAllowed = onceEach((pattern) => {
   try {
     const { open, ways } = patternCost(pattern.source, pattern.flags)
     let steps = ways
-    for (let one = 1; one <= open + 1 && steps <= MOST_STEPS; one++) {
-      steps *= LONGEST_VALUE / one
-    }
-    allowed = steps <= MOST_STEPS
+    for (let one = 1; one <= open + 1 && steps <= MOST_STEPS; one++) steps *= LONGEST_VALUE / one
+    return steps <= MOST_STEPS
   } catch {
-    // Nested past what a walk down it can hold, which is no pattern anybody wrote.
+    return false
   }
-  measured.set(pattern, allowed)
-  return allowed
+})
+function firstIn(value: unknown, look: (one: unknown) => string | null): string | null {
+  if (typeof value !== 'object' || value === null) return null
+  for (const one of Object.values(value)) {
+    const found = look(one)
+    if (found !== null) return found
+  }
+  return null
 }
 export function refusedPattern(base: unknown): string | null {
-  if (typeof base === 'string') {
-    if (!base.includes('/')) return null
-    try {
-      return refusedIn(parseExpression(base))
-    } catch {
-      return null
-    }
-  }
-  if (typeof base !== 'object' || base === null) return null
-  for (const value of Object.values(base)) {
-    const found = refusedPattern(value)
-    if (found !== null) return found
-  }
-  return null
-}
-function refusedIn(node: unknown): string | null {
-  if (typeof node !== 'object' || node === null) return null
-  const { type, pattern, flags } = node as { type?: unknown; pattern?: unknown; flags?: unknown }
-  if (type === 'regex' && typeof pattern === 'string' && typeof flags === 'string') {
-    try {
-      if (!patternAllowed(new RegExp(pattern, flags))) return `/${pattern}/`
-    } catch {
-      // Not a pattern: compiling says so.
-    }
+  if (typeof base !== 'string') return firstIn(base, refusedPattern)
+  if (!base.includes('/')) return null
+  try {
+    return refusedIn(parseExpression(base))
+  } catch {
     return null
   }
-  for (const value of Object.values(node)) {
-    const found = refusedIn(value)
-    if (found !== null) return found
-  }
-  return null
 }
+function refusedIn(node: unknown): string | null {
+  const { type, pattern, flags } = (node ?? {}) as { type?: unknown; pattern?: string; flags?: string }
+  if (type !== 'regex' || pattern === undefined) return firstIn(node, refusedIn)
+  return patternAllowed(new RegExp(pattern, flags)) ? null : `/${pattern}/`
+}
+
+function allowance(most: number) {
+  let since = Number.NEGATIVE_INFINITY
+  let spent = 0
+  return {
+    startsAt(now: number) {
+      if (now - since < 1000 && now >= since) return
+      since = now
+      spent = 0
+    },
+    took(ms: number) {
+      spent += Math.max(0, ms)
+    },
+    gone: () => spent >= most,
+  }
+}
+const matching = allowance(MOST_MS)
+const working = allowance(MOST_EVALUATING_MS)
 let guarding = 0
-let spent = 0
-let since = Number.NEGATIVE_INFINITY
 export function underGuard<T>(guarded: boolean | undefined, run: () => T): T {
   if (!guarded) return run()
   guarding++
@@ -71,59 +77,37 @@ export function underGuard<T>(guarded: boolean | undefined, run: () => T): T {
     guarding--
   }
 }
-const wild = new WeakMap<RegExp, boolean>()
-function wildly(pattern: RegExp): boolean {
-  let held = wild.get(pattern)
-  if (held === undefined) {
-    held = backtracksWildly(pattern.source, pattern.flags)
-    wild.set(pattern, held)
-  }
-  return held
-}
-export function readPattern<T>(pattern: RegExp, value: string, read: () => T): T {
-  if (guarding === 0) {
-    if (wildly(pattern)) throw refuse(`/${pattern.source}/ could take too long on this value`)
-    return read()
-  }
-  if (value.length > LONGEST_VALUE || !patternAllowed(pattern)) {
-    throw refuse(`/${pattern.source}/ could take too long on this value`)
-  }
-  const start = performance.now()
-  if (start - since >= 1000 || start < since) {
-    since = start
-    spent = 0
-  }
-  if (spent >= MOST_MS) throw refuse(`/${pattern.source}/ has run for long enough`)
-  try {
-    return read()
-  } finally {
-    spent += performance.now() - start
-  }
-}
-let evaluating = false
-let stepsOne = 0
-let stepsUnseen = 0
-let evaluatingMs = 0
-let lookedAt = 0
-let evaluatingSince = Number.NEGATIVE_INFINITY
 let refused = 0
 function refuse(message: string): BasesError {
   refused++
   return new BasesError(message)
 }
-const tooLong = (): BasesError => refuse('This takes too long to answer')
 export function refusing<T>(run: () => T): { value: T; partial: boolean } {
   const before = refused
   const value = run()
   return { value, partial: refused > before }
 }
+export function readPattern<T>(pattern: RegExp, value: string, read: () => T): T {
+  if (guarding ? value.length > LONGEST_VALUE || !patternAllowed(pattern) : wildly(pattern))
+    throw refuse(`/${pattern.source}/ could take too long on this value`)
+  if (!guarding) return read()
+  const start = performance.now()
+  matching.startsAt(start)
+  if (matching.gone()) throw refuse(`/${pattern.source}/ has run for long enough`)
+  try {
+    return read()
+  } finally {
+    matching.took(performance.now() - start)
+  }
+}
+let evaluating = false
+let stepsOne = 0
+let stepsUnseen = 0
+let lookedAt = 0
 export function evaluation<T, A>(run: (arg: A) => T, arg: A, weigh: (made: T) => void): T {
   if (guarding === 0 || evaluating) return run(arg)
   lookedAt = performance.now()
-  if (lookedAt - evaluatingSince >= 1000 || lookedAt < evaluatingSince) {
-    evaluatingSince = lookedAt
-    evaluatingMs = 0
-  }
+  working.startsAt(lookedAt)
   stepsOne = 0
   evaluating = true
   try {
@@ -136,15 +120,16 @@ export function evaluation<T, A>(run: (arg: A) => T, arg: A, weigh: (made: T) =>
 }
 export function spend(steps: number): void {
   if (guarding === 0 || !evaluating) return
-  if (!(stepsOne + steps <= MOST_STEPS_ONE)) throw tooLong()
+  const tooLong = 'This takes too long to answer'
+  if (!(stepsOne + steps <= MOST_STEPS_ONE)) throw refuse(tooLong)
   stepsOne += steps
   stepsUnseen += steps
   if (stepsUnseen >= STEPS_A_LOOK) {
     stepsUnseen = 0
     const now = performance.now()
-    evaluatingMs += Math.max(0, now - lookedAt)
+    working.took(now - lookedAt)
     lookedAt = now
   }
-  if (evaluatingMs >= MOST_EVALUATING_MS) throw tooLong()
+  if (working.gone()) throw refuse(tooLong)
 }
-export const stepsOfText = (length: number): number => length / 16
+export const spendText = (length: number): void => spend(length / 16)
