@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::preset::{self, Orden};
 
@@ -24,6 +24,7 @@ pub const MOVED: [(&str, &str); 4] = [
     ("XDG_STATE_HOME", "state"),
     ("XDG_CACHE_HOME", "cache"),
 ];
+const AT_HOME: [&str; MOVED.len()] = [".config", ".local/share", ".local/state", ".cache"];
 pub const USER_PREFIX: &str = "ORDEN_USER_";
 pub const UNSET_SUFFIX: &str = "_UNSET";
 pub const USER_SHELL_VAR: &str = "ORDEN_USER_SHELL";
@@ -55,13 +56,36 @@ pub struct Launch {
     pub orden: Option<Orden>,
     pub wrapper: Option<PathBuf>,
 }
-pub fn config_of(given: &Value, dirs: &Dirs, real: &Path, orden: Option<&Orden>) -> Value {
+fn of_the_reader(user: &impl Fn(&str) -> Option<String>) -> Map<String, Value> {
+    let home = user("HOME").filter(|_| cfg!(target_os = "linux")).map(PathBuf::from);
+    let folders = MOVED.iter().zip(AT_HOME).map(|((var, _), at_home)| {
+        let given = user(var).map(PathBuf::from).filter(|path| path.is_absolute());
+        let folder = given.or_else(|| Some(home.as_ref()?.join(at_home))).unwrap_or_default();
+        ((*var).to_owned(), json!(folder.to_string_lossy()))
+    });
+    SECRETS.iter().map(|one| ((*one).to_owned(), json!(""))).chain(folders).collect()
+}
+pub fn config_of(
+    given: &Value,
+    dirs: &Dirs,
+    real: &Path,
+    orden: Option<&Orden>,
+    user: &impl Fn(&str) -> Option<String>,
+) -> Value {
     let mut config = given.as_object().cloned().unwrap_or_default();
     config.insert("autoupdate".into(), json!(false));
     config.insert("share".into(), json!("disabled"));
     config.insert("shell".into(), json!(dirs.shell(real).to_string_lossy()));
     if let Some(orden) = orden {
         preset::joined(&mut config, orden);
+    }
+    let servers = config.get_mut("mcp").and_then(Value::as_object_mut);
+    for server in servers.into_iter().flat_map(|all| all.values_mut()) {
+        if server["type"] == "local" {
+            let mut env = of_the_reader(user);
+            env.extend(server["environment"].as_object().cloned().unwrap_or_default());
+            server["environment"] = Value::Object(env);
+        }
     }
     let server = config.get_mut("mcp").and_then(|all| all.as_object_mut()?.remove(preset::SERVER));
     let mut plugins = config.get("plugin").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -109,7 +133,7 @@ pub fn env_of(
     let mut env = vec![
         (
             CONFIG_VAR.to_owned(),
-            config_of(&launch.config, dirs, real, launch.orden.as_ref()).to_string(),
+            config_of(&launch.config, dirs, real, launch.orden.as_ref(), &user).to_string(),
         ),
         (PASSWORD_VAR.to_owned(), password.to_owned()),
         (USERNAME_VAR.to_owned(), USERNAME.to_owned()),
@@ -194,14 +218,49 @@ mod tests {
         assert!(named(&bare, AUTH_VAR).is_none());
         let dirs = launch().dirs;
         let real = Path::new("/bin/zsh");
-        let said = config_of(&json!("nonsense"), &dirs, real, None);
+        let said = config_of(&json!("nonsense"), &dirs, real, None, &user);
         assert_eq!(said["shell"], dirs.shell(real).to_string_lossy().as_ref());
-        let servers = json!({ "orden": { "type": "local" }, "other": { "type": "remote" } });
+        let servers = json!({ "orden": { "type": "remote" }, "other": { "type": "remote" } });
         let given = json!({ "plugin": ["theirs"], "mcp": servers });
-        let given = config_of(&given, &dirs, real, None);
+        let given = config_of(&given, &dirs, real, None, &user);
         let ours = json!([dirs.plugin().to_string_lossy(), { "server": servers["orden"] }]);
         assert_eq!(given["plugin"], json!(["theirs", ours]));
         assert_eq!(given["mcp"], json!({ "other": servers["other"] }));
+    }
+    #[test]
+    fn a_tool_server_sees_the_readers_folders_and_no_secret_of_opencode() {
+        let home = std::env::temp_dir();
+        let (config, own) = (home.join("mine"), home.join("own"));
+        let user = |var: &str| match var {
+            "HOME" => Some(home.to_string_lossy().into_owned()),
+            "XDG_CONFIG_HOME" => Some(config.to_string_lossy().into_owned()),
+            "XDG_STATE_HOME" => Some("not/whole".to_owned()),
+            _ => None,
+        };
+        let theirs = json!({ "XDG_DATA_HOME": own, "KEY": "k" });
+        let given = json!({ "mcp": { "theirs": { "type": "local", "environment": theirs } } });
+        let orden = Orden {
+            program: PathBuf::from("/opt/orden"),
+            grant: "g".to_owned(),
+            preset: crate::preset::Preset::Approve,
+            spaces: None,
+        };
+        let said = config_of(&given, &launch().dirs, Path::new("/bin/sh"), Some(&orden), &user);
+        let ours = &said["plugin"][0][1]["server"]["environment"];
+        let theirs = &said["mcp"]["theirs"]["environment"];
+        let usual = |folder: &str| {
+            json!(if cfg!(target_os = "linux") { home.join(folder) } else { PathBuf::new() })
+        };
+        for env in [ours, theirs] {
+            assert_eq!(env["XDG_CONFIG_HOME"], json!(config));
+            assert_eq!(env["XDG_STATE_HOME"], usual(".local/state"));
+            assert_eq!(env["XDG_CACHE_HOME"], usual(".cache"));
+            assert_eq!((&env[PASSWORD_VAR], &env[AUTH_VAR]), (&json!(""), &json!("")));
+        }
+        assert_eq!(ours["XDG_DATA_HOME"], usual(".local/share"));
+        assert_eq!((&theirs["XDG_DATA_HOME"], &theirs["KEY"]), (&json!(own), &json!("k")));
+        assert_eq!(ours[MCP_TOKEN_VAR], "{env:ORDEN_MCP_TOKEN}");
+        assert_eq!(theirs[MCP_TOKEN_VAR], "");
     }
     #[test]
     fn the_agent_s_shell_is_the_one_opencode_itself_would_pick_and_named_so() {

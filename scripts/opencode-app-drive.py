@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh
+from fresh_app import ended, fresh, places
 from native_app import config_of, endpoint, failed
 
 INVOKE = "const i = window.__TAURI_INTERNALS__;"
@@ -83,6 +83,9 @@ def main() -> int:
                 print(f"the engine's MCP servers: {json.dumps(mcp)}", flush=True)
                 if not (isinstance(mcp, dict) and ((mcp.get("body") or {}).get("orden") or {}).get("status") == "connected"):
                     wrong.append(f"Orden's own tools did not reach the engine: {json.dumps(mcp)}")
+                second = [str(one) for one in places(args.identifier)["local data"].glob(f"opencode/*/{args.identifier}")]
+                if second:
+                    wrong.append(f"the engine's tools started an Orden of their own, in {', '.join(second)}")
             app.eval(STOP, 30)
             code = process.poll()
     finally:
