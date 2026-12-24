@@ -138,6 +138,8 @@ export class NotePlane implements PlaneSurface {
     return this.canvas !== was
   }
   relinked(change: (canvas: Canvas) => Canvas): string | null {
+    this.follow()
+    if (change(this.canvas) === this.canvas) return null
     this.part()
     const before = this.note.text
     return this.edit(change, undefined, true) ? before : null
