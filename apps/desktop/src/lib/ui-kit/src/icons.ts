@@ -35,9 +35,7 @@ export function isKeptPicture(value: string | null | undefined): boolean {
 }
 export const MASKED = 'mask:'
 export function isKeptMask(value: string | null | undefined): boolean {
-  return (
-    !!value && value.length <= LONGEST_PICTURE && value.startsWith(MASKED) && isKeptPicture(value.slice(MASKED.length))
-  )
+  return !!value?.startsWith(MASKED) && value.length <= LONGEST_PICTURE && isKeptPicture(value.slice(MASKED.length))
 }
 export function readIcon(value: string | null | undefined): WrittenIcon | null {
   const said = (value ?? '').trim()
@@ -151,14 +149,11 @@ export function sameIcon(one: string | null, other: string | null): boolean {
   return JSON.stringify(mine) === JSON.stringify(yours)
 }
 export { ICON_COLOUR_KEY, ICON_KEY } from '@orden/scan/note'
-export function isIconTint(value: string | null | undefined): boolean {
-  const said = (value ?? '').trim().toLowerCase()
-  return !!said && ACCENTS.some((accent) => accent.id === said)
-}
 export function readTint(value: string | null | undefined): string | null {
   const said = (value ?? '').trim().toLowerCase()
-  return isIconTint(said) ? said : null
+  return ACCENTS.some((accent) => accent.id === said) ? said : null
 }
+export const isIconTint = (value: string | null | undefined): boolean => readTint(value) !== null
 export function initial(name: string): string {
   const first = name.trim().codePointAt(0)
   return first === undefined ? '·' : String.fromCodePoint(first).toUpperCase()

@@ -22,10 +22,7 @@ class Busy {
       return await work()
     } finally {
       this.depth -= 1
-      if (this.depth === 0) {
-        this.label = null
-        this.told = null
-      }
+      if (this.depth === 0) this.label = this.told = null
     }
   }
   tell(said: string | null) {

@@ -35,18 +35,14 @@
   const nests = $derived(foldable(items).length > 0)
   const holder = $derived(holderOf(rows, place))
   let list = $state<HTMLElement>()
-  function fold(row: OutlineRow<T>) {
-    if (row.kids) ontoggle(row.key)
-  }
   function press(event: MouseEvent, row: OutlineRow<T>) {
-    if (row.kids && onTwist(event)) fold(row)
+    if (row.kids && onTwist(event)) ontoggle(row.key)
     else onopen(row.index)
   }
   const indexOf = (row: HTMLElement) => Number(row.dataset.index ?? -1)
   function sideways(key: string, at: HTMLElement): boolean {
     const here = at.dataset.path
-    if (here === undefined) return false
-    if (key !== 'ArrowRight' && key !== 'ArrowLeft') return false
+    if (here === undefined || (key !== 'ArrowRight' && key !== 'ArrowLeft')) return false
     const step = treeStep(
       key,
       rows.map((row) => ({ path: row.path, folder: row.kids, open: row.open })),
@@ -55,12 +51,10 @@
     if (!step) return false
     const row = rows.find((one) => one.path === step.path)
     if (step.do === 'stand') list?.querySelector<HTMLElement>(`[data-path="${step.path}"]`)?.focus()
-    else if (row) fold(row)
+    else if (row?.kids) ontoggle(row.key)
     return true
   }
-  function full(event: PointerEvent) {
-    const row = event.currentTarget
-    if (!(row instanceof HTMLElement)) return
+  function full({ currentTarget: row }: PointerEvent & { currentTarget: HTMLElement }) {
     const words = row.querySelector<HTMLElement>('.orden-row-label')
     if (words && words.scrollWidth > words.clientWidth + 1) row.title = words.textContent
     else row.removeAttribute('title')
@@ -87,7 +81,7 @@
 
 <ul
   bind:this={list}
-  class="outline-tree"
+  class="outline-tree orden-plain-list"
   role="tree"
   aria-label={label}
   use:roving={{
@@ -145,9 +139,7 @@
 
 <style>
   ul {
-    list-style: none;
-    margin: 0;
-    padding: 2px 0 0;
+    padding-top: 2px;
   }
   .heading {
     position: relative;
