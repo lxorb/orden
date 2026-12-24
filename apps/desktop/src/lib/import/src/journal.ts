@@ -5,9 +5,9 @@ import { Names, safeName } from './names'
 import type { ImportPlan } from './plan'
 import type { Source } from './sources'
 import { pageOf, wordsIn } from './html'
-import { counted } from './counted'
+import { lostLine, missingLine } from './counted'
 import { decoded } from './words'
-import { attachmentsMissing } from '../../ui-kit/src/api'
+import { nameOf } from '../../platform/src/api'
 
 const ENTRY = /(^|\/)entries\/[^/]+\.html?$/i
 const RESOURCE = /(^|\/)resources\/[^/]+$/i
@@ -30,11 +30,7 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
   let heic = 0
   let missing = 0
   const skipped: string[] = []
-  const held = new Set(
-    sources
-      .filter((one) => RESOURCE.test(one.path))
-      .map((one) => (one.path.split('/').pop() ?? one.path).toLowerCase()),
-  )
+  const held = new Set(sources.filter((one) => RESOURCE.test(one.path)).map((one) => nameOf(one.path).toLowerCase()))
   for (const source of sources) {
     if (!ENTRY.test(source.path)) continue
     const entry = entryOf(await source.text(), source.path)
@@ -61,36 +57,32 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
         return { to: null }
       }
       if (/\.json$/i.test(source.path)) return { to: null }
-      const name = source.path.split('/').pop() ?? source.path
+      const name = nameOf(source.path)
       if (HEIC.test(name)) heic += 1
       return { to: names.free(`assets/${safeName(name)}`) }
     },
   })
-  if (heic) {
-    plan.lost.push(counted(heic, 'picture', 'pictures') + ' came as HEIC, which nothing but Apple shows')
-  }
-  if (drawn) {
-    plan.lost.push(
-      counted(drawn, 'mood or activity card is a drawing', 'mood and activity cards are drawings') +
-        ', so only ' +
-        (drawn === 1 ? 'its' : 'their') +
-        ' words come over',
-    )
-  }
-  if (missing) plan.lost.push(attachmentsMissing(missing))
+  plan.lost.push(
+    ...lostLine(heic, 'picture', 'pictures', ' came as HEIC, which nothing but Apple shows'),
+    ...lostLine(
+      drawn,
+      'mood or activity card is a drawing, so only its',
+      'mood and activity cards are drawings, so only their',
+      ' words come over',
+    ),
+    ...missingLine(missing),
+  )
   return { ...plan, skipped }
 }
 function resourcesOf(media: readonly string[]): string[] {
   const named = media
     .filter((source) => /(^|\/)resources\//i.test(source))
-    .map((source) => decoded(source.split(/[?#]/)[0]?.split('/').pop() ?? ''))
+    .map((source) => decoded(nameOf(source.split(/[?#]/)[0] ?? '')))
   return [...new Set(named)].filter(Boolean)
 }
 function nameFor(entry: Entry, path: string): string {
   const said = [entry.date, entry.title].filter(Boolean).join(' ')
-  if (said) return safeName(said)
-  const name = path.split('/').pop() ?? path
-  return safeName(name.replace(/\.html?$/i, ''))
+  return safeName(said || nameOf(path).replace(/\.html?$/i, ''))
 }
 function entryOf(html: string, path: string): Entry {
   const page = pageOf(html)
@@ -100,10 +92,9 @@ function entryOf(html: string, path: string): Entry {
   const drawn = [...page.querySelectorAll('div[class]')].filter((one) => DRAWN.test(one.className)).length
   header?.remove()
   title?.remove()
-  const name = path.split('/').pop() ?? path
   const markdown = htmlToMarkdown(page.innerHTML, { fileTargets: true, appTargets: true, plainTasks: true })
   return {
-    date: dayOf(DAY.exec(name)?.[1]) ?? dayOf(wordsIn(header)),
+    date: dayOf(DAY.exec(nameOf(path))?.[1]) ?? dayOf(wordsIn(header)),
     title: wordsIn(title),
     body: withMedia(markdown, media),
     drawn,
@@ -111,8 +102,6 @@ function entryOf(html: string, path: string): Entry {
   }
 }
 function withMedia(markdown: string, media: readonly string[]): string {
-  const left = media.filter(
-    (source) => !source.startsWith('data:') && !markdown.includes(source.split('/').pop() ?? source),
-  )
+  const left = media.filter((source) => !source.startsWith('data:') && !markdown.includes(nameOf(source)))
   return [markdown, ...[...new Set(left)].map((source) => `![](${destination(source)})`)].filter(Boolean).join('\n\n')
 }

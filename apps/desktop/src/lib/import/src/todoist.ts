@@ -4,11 +4,13 @@ import { NO_PRIORITY, type Priority, type Remind, type TaskFields } from '@orden
 import { asWords } from '@orden/markdown/words'
 import { readCsv } from './csv'
 import { dayOf, wallClock } from './meta'
+import { given, list, oneLine, parsedJson, type Said, written } from './said'
 import { safeName } from './names'
 import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
-import { isRecord } from '../../platform/src/api'
-import { linkWords } from './words'
+import { grouped } from '../../link-index/src/api'
+import { asRecord, isRecord, nameOf } from '../../platform/src/api'
+import { clockTime, linkWords } from './words'
 
 interface Project {
   id: string
@@ -64,15 +66,9 @@ export function tagOf(label: string): string {
 export function clockOf(written: string): { time?: string; rest: string } {
   const found = /\s+(?:at|@)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?(?=\s|$)/i.exec(written)
   if (!found) return { rest: written }
-  let hour = Number(found[1])
-  const minute = Number(found[2] ?? 0)
-  const half = found[3]?.toLowerCase()
-  if (half === 'pm' && hour < 12) hour += 12
-  if (half === 'am' && hour === 12) hour = 0
-  if (hour > 23 || minute > 59) return { rest: written }
-  const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
-  const rest = `${written.slice(0, found.index)}${written.slice(found.index + found[0].length)}`
-  return { time, rest }
+  const time = clockTime(found[1] ?? '', found[2], found[3])
+  if (time === null) return { rest: written }
+  return { time, rest: `${written.slice(0, found.index)}${written.slice(found.index + found[0].length)}` }
 }
 export function ruleOf(written: string): string | null {
   const said = clockOf(written)
@@ -91,8 +87,6 @@ function linesOf(task: Task, children: ReadonlyMap<string, Task[]>, depth: numbe
   const pad = '  '.repeat(depth)
   const rule = task.repeats ? ruleOf(task.repeats) : null
   if (task.repeats && !rule) kept.words += 1
-  const time = task.time ?? (rule && task.repeats ? clockOf(task.repeats).time : undefined)
-  const { duration } = task
   const fields: TaskFields = {
     text: asWords(oneLine(task.text)).replace(/(^|\s)@([\p{L}\p{N}_/-]+)/gu, '$1#$2'),
     status: task.done ? 'x' : ' ',
@@ -103,28 +97,26 @@ function linesOf(task: Task, children: ReadonlyMap<string, Task[]>, depth: numbe
     tags: task.labels.map(tagOf).filter(Boolean),
     dependsOn: [],
     fields: {},
-    ...(task.due ? { start: task.due } : {}),
-    ...(time ? { time } : {}),
-    ...(task.zone ? { zone: task.zone } : {}),
-    ...(rule ? { recurrence: rule } : {}),
-    ...(task.deadline ? { deadline: task.deadline } : {}),
-    ...(duration ? { duration } : {}),
-    ...(task.assignee ? { assignee: asWords(task.assignee) } : {}),
-    ...(task.done ? { completed: task.done } : {}),
+    ...given({
+      start: task.due,
+      time: task.time ?? (rule && task.repeats ? clockOf(task.repeats).time : undefined),
+      zone: task.zone,
+      recurrence: rule,
+      deadline: task.deadline,
+      duration: task.duration,
+      assignee: asWords(task.assignee ?? ''),
+      completed: task.done,
+    }),
   }
   const under = `${pad}  `
-  const lines = [taskLine(fields, `${pad}- `)]
-  for (const line of task.description.split(/\r?\n/)) if (line.trim()) lines.push(`${under}${inert(line.trimEnd())}`)
+  const inside = (text: string) =>
+    text.split(/\r?\n/).flatMap((line) => (line.trim() ? [`${under}${inert(line.trimEnd())}`] : []))
+  const lines = [taskLine(fields, `${pad}- `), ...inside(task.description)]
   if (task.repeats && !rule) lines.push(`${under}Todoist: ${asWords(task.repeats)}`)
-  for (const comment of task.comments) {
-    const [first = '', ...rest] = comment.text.split(/\r?\n/)
-    lines.push(`${under}${comment.at ? `${comment.at}: ` : ''}${inert(first.trimEnd())}`)
-    for (const line of rest) if (line.trim()) lines.push(`${under}${inert(line.trimEnd())}`)
-  }
+  for (const { at, text } of task.comments) lines.push(...inside(at ? `${at}: ${text}` : text))
   for (const child of children.get(task.id) ?? []) lines.push(...linesOf(child, children, depth + 1, kept))
   return lines
 }
-const oneLine = (said: string) => said.replace(/\s*[\r\n]+\s*/g, ' ').trim()
 const inert = (line: string) => wordsOf(line).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[(.)\]/, '$1\\[$2]')
 function wordsOf(line: string): string {
   let out = ''
@@ -136,14 +128,9 @@ function wordsOf(line: string): string {
   return out + asWords(line.slice(at))
 }
 const ANGLED_LINK = /\[((?:\\.|[^\\[\]\n])*)\]\(<([^<>\n]*)>\)/g
-function aboutLines(about: readonly string[] | undefined): string[] {
-  const out: string[] = []
-  for (const one of about ?? []) {
-    if (!one.trim()) continue
-    if (out.length) out.push('')
-    out.push(one.replace(/\r\n?/g, '\n').trim())
-  }
-  return out.length ? out.join('\n').split('\n').map(inert) : []
+function aboutLines(about: readonly string[] = []): string[] {
+  const said = about.map((one) => one.replace(/\r\n?/g, '\n').trim()).filter(Boolean)
+  return said.length ? said.join('\n\n').split('\n').map(inert) : []
 }
 interface Kept {
   words: number
@@ -167,15 +154,9 @@ export function planOf(account: Account): ImportPlan {
     const folder = folderOf(project)
     return parents.has(project.id) ? `${folder}/${name}` : folder
   }
-  const children = new Map<string, Task[]>()
-  for (const task of account.tasks) {
-    if (!task.parent) continue
-    const gathered = children.get(task.parent)
-    if (gathered) gathered.push(task)
-    else children.set(task.parent, [task])
-  }
-  for (const list of children.values()) list.sort(byOrder)
-  const byId = new Map(account.tasks.map((one) => [one.id, one]))
+  const tasks = [...account.tasks].sort(byOrder)
+  const children = grouped(tasks, (one) => (one.parent ? [one.parent] : []))
+  const byId = new Map(tasks.map((one) => [one.id, one]))
   const atTop = (task: Task): boolean => {
     if (!task.parent || !byId.has(task.parent)) return true
     const seen = new Set<string>()
@@ -186,14 +167,13 @@ export function planOf(account: Account): ImportPlan {
     }
     return false
   }
-  const top = account.tasks.filter(atTop).sort(byOrder)
-  const elsewhere = top.filter((one) => !projects.has(one.project))
-  const all: Project[] = elsewhere.length
+  const top = grouped(tasks.filter(atTop), (one) => [projects.has(one.project) ? one.project : ELSEWHERE])
+  const all: Project[] = top.has(ELSEWHERE)
     ? [...account.projects, { id: ELSEWHERE, name: 'Todoist', inbox: false }]
     : account.projects
   const files: Planned[] = []
   for (const project of all) {
-    const own = project.id === ELSEWHERE ? elsewhere : top.filter((one) => one.project === project.id)
+    const own = top.get(project.id) ?? []
     const sections = account.sections.filter((one) => one.project === project.id).sort(byOrder)
     const lines: string[] = aboutLines(project.about)
     if (lines.length) lines.push('')
@@ -235,22 +215,17 @@ function csvDate(said: string): { due: string; time?: string } | null {
     : { due }
 }
 function attachmentsIn(said: string): string {
-  return said.replace(/\[\[file\s+(\{.*?\})\]\]/gs, (whole, json: string) => {
-    try {
-      const file: unknown = JSON.parse(json)
-      return isRecord(file) ? linkTo(file) || whole : whole
-    } catch {
-      return whole
-    }
-  })
+  return said.replace(/\[\[file\s+(\{.*?\})\]\]/gs, (whole, json: string) => linkTo(parsedJson(json)) || whole)
 }
-function linkTo(file: Json): string {
+function linkTo(said: unknown): string {
+  const file = asRecord(said)
   const url = text(file.file_url) || text(file.url)
   if (!url) return ''
   const name = text(file.file_name) || text(file.title) || url
   const target = /[\s()<>]/.test(url) ? `<${url.replace(/[<>]/g, encodeURIComponent)}>` : url
   return `[${linkWords(name)}](${target})`
 }
+const priorityOf = (said: number): Priority => (said >= 1 && said <= 4 ? (said as Priority) : NO_PRIORITY)
 const personOf = (said: string) => said.replace(/\s*\(\d+\)\s*$/, '').trim()
 export function csvProject(name: string, text: string, at: number): Account {
   const project: Project = { id: `csv-${at}`, name, inbox: /^inbox$/i.test(name), about: [] }
@@ -287,25 +262,25 @@ export function csvProject(name: string, text: string, at: number): Account {
     const indent = Math.max(1, Number(column(row, 'INDENT')) || 1)
     open.length = Math.min(open.length, indent - 1)
     const parent = open.at(-1)
-    const priority = Number(column(row, 'PRIORITY'))
     const date = column(row, 'DATE')
     const when = csvDate(date)
     const duration = Number(column(row, 'DURATION')) * (column(row, 'DURATION_UNIT').toLowerCase() === 'day' ? 1440 : 1)
-    const deadline = csvDate(column(row, 'DEADLINE'))
-    const assignee = personOf(column(row, 'RESPONSIBLE'))
     const task: Task = {
       id: `${project.id}-t${index}`,
       project: project.id,
-      ...(section ? { section: section.id } : {}),
-      ...(parent ? { parent: parent.id } : {}),
       text: column(row, 'CONTENT'),
       description: column(row, 'DESCRIPTION'),
-      priority: priority >= 1 && priority <= 4 ? (priority as Priority) : NO_PRIORITY,
-      ...(when ?? {}),
-      ...(date && !when ? { repeats: date } : {}),
-      ...(deadline ? { deadline: deadline.due } : {}),
-      ...(duration > 0 ? { duration } : {}),
-      ...(assignee ? { assignee } : {}),
+      priority: priorityOf(Number(column(row, 'PRIORITY'))),
+      ...given({
+        section: section?.id,
+        parent: parent?.id,
+        due: when?.due,
+        time: when?.time,
+        repeats: when ? null : date,
+        deadline: csvDate(column(row, 'DEADLINE'))?.due,
+        duration: Math.max(0, duration),
+        assignee: personOf(column(row, 'RESPONSIBLE')),
+      }),
       labels: [],
       order: index,
       remind: [],
@@ -326,7 +301,9 @@ export async function readTodoistFiles(sources: readonly Source[]): Promise<Impo
       skipped.push(source.path)
       continue
     }
-    const name = (source.path.split('/').pop() ?? source.path).replace(/\.csv$/i, '').replace(/\s*\[\d+\]$/, '')
+    const name = nameOf(source.path)
+      .replace(/\.csv$/i, '')
+      .replace(/\s*\[\d+\]$/, '')
     const one = csvProject(name, text, at++)
     account.projects.push(...one.projects)
     account.sections.push(...one.sections)
@@ -343,11 +320,10 @@ export type Fetch = (
   status: number
   json(): Promise<unknown>
 }>
-type Json = Record<string, unknown>
-const text = (value: unknown) => (typeof value === 'string' ? value : '')
+const text = written
 const id = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value) : '')
-async function pages(get: Fetch, token: string, path: string, list = 'results'): Promise<Json[]> {
-  const out: Json[] = []
+async function pages(get: Fetch, token: string, path: string, rows = 'results'): Promise<Said[]> {
+  const out: Said[] = []
   let cursor: string | null = null
   for (let page = 0; page < 500; page++) {
     const join = path.includes('?') ? '&' : '?'
@@ -355,12 +331,13 @@ async function pages(get: Fetch, token: string, path: string, list = 'results'):
     const response = await get(url, { headers: { Authorization: `Bearer ${token}` } })
     if (response.status === 401 || response.status === 403) throw new Error(REFUSED)
     if (!response.ok) throw new Error(UNREACHABLE)
-    const said: unknown = await response.json().catch(() => {
-      throw new Error(UNREACHABLE)
-    })
-    const rows = isRecord(said) ? said[list] : null
-    if (Array.isArray(rows)) out.push(...rows.filter(isRecord))
-    cursor = isRecord(said) && typeof said.next_cursor === 'string' ? said.next_cursor : null
+    const said = asRecord(
+      await response.json().catch(() => {
+        throw new Error(UNREACHABLE)
+      }),
+    )
+    out.push(...list(said[rows]))
+    cursor = text(said.next_cursor) || null
     if (!cursor) break
   }
   return out
@@ -382,55 +359,43 @@ function dueOf(due: unknown): Pick<Task, 'due' | 'time' | 'zone' | 'repeats'> {
   }
   return { due: day, time: `${clock[1]}:${clock[2]}`, ...repeats }
 }
-function taskOf(
-  row: Json,
-  people: ReadonlyMap<string, string>,
-  remind: Remind[],
-  comments: Comment[],
-  finished = false,
-): Task {
-  const priority = Number(row.priority)
-  const deadline = isRecord(row.deadline) ? text(row.deadline.date).slice(0, 10) : ''
-  const duration = isRecord(row.duration)
-    ? Number(row.duration.amount) * (text(row.duration.unit) === 'day' ? 1440 : 1)
-    : 0
-  const assignee = people.get(id(row.responsible_uid))
-  const done = dayOf(text(row.completed_at))
+function taskOf(row: Said, people: ReadonlyMap<string, string>, remind: Remind[], comments: Comment[]): Task {
+  const lasts = asRecord(row.duration)
   return {
     id: id(row.id),
     project: id(row.project_id),
-    ...(id(row.section_id) ? { section: id(row.section_id) } : {}),
-    ...(id(row.parent_id) ? { parent: id(row.parent_id) } : {}),
     text: text(row.content),
     description: text(row.description),
-    priority: priority >= 1 && priority <= 4 ? ((5 - priority) as Priority) : NO_PRIORITY,
+    priority: priorityOf(5 - Number(row.priority)),
     ...dueOf(row.due),
-    ...(deadline ? { deadline } : {}),
-    ...(duration > 0 ? { duration } : {}),
+    ...given({
+      section: id(row.section_id),
+      parent: id(row.parent_id),
+      deadline: text(asRecord(row.deadline).date).slice(0, 10),
+      duration: Math.max(0, Number(lasts.amount) * (lasts.unit === 'day' ? 1440 : 1)),
+      done: row.checked === true ? dayOf(row.completed_at) : null,
+      assignee: people.get(id(row.responsible_uid)),
+    }),
     labels: Array.isArray(row.labels) ? row.labels.map(text).filter(Boolean) : [],
     order: Number(row.child_order) || 0,
-    ...((row.checked === true || finished) && done ? { done } : {}),
-    ...(assignee ? { assignee } : {}),
     remind,
     comments,
   }
 }
-function remindOf(row: Json): Remind | null {
+function remindOf(row: Said): Remind | null {
   if (row.is_deleted === true) return null
   if (text(row.type) === 'relative' && typeof row.minute_offset === 'number') return { before: row.minute_offset }
-  const at = isRecord(row.due) ? text(row.due.date) : ''
+  const due = asRecord(row.due)
+  const at = text(due.date)
   const found = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(at)
   if (!found?.[1] || !found[2]) return null
-  const zone = isRecord(row.due) ? text(row.due.timezone) : ''
-  const local = /Z$/i.test(at) ? (wallClock(new Date(at), zone) ?? wallClock(new Date(at))) : null
+  const local = /Z$/i.test(at) ? (wallClock(new Date(at), text(due.timezone)) ?? wallClock(new Date(at))) : null
   return local ? { at: local.day, time: local.time } : { at: found[1], time: found[2] }
 }
-function commentOf(row: Json): Comment {
-  const file = isRecord(row.file_attachment) ? linkTo(row.file_attachment) : ''
-  const link = file ? ` ${file}` : ''
-  const at = dayOf(text(row.posted_at))
-  return { text: `${text(row.content)}${link}`.trim(), ...(at ? { at } : {}) }
-}
+const commentOf = (row: Said): Comment => ({
+  text: `${text(row.content)} ${linkTo(row.file_attachment)}`.trim(),
+  ...given({ at: dayOf(row.posted_at) }),
+})
 export interface ApiOptions {
   completed?: boolean
   now?: Date
@@ -440,9 +405,9 @@ export async function readTodoistAccount(get: Fetch, token: string, options: Api
     pages(get, token, '/projects'),
     pages(get, token, '/sections'),
     pages(get, token, '/tasks'),
-    pages(get, token, '/reminders').catch(() => [] as Json[]),
+    pages(get, token, '/reminders').catch(() => []),
   ])
-  let done: Json[] = []
+  let done: Said[] = []
   if (options.completed) {
     const until = options.now ?? new Date()
     const since = new Date(until.getTime() - 89 * 86_400_000)
@@ -455,48 +420,34 @@ export async function readTodoistAccount(get: Fetch, token: string, options: Api
   }
   const people = new Map<string, string>()
   for (const project of projects.filter((one) => one.is_shared === true)) {
-    for (const person of await pages(get, token, `/projects/${id(project.id)}/collaborators`).catch(
-      () => [] as Json[],
-    )) {
-      people.set(id(person.id), text(person.name) || text(person.email))
-    }
+    const those = await pages(get, token, `/projects/${id(project.id)}/collaborators`).catch(() => [])
+    for (const one of those) people.set(id(one.id), text(one.name) || text(one.email))
   }
-  const remindOfTask = new Map<string, Remind[]>()
-  for (const row of reminders) {
-    const one = remindOf(row)
-    if (one) {
-      const gathered = remindOfTask.get(id(row.item_id))
-      if (gathered) gathered.push(one)
-      else remindOfTask.set(id(row.item_id), [one])
-    }
-  }
+  const reminds = grouped(reminders, (one) => [id(one.item_id)])
   const tasks: Task[] = []
-  for (const [at, row] of [...open, ...done].entries()) {
+  for (const row of [...open, ...done.map((one): Said => ({ ...one, checked: true }))]) {
     const comments =
       Number(row.note_count) > 0
         ? (await pages(get, token, `/comments?task_id=${encodeURIComponent(id(row.id))}`)).map(commentOf)
         : []
-    const finished = at >= open.length
-    tasks.push(taskOf(row, people, remindOfTask.get(id(row.id)) ?? [], comments, finished))
+    const remind = (reminds.get(id(row.id)) ?? []).flatMap((one) => remindOf(one) ?? [])
+    tasks.push(taskOf(row, people, remind, comments))
   }
+  const live = (one: Said) => one.is_archived !== true && one.is_deleted !== true
   return {
-    projects: projects
-      .filter((one) => one.is_archived !== true && one.is_deleted !== true)
-      .map((one) => ({
-        id: id(one.id),
-        name: text(one.name),
-        ...(id(one.parent_id) ? { parent: id(one.parent_id) } : {}),
-        inbox: one.inbox_project === true || one.is_inbox_project === true,
-        about: [text(one.description)],
-      })),
-    sections: sections
-      .filter((one) => one.is_archived !== true && one.is_deleted !== true)
-      .map((one) => ({
-        id: id(one.id),
-        project: id(one.project_id),
-        name: text(one.name),
-        order: Number(one.section_order) || 0,
-      })),
+    projects: projects.filter(live).map((one) => ({
+      id: id(one.id),
+      name: text(one.name),
+      ...given({ parent: id(one.parent_id) }),
+      inbox: one.inbox_project === true || one.is_inbox_project === true,
+      about: [text(one.description)],
+    })),
+    sections: sections.filter(live).map((one) => ({
+      id: id(one.id),
+      project: id(one.project_id),
+      name: text(one.name),
+      order: Number(one.section_order) || 0,
+    })),
     tasks,
   }
 }

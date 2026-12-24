@@ -2,11 +2,13 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { readTask } from '@orden/markdown/task-line'
 import { readEvernote } from './evernote'
-import { md5 } from './md5'
+import { md5 as md5Bytes } from '@noble/hashes/legacy.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { file, noteAt } from './fixtures'
 
 const PICTURE = Uint8Array.from([1, 2, 3, 4])
 const BASE64 = 'AQIDBA=='
+const md5 = (bytes: Uint8Array): string => bytesToHex(md5Bytes(bytes))
 const HASH = md5(PICTURE)
 function enex(notes: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>

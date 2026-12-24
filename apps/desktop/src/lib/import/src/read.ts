@@ -1,10 +1,12 @@
 import type { FormatId, ImportPlan } from './plan'
 import type { Source } from './sources'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
+import { asRecord, isRecord, nameOf } from '../../platform/src/api'
 import { isNoteFile } from './folder'
 import { hasNotionId, isHidden, looksLikePapers } from './names'
 import { atVaultTop, lostInVault } from './obsidian'
 import { ownSources } from './own'
+import { parsedJson } from './said'
 import type { Rows } from './table'
 
 const PEEK = 20
@@ -12,6 +14,7 @@ const CLOSED_TAG = /(^|[\s(])#[^\s#`[\]\n](?:[^#`[\]\n]{0,58}[^\s#`[\]\n])?#(?![
 const VAULT = /^([^/]+\/)?\.obsidian\//
 const ENTRY = /(^|\/)entries\/[^/]+\.html?$/i
 const APPLE_HTML = /Cocoa HTML Writer|Apple-converted-space|-apple-system-font/i
+const HTML = /\.html?$/i
 const PANDOC = /\.(docx|odt|rtf|epub|rst|textile|tex|opml|org|docbook|fb2)$/i
 export async function detect(given: readonly Source[]): Promise<FormatId | null> {
   if (given.some((one) => VAULT.test(one.path))) return 'obsidian'
@@ -19,9 +22,11 @@ export async function detect(given: readonly Source[]): Promise<FormatId | null>
   if (!sources.length) return null
   const paths = sources.map((one) => one.path)
   const has = (pattern: RegExp) => paths.some((one) => pattern.test(one))
+  const says = (what: RegExp, within: number, where: RegExp) =>
+    anySays(sources, where, (text) => what.test(text.slice(0, within)))
   const otherNotes = has(/\.(md|markdown|txt|html?)$/i)
   if (!otherNotes && has(/\.enex$/i)) return 'evernote'
-  if (!otherNotes && (await looksLikeTomboy(sources))) return 'tomboy'
+  if (!otherNotes && (await says(/<note-content[\s>/]/, 8000, /\.note$/i))) return 'tomboy'
   if (looksLikePapers(paths)) return 'pdf-pages'
   const bundle = await bundleWriter(sources)
   if (bundle) return bundle
@@ -32,13 +37,13 @@ export async function detect(given: readonly Source[]): Promise<FormatId | null>
   if (has(/^([^/]+\/)?logseq\//i) || allPages(paths)) return 'logseq'
   if (looksLikeNotion(paths)) return 'notion'
   const markdown = paths.filter((one) => /\.(md|markdown|txt)$/i.test(one))
-  const html = paths.filter((one) => /\.html?$/i.test(one))
+  const html = paths.filter((one) => HTML.test(one))
   const csv = paths.filter((one) => /\.(csv|tsv)$/i.test(one))
   if (csv.length && (await looksLikeTodoist(sources))) return 'todoist'
   if (csv.length && !markdown.length && !html.length) return 'table'
-  if (html.length && (await looksLikeOneNote(sources))) return 'onenote'
-  if (html.length && (await looksLikeApple(sources))) return 'apple-notes'
-  if (markdown.length) return (await looksLikeBear(sources)) ? 'bear' : 'markdown'
+  if (html.length && (await says(/content="Microsoft OneNote/i, 4000, HTML))) return 'onenote'
+  if (html.length && (await says(APPLE_HTML, 4000, HTML))) return 'apple-notes'
+  if (markdown.length) return (await says(CLOSED_TAG, Infinity, /\.(md|markdown)$/i)) ? 'bear' : 'markdown'
   if (html.length) return 'markdown'
   if (has(PANDOC)) return 'pandoc'
   return null
@@ -49,7 +54,7 @@ function allPages(paths: readonly string[]): boolean {
   return notes.some(pages) && notes.every((path) => pages(path) || /^([^/]+\/)?journals\//i.test(path))
 }
 function looksLikeNotion(paths: readonly string[]): boolean {
-  const named = (path: string) => hasNotionId((path.split('/').pop() ?? path).replace(/_all(\.csv)$/i, '$1'))
+  const named = (path: string) => hasNotionId(nameOf(path).replace(/_all(\.csv)$/i, '$1'))
   const pages = paths.filter((one) => /\.(md|markdown|html?)$/i.test(one) && !/(^|\/)index\.html$/i.test(one))
   return pages.length ? pages.every(named) : paths.some(named)
 }
@@ -61,71 +66,30 @@ async function bundleWriter(sources: readonly Source[]): Promise<FormatId | null
   if (said.includes('lukilabs')) return 'craft'
   return 'markdown'
 }
+async function anySays(sources: readonly Source[], where: RegExp, what: (text: string) => boolean): Promise<boolean> {
+  for (const one of sources.filter(({ path }) => where.test(path)).slice(0, PEEK))
+    if (what(await one.text())) return true
+  return false
+}
 async function jsonKind(sources: readonly Source[]): Promise<FormatId | null> {
-  const jsons = sources.filter((one) => /\.json$/i.test(one.path)).slice(0, PEEK)
-  for (const one of jsons) {
-    let said: unknown
-    try {
-      said = JSON.parse(await one.text())
-    } catch {
-      continue
-    }
-    if (Array.isArray(said)) {
-      const pages: unknown[] = said
-      const page = pages.find((entry) => !!entry && typeof entry === 'object')
-      if (page && 'title' in page && 'children' in page) return 'roam'
-      continue
-    }
-    if (said && typeof said === 'object') {
-      const note = said as Record<string, unknown>
-      const keep = 'textContent' in note || 'listContent' in note || 'isTrashed' in note || 'isArchived' in note
-      if (keep) return 'keep'
-    }
+  for (const one of sources.filter(({ path }) => /\.json$/i.test(path)).slice(0, PEEK)) {
+    const said = parsedJson(await one.text())
+    const page = asRecord(Array.isArray(said) ? said.find(isRecord) : null)
+    if ('title' in page && 'children' in page) return 'roam'
+    const note = asRecord(said)
+    if (['textContent', 'listContent', 'isTrashed', 'isArchived'].some((key) => key in note)) return 'keep'
   }
   return null
 }
-async function looksLikeBear(sources: readonly Source[]): Promise<boolean> {
-  const notes = sources.filter((one) => /\.(md|markdown)$/i.test(one.path)).slice(0, PEEK)
-  for (const note of notes) {
-    if (CLOSED_TAG.test(await note.text())) return true
-  }
-  return false
-}
 async function looksLikeJournal(sources: readonly Source[]): Promise<boolean> {
   const entries = sources.filter((one) => ENTRY.test(one.path)).slice(0, PEEK)
-  if (!entries.length) return false
-  for (const entry of entries) {
-    if (/class="pageHeader"/i.test((await entry.text()).slice(0, 8000))) return true
-  }
-  const dated = entries.every((one) => /^\d{4}-\d{2}-\d{2}/.test(one.path.split('/').pop() ?? ''))
+  if (await anySays(entries, ENTRY, (text) => /class="pageHeader"/i.test(text.slice(0, 8000)))) return true
+  const dated = entries.length > 0 && entries.every((one) => /^\d{4}-\d{2}-\d{2}/.test(nameOf(one.path)))
   return dated && sources.some((one) => /(^|\/)resources\//i.test(one.path))
-}
-async function looksLikeTomboy(sources: readonly Source[]): Promise<boolean> {
-  const notes = sources.filter((one) => /\.note$/i.test(one.path)).slice(0, PEEK)
-  for (const note of notes) {
-    if (/<note-content[\s>/]/.test((await note.text()).slice(0, 8000))) return true
-  }
-  return false
-}
-async function looksLikeApple(sources: readonly Source[]): Promise<boolean> {
-  const pages = sources.filter((one) => /\.html?$/i.test(one.path)).slice(0, PEEK)
-  for (const page of pages) {
-    if (APPLE_HTML.test((await page.text()).slice(0, 4000))) return true
-  }
-  return false
 }
 async function looksLikeTodoist(sources: readonly Source[]): Promise<boolean> {
   const { isTodoistCsv } = await import('./todoist')
-  const tables = sources.filter((one) => /\.csv$/i.test(one.path)).slice(0, PEEK)
-  for (const table of tables) if (isTodoistCsv(await table.text())) return true
-  return false
-}
-async function looksLikeOneNote(sources: readonly Source[]): Promise<boolean> {
-  const pages = sources.filter((one) => /\.html?$/i.test(one.path)).slice(0, PEEK)
-  for (const page of pages) {
-    if (/content="Microsoft OneNote/i.test((await page.text()).slice(0, 4000))) return true
-  }
-  return false
+  return anySays(sources, /\.csv$/i, isTodoistCsv)
 }
 export interface ReadOptions {
   rows?: Rows

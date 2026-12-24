@@ -24,74 +24,24 @@ export function delimiterOf(text: string): string {
   }
   return best
 }
+const LINE = /(?:[^"\r\n]+|"[^"]*(?:"|$))+/g
 function firstLine(text: string): string {
-  let quoted = false
-  let start = 0
-  for (let at = 0; at < text.length; at += 1) {
-    const one = text[at]
-    if (one === '"') quoted = !quoted
-    else if (!quoted && (one === '\n' || one === '\r')) {
-      const line = text.slice(start, at)
-      if (/[^,;\t\s"]/.test(line)) return line
-      start = at + 1
-    }
-  }
-  return text.slice(start)
+  for (const [line] of text.matchAll(LINE)) if (/[^,;\t\s"]/.test(line)) return line
+  return ''
 }
-function rows(text: string, delimiter: string, literal: ReadonlySet<number> = new Set()): string[][] {
+function rows(text: string, delimiter: string): string[][] {
+  const stop = `\\u{${(delimiter.codePointAt(0) ?? 0).toString(16)}}`
+  const cell = new RegExp(`(?:"([^"]*(?:""[^"]*)*)"(?!"))?([^${stop}\\r\\n]*)(${stop}|\\r\\n?|\\n|$)`, 'guy')
   const out: string[][] = []
   let row: string[] = []
-  let cell = ''
-  let quoted = false
-  let at = 0
-  let opened = -1
-  const endCell = () => {
-    row.push(cell)
-    cell = ''
-  }
-  const endRow = () => {
-    endCell()
-    out.push(row)
+  for (const [, quoted = '', plain = '', end = ''] of text.matchAll(cell)) {
+    const value = quoted.replaceAll('""', '"') + plain
+    if (end || value || row.length) row.push(value)
+    if (end === delimiter) continue
+    if (row.length) out.push(row)
     row = []
+    if (!end) break
   }
-  while (at < text.length) {
-    const one = text[at] ?? ''
-    if (quoted) {
-      if (one === '"') {
-        if (text[at + 1] === '"') {
-          cell += '"'
-          at += 2
-          continue
-        }
-        quoted = false
-        at += 1
-        continue
-      }
-      cell += one
-      at += 1
-      continue
-    }
-    if (one === '"' && !cell && !literal.has(at)) {
-      quoted = true
-      opened = at
-      at += 1
-      continue
-    }
-    if (one === delimiter) {
-      endCell()
-      at += 1
-      continue
-    }
-    if (one === '\r' || one === '\n') {
-      endRow()
-      at += one === '\r' && text[at + 1] === '\n' ? 2 : 1
-      continue
-    }
-    cell += one
-    at += 1
-  }
-  if (quoted) return rows(text, delimiter, new Set([...literal, opened]))
-  if (cell || row.length) endRow()
   return out
 }
 export function recordsOf(text: string): { columns: string[]; rows: Record<string, string>[] } {
