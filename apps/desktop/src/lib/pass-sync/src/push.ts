@@ -122,7 +122,7 @@ async function itemGivenBack(world: Exchange, sent: ItemRow, moved?: ItemRow): P
       const { change, waiting } = await keptUnsent(world, held, new Set([sent.vault, last.vault]), [last])
       const items = [{ ...tombstoneOf(last, Date.now()), pending: false }, ...(change.items ?? [])]
       const files = await forgottenItemFiles(rows, [], waiting)
-      const meta = [...files.meta, ...itemBaseMeta(sent.vault, sent.id, null)]
+      const meta = [...files.meta, ...itemBaseMeta(sent.vault, sent.id, null), readAgain(world)]
       return { change: { ...change, items, meta }, answer: 'again' }
     }
     const theirs = { ...now, ...base, deleted: false, pending: false }
