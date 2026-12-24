@@ -140,6 +140,17 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
     ).bind(guestId, user.email, user.id),
     answered(env, 'email = ?', user.email),
     env.DB.prepare(
+      `update space_cursor set next = next + mine.many
+         from (select space_id, count(*) as many from notes where made_by = ?1 group by space_id) as mine
+        where space_cursor.space_id = mine.space_id`,
+    ).bind(guestId),
+    env.DB.prepare(
+      `update notes set made_by = ?2, seq = mine.seq
+         from (select n.id, c.next - row_number() over (partition by n.space_id order by n.id) as seq
+                 from notes n join space_cursor c on c.space_id = n.space_id where n.made_by = ?1) as mine
+        where notes.id = mine.id`,
+    ).bind(guestId, user.id),
+    env.DB.prepare(
       `update or ignore space_bookmarks set holder = 'user:' || ?2
         where holder = 'guest:' || ?1 and space_id in (select space_id from space_members where email = ?3)`,
     ).bind(guestId, user.id, user.email),

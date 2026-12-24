@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import {
   call,
   invitation,
+  joined,
   mail,
   PAST_GUEST_SINCE,
   type Reply,
@@ -524,6 +525,28 @@ describe('a guest becoming an account', () => {
     ])
     expect((await me(guest.token)).status).toBe(401)
     expect(guests()).toBe(0)
+  })
+  test('keeps the web pages it made, and a device already in the space hears of them', async () => {
+    const guest = await pastGuest(env, space, 'write', { since: 1 })
+    const made = await ask(guest.token, 'POST', '/notes', {
+      path: 'Page.url',
+      content: '[InternetShortcut]\r\nURL=https://svelte.dev/\r\n',
+    })
+    const id = made.json.note.id
+    const account = await joined(env, owner, space, GUEST)
+    const feed = async (since: number) =>
+      (
+        await ask<{ items: { id: string; deleted?: boolean }[]; cursor: number }>(
+          account,
+          'GET',
+          `/v2/spaces/${space}/feed?since=${since}`,
+        )
+      ).json
+    const before = await feed(0)
+    expect(before.items.find((one) => one.id === id)?.deleted).toBe(true)
+    const token = await signIn(env, GUEST, guest.token)
+    expect((await read(token, id)).status).toBe(200)
+    expect((await feed(before.cursor)).items.map((one) => one.id)).toEqual([id])
   })
   test('takes its seat along whole or not at all', async () => {
     const guest = await pastGuest(env, space)
