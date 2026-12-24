@@ -83,6 +83,18 @@ describe('a note dropped into a chat', () => {
       { email: 'mia@example.com', item: '', role: 'read' },
     ])
   })
+  test('that names its folder is shared with what lies beside it', async () => {
+    const make = async (path: string): Promise<string> => {
+      const made = await call(env, `/v1/spaces/${notes}/notes`, { token: owner, body: { path, content: 'words\n' } })
+      return made.json.note.id
+    }
+    const [plan, beside] = [await make('Trip/Trip.md'), await make('Trip/Beside.md')]
+    const shared = await call(env, `/v2/chats/${chat}/note`, { token: owner, body: { space: notes, note: plan } })
+    expect(shared.json).toEqual({ shared: 1 })
+    expect((await call(env, `/v1/notes/${beside}`, { token: lucile })).status).toBe(200)
+    const kept = env.db.prepare('select shares_folder = folder_id as kept from notes where id = ?').get(plan)
+    expect(kept).toEqual({ kept: 1 })
+  })
   test('is asked about only by somebody who reaches it, and shared only by its owner', async () => {
     expect((await ask(lucile)).status).toBe(404)
     const refused = await call(env, `/v2/chats/${chat}/note`, {

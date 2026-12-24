@@ -354,7 +354,7 @@ class Runner {
         on: (type, listener) => engine.on(type, listener),
       }),
     )
-    this.stops.push(hub.on('poke', (frame) => this.kick(frame.space)))
+    this.stops.push(hub.on('poke', ({ space, seq }) => this.kick(seq ? space : undefined)))
     this.stops.push(hub.opened(() => this.kick()))
     const back = () => {
       if (document.visibilityState !== 'hidden') this.kick()

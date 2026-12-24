@@ -31,15 +31,16 @@ import {
 } from '../../../sync-server/src/api'
 import {
   admit,
+  amend,
   atPlace,
-  dropSeat,
+  dropRequest,
   MOST_MEMBERS,
   NO_SEAT_LEFT,
   noRoom,
   type Place,
+  reseat,
   roomForPerson,
   seatAt,
-  startsSharing,
   WAITING,
   whyFull,
 } from './seats'
@@ -112,15 +113,16 @@ async function landedOn(env: Env, { space, item, path, role: offered }: Leads, r
 const needsAccount = (found: Leads): boolean => found.kind === 'link' && !found.item
 const placeOf = (found: Leads, person: string): Place => [found.space.id, found.item, person]
 async function takeInvitation(env: Env, found: Invite): Promise<Given | null> {
-  const taken = await env.DB.prepare(
-    `update space_members set ${arrived('?1')}, invite_hash = null, expires_at = null
-      where invite_hash = ?2 and email = ?3 and (expires_at is null or expires_at >= ?1)
-        and exists (select 1 from spaces where id = space_members.space_id and deleted = 0)
-      returning role`,
+  const { wrote, after } = await amend(
+    env,
+    'space_members',
+    placeOf(found, found.email),
+    `${arrived('?4')}, invite_hash = null, expires_at = null`,
+    [now(), found.hash],
+    `invite_hash = ?5 and (expires_at is null or expires_at >= ?4)
+     and exists (select 1 from spaces where id = space_members.space_id and deleted = 0)`,
   )
-    .bind(now(), found.hash, found.email)
-    .first<{ role: Given }>()
-  return taken?.role ?? null
+  return wrote && after ? after.role : null
 }
 const waitingIn = `((select count(*) from space_requests where space_id = ?1 and item = ?2)
   + (select count(*) from guest_members where space_id = ?1 and item = ?2 and ${WAITING}))`
@@ -158,9 +160,8 @@ async function writeGuestMember(env: Env, place: Place, role: Given, waiting: bo
       where ${waiting ? `${waitingIn} < ?7` : `${inside} < ?7 and ${roomForPerson('?1', '?2', '?6')}`}
      on conflict(space_id, guest_id, item) do nothing`,
   ).bind(...place, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
-  const [seated] = waiting ? [await seat.run()] : await startsSharing(env, place[0], place[1], [seat])
-  if (!seated?.meta.changes && !(await seatAt(env, 'guest_members', place))) return false
-  return true
+  if (waiting) return (await seat.run()).meta.changes > 0 || !!(await seatAt(env, 'guest_members', place))
+  return !!(await reseat(env, 'guest_members', place, seat)).after
 }
 async function tellTheOwner(context: Reply, found: Leads, who: string): Promise<void> {
   const { env } = context
@@ -209,7 +210,7 @@ join.delete('/:token', async (context) => {
   const found = await tokenLeadsTo(context.env, context.req.param('token'))
   if (!found) return context.json({ error: EXPIRED }, 404)
   if (who.kind === 'user') {
-    await dropSeat(context.env, 'space_requests', placeOf(found, who.user.email))
+    await dropRequest(context.env, placeOf(found, who.user.email))
   } else {
     await context.env.DB.prepare(`delete from guest_members where ${atPlace('guest_members')} and ${WAITING}`)
       .bind(...placeOf(found, who.guest.id))
@@ -237,13 +238,13 @@ async function asAnAccount(context: Reply, found: Leads, user: User) {
   }
   const place = placeOf(found, user.email)
   if (found.mode === 'open') {
-    if (!(await admit(env, place, found.role))) return context.json({ error: await whyFull(env, place) }, 409)
-    return await landed((await seatAt(env, 'space_members', place))?.role ?? found.role)
+    const seated = await admit(env, place, found.role)
+    if (!seated) return context.json({ error: await whyFull(env, place) }, 409)
+    return await landed(seated.after?.role ?? found.role)
   }
   const already = await seatAt(env, 'space_members', place)
   if (already) {
-    const seat = env.DB.prepare(`update space_members set ${arrived('?4')} where ${atPlace('space_members')}`)
-    await reseat(env, 'space_members', place, seat.bind(...place, now()))
+    await amend(env, 'space_members', place, arrived('?4'), [now()])
     return await landed(already.role)
   }
   if (asked?.again === true && !(await seatAt(env, 'space_requests', place))) {
