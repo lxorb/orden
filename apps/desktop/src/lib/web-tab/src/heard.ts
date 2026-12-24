@@ -84,7 +84,7 @@ export function heard(
       if (page.playing && !said.playing) page.heard = Date.now()
       page.playing = said.playing
       const quiet = isMuted(siteOf(page.url), asideFor(said.tab, page))
-      if (said.playing && page.muted !== quiet) mute(said.tab, page, quiet)
+      if (said.playing) mute(said.tab, page, quiet)
       return
     }
     case 'fill':
