@@ -205,6 +205,29 @@ class Drive:
         self.glide(scene, (-0.05, 0.4), (0.4, 0.4))
         self.click(scene, 0.5, 0.15)
         self.typed(scene, "back")
+    def stepped(self, scene: str) -> None:
+        self.scene_now = scene + ", stepped with F6"
+        address = "document.hasFocus() && document.activeElement?.getAttribute('aria-label') === 'Address'"
+        tabs = "document.hasFocus() && document.activeElement?.closest('[data-region]')?.dataset.region === 'tabs'"
+        page = "!document.hasFocus() && document.documentElement.hasAttribute('data-keyboard-in-page')"
+        for back, where, there in (
+            (False, "the address", address),
+            (True, "the tabs", tabs),
+            (False, "the page", page),
+            (False, "the address, again", address),
+            (True, "the tabs, again", tabs),
+            (False, "the page, again", page),
+        ):
+            self.step(back)
+            if not self.app.until(f"return ({there}) || null", 5):
+                self.app.wrong.append(f"{self.scene_now}: the keyboard did not come to {where}")
+        self.typed(scene, "step")
+    def step(self, back: bool) -> None:
+        shift = self.hand.Q.kCGEventFlagMaskShift if back and sys.platform == "darwin" else 0
+        held = back and not shift
+        for name, down in (("Shift_L", True), ("F6", True), ("F6", False), ("Shift_L", False)):
+            if name == "F6" or held:
+                self.hand.key(name, down, shift)
     def switched(self, scene: str, away: str, web: str) -> None:
         self.scene_now = scene + " after a switch"
         for turn in range(3):
@@ -402,6 +425,7 @@ def scenes(app: Driven, args: argparse.Namespace, site: Site, drive: Drive, puls
     was["stalls"] = len(stalls(args.identifier))
     pulse.start()
     drive.scene("alone")
+    drive.stepped("alone")
     drive.web = app.opened(site.url + "words")
     box(app, drive.web)
     drive.words(site.url)

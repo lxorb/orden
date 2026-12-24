@@ -66,7 +66,8 @@ const { startup } = await import('../../src/lib/launch/src/api')
 const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
 const { OUT_OF_THE_WAY } = await import('../../src/lib/web-tab/src/placing')
 const { default: WebTab } = await import('../../src/lib/web-tab/src/WebTab.svelte')
-const { workspace } = await import('../../src/lib/workspace/src/api')
+const { stepRegionFocus, workspace } = await import('../../src/lib/workspace/src/api')
+const { IN_A_PAGE } = await import('../../src/lib/ui-controls/src/api')
 await Promise.all([
   import('../../src/lib/web-tab/src/visited'),
   import('../../src/lib/web-tab/src/web-data.svelte'),
@@ -152,6 +153,44 @@ test('a tab left keeps its page out of sight, and comes back to it without build
   kept.shown = true
   await frames()
   expect(whole()).toBe(true)
+})
+function beside(name: string, page: Element): HTMLElement {
+  const box = document.createElement('div')
+  box.dataset.region = name
+  box.append(document.createElement('button'))
+  page[name === 'tabs' ? 'before' : 'after'](box)
+  return box
+}
+async function betweenRegions() {
+  const { tab } = await opened()
+  const page = document.querySelector('.web')!
+  vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([ROOM] as unknown as DOMRectList)
+  onTestFinished(() => void vi.restoreAllMocks())
+  beside('tabs', page).querySelector('button')!.focus()
+  beside('right', page)
+  const at = () => document.activeElement?.closest<HTMLElement>('[data-region]')?.dataset.region
+  return { tab, at }
+}
+test('F6 steps the keyboard into the page, where it was, and out of it to the part after or before it', async () => {
+  const { tab, at } = await betweenRegions()
+  for (const [way, after] of [[1, 'right'] as const, [-1, 'tabs'] as const]) {
+    asked.length = 0
+    expect(stepRegionFocus(way)).toBe(true)
+    expect(asked).toEqual([{ command: 'keyboard_back', args: { tab: tab.id } }])
+    ;(document.activeElement as HTMLElement).blur()
+    document.documentElement.setAttribute(IN_A_PAGE, '')
+    expect(stepRegionFocus(way)).toBe(true)
+    expect(at()).toBe(after)
+    document.documentElement.removeAttribute(IN_A_PAGE)
+  }
+})
+test('F6 steps through the bar of a tab whose page is not there', async () => {
+  world.building = new Promise(() => undefined)
+  const { at } = await betweenRegions()
+  asked.length = 0
+  const walked = [1, 1].map((way) => (stepRegionFocus(way), at()))
+  expect(walked).toEqual(['editor', 'right'])
+  expect(commands()).not.toContain('keyboard_back')
 })
 test('a page that arrives after its pane has gone is never shown', async () => {
   let land!: () => void
