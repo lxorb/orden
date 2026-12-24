@@ -35,6 +35,7 @@ import {
   NO_SEAT_LEFT,
   noRoom,
   type Place,
+  reseat,
   roomForPerson,
   seatAt,
   WAITING,
@@ -110,17 +111,15 @@ async function landedOn(env: Env, { space, item, path, role: offered }: Leads, r
 const needsAccount = (found: Leads): boolean => found.kind === 'link' && !found.item
 const placeOf = (found: Leads, person: string): Place => [found.space.id, found.item, person]
 async function takeInvitation(env: Env, found: Invite): Promise<Given | null> {
-  const taken = await env.DB.prepare(
+  const take = env.DB.prepare(
     `update space_members set ${arrived('?1')}, invite_hash = null, expires_at = null
       where invite_hash = ?2 and email = ?3 and (expires_at is null or expires_at >= ?1)
-        and exists (select 1 from spaces where id = space_members.space_id and deleted = 0)
-      returning role`,
-  )
-    .bind(now(), found.hash, found.email)
-    .first<{ role: Given }>()
-  if (!taken) return null
+        and exists (select 1 from spaces where id = space_members.space_id and deleted = 0)`,
+  ).bind(now(), found.hash, found.email)
+  const { wrote, after } = await reseat(env, 'space_members', placeOf(found, found.email), take)
+  if (!wrote || !after) return null
   await onceShared(env, found.space.id, found.item)
-  return taken.role
+  return after.role
 }
 const waitingIn = `((select count(*) from space_requests where space_id = ?1 and item = ?2)
   + (select count(*) from guest_members where space_id = ?1 and item = ?2 and ${WAITING}))`
@@ -152,15 +151,14 @@ async function noSeat(context: Reply, place: Place) {
 }
 async function writeGuestMember(env: Env, place: Place, role: Given, waiting: boolean): Promise<boolean> {
   const inside = '(select count(*) from guest_members where space_id = ?1 and item = ?2 and joined_at is not null)'
-  const { meta } = await env.DB.prepare(
+  const write = env.DB.prepare(
     `insert into guest_members (space_id, item, guest_id, role, joined_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6
       where ${waiting ? `${waitingIn} < ?7` : `${inside} < ?7 and ${roomForPerson('?1', '?2', '?6')}`}
      on conflict(space_id, guest_id, item) do nothing`,
-  )
-    .bind(...place, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
-    .run()
-  if (!meta.changes && !(await seatAt(env, 'guest_members', place))) return false
+  ).bind(...place, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
+  const { after } = await reseat(env, 'guest_members', place, write)
+  if (!after) return false
   if (!waiting) await onceShared(env, place[0], place[1])
   return true
 }
@@ -236,8 +234,9 @@ async function asAnAccount(context: Reply, found: Leads, user: User) {
   }
   const place = placeOf(found, user.email)
   if (found.mode === 'open') {
-    if (!(await admit(env, place, found.role))) return context.json({ error: await whyFull(env, place) }, 409)
-    return await landed((await seatAt(env, 'space_members', place))?.role ?? found.role)
+    const seated = await admit(env, place, found.role)
+    if (!seated) return context.json({ error: await whyFull(env, place) }, 409)
+    return await landed(seated.after?.role ?? found.role)
   }
   const already = await seatAt(env, 'space_members', place)
   if (already) {

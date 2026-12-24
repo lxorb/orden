@@ -20,6 +20,7 @@ import {
 import {
   MOST_MEMBERS,
   roomForAnItem,
+  reseat,
   roomForItem,
   roomForMember,
   TOO_MANY_ITEMS,
@@ -371,15 +372,13 @@ const shareNote = inChat(async (context, reached) => {
   const at = now()
   let shared = 0
   for (const one of results) {
-    const added = await env.DB.prepare(
+    const add = env.DB.prepare(
       `insert into space_members (space_id, email, item, role, joined_at, created_at)
        select ?1, ?2, ?3, 'read', ?4, ?4
         where ${roomForMember('?1', '?2', '?3', '?5')} and ${roomForItem('?1', '?3', '?6')}
        on conflict(space_id, email, item) do nothing`,
-    )
-      .bind(dropped.space, one.email, dropped.note, at, MOST_MEMBERS, MOST_ITEMS)
-      .run()
-    shared += added.meta.changes
+    ).bind(dropped.space, one.email, dropped.note, at, MOST_MEMBERS, MOST_ITEMS)
+    if ((await reseat(env, 'space_members', [dropped.space, dropped.note, one.email], add)).wrote) shared += 1
   }
   if (!shared && results.length && !(await roomForAnItem(env, dropped.space, dropped.note))) {
     return context.json({ error: TOO_MANY_ITEMS }, 409)

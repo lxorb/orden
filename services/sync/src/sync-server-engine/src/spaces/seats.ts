@@ -5,6 +5,7 @@ import {
   forgetEmptyGuest,
   now,
   SPACE_IS_FULL,
+  tellHubs,
   type Whoever,
 } from '../../../sync-server/src/api'
 import { roomsRevoked } from '../rooms'
@@ -16,6 +17,7 @@ type Held = Exclude<Seats, 'space_requests'>
 export type Place = readonly [space: string, item: string, person: string]
 interface Seat {
   role: Given
+  admin?: number
   joined_at?: number | null
   declined_at?: number | null
 }
@@ -38,39 +40,51 @@ async function accountAt(env: Env, email: string): Promise<string | null> {
   const row = await env.DB.prepare('select id from users where email = ?').bind(email).first<{ id: string }>()
   return row?.id ?? null
 }
-export async function seatChanged(
-  env: Env,
-  seats: Held,
-  [space, item, person]: Place,
-  role: Given | 'none',
-): Promise<void> {
+async function tellSeated(env: Env, seats: Held, [space, item, person]: Place, role: Given | 'none'): Promise<void> {
   const who = seats === 'guest_members' ? person : await accountAt(env, person)
   if (!who) return
+  const owner = await env.DB.prepare('select user_id from spaces where id = ?').bind(space).first<{ user_id: string }>()
   await Promise.all([
     roomsRevoked(env, space, [who], role, item),
-    askHub(env, who, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' }),
+    tellHubs(env, owner ? [who, owner.user_id] : [who], 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' }),
     askHub(env, who, 'chats', { 'x-orden-space': space }),
   ])
 }
-export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
-  const gone = await dropSeat(env, seats, place)
-  if (seats === 'guest_members') await forgetEmptyGuest(env, place[2])
-  await seatChanged(env, seats, place, 'none')
-  return gone
+const heldBy = (seats: Held, seat: Seat | null): Given | 'none' =>
+  seat && (seats === 'space_members' || seat.joined_at) ? seat.role : 'none'
+interface Reseated {
+  wrote: boolean
+  before: Seat | null
+  after: Seat | null
 }
-export async function admit(env: Env, place: Place, role: Given, changesRole = false): Promise<boolean> {
-  const { meta } = await env.DB.prepare(
+export async function reseat(env: Env, seats: Held, place: Place, write: D1PreparedStatement): Promise<Reseated> {
+  const seat = env.DB.prepare(`select * from ${seats} where ${atPlace(seats)}`).bind(...place)
+  const [was, written, is] = await env.DB.batch<Seat>([seat, write, seat])
+  const before = was?.results[0] ?? null
+  const after = is?.results[0] ?? null
+  const role = heldBy(seats, after)
+  const same = after && role === heldBy(seats, before) && after.admin === before?.admin
+  if (!same || !after.joined_at !== !before?.joined_at) await tellSeated(env, seats, place, role)
+  return { wrote: !!written?.meta.changes, before, after }
+}
+export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
+  const drop = env.DB.prepare(`delete from ${seats} where ${atPlace(seats)}`).bind(...place)
+  const { wrote } = await reseat(env, seats, place, drop)
+  if (seats === 'guest_members') await forgetEmptyGuest(env, place[2])
+  return wrote
+}
+export async function admit(env: Env, place: Place, role: Given, changesRole = false): Promise<Reseated | null> {
+  const write = env.DB.prepare(
     `insert into space_members (space_id, item, email, role, joined_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?5
       where ${roomForMember('?1', '?3', '?2', '?6')} and ${roomForPerson('?1', '?2', '?5', '?3')}
      on conflict(space_id, email, item) do update set
        ${changesRole ? 'role = excluded.role, ' : ''}${arrived('excluded.joined_at')}`,
-  )
-    .bind(...place, role, now(), MOST_MEMBERS)
-    .run()
-  if (!meta.changes) return false
+  ).bind(...place, role, now(), MOST_MEMBERS)
+  const seated = await reseat(env, 'space_members', place, write)
+  if (!seated.wrote) return null
   await onceShared(env, place[0], place[1])
-  return true
+  return seated
 }
 export const MOST_MEMBERS = 200
 export function roomForMember(space: string, email: string, item: string, most: string): string {
