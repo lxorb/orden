@@ -36,6 +36,15 @@ const one = document.querySelector('iframe')
 const beat = async () => { if (await fetch('/order-%(kind)s').then((said) => said.text()) === 'stop') %(way)s; else beat() }
 beat()
 </script>"""
+FILL = """<!doctype html><title>fill</title><body style="margin:0;height:100vh;background:#fff"><script>
+addEventListener('click', () => document.documentElement.requestFullscreen())
+const beat = async () => {
+  await fetch('/said', { method: 'POST', body: JSON.stringify({ kind: 'fill', at: innerWidth, pressed: !!document.fullscreenElement }) })
+  if (await fetch('/order-fill').then((said) => said.text()) !== 'stop') return beat()
+  document.exitFullscreen()
+}
+beat()
+</script>"""
 def tone() -> bytes:
     kept = io.BytesIO()
     with wave.open(kept, "wb") as out:
@@ -51,7 +60,7 @@ def moving(said: list[Any], kind: str) -> bool:
         return len(at) > BEATS and at[-1] > at[0]
     return waited(went, 5) is True
 def walk(app: Driven, _: argparse.Namespace) -> None:
-    stops = {kind: threading.Event() for kind in (*WAYS, *FRAMES, "never")}
+    stops = {kind: threading.Event() for kind in (*WAYS, *FRAMES, "fill", "never")}
     sound = tone()
     def answer(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
         name = handler.path[1:]
@@ -61,6 +70,8 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
             return 200, {"cache-control": "no-store"}, b"stop" if stops[name[6:]].wait(0.25) else b"go"
         if name in FRAMES:
             return 200, {}, (FRAME % {"url": site.url.replace("127.0.0.1", "localhost"), "kind": name, "way": FRAMES[name]}).encode()
+        if name == "fill":
+            return 200, {}, FILL.encode()
         if name in WAYS:
             return 200, {}, (PAGE % {"kind": name, "way": WAYS[name], "order": name}).encode()
         kind = name.removeprefix("in-")
@@ -103,5 +114,25 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
             app.wrong.append(f"{kind}: the sound ended and the tab says it plays")
         elif not froze and not rested(tab):
             app.wrong.append(f"{kind}: a tab whose sound ended never rests")
+    tab = pressed("fill")
+    fills = f"const one = orden.pages.of({json.dumps(tab)}); return "
+    def back(how: str) -> None:
+        if app.until(fills + "!one.filling && one.sent?.pane.width < innerWidth || null", 8) is not True:
+            app.wrong.append(f"fill: {how} and the tab still has the whole screen: {site.said[-1:]}")
+    def whole() -> bool:
+        return app.eval(fills + "one.filling && one.sent?.pane.width === innerWidth") is True
+    if waited(whole, 8) is not True:
+        app.wrong.append(f"fill: the page asked for the whole screen and has it not: {site.said[-1:]}")
+    for down in (True, False):
+        hand.key("Escape", down)
+    back("Escape was pressed")
+    at = middle(box(app, tab))
+    def again() -> bool:
+        hand.click(*to_screen(app)(*at))
+        return whole()
+    if waited(again, 8) is not True:
+        app.wrong.append(f"fill: the page asked once more and has it not: {site.said[-1:]}")
+    stops["fill"].set()
+    back("the page left it")
 if __name__ == "__main__":
     run(walk)

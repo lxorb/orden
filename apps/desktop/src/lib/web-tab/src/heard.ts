@@ -11,6 +11,7 @@ import { settled, type Failure } from './upgrade'
 
 export type Said = { tab: string } & (
   | { said: 'sound'; playing: boolean }
+  | { said: 'fill'; on: boolean }
   | { said: 'zoom'; factor: number }
   | { said: 'step'; step: ZoomStep }
   | {
@@ -46,6 +47,7 @@ export function readSaid(value: unknown): Said | null {
   if (!isRecord(value) || typeof value.tab !== 'string') return null
   const { tab, said } = value
   if (said === 'sound') return { tab, said, playing: value.playing === true }
+  if (said === 'fill') return { tab, said, on: value.on === true }
   if (said === 'zoom' && typeof value.factor === 'number' && value.factor > 0) {
     return { tab, said, factor: value.factor }
   }
@@ -85,6 +87,9 @@ export function heard(
       if (said.playing) mute(said.tab, page, quiet)
       return
     }
+    case 'fill':
+      page.filling = said.on
+      return
     case 'zoom':
       page.zoom = said.factor
       keepZoom(siteOf(page.url), said.factor, asideFor(said.tab, page))

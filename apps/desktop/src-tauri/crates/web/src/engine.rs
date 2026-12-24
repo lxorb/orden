@@ -17,6 +17,7 @@ pub type Call =
     fn(&Webview, Option<&str>, &str, &Value, std::time::Duration) -> Result<Value, String>;
 pub type Tell = fn(&Webview, Option<&str>, Vec<(&'static str, Value)>);
 pub type Zooms = Box<dyn Fn(crate::web_page::Step) + Send + Sync>;
+pub type Fills = Box<dyn Fn(bool) + Send + Sync>;
 pub type Asks = std::sync::Arc<dyn Fn(&'static str, Value) -> bool + Send + Sync>;
 pub type Fails = Box<dyn Fn(&str, i32) + Send + Sync>;
 pub type Page = WebviewBuilder<orden_base::Engine>;
@@ -31,6 +32,7 @@ pub struct Engine {
     pub mute: fn(&Webview, bool) -> Result<(), String>,
     pub served: fn(&PlatformWebview) -> Option<crate::web_certificate::Served>,
     pub zooms: fn(Page, Zooms) -> Page,
+    pub fills: fn(Page, Fills) -> Page,
     pub asks: fn(Page, Asks) -> Page,
     pub menu_pick: fn(u64, Option<i32>) -> bool,
     pub dialog_answer: fn(u64, bool, Option<String>) -> bool,
@@ -84,6 +86,12 @@ pub fn fails(page: Page, fails: Fails) -> Page {
 pub fn zooms(page: Page, zooms: Zooms) -> Page {
     match engine() {
         Ok(engine) => (engine.zooms)(page, zooms),
+        Err(_) => page,
+    }
+}
+pub fn fills(page: Page, fills: Fills) -> Page {
+    match engine() {
+        Ok(engine) => (engine.fills)(page, fills),
         Err(_) => page,
     }
 }

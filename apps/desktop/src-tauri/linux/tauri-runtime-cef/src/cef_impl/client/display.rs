@@ -23,6 +23,7 @@ wrap_with_args! {
     console_message_handler: Option<Arc<crate::ConsoleMessageHandler>>,
     frame_navigation_state: crate::FrameNavigationState,
     cursor_handler: Option<Arc<crate::CursorHandler>>,
+    fullscreen_handler: Option<Arc<crate::FullscreenHandler>>,
   }
 
   impl DisplayHandler {
@@ -34,6 +35,20 @@ wrap_with_args! {
     ) {
       if let Some(browser) = browser {
         crate::capture::heard(browser.identifier(), has_video_access != 0, has_audio_access != 0);
+      }
+    }
+
+    fn on_fullscreen_mode_change(
+      &self,
+      browser: Option<&mut Browser>,
+      fullscreen: ::std::os::raw::c_int,
+    ) {
+      if let Some(handler) = &self.fullscreen_handler
+        && browser.is_some_and(|browser| {
+          self.frame_navigation_state.has_browser_id(browser.identifier())
+        })
+      {
+        handler(fullscreen != 0);
       }
     }
 

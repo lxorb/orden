@@ -529,6 +529,11 @@ pub async fn web_open(
         builder,
         Box::new(move |step| crate::web_page::stepped(&stepping.0, &stepping.1, step)),
     );
+    let filling = (app.clone(), label.clone());
+    let builder = crate::engine::fills(
+        builder,
+        Box::new(move |on| crate::web_page::filled(&filling.0, &filling.1, on)),
+    );
     let window = webview.window();
     let (sending, mut waiting) = tauri::async_runtime::channel::<Result<(), String>>(1);
     let posted = app.run_on_main_thread(move || {

@@ -130,6 +130,13 @@ pub(crate) fn zooms(
         });
     })
 }
+pub(crate) fn fills(
+    page: orden_web::engine::Page,
+    fills: orden_web::engine::Fills,
+) -> orden_web::engine::Page {
+    use tauri_runtime_cef::WebviewBuilderCefExt as _;
+    page.on_fullscreen(fills)
+}
 pub(crate) fn hear_keys() {
     tauri_runtime_cef::hear_keys(pressed, orden_web::keyboard::left);
     tauri_runtime_cef::hear_focus_taken(orden_web::keyboard::took);

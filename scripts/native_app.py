@@ -624,7 +624,7 @@ class Hand:
             vk = WINDOWS_KEYS.get(letter) or ord(letter.upper())
             self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=0 if down else 0x2, time=0, extra=0)
         elif sys.platform == "darwin":
-            code = "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
+            code = 53 if letter == "Escape" else "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
             one = self.Q.CGEventCreateKeyboardEvent(None, code, down)
             self.Q.CGEventSetFlags(one, held)
             self.Q.CGEventPost(self.Q.kCGHIDEventTap, one)

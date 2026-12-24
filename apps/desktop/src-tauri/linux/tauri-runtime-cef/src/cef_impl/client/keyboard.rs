@@ -11,6 +11,8 @@ type CefOsEvent<'a> = *mut u8;
 #[cfg(windows)]
 type CefOsEvent<'a> = Option<&'a mut cef::sys::MSG>;
 
+const ESCAPE: i32 = 27;
+
 wrap_keyboard_handler! {
   pub struct TauriCefKeyboardHandler {
     devtools_enabled: bool,
@@ -28,6 +30,14 @@ wrap_keyboard_handler! {
       let browser = _browser.as_deref();
       if let (Some(event), Some(browser)) = (event, browser) {
         crate::menu::heard_key(browser.identifier(), event);
+      }
+      if let (Some(event), Some(host)) = (event, browser.and_then(|browser| browser.host()))
+        && event.windows_key_code == ESCAPE
+        && host.runtime_style() == RuntimeStyle::ALLOY
+        && host.is_fullscreen() != 0
+      {
+        host.exit_fullscreen(1);
+        return 1;
       }
       if let (Some(label), Some(event), Some(browser)) = (self.label.as_deref(), event, browser)
         && browser.is_popup() == 0

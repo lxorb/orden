@@ -280,7 +280,7 @@ jobs:
             *) python "${drive[@]}" ;;
           esac
 
-      - name: A page that sounds plays on in the background
+      - name: A page that sounds plays on in the background, and one that asks for the whole screen gets it
         if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-plays ')) }}
         timeout-minutes: 10
         run: |

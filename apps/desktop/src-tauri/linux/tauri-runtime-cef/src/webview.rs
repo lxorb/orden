@@ -416,6 +416,7 @@ pub enum ZoomCommand {
   Reset,
 }
 
+pub type FullscreenHandler = dyn Fn(bool) + Send + Sync + 'static;
 pub type ZoomCommandHandler = dyn Fn(ZoomCommand) + Send + Sync + 'static;
 
 /// Last look at a webview's [`cef::BrowserSettings`] before its browser is created.
@@ -831,6 +832,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         .runtime_specific_attributes
         .console_message_handler
         .clone(),
+      fullscreen_handler: pending.runtime_specific_attributes.fullscreen_handler.clone(),
       zoom_command_handler: pending
         .runtime_specific_attributes
         .zoom_command_handler
@@ -1573,6 +1575,7 @@ pub struct CefWebviewAttributes {
   /// Scoped to this webview's own native browser, so neither a CEF-owned popup's
   /// output nor that of a DevTools window opened on this webview is reported here.
   pub console_message_handler: Option<Arc<ConsoleMessageHandler>>,
+  pub fullscreen_handler: Option<Arc<FullscreenHandler>>,
   pub zoom_command_handler: Option<Arc<ZoomCommandHandler>>,
   pub context_menu_handler: Option<Arc<crate::ContextMenuHandler>>,
   pub js_dialog_handler: Option<Arc<crate::JsDialogHandler>>,
@@ -1601,6 +1604,7 @@ impl std::fmt::Debug for CefWebviewAttributes {
         "console_message_handler",
         &self.console_message_handler.is_some(),
       )
+      .field("fullscreen_handler", &self.fullscreen_handler.is_some())
       .field("zoom_command_handler", &self.zoom_command_handler.is_some())
       .field("context_menu_handler", &self.context_menu_handler.is_some())
       .field("js_dialog_handler", &self.js_dialog_handler.is_some())

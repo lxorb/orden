@@ -23,6 +23,7 @@
   import { Mascot } from '../../mascot/src/api'
   import type { ZoomStep } from './bar-keys'
   import { droppedOnPage, leftPage, overPage } from './carry-in'
+  import { filling } from './filling.svelte'
   import {
     boxOf,
     cutOf,
@@ -89,6 +90,7 @@
   const worn = $derived(agentMarks.on[tab.id] ?? null)
   const FRAME = 2
   function rect(): Rect | null {
+    if (page.filling) return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
     const box = hole?.getBoundingClientRect()
     if (!box || box.width < 1 || box.height < 1) return null
     const inset = worn ? FRAME : 0
@@ -100,10 +102,10 @@
     }
   }
   function coverOf(box: Rect): Omit<Over, 'frame'> & { held?: Element | null } {
-    if (!hole) return { cut: null, shaded: null, dimmed: false }
+    if (page.filling || !hole) return { cut: null, shaded: null, dimmed: false }
     const { layers, held } = coverOver(hole)
     watchLayers(layers)
-    const dimmed = (workspace.panes.dragging?.tabId ?? null) !== null || dims(hole)
+    const dimmed = filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null || dims(hole)
     return { cut: cutOf(box, layers), shaded: cutOf(box, layers, true), dimmed, held }
   }
   let watched: Element[] = []
@@ -116,6 +118,10 @@
   }
   function frameOf(): Frame | null {
     const window = { width: innerWidth, height: innerHeight }
+    if (page.filling) {
+      const whole = { x: 0, y: 0, ...window }
+      return { window, area: whole, pane: whole }
+    }
     const area = hole?.closest('[data-panes]')
     const pane = hole?.closest('[data-pane]')
     return area && pane ? { window, area: boxOf(area), pane: boxOf(pane) } : null
@@ -147,6 +153,11 @@
     const held = pages.peek(tab.id)
     pages.typing(tab.id, false)
     closePopup()
+    if (held?.filling) {
+      held.filling = false
+      void invoke('web_unfill', { tab: tab.id }).catch(() => undefined)
+      void filling.give(tab.id)
+    }
     if (held?.onScreen) pages.hide(tab.id)
   }
   function heldOrLet(..._now: unknown[]) {
@@ -186,7 +197,7 @@
       return
     }
     const { cut, shaded, dimmed, held } = coverOf(box)
-    const corner = cardCorner(hole)
+    const corner = page.filling ? ([0, 0] as const) : cardCorner(hole)
     if ((shaded || dimmed) && hole && moving(hole)) follow()
     if (!page.live) page.own = apart
     const showing = pages.show(tab.id, address, box, { cut, shaded, dimmed, frame: frameOf(), corner })
@@ -281,9 +292,13 @@
     }, 4000)
     return () => clearTimeout(gone)
   })
-  $effect(() => follow([worn !== null, page.live, workspace.panes.dragging, swiping.turn]))
+  $effect(() => follow([worn !== null, page.live, workspace.panes.dragging, swiping.turn, page.filling, filling.by]))
   $effect(() => {
     if (swiping.tab === tab.id && swiping.stage === 'tracking') untrack(() => pages.freshen(tab.id))
+  })
+  $effect(() => {
+    const on = page.filling
+    untrack(() => void (on ? filling.take(tab.id) : filling.give(tab.id)))
   })
   $effect(() => {
     const here = site

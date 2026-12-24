@@ -23,17 +23,18 @@ beforeEach(() => {
   localStorage.clear()
   sites.reread()
 })
-test('reads the things a page is said to be doing, and nothing else', () => {
+test('reads the three things a page is said to be doing, and nothing else', () => {
   for (const said of [
     { tab: 'a', said: 'sound', playing: true },
+    { tab: 'a', said: 'fill', on: true },
     { tab: 'a', said: 'zoom', factor: 1.5 },
   ]) {
     expect(readSaid({ ...said })).toEqual(said)
   }
   expect(readSaid({ tab: 'a', said: 'zoom', factor: 0 })).toBe(null)
   expect(readSaid({ tab: 'a', said: 'shout' })).toBe(null)
-  expect(readSaid({ said: 'sound', playing: true })).toBe(null)
-  expect(readSaid('sound')).toBe(null)
+  expect(readSaid({ said: 'fill', on: true })).toBe(null)
+  expect(readSaid('fill')).toBe(null)
 })
 test('a find with nothing found lights nothing', () => {
   expect(readFound({ tab: 'a', count: 3, at: 1 })).toEqual({ tab: 'a', count: 3, at: 1 })
@@ -62,6 +63,13 @@ test('a site nobody muted is heard, whatever the tab was told before', async () 
   page.muted = true
   heard(page, { tab: 'a', said: 'sound', playing: true })
   await vi.waitFor(() => expect(muted).toEqual([{ tab: 'a', muted: false }]))
+})
+test('a page holding the screen says so on its tab', () => {
+  const page = on('https://example.com/')
+  heard(page, { tab: 'a', said: 'fill', on: true })
+  expect(page.filling).toBe(true)
+  heard(page, { tab: 'a', said: 'fill', on: false })
+  expect(page.filling).toBe(false)
 })
 test('a zoom made inside the page is the size the site is kept at', () => {
   const page = on('https://example.com/')
