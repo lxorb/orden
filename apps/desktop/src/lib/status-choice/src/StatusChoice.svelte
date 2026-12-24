@@ -4,9 +4,7 @@
     account,
     AVAILABILITIES,
     AVAILABILITY_DETAILS,
-    AVAILABILITY_INK,
-    AVAILABILITY_MARKS,
-    AVAILABILITY_WORDS,
+    AVAILABILITY_LOOKS,
     availabilityOf,
     chooseAvailability,
   } from '../../accounts/src/api'
@@ -18,6 +16,7 @@
 {#if account.user}
   <div class="choice" role="radiogroup" aria-label="Status" data-status-choice>
     {#each AVAILABILITIES as one (one)}
+      {@const look = AVAILABILITY_LOOKS[one]}
       <button
         type="button"
         role="radio"
@@ -26,13 +25,13 @@
         data-status={one}
         onclick={() => void chooseAvailability(one).catch(() => undefined)}
       >
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" style:color={AVAILABILITY_INK[one]}>
-          {#each AVAILABILITY_MARKS[one] as [tag, attrs], at (at)}
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" style:color={look.tint}>
+          {#each look.icon as [tag, attrs], at (at)}
             <svelte:element this={tag} {...attrs} />
           {/each}
         </svg>
         <span class="words"
-          >{AVAILABILITY_WORDS[one]}{#if AVAILABILITY_DETAILS[one]}<small>{AVAILABILITY_DETAILS[one]}</small>{/if}</span
+          >{look.label}{#if AVAILABILITY_DETAILS[one]}<small>{AVAILABILITY_DETAILS[one]}</small>{/if}</span
         >
         {#if now === one}<span class="tick" aria-hidden="true">✓</span>{/if}
       </button>
