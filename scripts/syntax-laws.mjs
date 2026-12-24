@@ -46,6 +46,14 @@ const LAWS = {
         'going.then(landed, (_error) => null)',
     },
   },
+  'account-in-time': {
+    files: [DESKTOP],
+    ignores: [...TESTS, 'apps/desktop/src/lib/demo/src/run.ts'],
+    message: 'Ask the account with fetchInTime(), BYTES_WITHIN for a file: a plain fetch may never end.',
+    broken: {
+      "CallExpression[callee.name='fetch'] > TemplateLiteral > Identifier[name='BASE']": 'fetch(`${BASE}/v1/me`)',
+    },
+  },
   'account-token': {
     files: [DESKTOP],
     ignores: [

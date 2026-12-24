@@ -15,7 +15,7 @@ import {
   type StatePage,
 } from '@orden/chats/wire'
 import { account, ApiError, BASE, goneAlready, request, type SignIn, surely, turnedDown } from '../../accounts/src/api'
-import { isRecord, passing } from '../../platform/src/api'
+import { BYTES_WITHIN, fetchInTime, isRecord, passing } from '../../platform/src/api'
 import type { RowChange } from './cache'
 import type { ChatMember, Hit, Scheduled } from './shapes'
 
@@ -146,13 +146,11 @@ export async function keptBlobs(hashes: readonly string[]): Promise<ReadonlySet<
 }
 export async function putBlob(hash: string, bytes: Uint8Array): Promise<boolean | null> {
   try {
-    const response = await account.signIn?.ask((token) =>
-      fetch(`${BASE}/v2/blobs/${hash}`, {
-        method: 'PUT',
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' },
-        body: new Uint8Array(bytes),
-      }),
-    )
+    const response = await account.signIn?.ask((token) => {
+      const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' }
+      const sent = { method: 'PUT', headers, body: new Uint8Array(bytes) }
+      return fetchInTime(`${BASE}/v2/blobs/${hash}`, sent, BYTES_WITHIN)
+    })
     if (!response || response.ok) return response?.ok ?? null
     const { status } = response
     return status !== 507 && (status === 401 || passing(status)) ? null : false
@@ -164,7 +162,7 @@ export async function fileOf(chat: string, hash: string): Promise<Blob | null> {
   try {
     const picture = await account.signIn?.ask(async (token) => {
       const headers = { authorization: `Bearer ${token}` }
-      const response = await fetch(`${BASE}${chatPath(chat)}/files/${hash}`, { headers })
+      const response = await fetchInTime(`${BASE}${chatPath(chat)}/files/${hash}`, { headers }, BYTES_WITHIN)
       return response.ok ? await response.blob() : null
     })
     return picture ?? null

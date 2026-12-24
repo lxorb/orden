@@ -1,6 +1,6 @@
 import type { Bookmark } from '@orden/contracts'
 import { answered, BASE, type By, goneAlready, request, surely, through, unlessMissing } from './client'
-import { type Absent, parsed, toBase64 } from '../../platform/src/api'
+import { type Absent, BYTES_WITHIN, fetchInTime, parsed, toBase64 } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
 import { readSettings, saveSettings } from './settings'
@@ -279,7 +279,6 @@ const gone = <T>(path: string, token: By, how = drop) =>
 const about = (item: string) => (item ? `?item=${encodeURIComponent(item)}` : '')
 const seatAt = (id: string, [kind, who]: Seat, item: string) =>
   `/v1/spaces/${id}/share/${kind}/${encodeURIComponent(who)}${about(item)}`
-const HEARD_WITHIN = 120_000
 export const routes = {
   requestCode: (email: string) => post<{ ok: true; resendIn: number }>('/v1/auth/code', '', { email }),
   verifyCode: (email: string, code: string, guest?: string) =>
@@ -306,7 +305,6 @@ export const routes = {
       method: 'POST',
       headers: { 'content-type': 'audio/wav' },
       body: wav,
-      signal: AbortSignal.timeout(HEARD_WITHIN),
     })
     return parsed(await heard.text()) as { said: string | null; language: string }
   }),
@@ -319,11 +317,9 @@ export const routes = {
       headers: Record<string, string> = {},
       space?: string,
     ) => {
-      const kept = await answered(`/v1/blobs/${hash}${space ? `?space=${encodeURIComponent(space)}` : ''}`, token, {
-        method: 'PUT',
-        headers: { 'content-type': type, ...headers },
-        body: bytes,
-      })
+      const path = `/v1/blobs/${hash}${space ? `?space=${encodeURIComponent(space)}` : ''}`
+      const sent = { method: 'PUT', headers: { 'content-type': type, ...headers }, body: bytes }
+      const kept = await answered(path, token, sent, BYTES_WITHIN)
       return parsed(await kept.text()) as { hash: string; stored: boolean }
     },
   ),
@@ -346,7 +342,7 @@ export const routes = {
     },
   ),
   notePaper: through(async (token, id: string): Promise<Uint8Array | null> => {
-    const paper = await unlessMissing(answered(`/v1/notes/${id}/paper`, token))
+    const paper = await unlessMissing(answered(`/v1/notes/${id}/paper`, token, {}, BYTES_WITHIN))
     return paper && new Uint8Array(await paper.arrayBuffer())
   }),
   reorderSpaces: (token: By, order: string[]) => put<Ok>('/v1/spaces/order', token, { order }),
@@ -376,7 +372,7 @@ export const routes = {
   sharedTree: (token: By, noteId: string) => get<SharedTree>(`/v1/shared/${encodeURIComponent(noteId)}/tree`, token),
   sharedFile: through(async (token, noteId: string, src: string, plain: boolean) => {
     const from = `?src=${encodeURIComponent(src)}${plain ? '&plain=1' : ''}`
-    const file = await answered(`/v1/shared/${encodeURIComponent(noteId)}/file${from}`, token)
+    const file = await answered(`/v1/shared/${encodeURIComponent(noteId)}/file${from}`, token, {}, BYTES_WITHIN)
     return new Uint8Array(await file.arrayBuffer())
   }),
   makeShared: (token: By, noteId: string, path: string, content: string) =>
@@ -429,7 +425,7 @@ export const routes = {
     post<{ site: SiteIcon | null }>('/v2/site-icons', token, site),
   forgetSites: (token: By, which: { sites: string[] } | { since: number }) => drop<Ok>('/v2/site-icons', token, which),
   siteIconPicture: through(async (token, site: string): Promise<string | null> => {
-    const response = await fetch(`${BASE}/v2/site-icons/${encodeURIComponent(site)}/picture`, {
+    const response = await fetchInTime(`${BASE}/v2/site-icons/${encodeURIComponent(site)}/picture`, {
       headers: { authorization: `Bearer ${token}` },
     })
     const type = response.headers.get('content-type') ?? 'image/png'

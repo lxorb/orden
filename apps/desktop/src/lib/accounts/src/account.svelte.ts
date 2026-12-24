@@ -15,6 +15,8 @@ import {
   isString,
   Kept,
   recordOf,
+  BYTES_WITHIN,
+  fetchInTime,
   forget,
   keep,
   amend,
@@ -428,7 +430,8 @@ export function whenSignedIn(run: () => void): void {
 fetchPicturesWith(
   async (hash) =>
     (await account.signIn?.ask(async (token) => {
-      const response = await fetch(`${BASE}/i/${hash}`, { headers: { authorization: `Bearer ${token}` } })
+      const headers = { authorization: `Bearer ${token}` }
+      const response = await fetchInTime(`${BASE}/i/${hash}`, { headers }, BYTES_WITHIN)
       return response.ok ? await response.blob() : null
     })) ?? null,
   () => !!account.token,

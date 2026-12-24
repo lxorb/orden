@@ -83,10 +83,11 @@ export async function answered(
   path: string,
   token: string,
   { headers, ...init }: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {},
-  send: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  within?: number,
 ): Promise<Response> {
   const bearer = token ? { authorization: `Bearer ${token}` } : {}
-  const response = await send(`${BASE}${path}`, { cache: 'no-cache', ...init, headers: { ...bearer, ...headers } })
+  const asked = { cache: 'no-cache', ...init, headers: { ...bearer, ...headers } } as const
+  const response = await fetchInTime(`${BASE}${path}`, asked, within)
   if (response.ok) return response
   const body = parsed(await response.text())
   const said = isRecord(body) && isString(body.error) ? body.error : null
@@ -103,7 +104,7 @@ async function requested<T>(path: string, token: string, { method, body, device 
     headers,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }
-  return parsed(await (await answered(path, token, init, fetchInTime)).text()) as T
+  return parsed(await (await answered(path, token, init)).text()) as T
 }
 type Routes = (typeof import('./routes'))['routes']
 let table: Routes | null = null

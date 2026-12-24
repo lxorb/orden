@@ -1,5 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { account, AccountOwed, api, ApiError, called, faceUrl, fromServer, heardSettings, turnedDown } from '../src/api'
+import {
+  account,
+  AccountOwed,
+  api,
+  ApiError,
+  called,
+  faceUrl,
+  fromServer,
+  heardSettings,
+  SignIn,
+  turnedDown,
+} from '../src/api'
+import { pictureBytes } from '../../platform/src/api'
 import { elapse } from './fakes'
 import { memoryStorage } from '../../../../test/storage'
 
@@ -164,6 +176,35 @@ describe('the account across windows', () => {
     expect(asked).toBe(1)
     expect(kept.has('orden:unsettled')).toBe(false)
   })
+})
+test('every request ends, those for words within two minutes and those for files within thirty', async () => {
+  const never = (_url: string, { signal }: RequestInit) =>
+    new Promise<Response>((_, stop) => signal?.addEventListener('abort', () => stop(new Error('stopped'))))
+  vi.stubGlobal('fetch', never)
+  vi.useFakeTimers()
+  account.token = 'session'
+  const me = new SignIn('session', () => 'session')
+  const ended: string[] = []
+  const asked = {
+    shared: api.shared(me),
+    preview: api.publishPreview(me, 's1', 'n1', 'light'),
+    icon: api.siteIconPicture(me, 'example.com'),
+    file: api.sharedFile(me, 'n1', 'menu.pdf', true),
+    paper: api.notePaper(me, 'n1'),
+    blob: api.putBlob(me, 'hash', 'image/png', new ArrayBuffer(1)),
+    picture: pictureBytes(`https://orden.so/i/${'a'.repeat(64)}.png`).then(() => Promise.reject(new Error('none'))),
+  }
+  for (const [name, one] of Object.entries(asked)) one.catch(() => ended.push(name))
+  try {
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    expect(ended.sort()).toEqual(['icon', 'preview', 'shared'])
+    await vi.advanceTimersByTimeAsync(28 * 60_000)
+    expect(ended.sort()).toEqual(Object.keys(asked).sort())
+  } finally {
+    account.token = null
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
 })
 describe('a list or a map kept on the account', () => {
   const server = {
