@@ -1,4 +1,4 @@
-import { inTurn, locksHere, locksWork, TURN_HUNG_AFTER, type Turn } from './locks'
+import { inTurn, lockManager, locksHere, TURN_HUNG_AFTER, type Turn } from './locks'
 import { pathKey } from './space-paths'
 
 export interface Said {
@@ -19,7 +19,7 @@ export class Windows {
   private opened = false
   constructor(
     private readonly open: () => Line | null,
-    private readonly locks: () => LockManager | undefined = locksHere,
+    private readonly locks: () => LockManager | undefined = lockManager,
   ) {}
   private opening(): Line | null {
     if (this.opened) return this.line
@@ -72,8 +72,8 @@ export class Windows {
     }
   }
   private async watch(peer: string): Promise<void> {
-    const locks = this.locks()
-    if (!locks || typeof locks.query !== 'function' || !(await locksWork(locks))) return
+    const locks = await locksHere(this.locks())
+    if (!locks) return
     const name = alive(peer)
     for (;;) {
       if (!this.here.has(peer)) return

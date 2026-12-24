@@ -5,7 +5,6 @@ import {
   mustRead,
   rootIdentity,
   locksHere,
-  locksWork,
   log,
   joinPath,
   KEPT_HOME,
@@ -79,8 +78,8 @@ let turn: Promise<unknown> = Promise.resolve()
 const CONVERTING_LOCK = 'orden:converting'
 export function convertSpace(ws: HoldsSpaces, id: string, told: Told = quiet): Promise<boolean> {
   const locked = async (): Promise<boolean> => {
-    const locks = locksHere()
-    if (locks && (await locksWork(locks))) return locks.request(CONVERTING_LOCK, () => converting(ws, id, told))
+    const locks = await locksHere()
+    if (locks) return locks.request(CONVERTING_LOCK, () => converting(ws, id, told))
     log('warn', `${id} stays a folder for now: another window could be moving it in, and no lock would tell`)
     return false
   }

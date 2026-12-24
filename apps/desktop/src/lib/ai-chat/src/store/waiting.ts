@@ -1,5 +1,5 @@
 import { owed, oweTogether } from '../../../held-database/src/api'
-import { ifFree, livingWindows, locksHere, locksWork, log } from '../../../platform/src/api'
+import { ifFree, livingWindows, locksHere, log } from '../../../platform/src/api'
 import { loadSlots } from '../../../session/src/api'
 import type { Way } from '../commands/types'
 import type { Around } from './gather'
@@ -21,8 +21,8 @@ const rowsOf = async (window: number) =>
   (await rows.of(WHO)).map((one) => one.value).filter((one) => one.window === window)
 async function ifGone(window: number, mine: number, work: () => Promise<void>): Promise<void> {
   const { ownSlot, slotLock } = await loadSlots()
-  const locks = locksHere()
-  if (locks && (await locksWork(locks))) {
+  const locks = await locksHere()
+  if (locks) {
     let working: Promise<void> | undefined
     await ifFree(locks, slotLock(window), () => (working = work()))
     await working

@@ -495,12 +495,18 @@ function keep({ folder }: Mounted): Held {
     },
   }
   held.set(key, one)
-  void holdIfFree(lockOf(key)).then((free) => {
-    if (free) return run().finally(free)
-    begun()
-    heldForLife(lockOf(key), run, stop.signal)
-    return undefined
-  })
+  void holdIfFree(lockOf(key)).then(
+    (free) => {
+      if (free) return run().finally(free)
+      begun()
+      heldForLife(lockOf(key), run, stop.signal)
+      return undefined
+    },
+    (error: unknown) => {
+      log('warn', `working folder ${key}: ${String(error)}`)
+      begun()
+    },
+  )
   return one
 }
 export async function workingPath(path: string): Promise<string | null> {

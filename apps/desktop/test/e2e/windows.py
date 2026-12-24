@@ -9,7 +9,6 @@ OPS = 30
 CLEAN = f"!{WS}.active.note.dirty"
 WAITING = "[role=status][aria-label='Waiting for another window']"
 LOCKS = {
-    "hang": "LockManager.prototype.request = function () { return new Promise(() => {}) }",
     "reject": "LockManager.prototype.request = function () { return Promise.reject(new DOMException('no', 'SecurityError')) }",
     "throw": "LockManager.prototype.request = function () { throw new DOMException('no', 'SecurityError') }",
 }

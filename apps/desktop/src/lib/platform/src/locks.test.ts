@@ -1,17 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { fakeLocks } from '../../../../test/fake-locks'
-import {
-  ifFree,
-  inTurn,
-  locksWork,
-  next,
-  TURN_HUNG_AFTER,
-  type TurnEvent,
-  type TurnState,
-  Unanswered,
-  WAITING,
-} from './locks'
+import { ifFree, inTurn, next, TURN_HUNG_AFTER, type TurnEvent, type TurnState, Unanswered, WAITING } from './locks'
 
 interface Holding {
   window: number
@@ -100,9 +90,9 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 afterAll(() => vi.unstubAllGlobals())
 
-const EVENTS: readonly TurnEvent[] = ['granted', 'refused', 'lost', 'write', 'wrote', 'limit', 'done']
+const EVENTS: readonly TurnEvent[] = ['granted', 'lockless', 'refused', 'lost', 'write', 'wrote', 'limit', 'done']
 const holds = (state: TurnState) => state.at === 'running' && state.stand === 'held'
-const starts = (event: TurnEvent) => event === 'granted' || event === 'refused'
+const starts = (event: TurnEvent) => event === 'granted' || event === 'lockless'
 const running = (state: TurnState) => (state.at === 'running' ? state : null)
 
 test('whatever the order of events, a turn is granted once, writes only while it stands, and always ends', () => {
@@ -118,7 +108,7 @@ test('whatever the order of events, a turn is granted once, writes only while it
       const how = [...past, event].join(' ')
       if (holds(after) && !holds(state)) expect([state, event], how).toEqual([WAITING, 'granted'])
       if (event === 'write' && after !== state) expect(['held', 'lockless'], how).toContain(running(state)?.stand)
-      if (running(after)?.stand === 'lockless') expect([...past, event].find(starts), how).toBe('refused')
+      if (running(after)?.stand === 'lockless') expect([...past, event].find(starts), how).toBe('lockless')
       if (state.at === 'over') expect(after, how).toBe(state)
       if (after !== state) walk(after, [...past, event])
     }
@@ -260,19 +250,11 @@ test.each([
     expect([...disk].sort()).toEqual(['a', 'b'])
   },
 )
-test('a window whose locks are slow, where locks answered before, waits for them', async () => {
-  await locksWork(browser().as(1))
+test('a window whose locks are slow waits for them', async () => {
   const slow = browser(5_000).as(2)
-  const works = locksWork(slow)
   void slow.request('orden:lead', () => new Promise(() => undefined))
   await vi.advanceTimersByTimeAsync(10_000)
-  expect(await works).toBe(true)
   const asked = ifFree(slow, 'orden:lead', () => Promise.resolve())
   await vi.advanceTimersByTimeAsync(10_000)
   expect(await asked).toBe('taken')
-})
-test('locks that never answered anywhere count as broken in time', async () => {
-  const works = locksWork({ request: () => new Promise(() => undefined) } as unknown as LockManager)
-  await vi.advanceTimersByTimeAsync(3_000)
-  expect(await works).toBe(false)
 })
