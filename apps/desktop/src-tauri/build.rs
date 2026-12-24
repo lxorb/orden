@@ -11,8 +11,10 @@ fn main() {
         println!("cargo:rustc-link-arg-tests=/MANIFEST:EMBED");
         println!("cargo:rustc-link-arg-tests=/MANIFESTINPUT:{}", manifest.display());
     }
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        app_intents::build();
+    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => app_intents::build(),
+        Ok("android") => println!("cargo:rustc-link-arg-cdylib=-Wl,--pack-dyn-relocs=android"),
+        _ => {}
     }
 }
 mod app_intents {
