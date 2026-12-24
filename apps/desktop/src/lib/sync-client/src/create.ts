@@ -7,7 +7,7 @@ import { type Doc, MINE } from './docs'
 import { holdsDocument, type Shape, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, hiddenPath, joined, leftBehind, nameOf, SEP, type SpaceState } from './places'
 import { foldedOut } from './ingest'
-import { project, wrote, wroteNow } from './project'
+import { project, staysHere, wrote, wroteNow } from './project'
 import { wordsToKeep } from './world'
 import { GONE_KEPT } from './records'
 import type { Absent } from '../../platform/src/api'
@@ -140,6 +140,7 @@ export function makes(core: Core, space: SpaceState, { what, kind, text, digest,
     : creating(space, again ? core.nextId('o') : `${id}.c`, entry, what.mergeable)
   if (op.t === 'create' && bytes?.written_hash) op.hash = bytes.written_hash
   queue(core, space, op)
+  if (space.row.role === 'read') staysHere(core, entry)
   const shape = shapeOf(kind)
   if (shape) worded(core, space, entry, shape, text, digest, words)
   return id
