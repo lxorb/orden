@@ -432,7 +432,7 @@
     height: 20px;
     border-radius: var(--radius-sm);
     background: var(--chip);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+    box-shadow: var(--ring-ground);
   }
   .says {
     margin: 0;

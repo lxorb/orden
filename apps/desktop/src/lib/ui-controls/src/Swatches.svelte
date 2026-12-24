@@ -99,7 +99,6 @@
 
 <style>
   .swatches {
-    --swatch-edge: color-mix(in srgb, var(--text) 12%, transparent);
     --swatch-size: 24px;
     display: flex;
     flex-wrap: wrap;
@@ -120,7 +119,7 @@
     border: none;
     border-radius: 50%;
     background: var(--swatch);
-    box-shadow: inset 0 0 0 1px var(--swatch-edge);
+    box-shadow: var(--ring-soft);
     cursor: default;
     transition: transform var(--dur-fast) var(--ease-out);
   }
@@ -146,7 +145,7 @@
   .swatch.active::after {
     inset: 0;
     box-shadow:
-      inset 0 0 0 1px var(--swatch-edge),
+      var(--ring-soft),
       0 0 0 2px var(--surface);
   }
   .picked {

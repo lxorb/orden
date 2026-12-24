@@ -54,7 +54,7 @@
     border: none;
     border-radius: 50%;
     background: var(--dot);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+    box-shadow: var(--ring-dot);
     transition: scale var(--dur-fast) var(--ease-spring);
   }
   .dot.none {

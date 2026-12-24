@@ -279,7 +279,7 @@
     border: none;
     border-radius: 50%;
     background: var(--swatch);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+    box-shadow: var(--ring-dot);
     cursor: default;
     transition: scale var(--dur-fast) var(--ease-spring);
   }
