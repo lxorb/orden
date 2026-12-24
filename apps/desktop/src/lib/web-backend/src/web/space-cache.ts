@@ -97,6 +97,7 @@ class Space {
     if (base === null || !searched(base, path)) return
     const row = await rowsAt(path).at(path)
     if (row && 'content' in row) this.wrote(row)
+    else this.gone(path)
   }
   gone(path: string): void {
     const at = this.at(path)
