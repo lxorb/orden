@@ -1,8 +1,11 @@
+import { writeCanvas } from '@orden/markdown/canvas'
+import { pagesFromPdf } from '@orden/markdown/pages'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
   account: { signIn: { stands: (): boolean => true }, user: { id: 'u1' } },
   puts: 0,
+  happened: [] as string[],
   answer: (): Promise<unknown> => Promise.resolve({}),
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
@@ -11,7 +14,10 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   sha256: () => Promise.resolve('hash'),
   isNative: true,
   joinPath: (root: string, path: string) => `${root}/${path}`,
-  readDisk: () => Promise.resolve({ kind: 'there', value: { modified: 1, len: 3 } }),
+  readDisk: (_command: string, { path }: { path: string }) =>
+    Promise.resolve({ kind: path === '/s/New.pages.pdf' ? 'gone' : 'there', value: { modified: 1, len: 3 } }),
+  readText: () => Promise.resolve(writeCanvas(pagesFromPdf('New.pages.pdf', [{ width: 595, height: 842 }]))),
+  writeBytesOver: (_send: unknown, path: string) => Promise.resolve(world.happened.push(path)),
 }))
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),
@@ -22,7 +28,12 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
       return world.answer()
     },
     holdPaper: () => Promise.resolve({}),
+    notePaper: () => Promise.resolve(new Uint8Array(3)),
   },
+}))
+vi.mock('./ports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./ports')>()),
+  workspace: () => ({ loadTree: () => Promise.resolve(world.happened.push('list read')) }),
 }))
 const { ApiError } = await import('../../accounts/src/api')
 const { carryNow } = await import('./papers-carrying')
@@ -41,4 +52,9 @@ test('a new sign-in carries at once what the old session was refused or failed a
   vi.setSystemTime(Date.now() + 3_001)
   await carryNow(NOTES)
   expect(world.puts).toBe(2)
+})
+test('a paper that came down is in the file list at once', async () => {
+  vi.setSystemTime(Date.now() + 60_000)
+  await carryNow(() => [{ path: '/s/New.pages', id: 'n2', writes: true, space: 'Work' }])
+  expect(world.happened).toEqual(['/s/New.pages.pdf', 'list read'])
 })
