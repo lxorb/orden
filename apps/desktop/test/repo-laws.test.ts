@@ -28,7 +28,6 @@ test('the app writes without em dashes, but where smart punctuation types one', 
 })
 
 const DRAWS_A_DOT = [
-  'apps/desktop/src/lib/export/src/omml.ts',
   'apps/desktop/src/lib/import/src/sources.ts',
   'apps/desktop/src/lib/pages/src/laid.ts',
   'apps/desktop/src/lib/pass-links/src/link-page.ts',
