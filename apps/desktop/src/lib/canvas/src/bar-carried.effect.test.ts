@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { CanvasBar, pens, tools } from './api'
+import { NoteDoc, Tab } from '../../documents/src/api'
+import { CanvasBar, CanvasStore, pens, tools } from './api'
 
 const PANE = { left: 200, top: 100, width: 1000, height: 700 }
 const NEAR = { top: [500, 6], bottom: [500, 694], left: [6, 350], right: [994, 350] } as const
@@ -19,11 +20,9 @@ describe('carrying the pen bar', () => {
     HTMLElement.prototype.hasPointerCapture = () => false
     pens.keep({ shut: false, dock: 'bottom' })
     tools.choose('draw')
-    const nothing = () => undefined
-    shown = mount(CanvasBar, {
-      target: host.appendChild(document.createElement('div')),
-      props: { canundo: false, canredo: false, onundo: nothing, onredo: nothing, onerase: nothing },
-    })
+    const board = { kind: 'canvas' as const, path: '/space/Board.canvas', name: 'Board.canvas', text: '', dirty: false }
+    const store = new CanvasStore(new Tab(new NoteDoc(board, () => undefined), 'pane'))
+    shown = mount(CanvasBar, { target: host.appendChild(document.createElement('div')), props: { store } })
     flushSync()
     part('.bar').getBoundingClientRect = () => new DOMRect(PANE.left + 300, PANE.top + 660, 400, 40)
     drawn.mockClear()

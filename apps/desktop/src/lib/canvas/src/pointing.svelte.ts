@@ -57,7 +57,7 @@ function swallowTheNextClick() {
   window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 900)
 }
 export class Pointing {
-  readonly #on: Surface
+  readonly on: Surface
   readonly #contacts = new Contacts()
   readonly #stylus = new Stylus(navigator)
   readonly #right = new RightPan()
@@ -90,7 +90,7 @@ export class Pointing {
   readonly sketch = $derived.by((): Sketch => {
     const one = this.#inking
     if (one) {
-      const { picked } = this.#on.store
+      const { picked } = this.on.store
       return (base) => inkCarried(base, picked, inkBy(one))
     }
     if (!this.#erasing || !this.#rubbed) return (base) => base
@@ -100,7 +100,7 @@ export class Pointing {
   readonly #rest = $derived(this.machine.press?.rest)
   readonly #doubted = $derived(this.machine.press?.doubted ? this.machine.press.id : null)
   constructor(on: Surface) {
-    this.#on = on
+    this.on = on
     this.#rubs = new Rubbing(this.index)
     this.#coast = new Coast({ camera: () => on.store.camera, pan: on.pan })
     $effect(() => () => {
@@ -128,7 +128,7 @@ export class Pointing {
     })
   }
   #kept() {
-    const { store } = this.#on
+    const { store } = this.on
     const was = { camera: store.camera, picked: store.picked, caught: this.machine.caught }
     return () => {
       store.camera = was.camera
@@ -139,7 +139,7 @@ export class Pointing {
   }
   #corner() {
     if (!this.#glass) {
-      this.#glass = this.#on.host()?.getBoundingClientRect() ?? { left: 0, top: 0 }
+      this.#glass = this.on.host()?.getBoundingClientRect() ?? { left: 0, top: 0 }
       requestAnimationFrame(() => (this.#glass = null))
     }
     return this.#glass
@@ -149,18 +149,18 @@ export class Pointing {
     return { x: clientX - left, y: clientY - top }
   }
   planeAt(spot: Spot): Point {
-    const { width, height } = this.#on.size()
+    const { width, height } = this.on.size()
     const { x, y } = this.screenAt(spot)
-    return graphPoint(this.#on.store.camera, width, height, x, y)
+    return graphPoint(this.on.store.camera, width, height, x, y)
   }
   inWindow(point: Point): Point {
-    const { width, height } = this.#on.size()
+    const { width, height } = this.on.size()
     const { left, top } = this.#corner()
-    const { x, y } = screenPoint(this.#on.store.camera, width, height, point)
+    const { x, y } = screenPoint(this.on.store.camera, width, height, point)
     return { x: left + x, y: top + y }
   }
   send(input: Input, event?: PointerEvent): boolean {
-    const on = this.#on
+    const on = this.on
     const { store } = on
     const [sketch, aim] = [on.sketch(), on.aim()]
     if (!this.gesture && input.kind === 'down') tools.used()
@@ -187,7 +187,7 @@ export class Pointing {
     return this.gesture !== null || next.effects.some((one) => one.do !== 'leave')
   }
   #apply(effect: Effect, sketch: Sketch, event?: PointerEvent) {
-    const { store, pan, apply, menu: show } = this.#on
+    const { store, pan, apply, menu: show } = this.on
     switch (effect.do) {
       case 'pick':
         if (effect.ids.length === 1 && effect.ids[0]) store.pick(effect.ids[0], effect.adding)
@@ -259,14 +259,14 @@ export class Pointing {
   }
   #capture(id: number) {
     try {
-      this.#on.host()?.setPointerCapture(id)
+      this.on.host()?.setPointerCapture(id)
     } catch {
       // Nothing to do and nothing to say: the events keep coming, they are simply
       // not promised to this element.
     }
   }
   #free(id: number) {
-    const host = this.#on.host()
+    const host = this.on.host()
     if (host?.hasPointerCapture(id)) host.releasePointerCapture(id)
   }
   #sample(event: PointerEvent, began: number): InkPoint {
@@ -292,7 +292,7 @@ export class Pointing {
     const answered = this.send({
       ...{ kind: 'down', id, pointer: kind, at, screen: this.screenAt(event), time, asks, button: event.button },
       ...{ shift: event.shiftKey, adds: event.ctrlKey || event.metaKey, alt: event.altKey, stills },
-      ...{ sample: this.#sample(event, time), hit: this.#on.hit(at, kind === 'touch', event.target) },
+      ...{ sample: this.#sample(event, time), hit: this.on.hit(at, kind === 'touch', event.target) },
     })
     if (this.machine.press?.id === id) this.#capture(id)
     else if (!this.machine.press) this.#contacts.went(id)
@@ -306,7 +306,7 @@ export class Pointing {
     this.lastPen = true
     if (turned.first) hand.sawPen()
     const { asks } = turned
-    const hit = this.#on.hit(at, false, null)
+    const hit = this.on.hit(at, false, null)
     this.send({ kind: 'penned', id, at, time, asks, sample: this.#sample(event, time), hit })
   }
   readonly move = (event: PointerEvent) => {
@@ -314,7 +314,7 @@ export class Pointing {
     this.#stylus.saw(event)
     if (this.#right.holds(event)) {
       const by = this.#right.move(event)
-      if (by) this.#on.pan(by.dx, by.dy)
+      if (by) this.on.pan(by.dx, by.dy)
       return
     }
     const { press } = this.machine
@@ -347,12 +347,12 @@ export class Pointing {
     this.#free(id)
     const at = this.planeAt(event)
     if (lifted) {
-      if (lifted === 'menu') this.#on.menu(at, event.buttons)
+      if (lifted === 'menu') this.on.menu(at, event.buttons)
       return
     }
     if (pointerType === 'touch') this.touchUpAt = event.timeStamp
     this.#contacts.went(id)
-    const hit = this.#on.hit(at, pointerType === 'touch', null)
+    const hit = this.on.hit(at, pointerType === 'touch', null)
     const lift = event.type === 'pointerup' ? at : null
     this.send({ kind: 'up', id, at, screen: this.screenAt(event), hit, lift }, event)
     if (this.gesture === null) this.#coast.release(id, event.timeStamp)

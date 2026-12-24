@@ -13,6 +13,7 @@
   import { untrack } from 'svelte'
   import {
     type Asked,
+    barOver,
     type BarRoom,
     CanvasBar,
     CanvasFind,
@@ -24,29 +25,26 @@
     CanvasRubbing,
     clips,
     copyPicked,
-    drawnWidth,
     atRest,
     type Found,
     freeScroll,
     type Hit,
-    holdFreeScroll,
     LEAST_TEXT,
     matches,
     middleDrag,
     NOTHING,
     nudged,
     pasteText,
-    pens,
     Pointing,
     putWords,
     run,
-    shownWidth,
+    Stage,
     tapped,
-    textHeight,
     type Tool,
     toolPressed,
     tools,
     typing,
+    undoKeys,
     writeText,
   } from '../../canvas/src/api'
   import PagesPage from './PagesPage.svelte'
@@ -54,24 +52,16 @@
   import { PATTERN_ICONS } from './templates'
   import PagesSlot from './PagesSlot.svelte'
   import PagesZoom from './PagesZoom.svelte'
-  import { ctrlWheelZoom, heldGestures, intoSight, NOTCH, pinching, turnOf, wheelEase } from '../../camera/src/api'
+  import { ctrlWheelZoom, heldGestures, NOTCH, pinching, turnOf, wheelEase } from '../../camera/src/api'
   import {
     DEFAULT_INK,
     movedBy,
     pickedBox,
     type Point,
-    readPalette,
     rectBetween,
-    inkOnPaper,
     isPaper,
-    liveOnPaper,
     loneText,
     onPaper,
-    paperInk,
-    sized,
-    type WordsChange,
-    wordsChanged,
-    wordsLook,
     withWidth,
   } from '../../plane/src/api'
   import type { Canvas, Pattern, Spacing } from '@orden/markdown/canvas'
@@ -94,7 +84,6 @@
   import { caretAt, type Chosen, chooseTo, chosenIn, letGo, wordAround } from './choose'
   import { inSight } from './sight'
   import { PagesStore } from './store.svelte'
-  import { rooms } from '../../collab/src/api'
   import { sharedFromVault, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -109,14 +98,12 @@
     const note = tab.note.path
     if (file) paperAhead({ file, note, root: workspace.rootHolding(note), shared: tab.note.shared })
   })
-  const A_MARGIN = 24
   const PAPER_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['select', 'hand', 'draw', 'erase', 'lasso', 'words'])
   const follows = (_value: unknown) => undefined
   let host = $state<HTMLElement>()
   let paper = $state<HTMLElement>()
   let width = $state(0)
   let height = $state(0)
-  let palette = $state<Record<string, string>>({})
   const pages = $derived(store.pages)
   const canvas = $derived(store.canvas)
   const camera = $derived(store.camera)
@@ -131,7 +118,6 @@
   const sight = $derived(inSight(pages, camera, turnOf(camera) ? Math.hypot(width, height) : height))
   const near = $derived(pages.slice(sight.from, sight.to))
   const sheetsOfPaper = $derived(pages.filter(isPaper))
-  const inkOfPaper = $derived(paperInk(sheetsOfPaper))
   const STILL = 250
   let still = $state(true)
   $effect(() => {
@@ -147,18 +133,6 @@
   })
   $effect(() => {
     store.measured(width, height)
-  })
-  $effect(() => {
-    const id = store.editing
-    const room = height - viewport.covered
-    if (id === null || !viewport.touch || !viewport.typing || room <= 0) return
-    untrack(() => {
-      const node = canvas.nodes.find((one) => one.id === id)
-      if (!node) return
-      const top = height / 2 + (node.y - camera.y) * camera.scale
-      const by = intoSight(top, top + node.height * camera.scale, room, A_MARGIN)
-      if (by) store.camera = store.held({ ...camera, y: camera.y + by / camera.scale })
-    })
   })
   $effect(() => {
     const asked = workspace.gotoPage
@@ -191,29 +165,6 @@
     follows(tab.note.revision)
     store.follow()
   })
-  $effect(() => {
-    const element = host
-    if (!element) return
-    const watcher = new ResizeObserver(() => {
-      width = element.clientWidth
-      height = element.clientHeight
-    })
-    watcher.observe(element)
-    width = element.clientWidth
-    height = element.clientHeight
-    palette = readPalette(element)
-    return () => watcher.disconnect()
-  })
-  $effect(() => {
-    const element = host
-    if (!element || typeof MutationObserver === 'undefined') return
-    const watcher = new MutationObserver(() => (palette = readPalette(element)))
-    watcher.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class', 'style', 'data-theme'],
-    })
-    return () => watcher.disconnect()
-  })
   const lockState = $derived(tab.kind === 'pdf' ? null : pageLock.state(tab.path))
   $effect(() => {
     store.readOnly = !pageLock.editable(tab.note) || tab.kind === 'pdf'
@@ -239,17 +190,12 @@
       menu.hide()
     },
   })
+  const stage = new Stage(pointing, (element) => {
+    width = element.clientWidth
+    height = element.clientHeight
+  })
+  const palette = $derived(stage.palette)
   const gesture = $derived(pointing.gesture)
-  $effect(() => {
-    rooms.drawing(tab.note.key, store)
-    return () => {
-      store.gone()
-      rooms.drawing(tab.note.key, null)
-    }
-  })
-  $effect(() => {
-    store.shared?.hand(pointing.at, pointing.live)
-  })
   const backing = $derived(pages.find((one) => one.file)?.file ?? null)
   interface PaperHit {
     paper: number
@@ -414,18 +360,11 @@
   })
   $effect(() => () => papers.release())
   $effect(() => {
-    const element = host
-    if (!element) return
-    store.heightOf = (node) => textHeight(element, node, { path: tab.note.path, trusted })
-    return () => (store.heightOf = null)
-  })
-  $effect(() => {
     if (focused && store.editing === null) host?.focus({ preventScroll: true })
   })
   $effect(() => () => {
     store.halt()
   })
-  $effect(() => holdFreeScroll())
   const STAYS = { x: 0, y: 0 }
   const dragging = $derived.by(() => {
     if (gesture?.kind === 'drag') return { x: gesture.dx, y: gesture.dy }
@@ -435,8 +374,6 @@
     const [{ x, y }, { picked }] = [dragging, store]
     return x || y ? (base: Canvas) => movedBy(base, picked, x, y) : pointing.sketch
   })
-  const shownInk = $derived(inkOnPaper(sketched(canvas).ink, sheetsOfPaper, inkOfPaper))
-  const liveShown = $derived(pointing.live && liveOnPaper(pointing.live, sheetsOfPaper, inkOfPaper))
   const pickedInk = $derived.by(() => {
     if (pointing.machine.caught) return pickedBox(canvas, store.picked)
     return pickedBox(
@@ -517,19 +454,10 @@
     if (target instanceof Element && target.closest('.words.live')) event.preventDefault()
     if (pointing.gesture?.kind !== 'choose') letGo(host)
   }
-  const pickedWidth = $derived.by(() => {
-    const stroke = canvas.ink.find((one) => store.isPicked(one.id))
-    return stroke && shownWidth(stroke.size, camera.scale)
-  })
-  const ROOM = 72
   const overPicked = $derived.by(() => {
     const box = caught ?? pickedBox(canvas, pickedThings)
     if (!box || gesture || store.editing !== null || !writable) return null
-    const left = width / 2 + (box.x + box.width / 2 - camera.x) * camera.scale
-    const above = height / 2 + (box.y - camera.y) * camera.scale
-    const under = height / 2 + (box.y + box.height - camera.y) * camera.scale
-    const below = above < ROOM
-    return { at: { x: left, y: below ? under : above }, below }
+    return barOver(camera, { width, height }, box)
   })
   const pickedColour = $derived.by(() => {
     const card = cards.find((one) => store.isPicked(one.id))
@@ -747,16 +675,7 @@
       chooseAllWords()
       return
     }
-    if (shortcuts.pressed('edit.undo', event)) {
-      event.preventDefault()
-      store.undo()
-      return
-    }
-    if (shortcuts.pressed('edit.redo', event) || shortcuts.pressed('edit.redo.alt', event)) {
-      event.preventDefault()
-      store.redo()
-      return
-    }
+    if (undoKeys(store, event)) return
     if (shortcuts.pressed('canvas.duplicate', event) && pickedThings.length) {
       event.preventDefault()
       duplicatePicked()
@@ -925,8 +844,9 @@
   </div>
 
   <CanvasInk
-    ink={shownInk}
-    live={liveShown}
+    ink={sketched(canvas).ink}
+    live={pointing.live}
+    papers={sheetsOfPaper}
     ahead={pointing.ahead}
     {camera}
     {width}
@@ -939,21 +859,12 @@
 
   {#if overPicked}
     <CanvasPicked
-      at={overPicked.at}
-      below={overPicked.below}
+      {store}
+      {...overPicked}
       colour={pickedColour}
-      size={pickedWidth}
-      recent={pens.held.recent}
-      grouping={null}
       oncolour={colourPicked}
-      onsize={(size: number, drag: string) =>
-        store.edit((canvas) => sized(canvas, store.picked, drawnWidth(size, camera.scale)), drag)}
-      words={wordsLook(canvas, store.picked)}
-      onwords={(change: WordsChange) => store.edit((canvas) => wordsChanged(canvas, store.picked, change))}
-      onduplicate={duplicatePicked}
       ondelete={deletePicked}
-      ongroup={() => undefined}
-      onmore={(event: MouseEvent) => showMenu(event)}
+      onmore={showMenu}
     />
   {/if}
 
@@ -972,12 +883,8 @@
 
   {#if !lockState}
     <CanvasBar
-      canundo={store.canUndo}
-      canredo={store.canRedo}
+      {store}
       places={false}
-      onundo={() => store.undo()}
-      onredo={() => store.redo()}
-      onerase={() => run.eraseAll(store)}
       onroom={(room: BarRoom) => store.besideBar(room)}
       sheet={templated ? { icon: PATTERN_ICONS[templated.pattern], title: 'Page', panel: template } : undefined}
     />

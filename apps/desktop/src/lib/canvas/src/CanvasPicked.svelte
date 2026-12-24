@@ -5,43 +5,36 @@
   import ALargeSmall from 'lucide/dist/esm/icons/a-large-small.mjs'
   import { CanvasColours, CanvasKey } from '../../ui-controls/src/api'
   import CanvasDial from './CanvasDial.svelte'
-  import { freshId, type TextAlign } from '@orden/markdown/canvas'
+  import { freshId } from '@orden/markdown/canvas'
+  import { run } from './actions'
   import { MARKS } from './glyphs'
-  import { shownColour, type WordsChange } from '../../plane/src/api'
-  import { LEAST_WIDTH, MOST_WIDTH } from './pens.svelte'
+  import { shownColour, sized, type WordsChange, wordsChanged, wordsLook } from '../../plane/src/api'
+  import { drawnWidth, LEAST_WIDTH, MOST_WIDTH, pens, shownWidth } from './pens.svelte'
+  import type { CanvasStore } from './store.svelte'
   import { layer } from '../../ui-kit/src/api'
 
   const {
+    store,
     at,
     below,
     colour,
-    size,
-    words,
-    recent,
-    grouping,
+    grouping = null,
     oncolour,
-    onsize,
-    onwords,
-    onduplicate,
     ondelete,
-    ongroup,
     onmore,
   }: {
+    store: CanvasStore
     at: { x: number; y: number }
     below: boolean
     colour: string | null
-    size: number | undefined
-    words: { size: number; align: TextAlign | null } | null
-    recent: readonly string[]
-    grouping: 'group' | 'ungroup' | null
+    grouping?: 'group' | 'ungroup' | null
     oncolour: (colour: string | null) => void
-    onsize: (size: number, run: string) => void
-    onwords: (change: WordsChange) => void
-    onduplicate: () => void
     ondelete: () => void
-    ongroup: () => void
     onmore: (event: MouseEvent) => void
   } = $props()
+  const words = $derived(wordsLook(store.canvas, store.picked))
+  const line = $derived(store.canvas.ink.find((stroke) => store.isPicked(stroke.id)))
+  const onwords = (change: WordsChange) => store.edit((canvas) => wordsChanged(canvas, store.picked, change))
   let panel = $state<'colour' | 'words' | null>(null)
   const SIZES = [
     { name: 'S', size: 13 },
@@ -54,7 +47,7 @@
     { align: 'center', label: 'Centre', icon: TextAlignCenter },
     { align: 'right', label: 'Right', icon: TextAlignEnd },
   ] as const
-  let run = freshId()
+  let opened = freshId()
   let over = $state<HTMLElement>()
   let wide = $state(0)
   let room = $state(0)
@@ -107,13 +100,14 @@
     <div class="panel">
       <CanvasColours
         {colour}
-        {recent}
+        recent={pens.held.recent}
         oncolour={(next: string | null) => {
           shut()
           oncolour(next)
         }}
       />
-      {#if size !== undefined}
+      {#if line}
+        {@const size = shownWidth(line.size, store.camera.scale)}
         <CanvasDial
           value={size}
           least={LEAST_WIDTH}
@@ -121,7 +115,8 @@
           step={0.5}
           label="Width"
           reading={String(size)}
-          onvalue={(next: number) => onsize(next, run)}
+          onvalue={(next: number) =>
+            store.edit((canvas) => sized(canvas, store.picked, drawnWidth(next, store.camera.scale)), opened)}
         />
       {/if}
     </div>
@@ -162,7 +157,7 @@
       on={panel === 'colour'}
       onpress={() => {
         toggle('colour')
-        run = freshId()
+        opened = freshId()
       }}
     />
 
@@ -176,14 +171,14 @@
       />
     {/if}
 
-    <CanvasKey kind="over" name="Duplicate" icon={MARKS.copy} onpress={onduplicate} />
+    <CanvasKey kind="over" name="Duplicate" icon={MARKS.copy} onpress={() => run.duplicate(store)} />
 
     {#if grouping}
       <CanvasKey
         kind="over"
         name={grouping === 'group' ? 'Group' : 'Ungroup'}
         icon={MARKS[grouping]}
-        onpress={ongroup}
+        onpress={() => run[grouping](store)}
       />
     {/if}
 
