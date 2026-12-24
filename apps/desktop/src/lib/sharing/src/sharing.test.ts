@@ -101,18 +101,12 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         answer(`read ${id}${about(item)}`, world.sharingOf[item] ?? world.sharing),
       invite: (_token: string, id: string, email: string, role: string, item = '') =>
         answer(`invite ${email} as ${role} to ${id}${about(item)}`),
-      setMemberRole: (_token: string, id: string, email: string, role: string, item = '') =>
-        answer(`${email} is now ${role} in ${id}${about(item)}`),
-      removeMember: (_token: string, _id: string, email: string, item = '') => answer(`remove ${email}${about(item)}`),
-      setGuestRole: (_token: string, id: string, id2: string, role: string, item = '') =>
-        answer(`guest ${id2} is now ${role} in ${id}${about(item)}`),
-      removeGuest: (_token: string, _id: string, id2: string, item = '') => answer(`remove guest ${id2}${about(item)}`),
-      acceptGuest: (_token: string, _id: string, id2: string, item = '') => answer(`accept guest ${id2}${about(item)}`),
+      setRole: (_token: string, id: string, seat: Seat, role: string, item = '') =>
+        answer(`${seat.join(' ')} is now ${role} in ${id}${about(item)}`),
+      letIn: (_token: string, _id: string, seat: Seat, item = '') => answer(`let in ${seat.join(' ')}${about(item)}`),
+      putOut: (_token: string, _id: string, seat: Seat, item = '') => answer(`put out ${seat.join(' ')}${about(item)}`),
       setShareLink: (_token: string, _id: string, role: string, mode: string, item = '') =>
         answer(`link ${role} ${mode}${about(item)}`),
-      acceptRequest: (_token: string, _id: string, email: string, item = '') => answer(`accept ${email}${about(item)}`),
-      declineRequest: (_token: string, _id: string, email: string, item = '') =>
-        answer(`decline ${email}${about(item)}`),
       listSpaces: () => Promise.resolve({ spaces: world.listing ?? account.spaces, deleted: [] }),
       trustSpace: (_token: string, id: string) => {
         world.asked.push(`trust ${id}`)
@@ -121,7 +115,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         }
         return Promise.resolve({ ok: true as const })
       },
-      signOut: () => Promise.resolve({ ok: true as const }),
       shared: () => {
         if (world.refuse) {
           return Promise.reject(new original.ApiError(world.refuseStatus, world.refuse))
@@ -242,7 +235,7 @@ import {
 } from './sharing.svelte'
 import type { SyncPairing } from '@orden/contracts'
 import { pairSpaces } from '../../space-pairing/src/api'
-import type { RemoteSpace, SharedItem, SharedTree } from '../../accounts/src/routes'
+import type { RemoteSpace, Seat, SharedItem, SharedTree } from '../../accounts/src/routes'
 import type { NoteDoc } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import { memoryStorage } from '../../../../test/disk'
@@ -871,7 +864,7 @@ describe('the Share sheet', () => {
     expect(await share.remove(member('ada@example.com'))).toBe(false)
     await removing
     expect(share.busy).toBe(false)
-    expect(world.asked.filter((one) => one.startsWith('remove'))).toEqual(['remove ada@example.com'])
+    expect(world.asked.filter((one) => one.startsWith('put out'))).toEqual(['put out members ada@example.com'])
   })
   test('reads the list again rather than complaining when they are already out', async () => {
     world.sharing.members = [member('ada@example.com')]
@@ -924,7 +917,7 @@ describe('who manages a space', () => {
     share.role = 'admin'
     await share.invite()
     expect(world.asked).toEqual([
-      'ada@example.com is now admin in space-1',
+      'members ada@example.com is now admin in space-1',
       'invite bob@example.com as admin to space-1',
       'invite grace@example.com as admin to space-1',
     ])
@@ -949,7 +942,7 @@ describe('who manages a space', () => {
     expect(share.who).toBeNull()
     expect(members.who?.members).toEqual([member('ada@example.com')])
     await members.setRole(member('ada@example.com'), 'read')
-    expect(world.asked).toContain('ada@example.com is now read in space-1')
+    expect(world.asked).toContain('members ada@example.com is now read in space-1')
   })
 })
 describe('the people of a space read for one account', () => {
@@ -1057,14 +1050,14 @@ describe('the sheet about one file', () => {
     await share.setLink('read', 'approval')
     expect(world.asked).toEqual([
       'invite ada@example.com as write to space-1 about note-1',
-      'ada@example.com is now read in space-1 about note-1',
-      'remove ada@example.com about note-1',
-      'guest g1 is now read in space-1 about note-1',
-      'remove guest g1 about note-1',
-      'accept guest g1 about note-1',
-      'remove guest g1 about note-1',
-      'accept bob@example.com about note-1',
-      'decline bob@example.com about note-1',
+      'members ada@example.com is now read in space-1 about note-1',
+      'put out members ada@example.com about note-1',
+      'guests g1 is now read in space-1 about note-1',
+      'put out guests g1 about note-1',
+      'let in guests g1 about note-1',
+      'put out guests g1 about note-1',
+      'let in requests bob@example.com about note-1',
+      'put out requests bob@example.com about note-1',
       'link read approval about note-1',
     ])
   })
@@ -1108,7 +1101,7 @@ describe('a sheet opened on another file while the first is still being read', (
     world.holding = false
     world.asked = []
     await share.remove(member('bob@example.com'))
-    expect(world.asked).toEqual(['remove bob@example.com about note-2'])
+    expect(world.asked).toEqual(['put out members bob@example.com about note-2'])
   })
   test('and the first answer landing leaves the sheet waiting on its own', async () => {
     const both = twoSheets()

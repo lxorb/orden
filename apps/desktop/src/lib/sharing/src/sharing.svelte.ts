@@ -5,6 +5,7 @@ import {
   type GivenRole,
   type MemberRole,
   type RemoteSpace,
+  type Seat,
   type Seats,
   type SharedItem,
   type SharedTree,
@@ -24,15 +25,17 @@ import {
   isRecord,
   joinPath,
   Kept,
+  mimeOfPath,
   nameOf,
   picturesMoved,
   samePath,
   shownName,
   spaceHolding,
   stringList,
-  within,
+  UNKNOWN_TYPE,
   without,
 } from '../../platform/src/api'
+import { covers, headsFolder } from './subtree'
 import { type Origin, originOf, trustsHtml } from './trust'
 import type { NoteDoc } from '../../documents/src/api'
 import { keeping } from '../../file-ops/src/api'
@@ -50,6 +53,7 @@ import {
 
 const remoteIdFor = (root: string) => syncStore()?.remoteIdFor(root) ?? null
 const idOf = (path: string) => syncStore()?.idOf(path) ?? null
+const spaceAt = (path: string) => spaceHolding(workspaceView().spaces, path)
 function remoteOf(root: string): RemoteSpace | null {
   const id = remoteIdFor(root)
   if (!id) return null
@@ -66,9 +70,9 @@ export function mayCarryBetween(from: string, to: string): boolean {
   return owner !== null && owner === ownerIn(to)
 }
 export function roleOf(root: string): SpaceRole | null {
-  const id = remoteIdFor(root)
-  const listed = id ? account.spaces.find((one) => one.id === id) : undefined
+  const listed = remoteOf(root)
   if (listed) return listed.role
+  const id = remoteIdFor(root)
   const kept = (id ? roleIn(syncStore()?.roleKept(root) ?? null) : null) ?? keptAt(root)?.role
   if (id && account.listed) return kept === 'owner' ? 'owner' : null
   if (kept) return kept
@@ -139,39 +143,28 @@ account.forgetWithSession(() => roles.change(() => ({})))
 export function isShared(root: string): boolean {
   return remoteOf(root)?.shared ?? false
 }
-export function isSharedItem(path: string): boolean {
+function anyLists(path: string, items: (one: RemoteSpace) => string[] | undefined): boolean {
   const id = idOf(path)
-  if (!id) return false
-  return account.spaces.some((one) => one.sharedItems?.includes(id))
+  return id !== null && account.spaces.some((one) => items(one)?.includes(id))
 }
-export const isWebNote = (path: string): boolean => /\.url$/i.test(path)
+export const isSharedItem = (path: string): boolean => anyLists(path, (one) => one.sharedItems)
+export const hasOwnLink = (path: string): boolean => anyLists(path, (one) => one.linkedItems)
+const isWebNote = (path: string): boolean => /\.url$/i.test(path)
 export function syncedIds(path: string): { space: string; note: string } | null {
-  const holder = spaceHolding(workspaceView().spaces, path)
+  const holder = spaceAt(path)
   const space = holder ? remoteIdFor(holder.root) : null
   const note = idOf(path)
   return space && note ? { space, note } : null
 }
 export function canShareItem(path: string | null | undefined): boolean {
   if (!path || isWebNote(path)) return false
-  const space = spaceHolding(workspaceView().spaces, path)
-  if (!space || !canShare(space)) return false
-  return !!idOf(path)
+  const space = spaceAt(path)
+  return !!space && canShare(space) && !!idOf(path)
 }
-export function hasOwnLink(path: string): boolean {
-  const id = idOf(path)
-  if (!id) return false
-  return account.spaces.some((one) => one.linkedItems?.includes(id))
-}
-function canWrite(root: string): boolean {
-  const role = roleOf(root)
-  return role === 'owner' || role === 'write'
-}
-const spaceAt = (path: string) =>
-  workspaceView().spaces.find((one) => samePath(one.root, path) || within(one.root, path) !== null)
 function refuses(path: string): 'read' | 'unguarded' | null {
   const space = spaceAt(path)
-  if (!space || canWrite(space.root)) return null
-  return roleOf(space.root) === null ? 'unguarded' : 'read'
+  const role = space ? roleOf(space.root) : 'owner'
+  return role === 'read' ? 'read' : role === null ? 'unguarded' : null
 }
 export function canWriteAt(path: string): boolean {
   return refuses(path) === null
@@ -193,7 +186,7 @@ export function reachedByOthers(path: string | null): boolean {
 }
 export function reachedAs(path: string | null): Reach {
   if (path === null) return null
-  const space = spaceHolding(workspaceView().spaces, path)
+  const space = spaceAt(path)
   return space ? reached(space.root, path) : null
 }
 export type Reach = 'space' | 'note' | null
@@ -237,16 +230,7 @@ export function trustsHtmlIn(note: NoteDoc): boolean {
 }
 export const sharedFromVault = ({ shared }: NoteDoc): boolean =>
   shared !== null && !!sharedWithYou.rootOf(shared)?.space.vault
-export function trustsHtmlAt(path: string | null): boolean {
-  return trustsHtml(
-    originOf({
-      guest: account.guest !== null,
-      pasted: false,
-      shared: reachedByOthers(path),
-      peers: false,
-    }),
-  )
-}
+export const trustsHtmlAt = (path: string | null): boolean => account.guest === null && !reachedByOthers(path)
 interface Someone {
   email?: string | null
   guest?: string | null
@@ -334,72 +318,48 @@ class Share {
     this.role = 'write'
   }
   async invite() {
-    if (isFull(this.seats)) return
+    if (this.full) return
     const addresses = addressesIn(this.email)
     if (!addresses.length) return
     this.wrongAddress = addresses.some((one) => !looksLikeAddress(one))
     if (this.wrongAddress) return
     const left = [...addresses]
-    while (left.length && !isFull(this.seats)) {
-      const address = left[0] ?? ''
+    while (left.length && !this.full) {
       const role = this.item && this.role === 'admin' ? 'write' : this.role
-      if (
-        !(await this.change(
-          (asking) => api.invite(asking.me, asking.id, address, role, asking.item, asking.folder),
-          'invite',
-          false,
-        ))
-      ) {
-        break
-      }
+      if (!(await this.asked(left[0] ?? '', role, 'invite', false))) break
       left.shift()
       this.email = left.join(', ')
     }
   }
+  private asked(email: string, role: MemberRole, about: string, goneIsDone = true) {
+    return this.change(({ me, id, item, folder }) => api.invite(me, id, email, role, item, folder), about, goneIsDone)
+  }
   resend(person: Someone & { role: GivenRole; admin?: boolean }) {
-    const role = person.admin ? 'admin' : person.role
-    return this.change(
-      (asking) => api.invite(asking.me, asking.id, person.email ?? '', role, asking.item, asking.folder),
-      whoIs(person),
-    )
-  }
-  setRole(person: Someone, role: MemberRole) {
-    if (role === 'admin' && (person.guest || this.item)) return Promise.resolve(false)
-    return this.change(
-      ({ me, id, item }) =>
-        person.guest && role !== 'admin'
-          ? api.setGuestRole(me, id, person.guest, role, item)
-          : api.setMemberRole(me, id, person.email ?? '', role, item),
-      whoIs(person),
-    )
-  }
-  remove(person: Someone) {
-    return this.change(
-      ({ me, id, item }) =>
-        person.guest ? api.removeGuest(me, id, person.guest, item) : api.removeMember(me, id, person.email ?? '', item),
-      whoIs(person),
-    )
+    return this.asked(person.email ?? '', person.admin ? 'admin' : person.role, whoIs(person))
   }
   setLink(role: GivenRole, mode: 'open' | 'approval') {
     return this.change(({ me, id, item, folder }) => api.setShareLink(me, id, role, mode, item, folder), 'link')
   }
+  setRole(person: Someone, role: MemberRole) {
+    if (role === 'admin' && (person.guest || this.item)) return Promise.resolve(false)
+    return this.seated(person, 'members', ({ me, id, item }, seat) => api.setRole(me, id, seat, role, item))
+  }
+  remove(person: Someone) {
+    return this.seated(person, 'members', ({ me, id, item }, seat) => api.putOut(me, id, seat, item))
+  }
   accept(person: Someone) {
-    return this.change(
-      ({ me, id, item }) =>
-        person.guest
-          ? api.acceptGuest(me, id, person.guest, item)
-          : api.acceptRequest(me, id, person.email ?? '', item),
-      whoIs(person),
-    )
+    return this.seated(person, 'requests', ({ me, id, item }, seat) => api.letIn(me, id, seat, item))
   }
   decline(person: Someone) {
-    return this.change(
-      ({ me, id, item }) =>
-        person.guest
-          ? api.removeGuest(me, id, person.guest, item)
-          : api.declineRequest(me, id, person.email ?? '', item),
-      whoIs(person),
-    )
+    return this.seated(person, 'requests', ({ me, id, item }, seat) => api.putOut(me, id, seat, item))
+  }
+  private seated(
+    person: Someone,
+    kind: 'members' | 'requests',
+    work: (asking: Asking, seat: Seat) => Promise<Sharing>,
+  ) {
+    const seat: Seat = person.guest ? ['guests', person.guest] : [kind, person.email ?? '']
+    return this.change((asking) => work(asking, seat), whoIs(person))
   }
   private async change(work: (asking: Asking) => Promise<Sharing>, about: string, goneIsDone = true): Promise<boolean> {
     const done = await this.run(work, about, goneIsDone)
@@ -472,17 +432,14 @@ export function canShare(space: WorkspaceSpace): boolean {
   return !!account.user && !!remoteIdFor(space.root) && managesSpace(space.root)
 }
 function sharedRootsAt(path: string): { root: string; id: string; space: string; folder: boolean | undefined }[] {
-  const holder = spaceHolding(workspaceView().spaces, path)
-  const space = holder ? remoteIdFor(holder.root) : null
-  const remote = holder ? remoteOf(holder.root) : null
-  if (!space) return []
+  const holder = spaceAt(path)
+  const remote = holder && remoteOf(holder.root)
   return (remote?.sharedItems ?? []).flatMap((id) => {
     const at = syncStore()?.pathOf(id)
-    return at ? [{ root: at, id, space, folder: remote?.sharedWithFolder?.includes(id) }] : []
+    return at && remote ? [{ root: at, id, space: remote.id, folder: remote.sharedWithFolder?.includes(id) }] : []
   })
 }
 export async function mayLeaveShared(paths: readonly string[], intoFolder: string): Promise<boolean | null> {
-  const { covers } = await import('./subtree')
   for (const path of paths) {
     const to = joinPath(intoFolder, nameOf(path))
     const lost = sharedRootsAt(path).find(
@@ -513,24 +470,7 @@ export async function shareThisFile(path: string) {
   shareAsk.path = path
 }
 const ASK_EVERY = 15_000
-const TYPES: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  avif: 'image/avif',
-  svg: 'image/svg+xml',
-  pdf: 'application/pdf',
-}
-const endOf = (name: string) => /\.([^./]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
-const typeOf = (name: string) => TYPES[endOf(name)] ?? 'application/octet-stream'
-const headsAt = (path: string, folder: string) => {
-  if (!path.startsWith(`${folder}/`)) return false
-  const name = path.slice(folder.length + 1)
-  const last = folder.slice(folder.lastIndexOf('/') + 1)
-  return /^_?index\.md$/i.test(name) || (/\.md$/i.test(name) && name.slice(0, -3) === last)
-}
+const typeOf = (name: string) => mimeOfPath(name) ?? UNKNOWN_TYPE
 export type Keep = (name: string, bytes: Uint8Array<ArrayBuffer>, mime: string) => Promise<unknown>
 const openShared = () =>
   new Set(workspaceView().tabs.flatMap(({ path, note }) => (path === null && note.shared ? [note.shared] : [])))
@@ -542,44 +482,44 @@ class SharedWithYou {
   items = $state.raw<SharedItem[]>([])
   trees = $state.raw<Record<string, SharedTree>>({})
   opening = $state<string | null>(null)
-  rootOf(id: string): SharedItem | null {
+  private find(id: string): { item: SharedItem; note: SharedTreeNote | undefined } | null {
     const own = this.items.find((one) => one.id === id)
-    if (own) return own
-    const root = Object.entries(this.trees).find(([, tree]) => tree.notes.some((one) => one.id === id))?.[0]
-    return root ? (this.items.find((one) => one.id === root) ?? null) : null
+    for (const item of own ? [own] : this.items) {
+      const note = this.trees[item.id]?.notes.find((one) => one.id === id)
+      if (own || note) return { item, note }
+    }
+    return null
+  }
+  rootOf(id: string): SharedItem | null {
+    return this.find(id)?.item ?? null
   }
   private nameOf(id: string): string | null {
-    const item = this.rootOf(id)
-    if (!item || item.id === id) return item?.name ?? null
-    return this.trees[item.id]?.notes.find((one) => one.id === id)?.title ?? null
+    const found = this.find(id)
+    return found && (found.item.id === id ? found.item.name : (found.note?.title ?? null))
   }
   below(item: SharedItem): SharedTreeNote[] {
     return (this.trees[item.id]?.notes ?? []).filter((one) => one.id !== item.id)
   }
   crumbs(id: string): SharedCrumb[] {
-    const item = this.rootOf(id)
-    const tree = item ? this.trees[item.id] : undefined
-    const note = tree?.notes.find((one) => one.id === id)
-    if (!item || !tree || !note || note.id === item.id) return []
+    const { item, note } = this.find(id) ?? {}
+    if (!item || !note || note.id === item.id) return []
     const out: SharedCrumb[] = [{ name: item.name, id: item.id }]
     const parts = note.path.split('/')
     for (let at = 1; at < parts.length; at++) {
       const folder = parts.slice(0, at).join('/')
-      const head = tree.notes.find((one) => one.kind !== 'file' && headsAt(one.path, folder))
+      const head = this.trees[item.id]?.notes.find((one) => one.kind !== 'file' && headsFolder(one.path) === folder)
       if (head?.id === note.id) break
       out.push({ name: head?.title ?? parts[at - 1] ?? folder, id: head?.id ?? null })
     }
     return [...out, { name: note.title, id: null }]
   }
   async openIn(id: string) {
-    const item = this.rootOf(id)
-    const note = item ? this.trees[item.id]?.notes.find((one) => one.id === id) : undefined
+    const { item, note } = this.find(id) ?? {}
     if (item?.id === id) await this.open(item)
     else if (item && note) await this.openBelow(item, note)
   }
   mayMake(item: SharedItem): boolean {
-    const folder = item.path.slice(0, item.path.lastIndexOf('/'))
-    return item.role === 'write' && !!folder && (item.folder ?? headsAt(item.path, folder))
+    return item.role === 'write' && item.path.includes('/') && (item.folder ?? headsFolder(item.path) !== null)
   }
   makeNote(item: SharedItem): Promise<void> {
     return pressLoaded(() => import('./shared-tree')).then((one) => one.makeNote(this, item))

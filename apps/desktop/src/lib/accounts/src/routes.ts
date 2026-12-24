@@ -1,6 +1,6 @@
 import type { Bookmark } from '@orden/contracts'
 import { answered, BASE, type By, request, through, unlessMissing } from './client'
-import { type Absent, parsed } from '../../platform/src/api'
+import { type Absent, parsed, toBase64 } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
 import { readSettings, saveSettings } from './settings'
@@ -278,38 +278,48 @@ export interface DnsRecord {
   value: string
   note?: string
 }
-function about(item: string): string {
-  return item ? `?item=${encodeURIComponent(item)}` : ''
+export interface Connector {
+  exists: boolean
+  readOnly: boolean
+  lastUsedAt: number | null
+  clients: { id: string; name: string; readOnly: boolean; createdAt: number; lastUsedAt: number | null }[]
 }
+export type Seat = readonly [kind: 'members' | 'guests' | 'requests', who: string]
+interface Ok {
+  ok: true
+}
+interface Purged extends Ok {
+  more?: boolean
+}
+const via =
+  (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') =>
+  <T>(path: string, token: By, body?: unknown, device = false) =>
+    request<T>(path, { method, token, body, device })
+const [get, post, put, patch, drop] = [via('GET'), via('POST'), via('PUT'), via('PATCH'), via('DELETE')]
+const about = (item: string) => (item ? `?item=${encodeURIComponent(item)}` : '')
+const seatAt = (id: string, [kind, who]: Seat, item: string) =>
+  `/v1/spaces/${id}/share/${kind}/${encodeURIComponent(who)}${about(item)}`
 const HEARD_WITHIN = 120_000
 export const routes = {
-  requestCode: (email: string) => request<{ ok: true; resendIn: number }>('/v1/auth/code', { body: { email } }),
+  requestCode: (email: string) => post<{ ok: true; resendIn: number }>('/v1/auth/code', '', { email }),
   verifyCode: (email: string, code: string, guest?: string) =>
-    request<{ token?: string; user?: Account; deletionCancelled?: boolean }>('/v1/auth/verify', {
-      body: { email, code, ...(guest ? { guest } : {}) },
-      device: true,
-    }),
-  signOut: (token: By) => request<{ ok: true }>('/v1/auth/signout', { method: 'POST', token }),
-  sessions: (token: By) => request<{ sessions: RemoteSession[] }>('/v1/sessions', { token }),
-  endSession: (token: By, id: string) => request<{ ok: boolean }>(`/v1/sessions/${id}`, { method: 'DELETE', token }),
-  endOtherSessions: (token: By) => request<{ ended: number }>('/v1/sessions', { method: 'DELETE', token }),
-  me: (token: By) => request<{ user?: Account; guest?: Guest }>('/v1/me', { token }),
-  rename: (token: By, name: string) =>
-    request<{ user?: Account; guest?: Guest }>('/v1/me', {
-      method: 'PATCH',
-      token,
-      body: { name },
-    }),
-  listSpaces: (token: By) =>
-    request<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces', { token }),
-  createSpace: (token: By, name: string) => request<{ space: RemoteSpace }>('/v1/spaces', { token, body: { name } }),
-  usage: (token: By) => request<{ used: number; limit: number }>('/v1/usage', { token }),
+    post<{ token?: string; user?: Account; deletionCancelled?: boolean }>(
+      '/v1/auth/verify',
+      '',
+      { email, code, guest },
+      true,
+    ),
+  sessions: (token: By) => get<{ sessions: RemoteSession[] }>('/v1/sessions', token),
+  endSession: (token: By, id: string) => drop<{ ok: boolean }>(`/v1/sessions/${id}`, token),
+  endOtherSessions: (token: By) => drop<{ ended: number }>('/v1/sessions', token),
+  me: (token: By) => get<{ user?: Account; guest?: Guest }>('/v1/me', token),
+  rename: (token: By, name: string) => patch<{ user?: Account; guest?: Guest }>('/v1/me', token, { name }),
+  listSpaces: (token: By) => get<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces', token),
+  createSpace: (token: By, name: string) => post<{ space: RemoteSpace }>('/v1/spaces', token, { name }),
+  usage: (token: By) => get<{ used: number; limit: number }>('/v1/usage', token),
   settings: readSettings,
   saveSettings,
-  removeAskKey: (token: By) => request<KeyState>('/v1/ask/key', { method: 'DELETE', token }),
-  warm: async (): Promise<void> => {
-    await fetch(`${BASE}/health`, { method: 'GET', keepalive: true }).catch(() => undefined)
-  },
+  removeAskKey: (token: By) => drop<KeyState>('/v1/ask/key', token),
   askPiece: through(async (token, wav: Uint8Array<ArrayBuffer>, like?: string) => {
     const query = `?piece=1${like ? `&like=${encodeURIComponent(like.slice(0, 300))}` : ''}`
     const heard = await answered(`/v1/ask/heard${query}`, token, {
@@ -329,32 +339,26 @@ export const routes = {
       headers: Record<string, string> = {},
       space?: string,
     ) => {
-      const put = await answered(`/v1/blobs/${hash}${space ? `?space=${encodeURIComponent(space)}` : ''}`, token, {
+      const kept = await answered(`/v1/blobs/${hash}${space ? `?space=${encodeURIComponent(space)}` : ''}`, token, {
         method: 'PUT',
         headers: { 'content-type': type, ...headers },
         body: bytes,
       })
-      return parsed(await put.text()) as { hash: string; stored: boolean }
+      return parsed(await kept.text()) as { hash: string; stored: boolean }
     },
   ),
-  holdPaper: (token: By, id: string, hash: string) =>
-    request<{ paper: string }>(`/v1/notes/${id}/paper`, { method: 'PUT', token, body: { hash } }),
+  holdPaper: (token: By, id: string, hash: string) => put<{ paper: string }>(`/v1/notes/${id}/paper`, token, { hash }),
   notePublished: (token: By, spaceId: string, noteId: string) =>
-    request<{ published: Published | null }>(`/v1/spaces/${spaceId}/publish/${noteId}`, { token }),
+    get<{ published: Published | null }>(`/v1/spaces/${spaceId}/publish/${noteId}`, token),
   publishNote: (
     token: By,
     spaceId: string,
     noteId: string,
     options?: Partial<PublishOptions>,
     camera?: PublishedView,
-  ) =>
-    request<{ published: Published }>(`/v1/spaces/${spaceId}/publish/${noteId}`, {
-      method: 'PUT',
-      token,
-      body: { ...(options ? { options } : {}), ...(camera ? { camera } : {}) },
-    }),
+  ) => put<{ published: Published }>(`/v1/spaces/${spaceId}/publish/${noteId}`, token, { options, camera }),
   unpublishNote: (token: By, spaceId: string, noteId: string) =>
-    request<{ ok: true }>(`/v1/spaces/${spaceId}/publish/${noteId}`, { method: 'DELETE', token }),
+    drop<Ok>(`/v1/spaces/${spaceId}/publish/${noteId}`, token),
   publishPreview: through(
     async (token, spaceId: string, noteId: string, theme: 'light' | 'dark', camera?: PublishedView) => {
       const view = camera ? `&camera=${[camera.x, camera.y, camera.scale, camera.width, camera.height].join(',')}` : ''
@@ -365,208 +369,96 @@ export const routes = {
     const paper = await unlessMissing(answered(`/v1/notes/${id}/paper`, token))
     return paper && new Uint8Array(await paper.arrayBuffer())
   }),
-  reorderSpaces: (token: By, order: string[]) =>
-    request<{ ok: true }>('/v1/spaces/order', { method: 'PUT', token, body: { order } }),
+  reorderSpaces: (token: By, order: string[]) => put<Ok>('/v1/spaces/order', token, { order }),
   setSpaceChats: (token: By, id: string, on: boolean) =>
-    request<{ chats: boolean }>(`/v2/chats/spaces/${encodeURIComponent(id)}`, { method: 'PUT', token, body: { on } }),
+    put<{ chats: boolean }>(`/v2/chats/spaces/${encodeURIComponent(id)}`, token, { on }),
   renameSpace: (token: By, id: string, name: string) =>
-    request<{ space: RemoteSpace }>(`/v1/spaces/${id}`, { method: 'PATCH', token, body: { name } }),
+    patch<{ space: RemoteSpace }>(`/v1/spaces/${id}`, token, { name }),
   setSpaceIcon: (token: By, id: string, icon: string | null, tint: string | null = null) =>
-    request<{ space: RemoteSpace }>(`/v1/spaces/${id}`, {
-      method: 'PATCH',
-      token,
-      body: { icon, tint },
-    }),
+    patch<{ space: RemoteSpace }>(`/v1/spaces/${id}`, token, { icon, tint }),
   saveSpaceFiles: (token: By, id: string, files: SpaceFile[]) =>
-    request<{ files: SpaceFile[]; missing: string[] }>(`/v1/spaces/${id}/files`, {
-      method: 'PUT',
-      token,
-      body: { files },
-    }),
+    put<{ files: SpaceFile[]; missing: string[] }>(`/v1/spaces/${id}/files`, token, { files }),
   saveSpacePart: (token: By, id: string, part: string, body: object) =>
-    request<Readonly<Record<string, unknown>>>(`/v1/spaces/${id}/${part}`, { method: 'PUT', token, body }),
-  deleteSpace: (token: By, id: string) => request<{ ok: true }>(`/v1/spaces/${id}`, { method: 'DELETE', token }),
-  sharing: (token: By, id: string, item = '') => request<Sharing>(`/v1/spaces/${id}/share${about(item)}`, { token }),
+    put<Readonly<Record<string, unknown>>>(`/v1/spaces/${id}/${part}`, token, body),
+  deleteSpace: (token: By, id: string) => drop<Ok>(`/v1/spaces/${id}`, token),
+  sharing: (token: By, id: string, item = '') => get<Sharing>(`/v1/spaces/${id}/share${about(item)}`, token),
   invite: (token: By, id: string, email: string, role: MemberRole, item = '', folder?: string) =>
-    request<Sharing>(`/v1/spaces/${id}/share/invite${about(item)}`, {
-      token,
-      body: { email, role, folder },
-    }),
-  setMemberRole: (token: By, id: string, email: string, role: MemberRole, item = '') =>
-    request<Sharing>(`/v1/spaces/${id}/share/members/${encodeURIComponent(email)}${about(item)}`, {
-      method: 'PATCH',
-      token,
-      body: { role },
-    }),
-  removeMember: (token: By, id: string, email: string, item = '') =>
-    request<Sharing>(`/v1/spaces/${id}/share/members/${encodeURIComponent(email)}${about(item)}`, {
-      method: 'DELETE',
-      token,
-    }),
+    post<Sharing>(`/v1/spaces/${id}/share/invite${about(item)}`, token, { email, role, folder }),
   setShareLink: (token: By, id: string, role: GivenRole, mode: ShareLink['mode'], item = '', folder?: string) =>
-    request<Sharing>(`/v1/spaces/${id}/share/link${about(item)}`, {
-      method: 'PUT',
-      token,
-      body: { role, mode, folder },
-    }),
-  acceptGuest: (token: By, id: string, guest: string, item = '') =>
-    request<Sharing>(`/v1/spaces/${id}/share/guests/${encodeURIComponent(guest)}${about(item)}`, {
-      method: 'POST',
-      token,
-    }),
-  setGuestRole: (token: By, id: string, guest: string, role: GivenRole, item = '') =>
-    request<Sharing>(`/v1/spaces/${id}/share/guests/${encodeURIComponent(guest)}${about(item)}`, {
-      method: 'PATCH',
-      token,
-      body: { role },
-    }),
-  removeGuest: (token: By, id: string, guest: string, item = '') =>
-    request<Sharing>(`/v1/spaces/${id}/share/guests/${encodeURIComponent(guest)}${about(item)}`, {
-      method: 'DELETE',
-      token,
-    }),
-  acceptRequest: (token: By, id: string, email: string, item = '') =>
-    request<Sharing>(`/v1/spaces/${id}/share/requests/${encodeURIComponent(email)}${about(item)}`, {
-      method: 'POST',
-      token,
-    }),
-  declineRequest: (token: By, id: string, email: string, item = '') =>
-    request<Sharing>(`/v1/spaces/${id}/share/requests/${encodeURIComponent(email)}${about(item)}`, {
-      method: 'DELETE',
-      token,
-    }),
-  leaveSpace: (token: By, id: string) =>
-    request<{ ok: true }>(`/v1/spaces/${id}/share/me`, { method: 'DELETE', token }),
-  trustSpace: (token: By, id: string) =>
-    request<{ ok: true }>(`/v1/spaces/${id}/share/trust`, { method: 'POST', token }),
-  shared: (token: By) => request<{ shared: SharedItem[] }>('/v1/shared', { token }),
-  sharedTree: (token: By, noteId: string) =>
-    request<SharedTree>(`/v1/shared/${encodeURIComponent(noteId)}/tree`, { token }),
+    put<Sharing>(`/v1/spaces/${id}/share/link${about(item)}`, token, { role, mode, folder }),
+  letIn: (token: By, id: string, seat: Seat, item = '') => post<Sharing>(seatAt(id, seat, item), token),
+  setRole: (token: By, id: string, seat: Seat, role: MemberRole, item = '') =>
+    patch<Sharing>(seatAt(id, seat, item), token, { role }),
+  putOut: (token: By, id: string, seat: Seat, item = '') => drop<Sharing>(seatAt(id, seat, item), token),
+  leaveSpace: (token: By, id: string) => drop<Ok>(`/v1/spaces/${id}/share/me`, token),
+  trustSpace: (token: By, id: string) => post<Ok>(`/v1/spaces/${id}/share/trust`, token),
+  shared: (token: By) => get<{ shared: SharedItem[] }>('/v1/shared', token),
+  sharedTree: (token: By, noteId: string) => get<SharedTree>(`/v1/shared/${encodeURIComponent(noteId)}/tree`, token),
   sharedFile: through(async (token, noteId: string, src: string, plain: boolean) => {
     const from = `?src=${encodeURIComponent(src)}${plain ? '&plain=1' : ''}`
     const file = await answered(`/v1/shared/${encodeURIComponent(noteId)}/file${from}`, token)
     return new Uint8Array(await file.arrayBuffer())
   }),
   makeShared: (token: By, noteId: string, path: string, content: string) =>
-    request<{ note: RemoteNote; path: string }>(`/v1/shared/${encodeURIComponent(noteId)}/notes`, {
+    post<{ note: RemoteNote; path: string }>(
+      `/v1/shared/${encodeURIComponent(noteId)}/notes`,
       token,
-      body: { path, content },
-      device: true,
-    }),
-  leaveShared: (token: By, noteId: string) =>
-    request<{ ok: true }>(`/v1/shared/${encodeURIComponent(noteId)}`, {
-      method: 'DELETE',
-      token,
-    }),
-  invitation: (key: string) => request<Invitation>(`/v1/join/${key}`),
+      { path, content },
+      true,
+    ),
+  leaveShared: (token: By, noteId: string) => drop<Ok>(`/v1/shared/${encodeURIComponent(noteId)}`, token),
+  invitation: (key: string) => get<Invitation>(`/v1/join/${key}`, ''),
   join: (
     key: string,
-    options: {
-      token?: By
-      device?: string
-      name?: string
-      email?: string
-      again?: boolean
-      guest?: string | undefined
-    } = {},
-  ) =>
-    request<Joined>(`/v1/join/${key}`, {
-      method: 'POST',
-      ...(options.token ? { token: options.token } : {}),
-      body: {
-        ...(options.device ? { device: options.device } : {}),
-        ...(options.name ? { name: options.name } : {}),
-        ...(options.email ? { email: options.email } : {}),
-        ...(options.again ? { again: true } : {}),
-        ...(options.guest ? { guest: options.guest } : {}),
-      },
-    }),
-  withdraw: (key: string, token: By) => request<{ ok: true }>(`/v1/join/${key}`, { method: 'DELETE', token }),
+    {
+      token = '',
+      ...said
+    }: { token?: By; device?: string; name?: string; email?: string; again?: boolean; guest?: string } = {},
+  ) => post<Joined>(`/v1/join/${key}`, token, said),
+  withdraw: (key: string, token: By) => drop<Ok>(`/v1/join/${key}`, token),
   changes: (token: By, spaceId: string, since: number) =>
-    request<{ notes: RemoteNote[]; cursor: number; more: boolean }>(`/v1/spaces/${spaceId}/changes?since=${since}`, {
-      token,
-    }),
+    get<{ notes: RemoteNote[]; cursor: number; more: boolean }>(`/v1/spaces/${spaceId}/changes?since=${since}`, token),
   createNote: (token: By, spaceId: string, path: string, content: string) =>
-    request<{ note: RemoteNote }>(`/v1/spaces/${spaceId}/notes`, {
-      token,
-      body: { path, content },
-      device: true,
-    }),
-  readNote: (token: By, id: string) => request<{ note: RemoteNote; content: string }>(`/v1/notes/${id}`, { token }),
+    post<{ note: RemoteNote }>(`/v1/spaces/${spaceId}/notes`, token, { path, content }, true),
+  readNote: (token: By, id: string) => get<{ note: RemoteNote; content: string }>(`/v1/notes/${id}`, token),
   writeNote: (token: By, id: string, path: string, content: string, baseVersion: number) =>
-    request<{ note: RemoteNote }>(`/v1/notes/${id}`, {
-      method: 'PUT',
-      token,
-      body: { path, content, baseVersion },
-      device: true,
-    }),
+    put<{ note: RemoteNote }>(`/v1/notes/${id}`, token, { path, content, baseVersion }, true),
   tellNoteActivity: (token: By, id: string, kind: 'locked' | 'unlocked') =>
-    request<{ ok: true }>(`/v1/notes/${id}/activity`, { method: 'POST', token, body: { kind } }),
-  noteVersions: (token: By, id: string) =>
-    request<{ versions: RemoteVersion[] }>(`/v1/notes/${id}/versions`, { token }),
+    post<Ok>(`/v1/notes/${id}/activity`, token, { kind }),
+  noteVersions: (token: By, id: string) => get<{ versions: RemoteVersion[] }>(`/v1/notes/${id}/versions`, token),
   noteVersion: (token: By, id: string, at: number) =>
-    request<{ at: number; content: string }>(`/v1/notes/${id}/versions/${at}`, { token }),
+    get<{ at: number; content: string }>(`/v1/notes/${id}/versions/${at}`, token),
   noteActivity: (token: By, id: string, limit: number) =>
-    request<{ events: unknown[]; more?: boolean }>(`/v1/notes/${id}/activity?limit=${limit}`, { token }),
+    get<{ events: unknown[]; more?: boolean }>(`/v1/notes/${id}/activity?limit=${limit}`, token),
   said: (token: By, notes: readonly { id: string; hash: string }[]) =>
-    request<{ said: string[] }>('/v1/notes/said', { token, body: { notes } }),
-  saidAs: (token: By, id: string, hash: string) =>
-    request<{ content: string }>(`/v1/notes/${id}/said/${hash}`, { token }),
-  deleteNote: (token: By, id: string, _by: 'person' | Absent) =>
-    request<{ ok: true }>(`/v1/notes/${id}`, { method: 'DELETE', token }),
+    post<{ said: string[] }>('/v1/notes/said', token, { notes }),
+  saidAs: (token: By, id: string, hash: string) => get<{ content: string }>(`/v1/notes/${id}/said/${hash}`, token),
+  deleteNote: (token: By, id: string, _by: 'person' | Absent) => drop<Ok>(`/v1/notes/${id}`, token),
   trash: (token: By, after?: string) =>
-    request<TrashListing>(`/v1/trash${after ? `?after=${encodeURIComponent(after)}` : ''}`, { token }),
-  restoreNote: (token: By, id: string) =>
-    request<{ note: RemoteNote }>(`/v1/trash/notes/${id}/restore`, { method: 'POST', token }),
+    get<TrashListing>(`/v1/trash${after ? `?after=${encodeURIComponent(after)}` : ''}`, token),
+  restoreNote: (token: By, id: string) => post<{ note: RemoteNote }>(`/v1/trash/notes/${id}/restore`, token),
   restoreFolder: (token: By, id: string) =>
-    request<{ folder: { id: string; spaceId: string; path: string } }>(`/v1/trash/folders/${id}/restore`, {
-      method: 'POST',
-      token,
-    }),
-  purgeFolder: (token: By, id: string) =>
-    request<{ ok: true; more?: boolean }>(`/v1/trash/folders/${id}`, { method: 'DELETE', token }),
-  restoreSpace: (token: By, id: string) =>
-    request<{ space: RemoteSpace }>(`/v1/trash/spaces/${id}/restore`, { method: 'POST', token }),
-  purgeNote: (token: By, id: string) => request<{ ok: true }>(`/v1/trash/notes/${id}`, { method: 'DELETE', token }),
-  purgeSpace: (token: By, id: string) =>
-    request<{ ok: true; more?: boolean }>(`/v1/trash/spaces/${id}`, { method: 'DELETE', token }),
-  emptyTrash: (token: By) => request<{ ok: true; more?: boolean }>('/v1/trash', { method: 'DELETE', token }),
-  connector: (token: By) =>
-    request<{
-      exists: boolean
-      readOnly: boolean
-      lastUsedAt: number | null
-      clients: {
-        id: string
-        name: string
-        readOnly: boolean
-        createdAt: number
-        lastUsedAt: number | null
-      }[]
-    }>('/v1/mcp/token', { token }),
-  disconnectClient: (token: By, id: string) =>
-    request<{ ok: true }>(`/v1/mcp/clients/${id}`, { method: 'DELETE', token }),
-  issueConnector: (token: By, readOnly: boolean) =>
-    request<{ token: string }>('/v1/mcp/token', { token, body: { readOnly } }),
-  revokeConnector: (token: By) => request<{ ok: true }>('/v1/mcp/token', { method: 'DELETE', token }),
-  siteIcons: (token: By) => request<{ sites: SiteIcon[] }>('/v2/site-icons', { token }),
+    post<{ folder: { id: string; spaceId: string; path: string } }>(`/v1/trash/folders/${id}/restore`, token),
+  purgeFolder: (token: By, id: string) => drop<Purged>(`/v1/trash/folders/${id}`, token),
+  restoreSpace: (token: By, id: string) => post<{ space: RemoteSpace }>(`/v1/trash/spaces/${id}/restore`, token),
+  purgeNote: (token: By, id: string) => drop<Ok>(`/v1/trash/notes/${id}`, token),
+  purgeSpace: (token: By, id: string) => drop<Purged>(`/v1/trash/spaces/${id}`, token),
+  emptyTrash: (token: By) => drop<Purged>('/v1/trash', token),
+  connector: (token: By) => get<Connector>('/v1/mcp/token', token),
+  disconnectClient: (token: By, id: string) => drop<Ok>(`/v1/mcp/clients/${id}`, token),
+  issueConnector: (token: By, readOnly: boolean) => post<{ token: string }>('/v1/mcp/token', token, { readOnly }),
+  revokeConnector: (token: By) => drop<Ok>('/v1/mcp/token', token),
+  siteIcons: (token: By) => get<{ sites: SiteIcon[] }>('/v2/site-icons', token),
   sawSite: (token: By, site: { site: string; label: string; icon: string | null; seen: number }) =>
-    request<{ site: SiteIcon | null }>('/v2/site-icons', { token, body: site }),
-  forgetSites: (token: By, which: { sites: string[] } | { since: number }) =>
-    request<{ ok: true }>('/v2/site-icons', { method: 'DELETE', token, body: which }),
+    post<{ site: SiteIcon | null }>('/v2/site-icons', token, site),
+  forgetSites: (token: By, which: { sites: string[] } | { since: number }) => drop<Ok>('/v2/site-icons', token, which),
   siteIconPicture: through(async (token, site: string): Promise<string | null> => {
     const response = await fetch(`${BASE}/v2/site-icons/${encodeURIComponent(site)}/picture`, {
       headers: { authorization: `Bearer ${token}` },
     })
-    if (!response.ok) return null
     const type = response.headers.get('content-type') ?? 'image/png'
-    if (!type.startsWith('image/')) return null
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    let text = ''
-    for (let at = 0; at < bytes.length; at += 0x8000) {
-      text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
-    }
-    return `data:${type};base64,${btoa(text)}`
+    if (!response.ok || !type.startsWith('image/')) return null
+    return `data:${type};base64,${toBase64(new Uint8Array(await response.arrayBuffer()))}`
   }),
 }
 export interface SiteIcon {
