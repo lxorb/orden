@@ -7,8 +7,10 @@ import type { Landing } from '../../panes/src/api'
 import type { Bounds } from './layout'
 import { keyOf, stripOf, type TabDrag } from './drag.svelte'
 import { droppedOnBookmarks, overBookmarks } from './bookmark-drop'
-import { droppedOnChat, overChat } from './chat-drop'
+import { droppedOnChat } from './chat-drop'
 import { droppedOnSpace, overSpaces } from './space-drop'
+
+export { default as Chip } from './TabChip.svelte'
 
 function landingAt(x: number, y: number, tabId: string, paneId: string): Landing | null {
   const under = document.elementFromPoint(x, y)
@@ -57,16 +59,15 @@ function filed(tabId: string) {
 export function overList(tabId: string, point: { x: number; y: number } | null): void {
   overSpaces({ tab: tabId }, point)
   overBookmarks(tabId, point)
-  overChat(point)
   const folder = point && filed(tabId) ? folderAt(point.x, point.y) : null
   if (folder !== null) dropTarget.over(folder)
   else if (dropTarget.folder !== null) dropTarget.clear()
 }
-export function droppedOnList(tabId: string): void {
+export function droppedOnList(tabId: string, point: { x: number; y: number }): void {
   const folder = dropTarget.folder
   const tab = filed(tabId)
   dropTarget.clear()
-  if (droppedOnSpace({ tab: tabId }) || droppedOnBookmarks(tabId) || droppedOnChat(tabId)) return
+  if (droppedOnSpace({ tab: tabId }) || droppedOnBookmarks(tabId) || droppedOnChat(tabId, point)) return
   if (folder === null || !tab) return
   if (isUnsaved(tab.note)) void workspace.save(tab, folder)
   else void workspace.copyOwn(tab.note, folder)

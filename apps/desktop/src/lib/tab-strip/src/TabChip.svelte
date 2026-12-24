@@ -54,14 +54,12 @@
     min-width: 0;
     overflow: hidden;
     unicode-bidi: isolate;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
     --fade: min(24px, 33%);
     mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
   }
   .label:dir(rtl) {
     mask-image: linear-gradient(to left, #000 calc(100% - var(--fade)), transparent);
-  }
-  .label {
-    text-align: -webkit-match-parent;
-    text-align: match-parent;
   }
 </style>

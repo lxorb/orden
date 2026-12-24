@@ -37,13 +37,11 @@
   import { arrival, handOver, keyOf, picks, register, stripOf, TabDrag } from './drag.svelte'
   import {
     type Bounds,
-    crossTakes,
     endOf,
     fitted,
     holds,
     keptWidths,
     MAGNETISM,
-    OPENING,
     partsFor,
     placed,
     besideFront,
@@ -62,7 +60,6 @@
   import {
     essentialDropping,
     hoverCards,
-    loadTabChip,
     stripMenus,
     tabCarrying,
     tabClosing,
@@ -135,8 +132,6 @@
   const activeId = $derived(pane?.activeTabId ?? null)
   const icons = $derived(iconTabs.on && !viewport.touch)
   let measurer = $state<HTMLSpanElement | undefined>()
-  let names: Record<string, number> = {}
-  let namesFont = ''
   let font = $state('')
   let pen: CanvasRenderingContext2D | null | undefined
   $effect(() => {
@@ -150,20 +145,17 @@
     return () => watch.disconnect()
   })
   function measured(name: string): number {
-    if (!font) return 0
-    if (font !== namesFont) {
-      names = {}
-      namesFont = font
+    pen ??= font ? document.createElement('canvas').getContext('2d') : null
+    if (!pen) return 0
+    pen.font = font
+    return pen.measureText(name).width
+  }
+  function met(tab: Tab) {
+    const seen = rooms.seen[tab.note.key]
+    return {
+      faces: seen?.people.slice(0, 3) ?? [],
+      elsewhere: Math.min(seen?.mine ?? rooms.present[tab.note.key] ?? 0, 3),
     }
-    let width = names[name]
-    if (width === undefined) {
-      pen ??= document.createElement('canvas').getContext('2d')
-      if (!pen) return 0
-      pen.font = font
-      width = pen.measureText(name).width
-      names[name] = width
-    }
-    return width
   }
   const fits = $derived.by(() => {
     const next: Record<string, number> = {}
@@ -171,7 +163,7 @@
       for (const tab of tabs) {
         const name = measured(tab.shown)
         if (name <= 0) continue
-        const seen = rooms.seen[tab.note.key]
+        const { faces, elsewhere } = met(tab)
         next[tab.id] = fitted(
           name,
           trailing({
@@ -179,8 +171,8 @@
             sound: tab.kind === 'web' && webPages().of(tab.id).playing,
             shared: !!tab.note.shared,
             draft: dotted(tab),
-            faces: Math.min(seen?.people.length ?? 0, 3),
-            dots: Math.min(seen?.mine ?? rooms.present[tab.note.key] ?? 0, 3),
+            faces: faces.length,
+            dots: elsewhere,
           }),
         )
       }
@@ -196,17 +188,6 @@
     })),
   )
   const opened = $derived(icons && !drag.on && hovered !== null && hovered !== activeId ? hovered : null)
-  const outOfIcon = $derived(icons ? [activeId, opened].filter((one): one is string => one !== null) : [])
-  let settledOpen = $state.raw<ReadonlySet<string>>(new Set())
-  $effect(() => {
-    const now = outOfIcon
-    const kept = new Set(untrack(() => [...settledOpen]).filter((one) => now.includes(one)))
-    settledOpen = kept
-    const coming = now.filter((one) => !kept.has(one))
-    if (!coming.length) return
-    const timer = setTimeout(() => (settledOpen = new Set([...kept, ...coming])), dur(OPENING))
-    return () => clearTimeout(timer)
-  })
   const lettered = $derived.by(() => {
     if (!icons) return new Set<string>()
     const looks = tabs.map((tab) => {
@@ -239,15 +220,10 @@
     const tab = carriedTab ? workspace.tabs.find((one) => one.id === carriedTab) : undefined
     if (tab) return fits[tab.id]
     const mark = workspace.bookmarks.indexOf(carriedMark())
-    const path =
-      mark === null
-        ? carried()[0]
-        : (() => {
-            const kept = workspace.bookmarks.list[mark]
-            const root = workspace.activeSpace?.root
-            return kept?.kind === 'note' && root ? insideSpace(root, kept.path) : undefined
-          })()
-    if (path === undefined) return undefined
+    const kept = mark === null ? null : workspace.bookmarks.list[mark]
+    const root = workspace.activeSpace?.root
+    const path = mark === null ? carried()[0] : kept?.kind === 'note' && root && insideSpace(root, kept.path)
+    if (!path) return undefined
     const name = workspace.opened.at(path)?.shown ?? shownName(nameOf(path))
     const width = measured(name)
     return width > 0 ? fitted(width) : undefined
@@ -329,20 +305,16 @@
     untrack(() => {
       const box = layout.boxes[id]
       if (!box) return
-      const to = revealed(scrolled, stripWidth, span, box.x, box.x + box.width + lead + LEAD)
-      if (Math.abs(to - scrolled) < 1) return
-      scrolled = to
-      node.scrollTo({
-        left: to,
-        behavior: stillness() || resizing ? 'instant' : 'smooth',
-      })
+      const left = revealed(scrolled, stripWidth, span, box.x, box.x + box.width + lead + LEAD)
+      if (Math.abs(left - scrolled) < 1) return
+      scrolled = left
+      node.scrollTo({ left, behavior: stillness() || resizing ? 'instant' : 'smooth' })
     })
   })
   function closeTab(tab: Tab, by: 'mouse' | 'touch' | null) {
     if (by && worthKeeping(sized, room)) {
       closing?.hold(
         new Map(sized.map((one, at) => [one.id, widths[at] ?? 0])),
-        sized.map((one) => one.id),
         by,
         () => strip?.getBoundingClientRect() ?? null,
       )
@@ -375,8 +347,7 @@
     return { left, top: target ? target.top() : drag.pointer.y - press.grabY, width }
   })
   const carriedTab = $derived(tabs.find((one) => one.id === drag.tabId) ?? null)
-  let Chip = $state<Awaited<ReturnType<typeof loadTabChip>>['default'] | null>(null)
-  let carry: Awaited<ReturnType<typeof tabCarrying>> | null = null
+  let carry = $state.raw<Awaited<ReturnType<typeof tabCarrying>> | null>(null)
   function capture(node: HTMLElement, pointerId: number) {
     try {
       node.setPointerCapture(pointerId)
@@ -390,7 +361,6 @@
       return
     }
     if (event.button !== 0 || drag.pressing) return
-    if (!Chip) void here(loadTabChip()).then((one) => (Chip = one.default))
     if (!carry) {
       void here(tabCarrying()).then((one) => {
         carry = one
@@ -487,7 +457,7 @@
       if (many) many.dropBlock(ending.ids, ending.tabId, where)
       else workspace.dropTab(ending.tabId, where)
     } else {
-      carry?.droppedOnList(ending.tabId)
+      carry?.droppedOnList(ending.tabId, drag.pointer)
       if (from) flyHome(ending.tabId, from)
     }
   }
@@ -603,19 +573,13 @@
     const paths = dragged(transfer)
     if (paths.length) void workspace.dropNotes(paths, where)
   }
-  $effect(() => {
-    const node = strip
-    if (!node) return
-    const turned = (event: WheelEvent) => {
-      if (node.scrollWidth <= node.clientWidth) return
-      const along = wheelAlong(event, node.clientWidth)
-      if (along === 0) return
-      event.preventDefault()
-      node.scrollLeft += along
-    }
-    node.addEventListener('wheel', turned, { passive: false })
-    return () => node.removeEventListener('wheel', turned)
-  })
+  function turned(event: WheelEvent & { currentTarget: HTMLElement }) {
+    const node = event.currentTarget
+    const along = node.scrollWidth > node.clientWidth ? wheelAlong(event, node.clientWidth) : 0
+    if (along === 0) return
+    event.preventDefault()
+    node.scrollLeft += along
+  }
   function renameKey(event: KeyboardEvent) {
     if (!shortcuts.pressed('tabs.rename', event) || !(event.target instanceof Element)) return
     const id = event.target.closest<HTMLElement>('.pick')?.dataset.tab
@@ -690,6 +654,7 @@
     data-tauri-drag-region={caption ? '' : undefined}
     bind:this={strip}
     bind:clientWidth={stripWidth}
+    onwheel={turned}
     onscroll={(event) => (scrolled = event.currentTarget.scrollLeft)}
     style:--lead="{lead}px"
     style:--tab-top="{TOP}px"
@@ -729,9 +694,7 @@
     <span class="measure" aria-hidden="true" bind:this={measurer}>Mm</span>
     <div class="lane" class:shrinking style:width="max(100%, {span}px)">
       {#each tabs as tab, at (tab.id)}
-        {@const seen = rooms.seen[tab.note.key]}
-        {@const faces = seen?.people.slice(0, 3) ?? []}
-        {@const elsewhere = Math.min(seen?.mine ?? rooms.present[tab.note.key] ?? 0, 3)}
+        {@const { faces, elsewhere } = met(tab)}
         {@const box = layout.boxes[tab.id] ?? { x: 0, width: 0 }}
         {@const icon = icons && tab.id !== activeId && tab.id !== opened}
         {@const parts = partsFor(box.width, { icon, active: tab.id === activeId }, viewport.touch)}
@@ -870,7 +833,8 @@
           {#if !icon}
             <button
               class="shut"
-              class:hidden={!parts.close || !crossTakes(tab.id, outOfIcon, settledOpen)}
+              class:hidden={!parts.close}
+              class:late={icons}
               {@attach shortcuts.tip('Close', 'app.close')}
               aria-label="Close"
               onclick={(event) => closeTab(tab, pointerOf(event))}
@@ -916,8 +880,8 @@
   {/if}
 </div>
 
-{#if chip && carriedTab && Chip}
-  <Chip tab={carriedTab} {...chip} />
+{#if chip && carriedTab && carry}
+  <carry.Chip tab={carriedTab} {...chip} />
 {/if}
 
 <style>
@@ -1212,14 +1176,14 @@
     min-width: 0;
     overflow: hidden;
     unicode-bidi: isolate;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
     --fade: min(24px, 33%);
     mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
+    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .label:dir(rtl) {
     mask-image: linear-gradient(to left, #000 calc(100% - var(--fade)), transparent);
-  }
-  .label {
-    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .label.quiet {
     opacity: 0;
@@ -1295,6 +1259,17 @@
   .shut.hidden {
     display: none;
   }
+  .shut.late {
+    animation: held-back var(--dur-base) step-end backwards;
+  }
+  @keyframes held-back {
+    from {
+      visibility: hidden;
+    }
+    to {
+      visibility: visible;
+    }
+  }
   .shut:hover {
     color: var(--danger);
     background: var(--surface-hover);
@@ -1311,34 +1286,40 @@
     stroke-width: 1.4;
     stroke-linecap: round;
   }
-  .new {
-    position: absolute;
-    inset-inline-start: var(--lead);
-    top: calc(50% - var(--row-height) / 2);
+  .new,
+  .step,
+  .link {
     width: var(--row-height);
     height: var(--row-height);
     display: grid;
     place-items: center;
-    padding: 0;
     border-radius: var(--radius-row);
-    color: var(--muted);
-    pointer-events: auto;
   }
-  .new:hover {
+  .new:hover,
+  .link:hover,
+  .step:hover:not(:disabled) {
     background: var(--tab-hover);
     color: var(--text-strong);
   }
-  .new:active {
+  .new:active,
+  .link:active,
+  .step:active:not(:disabled) {
     background: var(--surface-press);
-    color: var(--text-strong);
   }
-  .new svg {
+  :is(.new, .step, .link) svg {
     width: var(--icon-md);
     height: var(--icon-md);
     fill: none;
     stroke: currentColor;
     stroke-width: 1.4;
     stroke-linecap: round;
+  }
+  .new {
+    position: absolute;
+    inset-inline-start: var(--lead);
+    top: calc(50% - var(--row-height) / 2);
+    padding: 0;
+    pointer-events: auto;
   }
   .steps {
     display: flex;
@@ -1349,25 +1330,9 @@
   .step {
     width: var(--row-height-sm);
     height: var(--row-height-sm);
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-row);
-    color: var(--muted);
-  }
-  .step:hover:not(:disabled) {
-    background: var(--tab-hover);
-    color: var(--text-strong);
-  }
-  .step:active:not(:disabled) {
-    background: var(--surface-press);
   }
   .step svg {
-    width: var(--icon-md);
-    height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.5;
-    stroke-linecap: round;
     stroke-linejoin: round;
   }
   .drag {
@@ -1377,35 +1342,13 @@
   .link {
     flex: none;
     align-self: center;
-    width: var(--row-height);
-    height: var(--row-height);
-    display: grid;
-    place-items: center;
     margin-inline-start: var(--space-1);
-    border-radius: var(--radius-row);
-    color: var(--muted);
-  }
-  .link:hover {
-    background: var(--tab-hover);
-    color: var(--text-strong);
-  }
-  .link:active {
-    background: var(--surface-press);
   }
   .link.on {
     color: var(--accent);
     background: var(--surface-selected);
   }
   .link svg {
-    width: var(--icon-md);
-    height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.3;
-    stroke-linecap: round;
-  }
-  .label {
-    text-align: -webkit-match-parent;
-    text-align: match-parent;
   }
 </style>

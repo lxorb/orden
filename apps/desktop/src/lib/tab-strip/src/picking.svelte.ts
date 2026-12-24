@@ -3,7 +3,7 @@ import { untrack } from 'svelte'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { Landing } from '../../panes/src/api'
-import { duplicateTab, moveToOtherPane } from './ops'
+import { moveToOtherPane } from './ops'
 
 export type Picking = 'toggle' | 'run' | 'add-run'
 export function pickingOf(event: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>, mac: boolean): Picking | null {
@@ -13,41 +13,30 @@ export function pickingOf(event: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shift
   return toggle ? 'toggle' : null
 }
 class Chosen {
-  paneId = $state<string | null>(null)
-  ids = $state<readonly string[]>([])
+  ids = $state.raw<readonly string[]>([])
   anchor: string | null = null
   of(paneId: string): Tab[] {
-    if (this.paneId !== paneId || this.ids.length < 2) return []
-    const front = workspace.panes.at(paneId)?.activeTabId
-    if (!front || !this.ids.includes(front)) return []
     const tabs = workspace.tabsIn(paneId).filter((one) => this.ids.includes(one.id))
-    return tabs.length > 1 ? tabs : []
+    const front = workspace.panes.at(paneId)?.activeTabId
+    return tabs.length > 1 && tabs.some((one) => one.id === front) ? tabs : []
   }
   private unwatch: (() => void) | null = null
-  hold(paneId: string, ids: readonly string[]) {
-    this.paneId = paneId
+  hold(ids: readonly string[]) {
     this.ids = ids
     this.unwatch ??= $effect.root(() => {
       $effect(() => {
-        const pane = this.paneId
-        const front = pane === null ? null : workspace.panes.at(pane)?.activeTabId
+        const paneId = workspace.tabs.find((one) => this.ids.includes(one.id))?.paneId
+        const front = paneId && workspace.panes.at(paneId)?.activeTabId
         if (front && !this.ids.includes(front)) untrack(() => this.clear())
       })
     })
   }
   drop(ids: readonly string[]) {
-    const kept = this.ids.filter((one) => !ids.includes(one))
-    if (kept.length === this.ids.length) return
-    if (kept.length < 2) this.clear()
-    else {
-      this.ids = kept
-      if (this.anchor !== null && ids.includes(this.anchor)) this.anchor = null
-    }
+    this.ids = this.ids.filter((one) => !ids.includes(one))
   }
   clear() {
     this.unwatch?.()
     this.unwatch = null
-    this.paneId = null
     this.ids = []
     this.anchor = null
   }
@@ -74,7 +63,7 @@ export function pick(paneId: string, id: string, how: Picking): string | null {
     ids = how === 'run' ? run : [...now, ...run.filter((one) => !now.includes(one))]
     chosen.anchor = anchor
   }
-  chosen.hold(paneId, ids)
+  chosen.hold(ids)
   if (ids.includes(id)) return id
   if (ids.includes(front)) return front
   return ids.at(-1) ?? null
@@ -82,7 +71,6 @@ export function pick(paneId: string, id: string, how: Picking): string | null {
 export function landBlock(ids: readonly string[], lead: string, paneId: string, before: string | null) {
   placeBlock(ids, paneId, before)
   workspace.activate(lead)
-  chosen.paneId = paneId
 }
 export function dropBlock(ids: readonly string[], lead: string, where: Landing) {
   const before = where.kind === 'strip' ? where.before : null
@@ -102,13 +90,5 @@ export function moveManyToOtherPane(ids: readonly string[]) {
   if (first === undefined) return
   moveToOtherPane(first)
   const paneId = workspace.tabs.find((one) => one.id === first)?.paneId
-  if (!paneId) return
-  placeBlock(ids, paneId, null)
-  chosen.paneId = paneId
-}
-export function duplicateMany(ids: readonly string[]) {
-  for (const id of ids) duplicateTab(id)
-}
-export async function closeChosen(tabs: readonly Tab[]) {
-  await workspace.closeMany(tabs.map((one) => one.id))
+  if (paneId) placeBlock(ids, paneId, null)
 }

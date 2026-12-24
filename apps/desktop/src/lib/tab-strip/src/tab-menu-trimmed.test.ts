@@ -52,7 +52,7 @@ describe("a tab's menu (lxorb/orden-issues#2009)", () => {
     for (const tab of workspace.tabs) workspace.activate(tab.id)
     for (const tab of [one, two]) for (const gone of GONE) expect(labels(tab), gone).not.toContain(gone)
     expect(webTabKind.menu?.(two.id).map((row) => row?.label)).not.toContain('Reload')
-    chosen.hold(workspace.panes.focusedId, [one.id, two.id])
+    chosen.hold([one.id, two.id])
     for (const gone of GONE) expect(labels(one), gone).not.toContain(gone)
     chosen.drop([one.id, two.id])
     expect(labels(one)).toEqual(expect.arrayContaining(['Close', 'Close others', 'Unload tab', 'Unload other tabs']))

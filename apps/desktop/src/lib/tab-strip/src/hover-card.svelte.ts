@@ -1,11 +1,11 @@
 import { webPages } from '@orden/contracts'
 import { mount } from 'svelte'
-import { hiddenKinds } from '../../gates/src/api'
 import { overlays, viewport } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import { boxOfPane } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Anchor, type From, fromOf, REENTRY, siteOf, spot, whereOf } from './card'
+import { runsTerminals } from './facts'
 import TabCard from './TabCard.svelte'
 import { stillOf } from './thumb'
 
@@ -15,7 +15,7 @@ export interface Aim {
   focused?: boolean
 }
 export interface Shown {
-  id: string
+  tab: Tab
   title: string
   where: string
   from: From | null
@@ -35,11 +35,8 @@ const WIDE_REM = 16
 const WORDS_TALL = 72
 const STILL_TALL = 144
 const FACTS_TALL = 48
-const runsTerminals = () => hiddenKinds.offers('terminal') || hiddenKinds.offers('remote')
 class Hovering {
   card = $state.raw<Shown | null>(null)
-  facts = $state.raw<string[][]>([])
-  private unwatch: { id: string; stop: () => void } | null = null
   private aim: Aim | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
   private leftAt = Number.NEGATIVE_INFINITY
@@ -84,7 +81,7 @@ class Hovering {
   }
   hush() {
     if (!this.aim && !this.card) return
-    this.hushed = this.aim?.tab.id ?? this.card?.id ?? null
+    this.hushed = (this.aim ?? this.card)?.tab.id ?? null
     this.aim = null
     clearTimeout(this.timer)
     this.hide(false)
@@ -109,7 +106,7 @@ class Hovering {
     if (this.aim !== aim) return
     this.cover({ left: at.x, top: at.y, right: at.x + width, bottom: at.y + tall })
     this.card = {
-      id: tab.id,
+      tab,
       title: tab.shown,
       where: web ? siteOf(webPages().addressOf(tab.id) ?? tab.address) : whereOf(tab.path, workspace.spaces),
       from: web ? fromOf(tab.path, tab.note.home, workspace.spaces, workspace.activeSpaceId) : null,
@@ -122,33 +119,10 @@ class Hovering {
       this.uncover()
       this.uncover = overlays.peek(() => this.hush())
     }
-    this.watchFacts(tab)
     if (!this.mounted) {
       this.mounted = true
       mount(TabCard, { target: document.body, props: { hovering: this } })
     }
-  }
-  private watchFacts(tab: Tab | null) {
-    if (this.unwatch?.id === tab?.id) return
-    this.unwatch?.stop()
-    this.unwatch = null
-    this.facts = []
-    if (!tab || !runsTerminals()) return
-    let stop: (() => void) | null = null
-    let gone = false
-    this.unwatch = {
-      id: tab.id,
-      stop: () => {
-        gone = true
-        stop?.()
-      },
-    }
-    void import('./facts').then(({ watchFacts }) => {
-      if (gone) return
-      stop = watchFacts(tab, (lines) => {
-        if (this.card?.id === tab.id) this.facts = lines
-      })
-    })
   }
   private async stillFor(aim: Aim): Promise<string | null> {
     const { tab } = aim
@@ -159,7 +133,6 @@ class Hovering {
   private hide(left: boolean) {
     if (left && this.card) this.leftAt = performance.now()
     this.card = null
-    this.watchFacts(null)
     this.uncover?.()
     this.uncover = null
   }

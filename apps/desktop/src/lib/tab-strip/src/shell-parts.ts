@@ -5,11 +5,10 @@ import { workspace } from '../../workspace/src/api'
 import { picks } from './drag.svelte'
 
 const active = () => workspace.activeTabId ?? ''
-const picked = () => picks.loaded?.chosen.of(workspace.panes.focusedId) ?? []
+const picked = () => (picks.loaded?.chosen.of(workspace.panes.focusedId) ?? []).map((one) => one.id)
 function close(): void {
-  const pick = picks.loaded
   const many = picked()
-  if (pick && many.length) void pick.closeChosen(many)
+  if (many.length) void workspace.closeMany(many)
   else if (workspace.activeTabId || workspace.tabs.length || !isDesktop || platform() !== 'macos')
     void workspace.closeActive()
   else void closeWindow()
@@ -19,15 +18,14 @@ registerCommand('app.duplicate-tab', async () => {
   const { duplicateTab } = await import('./ops')
   return () => {
     const many = picked()
-    if (picks.loaded && many.length) picks.loaded.duplicateMany(many.map((one) => one.id))
-    else duplicateTab(active())
+    for (const id of many.length ? many : [active()]) duplicateTab(id)
   }
 })
 registerCommand('pane.move-tab', async () => {
   const { moveToOtherPane } = await import('./ops')
   return () => {
     const many = picked()
-    if (picks.loaded && many.length) picks.loaded.moveManyToOtherPane(many.map((one) => one.id))
+    if (many.length) picks.loaded?.moveManyToOtherPane(many)
     else moveToOtherPane(active())
   }
 })
@@ -37,7 +35,6 @@ export const tabMenus = async (kind?: TabKind) => {
 }
 export const stripMenus = () => import('./strip-menu')
 export const tabClosing = () => import('./closing.svelte')
-export const loadTabChip = () => import('./TabChip.svelte')
 export const tabNameField = held(() => import('./TabNameField.svelte'))
 export const tabCarrying = () => import('./carrying')
 export const essentialDropping = () => import('./essential-drop')

@@ -5,10 +5,20 @@
   import { SpaceMark } from '../../marks/src/api'
   import type { Shown } from './hover-card.svelte'
   import { autoDir } from './direction'
+  import { runsTerminals, watchFacts } from './facts'
 
-  const { hovering }: { hovering: { readonly card: Shown | null; readonly facts: readonly (readonly string[])[] } } =
-    $props()
+  const { hovering }: { hovering: { readonly card: Shown | null } } = $props()
   const card = $derived(hovering.card)
+  const tab = $derived(card?.tab)
+  let facts = $state.raw<string[][]>([])
+  $effect(() => {
+    if (!tab || !runsTerminals()) return
+    const stop = watchFacts(tab, (lines) => (facts = lines))
+    return () => {
+      stop()
+      facts = []
+    }
+  })
 </script>
 
 {#if card}
@@ -20,7 +30,7 @@
     in:fly={{ y: -4, duration: dur(150), easing: cubicOut }}
     out:fade={{ duration: dur(120) }}
   >
-    {#key card.id}
+    {#key card.tab}
       <div class="words" in:fade={{ duration: dur(120) }}>
         <strong class="name" use:autoDir={card.title}>{card.title}</strong>
         {#if card.where || card.from}
@@ -34,7 +44,7 @@
             {/if}
           </span>
         {/if}
-        {#each hovering.facts as fact, at (at)}
+        {#each facts as fact, at (at)}
           <span class="fact"><Facts parts={fact} /></span>
         {/each}
       </div>
@@ -74,6 +84,8 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     unicode-bidi: isolate;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
   }
   .where {
     display: flex;
@@ -117,9 +129,5 @@
     object-fit: cover;
     object-position: top;
     border-top: 1px solid var(--line-strong);
-  }
-  .name {
-    text-align: -webkit-match-parent;
-    text-align: match-parent;
   }
 </style>

@@ -1,8 +1,10 @@
 import { tabKindLoaded, type TabStream, type TabUsage } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { readableSize } from '../../accounts/src/api'
+import { hiddenKinds } from '../../gates/src/api'
 
 const EVERY = 1000
+export const runsTerminals = () => hiddenKinds.offers('terminal') || hiddenKinds.offers('remote')
 export function usageLine(usage: TabUsage, size: (bytes: number) => string): string[] {
   const parts = [`CPU ${Math.round(usage.cpu)}%`, `RAM ${size(usage.memory)}`]
   if (usage.gpu !== undefined) parts.push(`GPU ${Math.round(usage.gpu)}%`)
