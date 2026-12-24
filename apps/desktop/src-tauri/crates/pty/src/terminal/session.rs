@@ -14,6 +14,7 @@ use super::wire;
 
 const FRAME: Duration = Duration::from_millis(16);
 const MOST_UNSEEN: usize = 1 << 20;
+const INPUT_PART: usize = 1 << 20;
 const REACHED_WITHIN: Duration = Duration::from_secs(2);
 const GREETED_WITHIN: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 10 });
 const ENDS_WITHIN: Duration = Duration::from_secs(15);
@@ -36,8 +37,7 @@ impl Place {
 }
 pub struct Session {
     key: String,
-    input: Sender<Vec<u8>>,
-    socket: TcpStream,
+    input: Sender<Option<Vec<u8>>>,
     shell: Option<u32>,
     holder: u32,
     file: PathBuf,
@@ -47,7 +47,7 @@ pub struct Session {
 pub struct Started {
     reader: TcpStream,
     writer: TcpStream,
-    queue: Receiver<Vec<u8>>,
+    queue: Receiver<Option<Vec<u8>>>,
     stream: Arc<Stream>,
 }
 #[derive(Default)]
@@ -63,6 +63,7 @@ struct Flow {
     unseen: usize,
     exit: Option<i64>,
     ended: bool,
+    told: bool,
 }
 impl Flow {
     fn over(&self) -> bool {
@@ -229,7 +230,6 @@ impl Session {
         };
         let Greeted { socket, hi, screen } = greeted;
         let reader = socket.try_clone().map_err(|error| error.to_string())?;
-        let writer = socket.try_clone().map_err(|error| error.to_string())?;
         let (input, queue) = mpsc::channel();
         let stream = Arc::new(Stream::default());
         if !screen.is_empty() {
@@ -238,14 +238,13 @@ impl Session {
         let session = Self {
             key: key.to_owned(),
             input,
-            socket,
             shell: hi.shell,
             holder: hi.holder,
             file,
             fresh,
             stream: Arc::clone(&stream),
         };
-        let started = Started { reader, writer, queue, stream };
+        let started = Started { reader, writer: socket, queue, stream };
         Ok((session, started))
     }
     pub fn fresh(&self) -> bool {
@@ -255,10 +254,11 @@ impl Session {
         &self.key
     }
     fn tell(&self, kind: u8, body: &[u8]) -> bool {
-        self.input.send(wire::frame(kind, body)).is_ok()
+        self.input.send(Some(wire::frame(kind, body))).is_ok()
     }
     pub fn write(&self, bytes: &[u8]) -> Result<(), String> {
-        if self.stream.lock().over() || !self.tell(wire::INPUT, bytes) {
+        let told = || bytes.chunks(INPUT_PART).all(|part| self.tell(wire::INPUT, part));
+        if self.stream.lock().over() || !told() {
             return Err(format!("the program in terminal {} is gone", self.key));
         }
         Ok(())
@@ -295,12 +295,25 @@ impl Session {
     pub fn end(&self) {
         self.quiet();
         self.tell(wire::END, &[]);
+        let _ = self.input.send(None);
         let (file, holder) = (self.file.clone(), self.holder);
         orden_base::lane::aside(move || hold::gone_within(&file, holder, ENDS_WITHIN));
     }
     pub fn detach(&self) {
         self.quiet();
-        let _ = self.socket.shutdown(Shutdown::Both);
+        let _ = self.input.send(None);
+    }
+    pub fn told_by(&self, until: Instant) {
+        let left = || until.saturating_duration_since(Instant::now());
+        let mut flow = self.stream.lock();
+        while !flow.told && !left().is_zero() {
+            flow = self
+                .stream
+                .changed
+                .wait_timeout(flow, left())
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .0;
+        }
     }
 }
 impl Started {
@@ -308,7 +321,11 @@ impl Started {
         let Self { reader, writer, queue, stream } = self;
         let sending = Arc::clone(&stream);
         orden_base::lane::aside(move || send(&sending, &sink));
-        orden_base::lane::aside(move || write(writer, &queue));
+        let telling = Arc::clone(&stream);
+        orden_base::lane::aside(move || {
+            write(writer, &queue);
+            telling.change(|flow| flow.told = true);
+        });
         orden_base::lane::aside(move || {
             read(reader, &stream);
             ended(&|session: &Session| Arc::ptr_eq(&session.stream, &stream));
@@ -321,12 +338,13 @@ fn read(mut reader: TcpStream, stream: &Stream) {
         while !flow.over() && flow.unseen + flow.waiting.len() > MOST_UNSEEN {
             flow = stream.wait(flow);
         }
-        if flow.over() {
+        if flow.exit.is_some() {
             return;
         }
         drop(flow);
         let heard = wire::heard(&mut reader);
         stream.change(|flow| match heard {
+            Ok(_) if flow.ended => {}
             Ok((wire::OUT, bytes)) => flow.waiting.extend_from_slice(&bytes),
             Ok((wire::WRITER, body)) => flow.writer = Some(body.first() == Some(&1)),
             Ok((wire::EXIT, body)) => {
@@ -381,10 +399,14 @@ fn send(stream: &Stream, sink: &Sink) {
         }
     }
 }
-fn write(mut writer: TcpStream, queue: &Receiver<Vec<u8>>) {
+fn write(mut writer: TcpStream, queue: &Receiver<Option<Vec<u8>>>) {
     for frame in queue {
+        let Some(frame) = frame else {
+            let _ = writer.shutdown(Shutdown::Write);
+            return;
+        };
         if writer.write_all(&frame).and_then(|()| writer.flush()).is_err() {
-            break;
+            return;
         }
     }
 }
