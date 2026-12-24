@@ -408,8 +408,12 @@ export function refused(core: Core, space: SpaceState, op: Op, why: string, read
     return
   }
   if (why === 'gone' && carried(op) && remaking(space, op.id)) again({ ...op, op: core.nextId('o') })
-  else if ((op.t === 'create' || op.t === 'mkdir') && why === 'role') core.drop(space, op.id)
-  else if (why === 'gone' && makesAnew(op)) madeAnew(core, space, op, ready)
+  else if ((op.t === 'create' || op.t === 'mkdir') && why === 'role') {
+    const name = space.entries.get(op.id)?.name
+    if (op.t === 'create' && name)
+      trouble(core, `You can only read this space, so ${shownName(name)} stays on this device`)
+    core.drop(space, op.id)
+  } else if (why === 'gone' && makesAnew(op)) madeAnew(core, space, op, ready)
   else if (why === 'gone' && op.t === 'create') {
     again({ ...op, op: core.nextId('o'), parent: null, seen: space.row.cursor })
   }
@@ -846,7 +850,7 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
   }
   return pushed
 }
-async function readOnly(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
+export async function readOnly(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
   await space.placing([entry.id], async (act) => {
     if (core.inHand.has(entry.id)) return
     const local = doc.text()

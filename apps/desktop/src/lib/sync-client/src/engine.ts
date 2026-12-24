@@ -32,7 +32,7 @@ import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
 import { away, awayUnder, type LettingGo, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
 import { hiddenPath, norm, type SpaceState } from './places'
-import { pass, type Passed, pullNow, resting, settleDisk } from './pass'
+import { pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
 import { type Absent, judgeDrive, judgeRoot, rootIdOf, tooMany, UNTOLD_ROOT } from '../../platform/src/api'
@@ -766,12 +766,19 @@ export class Engine implements AskedEngine {
       await this.core.commit()
     })
   }
-  meet(id: string, update: Uint8Array): Promise<'go' | 'hold'> {
+  meet(id: string, update: Uint8Array, reads: boolean): Promise<'go' | 'hold'> {
     return this.of(id, async () => {
       const doc = this.core.docs.get(id)
       const space = this.core.spaceOf(id)
       if (!doc || !space || this.core.isHeld(id)) return 'hold'
       doc.flush()
+      const entry = space.entries.get(id)
+      if (reads && entry && doc.hasPending) {
+        doc.took(update, doc.seq)
+        await readOnly(this.core, space, entry, doc)
+        await this.core.commit()
+        return 'hold'
+      }
       const by = this.core.by.get(id) ?? null
       const met = await rejoin(this.core, space, doc, update, doc.seq, this.core.world.now(), by)
       await this.core.commit()

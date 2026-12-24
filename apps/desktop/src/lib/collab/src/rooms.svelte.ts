@@ -213,7 +213,10 @@ class Rooms {
         ...carrying,
         met: async (...asked: Parameters<Carrying['met']>) => {
           const met = await carrying.met(...asked)
-          if (met === 'hold' && stands()) this.letGo(key)
+          if (met === 'hold' && stands()) {
+            this.letGo(key)
+            gone()
+          }
           return met
         },
       },
