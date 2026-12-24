@@ -552,7 +552,8 @@ def to_screen(app: App) -> Callable[[float, float], Point]:
     return lambda x, y: (inner["x"] + x * inner["ratio"], inner["y"] + y * inner["ratio"])
 def middle(box: dict[str, float]) -> Point:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-WINDOWS_KEYS = {"Control_L": 0x11, "Tab": 0x09, "Alt_L": 0x12, "Escape": 0x1B}
+WINDOWS_KEYS = {"Control_L": 0x11, "Tab": 0x09, "Alt_L": 0x12, "Escape": 0x1B, "Shift_L": 0x10, "F6": 0x75}
+MAC_KEYS = {"F6": 97}
 class Hand:
     def __init__(self) -> None:
         if sys.platform == "win32":
@@ -624,7 +625,7 @@ class Hand:
             vk = WINDOWS_KEYS.get(letter) or ord(letter.upper())
             self._send(1, vk=vk, scan=self.u.MapVirtualKeyW(vk, 0), flags=0 if down else 0x2, time=0, extra=0)
         elif sys.platform == "darwin":
-            code = "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
+            code = MAC_KEYS.get(letter) or "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
             one = self.Q.CGEventCreateKeyboardEvent(None, code, down)
             self.Q.CGEventSetFlags(one, held)
             self.Q.CGEventPost(self.Q.kCGHIDEventTap, one)

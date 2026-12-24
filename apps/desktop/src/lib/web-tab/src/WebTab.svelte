@@ -488,7 +488,7 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="web" bind:this={root}>
+<div class="web" data-region="editor" bind:this={root}>
   <div class="head" class:gone={fullscreen.hides} bind:this={head}>
     <WebBar
       {page}
@@ -676,6 +676,7 @@
       class="hole"
       role="presentation"
       data-web-tab={tab.id}
+      data-entry={page.live ? '' : undefined}
       class:acted={worn !== null}
       class:resting={worn?.stopped}
       style:--agent={worn?.colour}
