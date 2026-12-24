@@ -4,7 +4,7 @@ import { oneEdit, type TextEdit } from '@orden/markdown/edits'
 import { folderOfNote } from '../../tree/src/api'
 import { ICON_COLOUR_KEY, ICON_KEY, readTint, message } from '../../ui-kit/src/api'
 import { changeOf } from '@orden/scan/search/replace'
-import { sayNotice } from '@orden/contracts'
+import { sayNotice, pressLoaded } from '@orden/contracts'
 import { isMarkdownPath } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
@@ -37,17 +37,17 @@ async function iconEdit(
     ])
   }
   if (isWebTarget(path)) {
-    const { readWebFile, rewriteShortcut } = await import('@orden/scan/shortcut')
+    const { readWebFile, rewriteShortcut } = await pressLoaded(() => import('@orden/scan/shortcut'))
     const said = /\.webloc$/i.test(path.trim()) ? null : readWebFile(path, before)
     return said && oneEdit(before, rewriteShortcut(said, { chosen: icon, chosenColour: colour }))
   }
   if (isChatTarget(path)) {
-    const { chatOf, chatText, withIcon } = await import('@orden/chats')
+    const { chatOf, chatText, withIcon } = await pressLoaded(() => import('@orden/chats'))
     const pointer = chatOf(before)
     return pointer && oneEdit(before, chatText(withIcon(pointer, icon, colour)))
   }
   if (isTermTarget(path)) {
-    const { termOf, termText } = await import('@orden/online/term')
+    const { termOf, termText } = await pressLoaded(() => import('@orden/online/term'))
     const term = termOf(before)
     if (!term) return null
     const plain = { v: term.v, machine: term.machine, session: term.session }
@@ -55,5 +55,5 @@ async function iconEdit(
     return oneEdit(before, termText(worn))
   }
   if (!isPlaneTarget(path)) return null
-  return (await import('@orden/markdown/canvas')).canvasIconEdit(before, icon, colour)
+  return (await pressLoaded(() => import('@orden/markdown/canvas'))).canvasIconEdit(before, icon, colour)
 }

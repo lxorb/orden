@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { IconNode } from 'lucide'
 import Layers from 'lucide/dist/esm/icons/layers.mjs'
 import { noteHeadRows } from '../../surfaces/src/api'
@@ -28,11 +29,9 @@ export async function showNoteMore(from: HTMLElement, tabs: { count: number; sho
   const box = from.getBoundingClientRect()
   const at = new MouseEvent('contextmenu', { clientX: box.right, clientY: box.bottom })
   const tab = workspace.active
-  const [{ tabMenu }, { noteMenu }, head] = await Promise.all([
-    tabMenus(tab?.kind),
-    noteMenus(),
-    tab ? headRows(tab) : Promise.resolve([]),
-  ])
+  const [{ tabMenu }, { noteMenu }, head] = await pressLoaded(() =>
+    Promise.all([tabMenus(tab?.kind), noteMenus(), tab ? headRows(tab) : []]),
+  )
   const writes = tab && TAB_KINDS[tab.kind].editor ? await noteMenu(workspace.panes.focusedId) : []
   const title = tab?.shown
   menu.show(

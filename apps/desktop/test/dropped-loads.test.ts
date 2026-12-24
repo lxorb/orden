@@ -24,6 +24,11 @@ async function starts() {
   const { tick } = await opened()
   await tick()
 }
+const written = door(async () => {
+  await Promise.all([turn, import('svelte')])
+})
+const once = () => (Math.random() > 2 ? Promise.resolve() : written())
+const passed = () => once()
 async function tries() {
   try {
     await opened()
@@ -45,6 +50,9 @@ const DROPPED = [
   `void turn.then(part).then((one) => one.tick())`,
   `void opened()`,
   `void starts()`,
+  `void written()`,
+  `void once()`,
+  `void passed()`,
 ]
 const HEARD = [
   `void untilLoaded(() => import('svelte')).then((one) => one.tick())`,
@@ -56,6 +64,8 @@ const HEARD = [
   `void starts().catch(() => undefined)`,
   `void tries()`,
   `void untilLoaded(opened)`,
+  `void untilLoaded(once)`,
+  `void once().catch(() => undefined)`,
   `export const later = () => import('svelte').then((one) => one.tick())`,
 ]
 tester.run('dropped-loads', droppedLoads as Rule.RuleModule, {

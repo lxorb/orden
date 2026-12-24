@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { openOwn } from '../../platform/src/api'
 
 const targetOf = (name: string): string => name.split(/[#|]/)[0]?.trim() ?? name
@@ -7,10 +8,9 @@ export async function openNote(name: string): Promise<void> {
     await openOwn(noteLink(name))
     return
   }
-  const [{ followNote, workspace }, { links }] = await Promise.all([
-    import('../../workspace/src/api'),
-    import('../../link-index/src/api'),
-  ])
+  const [{ followNote, workspace }, { links }] = await pressLoaded(() =>
+    Promise.all([import('../../workspace/src/api'), import('../../link-index/src/api')]),
+  )
   const target = targetOf(name)
   const active = workspace.activeSpace
   const roots = [

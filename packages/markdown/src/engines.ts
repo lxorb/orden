@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { door } from './door'
 
 type Maths = (typeof import('./maths'))['default']
@@ -10,6 +11,8 @@ const fetchMaths = door(async () => {
 const fetchEmoji = door(async () => {
   useEmoji(await import('node-emoji'))
 })
+const mathsThere = door(() => untilLoaded(fetchMaths))
+const emojiThere = door(() => untilLoaded(fetchEmoji))
 export const MOST_EMS = 100
 const listeners = new Set<() => void>()
 function landed() {
@@ -25,16 +28,13 @@ export function useEmoji(table: Emoji) {
   emoji = table
   landed()
 }
-export const loadMaths = (): Promise<void> => (maths ? Promise.resolve() : fetchMaths())
-export const loadEmoji = (): Promise<void> => (emoji ? Promise.resolve() : fetchEmoji())
+export const loadMaths = (): Promise<void> => (maths ? Promise.resolve() : mathsThere())
+export const loadEmoji = (): Promise<void> => (emoji ? Promise.resolve() : emojiThere())
 const hasMaths = (source: string): boolean => source.includes('$')
 const SHORTCODE = /:[a-z0-9_+-]+:/i
 const hasEmoji = (source: string): boolean => source.includes(':') && SHORTCODE.test(source)
-export function loadFor(source: string): Promise<void> {
-  const wanted: Promise<void>[] = []
-  if (!maths && hasMaths(source)) wanted.push(loadMaths())
-  if (!emoji && hasEmoji(source)) wanted.push(loadEmoji())
-  return wanted.length === 0 ? Promise.resolve() : Promise.all(wanted).then(() => undefined)
+export async function loadFor(source: string): Promise<void> {
+  await Promise.all([!maths && hasMaths(source) && fetchMaths(), !emoji && hasEmoji(source) && fetchEmoji()])
 }
 export function onEngines(listen: () => void): () => void {
   listeners.add(listen)

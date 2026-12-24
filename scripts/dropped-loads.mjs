@@ -30,7 +30,7 @@ function dropped(node) {
     const call = up.parent
     return up.object === node && call.type === 'CallExpression' && !hears(call) && dropped(call)
   }
-  if (up.type === 'CallExpression') return up.callee.name === 'unawaited' || dropped(up)
+  if (up.type === 'CallExpression') return up.arguments[0] === node && dropped(up)
   const answers = up.type === 'ReturnStatement' || (FUNCTION.test(up.type) && up.body === node)
   if (!answers && up.type !== 'AwaitExpression') return false
   const own = answers ? (up.type === 'ReturnStatement' ? heldBy(up) : up) : heldBy(up)
@@ -52,29 +52,33 @@ function madeBy(checker, name) {
   const made = symbol?.valueDeclaration
   return made && ts.isVariableDeclaration(made) ? made.initializer : made
 }
-function fetches(checker, at) {
-  if (!at || !ts.isCallExpression(at)) return false
+function fetches(checker, at, deep) {
+  if (!at) return false
+  if (ts.isParenthesizedExpression(at)) return fetches(checker, at.expression, deep)
+  if (ts.isConditionalExpression(at)) return [at.whenTrue, at.whenFalse].some((one) => fetches(checker, one, deep))
+  if (ts.isBinaryExpression(at)) return [at.left, at.right].some((one) => fetches(checker, one, deep))
+  if (ts.isArrayLiteralExpression(at)) return at.elements.some((one) => fetches(checker, one, deep))
+  if (!ts.isCallExpression(at)) return false
   if (at.expression.kind === ts.SyntaxKind.ImportKeyword) return mayMiss(at)
-  if (!ts.isPropertyAccessExpression(at.expression)) return isDoor(checker, at.expression)
+  if (!ts.isPropertyAccessExpression(at.expression)) return loads(checker, at.expression, deep - 1)
   const method = at.expression.name.text
   if (method === 'catch' || (method === 'then' && at.arguments.length > 1)) return false
-  return fetches(checker, at.expression.expression) || isDoor(checker, at.expression.name)
+  if (method === 'all' && at.expression.expression.getText() === 'Promise')
+    return fetches(checker, at.arguments[0], deep)
+  return fetches(checker, at.expression.expression, deep) || loads(checker, at.expression.name, deep - 1)
 }
-function isDoor(checker, one) {
-  if (!one) return false
-  if (ts.isIdentifier(one)) return isDoor(checker, madeBy(checker, one))
-  if (ts.isCallExpression(one)) return one.expression.getText() === 'door' && isDoor(checker, one.arguments[0])
-  return ts.isArrowFunction(one) && fetches(checker, one.body)
-}
-function waits(checker, node) {
+function waits(checker, node, deep) {
   if (ts.isFunctionLike(node) || (ts.isTryStatement(node) && node.catchClause)) return false
-  if ((ts.isAwaitExpression(node) || ts.isReturnStatement(node)) && fetches(checker, node.expression)) return true
-  return !!ts.forEachChild(node, (one) => waits(checker, one))
+  if ((ts.isAwaitExpression(node) || ts.isReturnStatement(node)) && fetches(checker, node.expression, deep)) return true
+  return !!ts.forEachChild(node, (one) => waits(checker, one, deep))
 }
-function loads(checker, name) {
-  if (isDoor(checker, name)) return true
-  const made = madeBy(checker, name)
-  return !!made && ts.isFunctionLike(made) && !!made.body && waits(checker, made.body)
+const DEEP = 2
+function loads(checker, one, deep = DEEP) {
+  if (!one || deep < 0) return false
+  if (ts.isIdentifier(one)) return loads(checker, madeBy(checker, one), deep)
+  if (ts.isCallExpression(one)) return one.expression.getText() === 'door' && loads(checker, one.arguments[0], deep)
+  if (!ts.isFunctionLike(one) || !one.body) return false
+  return ts.isBlock(one.body) ? waits(checker, one.body, deep) : fetches(checker, one.body, deep)
 }
 
 export const droppedLoads = {

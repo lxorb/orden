@@ -2,7 +2,7 @@ import Moon from 'lucide/dist/esm/icons/moon.mjs'
 import { type TabKind, webPages } from '@orden/contracts'
 import { tick } from 'svelte'
 import { agentMarks } from '../../workspace/src/api'
-import { DIVIDER, type MenuEntry, viewport } from '../../ui-kit/src/api'
+import { DIVIDER, type MenuEntry, prompt, viewport } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { closedAround } from '../../panes/src/api'
@@ -38,7 +38,6 @@ async function mayLose(tabs: readonly Tab[]): Promise<boolean> {
   const losing = await Promise.all(webs.map((one) => webPages().losing(one.id)))
   if (!losing.some(Boolean)) return true
   const [only] = tabs
-  const { prompt } = await import('../../ui-kit/src/api')
   return prompt.confirm({
     title: tabs.length === 1 && only ? `Unload ${only.shown}?` : 'Unload these tabs?',
     detail: 'Anything typed into a page and not sent, or still being sent, is lost.',

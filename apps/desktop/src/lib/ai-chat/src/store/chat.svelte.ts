@@ -1431,7 +1431,7 @@ class Chat implements Panel {
       return
     }
     const why = root ? 'you can only read this space' : 'no such space'
-    const { hostOf } = await import('../commands/host')
+    const { hostOf } = await pressLoaded(() => import('../commands/host'))
     hostOf(this).line(thread, `Save as a note: ${why}`)
   }
   archive(id = this.open?.id): void {

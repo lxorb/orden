@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { identifier, invoke, isNumber, isRecord, isString } from '../../../platform/src/api'
 import { spaceMoving, spaceSets, workspace } from '../../../workspace/src/api'
 import type { Tab } from '../../../documents/src/api'
@@ -104,7 +105,7 @@ class HeldSessions {
   async rename(row: HeldRow, typed: string): Promise<void> {
     const here = tabOf(row.key)
     if (here) {
-      const { renameTerminal } = await import('../rename')
+      const { renameTerminal } = await pressLoaded(() => import('../rename'))
       await renameTerminal(here, typed)
     } else {
       await invoke('pty_name', { key: row.key, name: typed.trim() }).catch(() => undefined)
