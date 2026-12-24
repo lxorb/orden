@@ -11,14 +11,14 @@ beforeAll(() => {
   Element.prototype.setPointerCapture = () => undefined
   Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { configurable: true, get: () => 800 })
 })
-function dragged(note: string, by: number): string {
+function dragged(note: string, by: number, end = 'pointerup'): string {
   const view = noteView(note)
   const handle = view.contentDOM.querySelector('.orden-image-handle[data-corner="se"]')
   expect(handle).not.toBeNull()
   for (const [type, clientX] of [
     ['pointerdown', 800],
     ['pointermove', 800 + by],
-    ['pointerup', 800 + by],
+    [end, 800 + by],
   ] as const)
     handle?.dispatchEvent(new MouseEvent(type, { button: 0, bubbles: true, clientX }))
   return view.state.doc.toString()
@@ -33,7 +33,11 @@ test.each([
   expect(written).toContain('zoom:50%')
   for (const one of kept) expect(renderMarkdown(written)).toContain(one)
 })
-test.each([0, 1])('a corner let go %i px from where it was pressed leaves a sized picture as it was', (by) => {
+test.each([
+  [0, 'pointerup'],
+  [1, 'pointerup'],
+  [-200, 'pointercancel'],
+])('a corner %i px from where it was pressed at its %s leaves a sized picture as it was', (by, end) => {
   const note = 'words\n\n![A cat|300](cat.png)\n\nend'
-  expect(dragged(`${note}‸`, by)).toBe(note)
+  expect(dragged(`${note}‸`, by, end)).toBe(note)
 })

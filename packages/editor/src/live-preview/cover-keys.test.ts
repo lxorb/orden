@@ -25,6 +25,20 @@ function press(key: string) {
   const handle = document.activeElement
   handle?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 }
+test('a cover the system takes from the pointer stays where the note has it', () => {
+  HTMLElement.prototype.setPointerCapture = () => undefined
+  HTMLElement.prototype.releasePointerCapture = () => undefined
+  const view = viewOf(NOTE)
+  const handle = view.dom.querySelector<HTMLElement>('.orden-cover-drag')
+  const at = () => handle?.getAttribute('aria-valuenow')
+  const point = (type: string, clientY = 0) => handle?.dispatchEvent(new MouseEvent(type, { clientY }))
+  point('pointerdown', 40)
+  point('pointermove', 90)
+  expect(at()).not.toBe('50')
+  point('pointercancel')
+  expect(at()).toBe('50')
+  expect(view.state.doc.toString()).toBe(NOTE)
+})
 describe("the cover's slider moved with the keyboard", () => {
   test('keeps the focus, so a second ArrowUp moves the cover again', () => {
     const view = viewOf(NOTE)
