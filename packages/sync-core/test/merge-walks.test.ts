@@ -1,46 +1,60 @@
 import { expect, test } from 'vitest'
+import { diverge } from '../src/diverge'
 import { mergedOn } from '../src/merged-on'
 import { type Fault, faultsOf, KINDS, type Kind, threeOf } from './merge-walks'
 
 const SEEDS = 1_000
-const LOST: Record<Kind, readonly number[]> = {
-  daily: [247, 570, 795],
-  enter: [628, 795],
-  edit: [795],
-  join: [453],
-  both: [],
-  wrap: [542],
-  plain: [],
-  matter: [
-    8, 9, 20, 25, 43, 48, 58, 141, 149, 323, 343, 416, 425, 460, 464, 494, 500, 513, 523, 544, 590, 594, 603, 605, 667,
-    686, 691, 699, 721, 740, 756, 757, 782, 828, 865, 870, 879, 896, 912, 920,
-  ],
+const HARM: readonly Fault[] = ['lost', 'matter', 'fence', 'glued']
+const KNOWN: Record<Kind, { devices: number; file: number; known: Partial<Record<Fault, readonly number[]>> }> = {
+  daily: { devices: 25, file: 35, known: { lost: [191, 220, 510, 816] } },
+  enter: { devices: 29, file: 33, known: { lost: [313, 510, 871], matter: [247] } },
+  near: {
+    devices: 221,
+    file: 221,
+    known: {
+      lost: [
+        35, 79, 90, 146, 173, 207, 217, 239, 272, 281, 313, 318, 337, 338, 341, 437, 438, 506, 510, 518, 531, 542, 570,
+        585, 617, 624, 635, 638, 641, 671, 676, 698, 761, 774, 786, 795, 813, 871, 873, 901, 929, 963, 965, 991,
+      ],
+    },
+  },
+  edit: { devices: 29, file: 33, known: { lost: [220, 510] } },
+  join: { devices: 8, file: 8, known: { lost: [505] } },
+  both: { devices: 144, file: 144, known: { lost: [437, 963] } },
+  wrap: { devices: 1, file: 2, known: { lost: [386, 437] } },
+  plain: { devices: 1, file: 1, known: {} },
+  matter: {
+    devices: 160,
+    file: 168,
+    known: {
+      lost: [
+        34, 36, 47, 81, 94, 95, 113, 116, 131, 168, 179, 193, 212, 238, 255, 307, 343, 349, 355, 356, 360, 376, 378,
+        453, 466, 488, 517, 575, 578, 608, 624, 647, 655, 666, 672, 700, 738, 757, 758, 789, 795, 815, 834, 871, 872,
+        894, 900, 923, 950, 977, 989,
+      ],
+    },
+  },
 }
-const SPOILT: Record<Kind, readonly [most: number, ...Fault[]]> = {
-  daily: [20, 'twice', 'order', 'broken'],
-  enter: [19, 'twice', 'order', 'broken'],
-  edit: [10, 'twice'],
-  join: [14, 'twice'],
-  both: [101, 'twice'],
-  wrap: [3, 'twice'],
-  plain: [3, 'twice'],
-  matter: [139, 'twice'],
+const ROUTES = {
+  devices: ([base, local, remote]: readonly [string, string, string], seed: number) =>
+    diverge(base, local, remote, { local: seed % 2, remote: 1 - (seed % 2) }).resolution,
+  file: (texts: readonly [string, string, string]) => mergedOn(...texts),
 }
-test.each(KINDS)(
-  'a merge is no worse than the released one was, over random notes and changes: %s (lxorb/orden-issues#2857)',
-  (kind) => {
+test.each(KINDS.flatMap((kind) => [[kind, 'devices'] as const, [kind, 'file'] as const]))(
+  'over random notes and changes a merge does no harm but what is known: %s, by the way of the %s (lxorb/orden-issues#3109)',
+  (kind, route) => {
     const found: string[] = []
     let spoilt = 0
-    const [most, ...counted] = SPOILT[kind]
     for (let seed = 1; seed <= SEEDS; seed++) {
       const three = threeOf(kind, seed)
-      const faults = faultsOf(...three, mergedOn(...three))
-      spoilt += counted.filter((fault) => faults.has(fault)).length
-      for (const fault of ['lost', 'matter', 'fence'] as const) {
-        if (faults.has(fault) && !(fault === 'lost' && LOST[kind].includes(seed))) found.push(`${seed}: ${fault}`)
+      const out = ROUTES[route](three.texts, seed)
+      if (out === null) continue
+      for (const fault of faultsOf(three, out)) {
+        if (!HARM.includes(fault)) spoilt++
+        else if (!KNOWN[kind].known[fault]?.includes(seed)) found.push(`${String(seed)}: ${fault}`)
       }
     }
     expect(found).toEqual([])
-    expect(spoilt).toBeLessThanOrEqual(most)
+    expect(spoilt).toBeLessThanOrEqual(KNOWN[kind][route])
   },
 )

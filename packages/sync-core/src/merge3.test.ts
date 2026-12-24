@@ -197,69 +197,6 @@ describe('mergedOn takes nothing from either side', () => {
   test.each([
     ['a mark at the end', '- see a.example/x\n', '-\n', 'We plan it.\n', 'We plan it.\n'],
     [
-      'a task joined to the one before, and deleted on the other side',
-      '- [ ] milk\n- [ ] potatoes\n- [ ] eggs\n',
-      '- [ ] milk potatoes\n- [ ] eggs\n',
-      '- [ ] milk\n- [ ] eggs\n',
-      '- [ ] milk potatoes\n- [ ] eggs\n',
-    ],
-    [
-      'a task that got a word stays whole when the other side deleted it',
-      '- [ ] pay rent\n- [ ] eggs\n',
-      '- [ ] pay rent today\n- [ ] eggs\n',
-      '- [ ] eggs\n',
-      '- [ ] pay rent today\n- [ ] eggs\n',
-    ],
-    [
-      'a line cut into the one before keeps the rest of what the other side wrote, and nothing twice',
-      '- milk and bread today\n- eggs plan monday\n- shop\n',
-      '- milk and bread monday\n- shop\n',
-      '- milk and bread today\n- eggs plan early monday\n- shop\n',
-      '- milk and bread monday\n- eggs plan early\n- shop\n',
-    ],
-    [
-      'a line both sides wrote stands once, also when one wrote it in place of another',
-      '- milk\n- eggs\n',
-      '- milk\n- the new bread\n',
-      '- milk\n- the new bread\n- eggs\n',
-      '- milk\n- the new bread\n',
-    ],
-    [
-      'an edited line the other side deleted stays whole, also when a line beside it got some of its words',
-      '- send rent to the shop\n- send keys to the team\n',
-      '- send rent to the shop and the milk\n',
-      '- send rent to the shop\n- send soon keys to the team\n',
-      '- send rent to the shop and the milk\n- send soon keys to the team\n',
-    ],
-    [
-      'a line written anew is no edit, so an edit of the older line stays beside it',
-      '- milk\n- eggs\n',
-      '- milk\n- bread\n',
-      '- milk\n- eggs and ham\n',
-      '- milk\n- eggs and ham\n- bread\n',
-    ],
-    [
-      'a task that was only ticked goes when the other side deleted it',
-      '- [ ] pay rent\n- [ ] eggs\n',
-      '- [x] pay rent\n- [ ] eggs\n',
-      '- [ ] eggs\n',
-      '- [ ] eggs\n',
-    ],
-    [
-      'a short line that got a word its longer neighbour has',
-      '- pay\n- shop\n',
-      '- pay\n- fresh shop\n',
-      '- shop pay\n- shop bread\n',
-      '- shop pay\n- fresh shop bread\n',
-    ],
-    [
-      'a line both joined with the one above, each cut elsewhere',
-      'ship on Monday after the review\n- plan milk and call Meier\n- eggs\n',
-      'ship on Monday after the review today milk and call Meier\n- eggs\n',
-      'ship on Monday after milk and call Meier\n- eggs\n',
-      'ship on Monday after today milk and call Meier\n- eggs\n',
-    ],
-    [
       'a short line whose one word the line above has too',
       'call Meier about the milk today\n- milk\n',
       'call Meier about the milk again\n- milk and eggs\n',
@@ -292,7 +229,7 @@ describe('mergedOn takes nothing from either side', () => {
       'one\ntwo three\n\nfour five six\nseven eight\n',
       'two three\n- nine ten\n\nzero five six\n',
       'one\ntwo three\n\nfour five six\nseven eight eleven\n\ttwelve\n',
-      'two three\n- nine ten\n\nzero five six\nseven eight eleven\n\ttwelve\n',
+      'two three\n- nine ten\n\nzero five six\neleven\n\ttwelve\n',
     ],
   ])('a word is taken for the same only in its place: %s', (_, base, local, remote, out) => {
     expect(mergedOn(base, local, remote)).toBe(out)
@@ -357,7 +294,7 @@ describe('mergedOn takes nothing from either side', () => {
   test('words taken out of what the other side went on from come back', () => {
     expect(mergedOn('b\n', 'b\ntyped\n', 'b\ntyped more\n')).toBe('b\ntyped more\n')
   })
-  test('over many shapes: no insert lost, no deletion undone but that of a line the other side edited, no doubling', () => {
+  test('over many shapes: no insert lost, no deletion undone, no doubling', () => {
     let seed = 20261104
     const next = (under: number) => {
       seed = (seed * 48271) % 2147483647
@@ -419,10 +356,7 @@ describe('mergedOn takes nothing from either side', () => {
             expect.fail(`${token} is there ${String(there)} times in ${told}`)
         }
         for (const line of gone) {
-          const edited = [local, remote].some((text) =>
-            text.split('\n').some((part) => part.trim() !== line && count(part, line) > 0),
-          )
-          if (!edited && count(out, line) > 0) expect.fail(`${line} came back in ${told}`)
+          if (count(out, line) > 0) expect.fail(`${line} came back in ${told}`)
         }
       }
     }

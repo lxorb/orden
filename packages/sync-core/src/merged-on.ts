@@ -27,7 +27,7 @@ interface Side extends Read {
 type Pairs<T extends Piece = Piece> = (one: readonly T[], other: readonly T[]) => readonly Pair[]
 interface Level {
   split: (text: string) => readonly string[]
-  held: (base: Pieces, side: Pieces, other: Pieces) => readonly Pair[]
+  held: Pairs
   same: Pairs<Added>
   rows: boolean
   both: (base: string, one: string, other: string) => string
@@ -64,45 +64,26 @@ function alike(one: Pieces, other: Pieces, sticks = false): readonly Pair[] {
   }
   return pairs
 }
-type Fits = (one: string, other: string) => number
-function fitted(one: Pieces, other: Pieces, fits: Fits): Pair[] {
-  const wide = other.length + 1
-  const fit = new Float64Array(one.length * wide)
-  const most = new Float64Array((one.length + 1) * wide)
-  for (let at = one.length - 1; at >= 0; at--) {
-    for (let there = other.length - 1; there >= 0; there--) {
-      const here = at * wide + there
-      const some = (fit[here] = fits(one[at]?.text ?? '', other[there]?.text ?? ''))
-      const both = some && some + (most[here + wide + 1] ?? 0)
-      most[here] = Math.max(both, most[here + wide] ?? 0, most[here + 1] ?? 0)
-    }
-  }
-  const out: Pair[] = []
-  let [at, there] = [0, 0]
-  while (at < one.length && there < other.length) {
-    const here = at * wide + there
-    if (fit[here] && most[here] === fit[here] + (most[here + wide + 1] ?? 0)) out.push([at++, there++])
-    else if (most[here] === most[here + wide]) at++
-    else there++
-  }
-  return out
-}
-const LOOKED = 64
-function paired(one: Pieces, other: Pieces, fits: Fits): Pair[] {
+const LOOKED = 8
+function paired(one: Pieces, other: Pieces, fits: (one: string, other: string) => number): Pair[] {
   const out: Pair[] = []
   let [at, there] = [0, 0]
   const pairs = alike(one, other)
   const [gone, come] = [new Set(pairs.map(([place]) => place)), new Set(pairs.map(([, place]) => place))]
   const mine = new Set(one.flatMap(({ text }, place) => (gone.has(place) ? [] : [text])))
   const theirs = new Set(other.flatMap(({ text }, place) => (come.has(place) ? [] : [text])))
-  const near: Fits = (left, right) => (theirs.has(left) || mine.has(right) ? 0 : fits(left, right))
   for (const [to, until] of [...pairs, [one.length, other.length] as const]) {
-    for (; at < to && there < until; at += LOOKED, there += LOOKED) {
-      const [left, right] = [
-        one.slice(at, Math.min(to, at + LOOKED)),
-        other.slice(there, Math.min(until, there + LOOKED)),
-      ]
-      for (const [place, above] of fitted(left, right, near)) out.push([at + place, there + above])
+    for (; there < until && at < to; there++) {
+      const right = other[there]?.text ?? ''
+      let [best, most] = [-1, 0]
+      for (let place = at; place < Math.min(to, at + LOOKED); place++) {
+        const left = one[place]?.text ?? ''
+        const fit = theirs.has(left) || mine.has(right) ? 0 : fits(left, right)
+        if (fit > most) [best, most] = [place, fit]
+      }
+      if (best < 0) continue
+      out.push([best, there])
+      at = best + 1
     }
     if (to < one.length && until < other.length) out.push([to, until])
     at = to + 1
@@ -110,14 +91,12 @@ function paired(one: Pieces, other: Pieces, fits: Fits): Pair[] {
   }
   return out
 }
-function sideOf(base: Pieces, level: Level, side: Read, other: Read): Side {
+function sideOf(base: Pieces, level: Level, text: string): Side {
+  const side = read(level.split(text))
   const held = new Map<number, Piece>()
   const added: Added[] = []
   let [after, here] = [-1, 0]
-  for (const [before, until] of [
-    ...level.held(base, side.pieces, other.pieces),
-    [base.length, side.pieces.length] as const,
-  ]) {
+  for (const [before, until] of [...level.held(base, side.pieces), [base.length, side.pieces.length] as const]) {
     const [own, piece] = [side.pieces.slice(here, until), side.pieces[until]]
     const marks = !level.rows && !own.some(({ text }) => lettersIn(text))
     let [left, right] = [here, until]
@@ -205,12 +184,9 @@ function movedOnce(base: Pieces, one: Side, other: Side): void {
     }
   }
 }
-const OPENING = /^\s*(?:(?:>|#+|[-*+]|\d+[.)]|\[.\])(?:\s+|$))*/
-const content = (line: string) => line.replace(OPENING, '').replace(/\s+/g, '')
-const says = (was: string, now: string) => (content(now) ? content(now) !== content(was) : !was.includes(now.trim()))
 function merged(level: Level, base: string, local: string, remote: string): string {
-  const [was, near, far] = [base, local, remote].map((text) => read(level.split(text))) as [Read, Read, Read]
-  const [one, other] = [sideOf(was.pieces, level, near, far), sideOf(was.pieces, level, far, near)]
+  const was = read(level.split(base))
+  const [one, other] = [sideOf(was.pieces, level, local), sideOf(was.pieces, level, remote)]
   if (level.rows) movedOnce(was.pieces, one, other)
   let [first, said, last, blank] = ['', '', '', '']
   const more = (old: string | null, now?: string | null) =>
@@ -218,31 +194,6 @@ function merged(level: Level, base: string, local: string, remote: string): stri
   const say = (piece: Piece) => {
     said += (said && level.between(last, piece)) + piece.text
     last = piece.text
-  }
-  const joined = (at: number, left: string, right: string): string => {
-    const gone = (place: number) => place in was.pieces && !one.held.has(place) && !other.held.has(place)
-    let [from, to] = [at, at]
-    while (level.rows && gone(from - 1)) from--
-    while (level.rows && gone(to + 1)) to++
-    const [mine, theirs] = [new Set(tokens(left)), new Set(tokens(right))]
-    const both = (token: string) => lettersIn(token) && mine.has(token) && theirs.has(token)
-    const taken = was.pieces.slice(from, to + 1).map(({ text }, index) => {
-      return from + index === at ? text : tokens(text).filter(both).join(' ')
-    })
-    return taken.filter(Boolean).join(' ')
-  }
-  const carried = (at: number, { text }: Piece, { held, added }: Side): string => {
-    let [from, to] = [at - 1, at + 1]
-    while (from >= 0 && !held.has(from)) from--
-    while (to < was.pieces.length && !held.has(to)) to++
-    const wrote = [from, to].map((place) => level.both(was.pieces[place]?.text ?? '', held.get(place)?.text ?? '', ''))
-    const beside = [wrote[0], ...added.flatMap((one) => (one.after === from ? [one.text] : [])), wrote[1]].join(' ')
-    const [old, now] = [text, beside].map((line) => read(tokens(line)).pieces) as [Pieces, Pieces]
-    const met = new Set(alike(old, now).map(([place]) => place))
-    const own = [...old.keys()].filter((place) => lettersIn(old[place]?.text ?? ''))
-    const cut = own.map((place) => met.has(place))
-    const [first, last] = [cut.indexOf(false), cut.lastIndexOf(false)]
-    return own.flatMap((place, at) => (at < first || at > last ? [old[place]?.text] : [])).join(' ')
   }
   let [mine, theirs]: [Added[], Added[]] = [[], []]
   let [here, there] = [0, 0]
@@ -252,9 +203,8 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     const [piece, left, right] = [was.pieces[at], one.held.get(at), other.held.get(at)]
     if (piece && !(left && right)) {
       const edited = left ?? right
-      const text =
-        edited && says(piece.text, edited.text) && level.both(carried(at, piece, left ? other : one), edited.text, '')
-      if (text) (left ? mine : theirs).push({ gap: edited.gap, text, after: at - 1, before: at, sticks: 0 })
+      const text = edited && edited.text !== piece.text && level.both(piece.text, edited.text, '')
+      if (text) (left ? mine : theirs).push({ gap: edited.gap, text, after: at - 1, before: at + 1, sticks: 0 })
       else blank += more(piece.gap, edited?.gap)
       continue
     }
@@ -268,11 +218,7 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     if (!said) first = more(piece.gap, gap)
     blank = ''
     if (left.text === text || left.text === right.text) say({ gap, text: right.text })
-    else
-      say({
-        gap,
-        text: right.text === text ? left.text : level.both(joined(at, left.text, right.text), left.text, right.text),
-      })
+    else say({ gap, text: right.text === text ? left.text : level.both(text, left.text, right.text) })
   }
   const around = (which: 'lead' | 'tail') =>
     chosen(
@@ -283,30 +229,21 @@ function merged(level: Level, base: string, local: string, remote: string): stri
 }
 const lettersIn = (text: string) => (/^[\p{L}\p{N}]/u.test(text) ? text.length : 0)
 const lettersOf = (texts: readonly string[]) => texts.reduce((sum, text) => sum + lettersIn(text), 0)
-function likeness(): Fits {
-  const read = new Map<string, { counts: Map<string, number>; size: number; letters: number }>()
-  const readOf = (text: string) => {
-    const known = read.get(text)
-    if (known) return known
-    const list = tokens(text).filter((token) => token.trim())
-    const counts = new Map<string, number>()
-    for (const token of list) counts.set(token, (counts.get(token) ?? 0) + 1)
-    const out = { counts, size: list.length, letters: lettersOf(list) }
-    read.set(text, out)
-    return out
-  }
-  return (one, other) => {
-    const [mine, theirs] = [readOf(one), readOf(other)]
-    let [shared, common] = [0, 0]
-    for (const [token, many] of theirs.counts) {
-      const both = Math.min(many, mine.counts.get(token) ?? 0)
-      shared += both
-      if (both) common += both * lettersIn(token)
-    }
-    const least = Math.min(mine.letters, theirs.letters)
-    if (!least) return Number(shared === Math.min(mine.size, theirs.size))
-    return common < least / 2 ? 0 : common
-  }
+function akin(one: string, other: string): number {
+  const [mine, theirs] = [one, other].map((text) => tokens(text).filter((token) => token.trim())) as [
+    string[],
+    string[],
+  ]
+  const left = new Map<string, number>()
+  for (const text of mine) left.set(text, (left.get(text) ?? 0) + 1)
+  const shared = theirs.filter((text) => {
+    const many = left.get(text) ?? 0
+    left.set(text, many - 1)
+    return many > 0
+  })
+  const [common, least] = [lettersOf(shared), Math.min(lettersOf(mine), lettersOf(theirs))]
+  if (!least) return Number(shared.length === Math.min(mine.length, theirs.length))
+  return common < least / 2 ? 0 : common
 }
 const words: Level = {
   split: tokens,
@@ -343,23 +280,13 @@ function heldIn(some: string, other: string): boolean {
   }
   return false
 }
-function goesOn(was: string, now: string): boolean {
-  const [before, after] = [was, now].map((line) => tokens(line).filter(lettersIn)) as [string[], string[]]
-  return !before.length || !after.length || after.some((token) => before.includes(token))
-}
 const lines: Level = {
   split: linesOf,
-  held(base, side, other) {
-    const fits = likeness()
-    const both = new Set(other.map(({ text }) => text))
-    const edits: Fits = (was, now) => (both.has(now) ? 0 : fits(was, now))
+  held(base, side) {
     let [at, there] = [0, 0]
-    return [...paired(base, side, edits), [base.length, side.length] as const].flatMap(([to, until]) => {
+    return [...paired(base, side, akin), [base.length, side.length] as const].flatMap(([to, until]) => {
       const even = to - at === until - there
-      const out = Array.from({ length: even ? to - at : 0 }, (_, one) => [at + one, there + one] as const).filter(
-        ([place, above]) =>
-          goesOn(base[place]?.text ?? '', side[above]?.text ?? '') && !both.has(side[above]?.text ?? ''),
-      )
+      const out = Array.from({ length: even ? to - at : 0 }, (_, one) => [at + one, there + one] as const)
       if (to < base.length && until < side.length) out.push([to, until])
       ;[at, there] = [to + 1, until + 1]
       return out
@@ -367,7 +294,15 @@ const lines: Level = {
   },
   same: (one, other) => paired(one, other, (mine, theirs) => Number(heldIn(mine, theirs) || heldIn(theirs, mine))),
   rows: true,
-  both: (...sides) => merged(words, ...sides),
+  both(base, one, other) {
+    const was = new Set(tokens(base).filter(lettersIn))
+    const wrote = (side: string) => {
+      const now = tokens(side).filter(lettersIn)
+      return was.size > 0 && now.length > 0 && !now.some((token) => was.has(token))
+    }
+    const apart = wrote(one) && wrote(other) && !heldIn(one, other) && !heldIn(other, one)
+    return apart ? `${one}\n${other}` : merged(words, base, one, other)
+  },
   between: (_, { gap }) => `\n${gap ?? ''}`,
 }
 export function mergedOn(base: string, local: string, remote: string): string {

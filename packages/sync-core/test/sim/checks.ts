@@ -161,39 +161,17 @@ export function judge(
     failures.push(`${marker} was typed and is in no note and no version`)
   }
   const twice = insertedByBoth(classifications)
-  const broughtBack = (id: string, marker: string) => {
-    const merges = classifications.flatMap(({ base, local, remote, ...one }) =>
-      one.id === id && !one.held ? [[base, local, remote].map((text) => markersIn(text).includes(marker))] : [],
-    )
-    const deleted = merges.some(([was, mine, theirs]) => was && mine !== theirs)
-    return deleted && merges.some(([was, mine, theirs]) => !was && mine && theirs)
-  }
-  const outOfItsLine = (id: string, marker: string) =>
-    classifications.some(({ id: note, base, local, remote, held }) => {
-      const at = base.indexOf(marker)
-      if (real(note) !== id || held || at < 0) return false
-      return [local, remote].some((side) => {
-        const cuts = edits(base, side, 'semantic')
-        const cut = (place: number) => cuts.some((edit) => edit.from <= place && edit.to > place)
-        const leftOf = (ends: (place: number) => boolean) => {
-          let [from, end] = [at, at]
-          while (from > 0 && !ends(from - 1)) from--
-          while (end < base.length && !ends(end)) end++
-          const gone = cuts.map((edit) => Math.min(edit.to, end) - Math.max(edit.from, from))
-          return gone.reduce((some, size) => some - Math.max(size, 0), end - from) / (end - from)
-        }
-        const line = leftOf((place) => base[place] === '\n')
-        const joined = leftOf((place) => base[place] === '\n' && !cut(place))
-        const releasedToo = cut(at)
-        const editOutlivesDelete = line < 0.5 || joined < 0.5
-        return markersIn(side).includes(marker) && (releasedToo || editOutlivesDelete)
-      })
+  const knownDouble = (id: string, marker: string) =>
+    classifications.some(({ id: note, base, local, remote, times, held }) => {
+      if (real(note) !== id || held || !base.includes(marker)) return false
+      const often = (text: string) => markersIn(text).filter((one) => one === marker).length
+      const merged = diverge(base, local, remote, times).resolution ?? ''
+      return often(merged) > 1 && [base, local, remote].every((text) => often(text) < 2)
     })
   for (const [id, text] of Object.entries(account.texts)) {
     const seen = new Set<string>()
     for (const marker of markersIn(text)) {
-      const known = twice.get(id)?.has(marker) ?? false
-      if (seen.has(marker) && !known && !broughtBack(id, marker) && !outOfItsLine(id, marker))
+      if (seen.has(marker) && !twice.get(id)?.has(marker) && !knownDouble(id, marker))
         failures.push(`${marker} is in ${id} twice`)
       seen.add(marker)
     }

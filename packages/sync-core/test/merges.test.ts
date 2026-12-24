@@ -64,8 +64,7 @@ test.each([
     expect(wrong).toEqual([])
   },
 )
-describe('every word a side added, and every mark but one that only opens a line, is in the merge as often as it added it, and nothing is made up', () => {
-  const unopened = (text: string) => text.replace(/^[^\S\n]*(?:[-*][^\S\n]+)+(?=\S)/gm, '')
+describe('every word and mark a side added is in the merge, as often as it added it, and nothing is made up', () => {
   const counted = (text: string) => {
     const out = new Map<string, number>()
     for (const [one] of text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)) out.set(one, (out.get(one) ?? 0) + 1)
@@ -73,15 +72,13 @@ describe('every word a side added, and every mark but one that only opens a line
   }
   const wrongIn = (base: string, local: string, remote: string) => {
     const merged = mergedOn(base, local, remote)
-    const [mine, theirs, said] = [local, remote, merged].map(counted) as [
+    const [was, mine, theirs, said] = [base, local, remote, merged].map(counted) as [
+      Map<string, number>,
       Map<string, number>,
       Map<string, number>,
       Map<string, number>,
     ]
-    const had = counted(unopened(base))
-    const lost = [local, remote].some((side) =>
-      [...counted(unopened(side))].some(([one, many]) => (said.get(one) ?? 0) < many - (had.get(one) ?? 0)),
-    )
+    const lost = [...mine, ...theirs].some(([one, many]) => (said.get(one) ?? 0) < many - (was.get(one) ?? 0))
     const made = [...said.keys()].some((one) => !mine.has(one) && !theirs.has(one))
     return lost || made ? [[base, local, remote, merged]] : []
   }
