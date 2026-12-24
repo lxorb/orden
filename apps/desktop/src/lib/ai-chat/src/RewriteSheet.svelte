@@ -64,7 +64,7 @@
   {#if answer}
     <div class="answers">
       <button class="orden-button is-quiet" onclick={() => rewriting.close()}>Discard</button>
-      <button class="orden-button" disabled={rewriting.running} onclick={() => rewriting.accept()}> Replace </button>
+      <button class="orden-button" disabled={!rewriting.whole} onclick={() => rewriting.accept()}> Replace </button>
     </div>
   {/if}
 </Sheet>

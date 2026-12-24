@@ -13,6 +13,7 @@ class Rewriting {
   before = $state('')
   after = $state('')
   running = $state(false)
+  whole = $state(false)
   trouble = $state<string | null>(null)
   private view: EditorView | null = null
   private shows: SharedDoc | null = null
@@ -35,6 +36,7 @@ class Rewriting {
     this.stopper?.abort()
     this.stopper = null
     this.running = false
+    this.whole = false
     this.verb = verb
     this.after = ''
     this.trouble = null
@@ -58,6 +60,9 @@ class Rewriting {
       },
       signal: stopper.signal,
     })
+      .then(() => {
+        if (this.stopper === stopper) this.whole = true
+      })
       .catch((error: unknown) => {
         if (this.stopper !== stopper || wasStopped(error)) return
         this.trouble = message(error, 'The model did not answer.')
@@ -70,7 +75,7 @@ class Rewriting {
     const view = this.view
     const place = this.place
     const text = this.after.trim()
-    if (!view || !place || !text) return
+    if (!view || !place || !text || !this.whole) return
     const now =
       view.dom.isConnected && !view.state.readOnly && documentOf(view) === this.shows
         ? stillThere(view.state.doc.toString(), place, this.before)
@@ -97,6 +102,7 @@ class Rewriting {
     this.after = ''
     this.verb = null
     this.running = false
+    this.whole = false
     this.trouble = null
   }
 }
