@@ -232,7 +232,7 @@ describe('the socket to an online session', () => {
     await settle()
     expect(waiting(found)).toHaveLength(0)
     expect(found.sockets).toHaveLength(1)
-    expect(heard.map((one) => one.t)).toEqual(['open', 'dropped'])
+    expect(heard.map((one) => one.t)).toEqual(['open', 'dropped', 'signedout'])
     link.open()
     await settle()
     expect(found.sockets).toHaveLength(2)
