@@ -6,6 +6,7 @@ import { type FreshDevice, freshDevice } from '../test/sim-device'
 import { HERE } from './docs'
 import { Engine } from './engine'
 import { firstPass } from './migrate'
+import { nameOf } from './places'
 
 async function two() {
   const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -473,6 +474,37 @@ describe('a link or note made on two devices with the same words, binned, put ba
     expect(await here.disk.read(full(here, name))).toBe('milk eggs bread\n')
     const renamed = entries.find((one) => path(one.id) === name)
     if (renamed && name.endsWith('.md')) expect(texts[renamed.id]).toBe('milk eggs bread\n')
+  })
+})
+describe('the name of a note is the one a person gave it last (lxorb/orden-issues#2735)', () => {
+  const made = async (one: FreshDevice, path: string, words: string) => {
+    await one.disk.typed(full(one, path), words)
+    await one.engine.created(full(one, path), false, words)
+  }
+  const shows = async (account: ReferenceAccount, names: string[], ...devices: FreshDevice[]) => {
+    const { entries } = await account.view()
+    expect(entries.flatMap((one) => (one.kind === 'note' ? [one.name] : [])).sort()).toEqual(names)
+    for (const one of devices) expect([...one.disk.files.keys()].map((path) => nameOf(path)).sort()).toEqual(names)
+  }
+  test('a move beside a note of the same name takes back no name given elsewhere', async () => {
+    const { account, here, there } = await two()
+    await made(here, 'Work/Plan.md', 'other')
+    await passes(here, there)
+    await move(there, 'Plan.md', 'Review.md')
+    await there.engine.pass('sim')
+    await move(here, 'Plan.md', 'Work/Plan 2.md')
+    await passes(here, there)
+    await shows(account, ['Ideas.md', 'Plan.md', 'Review.md'], here, there)
+  })
+  test('a note put back before it ever synced leaves the one made in its place its name', async () => {
+    const { account, here, there } = await two()
+    await made(here, 'Idea.md', 'first')
+    const back = await bin(here, 'Idea.md')
+    await made(here, 'Idea.md', 'second')
+    await back('Idea 2.md')
+    await passes(here, there)
+    await shows(account, ['Idea 2.md', 'Idea.md', 'Ideas.md', 'Plan.md'], here, there)
+    expect(await there.disk.read(full(there, 'Idea.md'))).toBe('second')
   })
 })
 test('a name that grew a run of " 2" elsewhere, renamed here, keeps the new name on a device that saw the run (lxorb/orden-issues#2113)', async () => {
