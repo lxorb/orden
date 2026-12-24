@@ -64,7 +64,7 @@ export class Track {
     this.leftAt(words)
     if (open) this.at = { note: open, stop: open.live.listen((heard) => this.heard(heard)) }
     if (says === null) return
-    this.put(carried(this.edits, open?.live.since(says)?.desc ?? difference(says, words.toString())))
+    this.put(carried(this.edits, (open?.live.since(says) ?? difference(says, words.toString())).desc))
   }
   letGo() {
     this.leftAt(this.words)

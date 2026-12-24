@@ -18,11 +18,13 @@ const swap = (desk: Desk, agent: { id: string; name: string }, quote: string, re
 
 const BACK = { b1: [1], b2: [2], b12: [1, 2] } as const
 const AGAIN = { a1: 'b1', a2: 'b2', a12: 'b12' } as const
-const STEPS = ['b1', 'b2', 'b12', 'a1', 'a2', 'a12', 'ctrl-z', 'type', 'reopen'] as const
-const SPANS = [
-  ['one', 'three'],
-  ['two', 'four'],
-]
+const STEPS = ['b1', 'b2', 'b12', 'a1', 'a2', 'a12', 'make', 'ctrl-z', 'type', 'reopen'] as const
+type Edit = 1 | 2 | 3
+const SPANS: Record<Edit, (on: ReadonlySet<Edit>) => [string, string]> = {
+  1: () => ['one', 'three'],
+  2: (on) => ['two', on.has(3) ? 'six' : 'four'],
+  3: (on) => [on.has(2) ? 'four' : 'two', 'six'],
+}
 const has = <T extends object>(record: T, key: PropertyKey): key is keyof T => key in record
 function world() {
   const { pane: first, open, close } = deskOpen('a.md', 'one two .')
@@ -36,15 +38,16 @@ function world() {
     track.land(track.making([{ from, to: from + 3, insert }]), pane.note)
   }
   const [id1 = '', id2 = ''] = track.ids
-  const idOf = { 1: id1, 2: id2 }
-  const standing = new Set<1 | 2>([1, 2])
+  const idOf = { 1: id1, 2: id2, 3: '' }
+  const standing = new Set<Edit>([1, 2])
+  const second = () => (standing.has(3) ? 'six' : standing.has(2) ? 'four' : 'two')
   let typed = 0
-  let history: { ids: (1 | 2)[]; on: boolean; typed: number }[] = [
+  let history: { ids: Edit[]; on: boolean; typed: number }[] = [
     { ids: [1], on: true, typed: 0 },
     { ids: [2], on: true, typed: 0 },
   ]
-  const tokens = new Map<string, (1 | 2)[]>()
-  const turned = (ids: (1 | 2)[], on: boolean) => {
+  const tokens = new Map<string, Edit[]>()
+  const turned = (ids: Edit[], on: boolean) => {
     for (const id of ids) {
       if (on) standing.add(id)
       else standing.delete(id)
@@ -53,7 +56,8 @@ function world() {
   }
   const step = (one: (typeof STEPS)[number]) => {
     if (has(BACK, one)) {
-      const ids = BACK[one].filter((id) => standing.has(id))
+      const ids: Edit[] = BACK[one].filter((id) => standing.has(id))
+      if (ids.includes(2) && standing.has(3)) ids.push(3)
       const turn = track.undoing(new Set(BACK[one].map((id) => idOf[id])), one)
       expect(turn?.ids.length ?? 0).toBe(ids.length)
       if (!turn) return
@@ -69,6 +73,15 @@ function world() {
       track.land(turn, pane.note)
       history.push({ ids, on: true, typed: 0 })
       turned(ids, true)
+    } else if (one === 'make') {
+      if (standing.has(3)) return
+      for (const token of tokens.keys()) track.forgetTaken(token)
+      tokens.clear()
+      const from = pane.text.indexOf(second())
+      track.land(track.making([{ from, to: from + second().length, insert: 'six' }]), pane.note)
+      idOf[3] = track.ids.at(-1) ?? ''
+      history.push({ ids: [3], on: true, typed: 0 })
+      turned([3], true)
     } else if (one === 'ctrl-z') {
       const last = history.pop()
       pane.undo()
@@ -87,20 +100,19 @@ function world() {
     }
   }
   const check = (told: string) => {
-    const words = (on: ReadonlySet<number>) =>
-      `${on.has(1) ? 'three' : 'one'} ${on.has(2) ? 'four' : 'two'} .${'!'.repeat(typed)}`
-    expect(pane.text, told).toBe(words(standing))
+    const words = (one: string, two: string) => `${one} ${two} .${'!'.repeat(typed)}`
+    expect(pane.text, told).toBe(words(standing.has(1) ? 'three' : 'one', second()))
     expect(new Set(track.ids), told).toEqual(new Set([...standing].map((id) => idOf[id])))
     for (const id of standing) {
       const spans = track.spansOf(idOf[id]).map((span) => [span.removed, pane.text.slice(span.from, span.to)])
-      expect(spans, told).toEqual([SPANS[id - 1]])
+      expect(spans, told).toEqual([SPANS[id](standing)])
     }
     const all = track.undoing(null)
-    expect((all?.changes.apply(all.before) ?? pane.note.live.text).toString(), told).toBe(words(new Set()))
+    expect((all?.changes.apply(all.before) ?? pane.note.live.text).toString(), told).toBe(words('one', 'two'))
   }
   return { step, check }
 }
-test('whatever two edits go through, the note holds those that stand, and taking all back leaves only the reader’s words', () => {
+test('whatever the edits of an agent go through, the note holds those that stand, and taking all back leaves only the reader’s words', () => {
   const walk = (steps: readonly (typeof STEPS)[number][], left: number) => {
     const { step, check } = world()
     for (const one of steps) step(one)
