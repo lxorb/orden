@@ -35,7 +35,7 @@ import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
 import { away, awayUnder, type LettingGo, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
 import { hiddenPath, norm, type SpaceState } from './places'
-import { pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
+import { handing, pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
 import {
@@ -77,6 +77,7 @@ export class Engine implements AskedEngine {
     file: new Set(),
     free: new Set(),
     placed: new Set(),
+    due: new Set(),
   }
   private constructor(
     readonly core: Core,
@@ -879,6 +880,8 @@ export class Engine implements AskedEngine {
       this.core.pinned.delete(id)
       this.core.docs.get(id)?.flush()
       await this.core.commit()
+      const space = this.core.spaceOf(id)
+      if (space && handing(space, id)) this.emit('due', { space: space.id })
     })
   }
   flush(): Promise<void> {
