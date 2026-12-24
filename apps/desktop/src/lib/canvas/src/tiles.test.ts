@@ -1,5 +1,13 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
-import type { InkStroke } from '@orden/markdown/canvas'
+import {
+  type Canvas,
+  type CanvasNode,
+  emptyCanvas,
+  type InkStroke,
+  readCanvas,
+  writeCanvas,
+} from '@orden/markdown/canvas'
+import { stamped } from '@orden/markdown/canvas-stamp'
 import { type Box, type Paintable, strokeBox } from '../../plane/src/api'
 
 class CountingPath {
@@ -36,6 +44,8 @@ beforeAll(() => {
 })
 const { BLEED, FILE_WEIGHT, FILLED_A_FRAME, InkTiles, OUTLINE_WEIGHT, SIDE, TILE } = await import('./tiles')
 const { InkIndex } = await import('./ink-grid')
+const { CanvasStore } = await import('./api')
+const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { PICKED_REACH } = await import('../../plane/src/api')
 interface Rect {
   left: number
@@ -507,5 +517,98 @@ describe('a zoom and a theme', () => {
     const at = view(3000, 3000)
     const filled = painted(strokes, at).paint(strokes, at, { ink: 'white' })
     expect(sum(filled)).toBe(sum(expected(strokes, at).values()))
+  })
+})
+describe('what is kept beside the canvas may be dropped at any step', () => {
+  const at = view(400, 300)
+  type Ink = readonly InkStroke[]
+  function walked(seed: number, forgets: boolean): string[] {
+    let turn = seed
+    const random = (below: number) => (turn = (turn * 16807) % 2147483647) % below
+    vi.setSystemTime(1_000_000)
+    const about = { kind: 'canvas', path: '/space/Walk.canvas', name: 'Walk.canvas', dirty: false } as const
+    const note = new NoteDoc({ ...about, text: writeCanvas(emptyCanvas()) }, () => undefined)
+    const store = new CanvasStore(new Tab(note, 'left'))
+    let beside: InstanceType<typeof CanvasStore> | null = null
+    let paint = painted([], at)
+    const every = new Map<string, InkStroke>()
+    const rewrite = (change: (canvas: Canvas) => Canvas, times: boolean) => {
+      const was = readCanvas(note.text)
+      const now = change(was)
+      note.replace(writeCanvas(times ? stamped(was, now, Date.now()) : now))
+    }
+    const inked = (change: (ink: Ink) => Ink) => (canvas: Canvas) => ({ ...canvas, ink: [...change(canvas.ink)] })
+    const moved = (one: InkStroke, by: number) => ({ ...one, points: one.points.map((p) => ({ ...p, x: p.x + by })) })
+    const trail: string[] = []
+    for (let step = 0; step < 120; step++) {
+      vi.setSystemTime(1_000_000 + step * 20)
+      const [x, y, any] = [random(700), random(500), random(1000)]
+      const card: CanvasNode = { id: `c${step}`, type: 'text', x, y, width: 200, height: 60, text: `card ${step}` }
+      const line = (ink: Ink) => [...ink, drawn(`${step}`, x, y)]
+      const rub = (ink: Ink) => ink.filter((_, one) => one !== any % ink.length)
+      const drag = (ink: Ink) => ink.map((one, place) => (place % 3 === any % 3 ? moved(one, 40) : one))
+      const cards = (change: (one: CanvasNode) => CanvasNode) => (canvas: Canvas) => ({
+        ...canvas,
+        nodes: canvas.nodes.map((one, place) => (place === any % canvas.nodes.length ? change(one) : one)),
+      })
+      const lay = (canvas: Canvas) => ({ ...canvas, nodes: [...canvas.nodes, card] })
+      const steps: (() => unknown)[] = [
+        () => (beside ?? store).edit(inked(line)),
+        () => store.edit(inked(line)),
+        () => store.edit(inked(rub), 'rub'),
+        () => store.edit(inked(drag), 'drag'),
+        () => store.edit(lay),
+        () => store.edit(cards((one) => ({ ...one, x: one.x + 10 }))),
+        () =>
+          store.edit(
+            cards((one) => (one.type === 'text' ? { ...one, text: `${one.text}.` } : one)),
+            'words',
+          ),
+        () => store.plane.relinked(cards((one) => ({ ...one, y: one.y + 5 }))),
+        () => store.plane.takeBack(any % 2 ? 'rub' : 'drag'),
+        () => store.undo(),
+        () => (beside ?? store).undo(),
+        () => store.redo(),
+        () => store.part(),
+        () => rewrite(inked(line), true),
+        () => rewrite(inked(rub), true),
+        () =>
+          rewrite(
+            cards((one) => ({ ...one, x: one.x - 10 })),
+            false,
+          ),
+        () => {
+          beside?.part()
+          beside?.gone()
+          beside = beside ? null : new CanvasStore(new Tab(note, 'right'))
+        },
+      ]
+      steps[random(steps.length)]?.()
+      store.plane.follow()
+      const forgotten = random(2) === 1
+      if (forgets && forgotten) {
+        store.plane.arrived(structuredClone(store.canvas))
+        paint = painted([], at)
+      }
+      const { ink } = store.canvas
+      for (const one of ink) every.set(one.id, one)
+      paint.paint(ink)
+      const gone = [...every.values()].filter((one) => !ink.includes(one))
+      if (ink.length) check(paint.made, ink, at, gone)
+      trail.push(JSON.stringify([step, writeCanvas(store.canvas), note.text, store.plane.canUndo, store.plane.canRedo]))
+    }
+    store.part()
+    store.gone()
+    return [...trail, note.text]
+  }
+  test.each([3, 7, 11, 19])('and the plane, the file and what is painted are the same, walk %i', (seed) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const kept = walked(seed, false)
+      expect(new Set(kept).size).toBeGreaterThan(60)
+      expect(walked(seed, true)).toEqual(kept)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
