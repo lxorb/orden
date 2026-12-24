@@ -74,7 +74,6 @@ function store(action: FileAction): PutsBack & DoesAgain & { loaded: number } {
   const kept = {
     undone,
     documentAt: () => null,
-    entryAt: () => null,
     fileMoved: async (from: string, to: string) => void told.push(`moved ${from} -> ${to}`),
     fileGone: async (path: string, _kind: string, back?: string) => {
       told.push(`gone ${path}`)
@@ -112,7 +111,7 @@ function store(action: FileAction): PutsBack & DoesAgain & { loaded: number } {
     tabsBack: () => Promise.resolve(),
     move: async (from: string, into: string) => {
       told.push(`move ${from} -> ${into}`)
-      undone.record({ kind: 'move', from, to: `${into}/x` })
+      undone.record({ kind: 'move', from, to: `${into}/x`, folder: false })
     },
     rename: async (path: string, name: string) => void told.push(`rename ${path} -> ${name}`),
     remove: async (path: string) => void told.push(`remove ${path}`),
@@ -254,8 +253,8 @@ describe('an undo or a redo where the gate refuses to write', () => {
   }
   const carved = { fromContent: '# a', fromAfter: '[[b]]', created: '/ro/b.md', createdContent: '# b' }
   const kinds: FileStep[] = [
-    { kind: 'move', from: '/ro/a.md', to: '/s/a.md' },
-    { kind: 'rename', from: '/ro/a.md', to: '/ro/b.md' },
+    { kind: 'move', from: '/ro/a.md', to: '/s/a.md', folder: false },
+    { kind: 'rename', from: '/ro/a.md', to: '/ro/b.md', folder: false },
     { kind: 'delete', path: '/ro/a.md', content: '# a' },
     { kind: 'create', path: '/ro/a.md' },
     { kind: 'merge', from: '/s/a.md', ...merged, relinks: [] },
@@ -277,7 +276,7 @@ describe('an undo or a redo where the gate refuses to write', () => {
   })
   test('is told by its own step: Retry asks for that step, and the notice goes once another is on top (lxorb/orden-issues#2214)', async () => {
     const { failed } = await (await import('./api')).notices()
-    const step: FileAction = { kind: 'rename', from: '/ro/c.md', to: '/ro/d.md' }
+    const step: FileAction = { kind: 'rename', from: '/ro/c.md', to: '/ro/d.md', folder: false }
     const ws = store(step)
     const retried: [string, FileAction | undefined][] = []
     const does = Object.assign(ws, {
@@ -299,11 +298,11 @@ describe('an undo or a redo where the gate refuses to write', () => {
       ['redo', step],
     ])
     await redo(does)
-    ws.undone.record({ kind: 'rename', from: '/s/a.md', to: '/s/b.md' })
+    ws.undone.record({ kind: 'rename', from: '/s/a.md', to: '/s/b.md', folder: false })
     expect(failed.now).toBeNull()
   })
   test('a redo is not done, stays to redo, and writes nothing', async () => {
-    const ws = store({ kind: 'rename', from: '/ro/a.md', to: '/ro/b.md' })
+    const ws = store({ kind: 'rename', from: '/ro/a.md', to: '/ro/b.md', folder: false })
     await undoLastFileAction(ws)
     shut.add('/ro')
     await redo(ws)
@@ -332,8 +331,8 @@ describe('a new folder taken back', () => {
 })
 describe('doing it again', () => {
   test.each<[string, FileAction]>([
-    ['move /s/a.md -> /s/Work', { kind: 'move', from: '/s/a.md', to: '/s/Work/a.md' }],
-    ['rename /s/a.md -> Plan.md', { kind: 'rename', from: '/s/a.md', to: '/s/Plan.md' }],
+    ['move /s/a.md -> /s/Work', { kind: 'move', from: '/s/a.md', to: '/s/Work/a.md', folder: false }],
+    ['rename /s/a.md -> Plan.md', { kind: 'rename', from: '/s/a.md', to: '/s/Plan.md', folder: false }],
     ['remove /s/old.md', { kind: 'delete', path: '/s/old.md', content: 'kept words' }],
   ])('asks for the same operation: %s', async (asked, action) => {
     const ws = store(action)
@@ -352,8 +351,8 @@ describe('doing it again', () => {
     }
   })
   test('keeps what is further ahead when it does the nearer one again', async () => {
-    const ws = store({ kind: 'move', from: '/s/a.md', to: '/s/Work/a.md' })
-    const second = { kind: 'move' as const, from: '/s/b.md', to: '/s/Work/b.md' }
+    const ws = store({ kind: 'move', from: '/s/a.md', to: '/s/Work/a.md', folder: false })
+    const second = { kind: 'move' as const, from: '/s/b.md', to: '/s/Work/b.md', folder: false }
     ws.undone.record(second)
     await undoLastFileAction(ws)
     await undoLastFileAction(ws)
@@ -382,7 +381,7 @@ describe('doing it again', () => {
 })
 test('a name put back turns the links that followed it, and only where they had been rewritten', async () => {
   for (const rewrote of [true, false]) {
-    await undoLastFileAction(store({ kind: 'rename', from: '/s/a.md', to: '/s/b.md', rewrote }))
+    await undoLastFileAction(store({ kind: 'rename', from: '/s/a.md', to: '/s/b.md', folder: false, rewrote }))
     expect(told.splice(0)).toEqual([...(rewrote ? ['retargeted /s/b.md -> /s/a.md'] : []), 'moved /s/b.md -> /s/a.md'])
   }
 })
@@ -503,7 +502,7 @@ describe('a gesture of several', () => {
       undone.record({ kind: 'delete', path: '/s/b.md', content: '# b' })
     })
     await undone.batch(async () => {
-      undone.record({ kind: 'move', from: '/s/c.md', to: '/s/W/c.md' })
+      undone.record({ kind: 'move', from: '/s/c.md', to: '/s/W/c.md', folder: false })
     })
     expect(undone.stack.map((one) => one.kind)).toEqual(['many', 'move'])
     expect(undone.label).toBe('Undo moving c')
@@ -515,14 +514,14 @@ describe('a gesture of several', () => {
     await undone.batch(async () => {
       undone.record({ kind: 'delete', path: '/s/A/b.md', content: '# b' })
       undone.trashed('/s/A/b.md', 'id-b')
-      undone.record({ kind: 'move', from: '/s/A/A.md', to: '/s/A.md', follows: true })
+      undone.record({ kind: 'move', from: '/s/A/A.md', to: '/s/A.md', folder: false, follows: true })
     })
     expect(undone.label).toBe('Undo deleting b')
     const [step] = undone.stack
     expect(step?.kind === 'many' && step.steps[0]).toMatchObject({ trashId: 'id-b' })
     undone.forget('id-b')
     expect(undone.stack).toEqual([
-      { kind: 'many', steps: [{ kind: 'move', from: '/s/A/A.md', to: '/s/A.md', follows: true }] },
+      { kind: 'many', steps: [{ kind: 'move', from: '/s/A/A.md', to: '/s/A.md', folder: false, follows: true }] },
     ])
   })
   test('goes back newest first, and is one step to do again', async () => {
@@ -530,7 +529,7 @@ describe('a gesture of several', () => {
       kind: 'many',
       steps: [
         { kind: 'delete', path: '/s/A/b.md', content: '# b' },
-        { kind: 'move', from: '/s/A/A.md', to: '/s/A.md', follows: true },
+        { kind: 'move', from: '/s/A/A.md', to: '/s/A.md', folder: false, follows: true },
       ],
     })
     await undoLastFileAction(ws)
@@ -557,7 +556,7 @@ describe('a gesture of several', () => {
     refused.add('rename_note ')
     const steps: FileStep[] = [
       { kind: 'delete', path: '/s/a.md', content: '# a' },
-      { kind: 'move', from: '/s/c.md', to: '/s/W/c.md' },
+      { kind: 'move', from: '/s/c.md', to: '/s/W/c.md', folder: false },
       { kind: 'delete', path: '/s/d.md', content: '# d' },
     ]
     const ws = store({ kind: 'many', steps: [...steps] })
@@ -569,10 +568,10 @@ describe('a gesture of several', () => {
     const ws = store({
       kind: 'many',
       steps: [
-        { kind: 'rename', from: '/s/A/b.md', to: '/s/A/c.md' },
-        { kind: 'move', from: '/s/A/A.md', to: '/s/A.md', follows: true },
-        { kind: 'move', from: '/s/c.md', to: '/s/W/c.md' },
-        { kind: 'move', from: '/s/d.md', to: '/s/W/d.md' },
+        { kind: 'rename', from: '/s/A/b.md', to: '/s/A/c.md', folder: false },
+        { kind: 'move', from: '/s/A/A.md', to: '/s/A.md', folder: false, follows: true },
+        { kind: 'move', from: '/s/c.md', to: '/s/W/c.md', folder: false },
+        { kind: 'move', from: '/s/d.md', to: '/s/W/d.md', folder: false },
       ],
     })
     await undoLastFileAction(ws)
@@ -594,7 +593,7 @@ describe('something made, taken back', () => {
     expect(ws.undone.last).toEqual(made)
   })
   test('and a folder a nesting made goes with the note that went into it', async () => {
-    await undoLastFileAction(store({ kind: 'move', from: '/s/A.md', to: '/s/A/A.md', nests: true }))
+    await undoLastFileAction(store({ kind: 'move', from: '/s/A.md', to: '/s/A/A.md', folder: false, nests: true }))
     expect(did()).toEqual(['rename_note ', 'remove_empty_folder /s/A'])
   })
 })

@@ -44,7 +44,6 @@ export interface PutsBack extends HoldsOpen {
   readonly undone: FileActions
   readonly archive: Archive
   tabsBack(tabs: readonly LeftTab[]): Promise<void>
-  entryAt(path: string): Entry | null
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
   fileMoved(from: string, to: string, kind: Kind): Promise<void>
   fileGone(path: string, kind: 'file' | 'folder', back?: string): Promise<void>
@@ -399,36 +398,29 @@ export function undoOf(changes: readonly Rewrote[]): Replaced {
   return { kind: 'replace', notes: edits }
 }
 async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' | 'rename' }>) {
-  if (action.kind === 'move' && action.carries) {
-    ;(await import('./moving-space')).followsTo(action.from)
-  }
-  const kind = (ws.entryAt(action.to) ?? ws.entryAt(action.from))?.is_dir === true ? 'folder' : 'file'
-  const back = action.kind === 'move' ? await services().chatsCarried(action.to, folderOf(action.from)) : null
-  await inFlight(action.from, () =>
-    ws.holdingUnder(action.to, async () => {
-      await ws.renameOnDisk(action.to, action.from, kind).catch(async (error: unknown) => {
-        await back?.()
+  const { from: to, to: from } = action
+  const kind = action.folder ? 'folder' : 'file'
+  const spaces = action.carries ? await import('./moving-space') : null
+  spaces?.followsTo(to)
+  const chatsBack = action.kind === 'move' ? await services().chatsCarried(from, folderOf(to)) : null
+  await inFlight(to, () =>
+    ws.holdingUnder(from, async () => {
+      await ws.renameOnDisk(from, to, kind).catch(async (error: unknown) => {
+        await chatsBack?.()
         throw error
       })
       if (action.rewrote) {
-        await ws.retarget(action.to, action.from, { moved: true }).catch((error: unknown) => {
-          log('warn', `undo: the links to ${action.from} are not turned back - ${String(error)}`)
+        await ws.retarget(from, to, { moved: true }).catch((error: unknown) => {
+          log('warn', `undo: the links to ${to} are not turned back - ${String(error)}`)
         })
       }
-      await ws.fileMoved(action.to, action.from, kind)
+      await ws.fileMoved(from, to, kind)
     }),
   )
-  const wrote = (action.wrote ?? []).map((one) => ({
-    ...one,
-    path: movedTo(one.path, action.to, action.from) ?? one.path,
-  }))
+  const wrote = (action.wrote ?? []).map((one) => ({ ...one, path: movedTo(one.path, from, to) ?? one.path }))
   const left = await putWordsBack(ws, undoOf(wrote))
-  if (action.nests) {
-    await invoke('remove_empty_folder', { path: folderOf(action.to) }).catch(quietly)
-  }
-  if (action.kind === 'move' && action.carries) {
-    await (await import('./moving-space')).tabsFollow(action.from)
-  }
+  if (action.nests) await invoke('remove_empty_folder', { path: folderOf(from) }).catch(quietly)
+  await spaces?.tabsFollow(to)
   return left
 }
 async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) {

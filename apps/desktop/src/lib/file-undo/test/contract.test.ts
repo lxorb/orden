@@ -86,7 +86,7 @@ describe('what can be done again', () => {
     kind: 'replace' as const,
     notes: [{ path, content: '# What? Now\n', after: '# Later\n', edits: [] }],
   })
-  const rename = { kind: 'rename' as const, from: '/s/What Now.md', to: '/s/Later.md' }
+  const rename = { kind: 'rename' as const, from: '/s/What Now.md', to: '/s/Later.md', folder: false }
   const undoneOnce = (...steps: FileStep[]) => {
     const undone = new FileActions()
     undone.record(...steps)

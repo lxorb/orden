@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { FileActions, type FileStep } from './api'
 
-const STEP: FileStep = { kind: 'rename', from: '/s/a.md', to: '/s/b.md' }
+const STEP: FileStep = { kind: 'rename', from: '/s/a.md', to: '/s/b.md', folder: false }
 
 test('a step is handed out as the very one it was given, so whoever holds it can give it up (lxorb/orden-issues#2357)', () => {
   const undone = new FileActions()
