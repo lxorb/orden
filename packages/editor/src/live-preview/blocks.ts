@@ -206,7 +206,7 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
           if (!place) return true
           const span = found(node.from, node.to)
           if (span.revealed && !selectedOver(state, span)) return true
-          const widget = new TableWidget(doc.sliceString(span.from, span.to), span.from, span.to, !state.readOnly)
+          const widget = new TableWidget(doc.sliceString(span.from, span.to), !state.readOnly)
           ranges.push(drawnAt(place, widget, node.from, span))
           return false
         }
@@ -397,8 +397,7 @@ function stillUnread(value: Blocks, { changes, state }: Transaction, chosen: boo
     else if (widget instanceof TableWidget) {
       const source = state.doc.sliceString(span.from, span.to)
       if (!parseLedTable(source) || !source.split('\n').every((line) => line.includes('|'))) return
-      const table = new TableWidget(source, span.from, span.to, !state.readOnly)
-      kept.push(drawnAt(block ? 'lines' : 'box', table, start, span))
+      kept.push(drawnAt(block ? 'lines' : 'box', new TableWidget(source, !state.readOnly), start, span))
     }
   })
   return kept

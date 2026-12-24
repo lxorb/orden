@@ -94,8 +94,7 @@ import { cellState, inlineShortcut, runInCell } from './shortcuts'
 
 export interface TableSource {
   source: string
-  from: number
-  to: number
+  from: number | null
 }
 export type Placement = 'start' | 'end' | 'all' | { x: number; edge: 'top' | 'bottom' }
 export type Landing = 'start' | 'end' | { x: number }
@@ -220,9 +219,6 @@ export class TableView {
     if (start !== null && editor.state.doc.sliceString(start, end) === source) return { from: start, to: end }
     const at = Math.min(editor.posAtDOM(dom), editor.state.doc.length)
     return tableAt(editor.state, editor.state.doc.lineAt(at).to)
-  }
-  continues(text: TableSource): boolean {
-    return this.start === text.from
   }
   get tracked(): number | null {
     return this.start
