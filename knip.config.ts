@@ -31,6 +31,7 @@ export default {
   ),
   ignore: [
     'apps/desktop/public/sw.js',
+    'apps/desktop/src/start-whole.js',
     'apps/desktop/src-tauri/**/*.js',
     'apps/desktop/src-tauri/crates/mcp-client/tests/fake-server.mjs',
   ],
