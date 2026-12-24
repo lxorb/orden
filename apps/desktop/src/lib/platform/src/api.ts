@@ -5,13 +5,13 @@ import { invoke, isDesktop } from './tauri'
 
 hostsTrackedBy(createSubscriber((update) => onHostsRead(update)))
 export { assetType } from './asset-route'
-export { BEAT_EVERY, linkDelay, passing, pollDelay, RECONCILE_INTERVAL, roomDelay, SAVE_DELAY } from './backoff'
-export { breathe, idle } from './breathe'
-export { decoded, fileBytes, fileHash, fromBase64, parseDataUri, sha256, toBase64, wordsHash } from './bytes'
-export { appleHandheld, deviceName } from './device'
-export { insideOnly, namesByShortName } from './inside'
-export { stands, type Invariant } from './invariant'
-export { asked, quietly } from './asked'
+export * from './backoff'
+export * from './breathe'
+export * from './bytes'
+export * from './device'
+export * from './inside'
+export * from './invariant'
+export * from './asked'
 export {
   answerFor,
   freed,
@@ -24,14 +24,14 @@ export {
   locksWork,
   stillHeld,
   whileWaiting,
+  type Turn,
   TURN_HUNG_AFTER,
   Unanswered,
 } from './locks'
-export type { Turn } from './locks'
 export { collectErrors, log, recentLog, SHARED_TO_READ, tokensOut } from './log'
-export { MIME_TYPES, mimeOfPath, UNKNOWN_TYPE } from './mime'
-export { calm, dur, fade, fly, LAYER, scale, slide, stillness } from './motion'
-export { extensionOf, faultSaid, nameFault, nameToCommit, nameToWrite } from './naming'
+export * from './mime'
+export * from './motion'
+export * from './naming'
 export {
   copyName,
   draftName,
@@ -43,10 +43,9 @@ export {
   shownName,
   TITLE_CHARS,
 } from '@orden/markdown/note-name'
-export { mustRead, onDisk, readDisk, type Standing, takenOnDisk, VAULT_MARK } from './on-disk'
-export { listTurned, meet, readEach, spacesOf, withNewest, withOrWithout, without } from './records'
-export { Kept, KeptBySpace, KeptSwitch, KeptText, type Pace, UNLESS_EMPTY } from './kept.svelte'
-export type { Folded, Folding } from './records'
+export * from './on-disk'
+export * from './records'
+export * from './kept.svelte'
 export {
   askCase,
   coveredBy,
@@ -83,23 +82,8 @@ export {
   SPACES_KEY,
   spacesFrom,
 } from './space-paths'
-export { spaceRelative } from './space-relative'
-export {
-  amend,
-  asRecord,
-  forget,
-  heardElsewhere,
-  isBoolean,
-  isNumber,
-  isRecord,
-  isString,
-  keep,
-  parsed,
-  recordOf,
-  stored,
-  storedText,
-  stringList,
-} from './stored'
+export * from './space-relative'
+export * from './stored'
 export {
   assetPath,
   assetUrl,
@@ -120,61 +104,12 @@ export {
   isOwnLink,
   OWN_SCHEMES,
   platform,
+  systemFacts,
 } from './tauri'
-export {
-  InOrder,
-  afterQuiet,
-  BYTES_WITHIN,
-  everyInFront,
-  fetchInTime,
-  inFront,
-  inTime,
-  onceAFrame,
-  retrying,
-  type Retrying,
-  oneAtATime,
-  sentQuiet,
-  waited,
-  whenBack,
-  whenReached,
-  whenQuiet,
-  whileSeen,
-} from './timing'
-export type { Later } from './timing'
-export {
-  basename,
-  hiddenUnder,
-  isCanvas,
-  isMarkdown,
-  isPages,
-  isPdf,
-  join,
-  normalise,
-  parent,
-  safeName,
-  spaceOf,
-  under,
-} from './web-paths'
-export {
-  answered,
-  asRead,
-  deletedOver,
-  keepVersion,
-  landedAt,
-  look,
-  lookThrough,
-  picturesBeside,
-  readText,
-  removedOver,
-  removeTaking,
-  saidElsewhere,
-  writeArrivedOver,
-  writeBytesOver,
-  writeNoteNew,
-  writeNoteOver,
-} from './note-files'
-export { oneWriteAt, windows } from './windows'
-export type { Said, Windows } from './windows'
+export * from './timing'
+export * from './web-paths'
+export * from './note-files'
+export { oneWriteAt, type Said, type Windows, windows } from './windows'
 export {
   clockOf,
   dayOf,
@@ -188,11 +123,12 @@ export {
   systemLocale,
 } from './region'
 export { giveTabShown, heldWhileShown, onceHidden, until, whileShown } from './shown.svelte'
-export { mountInTab, tabRoom } from './tab-room'
+export * from './tab-room'
 export {
   answer,
   eachHanded,
   frameWord,
+  type Handed,
   handOutDownloads,
   handsOut,
   heardLinks,
@@ -203,16 +139,15 @@ export {
   telling,
   wordSaid,
 } from './mobile-bridge'
-export type { Handed } from './mobile-bridge'
-export { takesHanded } from './handed'
-export { reload } from './reload'
+export * from './handed'
+export * from './reload'
 export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
   import('./hand-out').then((one) => one.handOut(name, blob))
 export const printOut = (page: string | Blob, paper?: { width: number; height: number; landscape: boolean }) =>
   import('./hand-out').then((one) => one.printOut(page, paper))
 export { startInsets, tintSystemBars } from './insets'
-export { identifier } from './identifier'
-export { factsOfLaunch, mark, markPainted, sendTrace, watchFirstInput } from './trace'
+export * from './identifier'
+export * from './trace'
 export const iCloud = () => import('./icloud-placeholder')
 export {
   fetchPicturesWith,
@@ -234,30 +169,11 @@ export const takeKeyboard = (): Promise<void> => invoke<undefined>('take_keyboar
 export function keyboardOutOfPages(): void {
   if (isDesktop && !document.hasFocus()) void invoke('keyboard_own').catch(() => undefined)
 }
-export { keyboardAway, keyboardBack, keyboardHere } from './keyboard'
+export * from './keyboard'
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')
-export { forReader, type Reached, reachedAt, staysInItsSpace } from './reached'
-export {
-  type Absent,
-  absentFrom,
-  entryOnDisk,
-  fileThere,
-  judgeDrive,
-  judgeRoot,
-  kindOnDisk,
-  lookedAt,
-  type Missed,
-  ONE,
-  type RootId,
-  rootIdentity,
-  rootIdOf,
-  RootLeft,
-  type RootMark,
-  type SeenRoot,
-  tooMany,
-  UNTOLD_ROOT,
-} from './root-there'
-export { invoke, invokeArriving, WRITES } from './writes'
+export * from './reached'
+export * from './root-there'
+export * from './writes'
 export const isVault = async (root: string) => (await import('./vault')).isVault(root)
 export const vaultTemplates = async (root: string) => (await import('./vault')).vaultTemplates(root)

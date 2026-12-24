@@ -19,10 +19,11 @@ export function toBase64(bytes: Uint8Array): string {
   }
   return btoa(binary)
 }
+const hexOf = (bytes: Uint8Array): string => [...bytes].map((one) => one.toString(16).padStart(2, '0')).join('')
 export async function sha256(data: string | Uint8Array | ArrayBuffer): Promise<string> {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data
   const digest = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer> | ArrayBuffer)
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return hexOf(new Uint8Array(digest))
 }
 export function parseDataUri(uri: string): { mime: string; bytes: Uint8Array } | null {
   const match = /^data:([^;,]*)([^,]*),([\s\S]*)$/i.exec(uri)
@@ -49,7 +50,7 @@ export async function fileHash(path: string): Promise<string> {
   for (let start = 0; ; start += PIECE) {
     const piece = new Uint8Array(await invoke<ArrayBuffer>('read_file', { path, start, most: PIECE }))
     hash.update(piece)
-    if (piece.length < PIECE) return [...hash.digest()].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    if (piece.length < PIECE) return hexOf(hash.digest())
   }
 }
 export const decoded = (uri: string): Promise<Uint8Array> =>

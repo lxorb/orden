@@ -37,20 +37,11 @@ export function nameToCommit(naming: Naming & { was: string; current?: string | 
   const name = nameToWrite(naming.typed, naming.extension)
   return name === (naming.current ?? nameToWrite(naming.was, naming.extension)) ? null : name
 }
-export function faultSaid(fault: NameFault | null): string | null {
-  switch (fault) {
-    case 'separator':
-      return 'A name cannot hold a slash'
-    case 'control':
-      return 'A name cannot hold a control character'
-    case 'dots':
-      return 'A name cannot be only dots'
-    case 'long':
-      return 'A name holds at most 200 characters'
-    case 'taken':
-      return 'That name is taken'
-    case 'empty':
-    case null:
-      return null
-  }
+const SAID: Readonly<Partial<Record<NameFault, string>>> = {
+  separator: 'A name cannot hold a slash',
+  control: 'A name cannot hold a control character',
+  dots: 'A name cannot be only dots',
+  long: 'A name holds at most 200 characters',
+  taken: 'That name is taken',
 }
+export const faultSaid = (fault: NameFault | null): string | null => (fault && SAID[fault]) ?? null

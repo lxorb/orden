@@ -8,7 +8,16 @@ import Unplug from 'lucide/dist/esm/icons/unplug.mjs'
 import { untrack } from 'svelte'
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER } from '../../ui-kit/src/api'
-import { identifier, invoke, localDate, platform, samePath, waited, whenQuiet } from '../../platform/src/api'
+import {
+  identifier,
+  invoke,
+  localDate,
+  platform,
+  samePath,
+  systemFacts,
+  waited,
+  whenQuiet,
+} from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
@@ -61,8 +70,7 @@ const STILL_TYPING = 1000
 const STARTING = 20_000
 function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   if (platform() !== 'windows') return undefined
-  const os = (window as { __TAURI_OS_PLUGIN_INTERNALS__?: { version?: string } }).__TAURI_OS_PLUGIN_INTERNALS__
-  const build = Number(os?.version?.split('.')[2])
+  const build = Number(systemFacts().version?.split('.')[2])
   return { backend: 'conpty', buildNumber: Number.isFinite(build) ? build : 22000 }
 }
 async function typeReady(): Promise<void> {

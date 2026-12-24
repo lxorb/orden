@@ -91,16 +91,13 @@ export function stillHeld(name: string): () => Promise<boolean> {
   if (!locks) return () => Promise.resolve(true)
   const first = heldBy(locks, name).catch(() => undefined)
   return () =>
-    new Promise<boolean>((answer) => {
-      const timer = setTimeout(() => answer(true), ANSWERS_WITHIN)
-      void Promise.all([heldBy(locks, name), first])
-        .then(([now, then]) => !then || now === then)
-        .catch(() => true)
-        .then((held) => {
-          clearTimeout(timer)
-          answer(held)
-        })
-    })
+    Promise.race([
+      Promise.all([heldBy(locks, name), first]).then(
+        ([now, then]) => !then || now === then,
+        () => true,
+      ),
+      waited(ANSWERS_WITHIN).then(() => true),
+    ])
 }
 function watch(locks: LockManager, key: string, waiting: () => boolean, take: (from: string) => Promise<unknown>) {
   let silent = 0

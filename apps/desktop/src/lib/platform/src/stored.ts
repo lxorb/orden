@@ -69,14 +69,8 @@ export function stringList(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null
   return value.every((one) => typeof one === 'string') ? value : null
 }
-export function recordOf<T>(value: unknown, check: (one: unknown) => one is T): Record<string, T> {
-  if (!isRecord(value)) return {}
-  const out: Record<string, T> = {}
-  for (const [key, one] of Object.entries(value)) {
-    if (check(one)) out[key] = one
-  }
-  return out
-}
+export const recordOf = <T>(value: unknown, check: (one: unknown) => one is T): Record<string, T> =>
+  Object.fromEntries(Object.entries(asRecord(value)).filter((one): one is [string, T] => check(one[1])))
 export const isString = (value: unknown): value is string => typeof value === 'string'
 export const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean'
 export const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
