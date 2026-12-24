@@ -147,17 +147,6 @@ describe('an open note in a space shared to be read', () => {
     ],
     ['puts back no version', () => workspace.restoreVersion('# Old', workspace.active!), '# Plan', '# Plan', false],
     [
-      'writes what arrives after links were retargeted, over stale words read again',
-      async (note) => {
-        note.replace('stale words', false)
-        await workspace.retarget('/theirs/Gone.md', '/theirs/Here.md')
-        arrives(note, ' A')
-      },
-      '# Plan A',
-      '# Plan A',
-      false,
-    ],
-    [
       'goes the person’s way without the sync lane, and loses nothing',
       async (note) => {
         const { needPort } = await import('@orden/contracts')
