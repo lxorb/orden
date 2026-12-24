@@ -2,26 +2,26 @@
   import { protection } from '../../protect/src/api'
   import { pressLoaded, unawaited, untilLoaded, webPages, type Entry, type OpenHow } from '@orden/contracts'
   import {
-    keyElsewhere,
-    staysOn,
+    bookmarkDrag,
     carried,
     carriedNothing,
     carry,
     dropOver,
-    isBookmarkDrag,
+    keyElsewhere,
     landing,
     type Lifting,
     listenOver,
     LOCK_MARK,
     longPress,
     overlays,
+    quietly,
     retried,
     roving,
     SharedMark,
+    staysOn,
     touchLift,
     Twist,
     viewport,
-    quietly,
   } from '../../ui-kit/src/api'
   import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -361,7 +361,7 @@
   function overRow(event: DragEvent & { currentTarget: HTMLElement }, entry: Entry) {
     const how = landing(event, shortcuts.platform)
     if (!how || !host.own) return
-    const ordering = how === 'move' && !isBookmarkDrag(event.dataTransfer)
+    const ordering = how === 'move' && !bookmarkDrag.is(event.dataTransfer)
     if (!lift?.aimOver(held, event.currentTarget, event.clientY, entry, { how, paths: carried(), ordering })) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = how

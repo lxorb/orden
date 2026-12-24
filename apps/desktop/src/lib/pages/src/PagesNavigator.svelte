@@ -7,17 +7,7 @@
   import { moved, pagesOf, removed, reshaped } from '@orden/markdown/pages'
   import { type PageNode, type Paper, PAPER_NAMES, PATTERNS } from '@orden/markdown/canvas'
   import { type Palette, readPalette } from '../../plane/src/api'
-  import {
-    carryPage,
-    DIVIDER,
-    draggedPage,
-    dropOver,
-    isPageDrag,
-    longPress,
-    menu,
-    type MenuEntry,
-    outlineKit,
-  } from '../../ui-kit/src/api'
+  import { DIVIDER, dropOver, longPress, menu, type MenuEntry, outlineKit, pageDrag } from '../../ui-kit/src/api'
   import PagesThumb from './PagesThumb.svelte'
   import { shelvesOf, shownOf } from './thumbs'
   import { pages as showing } from './showing.svelte'
@@ -167,17 +157,17 @@
   }
   function start(event: DragEvent, page: PageNode) {
     const note = store?.path
-    if (note) carryPage(event.dataTransfer, { note, page: page.id })
+    if (note) pageDrag.carry(event.dataTransfer, { note, page: page.id })
   }
   function overPage(event: DragEvent, at: number) {
-    if (!isPageDrag(event.dataTransfer) || store?.readOnly) return
+    if (!pageDrag.is(event.dataTransfer) || store?.readOnly) return
     event.preventDefault()
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
     over = at
     above = event.clientY < box.top + box.height / 2
   }
   function drop(event: DragEvent, at: number) {
-    const carried = draggedPage(event.dataTransfer)
+    const carried = pageDrag.of(event.dataTransfer)
     over = null
     if (!carried) return
     event.preventDefault()

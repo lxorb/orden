@@ -1,15 +1,14 @@
 import { portOf, pressLoaded } from '@orden/contracts'
 import {
+  bookmarkDrag,
   caughtFiles,
+  currentPlatform,
   dragged,
-  draggedBookmark,
   explorerDragged,
-  isBookmarkDrag,
   isExplorerDrag,
   isFileDrop,
   isLinkDrop,
   isTreeDrag,
-  currentPlatform,
   landing,
 } from '../../ui-kit/src/api'
 import { keeping } from '../../file-ops/src/api'
@@ -85,8 +84,8 @@ export function dropOnList(event: DragEvent, folder: string) {
     void sites.value.dropped(folder, transfer.getData('text/uri-list'), transfer.getData('text/html'))
     return
   }
-  const tile = landing(event, currentPlatform()) && isBookmarkDrag(transfer)
-  const at = tile ? workspace.bookmarks.indexOf(draggedBookmark(transfer)) : null
+  const tile = landing(event, currentPlatform()) && bookmarkDrag.is(transfer)
+  const at = tile ? workspace.bookmarks.indexOf(bookmarkDrag.of(transfer)?.mark ?? null) : null
   if (at !== null) {
     void pressLoaded(() => import('./essentials.svelte')).then((one) => one.unkeepInto(at, folder))
     return

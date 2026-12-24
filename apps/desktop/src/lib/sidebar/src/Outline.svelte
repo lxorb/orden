@@ -1,14 +1,13 @@
 <script lang="ts">
   import MoveVertical from 'lucide/dist/esm/icons/move-vertical.mjs'
   import {
-    carrySection,
-    draggedSection,
     type Followed,
     followed,
     menu,
     type MenuEntry,
     type OutlineDrag,
     prompt,
+    sectionDrag,
     Twist,
     viewport,
   } from '../../ui-kit/src/api'
@@ -61,7 +60,7 @@
   let landing = $state.raw<{ at: number; above: boolean } | null>(null)
   const names = $derived(headingNames(workspace.headings))
   function overSection(event: DragEvent, at: number) {
-    const from = draggedSection(event.dataTransfer)?.(names) ?? -1
+    const from = sectionDrag.of(event.dataTransfer)?.(names) ?? -1
     if (!movesSection(workspace.headings, from, at)) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
@@ -69,7 +68,7 @@
   }
   function dropSection(event: DragEvent, at: number) {
     event.preventDefault()
-    const from = draggedSection(event.dataTransfer)
+    const from = sectionDrag.of(event.dataTransfer)
     landing = null
     if (from) onmovesection?.(from, followed(names, at))
   }
@@ -96,7 +95,7 @@
     get above() {
       return landing?.above ?? false
     },
-    start: (index, event) => carrySection(event.dataTransfer, followed(names, index)),
+    start: (index, event) => sectionDrag.carry(event.dataTransfer, followed(names, index)),
     over: (index, event) => overSection(event, index),
     leave: () => (landing = null),
     end: () => (landing = null),

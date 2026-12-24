@@ -2,28 +2,25 @@
   import { webPages, pressLoaded, untilLoaded } from '@orden/contracts'
   import { droppedAddress } from '@orden/scan/web-address'
   import {
+    bookmarkDrag,
     carried,
-    carriedMark,
+    chatDrag,
     Cross,
+    Door,
     dragged,
-    draggedAiChat,
-    draggedBookmark,
     drags,
     dropOver,
     type Grip,
-    isAiChatDrag,
-    isBookmarkDrag,
     isTreeDrag,
     longPress,
     mayCarryAddress,
     menu,
     roving,
     SharedMark,
+    staysOn,
     UnsavedDot,
     viewport,
     whileHere,
-    staysOn,
-    Door,
   } from '../../ui-kit/src/api'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { quintOut } from 'svelte/easing'
@@ -221,7 +218,7 @@
     const carriedTab = workspace.panes.dragging?.tabId
     const tab = carriedTab ? workspace.tabs.find((one) => one.id === carriedTab) : undefined
     if (tab) return fits[tab.id]
-    const mark = workspace.bookmarks.indexOf(carriedMark())
+    const mark = workspace.bookmarks.indexOf(bookmarkDrag.now()?.mark ?? null)
     const kept = mark === null ? null : workspace.bookmarks.list[mark]
     const root = workspace.activeSpace?.root
     const path = mark === null ? carried()[0] : kept?.kind === 'note' && root && insideSpace(root, kept.path)
@@ -486,7 +483,7 @@
     return { duration }
   }
   const ours = (transfer: DataTransfer | null) =>
-    isTreeDrag(transfer) || isBookmarkDrag(transfer) || isAiChatDrag(transfer)
+    isTreeDrag(transfer) || bookmarkDrag.is(transfer) || chatDrag.is(transfer)
   const takes = (transfer: DataTransfer | null) => ours(transfer) || mayCarryAddress(transfer?.types ?? [])
   function over(event: DragEvent) {
     if (!takes(event.dataTransfer)) return
@@ -504,12 +501,12 @@
     const where = landingAt(event.clientX)
     workspace.panes.landing = null
     workspace.panes.dropped()
-    const mark = workspace.bookmarks.indexOf(draggedBookmark(transfer))
+    const mark = workspace.bookmarks.indexOf(bookmarkDrag.of(transfer)?.mark ?? null)
     if (mark !== null) {
       void here(pressLoaded(essentialDropping)).then(({ droppedEssential }) => droppedEssential(mark, where))
       return
     }
-    const asked = draggedAiChat(transfer)
+    const asked = chatDrag.of(transfer)
     if (asked) {
       workspace.dropTab(workspace.openChat(asked.id, asked.title || 'Untitled'), where)
       return

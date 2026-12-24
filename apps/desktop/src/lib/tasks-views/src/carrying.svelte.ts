@@ -1,15 +1,6 @@
 import { type Grouping, keepsSort, movedPatch, type Todo, todos as held } from '../../tasks-model/src/api'
 import { slotOf } from '../../ui-controls/src/api'
-import {
-  carryTodo,
-  carryTodoColumn,
-  dragged,
-  isTodoColumnDrag,
-  isTodoDrag,
-  isTreeDrag,
-  prompt,
-  touchLift,
-} from '../../ui-kit/src/api'
+import { columnDrag, dragged, isTreeDrag, prompt, todoDrag, touchLift } from '../../ui-kit/src/api'
 import { linkNotes, patchTodos, placeTodos } from './acts'
 import { type Shown } from './shown.svelte'
 import { shownName, untilDragOver } from '../../platform/src/api'
@@ -130,7 +121,7 @@ export class Carrying {
         event.preventDefault()
         return
       }
-      carryTodo(event.dataTransfer, todo.id, todo.title)
+      todoDrag.carry(event.dataTransfer, todo.id, todo.title)
       this.started(todo, column)
       untilDragOver(() => {
         if (this.drag.on && !this.drag.settling) this.drag.clear()
@@ -197,13 +188,13 @@ export class Carrying {
   area = (node: HTMLElement, column: string) => {
     let key = column
     const over = (event: DragEvent) => {
-      if (!isTodoDrag(event.dataTransfer) || !this.drag.on) return
+      if (!todoDrag.is(event.dataTransfer) || !this.drag.on) return
       event.preventDefault()
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
       this.aimAt(node, key, event.clientY)
     }
     const dropped = (event: DragEvent) => {
-      if (!isTodoDrag(event.dataTransfer)) return
+      if (!todoDrag.is(event.dataTransfer)) return
       event.preventDefault()
       void this.land()
     }
@@ -224,7 +215,7 @@ export class Carrying {
         event.preventDefault()
         return
       }
-      carryTodoColumn(event.dataTransfer, mine)
+      columnDrag.carry(event.dataTransfer, mine)
       this.drag.startColumn(mine)
       untilDragOver(() => {
         if (!this.drag.settling) this.drag.clear()
@@ -250,13 +241,13 @@ export class Carrying {
       return index === -1 ? columns.length : index
     }
     const over = (event: DragEvent) => {
-      if (!isTodoColumnDrag(event.dataTransfer) || this.drag.column === null) return
+      if (!columnDrag.is(event.dataTransfer) || this.drag.column === null) return
       event.preventDefault()
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
       this.drag.overColumn(at(event.clientX))
     }
     const dropped = (event: DragEvent) => {
-      if (!isTodoColumnDrag(event.dataTransfer)) return
+      if (!columnDrag.is(event.dataTransfer)) return
       event.preventDefault()
       const key = this.drag.column
       const to = this.drag.columnAt
