@@ -2,7 +2,7 @@
   import { type PageNode, type Pattern, PATTERNS, rulingStep, type Spacing, SPACINGS } from '@orden/markdown/canvas'
   import { tick } from '../../ui-controls/src/api'
   import { segmented } from '../../ui-kit/src/api'
-  import { rulingCss } from './ruling'
+  import { rulingStyle } from './ruling'
   import { PATTERN_WORDS, SPACING_WORDS } from './templates'
 
   const { page, onchange }: { page: PageNode; onchange: (change: { pattern?: Pattern; spacing?: Spacing }) => void } =
@@ -10,13 +10,6 @@
   const SHOWN_AT = 0.5
   const spacing = $derived(page.spacing ?? 'medium')
   const ink = 'color-mix(in srgb, var(--text) 30%, transparent)'
-  function look(pattern: Pattern) {
-    const step = rulingStep(pattern, spacing) * SHOWN_AT
-    return {
-      image: rulingCss(pattern, step, ink),
-      size: pattern === 'dots' ? `${String(step)}px ${String(step)}px` : 'auto',
-    }
-  }
   function choose(change: { pattern?: Pattern; spacing?: Spacing }) {
     tick()
     onchange(change)
@@ -26,7 +19,6 @@
 <div class="template">
   <div class="kinds">
     {#each PATTERNS as pattern (pattern)}
-      {@const shown = look(pattern)}
       <button
         type="button"
         class="kind"
@@ -36,7 +28,7 @@
         aria-pressed={page.pattern === pattern}
         onclick={() => choose({ pattern })}
       >
-        <span class="sheet" style:background-image={shown.image} style:background-size={shown.size}></span>
+        <span class="sheet" style={rulingStyle(pattern, rulingStep(pattern, spacing) * SHOWN_AT, ink)}></span>
         <span class="word">{PATTERN_WORDS[pattern]}</span>
       </button>
     {/each}

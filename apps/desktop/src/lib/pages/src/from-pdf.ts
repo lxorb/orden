@@ -52,14 +52,15 @@ export const asItself = async (pdf: string, sizes: Sizes): Promise<string> =>
   writeCanvas(pagesFromPdf(nameOf(pdf), await sized(pdf, sizes)))
 export const asDraft = async (pdf: string, sizes: Sizes): Promise<string> =>
   writeCanvas(pagesFromPdf(pdf, await sized(pdf, sizes)))
-export function paperOutside(text: string, inSpace: (path: string) => boolean): string | null {
-  let pages
+function pagesIn(text: string): PageNode[] {
   try {
-    pages = pagesOf(readCanvas(text))
+    return pagesOf(readCanvas(text))
   } catch {
-    return null
+    return []
   }
-  const file = pages.find((page) => page.file && isAbsolute(page.file))?.file
+}
+export function paperOutside(text: string, inSpace: (path: string) => boolean): string | null {
+  const file = pagesIn(text).find((page) => page.file && isAbsolute(page.file))?.file
   return file && !inSpace(file) ? file : null
 }
 export function paperNamed(canvas: Canvas, from: string, name: string): Canvas {
@@ -85,12 +86,7 @@ async function movedIn(pdf: string, note: string, how: Turning): Promise<boolean
   return true
 }
 function besideIts(text: string, note: string, pdf: string, root: string | null): boolean {
-  let pages
-  try {
-    pages = pagesOf(readCanvas(text))
-  } catch {
-    return false
-  }
+  const pages = pagesIn(text)
   return (
     pages.length > 0 &&
     pages.every((page) => !!page.file && placesOf(page.file, note, root).some((one) => samePath(one, pdf)))

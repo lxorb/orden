@@ -21,9 +21,7 @@ describe('the pages in sight', () => {
     expect(far.to - far.from).toBeGreaterThan(near.to - near.from)
   })
   it('hold the pages a screen beyond the edge, so they are drawn before they are reached', () => {
-    const shown = inSight(column(1000), { x: 0, y: 550, scale: 1 }, 800, 800)
-    const bare = inSight(column(1000), { x: 0, y: 550, scale: 1 }, 800, 0)
-    expect(shown.to).toBeGreaterThan(bare.to)
+    expect(inSight(column(1000), { x: 0, y: 550, scale: 1 }, 800)).toEqual({ from: 0, to: 2 })
   })
   it('are none when the camera is far from every page', () => {
     expect(inSight(column(3), { x: 0, y: -100_000, scale: 1 }, 800)).toEqual({ from: 0, to: 0 })

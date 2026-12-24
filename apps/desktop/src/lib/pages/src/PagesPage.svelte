@@ -1,8 +1,8 @@
 <script lang="ts">
   import { type PageNode, rulingStep } from '@orden/markdown/canvas'
-  import { boxStyle, partStyle, ShownPaper } from '../../canvas/src/api'
+  import { arriving, boxStyle, partStyle, ShownPaper } from '../../canvas/src/api'
   import { type Box, boxOf, overlaps } from '../../plane/src/api'
-  import { rulingCss } from './ruling'
+  import { rulingStyle } from './ruling'
   import {
     boxOf as quadBox,
     COLOURS,
@@ -100,12 +100,9 @@
   $effect(() => {
     if (!wordsWanted || !backed) return
     paperEdition(backed.at)
-    let mine = true
-    void linksOf(backed.at, backed.number).then((found) => {
-      if (mine) links = found
-    })
+    const leave = arriving(linksOf(backed.at, backed.number), (found) => (links = found))
     return () => {
-      mine = false
+      leave()
       links = []
     }
   })
@@ -143,13 +140,7 @@
   let view = $state.raw<PaperView | null>(null)
   $effect(() => {
     if (!marks.length || !backed) return
-    let mine = true
-    void viewOf(backed.at, backed.number).then((found) => {
-      if (mine) view = found
-    })
-    return () => {
-      mine = false
-    }
+    return arriving(viewOf(backed.at, backed.number), (found) => (view = found))
   })
   const shownMarks = $derived.by(() => {
     if (!view?.width || !view.height) return []
@@ -168,19 +159,13 @@
       }),
     )
   })
-  const ruling = $derived(rulingCss(page.pattern, rulingStep(page.pattern, page.spacing)))
-  const ruled = $derived(
-    page.pattern === 'dots' ? `${rulingStep('dots', page.spacing)}px ${rulingStep('dots', page.spacing)}px` : 'auto',
-  )
 </script>
 
 <div
   class="sheet"
   data-page={page.id}
   class:ruled={page.pattern !== 'blank'}
-  style={boxStyle(page)}
-  style:background-image={ruling}
-  style:background-size={ruled}
+  style="{boxStyle(page)}; {rulingStyle(page.pattern, rulingStep(page.pattern, page.spacing))}"
   style:--unit={unit}
   aria-hidden="true"
 >
