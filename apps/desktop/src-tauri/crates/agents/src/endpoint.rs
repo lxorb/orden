@@ -267,7 +267,7 @@ fn dispatched(
     crate::in_its_chat(caller, &verb).or_else(|why| no(403, why))?;
     let args = asked.get("args").cloned().unwrap_or_default();
     let session = crate::session_of(&asked);
-    if let Some(read) = Verb::read(&verb, args.clone()) {
+    if let Some(read) = named(&asked, &verb, &args) {
         let answered = match read {
             Ok(one) => crate::answer(app, caller, &session, one, args),
             Err(why) => bad(why),
@@ -292,6 +292,10 @@ fn dispatched(
         crate::logged(app, caller, &session, &verb, tab, args.clone(), &answered, started);
     }
     outcome.or_else(|why| no(503, why))
+}
+fn named(asked: &Value, verb: &str, args: &Value) -> Option<Result<Verb, String>> {
+    let words = asked.get("rest").and_then(Value::as_array).is_some_and(|rest| !rest.is_empty());
+    (!words).then(|| Verb::read(verb, args.clone())).flatten()
 }
 pub fn ask(app: &AppHandle, verb: &str, args: Value, patience: Duration) -> Result<Value, String> {
     let mut asked = serde_json::json!({ "verb": verb, "args": args, "rest": [] });
@@ -533,6 +537,20 @@ mod tests {
         let read: Kept = serde_json::from_str(&text).expect("and readable again");
         assert_eq!(read.pid, std::process::id());
         assert_eq!(read.port, 1234);
+    }
+    #[test]
+    fn every_command_of_two_words_reaches_the_window_and_none_a_verb_of_its_first_word() {
+        let table = include_str!("../../../../src/lib/automation/src/verbs.ts");
+        let commands: Vec<_> = table
+            .lines()
+            .filter_map(|line| line.strip_prefix("  '")?.split_once("':")?.0.split_once('.'))
+            .collect();
+        assert!(commands.iter().filter(|(group, _)| *group == "files").count() >= 5);
+        for (group, word) in commands {
+            let asked = serde_json::json!({ "verb": group, "args": {}, "rest": [word] });
+            assert!(named(&asked, group, &asked["args"]).is_none(), "{group} {word}");
+        }
+        assert!(named(&serde_json::json!({ "rest": [] }), "files", &Value::Null).is_some());
     }
     #[test]
     fn reads_a_file_written_without_one() {
