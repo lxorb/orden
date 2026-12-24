@@ -30,7 +30,9 @@ export function followDrawers(host: HTMLElement): () => void {
       else one.close()
     }
     return {
-      move: (dx: number) => (one.at = Math.max(0, Math.min(one.width, base + dx * one.sign))),
+      move(dx: number) {
+        if (one.width) one.at = Math.max(0, Math.min(one.width, base + dx * one.sign))
+      },
       drop: (speed: { x: number }) => settle(settleOpen(one.at ?? 0, one.width, speed.x * one.sign)),
       undone: () => settle(was),
     }

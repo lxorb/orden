@@ -53,18 +53,19 @@ export function follows(node: HTMLElement, follow: Follow) {
     on.addEventListener('touchcancel', cancelled)
   }
   const moved = (event: TouchEvent) => {
+    const held = finger
     const touch = own(event)
-    if (!finger || !touch) return
-    const { from, last, claim } = finger
+    if (!held || !touch) return
+    const { from, last, claim } = held
     const now = { x: touch.clientX, y: touch.clientY, at: event.timeStamp }
     const elapsed = now.at - last.at
-    if (elapsed > 0) finger.speed = { x: (now.x - last.x) / elapsed, y: (now.y - last.y) / elapsed }
-    finger.last = now
+    if (elapsed > 0) held.speed = { x: (now.x - last.x) / elapsed, y: (now.y - last.y) / elapsed }
+    held.last = now
     const [dx, dy] = [now.x - from.x, now.y - from.y]
-    const run = finger.run ?? claim(dx, dy)
+    const run = held.run ?? claim(dx, dy)
     if (run === 'leaves') forget()
     if (run === 'leaves' || run === 'waits') return
-    finger.run = run
+    held.run = run
     run.move(dx, dy)
     if (!follow.passive) event.preventDefault()
   }
