@@ -19,7 +19,7 @@
   }
   function done() {
     applyPreset(pick.id === CUSTOM ? changed : preset)
-    leave(preset && pick.id)
+    leave(pick.choice)
   }
   function leave(browser: string | null) {
     setup.answer({ browser })
