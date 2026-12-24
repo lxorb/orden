@@ -25,6 +25,7 @@
     viewport,
     escapeLeaves,
     fullscreen,
+    hear,
     linkScroll,
     type ScrollEnd,
     systemMenu,
@@ -121,7 +122,7 @@
   import { saveFront } from './lib/save-place/src/api'
   import { shown as pad } from './lib/scratchpad/src/api'
   import { type TabKind, TAB_KINDS } from './lib/tab-kinds/src/api'
-  import { hear, shortcuts } from './lib/shortcuts/src/api'
+  import { hearKeys, shortcuts } from './lib/shortcuts/src/api'
   import type { AppContext } from './lib/shortcuts/src/api'
   import { firstStart, gate, loadGuide, loadSetup, SetupShell } from './lib/onboarding/src/api'
 
@@ -458,10 +459,7 @@
     return {
       top: () => topLine(current),
       show: (position: number) => showLine(current, position),
-      onScroll: (run: () => void) => {
-        current.scrollDOM.addEventListener('scroll', run, { passive: true })
-        return () => current.scrollDOM.removeEventListener('scroll', run)
-      },
+      onScroll: (run: () => void) => hear(current.scrollDOM, { scroll: run }, { passive: true }),
     }
   }
   function onFieldMenu(event: MouseEvent) {
@@ -568,7 +566,7 @@
     }
     if (!shortcuts.handle(event, appContext())) shortcuts.writeKey(event)
   }
-  onDestroy(hear(appContext))
+  onDestroy(hearKeys(appContext))
   async function showCommands() {
     palette = true
     await paletteDoor.ask()

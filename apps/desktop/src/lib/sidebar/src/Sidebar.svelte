@@ -8,6 +8,7 @@
     edgePeek,
     FILES_MARK,
     GRAPH_MARK,
+    hear,
     landing,
     LINKS_MARK,
     longPress,
@@ -389,7 +390,6 @@
     const heard = () => {
       if (!node.hidden) top = node.scrollTop
     }
-    node.addEventListener('scroll', heard, { passive: true })
     return {
       update(next: boolean) {
         if (next && !on) {
@@ -398,7 +398,7 @@
         }
         on = next
       },
-      destroy: () => node.removeEventListener('scroll', heard),
+      destroy: hear(node, { scroll: heard }, { passive: true }),
     }
   }
   const size = new SidebarWidth(() => side)

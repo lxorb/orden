@@ -1,32 +1,3 @@
-<script module lang="ts">
-  let pressing = false
-  let pressedOn: Element | null = null
-  const afterPresses: (() => void)[] = []
-  if (typeof window !== 'undefined') {
-    window.addEventListener(
-      'pointerdown',
-      (event) => {
-        pressing = true
-        pressedOn = event.target instanceof Element ? event.target : null
-      },
-      true,
-    )
-    for (const ends of ['pointerup', 'pointercancel'])
-      window.addEventListener(
-        ends,
-        () => {
-          pressing = false
-          for (const run of afterPresses.splice(0)) setTimeout(run, 0)
-        },
-        true,
-      )
-  }
-  function afterPress(run: () => void) {
-    if (pressing) afterPresses.push(run)
-    else run()
-  }
-</script>
-
 <script lang="ts">
   import { onMount } from 'svelte'
   import { FileMark } from '../../marks/src/api'
@@ -37,6 +8,7 @@
   import { shownAddress, type Visit } from '@orden/scan/visits'
   import { visited } from './visited'
   import { offeredInline } from './bar-keys'
+  import { afterPress, press } from './press'
   import { leads, noteKey, webNotesFor, webNotesOf, type WebNote } from './web-notes'
 
   type Offer = { kind: 'page'; visit: Visit } | { kind: 'note'; note: WebNote }
@@ -168,7 +140,7 @@
     remember()
     const hidden = keeping || field.closest('[inert]') !== null
     keeping = false
-    if (!hidden && document.hasFocus() && !pressedOn?.closest('[data-tab]')) held.keyboard = null
+    if (!hidden && document.hasFocus() && !press.on?.closest('[data-tab]')) held.keyboard = null
     holding = false
     editing = false
     ontyping(false)

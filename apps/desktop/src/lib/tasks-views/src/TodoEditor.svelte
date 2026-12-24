@@ -11,7 +11,7 @@
     type TodoChange,
   } from '../../tasks-model/src/api'
   import { DateField, Hint, Select, Switch } from '../../ui-controls/src/api'
-  import { Cross } from '../../ui-kit/src/api'
+  import { Cross, hear } from '../../ui-kit/src/api'
   import { doWithAi, patchTodo, removeTodo } from './acts'
   import type { Shown } from './shown.svelte'
 
@@ -137,8 +137,7 @@
       field.style.height = `${String(field.scrollHeight + 2)}px`
     }
     fit()
-    field.addEventListener('input', fit)
-    return { update: fit, destroy: () => field.removeEventListener('input', fit) }
+    return { update: fit, destroy: hear(field, { input: fit }) }
   }
 </script>
 

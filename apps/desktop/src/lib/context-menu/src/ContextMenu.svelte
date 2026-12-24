@@ -3,6 +3,7 @@
   import { backOut, cubicOut } from 'svelte/easing'
   import { Caps } from '../../keytip/src/api'
   import {
+    hear,
     stepped,
     type Spelling,
     spelled,
@@ -168,12 +169,7 @@
     const seen = window.visualViewport
     if (!menu.open || !viewport.touch || !seen) return
     const hide = () => menu.hide()
-    seen.addEventListener('resize', hide)
-    seen.addEventListener('scroll', hide)
-    return () => {
-      seen.removeEventListener('resize', hide)
-      seen.removeEventListener('scroll', hide)
-    }
+    return hear(seen, { resize: hide, scroll: hide })
   })
   $effect(() => {
     if (!menu.which || menu.keepFocus || !element || viewport.touch) return

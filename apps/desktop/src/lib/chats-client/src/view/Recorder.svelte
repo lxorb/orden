@@ -4,7 +4,7 @@
   import { elapsed, every } from '../../../platform/src/api'
   import { MOST_VOICE_SECONDS } from '@orden/chats/limits'
   import { onMount, untrack } from 'svelte'
-  import { message as errorWords } from '../../../ui-kit/src/api'
+  import { hear, message as errorWords } from '../../../ui-kit/src/api'
   import { recordVoice, type Voice } from '../voice'
   import { Glyph } from '../../../chat-kit/src/api'
 
@@ -49,14 +49,14 @@
       event.preventDefault()
       event.stopPropagation()
     }
-    window.addEventListener('keydown', keys, true)
+    const unheard = hear(window, { keydown: keys }, true)
     ticking = every(() => {
       now = performance.now()
       if (started && (now - started) / 1000 >= MOST_VOICE_SECONDS) void send()
     }, 250)
     return () => {
       gone = true
-      window.removeEventListener('keydown', keys, true)
+      unheard()
       stopTicking()
       if (recording) void recording.keep().catch(() => undefined)
     }

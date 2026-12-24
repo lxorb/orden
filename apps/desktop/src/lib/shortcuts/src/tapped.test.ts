@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
-const { hear, hearTaps, heard } = await import('./tapped')
+const { hearKeys, hearTaps, heard } = await import('./tapped')
 const { shortcuts } = await import('./shortcuts.svelte')
 let page: EventTarget
 let ran: string[]
@@ -19,7 +19,7 @@ beforeEach(() => {
   ran = []
   const palette = (mode?: 'commands', again?: boolean) =>
     void ran.push(mode ?? `palette${again ? ', asked again by a tap' : ''}`)
-  stop = hear(() => ({ palette, fullscreen: () => undefined }), page as Window)
+  stop = hearKeys(() => ({ palette, fullscreen: () => undefined }), page as Window)
 })
 afterEach(() => stop())
 test('a double tap runs the command it is bound to, follows a rebind, and runs nothing once the app is gone', () => {

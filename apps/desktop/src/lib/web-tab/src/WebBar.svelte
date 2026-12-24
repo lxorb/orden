@@ -12,7 +12,7 @@
   import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { middleOpens } from '../../workspace/src/api'
-  import { LOCK_MARK, longPress, overlays } from '../../ui-kit/src/api'
+  import { hear, LOCK_MARK, longPress, overlays, together } from '../../ui-kit/src/api'
   import { dur, scale, isDesktop, keyboardBack } from '../../platform/src/api'
   import { shortcuts, showTab } from '../../shortcuts/src/api'
   import AddressField from './AddressField.svelte'
@@ -122,8 +122,7 @@
       event.preventDefault()
       onstep('stop')
     }
-    window.addEventListener('keydown', key, true)
-    window.addEventListener('keydown', escape)
+    const unheard = together(hear(window, { keydown: key }, true), hear(window, { keydown: escape }))
     const root = document.documentElement
     const paged = new MutationObserver(() => {
       if (shown && focused && root.hasAttribute(IN_A_PAGE)) page.keyboard = 'page'
@@ -131,8 +130,7 @@
     paged.observe(root, { attributes: true, attributeFilter: [IN_A_PAGE] })
     return () => {
       paged.disconnect()
-      window.removeEventListener('keydown', key, true)
-      window.removeEventListener('keydown', escape)
+      unheard()
       if (shown && focused && document.documentElement.hasAttribute(IN_A_PAGE)) page.keyboard = 'page'
     }
   })

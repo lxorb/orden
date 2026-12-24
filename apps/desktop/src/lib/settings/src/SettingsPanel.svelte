@@ -3,6 +3,8 @@
   import {
     BackButton,
     drags,
+    hear,
+    together,
     type Grip,
     arrive,
     whileHere,
@@ -277,12 +279,10 @@
       event.stopPropagation()
       rebind.record(event)
     }
-    window.addEventListener('keydown', record, true)
-    const unheard = hearTaps((key) => rebind.tapped(key))
-    return () => {
-      window.removeEventListener('keydown', record, true)
-      unheard()
-    }
+    return together(
+      hear(window, { keydown: record }, true),
+      hearTaps((key) => rebind.tapped(key)),
+    )
   })
   $effect(() => {
     if (settings.section !== 'shortcuts') rebind.forget()

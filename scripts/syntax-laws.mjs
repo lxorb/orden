@@ -53,6 +53,17 @@ const LAWS = {
       "ObjectPattern > Property[key.name='isComposing']": 'const { isComposing } = event',
     },
   },
+  'bare-ears': {
+    files: ['apps/desktop/src/**/*.svelte'],
+    message:
+      'Listen with onX in the markup or through hear() of the ui-kit api, and hand on what it returns: that is the only way a listener is let go of again.',
+    broken: {
+      'CallExpression[callee.property.name=/^(add|remove)EventListener$/]': "window.addEventListener('blur', left)",
+      'CallExpression[callee.name=/^(add|remove)EventListener$/]': "addEventListener('blur', left)",
+      "ExpressionStatement > CallExpression[callee.name='hear']": 'hear(window, { blur: left })',
+      "UnaryExpression[operator='void'] > CallExpression[callee.name='hear']": 'void hear(window, { blur: left })',
+    },
+  },
   'stored-fetch': {
     files: ['services/sync/src/**/*.ts'],
     ignores: TESTS,

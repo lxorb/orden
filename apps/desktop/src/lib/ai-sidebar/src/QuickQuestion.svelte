@@ -11,7 +11,7 @@
   import { COPY, DONE, INSERT, NOTE } from './paths'
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
-  import { Cross, enterSends, layer, scrollbar } from '../../ui-kit/src/api'
+  import { Cross, enterSends, hear, layer, scrollbar, together } from '../../ui-kit/src/api'
   import { Copied, longPaste, trap } from '../../ui-controls/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -54,8 +54,8 @@
     })
     grown.observe(box)
     grown.observe(lines)
-    lines.addEventListener('click', (event) => (atEnd &&= !unfolds(event)), true)
-    return () => grown.disconnect()
+    const unheard = hear(lines, { click: (event) => (atEnd &&= !unfolds(event)) }, true)
+    return together(unheard, () => grown.disconnect())
   })
   function onPaste(event: ClipboardEvent) {
     const text = longPaste(event)

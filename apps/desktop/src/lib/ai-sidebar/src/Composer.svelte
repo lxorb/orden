@@ -8,7 +8,7 @@
   import { untrack } from 'svelte'
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
-  import { Cross, DIVIDER, enterSends, menu, layer } from '../../ui-kit/src/api'
+  import { Cross, DIVIDER, enterSends, hear, menu, layer } from '../../ui-kit/src/api'
   import { region, fly, samePath, withinSpace } from '../../platform/src/api'
   import { chooseFiles, Facts, Glyph, Lit, longPaste } from '../../ui-controls/src/api'
   import { links } from '../../link-index/src/api'
@@ -324,7 +324,7 @@
     }
     reader.onerror = unread
     reader.onloadend = () => (reading -= file.size)
-    untilRead(new Promise((done) => reader.addEventListener('loadend', done)))
+    untilRead(new Promise((done) => hear(reader, { loadend: done })))
     reader.readAsText(file)
   }
   function onPaste(event: ClipboardEvent) {

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly, scale } from '../../platform/src/api'
-  import { told } from '../../ui-kit/src/api'
+  import { hear, together, told } from '../../ui-kit/src/api'
 
   const { ongone }: { ongone: () => void } = $props()
   const STAYS = 6000
@@ -10,13 +10,7 @@
   onMount(() => {
     const gone = () => ongone()
     const timer = setTimeout(gone, STAYS)
-    window.addEventListener('pointerdown', gone, { capture: true })
-    window.addEventListener('keydown', gone, { capture: true })
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener('pointerdown', gone, { capture: true })
-      window.removeEventListener('keydown', gone, { capture: true })
-    }
+    return together(hear(window, { pointerdown: gone, keydown: gone }, true), () => clearTimeout(timer))
   })
 </script>
 

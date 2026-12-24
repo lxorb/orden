@@ -31,6 +31,7 @@
   import { pickedLink } from '../../link-format/src/api'
   import { links } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
+  import { hear, together } from '../../ui-kit/src/api'
   import { loadedFor } from '../../platform/src/api'
   import { followHref } from '../../workspace/src/api'
   import { views } from '../../panes/src/api'
@@ -177,20 +178,14 @@
     const pressed = (event: PointerEvent) => {
       if (event.button === 2) event.stopPropagation()
     }
-    host.addEventListener('contextmenu', menu)
-    host.addEventListener('pointerdown', pressed)
-    host.addEventListener('focusin', focused)
-    host.addEventListener('focusout', blurred)
+    const unheard = hear(host, { contextmenu: menu, pointerdown: pressed, focusin: focused, focusout: blurred })
     const clicked = caret ? view.posAtCoords(caret) : null
     if (clicked !== null) view.dispatch({ selection: { anchor: clicked } })
     view.focus()
     views.hold(view)
     return {
       destroy: () => {
-        host.removeEventListener('contextmenu', menu)
-        host.removeEventListener('pointerdown', pressed)
-        host.removeEventListener('focusin', focused)
-        host.removeEventListener('focusout', blurred)
+        unheard()
         views.release(view)
         view.destroy()
         if (editor === view) editor = undefined
@@ -213,14 +208,7 @@
         event.stopPropagation()
       }
     }
-    host.addEventListener('pointerdown', held)
-    const away = embedClicks(host)
-    return {
-      destroy: () => {
-        host.removeEventListener('pointerdown', held)
-        away()
-      },
-    }
+    return { destroy: together(hear(host, { pointerdown: held }), embedClicks(host)) }
   }
   function sounding(event: Event) {
     const one = event.target
@@ -258,13 +246,12 @@
     const again = () => fit(latest)
     fit(wanted)
     if ('fonts' in document) void document.fonts.ready.then(again)
-    card.addEventListener('load', again, true)
     return {
       update: (now: typeof wanted) => {
         latest = now
         fit(now)
       },
-      destroy: () => card.removeEventListener('load', again, true),
+      destroy: hear(card, { load: again }, true),
     }
   }
   function onKey(event: KeyboardEvent) {

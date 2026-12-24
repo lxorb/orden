@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { notice, toastDoor } from '../../ui-kit/src/api'
+  import { hear, notice, toastDoor } from '../../ui-kit/src/api'
   import { back, syncTrouble, unsynced } from '../../sync-client/src/api'
   import { UNDO_WORDS, undoToast } from '../../undo-toast/src/api'
   import { failed } from './notices.svelte'
@@ -44,23 +44,20 @@
   function kept(name: keyof typeof up) {
     return (card: HTMLElement) => {
       let from: HTMLElement | null = null
-      const on = {
-        focusin: (event: Event) => {
-          const came = (event as FocusEvent).relatedTarget
+      const unheard = hear(card, {
+        focusin: ({ relatedTarget: came }) => {
           if (came instanceof HTMLElement && !card.contains(came)) from = came
           holding = { card, name, from }
         },
-        focusout: (event: Event) => {
-          const to = (event as FocusEvent).relatedTarget
+        focusout: ({ relatedTarget: to }) => {
           if (to instanceof Node && card.contains(to)) return
           if (!(to instanceof Node)) return
           from = null
           if (holding?.card === card) holding = null
         },
-      }
-      for (const [type, run] of Object.entries(on)) card.addEventListener(type, run)
+      })
       return () => {
-        for (const [type, run] of Object.entries(on)) card.removeEventListener(type, run)
+        unheard()
         const at = document.activeElement
         if (holding?.card === card && (at === document.body || at === null || card.contains(at)))
           queueMicrotask(handBack)

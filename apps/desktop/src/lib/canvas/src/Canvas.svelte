@@ -4,8 +4,10 @@
     carriesFiles,
     dragged as draggedPaths,
     dropOver,
+    hear,
     isTreeDrag,
     tabKeys,
+    together,
     viewport,
     menu,
   } from '../../ui-kit/src/api'
@@ -386,7 +388,7 @@
   $effect(() => {
     const element = host
     if (!element) return
-    element.addEventListener('wheel', onWheel, { passive: false })
+    const unheard = hear(element, { wheel: onWheel }, { passive: false })
     const unpinch = heldGestures(
       element,
       (at, by) => {
@@ -398,10 +400,7 @@
         twist(x, y, by)
       },
     )
-    return () => {
-      element.removeEventListener('wheel', onWheel)
-      unpinch()
-    }
+    return together(unheard, unpinch)
   })
   function measure(element: HTMLElement) {
     if (!element.offsetWidth || !element.offsetHeight) return

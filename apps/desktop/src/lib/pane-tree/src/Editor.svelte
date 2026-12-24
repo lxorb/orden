@@ -31,7 +31,14 @@
   import { firstScreen } from '../../first-screen/src/api'
   import { isRemote, mark, onceAFrame, onPicturesMoved, pictureNote, tabRoom } from '../../platform/src/api'
   import { modes } from '../../modes/src/api'
-  import { carriedIntoNotes, leaveField, type OverlayScrollbar, overlayScrollbar, viewport } from '../../ui-kit/src/api'
+  import {
+    carriedIntoNotes,
+    hear,
+    leaveField,
+    type OverlayScrollbar,
+    overlayScrollbar,
+    viewport,
+  } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { pastesMarkup, sharedFromVault, sharedWithYou, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
@@ -133,13 +140,14 @@
     shortcuts.apply(made)
     bar = overlayScrollbar(made.scrollDOM, made.dom)
     const unfold = viewport.touch ? foldsKeyboard(made) : null
-    made.scrollDOM.addEventListener('scroll', () => moved.get(made)?.(), { passive: true })
+    const unheard = hear(made.scrollDOM, { scroll: () => moved.get(made)?.() }, { passive: true })
     made.contentDOM.setAttribute('aria-label', 'The note')
     view = made
     onview(made)
     return () =>
       leave(made, () => {
         unfold?.()
+        unheard()
         parked.park(tab, note, made)
         modes.forget(made)
         shortcuts.forget(made)
