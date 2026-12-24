@@ -1,10 +1,21 @@
 import { shownName } from '@orden/markdown/note-name'
 import { shownPath } from '@orden/markdown/shown'
+import { folderOf as parentOf, nameOf } from '../../platform/src/api'
+import { htmlLine, lostLine } from './counted'
 import { folderPlan } from './folder'
 import { dayOf, freeKey, type Meta, noteText, propertyName, type Property } from './meta'
 import { hasNotionId, Names, pageLink, safeName, safeParts, withoutNotionId } from './names'
-import { baseBlock, type Database, databaseOf, type Kind, kindOf, notionDate, valueAs } from './notion-database'
-import type { ImportPlan } from './plan'
+import {
+  baseBlock,
+  type Database,
+  databaseOf,
+  type Kind,
+  kindOf,
+  notionDate,
+  pageName,
+  valueAs,
+} from './notion-database'
+import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
 import { pageOf, wordsIn } from './html'
 import { pageMarkdown } from './from-page'
@@ -58,7 +69,7 @@ export async function readNotion(exported: readonly Source[]): Promise<ImportPla
         return {
           to: path,
           read: () => {
-            const name = shownName(path.split('/').pop() ?? path)
+            const name = shownName(nameOf(path))
             if (!database) return { text: '', title: name }
             const keys = keysOf(database)
             return { text: baseBlock(database, (one) => keys.get(one) ?? ''), title: name }
@@ -71,11 +82,7 @@ export async function readNotion(exported: readonly Source[]): Promise<ImportPla
         to: placeOf(source.path),
         read: (text) => {
           const said = notionPage(text, database?.kinds, database && keysOf(database))
-          return {
-            text: viewsFollowed(said.body, source.path, paths),
-            title: null,
-            meta: said.meta,
-          }
+          return { text: viewsFollowed(said.body, source.path, paths), title: null, meta: said.meta }
         },
       }
     },
@@ -84,13 +91,7 @@ export async function readNotion(exported: readonly Source[]): Promise<ImportPla
     const note = placed.get(folder)
     if (note) plan.files.push(...(await missingRows(database, folder, note, sources, names)))
   }
-  if (views) {
-    plan.lost.push(
-      views === 1
-        ? '1 saved view is left out, and every row is in the table'
-        : `${views} saved views are left out, and every row is in the table`,
-    )
-  }
+  plan.lost.push(...lostLine(views, 'saved view is', 'saved views are', ' left out, and every row is in the table'))
   return plan
 }
 const NAMED = /^(.*) ([0-9a-f]{32})$/i
@@ -103,9 +104,8 @@ function rowFolders(sources: readonly Source[], kept: ReadonlySet<string>): Map<
   const found = new Map<string, string>()
   for (const csv of kept) {
     const stem = csv.replace(/(_all)?\.csv$/i, '')
-    const at = stem.lastIndexOf('/')
-    const parent = at === -1 ? '' : stem.slice(0, at + 1)
-    const name = stem.slice(at + 1)
+    const name = nameOf(stem)
+    const parent = stem.slice(0, stem.length - name.length)
     const two = /^(.* [0-9a-f]{32})_(.* [0-9a-f]{32})$/i.exec(name)
     const parts = two ? [two[1] ?? '', two[2] ?? ''] : [name]
     let spellings = ['']
@@ -117,16 +117,9 @@ function rowFolders(sources: readonly Source[], kept: ReadonlySet<string>): Map<
       spellings = spellings.flatMap((one) => ways.map((way) => (one ? `${one}/${way}` : way)))
     }
     const there = spellings.find((one) => folders.has(`${parent}${one}`))
-    found.set(csv, `${parent}${there ?? stem.slice(at + 1)}`)
+    found.set(csv, `${parent}${there ?? name}`)
   }
   return found
-}
-function parentOf(path: string): string {
-  const at = path.lastIndexOf('/')
-  return at === -1 ? '' : path.slice(0, at)
-}
-function nameOf(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1)
 }
 function inside(folder: string, name: string): string {
   return folder ? `${folder}/${name}` : name
@@ -161,10 +154,8 @@ function isIndex(path: string): boolean {
   return /^index\.html$/i.test(path)
 }
 function viewsFollowed(text: string, from: string, paths: ReadonlySet<string>): string {
-  const folder = parentOf(from)
   return text.replace(/\]\(((?:[^()\s]|\([^()\s]*\))+)\.csv\)/gi, (whole, target: string) => {
-    const said = decoded(target)
-    const at = folder ? `${folder}/${said}` : said
+    const at = inside(parentOf(from), decoded(target))
     if (paths.has(`${at}_all.csv`)) return `](${target}_all.csv)`
     if (paths.has(`${at}.csv`) || !paths.has(`${at}.md`)) return whole
     return `](${target}.md)`
@@ -176,43 +167,30 @@ async function missingRows(
   note: string,
   sources: readonly Source[],
   names: Names,
-): Promise<{ kind: 'note'; path: string; text: string }[]> {
+): Promise<Planned[]> {
   const [title = '', ...rest] = database.columns
   const pages: { name: string; said: Map<string, string> }[] = []
   for (const one of sources) {
     if (!MARKDOWN.test(one.path) || parentOf(one.path) !== folder) continue
-    const name = withoutNotionId(one.path.split('/').pop() ?? '').replace(MARKDOWN, '')
     const said = new Map(propertiesOf(await one.text(), database.kinds)?.said ?? [])
-    pages.push({ name: matchable(name), said })
+    pages.push({ name: matchable(withoutNotionId(nameOf(one.path)).replace(MARKDOWN, '')), said })
   }
-  const into = shownPath(note)
-  const unmatched: Record<string, string>[] = []
-  for (const row of database.rows) {
-    const name = safeName((row[title] ?? '').split('\n')[0] ?? '')
-    const at = pages.findIndex((one) => one.name === matchable(name))
-    if (at === -1) unmatched.push(row)
-    else pages.splice(at, 1)
+  const took = (is: (page: (typeof pages)[number]) => boolean) => {
+    const at = pages.findIndex(is)
+    if (at !== -1) pages.splice(at, 1)
+    return at !== -1
   }
-  const out: { kind: 'note'; path: string; text: string }[] = []
-  for (const row of unmatched) {
+  const nameIn = (row: Record<string, string>) => safeName((row[title] ?? '').split('\n')[0] ?? '')
+  const unnamed = database.rows.filter((row) => !took((page) => page.name === matchable(nameIn(row))))
+  return unnamed.flatMap((row) => {
     const said = rest.map((column): [string, string] => [column, (row[column] ?? '').trim()])
-    const at = pages.findIndex(
-      (page) =>
-        said.some(([, value]) => value) &&
-        said.every(([column, value]) => (page.said.get(column)?.trim() ?? '') === value),
-    )
-    if (at !== -1) {
-      pages.splice(at, 1)
-      continue
-    }
-    const name = safeName((row[title] ?? '').split('\n')[0] ?? '')
-    out.push({
-      kind: 'note',
-      path: names.free(`${into}/${name}.md`),
-      text: noteText(name, '', metaOf(said, database.kinds, keysOf(database))),
-    })
-  }
-  return out
+    const same = (page: Map<string, string>) =>
+      said.every(([column, value]) => (page.get(column)?.trim() ?? '') === value)
+    if (said.some(([, value]) => value) && took((page) => same(page.said))) return []
+    const name = nameIn(row)
+    const text = noteText(name, '', metaOf(fieldsOf(said, database.kinds, keysOf(database))))
+    return [{ kind: 'note' as const, path: names.free(`${shownPath(note)}/${name}.md`), text }]
+  })
 }
 function matchable(name: string): string {
   return name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
@@ -243,10 +221,10 @@ function keysOf(database: Database): Map<string, string> {
 }
 function readsAsDays(database: Database, column: string): boolean {
   const said = database.rows.map((row) => (row[column] ?? '').trim()).filter(Boolean)
-  return said.length > 0 && said.every((one) => dayOf(one) !== null)
+  return said.length > 0 && said.every((one) => dayIn(one) !== null)
 }
 function isTable(path: string): boolean {
-  const name = (path.split('/').pop() ?? path).replace(/_all(\.csv)$/i, '$1')
+  const name = nameOf(path).replace(/_all(\.csv)$/i, '$1')
   return CSV.test(name) && hasNotionId(name)
 }
 function usefulCsvs(sources: readonly Source[]): Set<string> {
@@ -261,7 +239,7 @@ export function notionPage(
 ): { body: string; meta: Meta } {
   const found = propertiesOf(text, kinds)
   if (!found) return { body: text, meta: {} }
-  return { body: found.body, meta: metaOf(found.said, kinds, keys) }
+  return { body: found.body, meta: metaOf(fieldsOf(found.said, kinds, keys)) }
 }
 function propertiesOf(
   text: string,
@@ -306,45 +284,39 @@ function propertyIn(line: string, kinds?: ReadonlyMap<string, Kind>): [string, s
   const found = PROPERTY.exec(line)
   return found ? [found[1] ?? '', found[2] ?? ''] : null
 }
-function metaOf(
+interface Field {
+  name: string
+  value: Property
+  key?: string | undefined
+  words?: string
+  labels?: string[]
+}
+const dayIn = (words: string): string | null => notionDate(words)?.slice(0, 10) ?? dayOf(words)
+function metaOf(fields: readonly Field[]): Meta {
+  const days: { date?: string; updated?: string } = {}
+  const extra: [string, Property][] = []
+  const tags: string[] = []
+  for (const { name, key, value, words = '', labels = [] } of fields) {
+    const own = MADE.test(name) ? 'date' : CHANGED.test(name) ? 'updated' : null
+    const day = own && !days[own] && (key ?? own) === own ? dayIn(words) : null
+    if (own && day) days[own] = day
+    else if (words && LABELS.test(name)) tags.push(...(labels.length ? labels : words.split(',')))
+    else extra.push([key ?? name, value])
+  }
+  return { ...days, tags, extra }
+}
+const fieldsOf = (
   said: readonly [string, string][],
   kinds?: ReadonlyMap<string, Kind>,
   keys?: ReadonlyMap<string, string>,
-): Meta {
-  const meta: Meta = {}
-  const extra: [string, Property][] = []
-  const tags: string[] = []
-  for (const [name, value] of said) {
-    const plain = value.trim()
-    if (!plain) continue
-    const key = keys?.get(name)
-    if (MADE.test(name) && !meta.date && (key ?? 'date') === 'date') {
-      const day = dayOf(plain)
-      if (day) {
-        meta.date = day
-        continue
-      }
-    }
-    if (CHANGED.test(name) && !meta.updated && (key ?? 'updated') === 'updated') {
-      const day = dayOf(plain)
-      if (day) {
-        meta.updated = day
-        continue
-      }
-    }
-    if (LABELS.test(name)) {
-      tags.push(...plain.split(',').map((one) => one.trim()))
-      continue
-    }
-    extra.push([key ?? name, valueAs(kinds?.get(name) ?? kindOf([plain]), plain)])
-  }
-  if (tags.length) meta.tags = tags
-  if (extra.length) meta.extra = extra
-  return meta
-}
+): Field[] =>
+  said.flatMap(([name, value]) => {
+    const words = value.trim()
+    if (!words) return []
+    return [{ name, words, key: keys?.get(name), value: valueAs(kinds?.get(name) ?? kindOf([words]), words) }]
+  })
 async function readNotionHtml(sources: readonly Source[]): Promise<ImportPlan> {
   const names = new Names()
-  let pages = 0
   const owners = new Map<string, string>()
   for (const one of sources) {
     if (HTML.test(one.path) && !isIndex(one.path)) owners.set(one.path.replace(HTML, ''), one.path)
@@ -357,29 +329,22 @@ async function readNotionHtml(sources: readonly Source[]): Promise<ImportPlan> {
     place: (source) => {
       if (isIndex(source.path)) return { to: null }
       if (!HTML.test(source.path)) return { to: placeOf(source.path) }
-      pages += 1
       return {
         to: placeOf(source.path),
         read: (text) => {
           const said = notionHtml(text)
-          return {
-            text: pageMarkdown(said.html),
-            title: null,
-            meta: said.meta,
-          }
+          return { text: pageMarkdown(said.html), title: null, meta: said.meta }
         },
       }
     },
   })
-  if (pages) {
-    plan.lost.push(`${pages} pages came as HTML, so their words are kept and their look is not`)
-  }
+  plan.lost.push(...htmlLine(owners.size))
   return plan
 }
 function notionHtml(text: string): { html: string; meta: Meta } {
   const page = pageOf(text)
   const table = page.querySelector<HTMLTableElement>('table.properties')
-  const meta = table ? propertiesTable(table) : {}
+  const meta = metaOf([...(table?.rows ?? [])].flatMap(tableField))
   table?.remove()
   for (const box of page.querySelectorAll('div.checkbox')) {
     const on = box.classList.contains('checkbox-on')
@@ -394,54 +359,26 @@ function notionHtml(text: string): { html: string; meta: Meta } {
   }
   return { html: page.innerHTML, meta }
 }
-function propertiesTable(table: HTMLTableElement): Meta {
-  const meta: Meta = {}
-  const extra: [string, Property][] = []
-  const tags: string[] = []
-  for (const row of table.rows) {
-    const type = /property-row-(\S+)/.exec(row.className)?.[1] ?? 'text'
-    const name = wordsIn(row.querySelector('th'))
-    const cell = row.querySelector('td')
-    if (!name || !cell) continue
-    if (type === 'checkbox') {
-      extra.push([name, !!cell.querySelector('.checkbox-on')])
-      continue
-    }
-    const labels = [...cell.querySelectorAll('span.selected-value')].map(wordsIn).filter(Boolean)
-    const plain = wordsIn(cell).replace(/^@/, '')
-    if (!plain) continue
-    if (MADE.test(name) || CHANGED.test(name)) {
-      const day = notionDate(plain)?.slice(0, 10) ?? dayOf(plain)
-      if (day && MADE.test(name) && !meta.date) {
-        meta.date = day
-        continue
-      }
-      if (day && CHANGED.test(name) && !meta.updated) {
-        meta.updated = day
-        continue
-      }
-    }
-    if (LABELS.test(name)) {
-      tags.push(...(labels.length ? labels : plain.split(',').map((one) => one.trim())))
-      continue
-    }
-    if (type === 'multi_select' && labels.length) extra.push([name, labels])
-    else if (labels.length) extra.push([name, labels.join(', ')])
-    else if (type === 'date') extra.push([name, valueAs('date', plain)])
-    else if (type === 'number') extra.push([name, valueAs('number', plain)])
-    else extra.push([name, (type === 'relation' ? relationIn(cell) : null) ?? plain])
-  }
-  if (tags.length) meta.tags = tags
-  if (extra.length) meta.extra = extra
-  return meta
+function tableField(row: HTMLTableRowElement): Field[] {
+  const type = /property-row-(\S+)/.exec(row.className)?.[1] ?? 'text'
+  const name = wordsIn(row.querySelector('th'))
+  const cell = row.querySelector('td')
+  if (!name || !cell) return []
+  if (type === 'checkbox') return [{ name, value: !!cell.querySelector('.checkbox-on') }]
+  const labels = [...cell.querySelectorAll('span.selected-value')].map(wordsIn).filter(Boolean)
+  const words = wordsIn(cell).replace(/^@/, '')
+  if (!words) return []
+  const plain = type === 'date' || type === 'number' ? valueAs(type, words) : words
+  const listed = type === 'multi_select' ? labels : labels.join(', ')
+  const value = labels.length ? listed : ((type === 'relation' ? relationIn(cell) : null) ?? plain)
+  return [{ name, words, labels, value }]
 }
 function relationIn(cell: Element): string[] | null {
   const links: string[] = []
   for (const one of cell.querySelectorAll('a')) {
     const href = one.getAttribute('href') ?? ''
     if (!HTML.test(href) || /^[a-z][a-z0-9+.-]*:/i.test(href)) return null
-    const name = decoded(href.split('/').pop() ?? href)
-    links.push(pageLink(safeName(withoutNotionId(name.replace(HTML, '')))))
+    links.push(pageLink(pageName(href)))
   }
   return links.length ? links : null
 }

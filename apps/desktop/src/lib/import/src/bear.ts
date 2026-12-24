@@ -1,85 +1,62 @@
 import { wikilinkCannotName } from '@orden/markdown/links'
-import { relativePath } from '../../platform/src/api'
+import { asRecord, folderOf, isRecord, nameOf, relativePath } from '../../platform/src/api'
 import { convertTags, outsideCode } from './convert'
+import { archivedLine, binnedLine, lostLine } from './counted'
 import { dayOf, type Meta } from './meta'
+import { joined } from './names'
 import { readPlain } from './plain'
 import type { ImportPlan } from './plan'
+import { parsedJson, text } from './said'
 import type { Source } from './sources'
-import { counted } from './counted'
 import { linkPath } from './words'
 
-const ARCHIVE = 'Archive'
 const BUNDLE = /^(.*?\.textbundle)(?:\/|$)/i
+const NOTE = /\.(textbundle|md|markdown|txt)$/i
 interface Info {
   id: string | null
   meta: Meta
-  trashed: boolean
-  archived: boolean
-  locked: boolean
+  state: 'trashed' | 'locked' | 'archived' | null
 }
 export async function readBear(sources: readonly Source[]): Promise<ImportPlan> {
   const unwrapped = withoutBackupFolder(sources)
   const infos = await bundleInfos(unwrapped)
-  const lost: string[] = []
-  let trashed = 0
-  let archived = 0
-  let locked = 0
-  for (const info of infos.values()) {
-    if (info.trashed) trashed += 1
-    else if (info.locked) locked += 1
-    else if (info.archived) archived += 1
-  }
-  const placed = unwrapped.map((source) => {
-    const info = infoOf(infos, source.path)
-    if (!info?.archived || info.trashed || info.locked) return source
-    return { ...source, path: `${ARCHIVE}/${source.path}` }
-  })
-  const moved = new Map<string, Info>()
-  for (const [bundle, info] of infos) {
-    const archivedHere = info.archived && !info.trashed && !info.locked
-    moved.set(archivedHere ? `${ARCHIVE}/${bundle}` : bundle, info)
-  }
+  const count = (state: Info['state']) => [...infos.values()].filter((one) => one.state === state).length
+  const archived = (path: string) => infoOf(infos, path)?.state === 'archived'
+  const placed = unwrapped.map((one) => (archived(one.path) ? { ...one, path: joined('Archive', one.path) } : one))
+  const moved = new Map([...infos].map(([path, info]) => [archived(path) ? joined('Archive', path) : path, info]))
   const notes = noteIndex(placed, moved)
   const plan = await readPlain(placed, {
     format: 'bear',
     skip: (path) => {
-      const info = infoOf(moved, path)
-      if (info && (info.trashed || info.locked)) return true
-      return moved.size > 0 && /^(?:tags|backup)\.json$/i.test(path.split('/').pop() ?? '')
+      const state = infoOf(moved, path)?.state
+      return (
+        state === 'trashed' || state === 'locked' || (moved.size > 0 && /^(?:tags|backup)\.json$/i.test(nameOf(path)))
+      )
     },
-    words: (text, source) => bearWords(text, source.path, notes),
+    words: (words, source) => bearWords(words, source.path, notes),
     meta: (source) => infoOf(moved, source.path)?.meta,
   })
-  if (trashed) {
-    lost.push(counted(trashed, 'note was', 'notes were') + ` in the bin and ${trashed === 1 ? 'stays' : 'stay'} there`)
-  }
-  if (locked) {
-    lost.push(counted(locked, 'note is', 'notes are') + ' behind a password, which nothing but Bear can open')
-  }
-  if (archived) {
-    lost.push(counted(archived, 'archived note is', 'archived notes are') + ' in a folder called Archive')
-  }
-  plan.lost.push(...lost)
+  plan.lost.push(
+    ...binnedLine(count('trashed')),
+    ...lostLine(count('locked'), 'note is', 'notes are', ' behind a password, which nothing but Bear can open'),
+    ...archivedLine(count('archived')),
+  )
   return plan
 }
-export const bearTags = (text: string): string => convertTags(text).text
 const UNDERLINE = /(?<![~\\\w/])~([^~\s\\](?:[^~\n]*[^~\s\\])?)~(?![~\w/])/g
 const COLONS = /(?<![\w:])::([^\s:](?:[^:\n]*[^\s:])?)::(?![\w:])/g
 const NOTE_LINK = /\]\((bear:\/\/x-callback-url\/open-note\?[^)\s]*)\)/g
 const WIKILINK = /(?<!\\)(!?)\[\[([^\]\n|#]+)((?:\|[^\]\n]*)?)\]\]/g
 const UNLINKABLE_NAME = /(?<!\\)!?\[\[([^\]\n|]*[#^[][^\]\n|]*)((?:\|[^\]\n]*)?)\]\]/g
-export function bearWords(text: string, from = '', notes: NoteIndex = EMPTY): string {
-  const tagged = bearTags(text)
-  return outsideCode(tagged, (words) =>
-    words
+export function bearWords(words: string, from = '', notes: NoteIndex = noteIndex([], new Map())): string {
+  const linkTo = (to: string) => `](${linkPath(relativePath(folderOf(from), to))})`
+  return outsideCode(convertTags(words).text, (plain) =>
+    plain
       .replace(UNDERLINE, '<u>$1</u>')
       .replace(COLONS, '==$1==')
       .replace(UNLINKABLE_NAME, (whole, target: string, shown: string) => {
         const to = notes.named(target)
-        if (!to) return whole
-        const folder = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : ''
-        const words = (shown.slice(1) || target).replace(/[[\]\\]/g, (one) => `\\${one}`)
-        return `[${words}](${linkPath(relativePath(folder, to))})`
+        return to ? `[${(shown.slice(1) || target).replace(/[[\]\\]/g, (one) => `\\${one}`)}${linkTo(to)}` : whole
       })
       .replace(WIKILINK, (whole, bang: string, target: string, shown: string) => {
         const heading = notes.heading(target)
@@ -87,9 +64,7 @@ export function bearWords(text: string, from = '', notes: NoteIndex = EMPTY): st
       })
       .replace(NOTE_LINK, (whole, address: string) => {
         const to = notes.find(address)
-        if (!to) return whole
-        const folder = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : ''
-        return `](${linkPath(relativePath(folder, to))})`
+        return to ? linkTo(to) : whole
       }),
   )
 }
@@ -98,89 +73,55 @@ interface NoteIndex {
   heading(target: string): string | null
   named(target: string): string | null
 }
-const EMPTY: NoteIndex = { find: () => null, heading: () => null, named: () => null }
 function noteIndex(sources: readonly Source[], infos: ReadonlyMap<string, Info>): NoteIndex {
   const byId = new Map<string, string>()
   const byTitle = new Map<string, string>()
   const notes: string[] = []
-  for (const source of sources) {
-    if (!/\.(md|markdown|txt)$/i.test(source.path)) continue
-    const bundle = BUNDLE.exec(source.path)?.[1]
-    const info = bundle === undefined ? undefined : infos.get(bundle)
-    if (info?.id) byId.set(info.id.toUpperCase(), source.path)
-    const named = (bundle ?? source.path).split('/').pop() ?? ''
-    const title = named.replace(/\.(textbundle|md|markdown|txt)$/i, '').toLowerCase()
-    if (!byTitle.has(title)) byTitle.set(title, source.path)
-    notes.push((bundle ?? source.path).replace(/\.(textbundle|md|markdown|txt)$/i, '').toLowerCase())
+  for (const { path } of sources) {
+    if (!/\.(md|markdown|txt)$/i.test(path)) continue
+    const id = infoOf(infos, path)?.id
+    if (id) byId.set(id.toUpperCase(), path)
+    const note = (BUNDLE.exec(path)?.[1] ?? path).replace(NOTE, '').toLowerCase()
+    if (!byTitle.has(nameOf(note))) byTitle.set(nameOf(note), path)
+    notes.push(note)
   }
   return {
     find(address) {
-      let params: URLSearchParams
-      try {
-        params = new URL(address).searchParams
-      } catch {
-        return null
-      }
+      const params = new URL(address).searchParams
       const id = params.get('id')
       if (id) return byId.get(id.toUpperCase()) ?? null
-      const title = params.get('title')
-      return title ? (byTitle.get(title.toLowerCase()) ?? null) : null
+      return byTitle.get(params.get('title')?.toLowerCase() ?? '') ?? null
     },
-    named(target) {
-      return wikilinkCannotName(target) ? (byTitle.get(target.trim().toLowerCase()) ?? null) : null
-    },
+    named: (target) => (wikilinkCannotName(target) ? (byTitle.get(target.trim().toLowerCase()) ?? null) : null),
     heading(target) {
       const slash = target.indexOf('/')
-      if (slash <= 0) return null
       const wanted = target.trim().toLowerCase()
-      if (notes.some((one) => one === wanted || one.endsWith(`/${wanted}`))) return null
-      const note = target.slice(0, slash)
-      if (!byTitle.has(note.trim().toLowerCase())) return null
-      return `${note.trim()}#${target.slice(slash + 1).trim()}`
+      if (slash <= 0 || notes.some((one) => one === wanted || one.endsWith(`/${wanted}`))) return null
+      const note = target.slice(0, slash).trim()
+      return byTitle.has(note.toLowerCase()) ? `${note}#${target.slice(slash + 1).trim()}` : null
     },
   }
 }
 function withoutBackupFolder(sources: readonly Source[]): readonly Source[] {
-  const top = sources[0]?.path.split('/')[0] ?? ''
-  if (!/\.bear2bk$/i.test(top)) return sources
-  if (!sources.every((one) => one.path.startsWith(`${top}/`))) return sources
-  return sources.map((one) => ({ ...one, path: one.path.slice(top.length + 1) }))
+  const top = `${sources[0]?.path.split('/')[0] ?? ''}/`
+  if (!/\.bear2bk\/$/i.test(top) || !sources.every((one) => one.path.startsWith(top))) return sources
+  return sources.map((one) => ({ ...one, path: one.path.slice(top.length) }))
 }
 async function bundleInfos(sources: readonly Source[]): Promise<Map<string, Info>> {
   const infos = new Map<string, Info>()
   for (const source of sources) {
     const bundle = /^(.*\.textbundle)\/info\.json$/i.exec(source.path)?.[1]
     if (bundle === undefined) continue
-    let said: unknown
-    try {
-      said = JSON.parse(await source.text())
-    } catch {
-      continue
-    }
-    const bear = record(record(said)?.['net.shinyfrog.bear'])
-    if (!bear) continue
-    const made = dayOf(text(bear.creationDate))
-    const changed = dayOf(text(bear.modificationDate))
-    const meta: Meta = {}
-    if (made) meta.date = made
-    if (changed) meta.updated = changed
+    const bear = asRecord(parsedJson(await source.text()))['net.shinyfrog.bear']
+    if (!isRecord(bear)) continue
     infos.set(bundle, {
       id: text(bear.uniqueIdentifier),
-      meta,
-      trashed: flag(bear.trashed),
-      archived: flag(bear.archived),
-      locked: flag(bear.encrypted),
+      meta: { date: dayOf(bear.creationDate), updated: dayOf(bear.modificationDate) },
+      state: flag(bear.trashed) ? 'trashed' : flag(bear.encrypted) ? 'locked' : flag(bear.archived) ? 'archived' : null,
     })
   }
   return infos
 }
-function infoOf(infos: ReadonlyMap<string, Info>, path: string): Info | undefined {
-  const bundle = BUNDLE.exec(path)?.[1]
-  return bundle === undefined ? undefined : infos.get(bundle)
-}
-const record = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
-function text(value: unknown): string | null {
-  return typeof value === 'string' && value ? value : null
-}
+const infoOf = (infos: ReadonlyMap<string, Info>, path: string): Info | undefined =>
+  infos.get(BUNDLE.exec(path)?.[1] ?? '')
 const flag = (value: unknown): boolean => value === 1 || value === true || value === '1'
