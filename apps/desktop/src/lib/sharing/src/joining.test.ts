@@ -776,6 +776,24 @@ describe('a link to a whole space that is slow to come (lxorb/orden-issues#1944)
     joining.dismiss()
     expect(joining.covering).toBe(false)
   })
+  test('opens the space once, when it is tried again while the space is still on its way (lxorb/orden-issues#3042)', async () => {
+    let known = false
+    let answer = (): void => undefined
+    await servedStore((root) => (known && root === '/Plans' ? 'space-1' : null))
+    world.gate = new Promise<void>((done) => (answer = done))
+    const started = joining.start()
+    await ran(started, 15_000)
+    answer()
+    expect(await ran(started, 15_500)).toBe(false)
+    expect(joining.step).toBe('unreached')
+    await joining.retry()
+    known = true
+    expect(await ran(started, 5_000)).toBe(true)
+    expect(world.asked).toHaveLength(1)
+    expect(world.shown).toBe('here')
+    expect(joining.step).toBeNull()
+    expect(joining.covering).toBe(false)
+  })
   test('says so when the link is never even looked at, and opens it when tried again', async () => {
     joining.watch()
     await vi.advanceTimersByTimeAsync(29_000)

@@ -28,9 +28,8 @@ class Joining {
   arriving = $state(typeof location !== 'undefined' && PATH.test(location.pathname))
   link = $state.raw<{ token: string; root: string } | null>(null)
   private opened = $state(false)
-  private landing = $state(false)
   get covering(): boolean {
-    return this.arriving && !this.closed && (!this.opened || this.busy || this.landing || this.step !== null)
+    return this.arriving && !this.closed && (!this.opened || this.busy || this.step !== null)
   }
   get aside(): boolean {
     return this.closed && (this.step === 'asking' || this.step === 'waiting')
@@ -50,11 +49,23 @@ class Joining {
   }
   private stalled() {
     this.stall = undefined
-    if (!this.covering || (this.step !== null && !this.landing)) return
+    if (!this.covering || this.step !== null) return
     this.error = TOO_LONG
     this.step = 'unreached'
   }
-  async start() {
+  private async walk(steps: () => Promise<void>) {
+    if (this.busy) return
+    this.busy = true
+    try {
+      await steps()
+    } finally {
+      this.busy = false
+    }
+  }
+  start() {
+    return this.walk(() => this.begin())
+  }
+  private async begin() {
     const found = PATH.exec(window.location.pathname)
     if (!found?.[1]) {
       this.arriving = false
@@ -67,23 +78,21 @@ class Joining {
     await this.open(this.token)
   }
   async retry() {
-    const token = this.token
-    if (this.step !== 'unreached' || this.busy) return
-    this.error = null
-    if (!token) {
-      this.step = null
-      await this.start()
-      return
-    }
-    if (this.invitation) await this.walkThrough()
-    else await this.open(token)
+    if (this.step !== 'unreached') return
+    await this.walk(async () => {
+      this.error = null
+      if (!this.token) {
+        this.step = null
+        await this.begin()
+      } else if (this.invitation) await this.join()
+      else await this.open(this.token)
+    })
   }
   private async heard<T>(
     token: string,
     ask: () => Promise<T>,
     refused: (error: unknown) => Promise<void> | void,
   ): Promise<T | null> {
-    this.busy = true
     try {
       const said = await ask()
       return this.token === token ? said : null
@@ -96,8 +105,6 @@ class Joining {
         else if (this.step !== 'asking') this.step = 'unreached'
       }
       return null
-    } finally {
-      this.busy = false
     }
   }
   private async open(token: string) {
@@ -113,7 +120,7 @@ class Joining {
     if (!invitation) return
     this.invitation = invitation
     if (invitation.asks && !account.signedIn) this.step = 'asking'
-    else await this.walkThrough()
+    else await this.join()
   }
   private async resume() {
     const held = storedText(WAITING_KEY)
@@ -128,16 +135,19 @@ class Joining {
       quietly(error)
       return null
     })
-    await this.walkThrough()
+    await this.join()
   }
   async tell() {
     if (!this.told.trim()) return
     await this.walkThrough()
   }
-  async walkThrough(guest?: string) {
-    const token = this.token
+  walkThrough() {
+    return this.walk(() => this.join())
+  }
+  private async join(guest?: string) {
+    const { token } = this
+    if (!token) return
     const again = this.step === 'waiting'
-    if (!token || this.busy) return
     if (this.invitation?.signIn && !account.user) {
       this.over(null)
       account.form.ask()
@@ -163,21 +173,13 @@ class Joining {
       },
     )
     if (!joined) return
-    if (!signIn && account.signIn) await this.walkThrough(joined.token)
-    else await this.landed(joined, asked)
+    if (!signIn && account.signIn) await this.join(joined.token)
+    else await this.settle(joined, asked)
   }
   private over(step: 'gone' | 'declined' | null) {
     this.stopAsking()
     this.step = step
     this.closed = false
-  }
-  private async landed(joined: Joined, asked: Asked) {
-    this.landing = true
-    try {
-      await this.settle(joined, asked)
-    } finally {
-      this.landing = false
-    }
   }
   private async settle(joined: Joined, asked: Asked) {
     if (joined.code && joined.email) {
@@ -185,7 +187,7 @@ class Joining {
       return
     }
     if (joined.token && !(await account.arrive(asked, joined.token, joined))) {
-      await this.walkThrough()
+      await this.join()
       return
     }
     if (!joined.token && joined.guest) account.heardGuest(joined.guest)
