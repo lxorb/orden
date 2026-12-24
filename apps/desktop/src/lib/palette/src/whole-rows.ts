@@ -4,14 +4,9 @@ export function cutAt(
   room: number,
   padEnd: number,
 ): number | null {
-  const last = bottoms.at(-1)
-  if (last === undefined || last + padEnd <= room) return null
-  let fits = -1
-  for (let at = 0; at < bottoms.length; at++) {
-    if ((bottoms[at] ?? 0) + padEnd <= room) fits = at
-  }
-  while (fits >= 0 && headings[fits]) fits--
-  return fits < 0 ? null : (bottoms[fits] ?? 0) + padEnd
+  if ((bottoms.at(-1) ?? 0) + padEnd <= room) return null
+  const fits = bottoms.filter((bottom, at) => !headings[at] && bottom + padEnd <= room).at(-1)
+  return fits === undefined ? null : fits + padEnd
 }
 export function wholeRows(list: HTMLElement, _rows?: unknown) {
   const fit = () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { candidates, headingCandidates, resting, rowKey } from './kinds'
+import { candidates, headingCandidates, resting } from './kinds'
 import { MOST_PLACES, ranked } from '../../matching/src/api'
 import { command, file, named, NOW, ROOT, setting, tab, visit, world } from './world.fixture'
 
@@ -107,7 +107,7 @@ describe('one row per place', () => {
       }),
     )
     const [first] = found
-    expect(first?.kind === 'note' && first.entry.path).toBe(`${ROOT}/Uni/Plan.md`)
+    expect(first?.path).toBe(`${ROOT}/Uni/Plan.md`)
     expect(found.map(named)).toContain('bookmark Plan B')
   })
   test('a bookmarked heading reads as its words, and still opens at the heading as written (#2443)', () => {
@@ -149,26 +149,35 @@ describe('a field with nothing typed', () => {
     expect(rows.map(named)).toEqual(['Plan', 'Lecture 3'])
   })
 })
-describe('what a row is counted under', () => {
-  test('is the same for a note open or not', () => {
-    const note = file('Plan.md')
-    expect(rowKey({ kind: 'note', entry: note, folder: null, shared: false })).toBe(
-      rowKey({
-        kind: 'tab',
-        tab: tab('x', 'Plan', { path: note.path }),
-        folder: null,
-        shared: false,
-      }),
-    )
+describe('a row of the list', () => {
+  test('is counted under the same key whether the note is open or not', () => {
+    const plan = `${ROOT}/Plan.md`
+    const [note] = candidates(world({ files: [file('Plan.md')] }))
+    const [open] = candidates(world({ tabs: [tab('x', 'Plan', { path: plan })] }))
+    expect(note?.key).toBe(`note:${plan}`)
+    expect(open?.key).toBe(note?.key)
   })
-  test('is nothing for a place in the note or a note not made yet', () => {
-    expect(rowKey({ kind: 'place', line: 1, text: 'Intro', depth: 0, hint: null })).toBeNull()
-    expect(rowKey({ kind: 'make', make: { folder: '', name: 'X.md' } })).toBeNull()
+  test('is there once, though a feature offers its command twice, and then the ticked one', () => {
+    const twice = (checked: boolean) => command('theme:contrast', 'Theme: Contrast', { checked })
+    const rows = candidates(world({ commands: [twice(false), twice(true), twice(false)] })).map((one) => one.item)
+    expect(rows.map((row) => row.kind === 'command' && row.command.checked)).toEqual([true])
+  })
+  test('is there for each of two commands that read the same', () => {
+    const commands = [command('ai-account:work', 'AI account'), command('ai-account:home', 'AI account')]
+    expect(candidates(world({ commands }))).toHaveLength(2)
+  })
+  test('is there once for a note that lies in two spaces, one inside the other', () => {
+    const files = [file('Uni/Plan.md')]
+    expect(candidates(world({ files, elsewhere: [{ root: `${ROOT}/Uni`, files }] }))).toHaveLength(1)
+  })
+  test('is there for each heading, also where two read the same', () => {
+    const again = [3, 9].map((line) => ({ line, text: 'Solution', level: 2 }))
+    const names = headingCandidates(again, true).map((one) => one.item.name)
+    expect(new Set(names).size).toBe(2)
   })
 })
 describe('the rows built again while the palette is open', () => {
-  const readOf = (all: ReturnType<typeof candidates>, path: string) =>
-    all.find((one) => one.item.kind === 'note' && one.item.entry.path === path)?.also
+  const readOf = (all: ReturnType<typeof candidates>, path: string) => all.find((one) => one.item.path === path)?.also
   test('read only the notes whose entries changed', () => {
     const [plan, lecture, tax] = [file('Plan.md'), file('Uni/Lecture 3.md'), file('Home/Tax.md')]
     const before = candidates(world({ files: [plan, lecture, tax] }))
@@ -183,7 +192,7 @@ describe('the rows built again while the palette is open', () => {
     candidates(world({ files }))
     const again = candidates(world({ files, recent: [`${ROOT}/Plan.md`, `${ROOT}/Home/Tax.md`] }))
     const notes = again.flatMap((one) => (one.item.kind === 'note' ? [one.item] : []))
-    expect(notes.map((one) => one.entry.name)).toEqual(['Plan.md', 'Tax.md', 'Plan.md'])
+    expect(notes.map((one) => one.path.replace(/^.*\//, ''))).toEqual(['Plan.md', 'Tax.md', 'Plan.md'])
     expect(notes.map((one) => one.shared)).toEqual([true, false, true])
   })
 })
@@ -214,13 +223,13 @@ describe('the headings of the note in front', () => {
     ]
     const rows = headingCandidates(marked, true)
     expect(rows.map((one) => one.item)).toEqual([
-      { kind: 'place', line: 7, text: 'See the plan and Tax forms', depth: 0, hint: null },
+      { kind: 'place', key: null, name: 'place:7', line: 7, label: 'See the plan and Tax forms', depth: 0 },
     ])
     expect(ranked('plan and tax', rows).map(named)).toEqual(['# See the plan and Tax forms'])
   })
   test('sit under one another behind `#`', () => {
     const rows = headingCandidates(HEADINGS, true).map((one) => one.item)
-    expect(rows.map((row) => (row.kind === 'place' ? row.depth : -1))).toEqual([0, 1])
+    expect(rows.map((row) => row.depth)).toEqual([0, 1])
   })
 })
 describe('a command found by its other words (#1049)', () => {
@@ -261,7 +270,7 @@ describe('hosts', () => {
     expect(ranked('home', all).map(named)).toEqual(['hosts Home', 'host pi', 'host nas'])
     const group = all.find((one) => one.item.kind === 'group')?.item
     expect(group?.kind === 'group' && group.hosts.map((one) => one.id)).toEqual(['pi', 'nas'])
-    expect(group && rowKey(group)).toBe('hosts:Home')
+    expect(group?.key).toBe('hosts:Home')
     expect(all.filter((one) => one.item.kind === 'group')).toHaveLength(1)
   })
 })

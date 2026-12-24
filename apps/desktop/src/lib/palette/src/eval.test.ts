@@ -1,5 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
-import type { Row } from './rows'
+import { expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -10,8 +9,6 @@ const { paletteCommands } = await import('../../commands/src/api')
 const { preferences } = await import('../../settings/src/preferences')
 const { places } = await import('../../settings/src/places')
 const { sections } = await import('../../settings/src/sections')
-const { rank, recentFirst } = await import('../../ui-kit/src/fuzzy')
-const { shownName } = await import('@orden/markdown/note-name')
 const { candidates } = await import('./kinds')
 const { ranked } = await import('../../matching/src/api')
 const { settingRows } = await import('../../settings/src/palette-rows')
@@ -122,39 +119,8 @@ const CASES: [string, string, 1 | 3][] = [
   ['setings', '> Settings', 1],
 ]
 const ALL = candidates(WORLD)
-function placeOf(expected: string, rows: readonly Row[]): number | null {
-  const at = rows.map(named).indexOf(expected)
-  return at < 0 ? null : at + 1
-}
-function before(query: string): Row[] {
-  const where = (path: string) => path.slice(ROOT.length + 1)
-  return rank(
-    query,
-    recentFirst(FILES, WORLD.recent, (one) => one.path),
-    (one) => [shownName(one.name), shownName(where(one.path))],
-  ).map((entry): Row => ({ kind: 'note', entry, folder: null, shared: false }))
-}
-describe('what the palette puts first', () => {
-  const results = CASES.map(([query, expected, within]) => {
-    const now = placeOf(expected, ranked(query, ALL))
-    const then = placeOf(expected.replace(/^tab /, ''), before(query))
-    return { query, expected, within, now, then }
-  })
-  if (process.env.ORDEN_EVAL === '1') {
-    const shown = (at: number | null) => (at === null ? '-' : String(at))
-    for (const one of results) {
-      console.log(
-        `${one.query.padEnd(14)} ${one.expected.padEnd(48)} now ${shown(one.now).padStart(2)}  before ${shown(one.then).padStart(2)}`,
-      )
-    }
-    const rate = (key: 'now' | 'then', within: number) =>
-      results.filter((one) => one[key] !== null && one[key] <= within).length / results.length
-    console.log(
-      `top 1: now ${rate('now', 1).toFixed(2)} before ${rate('then', 1).toFixed(2)}; top 3: now ${rate('now', 3).toFixed(2)} before ${rate('then', 3).toFixed(2)}`,
-    )
-  }
-  test.each(results)('$query finds $expected', ({ now, within }) => {
-    expect(now).not.toBeNull()
-    expect(now).toBeLessThanOrEqual(within)
-  })
+test.each(CASES)('%s finds %s', (query, expected, within) => {
+  const at = ranked(query, ALL).map(named).indexOf(expected)
+  expect(at).toBeGreaterThanOrEqual(0)
+  expect(at).toBeLessThan(within)
 })

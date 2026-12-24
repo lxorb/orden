@@ -1,7 +1,7 @@
 import { withLook } from '../../../../test/look'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { SCOPE_KEY } from './scope'
+import { scope, SCOPE_KEY } from './mode'
 import { settle } from '../../../../test/effects/settle'
 import { Disk } from '../../../../test/disk'
 
@@ -28,20 +28,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => {
     }),
   }
 })
-vi.mock('../../commands/src/api', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../commands/src/api')>()
-  const run = () => undefined
-  return {
-    ...real,
-    paletteCommands: (...given: Parameters<typeof real.paletteCommands>) => [
-      ...real.paletteCommands(...given),
-      { id: 'theme-kestrel', label: 'Theme: Kestrel', run, checked: true },
-      { id: 'theme-kestrel', label: 'Theme: Kestrel', run, checked: true },
-      { id: 'ai-account:work', label: 'AI account: Claude, API key', run },
-      { id: 'ai-account:home', label: 'AI account: Claude, API key', run },
-    ],
-  }
-})
 Element.prototype.animate = () =>
   ({
     cancel: () => undefined,
@@ -56,6 +42,7 @@ Element.prototype.animate = () =>
 Element.prototype.scrollIntoView = () => undefined
 const { acrossStarting, spaceSets, workspace } = await import('../../workspace/src/api')
 await (await acrossStarting()).startAcross()
+const { frecency } = await import('../../matching/src/api')
 const { default: Palette } = await (await import('./api')).loadPalette()
 await (await import('@orden/contracts')).registered()
 const OLD = { id: 'old', name: 'Old', root: '/notes/Old' }
@@ -82,7 +69,6 @@ const rows = () =>
   [...target.querySelectorAll('[role="option"]')].map((one) => ({
     label: one.querySelector('.orden-row-label')?.textContent ?? '',
     from: one.querySelector('.from')?.textContent ?? null,
-    ticked: one.querySelector('.tick') !== null,
   }))
 beforeAll(async () => {
   await spaceSets()
@@ -101,6 +87,7 @@ beforeEach(async () => {
   workspace.openBlank('Mountain hut', '# Mountain hut')
   await workspace.loadTree()
   localStorage.clear()
+  scope.reread()
   workspace.archivedSpaces.set(OLD.root, false)
   target = document.createElement('div')
   document.body.append(target)
@@ -127,7 +114,7 @@ describe('the chip', () => {
     expect(localStorage.getItem(SCOPE_KEY)).toBe('all')
   })
   test('is not there with one space, and no row names its space', () => {
-    localStorage.setItem(SCOPE_KEY, 'here')
+    scope.change(() => 'here')
     workspace.archivedSpaces.set(OLD.root, true)
     shown()
     typed('Mountain')
@@ -145,30 +132,13 @@ describe('what is searched', () => {
     expect(found.find((one) => one.label === 'Mountain hut')?.from).toMatch(/Work$/)
   })
   test('only this space: a tab of another space is not listed, and no row names its space', () => {
-    localStorage.setItem(SCOPE_KEY, 'here')
+    scope.change(() => 'here')
     shown()
     typed('Mountain')
     const found = rows()
     expect(found.map((one) => one.label)).toContain('Mountain hut')
     expect(found.map((one) => one.label)).not.toContain('Mountains')
     expect(found.filter((one) => one.from !== null)).toEqual([])
-  })
-})
-describe('a row', () => {
-  test('is listed once though its command is offered twice', () => {
-    shown()
-    for (const words of ['Kestrel', '>Kestrel']) {
-      typed(words)
-      const same = rows().filter((one) => one.label === 'Theme: Kestrel')
-      expect(same).toEqual([{ label: 'Theme: Kestrel', from: null, ticked: true }])
-    }
-  })
-  test('of each of two commands that read the same is kept, so neither becomes unreachable', () => {
-    shown()
-    for (const words of ['AI account', '>AI account']) {
-      typed(words)
-      expect(rows().filter((one) => one.label === 'AI account: Claude, API key')).toHaveLength(2)
-    }
   })
 })
 describe('another space', () => {
@@ -234,6 +204,18 @@ describe('another space', () => {
     expect(input.value).toBe('')
   })
 })
+test('a tab of an archived space is not listed, and is again once the space is unarchived', () => {
+  shown()
+  typed('Mountain')
+  const labels = () => rows().map((one) => one.label)
+  workspace.archivedSpaces.set(OLD.root, true)
+  flushSync()
+  expect(labels()).toContain('Mountain hut')
+  expect(labels()).not.toContain('Mountains')
+  workspace.archivedSpaces.set(OLD.root, false)
+  flushSync()
+  expect(labels()).toEqual(expect.arrayContaining(['Mountain hut', 'Mountains']))
+})
 describe('the row that is lit', () => {
   const lit = () => target.querySelector('.is-lit .orden-row-label')?.textContent ?? null
   const press = (key: string) => {
@@ -261,6 +243,19 @@ describe('the row that is lit', () => {
     expect(workspace.activeTabId).toBe(active)
     press('ArrowDown')
     expect(lit()).toBe(rows()[0]?.label)
+  })
+  test('goes on through a command that was used lately and is in the menu too', () => {
+    frecency.use('command:feedback')
+    shown()
+    const labels = rows().map((one) => one.label)
+    expect(labels.filter((one) => one === 'Send feedback')).toHaveLength(2)
+    const walked = labels.map(() => {
+      const now = lit()
+      press('ArrowDown')
+      return now
+    })
+    expect(walked).toEqual(labels)
+    expect(lit()).toBe(labels[0])
   })
   test('the one lit first stays lit though a better one comes in above it', async () => {
     shown()

@@ -1,7 +1,6 @@
 import type { Command } from '../../commands/src/api'
 import type { Visit } from '@orden/scan/visits'
-import type { World } from './kinds'
-import type { OpenTab, Row } from './rows'
+import type { OpenTab, Row, World } from './kinds'
 import type { Bookmark, PaletteSetting, Entry } from '@orden/contracts'
 
 export const ROOT = '/Space'
@@ -65,34 +64,24 @@ export function world(more: Partial<World> = {}): World {
     hosts: [],
     worth: () => 0,
     now: NOW,
+    addressOf: () => null,
+    elsewhere: [],
     ...more,
   }
 }
-export function named(row: Row): string {
-  switch (row.kind) {
-    case 'note':
-      return row.entry.name.replace(/\.md$/, '')
-    case 'tab':
-      return `tab ${row.tab.shown}`
-    case 'command':
-      return `> ${row.command.label}`
-    case 'bookmark':
-      return `bookmark ${row.label}`
-    case 'page':
-      return `page ${row.title}`
-    case 'setting':
-      return `setting ${row.setting.label}`
-    case 'place':
-      return `# ${row.text}`
-    case 'make':
-      return `new ${row.make.name}`
-    case 'address':
-      return `go ${row.address}`
-    case 'host':
-      return `host ${row.host.name}`
-    case 'group':
-      return `hosts ${row.group}`
-    case 'connect':
-      return `ssh ${row.said}`
-  }
+const SAID: Record<Row['kind'], string> = {
+  note: '',
+  tab: 'tab ',
+  command: '> ',
+  bookmark: 'bookmark ',
+  page: 'page ',
+  setting: 'setting ',
+  place: '# ',
+  make: 'new ',
+  address: 'go ',
+  host: 'host ',
+  group: 'hosts ',
+  connect: 'ssh ',
 }
+export const named = (row: Row): string =>
+  SAID[row.kind] + (row.kind === 'note' ? row.path.replace(/^.*\/|\.md$/g, '') : row.label)
