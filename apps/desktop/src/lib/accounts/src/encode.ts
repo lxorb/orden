@@ -19,16 +19,18 @@ export function turned(width: number, height: number, turns: number): [number, n
 export function decode(file: Blob): Promise<ImageBitmap> {
   return createImageBitmap(file, { imageOrientation: 'from-image' })
 }
+function blank(width: number, height: number) {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height })
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('no canvas')
+  return { canvas, context }
+}
 export function prepared(picture: ImageBitmap, turns: number): HTMLCanvasElement {
   const shrink = Math.min(1, LONGEST / Math.max(picture.width, picture.height))
   const width = Math.round(picture.width * shrink)
   const height = Math.round(picture.height * shrink)
   const [outWidth, outHeight] = turned(width, height, turns)
-  const canvas = document.createElement('canvas')
-  canvas.width = outWidth
-  canvas.height = outHeight
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('no canvas')
+  const { canvas, context } = blank(outWidth, outHeight)
   context.translate(outWidth / 2, outHeight / 2)
   context.rotate((turns % 4) * (Math.PI / 2))
   context.drawImage(picture, -width / 2, -height / 2, width, height)
@@ -40,11 +42,7 @@ export async function faceFrom(picture: HTMLCanvasElement, square: Square): Prom
   return { s, l }
 }
 function drawn(picture: HTMLCanvasElement, square: Square, size: number): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('no canvas')
+  const { canvas, context } = blank(size, size)
   context.imageSmoothingQuality = 'high'
   context.drawImage(picture, square.left, square.top, square.side, square.side, 0, 0, size, size)
   return canvas
@@ -57,10 +55,7 @@ async function encodedSmall(canvas: HTMLCanvasElement): Promise<Encoded> {
     const bytes = withoutMetadata(new Uint8Array(await kept.arrayBuffer()))
     if (!bytes) throw new Error('no picture')
     if (bytes.byteLength > MOST_BYTES) continue
-    return {
-      bytes: bytes.slice().buffer,
-      type: kept.type === 'image/webp' ? 'image/webp' : 'image/jpeg',
-    }
+    return { bytes: bytes.slice().buffer, type: kept === webp ? 'image/webp' : 'image/jpeg' }
   }
   throw new Error('that picture is too big')
 }

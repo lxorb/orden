@@ -44,18 +44,7 @@ export const faceMaking = () => import('./encode')
 export type { Square } from './encode'
 export const pictureCleaning = () => import('./without-metadata')
 export type { Avatar, Face, Presence, Status } from './face'
-export {
-  AVAILABILITIES,
-  availabilityOf,
-  AVAILABILITY_DETAILS,
-  AVAILABILITY_LOOKS,
-  type Availability,
-  presenceOfMine,
-  readAvailability,
-  shownAvailability,
-  stands,
-  wornAvailability,
-} from './availability'
+export * from './availability'
 export { arriving } from './arriving.svelte'
 export { connectors } from './connectors.svelte'
 export const retireChats = () => import('./retired')

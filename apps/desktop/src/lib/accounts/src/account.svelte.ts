@@ -12,6 +12,7 @@ import {
   isRecord,
   isString,
   Kept,
+  recordOf,
   forget,
   keep,
   amend,
@@ -56,10 +57,6 @@ interface SignedIn {
 }
 const GUEST = 'guest:'
 const guestId = (guest: Guest): string => GUEST + guest.id
-const namesIn = (saved: unknown): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(isRecord(saved) ? saved : {}).filter((one): one is [string, string] => isString(one[1])),
-  )
 function knownIn(saved: unknown): Known | null {
   if (!isRecord(saved) || !isString(saved.id) || !isString(saved.email)) return null
   return { id: saved.id, email: saved.email, name: isString(saved.name) ? saved.name : null }
@@ -102,7 +99,7 @@ class Holder extends SpaceList {
   heardGuest(guest: Guest) {
     if (this.token && (this.who ?? guestId(guest)) === guestId(guest)) this.visitor = guest
   }
-  private readonly became = new Kept(BECAME, namesIn)
+  private readonly became = new Kept(BECAME, (saved) => recordOf(saved, isString))
   readonly who = $derived.by((): string | null => {
     if (this.user) return this.user.id
     if (this.guest) return guestId(this.guest)
