@@ -35,8 +35,10 @@ async function ask(path: string, options: { method?: string; body?: unknown } = 
 const answered = async (path: string, options?: { method?: string; body?: unknown }) =>
   (await ask(path, options)) !== null
 export const listChats = async (): Promise<ChatList | null> => chatListOf(await ask('/v2/chats'))
-export const makeChat = async (space: string, category: string | null): Promise<Pointer | null> =>
-  chatOf(JSON.stringify(await ask('/v2/chats', { body: { space, ...(category ? { category } : {}) } })))
+export async function makeChat(space: string, category: string | null): Promise<Pointer | null> {
+  const make = () => ask('/v2/chats', { body: { space, ...(category ? { category } : {}) } })
+  return chatOf(JSON.stringify((await make()) ?? (await make())))
+}
 export const endChat = (token: SignIn, chat: string): Promise<unknown> =>
   request(chatPath(chat), { method: 'DELETE', token, device: true })
 export const moveChat = (chat: string, space: string) => answered(chatPath(chat), { method: 'PATCH', body: { space } })

@@ -17,6 +17,7 @@ vi.mock('./http', () => ({
       chats: [
         chatRow(CHAT, { space: 'space-1', name: 'Plans', file: 'note-1', lastAt: 2000, lastSeq: 1 }),
         chatRow(OTHER, { space: 'space-2', lastAt: 1000, lastSeq: 1 }),
+        chatRow(`c_${'3'.repeat(32)}`, { space: 'space-1', lastAt: null, lastSeq: 0 }),
       ],
     }
   },
@@ -34,7 +35,7 @@ test('the Chat app has no files to place a chat in, and chats are always on in i
   expect(chatsOn('orden')).toBe(false)
   expect(chatsOn('notes')).toBe(false)
 })
-test('every chat of the account is listed by the name the server gives it, with its space and no path', () => {
+test('every chat of the account is listed by the name the server gives it, with its space and no path, but none that has neither a file nor a word', () => {
   expect(chats.list.map((one) => [one.id, one.name, one.space, one.path, one.root])).toEqual([
     [CHAT, 'Plans', 'space-1', null, null],
     [OTHER, null, 'space-2', null, null],

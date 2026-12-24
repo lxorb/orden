@@ -1,6 +1,6 @@
 import { CHAT_EXTENSION, chatText } from '@orden/chats'
 import { account, api, ApiError, surely } from '../../accounts/src/api'
-import { waited } from '../../platform/src/api'
+import { isRecord, waited } from '../../platform/src/api'
 import { makeChat } from './http'
 import type { ChatEntry } from './shapes'
 import { chats } from './store.svelte'
@@ -8,7 +8,8 @@ import { chats } from './store.svelte'
 const TRIES = 20
 const cleaned = (name: string) => name.replace(/[\\/]/g, '-').trim() || 'Chat'
 const nth = (name: string, at: number) => (at ? `${name} ${String(at + 1)}` : name)
-const taken = (error: unknown) => error instanceof ApiError && error.status === 409
+const taken = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 409
+const holds = (error: unknown, text: string) => taken(error) && isRecord(error.body) && error.body.content === text
 async function placed(write: (name: string) => Promise<unknown>, named: string): Promise<boolean> {
   const name = cleaned(named)
   for (let at = 0; at < TRIES; at++) {
@@ -30,7 +31,14 @@ export async function makeIn(space: string, named: string, category: string | nu
   if (!token) return null
   const pointer = await makeChat(space, category).catch(() => null)
   if (!pointer) return null
-  const made = await placed((path) => api.createNote(token, space, path, chatText(pointer)), named).catch(() => false)
+  const text = chatText(pointer)
+  const made = await placed(
+    (path) =>
+      surely<unknown>(() => api.createNote(token, space, path, text)).catch((error: unknown) => {
+        if (!holds(error, text)) throw error
+      }),
+    named,
+  ).catch(() => false)
   if (made) await settled()
   return made ? pointer.chat : null
 }

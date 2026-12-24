@@ -53,7 +53,13 @@ test('a chat made for a category stands in it, also where the account made it wi
   const server = new MemoryServer('user:me')
   const made = await server.store()
   useStore(made)
+  const makes = server.makeCategory.bind(server)
+  vi.spyOn(server, 'makeCategory').mockImplementationOnce(async (space, name) => {
+    await makes(space, name)
+    throw new TypeError('the answer was lost')
+  })
   const category = await made.makeCategory('/spaces/Lab', 'Trips')
+  expect((await server.listChats()).categories?.map((one) => one.id)).toEqual([category])
   await made.make('/spaces/Lab', 'Rome', category)
   const makeIn = (space: string, name: string) => {
     const chat = server.add(`${space}/${name}.chat`, [{ who: 'user:me', name: 'Me', role: 'owner' }])

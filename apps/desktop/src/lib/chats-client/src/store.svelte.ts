@@ -3,7 +3,7 @@ import type { Event, Kept, Message, Notify, Post, Who } from '@orden/chats'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ulid } from '@orden/chats/ids'
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
-import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
+import { categoryNameOf, type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { unawaited, untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { isNative, amend, stored } from '../../platform/src/api'
@@ -284,7 +284,8 @@ class Store {
     }
     entries.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
     const before = new Map(this.list.map((one) => [one.id, one.members]))
-    this.list = pointed ? entries.filter((one) => one.path !== null || engine.holdsWords(one.id)) : entries
+    const stands = (one: ChatEntry) => (pointed ? one.path !== null : one.file !== null || one.lastSeq > 0)
+    this.list = entries.filter((one) => stands(one) || engine.holdsWords(one.id))
     for (const one of entries) {
       const was = before.get(one.id)
       if (was === undefined || was === one.members) continue
@@ -523,10 +524,13 @@ class Store {
   }
   async makeCategory(space: string, name: string): Promise<string | null> {
     const { here } = this
+    const had = new Set(this.toldCategories.map((one) => one.id))
     const made = await this.on.server.makeCategory(space, name).catch(() => null)
     if (made && this.here === here)
       this.toldCategories = [...this.toldCategories.filter((one) => one.id !== made.id), made]
-    return made?.id ?? null
+    if (!made) await here?.engine.refresh().catch(() => false)
+    const heard = (one: ChatCategory) => !had.has(one.id) && one.space === space && one.name === categoryNameOf(name)
+    return (made ?? this.toldCategories.find(heard))?.id ?? null
   }
   private async recategorise(make: Recategorise, asked: Promise<boolean>): Promise<boolean> {
     this.asking = [...this.asking, make]
