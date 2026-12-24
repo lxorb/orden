@@ -8,8 +8,8 @@ import type { Carrying } from './carried'
 import { relative } from './peers'
 import * as sockets from '../../../../test/room-sockets'
 
-vi.mock('./socket', async () => ({
-  RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
+vi.mock('../../platform/src/late', async () => ({
+  Line: (await import('../../../../test/room-sockets')).FakeSocket,
 }))
 const { CarriedRoom, CarriedPlaneRoom } = await import('./carried')
 const { entering, Server } = sockets

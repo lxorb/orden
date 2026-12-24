@@ -64,7 +64,7 @@ class CarryingDoor extends RoomDoor {
     this.meeting = null
     if (meeting) {
       for (const update of meeting.waiting) take(this.doc, update, ROOM)
-      this.socket.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, meeting.asked), meeting.knew))
+      this.line.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, meeting.asked), meeting.knew))
     }
     super.together()
     this.carrying.live?.(true)

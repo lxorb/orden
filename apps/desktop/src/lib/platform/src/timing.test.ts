@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settleUp, stillWriting, written } from '../../parting/src/api'
 import { afterQuiet, atMoment, found, onceAFrame, retrying, waited, whenQuiet } from './api'
 import { elapse } from '../../../../test/effects/settle'
+import { signedIn } from '../../../../test/signed-in'
+import { fakeSockets, newest } from '../../../../test/web-sockets'
 
 const device = vi.hoisted(() => ({ mobile: false }))
 vi.mock('./tauri', () => ({
@@ -211,11 +213,12 @@ describe('a call put off while the phone has the app in the background', () => {
     vi.stubGlobal('document', page)
     vi.resetModules()
     const { everyInFront, inFront } = await import('./api')
+    const { Line } = await import('./late')
     const shown = (on: boolean) => {
       page.visibilityState = on ? 'visible' : 'hidden'
       page.dispatchEvent(new Event('visibilitychange'))
     }
-    return { everyInFront, inFront, shown }
+    return { everyInFront, inFront, Line, shown }
   }
   test('runs when due while the app is in front', async () => {
     const { inFront } = await phone(true)
@@ -269,6 +272,20 @@ describe('a call put off while the phone has the app in the background', () => {
     returning()
     await elapse(60_000)
     expect(ran).toBe(0)
+  })
+  test('a line that fell while away is dialled again only once the app is back', async () => {
+    const { Line, shown } = await phone(true)
+    const made = fakeSockets()
+    const ears = { opened: () => undefined, heard: () => undefined, closed: () => undefined }
+    const line = new Line({ url: 'https://orden.test/v2/hub', signIn: signedIn('session') }, ears)
+    shown(false)
+    newest().up().ends()
+    await elapse(60 * 60_000)
+    expect(made).toHaveLength(1)
+    shown(true)
+    await elapse(0)
+    expect(made).toHaveLength(2)
+    line.close()
   })
   test('one that repeats runs once for all it missed while away, then in its time again, until it is stopped', async () => {
     const { everyInFront, shown } = await phone(true)

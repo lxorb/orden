@@ -15,8 +15,8 @@ import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
 import { idle } from './settle'
 import * as sockets from '../room-sockets'
 
-vi.mock('../../src/lib/collab-rooms/src/socket', async () => ({
-  RoomSocket: (await import('../room-sockets')).FakeSocket,
+vi.mock('../../src/lib/platform/src/late', async () => ({
+  Line: (await import('../room-sockets')).FakeSocket,
 }))
 Element.prototype.animate = () =>
   ({

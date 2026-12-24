@@ -1,35 +1,21 @@
-import type { SyncSignIn } from '@orden/contracts'
-import { CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut, TOKEN_PROTOCOL, turnedAway } from '@orden/sync-core'
+import { portOf, type SyncSignIn } from '@orden/contracts'
+import { shutOut, turnedAway } from '@orden/sync-core'
 import { untrack } from 'svelte'
 import { account, BASE } from '../../accounts/src/api'
-import { BEAT_EVERY, every, heldForLife, inFront, LINK_WAITS, retrying } from '../../platform/src/api'
+import { heldForLife, invoke, isDesktop, platform } from '../../platform/src/api'
+import { Line } from '../../platform/src/late'
 import { hubDeviceOf, madeDeviceId } from './made-device'
-import { engine, invoke, isDesktop, platform } from './ports'
-import { BEAT, readHubFrame, type FromDevice, type FromHub, type HubFrame, type HubType } from './hub-frames'
+import { readHubFrame, type FromDevice, type FromHub, type HubFrame, type HubType } from './hub-frames'
 
 export type HubState = 'off' | 'connecting' | 'open'
-const OPEN_WITHIN = 10_000
-const SILENT_BEATS = 3
-export interface HubSocket {
-  readonly open: boolean
-  send(text: string): void
-  close(): void
-}
-export interface SocketEvents {
-  opened(): void
-  heard(text: string): void
-  closed(code: number): void
-}
 export interface HubChannel {
   post(message: unknown): void
 }
 export interface HubWorld {
-  socket(url: string, protocols: string[], events: SocketEvents): HubSocket
   device(): Promise<string>
   name(): Promise<string>
   channel(heard: (message: unknown) => void): HubChannel | null
   elect(lead: () => void): void
-  every(ms: number, tick: () => void): () => void
 }
 type Relayed =
   | { k: 'frame'; frame: FromHub }
@@ -42,11 +28,7 @@ export class Hub {
   state = $state<HubState>('off')
   device: string | null = null
   private signIn: SyncSignIn | null = null
-  private socket: HubSocket | null = null
-  private readonly retry = retrying(() => this.connect(), { after: inFront })
-  private stopBeat: (() => void) | null = null
-  private opening: ReturnType<typeof setTimeout> | undefined
-  private quiet = 0
+  private line: Line | null = null
   private leading = false
   private electing = false
   private channel: HubChannel | null = null
@@ -56,34 +38,19 @@ export class Hub {
   private readonly openers = new Set<() => void>()
   constructor(private readonly world: HubWorld) {}
   start(): () => void {
-    const back = () => this.back()
-    if (typeof window !== 'undefined') window.addEventListener('online', back)
-    const stop = $effect.root(() => {
+    return $effect.root(() => {
       $effect(() => {
         const signIn = account.signedIn ? account.signIn : null
         untrack(() => this.follow(signIn))
       })
     })
-    return () => {
-      if (typeof window !== 'undefined') window.removeEventListener('online', back)
-      stop()
-    }
-  }
-  back(): void {
-    if (!this.socket) return
-    this.lost(this.socket)
-    this.retry.now()
   }
   follow(signIn: SyncSignIn | null): void {
     if (signIn === this.signIn) return
     this.signIn = signIn
     this.join()
-    if (!this.leading) {
-      this.elect()
-      return
-    }
-    this.drop()
-    if (signIn) this.connect()
+    if (this.leading) this.dial()
+    else this.elect()
   }
   on<T extends HubType>(type: T, listener: (frame: HubFrame<T>) => void): () => void {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- likewise
@@ -106,7 +73,7 @@ export class Hub {
       this.channel?.post({ k: 'send', frame } satisfies Relayed)
       return true
     }
-    return this.write(JSON.stringify(frame))
+    return this.write(frame)
   }
   private join(): void {
     if (this.channel) return
@@ -119,13 +86,13 @@ export class Hub {
     this.electing = true
     this.world.elect(() => {
       this.leading = true
-      if (this.signIn) this.connect()
+      this.dial()
     })
     this.channel?.post({ k: 'ask' } satisfies Relayed)
   }
   private relayed(said: Relayed): void {
     if (this.leading) {
-      if (said.k === 'send' && this.state === 'open') this.write(JSON.stringify(said.frame))
+      if (said.k === 'send' && this.state === 'open') this.write(said.frame)
       if (said.k === 'ask') this.channel?.post({ k: 'state', state: this.state } satisfies Relayed)
       return
     }
@@ -136,100 +103,50 @@ export class Hub {
       this.announce()
     }
   }
-  private connect(): void {
+  private dial(): void {
+    this.line?.close()
+    this.line = null
+    this.device = null
+    this.setState('off')
     const { signIn } = this
-    if (!signIn || this.socket) return
-    this.setState('connecting')
-    void this.world.device().then(
-      (device) => {
-        if (this.signIn !== signIn || this.socket) return
-        this.device = device
-        this.open(signIn, device)
-      },
-      () => {
-        this.again()
-      },
-    )
-  }
-  private open(signIn: SyncSignIn, device: string): void {
-    const url = `${BASE.replace(/^http/, 'ws')}/v2/hub`
-    let socket: HubSocket | null = null
-    try {
-      const protocols = signIn.lend((token) => [
-        `${TOKEN_PROTOCOL}${token}`,
-        `${DEVICE_PROTOCOL}${device}`,
-        CLOSES_PROTOCOL,
-      ])
-      socket = this.world.socket(url, protocols, {
-        opened: () => {
-          clearTimeout(this.opening)
-          this.quiet = 0
+    if (!signIn) return
+    const line = new Line(
+      { url: `${BASE}/v2/hub`, signIn, device: () => this.named() },
+      {
+        opened: (device) => {
+          this.device = device
           void this.hello()
-          this.stopBeat?.()
-          this.stopBeat = this.world.every(BEAT_EVERY, () => this.beat(socket))
         },
-        heard: (text) => {
-          if (this.socket === socket) this.quiet = 0
-          const frame = readHubFrame(text)
+        heard: (said) => {
+          const frame = typeof said === 'string' && readHubFrame(said)
           if (!frame) return
           this.hear(frame)
           this.channel?.post({ k: 'frame', frame } satisfies Relayed)
         },
         closed: (code) => {
-          if (this.socket !== socket) return
-          this.lost(null)
-          if (turnedAway(code)) return
-          if (shutOut(code)) this.shut()
-          else this.again()
+          this.setState('off')
+          if (turnedAway(code)) line.close()
+          return shutOut(code) && !turnedAway(code) ? account.recheck() : undefined
         },
-      })
-    } catch {
-      this.again()
-      return
-    }
-    this.socket = socket
-    const made = socket
-    clearTimeout(this.opening)
-    this.opening = setTimeout(() => {
-      if (this.socket === made && !made.open) {
-        this.lost(made)
-        this.again()
-      }
-    }, OPEN_WITHIN)
+      },
+    )
+    this.line = line
   }
-  private beat(socket: HubSocket | null): void {
-    if (!socket || this.socket !== socket) return
-    this.quiet += 1
-    if (this.quiet >= SILENT_BEATS) {
-      this.lost(socket)
-      this.again()
-      return
-    }
-    this.retry.rest()
-    this.write(BEAT)
-  }
-  private lost(socket: HubSocket | null): void {
-    clearTimeout(this.opening)
-    this.opening = undefined
-    this.socket = null
-    this.stopBeat?.()
-    this.stopBeat = null
-    socket?.close()
-    this.setState('off')
+  private named(): Promise<string> {
+    this.setState('connecting')
+    return this.world.device()
   }
   private async hello(): Promise<void> {
     const device = this.device
     if (!device) return
     const name = await this.world.name().catch(() => '')
-    const sent = this.write(
-      JSON.stringify({
-        t: 'hello',
-        device,
-        name: name || platform() || 'orden',
-        platform: platform() || 'web',
-        app: __APP_VERSION__,
-      } satisfies FromDevice),
-    )
+    const sent = this.write({
+      t: 'hello',
+      device,
+      name: name || platform() || 'orden',
+      platform: platform() || 'web',
+      app: __APP_VERSION__,
+    })
     if (!sent) return
     this.setState('open')
     this.channel?.post({ k: 'opened' } satisfies Relayed)
@@ -241,34 +158,17 @@ export class Hub {
   private hear(frame: FromHub): void {
     for (const listener of this.listeners.get(frame.t) ?? []) listener(frame)
   }
-  private write(text: string): boolean {
-    const socket = this.socket
-    if (!socket?.open) return false
-    try {
-      socket.send(text)
-      return true
-    } catch {
-      return false
-    }
+  private write(frame: FromDevice): boolean {
+    return this.line?.send(JSON.stringify(frame)) === true
   }
   private setState(state: HubState): void {
     this.state = state
     this.channel?.post({ k: 'state', state } satisfies Relayed)
   }
-  private shut(): void {
-    const { signIn } = this
-    void account.recheck().then(() => {
-      if (signIn && this.signIn === signIn && signIn.stands()) this.again(true)
-    })
-  }
-  private again(shut = false): void {
-    if (!this.signIn) return
-    this.retry.again(shut ? undefined : LINK_WAITS)
-  }
-  private drop(): void {
-    this.retry.rest()
-    this.lost(this.socket)
-  }
+}
+function engine() {
+  const port = portOf('hub.device')
+  return port.ok ? port.value : null
 }
 export async function deviceId(): Promise<string> {
   const { user } = account
@@ -287,49 +187,7 @@ async function deviceName(): Promise<string> {
   }
   return (await engine()?.name()) ?? ''
 }
-function ticking(ms: number, tick: () => void): () => void {
-  if (typeof Worker === 'function' && typeof URL.createObjectURL === 'function') {
-    try {
-      const source = `setInterval(() => postMessage(0), ${String(ms)})`
-      const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
-      const worker = new Worker(url)
-      URL.revokeObjectURL(url)
-      worker.onmessage = tick
-      return () => worker.terminate()
-    } catch {
-      // A policy that refuses a worker: the page's own clock.
-    }
-  }
-  return every(tick, ms)
-}
 const nativeWorld: HubWorld = {
-  socket: (url, protocols, events) => {
-    const socket = new WebSocket(url, protocols)
-    socket.onopen = () => {
-      events.opened()
-    }
-    socket.onmessage = (event: MessageEvent<unknown>) => {
-      if (typeof event.data === 'string') events.heard(event.data)
-    }
-    socket.onclose = (event) => {
-      events.closed(event.code)
-    }
-    socket.onerror = () => undefined
-    return {
-      get open() {
-        return socket.readyState === WebSocket.OPEN
-      },
-      send: (text) => {
-        socket.send(text)
-      },
-      close: () => {
-        socket.onopen = null
-        socket.onmessage = null
-        socket.onclose = null
-        socket.close()
-      },
-    }
-  },
   device: deviceId,
   name: deviceName,
   channel: (heard) => {
@@ -345,6 +203,5 @@ const nativeWorld: HubWorld = {
       lead()
       return new Promise<never>(() => undefined)
     }),
-  every: ticking,
 }
 export const hub = new Hub(nativeWorld)

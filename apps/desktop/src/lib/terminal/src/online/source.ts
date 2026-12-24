@@ -8,7 +8,7 @@ import { viewport } from '../../../ui-kit/src/api'
 import { changeText } from '../../../file-writes/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { refusedOf, termSession } from './calls'
-import { endsLine, Link, pageWorld } from '../../../online-link/src/api'
+import { endsLine, Link } from '../../../online-link/src/api'
 import { machine } from './machine.svelte'
 import { type Build, Opener } from './opening.svelte'
 import { sessionIn, wordsFor } from './own'
@@ -102,7 +102,8 @@ export class OnlineSource implements Source {
   async start(cols: number, rows: number, said: (what: Said) => void): Promise<void> {
     live.add(this)
     this.told = said
-    if (!account.me) {
+    const signIn = account.me
+    if (!signIn) {
       said({ refused: refusalWords('signed-out') ?? '' })
       return
     }
@@ -120,7 +121,7 @@ export class OnlineSource implements Source {
     if (this.ended) return
     this.link = new Link(
       found.name,
-      pageWorld(BASE, () => account.me && account.token, this.device),
+      { url: BASE, signIn, device: this.device },
       (heard) => {
         if (heard.t === 'out') said({ out: heard.data })
         else if (heard.t === 'open') {
@@ -132,10 +133,8 @@ export class OnlineSource implements Source {
         } else if (heard.t === 'signedout') said({ refused: refusalWords('signed-out') ?? '' })
         else this.heard(heard, said)
       },
-      cols,
-      rows,
+      { cols, rows },
     )
-    this.link.open()
   }
   private heard(frame: ServerFrame, said: (what: Said) => void): void {
     switch (frame.t) {

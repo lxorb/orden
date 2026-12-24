@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { BEAT_ANSWER, readHubFrame } from './hub-frames'
+import { readHubFrame } from './hub-frames'
 
 describe('readHubFrame', () => {
   test('reads every frame the hub sends', () => {
@@ -26,7 +26,7 @@ describe('readHubFrame', () => {
     expect(readHubFrame(JSON.stringify(poke))).toEqual({ t: 'chat', said: poke })
   })
   test('drops the beat’s answer and anything that is not a frame', () => {
-    for (const said of [BEAT_ANSWER, '', 'null', '[]', '{}', '{"t":"nothing"}']) {
+    for (const said of ['ok', '', 'null', '[]', '{}', '{"t":"nothing"}']) {
       expect(readHubFrame(said)).toBeNull()
     }
   })
