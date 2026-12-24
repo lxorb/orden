@@ -7,6 +7,7 @@ import {
   canSplit,
   even,
   type Frame,
+  type HeldTab,
   moveDivider,
   nextPane,
   paneToward,
@@ -16,8 +17,8 @@ import {
   paneIn,
   paneInUse,
   panesIn,
+  settled,
   splitsIn,
-  withoutPane,
   withSplit,
 } from './pane-tree'
 import type { Zone } from './zones'
@@ -103,12 +104,13 @@ export class Panes {
     this.changed()
     return paneIn(this.frame, made.id)
   }
-  close(id: string): boolean {
-    if (this.count < 2) return false
-    if (this.focusedId === id) this.inUse = this.all[this.all.findIndex((one) => one.id === id) - 1]?.id ?? ''
-    this.frame = withoutPane(this.frame, id)
+  left(id: string, tabs: readonly HeldTab[], place?: number) {
+    const was = this.at(id)?.activeTabId
+    const { frame, focusedId } = settled(this, id, tabs, (strip) => this.successorOf(strip, place))
+    this.restore(frame, focusedId)
+    const now = this.at(id)?.activeTabId
+    if (now && now !== was) this.usedNow(now)
     this.changed()
-    return true
   }
   resize(id: string, to: number, room: number, at = 0) {
     const split = splitsIn(this.frame).find((one) => one.id === id)

@@ -1,5 +1,4 @@
 import { isRecord } from '../../platform/src/api'
-import { type Frame, panesIn, withoutPane } from '../../panes/src/api'
 import { isPanel, type Layout, readLayout, type Panel } from '../../session/src/api'
 
 export const GLOBAL = 'global'
@@ -19,22 +18,6 @@ export function isHiddenTabs(value: unknown): value is HiddenTabs {
 }
 export function onLeaving(choice: HiddenTabs, running: number): HiddenTabs {
   return running > 0 ? choice : 'run'
-}
-export function tidied(
-  frame: Frame,
-  strip: (paneId: string) => readonly string[],
-  next: (strip: readonly string[]) => string | null,
-): Frame {
-  let out = frame
-  for (const one of panesIn(frame)) {
-    if (!strip(one.id).length && panesIn(out).length > 1) out = withoutPane(out, one.id)
-  }
-  for (const one of panesIn(out)) {
-    const tabs = strip(one.id)
-    if (one.activeTabId === null ? tabs.length > 0 : tabs.includes(one.activeTabId)) continue
-    one.activeTabId = next(tabs)
-  }
-  return out
 }
 export interface SetDraft {
   layout: Layout

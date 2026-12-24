@@ -23,10 +23,11 @@ describe('the panes of a window', () => {
     const made = panes.split('row', first)?.id ?? ''
     expect(panesIn(panes.frame).map((one) => one.id)).toEqual([first, made])
     expect(paneToward(panes.frame, first, 'right')?.id).toBe(made)
-    expect(panes.close(made)).toBe(true)
+    panes.left(made, [])
     expect(panesIn(panes.frame).map((one) => one.id)).toEqual([first])
-    expect(panes.close(first)).toBe(false)
-    expect(changed).toBe(2)
+    panes.left(first, [])
+    expect(panesIn(panes.frame).map((one) => one.id)).toEqual([first])
+    expect(changed).toBe(3)
   })
   test('tabs put away together leave without their way out being shown', async () => {
     const panes = new Panes(() => undefined)

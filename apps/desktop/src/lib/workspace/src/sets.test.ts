@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { even, type Frame, joined, pane, paneInUse, panesIn, successor } from '../../panes/src/api'
-import { GLOBAL, isHiddenTabs, onLeaving, readSets, setKey, sharedGoesTo, tidied } from './sets'
+import { GLOBAL, isHiddenTabs, onLeaving, readSets, setKey, sharedGoesTo } from './sets'
 
 describe('which set a space shows', () => {
   test('its own, every space', () => {
@@ -35,53 +34,6 @@ describe('what leaving a set does with its pages', () => {
     expect(['run', 'pause', 'ask'].every(isHiddenTabs)).toBe(true)
     expect(isHiddenTabs('keep')).toBe(false)
     expect(isHiddenTabs(null)).toBe(false)
-  })
-})
-describe('a frame put right after its tabs changed out of sight', () => {
-  function two(): Frame {
-    return joined('s', 'row', even([pane('left', 'a'), pane('right', 'c')]))
-  }
-  test('a pane whose tabs all went gives its room to the other', () => {
-    const strips: Record<string, string[]> = { left: ['a', 'b'], right: [] }
-    const frame = tidied(
-      two(),
-      (id) => strips[id] ?? [],
-      () => null,
-    )
-    expect(panesIn(frame).map((one) => one.id)).toEqual(['left'])
-  })
-  test('the last pane stays, empty, as a window keeps one', () => {
-    const frame = tidied(
-      pane('only', 'gone'),
-      () => [],
-      () => null,
-    )
-    expect(frame).toMatchObject({ kind: 'pane', id: 'only', activeTabId: null })
-  })
-  test('a pane whose tab in front went shows the one used last, by the one rule (#1079)', () => {
-    const strips: Record<string, string[]> = { left: ['b', 'x'], right: ['c', 'd'] }
-    const next = (strip: readonly string[]) => successor(strip, ['x'])
-    const [left, right] = panesIn(tidied(two(), (id) => strips[id] ?? [], next))
-    expect(left?.activeTabId).toBe('x')
-    expect(right?.activeTabId).toBe('c')
-  })
-  test('a pane put down stays down while it still has tabs', () => {
-    const frame = joined('s', 'row', even([pane('left', null), pane('right', 'c')]))
-    const strips: Record<string, string[]> = { left: ['a', 'b'], right: ['c'] }
-    const [left, right] = panesIn(
-      tidied(
-        frame,
-        (id) => strips[id] ?? [],
-        () => 'b',
-      ),
-    )
-    expect(left?.activeTabId).toBeNull()
-    expect(right?.activeTabId).toBe('c')
-  })
-  test('the focus stays where its pane still is, and goes to the first where it went', () => {
-    const frame = two()
-    expect(paneInUse(frame, 'right').id).toBe('right')
-    expect(paneInUse(frame, 'gone').id).toBe('left')
   })
 })
 describe('the sets as the session writes them', () => {

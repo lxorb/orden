@@ -14,22 +14,20 @@ import {
 } from '../../platform/src/api'
 import { hasWords, isDraft, type Tab } from '../../documents/src/api'
 import { archivedRefused, workspace } from './workspace.svelte'
-import { type Frame, pane, paneIn, paneInUse } from '../../panes/src/api'
-import { GLOBAL, readSets, type SetDraft, type SetsDraft, setKey, sharedGoesTo, tidied } from './sets'
+import { type Desk, type Frame, pane, paneIn, paneInUse, settledAll } from '../../panes/src/api'
+import { GLOBAL, readSets, type SetDraft, type SetsDraft, setKey, sharedGoesTo } from './sets'
 import { TABS_KEY, tabSets } from './spaces'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 
-interface Aside {
-  frame: Frame
-  focused: string
+interface Aside extends Desk {
   fills: string | null
   preview: string | null
   held: string | null
   inPage: boolean
 }
-const asideWith = (frame: Frame, focused: string): Aside => ({
+const asideWith = (frame: Frame, focusedId: string): Aside => ({
   frame,
-  focused: paneInUse(frame, focused).id,
+  focusedId,
   fills: null,
   preview: null,
   held: null,
@@ -115,7 +113,7 @@ class Sets {
       ...this.aside,
       [key]: {
         frame: ws.panes.frame,
-        focused: ws.panes.focusedId,
+        focusedId: ws.panes.focusedId,
         fills: ws.panes.fills,
         preview: ws.previewTabId,
         held: ws.heldTabId,
@@ -127,9 +125,9 @@ class Sets {
     const ws = workspace
     this.aside = without(this.aside, key)
     this.on = key
-    const frame = set ? this.tidy(set.frame) : pane(identifier())
+    const { frame, focusedId } = set ? this.tidy(set) : { frame: pane(identifier()), focusedId: '' }
     ws.panes.swapping = true
-    ws.panes.restore(frame, set?.focused ?? frame.id)
+    ws.panes.restore(frame, focusedId)
     ws.panes.fills = set?.fills && paneIn(frame, set.fills) ? set.fills : null
     ws.previewTabId = set?.preview ?? null
     ws.heldTabId = set?.held ?? null
@@ -157,12 +155,8 @@ class Sets {
   private setOf(tab: Tab): string | null {
     return Object.entries(this.aside).find(([, set]) => paneIn(set.frame, tab.paneId))?.[0] ?? null
   }
-  private tidy(frame: Frame): Frame {
-    return tidied(
-      frame,
-      (paneId) => workspace.heldIn(paneId).map((tab) => tab.id),
-      (strip) => workspace.panes.successorOf(strip),
-    )
+  private tidy(desk: Desk): Desk {
+    return settledAll(desk, workspace.tabs, (strip) => workspace.panes.successorOf(strip))
   }
   async reveal(id: string): Promise<void> {
     const ws = workspace
@@ -210,7 +204,7 @@ class Sets {
     if (key === this.on) {
       this.carry(moving, ws.panes.focusedId)
     } else if (set) {
-      const into = paneInUse(set.frame, set.focused)
+      const into = paneInUse(set.frame, set.focusedId)
       this.carry(moving, into.id)
       workspace.panes.arrived(moving.map((tab) => tab.id))
       into.activeTabId = moving.at(-1)?.id ?? into.activeTabId
@@ -230,8 +224,8 @@ class Sets {
   }
   private retidyOn() {
     const ws = workspace
-    const frame = this.tidy(ws.panes.frame)
-    ws.panes.restore(frame, ws.panes.focusedId)
+    const { frame, focusedId } = this.tidy(ws.panes)
+    ws.panes.restore(frame, focusedId)
     if (ws.panes.fills !== null && !paneIn(frame, ws.panes.fills)) ws.panes.fills = null
   }
   private fresh(tabs: readonly Tab[]): Aside {
@@ -242,9 +236,7 @@ class Sets {
   }
   private retidy(key: string) {
     const set = this.aside[key]
-    if (!set) return
-    const frame = this.tidy(set.frame)
-    this.aside = { ...this.aside, [key]: { ...set, frame, focused: paneInUse(frame, set.focused).id } }
+    if (set) this.aside = { ...this.aside, [key]: { ...set, ...this.tidy(set) } }
   }
   private built(key: string): Promise<void> {
     const under = this.building.get(key)
@@ -253,12 +245,12 @@ class Sets {
     if (!draft || key === this.on) return Promise.resolve()
     const building = workspace.opened
       .arranging(async () => {
-        const { frame, made } = await workspace.built(draft.layout)
+        const { frame, focusedId, made } = await workspace.built(draft.layout)
         if (key === this.on) return
         this.drafted = without(this.drafted, key)
         if (!made.length) return
         workspace.tabs = [...workspace.tabs, ...made]
-        this.aside = { ...this.aside, [key]: asideWith(frame, draft.layout.focused) }
+        this.aside = { ...this.aside, [key]: asideWith(frame, focusedId) }
       })
       .finally(() => this.building.delete(key))
     this.building.set(key, building)
@@ -268,7 +260,7 @@ class Sets {
     const aside: Record<string, SetDraft> = { ...this.drafted }
     for (const [key, set] of Object.entries(this.aside)) {
       if (!this.tabsOf(key).length) continue
-      aside[key] = { layout: workspace.layout(set.frame, set.focused), right: workspace.rightPanel }
+      aside[key] = { layout: workspace.layout(set.frame, set.focusedId), right: workspace.rightPanel }
     }
     return this.on === GLOBAL && !Object.keys(aside).length ? undefined : { on: this.on, aside }
   }

@@ -164,6 +164,10 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
       if (!tab || win.ws.panes.count > 4 || (zone !== 'middle' && !win.ws.canLand(zone, paneId, tab.id))) return
       win.ws.dropTab(tab.id, { kind: 'pane', paneId, zone })
     },
+    toPane() {
+      const tab = any(shown())
+      if (tab) win.ws.moveTab(tab.id, pane().id)
+    },
     focus: () => win.ws.focusPane(pane().id),
     front() {
       const tab = any(shown())
@@ -302,7 +306,7 @@ test('a draft closed in one of its two panes is still that draft when it is reop
   ws.persist = () => undefined
 })
 test.each<[string, Plant]>([
-  ['a pane left empty stays', (ws) => vi.spyOn(ws.panes, 'close').mockReturnValue(true)],
+  ['a pane left empty stays', (ws) => vi.spyOn(ws.panes, 'left').mockReturnValue()],
   ['a document is not known again', (ws) => vi.spyOn(ws.opened, 'knownAs').mockReturnValue(null)],
   [
     'the session leaves out a third tab',

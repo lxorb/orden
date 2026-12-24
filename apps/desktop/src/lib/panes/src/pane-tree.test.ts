@@ -113,17 +113,6 @@ describe('how far a pane may split', () => {
   })
 })
 describe('closing a pane', () => {
-  test('gives the room to the pane beside it', () => {
-    const frame = withoutPane(beside(), 'b')
-    expect(frame).toEqual(pane('a'))
-  })
-  test('leaves the last pane standing, since a window needs one', () => {
-    expect(withoutPane(one(), 'a')).toEqual(one())
-  })
-  test('takes a whole side of a 2x2 back to three', () => {
-    const frame = withoutPane(four(), 'c')
-    expect(panesIn(frame).map((each) => each.id)).toEqual(['a', 'b', 'd'])
-  })
   test('shares its room out among those that stay beside it', () => {
     expect(sharesOf(withoutPane(split(beside(), 'b', 'row', 'c'), 'b'))).toEqual([0.5, 0.5])
   })

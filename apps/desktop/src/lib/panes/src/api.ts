@@ -3,6 +3,7 @@ export { holdScroll, keepsScroll, scrollKeyOf } from './kept-scroll'
 export {
   type Along,
   dividerAt,
+  type Desk,
   dividerReach,
   even,
   type Frame,
@@ -15,11 +16,11 @@ export {
   paneToward,
   panesIn,
   placesIn,
+  settledAll,
   type Split,
   topRow,
   type Toward,
   tracks,
-  withoutPane,
 } from './pane-tree'
 export { type Around, closeAfterLabel, closedAround, type Landing, Panes } from './panes.svelte'
 export { successor, Walk } from './recency'

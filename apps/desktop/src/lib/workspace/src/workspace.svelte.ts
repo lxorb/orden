@@ -174,9 +174,8 @@ import { DeviceView } from './device.svelte'
 import { changeText, writeIfAbsent, writeNewNote } from '../../file-writes/src/api'
 import {
   type Along,
-  type Frame,
-  panesIn,
-  withoutPane,
+  type Desk,
+  settledAll,
   successor,
   type Landing,
   Panes,
@@ -313,7 +312,6 @@ async function unread(path: string, stands: boolean | Promise<boolean> = true): 
 const changes = () => import('./space-changes')
 const composing = () => import('./composing')
 const essentials = () => import('./essentials.svelte')
-const paneStays = (strip: number, showing: Tab | null) => strip > 0 || (showing?.essential ?? null) !== null
 const sets = () => import('./sets.svelte').then((one) => one.sets)
 function fromFolder(folder: string, target: string): string | null {
   const parts = folder.split('/').filter(Boolean)
@@ -1237,7 +1235,7 @@ class Workspace {
       ended?.()
     })
   }
-  async built(layout: Layout): Promise<{ frame: Frame; made: Tab[] }> {
+  async built(layout: Layout): Promise<Desk & { made: Tab[] }> {
     const showing = emptyMap<string | null>()
     const made: Tab[] = []
     const ones = new Set<string>()
@@ -1271,13 +1269,10 @@ class Workspace {
       showing.set(draft.id, (shown ?? tabs.at(-1))?.id ?? null)
       made.push(...tabs)
     }
-    let frame: Frame = frameOf(layout.frame, (draft) => showing.get(draft.id) ?? null)
-    for (const empty of panesIn(frame)) {
-      if (!made.some((tab) => tab.paneId === empty.id)) frame = withoutPane(frame, empty.id)
-    }
-    return { frame, made }
+    const desk = { frame: frameOf(layout.frame, (draft) => showing.get(draft.id) ?? null), focusedId: layout.focused }
+    return { ...settledAll(desk, made, () => null), made }
   }
-  private arrange({ frame, made }: { frame: Frame; made: Tab[] }, layout: Layout, asked: boolean) {
+  private arrange({ frame, focusedId, made }: Desk & { made: Tab[] }, layout: Layout, asked: boolean) {
     const aside = this.tabs.filter((tab) => !this.panes.at(tab.paneId))
     const open = this.tabs.filter((tab) => !aside.includes(tab))
     const rescued = asked ? open.filter((tab) => tab.dirty) : open
@@ -1294,7 +1289,7 @@ class Workspace {
     }
     this.tabs = [...made, ...aside]
     if (!asked) this.arriving = null
-    this.panes.restore(frame, layout.focused)
+    this.panes.restore(frame, focusedId)
     if (asked || !this.panelChosen) this.showLeft(panels.leftPanelFrom(layout.panel, this.rightHere))
     this.panelChosen = false
     for (const tab of rescued) {
@@ -2683,20 +2678,8 @@ class Workspace {
     this.dropTwin(id)
     if (this.previewTabId === id) this.previewTabId = null
     this.gone(tab)
-    if (this.panes.at(paneId) && this.leftPane(paneId, id, at)) this.panes.activate(paneId, null)
+    this.panes.left(paneId, this.tabs, at)
     return closed
-  }
-  private leftPane(paneId: string, id: string, at: number): boolean {
-    const left = this.tabsIn(paneId).map((one) => one.id)
-    if (!paneStays(left.length, this.showing(paneId))) return this.closePaneOf(paneId)
-    if (this.panes.at(paneId)?.activeTabId === id) this.panes.activate(paneId, this.panes.successorOf(left, at))
-    return false
-  }
-  private closePaneOf(paneId: string): boolean {
-    const held = this.heldIn(paneId)
-    if (!this.panes.close(paneId)) return true
-    for (const one of held) one.paneId = this.panes.focusedId
-    return false
   }
   async reopenClosed() {
     for (let batch = this.closed.take(); batch.length; batch = this.closed.take()) {
@@ -3714,7 +3697,7 @@ class Workspace {
     const was = this.tabsIn(from).findIndex((one) => one.id === id)
     tab.paneId = paneId
     this.tabs = this.placed(tab, paneId, at)
-    if (from !== paneId) this.leftPane(from, id, was)
+    if (from !== paneId) this.panes.left(from, this.tabs, was)
     this.activeTabId = id
   }
   dropTab(id: string, landing: Landing) {
@@ -3772,9 +3755,8 @@ class Workspace {
       const tab = open && open.kind !== 'web' ? this.secondView(open.note, {}) : await this.tabOpenedOn(path)
       if (tab) this.moveTab(tab.id, made.id)
     }
-    if (!this.panes.at(made.id) || this.heldIn(made.id).length) return
-    this.closePaneOf(made.id)
-    this.panes.focus(paneId)
+    this.panes.left(made.id, this.tabs)
+    if (!this.panes.at(made.id)) this.panes.focus(paneId)
   }
   async openAside(path: string) {
     const from = this.panes.focusedId
@@ -3785,7 +3767,8 @@ class Workspace {
     if (viewport.touch || !this.panes.splittable(alongOf(side), paneId)) return false
     const leaves = (one: Tab) =>
       tabId === null ? one.kind === 'web' && carried().some((path) => samePath(one.path, path)) : one.id === tabId
-    return paneStays(this.tabsIn(paneId).filter((one) => !leaves(one)).length, this.showing(paneId))
+    const front = this.showing(paneId)
+    return this.tabsIn(paneId).some((one) => !leaves(one)) || (!!front?.essential && !leaves(front))
   }
   async closePane(paneId: string = this.panes.focusedId) {
     if (this.panes.count < 2) return

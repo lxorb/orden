@@ -70,6 +70,44 @@ export function withoutPane(frame: Frame, id: string): Frame {
   const left = eachPart(frame, (one) => withoutPane(one, id)).parts.filter((one) => one.frame.id !== id)
   return joined(frame.id, frame.along, left)
 }
+export interface Desk {
+  readonly frame: Frame
+  readonly focusedId: string
+}
+export interface HeldTab {
+  readonly id: string
+  readonly essential: string | null
+  paneId: string
+}
+export function settled(
+  { frame, focusedId }: Desk,
+  id: string,
+  tabs: readonly HeldTab[],
+  next: (strip: readonly string[]) => string | null,
+): Desk {
+  const panes = panesIn(frame)
+  const at = panes.findIndex((one) => one.id === id)
+  const one = panes[at]
+  if (!one) return { frame, focusedId }
+  const held = tabs.filter((tab) => tab.paneId === id)
+  const front = held.find((tab) => tab.id === one.activeTabId)
+  const strip = held.filter((tab) => tab.essential === null).map((tab) => tab.id)
+  if (strip.length || front || panes.length === 1) {
+    if (one.activeTabId !== null && !front) one.activeTabId = next(strip)
+    return { frame, focusedId }
+  }
+  const rest = withoutPane(frame, id)
+  const now = paneInUse(rest, focusedId === id ? (panes[at - 1]?.id ?? '') : focusedId).id
+  for (const tab of held) tab.paneId = now
+  return { frame: rest, focusedId: now }
+}
+export function settledAll(
+  desk: Desk,
+  tabs: readonly HeldTab[],
+  next: (strip: readonly string[]) => string | null,
+): Desk {
+  return panesIn(desk.frame).reduce((now, { id }) => settled(now, id, tabs, next), desk)
+}
 export function splitsIn(frame: Frame): Split[] {
   return frame.kind === 'pane' ? [] : [frame, ...frame.parts.flatMap((one) => splitsIn(one.frame))]
 }
