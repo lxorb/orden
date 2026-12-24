@@ -173,6 +173,7 @@
 [data-theme='dark'] {
   color-scheme: dark;
   --bg: #0e1013;
+  --page: var(--window-ground);
   --surface: #14171c;
   --surface-2: #1a1e25;
   --surface-3: #222831;
@@ -225,6 +226,7 @@
 [data-theme='light'] {
   color-scheme: light;
   --bg: #fbfcfd;
+  --page: #ffffff;
   --surface: #f3f5f8;
   --surface-2: #eaeef3;
   --surface-3: #dfe5ec;

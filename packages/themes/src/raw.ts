@@ -4,8 +4,7 @@ import note from './document.css?raw'
 import exported from './export.css?raw'
 import tokens from './tokens.css?raw'
 
-export const themeCss = [tokens, base].join('\n')
 export const tokensCss = tokens
-export const exportCss = [note, exported].join('\n')
+export const exportCss = [base, note, exported].join('\n')
 export const proseCss = [base, note].join('\n')
 export const katexCss = katex

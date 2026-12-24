@@ -201,8 +201,15 @@ def pictures(page) -> None:
     page.evaluate("() => { const app = window.ordenApp; app.theme.select('graphite'); app.theme.setScheme('dark'); app.choices.setExportAppearance('app') }")
     worn = "getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()"
     wait_for(page, f"{worn} === '#16181a'", "dark Graphite")
-    ground = page.evaluate(GROUND, body(page, "html").decode())
+    html = body(page, "html").decode()
+    ground = page.evaluate(GROUND, html)
     check(ground == "rgb(22, 24, 26)", f"an HTML as the app looks has a ground of {ground}")
+    paper = page.context.new_page()
+    paper.set_content(html)
+    paper.emulate_media(media="print")
+    inks = paper.evaluate("() => [document.documentElement, document.querySelector('#write')].map((one, at) => getComputedStyle(one)[at ? 'color' : 'backgroundColor'])")
+    paper.close()
+    check(inks == ["rgb(255, 255, 255)", "rgb(29, 32, 35)"], f"that HTML printed has the ground and ink {inks}")
 
 
 @DRIVE.part(color_scheme="dark", **DOWNLOADS)

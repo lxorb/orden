@@ -7,8 +7,9 @@ import {
   renderMarkdown,
   type Wikilink,
 } from '@orden/markdown'
-import { exportCss, themeCss } from '@orden/themes/raw'
-import { accentTokens, DEFAULT_ACCENT, type Scheme } from '../../theme/src/api'
+import { exportCss, tokensCss } from '@orden/themes/raw'
+import { inScheme } from '@orden/themes/write'
+import type { PageLook, Scheme } from '../../theme/src/api'
 import { attachmentsMissing, busy } from '../../ui-kit/src/api'
 import { asked, invoke, isDesktop } from '../../platform/src/api'
 import { type Fence, prepareNote } from '../../fences/src/api'
@@ -34,9 +35,8 @@ export interface HtmlOptions {
   policy?: string
   pictures?: PictureResolver
   scheme?: Scheme
-  paper?: Scheme
-  accent?: string
   css?: string
+  paper?: PageLook | undefined
   page?: PageSetup
   date?: string
   fence?: Fence
@@ -44,15 +44,7 @@ export interface HtmlOptions {
   embed?: (link: Wikilink) => string | EmbeddedNote | null
   escapeHtml?: boolean
 }
-const declarations = (tokens: Record<string, string>): string =>
-  Object.entries(tokens)
-    .map(([token, value]) => `${token}: ${value};`)
-    .join(' ')
-const accentCss = (accent: string, scheme: Scheme, paper: Scheme): string =>
-  [
-    `:root { ${declarations(accentTokens(accent, scheme))} }`,
-    `@media print { :root { ${declarations(accentTokens(accent, paper))} } }`,
-  ].join('\n')
+const worn = ({ scheme = 'light', css = '' }: Partial<PageLook>): string => inScheme(`${tokensCss}\n${css}`, scheme)
 export const buildBody = (source: string, options: HtmlOptions = {}): string =>
   renderMarkdown(source, {
     footnotes: true,
@@ -65,19 +57,15 @@ export const buildBody = (source: string, options: HtmlOptions = {}): string =>
     ...(options.pictures ? { resolvePicture: options.pictures } : {}),
     ...(options.escapeHtml ? { escapeHtml: true } : {}),
   })
-export function buildStyles(body: string, source: string, options: HtmlOptions = {}): string {
-  return [
+const laidOut = (body: string, source: string, options: HtmlOptions): string =>
+  [
     mathCss(body),
-    themeCss,
-    accentCss(options.accent ?? DEFAULT_ACCENT, options.scheme ?? 'light', options.paper ?? 'light'),
     exportCss,
     paletteCss(CODE_PALETTE),
     pageCss(pageSetupFor(source, options.page ?? DEFAULT_PAGE_SETUP)),
-    options.css ?? '',
-  ]
-    .filter(Boolean)
-    .join('\n')
-}
+  ].join('\n')
+export const buildStyles = (body: string, source: string, options: HtmlOptions = {}): string =>
+  `${laidOut(body, source, options)}\n${worn(options)}`
 export function buildHtml(source: string, name: string, options: HtmlOptions = {}): string {
   const title = titleOf(source, name)
   const author = frontMatterValue(source, 'author')
@@ -97,17 +85,20 @@ export function buildHtml(source: string, name: string, options: HtmlOptions = {
   const scheme = options.scheme ?? 'light'
   const setup = pageSetupFor(source, options.page ?? DEFAULT_PAGE_SETUP)
   const date = runningDate(source, options.date)
-  const styles = buildStyles(body, source, options)
+  const { paper } = options
+  const looks = paper && paper.scheme !== scheme ? { screen: options, print: paper } : { all: options }
+  const styles = Object.entries(looks).map(([on, look]) => `<style media="${on}">\n${worn(look)}\n</style>`)
   const page = withRunningText(`<div id="write">\n${body}</div>\n`, setup, title, date)
   return `<!doctype html>
-<html lang="${escapeAll(lang)}" data-theme="${scheme}" data-paper="${options.paper ?? 'light'}">
+<html lang="${escapeAll(lang)}" data-theme="${scheme}">
 <head>
 ${meta}
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="generator" content="Orden">
 <style>
-${styles}
+${laidOut(body, source, options)}
 </style>
+${styles.join('\n')}
 </head>
 <body>
 ${page}</body>

@@ -71,6 +71,7 @@ const BASE: EpubOptions = {
   identifier: 'urn:uuid:7f1c9f5e-0000-4000-8000-0123456789ab',
   modified: MODIFIED,
   body: renderMarkdown(NOTE, { footnotes: true, toc: true }),
+  scheme: 'light',
   css: '#write { max-width: 40em; }\n.katex { font-family: "KaTeX_Main", serif; }\n',
   pictures: PICTURES,
 }

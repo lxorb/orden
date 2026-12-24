@@ -69,12 +69,11 @@ describe('a styled export', () => {
     expect(html).toContain('<meta name="author" content="Ada Lovelace">')
     expect(html).toContain('<html lang="de"')
   })
-  test('carries the theme, the export sheet and the accent with it', () => {
+  test('carries the theme and the export sheet with it', () => {
     expect(html).toContain('--bg:')
     expect(html).toContain('#write')
     expect(html).toContain('@media print')
     expect(html).toContain('--accent: #5b4be0')
-    expect(buildHtml(NOTE, 'x.md', { accent: 'teal' })).toContain('--accent: #0d7d73')
   })
   test('keeps a heading with its section on paper in WebKit as well', () => {
     const print = html.slice(html.indexOf('@media print'))

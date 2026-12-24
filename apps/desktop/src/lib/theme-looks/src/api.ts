@@ -1,6 +1,5 @@
 export { follow, landed } from './glass/follow.svelte'
 export { glassSettings } from './glass/settings'
-export { pageSheet } from './gallery/page-sheet'
 export type { StoreTheme } from './gallery/registry'
 export { FRAME, FULL_HEIGHT, miniatureCss, paletteCss, sampleHtml } from './gallery/sample'
 export { store } from './gallery/store.svelte'

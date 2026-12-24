@@ -131,7 +131,8 @@ test('a PDF wears the look it was asked for on paper too', async () => {
   for (const scheme of ['light', 'dark'] as const) {
     printed.length = 0
     await runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: null }, { scheme }, undefined)
-    expect(printed[0]).toContain(`data-theme="${scheme}" data-paper="${scheme}"`)
+    expect(printed[0]).toContain(`data-theme="${scheme}"`)
+    expect(printed[0]).not.toContain('media="print"')
   }
 })
 test('every format that carries pictures says how many it could not', async () => {

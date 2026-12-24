@@ -1,5 +1,6 @@
 import { attributeText, escapeAll, fragment } from '@orden/markdown/html'
 import { type ZipEntry as Entry, zipOf } from '../../files-out/src/api'
+import type { Scheme } from '@orden/contracts'
 import type { Picture } from './pictures'
 import { legalXml, wellFormed, written } from './xhtml'
 
@@ -10,6 +11,7 @@ export interface EpubOptions {
   identifier: string
   modified: string
   body: string
+  scheme: Scheme
   css: string
   pictures: readonly Picture[]
 }
@@ -79,11 +81,11 @@ function instantOf(iso: string): string {
   const at = Number.isNaN(when.getTime()) ? new Date() : when
   return `${at.toISOString().slice(0, 19)}Z`
 }
-function xhtmlDocument(title: string, lang: string, css: string, body: string): string {
-  const language = said(lang)
+function xhtmlDocument(options: EpubOptions, title: string, css: string, body: string): string {
+  const language = said(options.lang)
   return `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${language}" lang="${language}">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${language}" lang="${language}" data-theme="${options.scheme}">
 <head>
 <meta charset="utf-8" />
 <title>${said(title)}</title>
@@ -118,7 +120,7 @@ ${items.join('\n')}
 </ol>
 </nav>
 </div>`
-  return xhtmlDocument(options.title, options.lang, STYLESHEET, body)
+  return xhtmlDocument(options, options.title, STYLESHEET, body)
 }
 function ncxDocument(options: EpubOptions, parts: readonly Part[]): string {
   const point = (order: number, title: string, src: string, nested: string): string =>
@@ -218,7 +220,7 @@ export async function toEpub(options: EpubOptions): Promise<Uint8Array> {
     { path: `OEBPS/${STYLESHEET}`, body: forReading(options.css) },
     ...parts.map(({ file, title, xhtml }) => ({
       path: `OEBPS/text/${file}`,
-      body: xhtmlDocument(title, options.lang, `../${STYLESHEET}`, xhtml),
+      body: xhtmlDocument(options, title, `../${STYLESHEET}`, xhtml),
     })),
     ...pictures.map(({ name, bytes }) => ({ path: `OEBPS/images/${name}`, body: bytes })),
   ]

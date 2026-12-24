@@ -1,13 +1,12 @@
 import { diskName } from '@orden/markdown/disk-names'
 import { attributeText } from '@orden/markdown/html'
 import { protection } from '../../protect/src/api'
-import type { HtmlOptions } from './render'
 import type { Reach } from '@orden/contracts'
 import { links, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from '../../link-index/src/api'
 import { choices } from '../../modes/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
-import { customSheet, theme } from '../../theme/src/api'
-import { assetPath, isNative, quietly, reachedAt } from '../../platform/src/api'
+import { theme } from '../../theme/src/api'
+import { assetPath, reachedAt } from '../../platform/src/api'
 import { assetWithin, policyFor } from '../../files-out/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { TabKind } from '../../tab-kinds/src/api'
@@ -44,21 +43,11 @@ export function openTarget(): OpenTarget {
     trusted: tab ? trustsHtmlIn(tab.note) : true,
   }
 }
-type Appearance = typeof choices.exportAppearance
-async function look(appearance: Appearance): Promise<Pick<HtmlOptions, 'scheme' | 'accent' | 'css'>> {
-  const chosen = { accent: theme.accent }
-  if (appearance !== 'app') return { ...chosen, scheme: appearance }
-  const sheets = await Promise.all([
-    theme.active.seeThrough === true ? '' : theme.wornSheet().catch(quietly),
-    isNative ? customSheet().catch(quietly) : '',
-  ])
-  return { ...chosen, scheme: theme.current, css: sheets.filter((css) => css?.trim()).join('\n') }
-}
 export async function renderOptions(
   target: Target,
   reach: Reach,
   page = choices.page,
-  appearance: Appearance = choices.exportAppearance,
+  appearance = choices.exportAppearance,
 ): Promise<RunOptions> {
   await links.spaceRead(target.path)
   const within = assetWithin(reach)
@@ -81,6 +70,7 @@ export async function renderOptions(
       return steps?.join('/') ?? null
     },
     escapeHtml: !target.trusted,
-    ...(await look(appearance)),
+    ...(await theme.pageLook(appearance)),
+    printed: await theme.pageLook(appearance, 'light'),
   }
 }

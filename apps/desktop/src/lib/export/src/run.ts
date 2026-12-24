@@ -29,6 +29,7 @@ import { bundleFiles, noteFiles } from './textbundle'
 import { attachmentsMissing, busy } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type PdfPreview, previewOf } from './pdf-preview'
+import type { PageLook } from '../../theme/src/api'
 
 export interface Note {
   source: string
@@ -39,6 +40,7 @@ export interface RunOptions extends HtmlOptions {
   resolveImage?: Resolve
   link?: FileOf
   picturesWritten?: (source: string) => string
+  printed?: PageLook
   background?: string
   now?: string
 }
@@ -62,14 +64,13 @@ async function fullSheet(note: Note, options: Running): Promise<Required<Sheet>>
   for (const src of sheet.missing) options.missing.add(src)
   return sheet
 }
-const asPaper = <Options extends RunOptions>(options: Options) => ({ ...options, paper: options.scheme ?? 'light' })
 export async function pdfPreview(given: Note, options: RunOptions): Promise<PdfPreview> {
   const note = await readied(given)
-  const page = await wholeSheet(await sheetOf(note, asPaper(options)))
+  const page = await wholeSheet(await sheetOf(note, options))
   return previewOf(await page.text(), inchesOf(note, options))
 }
 export async function printNoteSheet(given: Note, options: RunOptions): Promise<void> {
-  await printSheet(await sheetOf(await readied(given), { ...options, scheme: 'light' }))
+  await printSheet(await sheetOf(await readied(given), { ...options, ...options.printed }))
 }
 async function pictured(note: Note, options: Running, mime: string, size: { scale: number; width?: number }) {
   const page = await wholeSheet(await fullSheet(note, options))
@@ -117,7 +118,7 @@ async function payloadFor(id: Exclude<Exportable, 'pdf'>, note: Note, options: R
       return { files, relink: (landed) => relinked(note, pictures, options, landed) }
     }
     case 'html':
-      return { pieces: await wholeSheet(await fullSheet(note, options)) }
+      return { pieces: await wholeSheet(await fullSheet(note, { ...options, paper: options.printed })) }
     case 'html-bare':
       return { pieces: await wholeSheet(await sheetOf(note, { ...options, bare: true }, 'kept')) }
     case 'jpg':
@@ -143,7 +144,8 @@ async function payloadFor(id: Exclude<Exportable, 'pdf'>, note: Note, options: R
     case 'epub': {
       const { toEpub } = await import('./epub')
       const doc = documentOf(note.source, note.name)
-      const prepared = await prepareNote(note.source, options.scheme ?? 'light', options.readNote)
+      const { scheme = 'light' } = options
+      const prepared = await prepareNote(note.source, scheme, options.readNote)
       const body = buildBody(note.source, { ...options, ...prepared })
       const bytes = await toEpub({
         title: doc.title,
@@ -152,6 +154,7 @@ async function payloadFor(id: Exclude<Exportable, 'pdf'>, note: Note, options: R
         identifier: `urn:orden:${encodeURIComponent(note.path ?? doc.title)}`,
         modified: options.now ?? new Date().toISOString(),
         body,
+        scheme,
         css: buildStyles(body, note.source, options),
         pictures: await picturesOf(sourcesIn(body), options),
       })
@@ -164,7 +167,7 @@ const MARKDOWN = new Set<Exportable>(['md', 'textbundle', 'md-assets'])
 const KEEPS_ADDRESSES = new Set<Exportable>(['pdf', 'html', 'md', 'textbundle', 'md-assets'])
 const keepsPictures = (note: Note): boolean => picturesIn(documentOf(note.source, note.name)).some(isKeptPicture)
 async function written(id: Exportable, note: Note, options: Running, answer: DialogAnswer | undefined) {
-  if (id === 'pdf') return pdfOut(note.name, answer, () => fullSheet(note, asPaper(options)))
+  if (id === 'pdf') return pdfOut(note.name, answer, () => fullSheet(note, options))
   const as = id === 'md' && keepsPictures(note) ? 'md-assets' : id
   const label = [...EXPORT_FORMATS, ...EXPORT_VARIANTS].find((one) => one.id === as)?.label ?? as
   return deliver(note.name, extensionFor(as), label, await payloadFor(as, note, options), answer)

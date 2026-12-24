@@ -5,13 +5,11 @@ export {
   ACCENTS,
   accentSetting,
   accentTokens,
-  DEFAULT_ACCENT,
   inkOn,
   nearestAccent,
   ownColour,
 } from './accents'
 export type { Scheme, SchemeChoice, ThemeSetting, ThemeValue } from '@orden/contracts'
-export { customSheet } from './carried'
 export { chrome, type Ground, landed } from './chrome.svelte'
 export {
   AA,
@@ -29,4 +27,4 @@ export {
 } from './legibility'
 export { paintsOver, SHARED, valueOf } from './settings'
 export { stamped, stampOf } from './stamp'
-export { appSettings, BUILT_INS, isBuiltIn, theme } from './theme.svelte'
+export { appSettings, BUILT_INS, isBuiltIn, type PageLook, theme } from './theme.svelte'

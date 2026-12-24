@@ -22,6 +22,7 @@ import {
   isString,
   keep,
   amend,
+  quietly,
   Kept,
   recordOf,
   heardElsewhere,
@@ -56,9 +57,13 @@ interface ThemeInfo {
   css?: string
   load?: () => Promise<string>
   pictured?: boolean
-  seeThrough?: boolean
+  page?: () => Promise<string>
   own?: () => Promise<() => ThemeSetting[]>
   stamp?: Stamp
+}
+export interface PageLook {
+  scheme: Scheme
+  css: string
 }
 interface ThemeFile {
   id: string
@@ -111,7 +116,6 @@ export const BUILT_INS: ThemeInfo[] = [
     id: GLASS_THEME,
     name: 'Glass',
     variants: ['dark', 'light'],
-    seeThrough: true,
     load: () => import('@orden/themes/glass').then((module) => module.glassCss),
     own: () => looks().then((port) => port.glassSettings()),
   },
@@ -120,7 +124,7 @@ export const BUILT_INS: ThemeInfo[] = [
     name: 'Wallpaper',
     variants: ['dark', 'light'],
     pictured: true,
-    seeThrough: true,
+    page: () => import('@orden/themes/wallpaper').then((module) => module.wallpaperCss),
     load: () => looks().then((port) => port.wallpaperSheet()),
     own: () => looks().then((port) => port.wallpaperSettings()),
   },
@@ -257,8 +261,18 @@ class Themes {
       if (theme.css === undefined && theme.load) void this.fetched(theme).catch(() => undefined)
     }
   }
-  wornSheet(): Promise<string> {
-    return Promise.resolve(this.sheetOf(this.active))
+  async pageLook(asked: Scheme | 'app', on?: Scheme): Promise<PageLook> {
+    const worn = asked === 'app'
+    const scheme = on ?? (worn ? this.current : asked)
+    const whole = worn && this.active.variants.includes(scheme)
+    const css = (sheet: string | Promise<string>) => Promise.resolve(sheet).catch(quietly)
+    const sheets = [
+      await css(whole ? (this.active.page?.() ?? this.sheetOf(this.active)) : ''),
+      await css(worn ? customSheet() : ''),
+    ]
+    const tokens = Object.entries(paintOf(whole ? this.settings : appSettings(), this.values, scheme))
+    const painted = tokens.map(([token, value]) => `${token}: ${value};`).join(' ')
+    return { scheme, css: [`:root:root:root { ${painted} }`, ...sheets].join('\n') }
   }
   private sheetOf(theme: ThemeInfo): string | Promise<string> {
     if (theme.css !== undefined) return theme.css

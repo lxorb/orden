@@ -31,52 +31,20 @@ body {
   display: none;
 }
 @media print {
-  [data-paper='dark'] {
-    --page: var(--bg);
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  [data-paper='light'] {
-    color-scheme: light;
-    --page: #ffffff;
-    --bg: #ffffff;
-    --surface: #f3f5f8;
-    --surface-2: #eaeef3;
-    --surface-3: #dfe5ec;
-    --line: #d5dbe3;
-    --line-strong: #b9c2ce;
-    --muted: #6f7886;
-    --muted-strong: #545c69;
-    --text: #1a1d23;
-    --text-strong: #0b0d10;
-    --danger: #c01c28;
-    --success: #1a8f5c;
-    --selection: transparent;
-    --accent-ink: #ffffff;
-    --heading-tint: 60%;
-  }
   @page {
     background: var(--page);
   }
   html,
   body {
     background: var(--page);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   #write {
     max-width: none;
     padding: 0;
     font-size: 11pt;
     line-height: 1.55;
-  }
-  #write pre,
-  #write code,
-  #write th,
-  #write mark,
-  #write .callout,
-  #write .diagram,
-  #write .task-list-item input[type='checkbox'] {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
   }
   #write details > *:not(summary) {
     display: block;
