@@ -2,19 +2,9 @@
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import type { SharedItem } from '../../accounts/src/api'
   import { FileMark, fileMark } from '../../marks/src/api'
-  import {
-    arrive,
-    letGo,
-    LIST_STEP,
-    longPress,
-    menu,
-    roving,
-    SharedMark,
-    spendClick,
-    viewport,
-  } from '../../ui-kit/src/api'
+  import { arrive, letGo, LIST_STEP, menu, roving, SharedMark, spendClick, viewport } from '../../ui-kit/src/api'
   import RowMore from './RowMore.svelte'
-  import { newSpace, spaceMenu } from './api'
+  import { goTo, newSpace, spaceMenu } from './api'
   import SpaceList from './SpaceList.svelte'
   import { spacePicker } from './space-picker.svelte'
   import { SpaceTyping } from '../../space-pick/src/api'
@@ -31,7 +21,7 @@
   }
   function choose(space: Space) {
     close()
-    if (space.id !== workspace.activeSpaceId) void workspace.showSpace(space.id)
+    goTo(space)
   }
   function about(event: MouseEvent, space: Space) {
     menu.show(event, spaceMenu(space, close), { title: space.name })
@@ -94,25 +84,18 @@
         <p class="from orden-one-line" aria-hidden="true">{group.owner}</p>
 
         {#each group.items as item (item.id)}
-          <div class="line" role="none">
-            <button
-              class="orden-row"
-              class:is-on={workspace.showingShared(item.id)}
-              role="menuitem"
-              title={item.name}
-              onclick={closing(() => sharedWithYou.open(item))}
-              oncontextmenu={(event) => aboutShared(event, item)}
-              use:longPress={(event) => aboutShared(event, item)}
-            >
-              <span class="orden-badge is-quiet" aria-hidden="true">
-                <FileMark mark={fileMark(item.path)} />
-              </span>
-              <span class="orden-row-label">{item.name}</span>
-              <SharedMark label="Shared with you" />
-            </button>
-
-            <RowMore onclick={(event: MouseEvent) => aboutShared(event, item)} />
-          </div>
+          <RowMore
+            on={workspace.showingShared(item.id)}
+            title={item.name}
+            choose={closing(() => sharedWithYou.open(item))}
+            about={(event: MouseEvent) => aboutShared(event, item)}
+          >
+            <span class="orden-badge is-quiet" aria-hidden="true">
+              <FileMark mark={fileMark(item.path)} />
+            </span>
+            <span class="orden-row-label">{item.name}</span>
+            <SharedMark label="Shared with you" />
+          </RowMore>
           {#if sharedWithYou.mayMake(item)}
             {@render adds('New note', () => sharedWithYou.makeNote(item), true)}
           {/if}
@@ -166,14 +149,6 @@
     position: fixed;
     inset: 0;
     z-index: calc(var(--z-popover) - 1);
-  }
-  .line {
-    display: flex;
-    align-items: center;
-  }
-  .line .orden-row {
-    flex: 1;
-    min-width: 0;
   }
   .held {
     display: contents;
