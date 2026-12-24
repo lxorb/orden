@@ -262,6 +262,16 @@ export async function leftSession(key: string): Promise<Left> {
     return { session: filled(new Map(), false), lost: [], taken: () => Promise.resolve() }
   }
 }
+export async function sharesHeld(): Promise<readonly string[]> {
+  const rows = await database.within(STORE, 'readonly', (store) => store.getAllKeys()).catch((): IDBValidKey[] => [])
+  const shares: unknown[] = rows.map((one) => (Array.isArray(one) ? one[1] : null))
+  const seen = (_name: string, value: unknown) => {
+    if (isRecord(value)) shares.push(value.share)
+    return value
+  }
+  for (const key of sessionKeys()) parsed(storedText(key), seen)
+  return shares.filter(isString)
+}
 export async function keysLeft(mine: number): Promise<SessionKey[]> {
   await turn
   const rows = await database.within(STORE, 'readonly', (store) => store.getAllKeys()).catch((): IDBValidKey[] => [])

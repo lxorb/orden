@@ -1,8 +1,18 @@
 import { unixLines } from '../../documents/src/api'
 import { type Draft, readClosed, readDraft, unwritten, wordsOnly } from './session'
-import { forget, ifFree, amend, locksHere, livingWindows, log, isNumber, isRecord } from '../../platform/src/api'
+import {
+  forget,
+  ifFree,
+  amend,
+  locksHere,
+  livingWindows,
+  log,
+  isNumber,
+  isRecord,
+  wordsHash,
+} from '../../platform/src/api'
 import { leftLately, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
-import { keysLeft, leftSession } from './written'
+import { keysLeft, leftSession, sharesHeld } from './written'
 import { mergedOver } from './unwritten'
 
 function parted(value: unknown, found: Draft[]): unknown {
@@ -52,6 +62,12 @@ function stack(closed: unknown[], found: Draft[]): unknown[] {
     return false
   })
 }
+const shareTaken = ({ share = '', kind, name, path, space, doc }: Draft) =>
+  `${share}/${wordsHash(JSON.stringify([kind, name, path, space, doc]))}`
+async function untaken(drafts: readonly Draft[]): Promise<Draft[]> {
+  const held = await sharesHeld()
+  return drafts.filter((one) => !held.some((share) => `${share}/`.startsWith(`${shareTaken(one)}/`)))
+}
 export async function takeSessionsLeft(
   mine: number,
   take: (drafts: Draft[]) => Promise<void>,
@@ -74,7 +90,8 @@ export async function takeSessionsLeft(
       const { session, lost, taken } = await leftSession(key)
       const drafts = lost.flatMap((one) => readDraft(one) ?? [])
       const rest = parted(session, drafts)
-      if (drafts.length) await take(drafts)
+      const coming = await untaken(drafts)
+      if (coming.length) await take(coming)
       if (slot !== 0) forget(key)
       else if (!drafts.length || (isRecord(rest) && !amend(key, () => rest))) return
       await taken()
@@ -91,21 +108,16 @@ export async function asDrafts(
   drafts: readonly Draft[],
   says: (path: string) => Promise<string | null>,
   spaceOf: (path: string) => string | null = () => null,
-  stands: (draft: Draft) => boolean = () => false,
 ): Promise<Draft[]> {
   const out: Draft[] = []
   for (const [at, draft] of drafts.entries()) {
-    if (draft.path === null) {
-      if (!stands(draft)) out.push(draft)
-      continue
+    const share = shareTaken(draft)
+    if (draft.path === null) out.push({ ...draft, share })
+    else if (!saidBeside(draft, at, drafts) && !saidThere(draft, await says(draft.path))) {
+      const made: Draft = { ...draft, path: null, dirty: true, space: spaceOf(draft.path) ?? draft.space, share }
+      delete made.base
+      out.push(made)
     }
-    if (saidBeside(draft, at, drafts)) continue
-    if (saidThere(draft, await says(draft.path))) continue
-    const space = spaceOf(draft.path)
-    const made: Draft = { ...draft, path: null, dirty: true, ...(space ? { space } : {}) }
-    delete made.share
-    delete made.base
-    if (!stands(made)) out.push(made)
   }
   return out
 }

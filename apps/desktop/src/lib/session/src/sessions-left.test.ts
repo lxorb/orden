@@ -74,6 +74,18 @@ describe('what a window that went left', () => {
     await takeSessionsLeft(0, take, locks).catch(() => undefined)
     expect(storage.getItem('orden:workspace:2')).toContain(draftWords)
   })
+  test('was taken once, however often the words went on to another window since', async () => {
+    const [first] = await asDrafts([{ ...unsaved, kind: 'note', share: 's' } as Draft], () => Promise.resolve(null))
+    const held = tab({ path: null, doc: 'typed on', share: `${first?.share}/again` })
+    const storage = stored({
+      'orden:workspace': session([held]),
+      'orden:workspace:1': session([{ ...unsaved, share: 's' }]),
+    })
+    const take = vi.fn(() => Promise.resolve())
+    await takeSessionsLeft(0, take, locks)
+    expect(take).not.toHaveBeenCalled()
+    expect(storage.getItem('orden:workspace:1')).toBeNull()
+  })
   test('a session left this moment may be a reload coming back: it is left for its grace', async () => {
     const now = 1_000_000
     const storage = stored({
@@ -182,7 +194,7 @@ describe('words on a file that went on without them', () => {
     const out = await drafted([note({ share: 'k' })], 'what the file says')
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({ path: null, doc: 'unwritten', dirty: true })
-    expect(out[0]).not.toHaveProperty('share')
+    expect(out[0]?.share).toMatch(/^k\/./)
   })
   test('stay where the file has gone', async () => {
     expect((await drafted([note({})], null))[0]).toMatchObject({ path: null, doc: 'unwritten' })
