@@ -146,7 +146,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
     return false
   }
   readFine(core, entry.id)
-  if (file === written) return false
+  if (file === written) return file !== ours
   if (file === ancestor || file === ours) return landed()
   if (ancestor === ours) {
     doc.write((live) => turn(doc.shape, live, ancestor, file, MINE))

@@ -25,6 +25,7 @@ import { Refused } from './transport'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import { put, scan, StoreError, type Change } from './store'
+import { wroteNow } from './project'
 import { type Doing, doingKey, GONE_KEPT, rootKey, wantedRow } from './records'
 import { ChangedSince } from './world'
 import { noteOf } from '../test/note-of'
@@ -1774,6 +1775,46 @@ describe('the folder watcher', () => {
     expect(later.map((entry) => texts[entry.id]).sort()).toEqual(both)
     const files = [...here.disk.files].filter(([path]) => path.startsWith(`${ROOT}/Later`))
     expect(files.map(([, text]) => text).sort()).toEqual(both)
+  })
+  test('reads every file once in a store of v0.23.4, whatever times it noted (lxorb/orden-issues#2769)', async () => {
+    const here = await device()
+    const { core } = here.engine
+    await here.engine.stamped(`${ROOT}/Plan.md`, 1, 1)
+    core.owe('meta', rootKey(SPACE))
+    await core.commit()
+    here.engine.stop()
+    await here.disk.typed(`${ROOT}/Plan.md`, 'never read mk1z')
+    await here.launch()
+    const { look, stop } = await listening(here.engine)
+    await look(`${ROOT}/Plan.md`)
+    await here.engine.pass(SPACE)
+    stop()
+    expect(await textOn(here.account, PLAN)).toBe('never read mk1z')
+  })
+  test('writes a file that v0.23.4 left behind its note (lxorb/orden-issues#2826)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const there = await device(account, 'd1')
+    const plan = `${ROOT}/Plan.md`
+    await there.disk.typed(plan, 'newer mk1z')
+    await there.engine.foreign(plan)
+    await there.engine.pass(SPACE)
+    const older = here.disk.files.get(plan) ?? ''
+    await here.engine.pass(SPACE)
+    const { core } = here.engine
+    const [space, entry] = [core.spaces.get(SPACE), here.engine.entryAt(plan)]
+    if (!space || !entry) throw new Error('no note')
+    here.disk.files.set(plan, older)
+    wroteNow(core, space, entry, older, await core.world.digest(older))
+    core.owe('meta', rootKey(SPACE))
+    await core.commit()
+    here.engine.stop()
+    await here.launch()
+    const { look, stop } = await listening(here.engine)
+    await look(plan)
+    await here.engine.pass(SPACE)
+    stop()
+    expect(here.disk.files.get(plan)).toBe('newer mk1z')
   })
   test('says a rename another program made to everything kept by path (#1068)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)

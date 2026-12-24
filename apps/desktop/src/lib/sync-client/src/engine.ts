@@ -654,6 +654,7 @@ export class Engine implements AskedEngine {
     const { mark, missing, standing } = look.seen
     if (mark.absent) return true
     for (const entry of missing) space.put(entry, { local_path: '' })
+    if (space.rootId === null) for (const entry of files) space.put(entry, { mtime: null })
     const here = mark.replaced ? files.filter((entry) => !missing.has(entry)) : []
     for (const entry of here) space.put(entry, { written_hash: UNPROVEN })
     await arrived(this.core, space, standing)
