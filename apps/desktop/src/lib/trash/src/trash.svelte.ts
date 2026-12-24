@@ -218,10 +218,7 @@ async function goneHere(items: readonly TrashItem[]): Promise<void> {
 }
 async function goneFromAccount(items: readonly TrashItem[], me: SignIn): Promise<void> {
   for (const { source, kind, ref } of items) {
-    if (source === 'device') continue
-    if (kind === 'space') await whileMore(() => api.purgeSpace(me, ref))
-    else if (kind === 'folder') await whileMore(() => api.purgeFolder(me, ref))
-    else await api.purgeNote(me, ref)
+    if (source !== 'device') await whileMore(() => api.purge(me, kind, ref))
   }
 }
 account.forgetWithSession(() => trash.forgetAccount())

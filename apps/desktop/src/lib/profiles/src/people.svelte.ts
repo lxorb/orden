@@ -123,15 +123,11 @@ class People {
     }
   }
   private heard(said: Record<string, Presence>): void {
-    let changed = false
-    const next = { ...this.known }
-    for (const [id, presence] of Object.entries(said)) {
-      const known = next[id]
-      if (!known || known.presence === presence) continue
-      next[id] = { ...known, presence }
-      changed = true
-    }
-    if (changed) this.known = next
+    const moved = Object.entries(said).flatMap(([id, presence]) => {
+      const known = this.known[id]
+      return known && known.presence !== presence ? [[id, { ...known, presence }] as const] : []
+    })
+    if (moved.length) this.known = { ...this.known, ...Object.fromEntries(moved) }
   }
   forget(): void {
     this.known = {}
