@@ -10,6 +10,10 @@ def walk(app: Driven, _: object) -> None:
     out.mkdir(exist_ok=True)
     app.start()
     root = pathlib.Path(app.space("Print"))
+    app.eval("const inner = window.__TAURI_INTERNALS__, old = inner.invoke; window.__fails = []; inner.invoke = (...a) => old.apply(inner, a).catch((e) => { window.__fails.push(a[0] + ': ' + (e?.message ?? JSON.stringify(e))); throw e }); return true")
+    kept = pathlib.Path(app.eval("return await window.__TAURI_INTERNALS__.invoke('spaces_root')")) / "Exports"
+    kept.mkdir(parents=True, exist_ok=True)
+    print("space", root, "exports", kept, flush=True)
     for name, text in NOTES.items():
         note = str(root / name)
         print(name, app.eval("await orden.invoke('write_note', { path: %s, content: %s }); return true" % (json.dumps(note), json.dumps(text)), 30), flush=True)
@@ -17,9 +21,9 @@ def walk(app: Driven, _: object) -> None:
         app.eval(f"await orden.workspace.openRow({json.dumps(note)}); return true", 30)
         app.until(f"return orden.workspace.active?.path === {json.dumps(note)} ? true : null", 30)
         for kind in ("pdf", "png"):
-            made = root / f"{pathlib.Path(name).stem}.{kind}"
+            made = kept / f"{pathlib.Path(name).stem}.{kind}"
             said = app.eval("const row = (await orden.exports()).find((one) => one.id === 'export-%s'); const ended = await row.run(async () => %s); return ended instanceof Error ? 'failed: ' + ended.message : 'ok'" % (kind, json.dumps(str(made))), 90)
-            print(name, kind, said, made.stat().st_size if made.exists() else "no file", flush=True)
+            print(name, kind, said, app.eval("return window.__fails.splice(0)"), made.stat().st_size if made.exists() else "no file", flush=True)
             if made.exists():
                 (out / made.name).write_bytes(made.read_bytes())
             if said != "ok" or not made.exists():
