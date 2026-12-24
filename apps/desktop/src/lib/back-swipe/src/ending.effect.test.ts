@@ -12,7 +12,7 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 const { heard, listen, touchpad, HOLD, MOMENT, PLAYS, WATCH } = await import('./swipes')
-const { QUIET } = await import('./gesture')
+const { QUIET, SETTLE } = await import('./gesture')
 const { swiping } = await import('./shown.svelte')
 type Tab = import('../../workspace/src/api').Tab
 type Source = import('./gesture').Source
@@ -39,7 +39,7 @@ function swipe(source: Source = 'touch') {
   for (let step = 0; step < 6; step++) {
     at += 8
     vi.advanceTimersByTime(8)
-    heard({ tab, source, dx: 12, dy: 0, at, scrolls: NONE })
+    heard({ tab, source, dx: 12, dy: 0, at, happened: performance.now(), scrolls: NONE })
   }
   flushSync()
   expect(swiping.tab).toBe('t')
@@ -73,6 +73,16 @@ describe('a swipe always ends, and its arrow goes', () => {
     swipe('touchpad')
     vi.advanceTimersByTime(QUIET)
     playsOut()
+  })
+  test('and the glide of the fingers, heard late on a busy page, starts no second one', () => {
+    for (let strip = 0; strip < 4; strip++) swipe('touchpad')
+    vi.advanceTimersByTime(QUIET)
+    expect(swiping.stage).toBe('went')
+    const happened = performance.now()
+    playsOut()
+    vi.advanceTimersByTime(SETTLE)
+    heard({ tab, source: 'touchpad', dx: 12, dy: 0, at: at + 8, happened, scrolls: NONE })
+    expect(out()).toBe(false)
   })
   test('when the touchpad says the fingers lifted, or a third one came down', () => {
     touchpad(2)

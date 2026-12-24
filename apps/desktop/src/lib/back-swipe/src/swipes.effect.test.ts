@@ -41,7 +41,7 @@ pane.getBoundingClientRect = () => {
 const NONE = { left: false, right: false }
 const tabOf = (id: string) => ({ id, kind: 'note', paneId: 'p', canGoBack: true, canGoForward: false }) as Tab
 let tab = tabOf('t')
-const step = (dx: number, at: number) => heard({ tab, source: 'touch', dx, dy: 0, at, scrolls: NONE })
+const step = (dx: number, at: number) => heard({ tab, source: 'touch', dx, dy: 0, at, happened: at, scrolls: NONE })
 const fresh = (id: string) => {
   front.id = id
   tab = tabOf(id)

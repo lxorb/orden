@@ -7,6 +7,7 @@ import { dirname, resolve, sep } from 'node:path'
 import { check as checkModules, moduleOf, ROOT } from './scripts/modules.mjs'
 import { floatingCommand } from './scripts/floating-command.mjs'
 import { deepLists } from './scripts/deep-lists.mjs'
+import { eventClock } from './scripts/event-clock.mjs'
 import { privateReach } from './scripts/private-reach.mjs'
 import { syntaxBlocks, syntaxRules } from './scripts/syntax-laws.mjs'
 
@@ -601,6 +602,7 @@ export default tseslint.config(
           'private-reach': privateReach,
           'floating-command': floatingCommand,
           'deep-lists': deepLists,
+          'event-clock': eventClock,
           ...syntaxRules,
         },
       },
@@ -617,6 +619,7 @@ export default tseslint.config(
       'orden/turn-writes': 'error',
       'orden/floating-command': 'error',
       'orden/deep-lists': 'error',
+      'orden/event-clock': 'error',
     },
   },
   {
