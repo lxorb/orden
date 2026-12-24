@@ -824,7 +824,7 @@ class Phone:
             return 0
         harness.worker_port = lambda: PORT
         worker = harness.Worker(self.drive)
-        self.asked = lambda: worker.log.read_text(encoding="utf-8", errors="replace").count("[wrangler:info]")
+        self.asked = lambda: worker.log.read_text(encoding="utf-8", errors="replace").count("[worker:info]")
         self.shots.mkdir(parents=True, exist_ok=True)
         try:
             worker.start()

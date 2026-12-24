@@ -5,7 +5,6 @@ import errno
 import faulthandler
 import functools
 import http.server
-import io
 import json
 import os
 import re
@@ -65,7 +64,6 @@ def harmless(error: Any, origin: str | None = None) -> bool:
     return said.startswith(HARMLESS)
 MOD = "Meta" if sys.platform == "darwin" else "Control"
 WORKER_PATIENCE = 90
-DROPPED = b"Network connection lost"
 BUILD_PATIENCE = 600
 STALE_BUILD = 6 * 60 * 60
 TEARDOWN = 90
@@ -1050,19 +1048,8 @@ def worker_port() -> int:
 def worker_origin() -> str:
     return f"http://127.0.0.1:{worker_port()}"
 def opened(call: urllib.request.Request, timeout: float = 60) -> bytes:
-    tries = 3
-    while True:
-        try:
-            with urllib.request.urlopen(call, timeout=timeout) as answer:
-                return answer.read()
-        except urllib.error.HTTPError as refused:
-            said = refused.read()
-            tries -= 1
-            if not tries or refused.code != 500 or DROPPED not in said:
-                raise urllib.error.HTTPError(
-                    refused.url, refused.code, refused.msg, refused.headers, io.BytesIO(said)
-                ) from None
-        time.sleep(0.5)
+    with urllib.request.urlopen(call, timeout=timeout) as answer:
+        return answer.read()
 def request(
     path: str,
     token: str | None = None,
@@ -1123,24 +1110,10 @@ class Worker:
         self.prepare()
         say(f"starting the Worker on {self.origin}" + (f" as {upstream}" if upstream else ""))
         self._output = self.log.open("ab")
-        command = [
-            *tool(SERVICE, "wrangler"),
-            "dev",
-            "--local",
-            "--port",
-            str(self.port),
-            "--ip",
-            "127.0.0.1",
-            "--persist-to",
-            str(self.state),
-            "--inspector-port",
-            str(free_port()),
-            "--assets",
-            str(assets or WORKER_DIST),
-            "--show-interactive-dev-session=false",
-            "--enable-containers=false",
-            *(["--local-upstream", upstream] if upstream else []),
-        ]
+        command = ["node", str(ROOT / "scripts" / "local-worker.mjs"), "--service", str(SERVICE), "--port", str(self.port)]
+        command += ["--state", str(self.state), "--assets", str(assets or WORKER_DIST)]
+        if upstream:
+            command += ["--upstream", upstream]
         for key, value in self.variables.items():
             command += ["--var", f"{key}:{value}"]
         ready = f"Ready on {self.origin}"
