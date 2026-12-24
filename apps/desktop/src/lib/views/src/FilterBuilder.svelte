@@ -4,7 +4,7 @@
   import ConditionRow from './ConditionRow.svelte'
   import { holdsOf, knownProperties } from './columns'
   import { edited, setFilter, setViewOrden } from './edit'
-  import { type FilterRows, filterOf, rowFor, rowsOf, takesValue, type ValueRow } from './filter-rows'
+  import { type FilterRow, type FilterRows, filterOf, rowFor, rowsOf, takesValue, type ValueRow } from './filter-rows'
   import type { Kit } from './kit'
   import Adder from './Adder.svelte'
   import Remove from './Remove.svelte'
@@ -16,26 +16,35 @@
   const rows = $derived(rowsOf(view?.filters, holds))
   const kinds = $derived(view?.orden.rows ?? 'notes')
   const properties = $derived(live.base ? knownProperties(live.base, kinds, live.rows) : [])
-  let started = $state.raw<ValueRow | null>(null)
-  const listed = $derived(started ? [...rows.rows, started] : rows.rows)
+  let drafts = $state.raw<{ at: number; row: FilterRow }[]>([])
+  const listed = $derived.by(() => {
+    const all = rows.rows.map((row) => ({ row, draft: false }))
+    for (const { at, row } of drafts) all.splice(at, 0, { row, draft: true })
+    return all
+  })
   let typed = $state('')
   const EXAMPLE = 'today & #work | overdue'
   function write(change: (now: FilterRows) => FilterRows) {
     const asked = holds
     void kit.changed((base, at) => setFilter(base, at, filterOf(change(rowsOf(base.views[at]?.filters, asked)), asked)))
   }
-  const unfinished = (row: ValueRow) => takesValue(row.op) && !row.value.trim()
+  const unfinished = (row: ValueRow) => takesValue(row.op) && !row.value.replace(/^#/, '').trim()
   function changeRow(at: number, row: ValueRow | null) {
     const shown = rows.rows
+    const was = listed
+    const written = was.slice(0, at).filter((one) => !one.draft).length
     const draft = row && unfinished(row) ? row : null
     const said = draft ? null : row
-    if (at < shown.length) write((now) => ({ ...now, rows: edited(now.rows, shown, at, said) }))
-    else if (said) write((now) => ({ ...now, rows: [...now.rows, said] }))
-    if (draft || at === shown.length) started = draft
+    if (!was[at]?.draft) write((now) => ({ ...now, rows: edited(now.rows, shown, written, said) }))
+    else if (said) write((now) => ({ ...now, rows: [...now.rows.slice(0, written), said, ...now.rows.slice(written)] }))
+    drafts = was.flatMap((one, index) => {
+      if (index === at) return draft ? [{ at, row: draft }] : []
+      return one.draft ? [{ at: !row && index > at ? index - 1 : index, row: one.row }] : []
+    })
   }
   function add() {
     const property = kinds === 'notes' ? (properties.find((one) => one.startsWith('note.')) ?? 'file.name') : 'task.due'
-    started ??= rowFor(property)
+    drafts = [...drafts, { at: listed.length, row: rowFor(property) }]
   }
   function readTyped() {
     const words = typed.trim()
@@ -99,7 +108,7 @@
   </div>
 {/if}
 
-{#each listed as row, at (at)}
+{#each listed as { row }, at (at)}
   <div class="row">
     {#if 'kept' in row}
       <code class="kept orden-one-line">{describe(row.kept)}</code>
