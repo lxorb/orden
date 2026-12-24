@@ -241,7 +241,7 @@ describe('a new page before it first paints', () => {
     await settle()
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
   })
-  test('takes its pane once its load ends, when no paint is heard, and not while it still loads', async () => {
+  test('takes its pane and is pictured there once its load ends, when no paint is heard, and not while it still loads', async () => {
     paints = false
     await built()
     const told = await hearing('orden://web-tab')
@@ -253,6 +253,7 @@ describe('a new page before it first paints', () => {
     loading(false)
     await settle()
     expect(placedIn()).toBe(true)
+    expect(commands().slice(commands().lastIndexOf('web_place'))).toContain('web_shot')
   })
 })
 describe('a page under something', () => {
@@ -1357,6 +1358,16 @@ describe('a page the overview opens over (lxorb/orden-issues#2899)', () => {
     expect(last('web_place')).toMatchObject(AWAY)
     await pages.letGo()
     expect(last('web_place')).toMatchObject({ tab: 'a', pane: PANE, visible: true })
+  })
+  test('gives its place up at once to a picture that stands there already, and is pictured anew behind it', async () => {
+    landed()
+    await pages.retake('a', pages.of('a'))
+    photographing = new Promise<void>((go) => (landed = go))
+    pages.of('a').shotAt = 0
+    calls.length = 0
+    await pages.holdStill()
+    expect(last('web_place')).toMatchObject(AWAY)
+    expect(last('web_shot')).toEqual({ tab: 'a', quick: true })
   })
   test('gives its place up as the overview starts to move, picture or none', async () => {
     void pages.holdStill()
