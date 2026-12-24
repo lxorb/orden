@@ -1,14 +1,17 @@
 import 'fake-indexeddb/auto'
-import { blank } from '@orden/pass/envelope'
+import { blank, newEnvelope } from '@orden/pass/envelope'
 import { openExport } from '@orden/pass/export'
 import { parseOrden } from '@orden/pass/import/orden'
 import type { Login, Website } from '@orden/pass/types'
-import { MOST_VAULTS, TOO_MANY_VAULTS } from '@orden/pass/wire'
+import { ITEM_TOO_LONG, MOST_ITEM_BYTES, MOST_VAULTS, TOO_MANY_VAULTS } from '@orden/pass/wire'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { fake } from '../test/fake-device'
+import { deviceRows } from './device-rows'
 import { forgetLocal } from './local'
+import { newId, sealPuts } from './rows'
 import { configurePass, PassStore } from './store.svelte'
+import { newVaultRow } from './vault-made'
 import { syncWord } from './words'
 
 const FAST = { m: 64, t: 1, p: 1 }
@@ -406,11 +409,40 @@ describe('import and export', () => {
     await expect(store.createVault({ name: 'More' })).rejects.toThrow(TOO_MANY_VAULTS)
     await expect(store.importItems(more, 'new')).rejects.toThrow(TOO_MANY_VAULTS)
     expect([store.vaults.length, store.items.length]).toEqual([MOST_VAULTS, 0])
-    expect(syncWord('unsent', store.vaults)).toBe('Not uploaded yet')
-    const [one] = store.vaults
-    if (!one) throw new Error('no vault')
-    expect(syncWord('unsent', [...store.vaults, { ...one, role: 'editor' }])).toBe('Not uploaded yet')
-    expect(syncWord('unsent', [...store.vaults, one])).toBe(`Not uploaded, ${TOO_MANY_VAULTS}`)
+    expect(store.overLimit).toBeNull()
+    await store.exclusive(async (held) => {
+      if (!held) throw new Error('locked')
+      return { change: { vaults: [await newVaultRow(held.opened, { name: 'Elsewhere' })] }, answer: undefined }
+    })
+    expect(syncWord('unsent', store)).toBe(`Not uploaded, ${TOO_MANY_VAULTS}`)
+    await store.deleteVault(personal(store))
+    expect(syncWord('unsent', store)).toBe('Not uploaded yet')
+  })
+  test('an item longer than the account takes is not kept, and what it was stays', async () => {
+    const { store } = await fresh()
+    const home = personal(store)
+    const note = 'a'.repeat(MOST_ITEM_BYTES)
+    await expect(store.create(home, login('Long', { note }))).rejects.toThrow(ITEM_TOO_LONG)
+    const { id } = await store.create(home, login('Bank', { note: 'short' }))
+    await expect(store.update(id, (now) => ({ ...now, note }))).rejects.toThrow(ITEM_TOO_LONG)
+    expect(store.items.map((one) => (one.content as Login).note)).toEqual(['short'])
+    const items = ['One', 'Long', 'Two'].map((title) => {
+      const content = login(title, { note: title === 'Long' ? note : '' })
+      return { content, created: 5, modified: 6, pinned: false, trashed: false, folder: null }
+    })
+    const before = { reason: 'Unknown', title: 'Before' }
+    const brought = await store.importItems({ vaults: [{ name: 'Elsewhere', items }], skipped: [before] }, home)
+    expect(brought).toEqual({ added: 2, skipped: [before, { reason: ITEM_TOO_LONG, title: 'Long' }] })
+    expect(store.items.map((one) => one.content.title).sort()).toEqual(['Bank', 'One', 'Two'])
+    await store.exclusive(async (held) => {
+      if (!held) throw new Error('locked')
+      const put = { vault: home, id: newId(), envelope: newEnvelope(login('Before', { note }), 1) }
+      return { change: (await sealPuts(deviceRows, held, [put])).change, answer: undefined }
+    })
+    expect(syncWord('unsent', store)).toBe(`Not uploaded, ${ITEM_TOO_LONG}`)
+    await store.trash(store.items.map((one) => one.id))
+    await store.emptyTrash()
+    expect([store.items, store.overLimit]).toEqual([[], null])
   })
   test('an import into a vault adds to it', async () => {
     const { store } = await fresh()

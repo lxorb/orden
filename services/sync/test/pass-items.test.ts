@@ -1,5 +1,5 @@
 import type { ItemRow, Version } from '@orden/pass/wire'
-import { MOST_ITEM_BYTES, MOST_ITEMS, MOST_VAULTS, MOST_VERSIONS } from '@orden/pass/wire'
+import { ITEM_TOO_LONG, MOST_ITEM_BYTES, MOST_ITEMS, MOST_VAULTS, MOST_VERSIONS } from '@orden/pass/wire'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { QUOTA, storageOf } from '../src/sync-server/src/storage'
 import { type TestEnv, testEnv } from './harness'
@@ -220,7 +220,8 @@ describe('an item', () => {
   test(`is at most ${String(MOST_ITEM_BYTES)} characters sealed, and refuses junk`, async () => {
     const write = (body: unknown) => passCall(env, ada, 'PUT', `/items/${vault}/${anId()}`, body)
     const good = { rev: 0, key: sealed(), body: sealed(), keyVersion: 1 }
-    expect((await write({ ...good, body: 'A'.repeat(MOST_ITEM_BYTES + 4) })).status).toBe(400)
+    const long = await write({ ...good, body: 'A'.repeat(MOST_ITEM_BYTES + 4) })
+    expect([long.status, long.json.error]).toEqual([400, ITEM_TOO_LONG])
     for (const bad of [
       { ...good, body: 'not base64' },
       { ...good, key: '' },

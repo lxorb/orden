@@ -37,6 +37,7 @@ import { refusedUploads } from './file-queue'
 import * as changes from './item-changes'
 import type { Change, Done, KeyringRow } from './local'
 import { inPassTurn, onWrittenElsewhere, readKeyring, settled } from './local'
+import { keptWithin, overLimit } from './limits'
 import { ownVaults } from './own-vaults'
 import { removedItems, removedVault } from './removed'
 import type { Held } from './rows'
@@ -66,7 +67,7 @@ import type { Signed } from './share-call'
 import { mayManage, vaultForNew } from './share-rules'
 import { accountKeyringOf, changedKeyring, supersededMeta, supersededOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'
-import { askedVaults, changedVaultRow, newVaultRow } from './vault-made'
+import { changedVaultRow, newVaultRow } from './vault-made'
 import { useNativeStretcher } from './stretcher'
 
 export type { LockWay, PassSettings } from './settings'
@@ -121,6 +122,7 @@ export class PassStore {
   readonly state = $derived(this.#door.at)
   readonly vaults = $derived(this.#open?.vaults ?? NO_VAULTS)
   readonly items = $derived(this.#open?.items ?? NO_ITEMS)
+  readonly overLimit = $derived(this.#open && overLimit(this.#open.held))
   readonly mustChangePassword = $derived(this.#open?.mustChangePassword ?? false)
   private readonly kept = new Kept(SETTINGS_KEY, settingsIn)
   private readonly device = new DeviceLock((way) => {
@@ -323,9 +325,9 @@ export class PassStore {
   }
   createVault(meta: Partial<VaultMeta>): Promise<Vault> {
     return this.serial(async (held) => {
-      const id = newId()
-      const change = { vaults: await askedVaults(held, [{ ...meta, id }]) }
-      return { change, answer: heldVault(await heldWith(held, change), id).vault }
+      const row = await newVaultRow(held.opened, meta)
+      const change = { vaults: [row] }
+      return { change, answer: heldVault(await heldWith(held, change), row.id).vault }
     })
   }
   updateVault(id: string, meta: Partial<Omit<VaultMeta, 'folders'>>): Promise<void> {
@@ -419,7 +421,7 @@ export class PassStore {
   async copy(text: string): Promise<void> {
     await copySecret(text, this.settings.clipboardClear)
   }
-  importItems(imported: Imported, into: string): Promise<{ added: number }> {
+  importItems(imported: Imported, into: string): Promise<changes.Brought> {
     return this.serial((held) => changes.importedItems(held, imported, into))
   }
   async exportAll(
@@ -573,6 +575,7 @@ export class PassStore {
       this.turn(async (held) => {
         if (!held) throw new Error('pass: Pass is locked')
         const done = await run(held)
+        if (done.change) keptWithin(held, done.change)
         if (!this.stillHolds(held)) throw new Error('pass: Pass was locked')
         return done
       }),

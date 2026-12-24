@@ -112,11 +112,11 @@ export class Autofill {
     if (isLoginItem(item) && !this.loginsFor(offer.frame).some((one) => one.id === id)) return
     const values = await this.valuesOf(offer.form, item.content, offer.frame.origin)
     if (!(await filled(offer, values, false))) return
-    await this.store.used(id)
     if (isLoginItem(item) && this.store.settings.copyTotpAfterFill) {
       const now = await this.totpOf(item.content)
       if (now !== null) await this.store.copy(now)
     }
+    await this.store.used(id)
   }
   async generate(tab: string): Promise<void> {
     const offer = this.offerTaken(tab)

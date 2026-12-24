@@ -68,8 +68,7 @@
     busy = true
     wrong = ''
     try {
-      const { added } = await pass.importItems(imported, into)
-      done = { added, skipped: imported.skipped }
+      done = await pass.importItems(imported, into)
       imported = null
       file = null
     } catch (error) {

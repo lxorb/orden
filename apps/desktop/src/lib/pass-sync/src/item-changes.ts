@@ -1,8 +1,10 @@
-import type { Imported } from '@orden/pass/import/types'
+import type { Imported, Skipped } from '@orden/pass/import/types'
 import type { Envelope, Folder, Item } from '@orden/pass/types'
+import { ITEM_TOO_LONG } from '@orden/pass/wire'
 import type { Picked } from './attachments'
 import { deviceRows } from './device-rows'
 import { forgottenAttachment, forgottenUploads, queuedUpload, unsentFiles } from './file-queue'
+import { isTooLong } from './limits'
 import { KEPT_AFTER_DELETE, readItems, type Change, type Done, type VaultRow } from './local'
 import {
   editableItems,
@@ -18,7 +20,7 @@ import {
   type Put,
 } from './rows'
 import { mayEdit, mayManage } from './share-rules'
-import { askedVaults, changedVaultRow, type AskedVault } from './vault-made'
+import { changedVaultRow, newVaultRow } from './vault-made'
 
 type Which = (item: Item) => boolean
 type Make = (now: Item) => Partial<Envelope>
@@ -103,20 +105,22 @@ export async function deletedBack(held: Held, item: Item, vault: string): Promis
   const { change, answer } = await putOne(held, { vault, id: newId(), envelope, fresh: true })
   return { change: { ...change, dropVersions: [{ vault: item.vault, id: item.id }] }, answer }
 }
-export async function importedItems(held: Held, imported: Imported, into: string): Promise<Done<{ added: number }>> {
+export interface Brought {
+  added: number
+  skipped: Skipped[]
+}
+export async function importedItems(held: Held, imported: Imported, into: string): Promise<Done<Brought>> {
   const now = Date.now()
   const given = imported.vaults.filter((one) => one.items.length)
   const vaults: VaultRow[] = []
   const puts: Put[] = []
   if (into === 'new') {
-    const asked: AskedVault[] = []
     for (const one of given) {
       const id = newId()
       const folders: Folder[] = []
       puts.push(...importedPuts(id, folders, one, now))
-      asked.push({ id, name: one.name, folders })
+      vaults.push(await newVaultRow(held.opened, { name: one.name, folders }, id))
     }
-    vaults.push(...(await askedVaults(held, asked)))
   } else {
     const box = heldVault(held, into, mayManage)
     const folders = [...box.vault.folders]
@@ -124,5 +128,10 @@ export async function importedItems(held: Held, imported: Imported, into: string
     if (folders.length !== box.vault.folders.length) vaults.push(await changedVaultRow(box, { folders }))
   }
   const { change } = await sealPuts(deviceRows, await heldWith(held, { vaults }), puts)
-  return { change: { ...change, vaults }, answer: { added: puts.length } }
+  const long = new Set(change.items.filter(isTooLong).map((row) => row.id))
+  const items = change.items.filter((row) => !long.has(row.id))
+  const left = puts.filter((put) => long.has(put.id))
+  const skipped = left.map(({ envelope }) => ({ reason: ITEM_TOO_LONG, title: envelope.content.title }))
+  const answer = { added: items.length, skipped: [...imported.skipped, ...skipped] }
+  return { change: { ...change, items, vaults }, answer }
 }

@@ -13,14 +13,13 @@ import type {
   VaultColor,
   WifiSecurity,
 } from '@orden/pass/types'
-import { type LinkRow, type MemberState, TOO_MANY_VAULTS } from '@orden/pass/wire'
+import { ITEM_TOO_LONG, type LinkRow, type MemberState, TOO_MANY_ITEMS, TOO_MANY_VAULTS } from '@orden/pass/wire'
 import { NOT_YOUR_ROLE } from './sync'
 import type { FieldRole } from './channel'
 import type { LinkLife } from './link-make'
 import type { Scope, Sort, TypeFilter } from './list'
 import type { ClipboardClear, Pause, RelockAfter } from './settings'
 import type { PassSyncState } from './syncing.svelte'
-import { areTooMany } from './vault-made'
 
 const MINUTE = 60e3
 const HOUR = 60 * MINUTE
@@ -99,11 +98,13 @@ const stateWord = wordOf<PassSyncState, string | null>({
   conflict: 'This account already has a Pass',
   'other-account': 'This Pass belongs to another account',
 })
+const TOLD = [NOT_YOUR_ROLE, TOO_MANY_VAULTS, TOO_MANY_ITEMS, ITEM_TOO_LONG]
 export function refusedWord(reason: string): string | null {
-  return [NOT_YOUR_ROLE, TOO_MANY_VAULTS].includes(reason) ? `Not uploaded, ${reason}` : stateWord('unsent')
+  return TOLD.includes(reason) ? `Not uploaded, ${reason}` : stateWord('unsent')
 }
-export function syncWord(state: PassSyncState, vaults: readonly Vault[]): string | null {
-  return state === 'unsent' && areTooMany(vaults) ? refusedWord(TOO_MANY_VAULTS) : stateWord(state)
+export function syncWord(state: PassSyncState, store: { readonly overLimit: string | null }): string | null {
+  const reason = state === 'unsent' ? store.overLimit : null
+  return reason === null ? stateWord(state) : refusedWord(reason)
 }
 export function relockWord(after: RelockAfter): string {
   return after === 0 ? 'When Orden closes' : counted(after, 'minute')
