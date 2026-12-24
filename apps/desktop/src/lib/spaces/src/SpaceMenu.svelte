@@ -1,8 +1,7 @@
 <script lang="ts">
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import type { SharedItem } from '../../accounts/src/api'
-  import { fileMark } from '../../marks/src/api'
-  import { FileMark } from '../../marks/src/api'
+  import { FileMark, fileMark } from '../../marks/src/api'
   import { arrive, letGo, LIST_STEP, longPress, menu, roving, SharedMark, viewport } from '../../ui-kit/src/api'
   import RowMore from './RowMore.svelte'
   import { newSpace, spaceMenu } from './api'
@@ -10,13 +9,16 @@
   import { spacePicker } from './space-picker.svelte'
   import { SpaceTyping } from '../../space-pick/src/api'
   import { sharedWithYou } from '../../sharing/src/api'
-  import { spendClick } from '../../ui-controls/src/api'
-  import { trap } from '../../ui-controls/src/api'
+  import { spendClick, trap } from '../../ui-controls/src/api'
   import { type Space, workspace } from '../../workspace/src/api'
 
   const { close }: { close: () => void } = $props()
   const phone = $derived(viewport.device === 'phone')
   const SHEET = { y: 480, ms: 210 }
+  const closing = (run: () => unknown) => () => {
+    close()
+    void run()
+  }
   function choose(space: Space) {
     close()
     if (space.id !== workspace.activeSpaceId) void workspace.showSpace(space.id)
@@ -25,21 +27,8 @@
     menu.show(event, spaceMenu(space, close), { title: space.name })
   }
   function aboutShared(event: MouseEvent, item: SharedItem) {
-    menu.show(
-      event,
-      [
-        {
-          label: 'Remove from your list',
-          icon: LogOut,
-          danger: true,
-          run: () => {
-            close()
-            void sharedWithYou.leave(item)
-          },
-        },
-      ],
-      { title: item.name },
-    )
+    const run = closing(() => sharedWithYou.leave(item))
+    menu.show(event, [{ label: 'Remove from your list', icon: LogOut, danger: true, run }], { title: item.name })
   }
   const typing = new SpaceTyping(choose)
   $effect(() => () => typing.stop())
@@ -47,6 +36,15 @@
     if (spacePicker.open) close()
   })
 </script>
+
+{#snippet adds(label: string, run: () => unknown, below: boolean)}
+  <button class="orden-row" class:below role="menuitem" onclick={closing(run)}>
+    <span class="orden-badge is-quiet" aria-hidden="true">
+      <svg viewBox="0 0 13 13"><path d="M6.5 2v9M2 6.5h9" /></svg>
+    </span>
+    <span class="orden-row-label">{label}</span>
+  </button>
+{/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="catch orden-scrim is-clear" onclick={close} onpointerdown={spendClick} out:letGo></div>
@@ -72,25 +70,11 @@
   transition:arrive={phone ? SHEET : { y: -LIST_STEP }}
 >
   {#if phone}<span class="grip" aria-hidden="true"></span>{/if}
-  {#if typing}
-    <SpaceList {typing} {choose} {about} />
-  {/if}
+  <SpaceList {typing} {choose} {about} />
 
   <hr />
 
-  <button
-    class="orden-row"
-    role="menuitem"
-    onclick={() => {
-      close()
-      void newSpace()
-    }}
-  >
-    <span class="orden-badge is-quiet" aria-hidden="true">
-      <svg viewBox="0 0 13 13"><path d="M6.5 2v9M2 6.5h9" /></svg>
-    </span>
-    <span class="orden-row-label">New space</span>
-  </button>
+  {@render adds('New space', newSpace, false)}
 
   {#if sharedWithYou.items.length}
     <hr />
@@ -106,10 +90,7 @@
               class:is-on={workspace.showingShared(item.id)}
               role="menuitem"
               title={item.name}
-              onclick={() => {
-                close()
-                void sharedWithYou.open(item)
-              }}
+              onclick={closing(() => sharedWithYou.open(item))}
               oncontextmenu={(event) => aboutShared(event, item)}
               use:longPress={(event) => aboutShared(event, item)}
             >
@@ -123,19 +104,7 @@
             <RowMore onclick={(event: MouseEvent) => aboutShared(event, item)} />
           </div>
           {#if sharedWithYou.mayMake(item)}
-            <button
-              class="orden-row below"
-              role="menuitem"
-              onclick={() => {
-                close()
-                void sharedWithYou.makeNote(item)
-              }}
-            >
-              <span class="orden-badge is-quiet" aria-hidden="true">
-                <svg viewBox="0 0 13 13"><path d="M6.5 2v9M2 6.5h9" /></svg>
-              </span>
-              <span class="orden-row-label">New note</span>
-            </button>
+            {@render adds('New note', () => sharedWithYou.makeNote(item), true)}
           {/if}
         {/each}
       </div>

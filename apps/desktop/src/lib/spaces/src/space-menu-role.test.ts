@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { serveSyncStore } from '../../../../test/sync-store'
 import { providePort, workspaceView } from '@orden/contracts'
 
@@ -18,7 +18,7 @@ vi.mock('../../workspace/src/api', () => {
     workspace: {
       spaces,
       shownSpaces: spaces,
-      sharedRoot: () => false,
+      sharedRoot: (root: string) => root === '/spaces/Theirs',
       archivedSpaces: new Set<string>(),
       activeSpaceId: 'mine',
       tabs: [],
@@ -40,25 +40,15 @@ beforeEach(() => {
   world.mirrors = { '/spaces/Theirs': 'remote-theirs', '/spaces/Mine': 'remote-mine' }
   account.listed = true
 })
-const SETTINGS_ONLY = ['Rename', 'Choose an icon', 'Turn chats on', 'Turn chats off']
-describe('a space’s menu', () => {
-  test('leaves its name, its icon and its chats to Settings, for every role', () => {
-    for (const role of ['owner', 'admin', 'write', 'read']) {
-      account.spaces = [
-        { id: 'remote-theirs', name: 'Theirs', role, admin: role === 'admin', shared: true, sharedItems: [] },
-        { id: 'remote-mine', name: 'Mine', role: 'owner', shared: false, sharedItems: [] },
-      ] as unknown as typeof account.spaces
-      for (const id of ['theirs', 'mine']) {
-        expect(labels(id), `${role} ${id}`).toContain('Settings')
-        for (const gone of SETTINGS_ONLY) expect(labels(id), `${role} ${id}`).not.toContain(gone)
-      }
-    }
-  })
-  test('gives every row of a space shared with one an icon', () => {
+test.each(['write', 'read'])(
+  'the menu of a space leaves its name, icon, chats and sharing to Settings, and one held as %s is left, not deleted',
+  (role) => {
     account.spaces = [
-      { id: 'remote-theirs', name: 'Theirs', role: 'write', shared: true, sharedItems: [] },
+      { id: 'remote-theirs', name: 'Theirs', role, shared: true, sharedItems: [] },
+      { id: 'remote-mine', name: 'Mine', role: 'owner', shared: false, sharedItems: [] },
     ] as unknown as typeof account.spaces
     expect(labels('theirs')).toEqual(['Settings', 'Nickname', 'Archive', 'Leave space'])
+    expect(labels('mine')).toEqual(['Settings', 'Archive', 'Delete space'])
     expect(rows('theirs').filter((one) => !('icon' in one))).toEqual([])
-  })
-})
+  },
+)

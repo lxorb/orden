@@ -1,26 +1,17 @@
 <script lang="ts">
-  import { sharedWithYou } from '../../sharing/src/api'
-  import { sharedEntries } from './shared-entries'
   import { SharedHost } from './shared-host.svelte'
   import { treeView } from './tree-view.svelte'
 
   const { tab }: { tab: { note: { shared: string | null }; shown: string } } = $props()
-  const id = $derived(tab.note.shared ?? '')
-  const item = $derived(sharedWithYou.rootOf(id))
-  const tree = $derived(sharedWithYou.trees[id])
-  const entries = $derived(item && tree ? sharedEntries(item, tree) : null)
-  const host = new SharedHost(
-    () => item,
-    () => entries,
-    true,
-  )
+  const host = new SharedHost({ about: () => tab.note.shared, every: true })
+  const name = $derived(host.item?.name ?? tab.shown)
   const Tree = $derived(treeView.shown)
 </script>
 
-<section class="folder" data-shared-folder aria-label={item?.name ?? tab.shown}>
-  <h1 dir="auto">{item?.name ?? tab.shown}</h1>
+<section class="folder" data-shared-folder aria-label={name}>
+  <h1 dir="auto">{name}</h1>
   <div class="rows">
-    {#if Tree && entries?.inside}<Tree tree={entries.inside} {host} />{/if}
+    {#if Tree && host.entries?.inside}<Tree tree={host.entries.inside} {host} />{/if}
   </div>
 </section>
 

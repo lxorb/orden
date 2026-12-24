@@ -6,29 +6,43 @@ import type { TreeHost, TreeLook } from '../../tree/src/api'
 import { sharedWithYou } from '../../sharing/src/api'
 import { menu, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
-import { noteAt, type SharedEntries } from './shared-entries'
+import { noteAt, sharedEntries } from './shared-entries'
 
+const inFront = () => workspace.active?.note.shared ?? null
 export class SharedHost implements TreeHost {
   readonly own = false
   readonly selection: readonly string[] = []
+  private readonly every: boolean
+  private readonly chosen: () => void
+  private readonly about: () => string | null
+  readonly item: SharedItem | null = $derived.by(() => {
+    const id = this.about()
+    return id ? sharedWithYou.rootOf(id) : null
+  })
+  readonly entries = $derived.by(() => {
+    const tree = this.item && sharedWithYou.trees[this.item.id]
+    return this.item && tree ? sharedEntries(this.item, tree) : null
+  })
   private opened = $state<string[]>([])
   private shut = $state<string[]>([])
-  constructor(
-    private readonly item: () => SharedItem | null,
-    private readonly entries: () => SharedEntries | null,
-    private readonly every = false,
-    private readonly chosen: () => void = () => undefined,
-  ) {}
+  constructor({
+    about = inFront,
+    every = false,
+    chosen = () => undefined,
+  }: { about?: () => string | null; every?: boolean; chosen?: () => void } = {}) {
+    this.about = about
+    this.every = every
+    this.chosen = chosen
+  }
   get root(): string | undefined {
-    return this.entries()?.top.path
+    return this.entries?.top.path
   }
   get active(): string | null {
-    const id = workspace.active?.note.shared
-    return id ? (this.entries()?.paths.get(id) ?? null) : null
+    return this.entries?.paths.get(inFront() ?? '') ?? null
   }
   isExpanded(path: string): boolean {
     if (this.shut.includes(path)) return false
-    if (this.every || this.opened.includes(path) || path === this.entries()?.shared) return true
+    if (this.every || this.opened.includes(path) || path === this.entries?.shared) return true
     return this.active?.startsWith(`${path}/`) ?? false
   }
   toggleFolder(path: string) {
@@ -37,8 +51,7 @@ export class SharedHost implements TreeHost {
     this.shut = now ? [...this.shut, path] : this.shut.filter((one) => one !== path)
   }
   openRow(path: string) {
-    const item = this.item()
-    const entries = this.entries()
+    const { item, entries } = this
     const note = entries ? noteAt(entries, path) : null
     if (!item || !note) {
       if (entries?.folders.has(path)) this.toggleFolder(path)
@@ -56,8 +69,7 @@ export class SharedHost implements TreeHost {
   }
   setListAt = () => undefined
   showMenu(event: MouseEvent, entry: Entry, title: string) {
-    const item = this.item()
-    const entries = this.entries()
+    const { item, entries } = this
     const items: MenuEntry[] = []
     if (entries && noteAt(entries, entry.path)) {
       items.push({ label: 'Open', icon: SquareArrowOutUpRight, run: () => void this.openRow(entry.path) })
@@ -68,7 +80,7 @@ export class SharedHost implements TreeHost {
     if (items.length) menu.show(event, items, { title })
   }
   look(path: string): TreeLook | null {
-    return this.entries()?.looks.get(path) ?? null
+    return this.entries?.looks.get(path) ?? null
   }
   isSelected(): boolean {
     return false
