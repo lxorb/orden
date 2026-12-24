@@ -153,7 +153,7 @@ describe('the links to a note that has just been nested', () => {
   test('so the rewrite the move runs changes no bare wikilink', () => {
     const text = 'See [[A]] and [[A|the plan]] and [[A#Why]].\n'
     const move = { from: 'A.md', to: 'A/A.md' }
-    expect(rewriteLinks(text, 'B.md', move, () => true)).toBe(text)
+    expect(rewriteLinks(text, 'B.md', move, () => true)).toBeNull()
   })
   test('while a link that spelled the path out is pointed at the new one', () => {
     const move = { from: 'A.md', to: 'A/A.md' }
