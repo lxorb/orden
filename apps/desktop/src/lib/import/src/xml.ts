@@ -93,12 +93,7 @@ export function unescapeXml(text: string): string {
   })
 }
 function codePoint(value: number): string | null {
-  if (!Number.isFinite(value) || value < 1 || value > 0x10ffff) return null
-  try {
-    return String.fromCodePoint(value)
-  } catch {
-    return null
-  }
+  return value >= 1 && value <= 0x10ffff ? String.fromCodePoint(value) : null
 }
 export function closingOf(xml: string, name: string, after: number): number {
   let depth = 1

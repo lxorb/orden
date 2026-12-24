@@ -1,6 +1,6 @@
 import type { PandocPicture } from '@orden/contracts'
 import { encodeTarget } from '@orden/markdown/links'
-import { fromBase64, sha256 } from '../../platform/src/api'
+import { fromBase64, quietly, sha256 } from '../../platform/src/api'
 
 export type StorePicture = (bytes: Uint8Array, name: string) => Promise<string | null>
 export async function keepPictures(
@@ -13,8 +13,8 @@ export async function keepPictures(
   for (const picture of pictures) {
     const bytes = fromBase64(picture.data)
     const name = `${(await sha256(bytes)).slice(0, 16)}${extensionOf(picture.link)}`
-    const stored = await store(bytes, name).catch(() => null)
-    if (stored === null) {
+    const stored = await store(bytes, name).catch(quietly)
+    if (!stored) {
       lost += 1
       continue
     }

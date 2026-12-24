@@ -1,4 +1,5 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { tried } from '../../platform/src/api'
 
 interface SnssTab {
   url: string
@@ -65,11 +66,7 @@ export function readSnss(bytes: Uint8Array): SnssSession | 'locked' | null {
     const id = bytes[at] ?? -1
     const said = new Reader(bytes.subarray(at + 1, at + size))
     at += size
-    try {
-      apply(id, said)
-    } catch {
-      // A command cut short or shaped otherwise says nothing; the rest still does.
-    }
+    tried(() => apply(id, said))
   }
   function apply(id: number, said: Reader) {
     switch (id) {

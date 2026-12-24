@@ -12,7 +12,7 @@ import { deepLists } from './scripts/deep-lists.mjs'
 import { eventClock } from './scripts/event-clock.mjs'
 import { privateReach } from './scripts/private-reach.mjs'
 import { ENGINE_FILES, stoppableAwaits } from './scripts/stoppable-awaits.mjs'
-import { syntaxBlocks, syntaxRules } from './scripts/syntax-laws.mjs'
+import { HEARD, syntaxBlocks, syntaxRules } from './scripts/syntax-laws.mjs'
 
 const DIRECTIVE =
   /^\s*(?:eslint(?:-disable|-enable)?(?:-next-line|-line)?\s|global\s|@ts-(?:expect-error|ignore|nocheck|check)\b|@vitest-environment\s|prettier-ignore\b|svelte-ignore\s|@vite-ignore\s*$|[@#]__PURE__\s*$|__[A-Z_]+__\s*$|kept\s*$|\*\s*@(?:public|internal)\s*$|\/\s*<reference\s)/
@@ -630,6 +630,10 @@ export default tseslint.config(
     rules: { 'orden/no-comments': 'error', 'orden/effect-imports': 'error' },
   },
   ...syntaxBlocks,
+  {
+    files: HEARD,
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'all' }] },
+  },
   {
     files: ['apps/desktop/src/**/*.{ts,svelte}', 'packages/**/*.{ts,svelte}'],
     ignores: ['**/*.test.ts', '**/test/**'],

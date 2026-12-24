@@ -1,13 +1,13 @@
 import { foldName } from '@orden/markdown/links'
 import { asWords } from '@orden/markdown/words'
-import { nameOf } from '../../platform/src/api'
+import { nameOf, parsed } from '../../platform/src/api'
 import { BLOCK_EMBED, graphLinks } from './block-links'
 import { wordsOnly } from './convert'
 import { flattenedLine } from './counted'
 import { dayOf, noteText } from './meta'
 import { Names, pageLink, safeNames } from './names'
 import type { ImportPlan, Planned } from './plan'
-import { list, parsedJson, type Said, text, written } from './said'
+import { list, type Said, text, written } from './said'
 import type { Source } from './sources'
 import { monthOf } from './words'
 
@@ -23,7 +23,7 @@ export async function readRoam(sources: readonly Source[]): Promise<ImportPlan> 
   const skipped: string[] = []
   let flattened = 0
   for (const source of sources) {
-    const pages = list(parsedJson(await source.text())).filter((one) => 'title' in one)
+    const pages = list(parsed(await source.text())).filter((one) => 'title' in one)
     if (!pages.length) skipped.push(source.path)
     const graph: Graph = { ...blocksIn(pages), counted: () => (flattened += 1) }
     for (const page of pages) {

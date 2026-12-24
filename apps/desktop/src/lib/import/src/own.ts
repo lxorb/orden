@@ -1,6 +1,6 @@
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { findLinks } from '@orden/markdown/links'
-import { folderOf } from '../../platform/src/api'
+import { folderOf, quietly } from '../../platform/src/api'
 import { isNoteFile } from './folder'
 import { isHidden, joined, nameKey } from './names'
 import type { FormatId } from './plan'
@@ -27,7 +27,7 @@ async function hiddenButLinked(sources: readonly Source[]): Promise<ReadonlySet<
   if (!hidden.size) return linked
   const notes = sources.filter((one) => isNoteFile(one.path) && !isHidden(one.path))
   for (const note of notes) {
-    const text = await note.text().catch(() => '')
+    const text = (await note.text().catch(quietly)) ?? ''
     for (const { target } of findLinks(text, true)) {
       const places = [joined(folderOf(note.path), target), joined('', target)].map(nameKey)
       const found = places.flatMap((one) => hidden.get(one) ?? hidden.get(`${one}.md`) ?? [])[0]

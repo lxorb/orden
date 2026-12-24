@@ -1,7 +1,7 @@
 import { md5 } from '@noble/hashes/legacy.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { grouped } from '../../link-index/src/api'
-import { fromBase64, MIME_TYPES, nameOf } from '../../platform/src/api'
+import { fromBase64, MIME_TYPES, nameOf, tried } from '../../platform/src/api'
 import { taskLine } from '@orden/markdown/task-edits'
 import { NO_PRIORITY, plainTaskWords } from '@orden/markdown/task-line'
 import { dayOf, instantOf, noteText, wallClock } from './meta'
@@ -116,13 +116,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
   }
 }
 const said = (xml: string, name: string): string => textOf(xml, name)?.trim() ?? ''
-function bytesOf(inner: string): Uint8Array | null {
-  try {
-    return fromBase64(plainText(inner))
-  } catch {
-    return null
-  }
-}
+const bytesOf = (inner: string): Uint8Array | null => tried(() => fromBase64(plainText(inner)))
 const hadReminder = (attributes: string): boolean =>
   said(attributes, 'reminder-time') !== '' || !/^0*$/.test(said(attributes, 'reminder-order'))
 function fileName(whole: string, mime: string, hash: string): string {

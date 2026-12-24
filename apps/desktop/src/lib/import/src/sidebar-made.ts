@@ -1,6 +1,7 @@
 import { isWebAddress } from '@orden/scan/web-address'
 import { type Said, list, text } from './said'
 import type { Sidebar, SidebarFolder, SidebarTab } from './sidebar'
+import { tried } from '../../platform/src/api'
 
 export const WORDS = {
   bookmarks: 'Bookmarks',
@@ -21,12 +22,8 @@ export function siteMark(value: unknown): string | null {
   return said.includes('?') ? text(new URLSearchParams(query).get('url')) : null
 }
 function untitled(url: string): string {
-  try {
-    const { host, pathname, search } = new URL(url)
-    return `${host.replace(/^www\./, '')}${pathname.replace(/\/$/, '')}${search}`
-  } catch {
-    return url
-  }
+  const at = tried(() => new URL(url))
+  return at ? `${at.host.replace(/^www\./, '')}${at.pathname.replace(/\/$/, '')}${at.search}` : url
 }
 export function containerOf(value: unknown): number {
   const said = Number(value)

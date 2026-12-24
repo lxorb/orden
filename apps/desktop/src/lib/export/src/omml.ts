@@ -17,6 +17,7 @@ import {
   MathSum,
   MathSuperScript,
 } from 'docx'
+import { tried } from '../../platform/src/api'
 
 const SUMS = new Map([
   ['∑', MathSum],
@@ -119,12 +120,10 @@ const refused = (): never => {
   throw new Error('a link or picture has no shape')
 }
 export function ommlFor(tex: string): MathComponent[] | null {
-  try {
+  return tried(() => {
     const drawn = katex.renderToString(tex, { output: 'mathml', displayMode: true, trust: refused })
     const row = new DOMParser().parseFromString(drawn, 'text/html').querySelector('semantics')?.firstElementChild
     const parts = row ? rowOf([row]) : []
     return parts.length ? parts : null
-  } catch {
-    return null
-  }
+  })
 }
