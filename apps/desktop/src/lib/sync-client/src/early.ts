@@ -1,4 +1,4 @@
-import { type FeedItem, inForeignCopy, PULL_BATCH, pullResponseOf } from '@orden/sync-core'
+import { type FeedItem, PULL_BATCH, pullResponseOf } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { owed, oweTogether } from '../../held-database/src/api'
 import { log, pathKey } from '../../platform/src/api'
@@ -216,7 +216,7 @@ export function told(
 ): void {
   const moves = [...done].flatMap(([id, { to, base }]) => {
     const entry = space.entries.get(id)
-    return entry && to !== null && base !== null && !inForeignCopy(to) ? [{ entry, to }] : []
+    return entry && to !== null && base !== null ? [{ entry, to }] : []
   })
   const left = new Set<string | null>()
   for (const { entry } of moves) {

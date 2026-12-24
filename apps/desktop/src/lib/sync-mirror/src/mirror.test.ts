@@ -1841,20 +1841,14 @@ describe('another sync tool’s copy', () => {
     await push(mirror, 'token', NOBODY)
     expect(fake.calls).toEqual(['createNote Plan.md'])
   })
-  test('is not written onto a disk that does not have it', async () => {
-    fake.addRemote(CLASH, 'theirs\n')
-    const mirror = newMirror('s-one', ROOT)
-    await pull(mirror, 'token', NOBODY)
-    expect(fake.disk.has(`${ROOT}/${CLASH}`)).toBe(false)
-    expect(mirror.notes[CLASH]).toBeUndefined()
-  })
-  test('one the account has from before is neither sent nor deleted there', async () => {
-    const { mirror } = await tracking()
+  test('one the account has is a note like any other', async () => {
+    const { mirror, id } = await tracking()
     fake.disk.set(`${ROOT}/${CLASH}`, 'theirs, edited\n')
     await push(mirror, 'token', NOBODY)
-    fake.disk.delete(`${ROOT}/${CLASH}`)
-    await push(mirror, 'token', NOBODY)
-    expect(fake.calls).toEqual([])
+    fake.editRemote(id, 'from elsewhere\n')
+    await pull(mirror, 'token', NOBODY)
+    expect(fake.calls).toContain(`writeNote ${CLASH}`)
+    expect(fake.disk.get(`${ROOT}/${CLASH}`)).toBe('from elsewhere\n')
   })
   test('stays on this disk when the account lets go of it', async () => {
     const { mirror, id } = await tracking()
@@ -1864,19 +1858,16 @@ describe('another sync tool’s copy', () => {
     expect(fake.trash.size).toBe(0)
     expect(mirror.notes[CLASH]).toBeUndefined()
   })
-  test('is not written over by the account either', async () => {
-    const { mirror, id } = await tracking()
-    fake.editRemote(id, 'from elsewhere\n')
-    await pull(mirror, 'token', NOBODY)
-    expect(fake.disk.get(`${ROOT}/${CLASH}`)).toBe('theirs\n')
-  })
-  test('is not what a note becomes when the tool puts it aside under that name', async () => {
+  test('is not what a note renamed to such a name is', async () => {
     const { mirror } = await paired('Plan.md', 'mine\n')
     fake.disk.set(`${ROOT}/${CLASH}`, 'mine\n')
     fake.disk.delete(`${ROOT}/Plan.md`)
-    expect(await movedHere(mirror, 'token', `${ROOT}/Plan.md`, `${ROOT}/${CLASH}`)).toBe(false)
-    expect(fake.calls).toEqual([])
+    await push(mirror, 'token', NOBODY)
     expect(Object.keys(mirror.notes)).toEqual(['Plan.md'])
+    expect(await movedHere(mirror, 'token', `${ROOT}/Plan.md`, `${ROOT}/${CLASH}`)).toBe(true)
+    await push(mirror, 'token', NOBODY)
+    expect(fake.calls.filter((call) => call.startsWith('delete'))).toEqual([])
+    expect(Object.keys(mirror.notes)).toEqual([CLASH])
   })
 })
 describe('a paper the account was never sent', () => {

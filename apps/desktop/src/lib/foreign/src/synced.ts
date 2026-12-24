@@ -1,5 +1,5 @@
 import { syncStore } from '@orden/contracts'
-import { inForeignCopy } from '@orden/sync-core'
+import { foreignCopy } from '@orden/sync-core'
 import { account, api, fromServer, type SignIn, turnedDown } from '../../accounts/src/api'
 import { stored } from '../../platform/src/api'
 import { MIRRORS_KEY, type Mirror, savedRecord } from '../../sync-mirror/src/api'
@@ -25,7 +25,7 @@ function fromTree(engine: ForeignCopies): Synced {
 }
 function fromMirrors(): Synced {
   const ids = savedMirrors(stored(MIRRORS_KEY), account.user?.id ?? null).flatMap((mirror) =>
-    Object.entries(mirror.notes).flatMap(([path, one]) => (inForeignCopy(path) ? [one.id] : [])),
+    Object.entries(mirror.notes).flatMap(([path, one]) => (path.split('/').some(foreignCopy) ? [one.id] : [])),
   )
   return {
     count: ids.length,

@@ -33,7 +33,7 @@ export async function owedFolded(core: Core, space: SpaceState, refused: boolean
     if (!entry.local_path || !holdsDocument(entry.kind)) return false
     if (!core.unread.has(id) && !core.numbers.get(id)?.behind && !unproven(entry)) return false
     if (!refused && (core.unread.get(id) || core.unwrittenFor.has(id))) return false
-    return !core.isHeld(id) && !core.pinned.has(id) && !space.foreign(id)
+    return !core.isHeld(id) && !core.pinned.has(id)
   }
   const owed = [...space.entries.values()].filter(owes)
   await judgedAnew(core, space, owed.filter(unproven))

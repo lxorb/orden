@@ -1,4 +1,4 @@
-import { inForeignCopy, kindOfName } from '@orden/sync-core'
+import { kindOfName } from '@orden/sync-core'
 import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
 import { isLocal } from './local'
@@ -40,7 +40,7 @@ export async function standingIn(
   const standing: Standing[] = []
   for (const path of paths) {
     const entry = space.knownAt(path)
-    if (hiddenPath(path) || inForeignCopy(path) || !holdsDocument(entry?.kind ?? kindOfName(path))) continue
+    if (hiddenPath(path) || !holdsDocument(entry?.kind ?? kindOfName(path))) continue
     const seen = await disk.look(core.world.join(space.row.root, path))
     if (seen.kind !== 'text') continue
     const text = unixLines(seen.text)

@@ -22,6 +22,14 @@ export function foreignCopy(name: string): ForeignCopy | null {
   }
   return null
 }
-export function inForeignCopy(path: string): boolean {
-  return path.split(/[\\/]/).some((part) => foreignCopy(part) !== null)
+declare const unowned: unique symbol
+type Unowned = string & { readonly [unowned]: true }
+export function unownedNames(path: string, owned: (path: string) => boolean): Unowned[] {
+  const parts = path.split(/[\\/]/)
+  const names: string[] = []
+  while (parts.length && !owned(parts.join('/'))) names.push(parts.pop() ?? '')
+  return names as Unowned[]
+}
+export function isForeignCopy(name: Unowned): boolean {
+  return foreignCopy(name) !== null
 }

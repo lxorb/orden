@@ -1,6 +1,6 @@
 import { isOwnFile as carriedOwn, OWN_FILE as INBOX_PATH, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { isPdfTarget, isPlaneTarget, isWebTarget } from '@orden/markdown/links'
-import { inForeignCopy, hash32, isEntryId, syncDeletes } from '@orden/sync-core'
+import { hash32, isEntryId, isForeignCopy, syncDeletes, unownedNames } from '@orden/sync-core'
 import { api, ApiError, type By, type RemoteNote, type SpaceFile, turnedDown } from '../../accounts/src/api'
 import {
   absentFrom,
@@ -261,7 +261,7 @@ async function provenIn(there: Root, mirror: Mirror, names: ReadonlySet<string>)
   for (const [path, one] of Object.entries(notes)) if (!names.has(path) && !one.removed) missing.set(one.hash, one)
   const proven: Record<string, Tracked> = {}
   for (const path of names) {
-    if (!NOTE_PATH.test(path) || inForeignCopy(path)) continue
+    if (!NOTE_PATH.test(path)) continue
     const seen = await there.look(joinPath(mirror.root, path))
     if (seen.kind !== 'text') continue
     const { text } = seen
@@ -316,17 +316,16 @@ async function pulled(there: Root, mirror: Mirror, token: By, joined: Joined, wa
     const page = await api.changes(token, mirror.spaceId, since)
     if (page.notes.length) moved = true
     waiting?.listed?.(
-      page.notes
-        .filter((one) => !one.deleted && placeable(one.path) && !inForeignCopy(one.path))
-        .map((one) => joinPath(root, one.path)),
+      page.notes.filter((one) => !one.deleted && placeable(one.path)).map((one) => joinPath(root, one.path)),
     )
     const notes = ordered(page.notes, waiting?.wanted)
-    const carried = (one: RemoteNote) => placeable(one.path) && !inForeignCopy(one.path)
+    const owned = ownedIn(mirror, new Set(notes.filter((one) => one.deleted).map((one) => one.id)))
+    const fileStays = (one: RemoteNote) => one.deleted && leftOut(one.path, owned)
     const known = new Map(Object.entries(mirror.notes).map(([path, one]) => [one.id, path]))
     const named = new Set(notes.filter((one) => !one.deleted).map((one) => one.path))
     const untold = (one: RemoteNote) => mirror.untold?.[one.id] !== undefined
     for (const remote of notes) {
-      if (!remote.deleted || !carried(remote) || untold(remote)) continue
+      if (!remote.deleted || !placeable(remote.path) || fileStays(remote) || untold(remote)) continue
       const target = joinPath(root, remote.path)
       const here = known.get(remote.id) ?? remote.path
       const kept = waiting?.kept?.(target) === true
@@ -335,7 +334,7 @@ async function pulled(there: Root, mirror: Mirror, token: By, joined: Joined, wa
     const places = new Map(Object.entries(mirror.notes).map(([path, one]) => [one.id, path]))
     const moves = notes.flatMap((remote) => {
       const was = places.get(remote.id)
-      return !remote.deleted && carried(remote) && !untold(remote) && was !== undefined && was !== remote.path
+      return !remote.deleted && placeable(remote.path) && !untold(remote) && was !== undefined && was !== remote.path
         ? [{ remote, was }]
         : []
     })
@@ -352,11 +351,8 @@ async function pulled(there: Root, mirror: Mirror, token: By, joined: Joined, wa
     for (const remote of notes) {
       try {
         if (!placeable(remote.path)) continue
-        if (inForeignCopy(remote.path)) {
-          if (remote.deleted && mirror.notes[remote.path]?.id === remote.id) {
-            mirror.notes = without(mirror.notes, remote.path)
-          }
-          continue
+        if (fileStays(remote) && mirror.notes[remote.path]?.id === remote.id) {
+          mirror.notes = without(mirror.notes, remote.path)
         }
         const target = joinPath(root, remote.path)
         if (remote.deleted || waits.has(remote.id)) continue
@@ -823,7 +819,6 @@ async function movedOne(
 ): Promise<boolean> {
   const tracked = mirror.notes[was]
   if (!tracked) return false
-  if (inForeignCopy(now) && !inForeignCopy(was)) return false
   const content = await readText(joinPath(mirror.root, now))
   if (content === null || mirror.notes[was]?.id !== tracked.id) return false
   const { id } = tracked
@@ -975,6 +970,16 @@ async function removedAway(mirror: Mirror, token: By, sending: Sending): Promise
   mirror.files = Object.fromEntries(left)
   return true
 }
+const leftOut = (path: string, owned: (path: string) => boolean) => unownedNames(path, owned).some(isForeignCopy)
+function ownedIn({ notes, files }: Mirror, gone: ReadonlySet<string>): (path: string) => boolean {
+  const owned = new Set<string>()
+  const live = Object.keys(notes).filter((path) => !gone.has(notes[path]?.id ?? ''))
+  for (const path of [...live, ...Object.keys(files)]) {
+    const parts = path.split('/')
+    for (; parts.length && !owned.has(parts.join('/')); parts.pop()) owned.add(parts.join('/'))
+  }
+  return (path) => owned.has(path)
+}
 async function pushed(there: Root, mirror: Mirror, token: By, joined: Joined, sending: Sending): Promise<boolean> {
   const held = sending.held ?? new Set<string>()
   const root = mirror.root
@@ -984,8 +989,10 @@ async function pushed(there: Root, mirror: Mirror, token: By, joined: Joined, se
   const { unread } = look.seen
   const all = look.seen.all.filter((one) => !underUnread(one.at, unread))
   const waits = unsettled.get(mirror) ?? new Set<string>()
-  const everything = all.filter((one) => !inForeignCopy(one.at))
-  if (everything.length < all.length) unawaited(askSheet('sync-mark'))
+  const owned = ownedIn(mirror, new Set())
+  const copies = new Set(all.filter((one) => leftOut(one.at, owned)))
+  if (copies.size) unawaited(askSheet('sync-mark'))
+  const everything = all.filter((one) => !copies.has(one))
   const folded = await foldWebCopies(everything)
   for (const one of folded) sending.folded?.(one)
   const listed = everything.filter((one) => !folded.some((fold) => fold.gone === one.path))
@@ -1002,6 +1009,10 @@ async function pushed(there: Root, mirror: Mirror, token: By, joined: Joined, se
   }
   const refused = refusedOf(mirror)
   const unplaced: Unplaced[] = []
+  for (const { path, at } of copies) {
+    const words = NOTE_PATH.test(at) ? await readText(path) : null
+    if (words?.trim()) unplaced.push({ path, hash: await sha256(words), lines: new Set() })
+  }
   for (const file of listed.filter((one) => !isPdfTarget(one.name))) {
     const path = file.at
     if (held.has(file.path) || held.has(joinPath(root, path))) continue
@@ -1089,7 +1100,6 @@ async function pushed(there: Root, mirror: Mirror, token: By, joined: Joined, se
   for (const [path, tracked] of Object.entries(mirror.notes)) {
     if (
       names.has(path) ||
-      inForeignCopy(path) ||
       waits.has(tracked.id) ||
       sending.asked?.(tracked.id) !== undefined ||
       mirror.untold?.[tracked.id] ||

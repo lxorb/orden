@@ -188,8 +188,8 @@ async function attempt(
   }
   const depth = (path: string) => path.split('/').length
   for (const stray of strays.filter((one) => one.dir).sort((a, b) => depth(a.path) - depth(b.path))) {
-    if (space.folderAt(stray.path) !== undefined) continue
-    await made(core, space, { path: stray.path, folder: true, ...idOf(stray.path) })
+    if (space.folderAt(stray.path) !== undefined || space.leavesOut(stray.path)) continue
+    await made(core, space, { path: stray.path, folder: true })
   }
   const vacated = new Set<string>()
   const renamed = await renamedHere(core, space, v1, strays, claimed)
@@ -246,6 +246,8 @@ async function attempt(
   }
   for (const stray of strays) {
     if (stray.dir || space.heldAt(stray.path) || renamed.some((one) => one.path === stray.path)) continue
+    const own = idOf(stray.path)
+    if (!own.id && space.leavesOut(stray.path)) continue
     const document = !!shapeOf(kindOfName(stray.path))
     if (!document && !world.blobs) continue
     const kept = document ? await wordsToKeep(space.disk, full(stray.path)) : {}
@@ -253,7 +255,7 @@ async function attempt(
     await made(core, space, {
       path: stray.path,
       folder: false,
-      ...idOf(stray.path),
+      ...own,
       ...(kept.text === undefined ? {} : { text: unixLines(kept.text) }),
     })
   }
