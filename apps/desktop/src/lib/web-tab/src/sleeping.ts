@@ -28,15 +28,18 @@ export function rest(pages: Held, tabId: string, refused = false): void {
   page.resting = undefined
   const { act, again } = refused ? { act: null, again: FROZEN_AFTER } : judged(one, saver.mode, Date.now())
   if (act === 'park') park(pages, tabId)
-  if (act === 'freeze') void lull(pages, tabId, page, true)
+  if (act === 'freeze') {
+    page.become({ to: 'frozen', on: true })
+    void lull(pages, tabId, page)
+  }
   if (again !== null) page.resting = setTimeout(() => void pages.rest(tabId), again)
 }
-export function lull(pages: Held, tabId: string, page: Page, paused: boolean): Promise<void> {
-  page.become({ to: 'frozen', on: paused })
+export function lull(pages: Held, tabId: string, page: Page): Promise<void> {
   page.lulling = page.lulling.then(async () => {
-    if (paused) await page.shooting
-    const done = await invoke<boolean | undefined>('web_pause', { tab: tabId, paused }).catch(() => false)
-    if (!paused || done !== false || !page.frozen) return
+    if (page.frozen) await page.shooting
+    const asked = { tab: tabId, paused: page.frozen }
+    const done = await invoke<boolean | undefined>('web_pause', asked).catch(() => false)
+    if (!asked.paused || done !== false || !page.frozen) return
     page.become({ to: 'frozen', on: false })
     rest(pages, tabId, true)
   })
