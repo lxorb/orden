@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
+import { settle } from '../../../../test/effects/settle'
 
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
@@ -114,6 +115,25 @@ test('a note switched away from and back to keeps its editor, and is shown after
   expect(views.of(paneId)).toBe(first)
   expect(swapped).not.toHaveBeenCalled()
   expect(vi.mocked(createEditor)).toHaveBeenCalledTimes(2)
+})
+test('the caret is kept in the tab, also in an editor that was away for the reading view', async () => {
+  const tall = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500)
+  const { one, paneId } = opened()
+  await drawn(paneId)
+  await settle()
+  const kept = () => workspace.tabs.find((tab) => tab.id === one)?.cursor
+  views.of(paneId)?.dispatch({ selection: { anchor: 3 } })
+  await settle()
+  expect(kept()).toBe(3)
+  workspace.toggleReading(one)
+  await settle()
+  expect(views.of(paneId)).toBeUndefined()
+  workspace.toggleReading(one)
+  await settle()
+  views.of(paneId)?.dispatch({ selection: { anchor: 9 } })
+  await settle()
+  expect(kept()).toBe(9)
+  tall.mockRestore()
 })
 test('a note shown again after a terminal is not built again', async () => {
   const { one, shell, paneId } = opened()

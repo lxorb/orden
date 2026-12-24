@@ -1,3 +1,7 @@
+<script module lang="ts">
+  const moved = new WeakMap<EditorView, () => void>()
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte'
   import { searching } from '@orden/contracts'
@@ -71,7 +75,6 @@
   let host: HTMLDivElement
   let view = $state.raw<EditorView>()
   let bar: OverlayScrollbar | undefined
-  let moved: (() => void) | null = null
   async function previewCard(into: HTMLElement, note: PreviewNote): Promise<(() => void) | null> {
     if (workspace.activeSpace?.root === undefined) return null
     const from = tab.path
@@ -114,7 +117,7 @@
     coveredBelow: () => viewport.covered,
   })
   function chose(on: EditorView) {
-    moved?.()
+    moved.get(on)?.()
     onselection(on)
   }
   $effect(() => {
@@ -131,7 +134,7 @@
     shortcuts.apply(made)
     bar = overlayScrollbar(made.scrollDOM, made.dom)
     const unfold = viewport.touch ? foldsKeyboard(made) : null
-    made.scrollDOM.addEventListener('scroll', () => moved?.(), { passive: true })
+    made.scrollDOM.addEventListener('scroll', () => moved.get(made)?.(), { passive: true })
     made.contentDOM.setAttribute('aria-label', 'The note')
     view = made
     onview(made)
@@ -168,11 +171,11 @@
     if (focused) onselection(current)
     handoff.came(current)
     const soon = onceAFrame(() => remember(current))
-    const placed = requestAnimationFrame(() => (moved = soon))
+    const placed = requestAnimationFrame(() => moved.set(current, soon))
     return () => {
       cancelAnimationFrame(placed)
       soon.cancel()
-      moved = null
+      moved.delete(current)
       leave(current, () => current.dom.remove())
     }
   }

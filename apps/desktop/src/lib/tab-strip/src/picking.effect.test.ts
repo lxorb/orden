@@ -16,11 +16,12 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   },
 }))
 const { chosen, pick } = await import('./picking.svelte')
+const { moveToOtherPane } = await import('./ops')
 const { workspace } = await import('../../workspace/src/api')
 const idOf = (name: string) => workspace.tabs.find((one) => one.shown === name)?.id ?? ''
 const pickedNames = () => chosen.of(workspace.panes.focusedId).map((one) => one.shown)
 describe('a pick', () => {
-  test('stays put down when the tab that left it comes to the front again', async () => {
+  test('stays put down when the tab that left it comes to the front or into its pane again', async () => {
     workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
     workspace.activeSpaceId = 's'
     for (const name of ['A', 'B', 'C', 'D']) {
@@ -36,6 +37,15 @@ describe('a pick', () => {
     flushSync()
     workspace.activate(idOf('A'))
     flushSync()
+    expect(pickedNames()).toEqual([])
+    pick(workspace.panes.focusedId, idOf('B'), 'toggle')
+    flushSync()
+    expect(pickedNames()).toEqual(['A', 'B'])
+    moveToOtherPane(idOf('B'))
+    flushSync()
+    moveToOtherPane(idOf('B'))
+    flushSync()
+    expect(workspace.panes.count).toBe(1)
     expect(pickedNames()).toEqual([])
   })
 })

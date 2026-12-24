@@ -38,6 +38,9 @@
     workspace.panes.sliding = split.id
     held = divider
   }
+  function letGo() {
+    held = null
+  }
   function slide(event: PointerEvent, split: Split) {
     if (held === null || !host) return
     const box = host.getBoundingClientRect()
@@ -112,7 +115,8 @@
           title="Drag to resize"
           onpointerdown={(event) => grab(event, split, at - 1)}
           onpointermove={(event) => slide(event, split)}
-          onlostpointercapture={() => (held = null)}
+          onlostpointercapture={letGo}
+          {@attach () => letGo}
           ondblclick={() => workspace.panes.equalise(split.id)}
           onkeydown={(event) => nudge(event, split, at - 1)}
         ></div>
