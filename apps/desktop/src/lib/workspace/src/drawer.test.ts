@@ -128,10 +128,8 @@ describe('the drag that opens the drawer', () => {
     expect(workspace.panel).toBe('tree')
   })
   test('a second finger is a pinch, and the drawer lets go of the gesture', async () => {
-    const { drawer, followDrawers } = await opened()
-    const host = stage()
-    followDrawers(host.element)
-    touched = prose
+    const { drawer, swipe, host } = await opened()
+    expect(swipe(prose, 30, 200).pulled).toBeGreaterThan(0)
     host.listeners.get('touchstart')?.({
       touches: [
         { clientX: 30, clientY: 400 },
