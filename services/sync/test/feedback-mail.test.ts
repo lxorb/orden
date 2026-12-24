@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { eraseAccount } from '../src/sync-server-engine/src/api'
 import { tellReporters } from '../src/sync-server-feedback/src/api'
-import { type Env, fixedMessage, type User } from '../src/sync-server/src/api'
+import { type Env, fixedMessage, nextTry, sendLetters, type User } from '../src/sync-server/src/api'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 
 const REPO = 'lxorb/orden-feedback'
@@ -111,7 +111,7 @@ describe('a report that is fixed and released', () => {
     await tell()
     expect(mails).toHaveLength(1)
   })
-  test('is not told again where the mail was refused, and the log names neither person nor words', async () => {
+  test('is told later where the mail was refused, and the log names neither person nor words', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await report({ token: await signIn(env, READER) })
     close(1)
@@ -120,6 +120,9 @@ describe('a report that is fixed and released', () => {
     refusing = false
     await tell()
     expect(mails).toEqual([])
+    const sending = { ...env, EMAIL, MAIL_FROM: 'Orden <orden@example.com>' }
+    for (const tries of [0, 5]) await sendLetters(sending, nextTry(Date.now(), tries))
+    expect(mails.map((one) => one.to)).toEqual([READER])
     expect(said).toHaveBeenCalledOnce()
     expect(JSON.stringify(said.mock.calls)).not.toMatch(/reader@|tab strip/)
     said.mockRestore()

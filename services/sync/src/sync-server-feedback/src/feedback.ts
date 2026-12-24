@@ -5,16 +5,18 @@ import {
   equals,
   escape,
   isHash,
+  type Letter,
   machineOf,
-  mailer,
   newId,
   now,
   oneLine,
   randomToken,
   readBody,
+  sendLetter,
   sha256,
   TRY_IN_AN_HOUR,
   within,
+  withLetter,
 } from '../../sync-server/src/api'
 import { requireWhoever } from '../../sync-server-accounts/src/api'
 import { MOST_DATA_URL, MOST_IMAGES, type Picture, pictureKey, pictureOf } from './feedback-images'
@@ -57,11 +59,21 @@ feedback.post('/', async (context) => {
       httpMetadata: { contentType: picture.type },
     })
   }
+  const from = user ? user.email : 'somebody signed out'
+  const letter: Letter | null = env.FEEDBACK_TO
+    ? {
+        key: `feedback/${id}`,
+        to: env.FEEDBACK_TO,
+        about: ['nothing', ''],
+        message: { subject: feedbackSubject(text), ...feedbackMail({ from, text, version, platform, log }) },
+      }
+    : null
+  const kept = env.DB.prepare(
+    `insert into feedback (id, user_id, text, version, platform, log, created_at, status_hash)
+       values (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, user?.id ?? null, text, version, platform, log, at, await sha256(key))
   await env.DB.batch([
-    env.DB.prepare(
-      `insert into feedback (id, user_id, text, version, platform, log, created_at, status_hash)
-         values (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, user?.id ?? null, text, version, platform, log, at, await sha256(key)),
+    ...withLetter(env, kept, letter),
     ...pictures.map((picture, index) =>
       env.DB.prepare(
         `insert into feedback_images (name, feedback_id, position, type, size, created_at)
@@ -75,10 +87,7 @@ feedback.post('/', async (context) => {
   } catch {
     await issue
   }
-  if (env.FEEDBACK_TO) {
-    const from = user ? user.email : 'somebody signed out'
-    await mailer(env).send(env.FEEDBACK_TO, feedbackSubject(text), feedbackMail({ from, text, version, platform, log }))
-  }
+  await sendLetter(env, letter)
   return context.json({ ok: true, id, url: pageUrl(env, id, key) })
 })
 function pageUrl(env: Env, id: string, key: string): string {

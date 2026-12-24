@@ -4,15 +4,14 @@ import {
   type App,
   type Env,
   forgetEmptyGuest,
-  forgetMailed,
   folderOf,
   guestIsIn,
   inFolderOf,
   inviteMessage,
   isEmail,
   isWebNote,
+  type Letter,
   machineOf,
-  mailer,
   mayMail,
   NO_SUCH_NOTE,
   normaliseEmail,
@@ -24,12 +23,15 @@ import {
   readBody,
   refusedMail,
   type Scope,
+  sendLetter,
   sha256,
   sharesAlone,
   sharesAloneAt,
   type Space,
+  TOKEN,
   under,
   WEB_NOTE_UNSHARED,
+  withLetter,
 } from '../../../sync-server/src/api'
 import { byOf, keepDone } from '../activity'
 import { avatarIn } from '../people/avatar'
@@ -293,7 +295,7 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
   if (full) return context.json({ error: full }, 409)
   const may = await mayMail(env, email, machineOf(context.req))
   if (may.refusal) return refusedMail(context, may.refusal)
-  const token = randomToken()
+  const hash = may.ok ? await sha256(randomToken()) : null
   const invite = env.DB.prepare(
     `insert into space_members (space_id, item, email, role, admin, invite_hash, expires_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
@@ -308,26 +310,27 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
     ...place,
     role,
     granted.admin ? 1 : 0,
-    may.ok ? await sha256(token) : null,
+    hash,
     now() + INVITE_TTL,
     now(),
     MOST_MEMBERS,
     MOST_ITEMS,
     shown ?? null,
   )
-  const { wrote, before } = await reseat(env, 'space_members', place, invite, shown)
+  const message = inviteMessage({
+    space: space.name,
+    item: scope.path === null ? null : itemName(scope.path),
+    from: personName(caller),
+    role,
+    link: joinUrl(env, TOKEN),
+  })
+  const letter: Letter | null = may.ok
+    ? { key: `invite/${place.join('/')}`, to: email, message, about: ['invite', JSON.stringify(place)] }
+    : null
+  const { wrote, before } = await reseat(env, 'space_members', place, withLetter(env, invite, letter), shown)
   if (!wrote) return context.json({ error: (await noRoom(env, place)) ?? WIDTH_CHANGED }, 409)
   if (before?.role !== role) await told(context, 'shared', email, role)
-  if (may.ok) {
-    const message = inviteMessage({
-      space: space.name,
-      item: scope.path === null ? null : itemName(scope.path),
-      from: personName(caller),
-      role,
-      link: joinUrl(env, token),
-    })
-    if (!(await mailer(env).send(email, message.subject, message))) await forgetMailed(env, email)
-  }
+  await sendLetter(env, letter)
   return await sheet(context)
 })
 share.patch('/:id/share/members/:email', manages(), about(true), async (context) => {
@@ -431,7 +434,7 @@ share.post('/:id/share/guests/:guest', manages(), about(true), async (context) =
               where space_id = ?1 and item = ?2 and joined_at is not null) < ?5
         and ${roomForPerson('?1', '?2', '?4')}`,
   ).bind(...place, now(), MOST_GUESTS)
-  const { wrote, after: seat } = await reseat(env, 'guest_members', place, joins)
+  const { wrote, after: seat } = await reseat(env, 'guest_members', place, [joins])
   if (!wrote) {
     const waits = seat?.joined_at === null && seat.declined_at === null
     return waits

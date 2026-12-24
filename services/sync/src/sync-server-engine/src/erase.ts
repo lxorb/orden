@@ -3,12 +3,14 @@ import {
   type Env,
   goneMessage,
   hooks,
-  mailer,
+  type Letter,
   note,
   now,
   pokeFor,
   releaseDomain,
+  sendLetter,
   type User,
+  withLetter,
 } from '../../sync-server/src/api'
 import { ERASING, sweepLeftovers } from './leftovers'
 import { closeRooms } from './rooms'
@@ -93,7 +95,11 @@ export function erased(): readonly (readonly [table: string, sql: string])[] {
            or (instr(key, ':') > 0 and substr(key, 1, instr(key, ':') - 1) in (${OWNED}))
            or (instr(key, ':') > 0 and substr(key, 1, instr(key, ':') - 1) = ?1)`,
     ],
-    ['cached', "delete from cached where key = ?1 or value = ?1 or value like ?1 || ':%'"],
+    [
+      'cached',
+      `delete from cached where key = ?1 or value = ?1 or value like ?1 || ':%'
+         or case when scope = 'letter' then value ->> 'to' = ?2 end`,
+    ],
     ['spaces', 'delete from spaces where user_id = ?1'],
     ['unused_blobs', 'delete from unused_blobs where user_id = ?1'],
     ['blobs', 'delete from blobs where user_id = ?1'],
@@ -239,11 +245,12 @@ export async function eraseAccount(env: Env, user: User): Promise<void> {
   ])
   for (const each of DRAINED) await drained(env, values, each)
   await drainedNotes(env, user, at)
+  const receipt: Letter = { key: `gone/${user.id}`, to: user.email, message: goneMessage(), about: ['nothing', ''] }
   await env.DB.batch([
     ...NOTED.map((sql) => bound(env, sql, values)),
     ...handed,
     ...erased().map(([, sql]) => bound(env, sql, values)),
-    bound(env, `delete from leftovers where what = '${ERASING}' || ?1`, values),
+    ...withLetter(env, bound(env, `delete from leftovers where what = '${ERASING}' || ?1`, values), receipt),
   ])
   for (const { domain } of domains) await releaseDomain(env, domain)
   try {
@@ -255,8 +262,7 @@ export async function eraseAccount(env: Env, user: User): Promise<void> {
   } catch (error) {
     note('erase', error, null)
   }
-  const receipt = goneMessage()
-  await mailer(env).send(user.email, receipt.subject, receipt)
+  await sendLetter(env, receipt)
 }
 function bound(env: Env, sql: string, values: readonly unknown[]): D1PreparedStatement {
   const most = [...sql.matchAll(/\?(\d+)/g)].map((one) => Number(one[1])).reduce((high, one) => Math.max(high, one), 0)

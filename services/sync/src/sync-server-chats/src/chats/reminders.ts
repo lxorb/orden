@@ -6,6 +6,7 @@ import {
   askHub,
   type Env,
   liveTarget,
+  nextTry,
   now,
   objectBody,
   type PushTarget,
@@ -16,7 +17,6 @@ import { reachAs, reachChat } from './reach'
 
 export const MOST_REMINDERS = 200
 export const KEPT_AFTER = 7 * 24 * 60 * 60 * 1000
-const TRY_AGAIN_AFTER = 300_000
 const MOST_TRIES = 4
 const FURTHEST = 400 * 24 * 60 * 60 * 1000
 const AT_ONCE = 200
@@ -116,7 +116,7 @@ export async function sendChatReminders(
     .all<Shown & { user: string; tries: number }>()
   let sent = 0
   for (const one of due) {
-    const again = at + TRY_AGAIN_AFTER * 2 ** one.tries
+    const again = nextTry(at, one.tries)
     const claimed = await env.DB.prepare(
       `update chat_reminders set tries = ?2 + 1, retry_at = ?3, sent_at = case when ?2 + 1 >= ${MOST_TRIES} then ?4 end
         where id = ?1 and at <= ?4 and tries = ?2 and sent_at is null`,

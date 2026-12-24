@@ -28,10 +28,6 @@ export async function mayMail(env: Env, address: string, machine: string | null)
     .run()
   return { ok: true, refusal: null }
 }
-export async function forgetMailed(env: Env, address: string): Promise<void> {
-  await env.DB.prepare('delete from mailed where email = ?').bind(address).run()
-  await mailNotSent(env, address)
-}
 export function refusedMail(
   context: Context,
   refusal: { error: string; status: 400 | 429 | 503; retryAfter: number | null },
@@ -42,8 +38,21 @@ export function refusedMail(
     refusal.retryAfter ? { 'retry-after': String(refusal.retryAfter) } : {},
   )
 }
+export interface Message {
+  subject: string
+  text: string
+  html: string
+}
+export interface CodeMail extends Message {
+  readonly awaited: true
+}
 interface Mailer {
   send(to: string, subject: string, body: { text: string; html: string }): Promise<boolean>
+}
+export async function sendCodeMail(env: Env, to: string, mail: CodeMail): Promise<boolean> {
+  if (await mailer(env).send(to, mail.subject, mail)) return true
+  await mailNotSent(env, to)
+  return false
 }
 export function sender(from: string): string | { name: string; email: string } {
   const parts = /^(.*)<([^<>\s]+@[^<>\s]+)>$/.exec(from.trim())
@@ -79,9 +88,10 @@ ${lines.map((line) => `  ${line}`).join('\n')}
 function grey(text: string): string {
   return `<p style="color:#8a93a2">${text}</p>`
 }
-function codeMail(code: string, subject: string, what: string, unasked: string) {
+function codeMail(code: string, subject: string, what: string, unasked: string): CodeMail {
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`
   return {
+    awaited: true,
     subject,
     text: `${what} is ${spaced}. It expires in 10 minutes.\n\n${unasked}`,
     html: sheet(

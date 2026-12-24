@@ -41,20 +41,21 @@ export {
 export {
   addressMessage,
   addressMovedMessage,
+  type CodeMail,
   codeMessage,
   fixedMessage,
-  forgetMailed,
   goneMessage,
   inviteMessage,
   leavingMessage,
   leavingSetMessage,
   leavingSoonMessage,
-  mailer,
   mayMail,
   oneLine,
   refusedMail,
   requestMessage,
+  sendCodeMail,
 } from './email'
+export { type Letter, nextTry, sendLetter, sendLetters, TOKEN, withLetter } from './letters'
 export { failed, note } from './failed'
 export {
   claimGuest,
@@ -72,7 +73,7 @@ export { DOMAIN, releaseDomain, releaseLeftDomains } from './hostnames'
 export { blogRootOf, isAppHost, isOwnOrigin, isSiteHost, originAt, origins, passHost, siteOrigin } from './hosts'
 export { laterOf, pokeFor, pokeNow, pokeSpace } from './hub/poke'
 export { askHub, eraseHubs, HUB_AWAY, tellHubs } from './hub/reach'
-export { machineOf, mailCeilings, mailNotSent, within } from './limits'
+export { machineOf, mailCeilings, once, within } from './limits'
 export { deviceName } from './locks/device-name'
 export { closedBack } from './locks/closing'
 export { SocketLock } from './locks/sockets'

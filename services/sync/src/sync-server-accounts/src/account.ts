@@ -8,20 +8,21 @@ import {
   leavingMessage,
   leavingSetMessage,
   leavingSoonMessage,
+  type Letter,
   machineOf,
   mailCeilings,
-  mailer,
-  mailNotSent,
   note,
   now,
   randomToken,
   readBody,
   refusedMail,
+  sendLetter,
   sha256,
   TOOK_TOO_LONG,
   TRY_IN_AN_HOUR,
   type User,
   within,
+  withLetter,
 } from '../../sync-server/src/api'
 import { eraseAccount } from '../../sync-server-engine/src/api'
 import { addresses } from './addresses'
@@ -37,11 +38,14 @@ const WARNED_AT_ONCE = 50
 function dayOf(at: number): string {
   return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
-async function told(env: Env, address: string, message: { subject: string; text: string; html: string }) {
-  if (await mailCeilings(env, address, null)) return false
-  if (await mailer(env).send(address, message.subject, message)) return true
-  await mailNotSent(env, address)
-  return false
+function leavingLetter(
+  kind: 'leaving' | 'leaving-soon',
+  user: Pick<User, 'id' | 'email'>,
+  at: number,
+  said: typeof leavingSetMessage,
+): Letter {
+  const which = `${user.id}/${at}`
+  return { key: `${kind}/${which}`, to: user.email, message: said(dayOf(at)), about: ['leaving', which] }
 }
 export async function sweepLeaving(env: Env, at: number): Promise<void> {
   const { results: due } = await env.DB.prepare(
@@ -65,11 +69,14 @@ export async function sweepLeaving(env: Env, at: number): Promise<void> {
     .bind(at, at + WARNED_BEFORE, WARNED_AT_ONCE)
     .all<{ id: string; email: string; delete_after: number }>()
   for (const one of soon) {
+    const letter = leavingLetter('leaving-soon', one, one.delete_after, leavingSoonMessage)
+    const warned = env.DB.prepare(
+      'update users set delete_warned_at = ? where id = ? and delete_after = ? and delete_warned_at is null',
+    ).bind(at, one.id, one.delete_after)
     try {
-      if (!(await told(env, one.email, leavingSoonMessage(dayOf(one.delete_after))))) continue
-      await env.DB.prepare('update users set delete_warned_at = ? where id = ? and delete_after is not null')
-        .bind(at, one.id)
-        .run()
+      if (await mailCeilings(env, one.email, null)) continue
+      await env.DB.batch(withLetter(env, warned, letter))
+      await sendLetter(env, letter)
     } catch (error) {
       note('leaving', error, null)
     }
@@ -111,20 +118,18 @@ account.delete('/', async (context) => {
   const key = await sha256(ticket ?? '')
   if ((await cachedValue(context.env, TICKETS, key)) !== user.id) return context.json({ error: TOOK_TOO_LONG }, 400)
   const deleteAfter = now() + KEPT_FOR
+  const letter = leavingLetter('leaving', user, deleteAfter, leavingSetMessage)
+  const set = context.env.DB.prepare('update users set delete_after = ?, delete_warned_at = null where id = ?').bind(
+    deleteAfter,
+    user.id,
+  )
   const along = [
-    context.env.DB.prepare('update users set delete_after = ?, delete_warned_at = null where id = ?').bind(
-      deleteAfter,
-      user.id,
-    ),
+    ...withLetter(context.env, set, letter),
     cacheRow(context.env, LEFT, key, String(deleteAfter), A_DAY),
     context.env.DB.prepare('delete from cached where scope = ? and value = ?').bind(TICKETS, user.id),
   ]
   await endEverySession(context.env, user.id, { along })
-  try {
-    await told(context.env, user.email, leavingSetMessage(dayOf(deleteAfter)))
-  } catch (error) {
-    note('leaving', error, null)
-  }
+  await sendLetter(context.env, letter)
   return context.json({ ok: true, deleteAfter })
 })
 export const left = new Hono<App>()

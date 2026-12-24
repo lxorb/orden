@@ -359,7 +359,7 @@ describe('an invitation', () => {
     quiet.mockRestore()
     expect(response.status).toBe(200)
     expect(response.json.members.some((one) => one.email === STRANGER)).toBe(true)
-    expect(count(`mailed where email = '${STRANGER}'`)).toBe(0)
+    expect(count("cached where scope = 'letter'")).toBe(1)
   })
   test('carries a space name that is one line, whatever the name holds', async () => {
     await ask(owner, 'PATCH', '', { name: 'Plans\r\nBcc: somebody@example.com' })

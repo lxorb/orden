@@ -64,28 +64,28 @@ async function written(
   env: Env,
   seats: Held,
   place: Place,
-  write: D1PreparedStatement,
-  width: readonly D1PreparedStatement[] = [],
+  writes: readonly D1PreparedStatement[],
+  ahead: readonly D1PreparedStatement[] = [],
 ): Promise<Reseated> {
   const [space, item] = place
   const seat = env.DB.prepare(`select * from ${seats} where ${atPlace(seats)}`).bind(...place)
   const settled = [marked(env, space, item), answered(env, 'space_id = ? and item = ?', space, item)]
-  const done = await env.DB.batch<Seat>([seat, ...width, write, ...settled, seat])
+  const done = await env.DB.batch<Seat>([seat, ...ahead, ...writes, ...settled, seat])
   const before = done[0]?.results[0] ?? null
   const after = done.at(-1)?.results[0] ?? null
   const role = heldBy(seats, after)
   const same = role === heldBy(seats, before) && after?.admin === before?.admin
   if (!same || !after?.joined_at !== !before?.joined_at) await tellSeated(env, seats, place, role)
-  return { wrote: !!done[width.length + 1]?.meta.changes, before, after }
+  return { wrote: !!done[ahead.length + 1]?.meta.changes, before, after }
 }
 export async function reseat(
   env: Env,
   seats: Held,
   place: Place,
-  write: D1PreparedStatement,
+  writes: readonly D1PreparedStatement[],
   shown?: string,
 ): Promise<Reseated> {
-  return await written(env, seats, place, write, await widthFor(env, place[0], place[1], shown))
+  return await written(env, seats, place, writes, await widthFor(env, place[0], place[1], shown))
 }
 export async function amend(
   env: Env,
@@ -96,11 +96,11 @@ export async function amend(
   only = 'true',
 ): Promise<Reseated> {
   const update = env.DB.prepare(`update ${seats} set ${set} where ${atPlace(seats)} and ${only}`)
-  return await written(env, seats, place, update.bind(...place, ...given))
+  return await written(env, seats, place, [update.bind(...place, ...given)])
 }
 export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
   const drop = env.DB.prepare(`delete from ${seats} where ${atPlace(seats)}`).bind(...place)
-  const { before } = await written(env, seats, place, drop)
+  const { before } = await written(env, seats, place, [drop])
   if (!before) await tellSeated(env, seats, place, 'none')
   if (seats === 'guest_members') await forgetEmptyGuest(env, place[2])
   return before !== null
@@ -113,7 +113,7 @@ export async function admit(env: Env, place: Place, role: Given, changesRole = f
      on conflict(space_id, email, item) do update set
        ${changesRole ? 'role = excluded.role, ' : ''}${arrived('excluded.joined_at')}`,
   ).bind(...place, role, now(), MOST_MEMBERS)
-  const seated = await reseat(env, 'space_members', place, write)
+  const seated = await reseat(env, 'space_members', place, [write])
   return seated.wrote ? seated : null
 }
 export async function putLink(

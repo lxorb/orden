@@ -8,8 +8,8 @@ import {
   type Env,
   escape,
   isEmail,
+  type Letter,
   machineOf,
-  mailer,
   movedAddress,
   normaliseEmail,
   NOT_AN_EMAIL,
@@ -17,11 +17,14 @@ import {
   randomToken,
   readBody,
   refusedMail,
+  sendLetter,
   sha256,
+  TOKEN,
   TOOK_TOO_LONG,
   TRY_IN_AN_HOUR,
   type User,
   within,
+  withLetter,
 } from '../../sync-server/src/api'
 import { accountById, endEverySession, sendCode, spendCode } from './auth'
 
@@ -82,25 +85,25 @@ function signingInWith(env: Env, userId: string, from: string, to: Addresses): D
   ]
 }
 async function changed(env: Env, user: User, second: string | null, to: Addresses): Promise<void> {
-  const token = randomToken()
+  const hash = await sha256(randomToken())
   const added = to.email === user.email ? to.second : null
-  await env.DB.batch([
-    ...signingInWith(env, user.id, user.email, to),
-    cacheRow(
-      env,
-      UNDO,
-      await sha256(token),
-      [user.id, user.email, added ?? to.email, second ?? ''].join(':'),
-      UNDO_FOR,
-    ),
-  ])
   const signsIn = added
     ? `${added} as well as this address`
     : to.email === user.email
       ? `this address only, no longer with ${second}`
       : `${to.email} instead of this address`
-  const said = addressMovedMessage(signsIn, `${env.APP_ORIGIN}/v1/account/undo/${token}`)
-  await mailer(env).send(user.email, said.subject, said)
+  const letter: Letter = {
+    key: `address/${hash}`,
+    to: user.email,
+    message: addressMovedMessage(signsIn, `${env.APP_ORIGIN}/v1/account/undo/${TOKEN}`),
+    about: ['undo', hash],
+  }
+  const undo = [user.id, user.email, added ?? to.email, second ?? ''].join(':')
+  await env.DB.batch([
+    ...signingInWith(env, user.id, user.email, to),
+    ...withLetter(env, cacheRow(env, UNDO, hash, undo, UNDO_FOR), letter),
+  ])
+  await sendLetter(env, letter)
 }
 async function moved(context: Context<App>, second: string | null, to: Addresses): Promise<Response> {
   const user = context.get('user')
@@ -186,7 +189,7 @@ async function undoFor(env: Env, token: string) {
 function undoSpent(env: Env, userId: string, key: string): D1PreparedStatement {
   return env.DB.prepare(
     `delete from cached where scope = ?1 and instr(value, ?2) = 1
-       and (key = ?3 or until > (select until from cached where scope = ?1 and key = ?3))`,
+       and until >= (select until from cached where scope = ?1 and key = ?3)`,
   ).bind(UNDO, `${userId}:`, key)
 }
 addressUndo.get('/:token', async (context) => {

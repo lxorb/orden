@@ -6,13 +6,15 @@ import {
   askHub,
   type Env,
   escape,
-  mailer,
+  type Letter,
   mayMail,
   newId,
   now,
   objectBody,
   oneLine,
+  sendLetter,
   within,
+  withLetter,
 } from '../../../sync-server/src/api'
 import { askChat, NO_SUCH_CHAT, NOT_THAT } from './ask'
 import { reachChat, reaching } from './reach'
@@ -107,14 +109,12 @@ export async function mailReports(env: Env): Promise<number> {
     .bind(MAILED_AT_ONCE)
     .all<Report>()
   if (!results.length || !(await mayMail(env, to, null)).ok) return 0
-  const message = reportMail(results)
-  if (!(await mailer(env).send(to, message.subject, message))) return 0
-  const at = now()
-  await env.DB.batch(
-    results.map((one) =>
-      env.DB.prepare('update chat_reports set mailed_at = ? where id = ? and mailed_at is null').bind(at, one.id),
-    ),
-  )
+  const letter: Letter = { key: `reports/${newId()}`, to, message: reportMail(results), about: ['nothing', ''] }
+  const mailed = env.DB.prepare(
+    'update chat_reports set mailed_at = ? where mailed_at is null and id in (select value from json_each(?))',
+  ).bind(now(), JSON.stringify(results.map((one) => one.id)))
+  await env.DB.batch(withLetter(env, mailed, letter))
+  await sendLetter(env, letter)
   return results.length
 }
 export async function sweepReports(env: Env, at: number): Promise<number> {

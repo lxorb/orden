@@ -3,6 +3,7 @@ import {
   type App,
   askHub,
   claimGuest,
+  type CodeMail,
   codeMessage,
   deviceIn,
   type Env,
@@ -13,8 +14,6 @@ import {
   isEmail,
   machineOf,
   mailCeilings,
-  mailer,
-  mailNotSent,
   newId,
   NO_SECOND_FACTOR,
   NOT_AN_EMAIL,
@@ -25,6 +24,7 @@ import {
   readBody,
   refusedMail,
   said,
+  sendCodeMail,
   type Session,
   sessionIn,
   sha256,
@@ -137,7 +137,7 @@ export async function sendCode(
   env: Env,
   address: string,
   machine: string | null = null,
-  message: (code: string) => { subject: string; text: string; html: string } = codeMessage,
+  message: (code: string) => CodeMail = codeMessage,
 ): Promise<{ ok: true; resendIn: number } | { error: string; status: 400 | 429 | 503; retryAfter: number | null }> {
   if (!isEmail(address)) return { error: NOT_AN_EMAIL, status: 400, retryAfter: null }
   const existing = await env.DB.prepare('select sent_at from login_codes where email = ?')
@@ -163,10 +163,8 @@ export async function sendCode(
   )
     .bind(address, await sha256(salt + code), salt, now() + CODE_TTL, now())
     .run()
-  const said = message(code)
-  if (!(await mailer(env).send(address, said.subject, said))) {
+  if (!(await sendCodeMail(env, address, message(code)))) {
     await env.DB.prepare('update login_codes set sent_at = 0 where email = ?').bind(address).run()
-    await mailNotSent(env, address)
     return { error: 'could not send the mail - try again', status: 503, retryAfter: 5 }
   }
   return { ok: true, resendIn: RESEND_GAP / 1000 }

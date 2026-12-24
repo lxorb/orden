@@ -6,13 +6,12 @@ import {
   cleanPersonName,
   type Env,
   forgetEmptyGuest,
-  forgetMailed,
   type Guest,
   guestForToken,
   hooks,
   isEmail,
+  type Letter,
   machineOf,
-  mailer,
   mayMail,
   NAME_LIMIT,
   newGuest,
@@ -23,11 +22,13 @@ import {
   readBody,
   refusedMail,
   requestMessage,
+  sendLetter,
   sha256,
   type Space,
   type User,
   webNoteIn,
   within,
+  withLetter,
 } from '../../../sync-server/src/api'
 import {
   admit,
@@ -152,7 +153,13 @@ async function noSeat(context: Reply, place: Place) {
     ? context.json({ error: NO_SEAT_LEFT }, 409)
     : linkIsBusy(context)
 }
-async function writeGuestMember(env: Env, place: Place, role: Given, waiting: boolean): Promise<boolean> {
+async function writeGuestMember(
+  env: Env,
+  place: Place,
+  role: Given,
+  waiting: boolean,
+  letter: Letter | null,
+): Promise<boolean> {
   const inside = '(select count(*) from guest_members where space_id = ?1 and item = ?2 and joined_at is not null)'
   const seat = env.DB.prepare(
     `insert into guest_members (space_id, item, guest_id, role, joined_at, created_at)
@@ -160,18 +167,26 @@ async function writeGuestMember(env: Env, place: Place, role: Given, waiting: bo
       where ${waiting ? `${waitingIn} < ?7` : `${inside} < ?7 and ${roomForPerson('?1', '?2', '?6')}`}
      on conflict(space_id, guest_id, item) do nothing`,
   ).bind(...place, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
-  if (waiting) return (await seat.run()).meta.changes > 0 || !!(await seatAt(env, 'guest_members', place))
-  return !!(await reseat(env, 'guest_members', place, seat)).after
+  const writes = withLetter(env, seat, letter)
+  if (!waiting) return !!(await reseat(env, 'guest_members', place, writes)).after
+  const [waits] = await env.DB.batch(writes)
+  if (!waits?.meta.changes && !(await seatAt(env, 'guest_members', place))) return false
+  await sendLetter(env, letter)
+  return true
 }
-async function tellTheOwner(context: Reply, found: Leads, who: string): Promise<void> {
+async function letterToTheOwner(context: Reply, found: Leads, place: Place, who: string): Promise<Letter | null> {
   const { env } = context
   const owner = await ownerOf(env, found.space)
-  if (!owner) return
-  if (!(await within(env, 'waiting', found.space.id))) return
-  if (!(await mayMail(env, owner.email, machineOf(context.req))).ok) return
+  if (!owner) return null
+  if (!(await within(env, 'waiting', found.space.id))) return null
+  if (!(await mayMail(env, owner.email, machineOf(context.req))).ok) return null
   const named = found.path === null ? found.space.name : itemName(found.path)
-  const message = requestMessage({ space: named, who, link: env.APP_ORIGIN })
-  if (!(await mailer(env).send(owner.email, message.subject, message))) await forgetMailed(env, owner.email)
+  return {
+    key: `request/${place.join('/')}`,
+    to: owner.email,
+    message: requestMessage({ space: named, who, link: env.APP_ORIGIN }),
+    about: ['request', JSON.stringify(place)],
+  }
 }
 export const join = new Hono<App>()
 join.get('/:token', async (context) => {
@@ -251,15 +266,15 @@ async function asAnAccount(context: Reply, found: Leads, user: User) {
     return context.json({ error: NO_LONGER_WAITING }, 410)
   }
   if (!(await roomToWait(env, found))) return tooManyWaiting(context)
-  const waits = await env.DB.prepare(
+  const request = env.DB.prepare(
     `insert into space_requests (space_id, item, email, role, created_at)
      select ?1, ?2, ?3, ?4, ?5 where ${waitingIn} < ?6
-     on conflict(space_id, email, item) do nothing`,
-  )
-    .bind(...place, found.role, now(), MOST_WAITING)
-    .run()
-  if (!waits.meta.changes && !(await seatAt(env, 'space_requests', place))) return tooManyWaiting(context)
-  await tellTheOwner(context, found, personName(user))
+     on conflict(space_id, email, item) do update set created_at = created_at`,
+  ).bind(...place, found.role, now(), MOST_WAITING)
+  const letter = await letterToTheOwner(context, found, place, personName(user))
+  const [waits] = await env.DB.batch(withLetter(env, request, letter))
+  if (!waits?.meta.changes) return tooManyWaiting(context)
+  await sendLetter(env, letter)
   const owner = await ownerOf(env, found.space)
   return context.json({ waiting: true, from: owner && personName(owner) })
 }
@@ -274,11 +289,11 @@ async function asAGuest(context: Reply, found: Link, guest: Guest) {
   if (!(await roomForAGuest(env, found))) return linkIsBusy(context)
   const asks = found.mode === 'approval'
   if (asks && !(await roomToWait(env, found))) return tooManyWaiting(context)
-  if (!(await writeGuestMember(env, place, found.role, asks))) {
+  const letter = asks ? await letterToTheOwner(context, found, place, guest.name) : null
+  if (!(await writeGuestMember(env, place, found.role, asks, letter))) {
     return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }
   if (!asks) return context.json({ guest: said, ...(await landedOn(env, found, found.role)) })
-  await tellTheOwner(context, found, guest.name)
   return context.json({ guest: said, waiting: true })
 }
 async function asNobody(context: Reply, found: Link) {
@@ -302,12 +317,12 @@ async function asNobody(context: Reply, found: Link) {
   }
   const { guest, token } = await newGuest(env, device, named, email)
   const place = placeOf(found, guest.id)
-  if (!(await writeGuestMember(env, place, found.role, asks))) {
+  const letter = asks ? await letterToTheOwner(context, found, place, guest.name) : null
+  if (!(await writeGuestMember(env, place, found.role, asks, letter))) {
     await forgetEmptyGuest(env, guest.id)
     return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }
   const made = { token, guest: presentGuest(guest) }
   if (!asks) return context.json({ ...made, ...(await landedOn(env, found, found.role)) })
-  await tellTheOwner(context, found, guest.name)
   return context.json({ ...made, waiting: true })
 }

@@ -241,7 +241,7 @@ describe('thirty days to change its mind', () => {
     env.db.exec('drop trigger down')
     expect((await confirm(ticket)).status).toBe(200)
   })
-  test('asking mails the day to the address, and still answers when that mail may not be sent', async () => {
+  test('asking mails the day to the address, however much mail that address had', async () => {
     const ticket = await ticketFor()
     const said = await mail(() => confirm(ticket))
     expect(said).toContain(ME)
@@ -251,8 +251,8 @@ describe('thirty days to change its mind', () => {
     token = await signIn(env, ME)
     const again = await ticketFor()
     env.db.prepare("insert or replace into limits (scope, key, count, until) values ('mail-to', ?, 99, 9e15)").run(ME)
-    const silent = await mail(async () => expect((await confirm(again)).status).toBe(200))
-    expect(silent).not.toContain('will be deleted on')
+    const told = await mail(async () => expect((await confirm(again)).status).toBe(200))
+    expect(told).toContain('will be deleted on')
     expect(held()?.delete_after).toBeGreaterThan(Date.now())
   })
   test('the nights before the day delete nothing', async () => {

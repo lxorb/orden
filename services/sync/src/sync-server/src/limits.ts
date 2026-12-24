@@ -32,7 +32,6 @@ const LIMITS = {
   'feedback-by': [10, AN_HOUR],
   feedback: [500, A_DAY],
   'feedback-pictured': [200, A_DAY],
-  'feedback-told': [1, ONLY_ONCE],
   mail: [20, AN_HOUR],
   'mail-to': [6, AN_HOUR],
   'mail-to-day': [24, A_DAY],
@@ -77,6 +76,11 @@ export async function within(env: Env, scope: keyof typeof LIMITS, key: string |
   if (key === null) return true
   const [most, window] = LIMITS[scope]
   return (await counted(env, scope, key, window)) <= most
+}
+export function once(env: Env, scope: string, key: string): D1PreparedStatement {
+  return env.DB.prepare(
+    'insert into limits (scope, key, count, until) values (?, ?, 1, ?) on conflict(scope, key) do nothing',
+  ).bind(scope, key, now() + ONLY_ONCE)
 }
 async function uncount(env: Env, scope: string, key: string): Promise<void> {
   await env.DB.prepare('update limits set count = count - 1 where scope = ? and key = ? and count > 0')
