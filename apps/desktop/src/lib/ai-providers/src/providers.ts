@@ -1,6 +1,6 @@
 import type { Api } from './chat/types'
 import { isLocal, KINDS, type ProviderKind } from './kinds'
-import { list, record, text } from './read'
+import { jsonOf, list, record, text } from './read'
 
 export const LOGIN = Symbol('login')
 export interface Provider {
@@ -130,7 +130,7 @@ export function headersFor(provider: Provider, apiKey: string): Record<string, s
   return { 'content-type': 'application/json', ...headersWithoutType(provider, apiKey) }
 }
 export function bodyFor({ kind, model }: Provider, messages: readonly Message[]): string {
-  return JSON.stringify(wireOf(kind).body(model, messages))
+  return jsonOf(wireOf(kind).body(model, messages))
 }
 export function deltaIn(kind: ProviderKind, event: unknown): string {
   return wireOf(kind).words(record(event))

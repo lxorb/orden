@@ -10,6 +10,9 @@ export const textIn = (blocks: unknown, between = ''): string =>
     .map(record)
     .map((one) => (one.type === 'text' ? text(one.text) : ''))
     .join(between)
+export const unbroken = (words: string): string => words.replace(/\p{Surrogate}/gu, '\ufffd')
+export const jsonOf = (value: unknown): string =>
+  JSON.stringify(value, (_, one: unknown) => (isString(one) ? unbroken(one) : one))
 export const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 export const SCALE: readonly Effort[] = ['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 export const isEffort = (value: unknown): value is Effort => (SCALE as readonly unknown[]).includes(value)

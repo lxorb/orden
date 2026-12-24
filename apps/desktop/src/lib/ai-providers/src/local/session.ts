@@ -4,7 +4,7 @@ import type { ModelInfo } from '../chat/types'
 import { KINDS, type LocalKind } from '../kinds'
 import { rightsKey } from '../moves'
 import type { Mode } from '../modes'
-import { reason, record, text } from '../read'
+import { reason, record, text, unbroken } from '../read'
 import { ai } from '../store.svelte'
 import { nameIn } from '../vault/shelf'
 import { PROGRAMS } from './programs'
@@ -89,7 +89,8 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
       return ended
     },
     async say(say) {
-      await inTurn(() => invoke('ai_cli_say', { id, say }))
+      const sent = 'text' in say ? { ...say, text: unbroken(say.text) } : say
+      await inTurn(() => invoke('ai_cli_say', { id, say: sent }))
     },
     async close() {
       ended = true

@@ -10,7 +10,15 @@ import {
   windows,
 } from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
-import { FIRST_MODE, topIn, type Effort, type Mode, type Thread, type ThreadHead } from '../../../ai-providers/src/api'
+import {
+  FIRST_MODE,
+  jsonOf,
+  topIn,
+  type Effort,
+  type Mode,
+  type Thread,
+  type ThreadHead,
+} from '../../../ai-providers/src/api'
 import { answerFreed, claimAnswer, isLost, stillAnswering, unclaimAnswer, whoAnswers } from './claims'
 import { forgetLeft, leaveTurns, withLeft } from './left'
 import { eachAlone, owes } from '../../../parting/src/api'
@@ -421,7 +429,7 @@ export function keepOwed(): Promise<void>[] {
 }
 export async function writeThread(given: Thread): Promise<void> {
   const thread = asWritten(given)
-  const body = JSON.stringify(thread)
+  const body = jsonOf(thread)
   if (isNative) {
     await invoke<null>('ai_thread_write', { space: thread.space, id: thread.id, body })
     return
