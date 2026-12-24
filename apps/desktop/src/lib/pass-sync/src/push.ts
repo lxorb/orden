@@ -1,4 +1,5 @@
 import { mergedKeyring } from '@orden/pass/keyring'
+import { sealedRevOf } from '@orden/pass/keys'
 import type { Attachment } from '@orden/pass/types'
 import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
@@ -305,6 +306,10 @@ async function revived(world: SyncWorld, sent: ItemRow, current: WireItem): Prom
     return { change: { items: [{ ...current, pending: false }], meta }, answer: 'sent' }
   })
 }
+function isRekeyed(known: string, current: string): boolean {
+  const rev = sealedRevOf(known)
+  return rev !== null && sealedRevOf(current) === rev
+}
 async function pushedTombstone(world: Exchange, row: ItemRow): Promise<Sent> {
   const base = await accountHolds(world, row)
   if (!base) return await settledTombstone(world, row, null)
@@ -315,7 +320,9 @@ async function pushedTombstone(world: Exchange, row: ItemRow): Promise<Sent> {
   if (answer.error !== STALE) return 'stuck'
   const current = itemRowIn(answer.current)
   if (!current || current.deleted) return await settledTombstone(world, row, current?.rev ?? null)
-  return await revived(world, row, current)
+  if (!isRekeyed(base.body, current.body)) return await revived(world, row, current)
+  const meta = itemBaseMeta(row.vault, row.id, baseOf(current))
+  return await world.exclusive(() => Promise.resolve({ change: { meta }, answer: 'again' }))
 }
 interface Leaving {
   row: ItemRow

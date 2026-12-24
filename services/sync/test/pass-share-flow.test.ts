@@ -617,6 +617,15 @@ describe('a member’s history after the key is renewed', () => {
     expect(b.items.map((one) => one.id)).not.toContain(id)
     expect(await historyOf(b, vault, id)).toEqual(['one', 'two'])
   })
+  test('does not bring back an item deleted on a device that did not know of the new key yet', async () => {
+    const { a, b, vault, id } = await renewed()
+    expect(await synced(b, bob)).toBe('synced')
+    await b.remove(id)
+    await k.removedMember(sharing(a, ada), vault, cy.email)
+    expect(await synced(b, bob)).toBe('synced')
+    expect(await apiOf(ada).allVaultItems(vault)).toEqual([])
+    expect(b.items.map((one) => one.id)).not.toContain(id)
+  })
   test('keeps the last copy of an item deleted before', async () => {
     const { a, b, vault, id } = await renewed()
     await a.remove(id)
