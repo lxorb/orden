@@ -28,7 +28,7 @@ import {
 type Arg = (locals?: Record<string, Val>) => Val
 export type Args = readonly Arg[]
 type Methods<T> = Record<string, (on: T, args: Args, scope: Scope) => Val>
-const all = (args: Args) => args.map((arg) => arg())
+export const all = (args: Args) => args.map((arg) => arg())
 export const first = (args: Args): Val => args[0]?.() ?? null
 const words = (args: Args) => text(first(args))
 function numberFor(method: string, value: Val): number {

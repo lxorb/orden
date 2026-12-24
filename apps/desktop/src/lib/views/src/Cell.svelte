@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Row, type Value, onClock, rewritten } from '@orden/bases'
+  import { type Row, type Value, onClock, rewritten, isDate, isDuration } from '@orden/bases'
   import { tick } from 'svelte'
   import type { Property } from '@orden/markdown/properties'
   import { typedItem } from '@orden/markdown/property-edits'
@@ -11,7 +11,6 @@
   import { openOutside } from '../../workspace/src/api'
   import { layerHolds } from '../../ui-kit/src/api'
   import type { Kit } from './kit'
-  import { isDateValue, isDurationValue } from './values'
   import { writeDuration } from '@orden/markdown/task-line'
 
   const {
@@ -48,7 +47,7 @@
   const listed = $derived(
     editor === 'list' || (editor === 'select' && (Array.isArray(value) || holdsLists(property, kit.live.rows))),
   )
-  const here = $derived(isDateValue(value) ? onClock(value) : null)
+  const here = $derived(isDate(value) ? onClock(value) : null)
   const asProperty = $derived.by((): Property => {
     const items = members.map((one) => valueText(one, kit.live.today))
     const kind = listed ? 'list' : editor === 'number' ? 'number' : editor === 'date' ? 'date' : 'text'
@@ -57,7 +56,7 @@
         ? ''
         : here
           ? here.iso + (here.time ? ` ${here.time.slice(0, 5)}` : '')
-          : isDurationValue(value)
+          : isDuration(value)
             ? writeDuration(Math.round(value.ms / 60_000))
             : typeof value === 'boolean' || typeof value === 'number'
               ? String(value)
@@ -85,7 +84,7 @@
       const [day, time] = words.split(' ')
       const iso = day ?? words
       if (!time) return { kind: 'date', iso }
-      return isDateValue(value) ? rewritten(value, { kind: 'date', iso, time }) : { kind: 'date', iso, time }
+      return isDate(value) ? rewritten(value, { kind: 'date', iso, time }) : { kind: 'date', iso, time }
     }
     const base = kit.live.base
     if (editor === 'select' && base) return optionWritten(base, property, value, kit.live.rows, words)

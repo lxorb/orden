@@ -16,14 +16,14 @@ import { readFilter } from './filter'
 import { held, isPlain, mapped, type Plain, plainAt, present, rest, word, wordsAt } from './plain'
 import type { Base, OrdenBase, OrdenProperty, OrdenView, PropertyConfig, SelectOption, Sort, View } from './types'
 
-type Shape<T> = { [K in Exclude<keyof T, 'kept'>]-?: (raw: unknown) => T[K] | undefined }
-function readAs<T>(shape: Shape<T>, raw: unknown): T & { kept: Plain } {
+export type Shape<T> = { [K in Exclude<keyof T, 'kept'>]-?: (raw: unknown) => T[K] | undefined }
+export function readAs<T>(shape: Shape<T>, raw: unknown): T & { kept: Plain } {
   const plain = plainAt(raw)
   const read = mapped(shape as Record<string, (raw: unknown) => unknown>, (one, key) => one(plain[key]))
   const known = Object.entries(read).filter(([, value]) => value !== undefined)
   return { ...Object.fromEntries(known), kept: rest(plain, Object.keys(shape)) } as T & { kept: Plain }
 }
-const writtenAs = (shape: object, value: { kept?: Plain }, changed: Plain = {}): Plain => ({
+export const writtenAs = (shape: object, value: { kept?: Plain }, changed: Plain = {}): Plain => ({
   ...present(Object.keys(shape).map((key) => [key, held({ ...value, ...changed }, key)])),
   ...value.kept,
 })
@@ -260,4 +260,9 @@ export function writeBase(base: Base, before = ''): string {
     changed(document, document.contents, was, now)
   } else document.contents = document.createNode(now, { aliasDuplicateObjects: false })
   return document.toString(OUTPUT)
+}
+export function withKept(base: Base, key: string, value: object): Base {
+  const kept: Plain = { ...base.orden.kept, [key]: value }
+  if (!Object.keys(value).length) Reflect.deleteProperty(kept, key)
+  return { ...base, orden: { ...base.orden, kept } }
 }

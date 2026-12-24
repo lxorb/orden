@@ -1,4 +1,4 @@
-import { lineOfTask } from '@orden/bases'
+import { childrenOf, lineOfTask, linesOf } from '@orden/bases'
 import { changedTask } from '@orden/markdown/task-edits'
 import { readTask } from '@orden/markdown/task-line'
 
@@ -6,42 +6,17 @@ interface Anchor {
   line: number
   hash: string
 }
-const indentOf = (text: string) => /^[ \t]*/.exec(text)?.[0].replace(/\t/g, '    ').length ?? 0
-function lineAt(text: string, anchor: Anchor): number | null {
-  const span = lineOfTask(text, anchor)
-  return span === null ? null : text.slice(0, span.from).split('\n').length - 1
-}
-function blockAt(lines: readonly string[], index: number): [number, number] {
-  const own = indentOf(lines[index] ?? '')
-  let end = index + 1
-  while (end < lines.length) {
-    const text = lines[end] ?? ''
-    if (text.trim() === '') {
-      const next = lines.slice(end + 1).find((one) => one.trim() !== '')
-      if (!next || indentOf(next) <= own) break
-    } else if (indentOf(text) <= own) break
-    end++
-  }
-  return [index, end]
-}
 function copiedLine(line: string): string {
   const unblocked = line.replace(/[ \t]\^[\w-]+[ \t]*$/, '')
   return readTask(unblocked)?.id === undefined ? unblocked : changedTask(unblocked, { id: null })
 }
-export function withoutTask(text: string, anchor: Anchor): string | null {
-  const index = lineAt(text, anchor)
-  if (index === null) return null
+function blockChanged(text: string, anchor: Anchor, change: (block: string[]) => string[]): string | null {
+  const at = lineOfTask(text, anchor)
+  if (!at) return null
   const lines = text.split('\n')
-  const [from, to] = blockAt(lines, index)
-  lines.splice(from, to - from)
-  return lines.join('\n')
+  const end = at.line + 1 + childrenOf(linesOf(text), at.line).length
+  return [...lines.slice(0, at.line), ...change(lines.slice(at.line, end)), ...lines.slice(end)].join('\n')
 }
-export function duplicatedTask(text: string, anchor: Anchor): string | null {
-  const index = lineAt(text, anchor)
-  if (index === null) return null
-  const lines = text.split('\n')
-  const [from, to] = blockAt(lines, index)
-  const copy = lines.slice(from, to).map(copiedLine)
-  lines.splice(to, 0, ...copy)
-  return lines.join('\n')
-}
+export const withoutTask = (text: string, anchor: Anchor): string | null => blockChanged(text, anchor, () => [])
+export const duplicatedTask = (text: string, anchor: Anchor): string | null =>
+  blockChanged(text, anchor, (block) => [...block, ...block.map(copiedLine)])

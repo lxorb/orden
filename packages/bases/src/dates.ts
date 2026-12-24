@@ -108,21 +108,8 @@ export function readDate(text: string): DateValue | null {
   const time = `${hours.padStart(2, '0')}:${minutes}:${seconds}${fraction}`
   return zone ? { kind: 'date', iso, time, zone } : { kind: 'date', iso, time }
 }
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTHS = 'January February March April May June July August September October November December'.split(' ')
+const WEEKDAYS = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ')
 export const monthName = (month: number): string => MONTHS[month - 1] ?? ''
 export const weekdayName = (day: number): string => WEEKDAYS[day] ?? ''
 export function ordinal(value: number): string {

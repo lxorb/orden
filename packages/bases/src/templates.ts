@@ -1,5 +1,6 @@
 import { writeProperty } from '@orden/markdown/property-edits'
 import { addDays, addMonths, dayNumber, formatDate, fromDayNumber } from './dates'
+import { isDate } from './expr/runtime'
 import { scalarValue } from './note-values'
 import { mapped } from './plain'
 import { nextDate, parseRule, PERIOD_DAYS } from './recurrence'
@@ -37,9 +38,7 @@ export function withoutTemplateKeys(text: string): string {
 }
 function dayIn(value: Value | undefined): string | null {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10)
-  if (value && typeof value === 'object' && !Array.isArray(value) && value.kind === 'date')
-    return typeof value.iso === 'string' ? value.iso : null
-  return null
+  return isDate(value) ? value.iso : null
 }
 const MOST_MISSED = 400
 export function repeatDue(note: Record<string, Value>, today: string): { day: string; missed: string[] } | null {
