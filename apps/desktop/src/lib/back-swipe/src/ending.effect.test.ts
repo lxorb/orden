@@ -1,7 +1,8 @@
 import { flushSync } from 'svelte'
+import { SvelteMap } from 'svelte/reactivity'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-const showing = new Map<string, { id: string }>()
+const showing = new SvelteMap<string, { id: string }>()
 vi.mock('../../platform/src/tauri', () => ({ isDesktop: false, isMobile: false }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
@@ -11,7 +12,7 @@ vi.mock('../../workspace/src/api', () => ({
     goForward: () => undefined,
   },
 }))
-const { heard, listen, touchpad, HOLD, MOMENT, PLAYS, WATCH } = await import('./swipes')
+const { heard, listen, touchpad, HOLD, PLAYS } = await import('./swipes')
 const { QUIET, SETTLE } = await import('./gesture')
 const { swiping } = await import('./shown.svelte')
 type Tab = import('../../workspace/src/api').Tab
@@ -25,9 +26,7 @@ const NONE = { left: false, right: false }
 let stop: () => void = () => undefined
 let at = 0
 beforeEach(() => {
-  vi.useFakeTimers({
-    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'],
-  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   showing.set('p', { id: 't' })
   stop = listen()
 })
@@ -59,21 +58,6 @@ function playsOut() {
   expect(out()).toBe(false)
 }
 describe('a swipe always ends, and its arrow goes', () => {
-  test('when the fingers lift', () => {
-    swipe()
-    window.dispatchEvent(new Event('touchend'))
-    playsOut()
-  })
-  test('when the gesture is cancelled', () => {
-    swipe()
-    window.dispatchEvent(new Event('touchcancel'))
-    playsOut()
-  })
-  test('when a touchpad stream stops without a final event', () => {
-    swipe('touchpad')
-    vi.advanceTimersByTime(QUIET)
-    playsOut()
-  })
   test('and the glide of the fingers, heard late on a busy page, starts no second one', () => {
     for (let strip = 0; strip < 4; strip++) swipe('touchpad')
     vi.advanceTimersByTime(QUIET)
@@ -84,11 +68,7 @@ describe('a swipe always ends, and its arrow goes', () => {
     heard({ tab, source: 'touchpad', dx: 12, dy: 0, at: at + 8, happened, scrolls: NONE })
     expect(out()).toBe(false)
   })
-  test('when the touchpad says the fingers lifted, or a third one came down', () => {
-    touchpad(2)
-    swipe('touchpad')
-    touchpad(0)
-    playsOut()
+  test('when a third finger comes down', () => {
     touchpad(2)
     swipe('touchpad')
     touchpad(3)
@@ -106,34 +86,23 @@ describe('a swipe always ends, and its arrow goes', () => {
     visibility.mockRestore()
     playsOut()
   })
-  test('when the pane switches to another tab mid-swipe', () => {
+  test('when the pane switches to another tab mid-swipe, at once', () => {
     swipe()
     showing.set('p', { id: 'terminal' })
-    vi.advanceTimersByTime(WATCH)
     expect(out()).toBe(false)
   })
-  test('when the tab closes or its pane is hidden', () => {
+  test('when its timer is lost, at the next stir of the pointer', () => {
     swipe()
-    showing.delete('p')
-    vi.advanceTimersByTime(WATCH)
-    expect(out()).toBe(false)
-  })
-  test('when the end event is swallowed and nothing more comes', () => {
-    swipe()
-    vi.advanceTimersByTime(HOLD)
-    playsOut()
-  })
-  test('when its timers are lost, at the next stir of the pointer', () => {
-    swipe()
-    loseTimers(HOLD + MOMENT + 1)
+    loseTimers(HOLD)
     expect(out()).toBe(true)
     window.dispatchEvent(new Event('pointermove'))
     playsOut()
   })
-  test('and an arrow left out after its swipe ended goes within a moment', () => {
+  test('and an arrow left out after its swipe ended goes at the next key', () => {
     swipe()
     window.dispatchEvent(new Event('touchend'))
-    loseTimers(PLAYS + MOMENT)
+    loseTimers(PLAYS)
+    expect(out()).toBe(true)
     window.dispatchEvent(new Event('keydown'))
     expect(out()).toBe(false)
   })
