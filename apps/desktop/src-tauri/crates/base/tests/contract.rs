@@ -350,6 +350,13 @@ fn a_file_is_held_by_the_space_it_really_lies_in_however_its_path_is_written() {
                 .map(|one| (one.root, one.written)),
             Some((None, Some(spaces.join("Work"))))
         );
+        std::os::unix::fs::symlink(kept.join(".index.0.json"), spaces.join("Work").join("in.md"))
+            .expect("a link to what Orden keeps");
+        assert_eq!(
+            real::held_at(&spaces.join("Work").join("in.md"), &spaces, &roots)
+                .map(|one| (one.root, one.written)),
+            Some((None, Some(spaces.join("Work"))))
+        );
         let linked = [spaces.join("Vault"), here.join("Shortcut").join("Work")];
         assert_eq!(
             real::held_at(&spaces.join("Vault").join("plan.md"), &spaces, &linked)
