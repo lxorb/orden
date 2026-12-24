@@ -13,7 +13,7 @@ import {
 } from '../../platform/src/api'
 import type { Blobs } from './files'
 import type { EntryRow } from './store'
-import { ChangedSince, type Disk, type FileKind, type Kept, type World } from './world'
+import { ChangedSince, type Disk, type FileKind, type InList, type Kept, type World } from './world'
 
 export const LEFT: Read = { kind: 'unread' }
 export type Bare = Pick<World, 'disk' | 'blobs' | 'list' | 'drives' | 'rootIdentity'>
@@ -78,7 +78,7 @@ export class RootDisk implements Required<Omit<Disk, 'keep'>> {
       },
     )
   }
-  list(): Promise<{ path: string; dir: boolean }[] | null> {
+  list(): Promise<InList[] | null> {
     const { root } = this.space.row
     return this.told(root, async () => (this.bare.list ? await this.bare.list(root) : []), null)
   }

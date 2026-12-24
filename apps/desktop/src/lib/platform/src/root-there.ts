@@ -45,16 +45,26 @@ declare const judged: unique symbol
 export interface Absent {
   readonly [judged]: true
 }
-export interface Missed {
+interface Count {
   readonly lost: number
   readonly of: number
 }
-export const ONE: Missed = { lost: 1, of: 1 }
-const MANY = 10
-export const tooMany = ({ lost, of }: Missed): boolean => lost > 1 && lost >= Math.min(MANY, of)
-export function absentFrom(known: RootId | null | undefined, now: RootId | null, missed: Missed): Absent | null {
-  return known && known === now && now !== UNTOLD_ROOT && !tooMany(missed) ? ({} as Absent) : null
+declare const whole: unique symbol
+export interface Missed extends Count {
+  readonly [whole]: true
 }
+export const missedBy = (lost: number, of: number, unknown: readonly string[]): Missed | null =>
+  unknown.length ? null : ({ lost, of } as Missed)
+export const ONE = { lost: 1, of: 1 } as Missed
+const MANY = 10
+export const tooMany = ({ lost, of }: Count): boolean => lost > 1 && lost >= Math.min(MANY, of)
+const stillThere = (known: RootId | null | undefined, now: RootId | null, missed: Count): boolean =>
+  !!known && known === now && now !== UNTOLD_ROOT && !tooMany(missed)
+export const absentFrom = (
+  known: RootId | null | undefined,
+  now: RootId | null,
+  missed: Missed | null,
+): Absent | null => (missed && stillThere(known, now, missed) ? ({} as Absent) : null)
 export interface SeenRoot {
   readonly rootId?: RootId | null
   readonly left?: RootId | undefined
@@ -62,7 +72,7 @@ export interface SeenRoot {
 export interface RootMark extends SeenRoot {
   readonly [judged]: true
   readonly rootId: RootId
-  readonly absent: Absent | null
+  readonly absent: boolean
   readonly replaced: boolean
 }
 export function judgeRoot(
@@ -83,7 +93,7 @@ export function judgeRoot(
   }
   const replaced = !!known && !same
   const leaves = same ? left : replaced && !holding && !back ? known : undefined
-  const absent = absentFrom(known, now, { lost: tracked - found, of: tracked })
+  const absent = stillThere(known, now, { lost: tracked - found, of: tracked })
   return { rootId: now, left: leaves, absent, replaced } as RootMark
 }
 const PLAIN: RootId = '-'

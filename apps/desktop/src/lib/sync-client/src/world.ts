@@ -7,6 +7,11 @@ import type { Blobs } from './files'
 
 export type Route = 'prepare' | 'ops' | 'feed' | 'pull' | 'push' | 'keep'
 export type FileKind = 'file' | 'folder'
+export interface InList {
+  path: string
+  dir: boolean
+  unlisted?: boolean | undefined
+}
 export const UNREAD: Read = { kind: 'unread' }
 declare const kept: unique symbol
 export interface Kept {
@@ -39,7 +44,7 @@ export interface World {
   join(root: string, path: string): string
   foldsCase: boolean
   platform: 'windows' | 'mac' | 'other'
-  list?(root: string): Promise<{ path: string; dir: boolean }[] | null>
+  list?(root: string): Promise<InList[] | null>
   ancestor?(id: string, hash: string): Promise<string | null>
   said?(copies: readonly { id: string; hash: string }[]): Promise<ReadonlySet<string> | null>
   classify?: Classify

@@ -1,9 +1,7 @@
 import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { ONE, rootIdentity } from '../../platform/src/api'
-import type { SpaceState } from './places'
 import { type Bare, RootDisk } from './root-disk'
-import type { EntryRow } from './store'
 import { kept, scanned as scan, watchFolders as watchAll, type Watching } from './watching'
 
 const withDisks = (how: Watching): Watching => {
@@ -13,7 +11,8 @@ const withDisks = (how: Watching): Watching => {
       drives: () => [],
       disk: new RootDisk({ ...world, drives: true, rootIdentity }, space),
     })
-  const missed = async (space: SpaceState, _known: unknown, unseen: readonly EntryRow[]) => {
+  const missed: Watching['engine']['missed'] = async (space, _known, unseen, unknown) => {
+    if (unknown.length && unseen.length) throw new Error('not all was read')
     for (const { local_path } of unseen) {
       const path = `${space.row.root}/${local_path}`
       const absent = await space.disk.absent(path, ONE)
@@ -125,11 +124,12 @@ describe('a launch scan', () => {
     await scanned(how, ROOT)
     return removed
   }
-  test('nothing under a folder that would not list is a delete', async () => {
+  test('nothing is a delete while a folder would not list: what is missing may be in it', async () => {
     listing.answer = () =>
       Promise.resolve([{ path: `${ROOT}/shut`, dir: true, size: 0, mtime: 0, id: null, unlisted: true }])
-    const removed = await scanIt(false)
-    expect(removed.mock.calls).toEqual([[`${ROOT}/gone.md`, known]])
+    const removed = vi.fn(() => Promise.resolve())
+    await expect(scanIt(false, removed)).rejects.toThrow('not all was read')
+    expect(removed).not.toHaveBeenCalled()
   })
   test('a folder that listed empty, and an answer that a file is gone, still are', async () => {
     listing.answer = () => Promise.resolve([{ path: `${ROOT}/shut`, dir: true, size: 0, mtime: 0, id: null }])
@@ -193,7 +193,7 @@ describe('a whole scan of a space that is there', () => {
       },
     },
   })
-  test('hears all but an entry that could not be read, which is neither deleted nor made, only looked at again', async () => {
+  test('hears all but an entry that could not be read, which is not made, and deletes nothing until it is', async () => {
     const space = spaceOf(notes(3))
     const within = { ...space.entries.get(`${ROOT}/n0.md`), id: 'in', local_path: 'Shut/in.md' }
     space.entries.set(`${ROOT}/Shut/in.md`, within as never)
@@ -206,8 +206,9 @@ describe('a whole scan of a space that is there', () => {
         { ...listed([`${ROOT}/n1.md`])[0], mtime: 7 },
         ...listed([`${ROOT}/New.md`]),
       ])
-    await scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
-    expect(engine.missing.mock.calls.map(([path]) => path)).toEqual([`${ROOT}/n2.md`])
+    const look = scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
+    await expect(look).rejects.toThrow('not all was read')
+    expect(engine.missing).not.toHaveBeenCalled()
     expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n0.md`], [`${ROOT}/n1.md`], [`${ROOT}/New.md`, false]])
   })
 })
@@ -278,6 +279,23 @@ describe('what is heard while a first pass runs', () => {
     passed()
     watched.caughtUp('s')
     await vi.waitFor(() => expect(foreign).toHaveBeenCalledTimes(1))
+    watched.stop()
+  })
+  test('a look that failed is owed, and made again without news (lxorb/orden-issues#2992)', async () => {
+    const { foreign, watched, hear, passed } = await started()
+    passed()
+    listing.answer = () => Promise.reject(new Error('would not list'))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const heard = hear({ scan: true })
+      await vi.advanceTimersByTimeAsync(100)
+      await heard
+      listing.answer = () => Promise.resolve([file])
+      await vi.advanceTimersByTimeAsync(10_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(foreign).toHaveBeenCalledWith(file.path, false)
     watched.stop()
   })
   test('nothing heard but the start of the watch: the pass read all of that', async () => {

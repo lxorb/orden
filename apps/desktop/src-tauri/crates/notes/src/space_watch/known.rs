@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use super::walk::{found, found_hidden, ignored_path, present, walk, Found, Walked};
+use super::walk::{found, found_hidden, ignored_path, present, unknown, walk, Found, Walked};
 use crate::tree::MAX_ENTRIES;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +21,11 @@ impl From<&Found> for Known {
     fn from(one: &Found) -> Self {
         Self { dir: one.dir, mark: one.mark.clone(), id: one.id.clone() }
     }
+}
+pub struct Settled {
+    pub seen: Vec<Seen>,
+    pub waiting: Vec<PathBuf>,
+    pub unsure: bool,
 }
 #[derive(Default, Debug)]
 pub struct Space {
@@ -129,7 +134,7 @@ impl Space {
         touched: &BTreeSet<PathBuf>,
         hold: bool,
         released: &BTreeSet<PathBuf>,
-    ) -> (Vec<Seen>, Vec<PathBuf>) {
+    ) -> Settled {
         let mut order: Vec<&PathBuf> = touched
             .iter()
             .filter(|rel| !rel.as_os_str().is_empty() && !ignored_path(rel))
@@ -146,6 +151,9 @@ impl Space {
                 break;
             }
         }
+        let unread = order.iter().any(|rel| unknown(root, rel))
+            || seen.iter().any(|one| matches!(one, Seen::Created(made) if made.unlisted));
+        let mut unsure = false;
         let mut hidden: Option<Vec<Found>> = None;
         for rel in &order {
             if !self.paths.contains_key(*rel) || present(root, rel) {
@@ -163,16 +171,19 @@ impl Space {
                         .find(|one| one.id.as_ref() == Some(id))
                         .cloned()
                 });
-                seen.push(match landed {
-                    Some(to) => Seen::Renamed { from: (*rel).clone(), to },
-                    None => Seen::Removed { rel: (*rel).clone(), dir: was.dir, id: was.id },
-                });
+                match landed {
+                    Some(to) => seen.push(Seen::Renamed { from: (*rel).clone(), to }),
+                    None if unread => unsure = true,
+                    None => {
+                        seen.push(Seen::Removed { rel: (*rel).clone(), dir: was.dir, id: was.id });
+                    }
+                }
             }
         }
         for rel in &order {
             self.stayed(root, rel, &mut seen);
         }
-        (seen, waiting)
+        Settled { seen, waiting, unsure }
     }
     fn arrived(&mut self, root: &Path, rel: &Path, seen: &mut Vec<Seen>) {
         if self.paths.contains_key(rel) {
@@ -282,7 +293,7 @@ mod tests {
 
     fn settle(space: &mut Space, root: &Path, touched: &[&str]) -> Vec<Seen> {
         let touched: BTreeSet<PathBuf> = touched.iter().map(PathBuf::from).collect();
-        space.settle(root, &touched, false, &BTreeSet::new()).0
+        space.settle(root, &touched, false, &BTreeSet::new()).seen
     }
     fn said(seen: &[Seen]) -> Vec<String> {
         seen.iter()
@@ -341,6 +352,22 @@ mod tests {
             panic!("not made");
         };
         assert!(folder.unlisted, "unread, not empty");
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_file_missing_while_another_place_does_not_read_is_not_told_as_removed() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, mut space) = space_with(&["Plan.md"]);
+        let root = dir.path();
+        let trip = root.join("Trip");
+        fs::create_dir_all(&trip).expect("a folder");
+        orden_base::carry::replace(&root.join("Plan.md"), &trip.join("Plan.md")).expect("moved");
+        fs::set_permissions(&trip, fs::Permissions::from_mode(0o644)).expect("chmod 644");
+        let touched: BTreeSet<PathBuf> = ["Plan.md", "Trip"].iter().map(PathBuf::from).collect();
+        let settled = space.settle(root, &touched, false, &BTreeSet::new());
+        fs::set_permissions(&trip, fs::Permissions::from_mode(0o755)).expect("opened");
+        assert_eq!(said(&settled.seen), ["created Trip"]);
+        assert!(settled.unsure, "the whole space has to be looked at");
     }
     #[test]
     fn written_again_is_modified_and_touched_alone_is_nothing() {
@@ -509,15 +536,15 @@ mod tests {
         orden_base::carry::replace(&root.join("Plan.md"), &root.join("Later").join("Plan.md"))
             .expect("moved");
         let first: BTreeSet<PathBuf> = [PathBuf::from("Plan.md")].into();
-        let (seen, held) = space.settle(root, &first, true, &BTreeSet::new());
-        assert!(seen.is_empty());
-        assert_eq!(held, [PathBuf::from("Plan.md")]);
+        let settled = space.settle(root, &first, true, &BTreeSet::new());
+        assert!(settled.seen.is_empty());
+        assert_eq!(settled.waiting, [PathBuf::from("Plan.md")]);
         let second: BTreeSet<PathBuf> =
             [PathBuf::from("Plan.md"), Path::new("Later").join("Plan.md")].into();
-        let released: BTreeSet<PathBuf> = held.into_iter().collect();
-        let (seen, held) = space.settle(root, &second, true, &released);
-        assert!(held.is_empty());
-        assert_eq!(said(&seen), ["created Later", "renamed Plan.md Later/Plan.md"]);
+        let released: BTreeSet<PathBuf> = settled.waiting.into_iter().collect();
+        let settled = space.settle(root, &second, true, &released);
+        assert!(settled.waiting.is_empty());
+        assert_eq!(said(&settled.seen), ["created Later", "renamed Plan.md Later/Plan.md"]);
     }
     #[test]
     fn what_sync_leaves_alone_is_never_an_answer() {

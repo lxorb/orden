@@ -291,10 +291,14 @@ fn work(
                 }
                 None if touched.is_empty() => {}
                 None => {
-                    let (seen, held) = space.settle(path, touched, batch.cut, &released[at]);
-                    shared.touch_again(at, &held);
-                    released[at] = held.into_iter().collect();
-                    heard.extend(seen.chunks(MOST_CHANGES).map(|some| Heard::seen(at, some)));
+                    let settled = space.settle(path, touched, batch.cut, &released[at]);
+                    shared.touch_again(at, &settled.waiting);
+                    released[at] = settled.waiting.into_iter().collect();
+                    let seen = settled.seen.chunks(MOST_CHANGES);
+                    heard.extend(seen.map(|some| Heard::seen(at, some)));
+                    if settled.unsure {
+                        heard.push(Heard::said(at, Said::Scan));
+                    }
                 }
             }
         }

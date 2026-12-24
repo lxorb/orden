@@ -34,7 +34,7 @@ import { invoke, isDesktop, isNative, joinPath, platform } from './ports'
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
 import { type Read, type SyncSignIn, wasOf } from '@orden/contracts'
-import { ChangedSince, type Disk, type FileKind, type World } from './world'
+import { ChangedSince, type Disk, type FileKind, type InList, type World } from './world'
 
 export interface Telling {
   holdingWrites(from: string, run: () => Promise<void>, stalled: () => Promise<void>): Promise<void>
@@ -177,11 +177,11 @@ async function holds(folder: string): Promise<readonly string[] | null> {
     })
   return walk(tree) ? out : null
 }
-async function listed(root: string): Promise<{ path: string; dir: boolean }[] | null> {
+async function listed(root: string): Promise<InList[] | null> {
   const found = await listedAll(root)
   return found?.filter((one) => one.dir || !isPictureCopy(one.path)) ?? null
 }
-async function listedAll(root: string): Promise<{ path: string; dir: boolean }[] | null> {
+async function listedAll(root: string): Promise<InList[] | null> {
   const slashed = (path: string) => (windowsPath(root) ? path.replace(/\\/g, '/') : path)
   const base = slashed(root).replace(/\/+$/, '')
   const inside = (path: string): string | null => {
@@ -193,7 +193,7 @@ async function listedAll(root: string): Promise<{ path: string; dir: boolean }[]
   if (isDesktop()) {
     return (await scanSpace(root)).flatMap((one) => {
       const path = inside(one.path)
-      return path === null ? [] : [{ path, dir: one.dir }]
+      return path === null ? [] : [{ path, dir: one.dir, unlisted: one.unlisted }]
     })
   }
   const tree = await invoke<Listed>('read_tree', {
@@ -201,12 +201,12 @@ async function listedAll(root: string): Promise<{ path: string; dir: boolean }[]
     options: { showHidden: false, papers: true },
     ...raw(),
   }).catch(() => null)
-  const out: { path: string; dir: boolean }[] = []
+  const out: InList[] = []
   const walk = (node: Listed) => {
     for (const child of node.children ?? []) {
       const path = inside(child.path)
       if (path === null) continue
-      out.push({ path, dir: child.is_dir })
+      out.push({ path, dir: child.is_dir, unlisted: child.unlisted })
       if (child.is_dir) walk(child)
     }
   }

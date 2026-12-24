@@ -14,8 +14,8 @@ import {
   log,
   lookedAt,
   lookThrough,
+  missedBy,
   nameOf,
-  ONE,
   parsed,
   readDisk,
   type RootId,
@@ -226,12 +226,15 @@ export class Mirror {
       if (one.dir || !one.unlisted) work.set(rel, one)
     }
     if (!aligned && (await this.align(work))) return this.settle(only, true)
-    const unknown = (rel: string) => !work.has(rel) && unread.some((one) => rel === one || rel.startsWith(`${one}/`))
+    const covered = (rel: string) => unread.some((one) => rel === one || rel.startsWith(`${one}/`))
     const held = Object.keys(this.seen).filter((rel) => store.has(rel))
-    const missing = held.filter((rel) => !work.has(rel) && !unknown(rel))
-    const lost = only ? missing : await this.nowhere(missing, work)
-    const missed = only ? ONE : { lost: this.files(lost), of: this.files(held) }
-    if (!absentFrom(this.root, looked.now, missed)) for (const rel of lost) this.put(rel, null)
+    const missing = held.filter((rel) => !work.has(rel) && !covered(rel))
+    const strange = unread.filter((rel) => this.seen[rel]?.dir ?? !this.seen[rel])
+    const lost = await this.nowhere(missing, work, strange)
+    const missed = missedBy(only ? 1 : this.files(lost), only ? 1 : this.files(held), strange)
+    const waits = new Set(missed ? [] : missing)
+    const unknown = (rel: string) => !work.has(rel) && (waits.has(rel) || covered(rel))
+    if (missed && !absentFrom(this.root, looked.now, missed)) for (const rel of lost) this.put(rel, null)
     if (this.root !== looked.now) {
       this.root = looked.now
       this.saving()
@@ -258,11 +261,17 @@ export class Mirror {
   private files(rels: readonly string[]): number {
     return rels.filter((rel) => !this.seen[rel]?.dir).length
   }
-  private async nowhere(missing: readonly string[], work: ReadonlyMap<string, Listed>): Promise<string[]> {
+  private async nowhere(
+    missing: readonly string[],
+    work: ReadonlyMap<string, Listed>,
+    unread: string[],
+  ): Promise<string[]> {
     const words = new Set<string>()
-    for (const [rel, { dir }] of missing.length > 1 ? work : []) {
-      const bytes = dir || this.seen[rel] ? null : await this.disk.read(rel)
+    for (const [rel, { dir }] of missing.length ? work : []) {
+      if (dir || this.seen[rel]) continue
+      const bytes = await this.disk.read(rel)
       if (bytes) words.add(await sha256(bytes))
+      else unread.push(rel)
     }
     return missing.filter((rel) => !words.has(this.seen[rel]?.hash ?? ''))
   }

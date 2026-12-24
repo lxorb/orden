@@ -3293,7 +3293,7 @@ describe('a change to the disk is written down before it is made (lxorb/orden-is
     here.disk.exists = exists
     await here.disk.remove(`${ROOT}/Plan.md`)
     const known = space ? [...space.entries.values()] : []
-    if (space) await here.engine.missed(space, known, known)
+    if (space) await here.engine.missed(space, known, known, [])
     await here.engine.core.ended(space)
     expect(at()).toBe('Ideas.md')
     here.disk.look = look
