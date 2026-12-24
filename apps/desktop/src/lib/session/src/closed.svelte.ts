@@ -1,4 +1,4 @@
-import { movedTo, nameOf, samePath, within } from '../../platform/src/api'
+import { movedTo, nameOf, samePath, type Share, within } from '../../platform/src/api'
 import { unixLines } from '../../documents/src/api'
 import { type FileOp, outlives } from '../../file-ops/src/api'
 import { type ClosedTab, type Draft, unwritten } from './session'
@@ -57,8 +57,8 @@ export class ClosedTabs {
     }
     if (op.op === 'moved') this.remade((closed) => tabMoved(closed, op.from, op.to))
   }
-  wroteAll(path: string, key: string, words: string) {
-    const says = ({ share, doc }: Draft) => share === key || unixLines(doc) === unixLines(words)
+  wroteAll(path: string, by: Share | null, words: string) {
+    const says = ({ share, doc }: Draft) => share === by || unixLines(doc) === unixLines(words)
     this.remade((one) => (samePath(one.draft.path, path) && says(one.draft) ? wordless(one) : one))
   }
   landed<T extends { draft: Draft }>(owed: ClosedTab, land: () => T): T | null {

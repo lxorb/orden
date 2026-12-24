@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/storage'
+import { newShare } from '../../platform/src/api'
 import { asDrafts, takeSessionsLeft } from './sessions-left'
 import type { Draft } from './session'
 import { LEAVING_GRACE } from './slot'
@@ -234,7 +235,7 @@ describe('one document in two places of a left session', () => {
     dirty: true,
     cursor: 0,
     scroll: 0,
-    share: 'k1',
+    share: newShare(),
     base: 'base\n',
   }
   const kept = async (...docs: string[]) =>

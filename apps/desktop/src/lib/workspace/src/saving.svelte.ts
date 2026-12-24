@@ -10,6 +10,7 @@ import {
   holdIfFree,
   nameOf,
   samePath,
+  type Share,
   within,
   joinPath,
   versionKept,
@@ -54,7 +55,7 @@ interface Writes {
   keep(id: string): void
   scheduleSession(): void
   persist(): void
-  wroteAll(path: string, key: string, words: string): void
+  wroteAll(path: string, by: Share, words: string): void
   loadTree(): Promise<void>
   nameTaken(folder: string): (name: string) => boolean
   born(path: string): void

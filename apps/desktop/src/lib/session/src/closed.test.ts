@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { ClosedTabs, MOST_CLOSED } from './closed.svelte'
 import type { ClosedTab, Draft } from './session'
+import { newShare, type Share } from '../../platform/src/api'
 
 function draft(name: string): Draft {
   return { kind: 'note', path: `/Notes/${name}`, name, doc: '', dirty: false, cursor: 0, scroll: 0 }
@@ -34,7 +35,7 @@ describe('the stack of closed tabs', () => {
     for (const one of [owed, blank, trashed, shared]) stack.record(one)
     for (let index = 0; index < MOST_CLOSED + 5; index++) stack.record(closed(`${index}.md`))
     expect(stack.stack.slice(0, 3).map((one) => one.draft.name)).toEqual(['owed.md', 'draft', '5.md'])
-    stack.wroteAll('/Notes/owed.md', 'k', 'typed')
+    stack.wroteAll('/Notes/owed.md', null, 'typed')
     stack.record(closed('last.md'))
     expect(stack.stack.slice(0, 2).map((one) => one.draft.name)).toEqual(['draft', '6.md'])
   })
@@ -58,22 +59,23 @@ describe('the stack of closed tabs', () => {
   })
 })
 describe('a closed tab whose write landed', () => {
-  const owed = (path: string, share: string): ClosedTab => ({
+  const share = newShare()
+  const owed = (path: string): ClosedTab => ({
     draft: { ...draft('a.md'), path, doc: 'typed', dirty: true, base: 'was', share },
     paneId: 'p1',
     at: 0,
   })
   test('comes back from its file, without what it was typed on', () => {
     const stack = new ClosedTabs()
-    stack.record(owed('/Notes/a.md', 'k1'))
-    stack.wroteAll('/Notes/a.md', 'k1', 'what the file says\n')
+    stack.record(owed('/Notes/a.md'))
+    stack.wroteAll('/Notes/a.md', share, 'what the file says\n')
     expect(stack.stack[0]?.draft).toMatchObject({ dirty: false, doc: '' })
     expect(stack.stack[0]?.draft).not.toHaveProperty('base')
   })
   test('another document at the path says nothing of it', () => {
     const stack = new ClosedTabs()
-    stack.record(owed('/Notes/a.md', 'k1'))
-    stack.wroteAll('/Notes/a.md', 'k2', 'what the file says\n')
+    stack.record(owed('/Notes/a.md'))
+    stack.wroteAll('/Notes/a.md', newShare(), 'what the file says\n')
     expect(stack.stack[0]?.draft).toMatchObject({ dirty: true, doc: 'typed' })
   })
 })
@@ -88,12 +90,12 @@ describe('an entry of the run before', () => {
       dirty: true,
       cursor: 0,
       scroll: 0,
-      share: 'k-old',
+      share: 'k-old' as Share,
     }
     stack.restore([{ draft, paneId: 'p', at: 0 }])
-    stack.wroteAll('/Notes/a.md', 'k-new', 'other words\n')
+    stack.wroteAll('/Notes/a.md', newShare(), 'other words\n')
     expect(stack.stack[0]?.draft.dirty).toBe(true)
-    stack.wroteAll('/Notes/a.md', 'k-new', 'words\n')
+    stack.wroteAll('/Notes/a.md', newShare(), 'words\n')
     expect(stack.stack[0]?.draft.dirty).toBe(false)
   })
 })

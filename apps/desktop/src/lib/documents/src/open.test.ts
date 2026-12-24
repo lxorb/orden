@@ -143,7 +143,7 @@ describe('the document a file is open as', () => {
     const { note } = one
     expect([read.mock.calls.length, other.note]).toEqual([1, note])
     one.letGo()
-    expect([documents.at('/s/a.md'), documents.knownAs(note.key, note.path), documents.shown]).toEqual([
+    expect([documents.at('/s/a.md'), documents.knownAs(note.share, note.path), documents.shown]).toEqual([
       note,
       note,
       [note],

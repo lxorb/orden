@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { withLook } from '../../../../test/look'
+import type { Share } from '../../platform/src/api'
 
 const versions = vi.hoisted(() => [] as string[])
 const slow = vi.hoisted(() => ({ hold: null as Promise<void> | null }))
@@ -27,7 +28,7 @@ const tab = (fields: object = {}) => ({
   dirty: true,
   cursor: 0,
   scroll: 0,
-  share: 'old-run',
+  share: 'old-run' as Share,
   ...fields,
 })
 const layout = (...tabs: object[]) =>
@@ -218,7 +219,7 @@ describe('unwritten words meeting an open document', () => {
   test('a closed entry of the document still open is a view of it, not words to bring back', async () => {
     await workspace.open(PATH)
     const note = workspace.tabs[0]!.note
-    workspace.closed.restore([{ paneId: workspace.panes.focusedId, at: 0, draft: tab({ share: note.key }) }])
+    workspace.closed.restore([{ paneId: workspace.panes.focusedId, at: 0, draft: tab({ share: note.share }) }])
     await workspace.reopenClosed()
     await workspace.writesSettled()
     expect(disk.files.get(PATH)).toBe('base\n')

@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
+import type { Share } from '../../platform/src/api'
 
 const refused = vi.hoisted(() => ({ write: false }))
 vi.mock('../../platform/src/tauri', () =>
@@ -32,7 +33,7 @@ const draft = {
   dirty: true,
   cursor: 0,
   scroll: 0,
-  share: 'k1',
+  share: 'k1' as Share,
   seenIn: 'disk',
 }
 async function fresh(file: string | null) {

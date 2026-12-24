@@ -26,7 +26,7 @@ async function fromSession(path: string): Promise<void> {
   for (const { draft } of workspace.closed.stack) {
     if (!draft.dirty || !samePath(draft.path, path)) continue
     const { kind } = await changeText(workspace, path, (now) => wordsOnto(draft, 'note', now))
-    if (kind === 'written') workspace.closed.wroteAll(path, '', draft.doc)
+    if (kind === 'written') workspace.closed.wroteAll(path, null, draft.doc)
   }
 }
 export async function takeLeftBehind(): Promise<void> {

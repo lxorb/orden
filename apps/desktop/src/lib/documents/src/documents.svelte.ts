@@ -1,7 +1,7 @@
 import { type Cause, unixLines } from '@orden/contracts'
 import { type FoldLines, SharedDoc } from '@orden/editor'
 import type { Camera } from '../../camera/src/api'
-import { identifier, draftName, type RootId, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
+import { identifier, draftName, newShare, type RootId, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
 import { oneEdit } from '@orden/markdown/edits'
 import { applied, type Edit, flatEdits } from '@orden/scan/search/replace'
 import { type TabKind, TAB_KINDS } from '../../tab-kinds/src/api'
@@ -50,8 +50,8 @@ export interface DocumentStart {
 export type Waits = 'sync' | 'folder'
 export class NoteDoc {
   readonly key = identifier()
-  readonly keys = [this.key]
-  share = this.key
+  share = newShare()
+  readonly shares = [this.share]
   readonly kind: TabKind
   private at = $state<string | null>(null)
   private seenIn: RootId | null = null

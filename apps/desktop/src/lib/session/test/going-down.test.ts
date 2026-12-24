@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/storage'
-import { recorded } from '../../platform/src/api'
+import { newShare, recorded, type Share } from '../../platform/src/api'
 import { type Draft, loadSlots, loadUnwritten, loadWritten } from '../src/api'
 
 vi.stubGlobal('localStorage', memoryStorage())
-const { goesDown, keysLeft, leftSession, writeSession } = await loadWritten()
+const { goesDown, keysLeft, leftSession, ownSession, sharesHeld, writeSession } = await loadWritten()
 const { cameBack } = await loadUnwritten()
 const { sessionOf } = await loadSlots()
 const STEPS = ['type', 'record', 'save'] as const
@@ -14,13 +14,23 @@ const texts = ['', ' x', ' x y', ' x', ' x z z', ' x z'].map((typed) => `- buy m
 const runs = (long: number): (typeof STEPS)[number][][] =>
   long ? [[], ...runs(long - 1).flatMap((run) => STEPS.map((step) => [...run, step]))] : [[]]
 
+test('before the first session of a start, only a note the last one named gets a row', async () => {
+  const [key, known, other] = [sessionOf(0), newShare(), newShare()] as const
+  const draft = (share: Share) => ({ kind: 'note' as const, path: '/a.md', name: 'a.md', dirty: true, share })
+  localStorage.setItem(key, JSON.stringify({ tabs: [{ ...draft(known), doc: 'older', dirty: true }] }))
+  await ownSession(key)
+  for (const share of [known, other]) await goesDown(key, { ...draft(share), doc: 'newer' })
+  expect(await sharesHeld()).not.toContain(other)
+  expect((await leftSession(key)).session).toMatchObject({ tabs: [{ share: known, doc: 'newer' }] })
+  localStorage.removeItem(key)
+})
 test('a stop between any two steps of typing, recording and saving leaves the last words that stood', async () => {
   const stops = runs(6).filter((run) => run.filter((step) => step === 'type').length < texts.length)
   for (const [at, run] of stops.entries()) {
-    const [key, share] = [sessionOf(at + 1), `note-${at}`] as const
+    const [key, share] = [sessionOf(at + 1), newShare()] as const
     const now = { typed: 0, stood: 0, file: 0, known: 0, going: 0, step: 0 }
     const text = (which: number) => texts[which] ?? ''
-    const draft = (): Draft & { share: string } => ({
+    const draft = (): Draft & { share: Share } => ({
       ...{ kind: 'note', path: '/a.md', name: 'a.md', cursor: 0, scroll: 0, share },
       ...(now.typed === now.known && now.step < 2
         ? { doc: '', dirty: false }

@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/storage'
 import { onlyNames } from '../../../../test/window-lives'
+import type { Share } from '../../platform/src/api'
 import { type Draft, loadSessionsLeft, loadWritten, readSession, type Session } from '../src/api'
 
 const waiting = vi.hoisted(() => new Map<() => void, number>())
@@ -35,7 +36,7 @@ const draft = (share: string, doc: string, more: Partial<Draft> = {}): Draft => 
   dirty: doc !== '',
   cursor: 0,
   scroll: 0,
-  share,
+  share: share as Share,
   ...more,
 })
 const session = (tabs: Draft[], ...stack: Draft[]): Session => ({

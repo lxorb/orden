@@ -1,6 +1,7 @@
+import 'fake-indexeddb/auto'
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import type { Session } from '../../session/src/api'
+import { panesOf, type Session } from '../../session/src/api'
 
 vi.mock('../../platform/src/tauri', () => machine())
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
@@ -122,6 +123,19 @@ test('a key typed in a restored tab lands, with the words it came back with', as
   note.live.edit([{ from: end, to: end, insert: 'key\n' }], { userEvent: 'input' })
   await workspace.writesSettled()
   expect(disk.files.get(PATH)).toBe('base\ntyped\nkey\n')
+})
+test('words of a restored note on their way to its file are known to the next start as its own', async () => {
+  const { loadWritten, readLayout } = await import('../../session/src/api')
+  const { leftSession } = await loadWritten()
+  disk.files.set(PATH, 'base\n')
+  await workspace.applyLayout(single(tab({})) as never, false)
+  workspace.persist()
+  await workspace.persisted
+  workspace.tabs[0]!.note.replace('base\ntyped on\n')
+  await workspace.writesSettled()
+  const { session } = await leftSession('orden:workspace')
+  const [draft] = panesOf(readLayout((session as Session).layout)!.frame).flatMap((pane) => pane.tabs)
+  expect(draft).toMatchObject({ share: 'k1', doc: disk.files.get(PATH), next: [disk.files.get(PATH)] })
 })
 test('closing it lets it go', async () => {
   disk.files.set(PATH, 'base\n')

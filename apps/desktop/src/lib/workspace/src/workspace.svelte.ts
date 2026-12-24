@@ -66,6 +66,7 @@ import {
   relativeTo,
   samePath,
   sameSpelling,
+  type Share,
   within,
   ownerOf,
   spaceHolding,
@@ -984,8 +985,8 @@ class Workspace {
       log('warn', `session: words of a closed tab stay with it - ${String(error)}`)
     }
   }
-  wroteAll(path: string, key: string, words: string) {
-    this.closed.wroteAll(path, key, words)
+  wroteAll(path: string, by: Share, words: string) {
+    this.closed.wroteAll(path, by, words)
   }
   owedWords(note: NoteDoc) {
     this.saving.owed(note)
@@ -996,7 +997,7 @@ class Workspace {
   }
   private kept: { readonly key: SessionKey; readonly by: Awaited<ReturnType<typeof loadWritten>> } | null = null
   async goesDown(note: NoteDoc, path: string, was: Was) {
-    const { wants: kind, name, key: share, text: doc, goingDown: next } = note
+    const { wants: kind, name, share, text: doc, goingDown: next } = note
     const base = was !== 'none' && was.kind === 'text' ? was.text : undefined
     const of = this.whose(note)
     await this.kept?.by.goesDown(this.kept.key, { kind, name, path, share, of, dirty: true, doc, next, base })
@@ -1383,8 +1384,8 @@ class Workspace {
     return stack.map((one) => (one.draft.share === note.share ? { ...one, draft } : one))
   }
   private closedNow(): ClosedTabs['stack'] {
-    const inTabs = new Set(this.tabs.map((tab) => tab.note.share))
-    const closed = this.closed.stack.map((one) => (inTabs.has(one.draft.share ?? '') ? wordless(one) : one))
+    const inTabs = new Set<Share | undefined>(this.tabs.map((tab) => tab.note.share))
+    const closed = this.closed.stack.map((one) => (inTabs.has(one.draft.share) ? wordless(one) : one))
     return this.documents
       .filter((note) => note.dirty && here(note) && (!isDraft(note) || hasWords(note)))
       .filter((note) => !inTabs.has(note.share))

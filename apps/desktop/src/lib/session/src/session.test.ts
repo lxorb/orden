@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { joined, pane } from '../../panes/src/api'
 import { holdsRetiredTab } from '../../documents/src/api'
+import { isShare } from '../../platform/src/api'
 import {
   type Draft,
   frameDraft,
@@ -208,7 +209,7 @@ const draft = (path: string | null, doc: string, share?: string): Draft => ({
   dirty: true,
   cursor: 0,
   scroll: 0,
-  ...(share ? { share } : {}),
+  ...(isShare(share) ? { share } : {}),
 })
 const onePane = (tabs: Draft[], id = 'p1', more = {}): FrameDraft => ({
   kind: 'pane',

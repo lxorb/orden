@@ -7,6 +7,7 @@ import {
   log,
   parsed,
   type Recorded,
+  type Share,
   storedText,
   quietly,
 } from '../../platform/src/api'
@@ -25,7 +26,7 @@ type Words = Pick<
   Draft,
   'kind' | 'name' | 'path' | 'dirty' | 'space' | 'of' | 'lent' | 'doc' | 'base' | 'next' | 'unsent'
 > & {
-  share: string
+  share: Share
   at?: number
 }
 interface Owed {
@@ -196,7 +197,7 @@ export function writeSession(key: SessionKey, state: object): Promise<boolean> {
 }
 export async function goesDown(key: SessionKey, words: Words): Promise<void> {
   const { share } = words
-  if (refused || (newest && !newest.words.has(share) && !landed.has(share))) return
+  if (refused || (!(newest?.words ?? saved).has(share) && !landed.has(share))) return
   const row = { ...words, session: key, at: count + 0.5 }
   turn = turn
     .then(() => database.within(STORE, 'readwrite', (store) => store.put(row)))

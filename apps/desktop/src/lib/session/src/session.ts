@@ -6,8 +6,10 @@ import {
   samePath,
   isNumber,
   isRecord,
+  isShare,
   isString,
   type RootId,
+  type Share,
   stringList,
 } from '../../platform/src/api'
 import { roomKind } from '../../collab/src/api'
@@ -29,7 +31,7 @@ export interface Draft {
   folds?: readonly FoldLines[] | undefined
   base?: string | undefined
   next?: readonly string[] | undefined
-  share?: string | undefined
+  share?: Share | undefined
   lent?: Lent | undefined
   unsent?: Unsent | undefined
   reading?: boolean | undefined
@@ -149,7 +151,7 @@ export function readDraft(value: unknown): Draft | null {
     ...(shut ? { folds: shut } : {}),
     ...(path !== null && dirty === true && typeof base === 'string' ? { base } : {}),
     ...(path !== null && dirty === true && going?.length ? { next: going } : {}),
-    ...(isString(share) ? { share } : {}),
+    ...(isShare(share) ? { share } : {}),
     ...(reading === true ? { reading: true } : {}),
     ...(typeof source === 'boolean' ? { source } : {}),
     ...(isNumber(page) && page >= 1 ? { page } : {}),

@@ -1,6 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
-import { movedTo, nameOf, samePath, within } from '../../platform/src/api'
+import { movedTo, nameOf, samePath, type Share, within } from '../../platform/src/api'
 import type { DocumentStart, NoteDoc, Tab } from './documents.svelte'
 import type { FileOp } from '../../file-ops/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
@@ -34,15 +34,15 @@ export class OpenDocuments {
   at(path: string): NoteDoc | null {
     return this.all.find((note) => samePath(note.path, path)) ?? null
   }
-  knownAs(share: string, path: string | null, unsaved = false): NoteDoc | null {
+  knownAs(share: Share, path: string | null, unsaved = false): NoteDoc | null {
     const known = (note: NoteDoc) =>
-      note.keys.includes(share) && (note.path === null || samePath(note.path, path)) && !(note.waits && unsaved)
+      note.shares.includes(share) && (note.path === null || samePath(note.path, path)) && !(note.waits && unsaved)
     return this.all.find(known) ?? null
   }
-  cameAs(note: NoteDoc, share: string) {
+  cameAs(note: NoteDoc, share: Share) {
     const { all } = this
     if (!all.includes(note) && !all.some((one) => one.share === share)) note.share = share
-    note.keys.push(share)
+    note.shares.push(share)
   }
   async glance(path: string, read: Reading): Promise<{ note: NoteDoc; letGo: () => void } | null> {
     const made: { letGo?: () => void } = {}

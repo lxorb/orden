@@ -2487,7 +2487,7 @@ describe('a web page', () => {
     for (const pane of panesOf(layout.frame)) {
       for (const draft of pane.tabs) {
         draft.path = SITE
-        draft.share = tab.note.key
+        draft.share = tab.note.share
       }
     }
     onePane()

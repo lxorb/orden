@@ -10,6 +10,7 @@ import {
   isNumber,
   isRecord,
   recorded,
+  shareTaken,
   storage,
   wordsHash,
 } from '../../platform/src/api'
@@ -64,11 +65,11 @@ function stack(closed: unknown[], found: Draft[]): unknown[] {
     return false
   })
 }
-const shareTaken = ({ share = '', kind, name, path, space, doc }: Draft) =>
-  `${share}/${wordsHash(JSON.stringify([kind, name, path, space, doc]))}`
+const takenAs = ({ share, kind, name, path, space, doc }: Draft) =>
+  shareTaken(share, wordsHash(JSON.stringify([kind, name, path, space, doc])))
 async function untaken(drafts: readonly Draft[]): Promise<Draft[]> {
   const held = await sharesHeld()
-  return drafts.filter((one) => !held.some((share) => `${share}/`.startsWith(`${shareTaken(one)}/`)))
+  return drafts.filter((one) => !held.some((share) => `${share}/`.startsWith(`${takenAs(one)}/`)))
 }
 export async function takeSessionsLeft(
   mine: number,
@@ -113,7 +114,7 @@ export async function asDrafts(
 ): Promise<Draft[]> {
   const out: Draft[] = []
   for (const [at, draft] of drafts.entries()) {
-    const share = shareTaken(draft)
+    const share = takenAs(draft)
     if (draft.path === null) out.push({ ...draft, share })
     else if (!saidBeside(draft, at, drafts) && !saidThere(draft, await says(draft.path))) {
       const made: Draft = { ...draft, path: null, dirty: true, space: spaceOf(draft.path) ?? draft.space, share }

@@ -1,5 +1,6 @@
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { disk, machine } from './machine'
+import type { Share } from '../src/lib/platform/src/api'
 
 const versions: string[] = []
 const writes: string[] = []
@@ -201,7 +202,9 @@ describe('a tab closed right after the last key', () => {
     await fresh({ [N]: 'old\n' })
     const draft = { kind: 'note', path: N, name: 'n.md', doc: 'old\nPRECIOUS\n', dirty: true, cursor: 0, scroll: 0 }
     const { focusedId: paneId } = workspace.panes
-    workspace.closed.stack = [{ paneId, at: 0, draft: { ...draft, kind: 'note', share: 'a document long gone' } }]
+    workspace.closed.stack = [
+      { paneId, at: 0, draft: { ...draft, kind: 'note', share: 'a document long gone' as Share } },
+    ]
     await workspace.open(N)
     typed('THEIRS\n')
     await workspace.writesSettled()

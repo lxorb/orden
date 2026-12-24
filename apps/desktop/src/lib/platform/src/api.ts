@@ -51,6 +51,7 @@ export * from './records'
 export * from './kept.svelte'
 export type { KeyFor, KeyWith, StoredKey } from './keys'
 export const storedKinds = () => untilLoaded(() => import('./keys'))
+export * from './share'
 export * from './space-paths'
 export * from './stored'
 export { type Keys, type Recorded, recorded, storage } from '../../storage/src/api'
