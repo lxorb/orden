@@ -17,7 +17,7 @@ interface Lookups {
 const OWN = /\.(md|markdown|mdown|mkd)$/i
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i
 const comparable = (path: string): string => foldName(path.replace(/\\/g, '/').replace(OWN, ''))
-const lastOf = (folded: string): string => folded.slice(folded.lastIndexOf('/') + 1)
+const lastOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 function folderOf(path: string): string {
   const at = path.lastIndexOf('/')
   return at === -1 ? '' : path.slice(0, at)
@@ -59,8 +59,15 @@ function reached(look: Lookups, target: string, from: Row): Row | undefined {
   if (!written) return undefined
   const twins = (path: string) => look.folded.get(keyOf(from.root, comparable(path)))
   const exact = (path: string) => {
-    const [first] = twins(path) ?? []
-    return first && asSpelled(first, twins(path), path)
+    const found = twins(path)
+    return (
+      found &&
+      asSpelled(
+        found.reduce((one, other) => (other.path < one.path ? other : one)),
+        found,
+        path,
+      )
+    )
   }
   const here = folderOf(from.path)
   if (/^\.\.?\//.test(written)) return exact(within(here, written))
@@ -72,7 +79,7 @@ function reached(look: Lookups, target: string, from: Row): Row | undefined {
   const wanted = comparable(written)
   const name = lastOf(wanted)
   const matches = (folded: string) => folded === wanted || folded.endsWith(`/${wanted}`)
-  const beside = exact(here ? `${here}/${name}` : name)
+  const beside = exact(within(here, lastOf(written)))
   if (beside && matches(comparable(beside.path))) return asSpelled(beside, twins(beside.path), written)
   const cached = keyOf(from.root, wanted)
   let best = look.shallowest.get(cached)
