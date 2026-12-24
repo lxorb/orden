@@ -132,11 +132,12 @@ describe('a folder of markdown', () => {
 test('a TextBundle becomes the note it holds, named after the bundle, with its assets', async () => {
   const plan = await readPlain([
     file('Trips/Iceland.textbundle/info.json', '{"version":2}'),
-    file('Trips/Iceland.textbundle/text.md', '# Iceland\n\n![](assets/shot.png)\n'),
+    file('Trips/Iceland.textbundle/text.md', '# Iceland\n\n![](assets/shot.png) [x](To%20%20do.md)\n'),
     file('Trips/Iceland.textbundle/assets/shot.png', 'PNG'),
+    file('Trips/To  do.textbundle/text.md', 'Go'),
   ])
-  expect(plan.files.map((one) => one.path)).toEqual(['Trips/Iceland.md', 'assets/shot.png'])
-  expect(noteAt(plan, 'Trips/Iceland.md')).toContain('![](../assets/shot.png)')
+  expect(plan.files.map((one) => one.path)).toEqual(['Trips/Iceland.md', 'assets/shot.png', 'Trips/To do.md'])
+  expect(noteAt(plan, 'Trips/Iceland.md')).toContain('![](../assets/shot.png) [[To do|x]]')
 })
 describe('a folder of HTML', () => {
   test('becomes markdown, and says that it was HTML', async () => {
