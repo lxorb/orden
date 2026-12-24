@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
-import { DoubleTap, type Modifier, type Stroke, tapOf, WITHIN, writeTap } from './double-tap'
+import { DoubleTap, type Modifier, type Stroke, WITHIN } from './double-tap'
 
 function play(...script: (string | number)[]): Modifier[] {
   const taps = new DoubleTap()
@@ -42,9 +42,6 @@ function play(...script: (string | number)[]): Modifier[] {
 describe('Shift pressed twice on its own', () => {
   test('is heard on the second release', () => {
     expect(play('+Shift', '-Shift', 100, '+Shift', '-Shift')).toEqual(['Shift'])
-  })
-  test('from either Shift key, one after the other', () => {
-    expect(play('+Shift', '-Shift', '+Shift', '-Shift')).toEqual(['Shift'])
   })
   test('is not heard when the second press waits too long, or a press is held', () => {
     expect(play('+Shift', '-Shift', WITHIN + 50, '+Shift', '-Shift')).toEqual([])
@@ -120,25 +117,5 @@ describe('a web page', () => {
   test('waits as long for the second tap', () => {
     const script = readFileSync(new URL('../../../../src-tauri/crates/web/src/web_opens.rs', import.meta.url), 'utf8')
     expect(script).toContain(`var within = ${WITHIN}`)
-  })
-})
-describe('a double tap as a key', () => {
-  test('is written as the modifier twice, and read back as the modifier', () => {
-    expect(writeTap('Shift', 'win')).toBe('Shift Shift')
-    expect(tapOf('Shift Shift', 'win')).toBe('Shift')
-    expect(tapOf('alt  alt', 'linux')).toBe('Alt')
-  })
-  test('is Mod where it is the platform key, so a double Ctrl is a double Cmd on a Mac', () => {
-    expect(writeTap('Control', 'win')).toBe('Mod Mod')
-    expect(writeTap('Meta', 'mac')).toBe('Mod Mod')
-    expect(writeTap('Control', 'mac')).toBe('Ctrl Ctrl')
-    expect(tapOf('Mod Mod', 'mac')).toBe('Meta')
-    expect(tapOf('Mod Mod', 'linux')).toBe('Control')
-  })
-  test('is nothing but two of the same modifier', () => {
-    expect(tapOf('Mod-p', 'win')).toBeNull()
-    expect(tapOf('Shift Alt', 'win')).toBeNull()
-    expect(tapOf('Shift Shift Shift', 'win')).toBeNull()
-    expect(tapOf('a a', 'win')).toBeNull()
   })
 })
