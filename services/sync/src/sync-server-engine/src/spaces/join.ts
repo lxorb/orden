@@ -159,6 +159,7 @@ async function writeGuestMember(
   role: Given,
   waiting: boolean,
   letter: Letter | null,
+  arrives: readonly D1PreparedStatement[] = [],
 ): Promise<boolean> {
   const inside = '(select count(*) from guest_members where space_id = ?1 and item = ?2 and joined_at is not null)'
   const seat = env.DB.prepare(
@@ -167,10 +168,13 @@ async function writeGuestMember(
       where ${waiting ? `${waitingIn} < ?7` : `${inside} < ?7 and ${roomForPerson('?1', '?2', '?6')}`}
      on conflict(space_id, guest_id, item) do nothing`,
   ).bind(...place, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
-  const writes = withLetter(env, seat, letter)
-  if (!waiting) return !!(await reseat(env, 'guest_members', place, writes)).after
-  const [waits] = await env.DB.batch(writes)
-  if (!waits?.meta.changes && !(await seatAt(env, 'guest_members', place))) return false
+  const nobody = env.DB.prepare(
+    'delete from guests where id = ?1 and not exists (select 1 from guest_members where guest_id = ?1)',
+  ).bind(place[2])
+  const writes = [...withLetter(env, seat, letter), nobody]
+  if (!waiting) return !!(await reseat(env, 'guest_members', place, writes, undefined, arrives)).after
+  const done = await env.DB.batch([...arrives, ...writes])
+  if (!done[arrives.length]?.meta.changes && !(await seatAt(env, 'guest_members', place))) return false
   await sendLetter(env, letter)
   return true
 }
@@ -313,11 +317,10 @@ async function asNobody(context: Reply, found: Link) {
     if (!named) return context.json({ error: 'say who you are' }, 400)
     if (!(await roomToWait(env, found))) return tooManyWaiting(context)
   }
-  const { guest, token } = await newGuest(env, device, named, email)
+  const { guest, token, arrives } = await newGuest(env, device, named, email)
   const place = placeOf(found, guest.id)
   const letter = asks ? await letterToTheOwner(context, found, place, guest.name) : null
-  if (!(await writeGuestMember(env, place, found.role, asks, letter))) {
-    await env.DB.prepare('delete from guests where id = ?').bind(guest.id).run()
+  if (!(await writeGuestMember(env, place, found.role, asks, letter, arrives))) {
     return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }
   const made = { token, guest: presentGuest(guest) }

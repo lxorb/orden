@@ -38,7 +38,7 @@ export async function newGuest(
   hint: string | null,
   named: string | null,
   email: string | null,
-): Promise<{ guest: Guest; token: string }> {
+): Promise<{ guest: Guest; token: string; arrives: D1PreparedStatement[] }> {
   const chosen = cleanPersonName(named ?? '').slice(0, NAME_LIMIT)
   const guest: Guest = {
     id: newId(),
@@ -47,7 +47,7 @@ export async function newGuest(
     created_at: now(),
   }
   const token = randomToken()
-  await env.DB.batch([
+  const arrives = [
     env.DB.prepare('delete from guest_sessions where expires_at < ?').bind(now()),
     env.DB.prepare('insert into guests (id, name, email, created_at) values (?, ?, ?, ?)').bind(
       guest.id,
@@ -58,8 +58,8 @@ export async function newGuest(
     env.DB.prepare(
       'insert into guest_sessions (token_hash, guest_id, created_at, expires_at) values (?, ?, ?, ?)',
     ).bind(await sha256(token), guest.id, now(), now() + GUEST_TTL),
-  ])
-  return { guest, token }
+  ]
+  return { guest, token, arrives }
 }
 export async function guestForToken(env: Env, token: string): Promise<Guest | null> {
   const row = await env.DB.prepare(

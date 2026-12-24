@@ -310,6 +310,7 @@ export async function pastGuest(
   { waiting = false, email = null, since = PAST_GUEST_SINCE }: PastGuest = {},
 ): Promise<{ token: string; id: string }> {
   const made = await newGuest(env, 'Windows', email, email)
+  await env.DB.batch(made.arrives)
   env.db
     .prepare(
       `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)

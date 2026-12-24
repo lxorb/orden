@@ -392,6 +392,13 @@ describe('a guest session', () => {
     expect((await read(guest)).status).toBe(401)
     expect((await ask(guest, 'GET', '/v1/spaces')).status).toBe(401)
   })
+  test.each(['open', 'approval'] as const)('comes whole or not at all by an %s link', async (mode) => {
+    const link = await shareLink('write', mode)
+    const before = guests()
+    env.db.exec("create trigger down before insert on guest_members begin select raise(abort, 'down'); end")
+    expect((await follow(link, null, { name: 'Bo' })).status).toBe(500)
+    expect(guests()).toBe(before)
+  })
   test('is taken out whole or not at all', async () => {
     const id = await guestId()
     env.db.exec("create trigger down before delete on guests begin select raise(abort, 'down'); end")

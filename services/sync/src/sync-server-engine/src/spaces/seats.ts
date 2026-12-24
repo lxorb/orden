@@ -84,8 +84,9 @@ export async function reseat(
   place: Place,
   writes: readonly D1PreparedStatement[],
   shown?: string,
+  arrives: readonly D1PreparedStatement[] = [],
 ): Promise<Reseated> {
-  return await written(env, seats, place, writes, await widthFor(env, place[0], place[1], shown))
+  return await written(env, seats, place, writes, [...arrives, ...(await widthFor(env, place[0], place[1], shown))])
 }
 export async function amend(
   env: Env,
