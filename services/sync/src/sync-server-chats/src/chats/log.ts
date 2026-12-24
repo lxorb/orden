@@ -80,8 +80,9 @@ interface OwedPoke extends Record<string, SqlStorageValue> {
   read_seq: number
   mentions: number
 }
+type Verdict = { t: 'placed'; seq: number; at: number } | { t: 'refused'; error: Refusal }
 interface Done {
-  answer: Answer
+  answer: Verdict
   freed?: readonly string[]
   placed?: Placed
 }
@@ -131,8 +132,8 @@ function wholeIn(value: string | null): number | null {
   if (value === null || !/^\d{1,16}$/.test(value)) return null
   return Number(value)
 }
-const placedAt = (id: string, seq: number, at: number): Answer => ({ t: 'placed', id, seq, at })
-const refusedAs = (id: string, error: Refusal): Answer => ({ t: 'refused', id, error })
+const placedAt = (seq: number, at: number): Verdict => ({ t: 'placed', seq, at })
+const refusedAs = (error: Refusal): Verdict => ({ t: 'refused', error })
 export class ChatLog implements DurableObject {
   private leaving: Promise<void> | null = null
   private readonly under = new Set<Promise<unknown>>()
@@ -362,7 +363,8 @@ export class ChatLog implements DurableObject {
     }
   }
   async take(sender: Sender, event: Event, from: WebSocket | null): Promise<Answer> {
-    return (await this.oneByOne(sender.who, () => this.decide(sender, event, from))).answer
+    const { answer } = await this.oneByOne(sender.who, () => this.decide(sender, event, from))
+    return { ...answer, id: event.id }
   }
   private async oneByOne<D extends Done | null>(who: Who, decide: () => Promise<D>): Promise<D> {
     const { done, followed } = await this.inTurn(async () => {
@@ -375,42 +377,40 @@ export class ChatLog implements DurableObject {
   private async decide(sender: Sender, event: Event, from: WebSocket | null): Promise<Done> {
     const sql = this.sql
     const at = Date.now()
-    const had = placedEvent(sql, event, sender.who)
-    if (had) return { answer: placedAt(had.id, had.seq, had.at) }
+    const now = event.kind === 'schedule' ? event.post : event
+    const had = placedEvent(sql, now, sender.who)
+    if (had) return { answer: placedAt(had.seq, had.at) }
     const held = heldAs(sql, event.id)
-    if (held) return { answer: placedAt(held.id, 0, held.send_at) }
+    if (held) return { answer: placedAt(0, held.send_at) }
     if (event.kind === 'delete') {
       const freed = letGo(sql, sender.who, event.target)
       if (freed) {
         withdraw(sql, event.target, sender.who)
-        return { answer: placedAt(event.id, 0, at), freed }
+        return { answer: placedAt(0, at), freed }
       }
     }
-    if (!paced(sql, sender.who, 'events', EVENTS_A_MINUTE, 60_000, at)) return { answer: refusedAs(event.id, RATE) }
+    if (!paced(sql, sender.who, 'events', EVENTS_A_MINUTE, 60_000, at)) return { answer: refusedAs(RATE) }
     const [people, blockers, holdsFiles] = await Promise.all([
       this.people(),
       blockersOf(this.env, sender.who),
       this.holds(sender, event),
     ])
     const role = people.find((one) => one.who === sender.who)?.role
-    if (!role) return { answer: refusedAs(event.id, ROLE) }
+    if (!role) return { answer: refusedAs(ROLE) }
     const done = this.ctx.storage.transactionSync((): Done => {
       const asker = { ...sender, role }
       const refused = admit(sql, event, asker, at)
-      if (refused === 'settled') return { answer: placedAt(event.id, 0, at) }
-      if (refused) return { answer: refusedAs(event.id, refused) }
-      if (!holdsFiles) return { answer: refusedAs(event.id, INVALID) }
+      if (refused === 'settled') return { answer: placedAt(0, at) }
+      if (refused) return { answer: refusedAs(refused) }
+      if (!holdsFiles) return { answer: refusedAs(INVALID) }
       if (event.kind === 'schedule' && event.sendAt > at + FLUSH_EVERY) {
-        return { answer: placedAt(event.id, 0, event.sendAt), freed: hold(sql, asker, event) }
+        return { answer: placedAt(0, event.sendAt), freed: hold(sql, asker, event) }
       }
-      const now = event.kind === 'schedule' ? event.post : event
-      const had = placedEvent(sql, now, sender.who)
-      if (had) return { answer: placedAt(had.id, had.seq, had.at) }
       const { logged, effects } = place(sql, now, asker, at)
       const freed = (now.kind === 'post' ? letGo(sql, sender.who, now.message, now) : null) ?? []
       this.noted(logged, effects, blockers, people)
       return {
-        answer: placedAt(logged.id, logged.seq, logged.at),
+        answer: placedAt(logged.seq, logged.at),
         freed,
         placed: { logged, effects, blockers, people },
       }
