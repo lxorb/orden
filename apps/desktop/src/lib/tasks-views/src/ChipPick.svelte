@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/words'
   import { tick } from 'svelte'
   import { hang, layerHolds, layer } from '../../ui-kit/src/api'
 
@@ -33,8 +34,8 @@
   let root = $state<HTMLElement | null>(null)
   let list = $state<HTMLElement | null>(null)
   const shown = $derived.by(() => {
-    const needle = typed.trim().toLowerCase()
-    return options.filter((one) => needle === '' || one.label.toLowerCase().includes(needle))
+    const needle = sought(typed.trim())
+    return options.filter((one) => needle === '' || sought(one.label).includes(needle))
   })
   const current = $derived((first?.value === value ? first : options.find((one) => one.value === value))?.label)
   async function show() {

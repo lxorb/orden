@@ -2,8 +2,9 @@ import type { Completion, CompletionContext, CompletionResult } from '@codemirro
 import { MapMode, StateEffect, StateField } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { headingWords } from '@orden/markdown/escapes'
-import { blocksOf, commentedLines, foldName, headingText, isHeading, type Row, rowsOf } from '@orden/markdown/links'
+import { blocksOf, commentedLines, headingText, isHeading, type Row, rowsOf } from '@orden/markdown/links'
 import { matterEdits } from '@orden/markdown/matter-edits'
+import { sought } from '@orden/markdown/words'
 import { inCode } from '../code'
 import { bestShown } from './best-shown'
 import { blockNamer } from './block-namer'
@@ -106,9 +107,9 @@ function fitting(index: NoteIndex, needle: string, fits: (note: NoteRef) => Fit[
   return bestShown(found, needle, MOST_SHOWN)
 }
 function namesOf(note: NoteRef, needle: string): Fit[] {
-  const fits = (name: string) => (note.archived ? foldName(name) === needle : foldName(name).includes(needle))
+  const fits = (name: string) => (note.archived ? sought(name) === needle : sought(name).includes(needle))
   const aliases = note.aliases.filter((alias) => alias.trim() && fits(alias))
-  const named = fits(note.name) || (!note.archived && (aliases.length > 0 || foldName(note.path).includes(needle)))
+  const named = fits(note.name) || (!note.archived && (aliases.length > 0 || sought(note.path).includes(needle)))
   return [
     ...(named ? [{ label: note.name.normalize('NFC'), note }] : []),
     ...aliases.map((label) => ({ label, note, alias: true })),
@@ -133,7 +134,7 @@ function noteRow(index: NoteIndex, { label, note, alias }: Fit): NoteRow {
   }
 }
 function noteOptions(index: NoteIndex, typed: string): NoteRow[] {
-  const needle = foldName(typed.trim())
+  const needle = sought(typed.trim())
   return fitting(index, needle, (note) => namesOf(note, needle)).map((one) => noteRow(index, one))
 }
 function headingLabel(heading: string): { label: string; displayLabel?: string } {
@@ -141,9 +142,9 @@ function headingLabel(heading: string): { label: string; displayLabel?: string }
   return words === heading ? { label: heading } : { label: heading, displayLabel: words }
 }
 function headingOptions(target: LinkWrite, note: NoteRef, typed: string): Completion[] {
-  const needle = foldName(typed.trim())
+  const needle = sought(typed.trim())
   return note.headings
-    .filter((heading) => !needle || foldName(heading).includes(needle))
+    .filter((heading) => !needle || sought(heading).includes(needle))
     .slice(0, MOST_SHOWN)
     .map((heading) => ({
       ...headingLabel(heading),
@@ -154,10 +155,10 @@ function headingOptions(target: LinkWrite, note: NoteRef, typed: string): Comple
 async function blockOptions(index: NoteIndex, target: LinkWrite, note: NoteRef, typed: string): Promise<Completion[]> {
   const source = await index.read(note.path)
   if (source === null) return []
-  const needle = foldName(typed.trim())
+  const needle = sought(typed.trim())
   const rows = rowsOf(source)
   return offeredBlocks(source)
-    .filter((block) => !needle || foldName(block.text).includes(needle))
+    .filter((block) => !needle || sought(block.text).includes(needle))
     .slice(0, MOST_SHOWN)
     .map((block) => ({
       label: block.text,
@@ -240,7 +241,7 @@ function fragments(index: NoteIndex, needle: string, of: (note: NoteRef) => read
   }))
 }
 const spaceHeadings = (index: NoteIndex, typed: string): NoteRow[] =>
-  fragments(index, foldName(typed.trim()), (note) => note.headings).map((row) => ({
+  fragments(index, sought(typed.trim()), (note) => note.headings).map((row) => ({
     ...row,
     ...headingLabel(row.label),
     type: 'keyword',
@@ -299,7 +300,7 @@ export function wikilinkCompletions(
   const across = typed.from + 2 + MARKER
   if (inner.startsWith('##')) return offer(across, spaceHeadings(index, inner.slice(MARKER)))
   if (inner.startsWith('^^')) {
-    const needle = foldName(inner.slice(MARKER).trim())
+    const needle = sought(inner.slice(MARKER).trim())
     const ids = namedBlocks(index, needle)
     if (!index.searchBlocks || needle.length < LEAST_SEARCHED) return offer(across, ids)
     return index

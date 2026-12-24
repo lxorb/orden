@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/words'
 import { isLocal, type ModelInfo, type Provider } from '../../../ai-providers/src/api'
 
 export interface Offered {
@@ -12,15 +13,15 @@ function parentFirst(offered: readonly Offered[], parent: Provider | null): Offe
   return [...mine, ...offered.filter((one) => one.provider.id !== parent.id)]
 }
 export function routed(want: string, offered: readonly Offered[], parent: Provider | null): Routed {
-  const asked = want.trim().toLowerCase()
+  const asked = sought(want.trim())
   const order = parentFirst(offered, parent)
   if (!asked) {
     const provider = parent ?? order[0]?.provider
     if (!provider) return { refused: 'there is no AI provider set up' }
     return { provider, model: isLocal(provider.kind) ? '' : provider.model }
   }
-  const is = (one: ModelInfo) => one.id.toLowerCase() === asked || one.name.toLowerCase() === asked
-  const holds = (one: ModelInfo) => one.id.toLowerCase().includes(asked) || one.name.toLowerCase().includes(asked)
+  const is = (one: ModelInfo) => sought(one.id) === asked || sought(one.name) === asked
+  const holds = (one: ModelInfo) => sought(one.id).includes(asked) || sought(one.name).includes(asked)
   for (const test of [is, holds]) {
     for (const { provider, models } of order) {
       const found = models.find(test)

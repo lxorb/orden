@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fold } from '@orden/markdown/words'
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly } from '../../platform/src/api'
@@ -40,7 +41,7 @@
     ].filter((one) => one.text)
   }
   function split(value: string) {
-    const at = typed ? value.toLowerCase().indexOf(typed.trim().toLowerCase()) : -1
+    const at = typed ? fold(value).indexOf(fold(typed.trim())) : -1
     if (at === -1) return { before: value, hit: '', after: '' }
     return {
       before: value.slice(0, at),

@@ -15,5 +15,11 @@
   [{ "kind": "tag", "tag": "übung" }, "#U\u0308bung/eins", true],
   [{ "kind": "text", "text": "straße", "fold": true }, "DIE STRAẞE", true],
   [{ "kind": "text", "text": "STRAẞE", "fold": true }, "die Straße", true],
-  [{ "kind": "text", "text": "straße", "fold": false }, "DIE STRAẞE", false]
+  [{ "kind": "text", "text": "straße", "fold": false }, "DIE STRAẞE", false],
+  [{ "kind": "text", "text": "don't", "fold": true }, "I don\u2019t know", true],
+  [{ "kind": "text", "text": "don\u2019t", "fold": true }, "I don't know", true],
+  [{ "kind": "text", "text": "\"well-known\"", "fold": true }, "the \u201cwell\u2011known\u201d one", true],
+  [{ "kind": "text", "text": "10 km", "fold": true }, "I ran 10\u00a0km", true],
+  [{ "kind": "text", "text": "I don", "fold": true }, "I don\u2019t know", true],
+  [{ "kind": "text", "text": "don't", "fold": false }, "I don\u2019t know", false]
 ]

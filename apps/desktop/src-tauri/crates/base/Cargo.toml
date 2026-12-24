@@ -16,6 +16,7 @@ testing = []
 tauri = { workspace = true, features = ["protocol-asset", "unstable"] }
 serde.workspace = true
 serde_json.workspace = true
+icu_normalizer = "2"
 percent-encoding.workspace = true
 tokio.workspace = true
 

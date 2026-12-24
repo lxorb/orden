@@ -3198,6 +3198,7 @@ name = "orden-base"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "icu_normalizer",
  "libc",
  "orden-base",
  "percent-encoding",
@@ -3462,7 +3463,6 @@ dependencies = [
 name = "orden-search"
 version = "0.1.0"
 dependencies = [
- "icu_normalizer",
  "icu_properties",
  "orden-base",
  "orden-notes",

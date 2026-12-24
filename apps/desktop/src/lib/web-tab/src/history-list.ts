@@ -1,11 +1,12 @@
+import { sought } from '@orden/markdown/words'
 import { midnightOf } from '../../platform/src/api'
 import type { Visit } from '@orden/scan/visits'
 
 export type HistoryRow = { kind: 'day'; key: string; day: number } | { kind: 'visit'; key: string; visit: Visit }
-const wordsOf = (typed: string) => typed.toLowerCase().split(/\s+/).filter(Boolean)
+const wordsOf = (typed: string) => sought(typed).split(/\s+/).filter(Boolean)
 function holds(visit: Visit, words: readonly string[]): boolean {
   if (!words.length) return true
-  const said = `${visit.title} ${visit.url}`.toLowerCase()
+  const said = sought(`${visit.title} ${visit.url}`)
   return words.every((word) => said.includes(word))
 }
 export function answers(visit: Visit, typed: string): boolean {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { fold, Matcher, type SearchNote, workDone } from './match'
+import { fold } from '@orden/markdown/words'
+import { Matcher, type SearchNote, workDone } from './match'
 import { parseQuery } from './query'
 
 const CLOCKED = process.env.ORDEN_PERF === '1'
