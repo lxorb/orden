@@ -15,6 +15,15 @@ type AtLeastOne = [string, ...string[]]
 type Law = { law: string; pattern: RegExp } & ({ only: AtLeastOne } | { wrong: AtLeastOne })
 const ONLY_IN: Law[] = [
   {
+    law: 'a database of the browser is reached through held-database, which lists its name and lands a change whole',
+    pattern: /\bindexedDB\s*\??\.\w/,
+    only: [
+      'lib/held-database/src/held-database.ts',
+      'lib/sync-client/src/browser-store.ts',
+      'lib/sync-client/src/index-store.ts',
+    ],
+  },
+  {
     law: 'a store hears another window write its key through heardElsewhere',
     pattern: /addEventListener\(\s*'storage'/,
     only: ['lib/platform/src/stored.ts'],
@@ -316,20 +325,6 @@ const ONLY_IN: Law[] = [
       'packages/editor/src/press.ts',
       'packages/editor/src/table/chrome.ts',
       'packages/editor/src/table/view.ts',
-    ],
-  },
-  {
-    law: 'a database of this browser is opened by the one list that says what of it goes with an account',
-    pattern: /\bindexedDB\s*\.open\(/,
-    only: [
-      'lib/accounts/src/retired.ts',
-      'lib/chats-client/src/old-shares.ts',
-      'lib/handoff/src/database-dump.ts',
-      'lib/held-database/src/held-database.ts',
-      'lib/held-database/src/keep-only-owed.ts',
-      'lib/sync-client/src/browser-store.ts',
-      'lib/sync-client/src/index-store.ts',
-      'lib/web-backend/src/web/store.ts',
     ],
   },
 ]

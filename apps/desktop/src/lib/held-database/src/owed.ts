@@ -1,5 +1,4 @@
-import { heldDatabase } from './held-database'
-import { within } from './within'
+import { asked, heldDatabase } from './held-database'
 
 const STORE = 'owed'
 const BY = 'by'
@@ -17,22 +16,13 @@ export interface Owing {
 }
 export async function oweTogether(owing: readonly Owing[]): Promise<void> {
   if (!owing.length) return
-  await within(database, STORE, 'readwrite', (tx) => {
-    const rows = tx.objectStore(STORE)
-    const from = (at: number) => {
-      const one = owing[at]
-      if (!one) return
-      const { by, next } = one
-      const was = rows.index(BY).get([...by]) as IDBRequest<OwedRow<unknown> | undefined>
-      was.onsuccess = () => {
-        const value = next(was.result?.value)
-        if (was.result) rows.delete(was.result.at)
-        if (value !== undefined) rows.add({ by, value })
-        from(at + 1)
-      }
+  await database.within(STORE, 'readwrite', function* (rows) {
+    for (const { by, next } of owing) {
+      const was = yield* asked(rows.index(BY).get([...by]) as IDBRequest<OwedRow<unknown> | undefined>)
+      const value = next(was?.value)
+      if (was) rows.delete(was.at)
+      if (value !== undefined) rows.add({ by, value })
     }
-    from(0)
-    return { result: undefined }
   })
 }
 export function owed<T>(kind: string) {
@@ -45,16 +35,12 @@ export function owed<T>(kind: string) {
     owe: (who: string, key: string, value: T): Promise<void> => oweTogether([owing(who, key, () => value)]),
     of: async (who: string): Promise<OwedRow<T>[]> => {
       const range = IDBKeyRange.bound([kind, who], [kind, who, []])
-      const found = await within<OwedRow<T>[]>(database, STORE, 'readonly', (tx) =>
-        tx.objectStore(STORE).index(BY).getAll(range),
-      )
+      const found = await database.within<OwedRow<T>[]>(STORE, 'readonly', (rows) => rows.index(BY).getAll(range))
       return found.sort((a, b) => a.at - b.at)
     },
-    paid: async (paid: readonly OwedRow<T>[]): Promise<void> => {
-      await within(database, STORE, 'readwrite', (tx) => {
-        for (const { at } of paid) tx.objectStore(STORE).delete(at)
-        return { result: undefined }
-      })
-    },
+    paid: (paid: readonly OwedRow<T>[]): Promise<void> =>
+      database.within(STORE, 'readwrite', (rows) => {
+        for (const { at } of paid) rows.delete(at)
+      }),
   }
 }

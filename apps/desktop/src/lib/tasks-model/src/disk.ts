@@ -1,4 +1,4 @@
-import { type DatabaseName, heldDatabase, within } from '../../held-database/src/api'
+import { askedAll, type DatabaseName, heldDatabase } from '../../held-database/src/api'
 import { alike, joined, type Kept, type TodoDisk } from './records'
 
 const ITEMS = 'items'
@@ -23,41 +23,28 @@ export async function openTodoDisk(owner: string | null): Promise<TodoDisk> {
     if (!db.objectStoreNames.contains(ITEMS)) db.createObjectStore(ITEMS, { keyPath: 'id' })
     if (!db.objectStoreNames.contains(META)) db.createObjectStore(META)
   })
-  await held.transaction(META)
+  await held.shape()
   return {
     items: async () => {
-      const all = await within(held, ITEMS, 'readonly', (tx) => tx.objectStore(ITEMS).getAll())
+      const all = await held.within<unknown[]>(ITEMS, 'readonly', (rows) => rows.getAll())
       return all.map(keptOf).filter((one): one is Kept => one !== null)
     },
     put: (items, cursor) =>
-      within(held, [ITEMS, META], 'readwrite', (tx) => {
-        const store = tx.objectStore(ITEMS)
-        const result: Kept[] = []
-        for (const item of items) {
-          const read = store.get(item.id)
-          read.onsuccess = () => {
-            const kept = joined(keptOf(read.result), item)
-            store.put(kept)
-            result.push(kept)
-          }
-        }
-        if (cursor !== undefined) tx.objectStore(META).put(cursor, CURSOR)
-        return { result }
+      held.within([ITEMS, META], 'readwrite', function* (rows, meta) {
+        const were = yield* askedAll<unknown>(items.map((item) => rows.get(item.id)))
+        const result = items.map((item, at) => joined(keptOf(were[at]), item))
+        for (const kept of result) rows.put(kept)
+        if (cursor !== undefined) meta.put(cursor, CURSOR)
+        return result
       }),
     cursor: async () => {
-      const read = await within<unknown>(held, META, 'readonly', (tx) => tx.objectStore(META).get(CURSOR))
+      const read = await held.within<unknown>(META, 'readonly', (meta) => meta.get(CURSOR))
       return typeof read === 'number' ? read : 0
     },
     drop: (items) =>
-      within(held, ITEMS, 'readwrite', (tx) => {
-        const store = tx.objectStore(ITEMS)
-        for (const item of items) {
-          const read = store.get(item.id)
-          read.onsuccess = () => {
-            if (alike(keptOf(read.result), item)) store.delete(item.id)
-          }
-        }
-        return { result: undefined }
+      held.within(ITEMS, 'readwrite', function* (rows) {
+        const were = yield* askedAll<unknown>(items.map((item) => rows.get(item.id)))
+        for (const [at, item] of items.entries()) if (alike(keptOf(were[at]), item)) rows.delete(item.id)
       }),
     close: () => held.close(),
   }

@@ -238,8 +238,8 @@ vi.mock('../../held-database/src/api', async (real) => {
         return known
       }
       return {
-        transaction: (...asked) => mine().transaction(...asked),
-        landed: (...asked) => mine().landed(...asked),
+        within: (...asked) => mine().within(...asked),
+        shape: () => mine().shape(),
         close: () => mine().close(),
       }
     },

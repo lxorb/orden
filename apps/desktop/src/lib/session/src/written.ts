@@ -1,4 +1,4 @@
-import { heldDatabase } from '../../held-database/src/api'
+import { ANSWERS_WITHIN, asked, heldDatabase, type Steps } from '../../held-database/src/api'
 import { isNumber, isRecord, isString, amend, log, parsed, storedText } from '../../platform/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 import type { Draft } from './session'
@@ -26,34 +26,34 @@ interface Said {
   given: Set<unknown>
   done: Promise<boolean>
 }
-const database = heldDatabase('orden-unwritten', 2, (request, before) => {
-  const store = request.result.createObjectStore(STORE, { keyPath: ['session', 'share'] })
-  const owed: string[] = []
-  const each = before ? request.transaction?.objectStore(EARLIER).openCursor() : undefined
-  if (!each) return
-  each.onsuccess = () => {
-    const at = each.result
-    if (!at) {
-      owe(store, FIRST_SESSION, owed)
-      request.result.deleteObjectStore(EARLIER)
-      return
+const database = heldDatabase(
+  'orden-unwritten',
+  2,
+  (request, before) => {
+    const store = request.result.createObjectStore(STORE, { keyPath: ['session', 'share'] })
+    const owed: string[] = []
+    const each = before ? request.transaction?.objectStore(EARLIER).openCursor() : undefined
+    if (!each) return
+    each.onsuccess = () => {
+      const at = each.result
+      if (!at) {
+        owe(store, FIRST_SESSION, owed)
+        request.result.deleteObjectStore(EARLIER)
+        return
+      }
+      const share = at.key
+      if (isString(share) && share) {
+        const draft = { kind: 'note', name: 'Untitled', path: null, dirty: true, ...(at.value as object) }
+        store.put({ ...draft, session: FIRST_SESSION, share })
+        owed.push(share)
+      }
+      at.continue()
     }
-    const share = at.key
-    if (isString(share) && share) {
-      const draft = { kind: 'note', name: 'Untitled', path: null, dirty: true, ...(at.value as object) }
-      store.put({ ...draft, session: FIRST_SESSION, share })
-      owed.push(share)
-    }
-    at.continue()
-  }
-})
+  },
+  ANSWERS_WITHIN,
+)
 const owe = (store: IDBObjectStore, session: string, owed: Iterable<string>, at = 0) =>
   store.put({ session, share: OWED, owed: [...owed], at })
-const read = <Result>(request: IDBRequest<Result>): Promise<Result> =>
-  new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('the words could not be read'))
-  })
 const rowsOf = (key: string) => IDBKeyRange.bound([key], [key, []])
 let landed = new Map<string, Words | null>()
 let landedAt = 0
@@ -129,8 +129,8 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
   if (done && !news.length && !settled.length) return true
   for (const { share } of news) landed.set(share, null)
   try {
-    await database.landed(STORE, 'readwrite', async (store) => {
-      const was = await read(store.get([key, OWED]) as IDBRequest<Owed | undefined>)
+    await database.within(STORE, 'readwrite', function* (store) {
+      const was = yield* asked(store.get([key, OWED]) as IDBRequest<Owed | undefined>)
       for (const one of news) store.put({ ...one, session: key })
       const still = (was?.owed ?? []).filter((share) => !settled.includes(share))
       owe(store, key, new Set([...still, ...words.keys()]), said.at)
@@ -193,8 +193,8 @@ function named(key: string) {
   const done = { at: isNumber(at) ? at : 0, settled: Array.isArray(settled) ? settled : [] }
   return { names, drafts, done, waits: drafts.some((one) => one.doc === undefined), filled }
 }
-async function heldOf(store: IDBObjectStore, key: string, { names, done }: ReturnType<typeof named>) {
-  const all = (await read(store.getAll(rowsOf(key)))) as (Words | Owed)[]
+function* heldOf(store: IDBObjectStore, key: string, { names, done }: ReturnType<typeof named>) {
+  const all = (yield* asked(store.getAll(rowsOf(key)))) as (Words | Owed)[]
   const none: Owed = { share: OWED, owed: [] }
   const { owed, at = 0 } = all.find((one) => 'owed' in one) ?? none
   const settled = done.at > at ? done.settled : []
@@ -211,22 +211,23 @@ async function heldOf(store: IDBObjectStore, key: string, { names, done }: Retur
     later,
   }
 }
-async function lostApart(key: string, { rows, lost, unnamed, at }: Awaited<ReturnType<typeof heldOf>>): Promise<void> {
+type HeldWords = ReturnType<typeof heldOf> extends Steps<infer Result> ? Result : never
+async function lostApart(key: string, { rows, lost, unnamed, at }: HeldWords): Promise<void> {
   if (!rows.size && !unnamed.length) return
   const left = sessionOf(Date.now())
-  await database.landed(STORE, 'readwrite', async (store) => {
+  await database.within(STORE, 'readwrite', (store) => {
     for (const { share } of unnamed) store.delete([key, share])
     for (const one of lost) store.put({ ...one, session: left })
     const shares = lost.map(({ share }) => share)
     if (shares.length) owe(store, left, shares)
-    await read(owe(store, key, rows.keys(), at))
+    owe(store, key, rows.keys(), at)
   })
 }
 export async function ownSession(key: string): Promise<unknown> {
   const session = named(key)
   count = nextStart(session.done.at)
   for (const [share, since] of session.names) saved.set(share, since)
-  const reading = database.landed(STORE, 'readonly', (store) => heldOf(store, key, session))
+  const reading = database.within(STORE, 'readonly', (store) => heldOf(store, key, session))
   const known = reading.then((held) => {
     landed = held.rows
     landedAt = held.at
@@ -253,8 +254,8 @@ export async function leftSession(key: string): Promise<Left> {
   const session = named(key)
   const { waits, filled } = session
   try {
-    const { rows, lost, later } = await database.landed(STORE, 'readonly', (store) => heldOf(store, key, session))
-    const taken = () => database.landed(STORE, 'readwrite', (store) => read(store.delete(rowsOf(key))))
+    const { rows, lost, later } = await database.within(STORE, 'readonly', (store) => heldOf(store, key, session))
+    const taken = () => database.within(STORE, 'readwrite', (store) => store.delete(rowsOf(key)))
     return { session: filled(rows, later), lost, taken }
   } catch (error) {
     if (waits) throw error
@@ -263,9 +264,7 @@ export async function leftSession(key: string): Promise<Left> {
 }
 export async function keysLeft(mine: number): Promise<SessionKey[]> {
   await turn
-  const rows = await database
-    .landed(STORE, 'readonly', (store) => read(store.getAllKeys()))
-    .catch((): IDBValidKey[] => [])
+  const rows = await database.within(STORE, 'readonly', (store) => store.getAllKeys()).catch((): IDBValidKey[] => [])
   const keys = rows.flatMap((one) => (Array.isArray(one) && isString(one[0]) && isSession(one[0]) ? [one[0]] : []))
   return [...new Set([...sessionKeys(), ...keys])].filter((key) => slotOf(key) !== mine)
 }

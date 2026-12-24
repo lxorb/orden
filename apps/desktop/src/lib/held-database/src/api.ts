@@ -1,6 +1,16 @@
 export { type DatabaseName, type Here, LOCKED_VERSIONS } from './databases'
-export { heldDatabase, whole } from './held-database'
-export { existing, keepOnlyOwed } from './keep-only-owed'
+export {
+  ANSWERS_WITHIN,
+  asked,
+  askedAll,
+  databasesHere,
+  dropDatabase,
+  existingDatabase,
+  type HeldDatabase,
+  heldDatabase,
+  type Steps,
+  whole,
+} from './held-database'
+export { keepOnlyOwed } from './keep-only-owed'
 export { owed, oweTogether, type Owing } from './owed'
 export { putOrBack } from './put-or-back'
-export { within } from './within'

@@ -1,12 +1,12 @@
 import { type DatabaseDump, dump, FORMER_DATABASE, formerDatabase, opened } from '../../../handoff/src/api'
-import { existing, whole } from '../../../held-database/src/api'
+import { asked, databasesHere, dropDatabase, existingDatabase, type Steps } from '../../../held-database/src/api'
 import { log } from '../../../platform/src/api'
 
 export { formerDatabase }
 export const FORMER_NAME = FORMER_DATABASE
 export const carriedName = (to: string): Promise<string> => databaseName(formerDatabase(to), to)
 export async function carrySyncStores(): Promise<void> {
-  for (const { name = '' } of await indexedDB.databases())
+  for (const name of (await databasesHere()).keys())
     if (name.startsWith(`${FORMER_NAME}-sync:`)) await carriedName(name.replace(FORMER_NAME, 'orden'))
 }
 const ANSWERED_WITHIN = 400
@@ -39,23 +39,26 @@ function askedFormer(channel: string, from: string): Promise<Heard> {
 export function databaseName(from: string, to: string, former = FORMER_NAME): Promise<string> {
   const name = named.get(from) ?? nameNow(from, to, former)
   named.set(from, name)
+  name.catch(() => named.delete(from))
   return name
 }
 async function nameNow(from: string, to: string, former: string): Promise<string> {
   if (from === to || typeof indexedDB === 'undefined') return to
-  if (!(await existing(from).then(closed))) return to
+  if (!(await isHere(from))) return to
   const channel = `${former}:windows`
   const heard = await askedFormer(channel, from)
   if (heard !== 'nobody') {
-    if (heard === 'older' && (await existing(to).then(closed))) return to
+    if (heard === 'older' && (await isHere(to))) return to
     answerAs(channel, from)
     return from
   }
   const inUse = () => askedFormer(channel, from).then((now) => now !== 'nobody')
-  const carried = await carryDatabase(from, to, inUse).catch((error: unknown) => String(error))
-  if (carried === true) return to
-  const why = carried === false ? 'not every row was found in the new one' : carried
-  log('warn', `orden: could not carry the database ${from} to ${to}, so ${from} stays in use: ${why}`)
+  try {
+    await carryDatabase(from, to, inUse)
+    return to
+  } catch (error) {
+    log('warn', `orden: could not carry the database ${from} to ${to}, so ${from} stays in use: ${String(error)}`)
+  }
   answerAs(channel, from)
   return from
 }
@@ -71,7 +74,8 @@ function answerAs(channel: string, from: string): void {
     }
   }
 }
-function closed(db: IDBDatabase | null): boolean {
+async function isHere(name: string): Promise<boolean> {
+  const db = await existingDatabase(name)
   db?.close()
   return db !== null
 }
@@ -79,91 +83,52 @@ export async function carryDatabase(
   from: string,
   to: string,
   inUse: () => Promise<boolean> = () => Promise.resolve(false),
-): Promise<boolean> {
-  if (from === to || typeof indexedDB === 'undefined') return true
+): Promise<void> {
+  if (from === to || typeof indexedDB === 'undefined') return
   const old = await dump(from)
-  if (!old) return true
-  if (old.stores.some((store) => store.keys.length > 0)) {
-    await merged(old, to)
-    if (!(await holdsAll(old, to))) return false
-  }
-  if (await inUse()) return true
-  await removed(from)
-  return true
-}
-async function holdsAll(old: DatabaseDump, to: string): Promise<boolean> {
-  const db = await existing(to)
-  if (!db) return false
-  try {
-    for (const store of old.stores) {
-      if (!store.keys.length) continue
-      if (!db.objectStoreNames.contains(store.name)) return false
-      const asked = db.transaction(store.name, 'readonly').objectStore(store.name).getAllKeys()
-      const there = await new Promise<IDBValidKey[]>((resolve, reject) => {
-        asked.onsuccess = () => resolve(asked.result)
-        asked.onerror = () => reject(asked.error ?? new Error(`${to} would not list`))
-      })
-      const keys = new Set(there.map((key) => JSON.stringify(key)))
-      if (!store.keys.every((key) => keys.has(JSON.stringify(key)))) return false
-    }
-    return true
-  } finally {
-    db.close()
-  }
+  if (!old) return
+  await merged(old, to)
+  if (await inUse()) return
+  await new Promise<void>((done) => void dropDatabase(from, done).then(done, done))
 }
 async function merged(old: DatabaseDump, to: string): Promise<void> {
-  const there = await existing(to)
-  const version = Math.max(old.version, there?.version ?? 1)
+  const full = old.stores.filter((store) => store.keys.length)
+  if (!full.length) return
+  const there = await existingDatabase(to)
+  const version = Math.max(old.version, (await there?.shape())?.version ?? 1)
   there?.close()
-  const db = await opened(to, version, old)
+  const db = opened(to, version, old)
   try {
-    const stores = old.stores.filter((store) => db.objectStoreNames.contains(store.name))
-    if (stores.length === 0) return
-    const writing = db.transaction(
-      stores.map((store) => store.name),
+    await db.within(
+      full.map((store) => store.name),
       'readwrite',
-    )
-    await whole(writing, () => {
-      for (const shape of stores) {
-        const store = writing.objectStore(shape.name)
-        shape.keys.forEach((key, at) => {
-          const value = shape.values[at]
-          const held = store.get(key)
-          held.onsuccess = () => {
-            const there: unknown = held.result
-            if (there === undefined) {
-              if (shape.keyPath === null) store.put(value, key)
+      function* (...all) {
+        for (const store of all) {
+          const shape = full.find((one) => one.name === store.name)
+          for (const [at, key] of shape?.keys.entries() ?? []) {
+            const value = shape?.values[at]
+            const held: unknown = yield* asked(store.get(key))
+            if (held === undefined) {
+              if (store.keyPath === null) store.put(value, key)
               else store.put(value)
-            } else if (shape.autoIncrement && !sameRow(there, value)) {
-              keptBeside(store, shape.indexes, withoutKey(value, shape.keyPath), shape.keyPath)
-            } else if (shape.keyPath !== null && changedLater(value, there)) {
+            } else if (store.autoIncrement && !sameRow(held, value)) {
+              yield* keptBeside(store, withoutKey(value, store.keyPath))
+            } else if (store.keyPath !== null && changedLater(value, held)) {
               store.put(value)
             }
           }
-        })
-      }
-    })
+        }
+      },
+    )
   } finally {
     db.close()
   }
 }
-function keptBeside(
-  store: IDBObjectStore,
-  indexes: readonly { name: string; keyPath: string | string[] }[],
-  row: unknown,
-  keyPath: string | string[] | null,
-): void {
-  const by = indexes.find((one) => typeof one.keyPath === 'string')
+function* keptBeside(store: IDBObjectStore, row: unknown): Steps<void> {
+  const by = [...store.indexNames].map((name) => store.index(name)).find((one) => typeof one.keyPath === 'string')
   const near = by ? valueAt(row, by.keyPath as string) : undefined
-  if (!by || near === undefined) {
-    store.put(row)
-    return
-  }
-  const asked = store.index(by.name).getAll(near as IDBValidKey)
-  asked.onsuccess = () => {
-    const already = (asked.result as unknown[]).some((one) => sameRow(withoutKey(one, keyPath), row))
-    if (!already) store.put(row)
-  }
+  const beside: unknown[] = by && near !== undefined ? yield* asked(by.getAll(near as IDBValidKey)) : []
+  if (!beside.some((one) => sameRow(withoutKey(one, store.keyPath), row))) store.put(row)
 }
 function valueAt(row: unknown, key: string): unknown {
   return typeof row === 'object' && row !== null ? (row as Record<string, unknown>)[key] : undefined
@@ -184,12 +149,4 @@ function sameRow(one: unknown, other: unknown): boolean {
 function withoutKey(value: unknown, keyPath: string | string[] | null): unknown {
   if (typeof keyPath !== 'string' || typeof value !== 'object' || value === null) return value
   return Object.fromEntries(Object.entries(value).filter(([name]) => name !== keyPath))
-}
-function removed(name: string): Promise<void> {
-  return new Promise((resolve) => {
-    const request = indexedDB.deleteDatabase(name)
-    request.onsuccess = () => resolve()
-    request.onerror = () => resolve()
-    request.onblocked = () => resolve()
-  })
 }

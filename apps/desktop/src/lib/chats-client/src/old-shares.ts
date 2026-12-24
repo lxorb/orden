@@ -1,5 +1,7 @@
 import type { FileRef, Post } from '@orden/chats'
+import { unawaited } from '@orden/contracts'
 import { ulidTime } from '@orden/chats/ids'
+import { dropDatabase, existingDatabase } from '../../held-database/src/api'
 import { log } from '../../platform/src/api'
 import { cacheOf, kept } from './kept-cache'
 import { described } from './view/attachments.svelte'
@@ -13,11 +15,6 @@ interface Share {
   body: string
   files: { name: string; type: string; bytes: Uint8Array }[]
 }
-const answered = <T>(request: IDBRequest<T>) =>
-  new Promise<T>((done, failed) => {
-    request.onsuccess = () => done(request.result)
-    request.onerror = () => failed(request.error ?? new Error('no answer'))
-  })
 async function take({ id, account, chat, body, files }: Share): Promise<void> {
   const refs: FileRef[] = []
   const holds: string[] = []
@@ -33,18 +30,16 @@ async function take({ id, account, chat, body, files }: Share): Promise<void> {
   await (await cacheOf(account, true)).write([{ t: 'queue', row }])
 }
 export async function takeOldShares(): Promise<void> {
-  const opening = indexedDB.open(OLD)
-  opening.onupgradeneeded = () => opening.transaction?.abort()
-  const old = await answered(opening).catch(() => null)
-  if (!old) return
-  const parcels = () => old.transaction('parcels', 'readwrite').objectStore('parcels')
   const stays = (error: unknown) => log('warn', `chats: a share left to send stays where it was: ${String(error)}`)
+  const old = await existingDatabase(OLD).catch(stays)
+  if (!old) return
   try {
-    for (const share of await answered(parcels().getAll() as IDBRequest<Share[]>))
+    for (const share of await old.within<Share[]>('parcels', 'readonly', (parcels) => parcels.getAll()))
       await take(share)
-        .then(() => answered(parcels().delete(share.id)))
+        .then(() => old.within('parcels', 'readwrite', (parcels) => parcels.delete(share.id)))
         .catch(stays)
-    if (!(await answered(parcels().count()))) indexedDB.deleteDatabase(OLD)
+    if (!(await old.within('parcels', 'readonly', (parcels) => parcels.count())))
+      unawaited(dropDatabase(OLD).catch(stays))
   } catch (error) {
     stays(error)
   } finally {

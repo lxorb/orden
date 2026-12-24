@@ -1,4 +1,4 @@
-import { heldDatabase, within } from '../../held-database/src/api'
+import { asked, dropDatabase, heldDatabase } from '../../held-database/src/api'
 import { inTurn, isRecord } from '../../platform/src/api'
 import type { DeviceSeal } from '@orden/pass/device'
 import { kdfParamsIn } from '@orden/pass/kdf'
@@ -106,16 +106,7 @@ const database = heldDatabase(NAME, VERSION, ({ result: db }) => {
   }
 })
 function read<T>(name: StoreName, ask: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return within(database, name, 'readonly', (tx) => ask(tx.objectStore(name)))
-}
-function together(names: StoreName[], run: (store: (name: StoreName) => IDBObjectStore) => void): Promise<void> {
-  return within(database, names, 'readwrite', (tx) => {
-    run((name) => tx.objectStore(name))
-    return { result: undefined }
-  })
-}
-function changed(name: StoreName, run: (store: IDBObjectStore) => void): Promise<void> {
-  return together([name], (store) => run(store(name)))
+  return database.within(name, 'readonly', ask)
 }
 function put(store: IDBObjectStore, value: unknown, key: string): void {
   if (value === null) store.delete(key)
@@ -147,22 +138,17 @@ export async function readDevice(): Promise<DeviceRow | null> {
   return deviceRowIn(await read('device', (store) => store.get(THIS)))
 }
 export async function writeDevice(row: DeviceRow | null): Promise<void> {
-  await changed('device', (store) => put(store, row, THIS))
+  await database.within('device', 'readwrite', (store) => put(store, row, THIS))
 }
-async function pinTries(next: (seal: DeviceSeal) => number | null): Promise<DeviceRow | null> {
-  let row: DeviceRow | null = null
-  await changed('device', (store) => {
-    const reading = store.get(THIS)
-    reading.onsuccess = () => {
-      const found = deviceRowIn(reading.result)
-      row = found
-      const tries = found?.seal.way === 'pin' ? next(found.seal) : null
-      if (!found || tries === null) return
-      row = { ...found, seal: { ...found.seal, tries } }
-      store.put(row, THIS)
-    }
+function pinTries(next: (seal: DeviceSeal) => number | null): Promise<DeviceRow | null> {
+  return database.within('device', 'readwrite', function* (store) {
+    const found = deviceRowIn(yield* asked(store.get(THIS)))
+    const tries = found?.seal.way === 'pin' ? next(found.seal) : null
+    if (!found || tries === null) return found
+    const row = { ...found, seal: { ...found.seal, tries } }
+    store.put(row, THIS)
+    return row
   })
-  return row
 }
 export function spendPinTry(): Promise<DeviceRow | null> {
   return pinTries((seal) => seal.tries + 1)
@@ -188,9 +174,8 @@ export async function readMeta(key: string): Promise<unknown> {
   return await read('meta', (store) => store.get(key))
 }
 export async function changeMeta(key: string, make: (now: unknown) => unknown): Promise<void> {
-  await changed('meta', (store) => {
-    const reading = store.get(key)
-    reading.onsuccess = () => put(store, make(reading.result), key)
+  await database.within('meta', 'readwrite', function* (store) {
+    put(store, make(yield* asked(store.get(key))), key)
   })
 }
 function partsOf(item: string, file?: string): IDBKeyRange {
@@ -202,38 +187,25 @@ export async function readFileParts(item: string, file: string): Promise<FilePar
   return (await read('files', (store) => store.getAll(partsOf(item, file)))) as FilePartRow[]
 }
 export async function writeFileParts(rows: readonly FilePartRow[]): Promise<void> {
-  await changed('files', (store) => {
+  await database.within('files', 'readwrite', (store) => {
     for (const row of rows) store.put(row)
   })
 }
-function prune(store: IDBObjectStore, ref: ItemRef): void {
-  const keys = store.getAllKeys(versionsOf(ref.vault, ref.id))
-  keys.onsuccess = () => {
-    const extra = keys.result.length - KEPT_VERSIONS
-    for (const key of keys.result.slice(0, Math.max(0, extra))) store.delete(key)
-  }
-}
 function write({ keyring, versions = [], ...change }: Change): Promise<void> {
-  return together(ALL, (store) => {
-    if (keyring) put(store('keyring'), keyring, THIS)
-    if (change.device === null) put(store('device'), null, THIS)
-    for (const row of change.vaults ?? []) store('vaults').put(row)
-    for (const row of change.items ?? []) store('items').put(row)
-    for (const ref of change.dropVersions ?? []) store('versions').delete(versionsOf(ref.vault, ref.id))
-    for (const row of versions) store('versions').put(row)
-    const touched = new Map(versions.map((row) => [refOf(row), row]))
-    for (const ref of touched.values()) prune(store('versions'), ref)
-    for (const { item, file } of change.dropFiles ?? []) store('files').delete(partsOf(item, file))
-    for (const row of change.files ?? []) store('files').put(row)
-    const wanted = new Map<string, unknown[]>()
-    for (const [key, value] of metaOf(change)) {
-      const values = wanted.get(key) ?? []
-      values.push(value)
-      wanted.set(key, values)
-    }
-    for (const [key, values] of wanted) {
-      const reading: IDBRequest<unknown> = store('meta').get(key)
-      reading.onsuccess = () => put(store('meta'), values.reduce(valueAfter, reading.result), key)
+  return database.within(ALL, 'readwrite', function* (...stores) {
+    const at = Object.fromEntries(stores.map((store) => [store.name, store])) as Record<StoreName, IDBObjectStore>
+    if (keyring) put(at.keyring, keyring, THIS)
+    if (change.device === null) put(at.device, null, THIS)
+    for (const row of change.vaults ?? []) at.vaults.put(row)
+    for (const row of change.items ?? []) at.items.put(row)
+    for (const ref of change.dropVersions ?? []) at.versions.delete(versionsOf(ref.vault, ref.id))
+    for (const row of versions) at.versions.put(row)
+    for (const { item, file } of change.dropFiles ?? []) at.files.delete(partsOf(item, file))
+    for (const row of change.files ?? []) at.files.put(row)
+    for (const [key, value] of metaOf(change)) put(at.meta, valueAfter(yield* asked(at.meta.get(key)), value), key)
+    for (const { vault, id } of new Map(versions.map((row) => [refOf(row), row])).values()) {
+      const keys = yield* asked(at.versions.getAllKeys(versionsOf(vault, id)))
+      for (const key of keys.slice(0, Math.max(0, keys.length - KEPT_VERSIONS))) at.versions.delete(key)
     }
   })
 }
@@ -266,9 +238,5 @@ export async function inPassTurn<T extends { change?: Change }>(run: (keep: Keep
 }
 export function forgetLocal(): Promise<void> {
   database.close()
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.deleteDatabase(NAME)
-    request.onsuccess = () => resolve()
-    request.onerror = () => reject(request.error ?? new Error('pass: the device store stayed'))
-  })
+  return dropDatabase(NAME)
 }

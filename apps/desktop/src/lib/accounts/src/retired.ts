@@ -1,3 +1,4 @@
+import { dropDatabase, existingDatabase } from '../../held-database/src/api'
 import { forget, isRecord, isString, keep, secrets, stored, storedText } from '../../platform/src/api'
 
 const ACCOUNTS = 'orden:chat-accounts'
@@ -47,18 +48,14 @@ export async function forgetRetiredChats(world: RetiredWorld): Promise<void> {
   forget(ACCOUNTS)
   keep(CLEARED, '1')
 }
-function done<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('the device store failed'))
-  })
-}
 async function sealedNames(): Promise<string[]> {
-  const db = await done(indexedDB.open(SEALED))
+  const db = await existingDatabase(SEALED)
+  if (!db) return []
   try {
-    if (!db.objectStoreNames.contains('sealed')) return []
-    const keys = await done(db.transaction('sealed').objectStore('sealed').getAllKeys())
-    return keys.filter(isString)
+    const { stores } = await db.shape()
+    return stores.includes('sealed')
+      ? (await db.within('sealed', 'readonly', (sealed) => sealed.getAllKeys())).filter(isString)
+      : []
   } finally {
     db.close()
   }
@@ -68,6 +65,6 @@ export async function forgetRetiredChatsHere(): Promise<void> {
   await forgetRetiredChats({
     forgetSecret: async (name) => (await secrets()).forgetSecret(name),
     sealedNames,
-    dropDatabase: (name) => done(indexedDB.deleteDatabase(name)).then(() => undefined),
+    dropDatabase,
   })
 }

@@ -15,22 +15,10 @@ import {
   storedText,
 } from '../../platform/src/api'
 import { goesFromDevice, type Here, LOCKED_VERSIONS, type Rule, whatGoes } from './databases'
-import { whole } from './held-database'
+import { asked, databasesHere, existingDatabase, type Steps } from './held-database'
 import { owed } from './owed'
 
 const { folder, named, crossing } = LOCKED_VERSIONS
-export function existing(name: string): Promise<IDBDatabase | null> {
-  return new Promise((resolve) => {
-    const request = indexedDB.open(name)
-    request.onupgradeneeded = () => request.transaction?.abort()
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => resolve(null)
-  })
-}
-const asked = <T>(request: IDBRequest<T>) =>
-  new Promise<T>((resolve) => {
-    request.onsuccess = () => resolve(request.result)
-  })
 function placeOf(path: string): string | null {
   if (path.startsWith(`${folder}/`)) return folder + spaceOf(path.slice(folder.length))
   return path.startsWith('/') && !path.startsWith('/.') ? spaceOf(path) : null
@@ -57,60 +45,59 @@ function sifted(value: unknown, goes: (path: string) => boolean): unknown {
   return Object.fromEntries(Object.entries(value).filter(([key]) => !gone(key)))
 }
 const byPath = (rows: IDBObjectStore) => (rows.indexNames.contains('notePath') ? rows.index('notePath') : rows)
-function findPlaces(rows: IDBObjectStore, found: Set<string>) {
+function* findPlaces(rows: IDBObjectStore, found: Set<string>): Steps<void> {
   const paths = byPath(rows).openKeyCursor()
-  paths.onsuccess = () => {
-    const at = paths.result
-    if (!at || !isString(at.key)) return
+  for (let at = yield* asked(paths); at && isString(at.key); at = yield* asked(paths)) {
     const place = placeOf(at.key)
     if (place !== null) found.add(place)
     at.continue(`${place ?? spaceOf(at.key)}0`)
   }
 }
-function dropPlace(rows: IDBObjectStore, place: string, last: IDBValidKey) {
+function* dropPlace(rows: IDBObjectStore, place: string, last: IDBValidKey): Steps<void> {
+  const seen = IDBKeyRange.upperBound(last)
   for (const range of [IDBKeyRange.only(place), IDBKeyRange.bound(`${place}/`, `${place}0`, false, true)]) {
     const paths = byPath(rows).openKeyCursor(range)
-    paths.onsuccess = () => {
-      const at = paths.result
-      if (!at) return
-      if (indexedDB.cmp(at.primaryKey, last) <= 0) rows.delete(at.primaryKey)
+    for (let at = yield* asked(paths); at; at = yield* asked(paths)) {
+      if (seen.includes(at.primaryKey)) rows.delete(at.primaryKey)
       at.continue()
     }
   }
 }
-function dropSent(rows: IDBObjectStore) {
+function* dropSent(rows: IDBObjectStore): Steps<void> {
   const all = rows.openCursor()
-  all.onsuccess = () => {
-    const at = all.result
-    if (!at) return
+  for (let at = yield* asked(all); at; at = yield* asked(all)) {
     const dirty = isRecord(at.value) && at.value.dirty
     if (!(Array.isArray(dirty) ? dirty.length : dirty)) at.delete()
     at.continue()
   }
 }
-async function owesSync(change: IDBTransaction): Promise<boolean> {
-  const [ops, held] = [change.objectStore('outbox'), change.objectStore('held')]
-  if ((await asked(ops.count())) || (await asked(held.count()))) return true
-  return new Promise((resolve) => {
-    const docs = change.objectStore('docs').openCursor()
-    docs.onsuccess = () => {
-      const at = docs.result
-      if (!at) resolve(false)
-      else if (isRecord(at.value) && isNumber(at.value.pending_at)) resolve(true)
-      else at.continue()
-    }
-  })
+function* owesSync({ transaction }: IDBObjectStore): Steps<boolean> {
+  for (const store of ['outbox', 'held']) if (yield* asked(transaction.objectStore(store).count())) return true
+  const docs = transaction.objectStore('docs').openCursor()
+  for (let at = yield* asked(docs); at; at = yield* asked(docs)) {
+    if (isRecord(at.value) && isNumber(at.value.pending_at)) return true
+    at.continue()
+  }
+  return false
 }
-type Work = (change: IDBTransaction, stores: readonly string[], rule: Rule) => void | Promise<void>
+type Work = (rows: IDBObjectStore, goes: Rule[string]) => Steps<void>
 async function inside(name: string, now: () => Rule, mode: IDBTransactionMode, work: Work): Promise<void> {
-  const db = await existing(name)
+  const db = await existingDatabase(name)
   if (!db) return
   try {
-    const rule = now()
-    const stores = Object.keys(rule).filter((store) => rule[store] !== 'stays' && db.objectStoreNames.contains(store))
-    if (!stores.length) return
-    const change = db.transaction(stores, mode)
-    await whole(change, () => work(change, stores, rule))
+    const { stores } = await db.shape()
+    const before = now()
+    const reached = stores.filter((store) => (before[store] ?? 'stays') !== 'stays')
+    if (!reached.length) return
+    await db.within(reached, mode, function* (...all) {
+      const rule = now()
+      const [first] = all
+      if (first && Object.values(rule).includes('settled') && (yield* owesSync(first))) return
+      for (const rows of all) {
+        const goes = rule[rows.name] ?? 'stays'
+        if (goes !== 'stays') yield* work(rows, goes)
+      }
+    })
   } finally {
     db.close()
   }
@@ -139,16 +126,7 @@ class Walk {
     if (!now || !goesFromDevice(now, this.left)) return
     for (const name of names) {
       if (!Object.values(this.now(name)()).includes('spaceless')) continue
-      await this.tried(name, () =>
-        inside(name, this.now(name), 'readonly', async (change, stores) => {
-          for (const store of stores) {
-            const rows = change.objectStore(store)
-            findPlaces(rows, this.found)
-            const last = await asked(rows.openKeyCursor(null, 'prev'))
-            if (last) this.last.set(`${name}/${store}`, last.primaryKey)
-          }
-        }),
-      )
+      await this.tried(name, () => inside(name, this.now(name), 'readonly', (rows) => this.finds(name, rows)))
     }
     const note = (path: string) => {
       const place = placeOf(path)
@@ -162,18 +140,19 @@ class Walk {
       this.gone = [...this.found].filter((place) => !here.includes(place))
     })
   }
+  private *finds(name: string, rows: IDBObjectStore): Steps<void> {
+    yield* findPlaces(rows, this.found)
+    const last = yield* asked(rows.openKeyCursor(null, 'prev'))
+    if (last) this.last.set(`${name}/${rows.name}`, last.primaryKey)
+  }
+  private *drops(name: string, rows: IDBObjectStore, goes: Rule[string]): Steps<void> {
+    const last = this.last.get(`${name}/${rows.name}`)
+    if (goes === 'sent') yield* dropSent(rows)
+    else if (goes !== 'spaceless') rows.clear()
+    else if (last !== undefined) for (const place of this.gone) yield* dropPlace(rows, place, last)
+  }
   letGo(name: string): Promise<void> {
-    const drop = () =>
-      inside(name, this.now(name), 'readwrite', async (change, stores, rule) => {
-        if (stores.some((store) => rule[store] === 'settled') && (await owesSync(change))) return
-        for (const store of stores) {
-          const rows = change.objectStore(store)
-          const last = this.last.get(`${name}/${store}`)
-          if (rule[store] === 'sent') dropSent(rows)
-          else if (rule[store] !== 'spaceless') rows.clear()
-          else if (last !== undefined) for (const place of this.gone) dropPlace(rows, place, last)
-        }
-      })
+    const drop = () => inside(name, this.now(name), 'readwrite', (rows, goes) => this.drops(name, rows, goes))
     return this.tried(name, async () => {
       const rule = this.now(name)()
       if (!Object.keys(rule).length) return
@@ -208,8 +187,8 @@ class Walk {
 }
 export async function keepOnlyOwed(here: () => Here | undefined): Promise<void> {
   const walk = new Walk(here)
-  const [listed, kinds] = await Promise.all([indexedDB.databases(), storedKinds()])
-  const names = listed.map(({ name = '' }) => name)
+  const [listed, kinds] = await Promise.all([databasesHere(), storedKinds()])
+  const names = [...listed.keys()]
   await walk.find(
     names,
     Object.entries(kinds.KEYS).flatMap(([key, goes]) => (goes === 'spaceless' ? [key] : [])),

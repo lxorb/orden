@@ -1,6 +1,5 @@
 import { invoke, isRecord, keep, log } from '../../platform/src/api'
-import { whole } from '../../held-database/src/api'
-import { type DatabaseDump, opened } from './database-dump'
+import { type DatabaseDump, opened, versionsHere } from './database-dump'
 
 export const PASS_LEFT_BEHIND = 'orden:pass-left-behind'
 const PASS = 'orden-pass'
@@ -24,25 +23,19 @@ export function revived(value: unknown): unknown {
   for (const [key, one] of Object.entries(value)) out[key] = revived(one)
   return out
 }
-async function versionOf(name: string): Promise<number | null> {
-  const listing = await indexedDB.databases().catch(() => [])
-  return listing.find((one) => one.name === name)?.version ?? null
-}
 export async function added(database: DatabaseDump): Promise<number> {
-  const now = await versionOf(database.name)
-  const db = await opened(database.name, Math.max(database.version, now ?? 1), database)
+  const now = (await versionsHere()).get(database.name) ?? 1
+  const db = opened(database.name, Math.max(database.version, now), database)
   try {
-    const stores = database.stores.filter((store) => db.objectStoreNames.contains(store.name))
+    const { stores: there } = await db.shape()
+    const stores = database.stores.filter((store) => there.includes(store.name))
     if (stores.length === 0) return 0
-    const writing = db.transaction(
-      stores.map((store) => store.name),
-      'readwrite',
-    )
-    return await whole(writing, () => {
+    const names = stores.map((store) => store.name)
+    return await db.within(names, 'readwrite', (...all) => {
       let refused = 0
-      for (const shape of stores) {
-        const store = writing.objectStore(shape.name)
-        shape.values.forEach((value, at) => {
+      for (const store of all) {
+        const shape = stores.find((one) => one.name === store.name)
+        shape?.values.forEach((value, at) => {
           try {
             const key = store.keyPath === null ? (revived(shape.keys[at]) as IDBValidKey) : undefined
             store.add(revived(value), key).onerror = (event) => {

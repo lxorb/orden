@@ -1,6 +1,6 @@
 import { unawaited } from '@orden/contracts'
 import { account, api, ApiError, type SignIn, usage, whenSignedIn } from '../../accounts/src/api'
-import { heldDatabase, within } from '../../held-database/src/api'
+import { heldDatabase } from '../../held-database/src/api'
 import { holdPicture, markPicture, picturesMoved, retrying } from '../../platform/src/api'
 
 export interface Owed {
@@ -29,14 +29,14 @@ function hold(one: Owed): void {
 }
 async function everyOwed(): Promise<Owed[]> {
   try {
-    return await within<Owed[]>(database, STORE, 'readonly', (tx) => tx.objectStore(STORE).getAll())
+    return await database.within<Owed[]>(STORE, 'readonly', (rows) => rows.getAll())
   } catch {
     return []
   }
 }
 async function write(change: (store: IDBObjectStore) => IDBRequest): Promise<boolean> {
   try {
-    await within(database, STORE, 'readwrite', (tx) => change(tx.objectStore(STORE)))
+    await database.within(STORE, 'readwrite', change)
     return true
   } catch {
     return false

@@ -1,4 +1,4 @@
-import { existing } from '../../held-database/src/api'
+import { asked, databasesHere, existingDatabase, type HeldDatabase, heldDatabase } from '../../held-database/src/api'
 
 interface IndexShape {
   name: string
@@ -19,55 +19,34 @@ export interface DatabaseDump {
   version: number
   stores: StoreDump[]
 }
-function done<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('the database refused'))
-  })
-}
-export function opened(name: string, version: number, shape: DatabaseDump): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, version)
-    request.onupgradeneeded = () => shaped(request, shape)
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error(`${name} did not open`))
-    request.onblocked = () => {
-      reject(new Error(`another tab holds ${name} open`))
-      request.onsuccess = () => request.result.close()
-    }
-  })
-}
+export const opened = (name: string, version: number, shape: DatabaseDump): HeldDatabase =>
+  heldDatabase(
+    () => Promise.resolve(name),
+    version,
+    (request) => shaped(request, shape),
+  )
+export const versionsHere = (): Promise<ReadonlyMap<string, number>> => databasesHere().catch(() => new Map())
 export async function dump(name: string): Promise<DatabaseDump | null> {
-  const db = await existing(name)
+  const db = await existingDatabase(name)
   if (!db) return null
   try {
-    const names = [...db.objectStoreNames]
-    if (names.length === 0) return { name, version: db.version, stores: [] }
-    const reading = db.transaction(names, 'readonly')
-    const stores = await Promise.all(
-      names.map(async (storeName) => {
-        const store = reading.objectStore(storeName)
-        const indexes = [...store.indexNames].map((indexName) => {
-          const index = store.index(indexName)
-          return {
-            name: indexName,
-            keyPath: index.keyPath,
-            unique: index.unique,
-            multiEntry: index.multiEntry,
-          }
+    const { version, stores: names } = await db.shape()
+    if (names.length === 0) return { name, version, stores: [] }
+    const stores = await db.within(names, 'readonly', function* (...all) {
+      const dumped: StoreDump[] = []
+      for (const store of all) {
+        const { name, keyPath, autoIncrement } = store
+        const indexes = [...store.indexNames].map((one) => {
+          const { name, keyPath, unique, multiEntry } = store.index(one)
+          return { name, keyPath, unique, multiEntry }
         })
-        const [keys, values] = await Promise.all([done(store.getAllKeys()), done(store.getAll())])
-        return {
-          name: storeName,
-          keyPath: store.keyPath,
-          autoIncrement: store.autoIncrement,
-          indexes,
-          keys,
-          values,
-        }
-      }),
-    )
-    return { name, version: db.version, stores }
+        const keys = yield* asked(store.getAllKeys())
+        const values: unknown[] = yield* asked(store.getAll())
+        dumped.push({ name, keyPath, autoIncrement, indexes, keys, values })
+      }
+      return dumped
+    })
+    return { name, version, stores }
   } finally {
     db.close()
   }

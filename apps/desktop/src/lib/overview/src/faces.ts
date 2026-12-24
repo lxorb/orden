@@ -1,4 +1,4 @@
-import { heldDatabase, within } from '../../held-database/src/api'
+import { asked, heldDatabase } from '../../held-database/src/api'
 
 export interface Face {
   html: string | null
@@ -50,27 +50,24 @@ const held = heldDatabase(NAME, 2, (request, oldVersion) => {
   else request.transaction?.objectStore(STORE).delete(IDBKeyRange.bound('web:', 'web:\uffff'))
 })
 const change = (ask: (store: IDBObjectStore) => IDBRequest): Promise<void> =>
-  within(held, STORE, 'readwrite', (tx) => ask(tx.objectStore(STORE))).then(
+  held.within<unknown>(STORE, 'readwrite', ask).then(
     () => undefined,
     () => undefined,
   )
 export async function upgradeFaces(): Promise<void> {
-  await held.transaction(STORE).catch(() => undefined)
+  await held.shape().catch(() => undefined)
 }
 export const readFaces = (): Promise<[string, Face][]> =>
-  within(held, STORE, 'readonly', (tx) => {
-    const store = tx.objectStore(STORE)
-    const [names, faces] = [store.getAllKeys(), store.getAll()]
-    return {
-      get result(): [string, Face][] {
-        const values: unknown[] = faces.result
-        return names.result.flatMap((name, at) => {
-          const face = values[at]
-          return typeof name === 'string' && isFace(face) ? [[name, face]] : []
-        })
-      },
-    }
-  }).catch(() => [])
+  held
+    .within(STORE, 'readonly', function* (store) {
+      const names = yield* asked(store.getAllKeys())
+      const faces: unknown[] = yield* asked(store.getAll())
+      return names.flatMap((name, at): [string, Face][] => {
+        const face = faces[at]
+        return typeof name === 'string' && isFace(face) ? [[name, face]] : []
+      })
+    })
+    .catch(() => [])
 export const writeFace = (key: string, face: Face): Promise<void> => change((store) => store.put(face, key))
 export const forgetFaces = (keys: readonly string[]): Promise<unknown> =>
   Promise.all(keys.map((key) => change((store) => store.delete(key))))
