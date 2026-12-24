@@ -47,6 +47,7 @@ import {
   noteChanged,
   noteEdited,
   noteWritten,
+  revNow,
   writing,
   type Writing,
 } from './written'
@@ -175,15 +176,14 @@ export async function editNote(call: Call): Promise<AgentAnswer> {
     ...pictureNotes(carried),
   })
 }
-type Change = (note: Writing, words: string) => ReturnType<typeof noteEdited>
+type Change = (words: string) => ReturnType<typeof noteEdited>
 async function putIn(call: Call, note: Writing, words: string, change: Change) {
   const { place, relative, tab } = judgedNote(note)
-  const changed = () => change(note, words)
+  const changed = () => change(words)
   if (tab) return changed()
   return madeOrChanged(place, relative, () => made(call, place, relative, words), changed, call)
 }
-async function sent(call: Call, doing: string, change: Change): Promise<AgentAnswer> {
-  const note = await noteWriting(call)
+async function sent(call: Call, note: Writing, doing: string, change: Change): Promise<AgentAnswer> {
   const named = judgedNote(note)
   const said = text(call, 'content')
   if (said === null) throw new Refused('bad_arguments', 'say the content')
@@ -191,13 +191,16 @@ async function sent(call: Call, doing: string, change: Change): Promise<AgentAns
   const carried = await picturesFor(named, [said])
   return done({ ...(await putIn(call, note, moved(said, carried), change)), ...pictureNotes(carried) })
 }
-export function writeNote(call: Call): Promise<AgentAnswer> {
-  return sent(call, 'Write', (note, words) => noteWritten(call, note, words, ifRev(call)))
+export async function writeNote(call: Call): Promise<AgentAnswer> {
+  const note = await noteWriting(call)
+  const rev = ifRev(call) ?? (await revNow(note))
+  return sent(call, note, 'Write', (words) => noteWritten(call, note, words, rev))
 }
-export function appendNote(call: Call): Promise<AgentAnswer> {
+export async function appendNote(call: Call): Promise<AgentAnswer> {
   const under = maybe(call, 'under')
   const at = under === null ? { end: true } : { heading: under }
-  return sent(call, 'Add to', (note, words) => noteEdited(call, note, [{ at, insert_after: words }]))
+  const note = await noteWriting(call)
+  return sent(call, note, 'Add to', (words) => noteEdited(call, note, [{ at, insert_after: words }]))
 }
 export async function addPicture(call: Call): Promise<AgentAnswer> {
   if (isPlaneCall(call)) return addPictureCard(call)

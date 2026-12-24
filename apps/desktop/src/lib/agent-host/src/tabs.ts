@@ -242,7 +242,8 @@ async function newTab(call: Call): Promise<AgentAnswer> {
     case 'note': {
       const made = view.openUnsaved(call, 'note', '')
       const words = text(call, 'content')
-      if (words) await notes.writeNote(writerOf(call), { path: '', tab: made.id }, words)
+      const at = { path: '', tab: made.id }
+      if (words) await notes.writeNote(writerOf(call), at, words, (await notes.readNote(at, null, [])).rev)
       return answered(made)
     }
   }

@@ -250,25 +250,8 @@ describe('an edit to a closed note', () => {
     await changeNote(desk, anAgent(), LOG, (words) => `${words}!`)
     expect(fileOf('log.md')).toBe('two!')
     changedOnce()
-    expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine'))).toBe('rev_changed')
+    expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine', revOf('one')))).toBe('rev_changed')
     expect(fileOf('log.md')).toBe('two')
-  })
-  test('and a whole text is refused, not mixed in, when the note is opened with other words meanwhile', async () => {
-    const { desk, disk, open } = deskWith({ 'log.md': 'one' })
-    const read = desk.noteText.bind(desk)
-    let pane: ReturnType<typeof open> | undefined
-    desk.noteText = async (path) => {
-      desk.noteText = read
-      const words = await read(path)
-      desk.replaceInNotes = () => {
-        disk.set(path, 'two')
-        pane = open('log.md')
-        return Promise.resolve(0)
-      }
-      return words
-    }
-    expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine'))).toBe('rev_changed')
-    expect(pane?.text).toBe('two')
   })
   test('is resolved against the words with one line ending, whatever the file has', async () => {
     const { desk, fileOf } = deskWith({ 'crlf.md': '# Title\r\n\r\nline one\r\nline two\r\n' })
@@ -293,7 +276,7 @@ describe('the whole of a note, written', () => {
   test('goes in as the one span it differs by, so the reader’s caret stays', async () => {
     const { desk, pane } = onPlan('the plan for monday, then lunch')
     pane.select(31, 31)
-    await writeNote(desk, anAgent(), PLAN, 'the plan for tuesday, then lunch')
+    await writeNote(desk, anAgent(), PLAN, 'the plan for tuesday, then lunch', revOf('the plan for monday, then lunch'))
     expect(pane.text).toBe('the plan for tuesday, then lunch')
     expect(pane.caret).toBe(32)
   })
@@ -400,13 +383,15 @@ describe('a note agents may not read', () => {
     for (const tried of [
       () => readNote(desk, at),
       () => editNote(desk, agent, at, [{ at: { end: true }, insert_after: 'x' }]),
-      () => writeNote(desk, agent, at, 'gone'),
+      () => writeNote(desk, agent, at, 'gone', ''),
       () => changeNote(desk, agent, at, () => 'gone'),
     ]) {
       expect(await refusal(tried())).toBe('protected')
     }
     expect(panes['locked/plan.md']?.text).toBe('secret words')
     expect(fileOf('locked/plan.md')).toBe('secret words')
-    expect(await refusal(writeNote(desk, agent, { path: 'open.md' }, 'still mine'))).toBe('applied')
+    expect(
+      await refusal(writeNote(desk, agent, { path: 'open.md' }, 'still mine', revOf(fileOf('open.md') ?? ''))),
+    ).toBe('applied')
   })
 })

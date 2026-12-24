@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { memoryStorage } from '../../../../test/disk'
+import { revOf } from './rev'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
@@ -30,7 +31,7 @@ describe('a draft an agent wrote in, given its place', () => {
     const tab = workspace.tabs.at(-1)
     if (!tab) throw new Error('no tab')
     const agent = { id: 'orden-draft', name: 'X' }
-    await docs.notes.writeNote(agent, { path: '', tab: tab.id }, '# hello\n\nAGENT WORDS\n')
+    await docs.notes.writeNote(agent, { path: '', tab: tab.id }, '# hello\n\nAGENT WORDS\n', revOf(''))
     expect([...docs.tracksOf(agent.id).keys()]).toEqual([`unsaved:${tab.note.key}`])
     await workspace.save(tab, '/s', 'Kept.md')
     await workspace.writesSettled()
