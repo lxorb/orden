@@ -11,7 +11,7 @@ vi.mock('../../crate/src/api', () => ({ scanSpace: () => Promise.resolve(at.list
 const { scanned, watchFolders } = await import('./watching')
 type How = Parameters<typeof watchFolders>[0]
 const [ROOT, PLAN] = ['/fresh/here', '/fresh/here/Plan.md']
-async function told(change: (there: FreshDevice, disk: MemoryDisk) => Promise<void>, reads: boolean) {
+async function synced() {
   const account = new ReferenceAccount(new Clock(), [])
   const here = await freshDevice(account, 'here', { 'Plan.md': 'words', 'New.md': 'new' })
   const there = await freshDevice(account, 'there')
@@ -21,6 +21,10 @@ async function told(change: (there: FreshDevice, disk: MemoryDisk) => Promise<vo
     expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
     await one.engine.pass('sim')
   }
+  return { account, here, there, disk }
+}
+async function told(change: (there: FreshDevice, disk: MemoryDisk) => Promise<void>, reads: boolean) {
+  const { account, here, there, disk } = await synced()
   let tell: (news: object) => void = () => undefined
   const how = { engine: here.engine, ready: () => true, changed: () => undefined, tell: vi.fn() }
   const hear: How['hear'] = (heard) => {
@@ -57,4 +61,30 @@ test('a note another device changed is read when the watcher tells of it, and no
 test('a note another program changed, which could not be read when the watcher told of it, is read at the next start', async () => {
   const { words } = await told((_, disk) => disk.typed(PLAN, 'other words'), false)
   expect(words).toContain('other words')
+})
+test('a change told while an older read of the note is still under way is read at the next start', async () => {
+  const { account, here, disk } = await synced()
+  const world = here.engine.core.world as { digest: (text: string) => Promise<string> }
+  const { digest } = world
+  let end: () => void = () => undefined
+  const ended = new Promise<void>((resolve) => (end = resolve))
+  const digesting = vi.fn(async (text: string) => {
+    await ended
+    return digest(text)
+  })
+  world.digest = digesting
+  const older = here.engine.foreign(PLAN)
+  await vi.waitFor(() => expect(digesting).toHaveBeenCalled())
+  await disk.typed(PLAN, 'other words')
+  const look = vi.spyOn(disk, 'look').mockResolvedValue({ kind: 'unread' })
+  const [stamp] = at.list().filter((one) => one.path === PLAN) as unknown as [{ mtime: number; size: number }]
+  const newer = here.engine.foreign(PLAN, false, stamp)
+  await vi.waitFor(() => expect(here.engine.core.stampWaiting.size).toBe(1))
+  end()
+  await Promise.all([older, newer])
+  look.mockRestore()
+  const engine = await restarted(here, here.engine)
+  await scanned({ engine, ready: () => true, changed: () => undefined, tell: vi.fn() }, ROOT)
+  await engine.pass('sim')
+  expect(Object.values((await account.view()).texts)).toContain('other words')
 })

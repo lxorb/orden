@@ -1,7 +1,7 @@
 import { distance } from '@orden/sync-core'
 import { log } from '../../platform/src/api'
 import { judgedAnew, UNPROVEN } from './arrived'
-import type { Core } from './core'
+import type { Core, Stamp } from './core'
 import { MINE } from './docs'
 import { used } from './keeping'
 import { holdsDocument, judge, readable, turn, unixLines } from './kinds'
@@ -86,9 +86,9 @@ async function sending(core: Core, space: SpaceState, id: string, words: string)
     log('error', `sync: ${id} is written before its record - ${String(error)}`)
   })
 }
-function stampTaken(core: Core, space: SpaceState, entry: EntryRow): void {
-  const stamp = core.stampWaiting.get(entry.id)
-  if (stamp && core.stampWaiting.delete(entry.id)) space.put(entry, stamp)
+function stampTaken(core: Core, space: SpaceState, entry: EntryRow, stamp: Stamp | undefined): void {
+  if (stamp) space.put(entry, stamp)
+  if (core.stampWaiting.get(entry.id) === stamp) core.stampWaiting.delete(entry.id)
 }
 async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {
   if (!core.firsts.has(space.id)) {
@@ -102,6 +102,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   const { local_path: path, written_hash: before } = entry
   const full = core.world.join(space.row.root, path)
+  const stamp = core.stampWaiting.get(entry.id)
   const seen = await space.disk.look(full)
   if (seen === LEFT) core.readsAgain(entry.id)
   else if (seen.kind === 'unread') readRefused(core, entry)
@@ -124,7 +125,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   const landed = (): true => {
     wroteNow(core, space, entry, file, digest)
-    stampTaken(core, space, entry)
+    stampTaken(core, space, entry, stamp)
     return true
   }
   const ours = doc.text()
@@ -138,7 +139,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   readFine(core, entry.id)
   if (file === written) {
     if (digest !== before) space.put(entry, { written_hash: digest })
-    stampTaken(core, space, entry)
+    stampTaken(core, space, entry, stamp)
     return file !== ours
   }
   if (file === ancestor || file === ours) return landed()
