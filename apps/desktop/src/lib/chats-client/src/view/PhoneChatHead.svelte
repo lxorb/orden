@@ -6,17 +6,12 @@
   import ChatMark from './ChatMark.svelte'
   import { headMenu } from './head-menu'
 
-  const {
-    page,
-    space,
-    membersOn,
-    onmembers,
-  }: { page: ChatPage; space: string | null; membersOn: boolean; onmembers: () => void } = $props()
+  const { page, membersOn, onmembers }: { page: ChatPage; membersOn: boolean; onmembers: () => void } = $props()
   const name = $derived(page.entry?.name ?? '')
   function more(from: HTMLElement) {
     const box = from.getBoundingClientRect()
     const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom })
-    menu.show(at, headMenu(page, space), { title: name, opener: from })
+    menu.show(at, headMenu(page), { title: name, opener: from })
   }
 </script>
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chatOf, type Message } from '@orden/chats'
+  import { chatOf } from '@orden/chats'
   import { onDestroy, untrack } from 'svelte'
   import { carriesFiles, dropOver, filesCarried, held, isTreeDrag, Unloaded, viewport } from '../../../ui-kit/src/api'
   import { EmojiPicker } from '../../../emoji/src/api'
@@ -15,7 +15,6 @@
   import MembersPanel from './MembersPanel.svelte'
   import PhoneChatHead from './PhoneChatHead.svelte'
   import { membersOpen } from './members-open.svelte'
-  import { isPicture, isVideo } from './media'
   import { onScreen } from '../on-screen'
   import { chatsView } from './chats-view.svelte'
   import { chatName } from './open'
@@ -24,7 +23,6 @@
   import { store } from './source.svelte'
   import Timeline from './Timeline.svelte'
   import Told from './Told.svelte'
-  import { boxOf } from './tips.svelte'
 
   const {
     tab = null,
@@ -50,7 +48,6 @@
   }>()
   let dropping = $state(false)
   const scheduleSheet = held(() => import('./ScheduleSheet.svelte'))
-  const space = $derived(page?.entry?.space ?? null)
   const lentName = $derived(tab?.note.shared ? chatName(tab.note.name) : null)
   const phone = $derived(viewport.device === 'phone')
   const narrow = $derived(phone || (width > 0 && width < NARROWEST_BESIDE))
@@ -112,27 +109,17 @@
     wasEditing = now
   })
   onDestroy(() => page?.close())
-  function pickFor(open: ChatPage, from: HTMLElement, pick: (emoji: string) => void) {
-    open.picking = { at: boxOf(from), pick }
-  }
-  function openFiles(open: ChatPage, message: Message, start: number) {
-    open.looking = { files: message.files.filter((one) => isPicture(one) || isVideo(one)), start }
+  const KEYS: Record<string, () => void> = {
+    'chat.jump-new': () => timeline?.toNew(),
+    'chat.search': () => page?.search(),
+    'chat.members': toggleMembers,
   }
   function onKey(event: KeyboardEvent) {
-    if (!page) return
-    if (host().pressed('chat.jump-new', event)) {
-      event.preventDefault()
-      event.stopPropagation()
-      timeline?.toNew()
-    } else if (host().pressed('chat.search', event)) {
-      event.preventDefault()
-      event.stopPropagation()
-      page.search()
-    } else if (host().pressed('chat.members', event)) {
-      event.preventDefault()
-      event.stopPropagation()
-      toggleMembers()
-    }
+    const pressed = page && Object.keys(KEYS).find((key) => host().pressed(key, event))
+    if (!pressed) return
+    event.preventDefault()
+    event.stopPropagation()
+    KEYS[pressed]?.()
   }
   function dragging(event: DragEvent) {
     if (!carriesFiles(event.dataTransfer) && !isTreeDrag(event.dataTransfer)) return
@@ -166,7 +153,6 @@
     <Replies
       page={open}
       {parent}
-      {space}
       {path}
       width={narrow ? width : Math.min(420, Math.max(320, width * 0.36))}
       pushed={stacked}
@@ -174,15 +160,12 @@
         open.reply(null)
         if (!stacked) composer?.focus()
       }}
-      onpicker={(from: HTMLElement, insert: (emoji: string) => void) => pickFor(open, from, insert)}
-      onfiles={(message: Message, index: number) => openFiles(open, message, index)}
     />
   {/key}
 {/snippet}
 {#snippet members(open: ChatPage)}
   <MembersPanel
     page={open}
-    {space}
     sheet={narrow && !stacked}
     pushed={stacked}
     onmention={(words: string) => {
@@ -199,25 +182,12 @@
 {#snippet room(open: ChatPage)}
   <div class="main" data-room class:framed class:hidden={narrow && !stacked && open.replying !== null}>
     {#if framed}
-      <PhoneChatHead page={open} {space} membersOn={membersShown} onmembers={toggleMembers} />
+      <PhoneChatHead page={open} membersOn={membersShown} onmembers={toggleMembers} />
     {:else}
-      <ChatHead page={open} {space} named={lentName} membersOn={membersShown} onmembers={toggleMembers} />
+      <ChatHead page={open} named={lentName} membersOn={membersShown} onmembers={toggleMembers} />
     {/if}
     {#if open.ready}
-      <Timeline
-        bind:this={timeline}
-        page={open}
-        {space}
-        onreply={(message: Message) => open.reply(message.id)}
-        onquote={(message: Message) => {
-          open.doing = { t: 'quote', message }
-          composer?.focus()
-        }}
-        onedit={(message: Message) => (open.doing = { t: 'edit', id: message.id, replies: false })}
-        onpicker={(message: Message, from: HTMLElement) => pickFor(open, from, (emoji) => open.react(message, emoji))}
-        onfiles={(message: Message, index: number) => openFiles(open, message, index)}
-        oncompose={() => composer?.focus()}
-      />
+      <Timeline bind:this={timeline} page={open} oncompose={() => composer?.focus()} />
     {:else}
       <div class="waiting" aria-busy="true" aria-label="Loading">
         {#each [0.62, 0.38, 0.8, 0.5, 0.7] as wide, at (at)}
@@ -232,11 +202,9 @@
       <Composer
         bind:this={composer}
         page={open}
-        {space}
         {path}
         onrows={() => timeline?.focusRows()}
         onescape={() => void timeline?.toBottom()}
-        onpicker={(from: HTMLElement, insert: (emoji: string) => void) => pickFor(open, from, insert)}
       />
     {/if}
   </div>

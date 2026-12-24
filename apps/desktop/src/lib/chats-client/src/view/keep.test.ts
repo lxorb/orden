@@ -43,10 +43,10 @@ const { messageMenu } = await import('./message-menu')
 const page = {
   id: 'c1',
   me: 'me',
-  members: [],
   entry: { path: '/theirs/Team.chat', name: 'Team' },
-  view: { meta: { posting: 'everyone' } },
-  isSaved: () => false,
+  view: { role: 'write', meta: { posting: 'everyone' } },
+  canPost: true,
+  nameOf: () => 'Someone',
 }
 const message = {
   id: 'm1',
@@ -58,11 +58,8 @@ const message = {
   mentions: [],
   deleted: false,
 }
-const gestures = { reply: () => undefined, quote: () => undefined, edit: () => undefined, forward: () => undefined }
 const labels = () =>
-  messageMenu(page as never, message as never, 'write', gestures).flatMap((row) =>
-    row && 'label' in row ? [row.label] : [],
-  )
+  messageMenu(page as never, message as never).flatMap((row) => (row && 'label' in row ? [row.label] : []))
 beforeEach(() => {
   wrote.length = 0
   readOnly.clear()
@@ -70,20 +67,20 @@ beforeEach(() => {
 })
 describe('save as note', () => {
   test('writes the note and its files beside a chat in a space that may be written in', async () => {
-    await saveAsNote(page as never, message as never, null)
+    await saveAsNote(page as never, message as never)
     expect(wrote).toEqual(['/theirs/hello.md + photo.png', '/theirs/hello.md'])
     expect(labels()).toContain('Save as note')
   })
   test('makes no note without its attachments, and says so (lxorb/orden-issues#2606)', async () => {
     const failed = vi.spyOn(busy, 'failed')
     blob.mockResolvedValueOnce(new Blob(['picture'])).mockResolvedValueOnce(null)
-    await saveAsNote(page as never, { ...message, files: [...message.files, { name: 'plan.pdf' }] } as never, null)
+    await saveAsNote(page as never, { ...message, files: [...message.files, { name: 'plan.pdf' }] } as never)
     expect(wrote).toEqual([])
     expect(failed).toHaveBeenCalledWith('hello could not be written.')
   })
   test('writes nothing in a space shared to be read, asks the workspace that tells so, and is not offered there', async () => {
     readOnly.add('/theirs')
-    await saveAsNote(page as never, message as never, null)
+    await saveAsNote(page as never, message as never)
     expect(checked).toEqual(['/theirs/Team.chat'])
     expect(wrote).toEqual([])
     expect(labels()).not.toContain('Save as note')

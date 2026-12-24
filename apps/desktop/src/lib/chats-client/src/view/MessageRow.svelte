@@ -7,6 +7,7 @@
   import { cubicOut } from 'svelte/easing'
   import { downloadStarted, savesHere } from '../../../downloads/src/api'
   import { dur, fade, fly, localNumber, scale, slide } from '../../../platform/src/api'
+  import { longPress } from '../../../ui-kit/src/api'
   import { host } from './host'
   import { Avatar } from '../../../faces/src/api'
   import { bodyHtml, firstLine, onlyEmoji } from './body'
@@ -18,7 +19,7 @@
   import NoteCard from './NoteCard.svelte'
   import { cardTarget } from './note-card'
   import { PICTURE_TALLEST, PICTURE_WIDEST, sortFiles } from './media'
-  import { accountOf, faceOf, nameOf } from './people'
+  import { accountOf } from './people'
   import PollCard from './PollCard.svelte'
   import Reactions from './Reactions.svelte'
   import { readableSize } from '../../../accounts/src/api'
@@ -32,39 +33,26 @@
     head,
     pending,
     page,
-    space,
     column,
-    lit,
-    flashed,
     arrivedAfter,
-    canPost,
     inReplies = false,
-    onreply,
-    onreact,
     onmenu,
-    onfiles,
   }: {
     message: Shown
     head: boolean
     pending: boolean
     page: ChatPage
-    space: string | null
     column: number
-    lit: boolean
-    flashed: boolean
     arrivedAfter: number
-    canPost: boolean
     inReplies?: boolean
-    onreply: (message: Message) => void
-    onreact: (message: Message, from: HTMLElement) => void
     onmenu: (event: MouseEvent, message: Message) => void
-    onfiles: (message: Message, index: number) => void
   } = $props()
+  const flashed = $derived(page.flashed === message.id)
   function unflash() {
     if (flashed) page.flashed = null
   }
   onDestroy(unflash)
-  const name = $derived(nameOf(message.author, page.members, space))
+  const name = $derived(page.nameOf(message.author))
   const files = $derived(sortFiles(message.files))
   const quoted = $derived(message.quote === undefined ? null : page.messages.find((one) => one.id === message.quote))
   const mine = $derived(page.me !== null && message.author === page.me)
@@ -125,7 +113,7 @@
   const profiled = $derived(host().showProfile !== null && accountOf(message.author) !== null)
   function profile(event: MouseEvent) {
     const id = accountOf(message.author)
-    if (id && event.currentTarget instanceof Element) host().showProfile?.(id, event.currentTarget, space)
+    if (id && event.currentTarget instanceof Element) host().showProfile?.(id, event.currentTarget, page.space)
   }
   const history = $derived(message.history.map((one) => `${timeOf(one.at)}  ${one.body}`).join('\n'))
 </script>
@@ -138,12 +126,13 @@
 <div
   class="message"
   class:head
-  class:lit
+  class:lit={!inReplies && page.lit === message.id}
   class:flash={flashed}
   class:pending
   class:editing
   data-message={message.id}
   oncontextmenu={(event) => onmenu(event, message)}
+  use:longPress={(event) => onmenu(event, message)}
   onanimationend={(event) => event.target === event.currentTarget && unflash()}
   in:fly={{
     y: rises ? 6 : 0,
@@ -154,7 +143,7 @@
   <div class="gutter">
     {#if head}
       <Avatar
-        face={faceOf(message.author, page.members, space)}
+        face={page.faceOf(message.author)}
         size={32}
         onpress={profiled ? profile : undefined}
         label={name}
@@ -193,7 +182,7 @@
       <button type="button" class="quoted orden-text" onclick={() => message.quote && void page.jump(message.quote)}>
         <Glyph name="quote" />
         {#if quoted}
-          <strong>{nameOf(quoted.author, page.members, space)}</strong>
+          <strong>{page.nameOf(quoted.author)}</strong>
           <span>{quoted.deleted ? 'Deleted' : firstLine(quoted.body) || (quoted.files[0]?.name ?? '')}</span>
         {:else}
           <span>…</span>
@@ -235,7 +224,7 @@
       {/if}
 
       {#if files.seen.length}
-        <Gallery chat={page.id} files={files.seen} {column} onopen={(index: number) => onfiles(message, index)} />
+        <Gallery chat={page.id} files={files.seen} {column} onopen={(index: number) => page.look(message, index)} />
       {/if}
       {#each files.heard as file (file.hash)}
         <Voice chat={page.id} {file} />
@@ -277,23 +266,17 @@
       {/if}
 
       {#if message.poll}
-        <PollCard {message} {page} {space} canVote={canPost} />
+        <PollCard {message} {page} />
       {/if}
 
-      <Reactions
-        {message}
-        {page}
-        {space}
-        canReact={canPost && !pending}
-        onmore={(from: HTMLElement) => onreact(message, from)}
-      />
+      <Reactions {message} {page} {pending} />
     {/if}
 
     {#if message.replies > 0 && !inReplies}
       <button
         type="button"
         class="replies orden-chip"
-        onclick={() => onreply(message)}
+        onclick={() => page.reply(message.id)}
         transition:slide={{ duration: dur(180), easing: cubicOut }}
       >
         <Glyph name="replies" />

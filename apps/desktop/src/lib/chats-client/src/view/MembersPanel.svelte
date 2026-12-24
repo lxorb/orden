@@ -15,20 +15,18 @@
   import { Glyph } from '../../../chat-kit/src/api'
   import { PhoneHeader } from '../../../phone-kit/src/api'
   import { membersOpen } from './members-open.svelte'
-  import { accountOf, faceOf, nameOf } from './people'
+  import { accountOf } from './people'
   import { grouped, linesOf, type Listed, listedOf, type Rank } from './roster'
   import { Heights } from './window'
 
   const {
     page,
-    space,
     sheet = false,
     pushed = false,
     onmention,
     onclose,
   }: {
     page: ChatPage
-    space: string | null
     sheet?: boolean
     pushed?: boolean
     onmention: (words: string) => void
@@ -50,7 +48,7 @@
     const id = accountOf(who)
     return shownAvailability(presence, id ? people.of(id)?.status : null)
   }
-  const listed = $derived(listedOf(page.view.members, (who) => nameOf(who, page.members, space), presenceOf))
+  const listed = $derived(listedOf(page.view.members, (who) => page.nameOf(who), presenceOf))
   const groups = $derived(grouped(listed, filter))
   const lines = $derived(linesOf(groups))
   const heights = $derived(new Heights(lines.map((line) => HEIGHTS[line.kind])))
@@ -61,7 +59,7 @@
     const id = accountOf(member.who)
     const profile = host().showProfile
     if (!profile) showMenu(event, member)
-    else if (id && event.currentTarget instanceof Element) profile(id, event.currentTarget, space)
+    else if (id && event.currentTarget instanceof Element) profile(id, event.currentTarget, page.space)
   }
   function showMenu(event: MouseEvent, member: Listed) {
     event.preventDefault()
@@ -73,7 +71,7 @@
     if (id && event.currentTarget instanceof Element) {
       const from = event.currentTarget
       const profile = host().showProfile
-      if (profile) entries.push({ label: 'Profile', icon: CircleUser, run: () => profile(id, from, space) })
+      if (profile) entries.push({ label: 'Profile', icon: CircleUser, run: () => profile(id, from, page.space) })
     }
     entries.push({ label: 'Copy name', icon: Copy, run: () => void copyText(member.name) })
     menu.show(event, entries, { title: member.name })
@@ -173,7 +171,7 @@
               oncontextmenu={(event) => showMenu(event, line.member)}
             >
               <Avatar
-                face={faceOf(line.member.who, page.members, space)}
+                face={page.faceOf(line.member.who)}
                 size={32}
                 status={statusOf(line.member.who, line.member.presence)}
               />

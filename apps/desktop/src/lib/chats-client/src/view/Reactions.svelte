@@ -5,24 +5,12 @@
   import { dur, fly, scale, slide, localNumber } from '../../../platform/src/api'
   import type { ChatPage } from './chat.svelte'
   import { Glyph } from '../../../chat-kit/src/api'
-  import { nameOf } from './people'
-  import { tip } from './tips.svelte'
+  import { boxOf, tip } from './tips.svelte'
 
-  const {
-    message,
-    page,
-    space,
-    canReact,
-    onmore,
-  }: {
-    message: Message
-    page: ChatPage
-    space: string | null
-    canReact: boolean
-    onmore: (from: HTMLElement) => void
-  } = $props()
+  const { message, page, pending }: { message: Message; page: ChatPage; pending: boolean } = $props()
+  const canReact = $derived(page.canPost && !pending)
   const list = $derived(Object.entries(message.reactions).filter(([, who]) => who.length))
-  const named = (who: readonly Message['author'][]) => who.map((one) => nameOf(one, page.members, space)).join(', ')
+  const named = (who: readonly Message['author'][]) => who.map((one) => page.nameOf(one)).join(', ')
   function grow(node: Element) {
     const duration = dur(180)
     const shown = slide(node, { duration, easing: cubicOut })
@@ -69,7 +57,7 @@
         class="reaction more orden-chip is-filled"
         aria-label="Add reaction"
         use:tip={() => 'Add reaction'}
-        onclick={(event) => onmore(event.currentTarget)}><Glyph name="react" /></button
+        onclick={(event) => page.pickReaction(message, boxOf(event.currentTarget))}><Glyph name="react" /></button
       >
     {/if}
   </div>

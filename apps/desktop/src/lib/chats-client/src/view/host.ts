@@ -53,8 +53,8 @@ export interface ChatsView {
   noteMark: Component<{ path: string }> | null
   showProfile: ((id: string, from: Element, space: string | null) => void) | null
   keeps(entry: ChatEntry | null): boolean
-  saveAsNote: ((page: ChatPage, message: Message, space: string | null) => Promise<void>) | null
-  addAsTask: ((page: ChatPage, message: Message, space: string | null) => void) | null
+  saveAsNote: ((page: ChatPage, message: Message) => Promise<void>) | null
+  addAsTask: ((page: ChatPage, message: Message) => void) | null
   askOrden: ((chat: string, question: string, parent?: string) => Promise<boolean>) | null
   remote: ChatsRemote | null
 }

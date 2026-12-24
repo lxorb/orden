@@ -1,40 +1,22 @@
 <script lang="ts">
-  import { may, type Message } from '@orden/chats'
+  import type { Message } from '@orden/chats'
   import { onMount, untrack } from 'svelte'
   import { dur, fade, localNumber, stillness } from '../../../platform/src/api'
-  import { longPress, menu, viewport } from '../../../ui-kit/src/api'
   import type { ChatPage } from './chat.svelte'
   import { estimate, READABLE } from './estimate'
   import { Glyph } from '../../../chat-kit/src/api'
   import HoverBar from './HoverBar.svelte'
-  import { forward } from './forward'
-  import { messageMenu } from './message-menu'
+  import { host } from './host'
   import MessageRow from './MessageRow.svelte'
   import MessageSheet from './MessageSheet.svelte'
+  import { saved } from './saved.svelte'
   import { type Swiping, swipeReply } from './swipe'
   import { atBottom, bottomOf, glides } from './scroll'
+  import { boxOf } from './tips.svelte'
   import { dayLine } from './when'
   import { anchorAt, anchored, Heights } from './window'
 
-  const {
-    page,
-    space,
-    onreply,
-    onquote,
-    onedit,
-    onpicker,
-    onfiles,
-    oncompose,
-  }: {
-    page: ChatPage
-    space: string | null
-    onreply: (message: Message) => void
-    onquote: (message: Message) => void
-    onedit: (message: Message) => void
-    onpicker: (message: Message, from: HTMLElement) => void
-    onfiles: (message: Message, index: number) => void
-    oncompose: () => void
-  } = $props()
+  const { page, oncompose }: { page: ChatPage; oncompose: () => void } = $props()
   const OVERSCAN = 700
   const NEAR = 25
   let scroller = $state<HTMLElement>()
@@ -51,8 +33,8 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- measurements, read when a window is built
   const measured = new Map<string, number>()
   let arrivedAfter = $state(Number.MAX_SAFE_INTEGER)
-  const role = $derived(page.view.role)
-  const canPost = $derived(may(role, 'post', page.view.meta.posting))
+  let sheet = $state<{ show: (event: MouseEvent, message: Message) => void }>()
+  const showMenu = (event: MouseEvent, message: Message) => sheet?.show(event, message)
   const column = $derived(Math.min(READABLE, Math.max(160, width - 96)))
   const layout = $derived.by(() => {
     const items = page.items
@@ -103,7 +85,7 @@
     observer.disconnect()
     clearTimeout(glideEnds)
   })
-  const ended = (box: HTMLElement) => atBottom(box) && !page.after
+  const ended = (box: HTMLElement) => atBottom(box) && page.view.atEnd
   function holdEnd(box: HTMLElement) {
     if (gliding) return
     box.scrollTop = box.scrollHeight
@@ -182,8 +164,8 @@
     const count = layout.items.length
     if (!page.ready) return
     untrack(() => {
-      if (from < NEAR && page.before) void page.older()
-      if (to > count - NEAR && page.after) void page.newer()
+      if (from < NEAR && !page.view.atStart) void page.view.older()
+      if (to > count - NEAR && !page.view.atEnd) void page.view.newer()
     })
   })
   function readOnScreen() {
@@ -192,7 +174,7 @@
     for (let at = Math.min(last, layout.items.length - 1); at >= 0; at--) {
       const item = layout.items[at]
       if (item?.kind === 'message' && !item.pending) {
-        if (!page.after || at < layout.items.length - 1) page.seen(item.message.seq)
+        if (page.view.atEnd || at < layout.items.length - 1) page.seen(item.message.seq)
         return
       }
     }
@@ -228,7 +210,7 @@
     const box = scroller
     const left = box ? bottomOf(box) - box.scrollTop : 0
     endGlide()
-    if (smooth && box && !page.after && !stillness() && glides(left, room)) {
+    if (smooth && box && page.view.atEnd && !stillness() && glides(left, room)) {
       gliding = true
       endAt = Number.POSITIVE_INFINITY
       glideEnds = setTimeout(() => {
@@ -241,12 +223,10 @@
     settle()
   }
   export function focusRows(): void {
-    const last = [...layout.items].reverse().find((item) => item.kind === 'message')
-    page.lit = last?.key ?? null
+    page.lit = messages.at(-1)?.id ?? null
     scroller?.focus()
   }
   const messages = $derived(layout.items.flatMap((item) => (item.kind === 'message' ? [item.message] : [])))
-  const litMessage = $derived(messages.find((one) => one.id === page.lit) ?? null)
   function step(by: number) {
     const at = messages.findIndex((one) => one.id === page.lit)
     const next = messages[Math.min(messages.length - 1, Math.max(0, (at === -1 ? messages.length : at) + by))]
@@ -256,7 +236,6 @@
   }
   function onKey(event: KeyboardEvent) {
     if (event.target !== scroller || event.altKey || event.ctrlKey || event.metaKey) return
-    const one = litMessage
     const act = (run: () => void) => {
       event.preventDefault()
       run()
@@ -272,21 +251,23 @@
           oncompose()
         })
     }
+    const one = messages.find((message) => message.id === page.lit)
     if (!one || one.deleted) return
+    const { canPost } = page
     const mine = one.author === page.me
     switch (event.key.toLowerCase()) {
       case 'r':
-        return canPost ? act(() => onreply(one)) : undefined
+        return canPost ? act(() => page.reply(one.id)) : undefined
       case 'q':
-        return canPost ? act(() => onquote(one)) : undefined
+        return canPost ? act(() => (page.doing = { t: 'quote', message: one })) : undefined
       case 'e':
-        return mine ? act(() => onedit(one)) : undefined
+        return mine ? act(() => (page.doing = { t: 'edit', id: one.id, replies: false })) : undefined
       case 'p':
         return act(() => page.pin(one))
       case 's':
-        return act(() => page.save(one))
+        return act(() => saved.toggle(page.id, one))
       case 't':
-        return act(() => page.addAsTask(one))
+        return act(() => host().addAsTask?.(page, one))
       case 'delete':
       case 'backspace':
         return mine ? act(() => page.remove(one.id)) : undefined
@@ -294,40 +275,19 @@
         return canPost
           ? act(() => {
               const row = content?.querySelector(`[data-message="${one.id}"]`)
-              if (row instanceof HTMLElement) onpicker(one, row)
+              if (row) page.pickReaction(one, boxOf(row))
             })
           : undefined
     }
   }
-  function showMenu(event: MouseEvent, message: Message) {
-    if (viewport.touch) {
-      event.preventDefault()
-      if (!message.deleted) held = message
-      return
-    }
-    menu.show(
-      event,
-      messageMenu(page, message, role, {
-        reply: () => onreply(message),
-        quote: () => onquote(message),
-        edit: () => onedit(message),
-        forward: () => void forward(page, message),
-      }),
-    )
-  }
   function pointing(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return
     const row = (event.target as Element | null)?.closest('[data-message]')
-    if (!(row instanceof HTMLElement) || !content) return
+    if (!(row instanceof HTMLElement)) return
     const id = row.dataset.message
     if (!id || hovered?.id === id) return
-    const message = messages.find((one) => one.id === id)
-    if (
-      !message ||
-      message.deleted ||
-      page.editing?.id === id ||
-      layout.items.some((one) => one.key === id && one.kind === 'message' && one.pending)
-    ) {
+    const item = layout.items[layout.index.get(id) ?? -1]
+    if (item?.kind !== 'message' || item.pending || item.message.deleted || page.editing?.id === id) {
       hovered = null
       return
     }
@@ -335,40 +295,10 @@
     hovered = { id, top: (slot?.offsetTop ?? 0) + (row.classList.contains('head') ? 12 : 2) }
   }
   const hoveredMessage = $derived(hovered ? messages.find((one) => one.id === hovered?.id) : null)
-  let held = $state.raw<Message | null>(null)
   let swiping = $state.raw<Swiping | null>(null)
-  const heldRows = $derived.by(() => {
-    const one = held
-    return one
-      ? messageMenu(
-          page,
-          one,
-          role,
-          {
-            reply: () => onreply(one),
-            quote: () => onquote(one),
-            edit: () => onedit(one),
-            forward: () => void forward(page, one),
-          },
-          true,
-        )
-      : []
-  })
-  function longPressed(event: MouseEvent) {
-    const row = (event.target as Element | null)?.closest('[data-message]')
-    const id = row instanceof HTMLElement ? row.dataset.message : undefined
-    const message = messages.find((one) => one.id === id)
-    if (message) showMenu(event, message)
-  }
-  function moreReactions() {
-    const message = held
-    held = null
-    const row = message ? content?.querySelector(`[data-message="${message.id}"]`) : null
-    if (message && row instanceof HTMLElement) onpicker(message, row)
-  }
   function swipedTo(id: string) {
     const message = messages.find((one) => one.id === id)
-    if (message && canPost && !message.deleted) onreply(message)
+    if (message && page.canPost && !message.deleted) page.reply(id)
   }
 </script>
 
@@ -388,7 +318,6 @@
     onpointerleave={() => (hovered = null)}
     onwheel={endGlide}
     ontouchstart={endGlide}
-    use:longPress={longPressed}
     role="log"
     aria-live="polite"
     aria-label={page.entry?.name ?? ''}
@@ -425,44 +354,21 @@
               head={item.head}
               pending={item.pending}
               {page}
-              {space}
               {column}
-              lit={page.lit === item.key}
-              flashed={page.flashed === item.key}
               {arrivedAfter}
-              {canPost}
-              {onreply}
-              onreact={onpicker}
               onmenu={showMenu}
-              {onfiles}
             />
           {/if}
         </div>
       {/each}
       <div style:height="{span.below}px"></div>
       {#if hoveredMessage && hovered}
-        <HoverBar
-          message={hoveredMessage}
-          top={hovered.top}
-          {canPost}
-          onreact={(emoji: string) => page.react(hoveredMessage, emoji)}
-          onpicker={(from: HTMLElement) => onpicker(hoveredMessage, from)}
-          onreply={() => onreply(hoveredMessage)}
-          onforward={() => void forward(page, hoveredMessage)}
-          onmenu={(event: MouseEvent) => showMenu(event, hoveredMessage)}
-        />
+        <HoverBar {page} message={hoveredMessage} top={hovered.top} onmenu={showMenu} />
       {/if}
     </div>
   </div>
 
-  <MessageSheet
-    {page}
-    message={held}
-    rows={heldRows}
-    canReact={canPost}
-    onmore={moreReactions}
-    onclose={() => (held = null)}
-  />
+  <MessageSheet bind:this={sheet} {page} />
   {#if newAbove}
     <button
       type="button"
@@ -474,7 +380,7 @@
       <span>New messages</span>
     </button>
   {/if}
-  {#if !following && (unreadBelow > 0 || page.after)}
+  {#if !following && (unreadBelow > 0 || !page.view.atEnd)}
     <button
       type="button"
       class="jump below orden-pill is-pressable"

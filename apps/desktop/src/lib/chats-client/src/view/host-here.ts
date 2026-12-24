@@ -83,7 +83,7 @@ hostChats({
   noteMark: NoteMark,
   showProfile: (id, from, space) => showProfile(id, from, space),
   keeps: (entry) => !entry?.path || canWriteAt(entry.path),
-  saveAsNote: async (page, message, space) => (await import('./keep')).saveAsNote(page, message, space),
-  addAsTask: (page, message, space) => void import('./keep').then((keep) => keep.addAsTask(page, message, space)),
+  saveAsNote: async (page, message) => (await import('./keep')).saveAsNote(page, message),
+  addAsTask: (page, message) => void import('./keep').then((keep) => keep.addAsTask(page, message)),
   askOrden: async (chat, question, parent) => (await chatReplies()).askOrden(chat, question, parent),
 })
