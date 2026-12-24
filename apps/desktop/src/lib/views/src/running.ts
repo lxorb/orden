@@ -9,8 +9,10 @@ import {
   type Row,
 } from '@orden/bases'
 import { withProperties } from '@orden/bases/agent'
+import { writing } from '../../parting/src/api'
 import {
   insideOnly,
+  fileThere,
   heldForLife,
   inTurn,
   type Turn,
@@ -120,6 +122,7 @@ type Chain = readonly string[]
 interface Waiting {
   change: OwnChange
   chain: Chain
+  over: () => void
   again: () => void
   till: { is: 'quiet'; timer: ReturnType<typeof setTimeout> } | { is: 'landed' | 'turn' }
 }
@@ -133,6 +136,7 @@ const waitingAt = (at: { root: string; path: string }) => [...waiting].find(({ c
 function drop(one: Waiting) {
   if (one.till.is === 'quiet') clearTimeout(one.till.timer)
   waiting.delete(one)
+  one.over()
 }
 async function runDue(root: string) {
   const due = [...waiting].filter(({ change, till }) => change.root === root && till.is === 'turn')
@@ -141,10 +145,12 @@ async function runDue(root: string) {
     if (!waiting.delete(one)) continue
     if (bases.length && canWriteAt(root))
       await run(one, bases).catch((error: unknown) => log('warn', `automations: ${one.change.path} - ${String(error)}`))
+    one.over()
   }
 }
 async function run({ change, chain }: Waiting, bases: readonly HeldBase[]) {
   const { root, path, removed, added } = change
+  if (!(await fileThere(insideSpace(root, path)))) return
   const all = rows.of(root)
   const context = contextFor({ rows: all, today: todayHere(), now: nowHere() })
   const fresh = bases.filter((one) => !chain.includes(one.path))
@@ -172,6 +178,8 @@ async function run({ change, chain }: Waiting, bases: readonly HeldBase[]) {
 }
 function settle(change: OwnChange, chain: Chain) {
   const { root, path } = change
+  let over: Waiting['over'] = () => undefined
+  writing(new Promise<void>((done) => (over = done)))
   const quiet = () => {
     one.till = { is: 'turn' }
     lastRun.set(
@@ -184,7 +192,7 @@ function settle(change: OwnChange, chain: Chain) {
   const again = () => {
     one.till = landing(insideSpace(root, path)) ? { is: 'landed' } : { is: 'quiet', timer: setTimeout(quiet, SETTLE) }
   }
-  const one: Waiting = { change, chain, again, till: { is: 'landed' } }
+  const one: Waiting = { change, chain, over, again, till: { is: 'landed' } }
   waiting.add(one)
   again()
 }
