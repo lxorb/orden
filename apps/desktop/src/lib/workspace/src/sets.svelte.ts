@@ -14,7 +14,7 @@ import {
 } from '../../platform/src/api'
 import { hasWords, isDraft, type Tab } from '../../documents/src/api'
 import { archivedRefused, workspace } from './workspace.svelte'
-import { type Frame, pane, paneIn, paneInUse, panesIn } from '../../panes/src/api'
+import { type Frame, pane, paneIn, paneInUse } from '../../panes/src/api'
 import { GLOBAL, readSets, type SetDraft, type SetsDraft, setKey, sharedGoesTo, tidied } from './sets'
 import { TABS_KEY, tabSets } from './spaces'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
@@ -27,6 +27,14 @@ interface Aside {
   held: string | null
   inPage: boolean
 }
+const asideWith = (frame: Frame, focused: string): Aside => ({
+  frame,
+  focused: paneInUse(frame, focused).id,
+  fills: null,
+  preview: null,
+  held: null,
+  inPage: false,
+})
 const hiddenTabs = () => import('./hidden-tabs.svelte').then((one) => one.hiddenTabs)
 function inPage(): boolean {
   const root = typeof document === 'undefined' ? null : (document.documentElement as Element | null)
@@ -139,21 +147,15 @@ class Sets {
     await hidden.left(this.tabsOf(left))
   }
   tabsOf(key: string): Tab[] {
-    const set = this.aside[key]
-    if (key === this.on) return workspace.tabs.filter((tab) => workspace.panes.at(tab.paneId))
-    if (!set) return []
-    const panes = new Set(panesIn(set.frame).map((one) => one.id))
-    return workspace.tabs.filter((tab) => panes.has(tab.paneId))
+    const frame = this.frameOf(key)
+    return frame ? workspace.tabs.filter((tab) => paneIn(frame, tab.paneId)) : []
   }
   frameOf(key: string): Frame | null {
     if (key === this.on) return workspace.panes.frame
     return this.aside[key]?.frame ?? null
   }
   private setOf(tab: Tab): string | null {
-    for (const [key, set] of Object.entries(this.aside)) {
-      if (paneIn(set.frame, tab.paneId)) return key
-    }
-    return null
+    return Object.entries(this.aside).find(([, set]) => paneIn(set.frame, tab.paneId))?.[0] ?? null
   }
   private tidy(frame: Frame): Frame {
     return tidied(
@@ -171,8 +173,7 @@ class Sets {
       return
     }
     const key = this.setOf(tab)
-    const space = key !== null && ws.spaces.some((one) => one.id === key) ? key : null
-    if (space !== null) await this.toSpace(space)
+    if (key !== null && ws.spaces.some((one) => one.id === key)) await this.toSpace(key)
     if (!ws.panes.at(tab.paneId)) this.carry([tab], ws.panes.focusedId)
     ws.activeTabId = id
   }
@@ -182,43 +183,29 @@ class Sets {
     ws.tabs = [...ws.tabs.filter((tab) => !tabs.includes(tab)), ...tabs]
   }
   async fileAway(tabs: readonly Tab[]): Promise<void> {
-    const away = tabs.flatMap((tab) => {
-      const space = ownerOf(tab.path, tab.note.home, workspace.spaces)
-      return space !== null && space !== workspace.activeSpaceId ? [{ tab, space }] : []
-    })
-    for (const space of new Set(away.map((one) => one.space))) {
-      await this.adopt(
-        away.filter((one) => one.space === space).map((one) => one.tab),
-        space,
-      )
+    const here = workspace.activeSpaceId
+    const homes = new Map(tabs.map((tab) => [tab, ownerOf(tab.path, tab.note.home, workspace.spaces)]))
+    for (const space of new Set(homes.values())) {
+      if (space === null || space === here) continue
+      const going = tabs.filter((tab) => homes.get(tab) === space)
+      await this.adopt(going, space)
     }
   }
   async adopt(tabs: readonly Tab[], space: string): Promise<void> {
     const ws = workspace
     const key = setKey(space)
     await this.built(key)
-    const there = new Set(
-      this.tabsOf(key)
-        .filter((tab) => TAB_KINDS[tab.kind].single)
-        .map((tab) => tab.kind),
-    )
+    const there = this.tabsOf(key).filter((tab) => TAB_KINDS[tab.kind].single)
     const coming = tabs.filter((tab) => this.keyOf(tab) !== key)
-    const twice = coming.filter((tab) => there.has(tab.kind))
-    if (twice.length)
-      ws.closeEach(
-        twice.map((tab) => tab.id),
-        false,
-      )
+    const twice = coming.filter((tab) => there.some((one) => one.kind === tab.kind))
+    const second = twice.map((tab) => tab.id)
+    if (second.length) ws.closeEach(second, false)
     const moving = coming.filter((tab) => !twice.includes(tab))
     if (!moving.length) return
     const shown = moving.filter((tab) => ws.panes.at(tab.paneId))
     const left = new Set(moving.map((tab) => this.keyOf(tab)))
-    if (ws.previewTabId !== null && moving.some((tab) => tab.id === ws.previewTabId)) {
-      ws.previewTabId = null
-    }
-    if (ws.heldTabId !== null && moving.some((tab) => tab.id === ws.heldTabId)) {
-      ws.heldTabId = null
-    }
+    if (moving.some((tab) => tab.id === ws.previewTabId)) ws.previewTabId = null
+    if (moving.some((tab) => tab.id === ws.heldTabId)) ws.heldTabId = null
     const set = this.aside[key]
     if (key === this.on) {
       this.carry(moving, ws.panes.focusedId)
@@ -251,7 +238,7 @@ class Sets {
     const made = pane(identifier())
     this.carry(tabs, made.id)
     made.activeTabId = workspace.panes.successorOf(tabs.map((tab) => tab.id))
-    return { frame: made, focused: made.id, fills: null, preview: null, held: null, inPage: false }
+    return asideWith(made, made.id)
   }
   private retidy(key: string) {
     const set = this.aside[key]
@@ -271,17 +258,7 @@ class Sets {
         this.drafted = without(this.drafted, key)
         if (!made.length) return
         workspace.tabs = [...workspace.tabs, ...made]
-        this.aside = {
-          ...this.aside,
-          [key]: {
-            frame,
-            focused: paneInUse(frame, draft.layout.focused).id,
-            fills: null,
-            preview: null,
-            held: null,
-            inPage: false,
-          },
-        }
+        this.aside = { ...this.aside, [key]: asideWith(frame, draft.layout.focused) }
       })
       .finally(() => this.building.delete(key))
     this.building.set(key, building)
@@ -295,18 +272,11 @@ class Sets {
     }
     return this.on === GLOBAL && !Object.keys(aside).length ? undefined : { on: this.on, aside }
   }
-  readonly playing = $derived.by((): string[] => {
-    const out: string[] = []
-    for (const [key, set] of Object.entries(this.aside)) {
-      const panes = panesIn(set.frame).map((one) => one.id)
-      if (key === GLOBAL || out.includes(key)) continue
-      const sounds = workspace.tabs.some(
-        (tab) => tab.kind === 'web' && panes.includes(tab.paneId) && webPages().of(tab.id).playing,
-      )
-      if (sounds) out.push(key)
-    }
-    return out
-  })
+  readonly playing = $derived.by(() =>
+    Object.keys(this.aside).filter(
+      (key) => key !== GLOBAL && this.tabsOf(key).some((tab) => tab.kind === 'web' && webPages().of(tab.id).playing),
+    ),
+  )
   async gone(space: string, ended?: () => void): Promise<void> {
     await this.built(space).catch(() => undefined)
     this.drafted = without(this.drafted, space)
