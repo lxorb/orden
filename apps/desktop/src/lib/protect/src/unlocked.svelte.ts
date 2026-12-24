@@ -1,5 +1,5 @@
 import { untilLoaded } from '@orden/contracts'
-import { isDesktop, isString, movedTo, relativeTo, samePath, windows } from '../../platform/src/api'
+import { isDesktop, isString, movedTo, relativeTo, samePath, whenQuiet, windows } from '../../platform/src/api'
 import type { Lock } from './protection.svelte'
 
 const MINUTE = 60_000
@@ -9,7 +9,10 @@ const SEEN_EVERY = 20_000
 const LOCKED = 'locked'
 const SHUT = 'protected-shut'
 export class Relock {
-  private timer: ReturnType<typeof setTimeout> | undefined
+  private readonly soon = whenQuiet(
+    () => this.look(this.here),
+    () => this.untilLook(),
+  )
   private open = false
   private here = true
   private seenAt = 0
@@ -43,7 +46,7 @@ export class Relock {
   }
   private close(): void {
     this.open = false
-    clearTimeout(this.timer)
+    this.soon.cancel()
     this.shut()
   }
   private look(here: boolean): void {
@@ -65,10 +68,12 @@ export class Relock {
     this.seenAt = at
     this.wait()
   }
+  private untilLook(): number {
+    return Math.min(this.left(), this.here ? SEEN_EVERY : Number.POSITIVE_INFINITY)
+  }
   private wait(): void {
-    clearTimeout(this.timer)
-    const wait = Math.min(this.left(), this.here ? SEEN_EVERY : Number.POSITIVE_INFINITY)
-    if (Number.isFinite(wait)) this.timer = setTimeout(() => this.look(this.here), wait)
+    this.soon.cancel()
+    if (Number.isFinite(this.untilLook())) this.soon()
   }
   watch(): void {
     if (this.watching || typeof document === 'undefined') return

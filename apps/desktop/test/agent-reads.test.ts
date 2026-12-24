@@ -55,7 +55,7 @@ const LAWS: Record<string, Law> = {
     kept: [
       [
         'lib/terminal/src/online/source.ts',
-        "import { toBase64, isDesktop, isNative, readText, waited } from '../../../platform/src/api'",
+        "import { found, inTime, toBase64, isDesktop, isNative, readText, waited } from '../../../platform/src/api'",
         SESSION,
       ],
       ['lib/agent-host/src/verbs.ts', 'read_note: readNote,', NAME],

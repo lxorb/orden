@@ -2,7 +2,7 @@ import type { SyncSignIn } from '@orden/contracts'
 import { CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut, TOKEN_PROTOCOL, turnedAway } from '@orden/sync-core'
 import { untrack } from 'svelte'
 import { account, BASE } from '../../accounts/src/api'
-import { BEAT_EVERY, heldForLife, inFront, linkDelay, retrying } from '../../platform/src/api'
+import { BEAT_EVERY, every, heldForLife, inFront, LINK_WAITS, retrying } from '../../platform/src/api'
 import { hubDeviceOf, madeDeviceId } from './made-device'
 import { engine, invoke, isDesktop, platform } from './ports'
 import { BEAT, readHubFrame, type FromDevice, type FromHub, type HubFrame, type HubType } from './hub-frames'
@@ -263,8 +263,7 @@ export class Hub {
   }
   private again(shut = false): void {
     if (!this.signIn) return
-    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
-    this.retry.again(shut ? undefined : (tries) => linkDelay(tries, hidden))
+    this.retry.again(shut ? undefined : LINK_WAITS)
   }
   private drop(): void {
     this.retry.rest()
@@ -301,8 +300,7 @@ function ticking(ms: number, tick: () => void): () => void {
       // A policy that refuses a worker: the page's own clock.
     }
   }
-  const timer = setInterval(tick, ms)
-  return () => clearInterval(timer)
+  return every(tick, ms)
 }
 const nativeWorld: HubWorld = {
   socket: (url, protocols, events) => {

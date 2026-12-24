@@ -1,5 +1,5 @@
 import { unawaited } from '@orden/contracts'
-import { isRecord, isString, Kept, pollDelay, sha256, UNLESS_EMPTY } from '../../platform/src/api'
+import { isRecord, isString, Kept, retrying, sha256, UNLESS_EMPTY } from '../../platform/src/api'
 import { request } from './client'
 
 interface Unnamed {
@@ -15,10 +15,9 @@ const owed = new Kept<readonly (Unnamed | Owed)[]>(
   (saved) => (Array.isArray(saved) ? saved.filter((one) => unnamed(one) || isOwed(one)) : []),
   { form: UNLESS_EMPTY },
 )
-let again: ReturnType<typeof setTimeout> | undefined
 export function oweSignOut(token: string): void {
   owed.change((all) => [...all.filter((one) => !unnamed(one) || one.ends !== token), { ends: token }])
-  unawaited(saySignOuts())
+  saySignOuts()
 }
 async function nameThem(): Promise<void> {
   for (const { ends } of owed.now.filter(unnamed)) {
@@ -32,12 +31,14 @@ async function heard({ session }: Owed): Promise<boolean> {
   )
   return said?.ok === true
 }
-export async function saySignOuts(tries = 0): Promise<void> {
+async function say(): Promise<void> {
   await nameThem()
   const said = owed.now.filter(isOwed)
   const answers = await Promise.all(said.map(heard))
   const ended = new Set(said.filter((_one, at) => answers[at]).map((one) => one.session))
   if (ended.size) owed.change((all) => all.filter((one) => unnamed(one) || !ended.has(one.session)))
-  clearTimeout(again)
-  if (owed.now.length) again = setTimeout(() => unawaited(saySignOuts(tries + 1)), pollDelay(tries, false))
+  if (owed.now.length) saying.again()
+  else saying.rest()
 }
+const saying = retrying(() => unawaited(say()), { waits: { first: 20_000, most: 120_000 } })
+export const saySignOuts = saying.now

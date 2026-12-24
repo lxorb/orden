@@ -1,6 +1,6 @@
 import { type ClientFrame, outOf, type Refusal, type ServerFrame, serverFrameOf, socketPath } from '@orden/online/wire'
 import { BEAT, CLOSES_PROTOCOL, DEVICE_PROTOCOL, SIGNED_OUT, TOKEN_PROTOCOL } from '@orden/sync-core'
-import { BEAT_EVERY, linkDelay, retrying, type Retrying, whenReached } from '../../platform/src/api'
+import { BEAT_EVERY, LINK_WAITS, retrying, type Retrying, whenReached } from '../../platform/src/api'
 
 interface LinkSocket {
   readonly open: boolean
@@ -53,6 +53,8 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
     this.retry = retrying(() => this.connect(), {
       after: (run, ms) => world.after(ms, run),
       reached: (back) => world.watch(back),
+      hidden: () => world.hidden(),
+      waits: LINK_WAITS,
     })
   }
   protected abstract path(name: string): string
@@ -191,7 +193,7 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
     if (this.closed || this.stopped) return
     this.heard({ t: 'dropped' })
     if (now) this.retry.now()
-    else this.retry.again((tries) => linkDelay(tries, this.world.hidden()))
+    else this.retry.again()
   }
   private send(socket: LinkSocket, data: string | Uint8Array): void {
     try {

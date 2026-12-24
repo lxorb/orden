@@ -175,6 +175,7 @@ describe('an online source whose file the account does not have yet', () => {
   const asked = vi.mocked(termSession)
   beforeEach(() => {
     vi.useFakeTimers()
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
     asked.mockReset()
     disk.files.set(FILE, '')
     seen.passes = 0
@@ -193,7 +194,7 @@ describe('an online source whose file the account does not have yet', () => {
     expect(seen.passes).toBe(1)
     await vi.advanceTimersByTimeAsync(250)
     expect(asked).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(250)
+    await vi.advanceTimersByTimeAsync(500)
     expect(asked).toHaveBeenCalledTimes(3)
     await started
     expect(seen.passes).toBe(2)

@@ -67,6 +67,7 @@ import {
   nameFromContent,
   shownName,
   afterQuiet,
+  found,
   inTime,
   isRecord,
   Kept as KeptValue,
@@ -994,7 +995,7 @@ class Workspace {
       const [{ LEAVING_GRACE }, { keysLeft }] = await Promise.all([loadSlots(), loadWritten()])
       if (!(await keysLeft(slot)).length) return
       const { asDrafts, takeSessionsLeft } = await loadSessionsLeft()
-      const waiting = await takeSessionsLeft(slot, async (drafts) => {
+      const take = async (drafts: Draft[]) => {
         const says = async (path: string) =>
           this.documents.find((one) => samePath(one.path, path))?.text ?? (await readText(path))
         const aside = await sets()
@@ -1022,8 +1023,9 @@ class Workspace {
         await aside.fileAway(taken)
         this.persist()
         if (!(await this.persisted)) throw new Error('no room to write them down')
-      })
-      if (waiting) setTimeout(() => void this.takeWhatWasLeft(slot), LEAVING_GRACE)
+      }
+      const waits = { first: LEAVING_GRACE, most: 6 * LEAVING_GRACE }
+      await found(async () => !(await takeSessionsLeft(slot, take)) || null, { waits })
     } catch (error) {
       log('warn', `session: what another window left stays where it is - ${String(error)}`)
     }

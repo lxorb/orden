@@ -1,5 +1,5 @@
 import { getContext, setContext, untrack } from 'svelte'
-import { inTime } from './timing'
+import { every as ticking, inTime } from './timing'
 
 export const SHOWN = Symbol('tab shown')
 export function giveTabShown(shown: () => boolean): void {
@@ -22,9 +22,9 @@ export function whileShown(every: number | (() => number), run: () => void): voi
   const shown = tabShown()
   $effect(() => {
     if (!shown()) return
-    const timer = setInterval(run, typeof every === 'number' ? every : every())
+    const stop = ticking(run, typeof every === 'number' ? every : every())
     untrack(run)
-    return () => clearInterval(timer)
+    return stop
   })
 }
 const LONGEST = 2 ** 31 - 1
