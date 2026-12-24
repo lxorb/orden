@@ -12,13 +12,23 @@ export interface Run {
   mono: boolean
   colour: string
 }
+interface Tick {
+  done: boolean
+  x: number
+  y: number
+  colour: string
+}
+export interface Laid {
+  runs: readonly Run[]
+  ticks: readonly Tick[]
+}
 export type TextCard = CanvasNode & { type: 'text' }
 export async function laidOut(
   cards: readonly TextCard[],
   context: { path: string | null; root: string | null; trusted: boolean },
   schemeOf: (card: TextCard) => 'light' | 'dark' | 'app' = () => 'light',
-): Promise<Map<string, Run[]>> {
-  const laid = new Map<string, Run[]>()
+): Promise<Map<string, Laid>> {
+  const laid = new Map<string, Laid>()
   if (!cards.length || typeof document === 'undefined') return laid
   const [{ mount, tick, unmount }, { CanvasNode: Card }] = await Promise.all([
     import('svelte'),
@@ -54,7 +64,7 @@ export async function laidOut(
     await tick()
     await document.fonts.ready
     await new Promise((done) => requestAnimationFrame(() => done(null)))
-    for (const { card, host } of mounted) laid.set(card.id, runsOf(host))
+    for (const { card, host } of mounted) laid.set(card.id, readOff(host))
   } finally {
     for (const one of mounted) one.done()
     stage.remove()
@@ -72,10 +82,10 @@ const fontOf = (style: CSSStyleDeclaration) => ({
   weight: Number.parseInt(style.fontWeight, 10) || 400,
   colour: style.color,
 })
-function runsOf(host: HTMLElement): Run[] {
+function readOff(host: HTMLElement): Laid {
   const node = host.querySelector<HTMLElement>('.node')
   const card = node?.querySelector<HTMLElement>('.card')
-  if (!node || !card) return []
+  if (!node || !card) return { runs: [], ticks: [] }
   const origin = node.getBoundingClientRect()
   const runs: Run[] = []
   const range = document.createRange()
@@ -139,7 +149,14 @@ function runsOf(host: HTMLElement): Run[] {
     }
     close()
   }
-  return [...runs, ...markersOf(card, origin)]
+  return { runs: [...runs, ...markersOf(card, origin)], ticks: ticksOf(card, origin) }
+}
+function ticksOf(card: HTMLElement, origin: DOMRect): Tick[] {
+  return Array.from(card.querySelectorAll<SVGPathElement>('svg.tick > path')).flatMap((path) => {
+    const at = path.getScreenCTM()
+    const done = path.parentElement?.ariaChecked === 'true'
+    return at ? [{ done, x: at.e - origin.left, y: at.f - origin.top, colour: getComputedStyle(path).fill }] : []
+  })
 }
 const RTL = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u
 const LETTER = /\p{L}/u
@@ -178,10 +195,11 @@ function markersOf(card: HTMLElement, origin: DOMRect): Run[] {
     const start = list instanceof HTMLOListElement ? list.start : 1
     const text = ordered ? `${start + Array.from(list.children).indexOf(item)}.` : '•'
     const width = text.length * font.size * 0.55
+    const tick = item.querySelector(':scope > svg.tick, :scope > p > svg.tick')
     runs.push({
       ...font,
       text,
-      x: first.left - origin.left - font.size * 0.5 - width,
+      x: (tick?.getBoundingClientRect() ?? first).left - origin.left - font.size * 0.5 - width,
       y: first.top - origin.top + ascentOf(style),
       width,
       italic: false,

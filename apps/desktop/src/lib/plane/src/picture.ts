@@ -57,6 +57,7 @@ export function styles(palette: Palette): string {
     .card p { margin: 0 0 6px }
     .card ul, .card ol { margin: 0 0 6px; padding-left: 1.2em }
     .card img { max-width: 100% }
+    .card svg.tick { vertical-align: -2px; fill: ${palette.line ?? '#d6d9de'} }
     .card code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em }
     .card a { color: ${palette.accent ?? '#4c6ef5'}; text-decoration: none }
     .label { font: 550 13px/1 ui-sans-serif, system-ui, sans-serif }

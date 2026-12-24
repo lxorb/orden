@@ -593,6 +593,10 @@
   .card.page :global(:is(ul, ol)) {
     padding-inline-start: 1.2em;
   }
+  .card.page :global(svg.tick) {
+    vertical-align: -2px;
+    fill: var(--line-strong);
+  }
   .card.page :global(img) {
     max-width: 100%;
   }

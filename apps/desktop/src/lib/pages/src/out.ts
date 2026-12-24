@@ -13,6 +13,7 @@ import {
   linkHostsRead,
   inlinedSvg,
   styles,
+  tickPath,
   type Faces,
   pdfFaces,
   inkSvg,
@@ -37,7 +38,7 @@ import {
   svgToPng,
 } from '../../pdf/src/api'
 import { deliver, printSheet, zipOf } from '../../files-out/src/api'
-import { laidOut, localFaces, type Run, type TextCard } from './laid'
+import { laidOut, type Laid, localFaces, type Run, type TextCard } from './laid'
 import { strokesOn } from './thumbs'
 import { escapeAll } from '@orden/markdown/html'
 import { stemOf } from '@orden/markdown/shown'
@@ -53,7 +54,7 @@ export interface PagesOut {
   shared?: string | null
   name: string
   trusted?: boolean
-  laid?: ReadonlyMap<string, Run[]>
+  laid?: ReadonlyMap<string, Laid>
   faces?: Faces
   scheme?: 'light' | 'dark' | 'app'
   reach: Reach
@@ -175,7 +176,7 @@ export function pageSvg(
     .map((node) => {
       const look = onPaper(node, papers) ? paperLook : palette
       return plain && node.type === 'text'
-        ? laidSvg(node, out.laid?.get(node.id) ?? [], look)
+        ? laidSvg(node, out.laid?.get(node.id) ?? NOT_LAID, look)
         : drawnNode(node, look, { ...out, plain })
     })
     .join('')
@@ -314,7 +315,7 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
             height: box.height,
           })
         } else if (card.type === 'text') {
-          await wordsPdf(lib, sheet, fonts, card, out.laid?.get(card.id) ?? [], page, palette)
+          await wordsPdf(lib, sheet, fonts, card, out.laid?.get(card.id) ?? NOT_LAID, page, palette)
         }
       }
       sheet.pushOperators(lib.popGraphicsState())
@@ -344,6 +345,7 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
   for (let index = carried - 1; index >= 0; index -= 1) doc.removePage(index)
   return new Uint8Array(await doc.save())
 }
+const NOT_LAID: Laid = { runs: [], ticks: [] }
 type PdfLib = typeof import('pdf-lib')
 type Sheet = import('pdf-lib').PDFPage
 type Font = import('pdf-lib').PDFFont
@@ -403,9 +405,9 @@ async function cardPdf(
   palette: Palette,
   glyphs: ReadonlySet<number>,
 ): Promise<Placed | null> {
-  const runs = card.type === 'text' ? (out.laid?.get(card.id) ?? []) : []
+  const laid = out.laid?.get(card.id) ?? NOT_LAID
   if (card.type === 'text') {
-    const spelled = runs.every((run) => Array.from(run.text).every((one) => glyphs.has(one.codePointAt(0) ?? -1)))
+    const spelled = laid.runs.every((run) => Array.from(run.text).every((one) => glyphs.has(one.codePointAt(0) ?? -1)))
     if (spelled) return null
   }
   const above = card.type === 'group' && card.label ? 24 : 0
@@ -414,13 +416,13 @@ async function cardPdf(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}"`,
     ` viewBox="${box.x} ${box.y} ${box.width} ${box.height}">`,
     `<style>${localFaces()}${styles(palette)}</style>`,
-    card.type === 'text' ? laidSvg(card, runs, palette) : drawnNode(card, palette, { ...out, plain: true }),
+    card.type === 'text' ? laidSvg(card, laid, palette) : drawnNode(card, palette, { ...out, plain: true }),
     '</svg>',
   ].join('')
   const png = await svgToPng(await inlinedSvg(svg, out.reach), box.width, box.height).catch(() => null)
   return png ? { image: await doc.embedPng(png), box } : null
 }
-function laidSvg(card: TextCard, runs: readonly Run[], palette: Palette): string {
+function laidSvg(card: TextCard, { runs, ticks }: Laid, palette: Palette): string {
   const edge = edgeOf(card, palette)
   const d = framePath(card.x, card.y, card.width, card.height)
   const wash = card.color === undefined ? '' : `<path d="${d}" fill="${edge}" fill-opacity="0.09"/>`
@@ -430,13 +432,19 @@ function laidSvg(card: TextCard, runs: readonly Run[], palette: Palette): string
   const halo = card.bare
     ? ` paint-order="stroke" stroke="${escapeAll(palette.bg ?? '#ffffff')}" stroke-width="3" stroke-linejoin="round"`
     : ''
+  const boxes = ticks
+    .map(
+      (tick) =>
+        `<path transform="translate(${round(card.x + tick.x)} ${round(card.y + tick.y)})" d="${tickPath(tick.done)}" fill="${escapeAll(tick.colour)}"/>`,
+    )
+    .join('')
   const lines = runs
     .map(
       (run) =>
         `<text font-family="${escapeAll(run.family)}" font-size="${run.size}" font-weight="${run.weight}"${run.italic ? ' font-style="italic"' : ''} fill="${escapeAll(run.colour)}"${halo} textLength="${round(run.width)}" lengthAdjust="spacingAndGlyphs"><tspan x="${round(card.x + run.x)}" y="${round(card.y + run.y)}">${escapeAll(run.text)}</tspan></text>`,
     )
     .join('')
-  return `<g>${frame}<svg x="${card.x}" y="${card.y}" width="${card.width}" height="${card.height}" viewBox="${card.x} ${card.y} ${card.width} ${card.height}" overflow="hidden">${lines}</svg></g>`
+  return `<g>${frame}<svg x="${card.x}" y="${card.y}" width="${card.width}" height="${card.height}" viewBox="${card.x} ${card.y} ${card.width} ${card.height}" overflow="hidden">${boxes}${lines}</svg></g>`
 }
 function round(value: number): number {
   return Math.round(value * 100) / 100
@@ -468,7 +476,7 @@ async function wordsPdf(
   sheet: Sheet,
   fonts: (run: Run) => Promise<Font>,
   card: TextCard,
-  runs: readonly Run[],
+  { runs, ticks }: Laid,
   page: PageNode,
   palette: Palette,
 ) {
@@ -487,6 +495,9 @@ async function wordsPdf(
     draw({ color: rgbOf(lib, '#ffffff'), borderWidth: 0 })
     if (card.color !== undefined) draw({ color: edge, opacity: 0.09, borderWidth: 0 })
     draw({ borderColor: edge, borderWidth: 1 })
+  }
+  for (const { done, x, y, colour } of ticks) {
+    sheet.drawSvgPath(tickPath(done), { x: left + x, y: -(top + y), color: rgbOf(lib, colour), borderWidth: 0 })
   }
   for (const run of runs) {
     const font = await fonts(run)
