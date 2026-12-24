@@ -5,7 +5,7 @@ import { Cadence, nextPassIn } from '../src/cadence'
 import { manages } from '../src/manages'
 import { hubDeviceOf, madeDeviceId } from '../src/made-device'
 import { accountOver } from '../src/transport'
-import { portProvided, providePort } from '@orden/contracts'
+import { portProvided, providePort, WELCOME, WELCOME_NAME } from '@orden/contracts'
 import {
   act,
   apart,
@@ -700,6 +700,21 @@ describe('a space met at sign-in whose notes differ on each side (#2371)', () =>
     }
     expect(here.engine.core.held.size).toBe(0)
     expect(view.texts[SEEDED[PLAN]?.id ?? '']).toBe(SEEDED[PLAN]?.text)
+  })
+  test('keeps one welcome note, the account’s, unless somebody wrote in the one here', async () => {
+    const theirs = '# Welcome to Orden\n\nin your account\n'
+    for (const [mine, both] of [
+      [WELCOME, false],
+      [`${WELCOME}mine\n`, true],
+    ] as const) {
+      const account = new ReferenceAccount(new Clock(), [{ id: 'n1', name: WELCOME_NAME, text: theirs }])
+      const here = await freshDevice(account, 'here', { [WELCOME_NAME]: mine })
+      expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
+      await here.engine.pass('sim')
+      const kept = both ? [theirs, mine] : [theirs]
+      expect([...here.disk.files.values()].sort()).toEqual(kept.sort())
+      expect(Object.values((await account.view()).texts).sort()).toEqual(kept.sort())
+    }
   })
   test('a binary file with other bytes on each side ends with both on the account and on this device', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
