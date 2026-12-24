@@ -13,13 +13,17 @@ import { MOST_NOTE_BYTES, seed, TOO_LARGE, webInvoke } from './commands'
 import { SCANNED_AT_ONCE } from './listing'
 import { rowsAt } from './store'
 
-const desk = vi.hoisted(() => ({ yes: false }))
-vi.mock('../../../platform/src/api', async (load) => ({
-  ...(await load<object>()),
-  get isDesktop() {
-    return desk.yes
-  },
-}))
+const desk = vi.hoisted(() => ({ yes: false, waits: true }))
+vi.mock('../../../platform/src/api', async (load) => {
+  const real = await load<typeof import('../../../platform/src/api')>()
+  return {
+    ...real,
+    get isDesktop() {
+      return desk.yes
+    },
+    whenQuiet: ((run, ms, most) => real.whenQuiet(run, desk.waits ? ms : 0, most)) as typeof real.whenQuiet,
+  }
+})
 interface Listed {
   name: string
   path: string
@@ -486,6 +490,18 @@ describe('reading a whole space for the link index', () => {
     expect(await kept()).toEqual(['/Notes/Plan.md'])
     await webInvoke('delete_space', { path: '/Notes' })
     expect(await kept()).toEqual([])
+  })
+  test('waits for no cache that does not answer, neither with a save nor with what the notes say', async () => {
+    await new Promise((done) => (indexedDB.deleteDatabase('orden-scans').onsuccess = done))
+    const open = indexedDB.open.bind(indexedDB)
+    const stuck = vi
+      .spyOn(indexedDB, 'open')
+      .mockImplementation((name, version) => (name === 'orden-scans' ? ({} as IDBOpenDBRequest) : open(name, version)))
+    await write('/Notes/Plan.md', '# Plan')
+    desk.waits = false
+    expect((await scan()).notes.map((one) => one.headings)).toEqual([['Plan']])
+    desk.waits = true
+    stuck.mockRestore()
   })
   test('learns what an older listing did not know, takes its word on no plane, and reads by it from then on', async () => {
     for (let at = 0; at < 200; at++) await write(numbered(at), page)
