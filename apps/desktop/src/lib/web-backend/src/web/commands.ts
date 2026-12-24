@@ -608,8 +608,8 @@ export async function seed(first?: () => void): Promise<boolean> {
     return false
   }
   first?.()
+  markSeedSpace(`/${WELCOME_SPACE}`)
   await rows.write(WELCOME_PATH, { content: WELCOME })
   await markSeeded()
-  markSeedSpace(`/${WELCOME_SPACE}`)
   return true
 }
