@@ -131,7 +131,7 @@ describe('words no file has yet', () => {
       olds.unshift(localStorage.getItem(KEY)!)
     }
     const back: Draft[] = []
-    for (const _start of [1, 2]) {
+    for (let starts = 0; starts < 2; starts++) {
       localStorage.setItem(KEY, olds[at]!)
       await startAgain()
       const found = await wordsBack()
@@ -148,7 +148,7 @@ describe('words no file has yet', () => {
       await onlyNames()
       olds.unshift(localStorage.getItem(KEY)!)
     }
-    for (const _start of [1, 2]) {
+    for (let starts = 0; starts < 2; starts++) {
       localStorage.setItem(KEY, olds[at]!)
       await startAgain()
       expect((await wordsBack()).filter((one) => one.dirty || one.doc)).toEqual([])

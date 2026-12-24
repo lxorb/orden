@@ -60,8 +60,8 @@ let landedAt = 0
 const saved = new Map<string, number>()
 let newest: Said | null = null
 const WRITES_OF_A_START = 2 ** 32
-const nextStart = (...written: number[]) =>
-  (Math.floor(Math.max(...written) / WRITES_OF_A_START) + 1) * WRITES_OF_A_START
+const nextStart = (one: number, other = 0) =>
+  (Math.floor(Math.max(one, other) / WRITES_OF_A_START) + 1) * WRITES_OF_A_START
 let count = 0
 let turn: Promise<unknown> = Promise.resolve()
 let refused = false
@@ -168,15 +168,16 @@ export function writeSession(key: string, state: object): Promise<boolean> {
   said.done = settled.then((own) => (newest && said !== newest ? newest.done : own))
   return sure ? Promise.resolve(true) : said.done
 }
-const lastWords = (storeIsLater: boolean, said: Words | undefined, row: Words | null | undefined) =>
+type Named = Words | (Omit<Words, 'doc'> & { doc?: undefined })
+const lastWords = (storeIsLater: boolean, said: Named | undefined, row: Words | null | undefined) =>
   storeIsLater || said?.doc === undefined ? row : said
 function named(key: string) {
   const names = new Map<string, number>()
-  const drafts: Words[] = []
+  const drafts: Named[] = []
   const session = parsed(storedText(key), (_name, value: unknown) => {
     if (!isRecord(value) || !isString(value.share) || !isString(value.name)) return value
     names.set(value.share, isNumber(value.since) ? value.since : 0)
-    drafts.push(value as unknown as Words)
+    drafts.push(value as unknown as Named)
     return value
   })
   const filled = (rows: ReadonlyMap<string, Words | null>, later: boolean) => {
