@@ -307,10 +307,8 @@ export class Saving {
     const asked = note.path
     if (asked === null || !holdsWords(note.kind)) return { kind: 'gone', why: 'it has no file of words' }
     const content = note.text
-    const before = note.firstVersion()
-    if (before?.trim() && before !== content) {
-      await versionKept(asked, before)
-    }
+    const before = note.firstVersion
+    if (before !== null && before !== content) await versionKept(asked, before)
     const across = await writer()
     for (let hold = this.holdOver(note); hold; hold = this.holdOver(note)) {
       if (waited && hold.asks) {

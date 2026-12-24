@@ -158,10 +158,8 @@ export class NoteDoc {
     if (text.length > TITLE_CHARS) return false
     return text.sliceString(0, TITLE_CHARS).trim().length === 0
   }
-  firstVersion(): string | null {
-    const before = this.before
-    this.before = null
-    return before
+  get firstVersion(): string | null {
+    return this.before
   }
   private retitle() {
     if (!this.unnamed) return

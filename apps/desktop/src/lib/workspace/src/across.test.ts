@@ -641,7 +641,7 @@ describe('a file with CRLF endings', () => {
   })
   test('the first write still keeps the file as it was', () => {
     const doc = new NoteDoc({ kind: 'note', path: PATH, name: 'Both.md', text: CRLF, dirty: false }, () => undefined)
-    expect(doc.firstVersion()).toBe(CRLF)
+    expect(doc.firstVersion).toBe(CRLF)
   })
   test('a clean window hears the other, and what it types afterwards is still owed', async () => {
     const { wires, disk, a, b } = twoWindows(CRLF)
@@ -848,7 +848,7 @@ describe('a merge that throws does not stop the saving', () => {
     disk.set(PATH, `${BASE}NEWER`)
     return a.save(note).then(() => {
       restore()
-      expect(note.firstVersion()).toBe(BASE)
+      expect(note.firstVersion).toBe(BASE)
     })
   })
   test('where nothing will take them, the write says so rather than saying nothing', async () => {
