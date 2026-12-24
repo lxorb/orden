@@ -28,12 +28,13 @@ export function pagesOf(totalHeight: number, pageHeight: number | null | undefin
 interface Size {
   width: number
   height: number
+  rem: string
 }
 export function svgOf(html: string, size: Size, background: string) {
   const page = wellFormed(html).documentElement
   const scheme = escapeAll(page.dataset.theme ?? 'light')
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" data-theme="${scheme}" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" data-theme="${scheme}" style="font-size: ${size.rem}" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}">`,
     `<rect width="100%" height="100%" fill="${escapeAll(background)}" />`,
     '<foreignObject width="100%" height="100%">',
     written(page),
@@ -68,7 +69,11 @@ async function measured(html: string, width: number): Promise<Size> {
     await inside.fonts.ready.catch(() => undefined)
     await Promise.all([...inside.images].map(decoded))
     const { scrollHeight, scrollWidth } = inside.documentElement
-    return { width: Math.max(scrollWidth, width), height: Math.max(scrollHeight, inside.body.scrollHeight, 1) }
+    return {
+      width: Math.max(scrollWidth, width),
+      height: Math.max(scrollHeight, inside.body.scrollHeight, 1),
+      rem: getComputedStyle(inside.documentElement).fontSize,
+    }
   } finally {
     frame.remove()
   }
