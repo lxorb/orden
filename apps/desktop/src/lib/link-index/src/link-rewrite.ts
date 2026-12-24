@@ -1,8 +1,12 @@
+import { COVER_KEY, withCover } from '@orden/markdown/cover'
+import { frontMatterValue } from '@orden/markdown/front-matter'
 import {
+  decodeTarget,
   embedSize,
   encodeTarget,
   findLinks,
   type FoundLink,
+  isNoteTarget,
   isTabFile,
   wikilinkCannotName,
 } from '@orden/markdown/links'
@@ -27,6 +31,16 @@ export const rewriteLinks = (
   move: Move,
   points: (link: FoundLink) => boolean,
 ): string | null => retargetLinks(text, source, (link) => (points(link) ? move.to : null))
+const LINKED = /^!?\[/
+function coverRetargeted(text: string, source: string, to: (link: FoundLink) => string | Placed | null): string {
+  if (LINKED.test(frontMatterValue(text, COVER_KEY) ?? '')) return text
+  return withCover(text, (src) => {
+    const at = { from: 0, to: 0, targetFrom: 0, targetTo: 0, line: 0, alias: null, heading: null, block: null }
+    const link: FoundLink = { ...at, kind: 'markdown', embed: true, target: decodeTarget(src) }
+    const there = isNoteTarget(src) ? to(link) : null
+    return there === null ? null : targetFor(link, source, there)
+  })
+}
 export function retargetLinks(
   text: string,
   source: string,
@@ -51,8 +65,9 @@ export function retargetLinks(
       edits.push({ from: at, to: at, insert: `${bar}${shown}` })
     }
   }
-  if (!edits.length) return null
-  return appliedEdits(text, matterEdits(text, edits))
+  const linked = edits.length ? appliedEdits(text, matterEdits(text, edits)) : text
+  const after = coverRetargeted(linked, source, to)
+  return after === text ? null : after
 }
 const OTHER_WIKILINKS = /\[\[[^\]\n]*\]\]/g
 export function inTableRow(text: string, from: number, to: number): boolean {
