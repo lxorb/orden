@@ -8,8 +8,8 @@ import { matterEdits } from '@orden/markdown/matter-edits'
 import { sought } from '@orden/markdown/words'
 import { inCode } from '../code'
 import { bestShown } from './best-shown'
-import { blockNamer } from './block-namer'
 import {
+  blockNamer,
   about,
   fuzzy,
   type LinkWrite,

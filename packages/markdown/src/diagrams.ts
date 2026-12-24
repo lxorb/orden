@@ -1,6 +1,13 @@
 import { escape } from './html'
 
 export const DIAGRAM_LANGUAGES: ReadonlySet<string> = new Set(['mermaid', 'flow', 'sequence'])
+export const RENDERED_LANGUAGES: ReadonlySet<string> = new Set([
+  ...DIAGRAM_LANGUAGES,
+  'chart',
+  'query',
+  'tasks',
+  'base',
+])
 export const isDiagram = (language: string): boolean => DIAGRAM_LANGUAGES.has(language.toLowerCase())
 export type DiagramScheme = 'light' | 'dark'
 export const DIAGRAM_SCHEMES: readonly DiagramScheme[] = ['light', 'dark']

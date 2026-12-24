@@ -35,11 +35,11 @@ import { coverMover, keptCoverExtension } from './live-preview/kept-cover'
 import { measuring } from './measure-again'
 import { noteTitle, type TitleMount, upIntoTitle } from './note-title'
 import { trustedMarkup } from './markup'
-import { blockNamer } from './wikilink/block-namer'
 import { noteCarrier, noteDrops } from './wikilink/drop'
 import { noteClicks } from './wikilink/follow'
 import { notePreviews, type PreviewMount, previewEditor } from './wikilink/hover'
 import {
+  blockNamer,
   type LinkWrite,
   linkWriter,
   type NoteIndex,

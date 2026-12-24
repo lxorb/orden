@@ -1,6 +1,6 @@
 import { untilLoaded } from '@orden/contracts'
 import { MOST_EMS } from '@orden/markdown/engines'
-import { RENDERED_LANGUAGES } from '../fence-kinds'
+import { RENDERED_LANGUAGES } from '@orden/markdown/diagrams'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
 import { element } from '../element'
 import type { BaseAsk, NoteIndex } from '../wikilink/notes'

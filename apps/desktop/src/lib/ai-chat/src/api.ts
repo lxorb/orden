@@ -1,5 +1,6 @@
 import { pressLoaded } from '@orden/contracts'
 import type { SidebarPart } from '@orden/contracts'
+import { setAiRunner } from '@orden/editor'
 import { archiveTool, chatsUnread, lookAtLaunch } from './unread.svelte'
 export type { Listed } from './commands/todos'
 export type { Panel, PanelCommand } from './commands/types'
@@ -12,8 +13,13 @@ export type { ChatHost } from './store/chat.svelte'
 export type { Source } from './store/citations'
 export type { Mention, MentionKind, Row } from './store/mentions'
 export type { TaskTool } from './store/prefs'
-export { installAiRunner } from './ask'
 export { chatsUnread, lookAtLaunch }
+export function installAiRunner() {
+  setAiRunner(async (ask, signal) => {
+    const { answer } = await import('./answering')
+    await answer(ask, signal)
+  })
+}
 export function askQuickly(): void {
   void pressLoaded(() => import('./quick.svelte')).then(({ quick }) => quick.show())
 }

@@ -90,6 +90,7 @@ export interface LinkWrite {
   shown?: string | null
   file?: string | null
 }
+export const blockNamer = given<(path: string, line: number) => Promise<string | null>>(() => Promise.resolve(null))
 export const linkWriter = given<(target: LinkWrite) => string>(wikilinkFor)
 function wikilinkFor(target: LinkWrite): string {
   const inner = target.fragment ? `${target.name}#${target.fragment}` : target.name
