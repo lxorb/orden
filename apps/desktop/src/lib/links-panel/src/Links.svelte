@@ -36,10 +36,10 @@
   })
   const follows = (_value: unknown) => undefined
   const read = loadedFor(
-    () => (root ? path : null),
-    (of) => {
+    () => (root && path ? `${links.locksSeen()}\n${path}` : null),
+    () => {
       follows(links.version)
-      return links.unlinked(of, root ?? '')
+      return links.unlinked(path ?? '', root ?? '')
     },
   )
   const mentions = $derived(read.now?.value ?? [])
