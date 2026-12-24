@@ -82,11 +82,14 @@ impl<'a> Note<'a> {
 }
 fn blanked(body: &str) -> (Option<String>, Vec<Region>) {
     static PICTURE: Written =
-        Written::new(&[";base64,"], "^data:image/[A-Za-z0-9_.+;=-]{1,99};base64,");
+        Written::new(&["data:image/"], "^data:image/[A-Za-z0-9_.+;=-]{1,99};base64,");
     let mut pictures = Vec::new();
     let mut seen = String::new();
     let mut at = 0;
     for (start, _) in body.match_indices("data:image/") {
+        if start < at {
+            continue;
+        }
         let Some(head) = body.get(start..).and_then(|rest| PICTURE.find(rest)) else {
             continue;
         };

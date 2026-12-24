@@ -26,9 +26,9 @@ const LAST_WITH_CASE: char = '\u{1ffff}';
 static CASES: LazyLock<HashMap<char, Set>> = LazyLock::new(|| {
     let mut alike = HashMap::<char, Set>::new();
     for one in '\0'..=LAST_WITH_CASE {
-        let folds = lower(upper(one));
-        if folds != one && one != '\u{131}' {
-            alike.entry(folds).or_insert_with(|| vec![(folds, folds)]).push((one, one));
+        let into = folds(one);
+        if into != one {
+            alike.entry(into).or_insert_with(|| vec![(into, into)]).push((one, one));
         }
     }
     alike
@@ -42,6 +42,13 @@ fn upper(one: char) -> char {
 }
 fn lower(one: char) -> char {
     alone(one.to_lowercase(), one)
+}
+fn folds(one: char) -> char {
+    if one == '\u{131}' {
+        one
+    } else {
+        lower(upper(one))
+    }
 }
 fn after(one: char) -> Option<char> {
     (one..=char::MAX).nth(1)
@@ -77,8 +84,10 @@ pub(crate) fn not(set: Set) -> Set {
 pub(crate) fn folded(set: Set) -> Set {
     let mut set = merged(set);
     let held = |(one, _): &(char, char)| holds(&set, *one);
-    let more: Set =
-        CASES.values().filter(|alike| alike.iter().any(held)).flatten().copied().collect();
+    let more: Set = match *set {
+        [(one, last)] if one == last => CASES.get(&folds(one)).cloned().unwrap_or_default(),
+        _ => CASES.values().filter(|alike| alike.iter().any(held)).flatten().copied().collect(),
+    };
     set.extend(more);
     merged(set)
 }

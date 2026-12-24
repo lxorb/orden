@@ -266,6 +266,7 @@ pub(crate) fn without_comments(
                 *inside = Some("%%");
             }
             "%%" => shown.push_str(mark),
+            _ if mark.starts_with('\\') => shown.push_str(mark),
             _ => {
                 let (code, words) =
                     after.split_at_checked(code_end(mark, after)).unwrap_or_default();
@@ -463,7 +464,7 @@ fn expanded(line: &str) -> Cow<'_, str> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{code_spans, rows, CodeLine, NoteLines};
+    use super::{code_spans, rows, without_comments, CodeLine, NoteLines};
 
     #[test]
     fn a_code_span_closes_at_the_next_run_as_long_as_the_one_that_opened_it() {
@@ -474,6 +475,17 @@ mod tests {
         assert_eq!(spans(r"\`a` b` ```"), [(3, 7)]);
         assert_eq!(spans(r"\``\`` `a`"), [(2, 8)]);
         assert_eq!(spans("`a ``b ``` c"), []);
+    }
+    #[test]
+    fn a_letter_escaped_in_a_line_opens_no_code_that_would_keep_a_comment() {
+        for (line, shown) in [
+            (r"\* a %%[[Hidden]]%% ``c``", r"\* a  ``c``"),
+            (r"\é %%b%% ```c```", r"\é  ```c```"),
+            (r"\` <!-- b --> `c`", r"\`  `c`"),
+            ("`` %%b%% ``", "`` %%b%% ``"),
+        ] {
+            assert_eq!(without_comments(line, &mut None, false), shown, "{line}");
+        }
     }
     #[test]
     fn every_parser_of_a_fence_reads_the_one_table() {
