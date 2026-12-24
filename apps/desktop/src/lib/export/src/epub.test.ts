@@ -283,10 +283,13 @@ describe('the parts', () => {
     expect(book.sections[1]).toContain('<section class="footnotes">')
     expect(book.sections[1]).toContain('The note.')
   })
-  test('point a link at the file the id it names is in', () => {
+  test('point a link at the file the id it names is in', async () => {
     expect(book.sections[0]).toContain('href="section-2.xhtml#fn-1"')
     expect(book.sections[0]).toContain('href="#handbook"')
     expect(book.sections[1]).toContain('href="section-1.xhtml#fnref-1"')
+    const body = '<h1>A</h1><p><a href="#%C3%BCber">x</a></p><h1 id="über">B</h1>'
+    const { sections } = await openBook(await toEpub({ ...BASE, body }))
+    expect(sections[0]).toContain('href="section-2.xhtml#%C3%BCber"')
   })
   test('carry the maths as KaTeX drew it', () => {
     expect(book.sections[0]).toContain('<span class="math-inline"')
