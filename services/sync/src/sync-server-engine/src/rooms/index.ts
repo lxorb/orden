@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import {
   askObject,
+  cacheRow,
   type Env,
   erasedOf,
   hooks,
@@ -112,15 +113,21 @@ export async function askRoom(
   const answer = askObject(env.ROOMS, target.id, request, undefined, Date.now() + ROOM_PATIENCE)
   return await inTime(answer, ROOM_PATIENCE)
 }
+const WOKEN = 'room-woken'
 const WOKEN_AT_MOST = 100
+const WOKEN_FOR = 365 * 24 * 60 * 60 * 1000
 export async function wakeMissed(env: Env): Promise<void> {
   const { results } = await env.DB.prepare(
-    `select * from notes where epoch_base = ? and version = 1 and size > 0 and deleted = 0
-        and kind not in ('canvas', 'pages') limit ?`,
+    `select * from notes where epoch > 1 and epoch_base = ?1 and hash <> ?1 and deleted = 0
+        and kind not in ('canvas', 'pages')
+        and not exists (select 1 from cached where scope = ?2 and key = notes.id) limit ?3`,
   )
-    .bind(EMPTY_HASH, WOKEN_AT_MOST)
+    .bind(EMPTY_HASH, WOKEN, WOKEN_AT_MOST)
     .all<Note>()
-  await inRounds(results, (one) => askRoom(env, one, 'pull', frame({})))
+  await inRounds(results, async (one) => {
+    const answer = await askRoom(env, one, 'pull', frame({}))
+    if (answer instanceof Response && answer.ok) await cacheRow(env, WOKEN, one.id, '', WOKEN_FOR).run()
+  })
 }
 export async function ingestInto(
   env: Env,

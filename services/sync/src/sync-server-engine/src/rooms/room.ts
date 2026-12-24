@@ -92,6 +92,7 @@ export interface Held {
   kind: RoomKind
   version?: number
   hash?: string
+  saves?: true
   epoch?: number
   epochBase?: string
   snapshot?: number
@@ -127,6 +128,7 @@ function heldIn(value: unknown): Held | null {
     kind: kindOf(held.kind),
     ...(typeof held.version === 'number' ? { version: held.version } : {}),
     ...(typeof held.hash === 'string' && held.hash ? { hash: held.hash } : {}),
+    ...(held.saves === true ? { saves: true } : {}),
     ...(typeof held.epoch === 'number' ? { epoch: held.epoch } : {}),
     ...(typeof held.epochBase === 'string' ? { epochBase: held.epochBase } : {}),
     ...(typeof held.snapshot === 'number' ? { snapshot: held.snapshot } : {}),
@@ -562,6 +564,7 @@ export class NoteRoom implements DurableObject {
     if (row?.epoch) {
       if (!loaded) await this.startEpoch(held, row, null)
       else if (held.epoch !== row.epoch) await this.startEpoch(held, row, await this.carried(held))
+      else if (held.saves) Object.assign(held, { version: row.version, hash: row.hash })
       else await this.takeMissed(held, row)
     } else if (!loaded) {
       const file = await this.fileText(held, row)
@@ -584,8 +587,8 @@ export class NoteRoom implements DurableObject {
     if (waiting.length) this.send(syncStep1(this.state.doc), null)
   }
   private async takeMissed(held: Held, row: Note): Promise<void> {
-    if (held.epochBase !== EMPTY_HASH || held.version !== row.version || held.hash === row.hash) return
-    if (row.deleted || held.kind !== 'words') return
+    if ((held.epoch ?? 0) <= 1 || held.epochBase !== EMPTY_HASH || held.hash !== EMPTY_HASH) return
+    if (row.hash === EMPTY_HASH || row.deleted || held.kind !== 'words') return
     const file = await this.fileText(held, row)
     if ((await sha256(file)) !== row.hash) return
     const text = unixLines(file)
@@ -811,6 +814,10 @@ export class NoteRoom implements DurableObject {
       if (!document && held.version !== undefined && file.version !== held.version) {
         await this.keptBeside(file, settled, held.kind)
       }
+      if (document && !held.saves) {
+        held.saves = true
+        await this.ctx.storage.put('note', held)
+      }
       const device = this.settlingDevice
       const saved = await saveNote(this.env, file, settled, this.settling, {
         ...(document ? { epoch: held.epoch ?? 0 } : {}),
@@ -913,6 +920,7 @@ export class NoteRoom implements DurableObject {
     else delete held.lines
     held.hash = await sha256(this.written(held))
     delete held.snapshot
+    delete held.saves
     const update = ingested(held.kind, this.state.doc, held.noteId, seeded, target)
     if (update) Y.applyUpdateV2(this.state.doc, update, PUSHED)
     if (carried !== null) this.state.changedAt = wroteAt
