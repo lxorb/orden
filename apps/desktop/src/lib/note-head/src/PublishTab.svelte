@@ -3,7 +3,7 @@
   import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import Scan from 'lucide/dist/esm/icons/scan.mjs'
-  import { account, api, type PublishedView } from '../../accounts/src/api'
+  import { account, api, type PublishedView, type PublishOptions } from '../../accounts/src/api'
   import { workspace } from '../../workspace/src/api'
   import { agoShort, copyText, Switch } from '../../ui-controls/src/api'
   import { canShareItem, syncedIds } from '../../sharing/src/api'
@@ -15,47 +15,25 @@
   const drawn = $derived(kind === 'canvas' || kind === 'pages')
   let root = $state<HTMLElement | null>(null)
   function view(): PublishedView | undefined {
-    if (!drawn) return undefined
-    const camera = workspace.tabs.find((one) => one.path === path)?.camera
+    const camera = drawn ? workspace.tabs.find((one) => one.path === path)?.camera : undefined
     if (!camera) return undefined
-    const box = root?.closest('.card')?.getBoundingClientRect()
-    return {
-      x: camera.x,
-      y: camera.y,
-      scale: camera.scale,
-      width: Math.round(box?.width ?? 1200),
-      height: Math.round(box?.height ?? 800),
-    }
+    const { x, y, scale } = camera
+    const { width, height } = root?.closest('.card')?.getBoundingClientRect() ?? { width: 1200, height: 800 }
+    return { x, y, scale, width: Math.round(width), height: Math.round(height) }
   }
   const ids = $derived(syncedIds(path))
-  const may = $derived(canShareItem(path))
   const kept = $derived(protection.covering(path).length > 0)
-  const published = $derived(ids ? publishing.of(ids.note) : null)
-  const busy = $derived(publishing.working !== null)
-  let page = $state<string | null>(null)
-  let missing = $state(false)
-  const dark = () => document.documentElement.dataset.theme === 'dark'
+  const { published, working, error } = $derived(publishing.of(ids?.note))
+  const still = $derived(working || !ids || !canShareItem(path))
+  let page = $state.raw<Promise<string> | null>(null)
   $effect(() => {
-    const here = ids
     const { me } = account
-    const stamp = published?.updatedAt ?? 0
-    page = null
-    missing = false
-    if (!here || !me || stamp < 0 || kept) return
-    let gone = false
-    api
-      .publishPreview(me, here.space, here.note, dark() ? 'dark' : 'light', published ? undefined : view())
-      .then((html) => {
-        if (!gone) page = html
-      })
-      .catch(() => {
-        if (!gone) missing = true
-      })
-    return () => {
-      gone = true
-    }
+    const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+    const camera = published ? undefined : view()
+    page = ids && me && !kept ? api.publishPreview(me, ids.space, ids.note, theme, camera) : null
   })
-  const address = (url: string) => url.replace(/^https?:\/\//, '')
+  const publish = (options?: Partial<PublishOptions>, camera?: PublishedView) =>
+    ids && void publishing.publish(ids, options, camera)
   const OPTIONS = [
     ['byline', 'Show my name'],
     ['indexed', 'Search engines can find it'],
@@ -65,13 +43,13 @@
 <span class="anchor" bind:this={root} hidden></span>
 {#if kept}
   <p class="kept">{NOT_PUBLISHED}</p>
-{:else if publishing.error}
-  <p class="wrong">{publishing.error}</p>
+{:else if error}
+  <p class="wrong">{error}</p>
 {/if}
 {#if published}
   <div class="live">Published<small>{agoShort(published.publishedAt, 'en')}</small></div>
   <div class="orden-field url">
-    <span class="addr">{address(published.url)}</span>
+    <span class="addr">{published.url.replace(/^https?:\/\//, '')}</span>
     <button
       class="icon"
       type="button"
@@ -88,23 +66,18 @@
 {/if}
 {#if !kept}
   <div class="preview" class:small={!!published}>
-    {#if page}
-      <iframe title="Preview" srcdoc={page} sandbox="" tabindex="-1"></iframe>
-    {:else}
-      <span class="quiet">{missing ? 'No preview' : ''}</span>
-    {/if}
+    {#await page then html}
+      {#if html}<iframe title="Preview" srcdoc={html} sandbox="" tabindex="-1"></iframe>{/if}
+    {:catch}
+      <span class="quiet">No preview</span>
+    {/await}
   </div>
 {/if}
 {#if published}
   {#each OPTIONS as [key, label] (key)}
     <div class="option">
       <span class="name">{label}</span>
-      <Switch
-        on={published.options[key]}
-        {label}
-        disabled={busy || !may}
-        onchange={(on: boolean) => ids && void publishing.publish(ids.space, ids.note, { [key]: on })}
-      />
+      <Switch on={published.options[key]} {label} disabled={still} onchange={(on: boolean) => publish({ [key]: on })} />
     </div>
   {/each}
   <div class="foot">
@@ -112,8 +85,8 @@
       <button
         class="orden-button is-quiet is-soft unpublish"
         type="button"
-        disabled={busy || !may}
-        onclick={() => ids && void publishing.publish(ids.space, ids.note, undefined, view())}
+        disabled={still}
+        onclick={() => publish(undefined, view())}
       >
         <Icon icon={Scan} />Use this view
       </button>
@@ -121,30 +94,21 @@
     <button
       class="orden-button is-quiet is-soft unpublish"
       type="button"
-      disabled={busy || !may}
-      onclick={() => ids && void publishing.unpublish(ids.space, ids.note)}
+      disabled={still}
+      onclick={() => ids && void publishing.unpublish(ids)}
     >
       Unpublish
     </button>
   </div>
 {:else if !kept}
-  <button
-    class="orden-button publish"
-    type="button"
-    disabled={busy || !may || !ids}
-    onclick={() => ids && void publishing.publish(ids.space, ids.note, undefined, view())}
-  >
+  <button class="orden-button publish" type="button" disabled={still} onclick={() => publish(undefined, view())}>
     <Icon icon={Globe} />Publish
   </button>
 {/if}
 
 <style>
-  .wrong {
-    margin: 0 0 var(--space-2);
-    color: var(--danger);
-    font-size: var(--text-sm);
-  }
-  .kept {
+  .kept,
+  .quiet {
     margin: 0;
     color: var(--muted);
     font-size: var(--text-sm);
@@ -217,10 +181,6 @@
     transform: scale(0.5);
     transform-origin: top left;
     pointer-events: none;
-  }
-  .quiet {
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
   .option {
     display: flex;
