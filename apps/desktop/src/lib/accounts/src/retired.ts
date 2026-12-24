@@ -42,9 +42,8 @@ export function retiredSecrets(sealed: readonly string[]): string[] {
 }
 export async function forgetRetiredChats(world: RetiredWorld): Promise<void> {
   if (storedText(CLEARED) !== null) return
-  const sealed = await world.sealedNames().catch(() => [])
-  for (const name of retiredSecrets(sealed)) await world.forgetSecret(name).catch(() => undefined)
-  for (const name of DATABASES) await world.dropDatabase(name).catch(() => undefined)
+  for (const name of retiredSecrets(await world.sealedNames())) await world.forgetSecret(name)
+  for (const name of DATABASES) await world.dropDatabase(name)
   forget(ACCOUNTS)
   keep(CLEARED, '1')
 }

@@ -3,7 +3,7 @@ import { retireChats } from './accounts/src/api'
 import { writer } from './documents/src/api'
 import { eachInTurn, type Step, startup, type Stops } from './launch/src/api'
 import { noteParts } from './note-parts'
-import { isDesktop, isNative, log, platform } from './platform/src/api'
+import { isDesktop, isNative, log, platform, quietly } from './platform/src/api'
 import { carryScratchpad, carrySyncStores, convertAll, keepWorking } from './web-backend/src/api'
 import { oneWindow } from './web-tab/src/api'
 import { blankTabs, featureGates, outsideHearing, workspace } from './workspace/src/api'
@@ -63,7 +63,7 @@ function startRight(stops: Stops): void {
   })
   void retireChats()
     .then((one) => one.forgetRetiredChatsHere())
-    .catch(() => undefined)
+    .catch(quietly)
   if (__ORDEN_APP__ === 'orden') {
     void untilLoaded(() => import('./tasks-model/src/api')).then(({ startTodos }) => startTodos())
     void untilLoaded(() => import('./todo-reminders/src/api')).then((one) => one.startTodoReminders())

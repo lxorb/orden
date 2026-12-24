@@ -57,6 +57,16 @@ describe('an update on a device with linked chat accounts', () => {
     await forgetRetiredChats(said)
     expect(asked()).toBe(1)
   })
+  test('is cleared again at the next start while a secret could not be forgotten', async () => {
+    localStorage.clear()
+    localStorage.setItem('orden:chat-accounts', JSON.stringify(LINKED))
+    const { said, forgot } = world()
+    const locked = { ...said, forgetSecret: () => Promise.reject(new Error('the keyring is locked')) }
+    await expect(forgetRetiredChats(locked)).rejects.toThrow('locked')
+    await forgetRetiredChats(said)
+    expect(forgot).toContain(secretName('whatsapp', '41790000001', 'token'))
+    expect(localStorage.getItem('orden:chat-accounts')).toBeNull()
+  })
   test('with nothing linked asks the vault for nothing', async () => {
     const { said, forgot } = world()
     said.sealedNames = () => Promise.resolve([])
