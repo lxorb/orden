@@ -5,6 +5,7 @@ import { unawaited } from '@orden/contracts'
 import { everyInFront, sentQuiet, retrying, log } from '../../platform/src/api'
 import { passOn } from '../../gates/src/api'
 import { hub } from '../../sync-client/src/api'
+import { startClearing } from './clipboard'
 import { deviceRows } from './device-rows'
 import { type Outcome, syncOnce } from './exchange'
 import { pass } from './store.svelte'
@@ -116,6 +117,7 @@ export function startPassSync(): void {
   hub.on('pass', now)
   hub.opened(now)
   everyInFront(now, EVERY)
+  startClearing()
   if (typeof window !== 'undefined') {
     window.addEventListener('focus', now)
     window.addEventListener('online', now)

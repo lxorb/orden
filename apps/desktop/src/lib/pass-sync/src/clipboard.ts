@@ -1,34 +1,80 @@
 import { unawaited } from '@orden/contracts'
 import { sha256Hex } from '@orden/pass/digest'
 import { copyText } from '../../ui-controls/src/api'
-import { waited } from '../../platform/src/api'
+import {
+  forget,
+  heardElsewhere,
+  keep,
+  type Later,
+  log,
+  secrets,
+  storedText,
+  whenQuiet,
+  whenReached,
+} from '../../platform/src/api'
 
 export interface Clipboard {
   read(): Promise<string>
   write(text: string): Promise<void>
 }
-const system: Clipboard = { read: () => navigator.clipboard.readText(), write: copyText }
-let copies = 0
+const system: Clipboard = {
+  read: () => navigator.clipboard.readText(),
+  write: (text) => (text ? copyText(text) : navigator.clipboard.writeText('')),
+}
+const DUE = 'orden:pass-copied'
+const COPIED = 'pass-copied'
+const MARK = 4
+const LONGEST = 2 ** 31 - 1
 let copied: string | null = null
+let later: Later | undefined
 export function isPassSecret(text: string): boolean {
   return copied !== null && text !== '' && sha256Hex(text) === copied
 }
-async function stillHolds(digest: string, clipboard: Clipboard): Promise<boolean> {
+async function noted(mark: string | null): Promise<void> {
   try {
-    return sha256Hex(await clipboard.read()) === digest
-  } catch {
-    return true
+    const { secretsGuarded, writeSecret, forgetSecret } = await secrets()
+    if (secretsGuarded()) await (mark === null ? forgetSecret(COPIED) : writeSecret(COPIED, mark))
+  } catch (error) {
+    log('warn', `pass: what was copied is not noted: ${String(error)}`)
   }
 }
-async function clearLater(digest: string, seconds: number, clipboard: Clipboard, copy: number) {
-  await waited(seconds * 1000)
-  if (copy !== copies || !(await stillHolds(digest, clipboard))) return
-  await clipboard.write('').catch(() => undefined)
+async function marksOwed(): Promise<string[]> {
+  const { secretsGuarded, readSecret } = await secrets()
+  const kept = secretsGuarded() ? await readSecret(COPIED).catch(() => null) : null
+  return [kept, copied].filter((one) => one !== null)
+}
+export async function clearedWhenDue(clipboard: Clipboard = system, isOnTime = false): Promise<void> {
+  later?.cancel()
+  const due = storedText(DUE)
+  if (due === null) return
+  const wait = Number(due) - Date.now()
+  if (wait > 0) {
+    later = whenQuiet(() => unawaited(clearedWhenDue(clipboard, true)), Math.min(wait, LONGEST))
+    later()
+    return
+  }
+  const marks = await marksOwed()
+  const now = await clipboard.read().then(sha256Hex, () => null)
+  if (!marks.length || storedText(DUE) !== due || (now === null && !isOnTime)) return
+  try {
+    if (now === null || marks.some((mark) => now.startsWith(mark))) await clipboard.write('')
+  } catch {
+    return
+  }
+  if (storedText(DUE) !== due) return
+  forget(DUE)
+  await noted(null)
 }
 export async function copySecret(text: string, seconds: number, clipboard: Clipboard = system): Promise<void> {
-  const copy = ++copies
-  const digest = sha256Hex(text)
-  copied = digest
-  await clipboard.write(text)
-  if (seconds > 0) unawaited(clearLater(digest, seconds, clipboard, copy))
+  copied = sha256Hex(text)
+  if (seconds > 0) keep(DUE, String(Date.now() + seconds * 1000))
+  else forget(DUE)
+  await Promise.all([clipboard.write(text), noted(seconds > 0 ? copied.slice(0, MARK) : null)])
+  await clearedWhenDue(clipboard)
+}
+export function startClearing(): void {
+  const clear = () => unawaited(clearedWhenDue())
+  heardElsewhere([DUE], clear)
+  whenReached(clear)
+  clear()
 }

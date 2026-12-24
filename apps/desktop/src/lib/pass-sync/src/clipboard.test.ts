@@ -1,12 +1,15 @@
+import { fake } from '../test/fake-device'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { copySecret, isPassSecret, type Clipboard } from './clipboard'
+import { clearedWhenDue, copySecret, isPassSecret, type Clipboard } from './clipboard'
 
-function board(readable = true): Clipboard & { held: string; writes: string[] } {
+function board(readable = true): Clipboard & { held: string; writes: string[]; behind: boolean } {
   const one = {
     held: '',
+    behind: false,
     writes: [] as string[],
-    read: () => (readable ? Promise.resolve(one.held) : Promise.reject(new Error('denied'))),
+    read: () => (readable && !one.behind ? Promise.resolve(one.held) : Promise.reject(new Error('denied'))),
     write: (text: string) => {
+      if (!text && one.behind) return Promise.reject(new Error('not in front'))
       one.held = text
       one.writes.push(text)
       return Promise.resolve()
@@ -43,6 +46,49 @@ describe('a copied secret', () => {
     await copySecret('s3cret', 60, clipboard)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(clipboard.writes).toEqual(['s3cret', ''])
+  })
+  test('refused while the window is behind is cleared when it is in front again', async () => {
+    const clipboard = board()
+    await copySecret('s3cret', 15, clipboard)
+    clipboard.behind = true
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(clipboard.held).toBe('s3cret')
+    clipboard.behind = false
+    await clearedWhenDue(clipboard)
+    expect(clipboard.held).toBe('')
+  })
+  test('copied while an earlier one is being cleared stays its own time', async () => {
+    const clipboard = board()
+    await copySecret('first', 15, clipboard)
+    vi.setSystemTime(Date.now() + 15_000)
+    const clearing = clearedWhenDue(clipboard)
+    await copySecret('second', 15, clipboard)
+    await clearing
+    expect(clipboard.held).toBe('second')
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(clipboard.held).toBe('')
+  })
+  test('that cannot be read is not cleared late, when it may be something else', async () => {
+    const clipboard = board(false)
+    await copySecret('s3cret', 15, clipboard)
+    clipboard.behind = true
+    await vi.advanceTimersByTimeAsync(20_000)
+    clipboard.held = 'a page'
+    clipboard.behind = false
+    await clearedWhenDue(clipboard)
+    expect(clipboard.held).toBe('a page')
+  })
+  test('is cleared by the next window when its own was closed before the time', async () => {
+    const clipboard = board()
+    await copySecret('s3cret', 15, clipboard)
+    expect([...fake.secrets.values()]).toEqual([expect.stringMatching(/^[0-9a-f]{4}$/)])
+    vi.clearAllTimers()
+    vi.resetModules()
+    const next = await import('./clipboard')
+    await next.clearedWhenDue(clipboard)
+    expect(clipboard.held).toBe('s3cret')
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(clipboard.held).toBe('')
   })
   test('is never cleared when the reader chose never', async () => {
     const clipboard = board()
