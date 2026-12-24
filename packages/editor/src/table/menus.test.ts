@@ -205,6 +205,16 @@ describe('the grips', () => {
     expect(bar?.classList.contains('is-past')).toBe(true)
     Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 0 })
   })
+  test('the bar that adds a row stands under the scrollbar of a wide table, not on it', () => {
+    const view = editor()
+    const scroller = view.dom.querySelector<HTMLElement>('.orden-table-scroll')
+    const drawn = view.dom.querySelector<HTMLElement>('table.orden-table')
+    if (!scroller || !drawn) throw new Error('no table')
+    drawn.getBoundingClientRect = () => new DOMRect(0, 0, 500, 100)
+    scroller.getBoundingClientRect = () => new DOMRect(0, 0, 300, 111)
+    over(view, 1, 0)
+    expect(view.dom.querySelector<HTMLElement>('.orden-table-add-row')?.style.top).toBe('111px')
+  })
   test('are not drawn for a finger passing over', () => {
     const view = editor()
     const moved = new MouseEvent('pointermove', { bubbles: true })
