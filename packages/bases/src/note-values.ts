@@ -1,7 +1,7 @@
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { type Property, readProperties } from '@orden/markdown/properties'
 import { isMap, isNode, isScalar, isSeq, parse, parseDocument, type Range, type Scalar, visit } from 'yaml'
-import { civil } from './dates'
+import { civil } from '@orden/markdown/days'
 import { escaped, held, isPlain, mapped } from './plain'
 import type { Value } from './types'
 

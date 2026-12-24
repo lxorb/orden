@@ -1,4 +1,4 @@
-import { addDays } from '@orden/bases'
+import { addDays } from '@orden/markdown/days'
 import { amend, instantAt, localDate, stored } from '../../platform/src/api'
 import { occurrenceOf, type Todo } from './todo'
 

@@ -17,13 +17,6 @@ export function remindTimes(now: Date): RemindTime[] {
     { label: 'Monday at 9:00', at: mondayMorning(here) },
   ]
 }
-export function atOf(iso: string, clock: string): number | null {
-  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  const time = /^(\d{1,2}):(\d{2})$/.exec(clock)
-  if (!day || !time) return null
-  const at = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), Number(time[1]), Number(time[2]))
-  return Number.isNaN(at.getTime()) ? null : at.getTime()
-}
 export function remindWords(at: number, now = Date.now()): string {
   return localDate(
     at,

@@ -1,3 +1,5 @@
+import { dayNumber } from '@orden/markdown/days'
+
 export const USAGE_OS = ['macos', 'windows', 'linux', 'ios', 'android', 'other'] as const
 export const USAGE_ARCH = ['x86_64', 'aarch64', 'x86', 'arm', 'other'] as const
 const USAGE_FORM = ['desktop', 'mobile', 'web'] as const
@@ -280,5 +282,5 @@ export function dayOf(at: number): string {
   return new Date(at).toISOString().slice(0, 10)
 }
 export function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+  return dayNumber(to) - dayNumber(from)
 }

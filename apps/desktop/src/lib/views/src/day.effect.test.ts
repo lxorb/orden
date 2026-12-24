@@ -4,7 +4,6 @@ import { elapse } from '../../../../test/effects/settle'
 import DayShown from '../test/DayShown.svelte'
 import { tabShown } from '../test/day-shown.svelte'
 import { day } from './day.svelte'
-import { todayHere } from './days'
 
 afterEach(() => vi.useRealTimers())
 test('a view keeps its day fresh only while its tab is shown, and catches up as it is shown again (#2412)', async () => {
@@ -25,7 +24,7 @@ test('a view keeps its day fresh only while its tab is shown, and catches up as 
   expect(day.today).toBe(first)
   tabShown.on = true
   flushSync()
-  expect(day.today).toBe(todayHere())
+  expect(day.today).toBe('2026-11-21')
   expect(day.today).not.toBe(first)
   expect(vi.getTimerCount()).toBe(1)
   await unmount(view)

@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { dayOf } from '../../../platform/src/api'
+  import { addDays } from '@orden/markdown/days'
+  import { dayOf, instantAt } from '../../../platform/src/api'
   import { DateField, Sheet, TimeField } from '../../../ui-controls/src/api'
   import { thisMinute } from './minute'
-  import { atOf, remindTimes } from './remind-times'
+  import { remindTimes } from './remind-times'
 
   const { onpick, onclose }: { onpick: (at: number) => void; onclose: () => void } = $props()
   const now = new Date()
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-  let day = $state(dayOf(tomorrow))
+  let day = $state(addDays(dayOf(now), 1))
   let clock = $state('09:00')
-  const at = $derived(atOf(day, clock))
-  const ready = $derived(at !== null && at > thisMinute())
+  const at = $derived(instantAt(day, clock))
+  const ready = $derived(at > thisMinute())
 </script>
 
 <Sheet open title="Add a reminder" width="22rem" {onclose}>
@@ -24,9 +24,7 @@
       <DateField label="Day" value={day} clearable={false} onchange={(iso: string) => (day = iso)} />
       <TimeField label="Time" value={clock} onchange={(next: string) => (clock = next)} />
     </div>
-    <button type="button" class="orden-button" disabled={!ready} onclick={() => at !== null && onpick(at)}
-      >Set reminder</button
-    >
+    <button type="button" class="orden-button" disabled={!ready} onclick={() => onpick(at)}>Set reminder</button>
   </div>
 </Sheet>
 

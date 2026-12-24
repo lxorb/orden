@@ -1,7 +1,8 @@
+import { isoOf } from '@orden/markdown/days'
 import { blankView, type PropertyConfig, readBase, writeBase } from '@orden/bases'
 import { recordsOf } from './csv'
 import { nameOf } from '../../platform/src/api'
-import { numberIn, type Property, twoDigits } from './meta'
+import { numberIn, type Property } from './meta'
 import { pageLink, safeName, withoutNotionId } from './names'
 import { clockTime, decoded, monthOf } from './words'
 
@@ -64,7 +65,7 @@ export function notionDate(value: string): string | null {
   const [, name, day = '', year = '', hour, minute, half] = NOTION_DATE.exec(value) ?? []
   const month = monthOf(name)
   if (!month || Number(day) < 1 || Number(day) > 31) return null
-  const date = `${year}-${twoDigits(month)}-${twoDigits(day)}`
+  const date = isoOf(Number(year), month, Number(day))
   if (hour === undefined) return date
   const time = clockTime(hour, minute, half)
   return time === null ? null : `${date}T${time}`

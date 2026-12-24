@@ -1,4 +1,4 @@
-import { dayNumber } from '@orden/bases/dates'
+import { dayNumber } from '@orden/markdown/days'
 import { dayOf } from '../../platform/src/api'
 import { daysAfter } from './days'
 import type { TimeDisk } from './disk'

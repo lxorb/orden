@@ -7,7 +7,8 @@ export { readBase, writeBase } from './base-file'
 export { isDate, isDuration, isLink } from './expr/runtime'
 export { bare, held, isNoteProperty, readsAsNumber } from './plain'
 export { refusedPattern } from './expr/pattern'
-export { addDays, dayNumber, onClock, rewritten, todayOf, weekday } from './dates'
+export { addDays, dayNumber, todayOf, weekday } from '@orden/markdown/days'
+export { onClock, rewritten } from './dates'
 export {
   dueMoment,
   hasBegun,

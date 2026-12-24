@@ -1,4 +1,4 @@
-import { addDays } from '@orden/bases/dates'
+import { addDays } from '@orden/markdown/days'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { growth, GROWS_AT_MOST } from '../../../../../../scripts/growth'
 import {

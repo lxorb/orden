@@ -1,4 +1,4 @@
-import { civil } from './dates'
+import { civil } from '@orden/markdown/days'
 
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 export const isClock = (value: unknown): value is string => typeof value === 'string' && CLOCK.test(value)

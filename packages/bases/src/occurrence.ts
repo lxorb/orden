@@ -1,12 +1,11 @@
 import { endingOf, type TextEdit } from '@orden/markdown/edits'
 import { changedTask, type TaskChange, writeTask } from '@orden/markdown/task-edits'
 import { readTask, type TaskFields } from '@orden/markdown/task-line'
-import { addDays, civil, dayNumber } from './dates'
+import { addDays, civil, dayNumber } from '@orden/markdown/days'
 import { fewerTimes, nextDate, parseRule, type Rule, ruleText } from './recurrence'
 import { countedRule } from './when-done'
 import { childrenOf, linesOf, type NoteLine } from './task-hash'
 import { timesWith, type TodoTimes } from './todo-times'
-export { todayOf } from './dates'
 
 const DATES = ['due', 'scheduled', 'deadline', 'start'] as const
 type Repeated = Pick<TaskFields, (typeof DATES)[number] | 'recurrence' | 'remind'>

@@ -1,5 +1,6 @@
 import { writeProperty } from '@orden/markdown/property-edits'
-import { addDays, addMonths, dayNumber, formatDate, fromDayNumber } from './dates'
+import { addDays, addMonths, dayNumber, fromDayNumber } from '@orden/markdown/days'
+import { formatDate } from './dates'
 import { isDate } from './expr/runtime'
 import { scalarValue } from './note-values'
 import { mapped } from './plain'

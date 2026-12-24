@@ -1,4 +1,5 @@
-import { addMonths, dateAt, dayNumber, msOf, readDate, wallMs } from '../dates'
+import { addMonths, dayNumber } from '@orden/markdown/days'
+import { dateAt, msOf, readDate, wallMs } from '../dates'
 import { BasesError } from '../errors'
 import { held } from '../plain'
 import { spend, spendText } from './pattern'

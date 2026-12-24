@@ -1,3 +1,4 @@
+import { addDays, addMonths, civil, isoOf } from '@orden/markdown/days'
 import type { Message, Who } from './types'
 
 export type Has = 'link' | 'file' | 'image' | 'video' | 'voice' | 'poll' | 'pin' | 'reaction'
@@ -28,7 +29,6 @@ const MONTHS = [
   'november',
   'december',
 ]
-const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 const TOKEN = /([A-Za-z]+):"([^"]*)"?|(-?)"([^"]*)"?|(\S+)/g
 export function parseSearch(query: string, today: string): SearchQuery {
   const out: SearchQuery = {
@@ -112,17 +112,17 @@ function rangeOf(key: string, value: string, today: string): { since?: string; u
   const day = dayNamed(value, today)
   if (!day) return null
   if (key === 'before') return { until: day }
-  if (key === 'after') return { since: plusDays(day, 1) }
-  return { since: day, until: plusDays(day, 1) }
+  if (key === 'after') return { since: addDays(day, 1) }
+  return { since: day, until: addDays(day, 1) }
 }
 function dayNamed(value: string, today: string): string | null {
   if (value === 'today') return today
-  if (value === 'yesterday') return plusDays(today, -1)
-  return isDay(value) ? value : null
+  if (value === 'yesterday') return addDays(today, -1)
+  return civil(value) ? value : null
 }
 function spanOf(value: string, today: string): [string, string] | null {
   const day = dayNamed(value, today)
-  if (day) return [day, plusDays(day, 1)]
+  if (day) return [day, addDays(day, 1)]
   if (/^\d{4}$/.test(value)) return [`${value}-01-01`, `${String(Number(value) + 1)}-01-01`]
   const numbered = /^(\d{4})-(\d{2})$/.exec(value)
   if (numbered) {
@@ -136,24 +136,9 @@ function spanOf(value: string, today: string): [string, string] | null {
   return monthSpan(named + 1 > month ? year - 1 : year, named + 1)
 }
 function monthSpan(year: number, month: number): [string, string] {
-  const next = month === 12 ? [year + 1, 1] : [year, month + 1]
-  return [dayText(year, month, 1), dayText(next[0] ?? year, next[1] ?? 1, 1)]
+  const first = isoOf(year, month, 1)
+  return [first, addMonths(first, 1)]
 }
-function isDay(value: string): boolean {
-  const parts = DAY.exec(value)
-  if (!parts) return false
-  const [year, month, day] = [Number(parts[1]), Number(parts[2]), Number(parts[3])]
-  const date = new Date(Date.UTC(year, month - 1, day))
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-}
-function plusDays(day: string, days: number): string {
-  const parts = DAY.exec(day)
-  if (!parts) return day
-  const date = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]) + days))
-  return dayText(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())
-}
-const dayText = (year: number, month: number, day: number): string =>
-  `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 const LINK = /\bhttps?:\/\/\S/i
 export function hasOf(message: Message): Has[] {
   if (message.deleted) return []

@@ -1,19 +1,17 @@
-import { todayOf } from '@orden/bases'
+import { pad } from '@orden/markdown/days'
 import { blankCanvas } from '@orden/markdown/canvas'
 import { formatWikilink } from '@orden/markdown/links'
 import { type EditorState, type EditorView, later, typedOver } from '@orden/editor'
 import { views } from '../../panes/src/api'
 import { unawaited } from '@orden/contracts'
-import { folderOf, isMarkdownPath, joinPath, nameOf, spaceRelative } from '../../platform/src/api'
+import { clockOf, dayOf, folderOf, isMarkdownPath, joinPath, nameOf, spaceRelative } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
 import { tools } from './tools.svelte'
 
-const two = (value: number) => String(value).padStart(2, '0')
 export function handwritingName(at: Date): string {
-  const milli = String(at.getMilliseconds()).padStart(3, '0')
-  const clock = `${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}${milli}`
-  return `handwriting-${todayOf(at)}-${clock}.canvas`
+  const past = pad(at.getSeconds()) + pad(at.getMilliseconds(), 3)
+  return `handwriting-${dayOf(at)}-${clockOf(at).replace(':', '')}${past}.canvas`
 }
 export async function keptHandwriting(notePath: string, at: Date): Promise<string | null> {
   const bytes = new TextEncoder().encode(blankCanvas())
