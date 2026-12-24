@@ -292,7 +292,6 @@ const ONLY_IN: Law[] = [
       'lib/tasks-views/src/swipe.ts',
       'lib/terminal/src/link-press.ts',
       'lib/terminal/src/sessions.svelte.ts',
-      'lib/time/src/track/Day.svelte',
       'lib/titlebar/src/Titlebar.svelte',
       'lib/ui-controls/src/ColourPicker.svelte',
       'lib/ui-controls/src/Cropper.svelte',
