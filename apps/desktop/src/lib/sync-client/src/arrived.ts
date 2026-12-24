@@ -3,7 +3,7 @@ import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
 import { isLocal } from './local'
 import { folderOf, hiddenPath, joined, nameOf, type SpaceState } from './places'
-import { readFine, readRefused, wantAgain, wroteNow } from './project'
+import { readFine, readRefused, wroteNow } from './project'
 import type { Looks } from './root-disk'
 import type { EntryRow } from './store'
 
@@ -66,9 +66,8 @@ export async function arrived(core: Core, space: SpaceState, standing: readonly 
     const against = core.held.get(entry.id)?.against
     const shown = against?.t === 'file' && against.local === text
     if (!said || (live && !doc) || (against && !shown)) continue
-    if (doc && doc.text() !== text && !against) {
-      if (older) wantAgain(core, space, entry, doc)
-      else core.hold(doc, { t: 'file', base: doc.text(), local: text }, null)
+    if (doc && doc.text() !== text && !against && !older) {
+      core.hold(doc, { t: 'file', base: doc.text(), local: text }, null)
     }
     wroteNow(core, space, entry, text, hash)
   }

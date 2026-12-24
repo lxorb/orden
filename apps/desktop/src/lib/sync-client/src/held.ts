@@ -39,13 +39,12 @@ function passagesOf(sides: Sides, times: { local: number; remote: number }) {
 const TRIES = 3
 async function chosen(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
   for (let tries = 1; tries <= TRIES; tries += 1) {
-    core.unfolded.delete(entry.id)
     await foldIn(core, space, entry)
     await core.commit()
     if (core.isHeld(entry.id)) return
     await project(core, space, entry, doc)
     await core.commit()
-    if (!core.unfolded.has(entry.id)) return
+    if (!core.unread.has(entry.id)) return
   }
 }
 export type Names = (device: string | null) => Promise<string>

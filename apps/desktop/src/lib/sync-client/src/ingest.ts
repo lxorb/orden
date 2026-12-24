@@ -27,38 +27,15 @@ async function unsynced(core: Core, space: SpaceState, entry: EntryRow, full: st
   }
   saidUnsynced(core, entry)
 }
-export async function readAgain(core: Core, space: SpaceState): Promise<void> {
-  for (const id of [...core.unreadFor.keys()]) {
-    const entry = space.entries.get(id)
-    if (!entry || entry.kind === 'file') continue
-    if (!entry.local_path || !space.isLive(id)) {
-      core.unreadFor.delete(id)
-      continue
-    }
-    if (core.isHeld(id) || core.pinned.has(id) || space.foreign(id)) continue
-    const folded = await foldedOut(core, space, entry)
-    if (core.unreadFor.has(id) || core.isHeld(id) || folded) continue
-    const doc = await core.doc(id)
-    if (doc) await project(core, space, entry, doc)
-  }
-}
-export async function foldedLate(core: Core, space: SpaceState): Promise<void> {
-  for (const id of [...core.unfolded]) {
-    const entry = space.entries.get(id)
-    if (!entry) continue
-    core.unfolded.delete(id)
+export async function owedFolded(core: Core, space: SpaceState, refused: boolean): Promise<void> {
+  for (const entry of space.entries.values()) {
+    const { id } = entry
+    if (!entry.local_path || !holdsDocument(entry.kind)) continue
+    if (!core.unread.has(id) && !core.numbers.get(id)?.behind && !unproven(entry)) continue
+    if (!refused && (core.unread.get(id) || core.unwrittenFor.has(id))) continue
     if (core.isHeld(id) || core.pinned.has(id) || space.foreign(id)) continue
     await foldedOut(core, space, entry)
   }
-  const left = [...space.entries.values()].filter(
-    (entry) =>
-      unproven(entry) &&
-      entry.local_path &&
-      holdsDocument(entry.kind) &&
-      !core.isHeld(entry.id) &&
-      !core.unreadFor.has(entry.id),
-  )
-  await judgedAnew(core, space, left)
 }
 const unproven = (entry: EntryRow) => entry.written_hash === UNPROVEN
 export function foldIn(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {
@@ -107,7 +84,7 @@ async function sending(core: Core, space: SpaceState, id: string, words: string)
 }
 async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {
   if (!core.firsts.has(space.id)) {
-    core.unfolded.add(entry.id)
+    core.readsAgain(entry.id)
     return false
   }
   if (!entry.local_path || core.isHeld(entry.id)) return false
@@ -118,9 +95,9 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const { local_path: path, written_hash: before } = entry
   const full = core.world.join(space.row.root, path)
   const seen = await space.disk.look(full)
-  if (seen === LEFT) core.unfolded.add(entry.id)
+  if (seen === LEFT) core.readsAgain(entry.id)
   else if (seen.kind === 'unread') readRefused(core, entry)
-  else core.unreadFor.delete(entry.id)
+  else core.unread.delete(entry.id)
   if (seen.kind !== 'text') return false
   const read = seen.text
   const file = unixLines(read)
@@ -130,7 +107,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const known = await knownOf(core, entry.id)
   const digest = await core.world.digest(file)
   if (!core.current(doc) || entry.local_path !== path || entry.written_hash !== before || core.isHeld(entry.id)) {
-    core.unfolded.add(entry.id)
+    core.readsAgain(entry.id)
     return false
   }
   const landed = (): true => {

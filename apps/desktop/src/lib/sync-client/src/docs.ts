@@ -219,8 +219,9 @@ export class Doc {
     if (this.live) Y.applyUpdateV2(this.live, update, PULLED)
   }
   filed(words: string) {
-    if (!this.behind || unixLines(this.text()) !== words) return
-    this.behind = false
+    const behind = unixLines(this.text()) !== words
+    if (behind === this.behind) return
+    this.behind = behind
     this.changed(this)
   }
   pulledTo(docSeq: number) {

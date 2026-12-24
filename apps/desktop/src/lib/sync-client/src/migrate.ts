@@ -381,7 +381,6 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
     }
   }
   doc.filed(local)
-  if (core.numbers.get(doc.id)?.behind) core.unfolded.add(doc.id)
 }
 interface V1Note {
   id: string

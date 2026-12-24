@@ -45,7 +45,7 @@ import * as Y from 'yjs'
 import { Core } from './core'
 import type { Doc } from './docs'
 import { MINE } from './docs'
-import { foldedLate, foldedOut, foldIn, readAgain } from './ingest'
+import { foldedOut, foldIn, owedFolded } from './ingest'
 import { fileOfUpdates, holdsDocument, judge, shapeOf, turn, unixLines } from './kinds'
 import { deleted, dropUnmade, makes, type Ready, readied, unstackedNames } from './create'
 import { wordsThere } from './early'
@@ -85,7 +85,7 @@ export async function pass(core: Core, space: SpaceState): Promise<Passed> {
   if (!alive()) return passed
   if (!(await settleFiles(core, space, alive, passed))) return passed
   if (!(await recoverLost(core, space, alive, passed))) return passed
-  await readAgain(core, space)
+  await owedFolded(core, space, true)
   await core.commit()
   if (!alive()) return passed
   for (let round = 0; round < ROUNDS; round += 1) {
@@ -100,7 +100,7 @@ export async function pass(core: Core, space: SpaceState): Promise<Passed> {
   if (pushed === null) return passed
   passed.pushed = pushed
   restUnanswered(core, space, passed)
-  await foldedLate(core, space)
+  await owedFolded(core, space, false)
   await core.commit()
   if (unsettled) throw unsettled.error
   passed.finished = !passed.unanswered.size
@@ -445,7 +445,7 @@ export function madeAnew(core: Core, space: SpaceState, op: Op, ready: Ready | n
   if (op.t !== 'restore') core.drop(space, op.id)
   space.changed()
   const id = makes(core, space, ready, words)
-  if (holdsDocument(ready.kind)) core.unfolded.add(id)
+  if (holdsDocument(ready.kind)) core.readsAgain(id)
 }
 export async function readFeed(
   core: Core,
@@ -660,9 +660,9 @@ async function pullDocs(
           if (entry.local_path) await foldIn(core, space, entry)
           if (!core.isHeld(entry.id)) await project(core, space, entry, pulled)
         } catch (error) {
-          notWritten(core, space, entry, pulled, error)
+          notWritten(core, entry, error)
         }
-        if (!wanted.has(one.id)) brought += 1
+        brought += 1
       }
       filing.push(files())
     }

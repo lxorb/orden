@@ -72,5 +72,5 @@ async function ended(
   const ours = (await core.world.digest(words)) === one.hash
   if (ours) wroteNow(core, space, entry, words, one.hash, one.to)
   else space.put(entry, { local_path: one.to, written_hash: UNPROVEN })
-  core.unfolded.add(entry.id)
+  core.readsAgain(entry.id)
 }

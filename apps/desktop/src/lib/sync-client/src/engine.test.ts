@@ -2148,6 +2148,19 @@ describe('two spaces whose folders differ only in case', () => {
     expect(shared?.isLive(id ?? '')).toBe(true)
   })
 })
+test('words that reach an open note are on the disk after the next pass, when its window ended before it saved', async () => {
+  const here = await device()
+  const live = (await here.engine.hold(PLAN))?.live
+  if (!live) throw new Error('the note is not open')
+  const there = new Y.Doc()
+  Y.applyUpdateV2(there, Y.encodeStateAsUpdateV2(live))
+  there.getText(TEXT).insert(0, 'from there ')
+  Y.applyUpdateV2(live, Y.encodeStateAsUpdateV2(there), 'room')
+  await here.engine.pass(SPACE)
+  await here.engine.letGo(PLAN)
+  await here.engine.pass(SPACE)
+  expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(`from there ${SEEDED[0]?.text}`)
+})
 describe('a note the disk will not read', () => {
   async function refusing() {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -2684,7 +2697,7 @@ describe('changes from another device to a space whose folder is not there', () 
     }
     await here.engine.pass(SPACE)
     expect(said).toEqual([])
-    expect([...here.engine.core.wanted(SPACE).keys()].sort()).toEqual([PLAN, 'n2'])
+    expect([PLAN, 'n2'].map((id) => here.engine.core.numbers.get(id)?.behind)).toEqual([true, true])
     here.disk.write = write
     here.there = true
     await here.engine.pass(SPACE)

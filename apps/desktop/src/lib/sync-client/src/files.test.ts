@@ -57,7 +57,7 @@ function fixture(bytes: string, role = 'owner') {
     touched: new Unsent(),
     refusedBytes: new Map(),
     stampWaiting: new Map(),
-    unreadFor: new Map(),
+    unread: new Map(),
     unsyncedTold: new Set(),
     by: new Map(),
     events: { said: (words: string) => said.push(words) },

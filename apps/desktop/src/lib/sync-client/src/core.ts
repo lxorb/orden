@@ -126,9 +126,8 @@ export class Core {
   readonly epochs = new Map<string, number>()
   readonly touched = new Unsent()
   readonly stampWaiting = new Map<string, { mtime: number; size: number }>()
-  readonly unreadFor = new Map<string, number>()
   readonly toldToStay = new Set<string>()
-  readonly unfolded = new Set<string>()
+  readonly unread = new Map<string, number>()
   readonly refusedBytes = new Map<string, Refusal>()
   readonly events: Partial<CoreEvents> = {}
   readonly inHand = new Map<string, number>()
@@ -184,7 +183,6 @@ export class Core {
       if (root) roots.set(...root)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
-      if (read?.numbers.behind) core.unfolded.add(read.id)
       const sent = sentOf(row)
       if (sent) core.sent.set(sent.id, sent.sent)
       const binned = binnedOf(row)
@@ -478,6 +476,9 @@ export class Core {
     if (sent.length) this.sent.set(id, sent)
     else if (!this.sent.delete(id)) return
     this.owe('meta', sentKey(id), () => (sent.length ? sentRow(id, sent) : null))
+  }
+  readsAgain(id: string): void {
+    if (!this.unread.has(id)) this.unread.set(id, 0)
   }
   handOn(normed: string): boolean {
     const folded = (one: string) => (this.world.foldsCase ? one.toLowerCase() : one)

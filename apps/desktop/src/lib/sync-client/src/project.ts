@@ -42,21 +42,15 @@ export function staysHere(core: Core, entry: EntryRow | undefined): void {
   trouble(core, `You can only read this space, so ${shownName(entry.name)} stays on this device`)
 }
 export function readRefused(core: Core, entry: EntryRow): void {
-  const times = (core.unreadFor.get(entry.id) ?? 0) + 1
-  core.unreadFor.set(entry.id, times)
+  const times = (core.unread.get(entry.id) ?? 0) + 1
+  core.unread.set(entry.id, times)
   if (times >= READS_TO_TELL) saidUnsynced(core, entry)
 }
 export function readFine(core: Core, id: string): void {
-  core.unreadFor.delete(id)
+  core.unread.delete(id)
   core.unsyncedTold.delete(id)
 }
-export function wantAgain(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): void {
-  const wanted = core.wanted(space.id)
-  if ((wanted.get(entry.id)?.docSeq ?? 0) > doc.pulled) return
-  wanted.set(entry.id, { docSeq: doc.pulled, epoch: doc.epoch })
-}
-export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, error: unknown): void {
-  wantAgain(core, space, entry, doc)
+export function notWritten(core: Core, entry: EntryRow, error: unknown): void {
   const times = (core.unwrittenFor.get(entry.id) ?? 0) + 1
   core.unwrittenFor.set(entry.id, times)
   if (times >= READS_TO_TELL) saidUnsynced(core, entry)
@@ -72,7 +66,7 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   const path = entry.local_path || space.placeOf(entry.id)
   const full = core.world.join(space.row.root, path ?? '')
   if (core.inHand.has(entry.id) || (path && core.handOn(norm(space.row.root, full)))) {
-    core.unfolded.add(entry.id)
+    core.readsAgain(entry.id)
     return
   }
   if (!path) return
@@ -83,13 +77,12 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   const digest = await core.world.digest(words)
   const { local_path: local, written_hash: written } = entry
   const seen = await space.disk.look(full)
-  if (seen === LEFT) wantAgain(core, space, entry, doc)
   if (seen === LEFT || (entry.local_path || space.placeOf(entry.id)) !== path) return
   const was = seen.kind === 'text' ? seen.text : null
   const same = was !== null && unixLines(was) === words
   if (!local && !same && was !== null) return
   if (!local && !same && seen.kind === 'unread') {
-    notWritten(core, space, entry, doc, new Error('its place on the disk will not read'))
+    notWritten(core, entry, new Error('its place on the disk will not read'))
     return
   }
   if (seen.kind === 'unread' && local) {
@@ -103,7 +96,7 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   }
   if (was !== null && local && written !== null) {
     if ((await core.world.digest(unixLines(was))) !== written) {
-      core.unfolded.add(entry.id)
+      core.readsAgain(entry.id)
       return
     }
   }
@@ -111,9 +104,8 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
     if (was?.trim()) await space.disk.keep(full, was)
     await act(entry.id, { t: 'write', to: path, hash: digest }, (disk) => disk.write(full, text, seen))
   } catch (error) {
-    if (error instanceof ChangedSince) core.unfolded.add(entry.id)
-    else if (error instanceof RootLeft) wantAgain(core, space, entry, doc)
-    else notWritten(core, space, entry, doc, error)
+    if (error instanceof ChangedSince) core.readsAgain(entry.id)
+    else if (!(error instanceof RootLeft)) notWritten(core, entry, error)
     return
   }
   if (core.unwrittenFor.delete(entry.id)) readFine(core, entry.id)
