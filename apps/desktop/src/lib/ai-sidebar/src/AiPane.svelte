@@ -161,7 +161,7 @@
     {@const week = usage.of(provider.id)}
     <div class="card boxed" class:fallback data-account={provider.id} transition:slide={{ duration: dur(160) }}>
       <div class="orden-setting">
-        <span class="name strong"><ProviderMark account={provider} />{named(vendorOf(provider))}</span>
+        <span class="name strong orden-one-line"><ProviderMark account={provider} />{named(vendorOf(provider))}</span>
         <div class="row">
           {#if fallback}
             <span class="hint on">Default</span>
@@ -172,7 +172,7 @@
         </div>
       </div>
       {#if isLocal(provider.kind)}
-        <Setting label={labelOf(provider)} />
+        <div class="orden-setting"><span class="name orden-one-line">{labelOf(provider)}</span></div>
       {/if}
       {#if provider.kind === 'compatible' || siblings > 1}
         <FieldSetting
@@ -333,9 +333,6 @@
 <style>
   .strong {
     font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .row {
     flex: none;

@@ -60,8 +60,9 @@ const LAWS = {
     broken: {
       'CallExpression[callee.property.name=/^(add|remove)EventListener$/]': "window.addEventListener('blur', left)",
       'CallExpression[callee.name=/^(add|remove)EventListener$/]': "addEventListener('blur', left)",
-      "ExpressionStatement > CallExpression[callee.name='hear']": 'hear(window, { blur: left })',
-      "UnaryExpression[operator='void'] > CallExpression[callee.name='hear']": 'void hear(window, { blur: left })',
+      'ExpressionStatement > CallExpression[callee.name=/^(hear|together)$/]': 'hear(window, { blur: left })',
+      "UnaryExpression[operator='void'] > CallExpression[callee.name=/^(hear|together)$/]":
+        'void together(hear(window, { blur: left }))',
     },
   },
   'stored-fetch': {
