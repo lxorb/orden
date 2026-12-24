@@ -32,6 +32,15 @@
     (id, title) => change({ title }, id),
     (words) => words.replace(/[\r\n]+/g, ' ').trim() || null,
   )
+  function typeTitle(words: string) {
+    shown.holdPlace(todo)
+    title.value = words
+  }
+  const openId = $derived(todo.id)
+  $effect(() => {
+    const id = openId
+    return () => shown.letPlaceGo(id)
+  })
   const description = new TypedField(
     () => ({ id: todo.id, words: todo.description }),
     (id, description) => change({ description }, id),
@@ -150,7 +159,7 @@
         aria-label="Title"
         rows="1"
         enterkeyhint="done"
-        bind:value={title.value}
+        bind:value={() => title.value, typeTitle}
         use:fitting={title.value}
         onblur={() => void title.leave()}
         onkeydown={titleKeys}></textarea>
@@ -159,7 +168,7 @@
         class="title orden-title-field"
         type="text"
         aria-label="Title"
-        bind:value={title.value}
+        bind:value={() => title.value, typeTitle}
         onblur={() => void title.leave()}
         onkeydown={titleKeys}
       />
@@ -331,8 +340,8 @@
         placeholder="Add subtask"
         aria-label="Add subtask"
         bind:value={subtask.value}
-        onblur={() => subtask.done()}
-        onkeydown={onEnter(() => subtask.done())}
+        onblur={() => void subtask.done()}
+        onkeydown={onEnter(() => void subtask.done())}
       />
     </label>
   </div>

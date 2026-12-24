@@ -43,9 +43,14 @@ const ORDERS: Readonly<Record<Sort, (a: Todo, b: Todo) => number>> = {
   manual: () => 0,
 }
 const sortedBy = (sort: Sort) => ORDERS[sort]
-export function sortedTodos(todos: readonly Todo[], sort: Sort, keep: readonly string[] = []): Todo[] {
+export function sortedTodos(
+  todos: readonly Todo[],
+  sort: Sort,
+  keep: readonly string[] = [],
+  titleOf = (one: Todo) => one.title,
+): Todo[] {
   const finished = (one: Todo) => Number(one.done && !keep.includes(one.id))
-  const order = sortedBy(sort)
+  const order = sort === 'title' ? (a: Todo, b: Todo) => byName(titleOf(a), titleOf(b)) : sortedBy(sort)
   return [...todos].sort((a, b) => finished(a) - finished(b) || order(a, b) || manualOrder(a, b))
 }
 export function keepsSort(todos: readonly Todo[], sort: Sort): boolean {
