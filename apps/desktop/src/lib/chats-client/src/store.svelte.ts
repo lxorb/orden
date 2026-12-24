@@ -339,7 +339,7 @@ class Store {
       me: () => this.me ?? 'user:nobody',
       entry: (chat) => this.entry(chat),
       live: (chat, since, heard) => this.on.server.live(chat, since, heard),
-      members: (chat) => this.members(chat),
+      members: (chat) => this.membersOf(chat),
       scheduled: (chat) => this.scheduled(chat),
       profile: (chat, who) => {
         if (!who.startsWith('user:')) return
@@ -446,7 +446,10 @@ class Store {
     return this.changeRow(chat, { notify, mutedUntil })
   }
   async members(chat: string): Promise<ChatMember[]> {
-    return (await this.people.get(chat, () => this.on.server.membersOf(chat))) ?? []
+    return (await this.membersOf(chat)) ?? []
+  }
+  private membersOf(chat: string): Promise<ChatMember[] | null> {
+    return this.people.get(chat, () => this.on.server.membersOf(chat))
   }
   private hits(found: readonly Hit[]): Hit[] {
     return found.flatMap(({ chat, message }) => {
