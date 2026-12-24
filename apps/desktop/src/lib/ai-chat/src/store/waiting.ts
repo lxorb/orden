@@ -1,13 +1,14 @@
 import { owed, oweTogether } from '../../../held-database/src/api'
 import {
+  amend,
   forget,
   ifFree,
   isRecord,
-  keep,
   livingWindows,
   locksHere,
   log,
   stored,
+  storedKeys,
   stringList,
 } from '../../../platform/src/api'
 import { loadSlots } from '../../../session/src/api'
@@ -45,22 +46,20 @@ function write(window: number, { was, now }: Change): Promise<void> {
 const LEFT = 'orden:ai-waiting-left:'
 const leftKey = (window: number) => LEFT + String(window)
 const isChange = (one: unknown): one is Change => isRecord(one) && !!stringList(one.was) && Array.isArray(one.now)
-function leftBy(window: number): Change {
-  const left = stored(leftKey(window))
-  return isChange(left) ? left : { was: [], now: [] }
-}
-const windowsLeft = () =>
-  Object.keys(localStorage).flatMap((key) => (key.startsWith(LEFT) ? [Number(key.slice(LEFT.length))] : []))
+const changeIn = (left: unknown): Change => (isChange(left) ? left : { was: [], now: [] })
+const windowsLeft = () => storedKeys().flatMap((key) => (key.startsWith(LEFT) ? [Number(key.slice(LEFT.length))] : []))
 export function leaveWaiting(window: number, now: readonly Waiting[]): void {
-  const { was, now: before } = mayHold ? { was: mayHold, now: [] } : leftBy(window)
-  const left: Change = { was, now: [...without(before, idsOf(now)), ...now] }
-  if (!left.was.length && !left.now.length) return
-  if (keep(leftKey(window), JSON.stringify(left), true)) return
+  const leaving = (left: () => unknown): Change | undefined => {
+    const { was, now: before } = mayHold ? { was: mayHold, now: [] } : changeIn(left())
+    const all = [...without(before, idsOf(now)), ...now]
+    return was.length || all.length ? { was, now: all } : undefined
+  }
+  if (amend(leftKey(window), leaving, { quiet: true })) return
   if (mayHold) forget(leftKey(window))
   log('warn', 'ai: storage took no copy of the words the page left')
 }
 async function land(window: number): Promise<void> {
-  await write(window, leftBy(window))
+  await write(window, changeIn(stored(leftKey(window))))
   forget(leftKey(window))
 }
 async function ifGone(window: number, mine: number, work: () => Promise<void>): Promise<void> {
