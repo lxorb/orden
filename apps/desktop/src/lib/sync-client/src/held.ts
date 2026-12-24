@@ -139,8 +139,7 @@ export class HeldList implements HeldNotes {
     const { base, local, remote } = sidesOf(doc, against)
     const { asked = doc.asked(against) } = against
     const mine = answer === 'mine'
-    const copied =
-      answer === 'both' ? await writeCopy(core, space, entry.name, folderOf(entry.local_path), local) : undefined
+    const copied = answer === 'both' ? await writeCopy(core, space, entry, local) : undefined
     if (!mine && entry.local_path) {
       await space.disk.keep(core.world.join(space.row.root, entry.local_path), local)
     }
@@ -158,14 +157,8 @@ export class HeldList implements HeldNotes {
     await chosen(core, space, entry, doc)
     const answered = core.answers.get(id)
     if (answered && !holding.saved) answered.landed = true
-    let copy: string | undefined
-    if (copied !== undefined) {
-      await made(core, space, { path: copied, folder: false, text: local, kind: entry.kind as EntryKind })
-      await core.commit()
-      copy = core.world.join(space.row.root, copied)
-    }
     await this.read()
-    return copy
+    return copied
   }
   private async fileAnswered(
     space: SpaceState,
@@ -183,11 +176,12 @@ export class HeldList implements HeldNotes {
       if (was && was !== 'large') await tookAway(core, space, entry, was)
     } else if (entry.local_path) {
       const path = await copyPath(core, space, entry.name, folderOf(entry.local_path))
-      const to = core.world.join(space.row.root, path)
-      if (await leaving(core, space, entry, (disk, full) => disk.move(full, to, 'file'))) {
+      const to = space.full(path)
+      await space.changes(`:${path}`, { t: 'make', to: path }, async () => {
+        if (!(await leaving(core, space, entry, (disk, full) => disk.move(full, to, 'file')))) return
         await made(core, space, { path, folder: false, kind: entry.kind as EntryKind })
         copy = to
-      }
+      })
     }
     core.letGo(entry.id)
     await core.commit()
@@ -206,14 +200,16 @@ export async function copyPath(core: Core, space: SpaceState, name: string, fold
     if ((await space.disk.look(core.world.join(space.row.root, path))).kind === 'gone') return path
   }
 }
-async function writeCopy(core: Core, space: SpaceState, name: string, folder: string, text: string): Promise<string> {
+async function writeCopy(core: Core, space: SpaceState, of: EntryRow, text: string): Promise<string> {
   for (let tries = 1; ; tries += 1) {
-    const path = await copyPath(core, space, name, folder)
+    const path = await copyPath(core, space, of.name, folderOf(of.local_path))
+    const full = space.full(path)
     try {
-      await space.changes(`:${path}`, { t: 'make', to: path }, (disk) =>
-        disk.write(space.full(path), text, { kind: 'gone' }),
-      )
-      return path
+      await space.changes(`:${path}`, { t: 'make', to: path }, async (disk) => {
+        await disk.write(full, text, { kind: 'gone' })
+        await made(core, space, { path, folder: false, text, kind: of.kind as EntryKind })
+      })
+      return full
     } catch (error) {
       if (!(error instanceof ChangedSince) || tries === 2) throw error
     }
