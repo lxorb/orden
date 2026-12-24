@@ -1,10 +1,11 @@
+use orden_base::paths::below;
 use orden_base::{Held as _, Slow};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
+use notify::{Config, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher as _};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
 
@@ -12,6 +13,7 @@ use super::listing::asked;
 use super::reach::Use;
 
 const CHANGED: &str = "explorer://changed";
+const ANY: &str = "";
 const GATHER: Duration = Duration::from_millis(200);
 static GATHERED: Gathered = Gathered(Mutex::new(None));
 struct Gathered(Mutex<Option<BTreeSet<String>>>);
@@ -35,6 +37,9 @@ fn heard(app: &AppHandle, folders: Vec<String>) {
         std::thread::sleep(GATHER);
         let folders = GATHERED.take();
         if !folders.is_empty() {
+            if cfg!(not(target_os = "macos")) {
+                app.state::<Watching>().watch_again(folders.iter().map(Path::new));
+            }
             let _ = app.emit(CHANGED, Changed { folders });
         }
     });
@@ -85,23 +90,21 @@ impl Watching {
         let mut held = self.0.slowly();
         if held.is_none() {
             let hear = hear.take().ok_or_else(|| "the watcher could not be made".to_owned())?;
-            let watcher =
-                notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-                    if let Ok(event) = event {
-                        hear(folders_of(&event.paths));
-                    }
-                })
-                .map_err(|why| why.to_string())?;
+            let watcher = RecommendedWatcher::new(
+                move |event: notify::Result<notify::Event>| match event {
+                    Ok(event) if !event.need_rescan() => hear(folders_of(&event.paths)),
+                    _ => hear(vec![ANY.to_owned()]),
+                },
+                Config::default().with_event_kinds(EventKindMask::CORE),
+            )
+            .map_err(|why| why.to_string())?;
             *held = Some((watcher, HashMap::new()));
         }
         let Some((watcher, counts)) = held.as_mut() else {
             return Ok(());
         };
-        let count = counts.get(folder).copied().unwrap_or(0);
-        if count == 0 {
-            watcher.watch(folder, RecursiveMode::NonRecursive).map_err(|why| why.to_string())?;
-        }
-        counts.insert(folder.to_path_buf(), count + 1);
+        watcher.watch(folder, RecursiveMode::NonRecursive).map_err(|why| why.to_string())?;
+        *counts.entry(folder.to_path_buf()).or_default() += 1;
         self.owned().entry(owner.to_owned()).or_default().push(folder.to_path_buf());
         Ok(())
     }
@@ -123,6 +126,25 @@ impl Watching {
             let_go(watcher, counts, &folder);
         }
     }
+    fn let_go_below(&self, path: &Path) -> Vec<PathBuf> {
+        let mut held = self.0.slowly();
+        let Some((watcher, counts)) = held.as_mut() else {
+            return Vec::new();
+        };
+        let within = counts.keys().filter(|one| below(path, one).is_some());
+        let folders: Vec<PathBuf> = within.cloned().collect();
+        for one in &folders {
+            let _ = watcher.unwatch(one);
+        }
+        folders
+    }
+    fn watch_again<'a>(&self, folders: impl Iterator<Item = &'a Path>) {
+        if let Some((watcher, counts)) = self.0.slowly().as_mut() {
+            for one in folders.filter(|one| counts.contains_key(*one)) {
+                let _ = watcher.watch(one, RecursiveMode::NonRecursive);
+            }
+        }
+    }
     fn owned_by(&self, owner: &str) -> Vec<PathBuf> {
         self.owned().remove(owner).unwrap_or_default()
     }
@@ -132,6 +154,21 @@ impl Watching {
             for folder in folders {
                 let_go(watcher, counts, folder);
             }
+        }
+    }
+}
+pub(super) struct Unwatched {
+    app: AppHandle,
+    folders: Vec<PathBuf>,
+}
+pub(super) fn unwatched_below(app: &AppHandle, path: &Path) -> Unwatched {
+    Unwatched { app: app.clone(), folders: app.state::<Watching>().let_go_below(path) }
+}
+impl Drop for Unwatched {
+    fn drop(&mut self) {
+        if !self.folders.is_empty() {
+            self.app.state::<Watching>().watch_again(self.folders.iter().map(PathBuf::as_path));
+            heard(&self.app, self.folders.iter().map(|one| one.display().to_string()).collect());
         }
     }
 }
@@ -167,7 +204,7 @@ fn let_go(watcher: &mut RecommendedWatcher, counts: &mut HashMap<PathBuf, usize>
 pub async fn explorer_watch(webview: Webview, folder: String) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
         let app = webview.app_handle().clone();
-        let folder = asked(&app, &folder, Use::Look)?;
+        let folder = asked(&app, &folder, Use::List)?;
         let hearing = app.clone();
         app.state::<Watching>().add(webview.label(), folder, move |folders| {
             heard(&hearing, folders);
@@ -347,6 +384,49 @@ mod tests {
             }
         }
         assert!(seen, "the folder after a gone one was not heard");
+    }
+    #[test]
+    fn a_folder_that_is_only_read_has_not_changed() {
+        let root = tempfile::tempdir().expect("a folder");
+        let base = orden_base::paths::folded(root.path());
+        orden_base::paths::put(base.join("Plan.txt"), "words").expect("a file");
+        let (told, heard) = channel::<Vec<String>>();
+        let told = Mutex::new(told);
+        let watching = Watching::default();
+        watching
+            .add("main", base.clone(), move |folders| {
+                let _ = told.held().send(folders);
+            })
+            .expect("watched");
+        while heard.recv_timeout(Duration::from_millis(500)).is_ok() {}
+        entries(&base, 100).expect("listed");
+        std::fs::read(base.join("Plan.txt")).expect("read");
+        assert!(heard.recv_timeout(Duration::from_millis(500)).is_err());
+        orden_base::paths::put(base.join("Plan.txt"), "other words").expect("a file");
+        assert!(heard.recv_timeout(Duration::from_secs(20)).is_ok());
+    }
+    #[test]
+    fn a_folder_goes_while_one_in_it_is_watched_and_what_is_there_again_is_heard() {
+        let root = tempfile::tempdir().expect("a folder");
+        let base = orden_base::paths::folded(root.path());
+        let (one, inside) = (base.join("one"), base.join("one").join("in"));
+        std::fs::create_dir_all(&inside).expect("folders");
+        let (told, heard) = channel::<Vec<String>>();
+        let told = Mutex::new(told);
+        let watching = Watching::default();
+        watching
+            .add("main", inside.clone(), move |folders| {
+                let _ = told.held().send(folders);
+            })
+            .expect("watched");
+        let folders = watching.let_go_below(&one);
+        assert_eq!(folders, std::slice::from_ref(&inside));
+        orden_base::carry::rename_new(&one, &base.join("two")).expect("nothing holds it");
+        orden_base::carry::rename_new(&base.join("two"), &one).expect("back");
+        watching.watch_again(folders.iter().map(PathBuf::as_path));
+        while heard.try_recv().is_ok() {}
+        orden_base::paths::put(inside.join("arrived.txt"), "here").expect("a file");
+        assert!(heard.recv_timeout(Duration::from_secs(20)).is_ok());
     }
     #[test]
     fn a_window_reloaded_or_closed_lets_go_of_every_folder_it_watched() {

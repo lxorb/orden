@@ -26,7 +26,9 @@ const crate = {
   ),
   put: vi.fn((_job: string, pairs: { from: string; to: string }[]) => Promise.resolve({ done: pairs, failed: [] })),
   deleteForGood: vi.fn((): Promise<{ path: string; why: string }[]> => Promise.resolve([])),
-  listFolder: vi.fn((_path: string): Promise<unknown> => Promise.reject(new Error('not a folder'))),
+  listFolder: vi.fn((path: string): Promise<unknown> =>
+    path.includes('.') ? Promise.reject(new Error('not a folder')) : Promise.resolve({ path, cut: false, entries: [] }),
+  ),
 }
 vi.mock('./commands', async (original) => ({ ...(await original<object>()), ...crate }))
 const recorded: unknown[] = []
@@ -499,6 +501,18 @@ describe("a file explorer's changes", () => {
         ['Not all of Empty could be brought in, so it stays'],
       ]),
     )
+  })
+  test('what is dropped on a folder no explorer has opened goes there: it is listed first, and one that cannot be read takes nothing', async () => {
+    const [one, folder] = ['/home/me/Downloads/a.txt', '/home/me/Downloads/Never opened']
+    await carry(view() as never, [one], folder, 'move')
+    expect(crate.listFolder).toHaveBeenCalledWith(folder)
+    expect(crate.listFolder.mock.invocationCallOrder[0]).toBeLessThan(crate.clashesIn.mock.invocationCallOrder[0] ?? 0)
+    crate.transfer.mockClear()
+    crate.listFolder.mockRejectedValueOnce(new Error('this folder is gone'))
+    const here = view()
+    await expect(carry(here as never, [one], folder, 'move')).resolves.toEqual([one])
+    expect(here.tell).toHaveBeenCalledWith('this folder is gone')
+    expect(crate.transfer).not.toHaveBeenCalled()
   })
   test('a cut that went nowhere stays cut, into a space or out of one', async () => {
     const cut = ['/home/me/Downloads/a.txt']

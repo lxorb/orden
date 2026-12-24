@@ -112,7 +112,7 @@ fn turned(
         }
     };
     shared.watching(index, &at);
-    let unwatched = arm(watcher, root, &at);
+    let unwatched = arm(watcher, shared, index, root, &at);
     *rooted = Rooted::Watched(id);
     Some(if came { Turn::Back(unwatched) } else { Turn::Again(unwatched) })
 }
@@ -204,35 +204,22 @@ impl Armed {
         running.insert(key, self.replacing(&mut old).start(sink));
     }
 }
-fn arm(watcher: &mut RecommendedWatcher, root: &Root, at: &Path) -> Option<Unwatched> {
-    let error = watch_tree(watcher, at).err()?;
-    eprintln!("orden: could not watch all of {}: {error}", root.given.display());
-    Some(if matches!(error.kind, ErrorKind::MaxFilesWatch) {
-        Unwatched::Limit
-    } else {
-        Unwatched::Folders
-    })
-}
-fn watch_tree(watcher: &mut RecommendedWatcher, dir: &Path) -> notify::Result<()> {
-    let Err(error) = watcher.watch(dir, RecursiveMode::Recursive) else {
-        return Ok(());
+fn arm(
+    watcher: &mut RecommendedWatcher,
+    shared: &Shared,
+    index: usize,
+    root: &Root,
+    at: &Path,
+) -> Option<Unwatched> {
+    let done = watcher.watch(at, RecursiveMode::Recursive);
+    let left_out = std::mem::take(&mut shared.lock().failed[index]);
+    let unwatched = match &done {
+        Ok(()) if !left_out => return None,
+        Err(error) if matches!(error.kind, ErrorKind::MaxFilesWatch) => Unwatched::Limit,
+        _ => Unwatched::Folders,
     };
-    let deeper = error.paths.iter().any(|path| path != dir && below(dir, path).is_some());
-    if !deeper || matches!(error.kind, ErrorKind::MaxFilesWatch) {
-        return Err(error);
-    }
-    let mut outcome = Ok(());
-    for entry in fs::read_dir(dir).map_err(notify::Error::io)?.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            let one = watch_tree(watcher, &path);
-            if one.as_ref().is_err_and(|error| matches!(error.kind, ErrorKind::MaxFilesWatch)) {
-                return one;
-            }
-            outcome = outcome.and(one);
-        }
-    }
-    outcome
+    eprintln!("orden: could not watch all of {}: {done:?}", root.given.display());
+    Some(unwatched)
 }
 fn work(
     roots: &[Root],

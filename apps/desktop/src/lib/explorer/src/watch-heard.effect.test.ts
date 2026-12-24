@@ -16,7 +16,8 @@ vi.mock('../../platform/src/tauri', async (original) => ({
   invoke: (command: string, args: { path: string; folder: string }) => {
     if (command === 'explorer_list') {
       ears.calls.push(`list ${args.path}`)
-      return Promise.resolve(listing(args.path, ears.disk.get(args.path) ?? []))
+      const names = ears.disk.get(args.path) ?? []
+      return names.includes('gone') ? Promise.reject(new Error('gone')) : Promise.resolve(listing(args.path, names))
     }
     if (command === 'explorer_watch' || command === 'explorer_unwatch') {
       ears.calls.push(`${command.slice('explorer_'.length)} ${args.folder}`)
@@ -42,7 +43,7 @@ afterEach(() => {
   close = undefined
   document.body.replaceChildren()
 })
-test('a folder is watched only once its changes can be heard, and the column beside the list follows its own folder', async () => {
+test('a folder is watched only once its changes can be heard and read once more from then on, and the column beside the list follows its own folder', async () => {
   ears.disk.set('/home/me/letters', ['a.txt'])
   const view = viewOf(workspace.openUnsaved('explorer', JSON.stringify({ folder: '/home/me' }), 'me'))
   await view.appear()
@@ -52,7 +53,14 @@ test('a folder is watched only once its changes can be heard, and the column bes
   close = () => void unmount(made)
   await vi.waitFor(() => expect(ears.calls).toEqual(['list /home/me', 'list /home/me/letters']))
   ears.open?.()
-  await vi.waitFor(() => expect(ears.calls.slice(2)).toEqual(['watch /home/me', 'watch /home/me/letters']))
+  await vi.waitFor(() =>
+    expect(ears.calls.slice(2)).toEqual([
+      'watch /home/me',
+      'watch /home/me/letters',
+      'list /home/me',
+      'list /home/me/letters',
+    ]),
+  )
   ears.calls.length = 0
   ears.disk.set('/home/me/letters', ['a.txt', 'b.txt'])
   ears.heard?.({ payload: { folders: ['/home/me/letters'] } })
@@ -67,6 +75,34 @@ test('a folder is watched only once its changes can be heard, and the column bes
   await vi.waitFor(() =>
     expect(ears.calls).toEqual(['list /home/me/letters', 'unwatch /home/me/letters', 'unwatch /home/me']),
   )
+})
+test('a folder that goes while it is shown is heard of from above, and shown as it is once it is back', async () => {
+  const view = viewOf(workspace.openUnsaved('explorer', JSON.stringify({ folder: '/home/me/out' }), 'out'))
+  await view.appear()
+  await vi.waitFor(() => expect(ears.calls).toContain('watch /home/me/out'))
+  ears.disk.set('/home/me/out', ['gone'])
+  ears.heard?.({ payload: { folders: ['/home/me/out'] } })
+  await vi.waitFor(() => expect(ears.calls).toContain('watch /home/me'))
+  expect(view.wrong).not.toBeNull()
+  ears.calls.length = 0
+  ears.disk.set('/home/me/out', ['new.txt'])
+  ears.heard?.({ payload: { folders: ['/home/me', '/home/me/out'] } })
+  await vi.waitFor(() => expect(view.names).toEqual(['new.txt']))
+  await vi.waitFor(() => expect(ears.calls).toContain('watch /home/me/out'))
+  view.stop()
+})
+test('a disk that goes and comes back is watched again by the next look at it', async () => {
+  const view = viewOf(workspace.openUnsaved('explorer', JSON.stringify({ folder: 'D:\\' }), 'D'))
+  await view.appear()
+  await vi.waitFor(() => expect(ears.calls).toContain('watch D:\\'))
+  ears.disk.set('D:\\', ['gone'])
+  await view.reload()
+  expect(view.wrong).not.toBeNull()
+  ears.calls.length = 0
+  ears.disk.set('D:\\', ['a.txt'])
+  await view.reload()
+  await vi.waitFor(() => expect(ears.calls).toContain('watch D:\\'))
+  view.stop()
 })
 test('a folder let go while its watch is still on the way is let go after it, never before', async () => {
   ears.calls.length = 0

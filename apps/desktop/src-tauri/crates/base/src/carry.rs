@@ -83,6 +83,9 @@ pub fn move_whole_by(source: &Path, target: &Path, watch: Watch) -> Result<(), S
 }
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     crate::pours::finish_in(from)?;
+    if from != to && crate::paths::same_entry(from, to) {
+        return respell(from, to).map_err(io::Error::other);
+    }
     match renamed_unless_taken(from, to) {
         Err(error) if unsupported(&error) => renamed_into_claim(from, to),
         done => done,
@@ -128,6 +131,9 @@ fn renamed_into_claim(from: &Path, to: &Path) -> io::Result<()> {
         }
         return replace(from, to);
     }
+    if from.parent().map(crate::paths::disk_of) != to.parent().map(crate::paths::disk_of) {
+        return Err(io::ErrorKind::CrossesDevices.into());
+    }
     drop(fs::File::create_new(to)?);
     replace(from, to).inspect_err(|_| {
         if fs::symlink_metadata(to).is_ok_and(|left| left.len() == 0) {
@@ -136,11 +142,8 @@ fn renamed_into_claim(from: &Path, to: &Path) -> io::Result<()> {
     })
 }
 pub fn respell(source: &Path, target: &Path) -> Result<(), String> {
-    let step = stepping_name(source)
-        .ok_or_else(|| format!("{} has no name to rename", source.display()))?;
-    if fs::symlink_metadata(&step).is_ok() {
-        return Err("something already lives there".into());
-    }
+    let is_file = !source.is_dir();
+    let step = crate::paths::first_spot(source, is_file, |one| fs::symlink_metadata(one).is_err());
     rename_new(source, &step).map_err(|error| cannot("rename", source, &error))?;
     rename_new(&step, target).map_err(|error| {
         let _ = rename_new(&step, source);
@@ -148,12 +151,6 @@ pub fn respell(source: &Path, target: &Path) -> Result<(), String> {
     })?;
     settled(target);
     Ok(())
-}
-fn stepping_name(source: &Path) -> Option<PathBuf> {
-    let mut name = std::ffi::OsString::from(".");
-    name.push(source.file_name()?);
-    name.push(".orden-renaming");
-    Some(source.with_file_name(name))
 }
 fn moved_by(
     source: &Path,
@@ -381,12 +378,7 @@ fn finished(file: &Path, kind: &fs::Metadata) -> io::Result<()> {
         return Ok(());
     }
     #[cfg(windows)]
-    {
-        let mut open = fs::symlink_metadata(file)?.permissions();
-        #[allow(clippy::permissions_set_readonly_false)]
-        open.set_readonly(false);
-        fs::set_permissions(file, open)?;
-    }
+    writable(file, &fs::symlink_metadata(file)?)?;
     let file = fs::OpenOptions::new().read(true).write(cfg!(windows)).open(file)?;
     if let Ok(modified) = kind.modified() {
         let _ = file.set_modified(modified);
@@ -426,8 +418,12 @@ pub fn delete(path: impl AsRef<Path>) -> io::Result<()> {
     if let Some(data) = data {
         noted(data, |going| going.push(aside.clone()));
     }
-    let done = rename_new(path, &aside)
-        .and_then(|()| raw::remove_dir_all(&aside).inspect_err(|_| drop(rename_new(&aside, path))));
+    let done = rename_new(path, &aside).and_then(|()| {
+        if cfg!(windows) {
+            let _ = opened_up(&aside);
+        }
+        raw::remove_dir_all(&aside).inspect_err(|_| drop(rename_new(&aside, path)))
+    });
     DELETING.held().retain(|one| *one != name);
     if let Some(data) = data {
         ended(data, &aside);
@@ -468,9 +464,8 @@ fn finished_delete(data: &Path, aside: &Path) {
 }
 fn taken_away(path: &Path) -> io::Result<()> {
     let kind = fs::symlink_metadata(path)?;
+    let _ = opened_up(path);
     if kind.is_dir() {
-        #[cfg(unix)]
-        let _ = opened_up(path);
         return raw::remove_dir_all(path);
     }
     match fs::remove_file(path) {
@@ -478,17 +473,34 @@ fn taken_away(path: &Path) -> io::Result<()> {
         done => done,
     }
 }
-#[cfg(unix)]
-fn opened_up(folder: &Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
-    for one in entries_of(folder)? {
-        if one.file_type()?.is_dir() {
+fn opened_up(path: &Path) -> io::Result<()> {
+    let kind = fs::symlink_metadata(path)?;
+    if kind.is_symlink() {
+        return Ok(());
+    }
+    writable(path, &kind)?;
+    if kind.is_dir() {
+        for one in entries_of(path)? {
             opened_up(&one.path())?;
         }
     }
     Ok(())
+}
+#[cfg(unix)]
+fn writable(path: &Path, kind: &fs::Metadata) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    if kind.is_dir() {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+#[cfg(windows)]
+fn writable(path: &Path, kind: &fs::Metadata) -> io::Result<()> {
+    let mut open = kind.permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    open.set_readonly(false);
+    fs::set_permissions(path, open)
 }
 #[cfg(all(any(test, feature = "testing"), windows))]
 pub fn unreadable(path: &Path) -> Unreadable {

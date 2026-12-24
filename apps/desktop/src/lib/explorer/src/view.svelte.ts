@@ -36,7 +36,7 @@ export class ExplorerView {
     this.search ? ordered(this.search.found, this.sort, true) : filtered(this.#sorted, this.filter),
   )
   readonly names = $derived(this.rows.map((one) => one.name))
-  #watching: { folder: string; stop: () => void } | null = null
+  #watching: { at: string; folder: string; stop: () => void } | null = null
   #told: Went[] = []
   #drawn = 0
   readonly #soon = whenQuiet(() => this.#catchUp(), 40, 200)
@@ -170,10 +170,11 @@ export class ExplorerView {
     this.#watching?.stop()
     this.#watching = null
   }
-  #watch(folder: string) {
-    if (!this.#alive || (this.#watching && samePath(this.#watching.folder, folder))) return
+  #watch(at: string, folder = at) {
+    const now = this.#watching
+    if (!this.#alive || (now && samePath(now.at, at) && samePath(now.folder, folder))) return
     this.#unwatch()
-    this.#watching = { folder, stop: watchFolder(folder, () => void this.reload()) }
+    this.#watching = { at, folder, stop: watchFolder(folder, () => void this.reload(), at) }
   }
   reload(): Promise<unknown> {
     this.#catchUp()
@@ -193,6 +194,7 @@ export class ExplorerView {
   async #show(folder: string, next: Next, wanted: Wanted | null = null) {
     this.#going = true
     this.#now = this.#next = null
+    this.#unwatch()
     this.#wanted = wanted
     await this.#read(
       folder,
@@ -207,7 +209,6 @@ export class ExplorerView {
         this.#leave()
         this.listing = null
         this.#settle(next(folder))
-        this.#unwatch()
       },
     )
   }
@@ -225,6 +226,9 @@ export class ExplorerView {
       lands(await inTime(asked))
     } catch (error) {
       if (told !== this.#told) return
+      const above = parentOf(folder)
+      if (above) this.#watch(above, folder)
+      else this.#unwatch()
       const unanswered = error instanceof Unanswered
       this.wrong = unanswered ? `${folderName(folder)} did not answer.` : message(error, 'could not read this folder')
       missed?.()

@@ -535,7 +535,8 @@ describe('a file explorer', () => {
     listedPaths.length = 0
     press('ArrowDown')
     press('ArrowDown')
-    await vi.waitFor(() => expect(listedPaths.filter((path) => path !== '/home/me')).toEqual(['/home/me/Pictures']))
+    await vi.waitFor(() => expect(listedPaths).toContain('/home/me/Pictures'))
+    expect(new Set(listedPaths.filter((path) => path !== '/home/me'))).toEqual(new Set(['/home/me/Pictures']))
     explorerPrefs.show('list')
   })
 })
