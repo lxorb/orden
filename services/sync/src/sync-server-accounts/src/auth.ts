@@ -306,18 +306,22 @@ sessions.delete('/', async (context) => {
   const except = await sessionIn(context.req.header('authorization'))
   return context.json({ ended: await endEverySession(context.env, context.get('user').id, { except }) })
 })
+async function endSession(env: Env, hash: string): Promise<void> {
+  const held = await env.DB.prepare('select user_id from sessions where token_hash = ?')
+    .bind(hash)
+    .first<{ user_id: string }>()
+  if (held) await endSessions(env, held.user_id, 'token_hash = ?2', hash)
+  const guest = await env.DB.prepare('delete from guest_sessions where token_hash = ? returning guest_id')
+    .bind(hash)
+    .first<{ guest_id: string }>()
+  if (guest) await tellSignedOut(env, guest.guest_id)
+}
 auth.post('/signout', async (context) => {
   const token = tokenIn(context.req.header('authorization'))
-  if (token) {
-    const hash = await sha256(token)
-    const held = await context.env.DB.prepare('select user_id from sessions where token_hash = ?')
-      .bind(hash)
-      .first<{ user_id: string }>()
-    if (held) await endSessions(context.env, held.user_id, 'token_hash = ?2', hash)
-    const guest = await context.env.DB.prepare('delete from guest_sessions where token_hash = ? returning guest_id')
-      .bind(hash)
-      .first<{ guest_id: string }>()
-    if (guest) await tellSignedOut(context.env, guest.guest_id)
-  }
+  if (token) await endSession(context.env, await sha256(token))
+  return context.json({ ok: true })
+})
+auth.post('/signout/:session{[a-f0-9]{64}}', async (context) => {
+  await endSession(context.env, context.req.param('session'))
   return context.json({ ok: true })
 })

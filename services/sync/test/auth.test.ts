@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { sha256 } from '../src/sync-server/src/crypto'
 import type { EmailSender } from '../src/sync-server/src/types'
 import { call, mail, signIn, testEnv, type TestEnv } from './harness'
 
@@ -146,6 +147,16 @@ describe('sessions', () => {
     const token = await signIn(env, 'a@b.dev')
     await call(env, '/v1/auth/signout', { method: 'POST', headers: { authorization: `bearer ${token}` } })
     expect((await call(env, '/v1/me', { token })).status).toBe(401)
+  })
+  test('ends by its hash alone, which ends no other and signs nobody in', async () => {
+    const [left, kept] = [await signIn(env, 'a@b.dev'), await signIn(env, 'a@b.dev')]
+    const hash = await sha256(left)
+    expect((await call(env, '/v1/me', { token: hash })).status).toBe(401)
+    expect((await call(env, `/v1/auth/signout/${left}`, { method: 'POST' })).status).toBe(200)
+    expect((await call(env, '/v1/me', { token: left })).status).toBe(200)
+    expect((await call(env, `/v1/auth/signout/${hash}`, { method: 'POST' })).json).toEqual({ ok: true })
+    expect((await call(env, '/v1/me', { token: left })).status).toBe(401)
+    expect((await call(env, '/v1/me', { token: kept })).status).toBe(200)
   })
 })
 test('only the app itself may call the API from a browser', async () => {
