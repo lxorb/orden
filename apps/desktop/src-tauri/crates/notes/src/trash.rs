@@ -739,10 +739,11 @@ pub(crate) mod tests {
             match meanwhile {
                 Some("More") => std::fs::create_dir(base.join("Trip/More")).expect("a folder"),
                 Some(name) => {
-                    while orden_base::clock::now() <= at {
-                        std::thread::yield_now();
+                    let theirs = base.join("Trip").join(name);
+                    let since = |stamp: crate::notes::Stamp| stamp.modified > at;
+                    while !crate::notes::stamp_of(&theirs).expect("a look").is_some_and(since) {
+                        orden_base::paths::put(&theirs, "theirs").expect("theirs");
                     }
-                    orden_base::paths::put(base.join("Trip").join(name), "theirs").expect("theirs");
                 }
                 None => {}
             }
