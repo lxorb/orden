@@ -2,20 +2,11 @@ import { carving, type Split } from '../../link-format/src/api'
 import { links, type Retargeting } from '../../link-index/src/api'
 import { oneEdit } from '@orden/markdown/edits'
 import { bodyFor } from '@orden/markdown/note-name'
-import type { Edit } from '@orden/scan/search/replace'
 import {
   asked,
   folderOf,
-  inTurn,
   isMarkdownPath,
-  isNumber,
-  isRecord,
-  isString,
-  Kept,
-  log,
-  type Missing,
   nameOf,
-  readEach,
   samePath,
   shownName,
   joinPath,
@@ -23,88 +14,24 @@ import {
   look,
   readText,
   removeTaking,
-  without,
   wordsHash,
 } from '../../platform/src/api'
 import { UNTITLED, unixLines } from '../../documents/src/api'
 import { changeText, type HoldsOpen, turned, unwritten, writeNewNote } from '../../file-writes/src/api'
 import type { FileActions, Rewrote } from '../../file-undo/src/api'
+import { asOne, type Finishes, keptLike, noted, saidBesideLinks } from './halves'
 import { carvable, mergeable } from './note-text'
+export { finishHalves } from './halves'
 
-export interface Composes extends HoldsOpen {
+export interface Composes extends Finishes {
   readonly activeSpace: { root: string } | null
   readonly undone: FileActions
-  fileGone(path: string, kind: 'file', back?: string): Promise<void>
-  retarget(from: string, to: string, how?: Retargeting): Promise<number>
   open(path: string): Promise<void>
   freeNameOnDisk(dir: string, wanted: string, spoken: (name: string) => boolean): Promise<string>
-  loadTree(): Promise<void>
-  rootHolding(path: string | null): string | null
-  missing(path: string): Promise<Missing | null>
-  readonly protection: {
-    copied(from: string, to: string, root: string | null, into: string | null): void
-  }
 }
 export interface Whole {
   readonly path: string
   readonly doc: string
-}
-function keptLike(ws: Composes, from: string, to: string): void {
-  ws.protection.copied(from, to, ws.rootHolding(from), ws.rootHolding(to))
-}
-interface Half {
-  from: string
-  was: string
-  to: string
-  says: string
-  cut: Edit[] | null
-}
-const isEdit = (one: unknown): one is Edit =>
-  isRecord(one) && isNumber(one.from) && isNumber(one.to) && isString(one.insert)
-function halfIn(saved: unknown): Half | null {
-  if (!isRecord(saved)) return null
-  const { from, was, to, says } = saved
-  if (!isString(from) || !isString(was) || !isString(to) || !isString(says)) return null
-  return { from, was, to, says, cut: Array.isArray(saved.cut) ? saved.cut.filter(isEdit) : null }
-}
-const LINK = /\[\[[^\]\n]*\]\]|\]\([^)\n]*\)/g
-const saidBesideLinks = (text: string) => wordsHash(text.replace(LINK, '[]'))
-const halves = new Kept('orden:composing', (saved) => readEach(saved, halfIn))
-const noted = (half: Half) => halves.change((all) => ({ ...all, [half.from]: half }))
-const over = (from: string) => halves.change((all) => without(all, from))
-const oneAtATime = <T>(run: () => Promise<T>) => inTurn(() => 'orden:composing', run)
-const asOne = (from: string, run: () => Promise<void>) => oneAtATime(() => run().finally(() => over(from)))
-export async function finishHalves(ws: Composes): Promise<void> {
-  if (!Object.keys(halves.now).length) return
-  await oneAtATime(async () => {
-    for (const half of Object.values(halves.now)) {
-      const done = await finished(ws, half).catch((error: unknown) => {
-        log('warn', `${half.from} is still in two places: ${String(error)}`)
-        return false
-      })
-      if (done) over(half.from)
-    }
-  })
-  await ws.loadTree()
-}
-async function finished(ws: Composes, half: Half): Promise<boolean> {
-  const { from, was, to, says, cut } = half
-  const [there, left] = [await look(to), await look(from)]
-  if (there.kind === 'gone') return (await ws.missing(to)) !== null
-  if (there.kind === 'unread' || left.kind === 'unread' || !carvable(from) || !carvable(to)) return false
-  if (saidBesideLinks(there.text) !== says) return true
-  keptLike(ws, from, to)
-  const still = (text: string) => wordsHash(text) === was
-  if (cut) {
-    await changeText(ws, from, (now) => (still(now) ? cut : null))
-    await ws.retarget(from, to, { part: there.text })
-    return true
-  }
-  if (left.kind === 'text' && !still(ws.documentAt(from)?.text ?? left.text)) return true
-  await ws.retarget(from, to)
-  if (left.kind === 'text') await removeTaking(from, left)
-  await ws.fileGone(from, 'file')
-  return true
 }
 export const mergeInto = (ws: Composes, from: string, into: string): Promise<void> =>
   asOne(from, () => merging(ws, from, into))
@@ -118,7 +45,7 @@ async function merging(ws: Composes, from: string, into: string): Promise<void> 
   await keepVersion(from, fromContent)
   const coming = (await links.rebased(fromContent, from, into)) ?? fromContent
   const [{ merged }, { putWordsBack, undoOf }] = await Promise.all([carving(), import('./undoing')])
-  const half = { from, was: wordsHash(fromContent), to: into, says: '', cut: null }
+  const half = { from, was: wordsHash(fromContent), to: into, says: '', cut: null, links: null }
   const wrote = await changeText(
     ws,
     into,
@@ -132,7 +59,9 @@ async function merging(ws: Composes, from: string, into: string): Promise<void> 
   ).catch(unwritten)
   const relinks: Rewrote[] = []
   const stop = async (why: string) => {
-    const left = await putWordsBack(ws, undoOf([{ path: into, ...wrote }, ...relinks]))
+    const step = undoOf([{ path: into, ...wrote }, ...relinks])
+    step.notes.reverse()
+    const left = await putWordsBack(ws, step)
     if (!left) throw new Error(`${from} is not merged: ${why}`)
     ws.undone.record(left)
     throw new Error(`${from} is half merged into ${into}: undo puts it back`)
@@ -191,6 +120,7 @@ async function carvingFrom(ws: Composes, path: string, before: string, cut: Cut,
     to: joinPath(folder, file),
     says: saidBesideLinks(carved.taken),
     cut: edit ? [edit] : [],
+    links: null,
   }
   noted(half)
   const created = await asked(() => writeNewNote(half.to, carved.taken))
