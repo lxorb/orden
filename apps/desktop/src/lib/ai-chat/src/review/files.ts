@@ -27,14 +27,6 @@ export function ranIn(turns: readonly Turn[]): Ran[] {
 function spaceOfCall(part: Tool): string {
   return text(answerOf(part)?.space) || text(record(part.args).space)
 }
-export function spaceNamed<T extends { id: string; name: string }>(spaces: readonly T[], named: string): T | undefined {
-  const folded = named.trim().toLowerCase()
-  return (
-    spaces.find((one) => one.id === named) ??
-    spaces.find((one) => one.name === named) ??
-    spaces.find((one) => one.name.toLowerCase() === folded)
-  )
-}
 export function fileStepOf({ key, part }: Ran): FileStep | null {
   const said = answerOf(part)
   const path = text(said?.path)

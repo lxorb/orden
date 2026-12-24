@@ -13,6 +13,7 @@ import {
   relativeTo,
   rootedAt,
   samePath,
+  spaceNamed,
   within,
 } from './space-paths'
 
@@ -20,6 +21,12 @@ const os = vi.hoisted(() => ({ name: '' }))
 vi.mock('./tauri', () => ({
   platform: () => os.name,
 }))
+test('a space named is that one or none: by its id, as written, or whatever the capitals where only one fits', () => {
+  const [big, small, home] = ['Work', 'work', 'Home'].map((name, at) => ({ id: String(at), name }))
+  const spaces = [big!, small!, home!]
+  expect(['1', 'Work', 'work', ' home '].map((named) => spaceNamed(spaces, named))).toEqual([small, big, small, home])
+  expect(['WORK', 'Garden'].map((named) => spaceNamed(spaces, named))).toEqual([undefined, undefined])
+})
 test('a path is told from its root whatever its separators, and one from elsewhere stays whole', () => {
   expect(relativeTo('C:\\Notes\\Work', 'C:\\Notes\\Work\\ideas\\Plan.md')).toBe('ideas/Plan.md')
   expect(relativeTo('/notes', '/elsewhere/Plan.md')).toBe('/elsewhere/Plan.md')

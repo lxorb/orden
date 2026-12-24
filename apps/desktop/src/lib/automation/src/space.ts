@@ -1,6 +1,6 @@
 import { canWriteAt } from '../../sharing/src/api'
 import { protection } from '../../protect/src/api'
-import { insideSpace, withinSpace, insideOnly, shortNamedIn } from '../../platform/src/api'
+import { insideSpace, withinSpace, insideOnly, shortNamedIn, spaceNamed } from '../../platform/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 import { said, type Said } from './args'
 
@@ -16,8 +16,7 @@ export async function spaceFor(args: Said): Promise<Space> {
     if (!open) throw new Error('there is no space open')
     return open
   }
-  const folded = wanted.toLowerCase()
-  const found = workspace.spaces.find((one) => one.id === wanted || one.name.toLowerCase() === folded)
+  const found = spaceNamed(workspace.spaces, wanted)
   if (!found) throw new Error(`there is no space called ${wanted}`)
   if (found.id !== workspace.activeSpaceId) await workspace.showSpace(found.id)
   return found

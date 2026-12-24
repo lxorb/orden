@@ -106,6 +106,21 @@ export const spaceHolding = <Space extends { readonly root: string }>(
   spaces: readonly Space[],
   path: string,
 ): Space | null => spaces.find((one) => within(one.root, path) !== null) ?? null
+export function spaceNamed<Space extends { readonly id: string; readonly name: string }>(
+  spaces: readonly Space[],
+  named: string,
+): Space | undefined {
+  const only = (is: (one: Space) => boolean) => {
+    const [found, ...others] = spaces.filter(is)
+    return others.length ? undefined : found
+  }
+  const folded = named.trim().toLowerCase()
+  return (
+    only((one) => one.id === named) ??
+    only((one) => one.name === named) ??
+    only((one) => one.name.toLowerCase() === folded)
+  )
+}
 export function ownerOf(
   path: string | null,
   home: string | null,

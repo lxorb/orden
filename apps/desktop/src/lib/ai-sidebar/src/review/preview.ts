@@ -2,9 +2,9 @@ import { oneEdit } from '@orden/markdown/edits'
 import { plan, readEdits, type Replacement } from '../../../agent-docs/src/api'
 import { type Row, lineDiff, trimmed } from '@orden/markdown/line-diff'
 import { applied } from '@orden/scan/search/replace'
-import { insideSpace, notePath } from '../../../platform/src/api'
+import { insideSpace, notePath, spaceNamed } from '../../../platform/src/api'
 import { protection } from '../../../protect/src/api'
-import { spaceNamed, verbOf } from '../chat-parts'
+import { verbOf } from '../chat-parts'
 import { record } from '../../../ai-providers/src/api'
 
 export type Words = (path: string) => Promise<string | null>

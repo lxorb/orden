@@ -1,10 +1,19 @@
 import { busy } from '../../../ui-kit/src/api'
-import { asked, shownName, insideSpace, missingFrom, nameOf, notePath, samePath } from '../../../platform/src/api'
+import {
+  asked,
+  shownName,
+  insideSpace,
+  missingFrom,
+  nameOf,
+  notePath,
+  samePath,
+  spaceNamed,
+} from '../../../platform/src/api'
 import { writeIfAbsent } from '../../../file-writes/src/api'
 import { fileUndoing, workspace } from '../../../workspace/src/api'
 import type { FileAction } from '../../../file-undo/src/api'
 import type { Thread } from '../../../ai-providers/src/api'
-import { type FileStep, spaceNamed } from './files'
+import type { FileStep } from './files'
 
 async function moved(root: string, from: string, to: string): Promise<void> {
   const { movedIn } = await (await import('../../../automation/src/api')).automationMoving()

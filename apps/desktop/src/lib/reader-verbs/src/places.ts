@@ -1,5 +1,5 @@
 import type { Caller } from '../../automation/src/api'
-import { filesOnDisk, insideOnly, shortNamedIn } from '../../platform/src/api'
+import { filesOnDisk, insideOnly, shortNamedIn, spaceNamed } from '../../platform/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 import { Refused } from './refused'
 
@@ -31,8 +31,7 @@ export function placeFor(call: Reaching, named: string | null): Place {
     }
     return { space: open, open: true }
   }
-  const folded = named.trim().toLowerCase()
-  const found = reachable(call).find((one) => one.id === named || one.name.toLowerCase() === folded)
+  const found = spaceNamed(reachable(call), named)
   if (!found) throw new Refused('no_such_space', `there is no space called ${named}`)
   return { space: found, open: found.id === open?.id }
 }
