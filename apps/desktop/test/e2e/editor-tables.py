@@ -150,9 +150,9 @@ def reshaped(page) -> None:
     check(abs(head.bounding_box()["width"] - was - 80) < 4, f"a column pulled 80px wider went from {was} to {head.bounding_box()['width']}")
 @DRIVE.part(**kit.DESK)
 def dashes(page) -> None:
-    text = "| Ma | Mb |\n| --- | --- |\n| - | - |\n| one | two |\n| --- | :-: |\n\nend"
+    text = "Either `a|b`\n| Ma | Mb |\n| --- | --- |\n| - | - |\n| one | two |\n| --- | :-: |\n\nend"
     note = Note(DRIVE, page, f"{text}§")
-    rows = "window.orden.state.doc.toString().split('\\n').filter((one, at) => at !== 1 && one.startsWith('|')).map((one) => one.split('|').slice(1, -1).map((said) => said.trim()).join()).join('/')"
+    rows = "window.orden.state.doc.toString().split('\\n').filter((one, at) => at !== 2 && one.startsWith('|')).map((one) => one.split('|').slice(1, -1).map((said) => said.trim()).join()).join('/')"
     def holds(wanted: str, after: str) -> None:
         if not DRIVE.waited(page, f"{rows} === 'Ma,Mb/{wanted}'", f"{wanted} after {after}", 5):
             DRIVE.say(f"the note is {note.read()!r}")
@@ -173,7 +173,7 @@ def dashes(page) -> None:
     column("Sort descending")
     holds("one more,new/---,:-:/-,-/,last", "sorting rows of dashes")
     column("Align centre")
-    DRIVE.waited(page, "/^\\| :-+: +\\| -+ +\\|$/.test(window.orden.state.doc.line(2).text)", "the line under the heading alone to take the alignment", 5)
+    DRIVE.waited(page, "/^\\| :-+: +\\| -+ +\\|$/.test(window.orden.state.doc.line(3).text)", "the line under the heading alone to take the alignment", 5)
     cell(page, 1).click()
     note.keys("Alt+ArrowUp")
     holds("---,:-:/one more,new/-,-/,last", "moving a row of dashes under the heading")

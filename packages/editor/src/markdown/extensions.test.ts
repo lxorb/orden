@@ -2,6 +2,7 @@ import type { SyntaxNode } from '@lezer/common'
 import { describe, expect, test } from 'vitest'
 import { growth, GROWS_AT_MOST } from '../../../../scripts/growth'
 import fenceTable from '../../../markdown/src/fence-table.json'
+import { renderMarkdown } from '@orden/markdown'
 import { rowsOf } from '@orden/markdown/links'
 import { ordenMarkdownParser } from './extensions'
 
@@ -123,9 +124,22 @@ describe('what a note is read as', () => {
       expect(lines.join('')).toBe(shown.join(''))
     },
   )
-  test('a table with rows of dashes, which are rows below its second line', () => {
-    const doc = '| a | b |\n| - | - |\n| - | - |\n| x | y |\n| :-: | --- |'
-    expect(['Paragraph', 'Table', 'TableHeader', 'TableRow'].map((name) => names(doc, name))).toEqual([0, 1, 1, 3])
+  test.each([
+    ['', ''],
+    ['- ', '  '],
+    ['> ', '> '],
+    ['> [!note]\n> ', '> '],
+  ])('the table the page draws after %j, whatever the line above it says and with rows of dashes', (first, rest) => {
+    const above = ['', 'words', 'See [[Note|alias]]', '![[a.png|300]]', '`a|b`', '$|x|$', 'x | y | z', '| a |']
+    for (const line of above.map((one) => one && `${one}\n`)) {
+      for (const rows of [[], ['| - | - |'], ['| x | y |', '| - | - |', '| :-: | --- |', '| z | w |']]) {
+        const table = ['| a | b |', '| - | - |', ...rows].join('\n')
+        const doc = first + (line + table).replaceAll('\n', `\n${rest}`)
+        const html = renderMarkdown(doc)
+        const page = [html.split('<table>').length - 1, html.split('<tr>').length - 2]
+        expect([names(doc, 'Table'), names(doc, 'TableRow'), ...page], doc).toEqual([1, rows.length, 1, rows.length])
+      }
+    }
   })
   test('lists and quotes 100 deep, as the page is drawn', () => {
     expect(names(`${'- '.repeat(150)}x\n`, 'ListItem')).toBe(100)

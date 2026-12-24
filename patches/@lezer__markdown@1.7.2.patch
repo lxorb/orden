@@ -1,5 +1,5 @@
 diff --git a/dist/index.d.cts b/dist/index.d.cts
-index 24325c8bd1340397080d209d9c6b0ff9cc0f60fb..f09cb428da74781030a38841a5aaf2bdfddb8a7d 100644
+index 24325c8bd1340397080d209d9c6b0ff9cc0f60fb..9150ab1302559b566e2ca05f4c2affc69d6ac1c2 100644
 --- a/dist/index.d.cts
 +++ b/dist/index.d.cts
 @@ -216,6 +216,12 @@ interface InlineParser {
@@ -16,7 +16,7 @@ index 24325c8bd1340397080d209d9c6b0ff9cc0f60fb..f09cb428da74781030a38841a5aaf2bd
      parser with the given name. The default configuration defines
      inline parsers with names Escape, Entity, InlineCode, HTMLTag,
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 24325c8bd1340397080d209d9c6b0ff9cc0f60fb..f09cb428da74781030a38841a5aaf2bdfddb8a7d 100644
+index 24325c8bd1340397080d209d9c6b0ff9cc0f60fb..9150ab1302559b566e2ca05f4c2affc69d6ac1c2 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -216,6 +216,12 @@ interface InlineParser {
@@ -33,7 +33,7 @@ index 24325c8bd1340397080d209d9c6b0ff9cc0f60fb..f09cb428da74781030a38841a5aaf2bd
      parser with the given name. The default configuration defines
      inline parsers with names Escape, Entity, InlineCode, HTMLTag,
 diff --git a/dist/index.js b/dist/index.js
-index e5725e7b76c21832da1a3d2ed188ae042c06224c..184b2850aefa0fa773280362b5f4203582a96292 100644
+index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c326f9c94 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -316,6 +316,19 @@ function isHorizontalRule(line, cx, breaking) {
@@ -302,7 +302,48 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..184b2850aefa0fa773280362b5f42035
              parse(cx, next, pos) {
                  if (next != 126 /* '~' */ || cx.char(pos + 1) != 126 || cx.char(pos + 2) == 126)
                      return -1;
-@@ -2199,17 +2272,27 @@ function count(str, from, to, ch) {
+@@ -2101,17 +2174,22 @@ class TableParser {
+         // parsed the given rows so far.
+         this.rows = null;
+     }
++    // Patched (pnpm patch): whether this line is one of a table the leaf's first line
++    // opens. A paragraph that only starts with a pipe in it does not hold off a table below.
++    holds(cx, line, leaf) {
++        if (this.rows != null)
++            return !!this.rows;
++        let lineText = line.text.slice(line.pos);
++        return (line.next == 45 || line.next == 58 || line.next == 124 /* '-:|' */) &&
++            delimiterLine.test(lineText) && parseRow(cx, leaf.content) == parseRow(cx, lineText);
++    }
+     nextLine(cx, line, leaf) {
+         if (this.rows == null) { // Second line
+-            this.rows = false;
+-            let lineText;
+-            if ((line.next == 45 || line.next == 58 || line.next == 124 /* '-:|' */) &&
+-                delimiterLine.test(lineText = line.text.slice(line.pos))) {
+-                let firstRow = [], firstCount = parseRow(cx, leaf.content, 0, firstRow, leaf.start);
+-                if (firstCount == parseRow(cx, lineText, 0))
+-                    this.rows = [cx.elt("TableHeader", leaf.start, leaf.start + leaf.content.length, firstRow),
+-                        cx.elt("TableDelimiter", cx.lineStart + line.pos, cx.lineStart + line.text.length)];
+-            }
++            let firstRow = [], held = this.holds(cx, line, leaf);
++            if (held)
++                parseRow(cx, leaf.content, 0, firstRow, leaf.start);
++            this.rows = held && [cx.elt("TableHeader", leaf.start, leaf.start + leaf.content.length, firstRow),
++                cx.elt("TableDelimiter", cx.lineStart + line.pos, cx.lineStart + line.text.length)];
+         }
+         else if (this.rows) { // Line after the second
+             let content = [];
+@@ -2150,7 +2228,7 @@ const Table = {
+             name: "Table",
+             leaf(_, leaf) { return hasPipe(leaf.content, 0) ? new TableParser : null; },
+             endLeaf(cx, line, leaf) {
+-                if (leaf.parsers.some(p => p instanceof TableParser) || !hasPipe(line.text, line.basePos))
++                if (leaf.parsers.some(p => p instanceof TableParser && p.holds(cx, line, leaf)) || !hasPipe(line.text, line.basePos))
+                     return false;
+                 let next = cx.peekLine();
+                 return delimiterLine.test(next) && parseRow(cx, line.text, line.basePos) == parseRow(cx, next, line.basePos);
+@@ -2199,17 +2277,27 @@ function count(str, from, to, ch) {
              result++;
      return result;
  }
@@ -332,7 +373,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..184b2850aefa0fa773280362b5f42035
          else if (last == ";" && (m = /&(?:#\d+|#x[a-f\d]+|\w+);$/.exec(text.slice(from, end))))
              end = from + m.index;
          else
-@@ -2237,15 +2320,27 @@ const Autolink = {
+@@ -2237,15 +2325,27 @@ const Autolink = {
                  let pos = absPos - cx.offset;
                  if (pos && /\w/.test(cx.text[pos - 1]))
                      return -1;
@@ -362,7 +403,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..184b2850aefa0fa773280362b5f42035
                      }
                  }
                  else if (m[3]) { // email address
-@@ -2274,7 +2369,7 @@ Extension bundle containing [`Table`](#Table),
+@@ -2274,7 +2374,7 @@ Extension bundle containing [`Table`](#Table),
  */
  const GFM = [Table, TaskList, Strikethrough, Autolink];
  function parseSubSuper(ch, node, mark) {
@@ -371,7 +412,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..184b2850aefa0fa773280362b5f42035
          if (next != ch || cx.char(pos + 1) == ch)
              return -1;
          let elts = [cx.elt(mark, pos, pos + 1)];
-@@ -2288,7 +2383,7 @@ function parseSubSuper(ch, node, mark) {
+@@ -2288,7 +2388,7 @@ function parseSubSuper(ch, node, mark) {
                  break;
          }
          return -1;
@@ -380,7 +421,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..184b2850aefa0fa773280362b5f42035
  }
  /**
  Extension providing
-@@ -2328,6 +2423,7 @@ const Emoji = {
+@@ -2328,6 +2428,7 @@ const Emoji = {
      defineNodes: [{ name: "Emoji", style: tags.character }],
      parseInline: [{
              name: "Emoji",

@@ -32,7 +32,7 @@ patchedDependencies:
     hash: 0e3c553a46d717658063ea854b5e2d085d60fc12bf9d024832c207917d320be9
     path: patches/@lezer__common@1.5.2.patch
   '@lezer/markdown@1.7.2':
-    hash: a62934153df8f24fb786ced8a4fbf92bf6e0206ba4f730b51eb9d0ed1f5ae496
+    hash: 03b971b52ee3bbb820ef6a2876ec6fa5a6cc5904cce79c85f31d654e28e884a1
     path: patches/@lezer__markdown@1.7.2.patch
   '@replit/codemirror-vim-core@0.1.0':
     hash: 154d5ece6f8e5a6a147dc035fe28de5c27022df90c6c99f9b3a85c8be0ecd2a4
@@ -365,7 +365,7 @@ importers:
         version: 1.5.4
       '@lezer/markdown':
         specifier: ^1.7.2
-        version: 1.7.2(patch_hash=a62934153df8f24fb786ced8a4fbf92bf6e0206ba4f730b51eb9d0ed1f5ae496)
+        version: 1.7.2(patch_hash=03b971b52ee3bbb820ef6a2876ec6fa5a6cc5904cce79c85f31d654e28e884a1)
       '@orden/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -3947,7 +3947,7 @@ snapshots:
       '@codemirror/state': 6.7.2(patch_hash=67dbffff46ee0b6c1e65a54ee83f59b0af6f23cadce2c288bfda13b6ad443af4)
       '@codemirror/view': 6.43.11(patch_hash=8149ef511660e0919fb60bbf915e351a85630f4b48fb8df3350f82a815e9e267)
       '@lezer/common': 1.5.2(patch_hash=0e3c553a46d717658063ea854b5e2d085d60fc12bf9d024832c207917d320be9)
-      '@lezer/markdown': 1.7.2(patch_hash=a62934153df8f24fb786ced8a4fbf92bf6e0206ba4f730b51eb9d0ed1f5ae496)
+      '@lezer/markdown': 1.7.2(patch_hash=03b971b52ee3bbb820ef6a2876ec6fa5a6cc5904cce79c85f31d654e28e884a1)
 
   '@codemirror/lang-php@6.0.2':
     dependencies:
@@ -4479,7 +4479,7 @@ snapshots:
     dependencies:
       '@lezer/common': 1.5.2(patch_hash=0e3c553a46d717658063ea854b5e2d085d60fc12bf9d024832c207917d320be9)
 
-  '@lezer/markdown@1.7.2(patch_hash=a62934153df8f24fb786ced8a4fbf92bf6e0206ba4f730b51eb9d0ed1f5ae496)':
+  '@lezer/markdown@1.7.2(patch_hash=03b971b52ee3bbb820ef6a2876ec6fa5a6cc5904cce79c85f31d654e28e884a1)':
     dependencies:
       '@lezer/common': 1.5.2(patch_hash=0e3c553a46d717658063ea854b5e2d085d60fc12bf9d024832c207917d320be9)
       '@lezer/highlight': 1.2.3
