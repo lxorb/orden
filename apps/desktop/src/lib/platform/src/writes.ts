@@ -89,5 +89,5 @@ const reaching =
     const answer = send<T>(command, args)
     return Object.hasOwn(WRITES, command) ? underWay(answer) : answer
   }
-export const invokeArriving = reaching(handedOn)
+export const invokeArriving = reaching((command, args) => handedOn(command, args))
 export const invoke = reaching(judgedFirst)
