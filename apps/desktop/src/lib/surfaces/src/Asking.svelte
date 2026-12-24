@@ -35,7 +35,7 @@
 {/if}
 
 <style>
-  .sheet {
+  .asking {
     --screen-width: var(--screen-ask);
     z-index: var(--z-sheet);
     padding: var(--space-5);
@@ -77,7 +77,7 @@
     justify-content: flex-end;
     gap: var(--space-2);
   }
-  :global([data-touch]) .sheet {
+  :global([data-touch]) .asking {
     padding-bottom: var(--touch-bottom);
   }
   :global([data-touch] .asking :where(.title, input:not([type='checkbox']), textarea)) {

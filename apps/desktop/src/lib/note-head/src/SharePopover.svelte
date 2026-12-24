@@ -19,9 +19,9 @@
 </script>
 
 <div
-  class="popover"
+  class="share"
   class:orden-layer={!sheet}
-  class:sheet
+  class:bare={sheet}
   role={sheet ? undefined : 'dialog'}
   aria-label={sheet ? undefined : 'Share'}
 >
@@ -59,7 +59,7 @@
 </div>
 
 <style>
-  .popover {
+  .share {
     width: min(420px, calc(100vw - 32px));
     margin-top: 6px;
     padding: var(--space-2) var(--space-3) var(--space-3);
@@ -67,7 +67,7 @@
     font-family: var(--font-ui);
     pointer-events: auto;
   }
-  .popover.sheet {
+  .share.bare {
     width: auto;
     margin: 0;
     padding: 0;
@@ -75,19 +75,19 @@
   .tabs {
     margin: 2px 0 var(--space-3);
   }
-  .popover :global(.empty) {
+  .share :global(.empty) {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-4) var(--space-3) var(--space-2);
   }
-  .popover :global(.title) {
+  .share :global(.title) {
     color: var(--text-strong);
     font-size: var(--text-row);
     font-weight: var(--weight-strong);
   }
-  .popover :global(.wrong) {
+  .share :global(.wrong) {
     margin: 0 0 var(--space-2);
     color: var(--danger);
     font-size: var(--text-sm);
