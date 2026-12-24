@@ -9,7 +9,7 @@ import { composerCommands } from './composer-commands'
 import { links } from '../../link-index/src/api'
 import { canPrint } from '../../export-formats/src/api'
 import { canInsertPicture, canTakePhoto, insertPicture, takePhoto } from './insert-picture'
-import { SLASH_LOOKS, SLASH_ORDER } from './slash-look'
+import { SLASH_LOOKS } from './slash-look'
 import { moveTargets } from '../../tree/src/api'
 import { revealPanel, workspace, agentMarks } from '../../workspace/src/api'
 import { newSpace, shareSpace } from '../../spaces/src/api'
@@ -39,20 +39,17 @@ export interface Command extends MenuAction {
   ownWindow?: boolean
 }
 type More = Partial<Command>
-const KEYLESS = new Map(
-  [
-    ...keylessCommands,
-    ...(__AI__ ? [{ id: 'ai-block', label: 'AI block', key: null, run: insertAiBlock, on: 'text' } as const] : []),
-  ].map((spec) => [spec.id, fromEditor(spec)]),
-)
-const entryOf = (id: string) => BY_ID.get(id) ?? KEYLESS.get(id)
+const AI_BLOCK = { id: 'ai-block', label: 'AI block', key: null, run: insertAiBlock, on: 'text' } as const
+const KEYLESS = [...keylessCommands, ...(__AI__ ? [AI_BLOCK] : [])]
+const ENTRIES = new Map([...KEYLESS.map((spec) => [spec.id, fromEditor(spec)] as const), ...BY_ID])
+const when = (offered: boolean, ...rows: Command[]) => (offered ? rows : [])
 export const inFront = (view?: EditorView): AppContext => ({
   view,
   palette: () => undefined,
   fullscreen: () => void fullscreen.toggle(workspace.panes),
 })
 export function rowOf(id: string, context: AppContext, more: More = {}): Command {
-  const entry = entryOf(id)
+  const entry = ENTRIES.get(id)
   if (!entry) throw new Error(`no command ${id}`)
   return {
     id,
@@ -194,21 +191,14 @@ export const blockCommands = (view?: EditorView): Command[] => [
 ]
 export function blockRows(): SlashBlock[] {
   const now = (id: string, view: EditorView) =>
-    entryOf(id) ? rowOf(id, inFront(view)) : mediaCommands(view).find((one) => one.id === id)
-  return blockCommands()
-    .sort((one, other) => SLASH_ORDER.indexOf(one.id) - SLASH_ORDER.indexOf(other.id))
-    .flatMap(({ id, label }) => {
-      const look = SLASH_LOOKS.get(id)
-      if (!look) return []
-      return [
-        {
-          ...look,
-          label,
-          run: (view: EditorView) => void now(id, view)?.run(),
-          ready: (view: EditorView) => now(id, view)?.disabled !== true,
-        },
-      ]
-    })
+    ENTRIES.has(id) ? rowOf(id, inFront(view)) : mediaCommands(view).find((one) => one.id === id)
+  const labels = new Map(blockCommands().map((one) => [one.id, one.label]))
+  return [...SLASH_LOOKS].flatMap(([id, look]) => {
+    const label = labels.get(id)
+    if (label === undefined) return []
+    const run = (view: EditorView) => void now(id, view)?.run()
+    return [{ ...look, label, run, ready: (view: EditorView) => now(id, view)?.disabled !== true }]
+  })
 }
 function moveCommand(): Command[] {
   const note = workspace.active
@@ -257,9 +247,6 @@ function spaceCommands(): Command[] {
     ...(path && canShareItem(path) ? [act('share-note', 'Share this note', () => void shareThisFile(path))] : []),
   ]
 }
-export function tidies(path: string | null): boolean {
-  return path === null || isMarkdownPath(path)
-}
 function makeCommands(view?: EditorView): Command[] {
   const space = workspace.activeSpace
   const more = { disabled: space ? !canWriteAt(space.root) : false }
@@ -272,29 +259,25 @@ function makeCommands(view?: EditorView): Command[] {
     act('new-unique', 'New unique note', () => void workspace.createUniqueNote(), more),
     act('new-canvas', 'New canvas', () => void workspace.createCanvas(), more),
     act('new-pages', 'New notebook', () => void workspace.createPages(), { ...more, also: formerNames('pages') }),
-    ...(basesOn() ? [tells('new-database', 'New database', 'views.new-database', more)] : []),
+    ...when(basesOn(), tells('new-database', 'New database', 'views.new-database', more)),
     tells('new-from-template', 'New note from template', 'views.pick-template', more),
-    ...(viewport.touch
-      ? []
-      : [
-          act('new-web-note', 'New web page', () => void workspace.createWebsite(), {
-            ...more,
-            also: formerNames('web'),
-          }),
-          act('new-website', 'Open a website', () => workspace.openWebsite()),
-        ]),
-    ...(hiddenKinds.offers('terminal') ? [tells('new-terminal', 'New terminal', 'terminal.new', own)] : []),
-    ...(hiddenKinds.offers('remote') ? [tells('new-remote', 'Remote', 'terminal.remote', own)] : []),
-    ...(hiddenKinds.offers('online')
-      ? [
-          tells('new-online-terminal', 'New online terminal', 'terminal.online', own),
-          tells('start-online-machine', 'Start online machine', 'terminal.machine-start', own),
-          tells('stop-online-machine', 'Stop online machine', 'terminal.machine-stop', own),
-        ]
-      : []),
-    ...(links.websiteNotes
-      ? [act('convert-website-notes', 'Convert website notes', () => void workspace.convertWebsites(), more)]
-      : []),
+    ...when(
+      !viewport.touch,
+      act('new-web-note', 'New web page', () => void workspace.createWebsite(), { ...more, also: formerNames('web') }),
+      act('new-website', 'Open a website', () => workspace.openWebsite()),
+    ),
+    ...when(hiddenKinds.offers('terminal'), tells('new-terminal', 'New terminal', 'terminal.new', own)),
+    ...when(hiddenKinds.offers('remote'), tells('new-remote', 'Remote', 'terminal.remote', own)),
+    ...when(
+      hiddenKinds.offers('online'),
+      tells('new-online-terminal', 'New online terminal', 'terminal.online', own),
+      tells('start-online-machine', 'Start online machine', 'terminal.machine-start', own),
+      tells('stop-online-machine', 'Stop online machine', 'terminal.machine-stop', own),
+    ),
+    ...when(
+      links.websiteNotes,
+      act('convert-website-notes', 'Convert website notes', () => void workspace.convertWebsites(), more),
+    ),
     keyed('random-note', 'app.random-note', { disabled: !randomChoices().length }),
     ...importCommands(),
     tells('convert-syntax', 'Convert syntax', 'import.convert-syntax', more),
@@ -344,15 +327,15 @@ function lookCommands(view?: EditorView): Command[] {
     ...(theme.accentIsTheme ? [] : theme.accents).map(({ id, name }) =>
       act(`accent:${id}`, `Accent: ${name}`, () => theme.setAccent(id), { checked: id === theme.accent }),
     ),
-    ...(isDesktop
-      ? [act('themes-folder', 'Open themes folder', () => void revealed('theme_dir').then(() => theme.reload()))]
-      : []),
-    ...(isNative
-      ? [
-          act('custom-css', 'Edit custom CSS', () => void opened('custom_css_path')),
-          act('snippets', 'Edit snippets', () => void opened('snippets_path')),
-        ]
-      : []),
+    ...when(
+      isDesktop,
+      act('themes-folder', 'Open themes folder', () => void revealed('theme_dir').then(() => theme.reload())),
+    ),
+    ...when(
+      isNative,
+      act('custom-css', 'Edit custom CSS', () => void opened('custom_css_path')),
+      act('snippets', 'Edit snippets', () => void opened('snippets_path')),
+    ),
   ]
 }
 function placeCommands(view?: EditorView): Command[] {
@@ -375,15 +358,14 @@ function placeCommands(view?: EditorView): Command[] {
       { disabled: workspace.holdablePanel === null },
     ),
     ...apps('graph'),
-    ...(passOn()
-      ? [
-          ...apps('pass'),
-          tells('pass-lock', 'Lock Pass', 'pass.lock'),
-          tells('pass-new-login', 'New login', 'pass.new-login'),
-          tells('pass-generate', 'Generate password', 'pass.generate'),
-        ]
-      : []),
-    ...(todosOn() ? [keyed('todos', 'app.tasks')] : []),
+    ...when(
+      passOn(),
+      ...apps('pass'),
+      tells('pass-lock', 'Lock Pass', 'pass.lock'),
+      tells('pass-new-login', 'New login', 'pass.new-login'),
+      tells('pass-generate', 'Generate password', 'pass.generate'),
+    ),
+    ...when(todosOn(), keyed('todos', 'app.tasks')),
     ...(timeOn() ? ['tab', 'start', 'stop'] : []).map((one) => keyed(`time-${one}`, `time.${one}`)),
     ...apps('region-next', 'region-previous'),
     keyed('spaces', 'space.switcher'),
@@ -400,12 +382,10 @@ const MAKES: Record<string, KindName> = {
   'new-pages': 'pages',
   'new-web-note': 'web',
   'new-website': 'web',
-  'new-terminal': 'terminal',
-  'new-remote': 'remote',
-  'new-online-terminal': 'online',
   'new-private': 'private',
 }
 export function appCommands(view?: EditorView): Command[] {
+  const path = workspace.active?.path
   const rows = [
     ...makeCommands(view),
     ...apps(...(canPrint ? ['print'] : []), 'close'),
@@ -439,7 +419,7 @@ export function appCommands(view?: EditorView): Command[] {
     ...(__AI__ ? [act('llm', 'Connect an LLM to your notes', () => settingsWindow().show('llm'))] : []),
     ...accountCommands(),
     act('reformat', 'Tidy up this note', () => view && reformatDocument(view), {
-      disabled: !view || view.state.readOnly || !tidies(workspace.active?.path ?? null),
+      disabled: !view || view.state.readOnly || (!!path && !isMarkdownPath(path)),
     }),
     ...blockCommands(view),
     ...written(LINES, view),

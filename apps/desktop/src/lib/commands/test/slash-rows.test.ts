@@ -21,18 +21,21 @@ test('changing a heading level stays in the Paragraph menu, not in the slash men
   expect(labels).not.toContain('One heading level down')
   expect(blockCommands().some((one) => one.id === 'paragraph.heading-up')).toBe(true)
 })
-test('a recording row asks the note it is offered in whether it can run there', async () => {
-  const asked: unknown[] = []
+test('a recording typed after a slash asks the note it was typed in whether it can run, and starts there', async () => {
+  const ran: unknown[] = []
   const unregister = registerCommandRows('record', () =>
-    Promise.resolve((view?: object) => {
-      asked.push(view)
-      return [{ id: 'record', label: 'Record', byHand: true, disabled: !view, run: () => undefined }]
-    }),
+    Promise.resolve((view?: object) => [
+      { id: 'dictate', label: 'Dictate', byHand: true, disabled: !view, run: () => void ran.push(view) },
+    ]),
   )
   await commandRowsLoaded()
   const view = { state: { readOnly: false } } as never
-  const record = blockRows().find((one) => one.label === 'Record')
-  expect(record?.ready?.(view)).toBe(true)
-  expect(asked).toContain(view)
+  const block = blockCommands(view).find((one) => one.id === 'dictate')
+  const slash = blockRows().find((one) => one.label === 'Dictate')
+  expect(block).toMatchObject({ byHand: true, disabled: false })
+  expect(slash?.ready?.(view)).toBe(true)
+  block?.run()
+  slash?.run(view)
+  expect(ran).toEqual([view, view])
   unregister()
 })

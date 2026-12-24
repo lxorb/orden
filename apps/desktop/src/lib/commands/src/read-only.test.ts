@@ -1,112 +1,55 @@
+import type { EditorView } from '@orden/editor'
 import { SpaceRoles } from '../../../../test/roles'
 import { memoryStorage } from '../../../../test/disk'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
+const { links } = await import('../../link-index/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { appCommands } = await import('./api')
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../../gates/src/api')
 hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
-const SPACE = '/Theirs'
-const MAKING = ['new-unique', 'new-canvas', 'new-pages', 'new-database', 'new-from-template']
-function offered(): string[] {
-  vi.spyOn(workspace, 'activeSpace', 'get').mockReturnValue({
-    id: 'theirs',
-    name: 'Theirs',
-    root: SPACE,
-  })
-  return appCommands()
-    .filter((one) => MAKING.includes(one.id) && one.disabled !== true)
-    .map((one) => one.id)
+vi.spyOn(links, 'websiteNotes', 'get').mockReturnValue(true)
+vi.spyOn(workspace, 'canRenameFromTab').mockReturnValue(true)
+workspace.changeSpaces(() => [
+  { id: 'theirs', name: 'Theirs', root: '/Theirs' },
+  { id: 'mine', name: 'Mine', root: '/Mine' },
+])
+workspace.activeSpaceId = 'theirs'
+function open(path: string) {
+  const tab = { id: 'plan', kind: 'note', path, doc: '', name: 'Plan.md', note: { path, kind: 'note', text: '' } }
+  vi.spyOn(workspace, 'active', 'get').mockReturnValue(tab as never)
 }
-afterEach(() => {
-  vi.restoreAllMocks()
+const row = (id: string, view?: EditorView) => appCommands(view).find((one) => one.id === id)
+const offered = (id: string, view?: EditorView) => row(id, view)?.disabled === false
+beforeEach(() => {
   readOnly.clear()
+  open('/Theirs/Plan.md')
 })
-describe('making a file from the palette', () => {
-  test('is offered in a space that may be written in', () => {
-    expect(offered()).toEqual(MAKING)
-  })
-  test('is not offered in a space shared to be read', () => {
-    readOnly.add(SPACE)
-    expect(offered()).toEqual([])
-  })
+test.each([
+  ...['new-unique', 'new-canvas', 'new-pages', 'new-database', 'new-from-template'],
+  ...['convert-syntax', 'convert-website-notes', 'rename'],
+])('%s is offered in a space that may be written in, and not in one shared to be read', (id) => {
+  expect(offered(id)).toBe(true)
+  readOnly.add('/Theirs')
+  expect(offered(id)).toBe(false)
 })
-describe('the note in front', () => {
-  const NOTE = `${SPACE}/Plan.md`
-  function rows() {
-    vi.spyOn(workspace, 'activeSpace', 'get').mockReturnValue({
-      id: 'theirs',
-      name: 'Theirs',
-      root: SPACE,
-    })
-    vi.spyOn(workspace, 'active', 'get').mockReturnValue({
-      id: 'plan',
-      kind: 'note',
-      path: NOTE,
-      doc: '',
-      name: 'Plan.md',
-      note: { path: NOTE, kind: 'note', text: '' },
-    } as never)
-    vi.spyOn(workspace, 'canRenameFromTab').mockReturnValue(true)
-    vi.spyOn(workspace, 'shownSpaces', 'get').mockReturnValue([
-      { id: 'theirs', name: 'Theirs', root: SPACE },
-      { id: 'mine', name: 'Mine', root: '/Mine' },
-    ])
-    workspace.changeSpaces(() => [
-      { id: 'theirs', name: 'Theirs', root: SPACE },
-      { id: 'mine', name: 'Mine', root: '/Mine' },
-    ])
-    const commands = appCommands()
-    return {
-      renames: commands.some((one) => one.id === 'rename' && one.disabled !== true),
-      moves: commands.some((one) => one.id === 'move-note'),
-    }
-  }
-  test('is renamed and moved in a space that may be written in', () => {
-    expect(rows()).toEqual({ renames: true, moves: true })
-  })
-  test('is neither in a space shared to be read', () => {
-    readOnly.add(SPACE)
-    expect(rows()).toEqual({ renames: false, moves: false })
-  })
-  test('promises no key that only works on a focused tab', () => {
-    rows()
-    expect(appCommands().find((one) => one.id === 'rename')?.hint).toBeFalsy()
-  })
+test('a note shared to be read has no row that moves it', () => {
+  expect(row('move-note')).toBeDefined()
+  readOnly.add('/Theirs')
+  expect(row('move-note')).toBeUndefined()
 })
-describe('converting syntax', () => {
-  const offers = () => {
-    vi.spyOn(workspace, 'activeSpace', 'get').mockReturnValue({
-      id: 'theirs',
-      name: 'Theirs',
-      root: SPACE,
-    })
-    return appCommands().some((one) => one.id === 'convert-syntax' && one.disabled !== true)
-  }
-  test('is offered in a space that may be written in, and not in one shared to be read', () => {
-    expect(offers()).toBe(true)
-    readOnly.add(SPACE)
-    expect(offers()).toBe(false)
-  })
+test('Rename promises no key, since that one only works on a focused tab', () => {
+  expect(row('rename')?.hint).toBeFalsy()
 })
-describe('converting website notes', () => {
-  async function offers(): Promise<boolean> {
-    const { links } = await import('../../link-index/src/api')
-    vi.spyOn(links, 'websiteNotes', 'get').mockReturnValue(true)
-    vi.spyOn(workspace, 'activeSpace', 'get').mockReturnValue({
-      id: 'theirs',
-      name: 'Theirs',
-      root: SPACE,
-    })
-    return appCommands().some((one) => one.id === 'convert-website-notes' && one.disabled !== true)
-  }
-  test('is offered in a space that may be written in', async () => {
-    expect(await offers()).toBe(true)
-  })
-  test('is not offered in a space shared to be read', async () => {
-    readOnly.add(SPACE)
-    expect(await offers()).toBe(false)
-  })
+test('tidying up is offered for a note that can be typed in, and not for another file', () => {
+  const view = (locked: boolean) => ({ state: { readOnly: locked } }) as EditorView
+  expect([offered('reformat', view(false)), offered('reformat', view(true)), offered('reformat')]).toEqual([
+    true,
+    false,
+    false,
+  ])
+  open('/Theirs/custom.css')
+  expect(offered('reformat', view(false))).toBe(false)
 })
