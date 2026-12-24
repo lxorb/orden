@@ -22,16 +22,16 @@ export interface Scope {
 }
 export const fileRow = (value: Val): Row | null =>
   value instanceof Ref && (value.of === 'file' || value.of === 'this') ? value.row : null
-function isRecordLike(value: Val): value is ValueRecord {
+function isRecordLike(value: Val | undefined): value is ValueRecord {
   if (value === null || typeof value !== 'object') return false
   const prototype: unknown = Object.getPrototypeOf(value)
   return prototype === Object.prototype || prototype === null
 }
-export const isDate = (value: Val): value is DateValue =>
+export const isDate = (value: Val | undefined): value is DateValue =>
   isRecordLike(value) && value.kind === 'date' && typeof value.iso === 'string'
-export const isDuration = (value: Val): value is DurationValue =>
+export const isDuration = (value: Val | undefined): value is DurationValue =>
   isRecordLike(value) && value.kind === 'duration' && typeof value.ms === 'number'
-export const isLink = (value: Val): value is LinkValue =>
+export const isLink = (value: Val | undefined): value is LinkValue =>
   isRecordLike(value) && value.kind === 'link' && typeof value.target === 'string'
 export function kindOf(value: Val) {
   if (value === null) return 'null'
