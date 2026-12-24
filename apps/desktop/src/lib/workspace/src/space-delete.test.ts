@@ -24,7 +24,7 @@ let unpushed = new Set<string>()
 const synced = vi.hoisted(() => ({
   remoteIdFor: (root: string) => remote.get(root) ?? null,
   holds: (path: string) => Promise.resolve(!unpushed.has(path)),
-  ending: () => () => Promise.resolve(),
+  ending: () => Promise.resolve({ owe: () => undefined, tell: () => Promise.resolve() }),
 }))
 vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owner') }))
 vi.mock('../../sync-store/src/api', () => ({ sync: synced }))

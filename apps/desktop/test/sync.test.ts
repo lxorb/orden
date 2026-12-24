@@ -487,7 +487,9 @@ describe('a space', () => {
     const { unsynced } = await import('../src/lib/sync-client/src/unsynced.svelte')
     await vi.waitFor(() => expect(unsynced.said).toBe('A too big.md'))
     remote.calls = []
-    await sync.ending('/Theirs', 'write')()
+    const end = await sync.ending('/Theirs', 'write')
+    end.owe()
+    await end.tell()
     expect(remote.calls).toEqual(['leaveSpace s-Theirs'])
   })
   test('joins its bookmarks with the account’s once, then follows the account and offers what is added', async () => {
@@ -689,9 +691,10 @@ describe('the second engine', () => {
     Object.assign(account, { spaces: [], listed })
     remote.calls = []
     expect(roleOf('/Plan')).toBe(role)
-    const tellAccount = sync.ending('/Plan', roleOf('/Plan'))
+    const end = await sync.ending('/Plan', roleOf('/Plan'))
     held = null
-    await tellAccount()
+    end.owe()
+    await end.tell()
     expect([forgotten, remote.calls]).toEqual([['/Plan'], told])
   })
   test.each([

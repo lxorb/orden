@@ -1,11 +1,11 @@
-import type { SyncPairing } from '@orden/contracts'
+import { sayNotice, type SyncPairing } from '@orden/contracts'
 import { account, api, type By } from '../../accounts/src/api'
 import { forgetHome, homeOf, keepHomes, leaveSpaces, leftByAnother } from '../../left-spaces/src/api'
 import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
 import { untouchedSeedSpace } from './seed-space'
 import { planSpaces } from './space-plan'
 import { mendSharedCopies } from './shared-copies'
-import { log, samePath, invoke, readText } from '../../platform/src/api'
+import { log, nameOf, samePath, invoke, readText } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { endsOwed, holder, iconSent, orderSent, settleEnds, settleNames } from '../../space-owed/src/api'
 
@@ -85,6 +85,9 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     const locked = mirrors.some((one) => samePath(one.root, root) && account.lockedSpaces.includes(one.spaceId))
     if (locked && (await pairing.unsent?.(root))) continue
     if (!(await removed(root))) continue
+    if (mirrors.some((one) => one.shared && samePath(one.root, root))) {
+      sayNotice(`You are no longer in ${nameOf(root)}. Its notes on this device went to Recently deleted.`)
+    }
     pairing.unpair(root)
     forgetHome(root)
   }
@@ -104,6 +107,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   if (seeded !== null && pairing.pairs().some((one) => samePath(one.root, seeded))) forgetSeedSpace()
   const paired = () => pairing.pairs()
   for (const space of plan.adopt) {
+    if (!account.spaces.some((one) => one.id === space.id)) continue
     if (owes !== null && endsOwed(owes).has(space.id)) continue
     if (paired().some((one) => one.spaceId === space.id)) continue
     const taken =
