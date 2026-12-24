@@ -15,7 +15,6 @@ export interface Account {
   status?: Status | null
   zone?: string | null
   availability?: Availability
-  hidden?: boolean
   nicks?: Record<string, string>
 }
 export type SpaceRole = 'owner' | 'write' | 'read'
@@ -173,24 +172,8 @@ export interface RemoteSpace {
     enabled: boolean
     subdomain: string | null
     domain: string | null
-    title: string | null
     note: string | null
-    dns: DnsRecord[]
-    site: SiteSettings
   }
-}
-export interface SiteSettings {
-  rules: {
-    include: string[]
-    exclude: string[]
-    otherwise: 'all' | 'none'
-  }
-  description?: string
-  image?: string
-  icon?: string
-  theme?: { name: string; hash: string }
-  analytics?: { url: string; domain?: string }
-  password: boolean
 }
 export interface RemoteNote {
   id: string
@@ -267,12 +250,6 @@ export interface AccountSettings {
 export interface KeyState {
   set: boolean
   tail: string
-}
-export interface DnsRecord {
-  type: string
-  name: string
-  value: string
-  note?: string
 }
 export interface Connector {
   exists: boolean

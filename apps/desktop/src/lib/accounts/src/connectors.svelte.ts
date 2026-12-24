@@ -58,6 +58,7 @@ class Connectors {
     await work(me).catch((error: unknown) => {
       this.error = message(error, fallback)
     })
+    if (!me.stands()) return
     await this.load()
     if (me.stands()) this.busy = false
   }

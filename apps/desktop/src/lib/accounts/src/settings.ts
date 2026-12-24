@@ -25,7 +25,7 @@ export async function saveSettings(
   const changed = (Object.keys(patch) as Name[]).filter((name) => said(patch[name]) !== said(base[name]))
   if (!changed.length) return null
   let sending: Record<string, unknown> = Object.fromEntries(changed.map((name) => [name, patch[name]]))
-  if (changed.some((name) => shapeOf(patch[name]) || shapeOf(base[name]))) {
+  if (changed.some((name) => shapeOf(patch[name]) ?? shapeOf(base[name]))) {
     const { settings: held } = await readSettings(token)
     sending = Object.fromEntries(
       changed
