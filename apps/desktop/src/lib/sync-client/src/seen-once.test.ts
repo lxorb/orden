@@ -84,7 +84,7 @@ test('a change told while an older read of the note is still under way is read a
   await Promise.all([older, newer])
   look.mockRestore()
   const engine = await restarted(here, here.engine)
-  await scanned({ engine, ready: () => true, changed: () => undefined, tell: vi.fn() }, ROOT)
+  await scanned({ engine, ready: () => true, changed: () => undefined }, ROOT)
   await engine.pass('sim')
   expect(Object.values((await account.view()).texts)).toContain('other words')
 })
