@@ -108,7 +108,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     pairing.pair(given ? await handedOver(root, spaceId) : root, spaceId, shared(spaceId))
     if (given) forgetSeedSpace()
   }
-  if (who) {
+  if (who && account.user) {
     const archived = portOf('spaces.archived')
     for (const { name, root } of plan.upload) {
       const { space: remote } = await api.createSpace(token, name)
