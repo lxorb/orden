@@ -179,6 +179,14 @@ describe('what the account holds of it', () => {
     expect(protection.adoptPassword({ ...older, at: 2 }, 'u1')).toBe(true)
     expect(protection.password?.hash).toBe('bmV3ZXI=')
   })
+  test('takes the password of the account when both were set in the same instant', () => {
+    const mine = { n: 16, r: 1, p: 1, salt: 'c2FsdA==', hash: 'b2xkZXI=' }
+    protection = new Protection(() => 'u1')
+    protection.setPassword(mine)
+    const at = protection.password?.at ?? 0
+    expect(protection.adoptPassword({ ...mine, hash: 'bmV3ZXI=', at }, 'u1')).toBe(false)
+    expect(protection.password?.hash).toBe('bmV3ZXI=')
+  })
 })
 describe('what is locked', () => {
   test('follows each lock, unlock and lock again, as many notes are asked', () => {
