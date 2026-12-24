@@ -106,6 +106,38 @@ test.each<[string, Way]>([
     for (const id of notes) expect(await live()).toContain(id)
   },
 )
+test.each([
+  ['Work/a.md', 1],
+  ['Work/x.md', 2],
+])(
+  'when %s fails in a look, every other file is still judged and no note is deleted (lxorb/orden-issues#2975)',
+  async (bad, made) => {
+    const { account, engine, disk, look, pass, live, move } = await synced(FILES)
+    const notes = await live()
+    await disk.typed(`${ROOT}/Work/a.md`, 'first, and more')
+    await move('Work/b.md', 'Work/x.md')
+    await disk.typed(`${ROOT}/c.md`, 'third, and more')
+    await disk.typed(`${ROOT}/New.md`, 'made while Orden was closed')
+    const fails = (path: string) => path === `${ROOT}/${bad}`
+    const no = () => Promise.reject(new Error('whether it is there is not known'))
+    const foreign = engine.foreign.bind(engine)
+    const moved = engine.moved.bind(engine)
+    const spies = [
+      vi.spyOn(engine, 'foreign').mockImplementation((...asked) => (fails(asked[0]) ? no() : foreign(...asked))),
+      vi.spyOn(engine, 'moved').mockImplementation((from, to) => (fails(to) ? no() : moved(from, to))),
+    ]
+    await look()
+    await pass()
+    const words = Object.values((await account.view()).texts).join('')
+    for (const one of ['third, and more', 'made while Orden was closed']) expect(words).toContain(one)
+    for (const id of notes) expect(await live()).toContain(id)
+    for (const spy of spies) spy.mockRestore()
+    await look()
+    await pass()
+    for (const id of notes) expect(await live()).toContain(id)
+    expect((await live()).size).toBe(notes.size + made)
+  },
+)
 test('a note v1 knew, renamed while the app was closed and not readable at the first pass, is not deleted (lxorb/orden-issues#2992)', async () => {
   const { engine, device, shut, pass, live, move, disk } = await synced({ 'c.md': 'third' })
   const [entry] = device.space().entries.values()

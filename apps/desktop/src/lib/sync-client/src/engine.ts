@@ -1,5 +1,6 @@
 import { absurd } from '@orden/contracts'
 import { foreignCopy, repositioned, type ItemMeta, type MetaPatch, type TreeEntry } from '@orden/sync-core'
+import { Alone } from './alone'
 import type { EngineEvents, Engine as AskedEngine } from './asking.svelte'
 import { type Answer, Core, type Stamp } from './core'
 import {
@@ -600,11 +601,15 @@ export class Engine implements AskedEngine {
       const missed = missedBy(nowhere.length, known.filter(file).length, unknown)
       if (!missed) throw new Error(`${String(lost.size)} missing here may be in what could not be read`)
       if (tooMany(missed)) await this.comeBack(space, lost)
+      const alone = new Alone()
       for (const one of lost) {
         const path = this.core.world.join(space.row.root, one.local_path)
-        const absent = one.local_path ? await space.disk.absent(path, missed) : null
-        if (absent) await this.remove(path, absent)
+        await alone.judge([], async () => {
+          const absent = one.local_path ? await space.disk.absent(path, missed) : null
+          if (absent) await this.remove(path, absent)
+        })
       }
+      alone.end()
     }, space)
   }
   drive(space: SpaceState, path: string, drive: string | undefined, seen: ReadonlySet<string>): Promise<boolean> {
