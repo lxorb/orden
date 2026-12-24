@@ -22,6 +22,7 @@ let landsAt: string | null = null
 const lockedThen: unknown[] = []
 let refusing = false
 let homeless = false
+let standing = ''
 function onlyTrashed(): Entry {
   const [entry] = deviceTrash
   if (!entry) throw new Error('nothing is in the device trash')
@@ -73,6 +74,8 @@ async function answered(command: string, args?: Record<string, unknown>): Promis
         notes.delete(path)
         return entry
       }
+      case 'path_exists':
+        return path === standing
       case 'spaces_root':
         if (homeless) throw new Error('no folder for spaces')
         return '/home/me/Orden'
@@ -525,16 +528,22 @@ describe('signed in', () => {
     expect(lockedThen).toEqual([{ 'Idea.md': 'password' }])
     await protection.forget('/space')
   })
-  test('a note stays protected while nobody knows whether the account put it back (lxorb/orden-issues#3004)', async () => {
+  test('a note whose way back was not answered stays protected where it lands (lxorb/orden-issues#3004)', async () => {
     protection.set('/space', '/space/Idea.md', 'password')
     await protection.gone('/space/Idea.md', '/space')
+    standing = '/space/Idea.md'
     remote.notes = [away('n1', 'Idea.md')]
     await trash.load()
     const unheard = vi.spyOn(api, 'restore').mockRejectedValue(new TypeError('Failed to fetch'))
     await trash.restore(itemOf('note:n1'))
-    unheard.mockRestore()
     expect(trash.error).toBe('could not reach the server')
-    expect(protection.ways('/space')).toEqual({ 'Idea.md': 'password' })
+    expect(protection.ways('/space')).toEqual({ 'Idea 2.md': 'password' })
+    unheard.mockResolvedValue(null)
+    await trash.restore(itemOf('note:n1'))
+    unheard.mockRestore()
+    standing = ''
+    expect(trash.error).toBeNull()
+    expect(protection.ways('/space')).toEqual({ 'Idea 2.md': 'password' })
     await protection.forget('/space')
   })
   test('a protected note the account put back from a deleted folder is protected again', async () => {

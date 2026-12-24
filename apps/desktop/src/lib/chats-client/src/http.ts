@@ -14,16 +14,7 @@ import {
   statePageOf,
   type StatePage,
 } from '@orden/chats/wire'
-import {
-  account,
-  ApiError,
-  BASE,
-  request,
-  type SignIn,
-  surely,
-  turnedDown,
-  unlessMissing,
-} from '../../accounts/src/api'
+import { account, ApiError, BASE, goneAlready, request, type SignIn, surely, turnedDown } from '../../accounts/src/api'
 import { isRecord, passing } from '../../platform/src/api'
 import type { RowChange } from './cache'
 import type { ChatMember, Hit, Scheduled } from './shapes'
@@ -33,7 +24,7 @@ async function ask(path: string, options: { method?: string; body?: unknown } = 
   const token = account.signIn
   if (!token) return null
   const asked = () => request<unknown>(path, { ...options, token, device: true })
-  const again = options.method === 'DELETE' ? async () => (await unlessMissing(asked())) ?? undefined : asked
+  const again = options.method === 'DELETE' ? async () => (await asked().catch(goneAlready)) ?? undefined : asked
   try {
     return await (options.method ? surely(asked, again) : asked())
   } catch (error) {

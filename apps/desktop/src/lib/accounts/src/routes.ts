@@ -1,5 +1,5 @@
 import type { Bookmark } from '@orden/contracts'
-import { answered, BASE, type By, request, surely, through, unlessMissing } from './client'
+import { answered, BASE, type By, goneAlready, request, surely, through, unlessMissing } from './client'
 import { type Absent, parsed, toBase64 } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
@@ -274,7 +274,7 @@ const kept = <T>(path: string, token: By, body: unknown) => surely(() => patch<T
 const gone = <T>(path: string, token: By, how = drop) =>
   surely(
     () => how<T>(path, token),
-    () => unlessMissing(how<T>(path, token)),
+    () => how<T>(path, token).catch(goneAlready),
   )
 const about = (item: string) => (item ? `?item=${encodeURIComponent(item)}` : '')
 const seatAt = (id: string, [kind, who]: Seat, item: string) =>

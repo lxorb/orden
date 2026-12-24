@@ -209,29 +209,29 @@ export async function returning(
   from: string,
   path: string,
   kind: 'file' | 'folder',
-  land: () => Promise<string | null>,
+  land: (to: string) => Promise<string | null>,
   locks: Locks,
 ): Promise<string | null> {
   const space = samePath(path, from)
   const was = space ? SPACE : relativeTo(from, path)
-  if (!waits(back, from, was)) return land()
+  if (!waits(back, from, was)) return land(path)
   return oneWindow(async () => {
     const trash = await inTrash()
     const tried = crossings.now[back]
-    if (tried && !trash) return land()
+    if (tried && !trash) return land(path)
     if (tried) await finish(back, tried, trash, locks)
     const away = trash?.includes(back) === false
     const to = await landsAt(path, kind)
     const [root, at] = space ? [to, SPACE] : [from, relativeTo(from, to)]
     const one = comingBack(back, root, at, was, false)
-    if (!one) return land()
+    if (!one) return land(path)
     const held = locks.held(root)
     const ways = Object.fromEntries(Object.entries(one.ways).filter(([key]) => !(key in held)))
     if (!away) noted(back, { ...one, ways, unless: back })
     locks.lay(root, ways)
     let place: string | null
     try {
-      place = await land()
+      place = await land(to)
     } catch (error) {
       if (away && !(error instanceof Unanswered)) locks.lift(root, (key) => key in ways)
       throw error

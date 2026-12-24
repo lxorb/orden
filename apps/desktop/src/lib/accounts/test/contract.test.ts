@@ -53,24 +53,27 @@ describe('a call to the account service', () => {
   })
 })
 describe('a change whose answer was lost (lxorb/orden-issues#3004)', () => {
-  const answers = (...given: (number | null)[]) => {
+  const said = '{"error":"nothing to delete"}'
+  const answers = (...given: (string | null)[]) => {
     const fetched = vi.fn(() => {
-      const status = given.shift()
-      if (!status) return Promise.reject(new TypeError('Failed to fetch'))
-      return Promise.resolve(new Response('{"error":"nothing to delete"}', { status }))
+      const body = given.shift()
+      if (!body) return Promise.reject(new TypeError('Failed to fetch'))
+      return Promise.resolve(new Response(body, { status: 404 }))
     })
     vi.stubGlobal('fetch', fetched)
     return fetched
   }
   test('is asked for once more, and what is gone by then is done; a refusal is not asked again', async () => {
-    const lost = answers(null, 404)
+    const lost = answers(null, said)
     expect(await api.purge('t', 'note', 'n1')).toBeNull()
     expect(lost).toHaveBeenCalledTimes(2)
-    const refused = answers(404)
+    const refused = answers(said)
     await expect(api.purge('t', 'note', 'n1')).rejects.toThrow('nothing to delete')
     expect(refused).toHaveBeenCalledTimes(1)
     answers(null, null)
     await expect(api.restore('t', 'note', 'n1')).rejects.toThrow(TypeError)
+    answers('<html>', '<html>')
+    await expect(api.purge('t', 'note', 'n1')).rejects.toThrow(ApiError)
   })
 })
 describe('what a module keeps for an account', () => {

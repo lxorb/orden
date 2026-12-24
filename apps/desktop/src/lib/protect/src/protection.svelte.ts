@@ -394,9 +394,9 @@ export class Protection {
     root: string | null,
     path: string,
     kind: 'file' | 'folder',
-    land: () => Promise<string | null>,
+    land: (to: string) => Promise<string | null>,
   ) {
-    if (back === null || root === null) return land()
+    if (back === null || root === null) return land(path)
     return (await buried()).returning(back, root, path, kind, land, this.locks)
   }
   async finishLeft(): Promise<void> {

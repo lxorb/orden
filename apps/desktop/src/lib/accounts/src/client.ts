@@ -67,6 +67,10 @@ export async function unlessMissing<T>(asked: Promise<T>): Promise<T | null> {
     throw error
   }
 }
+export function goneAlready(error: unknown): null {
+  if (fromServer(error) && error.status === 404) return null
+  throw error
+}
 export async function surely<T, D = T>(ask: () => Promise<T>, again: () => Promise<T | D> = ask): Promise<T | D> {
   try {
     return await ask()

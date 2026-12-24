@@ -1,19 +1,10 @@
 import { account, api, type SignIn } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import {
-  folderOf,
-  joinPath,
-  placed,
-  readDisk,
-  rowName,
-  spaceHolding,
-  within,
-  invoke,
-  Unanswered,
-} from '../../platform/src/api'
+import { folderOf, joinPath, placed, readDisk, rowName, spaceHolding, within, invoke } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
+import { heard } from './heard'
 
 const KEPT_DAYS = 14
 const KEEP_FOR = KEPT_DAYS * 24 * 60 * 60 * 1000
@@ -33,7 +24,7 @@ export interface TrashItem {
 const ROUNDS = 40
 async function whileMore(purge: () => Promise<{ more?: boolean } | null>): Promise<void> {
   for (let round = 0; round < ROUNDS; round++) {
-    if (!(await purge())?.more) return
+    if (!(await heard(purge()))?.more) return
   }
 }
 function kindOf(kind: string): TrashItem['kind'] {
@@ -214,7 +205,7 @@ class Trash {
     this.error = null
     const failed = await work().then(
       () => null,
-      (error: unknown) => message(error instanceof Unanswered ? null : error, 'could not reach the server'),
+      (error: unknown) => message(error, 'that did not work'),
     )
     this.busy = false
     await this.load()
