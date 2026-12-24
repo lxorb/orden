@@ -10,7 +10,7 @@ let shown: Record<string, unknown> | undefined
 afterEach(() => {
   if (shown) void unmount(shown)
 })
-function drawn(props: object) {
+function drawn(props: { label: string } | { tabs: true }) {
   shown = mount(Segmented, { target: document.body, props: { options: OPTIONS, value: 'week', onpick, ...props } })
   flushSync()
   return document.body.querySelector<HTMLElement>('.orden-segmented')!
