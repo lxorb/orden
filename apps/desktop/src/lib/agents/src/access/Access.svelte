@@ -114,11 +114,11 @@
 <div class="agents" bind:this={root}>
   {#key agent?.id}
     <div class="page" in:arrive>
-      {#if agent && pane}
+      {#each agent && pane ? [{ grant: agent, pane }] : [] as one (one.grant.id)}
         {#await agentDetail()}
           <BackLayer onback={leave} />
         {:then AgentDetail}
-          <AgentDetail {pane} grant={agent} onback={leave} />
+          <AgentDetail pane={one.pane} grant={one.grant} onback={leave} />
         {:catch}
           <BackLayer onback={leave} />
           <Unloaded />
@@ -199,7 +199,7 @@
             <AccountSteps client={choice} />
           {/if}
         {/if}
-      {/if}
+      {/each}
 
       {#if pane?.error}
         <p class="hint bad">{pane.error}</p>

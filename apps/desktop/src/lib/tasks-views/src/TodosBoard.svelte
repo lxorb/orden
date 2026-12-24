@@ -170,7 +170,9 @@
     </div>
     {#if open}
       <aside class="side" in:fly={{ x: 24, duration: dur(200), easing: cubicOut }}>
-        <TodoEditor todo={open} {shown} onclose={() => (openId = null)} />
+        {#each [open] as one (one.id)}
+          <TodoEditor todo={one} {shown} onclose={() => (openId = null)} />
+        {/each}
       </aside>
     {/if}
   </div>

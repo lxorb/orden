@@ -87,3 +87,25 @@ test.each(VIEWS)('the last todo deleted in the %s leaves the keyboard in the lis
   expect(document.activeElement).not.toBe(document.body)
   expect(target.contains(document.activeElement)).toBe(true)
 })
+test.each([
+  ['closed', 'panel', TodosPanel],
+  ['left for another', 'panel', TodosPanel],
+  ['closed', 'board', TodosBoard],
+  ['left for another', 'board', TodosBoard],
+])('a title being typed goes to its own todo when that one is %s in the %s', async (how, _, View) => {
+  const { target, order } = await shownWith(View, 2)
+  const [mine = '', other = ''] = order()
+  const press = (at: string) => {
+    target.querySelector<HTMLElement>(at)?.click()
+    flushSync()
+  }
+  press(`[data-todo="${mine}"] .body`)
+  const title = target.querySelector<HTMLInputElement>('[data-todo-editor] [aria-label="Title"]')
+  if (!title) throw new Error('no title')
+  title.focus()
+  title.value = 'Call Ann'
+  title.dispatchEvent(new Event('input', { bubbles: true }))
+  press(how === 'closed' ? '[data-todo-editor] [aria-label="Close"]' : `[data-todo="${other}"] .body`)
+  await vi.waitFor(() => expect(todos.todo(mine)?.title).toBe('Call Ann'))
+  expect(todos.todo(other)?.title).toMatch(/^Errand/)
+})
