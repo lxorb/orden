@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { events } from './recorded/read'
-import { itemsOf, responses } from './responses'
+import { responses } from './responses'
 import { LOGIN } from '../../../ai-providers/src/providers'
 import type { ModelInfo } from '../../../ai-providers/src/api'
 import type { Ask } from './wire'
@@ -22,7 +22,6 @@ function ask(change: Partial<Ask> = {}): Ask {
     system: 'You are a terse assistant.',
     tools: [{ name: 'read_note', description: 'Reads a note.', inputSchema: { type: 'object' } }],
     steps: [{ role: 'user', text: 'Read the note Birds.md.', images: [] }],
-    added: [],
     web: false,
     perMessage: false,
     ...change,
@@ -127,14 +126,17 @@ describe('the request', () => {
     expect(plan).toMatchObject({ store: false, stream: true })
   })
   test('the answer to a call goes back as its output, pictures as data', () => {
-    const items = responses.results([
+    const items = responses.messages([
       {
-        call: { id: 'c1', name: 'read_note', args: {} },
-        output: { text: 'words', images: [], error: false },
-      },
-      {
-        call: { id: 'c2', name: 'browser_screenshot', args: {} },
-        output: { text: 'a picture', images: [{ mime: 'image/png', data: 'AAAA' }], error: false },
+        role: 'tool',
+        results: [
+          { id: 'c1', name: 'read_note', output: { text: 'words', images: [], error: false } },
+          {
+            id: 'c2',
+            name: 'browser_screenshot',
+            output: { text: 'a picture', images: [{ mime: 'image/png', data: 'AAAA' }], error: false },
+          },
+        ],
       },
     ])
     expect(items).toEqual([
@@ -151,7 +153,7 @@ describe('the request', () => {
   })
   test('a turn rebuilt from its parts is a message, its calls and their outputs', () => {
     expect(
-      itemsOf([
+      responses.messages([
         {
           role: 'assistant',
           text: 'Reading.',

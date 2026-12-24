@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { chatMessagesOf, completions } from './completions'
+import { completions } from './completions'
 import { events } from './recorded/read'
 import { LOGIN } from '../../../ai-providers/src/providers'
 import type { ModelInfo } from '../../../ai-providers/src/api'
@@ -29,7 +29,6 @@ function ask(change: Partial<Ask> = {}): Ask {
     system: 'Be brief.',
     tools: [{ name: 'read_note', description: 'Reads a note.', inputSchema: { type: 'object' } }],
     steps: [{ role: 'user', text: 'hi', images: [] }],
-    added: [],
     web: false,
     perMessage: false,
     ...change,
@@ -109,7 +108,7 @@ describe('the request', () => {
   })
   test('a tool’s answer goes back as words, its pictures said', () => {
     expect(
-      chatMessagesOf('', [
+      completions.messages([
         {
           role: 'tool',
           results: [

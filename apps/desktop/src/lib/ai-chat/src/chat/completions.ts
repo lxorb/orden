@@ -1,100 +1,59 @@
-import { conversationUrl, jsonOf, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
+import { conversationUrl, jsonOf, type Usage } from '../../../ai-providers/src/api'
 import { wireEffort } from './effort'
 import { learnt } from './learned'
-import { outputText, type Call, type Step } from './transcript'
+import { outputText, type Call } from './transcript'
 import { completionsUsage } from './usage'
 import {
   type Answer,
   argsOf,
-  type Ask,
+  dataUrl,
   type Ending,
   endingOf,
   type Heard,
   PartsReader,
-  type Reader,
   record,
+  saying,
   text,
   type Wire,
 } from './wire'
 
 type Message = Record<string, unknown>
 const ENDINGS: Record<string, Ending> = { length: 'max_tokens', content_filter: 'refusal' }
-function userMessage(step: Extract<Step, { role: 'user' }>): Message {
-  if (!step.images.length) return { role: 'user', content: step.text }
-  return {
-    role: 'user',
-    content: [
-      ...(step.text ? [{ type: 'text', text: step.text }] : []),
-      ...step.images.map((one) => ({
-        type: 'image_url',
-        image_url: { url: `data:${one.mime};base64,${one.data}` },
-      })),
-    ],
-  }
-}
-function assistantMessage(words: string, calls: readonly Call[]): Message {
-  return {
-    role: 'assistant',
-    content: words || null,
-    ...(calls.length
-      ? {
-          tool_calls: calls.map((one) => ({
-            id: one.id,
-            type: 'function',
-            function: {
-              name: one.name,
-              arguments: jsonOf(record(one.args)),
-            },
-          })),
-        }
-      : {}),
-  }
-}
-function toolMessage(id: string, output: ToolOutput): Message {
-  return { role: 'tool', tool_call_id: id, content: outputText(output) }
-}
-export function chatMessagesOf(system: string, steps: readonly Step[]): Message[] {
-  const out: Message[] = system ? [{ role: 'system', content: system }] : []
-  for (const step of steps) {
-    switch (step.role) {
-      case 'user':
-        out.push(userMessage(step))
-        break
-      case 'assistant':
-        out.push(assistantMessage(step.text, step.calls))
-        break
-      case 'tool':
-        out.push(...step.results.map((one) => toolMessage(one.id, one.output)))
-        break
-      case 'native':
-        out.push(...(step.messages as Message[]))
-        break
-      case 'compacted':
-      case 'effort':
-        break
-    }
-  }
-  return out
-}
+const toolCall = (one: Call) => ({
+  id: one.id,
+  type: 'function',
+  function: { name: one.name, arguments: jsonOf(record(one.args)) },
+})
+const assistant = (words: string, calls: readonly Call[]): Message => ({
+  role: 'assistant',
+  content: words || null,
+  ...(calls.length ? { tool_calls: calls.map(toolCall) } : {}),
+})
+const messages = saying<Message>({
+  user: ({ text, images }) => {
+    if (!images.length) return [{ role: 'user', content: text }]
+    const pictures = images.map((one) => ({ type: 'image_url', image_url: { url: dataUrl(one) } }))
+    return [{ role: 'user', content: [...(text ? [{ type: 'text', text }] : []), ...pictures] }]
+  },
+  assistant: ({ text, calls }) => [assistant(text, calls)],
+  tool: (results) => results.map((one) => ({ role: 'tool', tool_call_id: one.id, content: outputText(one.output) })),
+})
 export const completions: Wire = {
-  request(ask: Ask) {
+  messages,
+  request(ask) {
     const known = learnt(ask.provider.id, ask.model.id)
     const effort = known.reasons === false ? null : wireEffort('completions', ask.effort)
     const tools = known.tools === false ? [] : ask.tools
     const body = {
       model: ask.model.id,
-      messages: [...chatMessagesOf(ask.system, ask.steps), ...ask.added],
+      messages: [...(ask.system ? [{ role: 'system', content: ask.system }] : []), ...messages(ask.steps)],
       stream: true,
       stream_options: { include_usage: true },
       ...(tools.length
         ? {
-            tools: tools.map((one) => ({
+            tools: tools.map(({ name, description, inputSchema }) => ({
               type: 'function',
-              function: {
-                name: one.name,
-                description: one.description,
-                parameters: one.inputSchema,
-              },
+              function: { name, description, parameters: inputSchema },
             })),
           }
         : {}),
@@ -102,12 +61,7 @@ export const completions: Wire = {
     }
     return { url: conversationUrl(ask.provider), body, headers: {} }
   },
-  reader(window) {
-    return new CompletionsReader(window)
-  },
-  results(results) {
-    return results.map((one) => toolMessage(one.call.id, one.output))
-  },
+  reader: (window) => new CompletionsReader(window),
 }
 interface Arriving {
   index: number
@@ -116,7 +70,7 @@ interface Arriving {
   json: string
   part: number
 }
-class CompletionsReader extends PartsReader implements Reader {
+class CompletionsReader extends PartsReader {
   private readonly calls: Arriving[] = []
   private readonly made = crypto.randomUUID()
   private words = ''
@@ -124,7 +78,7 @@ class CompletionsReader extends PartsReader implements Reader {
   private usage: Usage | undefined
   heard(event: unknown): Heard {
     const said = record(event)
-    if (said.error) return { changed: [], trouble: said }
+    if (said.error) return { trouble: said }
     const changed: number[] = []
     const model = text(said.model)
     if (said.usage) this.usage = completionsUsage(said.usage, this.window)
@@ -138,7 +92,7 @@ class CompletionsReader extends PartsReader implements Reader {
     if (Array.isArray(delta.tool_calls)) {
       for (const piece of delta.tool_calls.map(record)) changed.push(this.call(piece))
     }
-    return { changed, ...(model ? { model } : {}), ...(this.usage ? { usage: this.usage } : {}) }
+    return { changed, model, ...(this.usage ? { usage: this.usage } : {}) }
   }
   protected override say(words: string): number {
     this.words += words
@@ -158,10 +112,7 @@ class CompletionsReader extends PartsReader implements Reader {
     arriving.name += text(fn.name)
     arriving.json += text(fn.arguments)
     const part = this.parts[arriving.part]
-    if (part?.kind === 'tool') {
-      part.id = arriving.id
-      part.verb = arriving.name
-    }
+    if (part?.kind === 'tool') Object.assign(part, { id: arriving.id, verb: arriving.name })
     return arriving.part
   }
   finished(saidDone: boolean): boolean {
@@ -177,9 +128,8 @@ class CompletionsReader extends PartsReader implements Reader {
       const part = this.parts[this.calls[at]?.part ?? -1]
       if (part?.kind === 'tool') Object.assign(part, { id, args })
     }
-    const message = assistantMessage(this.words, calls)
     return {
-      messages: this.words || calls.length ? [message] : [],
+      messages: this.words || calls.length ? [assistant(this.words, calls)] : [],
       calls,
       ending: endingOf(ENDINGS[this.finish], calls),
     }

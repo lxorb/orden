@@ -89,7 +89,7 @@ export async function round(
         throw await refusalIn(record(said.trouble).response ?? said.trouble, 0, ask.provider, signal)
       }
       if (said.model) model = said.model
-      if (said.changed.length) heard(reader.parts, said.changed, model)
+      if (said.changed?.length) heard(reader.parts, said.changed, model)
     }
   } finally {
     if (usage) spent(usage)

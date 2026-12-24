@@ -1,18 +1,17 @@
 import { conversationUrl, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
 import { ANTHROPIC_COMPACT_BETA } from './catalogue'
 import { wireEffort } from './effort'
-import type { Call, Step } from './transcript'
+import type { Call } from './transcript'
 import { anthropicUsage } from './usage'
 import {
   type Answer,
   argsOf,
-  type Ask,
   type Ending,
   endingOf,
   type Heard,
   PartsReader,
-  type Reader,
   record,
+  saying,
   text,
   type Wire,
 } from './wire'
@@ -31,106 +30,63 @@ interface Message {
   content: unknown
   output_config?: unknown
 }
-function userBlocks(step: Extract<Step, { role: 'user' }>): Block[] {
-  return [
-    ...step.images.map((one) => ({
-      type: 'image',
-      source: { type: 'base64', media_type: one.mime, data: one.data },
-    })),
-    ...(step.text ? [{ type: 'text', text: step.text }] : []),
-  ]
-}
-function resultBlock(id: string, output: ToolOutput): Block {
-  return {
-    type: 'tool_result',
-    tool_use_id: id,
-    ...(output.error ? { is_error: true } : {}),
-    content: [
-      { type: 'text', text: output.text },
-      ...output.images.map((one) => ({
-        type: 'image',
-        source: { type: 'base64', media_type: one.mime, data: one.data },
-      })),
-    ],
-  }
-}
-export function messagesOf(steps: readonly Step[]): Message[] {
-  const out: Message[] = []
-  for (const step of steps) {
-    switch (step.role) {
-      case 'user':
-        out.push({ role: 'user', content: userBlocks(step) })
-        break
-      case 'assistant':
-        out.push({
-          role: 'assistant',
-          content: [
-            ...(step.text ? [{ type: 'text', text: step.text }] : []),
-            ...step.calls.map((one) => ({
-              type: 'tool_use',
-              id: one.id,
-              name: one.name,
-              input: record(one.args),
-            })),
-          ],
-        })
-        break
-      case 'tool':
-        out.push({
-          role: 'user',
-          content: step.results.map((one) => resultBlock(one.id, one.output)),
-        })
-        break
-      case 'native':
-        out.push(...(step.messages as Message[]))
-        break
-      case 'compacted':
-        out.push({ role: 'assistant', content: [step.block] })
-        break
-      case 'effort': {
-        const effort = wireEffort('anthropic', step.effort)
-        if (effort) out.push({ role: 'system', content: [], output_config: { effort } })
-        break
-      }
-    }
-  }
-  return withWords(out)
-}
+const picture = (one: { mime: string; data: string }): Block => ({
+  type: 'image',
+  source: { type: 'base64', media_type: one.mime, data: one.data },
+})
+const resultBlock = (id: string, { text, images, error }: ToolOutput): Block => ({
+  type: 'tool_result',
+  tool_use_id: id,
+  ...(error ? { is_error: true } : {}),
+  content: [{ type: 'text', text }, ...images.map(picture)],
+})
+const spoken = saying<Message>({
+  user: ({ text, images }) => [{ role: 'user', content: [...images.map(picture), { type: 'text', text }] }],
+  assistant: ({ text, calls }) => [
+    {
+      role: 'assistant',
+      content: [
+        { type: 'text', text },
+        ...calls.map((one) => ({ type: 'tool_use', id: one.id, name: one.name, input: record(one.args) })),
+      ],
+    },
+  ],
+  tool: (results) => [{ role: 'user', content: results.map((one) => resultBlock(one.id, one.output)) }],
+  compacted: (block) => [{ role: 'assistant', content: [block] }],
+  effort(step) {
+    const effort = wireEffort('anthropic', step)
+    return effort ? [{ role: 'system', content: [], output_config: { effort } }] : []
+  },
+})
 const isBlank = (block: unknown): boolean => record(block).type === 'text' && !text(record(block).text).trim()
 function told(block: Block): Block {
   if (block.type !== 'tool_result' || !Array.isArray(block.content)) return block
   const content = block.content.map((one: unknown) => (isBlank(one) ? { type: 'text', text: '(no words)' } : one))
   return { ...block, content }
 }
-function withWords(messages: readonly Message[]): Message[] {
-  return messages
+const withWords = (messages: readonly Message[]): Message[] =>
+  messages
     .map((one) =>
       Array.isArray(one.content)
         ? { ...one, content: one.content.filter((block) => !isBlank(block)).map((block) => told(record(block))) }
         : one,
     )
     .filter((one) => !Array.isArray(one.content) || one.content.length || one.role === 'system')
-}
-function carriesCompaction(messages: readonly Message[]): boolean {
-  return messages.some(
-    (one) => Array.isArray(one.content) && one.content.some((block) => record(block).type === 'compaction'),
-  )
-}
+const carriesCompaction = (messages: readonly Message[]): boolean =>
+  messages.some((one) => Array.isArray(one.content) && one.content.some((block) => record(block).type === 'compaction'))
 export const anthropic: Wire = {
-  request(ask: Ask) {
-    const messages = [...messagesOf(ask.steps), ...withWords(ask.added as Message[])]
-    const betas: string[] = []
-    if (carriesCompaction(messages)) betas.push(ANTHROPIC_COMPACT_BETA)
-    if (messages.some((one) => one.role === 'system')) betas.push(PER_MESSAGE_BETA)
+  messages: (steps) => withWords(spoken(steps)),
+  request(ask) {
+    const messages = withWords(spoken(ask.steps))
     const fast = ask.fast && ask.model.fast
-    if (fast) betas.push(FAST_BETA)
+    const betas = [
+      ...(carriesCompaction(messages) ? [ANTHROPIC_COMPACT_BETA] : []),
+      ...(messages.some((one) => one.role === 'system') ? [PER_MESSAGE_BETA] : []),
+      ...(fast ? [FAST_BETA] : []),
+    ]
     const effort = wireEffort('anthropic', ask.perMessage && ask.base ? ask.base : ask.effort)
     const tools = [
-      ...ask.tools.map((one) => ({
-        name: one.name,
-        description: one.description,
-        input_schema: one.inputSchema,
-      })),
+      ...ask.tools.map(({ name, description, inputSchema }) => ({ name, description, input_schema: inputSchema })),
       ...(ask.web ? [{ type: 'web_search_20260209', name: 'web_search' }] : []),
     ]
     const body = {
@@ -151,12 +107,7 @@ export const anthropic: Wire = {
       headers: betas.length ? { 'anthropic-beta': betas.join(',') } : {},
     }
   },
-  reader(window) {
-    return new AnthropicReader(window)
-  },
-  results(results) {
-    return [{ role: 'user', content: results.map((one) => resultBlock(one.call.id, one.output)) }]
-  },
+  reader: (window) => new AnthropicReader(window),
 }
 interface Open {
   block: Block
@@ -164,10 +115,10 @@ interface Open {
   json: string
   started: number
 }
-class AnthropicReader extends PartsReader implements Reader {
+const isCall = ({ type }: Block): boolean => type === 'tool_use' || type === 'server_tool_use'
+class AnthropicReader extends PartsReader {
   private readonly blocks: Block[] = []
   private readonly open = new Map<number, Open>()
-  private usage: Usage = anthropicUsage({}, this.window)
   private counted: Record<string, unknown> = {}
   private stop = ''
   private over = false
@@ -177,13 +128,11 @@ class AnthropicReader extends PartsReader implements Reader {
     switch (said.type) {
       case 'message_start': {
         const message = record(said.message)
-        this.counted = record(message.usage)
-        this.usage = anthropicUsage(this.counted, this.window)
-        return { changed: [], model: text(message.model), usage: this.usage }
+        return { model: text(message.model), usage: this.count(message.usage) }
       }
       case 'message_stop':
         this.over = true
-        return { changed: [] }
+        return {}
       case 'content_block_start':
         return this.started(Number(said.index), record(said.content_block))
       case 'content_block_delta':
@@ -194,72 +143,68 @@ class AnthropicReader extends PartsReader implements Reader {
         const delta = record(said.delta)
         this.stop = text(delta.stop_reason) || this.stop
         this.category = text(record(delta.stop_details).category) || this.category
-        const given = Object.entries(record(said.usage)).filter(([, value]) => value != null)
-        this.counted = { ...this.counted, ...Object.fromEntries(given) }
-        this.usage = anthropicUsage(this.counted, this.window)
-        return { changed: [], usage: this.usage }
+        return { usage: this.count(said.usage) }
       }
       case 'error':
-        return { changed: [], trouble: said }
+        return { trouble: said }
       default:
-        return { changed: [] }
+        return {}
     }
+  }
+  private count(usage: unknown): Usage {
+    const given = Object.entries(record(usage)).filter(([, value]) => value != null)
+    this.counted = { ...this.counted, ...Object.fromEntries(given) }
+    return anthropicUsage(this.counted, this.window)
   }
   private started(index: number, block: Block): Heard {
     const open: Open = { block: { ...block }, part: null, json: '', started: Date.now() }
     this.open.set(index, open)
-    const kind = text(block.type)
-    if (kind === 'text') open.part = this.add({ kind: 'text', text: text(block.text) })
-    else if (kind === 'thinking') open.part = this.add({ kind: 'thinking', text: text(block.thinking), ms: 0 })
-    else if (kind === 'tool_use' || kind === 'server_tool_use') {
+    if (block.type === 'text') open.part = this.add({ kind: 'text', text: text(block.text) })
+    else if (block.type === 'thinking') open.part = this.add({ kind: 'thinking', text: text(block.thinking), ms: 0 })
+    else if (isCall(block)) {
       const [id, verb] = [text(block.id), text(block.name)]
       open.part = this.add({ kind: 'tool', id, verb, args: {}, state: 'running' })
     }
-    return { changed: open.part === null ? [] : [open.part] }
+    return open.part === null ? {} : { changed: [open.part] }
   }
   private grew(index: number, delta: Block): Heard {
     const open = this.open.get(index)
-    if (!open) return { changed: [] }
+    if (!open) return {}
     const { block } = open
     switch (delta.type) {
       case 'text_delta':
-        block.text = text(block.text) + text(delta.text)
-        break
-      case 'thinking_delta':
-        block.thinking = text(block.thinking) + text(delta.thinking)
-        break
+      case 'thinking_delta': {
+        const kind = delta.type === 'text_delta' ? 'text' : 'thinking'
+        block[kind] = text(block[kind]) + text(delta[kind])
+        const part = this.parts[open.part ?? -1]
+        if (open.part === null || part?.kind !== kind) return {}
+        part.text = text(block[kind])
+        return { changed: [open.part] }
+      }
       case 'signature_delta':
         block.signature = text(delta.signature)
-        return { changed: [] }
+        return {}
       case 'input_json_delta':
         open.json += text(delta.partial_json)
-        return { changed: [] }
+        return {}
       case 'citations_delta':
-        {
-          const before: unknown[] = Array.isArray(block.citations) ? block.citations : []
-          block.citations = [...before, delta.citation]
-        }
-        return { changed: [] }
+        block.citations = [...(Array.isArray(block.citations) ? (block.citations as unknown[]) : []), delta.citation]
+        return {}
       case 'compaction_delta':
         block.content = text(delta.content)
-        return { changed: [] }
+        return {}
       default:
-        return { changed: [] }
+        return {}
     }
-    if (open.part === null) return { changed: [] }
-    const part = this.parts[open.part]
-    if (part?.kind === 'text') part.text = text(block.text)
-    if (part?.kind === 'thinking') part.text = text(block.thinking)
-    return { changed: [open.part] }
   }
   private stopped(index: number): Heard {
     const open = this.open.get(index)
-    if (!open) return { changed: [] }
+    if (!open) return {}
     this.open.delete(index)
     const { block } = open
-    if (block.type === 'tool_use' || block.type === 'server_tool_use') block.input = argsOf(open.json)
+    if (isCall(block)) block.input = argsOf(open.json)
     this.blocks.push(block)
-    if (open.part === null) return { changed: [] }
+    if (open.part === null) return {}
     const part = this.parts[open.part]
     if (part?.kind === 'thinking') part.ms = Date.now() - open.started
     if (part?.kind === 'tool') {
@@ -272,8 +217,7 @@ class AnthropicReader extends PartsReader implements Reader {
     return saidDone || this.over || this.stop !== ''
   }
   answer(): Answer {
-    for (const open of this.open.values())
-      if (open.block.type !== 'tool_use' && open.block.type !== 'server_tool_use') this.blocks.push(open.block)
+    for (const { block } of this.open.values()) if (!isCall(block)) this.blocks.push(block)
     this.open.clear()
     const calls: Call[] = this.blocks
       .filter((one) => one.type === 'tool_use')

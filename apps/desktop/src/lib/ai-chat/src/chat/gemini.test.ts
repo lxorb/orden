@@ -8,7 +8,7 @@ const { createApiEngine } = await import('./engine')
 const { forgetLearnt } = await import('./learned')
 const { newThread } = await import('./threads')
 const { catalogue } = await import('./catalogue')
-const { contentsOf, gemini, UNSIGNED } = await import('./gemini')
+const { gemini, UNSIGNED } = await import('./gemini')
 const { complete } = await import('../../../ai-providers/src/complete')
 import { LOGIN, type SignedIn } from '../../../ai-providers/src/providers'
 import type { EngineEvent, ModelInfo, Thread, ToolOutput } from '../../../ai-providers/src/chat/types'
@@ -316,7 +316,6 @@ describe('the wire', () => {
     system: '',
     tools: [],
     steps: [],
-    added: [],
     web: false,
     perMessage: false,
     ...change,
@@ -336,7 +335,7 @@ describe('the wire', () => {
     expect(body.generationConfig).toEqual({})
   })
   test('a call from another provider’s turn goes back unsigned, pictures inline', () => {
-    const contents = contentsOf([
+    const contents = gemini.messages([
       { role: 'user', text: 'Look', images: [{ mime: 'image/png', data: 'iVBO' }] },
       {
         role: 'assistant',
@@ -353,7 +352,7 @@ describe('the wire', () => {
           { id: 'toolu_2', name: 'read_note', output: { text: '', images: [], error: false } },
         ],
       },
-    ])
+    ]) as { parts: unknown }[]
     expect(contents[0]).toEqual({
       role: 'user',
       parts: [{ text: 'Look' }, { inlineData: { mimeType: 'image/png', data: 'iVBO' } }],
@@ -385,7 +384,9 @@ describe('the wire', () => {
     expect(answer.ending).toBe('tool')
     const call = answer.calls[0]
     expect(call?.id).toMatch(/^gemini-call-/)
-    const [back] = gemini.results([{ call: call!, output: { text: 'ok', images: [], error: false } }]) as {
+    const [back] = gemini.messages([
+      { role: 'tool', results: [{ ...call!, output: { text: 'ok', images: [], error: false } }] },
+    ]) as {
       parts: { functionResponse: Record<string, unknown> }[]
     }[]
     expect(back?.parts[0]?.functionResponse).toEqual({

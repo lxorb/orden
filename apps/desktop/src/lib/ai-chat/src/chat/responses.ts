@@ -1,19 +1,19 @@
-import { conversationUrl, jsonOf, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
+import { conversationUrl, jsonOf, type Part } from '../../../ai-providers/src/api'
 import { wireEffort } from './effort'
 import { learnt } from './learned'
-import { type Call, type Step, textOf } from './transcript'
+import { type Call, textOf } from './transcript'
 import { responsesUsage } from './usage'
 import {
   type Answer,
   argsOf,
-  type Ask,
   bareName,
+  dataUrl,
   type Ending,
   endingOf,
   type Heard,
   PartsReader,
-  type Reader,
   record,
+  saying,
   text,
   type ToolDef,
   type Wire,
@@ -22,96 +22,48 @@ import {
 const NAMESPACE = 'orden'
 const ENDINGS: Record<string, Ending> = { max_output_tokens: 'max_tokens', content_filter: 'refusal' }
 type Item = Record<string, unknown>
-function userItem(step: Extract<Step, { role: 'user' }>): Item {
-  return {
-    role: 'user',
-    content: [
-      ...(step.text ? [{ type: 'input_text', text: step.text }] : []),
-      ...step.images.map((one) => ({
-        type: 'input_image',
-        image_url: `data:${one.mime};base64,${one.data}`,
-      })),
-    ],
-  }
-}
-function outputItem(id: string, output: ToolOutput): Item {
-  const words = output.text || ' '
-  return {
-    type: 'function_call_output',
-    call_id: id,
-    output: output.images.length
-      ? [
-          { type: 'input_text', text: words },
-          ...output.images.map((one) => ({
-            type: 'input_image',
-            image_url: `data:${one.mime};base64,${one.data}`,
-          })),
-        ]
-      : words,
-  }
-}
-function callItem(call: Call): Item {
-  return {
-    type: 'function_call',
-    call_id: call.id,
-    name: call.name,
-    arguments: jsonOf(record(call.args)),
-  }
-}
-export function itemsOf(steps: readonly Step[]): unknown[] {
-  const out: unknown[] = []
-  for (const step of steps) {
-    switch (step.role) {
-      case 'user':
-        out.push(userItem(step))
-        break
-      case 'assistant':
-        if (step.text) {
-          out.push({ role: 'assistant', content: [{ type: 'output_text', text: step.text }] })
-        }
-        out.push(...step.calls.map(callItem))
-        break
-      case 'tool':
-        out.push(...step.results.map((one) => outputItem(one.id, one.output)))
-        break
-      case 'native':
-        out.push(...step.messages)
-        break
-      case 'compacted':
-        {
-          const items: unknown[] = Array.isArray(step.block) ? step.block : [step.block]
-          out.push(...items)
-        }
-        break
-      case 'effort':
-        break
-    }
-  }
-  return out
-}
+const input = (text: string, images: readonly { mime: string; data: string }[]): Item[] => [
+  ...(text ? [{ type: 'input_text', text }] : []),
+  ...images.map((one) => ({ type: 'input_image', image_url: dataUrl(one) })),
+]
+const spoken = (text: string): Item[] => (text ? [{ role: 'assistant', content: [{ type: 'output_text', text }] }] : [])
+const messages = saying<unknown>({
+  user: ({ text, images }) => [{ role: 'user', content: input(text, images) }],
+  assistant: ({ text, calls }) => [
+    ...spoken(text),
+    ...calls.map((one) => ({
+      type: 'function_call',
+      call_id: one.id,
+      name: one.name,
+      arguments: jsonOf(record(one.args)),
+    })),
+  ],
+  tool: (results) =>
+    results.map(({ id, output }) => {
+      const words = output.text || ' '
+      const said = output.images.length ? input(words, output.images) : words
+      return { type: 'function_call_output', call_id: id, output: said }
+    }),
+  compacted: (block) => (Array.isArray(block) ? (block as unknown[]) : [block]),
+})
 function toolsOf(tools: readonly ToolDef[], plan: boolean, web: boolean): unknown[] {
-  const functions = tools.map((one) => ({
+  const functions = tools.map(({ name, description, inputSchema }) => ({
     type: 'function',
-    name: one.name,
-    description: one.description,
-    parameters: one.inputSchema,
+    name,
+    description,
+    parameters: inputSchema,
     strict: false,
   }))
-  const search = web ? [{ type: 'web_search' }] : []
-  if (!functions.length) return search
-  if (!plan) return [...functions, ...search]
+  const description = 'The reader’s Orden: notes, tabs and pages.'
+  const spaced = plan && functions.length
   return [
-    {
-      type: 'namespace',
-      name: NAMESPACE,
-      description: 'The reader’s Orden: notes, tabs and pages.',
-      tools: functions,
-    },
-    ...search,
+    ...(spaced ? [{ type: 'namespace', name: NAMESPACE, description, tools: functions }] : functions),
+    ...(web ? [{ type: 'web_search' }] : []),
   ]
 }
 export const responses: Wire = {
-  request(ask: Ask) {
+  messages,
+  request(ask) {
     const plan = ask.provider.kind === 'chatgpt'
     const effort = wireEffort('responses', ask.effort)
     const reasons = learnt(ask.provider.id, ask.model.id).reasons !== false
@@ -119,7 +71,7 @@ export const responses: Wire = {
     const body = {
       model: ask.model.id,
       ...(ask.system ? { instructions: ask.system } : {}),
-      input: [...itemsOf(ask.steps), ...ask.added],
+      input: messages(ask.steps),
       ...(tools.length ? { tools } : {}),
       ...(reasons
         ? {
@@ -133,26 +85,21 @@ export const responses: Wire = {
     }
     return { url: conversationUrl(ask.provider), body, headers: {} }
   },
-  reader(window) {
-    return new ResponsesReader(window)
-  },
-  results(results) {
-    return results.map((one) => outputItem(one.call.id, one.output))
-  },
+  reader: (window) => new ResponsesReader(window),
 }
-class ResponsesReader extends PartsReader implements Reader {
+class ResponsesReader extends PartsReader {
   private readonly drawn = new Map<number, number>()
   private readonly started = new Map<number, number>()
   private readonly items = new Map<number, Item>()
-  private usage: Usage | undefined
   private incomplete = ''
   private over = false
   heard(event: unknown): Heard {
     const said = record(event)
     const index = Number(said.output_index)
+    const response = record(said.response)
     switch (said.type) {
       case 'response.created':
-        return { changed: [], model: text(record(said.response).model) }
+        return { model: text(response.model) }
       case 'response.output_item.added':
         return this.added(index, record(said.item))
       case 'response.output_text.delta':
@@ -168,43 +115,40 @@ class ResponsesReader extends PartsReader implements Reader {
       case 'response.done':
       case 'response.incomplete': {
         this.over = true
-        const response = record(said.response)
-        this.usage = responsesUsage(response.usage, this.window)
         this.incomplete = text(record(response.incomplete_details).reason)
         const output = Array.isArray(response.output) ? response.output : []
         output.forEach((one, at) => {
           if (!this.items.has(at)) this.items.set(at, record(one))
         })
-        return { changed: [], usage: this.usage, model: text(response.model) }
+        return { usage: responsesUsage(response.usage, this.window), model: text(response.model) }
       }
       case 'response.failed':
       case 'error': {
-        const { usage } = record(said.response)
-        return { changed: [], trouble: said, ...(usage ? { usage: responsesUsage(usage, this.window) } : {}) }
+        const { usage } = response
+        return { trouble: said, ...(usage ? { usage: responsesUsage(usage, this.window) } : {}) }
       }
       default:
-        return { changed: [] }
+        return {}
     }
   }
   private added(index: number, item: Item): Heard {
     this.started.set(index, Date.now())
-    const [id = '', verb] =
-      item.type === 'function_call'
-        ? [text(item.call_id), bareName(text(item.name))]
-        : item.type === 'web_search_call'
-          ? [text(item.id), 'web_search']
-          : []
-    if (verb === undefined) return { changed: [] }
-    const at = this.add({ kind: 'tool', id, verb, args: {}, state: 'running' })
+    if (item.type === 'function_call') return this.called(index, text(item.call_id), bareName(text(item.name)))
+    return item.type === 'web_search_call' ? this.called(index, text(item.id), 'web_search') : {}
+  }
+  private called(index: number, id: string, verb: string): Heard {
+    return this.draw(index, { kind: 'tool', id, verb, args: {}, state: 'running' })
+  }
+  private draw(index: number, part: Part): Heard {
+    const at = this.add(part)
     this.drawn.set(index, at)
     return { changed: [at] }
   }
   private grew(index: number, kind: 'text' | 'thinking', words: string): Heard {
-    let at = this.drawn.get(index)
+    const at = this.drawn.get(index)
     if (at === undefined) {
-      if (!words) return { changed: [] }
-      at = this.add(kind === 'text' ? { kind: 'text', text: '' } : { kind: 'thinking', text: '', ms: 0 })
-      this.drawn.set(index, at)
+      if (!words) return {}
+      return this.draw(index, kind === 'text' ? { kind, text: words } : { kind, text: words, ms: 0 })
     }
     const part = this.parts[at]
     if (part?.kind === 'text' || part?.kind === 'thinking') part.text += words
@@ -213,15 +157,12 @@ class ResponsesReader extends PartsReader implements Reader {
   private done(index: number, item: Item): Heard {
     this.items.set(index, item)
     const at = this.drawn.get(index)
-    if (at === undefined) return { changed: [] }
+    if (at === undefined) return {}
     const part = this.parts[at]
     if (part?.kind === 'thinking') part.ms = Date.now() - (this.started.get(index) ?? Date.now())
     if (part?.kind === 'tool') {
       if (item.type === 'function_call') part.args = argsOf(text(item.arguments))
-      else {
-        part.args = record(item.action)
-        part.state = 'ok'
-      }
+      else Object.assign(part, { args: record(item.action), state: 'ok' })
     }
     return { changed: [at] }
   }
@@ -237,12 +178,8 @@ class ResponsesReader extends PartsReader implements Reader {
         name: bareName(text(one.name)),
         args: argsOf(text(one.arguments)),
       }))
-    const ending = endingOf(ENDINGS[this.incomplete], calls)
-    if (!items.some((one) => one.type === 'message')) {
-      const words = textOf(this.parts)
-      if (words) items.push({ role: 'assistant', content: [{ type: 'output_text', text: words }] })
-    }
-    return { messages: items, calls, ending }
+    const said = items.some((one) => one.type === 'message') ? [] : spoken(textOf(this.parts))
+    return { messages: [...items, ...said], calls, ending: endingOf(ENDINGS[this.incomplete], calls) }
   }
 }
 function sentBack(item: Item): Item {

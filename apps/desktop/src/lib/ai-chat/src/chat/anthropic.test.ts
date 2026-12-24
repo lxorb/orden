@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { anthropic, messagesOf, PER_MESSAGE_BETA } from './anthropic'
+import { anthropic, PER_MESSAGE_BETA } from './anthropic'
 import { events } from './recorded/read'
 import { LOGIN } from '../../../ai-providers/src/providers'
 import type { Ask } from './wire'
@@ -25,7 +25,6 @@ function ask(change: Partial<Ask> = {}): Ask {
     system: 'Be brief.',
     tools: [{ name: 'read_note', description: 'Reads a note.', inputSchema: { type: 'object' } }],
     steps: [{ role: 'user', text: 'What is in Birds.md?', images: [] }],
-    added: [],
     web: false,
     perMessage: false,
     ...change,
@@ -199,7 +198,7 @@ describe('the request', () => {
 })
 describe('a turn rebuilt from its parts', () => {
   test('is calls and their answers, pictures and errors included', () => {
-    const messages = messagesOf([
+    const messages = anthropic.messages([
       { role: 'user', text: 'look', images: [{ mime: 'image/png', data: 'AAAA' }] },
       {
         role: 'assistant',
@@ -243,7 +242,7 @@ describe('a turn rebuilt from its parts', () => {
   test('leaves out words that are only blanks, which Claude refuses, also in its own record', () => {
     const blank = { type: 'text', text: '\n\n' }
     const call = { type: 'tool_use', id: 't1', name: 'read_note', input: {} }
-    const messages = messagesOf([
+    const messages = anthropic.messages([
       {
         role: 'native',
         messages: [
