@@ -143,16 +143,10 @@ export class MemoryServer implements ChatServer {
   sendEvents(chat: string, events: readonly Event[]): Promise<Results> {
     return Promise.resolve({ results: events.map((event) => this.place(chat, this.me, event)) })
   }
-  private setRow(chat: string, change: Partial<ChatRow>): Promise<boolean> {
-    const room = this.room(chat)
-    room.row = { ...room.row, ...change }
-    return Promise.resolve(true)
-  }
-  postRead(chat: string, seq: number): Promise<boolean> {
-    return this.setRow(chat, { readSeq: seq, mentions: 0 })
-  }
   changeRow(chat: string, change: RowChange['change']): Promise<boolean> {
-    return this.setRow(chat, change)
+    const room = this.room(chat)
+    room.row = { ...room.row, ...('readSeq' in change ? { readSeq: change.readSeq, mentions: 0 } : change) }
+    return Promise.resolve(true)
   }
   makeCategory(space: string, name: string): Promise<ChatCategory> {
     const place = Math.max(0, ...this.categories.map((one) => one.place)) + 1
@@ -214,10 +208,6 @@ export class MemoryServer implements ChatServer {
     heard.here([this.me])
     return Promise.resolve({
       typing: () => true,
-      read: (seq) => {
-        void this.postRead(chat, seq)
-        return true
-      },
       close: () => hearing.delete(heard),
     })
   }

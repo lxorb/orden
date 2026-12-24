@@ -248,42 +248,16 @@ describe('a chat’s window', () => {
     const account = new Account()
     said(account, 3)
     const { view, engine } = await opened(account)
-    const readSeq = () => engine.chats.get(CHAT)?.row?.readSeq
+    const reads = (seq: number) => vi.waitFor(() => expect(account.row.readSeq).toBe(seq))
     view.read(3)
-    expect(readSeq()).toBe(3)
+    await reads(3)
     view.markUnread(2)
     view.read(3)
-    expect(readSeq()).toBe(1)
+    await reads(1)
     said(account, 1, 'user:cleo')
     await engine.sync(CHAT)
     view.read(4)
-    expect(readSeq()).toBe(4)
-  })
-  test('tells how far it was read once, so a new connection never takes back what another device marked unread', async () => {
-    const account = new Account()
-    said(account, 3)
-    const told: number[] = []
-    let up = true
-    let line: ((open: boolean) => void) | undefined
-    const { view } = await opened(account, 0, new MemoryCache(), (_chat, _since, heard) => {
-      line = (open) => heard.state(open)
-      return Promise.resolve({
-        typing: () => up,
-        read: (seq) => up && told.push(seq) > 0,
-        close: () => undefined,
-      })
-    })
-    await vi.waitFor(() => expect(line).toBeDefined())
-    view.read(2)
-    line?.(false)
-    line?.(true)
-    expect(told).toEqual([2])
-    up = false
-    view.read(3)
-    up = true
-    line?.(true)
-    line?.(true)
-    expect(told).toEqual([2, 3])
+    await reads(4)
   })
   test('keeps replies in their own list', async () => {
     const account = new Account()

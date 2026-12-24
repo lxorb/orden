@@ -211,10 +211,10 @@ describe('three devices in one chat', () => {
     const first = await device(account, 'user:ana', cache)
     await first.engine.refresh()
     first.online = false
-    const notify = (one: Device, id: string, notify: 'nothing' | 'all') =>
-      one.engine.changeRow(CHAT, { kind: 'row', id, change: { notify, mutedUntil: null } })
-    await notify(first, 'e1', 'all')
-    await notify(first, 'e2', 'nothing')
+    const notify = (one: Device, notify: 'nothing' | 'all') =>
+      one.engine.changeRow(CHAT, () => ({ notify, mutedUntil: null }))
+    await notify(first, 'all')
+    await notify(first, 'nothing')
     first.engine.stop()
     const again = await device(account, 'user:ana', cache)
     expect(again.engine.rowOf(CHAT)?.notify).toBe('nothing')
@@ -223,9 +223,32 @@ describe('three devices in one chat', () => {
     await vi.waitFor(async () => expect(await cache.outbox()).toEqual([]))
     expect(account.row.notify).toBe('nothing')
     account.refusesRow = true
-    await notify(again, 'e3', 'all')
+    await notify(again, 'all')
     await vi.waitFor(async () => expect(await cache.outbox()).toEqual([]))
     expect(again.engine.rowOf(CHAT)?.notify).toBe('nothing')
+  })
+  test('how far was read offline stays through a restart and whatever the account lists, until the account has it (lxorb/orden-issues#2818)', async () => {
+    const account = new Account()
+    for (const n of [1, 2, 3]) account.place('user:ben', { kind: 'post', id: `p${n}`, message: `m${n}`, body: 'new' })
+    account.row = { readSeq: 1 }
+    const cache = new MemoryCache()
+    const first = await device(account, 'user:ana', cache)
+    await settle([first])
+    first.online = false
+    await first.engine.readTo(CHAT, 3)
+    await first.engine.readTo(CHAT, 2)
+    first.engine.stop()
+    account.refusesRow = null
+    const again = await device(account, 'user:ana', cache)
+    await again.engine.refresh()
+    expect([again.engine.rowOf(CHAT)?.readSeq, account.row.readSeq]).toEqual([3, 1])
+    account.refusesRow = false
+    await again.engine.flushAll()
+    expect([await cache.outbox(), account.row.readSeq]).toEqual([[], 3])
+    await again.engine.readTo(CHAT, 0, true)
+    await vi.waitFor(() => expect(account.row.readSeq).toBe(0))
+    await again.engine.refresh()
+    expect(again.engine.rowOf(CHAT)?.readSeq).toBe(0)
   })
   test('a list asked for before a poke came does not put back what the poke said (lxorb/orden-issues#2817)', async () => {
     const account = new Account()
@@ -396,7 +419,6 @@ describe('a stopped engine', () => {
       events: () => Promise.resolve(null),
       state: () => Promise.resolve(null),
       row: () => Promise.resolve(null),
-      read: () => Promise.resolve(true),
       post: (_chat, events) => {
         if (!online) return Promise.resolve(null)
         posted.push(events.length)
@@ -439,7 +461,6 @@ describe('a stopped engine', () => {
         )
       },
       row: () => Promise.resolve(null),
-      read: () => Promise.resolve(true),
       post: () => Promise.resolve(null),
     }
     const engine = new ChatEngine(new MemoryCache(), remote, () => 'user:ana')
@@ -458,7 +479,6 @@ describe('a stopped engine', () => {
         id: CHAT,
         space: 'space',
         seq: 1,
-        readSeq: 0,
         under: [],
         older: null,
         complete: true,
@@ -509,7 +529,6 @@ describe('a stopped engine', () => {
         state: held('state'),
         post: held('post'),
         row: held('row'),
-        read: () => Promise.resolve(true),
       }
       const cache = new MemoryCache()
       await cache.write(seed)
@@ -546,7 +565,6 @@ describe('a chat the account ended (#2321)', () => {
       state: () => (ended ? Promise.reject(new ApiError(404, 'gone')) : Promise.resolve(null)),
       post: () => Promise.resolve(null),
       row: () => Promise.resolve(null),
-      read: () => Promise.resolve(true),
     }
     const engine = new ChatEngine(new MemoryCache(), remote, () => 'user:me')
     engines.push(engine)

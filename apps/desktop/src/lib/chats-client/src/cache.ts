@@ -6,7 +6,6 @@ export interface CachedChat {
   id: string
   space: string
   seq: number
-  readSeq: number
   under: readonly Who[]
   older: number | null
   complete: boolean
@@ -15,7 +14,10 @@ export interface CachedChat {
 export interface RowChange {
   kind: 'row'
   id: string
-  change: Pick<ChatRow, 'notify' | 'mutedUntil'> | { category: string | null; place: number | null }
+  change:
+    | Pick<ChatRow, 'notify' | 'mutedUntil'>
+    | { category: string | null; place: number | null }
+    | { readSeq: number; back: boolean }
 }
 export interface OutboxRow<Owed = Event> {
   id: string

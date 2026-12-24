@@ -1,5 +1,6 @@
 import { unawaited } from '@orden/contracts'
 import { type Event, type Kept, type Logged, type Message, metaWith, type Who } from '@orden/chats'
+import { ulid } from '@orden/chats/ids'
 import { MOST_BEHIND, MOST_PAGE } from '@orden/chats/limits'
 import {
   type ChatList,
@@ -31,7 +32,6 @@ export interface Remote {
   state(chat: string, before?: number): Promise<StatePage | null>
   post(chat: string, events: readonly Event[]): Promise<Results | 'gone' | null>
   row(chat: string, change: RowChange['change']): Promise<boolean | null>
-  read(chat: string, seq: number, back: boolean): Promise<boolean>
 }
 export type Change =
   | { t: 'messages'; chat: string; kept: Kept[]; gone: string[]; arrived: Message[]; whole?: true }
@@ -94,7 +94,7 @@ export class ChatEngine {
   private chatOf(id: string, space = ''): CachedChat {
     let chat = this.chats.get(id)
     if (!chat) {
-      chat = { id, space, seq: 0, readSeq: 0, under: [], older: null, complete: false, row: null }
+      chat = { id, space, seq: 0, under: [], older: null, complete: false, row: null }
       this.chats.set(id, chat)
     }
     return chat
@@ -308,15 +308,27 @@ export class ChatEngine {
   }
   rowOf(chat: string): ChatRow | null {
     const row = this.chats.get(chat)?.row ?? null
-    return row && this.changes(chat).reduce((now, { event }) => ({ ...now, ...event.change }), row)
+    return row && this.changes(chat).reduce((now, { event }) => rowWith(now, event.change), row)
   }
-  async changeRow(chat: string, event: RowChange): Promise<void> {
-    const mutes = 'notify' in event.change
-    await this.swap(() => ({
-      out: this.changes(chat).filter((row) => 'notify' in row.event.change === mutes),
-      into: [this.owed(chat, event)],
-    }))
-    unawaited(this.flush(chat))
+  async changeRow(chat: string, changed: () => RowChange['change'] | null): Promise<void> {
+    const owes = await this.swap(() => {
+      const change = changed()
+      if (!change) return {}
+      const event: RowChange = { kind: 'row', id: ulid(this.now(), Math.random), change }
+      const about = aboutOf(event)
+      return {
+        out: this.changes(chat).filter((row) => aboutOf(row.event) === about),
+        into: [this.owed(chat, event)],
+      }
+    })
+    if (owes) unawaited(this.flush(chat))
+  }
+  readTo(chat: string, seq: number, back = false): Promise<void> {
+    return this.changeRow(chat, () => {
+      const shown = this.rowOf(chat)?.readSeq ?? seq
+      if (back ? seq >= shown : seq <= shown) return null
+      return { readSeq: seq, back: seq < (this.chats.get(chat)?.row?.readSeq ?? 0) }
+    })
   }
   private async toldRow(chat: string): Promise<boolean> {
     for (let row = this.changes(chat)[0]; row; row = this.changes(chat)[0]) {
@@ -325,10 +337,12 @@ export class ChatEngine {
       const took = kept ? await this.remote.row(chat, event.change) : false
       if (took === null || this.halted()) return false
       const held = this.chats.get(chat)
-      if (took && held?.row) held.row = { ...held.row, ...event.change }
+      const reads = aboutOf(event) === 'readSeq'
+      if (took && held?.row) held.row = rowWith(held.row, event.change)
+      if (took && reads) this.told.add(chat)
       await this.drop((one) => one.id === id)
       this.say({ t: 'list' })
-      unawaited(this.refresh().catch(() => false))
+      if (!reads) unawaited(this.refresh().catch(() => false))
     }
     return true
   }
@@ -345,7 +359,7 @@ export class ChatEngine {
   private owed(chat: string, event: OwedRow['event'], holds: readonly string[] = []): OwedRow {
     return { id: event.id, chat, event, madeAt: this.now(), tries: 0, refused: null, holds }
   }
-  private swap(pick: () => Swap | Promise<Swap>): Promise<void> {
+  private swap(pick: () => Swap | Promise<Swap>): Promise<boolean> {
     return this.line('outbox', async () => {
       const { out = [], into = [], also = [], back = false } = await pick()
       const was = new Map(this.outbox.map((row) => [row.id, row]))
@@ -354,7 +368,7 @@ export class ChatEngine {
         ...into.map((row) => (was.get(row.id)?.event === row.event ? markOf(row) : ({ t: 'queue', row } as const))),
         ...also,
       ]
-      if (!changes.length) return
+      if (!changes.length) return false
       await this.cache.write(changes)
       for (const { id } of out) {
         was.delete(id)
@@ -364,6 +378,7 @@ export class ChatEngine {
       this.outbox = [...was.values()]
       const went = back ? [] : out.flatMap((row) => row.holds ?? [])
       for (const chat of new Set([...out, ...into].map((row) => row.chat))) this.say({ t: 'outbox', chat, went })
+      return true
     })
   }
   rowsAbout(chat: string, message: string): readonly OutboxRow[] {
@@ -395,7 +410,7 @@ export class ChatEngine {
       return { out: rows.filter((row) => unsent || row.refused) }
     })
   }
-  drop(which: (row: OwedRow) => boolean): Promise<void> {
+  drop(which: (row: OwedRow) => boolean): Promise<unknown> {
     return this.swap(() => ({ out: this.halted() ? [] : this.outbox.filter(which) }))
   }
   owes(message: string): boolean {
@@ -441,7 +456,10 @@ export class ChatEngine {
         const batch = open
           .filter((row) => !row.refused && !needsOf(row.event).some((one) => coming.has(one)))
           .slice(0, BATCH)
-        if (!batch.length) break
+        if (!batch.length) {
+          if (later || !this.changes(chat).length) break
+          continue
+        }
         const answer = await this.remote.post(
           chat,
           batch.map((row) => row.event),
@@ -512,22 +530,15 @@ export class ChatEngine {
   private settle(chat: string): void {
     unawaited(this.drop(this.settled).catch(() => this.again(chat)))
   }
-  readTo(id: string, seq: number, back = false): boolean {
-    const chat = this.chats.get(id)
-    const row = chat?.row
-    if (!chat || !row) return false
-    if (back ? seq >= row.readSeq : seq <= row.readSeq) return false
-    chat.readSeq = seq
-    chat.row = { ...row, readSeq: seq, mentions: seq >= row.lastSeq ? 0 : row.mentions }
-    void this.cache.write([{ t: 'chat', chat: { ...chat } }])
-    this.say({ t: 'list' })
-    return true
-  }
-  tellRead(chat: string, seq: number, back: boolean): Promise<boolean> {
-    return this.remote.read(chat, seq, back)
-  }
 }
 const idsOf = (rows: readonly OwedRow[]) => rows.map((row) => row.id)
+const aboutOf = ({ change }: RowChange) =>
+  'readSeq' in change ? 'readSeq' : 'notify' in change ? 'notify' : 'category'
+function rowWith(row: ChatRow, change: RowChange['change']): ChatRow {
+  if (!('readSeq' in change)) return { ...row, ...change }
+  const readSeq = change.back ? change.readSeq : Math.max(row.readSeq, change.readSeq)
+  return { ...row, readSeq, mentions: readSeq >= row.lastSeq ? 0 : row.mentions }
+}
 const sameWho = (one: readonly Who[], other: readonly Who[]) =>
   one.length === other.length && one.every((who) => other.includes(who))
 const mayStay = (event: Event) => event.kind === 'delete' || asPost(event) !== null

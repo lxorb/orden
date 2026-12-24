@@ -387,7 +387,7 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
   test('a chat is read back from the phone with the blocks it was copied under, and one an older app copied with those that app knew (lxorb/orden-issues#2784)', async () => {
     const { nativeCache } = await import('./native-cache')
     const cache = nativeCache('ana')
-    const held = { id: CHAT, space: 'space', seq: 3, readSeq: 2, older: null, complete: true, row: null }
+    const held = { id: CHAT, space: 'space', seq: 3, older: null, complete: true, row: null }
     await cache.write([{ t: 'chat', chat: { ...held, under: ['user:ben'] } }])
     expect(await cache.chats([])).toEqual([{ ...held, under: ['user:ben'] }])
     world.files.get('ana')?.chats.set(CHAT, { ...held, read_seq: 2, complete: 1, row: 'null' })

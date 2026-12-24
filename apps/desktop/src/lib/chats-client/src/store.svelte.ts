@@ -261,8 +261,7 @@ class Store {
     return this.on.server.sendReport(chat, { ...about, reason }).catch(() => false)
   }
   async markRead(chat: string, seq: number): Promise<void> {
-    const engine = this.here?.engine
-    if (engine?.readTo(chat, seq)) await engine.tellRead(chat, seq, false).catch(() => false)
+    await this.here?.engine.readTo(chat, seq).catch(() => undefined)
   }
   private drawList(): void {
     if (!this.here) return
@@ -298,7 +297,7 @@ class Store {
     pointed?.drawn(entries.some(({ id, path }) => !path && engine.lists(id) && !pointed.left(id)))
   }
   private async changeRow(chat: string, change: RowChange['change']): Promise<void> {
-    await this.here?.engine.changeRow(chat, { kind: 'row', id: newId(), change })
+    await this.here?.engine.changeRow(chat, () => change)
   }
   open(chat: string): View {
     const held = this.views.get(chat)
