@@ -209,7 +209,7 @@ describe('a whole scan of a space that is there', () => {
     const look = scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
     await expect(look).rejects.toThrow('not all was read')
     expect(engine.missing).not.toHaveBeenCalled()
-    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n0.md`], [`${ROOT}/n1.md`], [`${ROOT}/New.md`, false]])
+    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n0.md`], [`${ROOT}/n1.md`, false], [`${ROOT}/New.md`, false]])
   })
 })
 describe('what is heard while a first pass runs', () => {
