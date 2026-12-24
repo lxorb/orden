@@ -37,7 +37,6 @@ export interface WebPagesPort {
   losing(tab: string): Promise<boolean>
   reload(tab: string): Promise<void>
   park(tab: string, hidden: boolean): Promise<void>
-  copyPage(from: string, to: string, url: string | null, inPrivate: boolean): void
   named(tab: string, url: string | null, title: string): void
   privately(tab: string, inPrivate: boolean): void
   typedInto(tab: string): boolean
@@ -122,7 +121,6 @@ export const NO_WEB_PAGES: WebPagesPort = {
   losing: () => Promise.resolve(false),
   reload: () => Promise.resolve(),
   park: () => Promise.resolve(),
-  copyPage: () => undefined,
   named: () => undefined,
   privately: () => undefined,
   typedInto: () => false,

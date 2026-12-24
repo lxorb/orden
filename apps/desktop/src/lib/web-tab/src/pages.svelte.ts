@@ -866,12 +866,6 @@ providePort('web.pages', {
   losing: (tab) => pages.losing(tab),
   reload: (tab) => pages.step(tab, 'reload'),
   park: (tab, hidden) => pages.park(tab, (page) => !hidden || !page.onScreen),
-  copyPage: (from, to, url, inPrivate) => {
-    const page = pages.of(to)
-    page.url = url
-    page.title = pages.of(from).title
-    page.inPrivate = inPrivate
-  },
   named: (tab, url, title) => {
     const page = pages.of(tab)
     page.url = url

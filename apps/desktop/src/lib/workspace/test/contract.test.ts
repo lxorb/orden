@@ -426,9 +426,12 @@ describe('a tab of another space, opened here', () => {
     workspace.openWebsite()
     const page = workspace.active
     await workspace.showSpace(TWO.id)
+    workspace.openWebsite()
+    Object.assign(workspace.active ?? {}, { address: 'https://example.com/a' })
     workspace.openBlank('Home', '# Home')
     const home = workspace.active
     if (!note || !page || !home) throw new Error('nothing opened')
+    Object.assign(page, { address: 'https://example.com/a', apart: 'space-a' })
     expect([workspace.spaceOfTab(note), workspace.spaceOfTab(page), workspace.spaceOfTab(home)]).toEqual([
       ONE.id,
       ONE.id,
@@ -437,12 +440,14 @@ describe('a tab of another space, opened here', () => {
     for (const one of [note, page]) {
       workspace.openHere(one.id)
       expect(workspace.activeSpaceId).toBe(TWO.id)
-      expect(workspace.tabHere((tab) => tab.id === workspace.activeTabId)?.note).toBe(one.note)
+      const { kind, address, apart } = one
+      expect(workspace.tabHere((tab) => tab.id === workspace.activeTabId)).toMatchObject({ kind, address, apart })
       expect(workspace.activeTabId).not.toBe(one.id)
       expect(workspace.spaceOfTab(one)).toBe(ONE.id)
     }
     const views = workspace.tabs.length
     workspace.openHere(note.id)
+    workspace.openHere(page.id)
     expect(workspace.tabs).toHaveLength(views)
     workspace.openHere(home.id)
     expect([workspace.activeSpaceId, workspace.activeTabId]).toEqual([TWO.id, home.id])

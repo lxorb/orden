@@ -452,17 +452,15 @@ class Workspace {
       this.activate(id)
       return
     }
-    const here = this.tabHere((one) => one.note === tab.note)
+    const url = this.urlIn(tab)
+    const samePage = (one: Tab) =>
+      !!url && this.urlIn(one) === url && one.inPrivate === tab.inPrivate && apartOf(one) === apartOf(tab)
+    const here = this.tabHere((one) => one.note === tab.note || samePage(one))
     if (here) {
       this.activate(here.id)
       return
     }
-    const copy = this.copyOf(tab, this.panes.focusedId)
-    copy.address = webPages().addressOf(tab.id) ?? tab.address
-    copy.inPrivate = tab.inPrivate
-    copy.page = tab.page
-    if (tab.kind === 'web') webPages().copyPage(tab.id, copy.id, copy.address ?? null, tab.inPrivate)
-    this.arrive(copy, how)
+    this.arrive(this.copyOf(tab, this.panes.focusedId), how)
   }
   private tuckedBy = $state.raw<Record<string, Tab>>({})
   get tucked(): readonly Tab[] {
@@ -542,14 +540,20 @@ class Workspace {
   private tabById(id: string | null): Tab | undefined {
     return this.tabs.find((one) => one.id === id)
   }
+  private urlIn(tab: Tab): string | null {
+    return tab.kind === 'web' ? (webPages().addressOf(tab.id) ?? tab.address ?? this.webAddressOf(tab)) : null
+  }
   asUnsaved(tab: Tab, keeper: Tab) {
     const pages = webPages()
-    const url = pages.addressOf(keeper.id) ?? keeper.address ?? this.webAddressOf(keeper)
+    const url = this.urlIn(keeper)
     tab.apart = apartOf(keeper)
     tab.behind = keeper.path ?? keeper.behind
-    tab.note = this.fresh('web', url ? plainOrigin(url) : 'New tab', '', this.spaceOf(keeper.note)).note
+    const title = pages.of(keeper.id).title || (url && keeper.path !== null ? plainOrigin(url) : keeper.name)
+    tab.note = this.fresh('web', title, '', this.spaceOf(keeper.note)).note
     tab.address = url ?? undefined
-    pages.named(tab.id, url, pages.of(keeper.id).title || tab.note.name)
+    tab.inPrivate = keeper.inPrivate
+    pages.named(tab.id, url, title)
+    pages.privately(tab.id, keeper.inPrivate)
   }
   readonly panes = new Panes(() => {
     this.scheduleSession()
@@ -3670,6 +3674,8 @@ class Workspace {
     copy.camera = tab.camera
     copy.zoomChosen = tab.zoomChosen
     copy.cameraHeight = tab.cameraHeight
+    copy.page = tab.page
+    copy.address = tab.address
     return copy
   }
   private plainCopyOf(tab: Tab, paneId: string): Tab {
