@@ -11,7 +11,7 @@ async function mute(tab: string, muted: boolean) {
 }
 async function clearData(tab: string) {
   const { clearingAsked } = await pressLoaded(() => import('./clearing-asked.svelte'))
-  clearingAsked.ask(tab)
+  clearingAsked.tab = tab
 }
 export function webRows(): CommandExtension[] {
   const tab = workspace.active

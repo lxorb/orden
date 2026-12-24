@@ -1,24 +1,7 @@
 import { withOrWithout, isRecord, Kept } from '../../platform/src/api'
 import { originKey } from '@orden/scan/web-address'
 
-export const ASKS = [
-  'camera',
-  'microphone',
-  'location',
-  'notifications',
-  'clipboard',
-  'sensors',
-  'downloads',
-  'fonts',
-  'midi',
-  'windows',
-  'screen',
-  'pointer',
-  'files',
-  'media-keys',
-] as const
-export type Ask = (typeof ASKS)[number]
-export const ASK_NAMES: Record<Ask, string> = {
+export const ASK_NAMES = {
   camera: 'Camera',
   microphone: 'Microphone',
   location: 'Location',
@@ -34,8 +17,10 @@ export const ASK_NAMES: Record<Ask, string> = {
   files: 'Files and folders',
   'media-keys': 'Protected content',
 }
+export type Ask = keyof typeof ASK_NAMES
+export const ASKS = Object.keys(ASK_NAMES) as Ask[]
 type Answer = 'allow' | 'block'
-function isAsk(value: string): value is Ask {
+export function isAsk(value: unknown): value is Ask {
   return ASKS.some((one) => one === value)
 }
 function isAnswer(value: unknown): value is Answer {

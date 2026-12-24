@@ -6,16 +6,11 @@
   import { dur, slide } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import ExtensionGaps from './ExtensionGaps.svelte'
+  import ExtensionLink from './ExtensionLink.svelte'
   import { extensions, NOT_WORKING } from './extensions.svelte'
 
   let opened = $state<string | null>(null)
-  let link = $state('')
   onMount(() => void extensions.start())
-  async function add(event: SubmitEvent) {
-    event.preventDefault()
-    if (!link.trim()) return
-    if (await extensions.install(link.trim())) link = ''
-  }
   async function options(id: string) {
     const page = await extensions.optionsOf(id)
     if (!page) return
@@ -80,18 +75,7 @@
   {/if}
 {/each}
 
-<form class="orden-setting setting" onsubmit={add}>
-  <input
-    class="orden-field"
-    type="url"
-    bind:value={link}
-    placeholder="Paste a Chrome Web Store or Firefox Add-ons link"
-    aria-label="Paste a Chrome Web Store or Firefox Add-ons link"
-    spellcheck="false"
-    autocomplete="off"
-    disabled={extensions.installing !== null}
-  />
-</form>
+<ExtensionLink look="orden-setting setting" />
 {#if extensions.failed}
   <p class="warn">{extensions.failed}</p>
 {:else if extensions.asking}
@@ -119,13 +103,7 @@
     width: var(--icon-lg);
     height: var(--icon-lg);
     object-fit: contain;
-  }
-  .extension :global(svg) {
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     color: var(--muted);
   }
   .what {
@@ -170,10 +148,6 @@
   }
   .cannot {
     padding: 0 0 var(--space-2) calc(var(--icon-lg) + var(--space-2));
-  }
-  form input {
-    flex: 1;
-    min-width: 0;
   }
   p.warn {
     margin: 0;

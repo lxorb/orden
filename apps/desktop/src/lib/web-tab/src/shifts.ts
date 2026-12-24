@@ -1,22 +1,12 @@
-export interface Box {
-  left: number
-  top: number
-  width: number
-  height: number
-}
-export function marginAround(box: Box, width: number, height: number): string {
-  const top = Math.floor(box.top)
-  const left = Math.floor(box.left)
-  const right = Math.floor(width - (box.left + box.width))
-  const bottom = Math.floor(height - (box.top + box.height))
+import { boxOf, same } from './covers'
+import type { Rect } from './placing'
+
+export function marginAround(box: Rect, width: number, height: number): string {
+  const top = Math.floor(box.y)
+  const left = Math.floor(box.x)
+  const right = Math.floor(width - (box.x + box.width))
+  const bottom = Math.floor(height - (box.y + box.height))
   return `${String(-top)}px ${String(-right)}px ${String(-bottom)}px ${String(-left)}px`
-}
-export function sameBox(one: Box, other: Box): boolean {
-  return one.left === other.left && one.top === other.top && one.width === other.width && one.height === other.height
-}
-function boxOf(node: Element): Box {
-  const { left, top, width, height } = node.getBoundingClientRect()
-  return { left, top, width, height }
 }
 const ANY_OF_IT = 1e-7
 export function watchShifts(node: Element, shifted: () => void): () => void {
@@ -37,7 +27,7 @@ export function watchShifts(node: Element, shifted: () => void): () => void {
       if (ratio !== seen) {
         shifted()
         arm(first && seen > 0 ? ratio : 1)
-      } else if (seen > 0 && !sameBox(box, boxOf(node))) {
+      } else if (seen > 0 && !same(box, boxOf(node))) {
         shifted()
         arm()
       } else first = false

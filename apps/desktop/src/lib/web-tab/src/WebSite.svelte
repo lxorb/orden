@@ -41,13 +41,7 @@
     separately: boolean
     chain: Link[]
   }
-  type Role = 'site' | 'intermediate' | 'root'
-  const ROLES: Record<Role, () => string> = {
-    site: () => 'Site',
-    intermediate: () => 'Intermediate',
-    root: () => 'Root',
-  }
-  const role = (link: Link, index: number): Role => (index === 0 ? 'site' : link.root ? 'root' : 'intermediate')
+  const role = (link: Link, index: number) => (index === 0 ? 'Site' : link.root ? 'Root' : 'Intermediate')
   const https = $derived(url?.startsWith('https:') === true)
   const read = loadedFor(
     () => (https ? url : null),
@@ -116,13 +110,12 @@
                 class="orden-row link"
                 class:is-on={index === at}
                 aria-pressed={index === at}
-                data-role={role(link, index)}
                 onclick={() => (chosen = index)}
               >
                 <span class="who">
                   <span class="name">{link.to.name}</span>
                   <span class="orden-row-meta">
-                    <Facts parts={[ROLES[role(link, index)](), ...link.to.organization]} />
+                    <Facts parts={[role(link, index), ...link.to.organization]} />
                   </span>
                 </span>
               </button>
