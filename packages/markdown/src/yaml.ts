@@ -85,7 +85,36 @@ export function plainHolds(value: string, flow: boolean): boolean {
   if (link === undefined ? ambiguous(said) : marked(said)) return false
   return (link === undefined && !flow) || !/[,[\]{}]/.test(said)
 }
-const quoted = (value: string): string => (value.includes("'") ? JSON.stringify(value) : `'${value}'`)
+export function quoted(value: string): string {
+  const double = `"${value}"`
+  return value.includes("'") && JSON.stringify(value) === double ? double : `'${value.replaceAll("'", "''")}'`
+}
+const NOT_IN_JSON: Readonly<Record<string, string>> = {
+  '\\0': '\\u0000',
+  '\\a': '\\u0007',
+  '\\v': '\\u000b',
+  '\\e': '\\u001b',
+  '\\N': '\\u0085',
+  '\\_': '\\u00a0',
+  '\\L': '\\u2028',
+  '\\P': '\\u2029',
+  '\\ ': ' ',
+  '\\\t': '\t',
+}
+export function quotedOnOneLine(quote: "'" | '"', inside: string): string {
+  const double = quote === '"' ? inside : inside.replaceAll("''", "'").replace(/["\\]/g, '\\$&')
+  const line = double.replace(
+    /\\(?:x([\dA-Fa-f]{2})|U(00(?:0[\dA-Fa-f]|10)[\dA-Fa-f]{4})|[^\r\n])|\\?[ \t\r\n]+/g,
+    (one, short?: string, long?: string) => {
+      const code = short ?? long
+      if (code) return JSON.stringify(String.fromCodePoint(parseInt(code, 16))).slice(1, -1)
+      const breaks = one.split('\n').length - 1
+      if (!breaks) return NOT_IN_JSON[one] ?? one
+      return '\\n'.repeat(breaks - 1) || (one.startsWith('\\') ? '' : ' ')
+    },
+  )
+  return `"${line}"`
+}
 export function scalar(value: string): string {
   const said = oneLine(value)
   return ambiguous(said) || /\s\S+\s.*[.!?…]$/u.test(said) ? quoted(said) : said

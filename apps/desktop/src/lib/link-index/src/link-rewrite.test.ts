@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest'
+import { noteValues } from '@orden/bases'
+import { frontMatterList, frontMatterValue } from '@orden/markdown/front-matter'
 import { findLinks, type FoundLink } from '@orden/markdown/links'
 import { retargetLinks, rewriteLinks } from './link-rewrite'
 
@@ -141,22 +143,10 @@ describe('a link that changes spelling keeps what it could say', () => {
 })
 describe('a link in quoted front matter', () => {
   const quoted = (to: string) => ({ from: 'Plan.md', to })
-  test('a new name with an apostrophe moves a single-quoted value into double quotes', () => {
-    const text = "---\nup: '[[Plan]]'\n---\nbody"
-    expect(rewriteLinks(text, 'One.md', quoted("Bob's plan.md"), pointsAt('plan'))).toBe(
-      '---\nup: "[[Bob\'s plan]]"\n---\nbody',
-    )
-  })
-  test('a new name with quotes or backslashes moves a double-quoted value into single quotes', () => {
-    const text = '---\nrel: "[[Plan]]"\nlist:\n  - "[[Plan|p]]"\n---\nbody'
-    expect(rewriteLinks(text, 'One.md', quoted('Say "hi" \\ there.md'), pointsAt('plan'))).toBe(
-      '---\nrel: \'[[Say "hi" \\ there]]\'\nlist:\n  - \'[[Say "hi" \\ there|p]]\'\n---\nbody',
-    )
-  })
-  test('a value that cannot change its quotes escapes the new name as its quotes need', () => {
-    const text = '---\nup: \'[[Plan]] "x"\'\nrel: "[[Plan]] it\'s"\n---\n'
+  test('a new name is escaped as the quotes around it need, each in its own', () => {
+    const text = `---\nup: '[[Plan]] "x"'\nrel: "[[Plan]] it's"\nlist: ['[[Plan]]', "[[Plan]]", '[[Other]]']\n---\n`
     expect(rewriteLinks(text, 'One.md', quoted('Bob\'s "plan".md'), pointsAt('plan'))).toBe(
-      '---\nup: \'[[Bob\'\'s "plan"]] "x"\'\nrel: "[[Bob\'s \\"plan\\"]] it\'s"\n---\n',
+      `---\nup: '[[Bob''s "plan"]] "x"'\nrel: "[[Bob's \\"plan\\"]] it's"\nlist: ['[[Bob''s "plan"]]', "[[Bob's \\"plan\\"]]", '[[Other]]']\n---\n`,
     )
   })
   test('an escaped new name is read back as the name and renamed again cleanly', () => {
@@ -178,12 +168,6 @@ describe('a link in quoted front matter', () => {
       "---\nnote: Bob's [[O'Neil]] and Jim's\n---\n",
     )
   })
-  test('each link of a flow list keeps to its own quotes', () => {
-    const text = "---\nrel: ['[[Plan]]', \"[[Plan]]\", '[[Other]]']\n---\n"
-    expect(rewriteLinks(text, 'One.md', quoted("It's.md"), pointsAt('plan'))).toBe(
-      '---\nrel: ["[[It\'s]]", "[[It\'s]]", \'[[Other]]\']\n---\n',
-    )
-  })
   test('a name that needs no escaping leaves the quotes as they were', () => {
     const text = "---\nup: '[[Plan]]'\n---\n"
     expect(rewriteLinks(text, 'One.md', quoted('Roadmap.md'), pointsAt('plan'))).toBe("---\nup: '[[Roadmap]]'\n---\n")
@@ -196,14 +180,14 @@ describe('a link in plain front matter', () => {
     (name) => {
       const text = '---\nup: [[Plan]]\nlist:\n  - [[Plan]]\n---\n[[Plan]]'
       const out = rewriteLinks(text, 'One.md', renamed(name), pointsAt('plan')) ?? ''
-      expect(out).toBe(`---\nup: "[[${name}]]"\nlist:\n  - "[[${name}]]"\n---\n[[${name}]]`)
+      expect(out).toBe(`---\nup: '[[${name}]]'\nlist:\n  - '[[${name}]]'\n---\n[[${name}]]`)
       expect(findLinks(out).map((link) => link.target)).toEqual([name, name, name])
     },
   )
   test('a link written as markdown for a name with a hash is quoted', () => {
     const text = '---\nup: [[Plan]]\nnote: see [[Plan]] first\n---\n'
     expect(rewriteLinks(text, 'One.md', renamed('Issue #12'), pointsAt('plan'))).toBe(
-      '---\nup: "[Issue #12](Issue%20%2312.md)"\nnote: "see [Issue #12](Issue%20%2312.md) first"\n---\n',
+      "---\nup: '[Issue #12](Issue%20%2312.md)'\nnote: 'see [Issue #12](Issue%20%2312.md) first'\n---\n",
     )
   })
   test('a quoted name with double quotes takes single quotes', () => {
@@ -223,7 +207,7 @@ describe('a link in plain front matter', () => {
     const out = rewriteLinks(text, 'One.md', renamed('@Alice'), pointsAt('plan')) ?? ''
     expect(out.split('\n').slice(0, 3)).toEqual([
       '---',
-      'up: "[[@Alice]]"',
+      "up: '[[@Alice]]'",
       text.split('\n')[2]?.replace('[[Plan]]', '[[@Alice]]'),
     ])
     expect(out.split('\n')[3]).toBe(text.split('\n')[3]?.replace('[[Plan]]', '[[@Alice]]'))
@@ -232,16 +216,64 @@ describe('a link in plain front matter', () => {
     const text =
       "---\na: [![a](Other.md)](Plan.md)\nb: 'it''s [![a](Plan.md)](Plan.md)'\nc: 't is [[Plan]]\n---\nit's [[Plan]]\n"
     expect(rewriteLinks(text, 'One.md', renamed("It's, x"), pointsAt('plan'))).toBe(
-      `---\na: "[![a](Other.md)](It's,%20x.md)"\nb: "it's [![a](It's,%20x.md)](It's,%20x.md)"\nc: 't is [[It's, x]]\n---\nit's [[It's, x]]\n`,
+      `---\na: "[![a](Other.md)](It's,%20x.md)"\nb: 'it''s [![a](It''s,%20x.md)](It''s,%20x.md)'\nc: 't is [[It's, x]]\n---\nit's [[It's, x]]\n`,
     )
   })
   test('a link in a list is quoted on its own, and the words of a block are left as they are', () => {
     const text =
       '---\nrel: [[[Plan]], [[Other]]] # both\nmore: [\n  [[Plan]], x]\nwho:\n  - is: [[Plan]]\n    at: x\ntext: |\n  see [[Plan]]\n---\n'
     expect(rewriteLinks(text, 'One.md', renamed('a, b'), pointsAt('plan'))).toBe(
-      '---\nrel: ["[[a, b]]", [[Other]]] # both\nmore: [\n  "[[a, b]]", x]\nwho:\n  - is: "[[a, b]]"\n    at: x\ntext: |\n  see [[a, b]]\n---\n',
+      "---\nrel: ['[[a, b]]', [[Other]]] # both\nmore: [\n  '[[a, b]]', x]\nwho:\n  - is: '[[a, b]]'\n    at: x\ntext: |\n  see [[a, b]]\n---\n",
     )
   })
+})
+test('whatever a note is renamed to, the properties read its new name back and everything else as it was', () => {
+  let seed = 1
+  const next = (most: number) => (seed = (seed * 48271) % 0x7fffffff) % most
+  const marks = Array.from(`,:#'"[]{}&*!|>%@\`-?=~\\$()<^ .\u00a0\u2028é1a`).concat(
+    ', ',
+    ': ',
+    ' #',
+    '- ',
+    'true',
+    "''''",
+  )
+  const named = () =>
+    Array.from({ length: 1 + next(5) }, () => marks[next(marks.length)])
+      .join('')
+      .trim()
+  const lists = [
+    (link: string) => `[${link}, [[Other]], x y]`,
+    (link: string) => `['${link}', [[Other]], "${link}"]`,
+    (link: string) => `[\n  x y,\n  ${link}, # a comment\n  "Doe, Jane"\n]`,
+    (link: string) => `\n  - ${link}\n  - [[Other]]\n  - x y`,
+    (link: string) => `\n- '${link}'\n- "${link}"\n- 'Doe, Jane'`,
+  ]
+  const texts = [
+    (link: string) => `see ${link} there`,
+    (link: string) => `'it''s ${link}\n  "so"\n\n  ${link}'`,
+    (link: string) => `"\\"one\\" ${link} \\\n  t\\x77o\n\n  ${link}"`,
+  ]
+  const written = [...lists, ...texts]
+  const wrong: string[] = []
+  for (let turn = 0; turn < 2400; turn++) {
+    const name = named()
+    const link = ['[[Plan]]', '[[Plan|p]]', '[p](Plan.md)'][next(3)] ?? ''
+    const before = `---\nrel: ${written[turn % written.length]?.(link) ?? ''}\nz: 1\n---\n`
+    const renamed = (text: string) =>
+      rewriteLinks(text, 'One.md', { from: 'Plan.md', to: `${name}.md` }, pointsAt('plan')) ?? ''
+    if (!name || name === 'Other') continue
+    const after = renamed(before)
+    const read = (text: string) =>
+      turn % written.length < lists.length ? frontMatterList(text, 'rel') : [JSON.stringify(noteValues(text).rel)]
+    const shown = (link: string) => (turn % written.length < lists.length ? link : JSON.stringify(link).slice(1, -1))
+    const meant = read(before).map((item) => item.replaceAll(link, () => shown(renamed(link))))
+    const names = findLinks(after).map(({ target }) => (target.replace(/\.md$/, '') === name ? 'Plan' : target))
+    const were = findLinks(before).map(({ target }) => target.replace(/\.md$/, ''))
+    const same = JSON.stringify([read(after), names]) === JSON.stringify([meant, were])
+    if (!same || frontMatterValue(after, 'z') !== '1') wrong.push(after)
+  }
+  expect(wrong).toEqual([])
 })
 describe('a new name that reads as a file a tab opens', () => {
   test.each(['Ideas.canvas', 'Report.pdf', 'Book.pages', 'Site.url', 'Table.base'])(
