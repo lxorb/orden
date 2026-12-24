@@ -375,7 +375,7 @@ export class ChatLog implements DurableObject {
   private async decide(sender: Sender, event: Event, from: WebSocket | null): Promise<Done> {
     const sql = this.sql
     const at = Date.now()
-    const had = placedEvent(sql, event.id)
+    const had = placedEvent(sql, event, sender.who)
     if (had) return { answer: placedAt(had.id, had.seq, had.at) }
     const held = heldAs(sql, event.id)
     if (held) return { answer: placedAt(held.id, 0, held.send_at) }
@@ -404,7 +404,7 @@ export class ChatLog implements DurableObject {
         return { answer: placedAt(event.id, 0, event.sendAt), freed: hold(sql, asker, event) }
       }
       const now = event.kind === 'schedule' ? event.post : event
-      const had = placedEvent(sql, now.id)
+      const had = placedEvent(sql, now, sender.who)
       if (had) return { answer: placedAt(had.id, had.seq, had.at) }
       const { logged, effects } = place(sql, now, asker, at)
       const freed = (now.kind === 'post' ? letGo(sql, sender.who, now.message, now) : null) ?? []
