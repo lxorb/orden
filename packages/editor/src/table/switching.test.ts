@@ -51,6 +51,23 @@ test.each([
 ])('words typed in a cell and left for a note with %s go to their own note, and the focus with them', async (_, to) => {
   expect(await left(to, typeInCell)).toBe(TYPED)
 })
+test.each([
+  ['words typed', 'input'],
+  ['a word half composed', 'compositionstart'],
+])('a cell taken off the page with %s and entered again shows its words and takes more', (_, last) => {
+  const view = createEditor({ parent: document.body, doc: TABLE, selection: { anchor: 0 } })
+  open.push(view)
+  typeInCell(view)
+  const cell = view.dom.querySelector('td')
+  cell?.dispatchEvent(new Event(last, { bubbles: true }))
+  view.dom.remove()
+  document.body.append(view.dom)
+  cell?.focus()
+  expect(cell?.textContent).toBe('1x')
+  cell?.append('y')
+  cell?.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  expect(view.state.doc.toString()).toBe(TYPED.replace('1x ', '1xy'))
+})
 test('words typed in a cell and words written around its table all stay when the note is left', async () => {
   const own = await left(TABLE, (view) => {
     view.dispatch({ changes: { from: 0, insert: 'more ' }, selection: { anchor: 5 } })

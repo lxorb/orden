@@ -77,9 +77,8 @@ export class CellDrawing {
   ) {
     this.unheard = onEngines(() => this.redraw((source) => /[$:]/.test(source)))
   }
-  draw(cell: HTMLElement) {
+  draw(cell: HTMLElement, source: string) {
     const { state } = this.editor
-    const source = cell.dataset.source ?? ''
     const defined = definedIn(state)
     this.defined = saidBy(defined)
     this.written.clear()
