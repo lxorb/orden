@@ -80,6 +80,17 @@ describe('a published note', () => {
     expect(page.text).not.toMatch(/<a[^>]*>the secret<\/a>/)
     expect(page.text).toContain('href="https://example.com"')
   })
+  test('embeds the published note a link by the same name opens, in whatever folder it is', async () => {
+    publish(await addNote('Travel/Lisbon/Packing.md', 'The deeper list.\n'), 'deep-a1')
+    publish(await addNote('Travel/Packing.md', 'Bring a hat.\n'), 'packing-a1')
+    await addNote('Private/Diary.md', 'Nobody reads this.\n')
+    publish(await addNote('Trip.md', '[[Packing]]\n\n![[Packing]]\n\n![[Diary]]\n'), 'trip-a1')
+    const page = await open('/p/trip-a1')
+    expect(page.text).toContain('href="/p/packing-a1"')
+    expect(page.text).toContain('Bring a hat.')
+    expect(page.text).not.toContain('The deeper list.')
+    expect(page.text).not.toContain('Nobody reads this.')
+  })
   test('is gone while the note is deleted, and back when it is restored', async () => {
     const note = await addNote('Trip.md', '# Trip\n')
     publish(note, 'trip-a1')

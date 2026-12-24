@@ -17,12 +17,6 @@ import { keptCover } from './kept-cover'
 const MOST_EMBEDDED = 20
 const MOST_DIAGRAMS = 24
 async function embedded(around: Around, source: string): Promise<(link: Wikilink) => string | null> {
-  const byName = new Map<string, Note>()
-  for (const { note } of around.listed) {
-    if (!isMarkdown(note.path)) continue
-    byName.set(nameOf(note.path), note)
-    byName.set(`/${nameOf(note.path)}`, note)
-  }
   const wanted = new Set<string>()
   for (const link of findLinks(source)) {
     if (!link.embed || link.kind !== 'wikilink' || !link.target) continue
@@ -32,8 +26,8 @@ async function embedded(around: Around, source: string): Promise<(link: Wikilink
   const bodies = new Map<string, string>()
   await Promise.all(
     [...wanted].map(async (name) => {
-      const note = byName.get(name)
-      if (note) bodies.set(name, noteWithoutComments(await noteText(around.env, around.space.id, note)))
+      const note = around.pages.get(name)?.note
+      if (note && isMarkdown(note.path)) bodies.set(name, noteWithoutComments(await noteText(around.env, around.space.id, note)))
     }),
   )
   return (link) => bodies.get(nameOf(link.target)) ?? null

@@ -13,7 +13,7 @@ export interface Around {
   shut: Shut
   author: string | null
   listed: readonly Listed[]
-  pages: ReadonlyMap<string, string>
+  pages: ReadonlyMap<string, Listed>
   files: ReadonlyMap<string, string>
 }
 export interface Drawn {
@@ -35,14 +35,12 @@ export function stemOf(path: string): string {
       .pop() ?? path
   )
 }
-function named(entries: readonly { path: string; url: string }[], name: (path: string) => string) {
-  const byName = new Map<string, string>()
-  const ordered = [...entries].sort((one, other) => other.path.split('/').length - one.path.split('/').length)
-  for (const entry of ordered) {
-    const whole = name(entry.path)
-    const parts = whole.split('/')
-    for (let at = 0; at < parts.length; at++) byName.set(parts.slice(at).join('/'), entry.url)
-    byName.set(`/${whole}`, entry.url)
+function named<T>(all: readonly T[], pathOf: (one: T) => string): Map<string, T> {
+  const byName = new Map<string, T>()
+  const ordered = all.map((one) => ({ one, parts: pathOf(one).split('/') }))
+  for (const { one, parts } of ordered.sort((a, b) => b.parts.length - a.parts.length)) {
+    for (let at = 0; at < parts.length; at++) byName.set(parts.slice(at).join('/'), one)
+    byName.set(`/${parts.join('/')}`, one)
   }
   return byName
 }
@@ -50,17 +48,15 @@ export function blobUrl(file: SpaceFile): string {
   const extension = /\.([a-z0-9]+)$/i.exec(file.path)?.[1]?.toLowerCase() ?? 'bin'
   return `/i/${file.hash}.${extension}`
 }
-export function pagesOf(listed: readonly Listed[]): Map<string, string> {
-  return named(
-    listed.map((one) => ({ path: one.note.path, url: `/p/${encodeURIComponent(one.slug)}` })),
-    nameOf,
-  )
+export function pagesOf(listed: readonly Listed[]): Map<string, Listed> {
+  return named(listed, (one) => nameOf(one.note.path))
 }
 export function filesOf(files: readonly SpaceFile[]): Map<string, string> {
-  return named(
-    files.map((file) => ({ path: file.path, url: blobUrl(file) })),
-    foldName,
-  )
+  return new Map([...named(files, (file) => foldName(file.path))].map(([name, file]) => [name, blobUrl(file)]))
+}
+function pageUrl(around: Around, path: string): string | null {
+  const page = around.pages.get(nameOf(path))
+  return page ? `/p/${encodeURIComponent(page.slug)}` : null
 }
 function against(from: string, target: string): string {
   const out = from.replace(/\\/g, '/').split('/').slice(0, -1)
@@ -75,7 +71,7 @@ export function linkTo(around: Around, target: string): string | null {
   if (!target) return null
   return isPdfTarget(target)
     ? (around.files.get(foldName(target.replace(/\\/g, '/'))) ?? null)
-    : (around.pages.get(nameOf(target)) ?? null)
+    : pageUrl(around, target)
 }
 export function resolvers(around: Around, from: string) {
   return {
@@ -85,7 +81,7 @@ export function resolvers(around: Around, from: string) {
       if (!written) return null
       const path = against(from, written)
       if (isPdfTarget(path)) return around.files.get(foldName(path)) ?? null
-      return around.pages.get(nameOf(path)) ?? around.pages.get(nameOf(written)) ?? null
+      return pageUrl(around, path) ?? pageUrl(around, written)
     },
     resolvePicture: (src: string, wikilink: boolean) => pictureAt(around, src, from, wikilink) ?? src,
   }
