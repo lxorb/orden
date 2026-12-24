@@ -280,7 +280,8 @@ export class TableView {
     if (theirs) this.moved(follow)
     if (steady && this.composing && !this.focusAfter && now && sameCell(now, focused.at) && this.patch(before)) return
     this.editable = !this.editor.state.readOnly
-    this.render(now && { at: now, offset: focused.offset })
+    const chosen = theirs && !this.pending && this.writes ? this.within(this.writes) : null
+    this.render(chosen ?? (now && { ...focused, at: now }))
   }
   private moved(follow: (at: CellAddress) => CellAddress | null) {
     const { range, asked, sizing } = this
@@ -1028,17 +1029,25 @@ export class TableView {
     if (this.editor.state.readOnly || !(cell instanceof HTMLElement) || !this.table.contains(cell)) return null
     return this.placeIn(cell)
   }
-  select(range: SelectionRange): boolean {
+  private within(range: SelectionRange): Focus | null {
     const { source, start } = this
-    if (start === null) return false
+    if (start === null) return null
     const cell = cellSpans(source).find((one) => range.from >= start + one.from && range.to <= start + one.to)
-    if (!cell) return false
+    if (!cell) return null
     const offset = (pos: number) => Math.max(0, pos - start - cell.words)
-    this.refocus = null
-    if (!this.focusCell(cell, offset(range.from))) return false
-    const shown = this.cellAt(cell)
-    if (shown) selectIn(shown, offset(range.from), offset(range.to))
+    return { at: cell, offset: offset(range.from), to: offset(range.to) }
+  }
+  private refocused({ at, offset, to }: Focus, scroll: boolean): boolean {
+    if (!this.focusCell(at, offset, scroll)) return false
+    const shown = this.cellAt(at)
+    if (shown && to !== undefined) selectIn(shown, offset, to)
     return true
+  }
+  select(range: SelectionRange, scroll = true): boolean {
+    const focus = this.within(range)
+    if (!focus) return false
+    this.refocus = null
+    return this.refocused(focus, scroll)
   }
   private inputInCell(event: InputEvent, cell: HTMLElement, at: CellAddress) {
     const type = event.inputType
@@ -1121,7 +1130,7 @@ export class TableView {
       if (!claims && document.activeElement === this.editor.contentDOM) return
       if (!attached(this.dom)) this.editor.focus()
       else if (this.range) this.pick(this.range)
-      else this.focusCell(focus.at, focus.offset, moved)
+      else this.refocused(focus, moved)
     })
   }
   private chose(axis: Axis, index: number, grip: HTMLElement) {
