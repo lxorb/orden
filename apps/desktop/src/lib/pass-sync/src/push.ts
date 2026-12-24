@@ -5,12 +5,22 @@ import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/p
 import { itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
 import { refOf, type ItemRef, type ItemRow, type KeyringRow, type VaultRow } from './local'
 import { forgottenItemFiles, queuedUploads, unsentFiles } from './file-queue'
-import { mergedEnvelope } from './merge'
+import { mergedEnvelope, type Merged } from './merge'
 import { accountHolds, mergedRow } from './one-place'
 import { keptAnew, keptUnsent } from './own-vault'
 import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
-import { historyUnder, holdsAll, keptUnder, openedRow, openedVault, replacedIn, tombstoneOf, versionsOf } from './rows'
+import {
+  historyUnder,
+  holdsAll,
+  isReplayed,
+  keptUnder,
+  openedRow,
+  openedVault,
+  replacedIn,
+  tombstoneOf,
+  versionsOf,
+} from './rows'
 import type { Landed } from './sync'
 import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, saidOf, STALE, TAKEN } from './sync'
 import type { Exchange, SyncWorld } from './sync-world'
@@ -196,18 +206,22 @@ async function mergedItem(world: Exchange, sent: ItemRow, theirs: WireItem, at: 
     const yours = await openedRow(from.key, current)
     if (!ours || !yours) return { answer: 'again' }
     const base = await itemBaseOf(rows, at.vault, at.id)
+    const isOld = base !== null && isReplayed(base.body, current.body)
+    if (isOld) world.distrusted?.({ vault: at.vault, item: at.id, reason: 'replayed' })
     const was = base ? await openedRow(from.key, { ...current, ...base }) : null
     const isMoved = at.vault !== sent.vault
     const there = isMoved ? { ...yours.envelope, folder: ours.envelope.folder } : yours.envelope
-    const { envelope, lost } = mergedEnvelope(was?.envelope ?? null, ours.envelope, there)
+    const { envelope, lost }: Merged = isOld
+      ? { envelope: ours.envelope, lost: 'theirs' }
+      : mergedEnvelope(was?.envelope ?? null, ours.envelope, there)
     const mine = { ...ours, at: now.at, body: now.body }
     const other = { ...yours, at: current.at, body: current.body }
     const rev = (isMoved ? now.rev : current.rev) + 1
-    const row = await mergedRow(box, sent.id, rev, envelope, isMoved ? [mine, other] : [other, mine])
+    const row = await mergedRow(box, sent.id, rev, envelope, isMoved || isOld ? [mine, other] : [other, mine])
     const kept = replacedIn(envelope, mine)
     if (lost === 'theirs') kept.push(other)
     const versions = await versionsOf(rows, box.key, sent, kept)
-    const meta = itemBaseMeta(at.vault, at.id, baseOf(current))
+    const meta = itemBaseMeta(at.vault, at.id, isOld ? { ...base, rev: current.rev } : baseOf(current))
     return { change: { items: [row], versions, meta }, answer: 'again' }
   })
 }

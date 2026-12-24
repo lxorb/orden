@@ -1,4 +1,4 @@
-import { openVault, sealedRevOf, sealItem, sealVault, unwrapVaultKey } from '@orden/pass/keys'
+import { openVault, sealItem, sealVault, unwrapVaultKey } from '@orden/pass/keys'
 import type { VaultMeta } from '@orden/pass/types'
 import type { Accepted, Changes, ItemRow as WireItem, VaultRow as WireVault } from '@orden/pass/wire'
 import { forgottenItemFiles, type FileWaiting } from './file-queue'
@@ -8,7 +8,8 @@ import { mergedFields } from './merge'
 import { keptUnsent, unsentAmong } from './own-vault'
 import { rekeyed } from './rekey'
 import type { Held, HeldVault } from './rows'
-import { heldWith, metaOf, openedRow, openedVault, replacedVersion, tombstoneOf } from './rows'
+import { heldWith, isReplayed, metaOf, openedRow, openedVault, replacedVersion, tombstoneOf } from './rows'
+import { mayEdit } from './share-rules'
 import type { Exchange } from './sync-world'
 import type { VaultBase } from './synced'
 import {
@@ -32,7 +33,7 @@ interface Applying {
   held: Held | null
   change: Required<Pick<Change, 'vaults' | 'items' | 'versions' | 'dropVersions' | 'files' | 'meta'>>
   pub: string
-  was: Map<string, Uint8Array<ArrayBuffer>>
+  resealed: Map<string, ItemRow>
   replaced: ItemRow[]
   kept: ReadonlySet<string>
 }
@@ -42,19 +43,13 @@ function applying(world: Exchange, held: Held | null, pub: string): Applying {
     held,
     change: { vaults: [], items: [], versions: [], dropVersions: [], files: [], meta: [] },
     pub,
-    was: new Map(),
+    resealed: new Map(),
     replaced: [],
     kept: new Set(),
   }
 }
 function distrusted(doing: Applying, vault: string, item: string | null, reason: TrustReason) {
   doing.world.distrusted?.({ vault, item, reason })
-}
-function isReplayed(local: string, incoming: string): boolean {
-  const kept = sealedRevOf(local)
-  if (kept === null) return false
-  const sent = sealedRevOf(incoming)
-  return sent === null || sent < kept
 }
 function deviceVaultOf(row: WireVault, key: string, pub: string, accepted: Accepted | null): VaultRow {
   return {
@@ -122,7 +117,7 @@ async function goneRows(
   return kept.waiting
 }
 async function rekeyedInside(
-  { world: { rows }, change }: Applying,
+  { world: { rows }, change, resealed }: Applying,
   vault: string,
   from: Uint8Array<ArrayBuffer>,
   to: Uint8Array<ArrayBuffer>,
@@ -134,7 +129,6 @@ async function rekeyedInside(
       const key = await rekeyed(from, to, vault, one.id, version.key)
       if (key !== null) change.versions.push({ ...version, key })
     }
-    if (!one.pending) continue
     const base = await itemBaseOf(rows, vault, one.id)
     const baseKey = base && (await rekeyed(from, to, vault, one.id, base.key))
     if (base && baseKey) change.meta.push(...itemBaseMeta(vault, one.id, { ...base, key: baseKey }))
@@ -142,7 +136,9 @@ async function rekeyedInside(
     if (!mine) continue
     const at = { keyVersion, rev: mine.rev ?? one.rev }
     const { key, body } = await sealItem(to, vault, one.id, mine.envelope, at, mine.itemKey)
-    change.items.push({ ...one, key, body, keyVersion })
+    const now = { ...one, key, body, keyVersion }
+    resealed.set(refOf(one), now)
+    change.items.push(now)
   }
 }
 async function appliedVault(doing: Applying, row: WireVault, local: VaultRow | undefined): Promise<boolean> {
@@ -179,7 +175,6 @@ async function appliedVault(doing: Applying, row: WireVault, local: VaultRow | u
   change.vaults.push(meta === null ? mine : { ...next, meta, rev: row.rev + 1, pending: true })
   change.meta.push(vaultBaseMeta(row.id, { rev: row.rev, meta: row.meta }))
   if (local && before && key && row.keyVersion > local.keyVersion) {
-    doing.was.set(row.id, before.key)
     await rekeyedInside(doing, row.id, before.key, key, row.keyVersion)
   }
   return true
@@ -197,22 +192,34 @@ async function forgottenFiles({ world: { rows }, change }: Applying, copied: rea
   const gone = change.items.filter((one) => !live.has(one.id)).map((one) => one.id)
   return await forgottenItemFiles(rows, gone, copied)
 }
+async function intoHistory({ world, held, change, replaced }: Applying, was: ItemRow, now: WireItem): Promise<void> {
+  const box = held?.vaults.get(was.vault)
+  if (box) change.versions.push(...(await replacedVersion(world.rows, box, was, now)))
+  else replaced.push(was)
+}
+async function isRefused(doing: Applying, known: ItemRow, row: WireItem): Promise<boolean> {
+  const { world, change } = doing
+  if (row.deleted || !isReplayed(known.body, row.body)) return false
+  const vault = [...change.vaults, ...(await world.rows.vaults())].find((one) => one.id === row.vault)
+  if (vault && known.keyVersion < vault.keyVersion) return false
+  distrusted(doing, row.vault, row.id, 'replayed')
+  if (!mayEdit(vault)) return true
+  change.items.push({ ...known, pending: true })
+  change.meta.push(...itemBaseMeta(row.vault, row.id, { ...baseOf(known), rev: row.rev }))
+  await intoHistory(doing, { ...row, pending: false }, known)
+  return true
+}
 async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
-  const { world, held, change, was, kept } = doing
-  const local = await world.rows.item(row.vault, row.id)
+  const { world, change, resealed, kept } = doing
+  const local = resealed.get(refOf(row)) ?? (await world.rows.item(row.vault, row.id))
   if (!row.deleted) world.gone.delete(refOf(row))
   if (local?.pending || kept.has(refOf(row))) return
   const known = local && !local.deleted ? local : null
   if (row.deleted && !known) return
-  if (known && !row.deleted && isReplayed(known.body, row.body)) {
-    distrusted(doing, row.vault, row.id, 'replayed')
-    return
-  }
-  const box = held?.vaults.get(row.vault)
+  if (known && (await isRefused(doing, known, row))) return
   const gone = known && row.deleted ? { ...tombstoneOf(known, Date.now()), rev: row.rev } : null
   change.items.push({ ...(gone ?? row), pending: false })
-  if (known && box) change.versions.push(...(await replacedVersion(world.rows, box, known, row, was.get(row.vault))))
-  else if (known) doing.replaced.push(known)
+  if (known) await intoHistory(doing, known, row)
   change.meta.push(...itemBaseMeta(row.vault, row.id, gone ? null : baseOf(row)))
 }
 async function replacedLocked({ world, replaced }: Applying): Promise<Meta[]> {

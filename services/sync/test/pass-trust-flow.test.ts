@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { type TestEnv, testEnv } from './harness'
-import { content, type Device, Flow, kit, type Kit, names } from './pass-flow'
+import { content, type Device, FAST, Flow, kit, type Kit, names, PASSWORD } from './pass-flow'
 import { anId, type Person, person } from './pass-fakes'
 
+const HOUR = 3600e3
 let env: TestEnv
 let k: Kit
 let ada: Person
@@ -132,13 +133,20 @@ describe('a vault key the account hands out', () => {
   })
 })
 describe('an item the account hands out', () => {
-  test('is refused when it is an older copy than the one the device holds', async () => {
+  async function older(also: string): Promise<{ a: Device; b: Device; vault: string; id: string }> {
     const { a, vault, id } = await flow.family()
     const b = await flow.joined(a, vault, bob, 'editor')
-    const old = rowOf('select key, body from pass_items where vault_id = ? and id = ?', vault, id)
-    await edited(a, ada, id, 'two')
+    const attachments = [{ id: anId(), name: 'scan.pdf', size: 1, type: '', key: '' }]
+    await a.change(id, (one) => ({ ...one, attachments, modified: Date.now() + HOUR }))
+    expect(await flow.synced(a, ada)).toBe('synced')
     expect(await flow.synced(b, bob)).toBe('synced')
-    expect(content(b, id).password).toBe('two')
+    const old = rowOf('select key, body from pass_items where vault_id = ? and id = ?', vault, id)
+    await b.change(id, (one) => ({ ...one, attachments: [] }))
+    await edited(b, bob, id, 'two')
+    if (also.includes('renewed')) {
+      await flow.joined(a, vault, cy, 'editor')
+      expect(await flow.synced(b, bob)).toBe('synced')
+    }
     asTheAccount(
       `update pass_items set key = ?, body = ?, rev = rev + 1, seq = ${SEQ}
         where vault_id = ? and id = ?`,
@@ -147,9 +155,37 @@ describe('an item the account hands out', () => {
       vault,
       id,
     )
+    return { a, b, vault, id }
+  }
+  test.each([
+    '',
+    ' and an older version of the app passed it by before',
+    ' and the device has an edit to send',
+    ' and the key of the vault was renewed',
+  ])('is refused when it is older than the one the device holds, which goes to the account%s', async (also) => {
+    const { a, b, vault, id } = await older(also)
+    if (also.includes('passed')) {
+      const { seq } = rowOf('select seq from pass_seq')
+      b.rows.meta.set('sync', { account: bob.id, seq })
+    }
+    const username = also.includes('edit') ? 'countess' : content(b, id).username
+    if (also.includes('edit')) {
+      await b.change(id, (one) => ({ ...one, content: { ...one.content, username } as typeof one.content }))
+    }
+    if (also.includes('renewed')) {
+      const other = new k.TestDevice(FAST)
+      await flow.synced(other, ada)
+      expect(await other.unlock(PASSWORD)).toBe(true)
+      await flow.synced(other, ada)
+      await k.removedMember(flow.sharing(other, ada), vault, cy.email)
+    }
     expect(await flow.synced(b, bob)).toBe('synced')
-    expect(content(b, id).password).toBe('two')
     expect(reasons(b)).toContain('replayed')
+    expect(await flow.synced(a, ada)).toBe('synced')
+    for (const one of [a, b]) {
+      expect(await one.unlock(PASSWORD)).toBe(true)
+      expect(one.item(id)).toMatchObject({ content: { username, password: 'two' }, attachments: [] })
+    }
   })
 })
 describe('after somebody is removed', () => {

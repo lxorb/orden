@@ -49,7 +49,8 @@ async function exchanged(world: Exchange): Promise<Outcome> {
     const seq = (await cursorOf(world.rows))?.seq ?? 0
     const took = await pulledAll(world, seq)
     if (took === 'conflict') return 'conflict'
-    if (!(await metInOne(world)) && sent !== 'again') break
+    const met = await metInOne(world)
+    if (!met && (sent === 'stuck' || (await isAllSent(world)))) break
   }
   return (await isAllSent(world)) ? 'synced' : 'unsent'
 }

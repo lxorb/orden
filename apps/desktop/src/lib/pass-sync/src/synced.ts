@@ -15,10 +15,13 @@ export interface DeviceRows {
 }
 const itemBase = orNull(shaped({ rev: count, key: string, body: string, keyVersion: count }))
 const vaultBase = orNull(shaped({ rev: count, meta: string }))
-const cursor = orNull(shaped({ account: string, seq: count }))
+const cursor = orNull(shaped({ account: string, seq: count, owes: (value) => (value === true ? value : undefined) }))
 export type ItemBase = Of<typeof itemBase>
 export type VaultBase = Of<typeof vaultBase>
-export type Cursor = Of<typeof cursor>
+export interface Cursor {
+  account: string
+  seq: number
+}
 export function baseOf({ rev, key, body, keyVersion }: ItemBase): ItemBase {
   return { rev, key, body, keyVersion }
 }
@@ -32,10 +35,11 @@ const itemKey = (vault: string, id: string) => `base:item:${vault}:${id}`
 const askedKey = (vault: string, id: string) => `asked:item:${vault}:${id}`
 const vaultKey = (id: string) => `base:vault:${id}`
 export async function cursorOf(rows: DeviceRows): Promise<Cursor | null> {
-  return cursor(await rows.read(CURSOR))
+  const now = cursor(await rows.read(CURSOR))
+  return now && { account: now.account, seq: now.owes ? now.seq : 0 }
 }
 export function cursorMeta(now: Cursor | null): Meta {
-  return [CURSOR, now]
+  return [CURSOR, now && { ...now, owes: true }]
 }
 export async function itemBaseOf(rows: DeviceRows, vault: string, id: string): Promise<ItemBase | null> {
   return itemBase(await rows.read(itemKey(vault, id)))

@@ -97,6 +97,10 @@ export function pendingRow(
 export function nextRevOf(rev: number, ...bodies: string[]): number {
   return bodies.reduce((high, one) => Math.max(high, (sealedRevOf(one) ?? 0) + 1), rev)
 }
+export function isReplayed(had: string, incoming: string): boolean {
+  const kept = sealedRevOf(had)
+  return kept !== null && (sealedRevOf(incoming) ?? -1) < kept
+}
 export async function openedRow(
   vaultKey: Uint8Array<ArrayBuffer>,
   row: Omit<ItemBase, 'rev'> & ItemRef,
@@ -135,9 +139,8 @@ export async function replacedVersion(
   { key }: HeldVault,
   was: ItemRow,
   now: Omit<ItemBase, 'rev'> & ItemRef,
-  before = key,
 ): Promise<VersionRow[]> {
-  const old = (await openedRow(key, was)) ?? (await openedRow(before, was))
+  const old = await openedRow(key, was)
   const next = await openedRow(key, now)
   if (!old) return []
   const kept = { ...old, at: was.at }
