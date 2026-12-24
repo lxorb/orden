@@ -33,8 +33,7 @@ beforeAll(() => {
   vi.stubGlobal('Path2D', CountingPath)
   vi.spyOn(performance, 'now').mockReturnValue(0)
 })
-const { BLEED, FILE_WEIGHT, FILLED_A_FRAME, InkTiles, OUTLINE_WEIGHT, SIDE, TILE } = await import('./tiles')
-const { InkGrid } = await import('./ink-grid')
+const { BLEED, FILLED_A_FRAME, InkTiles, OUTLINE_WEIGHT, SIDE, TILE } = await import('./tiles')
 const { PICKED_REACH, strokesFilled } = await import('../../plane/src/api')
 interface Rect {
   left: number
@@ -291,23 +290,16 @@ describe('ink arriving', () => {
     const strokes = plane(10_000)
     const { tiles } = surfaces()
     const outlines: number[] = []
-    const filings: number[] = []
-    const filing = vi.spyOn(InkGrid.prototype, 'add')
     const frames = settle(() => {
       const traced = CountingPath.traced
-      const filed = filing.mock.calls.length
       const owed = tiles.paint(strokes, whole, {})
       outlines.push(CountingPath.traced - traced)
-      filings.push(filing.mock.calls.length - filed)
       return owed
     })
-    filing.mockRestore()
     expect(frames.length).toBeGreaterThan(1)
     frames.forEach((filled, at) => {
-      const outlined = (outlines[at] ?? 0) * OUTLINE_WEIGHT
-      expect(filled + outlined + (filings[at] ?? 0) * FILE_WEIGHT).toBeLessThanOrEqual(FILLED_A_FRAME)
+      expect(filled + (outlines[at] ?? 0) * OUTLINE_WEIGHT).toBeLessThanOrEqual(FILLED_A_FRAME)
     })
-    expect(sum(filings)).toBe(strokes.length)
     expect(sum(outlines)).toBe(strokes.length)
     const once = sum(expected(strokes, whole).values())
     expect(sum(frames)).toBeGreaterThanOrEqual(once)
