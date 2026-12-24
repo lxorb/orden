@@ -39,14 +39,14 @@ vi.mock('./automate', () => ({
 }))
 vi.mock('./act', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./act')>()),
-  writeEach: async (pairs: { row: unknown; change: { note?: unknown } }[], changing: (row: unknown) => void) => {
+  writeEachUnasked: async (pairs: { row: unknown; change: { note?: unknown } }[], changing: (row: unknown) => void) => {
     writing.now++
     writing.most = Math.max(writing.most, writing.now)
     await writing.hold
     writing.now--
     const changed = pairs.filter((one) => one.change.note)
     for (const { row } of changed) changing(row)
-    return changed.length > 0
+    return { written: changed.length, left: [] }
   },
 }))
 vi.mock('../../workspace/src/api', () => ({

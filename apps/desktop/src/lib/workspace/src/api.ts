@@ -26,6 +26,7 @@ export {
   noteText,
   replaceInNotes,
   writeNoteText,
+  writeUnasked,
 } from './note-text'
 export { isHiddenTabs, ownerOf } from './sets'
 export const fileAsking = () => import('./asking')

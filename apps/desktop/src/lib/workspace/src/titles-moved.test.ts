@@ -97,6 +97,18 @@ describe('old notes that carry their name as their first heading', () => {
     expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(0)
     expect(disk.get(`${SPACE}/Plan.md`)).toBe('# Plan\n')
   })
+  test('is done in a later launch for a note that would not be written, and for no other', async () => {
+    const [plan, week] = [`${SPACE}/Plan.md`, `${SPACE}/Week.md`]
+    const ws = space({ [plan]: '# Plan\n', [week]: '# Week\n' })
+    vi.spyOn(disk, 'set').mockImplementationOnce(() => {
+      throw new Error('the disk is full')
+    })
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(1)
+    disk.set(week, '# Week\n')
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(1)
+    expect(Object.fromEntries(disk)).toEqual({ [plan]: '', [week]: '# Week\n' })
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(0)
+  })
   test('is left alone on a device that comes to it after another device did it', async () => {
     const ws = space({ [`${SPACE}/Plan.md`]: '# Plan\n' }, { 'old.md': { [TITLES_KEY]: 'gone' } })
     expect(await moveTitles(ws, SPACE, signedIn, 0)).toBe(0)

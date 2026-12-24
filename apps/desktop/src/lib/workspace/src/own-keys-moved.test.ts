@@ -5,6 +5,9 @@ const held = vi.hoisted(() => ({
   texts: new Map<string, string>(),
   signedIn: false,
   root: '/space',
+  refused: false,
+  unread: false,
+  tried: 0,
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
@@ -33,16 +36,21 @@ vi.mock('../../platform/src/tauri', async (original) => ({
   },
 }))
 vi.stubGlobal('localStorage', memoryStorage())
+vi.mock('./note-text', () => ({
+  noteText: (_ws: unknown, path: string) => Promise.resolve(held.unread ? null : (held.texts.get(path) ?? null)),
+  writeUnasked: (_ws: unknown, changes: readonly { path: string; after: string }[]) => {
+    held.tried += changes.length
+    if (held.refused) return Promise.resolve({ written: 0, left: changes.map((one) => one.path) })
+    for (const change of changes) held.texts.set(change.path, change.after)
+    return Promise.resolve({ written: changes.length, left: [] })
+  },
+}))
 const { ItemMetaStore } = await import('../../space-kept/src/api')
 const { moveOwnKeysSoon } = await import('./own-keys-moved')
 const workspace = {
   itemMeta: new ItemMetaStore(() => held.root),
-  noteText: (path: string) => Promise.resolve(held.texts.get(path) ?? null),
-  replaceInNotes: (changes: readonly { path: string; after: string }[]) => {
-    for (const change of changes) held.texts.set(change.path, change.after)
-    return Promise.resolve(changes.length)
-  },
-}
+  documentAt: () => null,
+} as unknown as Parameters<typeof moveOwnKeysSoon>[1]
 const PLAN = '/space/Plan.md'
 async function moved(root = held.root) {
   await moveOwnKeysSoon(root, workspace, held.signedIn)
@@ -81,6 +89,25 @@ describe("a space's notes from before Orden kept its own metadata", () => {
       cover: 'sea.png',
     })
     expect(held.texts.get('/kept/Plan.md')).toBe('# Plan\n')
+  })
+  test('keep their icon in the text where the first launch could not read them', async () => {
+    held.root = '/shut'
+    held.texts.set('/shut/Plan.md', '---\nicon: rocket\n---\n')
+    held.unread = true
+    await moved('/shut')
+    held.unread = false
+    vi.resetModules()
+    await (await import('./own-keys-moved')).moveOwnKeysSoon('/shut', workspace, false)
+    expect(held.texts.get('/shut/Plan.md')).toContain('icon: rocket')
+  })
+  test('are tried once in a launch where a note cannot be written', async () => {
+    held.root = '/fixed'
+    held.refused = true
+    held.tried = 0
+    held.texts.set('/fixed/Plan.md', '---\nicon: rocket\n---\n')
+    for (let pass = 0; pass < 3; pass++) await moved('/fixed')
+    held.refused = false
+    expect(held.tried).toBe(1)
   })
   test('stay in the text where the account cannot keep the metadata for the other devices', async () => {
     held.root = '/synced'

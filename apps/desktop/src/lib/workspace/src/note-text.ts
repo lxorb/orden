@@ -82,14 +82,23 @@ export interface Keeping {
   anyFile?: boolean
   throughLocks?: boolean
 }
+type Changes = readonly (Change | { path: string; make: Make })[]
 const MOST_NAMED = 5
-export async function replaceInNotes(
-  ws: HoldsNotes,
-  changes: readonly (Change | { path: string; make: Make })[],
-  keeping: Keeping = {},
-): Promise<number> {
+export async function replaceInNotes(ws: HoldsNotes, changes: Changes, keeping: Keeping = {}): Promise<number> {
+  const { several, written, left } = await writeAll(ws, changes, keeping, true)
+  if (several && left.length) {
+    const names = left.map((path) => shownName(nameOf(path)))
+    const which = names.length > MOST_NAMED ? `${names.length} notes` : names.join(', ')
+    throw new SomeUnwritten(`${which} could not be written.`)
+  }
+  return written
+}
+export const writeUnasked = (ws: HoldsNotes, changes: Changes, keeping: Keeping = {}) =>
+  writeAll(ws, changes, { undoable: false, ...keeping }, false)
+async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, person: boolean) {
+  const nothing = { several: false, written: 0, left: [] as string[] }
   const notes = keeping.anyFile === true ? changes : changes.filter((one) => isMarkdownPath(one.path))
-  if (!notes.length) return 0
+  if (!notes.length) return nothing
   const [{ canWriteAt }, { protection }] = await Promise.all([
     import('../../sharing/src/api'),
     import('../../protect/src/api'),
@@ -97,19 +106,20 @@ export async function replaceInNotes(
   const writable = notes.filter(
     (change) => canWriteAt(change.path) && (keeping.throughLocks === true || !protection.locked(change.path)),
   )
-  if (!writable.length) return 0
+  if (!writable.length) return nothing
+  const several = writable.length > 1
   const done: Undone[] = []
   const left: string[] = []
   const missed = (path: string, why: string): null => {
     log('warn', `${path} was not written: ${why}`)
-    left.push(shownName(nameOf(path)))
+    left.push(path)
     return null
   }
   for (const one of writable) {
     const { path } = one
     const make: Make = 'make' in one ? one.make : (_now, past) => past(one.before, one.edits)
     const writing = () => changeText(ws, path, make, { keep: keeping.snapshot !== false }).catch(unwritten)
-    const wrote = await (writable.length === 1
+    const wrote = await (person && !several
       ? asked(writing)
       : writing().catch((error: unknown) => missed(path, String(error))))
     if (wrote?.kind === 'left' && 'edits' in one) missed(path, 'it says something else now')
@@ -118,14 +128,11 @@ export async function replaceInNotes(
       done.push({ path, content: wrote.before, after: wrote.after, edits: wrote.back })
     else done.push({ path, content: one.before, after: one.after, edits: one.back })
   }
-  if (done.length && keeping.undoable !== false) ws.undone.record({ kind: 'replace', notes: done })
+  if (!done.length) return { several, written: 0, left }
+  if (keeping.undoable !== false) ws.undone.record({ kind: 'replace', notes: done })
   await ws.loadTree()
   ws.persist()
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()
-  if (left.length && writable.length > 1)
-    throw new SomeUnwritten(
-      `${left.length > MOST_NAMED ? `${left.length} notes` : left.join(', ')} could not be written.`,
-    )
-  return done.length
+  return { several, written: done.length, left }
 }

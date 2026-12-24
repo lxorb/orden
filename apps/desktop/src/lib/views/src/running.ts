@@ -33,7 +33,7 @@ import { guardedAt, rows, noteRowsOf, type RowsChange } from '../../rows/src/api
 import { workspace } from '../../workspace/src/api'
 import { joinLast } from '../../file-undo/src/api'
 import { changeText, writeIfAbsent } from '../../file-writes/src/api'
-import { writeEach } from './act'
+import { notePath, writeEachUnasked } from './act'
 import { type HeldBase, planned } from './automate'
 import { contextFor } from './context'
 import { landing, onLanded } from '../../file-ops/src/api'
@@ -149,8 +149,10 @@ async function run({ root, path, removed }: Waiting, bases: readonly HeldBase[])
   const own = all.filter((row) => row.path === path)
   const plan = planned(bases, removed, own, all, context, clockHere())
   const changing = ({ root, path }: Row) => ours.add(keyOf(root, path))
-  if (await writeEach(plan.writes, changing)) await joinLast(workspace.undone)
-  else for (const { row } of plan.writes) ours.delete(keyOf(row.root, row.path))
+  const { written, left } = await writeEachUnasked(plan.writes, changing)
+  if (written) await joinLast(workspace.undone)
+  for (const { row } of plan.writes)
+    if (!written || left.includes(notePath(row))) ours.delete(keyOf(row.root, row.path))
   for (const move of plan.moves) {
     const folder = folderAt(root, move.folder)
     if (folder === null) continue

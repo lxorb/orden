@@ -50,9 +50,9 @@ vi.mock('./assets', () => ({
 }))
 vi.mock('./note-text', () => ({
   noteText: (_ws: unknown, path: string) => Promise.resolve(state.notes.get(path) ?? null),
-  replaceInNotes: (_ws: unknown, changes: Change[]) => {
+  writeUnasked: (_ws: unknown, changes: Change[]) => {
     state.written.push(...changes)
-    return Promise.resolve(changes.length)
+    return Promise.resolve({ written: changes.length, left: [] })
   },
 }))
 const { mendPictures, mendWhenArrived } = await import('./pictures-mended')
