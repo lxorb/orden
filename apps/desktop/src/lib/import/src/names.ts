@@ -23,8 +23,7 @@ export function safeName(title: string): string {
   const short = points.length > LONGEST ? points.slice(0, LONGEST).join('').trimEnd() : one
   return short || 'Untitled'
 }
-export function keptName(given: string, extension = ''): string {
-  const name = ordenName(given)
+export function keptName(name: string, extension = ''): string {
   const own = extension ? (/[. ]*$/.exec(name)?.[0] ?? '') : ''
   const lead = /^ */.exec(name)?.[0] ?? ''
   const freed = withoutForbidden(name.slice(lead.length, name.length - own.length))
@@ -48,7 +47,7 @@ export function safeParts(
   each: (part: string) => string = (part) => part,
   named: (part: string, extension?: string) => string = safeName,
 ): string {
-  const parts = path.split('/').filter(Boolean)
+  const parts = path.split('/').filter(Boolean).map(ordenName)
   const last = parts.pop() ?? ''
   const at = last.lastIndexOf('.')
   const stem = at > 0 ? last.slice(0, at) : last

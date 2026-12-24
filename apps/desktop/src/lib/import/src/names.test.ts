@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { hasNotionId, keptName, Names, safeName, titleFrom, withoutNotionId } from './names'
+import { hasNotionId, keptName, Names, safeName, safeParts, titleFrom, withoutNotionId } from './names'
 
 describe('a title as a file name', () => {
   test('keeps every character a title holds but a separator, since a space keeps notes by name', () => {
@@ -36,10 +36,8 @@ describe('a title as a file name', () => {
     expect(keptName('Why?', '.md')).toBe('Why?')
   })
   test('kept from disk turns the look-alikes Orden wrote for a disk back into what they stand for', () => {
-    expect(keptName('What？ Now', '.md')).toBe('What? Now')
-    expect(keptName('Q1： costs')).toBe('Q1: costs')
-    expect(keptName('ＣON', '.md')).toBe('CON')
-    expect(keptName('Drafts．')).toBe('Drafts.')
+    expect(safeParts('Q1： costs/What？ Now.md')).toBe('Q1: costs/What? Now.md')
+    expect(safeParts('Drafts．/ＣON.md', undefined, keptName)).toBe('Drafts./CON.md')
     expect(keptName('"Ship it"', '.md')).toBe('"Ship it"')
     expect(keptName(' Inbox', '.md')).toBe(' Inbox')
   })

@@ -3,6 +3,11 @@ import { platform } from './tauri'
 
 const CONTROL = 0x20
 const DELETE = 0x7f
+export function nameable(step: string): string {
+  if (/^\.{0,2}$/.test(step)) return step
+  const kept = platform() === 'windows' ? step.replace(/[. ]+$/, '') : step
+  return isReserved(kept) || !kept ? `_${kept}` : kept
+}
 export function insideOnly(said: string): string | null {
   const folded = said.replace(/\\/g, '/').trim()
   if (!folded) return null
@@ -11,8 +16,7 @@ export function insideOnly(said: string): string | null {
   const steps = folded.split('/').filter((step) => step !== '' && step !== '.')
   if (!steps.length) return null
   if (steps.some((step) => step === '..')) return null
-  if (steps.some(isReserved)) return null
-  if (platform() === 'windows' && steps.some((step) => /[. ]$/.test(step))) return null
+  if (steps.some((step) => nameable(step) !== step)) return null
   return steps.join('/')
 }
 const SHORT_NAME = /^([^\s.~]{0,6}~\d{1,6})(\.[^\s.]{1,3})?$/

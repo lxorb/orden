@@ -1,4 +1,5 @@
 import { baseUnder } from '@orden/bases'
+import { ordenPath } from '@orden/markdown/disk-names'
 import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { embedSize, endsAs, findLinks, foldName } from '@orden/markdown/links'
@@ -20,7 +21,7 @@ export function exportOf(placed: readonly { source: { path: string }; to: string
   for (const { source, to } of placed) {
     const path = noteOf(source.path)
     const note = isMarkdownPath(to) ? path.replace(/\.[^./]+$/, '.md') : path
-    if (!landed.has(note)) landed.set(note, to)
+    for (const name of [note, ordenPath(note)]) if (!landed.has(name)) landed.set(name, to)
   }
   const there = pathsAs([...landed.keys()])
   const called = grouped(there.notes, ({ path }) => [calledAs(path)])
