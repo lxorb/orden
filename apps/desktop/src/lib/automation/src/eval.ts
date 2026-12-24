@@ -7,11 +7,12 @@ async function working(path: string): Promise<string | null> {
   const { workingFolder } = await import('../../web-backend/src/api')
   return workingFolder(path)
 }
+const exports = async () => (await import('../../export/src/api')).exportCommands()
 function surface(): Record<string, unknown> {
   const web = portOf('web.scripts')
   const pages = web.ok ? web.value.pages : undefined
   const search = searching()?.panel
-  return { workspace, links, search, settings: settingsWindow(), pages, invoke, working }
+  return { workspace, links, search, settings: settingsWindow(), pages, invoke, working, exports }
 }
 export async function evaluate(code: string): Promise<unknown> {
   const given = surface()

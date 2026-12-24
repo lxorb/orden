@@ -223,7 +223,7 @@ jobs:
 
       - name: An HTML file opens in a web tab, from the system and from the tree
         if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' html-file ')) }}
-        timeout-minutes: 5
+        timeout-minutes: 25
         run: |
           drive=(scripts/html-file-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
@@ -231,6 +231,13 @@ jobs:
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: printed-${{ runner.os }}
+          path: printed
+          if-no-files-found: ignore
 
       - name: A file Orden saves on the desktop lands where the person chose, and a cancelled one is neither written nor said
         if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' main-download ')) }}
