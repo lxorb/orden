@@ -12,6 +12,8 @@ mod launch;
 #[cfg(desktop)]
 mod lifecycle;
 #[cfg(desktop)]
+mod own_page;
+#[cfg(desktop)]
 mod quick_add;
 #[cfg(test)]
 mod scans;
@@ -29,11 +31,7 @@ mod window_drag;
 #[cfg(desktop)]
 use orden_base::one_app;
 use orden_base::paths::{self, Picked};
-#[cfg(desktop)]
-use orden_base::Held as _;
 use orden_base::{logs, trace, Engine};
-#[cfg(desktop)]
-use std::{collections::BTreeMap, sync::Mutex};
 use tauri::Manager;
 
 macro_rules! commands {
@@ -277,6 +275,7 @@ macro_rules! desktop_commands {
             lifecycle::restart,
             lifecycle::update_install,
             lifecycle::update_settled,
+            own_page::page_ready,
             orden_system::document_window::show_document,
             orden_system::menu_bar::hand_to_keyboard,
             orden_placement::placement::take_keyboard,
@@ -567,22 +566,12 @@ fn pages_that_end(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
     let builder = builder.on_web_content_process_terminate(|view, ended| {
         orden_crashes::crashes::page_ended(view.label(), why_ended(ended.reason));
         if view.label() == view.window().label() {
-            if !reloaded_lately(view.label()) {
-                let _ = view.reload();
-            }
+            own_page::ended(view);
         } else {
             orden_web::web_page::ended(view);
         }
     });
     builder
-}
-#[cfg(desktop)]
-fn reloaded_lately(label: &str) -> bool {
-    use std::time::{Duration, Instant};
-    const AGAIN_AFTER: Duration = Duration::from_secs(10);
-    static RELOADED: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
-    let last = RELOADED.held().insert(label.to_owned(), Instant::now());
-    last.is_some_and(|at| at.elapsed() < AGAIN_AFTER)
 }
 #[cfg(desktop)]
 fn why_ended(reason: tauri::webview::WebContentProcessTerminationReason) -> &'static str {
@@ -910,11 +899,6 @@ mod tests {
             }
         }
         hooks
-    }
-    #[test]
-    fn the_pages_of_two_windows_that_end_together_both_come_back_once() {
-        let lately = ["main", "orden-2", "main"].map(super::reloaded_lately);
-        assert_eq!(lately, [false, false, true]);
     }
     #[test]
     fn the_data_folder_is_claimed_and_carried_before_the_engine_reads_it() {

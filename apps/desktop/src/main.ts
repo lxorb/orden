@@ -1,5 +1,5 @@
 import './lib/backend-ports'
-import { isDesktop, isMobile, platform, mark, markPainted, watchFirstInput } from './lib/platform/src/api'
+import { invoke, isDesktop, isMobile, platform, mark, markPainted, watchFirstInput } from './lib/platform/src/api'
 import './lib/launch/src/renamed.svelte'
 import './lib/sync-ports'
 import './lib/theme-ports'
@@ -46,4 +46,5 @@ mark('mounting')
 watchFirstInput()
 watchPresses()
 mount(App, { target })
+if (isDesktop) void invoke('page_ready').catch(() => undefined)
 markPainted('shell painted')

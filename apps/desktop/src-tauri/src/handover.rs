@@ -80,7 +80,7 @@ const END_IT: &str = "Orden is not responding.\n\nEnd it and open Orden again?";
 fn tell(words: &str) {
     let _ = asked(words, false).and_then(|mut told| told.wait());
 }
-fn asked(words: &str, may_end: bool) -> std::io::Result<std::process::Child> {
+pub fn asked(words: &str, question: bool) -> std::io::Result<std::process::Child> {
     if orden_placement::placement::asked_away() {
         return Err(std::io::ErrorKind::Unsupported.into());
     }
@@ -88,16 +88,16 @@ fn asked(words: &str, may_end: bool) -> std::io::Result<std::process::Child> {
     let mut dialog = {
         let mut zenity = orden_base::outside::command("zenity");
         zenity.args(["--no-markup", "--title", "Orden", "--text", words]);
-        zenity.arg(if may_end { "--question" } else { "--warning" });
+        zenity.arg(if question { "--question" } else { "--warning" });
         zenity.args(
-            may_end.then_some(["--ok-label", "OK", "--cancel-label", "Cancel"]).iter().flatten(),
+            question.then_some(["--ok-label", "OK", "--cancel-label", "Cancel"]).iter().flatten(),
         );
         zenity
     };
     #[cfg(not(target_os = "linux"))]
     let mut dialog = {
         let mut orden = orden_base::outside::command(std::env::current_exe()?);
-        orden.args([ASKS, if may_end { END_IT } else { words }]);
+        orden.args([if question { ASKS } else { TELLS }, words]);
         orden
     };
     dialog.spawn()
@@ -105,18 +105,19 @@ fn asked(words: &str, may_end: bool) -> std::io::Result<std::process::Child> {
 #[cfg(not(target_os = "linux"))]
 const ASKS: &str = "ask-the-person";
 #[cfg(not(target_os = "linux"))]
+const TELLS: &str = "tell-the-person";
+#[cfg(not(target_os = "linux"))]
 pub fn answer() -> Option<i32> {
     use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
-    let words = match std::env::args().collect::<Vec<_>>().as_slice() {
-        [_, mode, words] if mode == ASKS => words.clone(),
+    let (question, words) = match std::env::args().collect::<Vec<_>>().as_slice() {
+        [_, mode, words] if mode == ASKS || mode == TELLS => (mode == ASKS, words.clone()),
         _ => return None,
     };
-    let may_end = words == END_IT;
     let said = MessageDialog::new()
         .set_level(MessageLevel::Warning)
         .set_title("Orden")
         .set_description(words)
-        .set_buttons(if may_end { MessageButtons::OkCancel } else { MessageButtons::Ok })
+        .set_buttons(if question { MessageButtons::OkCancel } else { MessageButtons::Ok })
         .show();
     Some(i32::from(said != MessageDialogResult::Ok))
 }
