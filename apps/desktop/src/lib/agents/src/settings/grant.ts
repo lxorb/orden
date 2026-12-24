@@ -19,12 +19,9 @@ export const LIMIT_NAMES: readonly Limit[] = ['tabs', 'calls', 'navigations', 'm
 export function withScope(grant: Grant, scope: Scope, on: boolean): Grant {
   const others = grant.scopes.filter((one) => one !== scope)
   const scopes = on ? [...others, scope] : others
-  for (const one of scopes) {
-    const needs = NEEDS[one]
-    if (!needs || needs.some((need) => scopes.includes(need))) continue
-    return withScope({ ...grant, scopes }, on ? needs[0] : one, on)
-  }
-  return { ...grant, scopes }
+  const lacks = (one: Scope) => (NEEDS[one]?.some((need) => scopes.includes(need)) ? undefined : NEEDS[one]?.[0])
+  const more = on ? lacks(scope) : scopes.find(lacks)
+  return more ? withScope({ ...grant, scopes }, more, on) : { ...grant, scopes }
 }
 export const sidebars = (grant: Grant): boolean => grant.client.startsWith('Orden ')
 export const withName = (grant: Grant, name: string): Grant => ({ ...grant, name: name.trim() || grant.name })
