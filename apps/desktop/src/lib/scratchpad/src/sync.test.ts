@@ -43,8 +43,8 @@ function disk(): PadDisk & { held: Map<string, unknown> } {
   return {
     held,
     read: (key) => Promise.resolve(structuredClone(held.get(key))),
-    keep: (key, value) => {
-      held.set(key, structuredClone(value))
+    keep: (changes) => {
+      for (const [key, value] of Object.entries(changes)) held.set(key, structuredClone(value))
       return Promise.resolve()
     },
   }
@@ -159,20 +159,51 @@ describe('the scratchpad on every device of the account', () => {
     expect(desk.pad.words).toBe('desk: start from the phone')
     expect(phone.pad.words).toBe(desk.pad.words)
   })
-  test('writes nothing twice when the device stops right after writing and the next word comes before the account', async () => {
+  test.each([
+    ['right after writing', ''],
+    ['right after writing over the words of another account', 'their words'],
+    ['before writing over the words of another account', 'their words'],
+  ])('writes nothing twice when the device stops %s and a word comes before the account', async (when, theirs) => {
     const account = new Account()
-    const desk = device('milk\neggs\n')
-    await desk.sync.exchange('me', account)
-    const kept = disk()
-    const phone = device('', {
-      ...kept,
-      keep: (key, value) => (key === 'last' ? Promise.reject(new Error('the device stopped')) : kept.keep(key, value)),
-    })
-    await expect(phone.sync.exchange('me', account)).rejects.toThrow('the device stopped')
-    expect(phone.pad.words).toBe('milk\neggs\n')
-    const again = device('milk\neggs\nbutter\n', kept)
+    const milk = 'milk\neggs\n'
+    await device(milk).sync.exchange('me', account)
+    const { pad, kept, sync } = device(theirs)
+    if (theirs) await sync.exchange('them', new Account())
+    pad.failing = when.startsWith('before')
+    const stopped = () => Promise.reject(new Error('the device stopped'))
+    const keep: PadDisk['keep'] = (changes) => (pad.words === milk ? stopped() : kept.keep(changes))
+    await expect(new PadSync(pad, { ...kept, keep }, now).exchange('me', account)).rejects.toThrow('stopped')
+    expect(pad.words).toBe(pad.failing ? theirs : milk)
+    const again = device(pad.failing ? theirs : `${milk}butter\n`, kept)
     await again.sync.exchange('me', account)
-    expect(again.pad.words).toBe('milk\neggs\nbutter\n')
+    expect(again.pad.words).toBe(pad.failing ? milk : `${milk}butter\n`)
+  })
+  test.each([
+    ['while the account answers', false],
+    ['after the device stopped before writing', true],
+  ])('keeps what another device wrote when the pad is cleared %s', async (_, stops) => {
+    const account = new Account()
+    const far = device('a long note that stands on both devices since long ago')
+    await far.sync.exchange('me', account)
+    const desk = device()
+    await desk.sync.exchange('me', account)
+    far.pad.words = 'milk'
+    await far.sync.exchange('me', account)
+    desk.pad.typing = stops ? null : ''
+    desk.pad.failing = stops
+    await desk.sync.exchange('me', account).catch(() => undefined)
+    const again = device(stops ? '' : desk.pad.words, desk.kept)
+    await again.sync.exchange('me', account)
+    expect(again.pad.words).toBe('milk')
+  })
+  test('keeps the words of an account when those of the one before are cleared while it answers', async () => {
+    const theirs = new Account()
+    await device('milk\neggs\n').sync.exchange('them', theirs)
+    const desk = device('a long note that the account before left standing here')
+    await desk.sync.exchange('me', new Account())
+    desk.pad.typing = ''
+    await desk.sync.exchange('them', theirs)
+    expect(desk.pad.words).toBe('milk\neggs\n')
   })
   test('never carries one account’s scratchpad into another', async () => {
     const mine = new Account()

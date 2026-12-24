@@ -17,9 +17,9 @@ function deletedElsewhere(name: string): Promise<'gone' | 'stuck'> {
 describe('a store of the browser that another tab deletes', () => {
   test('is the scratchpad’s own, which still keeps and reads', async () => {
     const disk = padDisk()
-    await disk.keep('a', 1)
+    await disk.keep({ a: 1 })
     expect(await deletedElsewhere('orden-pad')).toBe('gone')
-    await disk.keep('b', 2)
+    await disk.keep({ b: 2 })
     expect(await disk.read('b')).toBe(2)
   })
   test('is the time records’ own, which still keep and read', async () => {
