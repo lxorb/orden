@@ -14,7 +14,8 @@ import {
   type Write,
 } from '../src/schedule'
 import type { TimeDisk } from '../src/disk'
-import { memoryDisk as memory } from '../src/fake-server'
+import { memoryDisk as memory } from './fake-server'
+import { written } from '../src/ledger'
 import type { Span } from '../src/records'
 import { TimeStore } from '../src/store.svelte'
 
@@ -235,7 +236,7 @@ describe('a change the disk refuses', () => {
     await store.keeps(() => null)
     const [row] = (await disk.rows()).filter((one) => one.id === running?.id)
     if (!row) throw new Error('nothing runs')
-    await disk.put([{ ...row, id: 'later', value: { ...row.value, start: 10 * H } }])
+    await disk.put([{ ...row, id: 'later', value: { ...row.value, start: 10 * H } }], written)
     const put = refusing(disk)
     const two = await opened(disk)
     await two.keeps(() => null)
