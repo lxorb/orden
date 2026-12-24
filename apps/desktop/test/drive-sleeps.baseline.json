@@ -83,7 +83,7 @@
   "scripts/closing-drive.py": 6,
   "scripts/compositing-check.py": 1,
   "scripts/corner-drive.py": 5,
-  "scripts/crash_told.py": 4,
+  "scripts/crash_told.py": 3,
   "scripts/dead-keys-drive.py": 12,
   "scripts/download-drive.py": 6,
   "scripts/download-flight-drive.py": 5,
