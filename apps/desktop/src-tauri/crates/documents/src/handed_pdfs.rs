@@ -13,7 +13,7 @@ use orden_notes::space_watch::space_files;
 
 const LONGEST: usize = 32 * 1024;
 #[derive(Default)]
-pub struct Handed(Mutex<Vec<PathBuf>>, Mutex<bool>);
+pub struct Handed(Mutex<Vec<PathBuf>>, orden_base::Slow<bool>);
 static KEPT: Kept<Vec<String>> = Kept::new("handed-pdfs.json", |_, _| Vec::new());
 const MOST_KEPT: usize = 256;
 impl Handed {
@@ -30,7 +30,7 @@ impl Handed {
         self.0.held().clone()
     }
     fn load(&self, kept: impl FnOnce() -> Result<Vec<PathBuf>, String>) {
-        let mut loaded = self.1.held();
+        let mut loaded = self.1.slowly();
         if *loaded {
             return;
         }

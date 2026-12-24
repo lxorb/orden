@@ -86,7 +86,7 @@ fn by_id(list: Vec<Kept>) -> HashMap<String, Kept> {
     list.into_iter().map(|one| (one.planned.id.clone(), one)).collect()
 }
 type Plan = (Vec<(Planned, String)>, Vec<String>);
-static LAST: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+static LAST: orden_base::Slow<Vec<Kept>> = orden_base::Slow::new(Vec::new());
 fn set(
     dir: &Path,
     last: &mut Vec<Kept>,
@@ -166,7 +166,7 @@ pub async fn reminders_set(
             return Ok(true);
         }
         let now = now_ms();
-        let ((wanted, moved), saved) = set(&config_dir(&app)?, &mut LAST.held(), &reminders, now);
+        let ((wanted, moved), saved) = set(&config_dir(&app)?, &mut LAST.slowly(), &reminders, now);
         if let Err(why) = saved {
             orden_base::logs::say(&app, "warn", &format!("reminders: {why}"));
         }
@@ -201,7 +201,7 @@ fn handed(
 #[tauri::command(async)]
 pub fn reminders_taken(webview: tauri::Webview, app: AppHandle) -> Result<Vec<Pressed>, String> {
     orden_base::labels::from_the_app(&webview)?;
-    let last = LAST.held().clone();
+    let last = LAST.slowly().clone();
     let file = KEPT.read(&config_dir(&app)?);
     let mut kept = by_id(if last.is_empty() { file? } else { file.unwrap_or_default() });
     kept.extend(by_id(last));
