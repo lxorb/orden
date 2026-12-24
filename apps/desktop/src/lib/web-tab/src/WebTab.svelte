@@ -201,7 +201,8 @@
     if ((shaded || dimmed) && hole && moving(hole)) follow()
     if (!page.live) page.own = apart
     const showing = pages.show(tab.id, address, box, { cut, shaded, dimmed, frame: frameOf(), corner })
-    stands(!hole || dimmed || strangerOver(hole) === null, 'everything over a web page that shows is a layer')
+    const stranger = hole && !dimmed ? strangerOver(hole) : null
+    stands(stranger === null, 'everything over a web page that shows is a layer', stranger ?? '')
     stands(!held, 'a layer is hidden only by itself or by leaving')
     return showing
   }

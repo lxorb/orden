@@ -59,15 +59,16 @@ describe('what of a page the app is over', () => {
       hollows: [{ x: 100, y: 50, width: 500, height: 400, radius: 0 }],
     })
   })
-  test('something unmarked over the page cuts nothing: it is named, by its outermost part beside the page, as what should have been a layer (lxorb/orden-issues#2193)', () => {
-    document.body.innerHTML = '<main><div class="hole"></div></main><div class="wrap"><span class="tip"></span></div>'
+  test('something unmarked over the page cuts nothing: it is named, from its outermost part beside the page inwards, as what should have been a layer (lxorb/orden-issues#2193)', () => {
+    document.body.innerHTML =
+      '<main><div class="hole"></div></main><div class="wrap wide"><span class="tip"></span></div>'
     const hole = boxed('.hole', PAGE)
     boxed('.wrap', { x: 700, y: 350, width: 100, height: 100 })
     const tip = document.querySelector('.tip')!
     document.elementFromPoint = (x: number, y: number) => (x >= 700 && x <= 800 && y >= 350 && y <= 450 ? tip : hole)
     try {
       expect(cutOf(PAGE, layersOver(hole))).toBeNull()
-      expect(strangerOver(hole)).toBe(document.querySelector('.wrap'))
+      expect(strangerOver(hole)).toBe('div.wrap.wide > span.tip')
     } finally {
       Reflect.deleteProperty(document, 'elementFromPoint')
     }
