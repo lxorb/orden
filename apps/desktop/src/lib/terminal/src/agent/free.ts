@@ -26,7 +26,7 @@ export async function shutNothingFor(program: string, folder: string, os: Os): P
   const root = spaceHolding(workspace.spaces, folder)?.root
   const top = root ? await repositoryTop(folder, root) : null
   if (root === undefined || top === null || !protection.agentsMayAll(root)) return false
-  return !(await buried()).buriedWithin(root, '')
+  return !(await buried()).buriedIn(root)
 }
 export async function runsFree(
   program: string,

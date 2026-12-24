@@ -18,7 +18,7 @@ import {
   withOrWithout,
 } from '../../platform/src/api'
 import { syncStore } from '@orden/contracts'
-import { landed } from '../../file-ops/src/api'
+import { landed, parted } from '../../file-ops/src/api'
 import { fitted, inSpace, protectedMap, SPACE, type Way, type Ways } from './ways'
 
 const MOST_BURIED = 1000
@@ -88,11 +88,7 @@ export async function bury(
   held: Ways,
   locks: Locks,
 ): Promise<void> {
-  const ways: Ways = {}
-  for (const [key, way] of Object.entries(held)) {
-    const rest = at ? (key ? within(at, key, root) : null) : key
-    if (rest !== null) ways[rest] = way
-  }
+  const ways = parted(held, at, root).went
   if (!Object.keys(ways).length) {
     if (at === SPACE) locks.lift(root, null)
     return
@@ -119,7 +115,7 @@ async function leave(id: string, one: Crossing, locks: Locks): Promise<void> {
   for (const [from, away] of Object.entries(versions)) {
     histories.change((all) => named.reduce((made, name) => withNewest(made, name, away, MOST_BURIED), all))
     buried.change((all) => named.reduce((made, name) => withNewest(made, name, ways, MOST_BURIED), all))
-    locks.lift(root, at === SPACE ? null : (key) => key !== SPACE && within(at, key, root) !== null)
+    locks.lift(root, at === SPACE ? null : (key) => within(at, key, root) !== null)
     if (!(await rehome(from, away))) layAll(locks, one)
   }
   crossings.change((all) => without(all, id))
@@ -170,8 +166,7 @@ async function brought(id: string, from: string): Promise<boolean> {
 }
 async function arrive(id: string, one: Crossing, locks: Locks): Promise<void> {
   layAll(locks, one)
-  const others = <T>(all: Record<string, T>) =>
-    Object.fromEntries(Object.entries(all).filter(([name]) => !one.named.includes(name)))
+  const others = <T>(all: Record<string, T>) => one.named.reduce<Record<string, T>>(without, all)
   buried.change(others)
   histories.change(others)
   noted(id, { ...one, ways: {}, named: [] })
@@ -288,9 +283,4 @@ export function waits(back: string | null, root: string | null, at: string): boo
     return folder !== null && within(folder, at, root ?? undefined) !== null
   })
 }
-export function buriedWithin(root: string, at: string): boolean {
-  return Object.keys(buried.now).some((name) => {
-    const gone = folderIn(name, root)
-    return gone !== null && (at === '' || within(at, gone, root) !== null)
-  })
-}
+export const buriedIn = (root: string): boolean => Object.keys(buried.now).some((name) => folderIn(name, root) !== null)
