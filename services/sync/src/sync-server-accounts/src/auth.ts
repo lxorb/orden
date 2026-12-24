@@ -283,20 +283,24 @@ async function tellSignedOut(env: Env, who: string): Promise<void> {
     hooks().machines.machinesSignedOut(env, who),
   ])
 }
+export const sessionStands = (hash: string, userId: string): Basis =>
+  basis('exists (select 1 from sessions where token_hash = ? and user_id = ? and expires_at > ?)', hash, userId, now())
 async function endSessions(
   env: Env,
   userId: string,
   which: 'id = ?2' | 'token_hash = ?2' | 'token_hash <> ?2',
   value: string,
+  on: readonly [Basis, ...Basis[]],
   along: readonly D1PreparedStatement[] = [],
-): Promise<number> {
+): Promise<number | null> {
   const devices = endingDevices(env, userId, which, value)
-  const done = await env.DB.batch([
+  const done = await whileStands(env, on, [
     ...devices,
     env.DB.prepare(`delete from sessions where user_id = ?1 and ${which}`).bind(userId, value),
     forgetEndedTargets(env, userId),
     ...along,
   ])
+  if (!done) return null
   const ended = done[devices.length]?.meta.changes ?? 0
   if (ended) await tellSignedOut(env, userId)
   return ended
@@ -304,9 +308,10 @@ async function endSessions(
 export async function endEverySession(
   env: Env,
   userId: string,
+  on: readonly [Basis, ...Basis[]],
   { except = '', along = [] }: { except?: string; along?: readonly D1PreparedStatement[] } = {},
-): Promise<number> {
-  return await endSessions(env, userId, 'token_hash <> ?2', except, [
+): Promise<number | null> {
+  return await endSessions(env, userId, 'token_hash <> ?2', except, on, [
     env.DB.prepare('delete from oauth_grants where user_id = ?').bind(userId),
     env.DB.prepare('delete from oauth_codes where user_id = ?').bind(userId),
     env.DB.prepare('delete from mcp_tokens where user_id = ? and session_hash is not ?').bind(userId, except),
@@ -318,18 +323,25 @@ export async function endEverySession(
   ])
 }
 sessions.delete('/:id', async (context) => {
-  const ended = await endSessions(context.env, context.get('user').id, 'id = ?2', context.req.param('id'))
-  return context.json({ ok: ended > 0 })
+  const { id } = context.get('user')
+  const mine = sessionStands(await sessionIn(context.req.header('authorization')), id)
+  const ended = await endSessions(context.env, id, 'id = ?2', context.req.param('id'), [mine])
+  return context.json({ ok: !!ended })
 })
 sessions.delete('/', async (context) => {
   const except = await sessionIn(context.req.header('authorization'))
-  return context.json({ ended: await endEverySession(context.env, context.get('user').id, { except }) })
+  const { id } = context.get('user')
+  const ended = await endEverySession(context.env, id, [sessionStands(except, id)], { except })
+  return context.json({ ended: ended ?? 0 })
 })
 async function endSession(env: Env, hash: string): Promise<void> {
   const held = await env.DB.prepare('select user_id from sessions where token_hash = ?')
     .bind(hash)
     .first<{ user_id: string }>()
-  if (held) await endSessions(env, held.user_id, 'token_hash = ?2', hash)
+  if (held)
+    await endSessions(env, held.user_id, 'token_hash = ?2', hash, [
+      basis('exists (select 1 from sessions where token_hash = ?)', hash),
+    ])
   const guest = await env.DB.prepare('delete from guest_sessions where token_hash = ? returning guest_id')
     .bind(hash)
     .first<{ guest_id: string }>()

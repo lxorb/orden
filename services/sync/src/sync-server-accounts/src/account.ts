@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import {
   A_DAY,
   type App,
+  cachedStands,
   cachedValue,
   cacheRow,
   type Env,
@@ -17,6 +18,7 @@ import {
   readBody,
   refusedMail,
   sendLetter,
+  sessionIn,
   sha256,
   TOOK_TOO_LONG,
   TRY_IN_AN_HOUR,
@@ -26,7 +28,7 @@ import {
 } from '../../sync-server/src/api'
 import { eraseAccount } from '../../sync-server-engine/src/api'
 import { addresses } from './addresses'
-import { endEverySession, rightCode, sendCode, withCode } from './auth'
+import { endEverySession, rightCode, sendCode, sessionStands, withCode } from './auth'
 
 const TICKETS = 'leaving'
 const TICKET_FOR = 5 * 60 * 1000
@@ -117,7 +119,6 @@ account.delete('/', async (context) => {
   const ticket = body.text('ticket', 128)
   if (body.problem) return context.json({ error: body.problem }, 400)
   const key = await sha256(ticket ?? '')
-  if ((await cachedValue(context.env, TICKETS, key)) !== user.id) return context.json({ error: TOOK_TOO_LONG }, 400)
   const deleteAfter = now() + KEPT_FOR
   const letter = leavingLetter('leaving', user, deleteAfter, leavingSetMessage)
   const set = context.env.DB.prepare('update users set delete_after = ?, delete_warned_at = null where id = ?').bind(
@@ -129,7 +130,11 @@ account.delete('/', async (context) => {
     cacheRow(context.env, LEFT, key, String(deleteAfter), A_DAY),
     context.env.DB.prepare('delete from cached where scope = ? and value = ?').bind(TICKETS, user.id),
   ]
-  await endEverySession(context.env, user.id, { along })
+  const mine = sessionStands(await sessionIn(context.req.header('authorization')), user.id)
+  const on = [cachedStands(TICKETS, key, user.id), mine] as const
+  if ((await endEverySession(context.env, user.id, on, { along })) === null) {
+    return context.json({ error: TOOK_TOO_LONG }, 400)
+  }
   await sendLetter(context.env, letter)
   return context.json({ ok: true, deleteAfter })
 })

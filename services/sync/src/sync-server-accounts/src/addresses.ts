@@ -3,6 +3,7 @@ import {
   addressMessage,
   addressMovedMessage,
   type App,
+  cachedStands,
   cachedValue,
   cacheRow,
   type Env,
@@ -185,8 +186,10 @@ function page(said: string, form = false): string {
   }</body>`
 }
 async function undoFor(env: Env, token: string) {
-  const [userId, was, to, second] = (await cachedValue(env, UNDO, await sha256(token)))?.split(':') ?? []
-  return userId && was && to ? { userId, was, to, second } : null
+  const key = await sha256(token)
+  const said = (await cachedValue(env, UNDO, key)) ?? ''
+  const [userId, was, to, second] = said.split(':')
+  return userId && was && to ? { userId, was, to, second, key, stands: cachedStands(UNDO, key, said) } : null
 }
 function undoSpent(env: Env, userId: string, key: string): D1PreparedStatement {
   return env.DB.prepare(
@@ -217,9 +220,10 @@ addressUndo.post('/:token', async (context) => {
   if (!from) return context.html(page(EXPIRED), 404)
   const second = undo.second && !(await takenBy(env, undo.second, userId)) ? undo.second : null
   try {
-    await endEverySession(env, userId, {
-      along: [...signingInWith(env, userId, from, { email, second }), undoSpent(env, userId, await sha256(token))],
+    const done = await endEverySession(env, userId, [undo.stands], {
+      along: [...signingInWith(env, userId, from, { email, second }), undoSpent(env, userId, undo.key)],
     })
+    if (done === null) return context.html(page(EXPIRED), 404)
   } catch (error) {
     const conflict = conflictIn(error)
     if (!conflict) throw error

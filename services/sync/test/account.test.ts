@@ -309,6 +309,17 @@ describe('thirty days to change its mind', () => {
     expect(await sessionFor(env, taken.user, taken.code)).toBeNull()
     expect((await signInSaying(ME)).token).toBeDefined()
   })
+  test('a second try of the same deletion does nothing once the first was done and a sign-in cancelled it', async () => {
+    const ticket = await ticketFor()
+    let again = ''
+    env.beforeBatch(/update users set delete_after = \?/, async () => {
+      expect((await confirm(ticket)).status).toBe(200)
+      again = await signIn(env, ME)
+    })
+    expect((await confirm(ticket)).status).toBe(400)
+    expect(held()?.delete_after).toBeNull()
+    expect((await me(again)).status).toBe(200)
+  })
   test('an old ticket does not ask again after the sign-in', async () => {
     const ticket = await ticketFor()
     expect((await confirm(ticket)).status).toBe(200)

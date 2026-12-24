@@ -34,6 +34,7 @@ interface Defines {
 type Loses = (sql: string) => boolean
 type Bound = (sql: string, count: number) => void
 type JustBefore = (sql: string) => void
+type BeforeBatch = (statements: readonly string[]) => Promise<void>
 function asD1(row: unknown): unknown {
   if (!row || typeof row !== 'object') return row
   return Object.fromEntries(
@@ -48,9 +49,10 @@ const WITHIN_D1 = {
   likePatternLength: 50,
   column: 100,
 }
-function d1(database: DatabaseSync, loses: Loses, bound: Bound, justBefore: JustBefore) {
+function d1(database: DatabaseSync, loses: Loses, bound: Bound, justBefore: JustBefore, beforeBatch: BeforeBatch) {
   return {
-    async batch(statements: { run(): Promise<unknown> }[]): Promise<unknown[]> {
+    async batch(statements: { sql: string; run(): Promise<unknown> }[]): Promise<unknown[]> {
+      await beforeBatch(statements.map((one) => one.sql))
       database.exec('begin')
       let answers: Promise<unknown>[]
       try {
@@ -66,6 +68,7 @@ function d1(database: DatabaseSync, loses: Loses, bound: Bound, justBefore: Just
       const lost = loses(sql)
       justBefore(sql)
       const statement = {
+        sql,
         args: [] as never[],
         bind(...args: unknown[]) {
           statement.args = args as never[]
@@ -226,6 +229,7 @@ export interface TestEnv extends Env {
   db: DatabaseSync
   losing(sql: RegExp): () => number
   justBefore(sql: RegExp, work: () => void): void
+  beforeBatch(sql: RegExp, work: () => Promise<void>): void
   keys(): string[]
   widest(): { count: number; sql: string }
   close(): void
@@ -254,8 +258,15 @@ export function testEnv(overrides: Partial<Env> = {}): TestEnv {
     waiting = null
     work()
   }
+  let held: { sql: RegExp; work: () => Promise<void> } | null = null
+  const beforeBatch: BeforeBatch = async (all) => {
+    if (!all.some((sql) => held?.sql.test(sql))) return
+    const work = held?.work
+    held = null
+    await work?.()
+  }
   return {
-    DB: d1(database, loses, bound, justBefore) as unknown as D1Database,
+    DB: d1(database, loses, bound, justBefore, beforeBatch) as unknown as D1Database,
     NOTES: notes as unknown as R2Bucket,
     BLOG_ROOT: 'orden.so',
     OTHER_BLOG_ROOTS: 'nibeditor.com',
@@ -274,6 +285,9 @@ export function testEnv(overrides: Partial<Env> = {}): TestEnv {
     },
     justBefore: (sql, work) => {
       waiting = { sql, work }
+    },
+    beforeBatch: (sql, work) => {
+      held = { sql, work }
     },
     keys: () => notes.keys(),
     widest: () => widest,
