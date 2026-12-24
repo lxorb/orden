@@ -13,7 +13,6 @@ export class OpenDocuments {
   private readonly coming = new Map<Place, Promise<NoteDoc | null>>()
   private readonly building = new Set<Tab>()
   private arrangements = 0
-  private readonly drafted = new Map<string, NoteDoc>()
   private readonly glances = new SvelteSet<{ readonly note: NoteDoc }>()
   constructor(
     private readonly showing: () => readonly Tab[],
@@ -35,8 +34,10 @@ export class OpenDocuments {
   at(path: string): NoteDoc | null {
     return this.all.find((note) => samePath(note.path, path)) ?? null
   }
-  withKey(key: string): NoteDoc | null {
-    return this.all.find((note) => note.key === key) ?? null
+  knownAs(share: string, path: string | null, unsaved = false): NoteDoc | null {
+    const known = (note: NoteDoc) =>
+      note.keys.includes(share) && (note.path === null || samePath(note.path, path)) && !(note.waits && unsaved)
+    return this.all.find(known) ?? null
   }
   async glance(path: string, read: Reading): Promise<{ note: NoteDoc; letGo: () => void } | null> {
     const made: { letGo?: () => void } = {}
@@ -61,13 +62,6 @@ export class OpenDocuments {
   }
   glancedAt(note: NoteDoc): boolean {
     return [...this.glances].some((one) => one.note === note)
-  }
-  cameBack(share: string, note: NoteDoc) {
-    if (this.arrangements) this.drafted.set(share, note)
-  }
-  cameBackAs(share: string): NoteDoc | null {
-    const note = this.drafted.get(share)
-    return note && this.all.includes(note) ? note : null
   }
   put(tab: Tab): Tab {
     this.building.add(tab)
@@ -152,10 +146,7 @@ export class OpenDocuments {
     try {
       return await run()
     } finally {
-      if (--this.arrangements === 0) {
-        this.building.clear()
-        this.drafted.clear()
-      }
+      if (--this.arrangements === 0) this.building.clear()
     }
   }
 }
