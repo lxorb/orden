@@ -71,6 +71,8 @@ export class Listing {
       ...(thread.elsewhere ? { elsewhere: true } : {}),
     }))
     const theirs = read.filter(({ id }) => !isDeleted(id) && !this.live.has(id))
-    return [...theirs, ...mine].sort((a, b) => b.updated - a.updated).map((one) => this.settled(one))
+    return Object.values(Object.fromEntries([...theirs, ...mine].map((one) => [one.id, one])))
+      .sort((a, b) => b.updated - a.updated)
+      .map((one) => this.settled(one))
   }
 }
