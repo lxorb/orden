@@ -94,44 +94,12 @@ const be32Bytes = (value: number): number[] => [
   (value >>> 8) & 0xff,
   value & 0xff,
 ]
-function crc32(bytes: readonly number[]): number {
-  let crc = 0xffffffff
-  for (const byte of bytes) {
-    crc ^= byte
-    for (let bit = 0; bit < 8; bit += 1) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
-  }
-  return (crc ^ 0xffffffff) >>> 0
-}
-function adler32(bytes: readonly number[]): number {
-  let low = 1
-  let high = 0
-  for (const byte of bytes) {
-    low = (low + byte) % 65521
-    high = (high + low) % 65521
-  }
-  return high * 65536 + low
-}
-function chunk(type: string, data: readonly number[]): number[] {
-  const tagged = [...new TextEncoder().encode(type), ...data]
-  return [...be32Bytes(data.length), ...tagged, ...be32Bytes(crc32(tagged))]
-}
-function stored(raw: readonly number[]): number[] {
-  const header = [0x78, 0x01, 0x01]
-  const length = [raw.length & 0xff, (raw.length >>> 8) & 0xff]
-  const inverse = [~raw.length & 0xff, (~raw.length >>> 8) & 0xff]
-  return [...header, ...length, ...inverse, ...raw, ...be32Bytes(adler32(raw))]
-}
-function pngHeader(width: number, height: number): number[] {
-  const ihdr = [...be32Bytes(width), ...be32Bytes(height), 8, 0, 0, 0, 0]
-  return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', ihdr)]
-}
-function png(width: number, height: number): Uint8Array {
-  const rows: number[] = []
-  for (let row = 0; row < height; row += 1) {
-    rows.push(0, ...new Array<number>(width).fill(0x80))
-  }
-  return new Uint8Array([...pngHeader(width, height), ...chunk('IDAT', stored(rows)), ...chunk('IEND', [])])
-}
+const png = (width: number, height: number): Uint8Array =>
+  new Uint8Array([
+    ...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    ...[...be32Bytes(13), ...new TextEncoder().encode('IHDR')],
+    ...[...be32Bytes(width), ...be32Bytes(height), 8, 0, 0, 0, 0],
+  ])
 function jpeg(width: number, height: number): Uint8Array {
   const frame = [0xff, 0xc0, 0x00, 0x0b, 0x08, ...be16Bytes(height), ...be16Bytes(width)]
   return new Uint8Array([0xff, 0xd8, ...frame, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9])
@@ -254,20 +222,7 @@ describe('runs', () => {
     expect(RTF).toContain('{\\fldrslt{\\cf3\\ul link}}}')
   })
   test('a quote in an address cannot end the field it stands in', () => {
-    const doc: Doc = {
-      title: 'Note',
-      named: false,
-      author: null,
-      lang: 'en',
-      date: null,
-      notes: [],
-      blocks: [
-        {
-          kind: 'paragraph',
-          spans: [{ text: 'link', href: 'https://orden.dev/a" \\l "x' }],
-        },
-      ],
-    }
+    const doc = made([{ kind: 'paragraph', spans: [{ text: 'link', href: 'https://orden.dev/a" \\l "x' }] }])
     const out = toRtf(doc, [], PAPER)
     expect(out).toContain('HYPERLINK "https://orden.dev/a%22 \\\\l %22x"')
   })
@@ -403,8 +358,7 @@ describe('pictures', () => {
   })
   test('brings a picture wider than the column down to it', () => {
     const wide = made([{ kind: 'paragraph', spans: [{ text: 'Wide', picture: 'a/wide.png' }] }])
-    const bytes = new Uint8Array(pngHeader(1000, 500))
-    expect(toRtf(wide, [picture('a/wide.png', 'image/png', bytes)], PAPER)).toContain(
+    expect(toRtf(wide, [picture('a/wide.png', 'image/png', png(1000, 500))], PAPER)).toContain(
       '\\picw1000\\pich500\\picwgoal9638\\pichgoal4819',
     )
   })
