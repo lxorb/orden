@@ -12,6 +12,8 @@ import {
 import { unawaited } from '@orden/contracts'
 import { FIRST_MODE, topIn, type Effort, type Mode, type Thread, type ThreadHead } from '../../../ai-providers/src/api'
 import { answerFreed, claimAnswer, isLost, stillAnswering, unclaimAnswer, whoAnswers } from './claims'
+import { forgetLeft, leaveTurns, withLeft } from './left'
+import { eachAlone, owes } from '../../../parting/src/api'
 import { aliveIn, answeredLately, asWritten, headIn, headOf, threadIn } from './thread-file'
 import { noUsage } from './usage'
 import { webMeta } from '../../../web-backend/src/api'
@@ -347,7 +349,7 @@ async function fileOf(space: string, id: string): Promise<{ thread: Thread; valu
     const at = marked ? (await whoAnswers())(id) : 'nowhere'
     const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value) && (await saidAnswering(id)))
     if (!marked || elsewhere) {
-      const thread = threadIn(value, elsewhere)
+      const thread = threadIn(elsewhere ? value : withLeft(id, value), elsewhere)
       return thread && { thread, value, text }
     }
     over = text
@@ -385,8 +387,10 @@ function owe(thread: Thread): void {
 function paid(id: string, written: boolean): void {
   const then = owed.get(id)?.then ?? []
   owed.delete(id)
+  forgetLeft(id)
   for (const run of then) run(written)
 }
+owes('end', () => eachAlone(owed.values(), ({ thread }) => leaveTurns(thread)))
 export function owedThread(id: string): Thread | null {
   return owed.get(id)?.thread ?? null
 }
