@@ -208,12 +208,13 @@ const COLUMNS: {
 describe.each(COLUMNS)('the $field of a space', ({ field, empty, whole, cleaned, refused }) => {
   test('start empty, are kept whole, and everybody in the space reads the same', async () => {
     expect(await listed(field)).toEqual(empty)
-    at.env.db.prepare('update spaces set updated_at = 1').run()
+    const ahead = Date.now() + 60_000
+    at.env.db.prepare('update spaces set updated_at = ?').run(ahead)
     const set = await put(field, whole)
     expect(set.status).toBe(200)
     expect(set.json[field]).toEqual(whole)
     expect(await listed(field, await member('read'))).toEqual(whole)
-    expect(await listed('updatedAt')).toBeGreaterThan(1)
+    expect(await listed('updatedAt')).toBeGreaterThan(ahead)
   })
   test('are written only by those who may write in the space', async () => {
     expect((await put(field, whole, { as: await member('read') })).status).toBe(403)
@@ -298,7 +299,8 @@ test('the list of spaces leaves out what one space keeps, however much that is (
   const [full, apart] = [await here(''), await here('?setup=apart')]
   const setup = await read(`/${at.space}/setup`, await member('read'))
   expect({ ...apart, ...setup.json }).toEqual(full)
-  expect(Object.keys(setup.json).filter((one) => one in apart!)).toEqual([])
+  const apartFrom = Object.keys(setup.json).filter((one) => !(one in apart!))
+  expect(apartFrom.sort()).toEqual(COLUMNS.map((one) => one.field).sort())
   expect((await read(`/${at.space}/setup`, await signIn(at.env, 'e@f.dev'))).status).toBe(404)
   at.env.db.prepare('update spaces set icons = ? where id = ?').run('x'.repeat(8 * 1024 * 1024), at.space)
   expect((await read('')).status).toBe(413)

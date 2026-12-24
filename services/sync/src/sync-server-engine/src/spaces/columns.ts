@@ -15,6 +15,7 @@ export const MOST_BYTES = {
 export function fits(written: string, column: keyof typeof MOST_BYTES): boolean {
   return byteLength(written) <= MOST_BYTES[column]
 }
+export const stamped = (at: string): string => `updated_at = max(updated_at + 1, ${at})`
 type Column = 'archived' | 'arranged' | 'excluded' | 'files' | 'graph' | 'icons' | 'sort' | 'tints'
 export async function writeColumns(
   env: Env,
@@ -25,7 +26,7 @@ export async function writeColumns(
 ): Promise<boolean> {
   const columns = Object.keys(written) as Column[]
   const write = env.DB.prepare(
-    `update spaces set ${columns.map((one) => `${one} = ?`).join(', ')}, updated_at = ?
+    `update spaces set ${columns.map((one) => `${one} = ?`).join(', ')}, ${stamped('?')}
       where id = ?${onlyOver ? columns.map((one) => ` and ${one} = ?`).join('') : ''}`,
   ).bind(...Object.values(written), now(), space.id, ...(onlyOver ? columns.map((one) => space[one]) : []))
   const done = await env.DB.batch([...ahead, write, ...behind])

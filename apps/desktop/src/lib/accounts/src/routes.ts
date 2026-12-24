@@ -176,6 +176,7 @@ export interface SpaceSetup {
   archived?: unknown
   sort?: unknown
   vault?: string | null
+  updatedAt: number
 }
 export interface RemoteNote {
   id: string

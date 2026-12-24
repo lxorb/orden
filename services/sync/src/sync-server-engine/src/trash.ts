@@ -33,6 +33,7 @@ import { readTree } from './sync2/tree'
 import { comesBackWith } from '@orden/sync-core'
 import { MOST_OWN_SPACES, presentSpace, TOO_MANY_SPACES } from './spaces/space'
 import { ownBookmarks } from './spaces/bookmarks'
+import { stamped } from './spaces/columns'
 import { noteChatFiles, noteUnused, RIGHT_AFTER, NIGHTLY, sweepUnused } from './unused'
 import { readSpaceFiles } from './spaces/files'
 
@@ -368,7 +369,7 @@ trash.post('/spaces/:id/restore', async (context) => {
     .bind(user.id)
     .all<{ name: string }>()
   const back = await env.DB.prepare(
-    `update spaces set deleted = 0, deleted_at = null, name = ?1, updated_at = ?2,
+    `update spaces set deleted = 0, deleted_at = null, name = ?1, ${stamped('?2')},
             position = (select coalesce(max(position), -1) + 1 from spaces where user_id = ?4 and deleted = 0)
       where id = ?3 and deleted = 1 and deleted_at = ?6
         and (select count(*) from spaces where user_id = ?4 and deleted = 0) < ?5

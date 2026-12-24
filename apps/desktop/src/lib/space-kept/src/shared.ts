@@ -152,6 +152,10 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
     const said = Object.fromEntries(names.map((name) => [name, partOf(heard, name)]))
     if (names.some((name) => said[name] !== undefined) && this.met(root, said, account, readOnly)) await this.push(root)
   }
+  settled(root: string, account: string): boolean {
+    const held = untrack(() => this.held(root))
+    return held.account === account && !!held.said && !this.owes(root, held)
+  }
   protected push(root: string): Promise<void> {
     const telling = this.telling.get(root) ?? this.tell(root)
     this.telling.set(root, telling)

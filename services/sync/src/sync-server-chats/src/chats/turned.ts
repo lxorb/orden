@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import { NO_SUCH_SPACE, now, readBody, type App } from '../../../sync-server/src/api'
-import { ONLY_THOSE_WHO_MANAGE, reachedSpace } from '../../../sync-server-engine/src/api'
+import { ONLY_THOSE_WHO_MANAGE, reachedSpace, stamped } from '../../../sync-server-engine/src/api'
 import { closeChats } from './ask'
 import { toldOfCategories } from './categories'
 
@@ -13,7 +13,7 @@ export async function turnChats(context: Context<App>): Promise<Response> {
   const space = await reachedSpace(env, context.get('who'), context.req.param('space') ?? '')
   if (!space) return context.json({ error: NO_SUCH_SPACE }, 404)
   if (!space.manages) return context.json({ error: ONLY_THOSE_WHO_MANAGE }, 403)
-  const changed = await env.DB.prepare('update spaces set chats = ?, updated_at = ? where id = ? and chats <> ?')
+  const changed = await env.DB.prepare(`update spaces set chats = ?, ${stamped('?')} where id = ? and chats <> ?`)
     .bind(on ? 1 : 0, now(), space.id, on ? 1 : 0)
     .run()
   if (!changed.meta.changes) return context.json({ chats: on })

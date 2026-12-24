@@ -17,7 +17,7 @@ import {
 import { roomsRevoked } from '../rooms'
 import { facesIn } from '../people/seen'
 import { bookmarks, ownBookmarks } from './bookmarks'
-import { isTint } from './columns'
+import { isTint, stamped } from './columns'
 import { spaceFiles } from './files'
 import { answers } from './answers'
 import { published } from './published'
@@ -166,7 +166,10 @@ spaces.put('/order', async (context) => {
     .run()
   return context.json({ ok: true })
 })
-spaces.get('/:id/setup', atLeast('read'), (context) => context.json(presentSetup(spaceOf(context))))
+spaces.get('/:id/setup', atLeast('read'), (context) => {
+  const space = spaceOf(context)
+  return context.json({ ...presentSetup(space), updatedAt: space.updated_at })
+})
 spaces.patch('/:id', atLeast('write'), async (context) => {
   const space = spaceOf(context)
   const body = await readBody(context)
@@ -187,7 +190,7 @@ spaces.patch('/:id', atLeast('write'), async (context) => {
        icon = case when ?2 then ?3 else icon end,
        tint = case when (case when ?2 then ?3 else icon end) is null then null
                    when ?4 then ?5 else tint end,
-       updated_at = ?6
+       ${stamped('?6')}
      where id = ?7
      returning name, icon, tint`,
   )
@@ -214,7 +217,7 @@ spaces.delete('/:id', atLeast('owner'), async (context) => {
     `update spaces
         set deleted = 1, deleted_at = ?, blog_enabled = 0, blog_subdomain = null, blog_domain = null,
             blog_domain_token = null, blog_domain_verified_at = null,
-            blog_note = null, updated_at = ?
+            blog_note = null, ${stamped('?')}
       where id = ?`,
   )
     .bind(at, at, space.id)

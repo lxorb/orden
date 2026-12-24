@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 
 type Workspace = (typeof import('../../workspace/src/api'))['workspace']
 type Accounts = typeof import('../../accounts/src/api')
@@ -88,12 +88,20 @@ async function client(
     sort: workspace.sorting.formerOf(ROOT),
   }
 }
-test('what a space keeps is taken from the newest answer, and only while the folder is that space (lxorb/orden-issues#3002)', async () => {
+async function asking() {
   vi.resetModules()
   localStorage.clear()
-  const answers: ((said: Remote) => void)[] = []
+  onTestFinished(() => {
+    vi.doUnmock('../../accounts/src/api')
+    vi.restoreAllMocks()
+  })
+  const answers: ((said: Remote | null) => void)[] = []
   const spaceSetup = () => new Promise((answer) => answers.push(answer))
-  vi.doMock('../../accounts/src/api', async (own) => ({ ...(await own<Accounts>()), api: { spaceSetup } }))
+  const saveSpacePart = () => Promise.reject(new Error('offline'))
+  vi.doMock('../../accounts/src/api', async (own) => ({
+    ...(await own<Accounts>()),
+    api: { spaceSetup, saveSpacePart },
+  }))
   const { account } = await import('../../accounts/src/api')
   const { workspace } = await import('../../workspace/src/api')
   const { fetchKept } = await import('./kept')
@@ -101,7 +109,45 @@ test('what a space keeps is taken from the newest answer, and only while the fol
   const paired = vi.spyOn(sync, 'remoteIdFor').mockReturnValue('r1')
   vi.spyOn(account, 'signIn', 'get').mockReturnValue({ stands: () => true } as never)
   vi.spyOn(account, 'who', 'get').mockReturnValue('u1')
-  account.spaces = [remote('owner')]
+  account.spaces = [remote('owner', { updatedAt: 1 })]
+  return { account, workspace, fetchKept, paired, answers }
+}
+test('what a space keeps is asked for only when the list says it changed, or a change made here is still owed (lxorb/orden-issues#3002)', async () => {
+  const { account, workspace, fetchKept, answers } = await asking()
+  const asked = async (said: Remote | null) => {
+    const before = answers.length
+    const fetched = fetchKept(ROOT, 'r1')
+    answers[before]?.(said)
+    await fetched
+    return answers.length > before
+  }
+  const listed = (role: Remote['role'], updatedAt: number) => {
+    account.spaces = [remote(role, { updatedAt })]
+  }
+  expect(await asked(null)).toBe(true)
+  expect(await asked(remote('owner', { updatedAt: 1 }))).toBe(true)
+  expect(await asked(null)).toBe(false)
+  listed('owner', 1)
+  expect(await asked(null)).toBe(false)
+  listed('owner', 2)
+  const other: Partial<Remote> = { ...SENT, sort: 'manual', updatedAt: 3 }
+  expect(await asked(remote('owner', other))).toBe(true)
+  expect(workspace.folderIcons.of(ROOT)).toEqual({ 'Expenses.md': 'bag' })
+  listed('owner', 3)
+  expect(await asked(null)).toBe(false)
+  listed('write', 3)
+  expect(await asked(remote('write', other))).toBe(true)
+  expect(await asked(null)).toBe(false)
+  workspace.changeSpaces(() => [{ id: 's', name: 'ETH CodeClash', root: ROOT }])
+  workspace.activeSpaceId = 's'
+  workspace.folderIcons.set(`${ROOT}/Sponsors.md`, 'star')
+  expect(await asked(remote('write', other))).toBe(true)
+  expect(workspace.folderIcons.of(ROOT)).toEqual({ 'Expenses.md': 'bag', 'Sponsors.md': 'star' })
+  workspace.folderIcons.forget(ROOT)
+  expect(await asked(null)).toBe(true)
+})
+test('what a space keeps is taken from the newest answer, and only while the folder is that space (lxorb/orden-issues#3002)', async () => {
+  const { workspace, fetchKept, paired, answers } = await asking()
   const [older, newer] = [fetchKept(ROOT, 'r1'), fetchKept(ROOT, 'r1')]
   answers[1]?.(remote('owner', OTHER))
   answers[0]?.(remote('owner'))
@@ -112,8 +158,6 @@ test('what a space keeps is taken from the newest answer, and only while the fol
   answers[2]?.(remote('owner'))
   await late
   expect(workspace.folderIcons.of(ROOT)).toEqual({ 'Expenses.md': 'bag' })
-  vi.doUnmock('../../accounts/src/api')
-  vi.restoreAllMocks()
 })
 test('clients with the same synced data show the same tree: an account, a guest, a reader with another account behind it, and a device whose old order was already sent (#2556)', async () => {
   const account = await client('u1', 'owner')

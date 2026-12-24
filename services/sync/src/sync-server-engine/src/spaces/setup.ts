@@ -34,6 +34,7 @@ import {
   readIcons,
   readTints,
   SORTS,
+  stamped,
   tintsOf,
   writeColumns,
 } from './columns'
@@ -169,7 +170,7 @@ setup.put('/:id/vault', atLeast('write'), async (context) => {
   const folder = (await objectBody(context))?.vault
   if (!isPlace(folder)) return context.json({ error: 'vault is the templates folder, or empty for none' }, 400)
   await context.env.DB.prepare(
-    `update spaces set vault = ?1, updated_at = ?2
+    `update spaces set vault = ?1, ${stamped('?2')}
       where id = ?3 and (vault is null or (vault = '' and ?1 <> ''))`,
   )
     .bind(folder, now(), id)

@@ -12,7 +12,7 @@ import {
   personOf,
   type Whoever,
 } from '../../../sync-server/src/api'
-import { CHANGED_SINCE, isBasedOn } from './columns'
+import { CHANGED_SINCE, isBasedOn, stamped } from './columns'
 import { atLeast, spaceOf } from './space'
 
 const KINDS = ['note', 'folder', 'heading', 'search', 'block', 'group', 'graph'] as const
@@ -86,7 +86,7 @@ export const bookmarks = new Hono<App>().put('/:id/bookmarks', atLeast('read'), 
            on conflict (space_id, holder) do update set bookmarks = excluded.bookmarks, updated_at = excluded.updated_at
              where ?5 is null or space_bookmarks.bookmarks = ?5`,
       ).bind(space, holder, written, at, over),
-      context.env.DB.prepare('update spaces set updated_at = ? where id = ?').bind(at, space),
+      context.env.DB.prepare(`update spaces set ${stamped('?')} where id = ?`).bind(at, space),
     ])
     if (put?.meta.changes) return context.json({ bookmarks: list })
   }
