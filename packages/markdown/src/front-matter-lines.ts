@@ -36,7 +36,7 @@ export function pastQuote(line: string, at: number): number {
   }
   return -1
 }
-function pastKey(line: string, at: number): number {
+export function pastKey(line: string, at: number): number {
   const first = line.charAt(at)
   if (first === '' || NOT_A_KEY.includes(first)) return -1
   let from = at
