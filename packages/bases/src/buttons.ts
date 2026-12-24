@@ -1,4 +1,5 @@
-import { type Plain, plainAt, present, rest, word, wordsAt } from './plain'
+import { readAs, type Shape, withKept, writtenAs } from './base-file'
+import { plainAt, rest, word, wordsAt } from './plain'
 import { filledValues, fillTemplate, type Filling } from './templates'
 import type { Base, Value } from './types'
 
@@ -12,29 +13,12 @@ export interface Button {
 }
 export const BUTTON = 'button.'
 export const isButton = (column: string): boolean => column.startsWith(BUTTON)
-export function readButtons(base: Base): Button[] {
-  return Object.entries(plainAt(base.orden.kept.buttons)).map(([name, one]): Button => {
-    const plain = plainAt(one)
-    const button: Button = { name, set: wordsAt(plain.set), kept: rest(plain, ['set', 'task', 'command', 'open']) }
-    for (const key of ['task', 'command', 'open'] as const) {
-      const said = word(plain[key])
-      if (said !== undefined) button[key] = said
-    }
-    return button
-  })
-}
+const SHAPE: Shape<Omit<Button, 'name'>> = { set: wordsAt, task: word, command: word, open: word }
+export const readButtons = (base: Base): Button[] =>
+  Object.entries(plainAt(base.orden.kept.buttons)).map(([name, raw]) => ({ name, ...readAs(SHAPE, raw) }))
 export function withButton(base: Base, name: string, button: Button | null): Base {
-  const kept = { ...base.orden.kept }
-  const all: Plain = { ...plainAt(kept.buttons) }
-  if (button === null) Reflect.deleteProperty(all, name)
-  else {
-    const { set, task, command, open } = button
-    const said: [string, unknown][] = Object.entries({ set, task, command, open })
-    all[name] = { ...present(said), ...button.kept }
-  }
-  if (Object.keys(all).length) kept.buttons = all
-  else Reflect.deleteProperty(kept, 'buttons')
-  return { ...base, orden: { ...base.orden, kept } }
+  const all = plainAt(base.orden.kept.buttons)
+  return withKept(base, 'buttons', button ? { ...all, [name]: writtenAs(SHAPE, button) } : rest(all, [name]))
 }
 export interface Press {
   set: Record<string, Value | null>

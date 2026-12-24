@@ -1,3 +1,5 @@
+import { type Node, parseExpression } from './expr/parse'
+
 export interface ColourRule {
   when: string
   tone: string
@@ -6,43 +8,23 @@ export function colourExpression(rules: readonly ColourRule[]): string | undefin
   if (!rules.length) return undefined
   return rules.reduceRight((rest, rule) => `if(${rule.when}, ${JSON.stringify(rule.tone)}, ${rest})`, 'null')
 }
-function argumentsOf(text: string, from: number): { args: string[]; end: number } | null {
-  const args: string[] = []
-  let depth = 0
-  let start = from
-  let quote: string | null = null
-  for (let at = from; at < text.length; at++) {
-    const one = text[at]
-    if (quote) {
-      if (one === '\\') at++
-      else if (one === quote) quote = null
-      continue
-    }
-    if (one === '"' || one === "'") quote = one
-    else if (one === '(' || one === '[' || one === '{') depth++
-    else if (one === ')' && depth === 0) {
-      args.push(text.slice(start, at).trim())
-      return { args, end: at + 1 }
-    } else if (one === ')' || one === ']' || one === '}') depth--
-    else if (one === ',' && depth === 0) {
-      args.push(text.slice(start, at).trim())
-      start = at + 1
-    }
-  }
-  return null
-}
 export function colourRules(expression: string | undefined): ColourRule[] | null {
   if (expression === undefined) return []
   const rules: ColourRule[] = []
-  let rest = expression.trim()
-  while (rest !== 'null') {
-    if (!rest.startsWith('if(')) return null
-    const call = argumentsOf(rest, 3)
-    if (call?.end !== rest.length || call.args.length !== 3) return null
-    const [when = '', tone = '', next = ''] = call.args
-    if (!/^"(?:[^"\\]|\\.)*"$/.test(tone)) return null
-    rules.push({ when, tone: String(JSON.parse(tone)) })
-    rest = next
+  let node: Node
+  try {
+    node = parseExpression(expression)
+  } catch {
+    return null
+  }
+  while (node.type !== 'literal' || node.value !== null) {
+    if (node.type !== 'call' || node.callee.type !== 'name' || node.callee.name !== 'if') return null
+    const [, tone, next, ...more] = node.args
+    if (tone?.type !== 'literal' || typeof tone.value !== 'string' || !next || more.length) return null
+    const [, when] = /^\s*(.*?)\s*,\s*$/s.exec(expression.slice(node.at + 1, tone.at)) ?? []
+    if (!when) return null
+    rules.push({ when, tone: tone.value })
+    node = next
   }
   return rules
 }

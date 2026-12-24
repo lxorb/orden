@@ -1,7 +1,7 @@
-import { type Base, type CardSize, type Group, groupName, type Row, type Value } from '@orden/bases'
+import { type Base, type CardSize, type Group, groupName, type Row, type Value, isDate } from '@orden/bases'
 import { isNoteProperty, isWhen, optionAt } from './columns'
 import { rowKey } from './list-items'
-import { dayIn, isDateValue } from './values'
+import { dayIn } from './values'
 
 const DEFAULT_SIZE: CardSize = 'medium'
 export const sizeOf = (size: CardSize | undefined, notes: boolean): CardSize => size ?? (notes ? DEFAULT_SIZE : 'small')
@@ -158,6 +158,6 @@ export function cardLine(
   }
   const text = words(value)
   if (!text) return null
-  const late = !done && isDateValue(value) && (dayIn(value) ?? '') < today
+  const late = !done && isDate(value) && (dayIn(value) ?? '') < today
   return { kind: 'words', text, late }
 }
