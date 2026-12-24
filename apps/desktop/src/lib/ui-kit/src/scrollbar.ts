@@ -1,6 +1,7 @@
 import type { Attachment } from 'svelte/attachments'
 import { dur, whenQuiet, onceAFrame } from '../../platform/src/api'
 import { drags } from './drags'
+import { hear } from './hear'
 
 const LEAST = 28
 const IDLE = 900
@@ -13,7 +14,7 @@ export interface Track {
   least: number
   slack?: number
 }
-export interface Thumb {
+interface Thumb {
   size: number
   offset: number
 }
@@ -46,17 +47,13 @@ const freshening = new Map<HTMLElement, Fresh>()
 const drawing = new Set<Drawing>()
 function engineBarsRedrawn(fresh: readonly Fresh[]) {
   const placed = fresh.map(({ host }) => !host || getComputedStyle(host).position !== 'static')
-  const kept = fresh.map(({ scroller }) => [scroller.style.overflowX, scroller.style.overflowY] as const)
+  const kept = fresh.map(({ scroller: { style } }) => ({ overflowX: style.overflowX, overflowY: style.overflowY }))
   fresh.forEach(({ scroller, host }, at) => {
     if (host && !placed[at]) host.style.position = 'relative'
     scroller.style.overflow = 'hidden'
   })
   fresh[0]?.scroller.getBoundingClientRect()
-  fresh.forEach(({ scroller }, at) => {
-    const [overflowX = '', overflowY = ''] = kept[at] ?? []
-    scroller.style.overflowX = overflowX
-    scroller.style.overflowY = overflowY
-  })
+  fresh.forEach(({ scroller }, at) => Object.assign(scroller.style, kept[at]))
 }
 const frame = onceAFrame(() => {
   const fresh = [...freshening.values()].filter(({ scroller }) => scroller.isConnected)
@@ -77,12 +74,7 @@ export interface Surface {
   at(): number
   to(at: number): void
 }
-interface Placed {
-  top: number
-  height: number
-  end: number
-  slack: number
-}
+type Placed = Record<'top' | 'height' | 'end' | 'slack', number>
 function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
   const bar = document.createElement('div')
   bar.className = 'orden-scrollbar'
@@ -91,7 +83,7 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
   bar.append(thumb)
   host.append(bar)
   const shown = { top: -1, height: -1, end: -1, needed: false, size: -1, offset: -1 }
-  let seen: { top: number; height: number; end: number; thumb: Thumb | null } | null = null
+  let seen: (Placed & { thumb: Thumb | null }) | null = null
   let held = false
   let near = false
   let laid = true
@@ -105,8 +97,8 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
   const measure = () => {
     if (laid) {
       laid = false
-      const { top, height, end, slack } = placed()
-      seen = { top, height, end, thumb: thumbFor(track(slack)) }
+      const at = placed()
+      seen = { ...at, thumb: thumbFor(track(at.slack)) }
     }
     if (!pointer) return
     const box = bar.getBoundingClientRect()
@@ -155,16 +147,17 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
   const light = () => {
     soon()
     bar.classList.add('is-lit')
+    rest()
+  }
+  const rest = () => {
     dimming.cancel()
     if (!held && !near) dimming()
   }
   const hovered = (over: boolean) => {
     if (over === near) return
     near = over
-    if (near) {
-      bar.classList.add('is-lit')
-      dimming.cancel()
-    } else if (!held) dimming()
+    if (near) bar.classList.add('is-lit')
+    rest()
   }
   const moving = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return
@@ -197,8 +190,7 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
       }
     },
   })
-  host.addEventListener('pointermove', moving, { passive: true })
-  host.addEventListener('pointerleave', left)
+  const unheard = hear(host, { pointermove: moving, pointerleave: left }, { passive: true })
   soon()
   return {
     light,
@@ -214,19 +206,18 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
       drawing.delete(drawn)
       dimming.cancel()
       easing.cancel()
-      host.removeEventListener('pointermove', moving)
-      host.removeEventListener('pointerleave', left)
+      unheard()
       bar.remove()
     },
   }
 }
 export function surfaceScrollbar(host: HTMLElement, surface: Surface): { moved(): void; stop(): void } {
   const bar = barOn(host, surface, () => ({ top: 0, height: surface.visible(), end: 0, slack: 0 }))
-  host.addEventListener('pointerenter', bar.light)
+  const unheard = hear(host, { pointerenter: bar.light })
   return {
     moved: bar.light,
     stop: () => {
-      host.removeEventListener('pointerenter', bar.light)
+      unheard()
       bar.stop()
     },
   }
@@ -249,16 +240,14 @@ export function overlayScrollbar(scroller: HTMLElement, host: HTMLElement): Over
       slack: parseFloat(getComputedStyle(scroller).paddingBottom) || 0,
     }),
   )
-  scroller.addEventListener('scroll', bar.light, { passive: true })
-  scroller.addEventListener('pointerenter', bar.light)
+  const unheard = hear(scroller, { scroll: bar.light, pointerenter: bar.light }, { passive: true })
   const watching = new ResizeObserver(() => bar.redraw())
   watching.observe(scroller)
   return {
     settle: bar.settle,
     stop: () => {
       watching.disconnect()
-      scroller.removeEventListener('scroll', bar.light)
-      scroller.removeEventListener('pointerenter', bar.light)
+      unheard()
       bar.stop()
       scroller.classList.remove('orden-scrolls')
       freshen(scroller, null)
@@ -291,12 +280,12 @@ export function fades(down = false): Attachment<HTMLElement> {
     }
     const kids = typeof MutationObserver === 'undefined' ? null : new MutationObserver(watch)
     kids?.observe(node, { childList: true })
-    node.addEventListener('scroll', measure, { passive: true })
+    const unheard = hear(node, { scroll: measure }, { passive: true })
     watch()
     return () => {
       sizes?.disconnect()
       kids?.disconnect()
-      node.removeEventListener('scroll', measure)
+      unheard()
       for (const one of ['data-fades', 'data-fade-start', 'data-fade-end']) node.removeAttribute(one)
     }
   }

@@ -1,5 +1,6 @@
 import type { Attachment } from 'svelte/attachments'
 import { on } from 'svelte/events'
+import { together } from './hear'
 import { overlays } from './overlays'
 
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]'
@@ -54,8 +55,6 @@ export function tabKeys(front: () => boolean, pressed: Hears, released?: Hears):
           if (nowhere(event)) released(event)
         }),
       )
-    return () => {
-      for (const stop of stops) stop()
-    }
+    return together(...stops)
   }
 }

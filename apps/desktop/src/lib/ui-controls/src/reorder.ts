@@ -1,6 +1,6 @@
 import { tick } from 'svelte'
 import { untilDragOver } from '../../platform/src/api'
-import { touchLift } from '../../ui-kit/src/api'
+import { hear, touchLift } from '../../ui-kit/src/api'
 
 const ROW_KIND = 'application/x-orden-row'
 const ROWS = '[data-reorder]'
@@ -64,14 +64,10 @@ export class Reorder {
       event.preventDefault()
       this.land()
     }
-    node.addEventListener('dragenter', over)
-    node.addEventListener('dragover', over)
-    node.addEventListener('drop', dropped)
+    const unheard = hear(node, { dragenter: over, dragover: over, drop: dropped })
     return {
       destroy: () => {
-        node.removeEventListener('dragenter', over)
-        node.removeEventListener('dragover', over)
-        node.removeEventListener('drop', dropped)
+        unheard()
         if (this.within === node) this.within = null
       },
     }
@@ -101,8 +97,7 @@ export class Reorder {
       void tick().then(() => focused?.focus())
     }
     mark()
-    node.addEventListener('dragstart', started)
-    node.addEventListener('keydown', keyed)
+    const unheard = hear(node, { dragstart: started, keydown: keyed })
     const lift = touchLift(node, {
       start: () => {
         if (key === null) return false
@@ -120,8 +115,7 @@ export class Reorder {
       },
       destroy: () => {
         lift.destroy()
-        node.removeEventListener('dragstart', started)
-        node.removeEventListener('keydown', keyed)
+        unheard()
       },
     }
   }

@@ -1,4 +1,9 @@
-const MEANT = ['keydown', 'pointerdown', 'input']
+import { each, hear } from './hear'
+
+export function focusWhen(node: HTMLElement, wanted: boolean) {
+  if (wanted) node.focus()
+}
+const MEANT = ['keydown', 'pointerdown', 'input'] as const
 function takes(node: HTMLInputElement, place: (node: HTMLInputElement) => void) {
   const take = () => {
     node.focus()
@@ -6,14 +11,14 @@ function takes(node: HTMLInputElement, place: (node: HTMLInputElement) => void) 
   }
   const settled = () => {
     cancelAnimationFrame(again)
-    for (const one of MEANT) window.removeEventListener(one, settled, true)
+    unheard()
   }
   take()
   const again = requestAnimationFrame(() => {
     settled()
     take()
   })
-  for (const one of MEANT) window.addEventListener(one, settled, true)
+  const unheard = hear(window, each(MEANT, settled), { capture: true })
   return { destroy: settled }
 }
 export function selectAll(node: HTMLInputElement) {

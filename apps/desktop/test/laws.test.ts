@@ -169,7 +169,8 @@ const ONLY_IN: Law[] = [
   },
   {
     law: 'a layer closed by a press past it is on the stack of overlays.ts, not a listener of its own',
-    pattern: /(?:window|document)\.addEventListener\(\s*'(?:pointerdown|mousedown|touchstart)'/,
+    pattern:
+      /(?:window|document)\.addEventListener\(\s*'(?:pointerdown|mousedown|touchstart)'|\bhear\(\s*(?:window|document),(?:(?!\n\s*\}[,)])[^])*?\b(?:pointerdown|mousedown|touchstart)\b/,
     only: [
       'lib/back-swipe/src/swipes.ts',
       'lib/canvas/src/actions.ts',
@@ -179,6 +180,7 @@ const ONLY_IN: Law[] = [
       'lib/tab-cycle/src/tab-cycle.svelte.ts',
       'lib/tab-strip/src/hover-card.svelte.ts',
       'lib/ui-kit/src/drags.ts',
+      'lib/ui-kit/src/reloading.svelte.ts',
       'lib/ui-kit/src/spent-click.ts',
       'lib/web-tab/src/AddressField.svelte',
       'lib/web-tab/src/WebTab.svelte',
@@ -277,7 +279,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'a drag goes through drags.ts and a swipe through follows.ts, where it ends once whatever ends it; only these hear a pointer let go themselves',
     pattern:
-      /setPointerCapture|'(?:pointer(?:up|cancel)|lostpointercapture|touch(?:end|cancel)|mouseup)'|\bon(?:pointer(?:up|cancel)|lostpointercapture|touch(?:end|cancel)|mouseup)|\bpointercancel:/,
+      /setPointerCapture|'(?:pointer(?:up|cancel)|lostpointercapture|touch(?:end|cancel)|mouseup)'|\bon(?:pointer(?:up|cancel)|lostpointercapture|touch(?:end|cancel)|mouseup)|\b(?:pointercancel|touch(?:end|cancel)):/,
     only: [
       'lib/back-swipe/src/swipes.ts',
       'lib/canvas/src/Canvas.svelte',

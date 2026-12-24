@@ -1,77 +1,58 @@
+import { hear, together } from './hear'
+
 const HOLD = 500
 const SLOP = 10
 export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined
-  let startX = 0
-  let startY = 0
+  let start = { clientX: 0, clientY: 0 }
   let fired = false
-  let followed: EventTarget | null = null
-  const cancel = () => {
-    clearTimeout(timer)
-    timer = undefined
-  }
-  const unfollow = () => {
-    followed?.removeEventListener('touchmove', onMove as EventListener)
-    followed?.removeEventListener('touchend', onEnd as EventListener)
-    followed?.removeEventListener('touchcancel', onCancel)
-    followed = null
-  }
-  const follow = (pressed: EventTarget) => {
-    unfollow()
-    followed = pressed
-    pressed.addEventListener('touchmove', onMove as EventListener, { passive: true })
-    pressed.addEventListener('touchend', onEnd as EventListener)
-    pressed.addEventListener('touchcancel', onCancel)
-  }
-  const onCancel = () => {
+  let unfollow: (() => void) | null = null
+  const cancel = () => clearTimeout(timer)
+  const over = () => {
     cancel()
-    unfollow()
+    unfollow?.()
+    unfollow = null
   }
   const onEnd = (event: TouchEvent) => {
-    onCancel()
+    over()
     if (!fired) return
     fired = false
     if (event.cancelable) event.preventDefault()
   }
+  const onMove = ({ touches: [touch] }: TouchEvent) => {
+    if (!touch) return
+    const far = Math.max(Math.abs(touch.clientX - start.clientX), Math.abs(touch.clientY - start.clientY))
+    if (far > SLOP) cancel()
+  }
   const onStart = (event: TouchEvent) => {
     cancel()
-    const touch = event.touches.length === 1 ? event.touches[0] : undefined
-    if (!touch) return
-    startX = touch.clientX
-    startY = touch.clientY
+    const [touch, second] = event.touches
+    if (!touch || second) return
+    start = { clientX: touch.clientX, clientY: touch.clientY }
     fired = false
     const pressed = event.target
-    follow(pressed ?? node)
+    unfollow?.()
+    unfollow = together(
+      hear(pressed ?? node, { touchmove: onMove }, { passive: true }),
+      hear(pressed ?? node, { touchend: onEnd, touchcancel: over }),
+    )
     timer = setTimeout(() => {
-      timer = undefined
       if (!node.dispatchEvent(new CustomEvent('longpress', { bubbles: true, cancelable: true }))) return
       fired = true
-      const held = new MouseEvent('contextmenu', {
-        clientX: startX,
-        clientY: startY,
-        bubbles: true,
-        cancelable: true,
-      })
+      const held = new MouseEvent('contextmenu', { ...start, bubbles: true, cancelable: true })
       Object.defineProperty(held, 'target', { value: pressed })
       Object.defineProperty(held, 'currentTarget', { value: node })
       show(held)
     }, HOLD)
   }
-  const onMove = (event: TouchEvent) => {
-    const touch = event.touches[0]
-    if (!touch) return
-    if (Math.abs(touch.clientX - startX) > SLOP || Math.abs(touch.clientY - startY) > SLOP) {
-      cancel()
-    }
-  }
-  node.addEventListener('touchstart', onStart, { passive: true })
+  const unheard = hear(node, { touchstart: onStart }, { passive: true })
   return {
     update(next: (event: MouseEvent) => void) {
       show = next
     },
     destroy() {
-      onCancel()
-      node.removeEventListener('touchstart', onStart)
+      over()
+      unheard()
     },
   }
 }

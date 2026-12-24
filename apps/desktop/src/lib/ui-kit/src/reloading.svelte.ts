@@ -2,8 +2,9 @@ import { providePort } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { found, reload } from '../../platform/src/api'
+import { each, hear, together } from './hear'
 
-const PRESSES = ['pointerdown', 'pointerup', 'pointercancel']
+const PRESSES = ['pointerdown', 'pointerup', 'pointercancel'] as const
 const UNLOADED = ['dynamically imported module', 'Importing a module script failed', 'Unable to preload CSS']
 function unloaded(error: unknown): boolean {
   return error instanceof Error && UNLOADED.some((one) => error.message.includes(one))
@@ -111,39 +112,34 @@ class Reloading {
   watch(settled: () => Promise<boolean>): () => void {
     this.settled = settled
     const ask = () => void this.missed(settled)
-    const missed = (event: Event) => {
-      const { payload } = event as Event & { payload?: unknown }
-      if (!unloaded(payload)) return
-      this.strays.add(payload)
-      ask()
-    }
-    const unheard = (event: Event) => {
-      const reason: unknown = (event as PromiseRejectionEvent).reason
-      if (reason === DROPPED) event.preventDefault()
-      else if (unloaded(reason)) this.wanted = true
-    }
-    const back = () => {
-      if (!this.retry((one) => !one.asked) && this.site === 'silent') ask()
-    }
-    const gone = () => {
-      this.offered = false
-      if (this.site === 'answered') this.site = 'unasked'
-    }
-    const press = (event: Event) => {
-      this.pressed = event.type === 'pointerdown'
-    }
-    addEventListener('vite:preloadError', missed)
-    addEventListener('unhandledrejection', unheard)
-    addEventListener('online', back)
-    addEventListener('offline', gone)
-    for (const one of PRESSES) addEventListener(one, press, { capture: true, passive: true })
-    return () => {
-      removeEventListener('vite:preloadError', missed)
-      removeEventListener('unhandledrejection', unheard)
-      removeEventListener('online', back)
-      removeEventListener('offline', gone)
-      for (const one of PRESSES) removeEventListener(one, press, true)
-    }
+    return together(
+      hear(window, {
+        'vite:preloadError': ({ payload }) => {
+          if (!unloaded(payload)) return
+          this.strays.add(payload)
+          ask()
+        },
+        unhandledrejection: (event) => {
+          if (event.reason === DROPPED) event.preventDefault()
+          else if (unloaded(event.reason)) this.wanted = true
+        },
+        online: () => {
+          if (!this.retry((one) => !one.asked) && this.site === 'silent') ask()
+        },
+        offline: () => {
+          this.offered = false
+          if (this.site === 'answered') this.site = 'unasked'
+        },
+      }),
+      hear(
+        window,
+        each(PRESSES, ({ type }) => (this.pressed = type === 'pointerdown')),
+        {
+          capture: true,
+          passive: true,
+        },
+      ),
+    )
   }
   private async missed(settled: () => Promise<boolean>): Promise<void> {
     if (this.site === 'asking' || this.site === 'answered') return

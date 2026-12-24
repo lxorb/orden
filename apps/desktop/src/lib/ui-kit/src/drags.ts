@@ -1,3 +1,4 @@
+import { hear } from './hear'
 import { spendClick } from './spent-click'
 
 interface Drag {
@@ -38,26 +39,24 @@ class Hand {
       if (this.stage.is !== 'pressed' && this.stage.grip.alone) event.stopPropagation()
       run(event)
     }
-    window.addEventListener('pointermove', own(this.moved), how)
-    window.addEventListener('pointerup', own(this.leave), how)
-    window.addEventListener(
-      'pointercancel',
-      own(() => this.leave()),
-      how,
-    )
-    window.addEventListener(
-      'pointerdown',
-      (event) => {
-        if (event.isPrimary) this.leave()
-        else if (this.stage.is === 'pressed') this.end()
+    hear(
+      window,
+      {
+        pointermove: own(this.moved),
+        pointerup: own(this.leave),
+        pointercancel: own(() => this.leave()),
+        pointerdown: (event) => {
+          if (event.isPrimary) this.leave()
+          else if (this.stage.is === 'pressed') this.end()
+        },
+        keydown: this.keyed,
+        contextmenu: this.menu,
+        orientationchange: () => this.end(),
       },
       how,
     )
-    window.addEventListener('touchmove', keepsPage, { ...how, passive: false })
-    window.addEventListener('keydown', this.keyed, how)
-    window.addEventListener('contextmenu', this.menu, how)
     window.addEventListener('longpress', this.menu, how)
-    window.addEventListener('orientationchange', () => this.end(), how)
+    window.addEventListener('touchmove', keepsPage, { ...how, passive: false })
     document.addEventListener('visibilitychange', () => document.hidden && this.leave(), how)
   }
   get carries(): boolean {

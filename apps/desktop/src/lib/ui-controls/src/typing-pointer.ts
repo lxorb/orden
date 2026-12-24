@@ -1,20 +1,11 @@
+import { each, hear, together } from '../../ui-kit/src/api'
+
 export const HIDDEN = 'orden-typing'
 const RULE = `.${HIDDEN} { cursor: none !important; }`
 const WRITING_KEYS = new Set(['Enter', 'Backspace', 'Delete'])
 const COMPOSING_KEYS = new Set(['Process', 'Dead'])
 const NAMED_KEY = /^[A-Z][A-Za-z\d]+$/
-const WORDLESS = new Set([
-  'button',
-  'checkbox',
-  'color',
-  'file',
-  'hidden',
-  'image',
-  'radio',
-  'range',
-  'reset',
-  'submit',
-])
+const WORDLESS = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
 export function writes(event: KeyboardEvent, mac: boolean): boolean {
   if (event.metaKey) return false
   const altGraph = event.getModifierState('AltGraph')
@@ -24,17 +15,16 @@ export function writes(event: KeyboardEvent, mac: boolean): boolean {
   return WRITING_KEYS.has(key) || COMPOSING_KEYS.has(key) || (key !== '' && !NAMED_KEY.test(key))
 }
 export function takesWords(target: EventTarget | null): boolean {
-  if (target instanceof HTMLTextAreaElement) return !target.readOnly && !target.disabled
-  if (target instanceof HTMLInputElement) {
-    return !WORDLESS.has(target.type) && !target.readOnly && !target.disabled
-  }
+  const field = target instanceof HTMLInputElement
+  if (field || target instanceof HTMLTextAreaElement)
+    return !target.readOnly && !target.disabled && !(field && WORDLESS.test(target.type))
   return target instanceof HTMLElement && target.isContentEditable
 }
 function deepest(event: Event): Element | null {
   const first = event.composedPath()[0]
   return first instanceof Element ? first : null
 }
-export interface PointerWorld {
+interface PointerWorld {
   watch(changed: () => void): () => void
   at(x: number, y: number): Element | null
 }
@@ -52,27 +42,14 @@ export class TypingPointer {
     private readonly world: PointerWorld | null = null,
   ) {}
   handleEvent(event: Event): void {
-    switch (event.type) {
-      case 'keydown':
-        this.typed(event as KeyboardEvent)
-        return
-      case 'pointerover':
-        this.over(event)
-        return
-      case 'pointerdown':
-        this.pressed(event as PointerEvent)
-        return
-      case 'pointerup':
-      case 'pointercancel':
-        this.held = false
-        return
-      case 'pointermove':
-        this.moved(event as PointerEvent)
-        return
-      case 'blur':
-        this.held = false
-        this.show()
-        return
+    const { type } = event
+    if (type === 'keydown') this.typed(event as KeyboardEvent)
+    else if (type === 'pointerover') this.over(event)
+    else if (type === 'pointerdown') this.pressed(event as PointerEvent)
+    else if (type === 'pointermove') this.moved(event as PointerEvent)
+    else {
+      this.held = false
+      if (type === 'blur') this.show()
     }
   }
   typed(event: KeyboardEvent): void {
@@ -141,12 +118,10 @@ export function hidePointerWhileTyping(): () => void {
     at: (x, y) => document.elementFromPoint(x, y),
   })
   const events = ['keydown', 'pointerover', 'pointerdown', 'pointerup', 'pointercancel'] as const
-  for (const one of events) window.addEventListener(one, pointer, true)
-  window.addEventListener('blur', pointer)
-  return () => {
-    pointer.show()
-    for (const one of events) window.removeEventListener(one, pointer, true)
-    window.removeEventListener('blur', pointer)
-    style.remove()
-  }
+  return together(
+    () => pointer.show(),
+    hear(window, each(events, pointer), true),
+    hear(window, { blur: pointer }),
+    () => style.remove(),
+  )
 }
