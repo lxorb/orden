@@ -14,6 +14,7 @@ import {
   invoke,
   log,
   look,
+  oneWriteAt,
   quietly,
   readText,
   removeTaking,
@@ -297,7 +298,7 @@ async function cameOver(action: Extract<FileAction, { kind: 'delete' }>, restore
   return to
 }
 async function writeBeside(path: string, content: string): Promise<string> {
-  const at = await writeNoteNew(path, content, 'next')
+  const at = await oneWriteAt(path, (turn) => turn.write(() => writeNoteNew(path, content, 'next')))
   if (at === null) throw new Error(`${path} could not be put back`)
   return at
 }

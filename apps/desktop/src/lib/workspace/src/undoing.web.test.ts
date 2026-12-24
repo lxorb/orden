@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const files = new Map<string, string>()
 vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
+  platform: () => 'linux',
   joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
   invoke: (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
