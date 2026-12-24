@@ -18,13 +18,12 @@ export interface Room {
 export class EdgePeek {
   out = $state(false)
   private room: Room | null = null
-  private readonly leaving = whenQuiet(() => this.gone(), GRACE, GRACE)
+  private readonly leave = whenQuiet(() => this.gone(), GRACE, GRACE)
   watch(room: Room): () => void {
     this.room = room
     return () => {
       this.room = null
-      this.stay()
-      this.out = false
+      this.hide()
     }
   }
   moved(event: Moved) {
@@ -33,28 +32,19 @@ export class EdgePeek {
     const edge = event.clientX <= EDGE
     const beside = () => event.clientY >= (room.top?.() ?? 0)
     if (this.out) {
-      if (room.over(event.clientX, event.clientY) || (edge && beside())) this.stay()
+      if (room.over(event.clientX, event.clientY) || (edge && beside())) this.leave.cancel()
       else this.leave()
-      return
-    }
-    if (edge && event.buttons === 0 && event.pointerType !== 'touch' && room.may() && beside()) this.out = true
+    } else if (edge && event.buttons === 0 && event.pointerType !== 'touch' && room.may() && beside()) this.out = true
   }
   away() {
     if (this.out) this.leave()
   }
   hide() {
-    this.stay()
+    this.leave.cancel()
     this.out = false
   }
-  private stay() {
-    this.leaving.cancel()
-  }
-  private leave() {
-    this.leaving()
-  }
   private gone() {
-    if (!this.out) return
-    if (this.room?.busy()) this.leave()
+    if (this.out && this.room?.busy()) this.leave()
     else this.out = false
   }
 }

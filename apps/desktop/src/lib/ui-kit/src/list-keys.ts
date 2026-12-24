@@ -37,38 +37,22 @@ export function opensAt(index: number): Walk {
 }
 export function stepped(key: string, at: number | null, count: number, wrap = false): number | null {
   if (count <= 0) return null
-  switch (key) {
-    case 'ArrowDown':
-      if (at === null) return 0
-      return at + 1 < count ? at + 1 : wrap ? 0 : at
-    case 'ArrowUp':
-      if (at === null) return count - 1
-      return at > 0 ? at - 1 : wrap ? count - 1 : at
-    case 'Home':
-      return 0
-    case 'End':
-      return count - 1
-    default:
-      return null
-  }
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  const by = key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0
+  if (!by) return null
+  const next = at === null ? (by > 0 ? 0 : count - 1) : at + by
+  if (next >= 0 && next < count) return next
+  return wrap ? (next < 0 ? count - 1 : 0) : at
 }
 export function walk(key: string, at: number, labels: string[], from: Walk): Step {
-  const stay = { ...from }
-  if (!labels.length) return { walk: stay, took: false }
+  if (!labels.length) return { walk: from, took: false }
   const cursor = stepped(key, from.cursor, labels.length, true)
-  if (cursor !== null) return { walk: { ...stay, cursor }, took: true }
-  switch (key) {
-    case 'Enter':
-    case ' ':
-      return from.cursor === null
-        ? { walk: stay, took: true, shut: true }
-        : { walk: stay, took: true, chose: from.cursor, shut: true }
-    case 'Tab':
-      return { walk: stay, took: false, shut: true }
-    default: {
-      if (key.length !== 1) return { walk: stay, took: false }
-      const { typed, typedAt, found } = spelled(from, key, at, labels)
-      return { walk: { cursor: found >= 0 ? found : from.cursor, typed, typedAt }, took: true }
-    }
-  }
+  if (cursor !== null) return { walk: { ...from, cursor }, took: true }
+  if (key === 'Tab') return { walk: from, took: false, shut: true }
+  if (key === 'Enter' || key === ' ')
+    return { walk: from, took: true, shut: true, ...(from.cursor !== null && { chose: from.cursor }) }
+  if (key.length !== 1) return { walk: from, took: false }
+  const { typed, typedAt, found } = spelled(from, key, at, labels)
+  return { walk: { cursor: found >= 0 ? found : from.cursor, typed, typedAt }, took: true }
 }

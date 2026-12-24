@@ -14,12 +14,8 @@ class Said {
       queueMicrotask(() => {
         if (mine === this.turn) this.write(asked)
       })
-    } else {
-      this.write(asked)
-    }
-    this.clearing = setTimeout(() => {
-      if (mine === this.turn) this.write('')
-    }, HELD)
+    } else this.write(asked)
+    this.clearing = setTimeout(() => this.write(''), HELD)
   }
   private write(words: string): void {
     this.showing = words
@@ -27,6 +23,4 @@ class Said {
   }
 }
 export const said = new Said()
-export function told(words: string): () => void {
-  return () => said.say(words)
-}
+export const told = (words: string) => () => said.say(words)

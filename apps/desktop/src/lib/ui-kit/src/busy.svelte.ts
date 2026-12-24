@@ -22,10 +22,7 @@ class Busy {
       return await work()
     } finally {
       this.depth -= 1
-      if (this.depth === 0) {
-        this.label = null
-        this.told = null
-      }
+      if (this.depth === 0) this.label = this.told = null
     }
   }
   async tried<T>(work: () => Promise<T | null | undefined>, refused: string): Promise<T | null> {

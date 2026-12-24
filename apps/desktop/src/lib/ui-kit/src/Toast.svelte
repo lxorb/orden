@@ -21,15 +21,13 @@
     toastForm(viewport.device, platform(), typeof navigator === 'undefined' ? '' : navigator.userAgent),
   )
   let pulled = $state({ x: 0, y: 0 })
-  const settle = () => {
-    pulled = { x: 0, y: 0 }
-  }
+  const settle = () => (pulled = { x: 0, y: 0 })
   const sweeps: Grip = {
     takes: ({ target }) => form !== 'desktop' && !!ongone && !(target instanceof Element && target.closest('button')),
     lift: (down) => ({
       move(to) {
-        const dx = to.clientX - down.clientX
-        pulled = form === 'ios' ? { x: 0, y: Math.min(0, to.clientY - down.clientY) } : { x: dx, y: 0 }
+        const [x, y] = [to.clientX - down.clientX, to.clientY - down.clientY]
+        pulled = form === 'ios' ? { x: 0, y: Math.min(0, y) } : { x, y: 0 }
       },
       drop(at) {
         if (swipedAway(form, at.clientX - down.clientX, at.clientY - down.clientY)) ongone?.()
@@ -59,6 +57,7 @@
   class:desktop={form === 'desktop'}
   class:ios={form === 'ios'}
   class:android={form === 'android'}
+  class:phone={form !== 'desktop'}
   class:stacked
   class:center={at === 'center'}
   class:danger={tone === 'danger'}
@@ -125,7 +124,6 @@
     background: none;
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    cursor: default;
     transition: opacity var(--dur-fast) var(--ease-out);
   }
   button:active {
@@ -154,8 +152,7 @@
   :global([data-touch]) button {
     min-height: var(--touch-target);
   }
-  .toast.ios,
-  .toast.android {
+  .toast.phone {
     grid-column: 1;
     justify-self: stretch;
     max-width: none;
@@ -163,12 +160,7 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  .toast.ios.pulling,
-  .toast.android.pulling {
-    transition: none;
-  }
-  .toast.ios:not(.pulling),
-  .toast.android:not(.pulling) {
+  .toast.phone:not(.pulling) {
     transition: translate var(--dur-base) var(--ease-out);
   }
   .toast.ios {
@@ -179,7 +171,6 @@
     padding: var(--space-3) var(--space-4);
     border: none;
     border-radius: 18px;
-    background: var(--surface-3);
     box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
   }
   .toast.android {
@@ -204,30 +195,27 @@
   .toast.android .quieter {
     color: color-mix(in srgb, var(--surface) 70%, transparent);
   }
-  .toast.ios p,
-  .toast.android p {
+  .toast.phone p {
     font-size: var(--text-base);
     line-height: 1.35;
   }
-  .toast.ios .actions,
-  .toast.android .actions {
+  .toast.phone .actions {
     gap: 0;
     margin-inline-start: auto;
   }
-  .toast.ios.stacked .actions,
-  .toast.android.stacked .actions {
+  .toast.phone.stacked .actions {
     justify-content: flex-end;
   }
-  .toast.ios button,
-  .toast.android button {
+  .toast.phone button {
     min-width: 44px;
-    min-height: 44px;
+    min-height: var(--touch-target);
     padding: 0 var(--space-3);
     font-size: var(--text-base);
   }
+  .toast.ios button {
+    min-height: 44px;
+  }
   .toast.android button {
-    min-height: 48px;
-    text-transform: none;
     font-weight: var(--weight-strong);
   }
 </style>

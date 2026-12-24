@@ -16,15 +16,12 @@ function slip(y: number, ms: number): TransitionConfig {
     css: (t, u) => `opacity: ${t}; transform: translateY(${u * y}px)`,
   }
 }
-export function arrive(_node: Element, { y = STEP, ms = SWAP }: Slip = {}): TransitionConfig {
-  return slip(y, ms)
-}
-export function leave(_node: Element, { y = -STEP, ms = SWAP }: Slip = {}): TransitionConfig {
-  return slip(y, ms)
-}
-export function letGo(_node: Element, { ms = SWAP }: { ms?: number } = {}): TransitionConfig {
-  return { duration: dur(ms), css: () => 'pointer-events: none' }
-}
+export const arrive = (_node: Element, { y = STEP, ms = SWAP }: Slip = {}) => slip(y, ms)
+export const leave = (_node: Element, { y = -STEP, ms = SWAP }: Slip = {}) => slip(y, ms)
+export const letGo = (_node: Element, { ms = SWAP }: { ms?: number } = {}): TransitionConfig => ({
+  duration: dur(ms),
+  css: () => 'pointer-events: none',
+})
 type Measure = () => () => void
 const placing = new Set<Measure>()
 let placingFrame = 0
@@ -81,12 +78,7 @@ export function segmented(node: HTMLElement) {
   const soon = () => placeSoon(measure)
   soon()
   const watched = new MutationObserver(soon)
-  watched.observe(node, {
-    attributes: true,
-    attributeFilter: ['class'],
-    childList: true,
-    subtree: true,
-  })
+  watched.observe(node, { attributeFilter: ['class'], childList: true, subtree: true })
   const measured = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null
   measured?.observe(node)
   return {
