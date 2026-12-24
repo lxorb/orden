@@ -135,6 +135,45 @@ describe('a chat reminder', () => {
     expect(await sendChatReminders(env, T0 + 6 * MINUTE)).toBe(1)
     expect(pushed).toHaveLength(1)
   })
+  describe('whose push was answered', () => {
+    async function answering(...answers: (number | null)[]) {
+      for (let one = 1; one < answers.length; one++) {
+        await call(env, '/v2/push/targets', { token: writer, body: { kind: 'fcm', token: `more-${one}`, app: 'chat' } })
+      }
+      await put(writer, reminderId(), asked(T0 + MINUTE))
+      let pushes = 0
+      const send = ((url: string) => {
+        if (url.includes('oauth2')) return Promise.resolve(Response.json({ access_token: 'access', expires_in: 3600 }))
+        const status = answers[pushes++ % answers.length] ?? null
+        return status === null ? Promise.reject(new Error('reset')) : Promise.resolve(new Response('no', { status }))
+      }) as typeof fetch
+      return async (minute: number) => {
+        await sendChatReminders(env, T0 + minute * MINUTE, send)
+        return pushes
+      }
+    }
+    test.each([
+      ['with too many requests', [429], true],
+      ['as unavailable', [503], true],
+      ['not at all', [null], true],
+      ['with an error it may have taken the message before', [500], false],
+      ['by a gateway that may have got it there', [502], false],
+      ['with a refusal of the sender', [403], false],
+      ['as taken on one of two devices', [200, 503], false],
+      ['as unavailable beside one that may have taken it', [500, 503], false],
+    ])('%s is tried again only where nobody took it', async (_, answers, again) => {
+      const pushesAt = await answering(...answers)
+      expect(await pushesAt(1)).toBe(answers.length)
+      expect(await pushesAt(5)).toBe(answers.length)
+      expect(await pushesAt(6)).toBe(answers.length + (again ? 1 : 0))
+    })
+    test('as unavailable is given up after four tries', async () => {
+      const pushesAt = await answering(503)
+      let pushes = 0
+      for (let minute = 1; minute <= 180; minute++) pushes = await pushesAt(minute)
+      expect(pushes).toBe(4)
+    })
+  })
   test('goes nowhere once its setter has lost the chat, and is forgotten a while after it went off', async () => {
     await put(writer, reminderId(), asked(T0 + MINUTE))
     await call(env, `/v1/spaces/${space}/share/members/writer@example.com`, { method: 'DELETE', token: owner })

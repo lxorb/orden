@@ -77,6 +77,3 @@ export async function sendFcm(
   const said = await answer.text()
   return answer.status === 400 && /registration token|UNREGISTERED/i.test(said) ? 'gone' : 'failed'
 }
-export function forgetAccess() {
-  held = null
-}
