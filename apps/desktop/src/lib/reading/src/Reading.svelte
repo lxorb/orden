@@ -365,7 +365,7 @@
   .page {
     animation: settle var(--dur-base) var(--ease-out);
   }
-  :global(.page > *) {
+  :global(.orden-write.page > *) {
     content-visibility: auto;
     contain-intrinsic-size: auto 110px;
   }
