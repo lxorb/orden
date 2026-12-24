@@ -1,7 +1,6 @@
 import { isIcon, LONGEST_PICTURE_ICON } from '@orden/sync-core'
 import { Hono } from 'hono'
 import {
-  among,
   type App,
   type Env,
   guestIsIn,
@@ -135,17 +134,15 @@ spaces.put('/order', async (context) => {
   const order = body.texts('order', MOST_IN_ORDER, ID_LIMIT)
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!order) return context.json({ error: 'send an order' }, 400)
-  const { results } = await context.env.DB.prepare('select id from spaces where user_id = ? and deleted = 0 limit ?')
-    .bind(user.id, MOST_IN_ORDER)
-    .all<{ id: string }>()
-  const owned = new Set(results.map((row) => row.id))
-  const ids = [...new Set([...order.filter((id) => owned.has(id)), ...owned])]
-  await among(
-    context.env,
-    ids,
-    `update spaces set position = one.key from json_each(?1) one where spaces.id = one.value and spaces.user_id = ?2`,
-    user.id,
+  await context.env.DB.prepare(
+    `update spaces set position = placed.at
+       from (select s.id, row_number() over (order by o.at is null, o.at, s.position, s.created_at) - 1 as at
+               from spaces s left join (select value, min(key) as at from json_each(?2) group by value) o on o.value = s.id
+              where s.user_id = ?1 and s.deleted = 0) placed
+      where spaces.id = placed.id`,
   )
+    .bind(user.id, JSON.stringify(order))
+    .run()
   return context.json({ ok: true })
 })
 spaces.patch('/:id', atLeast('write'), async (context) => {
