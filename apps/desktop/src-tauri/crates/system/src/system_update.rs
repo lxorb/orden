@@ -8,6 +8,9 @@ pub struct NotUpdated {
     command: Option<String>,
     reason: String,
 }
+fn never(reason: &str) -> NotUpdated {
+    NotUpdated { refused: false, command: None, reason: reason.to_owned() }
+}
 #[tauri::command]
 pub async fn system_update(
     webview: Webview,
@@ -21,11 +24,7 @@ use linux::update as through_the_system;
 
 #[cfg(not(target_os = "linux"))]
 fn through_the_system(_: Webview, _: &str, _: &str) -> std::future::Ready<Result<(), NotUpdated>> {
-    std::future::ready(Err(NotUpdated {
-        refused: false,
-        command: None,
-        reason: "only a Linux package is updated through the system".into(),
-    }))
+    std::future::ready(Err(never("only a Linux package is updated through the system")))
 }
 #[cfg(target_os = "linux")]
 mod linux {
@@ -35,7 +34,7 @@ mod linux {
     use tauri::{Manager, Webview};
     use tauri_plugin_updater::UpdaterExt;
 
-    use super::NotUpdated;
+    use super::{never, NotUpdated};
     use crate::packagekit::{Failure, Format, PackageKit};
 
     const PACKAGE: &str = "orden";
@@ -46,13 +45,7 @@ mod linux {
         let format = match tauri::utils::platform::bundle_type() {
             Some(BundleType::Deb) => Format::Deb,
             Some(BundleType::Rpm) => Format::Rpm,
-            _ => {
-                return Err(NotUpdated {
-                    refused: false,
-                    command: None,
-                    reason: "this install is not a .deb or an .rpm".into(),
-                })
-            }
+            _ => return Err(never("this install is not a .deb or an .rpm")),
         };
         let zypper = Path::new("/usr/bin/zypper").exists();
         let told = command(
@@ -107,18 +100,10 @@ mod linux {
         channel: &str,
         format: Format,
     ) -> Result<(PathBuf, Vec<u8>), String> {
-        let mut builder = webview.updater_builder().target(target(std::env::consts::ARCH, format));
-        if let Some(endpoints) = crate::updates::endpoints(channel) {
-            builder = builder.endpoints(endpoints).map_err(|error| error.to_string())?;
-        }
-        let update = builder
-            .build()
-            .map_err(|error| error.to_string())?
-            .check()
-            .await
-            .map_err(|error| error.to_string())?
+        let builder = webview.updater_builder().target(target(std::env::consts::ARCH, format));
+        let update = crate::updates::found(builder, channel)
+            .await?
             .ok_or("no newer version on the channel")?;
-        crate::updates::offered(channel, &update.version, update.download_url.as_str())?;
         let bytes = update.download(|_, _| {}, || {}).await.map_err(|error| error.to_string())?;
         let file = format!("{PACKAGE}-{}.{}", update.version, extension(format));
         Ok((PathBuf::from(file), bytes))
