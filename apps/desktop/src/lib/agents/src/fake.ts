@@ -10,7 +10,7 @@ import type {
   Picture,
   Scope,
 } from '../../agent-protocol/src/api'
-import type { Crate } from './crate'
+import { type Crate, reach } from './crate'
 import { Grants } from './grants.svelte'
 
 const THIRD_PARTY: readonly Scope[] = [
@@ -237,4 +237,9 @@ export class FakeCrate implements Crate {
   granted(agent: string, category: Category, summary: string, tab: string): void {
     this.emit({ kind: 'answered', approval: this.approval(agent, category, summary, { tab, answer: 'allowed' }) })
   }
+}
+export function standIn(): FakeCrate {
+  const fake = new FakeCrate()
+  reach.crate = fake
+  return fake
 }

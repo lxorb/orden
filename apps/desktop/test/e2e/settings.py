@@ -175,10 +175,10 @@ def the_first_day_of_the_week(page: Any) -> None:
 def an_agent_gets_what_is_granted(page: Any) -> None:
     DRIVE.wait_for(page, "window.ordenApp.agents", "the agents")
     page.evaluate("() => (window.agentsFake = window.ordenApp.agents.standIn())")
-    name = page.evaluate("() => window.agentsFake.pair('Orden Claude').name")
+    name = page.evaluate("() => ['Claude Code', 'Orden Claude'].map((one) => window.agentsFake.connect(one).name)[1]")
     show(page, "agents")
     def scopes() -> set[str]:
-        grant = page.evaluate("(name) => window.agentsFake.grants.find((one) => one.name === name)", name)
+        grant = page.evaluate("(name) => window.agentsFake.agents.find((one) => one.name === name)", name)
         return set(grant["scopes"])
     def flip(label: str, on: bool) -> None:
         switch = page.locator(".agents").get_by_role("switch", name=label)
@@ -196,7 +196,7 @@ def an_agent_gets_what_is_granted(page: Any) -> None:
     field = page.locator(".agents h3:text-is('Sites') + .card .add")
     field.fill("https://login.bank2.example/sign-in?next=/")
     field.press("Enter")
-    sites = "window.agentsFake.grants.find((one) => one.id === 'claude-code').sites"
+    sites = "window.agentsFake.agents.find((one) => one.id === 'claude-code').sites"
     DRIVE.wait_for(page, f"{sites}['bank2.example']", "the site in the grant")
     DRIVE.check(page.evaluate(f"() => {sites}['bank2.example']") == "deny", "a site typed in is not kept out")
 raise SystemExit(DRIVE.play("settings open every way, are found, asked for, changed and kept"))

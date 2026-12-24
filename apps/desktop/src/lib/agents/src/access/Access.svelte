@@ -5,7 +5,7 @@
   import { cubicOut } from 'svelte/easing'
   import { account, connectors } from '../../../accounts/src/api'
   import AgentMark from '../settings/AgentMark.svelte'
-  import { crate } from '../crate'
+  import { reach } from '../crate'
   import { AgentsPane } from '../settings/pane.svelte'
   import { settingsWindow } from '@orden/contracts'
   import AccountSteps from './AccountSteps.svelte'
@@ -15,7 +15,7 @@
 
   const { ondetail }: { ondetail?: (open: boolean) => void } = $props()
   const CHOICE_KEY = 'orden:access-choice'
-  const pane = isDesktop ? new AgentsPane(crate) : null
+  const pane = reach.crate && new AgentsPane(reach.crate)
   $effect(() => {
     if (!pane) return
     void pane.open()
