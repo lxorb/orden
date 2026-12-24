@@ -1,19 +1,11 @@
 import { beforeEach, describe, expect, test } from 'vitest'
-import {
-  anthropicModels,
-  compatibleModels,
-  openaiModels,
-  planModels,
-  unlisted,
-  windowIn,
-  withLearnt,
-} from './catalogue'
+import { modelsIn, unlisted, windowIn, withLearnt } from './catalogue'
 import { forgetLearnt, learn } from './learned'
 
 beforeEach(() => forgetLearnt())
 describe('Claude’s list', () => {
   test('says the window, the efforts, thinking, pictures and compaction from its capabilities', () => {
-    const [opus, haiku] = anthropicModels({
+    const [opus, haiku] = modelsIn('anthropic', {
       data: [
         {
           id: 'claude-opus-5-5',
@@ -63,7 +55,7 @@ describe('Claude’s list', () => {
 })
 describe('OpenAI’s list', () => {
   test('is names, the ones for talking to, every level until one is refused', () => {
-    const models = openaiModels({
+    const models = modelsIn('openai', {
       data: [{ id: 'gpt-5.5' }, { id: 'text-embedding-3-large' }, { id: 'whisper-1' }],
     })
     expect(models.map((one) => one.id)).toEqual(['gpt-5.5'])
@@ -72,7 +64,7 @@ describe('OpenAI’s list', () => {
   })
   test('what a refusal taught comes back with it', () => {
     learn('openai', 'gpt-5.4-mini', { refused: ['max', 'minimal'], window: 400_000 })
-    const [model] = openaiModels({ data: [{ id: 'gpt-5.4-mini' }] })
+    const [model] = modelsIn('openai', { data: [{ id: 'gpt-5.4-mini' }] })
     if (!model) throw new Error('listed')
     const known = withLearnt('openai', model)
     expect(known.efforts).not.toContain('max')
@@ -86,7 +78,7 @@ describe('OpenAI’s list', () => {
 })
 describe('a ChatGPT plan’s catalogue', () => {
   test('is the rows meant to be listed, in its own order, with what each row says', () => {
-    const models = planModels({
+    const models = modelsIn('chatgpt', {
       models: [
         {
           slug: 'gpt-6.1-sol',
@@ -112,7 +104,7 @@ describe('a ChatGPT plan’s catalogue', () => {
 })
 describe('a compatible server’s list', () => {
   test('reads whichever context field the server fills in, and offers effort only where advertised', () => {
-    const [router, studio, bare] = compatibleModels({
+    const [router, studio, bare] = modelsIn('compatible', {
       data: [
         {
           id: 'anthropic/claude-sonnet-5',
