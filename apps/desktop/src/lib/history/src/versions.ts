@@ -1,6 +1,6 @@
 import { unixLines } from '@orden/contracts'
 import { account, api } from '../../accounts/src/api'
-import { sha256, invoke, mustRead, type Reached } from '../../platform/src/api'
+import { sha256, invoke, mustRead, type Reached, quietly } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
 
 export interface Version {
@@ -21,7 +21,11 @@ export async function versionsOf(path: string): Promise<Version[]> {
   const { me } = account
   const id = sync.tracked(path)?.id
   if (!me || !id) return here
-  const theirs = await api.noteVersions(me, id).catch(() => ({ versions: [] }))
+  const theirs = await api.noteVersions(me, id).catch((error: unknown) => {
+    if (!here.length) throw error
+    quietly(error)
+    return { versions: [] }
+  })
   const hashes = new Map<string, Promise<string[]>>()
   const hashesOf = (copy: string) => {
     let held = hashes.get(copy)
@@ -31,7 +35,10 @@ export async function versionsOf(path: string): Promise<Version[]> {
           const lf = unixLines(words)
           return Promise.all([sha256(words), sha256(lf), sha256(lf.replace(/\n/g, '\r\n'))])
         },
-        () => [],
+        (error: unknown) => {
+          quietly(error)
+          return []
+        },
       )
       hashes.set(copy, held)
     }

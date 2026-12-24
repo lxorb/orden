@@ -1,6 +1,6 @@
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, SNAPSHOT_MINUTES, snapshotMinutes } from '../../snapshots/src/api'
-import { every, invoke, isRecord, Kept, versionKept } from '../../platform/src/api'
+import { every, invoke, isRecord, Kept, versionKept, quietly } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { failed, workspace } from '../../workspace/src/api'
 
@@ -73,7 +73,7 @@ class Recovery {
     this.taken = now
   }
   private async sweep() {
-    await invoke('purge_snapshots', { days: this.days }).catch(() => 0)
+    await invoke('purge_snapshots', { days: this.days }).catch(quietly)
   }
   private retime() {
     this.ticker?.()
