@@ -1130,6 +1130,8 @@ describe('chats', () => {
       expect(await find(thesis, 'tonight -reading')).toEqual([])
       const across = async (who: Key) =>
         (await ask<{ hits: { chat: string }[] }>(who, '/v2/chats/search?q=tonight')).json.hits.map((hit) => hit.chat)
+      at(201_000)
+      for (let made = 0; made < 60; made++) await newChat()
       expect(await across('linkReader')).toEqual([other, thesis])
       expect(await across('stranger')).toEqual([])
     })
