@@ -320,6 +320,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       const live = sessions.get(thread.id)
       if (!steered || !live || live.session.ended || !steers(kind)) return false
       await live.session.say({ kind: 'steer', text })
+      if (running.get(thread.id) !== steered) return false
       steered(text)
       return true
     },
