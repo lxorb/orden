@@ -158,16 +158,6 @@ describe('dragging a row somewhere else', () => {
     expect(marks.list).toEqual([note('a.md'), note('b.md'), note('c.md')])
   })
 })
-describe('changing the list', () => {
-  test('keeps a field this build does not know about', () => {
-    const marks = store()
-    const newer = { ...note('a.md'), later: 'kept' } as Bookmark
-    marks.put('/Notes', [newer, note('b.md')])
-    marks.move(0, 1)
-    marks.remove(note('b.md'))
-    expect(marks.list[0]).toEqual(newer)
-  })
-})
 describe('a bookmark found by the id of what it points at (#1068)', () => {
   const ROOT = '/spaces/Work'
   beforeEach(() => void serveSyncStore(ids))

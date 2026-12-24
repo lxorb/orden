@@ -1,3 +1,4 @@
+import { LONGEST_PATH, staysInside } from '@orden/markdown/paths'
 import { Hono } from 'hono'
 import {
   among,
@@ -5,11 +6,9 @@ import {
   isHash,
   isObject,
   listIn,
-  LONGEST_PATH,
   NOT_AN_OBJECT,
   objectBody,
   type SpaceFile,
-  staysInside,
 } from '../../../sync-server/src/api'
 import { fits, writeColumns } from './columns'
 import { atLeast, spaceOf } from './space'
