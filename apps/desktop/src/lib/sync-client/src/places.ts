@@ -813,19 +813,20 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       return !(await disk.exists(full(path)))
     }
   }
+  const gives = (one: EntryRow) => {
+    space.put(one, { local_path: '' })
+    moved.add(one)
+    if (one.kind !== 'folder' && !how.keeps(one.id)) how.forget(one.id)
+  }
   const left = (entry: EntryRow) => {
-    for (const one of entry.local_path ? withInside(entry) : []) {
-      space.put(one, { local_path: '' })
-      moved.add(one)
-      if (one.kind !== 'folder' && !how.keeps(one.id)) how.forget(one.id)
-    }
+    for (const one of entry.local_path ? withInside(entry) : []) gives(one)
   }
   const takes = async (entry: EntryRow) => {
     const path = entry.local_path
     const was = await toGo(entry)
-    const ids = withInside(entry).map((one) => one.id)
+    const stays = (one: EntryRow) => inHand(one.id) || space.paths().has(one.id)
     await places(entry, async (act) => {
-      if (!path || !was || entry.local_path !== path || ids.some(inHand)) return false
+      if (!path || !was || entry.local_path !== path || withInside(entry).some(stays)) return false
       const gone = act(entry.id, { t: 'remove', from: path }, (hands) =>
         removes(path, () => (was === 'folder' ? hands.rmdir(full(path)) : hands.remove(full(path), was))),
       )
@@ -891,6 +892,10 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   for (const entry of looked()) {
     if (!entry.local_path || wanted.has(entry.id) || busy(entry.id)) continue
     if (entry.kind !== 'folder' && how.keeps(entry.id)) continue
+    if (space.allHeldAt(entry.local_path).some((one) => wanted.get(one.id) === one.local_path)) {
+      gives(entry)
+      continue
+    }
     if (entry.kind === 'folder') await leavesFirst(entry.local_path)
     if (
       entry.kind === 'folder' &&
