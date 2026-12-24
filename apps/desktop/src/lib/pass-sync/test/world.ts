@@ -321,7 +321,7 @@ export class Window {
     const from = world?.n ?? 0
     await sync.refresh()
     await sync.refresh()
-    if (sync.state === 'synced') this.device.knows = Math.max(this.device.knows, from)
+    if (sync.state === 'synced' && this.pass.state === 'open') this.device.knows = Math.max(this.device.knows, from)
   }
   async adopted(): Promise<void> {
     for (const password of this.pass.conflict ? this.device.person.passwords : []) {
