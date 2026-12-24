@@ -398,8 +398,8 @@
             import('./lib/ai-providers/src/api'),
             rewritingStore(),
             import('./lib/agents/src/api').then((one) => one.agentStandIn()),
-          ]).then(([{ ai, vault, writeKey, readSecret }, { rewriting }, { standIn }]) => ({
-            agents: { standIn },
+          ]).then(([{ ai, vault, writeKey, readSecret }, { rewriting }, fake]) => ({
+            agents: { standIn: fake?.standIn },
             ai,
             aiChats: () => chatStore().then(({ chat }) => chat),
             aiVault: () => Promise.resolve({ vault, writeKey, readSecret }),
