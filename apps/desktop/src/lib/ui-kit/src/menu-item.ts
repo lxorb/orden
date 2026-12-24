@@ -21,7 +21,7 @@ export interface MenuAction {
 export type MenuItem = MenuAction & ({ icon: IconNode } | { dot: string })
 export const DIVIDER = null
 export type MenuEntry = MenuItem | typeof DIVIDER
-export interface MenuSubmenu {
+interface MenuSubmenu {
   label: string
   disabled?: boolean
   rows: MenuRow[]

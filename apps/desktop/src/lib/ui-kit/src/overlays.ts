@@ -3,14 +3,13 @@ import { judgeTouches } from './palm'
 import { layerHolds } from './portal'
 
 export const OPENED = 'data-opened'
-export const OPENS_WITHIN = 2000
+const OPENS_WITHIN = 2000
 interface Open {
   close: () => void
-  holds: Holds | null
+  holds: Holds | undefined
   from: Opener | null
   said: string | null
-  keepsFocus: boolean
-  peek: boolean
+  kind: 'layer' | 'beside' | 'peek'
   place: number
 }
 let places = 0
@@ -47,24 +46,16 @@ class Overlays {
     keepsFocus = false,
     place = nextPlace(),
   ): () => void {
-    return this.push({ close, holds: holds ?? null, from, said: null, keepsFocus, peek: false, place })
+    return this.push({ close, holds, from, kind: keepsFocus ? 'beside' : 'layer', place })
   }
   peek(close: () => void, holds?: Holds): () => void {
-    return this.push({
-      close,
-      holds: holds ?? null,
-      from: null,
-      said: null,
-      keepsFocus: false,
-      peek: true,
-      place: nextPlace(),
-    })
+    return this.push({ close, holds, from: null, kind: 'peek', place: nextPlace() })
   }
-  private push(entry: Open): () => void {
+  private push(given: Omit<Open, 'said'>): () => void {
+    const { from } = given
+    const entry: Open = { ...given, said: from?.getAttribute?.('aria-expanded') ?? null }
     placed(this.stack, entry)
-    const from = entry.from
     if (from?.setAttribute) {
-      entry.said = from.getAttribute?.('aria-expanded') ?? null
       from.setAttribute('aria-expanded', 'true')
       from.setAttribute(OPENED, '')
     }
@@ -103,10 +94,10 @@ class Overlays {
     return this.stack.length
   }
   get layers(): number {
-    return this.stack.filter((one) => !one.peek).length
+    return this.stack.filter((one) => one.kind !== 'peek').length
   }
   get keyed(): number {
-    return this.stack.filter((one) => !one.peek && !one.keepsFocus).length
+    return this.stack.filter((one) => one.kind === 'layer').length
   }
   opener(inside?: Element | null): Opener | null {
     const one = this.clicking
@@ -156,7 +147,7 @@ class Overlays {
     setTimeout(() => (this.fresh = false), 0)
   }
   away() {
-    for (let top = this.stack.at(-1); top?.holds && !top.keepsFocus; top = this.stack.at(-1)) this.shut(top)
+    for (let top = this.stack.at(-1); top?.holds && top.kind !== 'beside'; top = this.stack.at(-1)) this.shut(top)
   }
   private shut(one: Open) {
     this.stack.splice(this.stack.indexOf(one), 1)

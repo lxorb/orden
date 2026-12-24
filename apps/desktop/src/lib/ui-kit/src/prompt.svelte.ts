@@ -4,17 +4,6 @@ interface Held {
   title: string
   until?: AbortSignal
 }
-interface Ask extends Held {
-  value?: string
-  placeholder?: string
-  confirmLabel?: string
-}
-interface Confirm extends Held {
-  detail?: string
-  confirmLabel?: string
-  danger?: boolean
-  lands?: boolean
-}
 interface Choice {
   id: string
   label: string
@@ -24,17 +13,6 @@ interface Choice {
   lands?: boolean
   space?: { id: string | null; name: string }
   picture?: string
-}
-interface Choose extends Held {
-  detail?: string
-  options: Choice[]
-}
-interface Find extends Held {
-  options: Choice[]
-  placeholder?: string
-}
-interface Ticking {
-  tick: string
 }
 const PLAIN = {
   mode: 'text' as 'text' | 'confirm' | 'choose' | 'find',
@@ -50,6 +28,10 @@ const PLAIN = {
   ticked: false,
 }
 type Shown = typeof PLAIN
+type Ask = Held & Partial<Pick<Shown, 'value' | 'placeholder' | 'confirmLabel'>>
+type Confirm = Held & Partial<Pick<Shown, 'detail' | 'confirmLabel' | 'danger' | 'lands'>>
+type Choose = Held & { options: Choice[]; detail?: string }
+type Find = Held & { options: Choice[]; placeholder?: string }
 interface Answer {
   id: string
   ticked: boolean
@@ -59,7 +41,6 @@ interface Asked {
   resolve: (answer: Answer | null) => void
 }
 class Prompt implements Shown {
-  open = $state(false)
   mode = $state(PLAIN.mode)
   options = $state.raw(PLAIN.options)
   title = $state('')
@@ -71,15 +52,18 @@ class Prompt implements Shown {
   lands = $state(false)
   tick = $state('')
   ticked = $state(false)
-  private pending: Asked | null = null
+  private pending = $state.raw<Asked | null>(null)
   private waiting: Asked[] = []
+  get open() {
+    return this.pending !== null
+  }
   ask({ until, ...asked }: Ask): Promise<string | null> {
     return this.show({ mode: 'text', confirmLabel: 'Create', ...asked }, until).then((answer) => answer?.id ?? null)
   }
   confirm(options: Confirm): Promise<boolean> {
     return this.confirmTicking({ ...options, tick: '' }).then((answer) => answer !== null)
   }
-  confirmTicking({ until, ...asked }: Confirm & Ticking): Promise<{ ticked: boolean } | null> {
+  confirmTicking({ until, ...asked }: Confirm & { tick: string }): Promise<{ ticked: boolean } | null> {
     return this.show({ mode: 'confirm', confirmLabel: 'Confirm', ...asked }, until).then(
       (answer) => answer && { ticked: answer.ticked },
     )
@@ -87,7 +71,7 @@ class Prompt implements Shown {
   choose(options: Choose): Promise<string | null> {
     return this.chooseTicking({ ...options, tick: '' }).then((answer) => answer?.id ?? null)
   }
-  chooseTicking({ until, ...asked }: Choose & Ticking): Promise<Answer | null> {
+  chooseTicking({ until, ...asked }: Choose & { tick: string }): Promise<Answer | null> {
     return this.show({ mode: 'choose', ...asked }, until)
   }
   find({ until, ...asked }: Find): Promise<string | null> {
@@ -119,13 +103,11 @@ class Prompt implements Shown {
     if (this.pending) return
     const up = this.waiting.shift()
     if (!up) return
-    this.pending = up
     Object.assign(this, PLAIN, up.shown)
-    this.open = true
+    this.pending = up
   }
   private answer(answer: Answer | null) {
     const was = this.pending
-    this.open = false
     this.pending = null
     was?.resolve(answer)
     if (this.waiting.length) queueMicrotask(() => this.next())
