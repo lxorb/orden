@@ -1198,7 +1198,9 @@ class Chat implements Panel {
     this.saidEdit.end(id)
     this.queuedEdit.end(id)
     this.live.delete(id)
-    if (this.open?.id === id) this.newThread()
+    if (this.open?.id !== id) return
+    this.open = null
+    this.newThread()
   }
 }
 export const chat = new Chat()
