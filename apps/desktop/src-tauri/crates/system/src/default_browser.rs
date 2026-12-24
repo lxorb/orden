@@ -258,7 +258,9 @@ mod platform {
         let Some(now) = ENTRIES.into_iter().find(|entry| on_disk(entry)) else {
             return;
         };
-        for list in crate::former_desktop::lists(dirs::config_dir(), dirs::data_dir()) {
+        let own = dirs::config_dir().map(|dir| dir.join("mimeapps.list"));
+        let older = dirs::data_dir().map(|dir| dir.join("applications/mimeapps.list"));
+        for list in own.into_iter().chain(older) {
             if let Err(trouble) = crate::former_desktop::carried(&list, now) {
                 orden_base::logs::say(app, "warn", &format!("default apps: {trouble}"));
             }
@@ -442,18 +444,20 @@ mod tests {
         assert!(!config.contains("fileAssociations"));
     }
     #[cfg(windows)]
+    struct Scratch(String);
+    #[cfg(windows)]
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = windows_registry::CURRENT_USER.remove_tree(&self.0);
+        }
+    }
+    #[cfg(windows)]
     #[test]
     fn a_registration_is_whole_until_a_value_or_its_program_goes() {
         use super::platform::{whole, write};
         use windows_registry::CURRENT_USER;
 
-        struct Scratch(&'static str);
-        impl Drop for Scratch {
-            fn drop(&mut self) {
-                let _ = CURRENT_USER.remove_tree(self.0);
-            }
-        }
-        let scratch = Scratch(r"Software\orden-tests");
+        let scratch = Scratch(r"Software\orden-tests".to_owned());
         let at = format!(r"{}\default-browser-{}", scratch.0, std::process::id());
         let root = CURRENT_USER.create(&at).expect("a test key");
         let exe = std::env::current_exe().expect("this test's own program");
@@ -474,14 +478,8 @@ mod tests {
         use super::platform::handler_of;
         use windows_registry::CURRENT_USER;
 
-        struct Scratch(String);
-        impl Drop for Scratch {
-            fn drop(&mut self) {
-                let _ = CURRENT_USER.remove_tree(format!(r"Software\Classes\{}", self.0));
-            }
-        }
         let scheme = format!("orden-test-{}", std::process::id());
-        let scratch = Scratch(scheme.clone());
+        let scratch = Scratch(format!(r"Software\Classes\{scheme}"));
         assert_eq!(handler_of(&scheme), None, "a scheme nothing registered");
         let key =
             CURRENT_USER.create(format!(r"Software\Classes\{scheme}")).expect("a test scheme");

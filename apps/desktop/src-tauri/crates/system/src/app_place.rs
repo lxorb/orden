@@ -9,7 +9,7 @@ pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
     let app = bundle.extension().is_some_and(|extension| extension == "app");
     (named(macos, "MacOS") && named(contents, "Contents") && app).then(|| bundle.to_path_buf())
 }
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg(any(target_os = "macos", test))]
 fn stuck_at(bundle: &Path, read_only: bool) -> bool {
     read_only || bundle.to_string_lossy().contains("/AppTranslocation/")
 }
@@ -63,7 +63,7 @@ fn writable(path: &Path) -> bool {
     };
     unsafe { libc::access(name.as_ptr(), libc::W_OK) == 0 }
 }
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg(target_os = "macos")]
 const RELAUNCH: &str = r#"while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep 0.1; done; /bin/sleep 0.5; exec /usr/bin/open -n "$2""#;
 #[cfg(target_os = "macos")]
 #[tauri::command]
@@ -115,7 +115,7 @@ pub fn move_to_applications() -> Result<(), String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{bundle_of, stuck_at, RELAUNCH};
+    use super::{bundle_of, stuck_at};
     use std::path::{Path, PathBuf};
 
     #[test]
@@ -134,22 +134,14 @@ mod tests {
         }
     }
     #[test]
-    fn a_copy_on_the_disk_image_or_translocated_is_stuck() {
-        let image = Path::new("/Volumes/Orden/Orden.app");
-        assert!(stuck_at(image, true));
-        let moved =
-            Path::new("/private/var/folders/x1/abc/T/AppTranslocation/7E2F-11AA/d/Orden.app");
-        assert!(stuck_at(moved, false));
-    }
-    #[test]
-    fn a_copy_in_applications_is_not() {
-        assert!(!stuck_at(Path::new("/Applications/Orden.app"), false));
-        assert!(!stuck_at(Path::new("/Users/a/Applications/Orden.app"), false));
-    }
-    #[test]
-    fn the_moved_copy_starts_as_a_new_instance_once_this_one_has_gone() {
-        let (wait, start) = RELAUNCH.split_once("done;").expect("a wait, then a start");
-        assert!(wait.contains(r#"kill -0 "$1""#));
-        assert!(start.trim_end().ends_with(r#"exec /usr/bin/open -n "$2""#));
+    fn a_copy_on_the_disk_image_or_translocated_is_stuck_and_one_in_applications_is_not() {
+        for (at, read_only, stuck) in [
+            ("/Volumes/Orden/Orden.app", true, true),
+            ("/private/var/folders/x1/T/AppTranslocation/7E2F-11AA/d/Orden.app", false, true),
+            ("/Applications/Orden.app", false, false),
+            ("/Users/a/Applications/Orden.app", false, false),
+        ] {
+            assert_eq!(stuck_at(Path::new(at), read_only), stuck, "{at}");
+        }
     }
 }

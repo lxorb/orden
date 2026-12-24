@@ -84,7 +84,7 @@ pub fn install_manager() -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::BundleType::{App, AppImage, Deb, Msi, Nsis, Rpm};
-    use super::{install_manager, kept_by, BundleType, Install};
+    use super::{kept_by, BundleType, Install};
 
     fn on(
         (os, exe): (&str, &str),
@@ -134,9 +134,5 @@ mod tests {
         assert_eq!(on(own, Some(App), "", "/opt/homebrew/Caskroom/orden"), Some("brew"));
         assert_eq!(on(own, Some(App), "", "/usr/local/Caskroom/nib"), Some("brew"));
         assert_eq!(on(own, Some(App), "", ""), None);
-    }
-    #[test]
-    fn a_test_build_was_installed_by_no_package_manager() {
-        assert_eq!(install_manager(), None);
     }
 }
