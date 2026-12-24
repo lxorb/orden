@@ -128,3 +128,16 @@ test('old settings stay where they are while the storage has no room for the rec
   carryKeys(held)
   expect(Object.fromEntries(held.items)).toEqual({ 'orden:look-holder': 'a' })
 })
+test('usage data becomes one record', () => {
+  const held = new Held()
+  held.setItem('orden:usage-help', 'true')
+  held.setItem('orden:usage-install', '"f0"')
+  held.setItem('orden:usage-days', '{}')
+  held.setItem('orden:usage-queue', '[]')
+  held.setItem('orden:usage-pinged', '"2026-01-15"')
+  carryKeys(held)
+  expect([...held.items]).toEqual([
+    ['orden:usage-help', 'true'],
+    ['orden:usage', '{"install":"f0","days":{},"queue":[],"pinged":"2026-01-15"}'],
+  ])
+})

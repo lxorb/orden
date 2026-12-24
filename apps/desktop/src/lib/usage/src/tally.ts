@@ -1,17 +1,9 @@
 import { dayOf, settingName, usageName, type UsageStartup, type UsageVia } from '@orden/sync-core'
-import { EMPTY, type Tallies, type Tally, usageChoice } from './choice.svelte'
+import { EMPTY, type Tally, usageChoice } from './choice.svelte'
 
-export function takeTallies(before: string): Tallies {
-  const all = Object.entries(usageChoice.days.value)
-  const taken = all.filter(([day]) => day < before)
-  if (taken.length)
-    usageChoice.days.change((days) => Object.fromEntries(Object.entries(days).filter(([day]) => day >= before)))
-  return Object.fromEntries(taken)
-}
 function count(make: (tally: Tally) => Partial<Tally>): void {
   const day = dayOf(Date.now())
-  usageChoice.days.change((days) => {
-    if (!usageChoice.helping) return days
+  usageChoice.count((days) => {
     const tally = days[day] ?? EMPTY
     return { ...days, [day]: { ...tally, ...make(tally) } }
   })

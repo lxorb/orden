@@ -30,6 +30,7 @@ const JOINED: Readonly<Record<string, readonly (readonly [old: string, part: str
     ...OWED.map((group) => [`orden:${group}-owed`, 'owed', group] as const),
     ...OWED.map((group) => [`orden:${group}-owed:holder`, 'holder', group] as const),
   ],
+  'orden:usage': ['install', 'days', 'queue', 'pinged'].map((part) => [`orden:usage-${part}`, part] as const),
 }
 const readAs: Readonly<Record<string, (text: string) => unknown>> = { holder: (who) => who, owed: byWho }
 function put(storage: Storage, key: string, value: string): boolean {

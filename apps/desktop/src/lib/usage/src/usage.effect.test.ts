@@ -2,8 +2,7 @@ import { dayOf, usageEventOf, type UsageEvent } from '@orden/sync-core'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
 
-const DAYS = 'orden:usage-days'
-const QUEUE = 'orden:usage-queue'
+const USAGE = 'orden:usage'
 const A_DAY = 24 * 60 * 60 * 1000
 beforeEach(() => {
   localStorage.clear()
@@ -19,7 +18,8 @@ async function aWindow() {
   const tally = await import('./tally')
   const queue = await import('./queue')
   const { ApiError } = await import('../../accounts/src/api')
-  return { usageChoice, ...tally, ...queue, ApiError }
+  const enqueue = (events: UsageEvent[]) => usageChoice.change((was) => ({ queue: queue.queued(was.queue, events) }))
+  return { usageChoice, ...tally, ...queue, enqueue, ApiError }
 }
 const asRelease = () =>
   vi.doMock('./queue', () => ({
@@ -27,7 +27,7 @@ const asRelease = () =>
   }))
 const today = () => dayOf(Date.now())
 const written = () => elapse(2000)
-const kept = (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown
+const kept = () => JSON.parse(localStorage.getItem(USAGE) ?? '{}') as { days?: object; queue?: unknown }
 const tellWindows = (key: string) => window.dispatchEvent(new StorageEvent('storage', { key }))
 const common = {
   v: 1 as const,
@@ -54,7 +54,7 @@ describe('the day’s tally', () => {
     changed('general.searchEngine', 'duckduckgo')
     changed('general.shell', '/home/anna/bin/fish')
     await written()
-    expect(kept(DAYS)).toMatchObject({
+    expect(kept().days).toMatchObject({
       [today()]: {
         commands: { 'palette.export': { palette: 2, shortcut: 1 }, space: { palette: 1 } },
         settings: {
@@ -72,14 +72,14 @@ describe('the day’s tally', () => {
     one.ran('print', 'menu')
     other.ran('print', 'menu')
     await written()
-    expect(kept(DAYS)).toMatchObject({ [day]: { commands: { print: { menu: 2 } } } })
-    tellWindows(DAYS)
+    expect(kept().days).toMatchObject({ [day]: { commands: { print: { menu: 2 } } } })
+    tellWindows(USAGE)
     vi.setSystemTime(Date.now() + A_DAY)
-    expect(one.takeTallies(today())).toMatchObject({ [day]: { commands: { print: { menu: 2 } } } })
+    one.usageChoice.change(() => ({ days: {} }))
     await written()
     other.ran('print', 'menu')
     await written()
-    expect(Object.keys(kept(DAYS) as object)).toEqual([today()])
+    expect(Object.keys(kept().days ?? {})).toEqual([today()])
   })
 })
 describe('nothing private is ever sent', () => {
@@ -105,7 +105,7 @@ describe('nothing private is ever sent', () => {
       spent('features', one)
     }
     await written()
-    const text = (localStorage.getItem(DAYS) ?? '').toLowerCase()
+    const text = (localStorage.getItem(USAGE) ?? '').toLowerCase()
     expect(text).toContain('print')
     for (const one of PRIVATE) expect(text).not.toContain(one.toLowerCase())
   })
@@ -151,7 +151,8 @@ describe('usage data turned off', () => {
     there.ran('print', 'menu')
     there.enqueue([ping()])
     await written()
-    expect([kept('orden:usage-install'), kept(DAYS), kept(QUEUE)]).toEqual([null, {}, []])
+    expect(localStorage.getItem(USAGE)).toBeNull()
+    localStorage.setItem(USAGE, JSON.stringify({ install: id }))
     const { usageChoice } = await aWindow()
     expect(usageChoice.helping).toBe(false)
     usageChoice.setHelping(true)
@@ -165,7 +166,7 @@ describe('the queue', () => {
     enqueue([yesterday])
     await flush(() => Promise.reject(new TypeError('offline')))
     await flush(() => Promise.reject(new ApiError(503, 'later', null)))
-    expect(kept(QUEUE)).toEqual([yesterday])
+    expect(kept().queue).toEqual([yesterday])
     const sent: unknown[] = []
     await flush((events) => {
       sent.push(...events)
@@ -174,13 +175,13 @@ describe('the queue', () => {
       return Promise.reject(new ApiError(400, 'no', null))
     })
     expect(sent).toEqual([yesterday, ping()])
-    expect(kept(QUEUE)).toEqual([ping()])
+    expect(kept().queue).toEqual([ping()])
   })
   test('holds one event of a kind a day, nothing too old, and never more than its size', async () => {
     const { enqueue, MOST_QUEUED } = await aWindow()
     enqueue([ping(), ping(dayOf(Date.now() - 40 * A_DAY))])
     enqueue([ping()])
-    expect(kept(QUEUE)).toEqual([ping()])
+    expect(kept().queue).toEqual([ping()])
     expect(MOST_QUEUED).toBe(62)
   })
 })
@@ -202,7 +203,7 @@ test('a minute counts while the window is in front, though a website in it has t
   stop()
   vi.doUnmock('./queue')
   vi.unstubAllGlobals()
-  expect(kept(DAYS)).toMatchObject({ [today()]: { features: { 'panel-tree': 2 } } })
+  expect(kept().days).toMatchObject({ [today()]: { features: { 'panel-tree': 2 } } })
 })
 describe('which builds send', () => {
   test('only a build made as a release that nothing holds back', async () => {
@@ -224,7 +225,7 @@ describe('which builds send', () => {
     }
     await twoHours()
     expect(posted).not.toHaveBeenCalled()
-    expect(localStorage.getItem(QUEUE)).toBeNull()
+    expect(localStorage.getItem(USAGE)).toBeNull()
     vi.stubGlobal('__ORDEN_RELEASE__', 'unstable')
     localStorage.setItem('orden:channel', 'stable')
     asRelease()
@@ -240,7 +241,7 @@ describe('which builds send', () => {
         .filter(([url]) => url.endsWith('/v1/usage'))
         .flatMap(([, { body }]) => (JSON.parse(body) as { events: UsageEvent[] }).events)
       expect(events.map((one) => one.app.channel)).toEqual(['unstable'])
-      expect(kept(QUEUE)).toEqual([])
+      expect(kept().queue).toEqual([])
     } finally {
       vi.doUnmock('./system')
       vi.doUnmock('./queue')

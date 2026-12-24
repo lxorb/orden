@@ -6,9 +6,7 @@ import {
   systemFacts,
   systemLocale,
   log,
-  amend,
   oneAtATime,
-  stored,
   isDesktop,
   isMobile,
   isNative,
@@ -16,11 +14,10 @@ import {
 } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Tally, usageChoice } from './choice.svelte'
-import { enqueue, flush, release, sendable } from './queue'
+import { flush, queued, release, sendable } from './queue'
 import { commonOf } from './system'
-import { started, spent, takeTallies } from './tally'
+import { started, spent } from './tally'
 
-const USAGE_PINGED = 'orden:usage-pinged'
 const A_MINUTE = 60 * 1000
 const AN_HOUR = 60 * A_MINUTE
 const FIRST_SEND = 30 * 1000
@@ -71,10 +68,16 @@ function checked(event: UsageEvent): UsageEvent[] {
 function roll(): void {
   if (!usageChoice.helping) return
   const today = dayOf(Date.now())
-  const days = Object.entries(takeTallies(today)).map(([day, tally]) => dayEvent(day, tally))
-  const pings: UsageEvent[] = stored(USAGE_PINGED) === today ? [] : [{ ...common(), kind: 'daily', day: today }]
-  if (days.length || pings.length) enqueue([...pings, ...days].flatMap(checked))
-  if (pings.length) amend(USAGE_PINGED, () => today)
+  const { days, pinged } = usageChoice.now
+  const past = Object.entries(days).filter(([day]) => day < today)
+  const pings: UsageEvent[] = pinged === today ? [] : [{ ...common(), kind: 'daily', day: today }]
+  if (!past.length && !pings.length) return
+  const events = [...pings, ...past.map(([day, tally]) => dayEvent(day, tally))].flatMap(checked)
+  usageChoice.change((was) => ({
+    days: Object.fromEntries(Object.entries(was.days).filter(([day]) => day >= today)),
+    queue: queued(was.queue, events),
+    pinged: today,
+  }))
 }
 const sendQueued = oneAtATime(() => flush((events) => request('/v1/usage', { body: { events } })))
 const inFront = (): Promise<boolean> =>
