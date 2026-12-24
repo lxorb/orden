@@ -158,3 +158,16 @@ test('what is typed into the first of two equal tables stays in it, after the fi
   const lines = view.state.doc.toString().split('\n')
   expect(lines.flatMap((line, at) => (line.includes('Ann') ? [at] : []))).toEqual([6])
 })
+test.each(['a | b c', 'a | b c |', '> a | b c'])('typing in the heading %j stays in its cell', (header) => {
+  const lead = header.startsWith('>') ? '> ' : ''
+  const doc = `${header}\n${lead}--- | ---\n${lead}1 | 2\n\nend`
+  const view = createEditor({ parent: document.body, doc, selection: { anchor: doc.length } })
+  open.push(view)
+  forceParsing(view, doc.length, 10_000)
+  const heading = view.dom.querySelector<HTMLElement>('th[data-column="1"]')
+  if (!heading) throw new Error('no heading')
+  typed(heading, 'b xc')
+  flushTableEdits()
+  expect(view.state.doc.line(1).text).toBe(`${lead}| a   | b xc |`)
+  expect(document.activeElement).toBe(heading)
+})

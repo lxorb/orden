@@ -239,9 +239,9 @@ export class TableView {
   track(changes: ChangeSet, doc: Text) {
     const { start } = this
     if (start === null) return
-    const exact = changes.mapPos(start, 1, MapMode.TrackAfter)
+    const exact = this.expected ? changes.mapPos(start, -1) : changes.mapPos(start, 1, MapMode.TrackAfter)
     if (exact !== null) {
-      this.start = exact
+      this.start = doc.lineAt(exact).from
       return
     }
     this.start = null
