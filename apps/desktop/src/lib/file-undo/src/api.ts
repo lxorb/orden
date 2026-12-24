@@ -1,5 +1,5 @@
-export { type Act } from './acts'
 export {
+  type Act,
   type Binning,
   type Copied,
   type FileAction,
@@ -7,6 +7,7 @@ export {
   type FileStep,
   headOf,
   type Kept,
+  newCause,
   type Outside,
   type OutsideStep,
   type OutsideTicket,

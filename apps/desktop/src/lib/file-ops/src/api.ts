@@ -1,10 +1,10 @@
-import type { SyncFileKind, SyncFileOp } from '@orden/contracts'
+import type { Cause, SyncFileKind, SyncFileOp } from '@orden/contracts'
 import { log, relativeTo, samePath, within } from '../../platform/src/api'
 
 export { inFlight, landing, onLanded } from './landing'
 export type Kind = SyncFileKind
 export type FileOp = SyncFileOp
-export type Follower = (op: FileOp) => unknown
+export type Follower = (op: FileOp, cause?: Cause | null) => unknown
 export type Doer = (op: FileOp, run: () => Promise<unknown>) => Promise<void>
 export class FileOps {
   private readonly followers = new Set<Follower>()
@@ -23,11 +23,11 @@ export class FileOps {
     this.followers.add(follower)
     return () => this.followers.delete(follower)
   }
-  async tell(op: FileOp): Promise<void> {
+  async tell(op: FileOp, cause?: Cause | null): Promise<void> {
     const waiting: Promise<unknown>[] = []
     for (const follower of this.followers) {
       try {
-        const left = follower(op)
+        const left = follower(op, cause)
         if (left instanceof Promise) waiting.push(left.catch((error: unknown) => failed(op, error)))
       } catch (error) {
         failed(op, error)

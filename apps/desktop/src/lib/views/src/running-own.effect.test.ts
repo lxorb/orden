@@ -1,6 +1,6 @@
 import type { Row } from '@orden/bases'
 import { withProperties } from '@orden/bases/agent'
-import { providePort } from '@orden/contracts'
+import { type Cause, providePort } from '@orden/contracts'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { tick } from 'svelte'
 import { stillWriting, written } from '../../parting/src/api'
@@ -21,36 +21,37 @@ const rowsIn = (path: string): Row[] => {
   return text === undefined ? [] : noteRowsOf(SPACE, path, text)
 }
 vi.mock('../../workspace/src/api', () => ({
-  writeUnasked: async (_ws: unknown, changes: { path: string; make: (now: string) => string | null }[]) => {
+  writeUnasked: async (_ws: unknown, changes: { path: string; make: Make }[], { cause }: { cause: Cause }) => {
     if (disk.full) return { written: 0, left: changes.map((one) => one.path), owed: [] }
     if (disk.busy) {
       disk.busy = false
       disk.owes = () => {
         disk.owes = null
-        for (const { path, make } of changes) rewritten(path.slice(ROOT.length + 1), make)
+        for (const { path, make } of changes) rewritten(path.slice(ROOT.length + 1), make, cause)
       }
       return { written: changes.length, left: [], owed: changes.map((one) => one.path) }
     }
-    for (const { path, make } of changes) rewritten(path.slice(ROOT.length + 1), make)
+    for (const { path, make } of changes) rewritten(path.slice(ROOT.length + 1), make, cause)
     return { written: changes.length, left: [], owed: [] }
   },
   notWritten: (left: string[]) => `${left.join()} could not be written.`,
   workspace: {
     spaces: [SPACE],
-    documentAt: () => ({ dirty: disk.owes !== null }),
+    documentAt: () => null,
     tabs: [],
     get files() {
       return [...files.keys()].map((path) => ({ path, name: path.split('/').at(-1) }))
     },
     activeSpace: SPACE,
-    move: async (from: string, to: string) => {
-      const [was, now] = [from.slice(ROOT.length + 1), `${to}/${from.split('/').at(-1)}`.slice(ROOT.length + 1)]
-      const rows = rowsIn(was)
-      notes.set(now, notes.get(was) ?? '')
-      notes.delete(was)
-      moved.push(now)
-      heardChange({ root: ROOT, path: now, removed: [], added: rowsIn(now), from: { root: ROOT, path: was, rows } })
-    },
+    move: (path: string, to: string) =>
+      undone.step(async (cause) => {
+        const [was, now] = [path.slice(ROOT.length + 1), `${to}/${path.split('/').at(-1)}`.slice(ROOT.length + 1)]
+        const from = { root: ROOT, path: was, rows: rowsIn(was) }
+        notes.set(now, notes.get(was) ?? '')
+        notes.delete(was)
+        moved.push(now)
+        heardChange({ root: ROOT, path: now, removed: [], added: rowsIn(now), from, cause })
+      }),
   },
 }))
 vi.mock('../../gates/src/api', () => ({ basesOn: () => true }))
@@ -71,10 +72,11 @@ vi.mock('../../platform/src/api', () => ({
 }))
 vi.mock('../../notify/src/api', () => ({ notify: (_base: string, words: string) => told.push(words) }))
 let heardChange: (change: OwnChange) => void
-function rewritten(path: string, make: (now: string) => string | null) {
+type Make = (now: string) => string | null
+function rewritten(path: string, make: Make, cause?: Cause) {
   const removed = rowsIn(path)
   notes.set(path, make(notes.get(path) ?? '') ?? '')
-  heardChange({ root: ROOT, path, removed, added: rowsIn(path) })
+  heardChange({ root: ROOT, path, removed, added: rowsIn(path), cause })
 }
 const edited = (path: string, change: Record<string, never>) => rewritten(path, (now) => withProperties(now, change))
 const sets = (path: string, status: string) => edited(path, { status } as never)
@@ -90,6 +92,7 @@ const BASES = {
   Told: rules(when('Told', '      notify: Told\n')),
 }
 for (const [name, text] of Object.entries(BASES)) files.set(`${ROOT}/${name}.base`, text)
+const { undone } = (await import('../../workspace/src/api')).workspace
 await (await import('./api')).startRunner()
 await tick()
 beforeEach(() => {

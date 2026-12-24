@@ -1,5 +1,5 @@
 import { canWriteAt } from '../../sharing/src/api'
-import { type Saved, unawaited, type Was, WriteRefused } from '@orden/contracts'
+import { type Cause, type Saved, unawaited, type Was, WriteRefused } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { pairOf } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
@@ -26,7 +26,13 @@ const DEFERRED = { kind: 'deferred' } as const
 type Missed = Extract<Said, { kind: 'missed' }>
 type Told =
   | Exclude<Saved, { kind: 'written' }>
-  | { readonly kind: 'written'; readonly words: string; readonly at: string; readonly fresh: boolean }
+  | {
+      readonly kind: 'written'
+      readonly words: string
+      readonly at: string
+      readonly fresh: boolean
+      readonly cause: Cause | null | undefined
+    }
   | { readonly kind: 'placed'; readonly at: string }
 interface Write {
   readonly note: NoteDoc
@@ -175,7 +181,7 @@ export class Saving {
     const left = this.steps.get(note)
     if (left?.owes === 'write') (untried(left) ? this.soon : this.retry)()
     if (said.kind === 'written') {
-      await this.wrote(note, said.at, said.words, made, said.fresh).catch((error: unknown) => {
+      await this.wrote(note, said, made).catch((error: unknown) => {
         log('error', `save: after ${said.at} was written - ${String(error)}`)
       })
     }
@@ -328,13 +334,15 @@ export class Saving {
       return down(words, was)
     })
     if (landed === null) return note.path === null ? { kind: 'gone', why: 'its file went' } : DEFERRED
-    note.written(path, nameOf(path), landed.revision)
-    return { kind: 'written', words: landed.words, at: path, fresh }
+    const cause = note.written(path, nameOf(path), landed.revision)
+    return { kind: 'written', words: landed.words, at: path, fresh, cause }
   }
-  private async wrote(note: NoteDoc, path: string, content: string, made: boolean, fresh: boolean) {
+  private async wrote(note: NoteDoc, said: Extract<Told, { kind: 'written' }>, made: boolean) {
+    const { at: path, words: content, fresh, cause } = said
     if (!note.dirty) this.ws.wroteAll(path, note.share, content)
     const before = note.live.withoutOwn()
-    links.noteSaved(path, content, fresh && !made ? 'here' : { before: made ? null : before, after: note.text })
+    const by = fresh && !made ? 'here' : { before: made ? null : before, after: note.text }
+    links.noteSaved(path, content, by, cause)
     if (/\.css$|snippets\.json$/.test(path)) {
       const [{ choices }, { theme }] = await Promise.all([import('../../modes/src/api'), import('../../theme/src/api')])
       await Promise.all([choices.loadSnippets(), theme.reload()])

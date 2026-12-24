@@ -62,7 +62,7 @@ import { tagUnder } from '@orden/scan/search/tags'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { frontOf } from '@orden/markdown/front-matter'
 import { elsewhere } from './marks-elsewhere.svelte'
-import { needPort, type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
+import { type Cause, needPort, type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, services } from './services'
 import { carried, filesByName, type Found, grouped, Told } from './told'
 
@@ -104,8 +104,11 @@ export type Saved = 'arrived' | 'here' | { before: string | null; after: string 
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, never rendered
 export const hearing = new Set<(path: string, content: string, by: Saved) => void>()
 const showing: ((root: string) => void)[] = []
-const owning: ((root: string, note: ScannedNote, was?: ScannedNote | null) => void)[] = []
-const moving: ((from: string, to: string, own: boolean) => boolean)[] = []
+interface Own {
+  cause?: Cause | null | undefined
+}
+const owning: ((root: string, note: ScannedNote, was?: ScannedNote | null, cause?: Own['cause']) => void)[] = []
+const moving: ((from: string, to: string, own: Own | null) => boolean)[] = []
 export interface Rebasing {
   was: string
   now: string
@@ -473,17 +476,17 @@ class Links {
     this.version++
     if (this.top) this.top.version++
   }
-  noteSaved(path: string, content: string, by: Saved = 'arrived') {
+  noteSaved(path: string, content: string, by: Saved = 'arrived', cause?: Own['cause']) {
     this.heard(path, content, by)
-    for (const other of this.kept.values()) other.saved(path, content, by)
-    if (this.relative(path)) this.saved(path, content, by)
+    for (const other of this.kept.values()) other.saved(path, content, by, cause)
+    if (this.relative(path)) this.saved(path, content, by, cause)
     else elsewhere.saved(path, content)
   }
-  private saved(path: string, content: string, by: Saved) {
+  private saved(path: string, content: string, by: Saved, cause: Own['cause']) {
     const relative = this.relative(path)
     if (!relative || isHiddenPath(relative)) return
     const { told } = this
-    const first = () => toldHere(told, relative, content, by)
+    const first = () => toldHere(told, relative, content, by, cause)
     if (isNative && told.notes.get(relative)?.path !== relative) {
       unawaited(
         this.told.arrive(relative, async () =>
@@ -548,9 +551,10 @@ class Links {
     if (relative) this.carry(relative, null)
   }
   async cameBack(path: string, folder: boolean, by: Saved = 'here'): Promise<void> {
-    await Promise.all([this, ...this.kept.values()].map((one) => one.back(path, folder, by, by !== 'arrived')))
+    const own = by === 'arrived' ? null : {}
+    await Promise.all([this, ...this.kept.values()].map((one) => one.back(path, folder, by, own)))
   }
-  private async back(path: string, folder: boolean, by: Saved, own: boolean): Promise<void> {
+  private async back(path: string, folder: boolean, by: Saved, own: Own | null): Promise<void> {
     const relative = this.relative(path)
     if (!relative || isHiddenPath(relative)) return
     const { told } = this
@@ -558,7 +562,7 @@ class Links {
       const heard = (content: string) => this.heard(path, content, by)
       const found = await (folder ? folderBack(path, relative) : fileBack(told, path, relative, heard))
       const first = () => {
-        for (const note of found?.notes ?? []) tellOwn(told, note)
+        for (const note of found?.notes ?? []) tellOwn(told, note, undefined, own?.cause)
       }
       return found && own ? { ...found, first } : found
     })
@@ -568,7 +572,7 @@ class Links {
     to: string,
     folder: boolean,
     by: Saved = 'here',
-    own = by !== 'arrived',
+    own: Own | null = by === 'arrived' ? null : {},
   ): Promise<void> | undefined {
     const was = this.relative(from)
     const now = this.relative(to)
@@ -589,7 +593,7 @@ class Links {
     const root = this.root
     return root ? within(root, path) : null
   }
-  follow(op: SyncFileOp): Promise<void> | undefined {
+  follow(op: SyncFileOp, cause?: Own['cause']): Promise<void> | undefined {
     elsewhere.forget(op.op === 'moved' ? op.from : op.path)
     if (op.op === 'moved') elsewhere.forget(op.to)
     if (op.kind === 'space') {
@@ -601,14 +605,14 @@ class Links {
         unawaited(this.catchUp(op.to))
       }
     }
-    let own = !op.arrived
-    if (op.op === 'moved' && this === links) for (const hear of moving) if (hear(op.from, op.to, own)) own = false
+    let own: Own | null = op.arrived ? null : { cause }
+    if (op.op === 'moved' && this === links) for (const hear of moving) if (hear(op.from, op.to, own)) own = null
     if (op.kind === 'space') return undefined
     const by = op.arrived ? 'arrived' : 'here'
     const following = [this, ...this.kept.values()].flatMap((one) => one.followed(op, by, own) ?? [])
     return following.length ? Promise.all(following).then(() => undefined) : undefined
   }
-  private followed(op: SyncFileOp, by: Saved, own: boolean): Promise<void> | undefined {
+  private followed(op: SyncFileOp, by: Saved, own: Own | null): Promise<void> | undefined {
     if (op.op === 'moved' && this.crossed(op.from, op.to)) {
       if (this.relative(op.to) !== null) return this.back(op.to, op.kind === 'folder', by, own)
       this.noteGone(op.from)
@@ -1120,14 +1124,14 @@ function wordsOf(
       return { files }
   }
 }
-function tellOwn({ root }: Told, note: ScannedNote, was?: ScannedNote | null) {
-  if (root !== null && isMarkdownPath(note.path)) for (const hear of owning) hear(root, note, was)
+function tellOwn({ root }: Told, note: ScannedNote, was: ScannedNote | null | undefined, cause: Own['cause']) {
+  if (root !== null && isMarkdownPath(note.path)) for (const hear of owning) hear(root, note, was, cause)
 }
-function toldHere(told: Told, relative: string, content: string, by: Saved) {
+function toldHere(told: Told, relative: string, content: string, by: Saved, cause: Own['cause']) {
   if (by === 'arrived' || !isMarkdownPath(relative)) return
   const read = (words: string) => ({ ...noteRead(relative, words), stamp: stampNow(told, relative, words) })
-  if (by === 'here') tellOwn(told, read(content))
-  else tellOwn(told, read(by.after), by.before === null ? null : read(by.before))
+  if (by === 'here') tellOwn(told, read(content), undefined, cause)
+  else tellOwn(told, read(by.after), by.before === null ? null : read(by.before), cause)
 }
 function stampNow(told: Told, relative: string, content: string): Stamp {
   const now = Date.now()

@@ -78,7 +78,8 @@ export async function addNote(base: Base, at: number, file: string | null, made:
   if (words === null) return null
   const props = withTemplate(words, joinedProperties(place.properties, askedProperties(made.properties)))
   Object.assign(props, await idFor(base, space))
-  const path = await asked(() => writeNewNote(joinPath(dir, name), withProperties(words, props)))
+  const text = withProperties(words, props)
+  const path = await asked(() => writeNewNote(joinPath(dir, name), text, (at) => workspace.undone.made(at)))
   if (path === null) return null
   await workspace.loadTree()
   await workspace.fileCame(path, 'file', null)

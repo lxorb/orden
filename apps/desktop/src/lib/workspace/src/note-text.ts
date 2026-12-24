@@ -1,5 +1,5 @@
 import { canWriteAt } from '../../sharing/src/api'
-import { type Entry, SomeUnwritten } from '@orden/contracts'
+import { type Cause, type Entry, SomeUnwritten } from '@orden/contracts'
 import { todayOf } from '@orden/markdown/days'
 import { oneEdit } from '@orden/markdown/edits'
 import { rowsOf } from '@orden/markdown/links'
@@ -11,7 +11,7 @@ import { type Change, changeOf } from '@orden/scan/search/replace'
 import { changeText, type HoldsOpen, type Make, unwritten } from '../../file-writes/src/api'
 import type { Space } from './workspace.svelte'
 import type { NoteDoc } from '../../documents/src/api'
-import type { Act, FileAction, FileActions } from '../../file-undo/src/api'
+import { type FileAction, type FileActions, newCause } from '../../file-undo/src/api'
 import { links } from '../../link-index/src/api'
 
 export interface HoldsNotes extends HoldsOpen {
@@ -62,7 +62,7 @@ type Undone = Extract<FileAction, { kind: 'replace' }>['notes'][number]
 export interface Keeping {
   snapshot?: boolean
   undoable?: boolean
-  act?: Act
+  cause?: Cause
   anyFile?: boolean
   throughLocks?: boolean
 }
@@ -92,7 +92,7 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
   )
   if (!writable.length) return nothing
   const several = writable.length > 1
-  const act = keeping.undoable === false ? null : (keeping.act ?? {})
+  const cause = keeping.undoable === false ? undefined : (keeping.cause ?? newCause())
   const done: Undone[] = []
   const left: string[] = []
   const owed: string[] = []
@@ -104,9 +104,7 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
   for (const one of writable) {
     const { path } = one
     const make: Make = 'make' in one ? one.make : (_now, past) => past(one.before, one.edits)
-    const change = () => changeText(ws, path, make, { keep: keeping.snapshot !== false }).catch(unwritten)
-    const dirty = () => ws.documentAt(path)?.dirty === true
-    const writing = () => (act ? ws.undone.acts.naming(act, path, change, dirty) : change())
+    const writing = () => changeText(ws, path, make, { keep: keeping.snapshot !== false, cause }).catch(unwritten)
     const wrote = await (person && !several
       ? asked(writing)
       : writing().catch((error: unknown) => missed(path, String(error))))
@@ -118,7 +116,7 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
     else done.push({ path, content: one.before, after: one.after, edits: one.back })
   }
   if (!done.length) return { several, written: 0, left, owed }
-  if (act) ws.undone.recordFor(act, { kind: 'replace', notes: done })
+  if (cause) ws.undone.recordFor(cause.act, { kind: 'replace', notes: done })
   await ws.loadTree()
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()

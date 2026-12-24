@@ -56,11 +56,10 @@ export async function createDatabase(into: Into, named?: string): Promise<void> 
   const wanted = joinPath(dir, await freeFolder(dir, databaseName(named)))
   const path = await asked(async () => {
     const made = folderNotePath(await invoke('fresh_folder', { path: wanted }))
-    await writeIfAbsent(made, DATABASE_NOTE)
+    await writeIfAbsent(made, DATABASE_NOTE, (at) => workspace.undone.made(at))
     return made
   })
   if (path === null) return
-  workspace.undone.record({ kind: 'create', path })
   await workspace.loadTree()
   if (!samePath(dir, workspace.activeSpace?.root)) workspace.device.expand(dir)
   await workspace.open(path)

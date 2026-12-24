@@ -1,4 +1,5 @@
-import type { Act } from '../../file-undo/src/api'
+import { newCause } from '../../file-undo/src/api'
+import type { Cause } from '@orden/contracts'
 import type { Row } from '@orden/bases'
 import { blockIds, freeBlockId } from '@orden/markdown/links'
 import { changed, type RowChange } from '../../rows/src/api'
@@ -18,9 +19,9 @@ const madeBy = (notes: Iterable<[path: string, after: After]>) =>
     },
   }))
 async function rewrite(notes: Iterable<[path: string, after: After]>, said?: Said): Promise<boolean> {
-  const act: Act = {}
-  if (!(await replaceInNotes(workspace, madeBy(notes), { act }))) return false
-  const made = workspace.undone.stepOf(act)
+  const cause = newCause()
+  if (!(await replaceInNotes(workspace, madeBy(notes), { cause }))) return false
+  const made = workspace.undone.stepOf(cause.act)
   if (said && made) undoToast.tell(made, said, workspace.undone.stack)
   return true
 }
@@ -42,8 +43,8 @@ function eachNote(pairs: Pairs): Map<string, After> {
   return notes
 }
 export const writeEach = (pairs: Pairs): Promise<boolean> => rewrite(eachNote(pairs))
-export const writeEachUnasked = (pairs: Pairs, act: Act) =>
-  writeUnasked(workspace, madeBy(eachNote(pairs)), { undoable: true, act })
+export const writeEachUnasked = (pairs: Pairs, cause: Cause) =>
+  writeUnasked(workspace, madeBy(eachNote(pairs)), { undoable: true, cause })
 export const writeRow = (row: Row, change: RowChange): Promise<boolean> => writeEach([{ row, change }])
 async function rewriteTask(
   row: Row,

@@ -146,6 +146,14 @@ export class Disk {
         }
         return undefined
       }
+      case 'copy_path': {
+        const [from, to] = [text(args.from), text(args.to)]
+        if (this.holdsUnder(to)) throw new Error('something already lives there')
+        const goes = (one: string) => (this.under(one, from) ? [to + one.slice(from.length)] : [])
+        for (const [one, words] of [...this.files]) for (const at of goes(one)) this.files.set(at, words)
+        for (const one of [...this.folders]) for (const at of goes(one)) this.folders.add(at)
+        return undefined
+      }
       case 'delete_note':
       case 'remove_empty_folder': {
         if (args.was !== undefined && args.was !== null && this.overWas(path, args.was) === 'changed') return 'changed'

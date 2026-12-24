@@ -1,4 +1,4 @@
-import { ChangedSince, type Saved, unawaited, wasOf } from '@orden/contracts'
+import { type Cause, ChangedSince, type Saved, unawaited, wasOf } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
 import { applied, appliedToFile, type Edit, reverse } from '@orden/scan/search/replace'
 import { inEditorCount, type NoteDoc, unixLines, wroteHere } from '../../documents/src/api'
@@ -48,7 +48,7 @@ async function textChanged(
   ws: HoldsOpen,
   path: string,
   make: Make,
-  how: { keep?: boolean; at?: string; arrived?: boolean } = {},
+  how: { keep?: boolean; at?: string; arrived?: boolean; cause?: Cause | null | undefined } = {},
 ): Promise<Changed> {
   const opened = () => ws.documentAt(how.at ?? path)
   let kept: string | null = null
@@ -61,8 +61,11 @@ async function textChanged(
         kept = made.before
         continue
       }
-      if (edits.length) open.edited(edits, made.after, undefined, !how.arrived)
-      else if (made.kind === 'left' || !open.dirty) return made
+      if (edits.length) {
+        const alone = !open.dirty
+        open.edited(edits, made.after, undefined, !how.arrived)
+        if (how.cause || (how.cause === null && alone)) open.ledBy(how.cause)
+      } else if (made.kind === 'left' || !open.dirty) return made
       const saved = await ws.saveNow(open, path)
       if ('why' in saved) throw new Unwritten({ ...made, kind: saved.kind, why: saved.why }, path)
       return { ...made, kind: saved.kind }
@@ -79,7 +82,7 @@ async function textChanged(
         saidElsewhere(path, words)
         unawaited(Promise.resolve(hearing?.changed?.(path)))
       })
-      links.noteSaved(path, words, 'here')
+      links.noteSaved(path, words, 'here', how.cause)
       unawaited(wroteHere(path))
       return made
     }).catch((error: unknown) => {

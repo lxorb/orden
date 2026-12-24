@@ -116,6 +116,20 @@ describe('an open document', () => {
     }
     expect(broken).toEqual([])
   })
+  test('what led to a change is said by the one write that holds it, and goes with words that are let go', () => {
+    const doc = note('words', '/s/Plan.md')
+    const cause = { act: {}, ran: [] }
+    const led = () => {
+      doc.live.edit([{ from: 0, to: 0, insert: 'x' }])
+      doc.ledBy(cause)
+    }
+    const says = () => doc.written('/s/Plan.md', 'Plan.md', doc.revision)
+    led()
+    expect([says(), says()]).toEqual([cause, undefined])
+    led()
+    doc.letGo()
+    expect(says()).toBeUndefined()
+  })
   test('an open note’s file is written by nothing but Saving', async () => {
     const LIB = join(HERE, '..')
     const all = walk(LIB, code).map((path) => ({ at: relative(LIB, path), text: readFileSync(path, 'utf8') }))

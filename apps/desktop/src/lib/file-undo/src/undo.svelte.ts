@@ -1,4 +1,4 @@
-import type { Bookmark } from '@orden/contracts'
+import type { Bookmark, Cause } from '@orden/contracts'
 import type { Edit } from '@orden/scan/search/replace'
 import type { LeftTab } from '../../session/src/api'
 
@@ -57,7 +57,14 @@ export type FileStep =
     }
   | {
       kind: 'replace'
-      notes: { path: string; content: string; after: string; edits: Edit[]; taken?: string }[]
+      notes: {
+        path: string
+        content: string
+        after: string
+        edits: Edit[]
+        taken?: string
+        undid?: { before: string; after: string }
+      }[]
     }
   | { kind: 'import'; paths: string[]; wrote: Record<string, string[]> }
   | ({ kind: 'copy' } & Copied)
@@ -93,8 +100,9 @@ export interface Copied {
 import { underWay } from '../../parting/src/api'
 import { shownName, folderOf, nameOf, samePath } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
-import { type Act, Acts } from './acts'
 const KEPT = 20
+export type Act = Cause['act']
+export const newCause = (): Cause => ({ act: {}, ran: [] })
 export const stepsOf = (action: FileAction): readonly FileStep[] => (action.kind === 'many' ? action.steps : [action])
 export const startsAs = (one: FileAction | undefined, other: FileAction): boolean =>
   one !== undefined && stepsOf(one)[0] === stepsOf(other)[0]
@@ -133,24 +141,30 @@ export class FileActions {
       this.ahead = []
       return
     }
-    act.step = first
+    this.#firsts.set(act, first)
     if (this.#held) this.#held.push(...steps)
     else for (const action of asOne(steps)) this.#land(action, [])
   }
-  stepOf({ step }: Act): FileAction | undefined {
+  made(path: string): Cause {
+    const cause = newCause()
+    this.recordFor(cause.act, { kind: 'create', path })
+    return cause
+  }
+  readonly #firsts = new WeakMap<Act, FileStep>()
+  stepOf(act: Act): FileAction | undefined {
+    const step = this.#firsts.get(act)
     return step && this.stack.find((one) => stepsOf(one).includes(step))
   }
-  readonly acts = new Acts()
   #land(action: FileAction, ahead: FileAction[]) {
     this.stack = [...this.stack, action].slice(-KEPT)
     this.ahead = ahead
   }
   #held: FileStep[] | null = null
   #queue: Promise<unknown> = Promise.resolve()
-  #next: { act: Act | null } | null = null
+  #next: { cause: Cause | null | undefined } | null = null
   #open = 0
-  within<T>(call: () => Promise<T>, act: Act | null = null): Promise<T> {
-    this.#next = { act }
+  within<T>(call: () => Promise<T>, cause?: Cause | null): Promise<T> {
+    this.#next = { cause }
     try {
       return call()
     } finally {
@@ -160,27 +174,28 @@ export class FileActions {
   turn<T>(work: () => Promise<T>): Promise<T> {
     return this.step(work, false, true)
   }
-  step<T>(work: () => Promise<T>, open = false, alone = false): Promise<T> {
-    const act = this.#next?.act
+  step<T>(work: (cause: Cause | null) => Promise<T>, open = false, alone = false): Promise<T> {
+    const given = this.#next?.cause
+    const cause = given === undefined ? newCause() : given
     const joins = !alone && this.#held !== null && (this.#next !== null || this.#open > 0)
     this.#next = null
     const run = async (): Promise<T> => {
       if (open) this.#open += 1
       try {
-        if (joins) return await work()
+        if (joins) return await work(cause)
         const held: FileStep[] = (this.#held = [])
         try {
-          return await work()
+          return await work(cause)
         } finally {
           this.#held = null
-          if (act) this.recordFor(act, ...held)
+          if (given) this.recordFor(given.act, ...held)
           else for (const action of asOne(held)) this.#land(action, alone ? this.ahead : [])
         }
       } finally {
         if (open) this.#open -= 1
       }
     }
-    return joins || act ? run() : this.inTurn(run)
+    return joins || given ? run() : this.inTurn(run)
   }
   inTurn<T>(work: () => Promise<T>): Promise<T> {
     this.#waiting += 1
@@ -203,9 +218,9 @@ export class FileActions {
     const { heardMove } = await import('./undo-moved')
     heardMove(this.steps, op)
   }
-  async moved(from: string, to: string) {
+  async moved(from: string, to: string, among: readonly FileAction[] = this.steps) {
     const { rewritten } = await import('./undo-moved')
-    for (const action of this.steps) rewritten(action, from, to)
+    for (const action of among) rewritten(action, from, to)
   }
   private get steps(): FileAction[] {
     return [...this.stack, ...this.ahead, ...(this.#held ?? [])]
@@ -296,11 +311,6 @@ function labelOf(whole: FileAction | undefined): string | null {
       return null
   }
 }
-function headingOf(before: FileAction | undefined, step: FileAction): boolean {
-  if (step.kind !== 'replace' || before?.kind !== 'rename') return false
-  const [only, ...more] = step.notes
-  return only !== undefined && !more.length && samePath(only.path, before.to)
-}
 function doesAgain(action: FileAction): boolean {
   switch (action.kind) {
     case 'move':
@@ -310,9 +320,10 @@ function doesAgain(action: FileAction): boolean {
     case 'unarchive':
     case 'create':
     case 'keep':
+    case 'replace':
       return true
     case 'many':
-      return action.steps.every((step, at) => doesAgain(step) || headingOf(action.steps[at - 1], step))
+      return action.steps.every(doesAgain)
     case 'copy':
       return action.from !== undefined
     case 'outside':
@@ -320,7 +331,6 @@ function doesAgain(action: FileAction): boolean {
     case 'merge':
     case 'split':
     case 'extract':
-    case 'replace':
     case 'import':
       return false
   }

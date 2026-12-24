@@ -1,4 +1,4 @@
-import type { PickedFile, Entry } from '@orden/contracts'
+import type { Cause, PickedFile, Entry } from '@orden/contracts'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { foldName, isPdfTarget } from '@orden/markdown/links'
 import { copiesInto, namedNote } from '../../tree/src/api'
@@ -37,7 +37,7 @@ export interface Copies extends HoldsOpen {
   heardGone(path: string): void
   freshEntry(path: string, isFolder: boolean): Entry
   freeNameOnDisk(dir: string, wanted: string, spoken?: (name: string) => boolean): Promise<string>
-  fileCame(path: string, kind: 'file' | 'folder', back: null): Promise<void>
+  fileCame(path: string, kind: 'file' | 'folder', back: null, key: undefined, cause: Cause | null): Promise<void>
   pageNoteForPdf(path: string): Promise<string | null>
   savingSettled(): Promise<void>
 }
@@ -64,26 +64,24 @@ export async function copyRows(
   into: (from: string) => string,
 ): Promise<{ landed: string[]; left: string[] }> {
   await ws.savingSettled()
-  const { went, left } = await each(paths, async (from): Promise<Copied> => {
+  const copied = async (from: string, cause: Cause | null): Promise<string> => {
     const folder = into(from)
     if (!copiesInto([from], folder)) throw new Error('cannot go inside itself')
     const entry = await entryOnDisk(from)
     const path = joinPath(folder, await copyNameIn(ws, folder, entry.name, entry.is_dir))
-    await copyEntry(ws, entry, path)
-    return { path, folder: entry.is_dir, from }
-  })
-  recorded(ws, went)
-  return { landed: went.map((one) => one.path), left }
+    await copyEntry(ws, entry, { path, folder: entry.is_dir, from }, cause)
+    return path
+  }
+  const { went, left } = await ws.undone.step((cause) => each(paths, (from) => copied(from, cause)))
+  return { landed: went, left }
 }
-const recorded = (ws: Pick<Copies, 'undone'>, made: readonly Copied[]) =>
-  ws.undone.record(...made.map((one) => ({ kind: 'copy' as const, ...one })))
 export async function copyAgain(ws: Copies, { path, folder, from }: Copied): Promise<void> {
   if (from === undefined) return
   await ws.savingSettled()
-  await copyEntry(ws, await entryOnDisk(from), path)
-  recorded(ws, [{ path, folder, from }])
+  await copyEntry(ws, await entryOnDisk(from), { path, folder, from }, null)
 }
-async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> {
+async function copyEntry(ws: Copies, entry: Entry, copy: Copied, cause: Cause | null): Promise<void> {
+  const { path } = copy
   ws.showEntry(ws.freshEntry(path, entry.is_dir))
   try {
     const landed = await asked(async () => {
@@ -95,7 +93,8 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> 
     ws.heardGone(path)
     throw error
   }
-  await notesCopied(ws, entry, path).catch((error: unknown) => {
+  ws.undone.recordFor(cause?.act ?? {}, { kind: 'copy', ...copy })
+  await notesCopied(ws, entry, path, cause).catch((error: unknown) => {
     log('error', `the notes in ${path} still say what ${entry.path} says - ${String(error)}`)
   })
   ws.itemMeta.copied(entry.path, path)
@@ -112,9 +111,9 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> 
     ws.itemMeta.moved(own.from, own.to, root)
     ws.protection.moved(own.from, own.to, root)
   }
-  await ws.fileCame(path, entry.is_dir ? 'folder' : 'file', null)
+  await ws.fileCame(path, entry.is_dir ? 'folder' : 'file', null, undefined, cause)
 }
-async function notesCopied(ws: HoldsOpen, entry: Entry, path: string) {
+async function notesCopied(ws: HoldsOpen, entry: Entry, path: string, cause: Cause | null) {
   const withoutIds = await (await services().rowsCopied()).idsLeftOut(path)
   if (!withoutIds && samePath(parent(entry.path), parent(path))) return
   const { protection } = await import('../../protect/src/api')
@@ -126,7 +125,7 @@ async function notesCopied(ws: HoldsOpen, entry: Entry, path: string) {
     const kept = withoutIds?.(at, text) ?? text
     const words = (await links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined)) ?? kept
     if (words === text || protection.locked(at)) continue
-    await changeText(ws, at, turned(text, words)).catch((error: unknown) => {
+    await changeText(ws, at, turned(text, words), { cause }).catch((error: unknown) => {
       log('warn', `copy: the links in ${at} still say what ${note.path} says - ${String(error)}`)
     })
   }
@@ -172,6 +171,6 @@ export async function bringIn(
   } catch (error) {
     failed = error
   }
-  recorded(ws, made)
+  ws.undone.record(...made.map((one) => ({ kind: 'copy' as const, ...one })))
   return { landed: made.map((one) => one.path), wrote, failed }
 }

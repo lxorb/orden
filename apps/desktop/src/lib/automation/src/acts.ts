@@ -63,8 +63,8 @@ export async function newNote(args: Said): Promise<unknown> {
   return { path: relative, added: before !== null }
 }
 async function laid(path: string, relative: string, content: string): Promise<void> {
-  if (!(await writeIfAbsent(path, content))) throw new Error(`${relative} is already there`)
-  workspace.undone.record({ kind: 'create', path })
+  const made = await writeIfAbsent(path, content, (at) => workspace.undone.made(at))
+  if (!made) throw new Error(`${relative} is already there`)
   await workspace.loadTree()
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()

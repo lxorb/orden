@@ -79,7 +79,7 @@ export async function pickTemplate(): Promise<void> {
     const name = await workspace.freeNameOnDisk(dir, 'Untitled.md')
     const words = await templateWords(template, shownName(name))
     if (words === null) return
-    const path = await asked(() => writeNewNote(joinPath(dir, name), words))
+    const path = await asked(() => writeNewNote(joinPath(dir, name), words, (at) => workspace.undone.made(at)))
     if (path === null) return
     await workspace.loadTree()
     await workspace.fileCame(path, 'file', null)

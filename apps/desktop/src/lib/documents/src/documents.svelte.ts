@@ -1,4 +1,4 @@
-import { unixLines } from '@orden/contracts'
+import { type Cause, unixLines } from '@orden/contracts'
 import { type FoldLines, SharedDoc } from '@orden/editor'
 import type { Camera } from '../../camera/src/api'
 import { identifier, draftName, type RootId, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
@@ -73,8 +73,12 @@ export class NoteDoc {
   }
   set path(to: string | null) {
     this.at = to
-    if (to === null) this.seenIn = null
+    if (to === null) this.seenIn = this.led = null
     else this.see()
+  }
+  private led: { by: Cause | null; at: number } | null = null
+  ledBy(by: Cause | null) {
+    this.led = { by, at: this.revision }
   }
   name = $state('')
   reads = $state(false)
@@ -146,11 +150,15 @@ export class NoteDoc {
   get dirty(): boolean {
     return this.waits === null && this.revision !== this.landed
   }
-  landedAt(revision: number) {
+  landedAt(revision: number): Cause | null | undefined {
+    const led = this.led && this.led.at <= revision ? this.led : null
+    if (led) this.led = null
     this.landed = revision
-    if (this.landed !== this.revision) return
-    this.own = false
-    this.of = null
+    if (this.landed === this.revision) {
+      this.own = false
+      this.of = null
+    }
+    return led?.by === null && led.at !== revision ? undefined : led?.by
   }
   unlanded() {
     this.landed = null
@@ -264,12 +272,13 @@ export class NoteDoc {
     }
     this.draw()
   }
-  written(path: string, name: string, revision: number) {
+  written(path: string, name: string, revision: number): Cause | null | undefined {
     this.before = null
-    if (!samePath(this.path, path)) return
+    if (!samePath(this.path, path)) return undefined
     this.name = name
-    this.landedAt(revision)
+    const cause = this.landedAt(revision)
     if (this.seenIn === null) this.see()
+    return cause
   }
 }
 export class Tab {

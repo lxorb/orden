@@ -71,7 +71,7 @@ function rig(entries: Entry[]) {
   listed.all = entries
   return {
     documentAt: () => null,
-    undone: { record: () => undefined },
+    undone: { recordFor: () => undefined, step: (work: (cause: null) => unknown) => work(null) },
     itemMeta: meta,
     protection: { copied: () => undefined, moved: () => undefined },
     rootHolding: () => '/s',

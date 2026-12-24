@@ -14,6 +14,7 @@ import {
   tabKindLoaded,
   WELCOME_PATH,
   webPages,
+  type Cause,
   type OpenHow,
   type OpenNote,
   type Saved,
@@ -297,6 +298,7 @@ type TreeChange = (tree: Entry) => Entry
 interface Relocating {
   hold?: boolean
   words?: readonly Rewrote[] | undefined
+  cause?: Cause | null
   refused?: () => Promise<unknown> | undefined
   record?: (relinks: Rewrote[]) => unknown
 }
@@ -714,7 +716,7 @@ class Workspace {
       const kept = store === this.protection ? keepingShared(store) : keeping(store)
       this.fileOps.follow(this.rowStores.has(store) ? (op) => this.unshown(op) && kept(op) : kept)
     }
-    this.fileOps.follow((op) => links.follow(op))
+    this.fileOps.follow((op, cause) => links.follow(op, cause))
     this.fileOps.follow((op) => {
       if (op.op === 'moved') {
         void papers().then(({ paperMoved }) => paperMoved(op.from, op.to), unfetched)
@@ -2107,13 +2109,12 @@ class Workspace {
     await this.made(dir, kind, name, text, kind === 'note' && named === undefined)
   }
   private async made(dir: string, kind: keyof typeof BLANK, name: string, text: string, titling = false) {
-    const path = await asked(() => writeNewNote(joinPath(dir, name), text))
+    const path = await asked(() => writeNewNote(joinPath(dir, name), text, (at) => this.undone.made(at)))
     if (path === null) return
     this.showEntry(this.freshEntry(path, false))
     if (!samePath(dir, this.activeSpace?.root)) this.device.expand(dir)
     this.openedOn(kind, path, text, {})
     if (titling) this.titling = path
-    this.undone.record({ kind: 'create', path })
     await this.loadTree()
   }
   gotoPage = $state.raw<{ path: string; page: number } | null>(null)
@@ -2322,13 +2323,13 @@ class Workspace {
     void this.loadTree()
   }
   move(from: string, intoFolder: string, how?: 'follows' | 'nests' | 'carries', asked = false): Promise<void> {
-    return this.itsTurn(from, (at) => this.moving(at, intoFolder, how, asked))
+    return this.itsTurn(from, (at, cause) => this.moving(at, intoFolder, how, asked, cause))
   }
-  private itsTurn(path: string, run: (at: string) => Promise<void>): Promise<void> {
+  private itsTurn(path: string, run: (at: string, cause: Cause | null) => Promise<void>): Promise<void> {
     const id = rowIds.idOf(path)
-    return this.undone.step(async () => {
+    return this.undone.step(async (cause) => {
       const at = rowIds.pathOf(id)
-      if (at !== undefined) await run(at)
+      if (at !== undefined) await run(at, cause)
     })
   }
   private async moving(
@@ -2336,6 +2337,7 @@ class Workspace {
     intoFolder: string,
     how: 'follows' | 'nests' | 'carries' | undefined,
     asked: boolean,
+    cause: Cause | null,
   ) {
     const name = nameOf(from)
     const target = joinPath(intoFolder, name)
@@ -2350,9 +2352,10 @@ class Workspace {
         : null
     await this.relocated(from, target, kind, {
       words: away?.words,
+      cause,
       refused: () => away?.back(),
       record: async (relinks) =>
-        this.undone.record({
+        this.undone.recordFor(cause?.act ?? {}, {
           kind: 'move',
           from,
           to: target,
@@ -2368,7 +2371,7 @@ class Workspace {
     from: string,
     to: string,
     kind: 'file' | 'folder',
-    { hold = false, words, refused, record }: Relocating,
+    { hold = false, words, cause, refused, record }: Relocating,
   ): Promise<void> {
     const lands = async () => {
       try {
@@ -2380,7 +2383,7 @@ class Workspace {
         throw error
       }
       await record?.(await this.relinked(from, to))
-      await this.fileMoved(from, to, kind)
+      await this.fileMoved(from, to, kind, {}, cause)
     }
     this.showMove(from, to, kind)
     await inFlight(to, () => (hold ? lands() : this.saving.holding(from, lands)))
@@ -2840,9 +2843,6 @@ class Workspace {
       if (may === false) return { left: [...paths], copied: false }
       agreed = may !== null
     }
-    return this.undone.step(() => this.movingMany(now(), intoFolder, undoing, agreed))
-  }
-  private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked: boolean): Promise<Moved> {
     if (![intoFolder, ...paths].every((path) => canWriteAt(path))) {
       const copying =
         (await this.takesWritesAt(intoFolder)) &&
@@ -2852,6 +2852,9 @@ class Workspace {
       this.clearSelection()
       return { left, copied: copying }
     }
+    return this.undone.step(() => this.movingMany(now(), intoFolder, undoing, agreed))
+  }
+  private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked: boolean): Promise<Moved> {
     if (!asked && (await mayLeaveShared(paths, intoFolder)) === false) {
       this.clearSelection()
       return { left: [...paths], copied: false }
@@ -3254,15 +3257,16 @@ class Workspace {
     return (folder?.children ?? []).filter((one) => !samePath(one.path, path)).map((one) => one.name)
   }
   rename(path: string, name: string): Promise<void> {
-    return this.itsTurn(path, async (at) => {
+    return this.itsTurn(path, async (at, cause) => {
       const clean = name.trim()
       if (!clean || clean.includes('/') || clean.includes('\\')) return
       const target = joinPath(folderOf(at), clean)
       if (sameSpelling(target, at) || !(await this.takesWritesAt(at))) return
       const kind = await this.saving.holding(at, () => kindOnDisk(at))
+      const step = { kind: 'rename' as const, from: at, to: target, folder: kind === 'folder' }
       await this.relocated(at, target, kind, {
-        record: (relinks) =>
-          this.undone.record({ kind: 'rename', from: at, to: target, folder: kind === 'folder', relinks }),
+        cause,
+        record: (relinks) => this.undone.recordFor(cause?.act ?? {}, { ...step, relinks }),
       })
     })
   }
@@ -3295,8 +3299,8 @@ class Workspace {
     const rename = () => answered([from], () => invoke('rename_note', { from, to, ...how }))
     await moveBegins({ from, to, kind, words }, () => this.fileOps.doing(this.moveOf(from, to, kind), rename))
   }
-  async fileMoved(from: string, to: string, kind: Kind, by: { arrived?: true } = {}) {
-    await this.fileOps.tell({ ...this.moveOf(from, to, kind), ...by })
+  async fileMoved(from: string, to: string, kind: Kind, by: { arrived?: true } = {}, cause?: Cause | null) {
+    await this.fileOps.tell({ ...this.moveOf(from, to, kind), ...by }, cause)
     await moveEnds({ from, to, kind })
   }
   private moveOf(from: string, to: string, kind: Kind) {
@@ -3307,16 +3311,10 @@ class Workspace {
     const root = this.rootHolding(path)
     await this.fileOps.tell({ op: 'removed', path, kind, root, ...(back ? { back } : {}) })
   }
-  async fileCame(path: string, kind: 'file' | 'folder', back: string | null, key?: string) {
+  async fileCame(path: string, kind: 'file' | 'folder', back: string | null, key?: string, cause?: Cause | null) {
     const root = this.rootHolding(path)
-    await this.fileOps.tell({
-      op: 'created',
-      path,
-      kind,
-      root,
-      ...(key ? { key } : {}),
-      ...(back === null ? {} : { back }),
-    })
+    const told = { ...(key ? { key } : {}), ...(back === null ? {} : { back }) }
+    await this.fileOps.tell({ op: 'created', path, kind, root, ...told }, cause)
   }
   puttingBack(path: string, kind: 'file' | 'folder', back: string | null, run: () => Promise<string | null>) {
     const root = this.rootHolding(path)

@@ -11,8 +11,6 @@ vi.mock('../../platform/src/tauri', () =>
       if (command === 'copy_path') {
         landing.now()
         if (String(args?.from) === power.fails) return Promise.reject(new Error('no space left on device'))
-        if (disk.files.has(String(args?.to))) return Promise.reject(new Error('something already lives there'))
-        disk.files.set(String(args?.to), disk.files.get(String(args?.from)) ?? '')
       }
       if (command === power.cut) return new Promise(() => undefined)
       if (command === power.fails) return Promise.reject(new Error('no space left on device'))

@@ -59,7 +59,7 @@ void startup.shown()
 let store = new RowsStore({ read: () => Promise.resolve(), notes: () => null, breathe: () => Promise.resolve() })
 let roots: string[] = []
 links.hearShown((root) => store.shown(root))
-links.hearOwn((root, note, was) => store.changedHere(root, note, was))
+links.hearOwn((root, note, was, cause) => store.changedHere(root, note, was, cause))
 links.hearMoves((from, to, own) => store.moving(from, to, own))
 links.spaceOf = (path) => roots.find((root) => path === root || path.startsWith(`${root}/`)) ?? null
 const placed = () => store.spacesAre(roots.map((root) => ({ root, name: root.slice(1) })))
@@ -218,7 +218,7 @@ describe('the rows of every space', () => {
     const notes = [note('Plan.md', 'open')]
     const { store, heard, shows } = await opened({ [WORK]: notes })
     store.spacesAre([{ root: WORK, name: 'Job' }])
-    store.moving(WORK, '/spaces/Job', true)
+    store.moving(WORK, '/spaces/Job', {})
     shows('/spaces/Job', [...notes])
     expect(heard.map((one) => one.path)).toEqual([null, null])
     expect(said(store.at('/spaces/Job/Plan.md'))).toEqual(['Job:Plan.md:open'])

@@ -1,4 +1,4 @@
-import { unawaited, type Was } from '@orden/contracts'
+import { type Cause, unawaited, type Was } from '@orden/contracts'
 import { underWay } from '../../parting/src/api'
 import { links } from '../../link-index/src/api'
 import {
@@ -38,10 +38,11 @@ async function writtenBy(path: string, content: string | null, write: () => Prom
   else if (content === null) await ear.changed?.(path)
   else ear.wrote(path, content)
 }
-export async function writeIfAbsent(path: string, content: string): Promise<boolean> {
+type Made = (path: string) => Cause
+export async function writeIfAbsent(path: string, content: string, by?: Made): Promise<boolean> {
   const made = await oneWriteAt(path, (turn) => turn.write(() => writeNoteNew(path, content, 'refuse')))
   if (made === null) return false
-  await told(made, content)
+  await told(made, content, by)
   return true
 }
 export async function writeWhole(ws: HoldsOpen, path: string, content: string): Promise<void> {
@@ -68,14 +69,14 @@ export async function writeFresh(path: string, bytes: Uint8Array, fresh = path):
   await heard()?.made(made)
   return made
 }
-export async function writeNewNote(path: string, content: string): Promise<string> {
+export async function writeNewNote(path: string, content: string, by?: Made): Promise<string> {
   const made = await writeNoteNew(path, content, 'next')
   if (made === null) throw new Error(`${path} was not made`)
-  await told(made, content)
+  await told(made, content, by)
   return made
 }
-async function told(made: string, content: string) {
-  links.noteSaved(made, content, 'here')
+async function told(made: string, content: string, by?: Made) {
+  links.noteSaved(made, content, 'here', by?.(made))
   await heard()?.made(made)
   unawaited(wroteHere(made))
 }

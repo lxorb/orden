@@ -1,4 +1,5 @@
 import type { Row } from '@orden/bases'
+import type { Cause } from '@orden/contracts'
 import type { ScannedNote } from '@orden/scan/note'
 import { insideSpace, isMarkdownPath, pathKey, samePath, within } from '../../platform/src/api'
 import { rowsOf, type SpaceAt } from '@orden/bases/rows'
@@ -14,6 +15,7 @@ export interface RowsChange {
 export interface OwnChange extends RowsChange {
   path: string
   from?: { root: string; path: string; rows: readonly Row[] } | undefined
+  cause?: Cause | null | undefined
 }
 export type RowsListener = (change: RowsChange) => void
 export interface Host {
@@ -101,14 +103,20 @@ export class RowsStore {
     const notes = held?.known ? this.host.notes(held.root) : null
     if (held && notes) for (const change of this.take(held, notes)) this.tell(change)
   }
-  changedHere(root: string, note: ScannedNote, was?: ScannedNote | null, from?: OwnChange['from']) {
+  changedHere(
+    root: string,
+    note: ScannedNote,
+    was?: ScannedNote | null,
+    cause?: OwnChange['cause'],
+    from?: OwnChange['from'],
+  ) {
     const held = this.spaces.get(pathKey(root))
     if (!held || (was === undefined && !held.known)) return
     const known = was ? this.rowsIn(held, was) : (held.files.get(pathKey(note.path, held.root))?.rows ?? [])
-    const change = { root: held.root, path: note.path, removed: was === null ? [] : known, from }
+    const change = { root: held.root, path: note.path, removed: was === null ? [] : known, from, cause }
     this.own?.({ ...change, added: this.rowsIn(held, note, from) })
   }
-  moving(from: string, to: string, own: boolean): boolean {
+  moving(from: string, to: string, own: Pick<OwnChange, 'cause'> | null): boolean {
     const space = this.spaces.get(pathKey(from))
     if (space) {
       this.spaces.delete(pathKey(from))
@@ -126,7 +134,7 @@ export class RowsStore {
     })
     if (own)
       for (const { note, rows, path } of moved)
-        this.changedHere(now.root, { ...note, path }, undefined, { root: was.root, path: note.path, rows })
+        this.changedHere(now.root, { ...note, path }, undefined, own.cause, { root: was.root, path: note.path, rows })
     return moved.length > 0
   }
   described(path: string) {

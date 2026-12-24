@@ -23,10 +23,10 @@ import {
 } from '../../platform/src/api'
 import type { Retargeting } from '../../link-index/src/api'
 import { keptAway } from '../../away/src/api'
-import type { Bookmark, Entry, Read } from '@orden/contracts'
+import type { Bookmark, Cause, Entry, Read } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
 import { unixLines } from '../../documents/src/api'
-import { changeText, type HoldsOpen, turned, Unwritten } from '../../file-writes/src/api'
+import { type Changed, changeText, type HoldsOpen, type Make, turned, Unwritten } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import {
   type Binning,
@@ -51,9 +51,15 @@ export interface PutsBack extends HoldsOpen {
   readonly archive: Archive
   tabsBack(tabs: readonly LeftTab[]): Promise<void>
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
-  fileMoved(from: string, to: string, kind: Kind): Promise<void>
+  fileMoved(from: string, to: string, kind: Kind, by: object, cause: null): Promise<void>
   fileGone(path: string, kind: 'file' | 'folder', back?: string): Promise<void>
-  fileCame(path: string, kind: 'file' | 'folder', back: string | null): Promise<void>
+  fileCame(
+    path: string,
+    kind: 'file' | 'folder',
+    back: string | null,
+    key: undefined,
+    cause: Cause | null,
+  ): Promise<void>
   puttingBack(
     path: string,
     kind: 'file' | 'folder',
@@ -238,8 +244,8 @@ export async function putBack(
   const back = action.back ?? action.trashId ?? null
   await ws.puttingBack(action.path, kind, back, async () => {
     action.path = await writtenBack(action)
-    await ws.fileCame(action.path, kind, back)
-    for (const path of action.restored ?? []) await ws.fileCame(path, 'file', null)
+    await ws.fileCame(action.path, kind, back, undefined, null)
+    for (const path of action.restored ?? []) await ws.fileCame(path, 'file', null, undefined, null)
     return action.path
   })
   return action.path
@@ -370,14 +376,22 @@ export async function putWordsBack(ws: HoldsOpen, step: Replaced): Promise<Repla
   const left: Replaced['notes'] = []
   for (const note of step.notes) {
     const key = ws.documentAt(note.path)?.key
+    const did = ({ before, after }: Changed) => {
+      if (before !== after) note.undid = { before, after }
+    }
+    const back: Make = (now, past) => {
+      if (note.taken === undefined) return past(note.after, note.edits)
+      return note.taken === key ? now : mergedOn(unixLines(note.after), now, unixLines(note.content))
+    }
     try {
-      const wrote = await changeText(ws, note.path, (now, past) => {
-        if (note.taken === undefined) return past(note.after, note.edits)
-        return note.taken === key ? now : mergedOn(unixLines(note.after), now, unixLines(note.content))
-      })
+      const wrote = await changeText(ws, note.path, back, { cause: null })
       if (wrote.kind === 'left') throw new Error('it says something else now where it was changed')
+      did(wrote)
     } catch (error) {
-      if (key && error instanceof Unwritten) note.taken = key
+      if (key && error instanceof Unwritten) {
+        note.taken = key
+        did(error.wrote)
+      }
       log('warn', `undo: the words in ${note.path} are not put back - ${String(error)}`)
       left.push(note)
     }
@@ -391,7 +405,7 @@ async function saysAgain(ws: PutsBack, path: string, after: string, before: stri
   const since = () => new Error(`${path} has been written in since`)
   if (![after, before].some((words) => unixLines(words) === unixLines(there))) throw since()
   await first?.()
-  const { kind } = await changeText(ws, path, turned(after, before))
+  const { kind } = await changeText(ws, path, turned(after, before), { cause: null })
   if (kind === 'left') throw since()
 }
 export function undoOf(changes: readonly Rewrote[]): Replaced {
@@ -422,7 +436,7 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
       await ws.retarget(from, to, { moved: true, back: action.relinks ?? [] }).catch((error: unknown) => {
         log('warn', `undo: the links to ${to} are not turned back - ${String(error)}`)
       })
-      await ws.fileMoved(from, to, kind)
+      await ws.fileMoved(from, to, kind, {}, null)
     }),
   )
   const wrote = (action.wrote ?? []).map((one) => ({ ...one, path: movedTo(one.path, from, to) ?? one.path }))
@@ -450,7 +464,8 @@ const unmerge = (ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) =
     await saysAgain(ws, into, intoAfter, intoContent, async () => {
       note()
       const there = await look(was)
-      if (there.kind === 'text' && unixLines(there.text) === unixLines(content)) return ws.fileCame(was, 'file', back)
+      if (there.kind === 'text' && unixLines(there.text) === unixLines(content))
+        return ws.fileCame(was, 'file', back, undefined, null)
       from = await putBack(ws, { kind: 'delete', path: was, content, back })
       if (samePath(from, was)) return
       relinks = []

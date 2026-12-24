@@ -37,6 +37,10 @@ export type SyncFileOp = (
   outside?: true
   arrived?: true
 }
+export interface Cause {
+  readonly act: object
+  readonly ran: readonly string[]
+}
 export type SyncFileDoer = (op: SyncFileOp, run: () => Promise<unknown>) => Promise<void>
 export interface SyncPositioned {
   namesIn(root: string, folder: string): readonly string[] | null
