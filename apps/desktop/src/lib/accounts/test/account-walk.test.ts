@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { Device, type Dice, type Life, seeded, tagsIn } from './account-world'
+import { type Dice, seeded } from '../../../../test/dice'
+import { Device, type Life, tagsIn } from './account-world'
 
 vi.mock('../../kept-for-good/src/api', () => ({ keptForGood: { ask: () => Promise.resolve() } }))
 vi.mock('../src/encode', () => ({

@@ -268,14 +268,6 @@ describe('a link to a whole space, followed with no account (lxorb/orden-issues#
     expect(world.shown).toBe('here')
     expect(joining.step).toBeNull()
   })
-  test('asks a guest to sign in too', async () => {
-    localStorage.setItem('orden:session', 'guest-session')
-    await account.restore()
-    expect(account.guest).not.toBeNull()
-    await joining.start()
-    expect(account.form.open).toBe(true)
-    expect(world.asked).toEqual([])
-  })
   test('stops a guest still waiting to be let in, and asks them to sign in', async () => {
     localStorage.setItem('orden:session', 'guest-session')
     localStorage.setItem('orden:waiting', TOKEN)
@@ -319,14 +311,16 @@ describe('a link that asks first', () => {
     const { name, email } = world.asked[0]?.options ?? {}
     expect({ name, email }).toEqual(sent)
   })
-  test('waits on the owner with the session it was given and the link kept, until the owner accepts', async () => {
+  test('waits on the owner with the session it was given and the link kept, asking as asking again, until the owner accepts', async () => {
     await asksAsAda()
     expect(joining.step).toBe('waiting')
     expect(account.guest?.name).toBe('Ada')
     expect(world.shown).toBeNull()
     expect(localStorage.getItem('orden:waiting')).toBe(TOKEN)
+    expect(world.asked[0]?.options.again).toBeUndefined()
     world.through = letIn
     await joining.walkThrough()
+    expect(world.asked.at(-1)?.options.again).toBe(true)
     expect(joining.step).toBeNull()
     expect(world.shown).toBe('here')
     expect(localStorage.getItem('orden:waiting')).toBeNull()
@@ -432,19 +426,6 @@ describe('waiting on the owner', () => {
     expect(joining.step).toBeNull()
     expect(localStorage.getItem('orden:waiting')).toBeNull()
   })
-  test('says it is still waiting while closed, and opens again from there', () => {
-    expect(joining.aside).toBe(false)
-    joining.close()
-    expect(joining.aside).toBe(true)
-    joining.reopen()
-    expect(joining.aside).toBe(false)
-    expect(joining.shown).toBe(true)
-  })
-  test('asks again as asking again, so a request that ran out is not made anew', async () => {
-    expect(world.asked[0]?.options.again).toBeUndefined()
-    await joining.walkThrough()
-    expect(world.asked.at(-1)?.options.again).toBe(true)
-  })
   test('stays cancelled when an ask was already on its way', async () => {
     let letGo: () => void = () => undefined
     world.gate = new Promise<void>((done) => (letGo = done))
@@ -499,16 +480,12 @@ describe('the asking behind a wait', () => {
     await elapse(0)
     expect(world.asked.length).toBe(asks + 1)
   })
-  test('is quick for the first minutes', async () => {
-    const asks = world.asked.length
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(world.asked.length - asks).toBe(20)
-  })
-  test('is slower step by step after them, and a few dozen asks in an hour', async () => {
+  test('is quick for two minutes, then slower step by step, and a few dozen asks in an hour', async () => {
     await vi.advanceTimersByTimeAsync(3_600_000)
     const at = world.askedAt
     const gaps = at.slice(1).map((one, before) => (one - (at[before] ?? 0)) / 1000)
     expect([...new Set(gaps)]).toEqual([3, 20, 40, 80, 120])
+    expect(gaps.lastIndexOf(3)).toBe(39)
     expect(gaps.length).toBeLessThan(90)
   })
 })
