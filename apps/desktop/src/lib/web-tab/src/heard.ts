@@ -1,6 +1,6 @@
 import { pressLoaded } from '@orden/contracts'
 import type { hearHere } from '../../windows/src/api'
-import { isRecord } from '../../platform/src/api'
+import { invoke, isRecord } from '../../platform/src/api'
 import { mute } from './mute'
 import type { Page } from './pages.svelte'
 import { siteOf } from './permissions.svelte'
@@ -88,7 +88,8 @@ export function heard(
       return
     }
     case 'fill':
-      page.filling = said.on
+      page.filling = said.on && page.onScreen
+      if (said.on && !page.onScreen) void invoke('web_unfill', { tab: said.tab }).catch(() => undefined)
       return
     case 'zoom':
       page.zoom = said.factor

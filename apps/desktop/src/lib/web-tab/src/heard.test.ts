@@ -1,11 +1,13 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
+const unfilled: string[] = []
 const muted: { tab: string; muted: boolean }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'web_mute') muted.push({ tab: String(args.tab), muted: args.muted === true })
+    if (command === 'web_unfill') unfilled.push(String(args.tab))
     return Promise.resolve(undefined)
   },
 }))
@@ -64,12 +66,17 @@ test('a site nobody muted is heard, whatever the tab was told before', async () 
   heard(page, { tab: 'a', said: 'sound', playing: true })
   await vi.waitFor(() => expect(muted).toEqual([{ tab: 'a', muted: false }]))
 })
-test('a page holding the screen says so on its tab', () => {
+test('a page holding the screen says so on its tab, and one that asks out of sight is sent back', () => {
   const page = on('https://example.com/')
+  heard(page, { tab: 'a', said: 'fill', on: true })
+  expect(page.filling).toBe(false)
+  expect(unfilled).toEqual(['a'])
+  page.stand = 'in'
   heard(page, { tab: 'a', said: 'fill', on: true })
   expect(page.filling).toBe(true)
   heard(page, { tab: 'a', said: 'fill', on: false })
   expect(page.filling).toBe(false)
+  expect(unfilled).toEqual(['a'])
 })
 test('a zoom made inside the page is the size the site is kept at', () => {
   const page = on('https://example.com/')

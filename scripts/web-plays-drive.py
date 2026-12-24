@@ -37,9 +37,13 @@ const beat = async () => { if (await fetch('/order-%(kind)s').then((said) => sai
 beat()
 </script>"""
 FILL = """<!doctype html><title>fill</title><body style="margin:0;height:100vh;background:#fff"><script>
-addEventListener('click', () => document.documentElement.requestFullscreen())
+let locked = false
+addEventListener('click', async () => {
+  await document.documentElement.requestFullscreen()
+  locked = await navigator.keyboard.lock(['Escape']).then(() => true, String)
+})
 const beat = async () => {
-  await fetch('/said', { method: 'POST', body: JSON.stringify({ kind: 'fill', at: innerWidth, pressed: !!document.fullscreenElement }) })
+  await fetch('/said', { method: 'POST', body: JSON.stringify({ kind: 'fill', at: innerWidth, pressed: !!document.fullscreenElement, locked }) })
   if (await fetch('/order-fill').then((said) => said.text()) !== 'stop') return beat()
   document.exitFullscreen()
 }
@@ -123,6 +127,8 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         return app.eval(fills + "one.filling && one.sent?.pane.width === innerWidth") is True
     if waited(whole, 8) is not True:
         app.wrong.append(f"fill: the page asked for the whole screen and has it not: {site.said[-1:]}")
+    if waited(lambda: site.said[-1].get("locked") is True, 5) is not True:
+        app.wrong.append(f"fill: the page could not lock Escape: {site.said[-1:]}")
     for down in (True, False):
         hand.key("Escape", down)
     back("Escape was pressed")

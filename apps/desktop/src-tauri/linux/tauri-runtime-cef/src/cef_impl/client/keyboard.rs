@@ -33,7 +33,6 @@ wrap_keyboard_handler! {
       }
       if let (Some(event), Some(host)) = (event, browser.and_then(|browser| browser.host()))
         && event.windows_key_code == ESCAPE
-        && host.runtime_style() == RuntimeStyle::ALLOY
         && host.is_fullscreen() != 0
       {
         host.exit_fullscreen(1);
