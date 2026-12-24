@@ -1,6 +1,6 @@
 <script lang="ts">
   import { pressLoaded } from '@orden/contracts'
-  import { signInToPlan, signOutOfPlan } from './chatgpt'
+  import { signInToPlan, signInTrouble, signOutOfPlan } from './chatgpt'
   import { ai } from './store.svelte'
   import ChatGptMark from './ChatGptMark.svelte'
   import { PROGRAMS } from './local/programs'
@@ -8,7 +8,6 @@
   import { limitSentence } from './local/trouble'
   import { KINDS, type LocalKind } from './kinds'
   import type { Provider } from './providers'
-  import { reason } from './read'
   import { message } from '../../ui-kit/src/api'
   import { dur, slide, openExternal } from '../../platform/src/api'
 
@@ -19,7 +18,6 @@
     trouble: (said: string) => void
   }
   const { provider, kind, refresh, trouble }: Props = $props()
-  const FAILED = 'Could not sign in.'
   let signingIn = $state(false)
   let signIns = 0
   const plan = $derived(plans.of(provider.id))
@@ -39,7 +37,7 @@
       await signIn(account, program)
       plans.watch(account)
     } catch (error) {
-      trouble(message(error, FAILED))
+      trouble(message(error, 'Could not sign in.'))
     }
   }
   async function continueWithChatgpt() {
@@ -50,8 +48,7 @@
       await signInToPlan(provider.id)
       await refresh(provider)
     } catch (error) {
-      const said = reason(error)
-      if (said !== 'stopped') trouble(said === 'timed out' ? FAILED : message(new Error(said), FAILED))
+      trouble(signInTrouble(error))
     } finally {
       if (signIns === mine) signingIn = false
     }

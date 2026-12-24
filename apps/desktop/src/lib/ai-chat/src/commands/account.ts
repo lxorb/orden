@@ -1,5 +1,6 @@
 import { settingsWindow } from '@orden/contracts'
 import { localDate } from '../../../platform/src/api'
+import { message } from '../../../ui-kit/src/api'
 import { isLocal, KINDS, type Provider, type Thread } from '../../../ai-providers/src/api'
 import { errorText } from '../chat/transcript'
 import { filled } from '../chat/usage'
@@ -67,19 +68,20 @@ export async function doctor(provider: Provider | null): Promise<string> {
     Models: models,
   })
 }
-export async function sign(provider: Provider | null, out: boolean): Promise<void> {
+export async function sign(provider: Provider | null, out: boolean): Promise<string> {
   const { chatgptPlan, localCli } = await providers()
   if (provider?.kind === 'chatgpt') {
-    const { signInToPlan, signOutOfPlan } = await chatgptPlan()
-    await (out ? signOutOfPlan : signInToPlan)(provider.id).catch(() => undefined)
-    return
+    const { signInToPlan, signOutOfPlan, signInTrouble } = await chatgptPlan()
+    const trouble = out ? (error: unknown) => message(error, 'Could not sign out.') : signInTrouble
+    return await (out ? signOutOfPlan : signInToPlan)(provider.id).then(() => '', trouble)
   }
   const account = provider && isLocal(provider.kind) ? { id: provider.id, kind: provider.kind } : null
   const program = account && (localCli.plans.of(account.id).program ?? (await localCli.plans.check(account)).program)
   if (!program) {
     settingsWindow().show('ai')
-    return
+    return ''
   }
   await localCli.signIn(account, program, out)
   localCli.plans.watch(account)
+  return ''
 }

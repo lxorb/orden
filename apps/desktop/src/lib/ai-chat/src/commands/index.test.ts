@@ -15,7 +15,14 @@ vi.mock('../commands/found', () => ({
 }))
 vi.mock('../../../ai-providers/src/api', () => ({
   complete: () => Promise.resolve('Hovering birds'),
+  chatgptPlan: async () => ({
+    ...(await import('../../../ai-providers/src/chatgpt')),
+    signInToPlan: () => signIn(),
+    signOutOfPlan: () => signOut(),
+  }),
 }))
+const signIn = vi.fn(() => Promise.resolve('p'))
+const signOut = vi.fn(() => Promise.resolve())
 const { ai } = await import('../../../ai-providers/src/api')
 const { passageAttachments } = await import('../store/citations')
 const { commands } = await import('./index')
@@ -72,6 +79,9 @@ function fakePanel(thread: Thread) {
     touched: log('touched'),
     line: log('line'),
     adopt: log('adopt'),
+    alone: () => Promise.resolve(),
+    fill: log('fill'),
+    unfill: log('unfill'),
   } satisfies Panel
   return { panel, calls }
 }
@@ -289,6 +299,20 @@ describe('the menu', () => {
     const { panel } = fakePanel(thread)
     await run(commands(panel), 'agents', 'researcher', panel)
     expect(thread).not.toHaveProperty('agent')
+  })
+  test('says in the chat that a sign-in or sign-out failed, and nothing for one the reader stopped (lxorb/orden-issues#2977)', async () => {
+    const { panel, calls } = fakePanel(thread)
+    const signed = { ...panel, provider: { id: 'p', kind: 'chatgpt', name: 'P', model: 'm' } } satisfies Panel
+    const rows = commands(signed)
+    await run(rows, 'logout', '', signed)
+    expect(calls).toEqual([])
+    signOut.mockRejectedValueOnce('the keychain is locked')
+    await rows.find((one) => one.name === 'logout')?.run({ args: '', thread: null, panel: signed })
+    signIn.mockRejectedValueOnce('timed out')
+    await run(rows, 'login', '', signed)
+    signIn.mockRejectedValueOnce('stopped')
+    await run(rows, 'login', '', signed)
+    expect(calls).toEqual(['line(open,"Could not sign out.")', 'line(open,"Could not sign in.")'])
   })
   test('says /goal and /jobs as lines in the thread', async () => {
     const { panel, calls } = fakePanel(thread)

@@ -62,6 +62,12 @@ const telling =
     const to = here()
     panel.line(to, await words(panel.provider, thread))
   }
+const signing =
+  (out: boolean): Run =>
+  async ({ panel, here }) => {
+    const trouble = await sign(panel.provider, out)
+    if (trouble) panel.line(here(), trouble)
+  }
 const settings = (page: Parameters<ReturnType<typeof settingsWindow>['show']>[0]) => () => settingsWindow().show(page)
 async function named({ panel, thread }: Asked): Promise<void> {
   if (thread?.turns.length) await panel.rename((await recap(thread)) || undefined, thread.id)
@@ -146,8 +152,8 @@ const ROWS: readonly Row[] = [
   row('reply [wishes]', [], 'A reply for this chat', inThread(reply)),
   row('status', [], 'Status', telling(status)),
   row('usage', ['cost', 'stats', 'rate-limit-options'], 'Usage', telling(usage)),
-  row('login', [], 'Sign in', ({ panel }) => sign(panel.provider, false)),
-  row('logout', [], 'Sign out', ({ panel }) => sign(panel.provider, true)),
+  row('login', [], 'Sign in', signing(false)),
+  row('logout', [], 'Sign out', signing(true)),
   row('doctor', ['checkup', 'debug-config'], 'Check the setup', telling(doctor)),
   row('config', ['settings'], 'Settings', settings('ai')),
   row('keybindings', ['keymap'], 'Shortcuts', settings('shortcuts')),
@@ -185,10 +191,11 @@ export function commands(panel: Panel): readonly PanelCommand[] {
     source: 'orden',
     available: (kind) => name !== 'fast' || FAST.includes(kind) || 'No faster tier here',
     async run(context) {
+      const from = asked(context, panel)
       try {
-        await run(asked(context, panel))
+        await run(from)
       } catch (error) {
-        if (context.thread) panel.line(context.thread, message(error, 'The model did not answer.'))
+        panel.line(from.here(), message(error, 'The model did not answer.'))
       }
     },
   }))
