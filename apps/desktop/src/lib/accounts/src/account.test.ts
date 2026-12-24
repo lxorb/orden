@@ -331,6 +331,25 @@ describe('restoring a session', () => {
       await vi.advanceTimersByTimeAsync(10 * 60_000)
       expect(askedMe()).toBe(asked)
     }))
+  test('is asked again after an answer that a change has overtaken, though the line went away just then', () =>
+    onClock(async () => {
+      kept.set('orden:session', 'session')
+      const answers: ((said: Said) => void)[] = []
+      server.me = () => new Promise((done) => answers.push(done))
+      server.rename = () => OFFLINE
+      const restoring = account.restore()
+      await vi.advanceTimersByTimeAsync(0)
+      const renaming = account.rename('Ada').catch(() => undefined)
+      await vi.advanceTimersByTimeAsync(0)
+      await renaming
+      expect(answers).toHaveLength(2)
+      server.me = usual.me
+      answers[1]?.(OFFLINE)
+      answers[0]?.([200, US])
+      await vi.advanceTimersByTimeAsync(5000)
+      await restoring
+      expect(account.signedIn).toBe(true)
+    }))
   test('stops asking about one that was signed out meanwhile', () =>
     onClock(async () => {
       kept.set('orden:session', 'session')

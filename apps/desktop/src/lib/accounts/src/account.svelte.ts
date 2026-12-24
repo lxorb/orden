@@ -270,7 +270,7 @@ class Holder extends SpaceList {
       return true
     }
     await this.loadSpaces().catch(() => undefined)
-    return true
+    return this.token !== token || this.signedIn
   }
   async recheck(): Promise<void> {
     const token = this.token
