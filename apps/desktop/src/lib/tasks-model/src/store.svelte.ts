@@ -32,11 +32,6 @@ export interface StoreWorld {
   started(): Promise<void>
   openDisk(owner: string | null): Promise<TodoDisk>
   now(): number
-  channel(name: string):
-    | (Pick<BroadcastChannel, 'postMessage' | 'close'> & {
-        onmessage: ((event: MessageEvent) => void) | null
-      })
-    | null
 }
 const missing = (what: string) => err(failure('tasks-model', 'missing', what))
 const refused = (what: string) => err(failure('tasks-model', 'invalid', what))
@@ -103,25 +98,18 @@ export class TodoStore {
     this.open = null
     this.told()
     const disk = await this.world.openDisk(owner)
-    let channel = this.world.channel(`orden-todos:${owner ?? ''}`)
     const records = new TodoRecords(
       disk,
       () => this.world.now(),
       () => this.told(),
-      () => channel?.postMessage('changed'),
     )
-    const read = () =>
-      records
-        .load()
-        .catch((error: unknown) => log('warn', `the todos of another window were not read: ${String(error)}`))
-    if (channel) channel.onmessage = () => void read()
+    const { look, stop } = disk.follow(() => records.load())
     const close = () => {
-      channel?.close()
-      channel = null
+      stop()
       disk.close()
     }
     try {
-      await records.load()
+      await look()
       if (owner !== null) await this.carry(records)
     } catch (error) {
       close()

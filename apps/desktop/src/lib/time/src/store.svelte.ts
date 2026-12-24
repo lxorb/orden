@@ -1,6 +1,6 @@
 import { accentIdFor } from '../../theme/src/api'
 import { sayNotice, turned, unawaited, unlike } from '@orden/contracts'
-import { log, oneAtATime, sentQuiet } from '../../platform/src/api'
+import { type Following, log, oneAtATime, sentQuiet } from '../../platform/src/api'
 import { lastUsedOf, ruleKey } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
@@ -51,23 +51,17 @@ interface Records {
   readonly owner?: string | null
   readonly disk: TimeDisk | 'awaited' | 'refused'
   readonly ledger: Ledger
-  readonly channel: BroadcastChannel | null
+  readonly follow?: Following
   readonly minutes: MinutesRead
 }
 const awaited = (): Records => ({
   disk: 'awaited',
   ledger: new Ledger(),
-  channel: null,
   minutes: new MinutesRead(null),
 })
-function close({ disk, channel }: Records): void {
-  channel?.close()
+function close({ disk, follow }: Records): void {
+  follow?.stop()
   if (typeof disk === 'object') disk.close()
-}
-const isKey = (value: unknown): value is Key => {
-  if (typeof value !== 'object' || value === null) return false
-  const { kind, id } = value as Record<string, unknown>
-  return typeof kind === 'string' && typeof id === 'string'
 }
 const byStart = (one: Span, other: Span) => one.start - other.start || one.id.localeCompare(other.id)
 const byOrder = (one: Activity, other: Activity) => one.order - other.order || one.name.localeCompare(other.name)
@@ -120,16 +114,11 @@ export class TimeStore {
   private async switchTo(owner: string | null): Promise<void> {
     if (this.records.disk !== 'awaited') this.use(awaited())
     const disk = await this.open(owner)
-    const records: Records = {
-      owner,
-      disk,
-      ledger: new Ledger(),
-      channel: typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(disk.name),
-      minutes: new MinutesRead(disk),
-    }
+    const follow = disk.follow(async () => this.took(records, await disk.rows()))
+    const records: Records = { owner, disk, ledger: new Ledger(), follow, minutes: new MinutesRead(disk) }
     try {
       if (owner !== null) await this.carry(disk)
-      await this.load(records, disk)
+      await follow.look()
     } catch (error) {
       close(records)
       throw error
@@ -181,19 +170,6 @@ export class TimeStore {
   }
   private allRules(): Rule[] {
     return this.ledger.read('rule', ruleOf).sort((one, other) => (one.id < other.id ? 1 : -1))
-  }
-  private async load(records: Records, disk: TimeDisk): Promise<void> {
-    const { ledger, channel } = records
-    const loaded = disk.rows().then((rows) => ledger.take(rows))
-    let taking = loaded
-    if (channel)
-      channel.onmessage = (event: MessageEvent<unknown>) => {
-        const keys = Array.isArray(event.data) ? event.data.filter(isKey) : []
-        taking = taking
-          .then(async () => this.took(records, await disk.rows(keys)))
-          .catch((error: unknown) => log('warn', `time records of another window were not read: ${String(error)}`))
-      }
-    await loaded
   }
   private took(records: Records, onDisk: readonly Row[]): void {
     records.ledger.take(onDisk)
@@ -251,13 +227,8 @@ export class TimeStore {
       return false
     }
     if (!unasked) this.warned = false
-    this.tell(records, rows)
     if (this.server) this.sendSoon()
     return true
-  }
-  private tell(records: Records, rows: readonly Row[]): void {
-    if (rows.length && this.records === records)
-      records.channel?.postMessage(rows.map(({ kind, id }): Key => ({ kind, id })))
   }
   private refused(error: unknown, unasked: boolean): void {
     log('warn', `time records were not kept: ${String(error)}`)
@@ -504,10 +475,7 @@ export class TimeStore {
         disk,
         server,
         (most) => ledger.pending(most),
-        (rows) => {
-          this.took(records, rows)
-          this.tell(records, rows)
-        },
+        (rows) => this.took(records, rows),
       )
     } catch (error) {
       log('info', `time records did not reach the account: ${String(error)}`)

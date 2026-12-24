@@ -166,7 +166,7 @@ describe('a change the disk refuses', () => {
     return store
   }
   test('is told, and Track shows what the disk holds, whichever change it was', async () => {
-    const disk = memory('refused')
+    const disk = memory()
     const store = await opened(disk)
     const work = store.addActivity('Work')
     store.schedule([{ kind: 'add', span: block('a', 9 * H, 10 * H, work.id) }])
@@ -206,7 +206,7 @@ describe('a change the disk refuses', () => {
     expect(store.spans.map((one) => one.id)).toEqual(['a'])
   })
   test('leaves Undo and Redo where they were', async () => {
-    const disk = memory('redo')
+    const disk = memory()
     const store = await opened(disk)
     store.schedule([{ kind: 'add', span: block('a', 9 * H, 10 * H, null) }])
     await store.keeps(() => store.undoSchedule())
@@ -218,7 +218,7 @@ describe('a change the disk refuses', () => {
     expect(store.spans.map((one) => one.id)).toEqual(['a'])
   })
   test('is told once when Track itself recorded it, not each minute', async () => {
-    const disk = memory('sensed')
+    const disk = memory()
     const store = await opened(disk)
     refusing(disk)
     vi.spyOn(disk, 'keepMinutes').mockRejectedValue(new Error('disk full'))
@@ -230,7 +230,7 @@ describe('a change the disk refuses', () => {
     expect(said).toEqual([NOT_KEPT])
   })
   test('is refused once when two timers run on the disk and the older cannot be stopped', async () => {
-    const disk = memory('running')
+    const disk = memory()
     const store = await opened(disk)
     const running = store.start(store.addActivity('Work').id, 9 * H)
     await store.keeps(() => null)
@@ -255,7 +255,7 @@ describe('a change the disk refuses', () => {
     expect(store.activities).toEqual([])
   })
   test('and records that did not open once are opened by the next look, not only by a restart', async () => {
-    const disk = memory('once')
+    const disk = memory()
     ;(await opened(disk)).addActivity('Kept')
     let refusals = 1
     const store = new TimeStore(() => (refusals-- > 0 ? Promise.reject(new Error('disk full')) : Promise.resolve(disk)))
@@ -266,7 +266,7 @@ describe('a change the disk refuses', () => {
     expect(await store.keeps(() => store.addActivity('Now'))).not.toBeNull()
   })
   test('and the records of one account are neither shown nor written to the next while those of the next open again', async () => {
-    const [anna, ben, none] = [memory('anna'), memory('ben'), memory('none')]
+    const [anna, ben, none] = [memory(), memory(), memory()]
     let refusals = 1
     let go: () => void = () => undefined
     const gate = new Promise<void>((done) => (go = done))
@@ -292,7 +292,7 @@ describe('a change the disk refuses', () => {
     expect((await opened(anna)).activities.map((one) => one.name)).toEqual(['Hers'])
   })
   test('and one made while the records open lands on the disk once they are', async () => {
-    const disk = memory('early')
+    const disk = memory()
     const store = new TimeStore(() => Promise.resolve(disk))
     const opening = store.opened(at)
     await Promise.resolve()

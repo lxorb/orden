@@ -113,7 +113,6 @@ describe('the board', () => {
         started: () => Promise.resolve(),
         openDisk: async () => new MemoryTodoDisk(),
         now: () => (clock += 1),
-        channel: () => null,
       }
       return new TodoStore(world)
     }
@@ -135,7 +134,6 @@ describe('the board', () => {
       started: () => Promise.resolve(),
       openDisk: async () => new MemoryTodoDisk(),
       now: () => Date.now(),
-      channel: () => null,
     }
     const store = new TodoStore(world)
     await store.opened({ owner: null, server: null })

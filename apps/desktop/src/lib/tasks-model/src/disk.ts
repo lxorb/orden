@@ -1,4 +1,5 @@
-import { askedAll, type DatabaseName, heldDatabase } from '../../held-database/src/api'
+import { askedAll, type DatabaseName, heldDatabase, newVersion, versionOf } from '../../held-database/src/api'
+import { windows } from '../../platform/src/api'
 import { alike, joined, type Kept, type TodoDisk } from './records'
 
 const ITEMS = 'items'
@@ -29,14 +30,19 @@ export async function openTodoDisk(owner: string | null): Promise<TodoDisk> {
       const all = await held.within<unknown[]>(ITEMS, 'readonly', (rows) => rows.getAll())
       return all.map(keptOf).filter((one): one is Kept => one !== null)
     },
-    put: (items, cursor) =>
-      held.within([ITEMS, META], 'readwrite', function* (rows, meta) {
+    put: async (items, cursor) => {
+      const landed = await held.within([ITEMS, META], 'readwrite', function* (rows, meta) {
         const were = yield* askedAll<unknown>(items.map((item) => rows.get(item.id)))
         const result = items.map((item, at) => joined(keptOf(were[at]), item))
         for (const kept of result) rows.put(kept)
         if (cursor !== undefined) meta.put(cursor, CURSOR)
+        if (items.length) newVersion(meta)
         return result
-      }),
+      })
+      if (items.length) windows.ring('todos')
+      return landed
+    },
+    follow: (read) => windows.follow('todos', () => versionOf(held), read),
     cursor: async () => {
       const read = await held.within<unknown>(META, 'readonly', (meta) => meta.get(CURSOR))
       return typeof read === 'number' ? read : 0

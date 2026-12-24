@@ -87,10 +87,13 @@ describe('setting up and unlocking', () => {
   })
   test('locking while an item is written shows nothing, and the item is kept', async () => {
     const { store } = await fresh()
-    const put = Reflect.get(IDBObjectStore.prototype, 'put') as (this: IDBObjectStore, row: unknown) => IDBRequest
-    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, row) {
+    const put = Reflect.get(IDBObjectStore.prototype, 'put')
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...row
+    ) {
       store.lock()
-      return put.call(this, row) as IDBRequest<IDBValidKey>
+      return put.apply(this, row)
     })
     await store.create(personal(store), login('Mail'))
     writing.mockRestore()

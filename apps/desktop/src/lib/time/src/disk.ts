@@ -1,16 +1,16 @@
-import { asked, askedAll, type DatabaseName, heldDatabase } from '../../held-database/src/api'
-import { isRecord } from '../../platform/src/api'
-import { alike, type Key, keyOf, type Next, type Reached, type Row, type Value } from './ledger'
+import { asked, askedAll, type DatabaseName, heldDatabase, newVersion, versionOf } from '../../held-database/src/api'
+import { type Following, isRecord, windows } from '../../platform/src/api'
+import { alike, keyOf, type Next, type Reached, type Row, type Value } from './ledger'
 import { type Minute, minuteValue } from './minutes'
 
 export interface TimeDisk {
-  name: string
-  rows(only?: readonly Key[]): Promise<Row[]>
+  rows(): Promise<Row[]>
   put(rows: readonly Row[], next: Next, reached?: Reached): Promise<Row[]>
   cursor(): Promise<number>
   drop(rows: readonly Row[], minutesTo: number): Promise<void>
   minutes(from: number, to: number): Promise<Minute[]>
   keepMinutes(minutes: readonly Minute[], before: number): Promise<void>
+  follow(read: () => Promise<unknown>): Following
   close(): void
 }
 const ROWS = 'rows'
@@ -34,7 +34,7 @@ const rowOf = (value: unknown): Row | null => {
     at: typeof at === 'number' ? at : 0,
   }
 }
-export async function openTimeDisk(owner: string | null): Promise<TimeDisk> {
+export async function openTimeDisk(owner: string | null, line = windows): Promise<TimeDisk> {
   const held = heldDatabase(nameFor(owner), 2, (request) => {
     const db = request.result
     if (!db.objectStoreNames.contains(ROWS)) db.createObjectStore(ROWS, { keyPath: 'key' })
@@ -43,16 +43,12 @@ export async function openTimeDisk(owner: string | null): Promise<TimeDisk> {
   })
   await held.shape()
   return {
-    name: nameFor(owner),
-    rows: async (only) => {
-      const all = await held.within<unknown[]>(ROWS, 'readonly', function* (rows) {
-        if (!only) return yield* asked<unknown[]>(rows.getAll())
-        return yield* askedAll<unknown>(only.map((one) => rows.get(keyOf(one))))
-      })
+    rows: async () => {
+      const all = await held.within<unknown[]>(ROWS, 'readonly', (rows) => rows.getAll())
       return all.map(rowOf).filter((one): one is Row => one !== null)
     },
-    put: (rows, next, reached) =>
-      held.within([ROWS, META], 'readwrite', function* (store, meta) {
+    put: async (rows, next, reached) => {
+      const landed = await held.within([ROWS, META], 'readwrite', function* (store, meta) {
         const result: Row[] = []
         const were = yield* askedAll<unknown>(rows.map((one) => store.get(keyOf(one))))
         for (const [at, one] of rows.entries()) {
@@ -65,8 +61,13 @@ export async function openTimeDisk(owner: string | null): Promise<TimeDisk> {
           const at = cursorOf(yield* asked(meta.get(CURSOR)))
           if (at === reached.since) meta.put(reached.cursor, CURSOR)
         }
+        if (rows.length) newVersion(meta)
         return result
-      }),
+      })
+      if (landed.length) line.ring('time')
+      return landed
+    },
+    follow: (read) => line.follow('time', () => versionOf(held), read),
     cursor: async () => cursorOf(await held.within<unknown>(META, 'readonly', (meta) => meta.get(CURSOR))),
     drop: (rows, minutesTo) =>
       held.within([ROWS, MINUTES], 'readwrite', function* (store, minutes) {

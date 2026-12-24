@@ -34,9 +34,8 @@ class Walk {
   constructor(seed: number) {
     this.state = seed * 7919 + 1
     vi.useFakeTimers()
-    vi.stubGlobal('BroadcastChannel', undefined)
     vi.setSystemTime(Date.parse('2027-03-27T20:00:00Z'))
-    this.devices = ['laptop', 'phone'].map((name) => ({ name, disk: memoryDisk(name), online: true, life: null }))
+    this.devices = ['laptop', 'phone'].map((name) => ({ name, disk: memoryDisk(), online: true, life: null }))
   }
   private below(most: number): number {
     this.state = (this.state * 48_271) % 2_147_483_647
@@ -62,7 +61,7 @@ class Walk {
       }
     return {
       ...disk,
-      rows: late((only) => disk.rows(only)),
+      rows: late(() => disk.rows()),
       put: late((...given: Parameters<TimeDisk['put']>) => disk.put(...given)),
       cursor: late(() => disk.cursor()),
     }

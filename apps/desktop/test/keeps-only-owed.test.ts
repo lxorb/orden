@@ -39,6 +39,7 @@ async function held() {
       const asked = db.transaction(store).objectStore(store).getAll()
       const rows = await new Promise<unknown[]>((done) => (asked.onsuccess = () => done(asked.result)))
       const said = rows.map((row) => {
+        if (typeof row === 'string') return row
         const { id, at, path, notePath = path } = row as Record<string, unknown>
         return name.startsWith('orden-t') ? (id ?? at ?? row) : (notePath ?? id ?? row)
       })
@@ -50,7 +51,7 @@ async function held() {
   }
   return out
 }
-const FULL = { items: ['owed', 'told'], meta: [7], rows: ['owed', 'told'], minutes: [60_000] }
+const FULL = { items: ['owed', 'told'], meta: [7, expect.any(String)], rows: ['owed', 'told'], minutes: [60_000] }
 const all = (owner: string) => ({
   [`orden-todos${owner}/items`]: FULL.items,
   [`orden-todos${owner}/meta`]: FULL.meta,

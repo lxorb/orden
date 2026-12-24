@@ -6,7 +6,7 @@ interface Call {
   args: Record<string, unknown>
 }
 const calls: Call[] = []
-vi.stubGlobal('window', {})
+vi.stubGlobal('window', new EventTarget())
 const turn = (): Promise<void> => new Promise((go) => setTimeout(go, 0))
 vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0))
 let tall = 1200

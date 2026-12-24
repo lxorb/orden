@@ -64,7 +64,6 @@ function world(server: MemoryTodoServer | null, disks = new Map<string, MemoryTo
       return held
     },
     now: () => (clock += 1),
-    channel: () => null,
   }
   const store = new TodoStore(made)
   const open = (owner: string | null) =>
@@ -859,25 +858,11 @@ describe('tasks-model contract', () => {
       put: (items) => MemoryTodoDisk.prototype.put.call(held, items),
       cursor: () => held.cursor(),
       drop: (items) => held.drop(items),
+      follow: (read) => held.follow(read),
       close: () => undefined,
     }
-    const ends = new Set<{ onmessage: ((event: MessageEvent) => void) | null }>()
-    const window = (disk: TodoDisk) =>
-      storeOn(disk, {
-        channel: () => {
-          const end = {
-            onmessage: null as ((event: MessageEvent) => void) | null,
-            postMessage: () => {
-              for (const other of ends) if (other !== end) other.onmessage?.(new MessageEvent('message'))
-            },
-            close: () => void ends.delete(end),
-          }
-          ends.add(end)
-          return end
-        },
-      })
-    const one = window(held)
-    const two = window(plain)
+    const one = storeOn(held)
+    const two = storeOn(plain)
     await one.opened({ owner: null, server: null })
     await two.opened({ owner: null, server: null })
     const made = await added(one, {

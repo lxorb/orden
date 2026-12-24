@@ -14,7 +14,6 @@ export const todos: TodoStore = new TodoStore({
   },
   openDisk: openTodoDisk,
   now: () => Date.now(),
-  channel: (name) => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(name)),
 })
 let started = false
 let firstOpened: () => void = () => undefined

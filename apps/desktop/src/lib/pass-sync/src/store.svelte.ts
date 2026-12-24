@@ -26,7 +26,7 @@ import { message } from '../../ui-kit/src/api'
 import { deviceSays } from '../../owner-check/src/api'
 import { Relock } from '../../protect/src/api'
 import { passOn } from '../../gates/src/api'
-import { forget, Kept, storedText, whenQuiet } from '../../platform/src/api'
+import { followed, forget, Kept, storedText, whenQuiet, windows } from '../../platform/src/api'
 import { adoptedChange } from './adopt'
 import type { AliasAccount } from './alias-account'
 import type { Picked } from './attachments'
@@ -37,7 +37,7 @@ import type { FileApi } from './file-api'
 import { refusedUploads } from './file-queue'
 import * as changes from './item-changes'
 import type { Change, Done, KeyringRow } from './local'
-import { inPassTurn, onWrittenElsewhere, readKeyring, settled } from './local'
+import { inPassTurn, passVersion, readKeyring, settled } from './local'
 import { keptWithin, overLimit } from './limits'
 import { ownVaults } from './own-vaults'
 import { removedItems, removedVault } from './removed'
@@ -682,4 +682,8 @@ export class PassStore {
 }
 export const pass = new PassStore()
 useNativeStretcher()
-onWrittenElsewhere(whenQuiet(() => void pass.catchUp().catch(() => undefined), CATCH_UP, CATCH_UP_BY))
+const caughtUp = followed(passVersion, () => pass.catchUp())
+windows.reads(
+  'pass',
+  whenQuiet(() => void caughtUp().catch(() => undefined), CATCH_UP, CATCH_UP_BY),
+)

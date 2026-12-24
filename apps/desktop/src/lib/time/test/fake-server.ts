@@ -37,12 +37,11 @@ export const OLD_SERVER: TimeServer = {
   pull: () => Promise.resolve(null),
   push: () => Promise.resolve(null),
 }
-export function memoryDisk(name: string): TimeDisk {
+export function memoryDisk(): TimeDisk {
   const held = new Map<string, Row>()
   let at = 0
   return {
-    name,
-    rows: (only) => Promise.resolve(only ? only.flatMap((one) => held.get(keyOf(one)) ?? []) : [...held.values()]),
+    rows: () => Promise.resolve([...held.values()]),
     put: (rows, next, reached = { since: at, cursor: at }) => {
       if (at === reached.since) at = reached.cursor
       const kept = rows.flatMap((row) => next(held.get(keyOf(row)) ?? null, row) ?? [])
@@ -53,6 +52,7 @@ export function memoryDisk(name: string): TimeDisk {
     drop: () => Promise.resolve(),
     minutes: () => Promise.resolve([]),
     keepMinutes: () => Promise.resolve(),
+    follow: (read) => ({ look: () => read().then(() => undefined), stop: () => undefined }),
     close: () => undefined,
   }
 }

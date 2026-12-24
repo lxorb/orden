@@ -14,3 +14,4 @@ export {
 export { keepOnlyOwed } from './keep-only-owed'
 export { keptUntilGone, owed, oweTogether, type Owing } from './owed'
 export { putOrBack } from './put-or-back'
+export { newVersion, versionOf } from './version'

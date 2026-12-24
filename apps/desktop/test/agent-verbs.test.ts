@@ -486,7 +486,6 @@ vi.mock('../src/lib/tasks-model/src/api', async (original) => {
     started: () => Promise.resolve(),
     openDisk: () => Promise.resolve(disk),
     now: () => Date.now(),
-    channel: () => null,
   })
   await store.opened({ owner: null, server: null })
   return { ...real, todos: store }

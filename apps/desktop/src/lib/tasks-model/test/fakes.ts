@@ -1,4 +1,5 @@
 import { mergedInbox, type InboxHeld } from '@orden/sync-core'
+import { followed, type Following } from '../../platform/src/api'
 import type { Todo } from '../src/api'
 import { alike, joined, type Kept, type TodoDisk, type TodoServer } from '../src/records'
 import { NO_LIST, type StoreWorld, TodoStore } from '../src/store.svelte'
@@ -27,7 +28,6 @@ export function storeOn(disk: TodoDisk, world: Partial<StoreWorld> = {}): TodoSt
     started: () => Promise.resolve(),
     openDisk: () => Promise.resolve(disk),
     now: () => (tick += 1),
-    channel: () => null,
     ...world,
   })
 }
@@ -40,18 +40,27 @@ export async function added(store: TodoStore, fields: Parameters<TodoStore['add'
 export class MemoryTodoDisk implements TodoDisk {
   private held = new Map<string, Kept>()
   private at = 0
+  private version = 0
+  private readonly bells = new Set<() => void>()
   items(): Promise<Kept[]> {
     return Promise.resolve([...this.held.values()].map((one) => structuredClone(one)))
   }
   put(items: readonly Kept[], cursor = this.at): Promise<Kept[]> {
     this.at = cursor
-    return Promise.resolve(
-      items.map((item) => {
-        const kept = joined(this.held.get(item.id), structuredClone(item))
-        this.held.set(item.id, kept)
-        return kept
-      }),
-    )
+    const landed = items.map((item) => {
+      const kept = joined(this.held.get(item.id), structuredClone(item))
+      this.held.set(item.id, kept)
+      return kept
+    })
+    if (items.length) this.version += 1
+    if (items.length) for (const ring of [...this.bells]) ring()
+    return Promise.resolve(landed)
+  }
+  follow(read: () => Promise<unknown>, heard: (look: () => void) => void = (look) => look()): Following {
+    const look = followed(() => Promise.resolve(this.version), read)
+    const bell = () => heard(() => void look().catch(() => undefined))
+    this.bells.add(bell)
+    return { look, stop: () => this.bells.delete(bell) }
   }
   cursor(): Promise<number> {
     return Promise.resolve(this.at)

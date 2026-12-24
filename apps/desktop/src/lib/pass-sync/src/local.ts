@@ -1,5 +1,5 @@
-import { asked, dropDatabase, heldDatabase } from '../../held-database/src/api'
-import { inTurn, isRecord } from '../../platform/src/api'
+import { asked, dropDatabase, heldDatabase, newVersion, versionOf } from '../../held-database/src/api'
+import { inTurn, isRecord, windows } from '../../platform/src/api'
 import type { DeviceSeal } from '@orden/pass/device'
 import { kdfParamsIn } from '@orden/pass/kdf'
 import { keyringIn, type Keyring } from '@orden/pass/keyring'
@@ -194,6 +194,7 @@ export async function writeFileParts(rows: readonly FilePartRow[]): Promise<void
 function write({ keyring, versions = [], ...change }: Change): Promise<void> {
   return database.within(ALL, 'readwrite', function* (...stores) {
     const at = Object.fromEntries(stores.map((store) => [store.name, store])) as Record<StoreName, IDBObjectStore>
+    newVersion(at.meta)
     if (keyring) put(at.keyring, keyring, THIS)
     if (change.device === null) put(at.device, null, THIS)
     for (const row of change.vaults ?? []) at.vaults.put(row)
@@ -212,10 +213,7 @@ function write({ keyring, versions = [], ...change }: Change): Promise<void> {
 function isEmpty(change: Change): boolean {
   return Object.values(change).every((one) => Array.isArray(one) && one.length === 0)
 }
-const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel(TURN) : null
-export function onWrittenElsewhere(run: () => void): void {
-  others?.addEventListener('message', run)
-}
+export const passVersion = (): Promise<unknown> => versionOf(database)
 export async function settled(turn: Promise<unknown>): Promise<void> {
   await turn.catch(() => undefined)
 }
@@ -227,7 +225,7 @@ export async function inPassTurn<T extends { change?: Change }>(run: (keep: Keep
       const keep = async (change: Change) => {
         if (isEmpty(change)) return
         await turn.write(() => write(change))
-        others?.postMessage(null)
+        windows.ring('pass')
       }
       const done = await run(keep)
       await keep(done.change ?? {})

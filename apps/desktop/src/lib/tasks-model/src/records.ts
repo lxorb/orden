@@ -9,6 +9,7 @@ import {
   type InboxPage,
 } from '@orden/sync-core'
 import { putOrBack } from '../../held-database/src/api'
+import type { Following } from '../../platform/src/api'
 
 export interface TodoServer {
   pull(since: number): Promise<InboxPage | null>
@@ -23,6 +24,7 @@ export interface TodoDisk {
   put(items: readonly Kept[], cursor?: number): Promise<Kept[]>
   cursor(): Promise<number>
   drop(items: readonly Kept[]): Promise<void>
+  follow(read: () => Promise<unknown>): Following
   close(): void
 }
 export const alike = (one: Kept | null | undefined, other: Kept): boolean =>
@@ -50,7 +52,6 @@ export class TodoRecords {
     private readonly disk: TodoDisk,
     now: () => number,
     private readonly told: () => void = () => undefined,
-    private readonly landed: () => void = () => undefined,
   ) {
     this.writer = new InboxWriter(now)
   }
@@ -81,7 +82,6 @@ export class TodoRecords {
   }
   private async land(items: readonly Kept[], cursor?: number): Promise<void> {
     this.take(await this.disk.put(items, cursor))
-    if (items.length) this.landed()
   }
   async change(changes: readonly { id: string; fields: InboxFields }[], mends = false): Promise<void> {
     const touched = changes.map(({ id, fields }): Kept => {

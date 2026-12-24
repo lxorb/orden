@@ -1,10 +1,27 @@
 import { underWay } from '../../parting/src/api'
 import { inTurn, lockManager, locksHere, TURN_HUNG_AFTER, type Turn } from './locks'
+import { log } from './log'
 import { pathKey } from './space-paths'
+import { oneAtATime, whenReached } from './timing'
 
 export interface Said {
   kind: string
   [field: string]: unknown
+}
+export type Bell = 'pass' | 'todos' | 'time' | 'rows' | 'locks' | `internal:${string}`
+type Look = () => Promise<void>
+export interface Following {
+  look: Look
+  stop: () => void
+}
+export function followed(version: () => Promise<unknown>, read: () => Promise<unknown>): Look {
+  let known: unknown = followed
+  return oneAtATime(async () => {
+    const now = await version()
+    if (now !== undefined && now === known) return
+    await read()
+    known = now
+  })
 }
 type Hearing = (said: Said) => void
 const alive = (id: string) => `orden:window:${id}`
@@ -15,6 +32,7 @@ export interface Line {
 export class Windows {
   readonly me = crypto.randomUUID()
   private readonly hearing = new Map<string, Set<Hearing>>()
+  private readonly looks = new Set<() => void>()
   private readonly here = new Set<string>()
   private line: Line | null = null
   private opened = false
@@ -25,6 +43,7 @@ export class Windows {
   private opening(): Line | null {
     if (this.opened) return this.line
     this.opened = true
+    whenReached(() => this.lookAgain())
     try {
       this.line = this.open()
     } catch {
@@ -37,10 +56,34 @@ export class Windows {
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', () => this.post({ kind: 'bye' }))
       window.addEventListener('pageshow', (event) => {
-        if (event.persisted) this.post({ kind: 'hello' })
+        if (!event.persisted) return
+        this.post({ kind: 'hello' })
+        this.lookAgain()
       })
     }
     return this.line
+  }
+  ring(bell: Bell): void {
+    this.post({ kind: bell })
+  }
+  reads(bell: Bell, read: () => unknown): () => void {
+    const look = () =>
+      void Promise.resolve()
+        .then(read)
+        .catch((error: unknown) => log('warn', `${bell} was not read again: ${String(error)}`))
+    const unheard = this.hear(bell, look)
+    this.looks.add(look)
+    return () => {
+      unheard()
+      this.looks.delete(look)
+    }
+  }
+  follow(bell: Bell, version: () => Promise<unknown>, read: () => Promise<unknown>): Following {
+    const look = followed(version, read)
+    return { look, stop: this.reads(bell, look) }
+  }
+  private lookAgain(): void {
+    for (const look of [...this.looks]) look()
   }
   get alone(): boolean {
     this.opening()
@@ -96,8 +139,10 @@ export class Windows {
     const said = data as Said & { from?: unknown }
     if (typeof said.kind !== 'string' || typeof said.from !== 'string') return
     if (said.from === this.me) return
-    if (said.kind === 'bye') this.here.delete(said.from)
-    else if (!this.here.has(said.from)) {
+    if (said.kind === 'bye') {
+      this.here.delete(said.from)
+      this.lookAgain()
+    } else if (!this.here.has(said.from)) {
       this.here.add(said.from)
       void this.watch(said.from)
     }

@@ -12,7 +12,6 @@ vi.mock('../../tasks-model/src/api', async (actual) => {
     started: () => Promise.resolve(),
     openDisk: (owner) => (owner === 'later' ? gate.then(() => later) : Promise.resolve(disk)),
     now: () => Date.now(),
-    channel: () => null,
   })
   await store.opened({ owner: null, server: null })
   return { todos: store }

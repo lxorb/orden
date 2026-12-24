@@ -24,7 +24,6 @@ vi.mock('../../tasks-model/src/api', async (importOriginal) => {
     started: () => Promise.resolve(),
     openDisk: () => Promise.resolve(disk as never),
     now: () => Date.now(),
-    channel: () => null,
   })
   await todos.opened({ owner: null, server: null })
   return {

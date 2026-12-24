@@ -37,7 +37,7 @@ describe('trading time records with the account', () => {
       const most = 1 + (seed % 2)
       const old = seed % 5 === 0
       const server = new FakeTimeServer()
-      const disk = memoryDisk('one')
+      const disk = memoryDisk()
       const seen: Record<string, string[]> = {}
       const newest: Record<string, string> = {}
       const wrote = () => {
@@ -135,7 +135,7 @@ describe('trading time records with the account', () => {
     'a change refused because another device changed %s is made again on what stands',
     async (_, mine, theirs, ends) => {
       const server = new FakeTimeServer()
-      const disk = memoryDisk('one')
+      const disk = memoryDisk()
       const put = (value: Value) => server.push([{ kind: 'span', id: 'a', value }])
       await put(V)
       await traded(disk, server)
@@ -156,7 +156,7 @@ describe('trading time records with the account', () => {
   )
   test('a record deleted here is deleted in the account where the disk does not say what it was made on, as v0.23.4 left it', async () => {
     const server = new FakeTimeServer()
-    const disk = memoryDisk('one')
+    const disk = memoryDisk()
     await server.push([{ kind: 'span', id: 'a', value: V }])
     await disk.put([row(null)], written)
     await traded(disk, server)
@@ -167,7 +167,7 @@ describe('trading time records with the account', () => {
   })
   test('a change taken back while its answer was lost is taken back in the account too', async () => {
     const server = new FakeTimeServer()
-    const disk = memoryDisk('one')
+    const disk = memoryDisk()
     await server.push([{ kind: 'span', id: 'a', value: V }])
     await traded(disk, server)
     await disk.put([row({ ...V, note: 'typo' }, V)], written)
@@ -184,7 +184,7 @@ describe('trading time records with the account', () => {
   })
   test('a record made here and deleted elsewhere stays deleted though the answer to it was lost', async () => {
     const server = new FakeTimeServer()
-    const disk = memoryDisk('one')
+    const disk = memoryDisk()
     await disk.put([row(V)], written)
     const push = server.push.bind(server)
     server.push = async (changes) => {
@@ -198,7 +198,7 @@ describe('trading time records with the account', () => {
   })
   test('a change to an account that was set back to an older state is sent once each time, not over and over', async () => {
     const server = new FakeTimeServer()
-    const disk = memoryDisk('one')
+    const disk = memoryDisk()
     await disk.put([entered({ kind: 'span', id: 'a', value: V, seq: 300, at: 0 })], heard, { since: 0, cursor: 300 })
     await disk.put([row({ ...V, note: 'mine' }, V)], written)
     await traded(disk, server)

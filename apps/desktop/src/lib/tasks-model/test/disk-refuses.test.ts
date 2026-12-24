@@ -34,21 +34,7 @@ test('todos the disk would not open once are opened by the next look or the next
 })
 test('what the disk took is told as kept, though the account changed hands before it answered', async () => {
   const disk = new MemoryTodoDisk()
-  const others: string[] = []
-  const store = storeOn(disk, {
-    openDisk: (owner) => Promise.resolve(owner === null ? disk : new MemoryTodoDisk()),
-    channel: (name) => {
-      let closed = false
-      return {
-        onmessage: null,
-        postMessage: () => {
-          if (closed) throw new DOMException('the channel is closed', 'InvalidStateError')
-          others.push(name)
-        },
-        close: () => (closed = true),
-      }
-    },
-  })
+  const store = storeOn(disk, { openDisk: (owner) => Promise.resolve(owner === null ? disk : new MemoryTodoDisk()) })
   await store.opened({ owner: null, server: null })
   const put = disk.put.bind(disk)
   vi.spyOn(disk, 'put').mockImplementationOnce(async (items, cursor) => {
@@ -58,7 +44,6 @@ test('what the disk took is told as kept, though the account changed hands befor
   })
   expect((await store.add(NO_LIST, { title: 'Kept' })).ok).toBe(true)
   expect([store.openedFor, store.todos.map((one) => one.title)]).toEqual(['u', ['Kept']])
-  expect(others).toEqual(['orden-todos:u'])
 })
 test('what the disk refuses is refused to the caller and not shown as kept', async () => {
   const disk = new MemoryTodoDisk()

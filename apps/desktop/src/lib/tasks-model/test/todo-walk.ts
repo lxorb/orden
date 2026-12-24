@@ -101,39 +101,15 @@ class Life {
   alive = true
   store: TodoStore
   scheduler: Scheduler
-  private channel: { onmessage: ((event: MessageEvent) => void) | null } | null = null
+  wake = () => Promise.resolve()
   constructor(
     readonly device: Device,
     readonly rings: boolean,
   ) {
-    const { walk } = device
     this.store = new TodoStore({
       started: () => Promise.resolve(),
       openDisk: (owner) => Promise.resolve(owner === null ? new MemoryTodoDisk() : this.disk()),
       now: () => device.here(),
-      channel: () => {
-        const own = { onmessage: null as ((event: MessageEvent) => void) | null }
-        this.channel = own
-        return {
-          get onmessage() {
-            return own.onmessage
-          },
-          set onmessage(hear) {
-            own.onmessage = hear
-          },
-          close: () => (this.channel = null),
-          postMessage: () => {
-            for (const other of device.lives) {
-              if (other === this) continue
-              after(walk.dice.below(10), () => {
-                if (!other.alive) return
-                other.channel?.onmessage?.(new MessageEvent('message', { data: 'changed' }))
-                after(5, () => device.look(other))
-              })
-            }
-          },
-        }
-      },
     })
     this.scheduler = new Scheduler({
       todos: () => {
@@ -168,6 +144,17 @@ class Life {
         }),
       cursor: () => late(() => device.disk.cursor()),
       drop: (items) => late(() => device.disk.drop(items)),
+      follow: (read) => {
+        const following = device.disk.follow(read, (look) => {
+          for (let times = this.rings ? 1 + dice.below(2) : dice.below(3); times > 0; times -= 1)
+            after(dice.below(10), () => {
+              look()
+              after(5, () => device.look(this))
+            })
+        })
+        this.wake = () => following.look().catch(() => undefined)
+        return following
+      },
       close: () => undefined,
     }
   }
@@ -624,6 +611,7 @@ class Walk {
       await device.open()
       return
     }
+    await life.wake()
     const todos = life.store.todos
     const open = todos.filter((one) => !one.done)
     const turn = this.dice.below(100)
@@ -701,6 +689,7 @@ class Walk {
       for (const device of this.devices) for (const life of device.lives) void life.store.exchange()
       await this.pass(8000)
     }
+    for (const device of this.devices) for (const life of device.lives) await life.wake()
     const shown = this.devices.flatMap((device) => device.lives.map((life) => ({ device, life })))
     const [first] = shown
     if (!first) return

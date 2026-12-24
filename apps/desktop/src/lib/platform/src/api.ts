@@ -79,7 +79,7 @@ export {
 export * from './timing'
 export * from './web-paths'
 export * from './note-files'
-export { oneLandingAt, oneWriteAt, type Said, type Windows, windows } from './windows'
+export { followed, type Following, oneLandingAt, oneWriteAt, type Said, Windows, windows } from './windows'
 export * from './region'
 export { giveTabShown, heldWhileShown, loadedFor, onceHidden, until, whileShown } from './shown.svelte'
 export * from './tab-room'

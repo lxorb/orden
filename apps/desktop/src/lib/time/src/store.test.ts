@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
+import { Windows } from '../../platform/src/api'
 import { openTimeDisk } from './disk'
 import { FakeTimeServer, memoryDisk, OLD_SERVER } from '../test/fake-server'
 import { written } from './ledger'
@@ -10,8 +11,12 @@ import { TimeStore } from './store.svelte'
 const M = 60_000
 let owners = 0
 const owner = () => `owner-${(owners += 1)}`
+const inAWindow = () => {
+  const line = new Windows(() => new BroadcastChannel('time-store-test'))
+  return new TimeStore((name) => openTimeDisk(name, line))
+}
 async function opened(who: string | null, server: FakeTimeServer | typeof OLD_SERVER | null) {
-  const store = new TimeStore()
+  const store = inAWindow()
   await store.opened({ owner: who, server, device: 'here' })
   return store
 }
@@ -179,7 +184,7 @@ describe('the time a person records', () => {
     const disk = await openTimeDisk(who)
     const older = (id: string, name: string, dirty: number) => ({ kind: 'activity', id, value: { name }, dirty, at: 1 })
     await new Promise<void>((done, failed) => {
-      const opening = indexedDB.open(disk.name)
+      const opening = indexedDB.open(`orden-time:${who}`)
       opening.onerror = () => failed(opening.error ?? new Error('not opened'))
       opening.onsuccess = () => {
         const tx = opening.result.transaction('rows', 'readwrite')
@@ -343,7 +348,7 @@ describe('the time a person records', () => {
   })
   test('minutes read late for the account that was open before do not show in the next', async () => {
     const first = owner()
-    const disk = memoryDisk(first)
+    const disk = memoryDisk()
     const store = new TimeStore((who) => (who === first ? Promise.resolve(disk) : openTimeDisk(who)))
     await store.opened({ owner: first, server: null, device: 'here' })
     let answer: (list: []) => void = () => undefined
@@ -442,7 +447,7 @@ describe('the time a person records', () => {
   test('a window opened as another writes still hears what it wrote', async () => {
     const who = owner()
     const one = await opened(who, null)
-    const two = new TimeStore()
+    const two = inAWindow()
     const opening = two.opened({ owner: who, server: null, device: 'here' })
     const span = one.addSpan({ start: 0, end: M })
     await opening
