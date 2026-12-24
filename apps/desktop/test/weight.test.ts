@@ -76,7 +76,7 @@ function assetFile(from: string, specifier: string): string | null {
   }
   return tries.find((one) => existsSync(one) && statSync(one).isFile()) ?? null
 }
-function eagerGraph(entry: string): {
+function eagerGraph(...entries: string[]): {
   files: string[]
   packages: Set<string>
   bytes: number
@@ -86,7 +86,7 @@ function eagerGraph(entry: string): {
   const files: string[] = []
   const packages = new Set<string>()
   const assets: string[] = []
-  const queue = [entry]
+  const queue = [...entries]
   while (queue.length) {
     const file = queue.shift()
     if (file === undefined || files.includes(file)) continue
@@ -148,7 +148,7 @@ describe('what notes are kept with', () => {
   const LIB = join(import.meta.dirname, '../src/lib')
   const targets = (file: string, pattern = FETCH, from = 0) =>
     [...readFileSync(file, 'utf8').slice(from).matchAll(pattern)].flatMap(([, one = '']) =>
-      one.endsWith('.svelte') || one.startsWith('@tauri-apps/')
+      /\/[A-Z]\w*\.svelte$/.test(one) || one.startsWith('@tauri-apps/')
         ? []
         : [(one.startsWith('.') ? relativeFile(file, one) : workspaceFile(one)) ?? one],
     )
@@ -162,9 +162,7 @@ describe('what notes are kept with', () => {
     })
     const begun = ['start.ts', 'later.ts'].flatMap((one) => targets(join(LIB, one), BEGUN))
     const fetched = [...parts, ...begun]
-    const there = new Set(
-      [graph.files, fetched, ...fetched.filter(isAbsolute).map((one) => eagerGraph(one).files)].flat(),
-    )
+    const there = new Set([...graph.files, ...fetched, ...eagerGraph(...fetched.filter(isAbsolute)).files])
     const read = modules.flatMap((folder) =>
       readdirSync(folder, { recursive: true, encoding: 'utf8' })
         .filter((one) => /\.(ts|svelte)$/.test(one) && !one.includes('.test.'))
