@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 
 const order: string[] = []
-const said: { kind: string; path: string; text: string }[] = []
+const said: { kind: string; path: string; text?: string }[] = []
 let alone = false
 let there = false
 let appears = false
@@ -24,7 +24,7 @@ vi.mock('../../platform/src/windows', () => ({
     get alone() {
       return alone
     },
-    say: (kind: string, what: { path: string; text: string }) => {
+    say: (kind: string, what: { path: string; text?: string }) => {
       order.push('said')
       said.push({ kind, ...what })
     },
@@ -47,10 +47,10 @@ afterEach(() => {
   appears = false
 })
 describe('a file written', () => {
-  test('says nothing to nobody', async () => {
+  test('is said by its path alone while no other window is known', async () => {
     alone = true
     expect(await writeIfAbsent('/s/a.md', 'words')).toBe(true)
-    expect(said).toEqual([])
+    expect(said).toEqual([{ kind: 'words', path: '/s/a.md' }])
     expect(order).toContain('write_note')
   })
   test('is said to the other windows within its turn', async () => {
