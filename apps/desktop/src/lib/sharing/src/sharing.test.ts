@@ -116,6 +116,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         return Promise.resolve({ ok: true as const })
       },
       shared: () => {
+        if (world.offline) return Promise.reject(new TypeError('offline'))
         if (world.refuse) {
           return Promise.reject(new original.ApiError(world.refuseStatus, world.refuse))
         }
@@ -132,7 +133,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         if (world.offline) return Promise.reject(new TypeError('offline'))
         const held = world.files[`${id} ${src}`]
         return held === undefined
-          ? Promise.reject(new original.ApiError(404, 'no such file'))
+          ? Promise.reject(new original.ApiError(404, 'no such file', { error: 'no such file' }))
           : Promise.resolve(new TextEncoder().encode(held))
       },
       makeShared: (_token: string, id: string, path: string) => {
@@ -145,14 +146,16 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       },
       readNote: (_token: string, id: string) => {
         world.asked.push(`words of ${id}`)
+        if (world.offline) return Promise.reject(new TypeError('offline'))
         const content = world.words[id]
         if (content === undefined) {
-          return Promise.reject(new original.ApiError(404, 'no such note'))
+          return Promise.reject(new original.ApiError(404, 'no such note', { error: 'no such note' }))
         }
         return Promise.resolve({ note: { id }, content })
       },
       leaveShared: (_token: string, id: string) => {
         world.asked.push(`leave ${id}`)
+        if (world.offline) return Promise.reject(new TypeError('offline'))
         return Promise.resolve({ ok: true as const })
       },
     },
@@ -199,9 +202,6 @@ providePort('workspace.view', {
 vi.mock('../../platform/src/api', async (original) =>
   (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
 )
-vi.mock('../../ui-kit/src/message', () => ({
-  message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
-}))
 import { account } from '../../accounts/src/account.svelte'
 import { rooms } from '../../collab/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -1154,6 +1154,50 @@ describe('the files other people shared with you', () => {
     expect(sharedWithYou.items).toEqual([])
     expect(world.closed).toEqual(['n1', 'sub'])
     expect(world.asked).toContain('leave n1')
+  })
+  test('and what the server did not answer is said, and nothing looks done that is not', async () => {
+    const said: string[] = []
+    const away = providePort('shell.notice', { say: (words: string) => said.push(words) })
+    world.shared = [sharedFile('n1', 'Plans/meeting.md', 'Ada')]
+    world.trees = { n1: treeWith('n1', 'sub') }
+    await sharedWithYou.load()
+    await settle()
+    const [item] = world.shared
+    const file = { id: 'f1', path: 'menu.pdf', title: 'menu.pdf', kind: 'file' as const, updatedAt: 1 }
+    const keep = () => Promise.resolve()
+    world.offline = true
+    await sharedWithYou.leave(item!)
+    expect(sharedWithYou.items.map((one) => one.id)).toEqual(['n1'])
+    expect(world.closed).toEqual([])
+    await sharedWithYou.open(item!)
+    await sharedWithYou.openBelow(item!, file, keep)
+    world.offline = false
+    await sharedWithYou.open(item!)
+    await sharedWithYou.openBelow(item!, file, keep)
+    away()
+    expect(said).toEqual([
+      'meeting could not be removed from your list',
+      'That note could not be opened',
+      'That file could not be read',
+      'No access',
+      'No access',
+    ])
+  })
+  test('and a first listing that did not come is asked for again', async () => {
+    vi.useFakeTimers()
+    try {
+      world.shared = [sharedFile('n1', 'Plans/meeting.md', 'Ada')]
+      world.offline = true
+      await sharedWithYou.load()
+      expect(sharedWithYou.items).toEqual([])
+      world.offline = false
+      await elapse(15_000)
+      expect(sharedWithYou.items).toHaveLength(1)
+    } finally {
+      world.offline = false
+      sharedWithYou.stop()
+      vi.useRealTimers()
+    }
   })
   test('and a listing that could not be read leaves the last one standing', async () => {
     world.shared = [sharedFile('n1', 'Plans/meeting.md', 'Ada')]

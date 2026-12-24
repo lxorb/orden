@@ -31,10 +31,8 @@ export async function follow(shared: SharedWithYou, fromId: string, target: stri
   )
   if (!item || !note) {
     const file = pathOf(target)
-    if (item && keep && !NOTE_END.test(file) && /\.[^./]+$/.test(file) && (await shared.handOut(fromId, file, keep))) {
-      return
-    }
-    sayNotice('No access')
+    if (item && keep && !NOTE_END.test(file) && /\.[^./]+$/.test(file)) await shared.handOut(fromId, file, keep)
+    else sayNotice('No access')
     return
   }
   if (note.id === item.id) await shared.open(item)

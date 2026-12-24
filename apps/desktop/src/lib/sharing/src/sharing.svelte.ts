@@ -27,6 +27,7 @@ import {
   mimeOfPath,
   nameOf,
   picturesMoved,
+  quietly,
   samePath,
   shownName,
   spaceHolding,
@@ -417,12 +418,13 @@ export async function mayLeaveShared(paths: readonly string[], intoFolder: strin
       ? await api
           .sharing(account.me, lost.space, lost.id)
           .then((who) => who.members.length + (who.link?.mode === 'open' ? 1 : 0))
-          .catch(() => 0)
-      : 0
+          .catch(quietly)
+      : undefined
     const name = shownName(nameOf(lost.root))
+    const lose = `${people ?? 'Some'} ${people === 1 ? 'person loses' : 'people lose'} access.`
     return prompt.confirm({
       title: `Move out of the shared ${name}?`,
-      ...(people ? { detail: `${people} ${people === 1 ? 'person loses' : 'people lose'} access.` } : {}),
+      ...(people === 0 ? {} : { detail: lose }),
       confirmLabel: 'Move out',
     })
   }
@@ -508,13 +510,15 @@ class SharedWithYou {
     }
     return null
   }
-  async handOut(fromId: string, src: string, keep: Keep): Promise<boolean> {
-    if (!account.signIn) return false
-    const bytes = await api.sharedFile(account.signIn, fromId, src, true).catch(() => null)
-    if (!bytes) return false
+  async handOut(fromId: string, src: string, keep: Keep): Promise<void> {
+    if (!account.signIn) return
+    const bytes = await api.sharedFile(account.signIn, fromId, src, true).catch((error: unknown) => {
+      refused(error, 'That file could not be read')
+      return null
+    })
+    if (!bytes) return
     const name = nameOf(src) || 'file'
     await keep(name, bytes, typeOf(name))
-    return true
   }
   private looking = new Map<string, Promise<SharedTree | null>>()
   ask(id: string, signIn: SignIn): Promise<SharedTree | null> {
@@ -550,10 +554,7 @@ class SharedWithYou {
   }
   async openBelow(item: SharedItem, note: SharedTreeNote, keep?: Keep) {
     if (note.kind !== 'file') await this.open({ id: note.id, path: note.path, name: note.title })
-    else if (keep && !this.opening) {
-      const { signIn } = account
-      if (!(await this.handOut(item.id, note.path, keep)) && signIn?.stands()) sayNotice('No access')
-    }
+    else if (keep && !this.opening) await this.handOut(item.id, note.path, keep)
   }
   follow(fromId: string, target: string, keep?: Keep): Promise<void> {
     return pressLoaded(() => import('./shared-tree')).then((one) => one.follow(this, fromId, target, keep))
@@ -582,8 +583,9 @@ class SharedWithYou {
       unawaited(this.lookTrees(shared, signIn, open, newest))
       if (shared.length) this.keepAsking()
       else this.stop()
-    } catch {
-      // Nothing to say. The next pass asks again.
+    } catch (error) {
+      quietly(error)
+      if (newest()) this.keepAsking()
     }
   }
   stop() {
@@ -613,7 +615,8 @@ class SharedWithYou {
     try {
       const { content } = await api.readNote(signIn, item.id)
       workspaceView().openShared(item, content)
-    } catch {
+    } catch (error) {
+      refused(error, 'That note could not be opened')
       await this.load()
     } finally {
       this.opening = null
@@ -622,16 +625,20 @@ class SharedWithYou {
   async leave(item: SharedItem) {
     const { signIn } = account
     if (!signIn) return
+    try {
+      await api.leaveShared(signIn, item.id)
+    } catch (error) {
+      await this.load()
+      if (this.find(item.id)) sayNotice(message(error, `${item.name} could not be removed from your list`))
+      return
+    }
     this.listings.past()
     this.items = this.items.filter((one) => one.id !== item.id)
     for (const { id } of [item, ...this.below(item)]) workspaceView().sharedAs(id, null)
-    try {
-      await api.leaveShared(signIn, item.id)
-      this.listings.past()
-    } catch {
-      await this.load()
-    }
   }
+}
+function refused(error: unknown, words: string) {
+  sayNotice(turnedDown(error) ? 'No access' : message(error, words))
 }
 export const sharedWithYou = new SharedWithYou()
 account.forgetWithSession(() => sharedWithYou.forget())
