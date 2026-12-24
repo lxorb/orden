@@ -157,6 +157,19 @@ test('a chat of another space goes along from the space it is kept in', async ()
   )
   expect(draft.attachments.map((one) => [one.label, one.text])).toEqual([['Garden', '> plant roses']])
 })
+test('a chat whose space is gone still sends what is attached, and nothing of a space', async () => {
+  const image = { mime: 'image/png', data: 'x' }
+  const chips = [
+    { kind: 'picture', id: 'p', label: 'shot.png', image },
+    { kind: 'words', id: 'w', label: 'Text', text: 'pasted words' },
+    { kind: 'thread', id: 'garden', label: 'Garden', space: 'home' },
+    { kind: 'note', id: '/notes/Home/Plan.md', label: 'Plan' },
+  ] as const
+  searched.length = 0
+  const { attachments } = await draftOf('budget', chips, 'approve', null, '', null)
+  expect(attachments.map((one) => one.label)).toEqual(['shot.png', 'Text', 'Garden'])
+  expect(searched).toEqual([])
+})
 test('a compacted chat goes along with its summary and what was said after it', async () => {
   const draft = await draftOf(
     'what was it?',

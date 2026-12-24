@@ -117,20 +117,21 @@ async function threadAttachment(space: string, id: string, label: string): Promi
 }
 async function attachmentOf(
   chip: Mention,
-  space: { id: string; root: string },
+  space: { id: string; root: string } | null,
   selection: string,
   picked: Picked | null,
 ): Promise<Attachment | null> {
-  const { root } = space
+  const root = space?.root
   switch (chip.kind) {
     case 'note':
-      return await noteAttachment(root, chip.id)
+      return root === undefined ? null : await noteAttachment(root, chip.id)
     case 'folder': {
+      if (root === undefined) return null
       const paths = workspace.notes.map((one) => one.path).filter((one) => within(chip.id, one, root))
       return await listed(root, `${relativeTo(root, chip.id)}/`, paths, null)
     }
     case 'tag':
-      return await tagged(root, chip.id)
+      return root === undefined ? null : await tagged(root, chip.id)
     case 'tab':
       return await pageAttachment(chip.id, chip.label)
     case 'selection': {
@@ -146,8 +147,10 @@ async function attachmentOf(
       const text = path ? await workspace.noteText(path) : null
       return text ? await markedFrom({ label: 'scratchpad', text: excerpt(text, NOTE) }, [path]) : null
     }
-    case 'thread':
-      return await threadAttachment(chip.space ?? space.id, chip.id, chip.label)
+    case 'thread': {
+      const from = chip.space ?? space?.id
+      return from === undefined ? null : await threadAttachment(from, chip.id, chip.label)
+    }
     case 'picture':
       return chip.image ? { label: chip.label, image: chip.image } : null
     case 'words':
@@ -189,9 +192,9 @@ export async function draftOf(
       const one = { label: front.path, text: excerpt(front.text, NOTE) }
       attachments.push((await markedFrom(one, [insideSpace(space.root, front.path)])) ?? one)
     }
-    const read = await Promise.all(chips.map((chip) => attachmentOf(chip, space, selection, picked)))
-    attachments.push(...read.filter((one): one is Attachment => one !== null))
   }
+  const read = await Promise.all(chips.map((chip) => attachmentOf(chip, space, selection, picked)))
+  attachments.push(...read.filter((one): one is Attachment => one !== null))
   return { text, attachments, ...(chips.some((one) => one.kind === 'web') ? { web: true } : {}) }
 }
 function frontPath(root: string): string[] {
