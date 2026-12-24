@@ -2,6 +2,7 @@ import { account, api, type SignIn } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { folderOf, joinPath, placed, readDisk, rowName, spaceHolding, within, invoke } from '../../platform/src/api'
+import { protection } from '../../protect/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
 
 const KEPT_DAYS = 14
@@ -196,6 +197,7 @@ class Trash {
     })
   }
   async sweep() {
+    await protection.finishLeft()
     await invoke('purge_trash_older_than', { age: KEEP_FOR }).catch(() => undefined)
     if (this.loaded) await this.load()
   }

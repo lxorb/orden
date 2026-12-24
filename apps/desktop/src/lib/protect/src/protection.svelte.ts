@@ -18,6 +18,7 @@ import {
 import { account } from '../../accounts/src/api'
 import { landed, moving, type Moving, parted } from '../../file-ops/src/api'
 import type { Cost } from './scrypt'
+import type { Locks } from './buried'
 import { unlocks } from './unlocked.svelte'
 import {
   fitted,
@@ -365,6 +366,7 @@ export class Protection {
   moved(from: string, to: string, root: string | null, into: string | null = root): void {
     this.reread()
     if (root === null || from === to) return
+    void buried().then((one) => one.follow(from, to))
     this.copiesKept(from, root)
     const move = moving(from, to, root, into)
     if (!move.was) return
@@ -422,16 +424,27 @@ export class Protection {
     const above = this.covering(path).find((one) => one.key !== at)
     if (!Object.keys(this.ways(root)).some(went) && !above) return
     const held = { ...(above && { [at]: above.way }), ...this.ways(root) }
-    const rehomed = burying.bury(root, at, back, held)
-    this.put(root, (now) => Object.fromEntries(Object.entries(now).filter(([key]) => !went(key))))
-    await rehomed
+    await burying.bury(root, at, back, held, this.locks)
   }
   cameBack(path: string, root: string | null, back: string): Promise<void> | undefined {
     return root === null ? undefined : this.unbury(back, root, relativeTo(root, path))
   }
   async unbury(back: string | null, root: string, at: string, was = at, only = false) {
-    const { unburied } = await buried()
-    await unburied(back, root, at, was, only, (came) => this.put(root, (held) => ({ ...came, ...held })))
+    await (await buried()).unburied(back, root, at, was, only, this.locks)
+  }
+  async returning(back: string | null, root: string | null, path: string, land: () => Promise<string | null>) {
+    return back === null || root === null ? land() : (await buried()).returning(back, root, path, land, this.locks)
+  }
+  async finishLeft(): Promise<void> {
+    await (await buried()).finishLeft(this.locks)
+  }
+  private readonly locks: Locks = {
+    held: (root) => this.ways(root),
+    lay: (root, came) => this.put(root, (held) => ({ ...came, ...held })),
+    lift: (root, goes) => {
+      if (goes) this.put(root, (held) => Object.fromEntries(Object.entries(held).filter(([key]) => !goes(key))))
+      else this.remake((spaces) => without(spaces, root))
+    },
   }
   spaceMoved(from: string, to: string): void {
     if (from === to) return
@@ -445,9 +458,7 @@ export class Protection {
     const burying = await buried()
     this.reread()
     if (!(root in this.spaces)) return
-    const rehomed = burying.bury(root, SPACE, back, this.ways(root))
-    this.remake((spaces) => without(spaces, root))
-    await rehomed
+    await burying.bury(root, SPACE, back, this.ways(root), this.locks)
   }
   private put(root: string, make: (held: Ways) => Ways): void {
     const altered = this.remake((spaces) => {
