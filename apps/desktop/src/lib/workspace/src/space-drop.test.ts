@@ -1,30 +1,17 @@
 import { describe, expect, test, vi } from 'vitest'
 
-const purged: string[] = []
-const deleted: unknown[] = []
-let reads = true
+let unchanged = false
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'delete_space') deleted.push(args?.path)
-    if (command === 'list_trash') {
-      if (!reads) return Promise.reject(new Error('could not read the trash'))
-      return Promise.resolve([
-        { id: 'root', from: 'C:\\Spaces\\Uni' },
-        { id: 'inside', from: 'C:\\Spaces\\Uni\\Notes\\a.md' },
-        { id: 'beside', from: 'C:\\Spaces\\University\\b.md' },
-        { id: 'elsewhere', from: 'C:\\Spaces\\Home\\c.md' },
-      ])
-    }
-    if (command === 'purge_trash') purged.push(...(args?.ids as string[]))
-    return Promise.resolve(null)
+    return Promise.resolve(command === 'drop_space' && args?.since === 7 ? unchanged : null)
   },
 }))
 vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { dropSpace } = await import('./space-changes')
 const { leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
 describe('a space dropped for good', () => {
-  test('goes with what was deleted inside it though another account no longer sees it, and not at all while the trash cannot be read', async () => {
+  test('goes though another account no longer sees it, and stays with its mark while something in it is newer', async () => {
     const uni = { id: 'uni', name: 'Uni', root: 'C:\\Spaces\\Uni' }
     const ws = {
       spaces: [],
@@ -43,12 +30,10 @@ describe('a space dropped for good', () => {
     }
     const marked: (string | null)[] = []
     leaveSpaces('alice', [uni.root])
-    reads = false
-    await expect(dropSpace(ws as never, uni.root)).rejects.toThrow('could not read the trash')
-    expect(deleted).toEqual([])
-    reads = true
-    await dropSpace(ws as never, uni.root)
-    expect(purged.sort()).toEqual(['inside', 'root'])
+    await dropSpace(ws as never, uni.root, 7)
+    expect([ws.heldSpaces, leftBy(uni.root)]).toEqual([[uni], 'alice'])
+    unchanged = true
+    await dropSpace(ws as never, uni.root, 7)
     expect(ws.heldSpaces).toEqual([])
     expect([marked[0], leftBy(uni.root)]).toEqual(['alice', null])
   })

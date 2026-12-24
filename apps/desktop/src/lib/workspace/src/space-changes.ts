@@ -1,17 +1,7 @@
 import { sayNotice } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
-import {
-  identifier,
-  log,
-  isNative,
-  isRecord,
-  mustRead,
-  samePath,
-  invoke,
-  windows,
-  within,
-} from '../../platform/src/api'
+import { identifier, log, isNative, isRecord, samePath, invoke, windows } from '../../platform/src/api'
 import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftByAnother, leftGone, leftMoved } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
@@ -134,13 +124,10 @@ export function cameBack(saved: unknown, spaces: readonly Space[], from: string,
   )
   return isRecord(was) ? [{ ...was, root: at }, ...gone.filter((one) => one !== was)] : gone
 }
-export async function dropSpace(ws: HoldsSpaces, root: string) {
+export async function dropSpace(ws: HoldsSpaces, root: string, since: number) {
   const space = ws.heldSpaces.find((entry) => samePath(entry.root, root))
   if (!space) return
-  const trash = await mustRead('list_trash')
-  const ids = (trash ?? []).filter((one) => within(root, one.from) !== null).map((one) => one.id)
-  await invoke('purge_trash', { ids })
-  await invoke('delete_space', { path: space.root })
+  if (!(await invoke<boolean>('drop_space', { path: space.root, since }))) return
   ws.changeSpaces((all) => all.filter((one) => one.id !== space.id))
   leftGone(root)
   await spaceGone(ws, space)

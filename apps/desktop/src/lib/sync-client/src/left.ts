@@ -54,10 +54,10 @@ export async function leaveUnsent(): Promise<boolean> {
   })
   return answer === 'leave'
 }
-export async function dropLeft(roots: readonly string[]): Promise<void> {
+export async function dropLeft(roots: readonly string[], since: number): Promise<void> {
   for (const root of roots) {
     try {
-      await workspace().dropSpace(root)
+      await workspace().dropSpace(root, since)
     } catch (error) {
       log('warn', `sync: a space signed out of stays in this browser - ${String(error)}`)
     }

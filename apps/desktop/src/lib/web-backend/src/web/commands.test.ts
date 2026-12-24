@@ -301,6 +301,19 @@ describe('spaces', () => {
       expect(await webInvoke('root_identity', { path: '/Notes' })).toBeNull()
     },
   )
+  test('are dropped with what was deleted in them, unless something in them is as new as what the drop was decided on', async () => {
+    const since = Date.now()
+    await write('/Notes/Plan.md', 'ship it')
+    await write('/Notes/Old.md', 'gone')
+    await write('/Notebook/Kept.md', 'beside')
+    await trash('/Notes/Old.md', 'note')
+    expect(await webInvoke('drop_space', { path: '/Notes', since })).toBe(false)
+    expect(await names()).toContain('/Notes')
+    expect(await webInvoke('list_trash')).toHaveLength(1)
+    expect(await webInvoke('drop_space', { path: '/Notes', since: Date.now() + 1 })).toBe(true)
+    expect(await names()).toEqual(['/Notebook'])
+    expect(await webInvoke('list_trash')).toEqual([])
+  })
   test('are refused, and so is a place in none, by every command for a note or a folder (lxorb/orden-issues#2552)', async () => {
     await write('/Notes/Notes.md', 'home')
     await write('/Notes/Work/Plan.md', 'ship it')
