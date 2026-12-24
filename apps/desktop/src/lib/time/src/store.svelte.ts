@@ -4,7 +4,7 @@ import { log, oneAtATime, sentQuiet } from '../../platform/src/api'
 import { lastUsedOf, ruleKey } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
-import { carried, type Key, Ledger, type Row } from './ledger'
+import { carried, type Key, Ledger, type Row, written } from './ledger'
 import {
   type Activity,
   activityName,
@@ -242,7 +242,7 @@ export class TimeStore {
     if (disk === 'awaited') return true
     try {
       if (disk === 'refused') throw new Error('they are not open')
-      ledger.take(await disk.put(rows))
+      ledger.take(await disk.put(rows, written))
       ledger.answered(rows)
     } catch (error) {
       ledger.answered(rows)

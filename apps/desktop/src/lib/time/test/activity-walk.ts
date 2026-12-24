@@ -1,11 +1,10 @@
 import { vi } from 'vitest'
-import { FakeTimeServer, memoryDisk } from '../src/fake-server'
-import { TimeStore } from '../src/store.svelte'
+import { after, elapse } from '../../../../test/effects/settle'
+import { TimeStore } from '../src/api'
+import { FakeTimeServer, memoryDisk, type TimeDisk, type TimeServer } from './fake-server'
 
-type TimeDisk = ReturnType<typeof memoryDisk>
-type TimeServer = NonNullable<Parameters<TimeStore['opened']>[0]['server']>
 type Span = TimeStore['spans'][number]
-const goOn = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+const clock = () => Number(vi.getMockedSystemTime())
 const hops = (many: number) =>
   Array.from({ length: many }).reduce<Promise<void>>((last) => last.then(() => undefined), Promise.resolve())
 const MINUTE = 60_000
@@ -44,13 +43,13 @@ class Walk {
     return this.state % most
   }
   private say(what: string): void {
-    this.log.push(`${new Date().toISOString()} ${what}`)
+    this.log.push(`${new Date(clock()).toISOString()} ${what}`)
   }
   private check(good: boolean, what: string): void {
     if (!good) throw new Error(what)
   }
   private wait(ms: number): Promise<void> {
-    return new Promise((done) => setTimeout(done, ms))
+    return new Promise((done) => after(ms, done))
   }
   private diskOf(device: Device, life: Life): TimeDisk {
     const { disk } = device
@@ -125,20 +124,20 @@ class Walk {
       if (span) store.changeSpan(span.id, { note: `note ${String(this.acts.length)}` })
       return
     }
-    this.acts.push(Date.now())
+    this.acts.push(clock())
     if (this.below(3)) return
-    const after = shown(store.spans)
+    const now = shown(store.spans)
     this.say(`${device.name} takes it back`)
-    if (before === after || !(await store.keeps(() => store.undoSchedule()))) return
+    if (before === now || !(await store.keeps(() => store.undoSchedule()))) return
     this.check(shown(store.spans) === before, `undo left ${shown(store.spans)} for ${before}`)
     this.last = null
     if (this.below(2)) {
-      for (const [id, one] of this.started) if (!store.span(id) && one.start === Date.now()) this.free(id)
+      for (const [id, one] of this.started) if (!store.span(id) && one.start === clock()) this.free(id)
       return
     }
     this.say(`${device.name} brings it again`)
     await store.keeps(() => store.redoSchedule())
-    this.check(shown(store.spans) === after, `redo left ${shown(store.spans)} for ${after}`)
+    this.check(shown(store.spans) === now, `redo left ${shown(store.spans)} for ${now}`)
   }
   private async step(): Promise<void> {
     const device = this.devices[this.below(2)]
@@ -160,10 +159,10 @@ class Walk {
     if (!first) return
     const store = await this.open(first)
     for (const name of ACTIVITIES) await store.keeps(() => store.addActivity(name))
-    await goOn(9000)
+    await elapse(9000)
     for (let at = 0; at < steps; at += 1) {
       await this.step()
-      await goOn(20 + this.below(WAITS[this.below(WAITS.length)] ?? 40))
+      await elapse(20 + this.below(WAITS[this.below(WAITS.length)] ?? 40))
     }
     await this.end()
   }
@@ -176,7 +175,7 @@ class Walk {
     }
     for (let round = 0; round < 12; round += 1) {
       for (const store of stores) void store.exchange()
-      await goOn(9000)
+      await elapse(9000)
     }
     const [one, other] = stores
     if (!one || !other) return

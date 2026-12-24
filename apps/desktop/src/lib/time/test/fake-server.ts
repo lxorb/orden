@@ -1,7 +1,10 @@
 import { TIME_PAGE, timeChangesOf, type TimeChange, type TimeEntry } from '@orden/sync-core'
-import type { TimeDisk } from './disk'
-import type { TimeServer } from './exchange'
-import { keyOf, type Row, written } from './ledger'
+import type { TimeStore } from '../src/api'
+
+export type TimeServer = NonNullable<Parameters<TimeStore['opened']>[0]['server']>
+export type TimeDisk = Awaited<ReturnType<NonNullable<ConstructorParameters<typeof TimeStore>[0]>>>
+type Row = Awaited<ReturnType<TimeDisk['rows']>>[number]
+const keyOf = ({ kind, id }: Pick<Row, 'kind' | 'id'>) => `${kind}:${id}`
 
 export class FakeTimeServer implements TimeServer {
   readonly entries = new Map<string, TimeEntry>()
@@ -20,7 +23,7 @@ export class FakeTimeServer implements TimeServer {
     this.pushes += 1
     if (!timeChangesOf({ changes })) return Promise.reject(new Error('400: not a time change'))
     const entries = changes.flatMap(({ after = Infinity, ...change }) => {
-      const key = `${change.kind}:${change.id}`
+      const key = keyOf(change)
       const seq = this.next++
       const stands = this.entries.get(key)
       if (stands && stands.seq > after) return [stands]
@@ -40,7 +43,7 @@ export function memoryDisk(name: string): TimeDisk {
   return {
     name,
     rows: (only) => Promise.resolve(only ? only.flatMap((one) => held.get(keyOf(one)) ?? []) : [...held.values()]),
-    put: (rows, next = written, reached = { since: at, cursor: at }) => {
+    put: (rows, next, reached = { since: at, cursor: at }) => {
       if (at === reached.since) at = reached.cursor
       const kept = rows.flatMap((row) => next(held.get(keyOf(row)) ?? null, row) ?? [])
       for (const row of kept) held.set(keyOf(row), row)

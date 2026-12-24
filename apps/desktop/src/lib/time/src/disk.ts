@@ -1,12 +1,12 @@
 import { heldDatabase, within } from '../../held-database/src/api'
 import { isRecord } from '../../platform/src/api'
-import { alike, type Key, keyOf, type Next, type Reached, type Row, type Value, written } from './ledger'
+import { alike, type Key, keyOf, type Next, type Reached, type Row, type Value } from './ledger'
 import { type Minute, minuteValue } from './minutes'
 
 export interface TimeDisk {
   name: string
   rows(only?: readonly Key[]): Promise<Row[]>
-  put(rows: readonly Row[], next?: Next, reached?: Reached): Promise<Row[]>
+  put(rows: readonly Row[], next: Next, reached?: Reached): Promise<Row[]>
   cursor(): Promise<number>
   drop(rows: readonly Row[], minutesTo: number): Promise<void>
   minutes(from: number, to: number): Promise<Minute[]>
@@ -61,7 +61,7 @@ export async function openTimeDisk(owner: string | null): Promise<TimeDisk> {
       const all = await within(held, ROWS, 'readonly', (tx) => tx.objectStore(ROWS).getAll())
       return all.map(rowOf).filter((one): one is Row => one !== null)
     },
-    put: (rows, next = written, reached) =>
+    put: (rows, next, reached) =>
       within(held, [ROWS, META], 'readwrite', (tx) => {
         const store = tx.objectStore(ROWS)
         const result: Row[] = []
