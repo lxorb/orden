@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: MIT
 
 use std::{
-  collections::HashMap,
   sync::{
     Arc, Mutex,
     mpsc::{self, Receiver, Sender},
@@ -51,6 +50,7 @@ use winit::platform::windows::WindowExtWindows;
 use crate::window_handle::SoftbufferWindowHandle;
 use crate::{
   cef_impl::{client as browser_client, request_context},
+  listeners::{Listener, Listeners},
   runtime::{
     AfterWindowCreationCallback, CefRuntime, Message, RuntimeContext, WinitCefApp,
     WinitDragDropState,
@@ -59,9 +59,6 @@ use crate::{
   window_builder::WindowBuilderWrapper,
   window_handle::SendRawWindowHandle,
 };
-
-type WindowEventListener = Box<dyn Fn(&WindowEvent) + Send>;
-type WindowEventListeners = Arc<Mutex<HashMap<WindowEventId, WindowEventListener>>>;
 
 #[cfg(any(
   target_os = "linux",
@@ -329,7 +326,7 @@ pub(crate) enum FullscreenTarget {
 }
 
 pub(crate) enum WindowMessage {
-  AddEventListener(WindowEventId, WindowEventListener),
+  AddEventListener(Listener<WindowEvent>),
   Close,
   Destroy,
   ScaleFactor(Sender<Result<f64>>),
@@ -505,7 +502,7 @@ pub(crate) struct AppWindow {
   pub(crate) window: Arc<dyn WinitWindow>,
   pub(crate) attrs: AppWindowAttrs,
   pub(crate) children: Vec<AppWebview>,
-  pub(crate) listeners: WindowEventListeners,
+  pub(crate) listeners: Listeners<WindowEvent>,
   pub(crate) native_drag_drop: Option<WinitDragDropState>,
   #[cfg(any(
     target_os = "linux",
@@ -955,9 +952,7 @@ impl<T: UserEvent> WinitCefApp<T> {
     let window = &appwindow.window;
 
     match message {
-      WindowMessage::AddEventListener(id, listener) => {
-        appwindow.listeners.lock().unwrap().insert(id, listener);
-      }
+      WindowMessage::AddEventListener(listener) => appwindow.listeners.add(listener),
       WindowMessage::Close | WindowMessage::Destroy => unreachable!("handled before borrowing"),
       WindowMessage::ScaleFactor(tx) => _ = tx.send(Ok(window.scale_factor())),
       WindowMessage::InnerSize(tx) => _ = tx.send(Ok(window.surface_size())),
@@ -1297,7 +1292,7 @@ impl<T: UserEvent> WindowDispatch<T> for CefWindowDispatcher<T> {
     let id = self.context.next_window_event_id();
     let _ = self.context.send_message(Message::Window {
       window_id: self.window_id,
-      message: WindowMessage::AddEventListener(id, Box::new(f)),
+      message: WindowMessage::AddEventListener(Box::new(f)),
     });
     id
   }

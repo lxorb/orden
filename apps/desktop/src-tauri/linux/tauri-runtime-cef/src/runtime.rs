@@ -2178,13 +2178,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       label,
       event: event.clone(),
     });
-
-    {
-      let listeners = listeners.lock().unwrap();
-      for handler in listeners.values() {
-        handler(&event);
-      }
-    }
+    listeners.tell(&event);
   }
 
   fn emit_webview_event(&mut self, window_id: WindowId, webview_id: u32, event: WebviewEvent) {
@@ -2205,13 +2199,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       label,
       event: event.clone(),
     });
-
-    {
-      let listeners = listeners.lock().unwrap();
-      for handler in listeners.values() {
-        handler(&event);
-      }
-    }
+    listeners.tell(&event);
   }
 
   fn request_exit(&mut self, code: Option<i32>) -> bool {
@@ -2320,19 +2308,9 @@ impl<T: UserEvent> WinitCefApp<T> {
     let label = appwindow.label.clone();
     let listeners = appwindow.listeners.clone();
 
-    {
-      let listeners = listeners.lock().unwrap();
-      for handler in listeners.values() {
-        handler(&WindowEvent::CloseRequested {
-          signal_tx: tx.clone(),
-        });
-      }
-    }
-
-    self.run_callback(RunEvent::WindowEvent {
-      label,
-      event: WindowEvent::CloseRequested { signal_tx: tx },
-    });
+    let event = WindowEvent::CloseRequested { signal_tx: tx };
+    listeners.tell(&event);
+    self.run_callback(RunEvent::WindowEvent { label, event });
 
     if !matches!(rx.try_recv(), Ok(true)) {
       self.close_window(window_id, event_loop);
