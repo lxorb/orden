@@ -1,6 +1,7 @@
 import { syncStore } from '@orden/contracts'
 import { invoke, relativeTo, samePath, within } from '../../platform/src/api'
-import { fitted, lockable, protection, SPACE, type Way } from './protection.svelte'
+import { protection } from './protection.svelte'
+import { fitted, lockable, SPACE, type Way } from './ways'
 
 interface Listed {
   path: string
@@ -67,11 +68,11 @@ function planned(root: string, ways: Record<string, Way>, found: Seen): Plan | n
   return { wide, fresh, wanted }
 }
 async function landed(root: string, wanted: readonly string[]): Promise<boolean> {
-  if (!syncStore()?.remoteIdFor(root)) return true
-  const synced = await import('./synced')
-  await synced.pushWays(root)
-  const there = synced.heldThere(root)
-  return there !== null && wanted.every((key) => key in there)
+  const space = syncStore()?.remoteIdFor(root)
+  if (!space) return true
+  await (await import('./synced')).pushWays(root)
+  const there = protection.heldThere(root, space)
+  return wanted.every((key) => there.includes(key))
 }
 async function moveOver(root: string): Promise<void> {
   const before = JSON.stringify(protection.ways(root))

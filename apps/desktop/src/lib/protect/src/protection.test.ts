@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import '../test/storage'
-import { Protection, protectedMap, SPACE, STORAGE_KEY } from './protection.svelte'
+import { Protection, STORAGE_KEY } from './protection.svelte'
 import { unlocks } from './unlocked.svelte'
+import { protectedMap, SPACE } from './ways'
 import { account } from '../../accounts/src/api'
 
 const os = vi.hoisted(() => ({ name: '' }))
@@ -39,7 +40,7 @@ describe('protecting', () => {
   test('is kept as the space speaks of it, and read back after a restart', () => {
     protection.set(ROOT, at('Inside'), 'password')
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual({
-      [ROOT]: { ways: { Inside: 'password' }, account: null, sent: false },
+      [ROOT]: { ways: { Inside: 'password' }, account: null },
     })
     expect(keys(new Protection())).toEqual(['Inside'])
   })
@@ -155,16 +156,18 @@ describe('a protected path that moves', () => {
 describe('what the account holds of it', () => {
   test('is folded with this machine’s the first time, and taken after that', () => {
     protection.set(ROOT, at('Mine'), 'password')
-    expect(protection.adopt(ROOT, { Theirs: 'device' }, 'u1')).toBe(true)
-    expect(protection.ways(ROOT)).toEqual({ Theirs: 'device', Mine: 'password' })
-    protection.said(ROOT, true)
-    expect(protection.adopt(ROOT, { Theirs: 'device' }, 'u1')).toBe(false)
+    expect(protection.adopt(ROOT, 's1', 'u1', { Theirs: 'device' })).toBe(true)
+    const both = { Theirs: 'device', Mine: 'password' } as const
+    expect(protection.ways(ROOT)).toEqual(both)
+    expect(protection.adopt(ROOT, 's1', 'u1', both, both)).toBe(false)
+    expect(protection.adopt(ROOT, 's1', 'u1', { Theirs: 'device' })).toBe(false)
     expect(protection.ways(ROOT)).toEqual({ Theirs: 'device' })
   })
   test('does not take back what this machine changed and has not sent yet', () => {
-    protection.adopt(ROOT, {}, 'u1')
+    protection.adopt(ROOT, 's1', 'u1', { Theirs: 'device' })
     protection.set(ROOT, at('Mine'), 'password')
-    expect(protection.adopt(ROOT, {}, 'u1')).toBe(true)
+    protection.set(ROOT, at('Theirs'), null)
+    expect(protection.adopt(ROOT, 's1', 'u1', { Theirs: 'device' })).toBe(true)
     expect(protection.ways(ROOT)).toEqual({ Mine: 'password' })
   })
   test('keeps the newer of two passwords', () => {
@@ -299,7 +302,7 @@ describe('another account signed in on this device', () => {
     expect(new Protection(() => 'a').password?.hash).toBe('Zmlyc3Q=')
   })
   test('cannot open its locks with a password of its own', () => {
-    protection.adopt(ROOT, { Diary: 'password' }, 'a')
+    protection.adopt(ROOT, 's1', 'a', { Diary: 'password' })
     protection.setPassword(FIRST)
     who = 'b'
     protection.setPassword(SECOND)

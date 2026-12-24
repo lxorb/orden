@@ -17,17 +17,10 @@ test('a lock set before the first lock pull lands keeps the locks the account ho
   await settle()
   for (const one of server.puts) one.land()
   await settle()
-  expect(server.spaces.s1).toEqual({ Private: 'password', 'Taxes.md': 'device' })
-  server.refuses = null
-  protection.set(ROOT, `${ROOT}/Notes.md`, 'password')
-  await settle()
-  for (const one of server.puts) one.land()
-  await settle()
   expect(server.spaces.s1).toEqual({
     Private: 'password',
     'Taxes.md': 'device',
     'Diary.md': 'password',
-    'Notes.md': 'password',
   })
   expect(protection.locked(`${ROOT}/Private`)).toBe(true)
 })

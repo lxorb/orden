@@ -15,7 +15,7 @@ export const server = {
   puts: [] as { body: Body; land: () => void }[],
   gets: [] as (() => void)[],
 }
-function merged(held: Ways, { base, protected: sent }: Body): Ways {
+export function merged(held: Ways, { base, protected: sent }: Body): Ways {
   const out = Object.fromEntries(Object.entries(held).filter(([key]) => !(key in base) || key in sent))
   for (const [key, way] of Object.entries(sent)) if (base[key] !== way) out[key] = way
   return Object.fromEntries(Object.entries(out).slice(0, server.most))
