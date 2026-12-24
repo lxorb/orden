@@ -12,6 +12,11 @@ vi.mock('../../accounts/src/api', () => ({
     return api.fails ? Promise.reject(api.fails) : Promise.resolve(api.answer)
   },
 }))
+vi.mock('../../drafts/src/api', () => ({
+  Draft: class Draft {
+    value = ''
+  },
+}))
 const { feedback } = await import('./feedback.svelte')
 const { log } = await import('../../platform/src/api')
 beforeEach(() => {

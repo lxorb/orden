@@ -6,7 +6,7 @@
   import { chooseFiles, Hint } from '../../ui-controls/src/api'
   import Asking from './Asking.svelte'
 
-  let text = $state('')
+  const words = $derived(feedback.words)
   let pictures = $state.raw<Picture[]>([])
   let sending = $state(false)
   let error = $state<string | null>(null)
@@ -17,7 +17,7 @@
     if (feedback.open) looking = false
   })
   function clear() {
-    text = ''
+    words.value = ''
     pictures = []
     error = null
     pictureError = null
@@ -25,12 +25,12 @@
   const day = (at: number) =>
     new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
   async function send() {
-    if (!text.trim() || sending) return
+    if (!words.value.trim() || sending) return
     sending = true
     error = null
     try {
       await feedback.send(
-        text,
+        words.value,
         pictures.map((one) => one.dataUrl),
       )
       clear()
@@ -138,7 +138,7 @@
 
       <!-- svelte-ignore a11y_autofocus -->
       <textarea
-        bind:value={text}
+        bind:value={words.value}
         placeholder="Describe the issue"
         aria-label="Describe the issue"
         rows="6"
@@ -215,7 +215,7 @@
             feedback.close()
           }}>Cancel</button
         >
-        <button type="submit" class="orden-button" disabled={!text.trim() || sending}> Send </button>
+        <button type="submit" class="orden-button" disabled={!words.value.trim() || sending}> Send </button>
       </div>
     </form>
   {/if}

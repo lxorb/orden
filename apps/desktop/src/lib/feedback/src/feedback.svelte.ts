@@ -1,4 +1,5 @@
 import { account, request } from '../../accounts/src/api'
+import { Draft } from '../../drafts/src/api'
 import { scrubbedLog } from './feedback-log'
 import {
   recentLog,
@@ -54,11 +55,13 @@ class Feedback {
   open = $state(false)
   received = $state.raw<{ url: string | null } | null>(null)
   past = $state.raw<Past[]>([])
+  words = $state.raw(new Draft('feedback'))
   get signedIn(): boolean {
     return !!account.signIn
   }
   show() {
     this.received = null
+    this.words = new Draft('feedback')
     this.past = pastIn(stored(pastKey()))
     this.open = true
   }

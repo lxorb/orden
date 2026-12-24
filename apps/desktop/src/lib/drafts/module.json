@@ -1,0 +1,5 @@
+{
+  "name": "drafts",
+  "layer": "foundation",
+  "dependsOn": ["accounts", "departures", "held-database", "platform"]
+}

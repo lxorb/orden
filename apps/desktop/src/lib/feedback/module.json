@@ -1,5 +1,5 @@
 {
   "name": "feedback",
   "layer": "foundation",
-  "dependsOn": ["accounts", "asking", "platform"]
+  "dependsOn": ["accounts", "asking", "drafts", "platform"]
 }
