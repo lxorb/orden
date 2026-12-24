@@ -1816,6 +1816,56 @@ describe('the folder watcher', () => {
     stop()
     expect(here.disk.files.get(plan)).toBe('newer mk1z')
   })
+  test.each(['sync', 'a person'])(
+    'takes in what another program writes under the old name while %s renames the note (lxorb/orden-issues#2771)',
+    async (who) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const [here, there] = [await device(account, 'd0'), await device(account, 'd1')]
+      const [from, to] = [`${ROOT}/Plan.md`, `${ROOT}/Goals.md`]
+      const mover = who === 'sync' ? there : here
+      const { say, stop } = await listening(here.engine)
+      const move = here.disk.move.bind(here.disk)
+      here.disk.move = async (one: string, other: string) => {
+        await move(one, other)
+        await here.disk.typed(from, 'mk5z')
+        await say({ ...created(from), kind: 'modified' })
+      }
+      await mover.engine.moving(from, to, () => mover.disk.move(from, to))
+      for (const one of [mover, here, mover, there]) await one.engine.pass(SPACE)
+      await settled()
+      for (const one of [here, there]) await one.engine.pass(SPACE)
+      stop()
+      expect(here.engine.entryAt(to)?.id).toBe(PLAN)
+      expect(here.engine.entryAt(from)).toBeTruthy()
+      expect(await there.disk.read(from)).toBe('mk5z')
+      expect(await there.disk.read(to)).toBe(await here.disk.read(to))
+    },
+  )
+  test('takes in a file that stands where a note of the account is to be written (lxorb/orden-issues#2771)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const [here, there] = [await device(account, 'd0'), await device(account, 'd1')]
+    const path = `${ROOT}/New.md`
+    await there.disk.typed(path, 'theirs')
+    await there.engine.created(path, false, 'theirs')
+    await there.engine.pass(SPACE)
+    const { say, stop } = await listening(here.engine)
+    await here.disk.typed(path, 'mine')
+    await here.engine.pass(SPACE)
+    await say(created(path))
+    for (const one of [here, here, there, there]) await one.engine.pass(SPACE)
+    stop()
+    for (const one of [here, there]) {
+      const words = ['New.md', 'New 2.md'].map((name) => one.disk.files.get(`${ROOT}/${name}`))
+      expect(words.sort()).toEqual(['mine', 'theirs'])
+    }
+  })
+  test('takes in a note that does not read without words, to wait for them', async () => {
+    const here = await device()
+    const path = `${ROOT}/New.md`
+    here.disk.bytes.set(path, new Uint8Array([0xff]))
+    await here.engine.foreign(path)
+    expect(here.engine.entryAt(path)?.kind).toBe('note')
+  })
   test('says a rename another program made to everything kept by path (#1068)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')

@@ -14,6 +14,7 @@ import {
   carried,
   described,
   intended,
+  kindOfName,
   made,
   mergeableAfter,
   moved,
@@ -35,7 +36,15 @@ import { hiddenPath, norm, type SpaceState } from './places'
 import { pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
-import { type Absent, judgeDrive, judgeRoot, rootIdOf, tooMany, UNTOLD_ROOT } from '../../platform/src/api'
+import {
+  type Absent,
+  isPictureCopy,
+  judgeDrive,
+  judgeRoot,
+  rootIdOf,
+  tooMany,
+  UNTOLD_ROOT,
+} from '../../platform/src/api'
 import type { EntryRow, SyncStore } from './store'
 import { ChangedSince, type World, wordsToKeep } from './world'
 
@@ -58,7 +67,7 @@ export interface Placed {
 }
 export class Engine implements AskedEngine {
   readonly held: HeldList
-  private readonly comingBack = new Set<Promise<void>>()
+  private readonly unheard = new Map<string, boolean>()
   private readonly listeners: Listeners = {
     resurrected: new Set(),
     unsynced: new Set(),
@@ -110,6 +119,10 @@ export class Engine implements AskedEngine {
       }, space)
     } finally {
       if (this.core.held.size || this.held.notes.length) await this.held.refresh()
+      for (const [path, folder] of [...this.unheard]) {
+        this.unheard.delete(path)
+        await this.hears(path, folder, true).catch(() => this.unheard.set(path, folder))
+      }
     }
   }
   retryFiles(): void {
@@ -262,7 +275,7 @@ export class Engine implements AskedEngine {
     return out
   }
   awayAt(path: string): Pick<AwayFile, 'id' | 'path' | 'size' | 'modified'> | null {
-    if (this.core.handPaths.length) return null
+    if (this.core.hands.size) return null
     const placed = this.placed(path)
     const entry = this.entryAt(path)
     if (!placed || !entry || !away(placed.space, entry)) return null
@@ -489,15 +502,7 @@ export class Engine implements AskedEngine {
   }
   async making(path: string, run: () => Promise<unknown>): Promise<void> {
     await this.free(path)
-    const back = this.inHand(null, undefined, [path], run)
-    this.comingBack.add(back)
-    await back.finally(() => this.comingBack.delete(back))
-  }
-  async isNews(path: string): Promise<boolean> {
-    await Promise.allSettled(this.comingBack)
-    const placed = this.placed(path)
-    if (this.core.handOn(this.normed(path)) || placed?.space.changing(placed.path)) return false
-    return !this.entryAt(path)
+    await this.inHand(null, undefined, [path], run)
   }
   private async inHand(
     placed: Placed | null,
@@ -505,11 +510,15 @@ export class Engine implements AskedEngine {
     paths: readonly string[],
     run: () => Promise<unknown>,
   ): Promise<void> {
-    const { inHand, handPaths } = this.core
+    const { inHand, hands } = this.core
     const entries = placed ? atOrUnder(placed.space, placed.path) : []
     for (const entry of entries) inHand.set(entry.id, (inHand.get(entry.id) ?? 0) + 1)
-    const held = paths.map((one) => this.normed(one))
-    handPaths.push(...held)
+    let over: () => void = () => undefined
+    const ends = new Promise<void>((resolve) => (over = resolve))
+    hands.set(
+      ends,
+      paths.map((one) => this.normed(one)),
+    )
     try {
       if (placed) {
         const { space, path } = placed
@@ -523,10 +532,8 @@ export class Engine implements AskedEngine {
         if (left) inHand.set(entry.id, left)
         else inHand.delete(entry.id)
       }
-      for (const one of held) {
-        const at = handPaths.indexOf(one)
-        if (at >= 0) handPaths.splice(at, 1)
-      }
+      hands.delete(ends)
+      over()
     }
   }
   private normed(path: string): string {
@@ -746,18 +753,43 @@ export class Engine implements AskedEngine {
     }
     await this.core.commit()
   }
-  foreign(path: string): Promise<void> {
+  foreign(path: string, folder = false): Promise<void> {
+    return this.hears(path, folder, false)
+  }
+  private hears(path: string, folder: boolean, settled: boolean): Promise<void> {
     return this.at(path, async () => {
-      const placed = this.placed(path)
-      const entry = this.entryAt(path)
-      if (!placed || !entry) return
-      if (entry.kind === 'file') {
-        this.core.touched.add(entry.id)
-        return
-      }
-      await foldedOut(this.core, placed.space, entry)
-      await this.core.commit()
+      while (!(await this.known(path, folder, settled)));
     })
+  }
+  private async known(path: string, folder: boolean, settled: boolean): Promise<boolean> {
+    await Promise.all(this.core.hands.keys())
+    const placed = this.placed(path)
+    if (!placed) return true
+    const { space } = placed
+    const changing = space.changing(placed.path)
+    if (changing) return changing.then(() => false)
+    const entry = this.entryAt(path)
+    if (!entry) return this.core.oneAt(path, () => this.met(placed, path, folder, settled))
+    if (folder) return true
+    if (entry.kind === 'file') this.core.touched.add(entry.id)
+    else await foldedOut(this.core, space, entry)
+    await this.core.commit()
+    return this.entryAt(path) === entry
+  }
+  private async met({ space, path }: Placed, full: string, folder: boolean, settled: boolean): Promise<boolean> {
+    if (space.knownAt(path)) return inForeignCopy(path)
+    if (!this.core.firsts.has(space.id)) return true
+    const awaited = space.wantedAt(path).flatMap((id) => space.entries.get(id) ?? [])
+    const unread = awaited.some((one) => !one.local_path && Core.isDocument(one) && !this.core.hasDoc(one.id))
+    if (space.unjudged(path) || (settled ? unread : awaited.length)) {
+      this.unheard.set(full, folder)
+      return true
+    }
+    const document = !folder && holdsDocument(kindOfName(path))
+    if (!folder && (isPictureCopy(path) || (!document && !this.core.world.blobs))) return true
+    const words = document ? await wordsToKeep(space.disk, full) : (await space.disk.exists(full)) && {}
+    if (words) await this.make(full, folder, words.text)
+    return true
   }
   stamped(path: string, mtime: number, size: number): Promise<void> {
     return this.at(path, async () => {

@@ -21,6 +21,7 @@ async function heard(size: number, note: boolean): Promise<number> {
   const space = engine.core.spaces.get(id)
   if (!space) throw new Error('no space')
   await localFirst(engine.core, space, new Map())
+  engine.core.firstDone(id)
   const paths: string[] = []
   for (let at = 0; at < size; at++) {
     const path = `${ROOT}/Dropped/${note ? `Note ${String(at)}.md` : `Photo ${String(at)}.png`}`
@@ -29,11 +30,8 @@ async function heard(size: number, note: boolean): Promise<number> {
     paths.push(path)
   }
   const made = await calls(async () => {
-    if (!engine.ownWork(`${ROOT}/Dropped`)) await engine.created(`${ROOT}/Dropped`, true)
-    for (const path of paths) {
-      if (engine.ownWork(path) || engine.entryAt(path)) continue
-      await engine.created(path, false, note ? ((await disk.read(path)) ?? '') : undefined)
-    }
+    await engine.foreign(`${ROOT}/Dropped`, true)
+    for (const path of paths) await engine.foreign(path)
   })
   expect(space.entries.size).toBe(size + 1)
   expect(new Set([...space.paths().values()]).size).toBe(size + 1)

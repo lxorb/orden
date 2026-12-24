@@ -8,10 +8,8 @@ import type { Engine as WholeEngine } from './engine'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
 import { relative } from './engine'
-import type { SpaceState } from './places'
 import { madeTwice } from './twins'
 import { workspace } from './ports'
-import { wordsToKeep } from './world'
 
 const BATCH = 100
 type Engine = Omit<WholeEngine, 'removed' | 'removing'>
@@ -181,7 +179,7 @@ async function changed(how: Watching, change: SpaceChange): Promise<void> {
     if (from !== into) {
       lockedAlike(change.from, change.path)
       await gone(engine, change.from)
-      return came(engine, change.path, change.dir)
+      return engine.foreign(change.path, change.dir)
     }
     const entry = engine.entryAt(change.from)
     const respelled = entry !== null && entry === engine.entryAt(change.path)
@@ -195,7 +193,7 @@ async function changed(how: Watching, change: SpaceChange): Promise<void> {
       }
     }
     if (left) await gone(engine, change.from)
-    if (there) await came(engine, change.path, change.dir)
+    if (there) await engine.foreign(change.path, change.dir)
     return
   }
   if (!kept(engine, change.path, change.dir)) return
@@ -203,11 +201,9 @@ async function changed(how: Watching, change: SpaceChange): Promise<void> {
     await gone(engine, change.path)
     return
   }
-  if (engine.entryAt(change.path)) {
-    if (!change.dir) await engine.foreign(change.path)
-    return
-  }
-  if (change.kind === 'created' || !change.dir) await came(engine, change.path, change.dir)
+  const known = engine.entryAt(change.path)
+  if (change.kind === 'created' || !change.dir) await engine.foreign(change.path, change.dir)
+  if (known) return
   const inside = change.drive === undefined ? null : relative(space.row.root, change.path, engine.core.world.foldsCase)
   if (inside !== null) await engine.drive(space, inside, change.drive, new Set())
 }
@@ -220,26 +216,6 @@ async function gone(engine: Engine, path: string): Promise<void> {
   if (!space || engine.ownWork(path) || !engine.entryAt(path)) return
   const absent = await space.disk.absent(path, ONE)
   if (absent) await engine.missing(path, absent)
-}
-async function came(engine: Engine, path: string, dir: boolean): Promise<void> {
-  const space = engine.placed(path)?.space
-  if (!space || !(await engine.isNews(path))) return
-  await made(engine, space, path, dir)
-}
-function wantedFolder(engine: Engine, path: string): boolean {
-  const placed = engine.placed(path)
-  if (!placed) return false
-  const { space } = placed
-  return space.wantedAt(placed.path).some((id) => space.entries.get(id)?.kind === 'folder')
-}
-async function made(engine: Engine, space: SpaceState, path: string, dir: boolean) {
-  if ((dir && wantedFolder(engine, path)) || !(await space.disk.exists(path))) return
-  if (dir || !holdsDocument(kindOfName(path))) {
-    await engine.created(path, dir)
-    return
-  }
-  const kept = await wordsToKeep(space.disk, path)
-  if (kept) await engine.created(path, dir, kept.text)
 }
 export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string): Promise<void> {
   const engine = how.engine
@@ -267,7 +243,7 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     if (one.unlisted && !one.dir) {
       if (entry) await engine.foreign(one.path)
     } else if (!entry) {
-      await came(engine, one.path, one.dir)
+      await engine.foreign(one.path, one.dir)
     } else if ((entry.mtime !== one.mtime || entry.size !== one.size) && !one.dir) {
       await engine.foreign(one.path)
       await engine.stamped(one.path, one.mtime, one.size)

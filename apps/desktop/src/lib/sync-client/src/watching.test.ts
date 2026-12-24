@@ -96,15 +96,13 @@ describe('a launch scan', () => {
       key: (path: string) => path,
       knownAt: () => null,
       paths: () => new Map(),
-      wantedAt: () => [],
     }
     const how = {
       engine: {
         missing: removed,
-        created: () => Promise.resolve(null),
+        foreign: () => Promise.resolve(),
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         ownWork: () => false,
-        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {
@@ -162,20 +160,17 @@ describe('a whole scan of a space that is there', () => {
     key: (path: string) => path,
     knownAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
     paths: () => new Map(),
-    wantedAt: () => [],
   })
   const engineOf = (space: ReturnType<typeof spaceOf>, on: { there: Set<string> }) => ({
     missing: vi.fn((path: string) => {
       space.entries.delete(path)
       return Promise.resolve()
     }),
-    created: vi.fn(() => Promise.resolve()),
-    foreign: vi.fn((_path: string) => Promise.resolve()),
+    foreign: vi.fn((_path: string, _dir?: boolean) => Promise.resolve()),
     stamped: () => Promise.resolve(),
     placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
     entryAt: (path: string) => space.entries.get(path) ?? null,
     ownWork: () => false,
-    isNews: () => Promise.resolve(true),
     core: {
       spaces: new Map([['s', space]]),
       mountSeen: () => Promise.resolve(),
@@ -205,15 +200,12 @@ describe('a whole scan of a space that is there', () => {
       ])
     await scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
     expect(engine.missing.mock.calls.map(([path]) => path)).toEqual([`${ROOT}/n2.md`])
-    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n0.md`], [`${ROOT}/n1.md`]])
-    expect(engine.created.mock.calls).toEqual([[`${ROOT}/New.md`, false, 'words']])
+    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n0.md`], [`${ROOT}/n1.md`], [`${ROOT}/New.md`, false]])
   })
 })
 describe('what is heard while a first pass runs', () => {
-  const started = async (
-    seen: { kind: 'text'; text: string } | { kind: 'unread' } = { kind: 'text', text: 'words' },
-  ) => {
-    const created = vi.fn(() => Promise.resolve())
+  const started = async () => {
+    const foreign = vi.fn(() => Promise.resolve())
     const tell = vi.fn()
     const entries = new Map()
     const space = {
@@ -224,16 +216,14 @@ describe('what is heard while a first pass runs', () => {
       key: (path: string) => path,
       knownAt: () => null,
       paths: () => new Map(),
-      wantedAt: () => [],
     }
     let ready = false
     const watched = await watchFolders({
       engine: {
-        created,
+        foreign,
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         entryAt: () => null,
         ownWork: () => false,
-        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {
@@ -242,7 +232,7 @@ describe('what is heard while a first pass runs', () => {
             join: (root: string, path: string) => `${root}/${path}`,
             disk: {
               exists: () => Promise.resolve(true),
-              look: () => Promise.resolve(seen),
+              look: () => Promise.resolve({ kind: 'text', text: 'words' }),
             },
           },
         },
@@ -256,41 +246,33 @@ describe('what is heard while a first pass runs', () => {
       watch.heard({ root: ROOT, changes: [], scan: false, gone: false, ...news })
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
-    return { created, tell, watched, hear, passed: () => (ready = true) }
+    return { foreign, tell, watched, hear, passed: () => (ready = true) }
   }
   const file = { path: `${ROOT}/late.md`, dir: false, size: 5, mtime: 1, id: null }
-  test('a note that does not read is made without words, to wait for them', async () => {
-    const { created, watched, hear, passed } = await started({ kind: 'unread' })
-    await hear({ changes: [{ kind: 'created', ...file }] })
-    listing.answer = () => Promise.resolve([file])
-    passed()
-    watched.caughtUp('s')
-    await vi.waitFor(() => expect(created).toHaveBeenCalledWith(file.path, false, undefined))
-  })
   test('is read once it is over, not at the next launch', async () => {
-    const { created, tell, watched, hear, passed } = await started()
+    const { foreign, tell, watched, hear, passed } = await started()
     await hear({ scan: true })
     await hear({ changes: [{ kind: 'created', ...file }] })
-    expect(created).not.toHaveBeenCalled()
+    expect(foreign).not.toHaveBeenCalled()
     listing.answer = () => Promise.resolve([file])
     passed()
     tell.mockClear()
     watched.caughtUp('s')
     await vi.waitFor(() => expect(tell).toHaveBeenCalledWith({ root: ROOT, changes: [], scan: true, gone: false }))
-    expect(created).toHaveBeenCalledWith(file.path, false, 'words')
+    expect(foreign).toHaveBeenCalledWith(file.path, false)
     watched.stop()
   })
   test('a watch lost in the middle of it counts as well', async () => {
-    const { created, watched, hear, passed } = await started()
+    const { foreign, watched, hear, passed } = await started()
     await hear({ scan: true })
     listing.answer = () => Promise.resolve([file])
     passed()
     watched.caughtUp('s')
-    await vi.waitFor(() => expect(created).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(foreign).toHaveBeenCalledTimes(1))
     watched.stop()
   })
   test('nothing heard but the start of the watch: the pass read all of that', async () => {
-    const { created, watched, hear, passed } = await started()
+    const { foreign, watched, hear, passed } = await started()
     await hear({ changes: [] })
     const asked = vi.fn(() => Promise.resolve([file]))
     listing.answer = asked
@@ -298,7 +280,7 @@ describe('what is heard while a first pass runs', () => {
     watched.caughtUp('s')
     await hear({ changes: [] })
     expect(asked).not.toHaveBeenCalled()
-    expect(created).not.toHaveBeenCalled()
+    expect(foreign).not.toHaveBeenCalled()
     watched.stop()
   })
 })
@@ -315,15 +297,13 @@ describe('a rename another program makes', () => {
       key: (path: string) => path,
       knownAt: () => null,
       paths: () => new Map(),
-      wantedAt: () => [],
     }
     const watched = await watchFolders({
       engine: {
-        created: () => Promise.resolve(),
+        foreign: () => Promise.resolve(),
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         entryAt: () => null,
         ownWork: () => false,
-        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {
@@ -379,22 +359,19 @@ describe('a note another program moves', () => {
       key: (path: string) => path,
       knownAt: () => null,
       paths: () => new Map(),
-      wantedAt: () => [],
     })
     const spaces = new Map([ROOT, OTHER].map((root) => [root, spaceAt(root)]))
     const watched = await watchFolders({
       engine: {
         missing: (path: string) => void done.push(`removed ${path}`),
-        created: (path: string) => void done.push(`created ${path}`),
         moved: (from: string, to: string) => void done.push(`moved ${from} ${to}`),
-        foreign: () => Promise.resolve(),
+        foreign: (path: string) => void done.push(`heard ${path}`),
         placed: (path: string) => {
           const root = rootOf(path)
           return { space: spaces.get(root), path: path.slice(root.length + 1) }
         },
         entryAt: (path: string) => (there.includes(path) ? null : { id: path }),
         ownWork: () => false,
-        isNews: () => Promise.resolve(true),
         core: {
           spaces,
           world: {
@@ -467,7 +444,7 @@ describe('a note another program moves', () => {
     expect(done).toEqual([
       `copied ${OTHER}/Diary.md ${ROOT}/Diary.md`,
       `removed ${OTHER}/Diary.md`,
-      `created ${ROOT}/Diary.md`,
+      `heard ${ROOT}/Diary.md`,
     ])
   })
 })
@@ -491,7 +468,6 @@ describe('a space whose folder is gone', () => {
       key: (path: string) => path,
       knownAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
       paths: () => new Map(),
-      wantedAt: () => [],
     }
     const watching = await watchFolders({
       engine: {
@@ -499,7 +475,6 @@ describe('a space whose folder is gone', () => {
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         entryAt: (path: string) => entries.get(path) ?? null,
         ownWork: () => false,
-        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {
@@ -568,7 +543,6 @@ describe('a space whose folder came back', () => {
       key: (path: string) => path,
       knownAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
       paths: () => new Map(),
-      wantedAt: () => [],
     }
     const on = { batches: 0, there: new Set([files[0]]) }
     roots.id = () => 'disk'
@@ -576,12 +550,10 @@ describe('a space whose folder came back', () => {
     const watching = await watchFolders({
       engine: {
         missing: removed,
-        created: () => Promise.resolve(),
         foreign: () => Promise.resolve(),
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
         entryAt: (path: string) => entries.get(path) ?? null,
         ownWork: () => false,
-        isNews: () => Promise.resolve(true),
         core: {
           spaces: new Map([['s', space]]),
           world: {

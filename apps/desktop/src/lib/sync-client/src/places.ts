@@ -239,11 +239,15 @@ export class SpaceState {
       !this.heldAt(path) && [...this.doing.values()].some((one) => 'to' in one && this.key(one.to) === this.key(path))
     )
   }
-  changing(path: string): boolean {
-    return [...this.doing].some(([, one]) => this.touches(one, path))
-  }
   private touches(one: Doing, path: string): boolean {
     return touched(one).some((at) => this.meet(at, path))
+  }
+  changing(path: string): Promise<void> | undefined {
+    for (const [id, one] of this.doing) {
+      const ends = this.ending.get(id)
+      if (ends && this.touches(one, path)) return ends
+    }
+    return undefined
   }
   private inTheWay(as: string, doing: Doing, own: ReadonlySet<string>): string | undefined {
     for (const [id, one] of this.doing) {

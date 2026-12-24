@@ -131,7 +131,7 @@ export class Core {
   readonly refusedBytes = new Map<string, Refusal>()
   readonly events: Partial<CoreEvents> = {}
   readonly inHand = new Map<string, number>()
-  readonly handPaths: string[] = []
+  readonly hands = new Map<Promise<void>, readonly string[]>()
   readonly unsyncedKept = new Set<string>()
   readonly unsyncedTold = new Set<string>()
   readonly unwrittenFor = new Map<string, number>()
@@ -482,7 +482,7 @@ export class Core {
   }
   handOn(normed: string): boolean {
     const folded = (one: string) => (this.world.foldsCase ? one.toLowerCase() : one)
-    return this.handPaths.some((one) => `${folded(normed)}/`.startsWith(`${folded(one)}/`))
+    return [...this.hands.values()].flat().some((one) => `${folded(normed)}/`.startsWith(`${folded(one)}/`))
   }
   forget(id: string): void {
     this.closed(id)

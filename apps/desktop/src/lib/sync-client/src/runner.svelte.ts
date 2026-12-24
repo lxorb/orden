@@ -1069,7 +1069,7 @@ class Runner {
   private awaySaid = ''
   private async awayHeard(engine: Engine, told: boolean) {
     if (isNative() || this.current !== engine) return
-    if (engine.core.handPaths.length) {
+    if (engine.core.hands.size) {
       this.awayOwed ||= told
       return
     }
