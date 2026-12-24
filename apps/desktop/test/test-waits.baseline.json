@@ -31,7 +31,7 @@
   "apps/desktop/src/lib/automation/src/one-window.test.ts": 5,
   "apps/desktop/src/lib/back-swipe/src/ending.effect.test.ts": 6,
   "apps/desktop/src/lib/canvas/src/each-frame.test.ts": 3,
-  "apps/desktop/src/lib/canvas/src/store.test.ts": 11,
+  "apps/desktop/src/lib/canvas/src/store.test.ts": 1,
   "apps/desktop/src/lib/chats-client/src/copied.store.test.ts": 1,
   "apps/desktop/src/lib/chats-client/src/deleted.store.test.ts": 4,
   "apps/desktop/src/lib/chats-client/src/locked-chat-ai.test.ts": 1,
