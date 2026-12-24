@@ -86,6 +86,7 @@ function engineWithSpaces(waiting: ReadonlySet<string>, unsentFiles: ReadonlySet
         row: { root: `/${name}`, role: 'owner' },
         entries: new Map(),
         outbox: unsentFiles.has(name) ? [{}] : [],
+        disk: { list: () => Promise.resolve([]) },
       },
     ]),
   )

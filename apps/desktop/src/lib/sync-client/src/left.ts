@@ -5,6 +5,7 @@ import { workspace } from './ports'
 import type { Core } from './core'
 import type { Engine } from './engine'
 import type { SpaceState } from './places'
+import { kept } from './watching'
 
 export function ownRoots(accountId: string | null): string[] {
   return workspace()
@@ -22,6 +23,22 @@ function owes(engine: Engine, space: SpaceState): boolean {
 export function unsentSomewhere(engine: Engine): boolean {
   return [...engine.core.spaces.values()].some((space) => owes(engine, space))
 }
+async function unheardIn(engine: Engine, space: SpaceState): Promise<string[] | null> {
+  const { root } = space.row
+  const listed = await space.disk.list()
+  return (
+    listed
+      ?.filter(({ path, dir }) => !dir && !space.knownAt(path))
+      .map(({ path }) => engine.core.world.join(root, path))
+      .filter((path) => kept(engine, path, false)) ?? null
+  )
+}
+export async function hearUnheard(engine: Engine): Promise<void> {
+  for (const space of engine.core.spaces.values()) {
+    if (!engine.core.firsts.has(space.id)) continue
+    for (const path of (await unheardIn(engine, space)) ?? []) await engine.foreign(path)
+  }
+}
 export async function unsentRoots(
   engine: Engine,
   roots: readonly string[],
@@ -30,7 +47,8 @@ export async function unsentRoots(
   const unsent: string[] = []
   for (const root of roots) {
     const space = [...engine.core.spaces.values()].find((one) => samePath(one.row.root, root))
-    if (!space || !(await done(space.id)) || owes(engine, space)) unsent.push(root)
+    const waits = !space || !(await done(space.id)) || owes(engine, space)
+    if (waits || (await unheardIn(engine, space))?.length !== 0) unsent.push(root)
   }
   return unsent
 }
