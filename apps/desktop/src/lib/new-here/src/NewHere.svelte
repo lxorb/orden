@@ -15,8 +15,9 @@
   const UNASKED = { preventScroll: true, focusVisible: false }
   const slots = $derived(slotsOf(offeredKinds()))
   const id = $props.id()
-  let aim = $state.raw<Aim>(RESTING)
-  let launching = $state(false)
+  let pointed = $state.raw<Aim>(RESTING)
+  let launched = $state.raw<Aim | null>(null)
+  const aim = $derived(launched ?? pointed)
   let element = $state<HTMLElement>()
   let sun = $state<{ outlineOf(one: NewKindRow, slot: number, index: number): Promise<Point[] | null> }>()
   const told = $derived(
@@ -25,8 +26,8 @@
   const gone = new Promise<true>((done) => onDestroy(() => done(true)))
 
   function aimAt(next: Aim) {
-    if (next.open === aim.open && next.index === aim.index) return
-    aim = next
+    if (next.open === pointed.open && next.index === pointed.index) return
+    pointed = next
     if (next.open !== null && next.index !== null) void slots[next.open]?.[next.index]?.ready?.()
   }
   function start(make: () => unknown) {
@@ -35,9 +36,9 @@
     return make()
   }
   async function launch(one: NewKindRow, slot: number, index: number) {
-    if (launching) return
-    launching = true
-    aimAt({ open: slot, index })
+    if (launched) return
+    launched = { open: slot, index }
+    void one.ready?.()
     const here = element
     const card = here?.closest('[data-pane]')?.querySelector<HTMLElement>(':scope > .card')
     const still = !card || stillness() || (isDesktop && one.paintedApart)
@@ -50,8 +51,8 @@
       await making
     } finally {
       grow = null
-      aimAt(RESTING)
-      launching = false
+      pointed = RESTING
+      launched = null
     }
   }
   async function showOthers(one: NewKindRow, card: Element) {
@@ -85,7 +86,7 @@
     return () => cancelAnimationFrame(frame)
   })
   function hears(): boolean {
-    if (launching || tabOverview.open || overlays.depth > 0) return false
+    if (launched || tabOverview.open || overlays.depth > 0) return false
     if (workspace.panes.focusedId !== paneId || !showingHere()) return false
     const at = document.activeElement
     return idle(at) || (!takesWords(at) && !!element?.closest('[data-pane]')?.contains(at))
@@ -131,7 +132,16 @@
   aria-activedescendant={told}
 >
   <div class="room" style:--around={`${(1 - INNER / REACH) * 50}%`}>
-    <Sun bind:this={sun} {id} {slots} {aim} touch={viewport.touch} locked={launching} onaim={aimAt} onpick={pick} />
+    <Sun
+      bind:this={sun}
+      {id}
+      {slots}
+      {aim}
+      touch={viewport.touch}
+      locked={launched !== null}
+      onaim={aimAt}
+      onpick={pick}
+    />
   </div>
 </div>
 
