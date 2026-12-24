@@ -5,7 +5,7 @@
   import { fieldKindIcon, fieldKindLabel, pass } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
-  const { onadd, label }: { onadd: (kind: FieldKind) => void; label?: string } = $props()
+  const { onadd }: { onadd: (kind: FieldKind) => void } = $props()
   function show(event: MouseEvent) {
     menu.show(
       event,
@@ -17,7 +17,7 @@
 
 <button type="button" class="orden-button is-quiet add" onclick={show}>
   <Glyph icon={Plus} />
-  <span>{label ?? 'Add field'}</span>
+  <span>Add field</span>
 </button>
 
 <style>

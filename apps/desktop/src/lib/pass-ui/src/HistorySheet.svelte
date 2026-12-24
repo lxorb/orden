@@ -40,7 +40,8 @@
     }
   }
   async function cleared() {
-    if (!asked) return
+    const id = asked?.item
+    if (!id) return
     const sure = await prompt.confirm({
       until: pass.opened,
       title: 'Clear the history?',
@@ -50,7 +51,7 @@
     })
     if (!sure) return
     try {
-      await pass.clearHistory(asked.item)
+      await pass.clearHistory(id)
       versions = []
     } catch (error) {
       wrong = message(error, 'The item could not be saved.')

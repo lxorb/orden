@@ -13,7 +13,6 @@
   import Layers from 'lucide/dist/esm/icons/layers.mjs'
   import ListChecks from 'lucide/dist/esm/icons/list-checks.mjs'
   import ListFilter from 'lucide/dist/esm/icons/list-filter.mjs'
-  import Menu from 'lucide/dist/esm/icons/menu.mjs'
   import Search from 'lucide/dist/esm/icons/search.mjs'
   import Glyph from './Glyph.svelte'
   import DeletedElsewhere from './DeletedElsewhere.svelte'
@@ -37,12 +36,10 @@
     ui,
     stepped = false,
     heading = null,
-    onside = null,
   }: {
     ui: PassUi
     stepped?: boolean
     heading?: { title: string; ids: readonly string[] } | null
-    onside?: (() => void) | null
   } = $props()
   const view = $derived(ui.view)
   const trash = $derived(view.scope.kind === 'trash' && heading === null)
@@ -159,10 +156,6 @@
     {:else if stepped}
       <button class="orden-glyph" type="button" aria-label="Back" title="Back" onclick={() => (ui.column = 'side')}>
         <Glyph icon={ArrowLeft} />
-      </button>
-    {:else if onside}
-      <button class="orden-glyph" type="button" aria-label="Vaults" title="Vaults" onclick={onside}>
-        <Glyph icon={Menu} />
       </button>
     {/if}
     <label class="orden-field search">
