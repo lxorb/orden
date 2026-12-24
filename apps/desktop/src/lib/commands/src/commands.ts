@@ -13,7 +13,7 @@ import { SLASH_LOOKS } from './slash-look'
 import { moveTargets } from '../../tree/src/api'
 import { revealPanel, workspace, agentMarks } from '../../workspace/src/api'
 import { newSpace, shareSpace } from '../../spaces/src/api'
-import { canShare, canShareItem, canWriteAt, shareThisFile, lockAllEntry, protectEntries } from '../../sharing/src/api'
+import { canShare, canShareItem, canWriteAt, shareThisFile, protectRows } from '../../sharing/src/api'
 import { archiveEntry, stackRow } from '../../row-menu/src/api'
 import { updates, ISSUES_URL, SOURCE_URL } from '../../updates/src/api'
 import { choosesFrame, modes } from '../../modes/src/api'
@@ -39,6 +39,7 @@ export interface Command extends MenuAction {
   ownWindow?: boolean
 }
 type More = Partial<Command>
+const { lockAllEntry, protectEntries } = await protectRows()
 const AI_BLOCK = { id: 'ai-block', label: 'AI block', key: null, run: insertAiBlock, on: 'text' } as const
 const KEYLESS = [...keylessCommands, ...(__AI__ ? [AI_BLOCK] : [])]
 const ENTRIES = new Map([...KEYLESS.map((spec) => [spec.id, fromEditor(spec)] as const), ...BY_ID])

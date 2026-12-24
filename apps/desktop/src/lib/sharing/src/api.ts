@@ -1,5 +1,5 @@
 export { joining, whatIsShared } from './joining.svelte'
-export { lockAllEntry, LOCK_MARK, protectEntries } from './protect/entries'
+export const protectRows = () => import('./protect/entries')
 export {
   canShare,
   canShareItem,

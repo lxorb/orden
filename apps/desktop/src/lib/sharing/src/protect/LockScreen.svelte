@@ -3,8 +3,8 @@
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import { Icon } from '../../../glyphs/src/api'
   import { nameOf, shownName } from '../../../platform/src/api'
-  import { deviceCan, deviceName, protection } from '../../../protect/src/api'
-  import { openedWithin, unlockAt, unlockByDevice } from './unlocking'
+  import { protection } from '../../../protect/src/api'
+  import { deviceCan, deviceName, openedWithin, unlockAt, unlockByDevice } from './unlocking'
 
   const { path, focused = false }: { path: string; focused?: boolean } = $props()
   let typed = $state('')

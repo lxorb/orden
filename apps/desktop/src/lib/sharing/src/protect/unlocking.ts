@@ -1,11 +1,12 @@
 import { mount, unmount } from 'svelte'
 import { busy, prompt } from '../../../ui-kit/src/api'
 import { nameOf, samePath } from '../../../platform/src/api'
-import { deviceCan, deviceName, deviceSays, hashPassword, matches, unlocks, protection } from '../../../protect/src/api'
+import { hashPassword, matches, ownerCheck, unlocks, protection } from '../../../protect/src/api'
 import PasswordSheet from './PasswordSheet.svelte'
 import type { Way } from '../../../protect/src/api'
 import { heldOver, NOTE } from './entries'
 
+export const { deviceCan, deviceName, deviceSays } = await ownerCheck()
 function asked(choosing: boolean, title: string, check: (typed: string) => Promise<boolean>): Promise<string | null> {
   return new Promise((resolve) => {
     const sheet = mount(PasswordSheet, {

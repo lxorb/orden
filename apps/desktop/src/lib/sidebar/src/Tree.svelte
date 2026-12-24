@@ -12,6 +12,7 @@
     landing,
     type Lifting,
     listenOver,
+    LOCK_MARK,
     longPress,
     overlays,
     retried,
@@ -59,7 +60,7 @@
   } from '../../workspace/src/api'
   import NameField from './NameField.svelte'
   import { extensionOf, rowName, folderOf, samePath, dur } from '../../platform/src/api'
-  import { LOCK_MARK, canWriteAt, hasOwnLink } from '../../sharing/src/api'
+  import { canWriteAt, hasOwnLink } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { syncMark } from '../../surfaces/src/api'
   import {

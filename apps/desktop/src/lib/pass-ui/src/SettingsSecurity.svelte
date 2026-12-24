@@ -1,12 +1,12 @@
 <script lang="ts">
   import { pinIn } from '@orden/pass/device'
-  import { deviceName } from '../../protect/src/api'
   import { Select } from '../../ui-controls/src/api'
   import {
     clearWord,
     CLIPBOARD_CLEAR,
     type ClipboardClear,
     copyField,
+    deviceName,
     type LockWay,
     pass,
     RELOCK_AFTER,
