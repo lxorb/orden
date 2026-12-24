@@ -168,6 +168,16 @@ describe('sharing a vault', () => {
     )
     await vi.waitFor(() => expect(email.value).toBe(''))
   })
+  test('Invite pressed before the address was looked up looks it up, and says why it cannot', async () => {
+    fake.pass.person.mockRejectedValueOnce(new Error('No connection'))
+    await shown()
+    typed(target.querySelector<HTMLInputElement>('input[type="email"]'), 'eve@example.com')
+    button('Invite').click()
+    await vi.waitFor(() => expect(target.querySelector('.share > [role="alert"]')?.textContent).toBe('No connection'))
+    expect(fake.pass.invite).not.toHaveBeenCalled()
+    button('Invite').click()
+    await vi.waitFor(() => expect(fake.pass.invite).toHaveBeenCalledWith('v1', personAt('eve@example.com'), 'viewer'))
+  })
   test('changes a role and removes somebody once asked', async () => {
     await shown()
     button('Role of Bob').click()

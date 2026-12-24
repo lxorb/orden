@@ -97,10 +97,12 @@
   function invited(event: SubmitEvent) {
     event.preventDefault()
     const here = now
-    const { person, role } = here
+    const { role } = here
     const to = here.email.trim()
-    if (!EMAIL.test(to) || person?.email !== emailOf(to)) return
+    if (!EMAIL.test(to)) return
     const invite = async (id: string) => {
+      const person = here.person?.email === emailOf(to) ? here.person : await pass.person(to)
+      here.person = person
       await pass.invite(id, person, role)
       here.email = ''
       said.say(`Invitation sent to ${to}`)
