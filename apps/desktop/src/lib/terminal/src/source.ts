@@ -1,10 +1,11 @@
 import { type Usage, usageOf } from '@orden/online/load'
-import type { DownReason, ImageKind } from '@orden/online/wire'
+import type { DownReason, ImageKind, Key } from '@orden/online/wire'
 import { Channel } from '../../crate/src/api'
 import { asRecord, isNumber, isRecord, invoke, oneAtATime } from '../../platform/src/api'
 import type { Destination } from './remote/hosts'
 import type { Allowed } from './running'
 import { filled } from './spec'
+import type { Named } from './typing'
 
 export type Machine = 'awake' | 'starting' | 'asleep' | 'stopping' | 'down' | 'near'
 export type Said =
@@ -26,9 +27,14 @@ export type Said =
   | { note: string }
   | { held: { by: string; since: number; taken: boolean } | null }
   | { writer: boolean }
+  | { shell: Named }
+  | { took: string; n: number }
+  | { back: string; n: number }
 export interface Source {
   start(cols: number, rows: number, said: (what: Said) => void): Promise<void>
-  write(data: string, binary: boolean): Promise<string>
+  piece?(data: string, binary: boolean): string
+  write(data: string, binary: boolean, key?: Key): Promise<boolean>
+  wake?(): void
   resize(cols: number, rows: number): void
   seen(bytes: number): void
   leave(): void
@@ -90,9 +96,9 @@ export class PtySource implements Source {
     })
     await this.spawned
   }
-  async write(data: string, binary: boolean): Promise<string> {
+  async write(data: string, binary: boolean): Promise<boolean> {
     await this.tell('pty_write', { data, binary })
-    return ''
+    return true
   }
   resize(cols: number, rows: number): void {
     this.size = { cols, rows }

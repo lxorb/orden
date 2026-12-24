@@ -1,6 +1,14 @@
 import type { Term } from '@orden/online'
 import { termText } from '@orden/online/term'
-import { IMAGE_PART, type ImageKind, inputChunks, MOST_INPUT, INPUT_RATE, type ServerFrame } from '@orden/online/wire'
+import {
+  IMAGE_PART,
+  type ImageKind,
+  inputChunks,
+  type Key,
+  MOST_INPUT,
+  INPUT_RATE,
+  type ServerFrame,
+} from '@orden/online/wire'
 import { account, ApiError, BASE } from '../../../accounts/src/api'
 import { found, inTime, toBase64, isDesktop, isNative, readText, waited } from '../../../platform/src/api'
 import type { Said, Source } from '../source'
@@ -164,6 +172,16 @@ export class OnlineSource implements Source {
         return
       case 'role':
         said({ typing: frame.type })
+        said({ shell: { is: frame.keys ? 'awaited' : 'plain' } })
+        return
+      case 'shell':
+        said({ shell: frame.id === null ? { is: 'plain' } : { is: 'named', id: frame.id } })
+        return
+      case 'took':
+        said({ took: frame.line, n: frame.n })
+        return
+      case 'back':
+        said({ back: frame.line, n: frame.n })
         return
       case 'ended':
         said({ exit: frame.code })
@@ -202,14 +220,20 @@ export class OnlineSource implements Source {
         return
     }
   }
-  async write(data: string, binary: boolean): Promise<string> {
-    const part = binary ? data.slice(0, MOST_INPUT) : (inputChunks(data.slice(0, MOST_INPUT))[0] ?? '')
-    const said = binary
-      ? this.link?.sayBytes(Uint8Array.from(part, (char) => char.charCodeAt(0) & 0xff))
-      : this.link?.say({ t: 'in', data: part })
-    if (!said) return data
+  piece(data: string, binary: boolean): string {
+    return binary ? data.slice(0, MOST_INPUT) : (inputChunks(data.slice(0, MOST_INPUT))[0] ?? '')
+  }
+  async write(data: string, binary: boolean, key?: Key): Promise<boolean> {
+    const said =
+      binary && !key
+        ? this.link?.sayBytes(Uint8Array.from(data, (char) => char.charCodeAt(0) & 0xff))
+        : this.link?.say({ t: 'in', data, ...(binary ? { raw: true } : {}), ...(key ? { key } : {}) })
+    if (!said) return false
     await this.paced()
-    return data.slice(part.length)
+    return true
+  }
+  wake(): void {
+    this.link?.say({ t: 'wake' })
   }
   async image(bytes: Uint8Array, kind: ImageKind): Promise<string> {
     const id = crypto.randomUUID().replace(/-/g, '')

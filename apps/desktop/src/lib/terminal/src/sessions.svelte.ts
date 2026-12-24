@@ -149,7 +149,10 @@ class Session implements Fronted, Taker {
   }
   get takes(): Takes {
     if (!this.online) return 'now'
-    return this.ended ? 'never' : this.arrival.takes
+    return this.ended || !this.mayType ? 'never' : this.arrival.takes
+  }
+  lost(): void {
+    if (this.online) this.note('Some of what you typed may not have arrived')
   }
   get offline(): boolean {
     return this.shell.is === 'away'
@@ -703,14 +706,20 @@ class Session implements Fronted, Taker {
       else this.arrival.unheld()
       this.settled()
     } else if ('note' in what) {
-      if (this.live) this.say(what.note)
-      else this.notes.push(what.note)
-    } else if (this.online && (!this.live || what.gone === true)) {
+      this.note(what.note)
+    } else if ('shell' in what) this.typing.told(what.shell)
+    else if ('took' in what) this.typing.took(what.took, what.n)
+    else if ('back' in what) this.typing.back(what.back, what.n)
+    else if (this.online && (!this.live || what.gone === true)) {
       this.arrival.fail(what.refused, what.gone === true)
     } else {
       this.say(what.refused)
       this.wait()
     }
+  }
+  private note(words: string) {
+    if (this.live) this.say(words)
+    else this.notes.push(words)
   }
   private landed() {
     this.arrival.arrived()
@@ -788,7 +797,8 @@ class Session implements Fronted, Taker {
     this.shell = { is: 'exited', run: this.online ? run : null, code }
     this.fore.left()
     this.named()
-    if (!this.online) {
+    if (this.online) void this.typing.send()
+    else {
       this.writer = true
       if (code === 0 && workspace.tabs.some((one) => one.id === this.tab.id)) {
         workspace.close(this.tab.id)

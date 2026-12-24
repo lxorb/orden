@@ -62,6 +62,13 @@ describe('the socket to an online session', () => {
     socket.hears(text({ t: 'hold' }))
     expect(socket.sent.slice(1)).toEqual([text({ t: 'take' }), hello()])
   })
+  test('comes back naming the shell whose output it has read (lxorb/orden-issues#2935)', async () => {
+    const { socket } = await opened()
+    socket.hears(text({ t: 'shell', id: 'first' }))
+    socket.hears(text({ t: 'screen', seq: 500, cols: 80, rows: 24, data: 'x' }))
+    socket.ends()
+    expect((await again()).said).toEqual([hello({ since: 500, shell: 'first' })])
+  })
   test('a screen starts the count again at its own offset', async () => {
     const heard: string[] = []
     const { socket } = await opened((one) => heard.push(one.t))
