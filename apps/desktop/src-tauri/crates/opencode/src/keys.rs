@@ -44,8 +44,10 @@ pub fn set(app: &AppHandle, provider: &str, key: &str) -> Result<(), String> {
     }
     withheld_set(app, &account(provider), key)?;
     let mut all = providers(app)?;
-    all.push(provider.to_owned());
-    kept(app, &listed(Some(serde_json::to_string(&all).unwrap_or_default())))
+    if let Err(at) = all.binary_search_by(|one| one.as_str().cmp(provider)) {
+        all.insert(at, provider.to_owned());
+    }
+    kept(app, &all)
 }
 pub fn remove(app: &AppHandle, provider: &str) -> Result<(), String> {
     checked(provider)?;

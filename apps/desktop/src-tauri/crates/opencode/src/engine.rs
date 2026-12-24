@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use flate2::read::GzDecoder;
-use orden_base::paths::{below, draft_file, write_atomically};
+use orden_base::paths::{below, draft_file, with_mode, write_atomically};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 
@@ -64,16 +64,18 @@ impl Failure {
     pub fn new(kind: Kind, detail: impl Into<String>) -> Failure {
         Failure { kind, detail: detail.into() }
     }
-    fn of_disk(why: &io::Error) -> Failure {
-        let kind =
-            if matches!(why.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) {
-                Kind::DiskFull
-            } else {
-                Kind::Failed
-            };
+}
+impl From<io::Error> for Failure {
+    fn from(why: io::Error) -> Failure {
+        let kind = match why.kind() {
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Kind::DiskFull,
+            _ => Kind::Failed,
+        };
         Failure::new(kind, why.to_string())
     }
-    fn of_net(why: &reqwest::Error) -> Failure {
+}
+impl From<reqwest::Error> for Failure {
+    fn from(why: reqwest::Error) -> Failure {
         let kind = if why.is_connect() || why.is_timeout() { Kind::Offline } else { Kind::Http };
         Failure::new(kind, why.to_string())
     }
@@ -169,16 +171,6 @@ pub fn unpacked(tgz: &Path, wanted: &str, out: &Path) -> io::Result<()> {
     }
     Err(io::Error::new(io::ErrorKind::NotFound, format!("{wanted} is not in the package")))
 }
-#[cfg(unix)]
-fn runnable(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755))
-}
-#[cfg(not(unix))]
-#[allow(clippy::unnecessary_wraps)]
-fn runnable(_: &Path) -> io::Result<()> {
-    Ok(())
-}
 pub struct Asked<'a> {
     pub engines: &'a Engines,
     pub registry: &'a str,
@@ -198,13 +190,12 @@ async fn fetched(
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(Duration::from_secs(60))
-        .build()
-        .map_err(|why| Failure::of_net(&why))?;
+        .build()?;
     let mut request = client.get(tarball(asked.registry, asked.platform, asked.version));
     if have > 0 {
         request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
     }
-    let mut response = request.send().await.map_err(|why| Failure::of_net(&why))?;
+    let mut response = request.send().await?;
     let status = response.status();
     let total = match status.as_u16() {
         206 => asked.bytes.or_else(|| response.content_length().map(|rest| rest + have)),
@@ -224,30 +215,27 @@ async fn fetched(
         .write(true)
         .append(have > 0)
         .truncate(have == 0)
-        .open(&part)
-        .map_err(|why| Failure::of_disk(&why))?;
+        .open(&part)?;
     let mut told = Instant::now();
     tell(Heard::Progress { received: have, total });
     loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(Failure::new(Kind::Cancelled, "the download was stopped"));
         }
-        let Some(chunk) = response.chunk().await.map_err(|why| Failure::of_net(&why))? else {
-            break;
-        };
+        let Some(chunk) = response.chunk().await? else { break };
         have += chunk.len() as u64;
         if asked.bytes.is_some_and(|bytes| have > bytes) {
             drop(file);
             let _ = fs::remove_file(&part);
             return Err(Failure::new(Kind::Checksum, "the package is larger than the one pinned"));
         }
-        file.write_all(&chunk).map_err(|why| Failure::of_disk(&why))?;
+        file.write_all(&chunk)?;
         if told.elapsed() >= TOLD_EVERY {
             told = Instant::now();
             tell(Heard::Progress { received: have, total });
         }
     }
-    file.flush().map_err(|why| Failure::of_disk(&why))?;
+    file.flush()?;
     tell(Heard::Progress { received: have, total });
     Ok(())
 }
@@ -262,10 +250,10 @@ pub async fn download(
         tell(Heard::Done { version: version.to_owned() });
         return Ok(engines.binary_of(version));
     }
-    fs::create_dir_all(&engines.folder).map_err(|why| Failure::of_disk(&why))?;
+    fs::create_dir_all(&engines.folder)?;
     fetched(asked, cancel, tell).await?;
     let part = engines.part(version);
-    let held = sha512_of(&part).map_err(|why| Failure::of_disk(&why))?;
+    let held = sha512_of(&part)?;
     if held != asked.sha512 {
         let _ = fs::remove_file(&part);
         return Err(Failure::new(
@@ -275,14 +263,13 @@ pub async fn download(
     }
     let fresh = engines.fresh(version);
     let _ = orden_base::carry::delete(&fresh);
-    fs::create_dir_all(&fresh).map_err(|why| Failure::of_disk(&why))?;
+    fs::create_dir_all(&fresh)?;
     let binary = fresh.join(BINARY);
-    unpacked(&part, &format!("package/bin/{BINARY}"), &binary)
-        .and_then(|()| runnable(&binary))
-        .map_err(|why| Failure::of_disk(&why))?;
+    unpacked(&part, &format!("package/bin/{BINARY}"), &binary)?;
+    with_mode(&binary, 0o755)?;
     let home = engines.folder.join(version);
     let _ = orden_base::carry::delete(&home);
-    orden_base::carry::rename_new(&fresh, &home).map_err(|why| Failure::of_disk(&why))?;
+    orden_base::carry::rename_new(&fresh, &home)?;
     let _ = fs::remove_file(&part);
     tell(Heard::Done { version: version.to_owned() });
     Ok(engines.binary_of(version))
