@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { MemoryDisk } from './memory-disk'
-import { settle, SpaceState } from './places'
+import { hiddenPath, settle, SpaceState } from './places'
 import type { Op } from '@orden/sync-core'
 import type { EntryRow } from './store'
 import { entryRow, spaceRow } from '../test/sim-device'
@@ -73,7 +73,7 @@ describe('a folder moved into a new folder that took its old name', () => {
       'Projects/Old/plan.md',
     ])
     expect([...disk.files.keys()]).toEqual(['/r/Projects/Old/plan.md'])
-    expect([...disk.folders].filter((one) => one.includes('.orden-moving'))).toEqual([])
+    expect([...disk.folders].filter((one) => one.includes('(moving'))).toEqual([])
   })
 })
 describe('a move the disk refuses', () => {
@@ -217,11 +217,42 @@ describe('a file waiting aside', () => {
         judged: looks(disk, '/spaces/Shared'),
         forget: () => undefined,
       })
-      const waiting = moves.find((to) => to.includes('.orden-moving-'))
-      expect(waiting).toMatch(/^\/spaces\/Shared\/\.orden-moving-[a-z0-9]+$/)
-      expect(holder.local_path).toMatch(/^\.orden-moving-[a-z0-9]+$/)
+      const waiting = moves.find((to) => to.includes('(moving '))
+      expect(waiting).toMatch(/^\/spaces\/Shared\/a \(moving [a-z0-9]+\)\.md$/)
+      expect(holder.local_path).toMatch(/^a \(moving [a-z0-9]+\)\.md$/)
     },
   )
+  test.each([
+    ['note', 'a.md', /^a \(moving [a-z0-9]+\)\.md$/],
+    ['note', `${'long '.repeat(48)}name.md`, /^(long ){8} \(moving [a-z0-9]+\)\.md$/],
+    ['folder', 'v1.2', /^v1\.2 \(moving [a-z0-9]+\)$/],
+    ['file', 'Site.pdf', /^Site \(moving [a-z0-9]+\)\.pdf$/],
+    ['file', `v1. ${'long '.repeat(45)}name`, /^v1\. (long ){7}l \(moving [a-z0-9]+\)$/],
+  ])('a %s, %s, has a name a scan finds, and one name however often it steps aside', async (kind, name, named) => {
+    const disk = new MemoryDisk()
+    disk.folders.add('/r')
+    if (kind === 'folder') disk.folders.add(`/r/${name}`)
+    else disk.files.set(`/r/${name}`, 'mine')
+    disk.files.set('/r/c.md', 'other')
+    const holder = row('H', kind, 'F', 'b.md', name)
+    const mover = row('E', 'note', null, name, 'c.md')
+    const folder = row('F', 'folder', null, 'F', '')
+    disk.mkdir = () => Promise.reject(new Error('no'))
+    const space = new SpaceState(spaceRow('s', '/r', 9), [mover, holder, folder], [], 'd', {
+      platform: 'linux',
+      foldsCase: false,
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    const how = { keeps: () => false, judged: looks(disk), forget: () => undefined }
+    await settle(space, how)
+    const aside = holder.local_path
+    expect(aside).toMatch(named)
+    expect(hiddenPath(aside)).toBe(false)
+    expect(disk.folders.has(`/r/${aside}`) || disk.files.get(`/r/${aside}`) === 'mine').toBe(true)
+    await settle(space, how)
+    expect(holder.local_path).toBe(aside)
+  })
 })
 describe('what a space holds at a path', () => {
   test('is found as a walk of every entry finds it, through any change to the entries', () => {
