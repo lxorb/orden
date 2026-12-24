@@ -7,7 +7,8 @@ import {
   type FoundLink,
   isNoteTarget,
   type LinkKind,
-  lines,
+  type Row,
+  rowsOf,
   shownText,
 } from '@orden/markdown/links'
 import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
@@ -55,10 +56,7 @@ function sourceEdit(written: string, from: number, rename: Rename): TextEdit | n
   return { from, to: from + written.length, insert: asSource(wanted, written) }
 }
 const bodyStart = (source: string) => source.length - stripFrontMatter(source).length
-function spansByBlock(
-  source: string,
-  all: readonly { text: string; from: number; code: boolean }[],
-): [number, number][] {
+function spansByBlock(source: string, all: readonly Row[]): [number, number][] {
   const spans: [number, number][] = []
   let start = -1
   let stop = -1
@@ -84,7 +82,7 @@ function pictureEdits(source: string, rename: Rename, beside: Rename): TextEdit[
   const edits: TextEdit[] = []
   const body = bodyStart(source)
   let paragraph = false
-  const all = [...lines(source)]
+  const all = rowsOf(source)
   const spans = spansByBlock(source, all)
   for (const { text: line, from: at, code } of all) {
     if (code || at < body) {

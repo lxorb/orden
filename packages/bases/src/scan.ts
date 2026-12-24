@@ -1,6 +1,5 @@
-import { CodeBlocks, WORDS } from '@orden/markdown/fences'
-import { frontMatterBlock, frontOf } from '@orden/markdown/front-matter'
-import { headingRows } from '@orden/markdown/links'
+import { frontOf } from '@orden/markdown/front-matter'
+import { headingRows, rowsOf } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
 
 export interface ScannedTask {
@@ -32,17 +31,14 @@ interface Open {
   told: boolean
 }
 export function scanRows(content: string): ScannedRows {
-  const block = frontMatterBlock(content)
-  const wordsFrom = block ? lineOf(content, block.close) + 1 : 0
   const tasks: ScannedTask[] = []
   const section: { level: number; text: string }[] = []
   const open: Open[] = []
-  const lines = content.split('\n')
-  const code = new CodeBlocks()
-  const heads = new Map(headingRows(content).map((one) => [one.line, one]))
-  for (let index = 0; index < lines.length; index++) {
-    const line = (lines[index] ?? '').replace(/\r$/, '')
-    if (index < wordsFrom || code.line(line) !== WORDS) continue
+  const rows = rowsOf(content)
+  const heads = new Map(headingRows(rows).map((one) => [one.line, one]))
+  for (const { text, line: index, matter, code } of rows) {
+    if (matter || code) continue
+    const line = text.replace(/\r$/, '')
     const heading = heads.get(index)
     if (heading) {
       while ((section.at(-1)?.level ?? 0) >= heading.level) section.pop()
@@ -82,6 +78,5 @@ function under(open: Open[], line: string, isTask: boolean, task: ScannedTask | 
     owner.task.description = clipped(words, LONGEST_DESCRIPTION)
   }
 }
-const lineOf = (content: string, at: number): number => content.slice(0, at).split('\n').length - 1
 const clipped = (text: string, most: number): string =>
   text.length <= most ? text : Array.from(text).slice(0, most).join('')

@@ -1,6 +1,6 @@
-import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { type FrontMatterBlock, frontMatterBlock, keyLines } from '@orden/markdown/front-matter'
 import { isHeading } from '@orden/markdown/lead'
+import { rowsOf } from '@orden/markdown/links'
 import { codeSpans, inCode, TAG_NAME, tagAt } from '@orden/markdown/tags'
 
 export interface TagUse {
@@ -17,7 +17,7 @@ export function tagUses(body: string): TagUse[] {
   const out: TagUse[] = []
   const front = frontMatterBlock(body)
   if (front) readFront(body, front, out)
-  readInline(body, front, out)
+  readInline(body, out)
   return out
 }
 export const tagsIn = (body: string): string[] => tagUses(body).map((use) => `#${use.tag}`)
@@ -139,8 +139,8 @@ function readValues(from: number, text: string, out: TagUse[]) {
     out.push({ tag: name, from: at, to: at + name.length })
   }
 }
-function readInline(body: string, front: FrontMatterBlock | null, out: TagUse[]) {
-  for (const [from, to] of blocksOf(body, front ? front.to : 0)) {
+function readInline(body: string, out: TagUse[]) {
+  for (const [from, to] of blocksOf(body)) {
     const block = body.slice(from, to)
     if (!block.includes('#')) continue
     const code = codeSpans(block)
@@ -155,15 +155,13 @@ function readInline(body: string, front: FrontMatterBlock | null, out: TagUse[])
   }
 }
 const OPENS_BLOCK = /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|>|#{1,6}(?:[ \t]|$))/
-function blocksOf(body: string, at: number): [number, number][] {
+function blocksOf(body: string): [number, number][] {
   const out: [number, number][] = []
-  const code = new CodeBlocks()
   let start = -1
-  while (at <= body.length) {
-    const end = body.indexOf('\n', at)
-    const stop = end === -1 ? body.length : end
-    const line = body.slice(at, stop)
-    const words = code.line(line) === WORDS
+  for (const { text: line, from: at, matter, code } of rowsOf(body)) {
+    if (matter) continue
+    const stop = at + line.length
+    const words = !code
     const blank = line.trim() === ''
     if (start !== -1 && (!words || blank || OPENS_BLOCK.test(line))) {
       out.push([start, at - 1])
@@ -176,8 +174,6 @@ function blocksOf(body: string, at: number): [number, number][] {
         start = -1
       }
     }
-    if (end === -1) break
-    at = end + 1
   }
   if (start !== -1) out.push([start, body.length])
   return out

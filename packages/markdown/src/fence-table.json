@@ -23,5 +23,13 @@
   ["```\n``` ^a_b\n```\nwords", "occw", []],
   ["```\n``` ^a.b\n```\nwords", "occw", []],
   ["```\n``` ^\n```\nwords", "occw", []],
-  ["``` ^intro\ncode\n```\nwords", "occw", []]
+  ["``` ^intro\ncode\n```\nwords", "occw", []],
+  ["%%\n```\n%%\nwords", "wocw", []],
+  ["<!--\n```\n-->\nwords", "wocw", []],
+  ["$$\n```\n$$\nwords", "wocw", []],
+  ["<pre>\n```\n</pre>\nwords", "wocw", []],
+  ["a <!-- b\n```\nc --> d\nwords", "wocw", []],
+  ["> %%\n> ```\n> %%\n> words\n\n```\ncode\n```", "wocwwocc", []],
+  ["```\n%%\n<!--\n$$\n```\nwords", "occccw", []],
+  ["%%\n```\ncode\n``` ^a\n%%\n```\ncode\n``` ^b", "woccwocc", ["a", "b"]]
 ]

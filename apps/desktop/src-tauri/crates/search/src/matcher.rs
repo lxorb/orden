@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use orden_base::sought::{composed, fold, fold_char, sought};
 use serde::Serialize;
 
-use crate::code_blocks::{heading, CodeBlocks, CodeLine};
+use crate::code_blocks::{rows, Kind, Row};
 use crate::front_matter::block as front_matter_block;
 use crate::pattern::{budget_for, Pattern};
 use crate::query::{Compare, Query, Unit};
@@ -236,25 +236,26 @@ fn line_end(body: &str, starts: &[usize], index: usize) -> usize {
 }
 fn units_in(body: &str, starts: &[usize], unit: Unit) -> Vec<Region> {
     let end_of = |index: usize| line_end(body, starts, index);
-    let mut code = CodeBlocks::default();
     if matches!(unit, Unit::Task | Unit::TaskTodo | Unit::TaskDone) {
-        let tasks = starts.iter().enumerate().filter_map(|(index, &start)| {
-            let to = end_of(index);
-            let text = body.get(start..to).unwrap_or_default();
-            let task = (code.line(text) == CodeLine::Words).then(|| task_at(text)).flatten()?;
+        let rows = rows(body);
+        let words = rows.iter().filter(|row| row.kind == Kind::Words);
+        let tasks = words.filter_map(|row| {
+            let task = task_at(row.text)?;
             let other = if task.done { Unit::TaskTodo } else { Unit::TaskDone };
-            (unit != other).then_some(Region { from: start + task.marker, to })
+            let to = row.from + row.text.len();
+            (unit != other).then_some(Region { from: row.from + task.marker, to })
         });
         return tasks.collect();
     }
     let sectioned = matches!(unit, Unit::Section);
+    let rows = if sectioned { rows(body) } else { Vec::new() };
     let mut out = Vec::new();
     let mut open: Option<usize> = None;
     for (index, &start) in starts.iter().enumerate() {
         let text = body.get(start..end_of(index)).unwrap_or_default();
         let previous = if index == 0 { start } else { end_of(index - 1) };
         let breaks = if sectioned {
-            code.line(text) == CodeLine::Words && heading(text)
+            rows.get(index).is_some_and(Row::heading)
         } else {
             text.trim_matches(blank).is_empty()
         };

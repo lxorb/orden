@@ -1,4 +1,4 @@
-use crate::code_blocks::{code_spans, heading, CodeBlocks, CodeLine};
+use crate::code_blocks::{code_spans, heading, rows, Kind};
 use crate::{blank, front_matter, lines, written, Written};
 use icu_properties::props::{ExtendedPictographic, GeneralCategory, GeneralCategoryGroup};
 use icu_properties::{CodePointMapData, CodePointSetData};
@@ -10,8 +10,7 @@ pub fn tags_in(body: &str) -> Vec<String> {
     if let Some(block) = &block {
         read_front(body, block, &mut found);
     }
-    let front = block.map_or(0, |one| one.end);
-    read_inline(body, front, &mut found);
+    read_inline(body, &mut found);
     found
 }
 fn read_front(body: &str, block: &front_matter::Block, found: &mut Vec<String>) {
@@ -71,8 +70,8 @@ fn name_start(one: char) -> bool {
 fn name_char(one: char) -> bool {
     name_start(one) || "-_/".contains(one)
 }
-fn read_inline(body: &str, front: usize, found: &mut Vec<String>) {
-    for block in blocks(body.get(front..).unwrap_or_default()) {
+fn read_inline(body: &str, found: &mut Vec<String>) {
+    for block in blocks(body) {
         if !block.contains('#') {
             continue;
         }
@@ -131,12 +130,9 @@ fn blocks(words: &str) -> Vec<&str> {
         words.get(from..to).unwrap_or_default().trim_end_matches(['\n', '\r'])
     };
     let mut out = Vec::new();
-    let mut code = CodeBlocks::default();
     let mut start: Option<usize> = None;
-    let mut at = 0;
-    for whole in words.split_inclusive('\n') {
-        let line = whole.trim_end_matches(['\n', '\r']);
-        let words_line = code.line(line) == CodeLine::Words;
+    for row in rows(words).iter().filter(|row| row.kind != Kind::Matter) {
+        let (at, line, words_line) = (row.from, row.text, row.kind == Kind::Words);
         let blank = line.trim_start_matches(blank).is_empty();
         if !words_line || blank || opens_block(line) {
             if let Some(from) = start.take() {
@@ -150,7 +146,6 @@ fn blocks(words: &str) -> Vec<&str> {
                 start = None;
             }
         }
-        at += whole.len();
     }
     if let Some(from) = start {
         out.push(part(from, words.len()));

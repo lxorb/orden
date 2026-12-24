@@ -346,6 +346,17 @@
     }
   ],
   [
+    "Odd.md",
+    "%%\n```\n%%\n\n# Head\n\nSee [[Below]] #below\n\n#\n\n<pre>\n~~~\n</pre>\n- [ ] do\n\n# Last\n",
+    {
+      "name": "Odd",
+      "headings": ["Head", "Last"],
+      "links": [{ "kind": "wikilink", "target": "Below", "line": 6, "text": "See [[Below]] #below" }],
+      "tags": ["below"],
+      "tasks": [{ "line": 13, "indent": 0, "mark": " ", "text": "do", "section": ["Head"] }]
+    }
+  ],
+  [
     "Front.md",
     "---\nscript: |\n  ```\nup: '[[Bob''s plan#It''s|Bob''s]] \"x\"'\nby: \"[[A \\\"B\\\"]] [x](C%20\\\\D.md)\"\n# a comment\nnote: Later ^idea\nnot: '[[open''s]]\n---\n# Real\n- [ ] t [[L]]\n[[Bob''s]] ^idea\n",
     {

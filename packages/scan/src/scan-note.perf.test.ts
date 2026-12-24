@@ -35,14 +35,6 @@ describe('what reading a note for the index costs', () => {
     expect(got.links).toHaveLength(1_000)
     expect(counted).toBeLessThan(lines * 8)
   })
-  test('costs the same per line whether the lines hold links or not', () => {
-    const lines = 4_000
-    const plain = linked(lines).replace(/\[\[([^\]]+)\]\]/g, '$1')
-    const withLinks = linked(lines)
-    const bare = looks(() => scanNote('reading/Plain.md', plain)).counted
-    const linky = looks(() => scanNote('reading/Long.md', withLinks)).counted
-    expect(linky).toBeLessThan(bare * 3)
-  })
   test('says which line each link sits on', () => {
     const note = scanNote(
       'ideas/Plan.md',

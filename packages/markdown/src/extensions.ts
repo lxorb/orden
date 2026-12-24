@@ -2,9 +2,9 @@ import type { MarkedExtension, Token, Tokens } from 'marked'
 import { blockMath, definitionList } from './blocks'
 import { calloutChevron, calloutIcon, calloutOf, opensCallout, writtenRightToLeft } from './callouts'
 import { emojiTable, loadEmoji, loadMaths, MOST_EMS, mathsEngine } from './engines'
-import { CodeBlocks, WORDS } from './fences'
 import { highlightTone, readHighlight } from './highlights'
 import { escape, fragment } from './html'
+import { rowsOf } from './links'
 import { firstStart, lineStart, matchesAt } from './starts'
 import { tablesByCell } from './table-row'
 import { remembering, WORTH_REMEMBERING } from './tags'
@@ -289,10 +289,8 @@ export const abbreviations: MarkedExtension = {
 export function collectAbbreviations(source: string): Map<string, string> {
   const found = new Map<string, string>()
   if (!source.includes('*[')) return found
-  const code = new CodeBlocks()
-  for (const line of source.split('\n')) {
-    if (code.line(line) !== WORDS) continue
-    const match = ABBREVIATION.exec(line)
+  for (const { text, code } of rowsOf(source)) {
+    const match = code ? null : ABBREVIATION.exec(text)
     if (!match) continue
     const term = match[1]?.trim()
     if (term) found.set(term, (match[2] ?? '').trim())

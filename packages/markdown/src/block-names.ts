@@ -1,17 +1,6 @@
 import { endingOf } from './edits'
-import { offsetAt } from './lead'
-import {
-  blockIdOf,
-  isHeading,
-  itemLines,
-  layoutOf,
-  LIST_ITEM,
-  openFenceIn,
-  ownLine,
-  quoteAround,
-  type Row,
-  rowsOf,
-} from './links'
+import { isHeading, offsetAt } from './lead'
+import { blockIdOf, itemLines, LIST_ITEM, openFenceIn, ownLine, quoteAround, type Row, rowsOf } from './links'
 
 const RULE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|=+[ \t]*)$/u
 const TABLE_RULE = /^[\s|:-]*-[\s|:-]*$/u
@@ -25,8 +14,7 @@ function nameStandsApart(run: readonly Row[]): boolean {
 }
 const listed = (row: Row | undefined): boolean => !!row && !row.code && LIST_ITEM.test(row.text)
 function endOf(rows: readonly Row[], line: number): number {
-  const { held: blocks, goesOn, runOf, quoted } = layoutOf(rows)
-  const held = blocks.get(line)
+  const held = rows[line]?.held
   if (held?.first === line) return held.last
   const quote = quoteAround(rows, line)
   if (quote) return quote.last
@@ -35,10 +23,10 @@ function endOf(rows: readonly Row[], line: number): number {
     const next = rows[end + 1]
     if (!next) return end
     if (rows[end]?.code) {
-      if (!next.code || runOf[end + 1] !== runOf[end] || !goesOn[end + 1]) return end
+      if (next.code !== rows[end]?.code || !next.goesOn) return end
     } else if (
-      blocks.has(end + 1) ||
-      (!quoted[end] && quoted[end + 1]) ||
+      next.held ||
+      (!rows[end]?.quoted && next.quoted) ||
       next.code ||
       !next.text.trim() ||
       listed(next) ||
@@ -53,8 +41,7 @@ export function namedBlock(source: string, line: number, id: () => string): { id
   const rows = rowsOf(source)
   const row = rows[line]
   if (!row || row.matter) return null
-  const { held: blocks, listWidth } = layoutOf(rows)
-  const plain = !row.code && !blocks.has(line)
+  const plain = !row.code && !row.held
   if (plain && isHeading(row.text)) return null
   const item = itemLines(rows, line)
   if (item && ((plain && listed(row)) || item.first !== line)) {
@@ -62,7 +49,7 @@ export function namedBlock(source: string, line: number, id: () => string): { id
     const had = words.map((one) => blockIdOf(one.text)).find((one) => one !== null)
     return had ? { id: had, source } : tagged(source, words.at(-1) ?? row, id())
   }
-  const from = blocks.get(line)?.first ?? quoteAround(rows, line)?.first ?? line
+  const from = row.held?.first ?? quoteAround(rows, line)?.first ?? line
   const end = endOf(rows, from)
   if (openFenceIn(rows, from, end)) return null
   const last = rows[end] ?? row
@@ -75,7 +62,7 @@ export function namedBlock(source: string, line: number, id: () => string): { id
   if (!nameStandsApart(rows.slice(from, end + 1))) return tagged(source, last, name)
   const below = rows[end + 1]
   const first = rows[from]?.text ?? ''
-  const indent = first.slice(0, offsetAt(first, listWidth[from] ?? 0))
+  const indent = first.slice(0, offsetAt(first, rows[from]?.listWidth ?? 0))
   const joins = (below?.text.trim() ?? '') === '' || (indent !== '' && listed(below))
   const ending = endingOf(source)
   const at = textEnd(last)
@@ -88,14 +75,13 @@ function tagged(source: string, row: Row, name: string): { id: string; source: s
   return { id: name, source: `${source.slice(0, words)} ^${name}${source.slice(textEnd(row))}` }
 }
 function itemWordsEnd(rows: readonly Row[], item: { first: number; last: number }): number {
-  const { held } = layoutOf(rows)
   const goesOn = (row: Row): boolean => {
     const words = row.text.trim()
     return (
       !!words &&
       !listed(row) &&
       !row.code &&
-      !held.has(row.line) &&
+      !row.held &&
       !isHeading(words) &&
       !/^[|>]/u.test(words) &&
       !RULE.test(words)

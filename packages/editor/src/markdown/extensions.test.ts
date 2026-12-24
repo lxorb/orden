@@ -2,6 +2,7 @@ import type { SyntaxNode } from '@lezer/common'
 import { describe, expect, test } from 'vitest'
 import { growth, GROWS_AT_MOST } from '../../../../scripts/growth'
 import fenceTable from '../../../markdown/src/fence-table.json'
+import { rowsOf } from '@orden/markdown/links'
 import { ordenMarkdownParser } from './extensions'
 
 function tree(doc: string): string {
@@ -117,7 +118,8 @@ describe('what a note is read as', () => {
           if (name === 'FencedCode') lines.fill('c', lineOf(from), lineOf(to) + 1)
         },
       })
-      expect(lines.join('')).toBe(wanted.replaceAll('o', 'c'))
+      const shown = rowsOf(text).map((row, at) => (row.held || row.hidden || wanted[at] === 'w' ? 'w' : 'c'))
+      expect(lines.join('')).toBe(shown.join(''))
     },
   )
   test('lists and quotes 100 deep, as the page is drawn', () => {

@@ -1,6 +1,7 @@
 import { COVER_KEY } from '@orden/markdown/cover'
 import { frontMatterList, frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
-import { blockIds, findLinks, headingsOf, headingText, isHeading, type LinkKind } from '@orden/markdown/links'
+import { isHeading } from '@orden/markdown/lead'
+import { blockIds, findLinks, headingsOf, headingText, type LinkKind } from '@orden/markdown/links'
 import type { ScannedTask, Stamp } from '@orden/bases/scan'
 import { tagsIn } from './search/tags'
 import { readWebFile } from './shortcut'

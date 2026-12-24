@@ -48,23 +48,35 @@ function spacesAt(line: string, at: number): number {
   while (line.charAt(at + over) === ' ') over++
   return over
 }
+const MATHS_OPEN = /^\s*\$\$\s*$/u
+const MATHS_CLOSE = /^\s*\$\$\s*(?:\^[\w-]+\s*)?$/u
+const RAW = ['pre', 'script', 'style', 'textarea'].map((tag) => ({
+  open: new RegExp(`^\\s*<${tag}\\b`, 'i'),
+  close: new RegExp(`</${tag}>`, 'i'),
+}))
+function closerOf(line: string): RegExp | null {
+  if (MATHS_OPEN.test(line)) return MATHS_CLOSE
+  const close = RAW.find((one) => one.open.test(line))?.close
+  return close && !close.test(line) ? close : null
+}
 export class CodeBlocks {
   private containers: Container[] = []
   private leaf: Leaf = null
-  private item = false
+  private apart: { closer: RegExp; after: CodeBlocks } | null = null
   private named: string | null = null
   private shut = false
   copy(): CodeBlocks {
     const copy = new CodeBlocks()
     copy.containers = [...this.containers]
     copy.leaf = this.leaf
+    copy.apart = this.apart
     return copy
   }
   get standing(): string {
-    return JSON.stringify([this.containers, this.leaf])
+    return JSON.stringify([this.containers, this.leaf, this.apart?.closer.source, this.apart?.after.standing])
   }
-  get openedItem(): boolean {
-    return this.item
+  get holds(): boolean {
+    return this.apart !== null
   }
   get closedName(): string | null {
     return this.named
@@ -87,8 +99,22 @@ export class CodeBlocks {
     return this.leaf !== null && typeof this.leaf === 'object' ? this.leaf.mark : null
   }
   line(raw: string): CodeLine {
+    const { apart } = this
+    const closer = apart ? null : closerOf(raw)
+    const after = closer === null ? null : this.copy()
+    const kind = this.read(raw)
+    if (apart?.closer.test(raw)) {
+      this.containers = [...apart.after.containers]
+      this.leaf = apart.after.leaf
+      this.apart = null
+    } else if (closer !== null && after && kind === WORDS) {
+      after.read('')
+      this.apart = { closer, after }
+    }
+    return kind
+  }
+  private read(raw: string): CodeLine {
     const line = expanded(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
-    this.item = false
     this.named = null
     this.shut = false
     let at = 0
@@ -165,7 +191,6 @@ export class CodeBlocks {
       const width = this.marker(text, this.leaf === 'paragraph')
       if (width === null) break
       this.containers.push({ quote: false, width: indent + width })
-      this.item = true
       this.leaf = null
       rest = text.length > width ? text.slice(width) : ''
     }

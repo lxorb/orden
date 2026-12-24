@@ -2,7 +2,8 @@ import type { Completion, CompletionContext, CompletionResult } from '@codemirro
 import { MapMode, StateEffect, StateField } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { headingWords } from '@orden/markdown/escapes'
-import { blocksOf, commentedLines, headingText, isHeading, type Row, rowsOf } from '@orden/markdown/links'
+import { isHeading } from '@orden/markdown/lead'
+import { blocksOf, headingText, type Row, rowsOf } from '@orden/markdown/links'
 import { matterEdits } from '@orden/markdown/matter-edits'
 import { sought } from '@orden/markdown/words'
 import { inCode } from '../code'
@@ -83,8 +84,8 @@ function shownOf(written: string): string | null {
   return bar === -1 ? null : kept.slice(bar + 1) || null
 }
 export function offeredBlocks(source: string) {
-  const commented = commentedLines(source)
-  return blocksOf(source).filter((block) => block.text !== '' && !commented.has(block.line))
+  const rows = rowsOf(source)
+  return blocksOf(source).filter((block) => block.text !== '' && !rows[block.line]?.hidden)
 }
 function folderOf(path: string): string | undefined {
   const at = path.lastIndexOf('/')
@@ -166,8 +167,8 @@ async function blockOptions(index: NoteIndex, target: LinkWrite, note: NoteRef, 
       type: 'property',
     }))
 }
-const headingRow = (row: Pick<Row, 'text' | 'code' | 'matter'> | undefined): string | null =>
-  row && !row.code && !row.matter && isHeading(row.text) ? headingText(row.text) : null
+const headingRow = (row: Pick<Row, 'text' | 'shown' | 'code' | 'matter'> | undefined): string | null =>
+  row && !row.code && !row.matter && isHeading(row.text) ? headingText(row.shown) : null
 function linked(path: string, line: number, heading: string | null, id: string | null, target: LinkWrite) {
   if (id) return insert(() => ({ ...target, fragment: `^${id}` }))
   if (heading !== null) return insert(() => ({ ...target, fragment: heading }))
@@ -257,7 +258,7 @@ async function foundHeading(index: NoteIndex, block: SpaceBlock): Promise<string
   const source = await index.read(block.path).catch(() => null)
   return source === null
     ? headingText(block.text)
-    : headingRow(rowsOf(source)[block.line] ?? { text: block.text, code: false, matter: false })
+    : headingRow(rowsOf(source)[block.line] ?? { text: block.text, shown: block.text, code: null, matter: false })
 }
 function foundBlock(index: NoteIndex, block: SpaceBlock, heading: string | null): Completion {
   const note = index.notes.find((one) => one.path === block.path)

@@ -1,5 +1,5 @@
 import { frontMatterBlock } from '@orden/markdown/front-matter'
-import { blockIdOf, blockSpan, headingRows, lines, LIST_ITEM, slugify } from '@orden/markdown/links'
+import { blockIdOf, blockSpan, headingRows, LIST_ITEM, rowsOf, slugify } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
 import { isRecord } from '../../platform/src/api'
 import { DocError } from './problem'
@@ -116,7 +116,7 @@ export function headingsIn(text: string): HeadingAt[] {
     open = open.filter((one) => one.level < level)
   }
   const starts = new Map(headingRows(text).map((one) => [one.line, one]))
-  for (const row of lines(text)) {
+  for (const row of rowsOf(text)) {
     const start = starts.get(row.line)
     if (start) {
       close(start.level)
@@ -170,7 +170,7 @@ function section(anchor: Extract<Anchor, { heading: string }>, text: string): Pl
   return { from: heading.from, to: heading.to, shape: 'paragraph' }
 }
 function blockNamed(anchor: Extract<Anchor, { block: string }>, text: string): Place {
-  const rows = [...lines(text)]
+  const rows = rowsOf(text)
   const marked = rows.filter((row) => !row.matter && (row.code ? row.fenceName : blockIdOf(row.text)) === anchor.block)
   const row = one(marked, anchor)
   const alone = row.text.trim() === `^${anchor.block}`
@@ -200,7 +200,7 @@ export function taskWords(line: string): string | null {
 }
 function taskNamed(anchor: Extract<Anchor, { task: string }>, text: string): Place {
   const wanted = (taskWords(anchor.task) ?? anchor.task).trim()
-  const rows = [...lines(text)]
+  const rows = rowsOf(text)
   const found = rows.filter((row) => !row.code && taskWords(row.text) === wanted)
   const row = one(found, anchor, anchor.nth)
   const id = blockIdOf(row.text)

@@ -1,4 +1,4 @@
-import { CODE, CodeBlocks, closingTicks, OPENS } from './fences'
+import { CODE, CodeBlocks, type CodeLine, closingTicks, OPENS } from './fences'
 import { frontMatterBlock } from './front-matter'
 
 const COMMENTS = [
@@ -94,50 +94,77 @@ export function withoutComments(source: string, keepsWidths = false): string {
   if (!COMMENTS.some((one) => source.includes(one.open))) return source
   return strippedLines(source, keepsWidths).join('\n')
 }
-export class CommentLines {
+export class NoteLines {
   private code = new CodeBlocks()
+  private within: CodeBlocks | null = null
   private quoted = ''
   inside: string | null = null
+  block = false
+  hidden = false
+  shown = ''
   constructor(private readonly keepsWidths = false) {}
-  copy(): CommentLines {
-    const twin = new CommentLines(this.keepsWidths)
-    twin.code = this.code.copy()
-    twin.quoted = this.quoted
-    twin.inside = this.inside
-    return twin
+  copy(): NoteLines {
+    const copy = new NoteLines(this.keepsWidths)
+    copy.code = this.code.copy()
+    copy.within = this.within?.copy() ?? null
+    copy.quoted = this.quoted
+    copy.inside = this.inside
+    copy.block = this.block
+    return copy
   }
   get standing(): string {
     return `${this.inside ?? ''} ${this.inside ? this.quoted : ''} ${this.code.standing}`
   }
-  line(line: string): string {
-    if (this.inside) {
-      const stripped = stripLine(line, this.inside, this.keepsWidths)
-      this.inside = stripped.inside
-      const text = keptInQuote(line, stripped.text, this.quoted)
-      this.code.line(text)
-      return text
+  get reader(): CodeBlocks {
+    return this.within ?? this.code
+  }
+  get holds(): boolean {
+    return this.block || this.reader.holds
+  }
+  line(line: string): CodeLine {
+    this.shown = line
+    this.hidden = this.within !== null
+    if (this.within) {
+      const kind = this.within.line(line)
+      const { text, inside } = stripLine(line, this.inside, this.keepsWidths)
+      this.shown = keptInQuote(line, text, this.quoted)
+      this.code.line(this.shown)
+      this.inside = inside
+      if (inside === null) this.within = null
+      this.block &&= inside !== null
+      return kind
     }
+    if (!COMMENTS.some((one) => line.includes(one.open))) return this.code.line(line)
     const before = this.code.copy()
     const kind = this.code.line(line)
-    if (kind === CODE) return line
+    if (kind === CODE) return kind
     if (kind === OPENS) {
       const mark = this.code.fence ?? ''
       const opens = line.indexOf(mark) + mark.length
-      return line.slice(0, opens) + stripLine(line.slice(opens), null).text
+      this.shown = line.slice(0, opens) + stripLine(line.slice(opens), null).text
+      return kind
     }
-    const stripped = stripLine(line, null, this.keepsWidths)
-    this.inside = stripped.inside
-    if (this.inside) this.quoted = QUOTE_LEAD.exec(line)?.[0] ?? ''
-    if (stripped.text !== line) {
-      this.code = before
-      this.code.line(stripped.text)
+    const { text, inside } = stripLine(line, this.inside, this.keepsWidths)
+    if (text === line) return kind
+    this.shown = text
+    this.hidden = text.trim() === ''
+    this.inside = inside
+    if (inside !== null) {
+      this.within = this.code
+      this.block = /^\s*<!--/u.test(line)
+      this.quoted = QUOTE_LEAD.exec(line)?.[0] ?? ''
     }
-    return stripped.text
+    this.code = before
+    const drawn = this.code.line(text)
+    return inside === null ? drawn : kind
   }
 }
 function strippedLines(source: string, keepsWidths = false): string[] {
-  const reader = new CommentLines(keepsWidths)
-  return source.split('\n').map((line) => reader.line(line))
+  const reader = new NoteLines(keepsWidths)
+  return source.split('\n').map((line) => {
+    reader.line(line)
+    return reader.shown
+  })
 }
 export function noteWithoutComments(source: string): string {
   const block = frontMatterBlock(source)

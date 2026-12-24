@@ -1,5 +1,4 @@
-import { CodeBlocks, WORDS } from '@orden/markdown/fences'
-import { stripFrontMatter } from '@orden/markdown/front-matter'
+import { rowsOf } from '@orden/markdown/links'
 
 const LINES = 2
 const LONGEST = 160
@@ -13,10 +12,9 @@ function plain(line: string): string {
 }
 export function cardLines(text: string, name: string): string[] {
   const lines: string[] = []
-  const code = new CodeBlocks()
-  for (const raw of stripFrontMatter(text).split('\n')) {
-    if (code.line(raw) !== WORDS) continue
-    const line = plain(raw)
+  for (const row of rowsOf(text)) {
+    if (row.matter || row.code) continue
+    const line = plain(row.text)
     if (!line || (lines.length === 0 && line.toLowerCase() === name.toLowerCase())) continue
     lines.push(line.length > LONGEST ? `${line.slice(0, LONGEST)}…` : line)
     if (lines.length === LINES) break

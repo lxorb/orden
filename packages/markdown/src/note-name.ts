@@ -1,6 +1,7 @@
 import { endedWith } from './disk-names'
-import { BREAK, CodeBlocks } from './fences'
+import { BREAK } from './fences'
 import { frontMatterLines } from './front-matter-lines'
+import { rowsOf } from './links'
 
 const RESERVED = [
   'CON',
@@ -40,14 +41,10 @@ export function titleFrom(lines: Iterable<string>): string | null {
     taken.push(line)
     if (taken.length >= LINES) break
   }
-  const matter = frontMatterLines(taken.join('\n'))
-  const after = matter ? taken.join('\n').slice(0, matter.close).split('\n').length : 0
   let first: string | null = null
-  const code = new CodeBlocks()
-  for (const raw of taken.slice(after)) {
-    const line = raw.replace(/\r$/, '')
-    code.line(line)
-    if (code.fence !== null || code.closedFence) continue
+  for (const row of rowsOf(taken.join('\n'))) {
+    if (row.matter || row.code?.fenced) continue
+    const line = row.text.replace(/\r$/, '')
     const heading = HEADING.exec(line)
     if (heading) {
       const words = (heading[2] ?? '').trim()

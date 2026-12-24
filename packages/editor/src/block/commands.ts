@@ -1,15 +1,6 @@
 import type { ChangeSpec, EditorState, Line, StateCommand } from '@codemirror/state'
 import type { Command, EditorView } from '@codemirror/view'
-import {
-  blockIdOf,
-  freeBlockId,
-  blockIds,
-  itemLines,
-  layoutOf,
-  openFenceIn,
-  ownLine,
-  rowsOf,
-} from '@orden/markdown/links'
+import { blockIdOf, freeBlockId, blockIds, itemLines, openFenceIn, ownLine, rowsOf } from '@orden/markdown/links'
 import { columnOf, leadOf, quoteEnd } from '@orden/markdown/lead'
 import { indentItems, outdentItems } from '../list-keys'
 import { headingLevel, headingText } from '../headings'
@@ -90,23 +81,21 @@ function blockTarget(view: EditorView, pos: number): string | null {
   if (!span) return null
   const doc = view.state.doc
   const first = doc.lineAt(span.from)
-  if (span.kind === 'heading') {
-    const words = headingText(first.text)
-    return words ? `#${words}` : null
-  }
   if (span.kind === 'front-matter') return null
   const rows = rowsOf(doc.toString())
+  if (span.kind === 'heading') {
+    const words = headingText(rows[first.number - 1]?.shown ?? '')
+    return words ? `#${words}` : null
+  }
   const verbatim = verbatimLines(view.state, span.from, span.to)
   const at = first.number - 1
-  const { held, runOf } = layoutOf(rows)
-  if (rows[at]?.code || held.has(at)) {
-    for (let line = at; rows[at]?.code && runOf[line] === runOf[at]; line++) {
-      const old = rows[line]?.fenceName
-      if (old) return `#^${old}`
-    }
+  const code = rows[at]?.code
+  if (code || rows[at]?.held) {
+    const old = code && rows.find((row) => row.line >= at && row.code === code && row.fenceName)?.fenceName
+    if (old) return `#^${old}`
     const item = itemLines(rows, at)
     if (item && item.first !== at) return blockTarget(view, doc.line(item.first + 1).from)
-    if (rows[at]?.code && !verbatim.has(first.number)) return null
+    if (code && !verbatim.has(first.number)) return null
   }
   const last = doc.lineAt(ownEnd(view.state, span))
   if (openFenceIn(rows, at, last.number - 1)) return null

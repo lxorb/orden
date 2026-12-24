@@ -1,5 +1,4 @@
-import { CodeBlocks, WORDS } from '@orden/markdown/fences'
-import { withoutCode } from '@orden/markdown/links'
+import { rowsOf, withoutCode } from '@orden/markdown/links'
 import type { Member, Mention } from './types'
 
 const WORDY = /[\p{L}\p{N}_]/u
@@ -40,9 +39,8 @@ function calls(text: string, from: number, label: string): boolean {
   return !WORDY.test(text.charAt(from + label.length))
 }
 function spoken(body: string): string {
-  const code = new CodeBlocks()
-  const words = body.split('\n').map((line) => (code.line(line) === WORDS ? line : ''))
-  return words
+  return rowsOf(body)
+    .map((row) => (row.code ? '' : row.text))
     .join('\n')
     .split(/\n[ \t\r]*\n/)
     .map(withoutCode)

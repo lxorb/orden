@@ -2,8 +2,7 @@ import { frontMatterBlock, frontMatterKeys, frontMatterList } from '@orden/markd
 import { searchBacktracksWildly } from '@orden/markdown/pattern-cost'
 import { fold } from '@orden/markdown/words'
 import { taskAt } from '@orden/markdown/tasks'
-import { CodeBlocks, WORDS } from '@orden/markdown/fences'
-import { isHeading } from '@orden/markdown/lead'
+import { headingRows, rowsOf } from '@orden/markdown/links'
 import { lineAt, lineStarts } from './lines'
 import { composed, inWritten, type Range } from './composed'
 import { type Ended, isEmpty, type Query, type Unit } from './query'
@@ -113,12 +112,9 @@ function unitsIn(body: string, starts: readonly number[], unit: Unit): Range[] {
   const state = A_TASK[unit]
   if (state) {
     const found: Range[] = []
-    const code = new CodeBlocks()
-    for (const [index, start] of starts.entries()) {
-      const end = ends[index] ?? body.length
-      const text = body.slice(start, end)
-      if (code.line(text) !== WORDS) continue
-      const task = taskAt(text)
+    for (const { text, from: start, line, matter, code } of rowsOf(body)) {
+      const end = ends[line] ?? body.length
+      const task = matter || code ? null : taskAt(text.replace(/\r$/, ''))
       if (!task) continue
       if (state === 'todo' && task.done) continue
       if (state === 'done' && !task.done) continue
@@ -127,7 +123,7 @@ function unitsIn(body: string, starts: readonly number[], unit: Unit): Range[] {
     return found
   }
   const out: Range[] = []
-  const code = new CodeBlocks()
+  const heads = unit === 'section' ? new Set(headingRows(body).map((one) => one.line)) : null
   let open: number | null = null
   const close = (to: number) => {
     if (open !== null) out.push({ from: open, to })
@@ -141,7 +137,7 @@ function unitsIn(body: string, starts: readonly number[], unit: Unit): Range[] {
       else open ??= start
       continue
     }
-    if (code.line(text) === WORDS && isHeading(text)) {
+    if (heads?.has(index)) {
       close(ends[index - 1] ?? start)
       open = start
     } else open ??= start

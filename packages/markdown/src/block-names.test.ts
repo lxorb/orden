@@ -2,9 +2,8 @@ import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../scripts/growth'
 import { namedBlock } from './block-names'
 import fenceTable from './fence-table.json'
-import { CodeBlocks } from './fences'
 import { renderMarkdown } from './index'
-import { blockIdOf, blockIds, blocksOf, sectionOf, withoutBlockIds } from './links'
+import { blockIdOf, blockIds, blocksOf, rowsOf, sectionOf, withoutBlockIds } from './links'
 
 const block = (text: string, name = 'n') => sectionOf(text, { heading: null, block: name })
 const windows = (text: string) => text.replace(/\n/g, '\r\n')
@@ -43,13 +42,8 @@ describe('a block name', () => {
     expect(renderMarkdown('```\n``` ^a b\n```\n')).toContain('``` ^a b')
   })
   test.each(fenceTable as [string, string, string[]][])('%j', (note, shape, ids) => {
-    const code = new CodeBlocks()
-    expect(
-      note
-        .split('\n')
-        .map((line) => 'wco'[code.line(line)])
-        .join(''),
-    ).toBe(shape)
+    const letters = rowsOf(note).map(({ code, line }) => (!code ? 'w' : code.fenced && code.first === line ? 'o' : 'c'))
+    expect(letters.join('')).toBe(shape)
     expect(blockIds(note).map((one) => one.id)).toEqual(ids)
   })
 })

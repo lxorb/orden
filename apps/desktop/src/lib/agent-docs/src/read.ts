@@ -1,5 +1,5 @@
 import type { EditorView } from '@orden/editor'
-import { blocksOf, lines } from '@orden/markdown/links'
+import { blocksOf, rowsOf } from '@orden/markdown/links'
 import { type Property, readProperties } from '@orden/markdown/properties'
 import { taskAt } from '@orden/markdown/tasks'
 import type { NoteDoc } from '../../documents/src/api'
@@ -57,7 +57,7 @@ interface TaskRow {
 }
 function tasksOf(text: string): TaskRow[] {
   const named = new Map<string, TaskRow[]>()
-  for (const { code, text: words, line } of lines(text)) {
+  for (const { code, text: words, line } of rowsOf(text)) {
     const task = code ? null : taskWords(words)
     if (task === null) continue
     const same = named.get(task) ?? []

@@ -1,4 +1,4 @@
-import { lines } from '@orden/markdown/links'
+import { rowsOf } from '@orden/markdown/links'
 
 export interface Footnote {
   id: string
@@ -15,7 +15,7 @@ export function scanFootnotes(text: string): Footnote[] {
   const definedAt = new Map<string, number>()
   const order: string[] = []
   const usedAt = new Map<string, number>()
-  for (const { text: row, line, code } of lines(text)) {
+  for (const { text: row, line, code } of rowsOf(text)) {
     if (code) continue
     const defined = DEFINITION.exec(row)
     if (defined) {

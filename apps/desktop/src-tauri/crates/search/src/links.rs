@@ -1,13 +1,12 @@
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
 use std::fs::Metadata;
 use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
 
-use crate::code_blocks::{code_spans, CodeBlocks, CodeLine};
+use crate::code_blocks::{code_spans, heading, rows, without_comments, Kind};
 use crate::tags::tags_in;
 use crate::{blank, front_matter, lines, pieces, written, Written};
 use orden_base::mark::mark_of;
@@ -121,9 +120,7 @@ fn note_at(relative: String, body: &str) -> Note {
     let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
     let name = stem.to_string();
     let block = front_matter::block(body);
-    let front = block.as_ref().and_then(|one| body.get(..one.end));
-    let words_from = front.map_or(0, |front| front.matches('\n').count() + 1);
-    let read = prose(body, words_from);
+    let read = prose(body);
     let said = |key: &str| block.as_ref().and_then(|one| front_matter::value(body, one, key));
     let under = block.as_ref().map_or(body, |one| body.get(one.end..).unwrap_or(""));
     let bare = says_nothing(under, &name);
@@ -215,60 +212,38 @@ fn note_tags(body: &str) -> Vec<String> {
     }
     out
 }
-fn prose_lines<'a>(
-    body: &'a str,
-    words_from: usize,
-    mut each: impl FnMut(usize, &'a str, Option<&str>),
-) {
-    let mut code = CodeBlocks::default();
-    for (index, line) in lines(body).enumerate() {
-        if index < words_from || code.line(line) == CodeLine::Words {
-            each(index, line, None);
-        } else if let Some(name) = code.closed_name() {
-            each(index, line, Some(name));
-        }
-    }
-}
 struct Prose {
     headings: Vec<String>,
     blocks: Vec<String>,
     links: Vec<Link>,
 }
-fn prose(body: &str, words_from: usize) -> Prose {
+fn prose(body: &str) -> Prose {
     let mut headings = Vec::new();
     let mut blocks = Vec::new();
     let mut links = Vec::new();
-    let held = held_lines(body, words_from);
-    let hidden = hidden_lines(body, words_from);
     let mut group: Vec<(usize, &str)> = Vec::new();
-    prose_lines(body, words_from, |index, line, fence_name| {
-        let joins = fence_name.is_none()
-            && index >= words_from
-            && !held.contains(&index)
-            && !line.trim_matches(blank).is_empty();
-        if !joins || group.last().is_some_and(|(last, _)| last + 1 != index) {
+    for (index, row) in rows(body).iter().enumerate() {
+        if row.kind != Kind::Words || row.held || row.text.trim_matches(blank).is_empty() {
             links_in(&group, &mut links);
             group.clear();
+        } else {
+            group.push((index, row.text));
         }
-        if joins {
-            group.push((index, line));
-        }
-        if let Some(id) = fence_name {
-            blocks.push(id.to_string());
-            return;
-        }
-        if index < words_from {
-            let read = without_code(&front_matter::read_in_quotes(line));
-            let letters: Vec<char> = read.chars().collect();
-            for (_, link) in links_in_letters(&letters, MOST_LINKS - links.len()) {
-                links.push(Link { line: index, text: context_of(line), ..link });
+        match row.kind {
+            Kind::Matter => {
+                let read = without_code(&front_matter::read_in_quotes(row.text));
+                let letters: Vec<char> = read.chars().collect();
+                for (_, link) in links_in_letters(&letters, MOST_LINKS - links.len()) {
+                    links.push(Link { line: index, text: context_of(row.text), ..link });
+                }
             }
-            return;
+            Kind::Code => blocks.extend(row.name.clone()),
+            Kind::Words => {
+                headings.extend(row.heading().then(|| heading_words(&row.shown)));
+                blocks.extend(block_id_of(row.text));
+            }
         }
-        let drawn = !held.contains(&index) && !hidden.contains(&index);
-        headings.extend(heading_of(line).filter(|_| drawn));
-        blocks.extend(block_id_of(line));
-    });
+    }
     links_in(&group, &mut links);
     Prose { headings, blocks, links }
 }
@@ -307,72 +282,13 @@ fn says_nothing(body: &str, name: &str) -> bool {
         return false;
     }
     let name = loose(name);
-    heading_of(first).is_some_and(|words| !name.is_empty() && loose(&words) == name)
+    heading(first) && !name.is_empty() && loose(&heading_words(first)) == name
 }
-fn heading_of(line: &str) -> Option<String> {
-    static HEADING: Written = Written::new(|| written(r"^ {0,3}#{1,6}[ \t]"));
+fn heading_words(line: &str) -> String {
     static CLOSING: Written = Written::new(|| written(r"[ \t]#+[ \t]*$"));
-    if !HEADING.is_match(line) {
-        return None;
-    }
-    let shown = without_hidden(line, &mut None);
+    let shown = without_comments(line, &mut None);
     let words = BLOCK_ID.replace(shown.trim_start_matches(blank).trim_start_matches('#'), "");
-    Some(CLOSING.replace(&words, "").trim_matches(blank).to_string())
-}
-fn without_hidden(line: &str, inside: &mut Option<&'static str>) -> String {
-    static NEXT: Written = Written::new(|| written(r"\\.|`+|<!--|%%"));
-    let mut shown = String::new();
-    let mut rest = line;
-    loop {
-        if let Some(close) = *inside {
-            let Some((_, after)) = rest.split_once(close) else {
-                return shown;
-            };
-            *inside = None;
-            rest = after;
-        }
-        let Some(next) = NEXT.find(rest) else {
-            return shown + rest;
-        };
-        let mark = next.as_str();
-        let (before, after) = rest.split_once(mark).unwrap_or_default();
-        shown.push_str(before);
-        rest = after;
-        match mark {
-            "<!--" => *inside = Some("-->"),
-            "%%" => *inside = Some("%%"),
-            _ => {
-                let (code, words) =
-                    after.split_at_checked(code_end(mark, after)).unwrap_or_default();
-                shown.extend([mark, code]);
-                rest = words;
-            }
-        }
-    }
-}
-fn code_end(mark: &str, after: &str) -> usize {
-    static TICKS: Written = Written::new(|| written("`+"));
-    TICKS.find_iter(after).find(|one| one.as_str() == mark).map_or(0, |one| one.end())
-}
-fn hidden_lines(body: &str, words_from: usize) -> HashSet<usize> {
-    let mut hidden = HashSet::new();
-    if !body.contains("<!--") && !body.contains("%%") {
-        return hidden;
-    }
-    let mut code = CodeBlocks::default();
-    let mut inside = None;
-    for (index, line) in lines(body).enumerate().skip(words_from) {
-        let started = inside.is_some();
-        if code.line(line) != CodeLine::Words && !started {
-            continue;
-        }
-        let shown = without_hidden(line, &mut inside);
-        if started || (shown.trim_matches(blank).is_empty() && !line.trim_matches(blank).is_empty())
-        {
-            hidden.insert(index);
-        }
-    }
-    hidden
+    CLOSING.replace(&words, "").trim_matches(blank).to_string()
 }
 fn opens_base(line: &str) -> bool {
     static BASE: Written = Written::new(|| written(r"^[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)"));
@@ -449,7 +365,7 @@ fn links_in(group: &[(usize, &str)], links: &mut Vec<Link>) {
     }
     let joined = group.iter().map(|(_, line)| *line).collect::<Vec<_>>().join("\n");
     let letters: Vec<char> =
-        without_maths(&without_comments(&without_code(&joined))).chars().collect();
+        without_maths(&comments_blanked(&without_code(&joined))).chars().collect();
     let mut starts = Vec::with_capacity(group.len());
     let mut at = 0;
     for (_, line) in group {
@@ -486,7 +402,7 @@ fn definition(line: &str) -> Option<(usize, Link)> {
     let target = found.get(3).or(found.get(4))?;
     Some((found[1].len(), note_link(&found[2], target.as_str(), false)?))
 }
-fn without_comments(text: &str) -> String {
+fn comments_blanked(text: &str) -> String {
     static COMMENT: Written = Written::new(|| written("(?s)<!--.*?-->"));
     let blank = |found: &regex::Captures| -> String {
         found[0].chars().map(|one| if one == '\n' { one } else { ' ' }).collect()
@@ -544,51 +460,6 @@ fn maths_end(letters: &[char], at: usize) -> Option<usize> {
     let fits = !blank(before(letters, close)?)
         && !letters.get(close + 1).is_some_and(char::is_ascii_digit);
     fits.then_some(close + 1)
-}
-fn held_lines(body: &str, words_from: usize) -> HashSet<usize> {
-    let mut rows: Vec<(usize, &str)> = Vec::new();
-    prose_lines(body, words_from, |index, line, fence_name| {
-        if index >= words_from && fence_name.is_none() {
-            rows.push((index, line));
-        }
-    });
-    let mut held = HashSet::new();
-    let mut missing: Vec<String> = Vec::new();
-    let mut at = 0;
-    while let Some((_, line)) = rows.get(at) {
-        let Some((key, rest)) = opener(line) else {
-            at += 1;
-            continue;
-        };
-        if missing.contains(&key) || (key != "$$" && closes(&key, rest)) {
-            at += 1;
-            continue;
-        }
-        let between = rows.iter().skip(at + 1).position(|(_, line)| closes(&key, line));
-        let Some(between) = between else {
-            missing.push(key);
-            at += 1;
-            continue;
-        };
-        held.extend(rows.iter().skip(at).take(between + 2).map(|(index, _)| *index));
-        at += between + 2;
-    }
-    held
-}
-fn opener(line: &str) -> Option<(String, &str)> {
-    static OPENER: Written = Written::new(|| {
-        written(r"^\s*(?:(\$\$)\s*$|(<!--)|<((?i-u:pre|script|style|textarea))\b)")
-    });
-    let key = OPENER.captures(line)?.iter().flatten().nth(1)?;
-    Some((key.as_str().to_ascii_lowercase(), line.get(key.end()..)?))
-}
-fn closes(key: &str, line: &str) -> bool {
-    static MATHS: Written = Written::new(|| written(r"^\s*\$\$\s*(?:\^[\w-]+\s*)?$"));
-    match key {
-        "$$" => MATHS.is_match(line),
-        "<!--" => line.contains("-->"),
-        tag => line.to_ascii_lowercase().contains(&format!("</{tag}>")),
-    }
 }
 fn wikilink_end(letters: &[char], at: usize) -> Option<usize> {
     let opens = letters.get(at..)?.starts_with(&['[', '[']) && before(letters, at) != Some('\\');
@@ -786,7 +657,7 @@ mod tests {
     use std::path::Path;
 
     fn links_in(body: &str) -> Vec<Link> {
-        prose(body, 0).links
+        prose(body).links
     }
     fn bare(value: Value) -> Value {
         let says = |one: &Value| {
@@ -889,7 +760,7 @@ mod tests {
         assert_eq!(found.len(), super::MOST_LINKS);
         assert!(found[0].text.len() <= super::LINE);
         let body = format!("{}\n## Later\n", "[[A]] ".repeat(6000));
-        let read = prose(&body, 0);
+        let read = prose(&body);
         assert_eq!(read.links.len(), super::MOST_LINKS);
         assert_eq!(read.headings, vec!["Later"]);
     }

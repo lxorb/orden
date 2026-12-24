@@ -1,5 +1,4 @@
-import { CodeBlocks, OPENS } from '@orden/markdown/fences'
-import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { rowsOf } from '@orden/markdown/links'
 
 interface DrawnFence {
   words: string
@@ -7,40 +6,17 @@ interface DrawnFence {
   to: number
   margin: boolean
 }
+const OPENS_BASE = /^(.*?)(?:`{3,}|~{3,})[ \t]*base(?:\s|$)/
 export function drawnFences(text: string): DrawnFence[] {
-  const out: DrawnFence[] = []
-  const code = new CodeBlocks()
-  const matter = frontMatterBlock(text)
-  let at = matter ? matter.to : 0
-  let open: { from: number; prefix: number; lines: string[] } | null = null
-  const close = (to: number) => {
-    if (open) {
-      out.push({
-        words: open.lines.join('\n'),
-        from: open.from,
-        to,
-        margin: open.prefix === 0,
-      })
-    }
-    open = null
-  }
-  while (at < text.length) {
-    const end = text.indexOf('\n', at)
-    const next = end === -1 ? text.length : end + 1
-    const raw = text.slice(at, end === -1 ? text.length : end)
-    const kind = code.line(raw)
-    if (open && code.fence === null) close(at)
-    else if (open) {
-      const { prefix } = open
-      open.lines.push(prefix ? raw.replace(new RegExp(`^[ \\t>]{0,${prefix}}`), '') : raw)
-    }
-    if (kind === OPENS && code.fence !== null) {
-      const prefix = raw.indexOf(code.fence)
-      const info = raw.slice(prefix + code.fence.length).trim()
-      if (info.split(/\s+/)[0] === 'base') open = { from: next, prefix, lines: [] }
-    }
-    at = next
-  }
-  close(text.length)
-  return out
+  const rows = rowsOf(text)
+  return rows.flatMap(({ code, line, text: opener }) => {
+    const prefix = code?.fenced && code.first === line ? OPENS_BASE.exec(opener)?.[1]?.length : undefined
+    if (prefix === undefined) return []
+    const inside = rows.filter((row) => row.code === code && row.line > line && row.from < text.length)
+    if (code?.closed) inside.pop()
+    const from = rows[line + 1]?.from ?? text.length
+    const lead = new RegExp(`^[ \\t>]{0,${prefix}}`)
+    const words = inside.map((row) => (prefix ? row.text.replace(lead, '') : row.text)).join('\n')
+    return [{ words, from, to: rows[line + 1 + inside.length]?.from ?? text.length, margin: prefix === 0 }]
+  })
 }

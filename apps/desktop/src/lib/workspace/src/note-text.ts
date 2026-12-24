@@ -2,7 +2,7 @@ import { canWriteAt } from '../../sharing/src/api'
 import { type Entry, SomeUnwritten } from '@orden/contracts'
 import { todayOf } from '@orden/markdown/days'
 import { oneEdit } from '@orden/markdown/edits'
-import { CodeBlocks, WORDS } from '@orden/markdown/fences'
+import { rowsOf } from '@orden/markdown/links'
 import { isTagName } from '@orden/markdown/tags'
 import { taskAt } from '@orden/markdown/tasks'
 import { lineStarts } from '@orden/scan/search/lines'
@@ -45,19 +45,13 @@ export async function toggleTaskAt(ws: HoldsNotes, path: string, asked: number, 
     const found = hash === undefined ? null : lineOfTask(now, { line: asked, hash })
     const line = hash === undefined ? asked : starts.lastIndexOf(found?.from ?? -1)
     const from = starts[line]
-    if (from === undefined || inFence(now, line)) return null
+    if (from === undefined || rowsOf(now)[line]?.code) return null
     const next = starts[line + 1]
     if (!taskAt(now.slice(from, next === undefined ? now.length : next - 1))) return null
     const edits = tick(now, line, todayOf())
     return edits.length ? edits : null
   }
   return (await replaceInNotes(ws, [{ path, make }])) > 0
-}
-function inFence(text: string, line: number): boolean {
-  const rows = text.split('\n')
-  const code = new CodeBlocks()
-  for (const row of rows.slice(0, line)) code.line(row)
-  return code.line(rows[line] ?? '') !== WORDS
 }
 export async function writeNoteText(ws: HoldsNotes, path: string, before: string, after: string): Promise<boolean> {
   const edit = oneEdit(before, after)

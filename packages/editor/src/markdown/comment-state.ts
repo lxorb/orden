@@ -1,8 +1,8 @@
 import type { Input } from '@lezer/common'
-import { CommentLines } from '@orden/markdown/comments'
+import { NoteLines } from '@orden/markdown/comments'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 
-const commentReaders = new WeakMap<Input, { reader: CommentLines; at: number }>()
+const commentReaders = new WeakMap<Input, { reader: NoteLines; at: number }>()
 const sameStart = new WeakMap<Input, { before: Input; upTo: number }>()
 export function sameTextUpTo(input: Input, before: Input, upTo: number): void {
   sameStart.set(input, { before, upTo })
@@ -16,16 +16,16 @@ export function frontMatterEnd(input: Input): number {
   frontMatterEnds.set(input, end)
   return end
 }
-function readerFor(input: Input, at: number): { reader: CommentLines; at: number } {
+function readerFor(input: Input, at: number): { reader: NoteLines; at: number } {
   const same = sameStart.get(input)
   const earlier = same ? commentReaders.get(same.before) : undefined
   const sameFront = same && frontMatterEnd(input) === frontMatterEnd(same.before)
   if (sameFront && earlier && earlier.at <= same.upTo && earlier.at <= at) {
     return { reader: earlier.reader.copy(), at: earlier.at }
   }
-  return { reader: new CommentLines(), at: frontMatterEnd(input) }
+  return { reader: new NoteLines(), at: frontMatterEnd(input) }
 }
-export function commentsAt(input: Input, at: number): CommentLines {
+export function commentsAt(input: Input, at: number): NoteLines {
   let held = commentReaders.get(input)
   if (!held || held.at > at) {
     held = readerFor(input, at)
