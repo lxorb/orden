@@ -12,9 +12,11 @@ export const wrapIn =
     const { state } = view
     if (!MARKS.has(typed) || state.readOnly) return false
     if (state.selection.ranges.some((range) => range.empty)) return false
-    const wrapped = ({ from, to }: SelectionRange) =>
-      state.sliceDoc(from - 1, from) === typed && state.sliceDoc(to, to + 1) === typed
-    if (state.selection.ranges.some((range) => !wrapped(range) && rangeWrittenAsIs(state, range))) return false
+    const ticked = (range: SelectionRange) =>
+      typed === '`' &&
+      !spansLines(state, range) &&
+      state.sliceDoc(range.from - 1, range.to + 1) === `\`${state.sliceDoc(range.from, range.to)}\``
+    if (state.selection.ranges.some((range) => !ticked(range) && rangeWrittenAsIs(state, range))) return false
     if (state.selection.ranges.some((range) => spansLines(state, range))) return marksAcross(typed, true)(view)
     const change = state.changeByRange((range) => {
       const { from, to } = inside(state, range.from, range.to)

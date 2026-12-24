@@ -222,6 +222,8 @@ describe('a mark typed over a selection', () => {
     ['Then «run `npm i`» again', '*', 'Then *«run `npm i`»* again'],
     ['Then «`npm i` runs»', '_', 'Then _«`npm i` runs»_'],
     ['run `«one» two` now', '*', 'run `*‸ two` now'],
+    ['run `«one\ntwo»` now', '`', 'run ``‸` now'],
+    ['```\nmy_«word»_here\n```', '_', '```\nmy__‸_here\n```'],
     ['«text\n\n```\nco»de\n```', '*', '*‸de\n```'],
     ['«- item»\n', '*', '- *«item»*\n'],
     ['«# Title»\n', '_', '# _«Title»_\n'],
