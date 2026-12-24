@@ -48,6 +48,8 @@ const NEW_NOTE = says('nothing', 'new-note')
 const SETTINGS = says('nothing', 'settings')
 const SHARING = says('nothing', 'sharing')
 const WORDS = says('note', 'notes.write')
+const CONVERTS = says('note-and-space', 'notes.write')
+const PRINTS = says('note', 'view')
 const PLACE = says('note', 'tree')
 const WEBSITES = says('space', 'tree')
 const UNDO = says('everywhere', 'tree')
@@ -327,7 +329,7 @@ function makeCommands(view?: EditorView): Command[] {
     ),
     keyed(VIEW, 'random-note', 'app.random-note', { disabled: !randomChoices().length }),
     ...importCommands(),
-    tells(WORDS, 'convert-syntax', 'Convert syntax', 'import.convert-syntax', more),
+    tells(CONVERTS, 'convert-syntax', 'Convert syntax', 'import.convert-syntax', more),
   ]
 }
 function lookCommands(view?: EditorView): Command[] {
@@ -441,7 +443,8 @@ export function appCommands(view?: EditorView): Command[] {
   const path = workspace.active?.path
   const rows = [
     ...makeCommands(view),
-    ...apps(VIEW, ...(canPrint ? ['print'] : []), 'close'),
+    ...when(canPrint, ...apps(PRINTS, 'print')),
+    ...apps(VIEW, 'close'),
     ...tabCommands(),
     ...apps(VIEW, 'back', 'forward', 'reopen'),
     act(VIEW, 'space', 'New space', () => void newSpace()),
@@ -465,7 +468,7 @@ export function appCommands(view?: EditorView): Command[] {
     plain.history(),
     ...commandRows('agent-undo', view),
     ...agentRows(),
-    act(READER, 'copy-uri', 'Copy link to this note', () => void copyNoteLink(), { disabled: !hasLink() }),
+    act(READER_NOTE, 'copy-uri', 'Copy link to this note', () => void copyNoteLink(), { disabled: !hasLink() }),
     ...commandRows('export-picker', view),
     ...commandRows('export', view),
     ...spaceCommands(),

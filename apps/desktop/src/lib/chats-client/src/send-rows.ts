@@ -19,7 +19,7 @@ export function sendRows(view?: object): CommandExtension[] {
   return [
     {
       id: 'send-to-chat',
-      touches: 'nothing',
+      touches: 'note',
       agents: 'reader',
       label: 'Send to chat',
       run: () => void send(note, view as EditorView | undefined),

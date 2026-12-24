@@ -120,7 +120,7 @@ vi.mock('../../file-writes/src/api', () => ({
 }))
 const { appendNote, deleteFile, moveFile, newNote, openNote, runCommand, setProperty, syncNow, writeFile } =
   await import('./acts')
-const { listBacklinks, listLinks, listOrphans, syncStatus } = await import('./answers')
+const { listBacklinks, listCommands, listLinks, listOrphans, syncStatus } = await import('./answers')
 test('sync names a note that is not saved, asked or run', async () => {
   expect(await syncStatus()).toEqual({ status: 'idle', lastError: null, lastSyncedAt: 7 })
   saveTrouble = 'Plan could not be written.'
@@ -411,6 +411,8 @@ describe('a command on the note in front', () => {
     try {
       for (const id of ['reformat', 'record', 'agent-undo:claude'])
         await expect(runCommand({ id }, 'here')).rejects.toThrow(/is protected/)
+      const listed = (await listCommands()) as { commands: { id: string }[] }
+      expect(listed.commands.map((one) => one.id)).toEqual(['files', 'shut'])
       expect(await runCommand({ id: 'files' }, 'here')).toEqual({ id: 'files', label: 'File list' })
       expect(ran).toEqual(['files'])
       front.active = { path: '/Work/Plan.md' }

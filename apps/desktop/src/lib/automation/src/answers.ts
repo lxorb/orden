@@ -6,7 +6,9 @@ import { countText, scanHeadings } from '../../documents/src/api'
 import { relativeTo, currentWindow } from '../../platform/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
+import { protection } from '../../protect/src/api'
 import type { Said } from './args'
+import { keptFromAgents } from './front'
 import { type Note, noteFor, spaceFor } from './space'
 
 const onNote =
@@ -63,7 +65,7 @@ export async function listCommands(): Promise<unknown> {
   await commandRowsLoaded()
   return {
     commands: appCommands(views.of(workspace.panes.focusedId))
-      .filter((one) => one.ownWindow !== true)
+      .filter((one) => one.ownWindow !== true && !keptFromAgents(one, protection, workspace))
       .map((one) => ({
         id: one.id,
         label: one.label,
