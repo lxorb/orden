@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 import { seeded } from './dice'
+import { saved } from './look'
 import { memoryStorage } from './storage'
 
 const disk = new Map<string, string>()
@@ -58,7 +59,7 @@ async function lived(seed: number, drops: boolean) {
     const what = pick(6)
     if (what < 2) {
       const content = `# ${String(pick(9))}\n[[${other.slice(7, -3)}]] #t${String(pick(4))}\n`
-      await app.webInvoke('write_note', { path: note, content })
+      await saved(app.webInvoke, note, content)
     }
     if (what === 2) await app.webInvoke('rename_note', { from: note, to: other }).catch(() => undefined)
     if (what === 3) said((icons[site] = pick(9)) && site)
