@@ -26,7 +26,8 @@ function screenBox(camera: Camera, { width, height }: Size, box: Box) {
 export function barOver(camera: Camera, size: Size, box: Box): { at: { x: number; y: number }; below: boolean } {
   const { middle, top, bottom } = screenBox(camera, size, box)
   const below = top < BAR_ROOM
-  return { at: { x: middle, y: below ? bottom : top }, below }
+  const lowest = size.height - viewport.covered - BAR_ROOM
+  return { at: { x: middle, y: below ? Math.min(bottom, lowest) : top }, below }
 }
 export function undoKeys(store: CanvasStore, event: KeyboardEvent): boolean {
   const undo = shortcuts.pressed('edit.undo', event)
@@ -71,12 +72,15 @@ export class Stage {
       const id = store.editing
       const { width, height } = on.size()
       const room = height - viewport.covered
-      if (id === null || !viewport.touch || !viewport.typing || room <= 0) return
+      if (id === null || !viewport.touch || room <= 0) return
+      const { typing } = viewport
       untrack(() => {
         const node = store.canvas.nodes.find((one) => one.id === id)
         if (!node) return
+        store.comesNear?.(node)
+        if (!typing) return
         const { top, bottom } = screenBox(store.camera, { width, height }, node)
-        const by = intoSight(top, bottom, room, CARD_MARGIN)
+        const by = intoSight(top - BAR_ROOM, bottom, room, CARD_MARGIN)
         if (by) on.pan(0, -by)
       })
     })

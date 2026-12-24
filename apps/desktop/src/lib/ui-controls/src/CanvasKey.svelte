@@ -79,6 +79,11 @@
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
+  .key-over {
+    flex-shrink: 1;
+    width: 32px;
+    min-width: 0;
+  }
   .key-row {
     display: flex;
     align-items: center;
@@ -175,6 +180,10 @@
   }
   :global([data-touch]) .key-row {
     min-width: auto;
+  }
+  :global([data-touch]) .key-over {
+    width: var(--touch-target);
+    min-width: 0;
   }
   :global([data-touch]) :is(.key-bar, .key-row) {
     font-size: var(--touch-text);

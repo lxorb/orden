@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { MOST_OF_A_PAGE, PagesStore, PEEK, READING } = await import('./store.svelte')
+const { movedBy } = await import('../../plane/src/api')
 const { viewport } = await import('../../ui-kit/src/api')
 const { added, blankPages, GUTTER, pageAt, pagesOf, reshaped } = await import('@orden/markdown/pages')
 const { readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
@@ -289,6 +290,49 @@ describe('a pane that changes', () => {
     late.store.edit(() => readCanvas(first.note.text))
     late.store.measured(700, 722)
     expect(late.store.camera.scale).toBeCloseTo((700 - 56) / A4.width, 6)
+  })
+})
+describe('writing on a small screen', () => {
+  const node = { id: 'words', type: 'text', x: 40, y: 200, width: 240, height: 40, text: 'a', bare: true } as const
+  function near() {
+    const { store } = opened(blankPages(), '/space/Phone.pages', { width: 390, height: 700 })
+    const was = store.camera
+    store.place(node)
+    store.comesNear(node)
+    return { store, was }
+  }
+  test('comes near the text, and the view is as before once the writing ends', () => {
+    const { store, was } = near()
+    expect(store.camera).toMatchObject({ x: 160, scale: 1 })
+    viewport.typing = true
+    store.measured(390, 380)
+    viewport.typing = false
+    store.camera = { ...store.camera, y: 400 }
+    expect(store.camera.y).toBe(400)
+    store.scrollBy({ x: 0, y: 900 }, true)
+    store.editing = null
+    expect(store.camera).toEqual(was)
+    store.measured(390, 700)
+    expect(store.camera).toEqual(was)
+    store.edit((canvas) => movedBy(canvas, ['words'], 0, 400))
+    store.editing = 'words'
+    store.comesNear({ ...node, y: 600 })
+    expect(store.camera.y).toBeCloseTo(620)
+  })
+  test('and fits a screen that was turned while it was written', () => {
+    const { store } = near()
+    store.zoomAt({ x: 0, y: 0 }, 1.5)
+    store.measured(800, 390)
+    store.editing = null
+    store.measured(800, 390)
+    expect(store.camera.scale).toBe(store.opening)
+  })
+  test('and a page turned to meanwhile stays the page in sight', () => {
+    const { store } = near()
+    store.addPage()
+    store.turnTo(2)
+    store.editing = null
+    expect(store.showing).toBe(2)
   })
 })
 describe('turning to a page', () => {

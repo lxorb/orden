@@ -2,7 +2,7 @@ import { added, columnHeight, GUTTER, grown, lowestOf, pagesOf, pageShowing, set
 import { untrack } from 'svelte'
 import { type Camera, clampScale, PAPER_CLOSEST, zoomed } from '../../camera/src/api'
 import { type Canvas, canvasRuns, type PageNode, readCanvas, takeParsed } from '@orden/markdown/canvas'
-import { strokeBox } from '../../plane/src/api'
+import { type Box, strokeBox } from '../../plane/src/api'
 import { type BarRoom, type KeptView, CanvasStore, type Sighted } from '../../canvas/src/api'
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
 import { stillness } from '../../platform/src/api'
@@ -10,6 +10,7 @@ import { viewport } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 
 const MARGIN = 28
+const ASIDE = 16
 export const READING = 1.15
 export const MOST_OF_A_PAGE = 0.6
 export const PEEK = 88
@@ -25,17 +26,44 @@ export class PagesStore extends CanvasStore {
     this.tab.cameraHeight = this.restored.height ?? 0
   }
   pane = $state.raw<{ width: number; height: number }>({ width: 0, height: 0 })
+  private near = $state.raw<Camera | null>(null)
+  override get camera(): Camera {
+    return this.near ?? super.camera
+  }
+  override set camera(next: Camera) {
+    if (this.near) this.near = next
+    else super.camera = next
+  }
+  override comesNear(node: Box) {
+    if (this.editing === null || this.near || !this.framed) return
+    const { x, y, width, height } = node
+    const scale = Math.max(this.camera.scale, Math.min(1, (this.pane.width - 2 * ASIDE) / width))
+    this.near = this.held({ x: x + width / 2, y: y + height / 2, scale })
+  }
+  protected override left(id: string) {
+    this.onPaper()
+    super.left(id)
+  }
+  private onPaper() {
+    this.halt()
+    this.stillZoom()
+    this.near = null
+  }
   outline = $state.raw<readonly PdfHeading[]>([])
   outlineOf = $state<string | null>(null)
   marks = $state.raw<readonly Highlight[]>([])
   paperAt(file: string, root: string | null): PaperAt {
     return { file, note: this.path, root, shared: this.tab.note.shared }
   }
+  private stood = { width: 0, height: 0 }
   measured(width: number, height: number) {
     if (!width || !height) return
-    const was = untrack(() => this.pane)
+    const pane = untrack(() => this.pane)
+    if (pane.width !== width || pane.height !== height) this.pane = { width, height }
+    if (this.near) return
+    const was = this.stood
     const resized = was.width !== width || was.height !== height
-    if (resized) this.pane = { width, height }
+    this.stood = { width, height }
     const { opening } = this
     const typing = viewport.typing && was.width === width
     untrack(() => {
@@ -53,13 +81,16 @@ export class PagesStore extends CanvasStore {
       if (this.framed && this.pane.height) this.camera = this.held(this.camera)
     })
   }
+  private chose() {
+    if (!this.near) this.tab.zoomChosen = true
+  }
   private theirs() {
-    this.tab.zoomChosen = true
+    this.chose()
     this.halt()
     this.stillZoom()
   }
   protected override get keptView(): KeptView {
-    const view = { ...this.camera, height: this.tab.cameraHeight }
+    const view = { ...super.camera, height: this.tab.cameraHeight }
     return this.tab.zoomChosen ? { ...view, chose: true } : view
   }
   get pages() {
@@ -124,12 +155,13 @@ export class PagesStore extends CanvasStore {
     return page ? page.y + (this.pane.height / 2 - MARGIN) / this.camera.scale : null
   }
   turnTo(number: number) {
+    this.onPaper()
     const y = this.atPage(number)
     if (y === null) return
-    this.halt()
     this.camera = this.held({ ...this.camera, y })
   }
   glideTo(number: number) {
+    this.onPaper()
     const y = this.atPage(number)
     if (y !== null) this.glideDown(y, SETTLE)
   }
@@ -156,7 +188,7 @@ export class PagesStore extends CanvasStore {
     this.glideAt({ x: width / 2, y: height / 2 }, by)
   }
   glideAt(at: { x: number; y: number }, by: number, ease?: number) {
-    this.tab.zoomChosen = true
+    this.chose()
     this.halt()
     this.zoomToward({ ...at, ...this.pane }, by, ease)
   }

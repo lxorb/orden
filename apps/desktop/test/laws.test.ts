@@ -57,7 +57,6 @@ const ONLY_IN: Law[] = [
     law: 'a list is keyed by a name only where the names are written beside it and differ',
     pattern: /\{#each [^}]*\(\w+\.(?:label|title)\)\}/,
     only: [
-      'lib/canvas/src/CanvasPicked.svelte',
       'lib/chats-client/src/view/MessageSheet.svelte',
       'lib/chats-client/src/view/ReminderSheet.svelte',
       'lib/terminal/src/online/OnlinePane.svelte',

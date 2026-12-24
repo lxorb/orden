@@ -1,4 +1,4 @@
-export { LEAST_TEXT, nudged, pictureSize, putWords, run, sections, toolPressed, writeText } from './actions'
+export { nudged, pictureSize, putWords, run, sections, toolPressed, writeText } from './actions'
 export { copyPicked, clips, pasteText, typing } from './clip'
 export { arriving, atRest } from './each-frame'
 export { matches } from './find'
@@ -22,4 +22,5 @@ export { default as CanvasLasso } from './CanvasLasso.svelte'
 export { default as CanvasNode } from './CanvasNode.svelte'
 export { default as CanvasPicked } from './CanvasPicked.svelte'
 export { default as CanvasRubbing } from './CanvasRubbing.svelte'
+export { default as TextGrips } from './TextGrips.svelte'
 export const loadCanvas = () => import('./Canvas.svelte')

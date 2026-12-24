@@ -23,12 +23,12 @@
     CanvasLasso,
     CanvasNode,
     CanvasPicked,
+    TextGrips,
     CanvasRubbing,
     clips,
     copyPicked,
     atRest,
     freeScroll,
-    LEAST_TEXT,
     matches,
     middleDrag,
     nudged,
@@ -66,11 +66,10 @@
     isPaper,
     loneText,
     onPaper,
-    withWidth,
     within,
   } from '../../plane/src/api'
   import type { Canvas, PageNode, Pattern, Spacing } from '@orden/markdown/canvas'
-  import { copyText, SideGrips, tick } from '../../ui-controls/src/api'
+  import { copyText, tick } from '../../ui-controls/src/api'
   import { pageAt, reshaped } from '@orden/markdown/pages'
   import { forReader, samePath } from '../../platform/src/api'
   import {
@@ -396,7 +395,7 @@
   }
   const overPicked = $derived.by(() => {
     const box = caught ?? pickedBox(canvas, pickedThings)
-    if (!box || gesture || store.editing !== null || !writable) return null
+    if (!box || gesture || (store.editing !== null && store.editing !== lone?.id) || !writable) return null
     return barOver(camera, { width, height }, box)
   })
   const pickedColour = $derived.by(() => {
@@ -712,13 +711,7 @@
     {/each}
 
     {#if lone && !gesture}
-      <SideGrips
-        box={lone}
-        {unit}
-        least={LEAST_TEXT}
-        onwide={(wide: { x: number; width: number }, pull: string) =>
-          store.edit((canvas) => withWidth(canvas, lone.id, wide), pull)}
-      />
+      <TextGrips {store} node={lone} {unit} />
     {/if}
 
     {#if gesture?.kind === 'pull' && !tapped([gesture.from, gesture.to], camera.scale)}
@@ -755,6 +748,7 @@
   {#if overPicked}
     <CanvasPicked
       {store}
+      text={lone}
       {...overPicked}
       colour={pickedColour}
       oncolour={colourPicked}
@@ -776,7 +770,7 @@
     />
   {/if}
 
-  {#if !lockState}
+  {#if !lockState && !viewport.softKeys}
     <CanvasBar
       {store}
       places={false}

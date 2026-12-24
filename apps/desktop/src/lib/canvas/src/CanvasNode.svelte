@@ -156,7 +156,7 @@
       openLink: followHref,
       shortcuts: shortcuts.forEditor,
       selection: { anchor: doc.length },
-      onSelection: (one: EditorView) => views.moved(one),
+      onSelection: (one: EditorView) => views.moved(one, growsWithWords(node)),
     })
     editor = view
     if (readOnly) setReadOnlyMode(view, true)

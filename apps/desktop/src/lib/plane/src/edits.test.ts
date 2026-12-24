@@ -11,6 +11,7 @@ import {
   reattached,
   removed,
   resizedPick,
+  scaledText,
   sized,
   subset,
   wordsChanged,
@@ -20,7 +21,14 @@ import {
   withLabel,
   withText,
 } from './edits'
-import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke } from '@orden/markdown/canvas'
+import {
+  type Canvas,
+  type CanvasNode,
+  emptyCanvas,
+  type InkStroke,
+  LARGEST_TEXT,
+  SMALLEST_TEXT,
+} from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
 import { GRID } from './geometry'
 
@@ -319,6 +327,14 @@ describe('words given a size or an alignment', () => {
     expect(after.nodes).toEqual([{ ...card, size: 16 }, bare])
     expect(after.ink[0]).toBe(ink)
     expect(wordsChanged(after, ['card'], { size: 13 }).nodes[0]).toEqual(card)
+  })
+  test('are pulled larger by the corner, the box and the words together, as far as a text goes', () => {
+    const text = { ...bare, size: 20 }
+    const pulled = (wide: number) => scaledText({ ...plane, nodes: [text] }, text, wide).nodes[0]
+    expect(pulled(150)).toEqual({ ...text, size: 30, width: 150 })
+    expect(pulled(100)).toEqual(text)
+    expect(pulled(1)).toEqual({ ...text, size: SMALLEST_TEXT, width: 20 })
+    expect(pulled(9000)).toEqual({ ...text, size: LARGEST_TEXT, width: 2000 })
   })
   test('align and come back to the left', () => {
     const centred = wordsChanged(plane, ['card'], { align: 'center' })

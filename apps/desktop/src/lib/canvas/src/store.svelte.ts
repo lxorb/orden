@@ -13,6 +13,7 @@ import { merged, weighs } from '@orden/markdown/canvas-merge'
 import { stamped, stampedArrival } from '@orden/markdown/canvas-stamp'
 import { changesBetween, type Written, written } from './written'
 import {
+  type Box,
   grownWithWords,
   idSet,
   pickedBox,
@@ -68,7 +69,7 @@ export class CanvasStore implements PlaneSurface {
   write(id: string, text: string) {
     this.edit((canvas) => withText(canvas, id, text), writingOf(id))
   }
-  private left(id: string) {
+  protected left(id: string) {
     const placed = this.placed === id
     this.placed = null
     const node = this.canvas.nodes.find((one) => one.id === id)
@@ -153,6 +154,7 @@ export class CanvasStore implements PlaneSurface {
   set camera(next: Camera) {
     this.tab.camera = { ...next, scale: clampScale(next.scale, this.closest) }
   }
+  comesNear?(node: Box): void
   protected get closest(): number {
     return CLOSEST
   }

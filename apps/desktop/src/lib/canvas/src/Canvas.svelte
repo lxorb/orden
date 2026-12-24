@@ -20,6 +20,7 @@
   import CanvasLasso from './CanvasLasso.svelte'
   import CanvasNode from './CanvasNode.svelte'
   import CanvasPicked from './CanvasPicked.svelte'
+  import TextGrips from './TextGrips.svelte'
   import CanvasRubbing from './CanvasRubbing.svelte'
   import CanvasFar from './CanvasFar.svelte'
   import {
@@ -37,7 +38,7 @@
     wheelEase,
     zoomed,
   } from '../../camera/src/api'
-  import { actualSize, canvasMenu, isPdfFile, LEAST_TEXT, put, run, writeText } from './actions'
+  import { actualSize, canvasMenu, isPdfFile, put, run, writeText } from './actions'
   import {
     joined,
     movedBy,
@@ -46,7 +47,6 @@
     renewed,
     resizedPick,
     subset,
-    withWidth,
     inkColour,
     isPicture,
     isPaper,
@@ -91,7 +91,6 @@
   import { tools } from './tools.svelte'
   import { followNote, workspace } from '../../workspace/src/api'
   import { dur, fade } from '../../platform/src/api'
-  import { SideGrips } from '../../ui-controls/src/api'
   import { trustsHtmlIn, sharedFromVault } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -635,7 +634,7 @@
   })
   const overPicked = $derived.by(() => {
     const box = pickedSpan
-    if (!box || gesture || store.editing !== null || !store.picked.length) return null
+    if (!box || gesture || (store.editing !== null && store.editing !== lone?.id) || !store.picked.length) return null
     return barOver(camera, { width, height }, box)
   })
   function overOf(found: Hit): Over {
@@ -778,14 +777,7 @@
       {/if}
 
       {#if lone && !gesture}
-        <SideGrips
-          box={lone}
-          {unit}
-          {turn}
-          least={LEAST_TEXT}
-          onwide={(wide: { x: number; width: number }, pull: string) =>
-            store.edit((canvas) => withWidth(canvas, lone.id, wide), pull)}
-        />
+        <TextGrips {store} node={lone} {unit} {turn} />
       {/if}
 
       {#if box && !lone}
@@ -893,13 +885,14 @@
     </p>
   {/if}
 
-  {#if !lockState && !(viewport.touch && viewport.typing)}
+  {#if !lockState && !viewport.softKeys}
     <CanvasBar {store} scale={camera.scale} onactual={() => actualSize(store, { width, height })} />
   {/if}
 
   {#if overPicked}
     <CanvasPicked
       {store}
+      text={lone}
       {...overPicked}
       colour={pickedColour}
       grouping={onFrame ? 'ungroup' : store.picked.length > 1 ? 'group' : null}

@@ -1,4 +1,5 @@
 import ArrowUpRight from 'lucide/dist/esm/icons/arrow-up-right.mjs'
+import Bold from 'lucide/dist/esm/icons/bold.mjs'
 import Brush from 'lucide/dist/esm/icons/brush.mjs'
 import Circle from 'lucide/dist/esm/icons/circle.mjs'
 import Copy from 'lucide/dist/esm/icons/copy.mjs'
@@ -14,8 +15,10 @@ import Group from 'lucide/dist/esm/icons/group.mjs'
 import Hand from 'lucide/dist/esm/icons/hand.mjs'
 import Highlighter from 'lucide/dist/esm/icons/highlighter.mjs'
 import Image from 'lucide/dist/esm/icons/image.mjs'
+import Italic from 'lucide/dist/esm/icons/italic.mjs'
 import Lasso from 'lucide/dist/esm/icons/lasso.mjs'
 import Link2 from 'lucide/dist/esm/icons/link-2.mjs'
+import List from 'lucide/dist/esm/icons/list.mjs'
 import Minus from 'lucide/dist/esm/icons/minus.mjs'
 import MousePointer2 from 'lucide/dist/esm/icons/mouse-pointer-2.mjs'
 import Paintbrush from 'lucide/dist/esm/icons/paintbrush.mjs'
@@ -102,4 +105,7 @@ export const MARKS = {
   grip: GripVertical,
   straight: Ruler,
   finger: Pointer,
+  bold: Bold,
+  italic: Italic,
+  list: List,
 } as const

@@ -25,6 +25,7 @@ export {
   renewed,
   resizedPick,
   rubbedStroke,
+  scaledText,
   sized,
   type TextNode,
   type WordsChange,

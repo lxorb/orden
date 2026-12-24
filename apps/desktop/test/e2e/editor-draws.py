@@ -253,9 +253,8 @@ def card_text(page) -> None:
     DRIVE.waited(page, "document.querySelector('.node .cm-content .orden-highlight')?.textContent.includes('plain')", "the bar to mark words in a card", 5)
     note.keys("Escape")
     node.click()
-    page.locator('button[aria-label="Text style"]').click()
-    page.locator('[aria-label="Text size"] button', has_text="L").filter(has_not_text="XL").first.click()
-    page.locator('button[aria-label="Centre"]').first.click()
+    page.locator('.over button[aria-label="L"]').click()
+    page.locator('.over button[aria-label="Left"]').click()
     look = "(() => { const one = getComputedStyle(document.querySelector('.node .card')); return one.fontSize + ' ' + one.textAlign })()"
     DRIVE.waited(page, f"{look} === '24px center'", "a large centred card", 5)
     node.dblclick()

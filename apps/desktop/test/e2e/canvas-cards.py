@@ -148,4 +148,73 @@ def windows(page) -> None:
         )
         one.locator(".canvas:visible .node", has_text="Card 0 here and more").wait_for()
         DRIVE.check(ck.node(one, "c2")["y"] > held["y"] + 100, f"the {name} window does not show the card moved")
+BESIDE = """() => {
+  const at = (one) => { const { x, y, width, height } = one.getBoundingClientRect(); return { x, y, end: x + width, foot: y + height, middle: x + width / 2, line: y + height / 2 } }
+  const near = (name) => [...document.querySelectorAll(name)].filter((one) => one.getClientRects().length).map(at)
+  const keys = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard')) || 0
+  return { bar: near('.over .bar')[0], keys: near('.over .bar button'), text: near('.node')[0], foot: Math.min(innerHeight - keys, ...near('.orden-bar.docked').map((one) => one.y)) }
+}"""
+def beside(page, where: str) -> None:
+    page.wait_for_timeout(350)
+    seen = page.evaluate(BESIDE)
+    bar, keys, text = seen["bar"], seen["keys"], seen["text"]
+    off = max(abs(one["line"] - bar["line"]) for one in keys)
+    DRIVE.check(off < 0.6, f"{where}: a key stands {off}px off the middle of the bar")
+    ends = keys[0]["x"] - bar["x"], bar["end"] - keys[-1]["end"]
+    DRIVE.check(abs(ends[0] - ends[1]) < 0.6, f"{where}: the bar leaves {ends} at its ends")
+    DRIVE.check(abs(bar["middle"] - text["middle"]) < 1 or min(bar["x"], page.viewport_size["width"] - bar["end"]) < 8.6, f"{where}: the bar's middle is {bar['middle']}, the text's {text['middle']}")
+    DRIVE.check(abs(text["y"] - bar["foot"] - 8) < 1.6, f"{where}: {text['y'] - bar['foot']}px between the bar and the text")
+    DRIVE.check(0 <= bar["y"] and bar["foot"] <= seen["foot"] and text["foot"] <= seen["foot"], f"{where}: the keyboard at {seen['foot']} covers {seen}")
+WORDS = "Photosynthesis turns light into sugar inside the green parts of a leaf"
+def key(page, name: str) -> None:
+    page.locator(f'.over button[aria-label="{name}"]:visible').click()
+def written(page, kind: str) -> None:
+    (ck.board if kind == "canvas" else ck.notebook)(DRIVE, page)
+    ck.still(DRIVE, page)
+    page.keyboard.press("w")
+    page.mouse.click(*ck.middle(page, -200, -150))
+    page.keyboard.type(f"{WORDS}, ")
+    beside(page, f"writing on a {kind}")
+    DRIVE.shot(page, kind)
+    key(page, "L")
+    key(page, "Bold")
+    page.keyboard.type("every day")
+    page.keyboard.press("Escape")
+    ck.keeps(DRIVE, page, "plane.nodes.some((one) => one.text === '%s, **every day**')" % WORDS, "bold words after the key of the bar")
+    beside(page, f"a picked text on a {kind}")
+    box = page.locator(".node:visible").first.bounding_box()
+    corner = box["x"] + box["width"], box["y"] + box["height"]
+    ck.drag(page, corner, (corner[0] + box["width"] / 2, corner[1]))
+    ck.keeps(DRIVE, page, "plane.nodes.some((one) => one.text && one.width === 360) && Object.values(plane.orden.sizes).includes(36)", "the text pulled larger by its corner")
+    key(page, "Italic")
+    page.keyboard.press("Escape")
+    ck.keeps(DRIVE, page, "plane.nodes.some((one) => one.text?.startsWith('*Photo'))", "a picked text slanted whole")
+    DRIVE.shot(page, f"{kind}-corner")
+@DRIVE.part(**kit.DESK)
+def text_on_canvas(page) -> None:
+    written(page, "canvas")
+@DRIVE.part(**kit.DESK)
+def text_in_notebook(page) -> None:
+    written(page, "notebook")
+KEYBOARD = """(height) => {
+  Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - height })
+  visualViewport.dispatchEvent(new Event('resize'))
+}"""
+@DRIVE.part(**kit.PHONE)
+def text_on_phone(page) -> None:
+    ck.notebook(DRIVE, page)
+    was = ck.still(DRIVE, page)
+    page.locator('.cluster:visible button[aria-label="Text"]').first.tap()
+    page.touchscreen.tap(*ck.middle(page, -100, 120))
+    page.locator(".pages:visible .node .cm-content").wait_for()
+    page.evaluate(KEYBOARD, 320)
+    page.keyboard.type(WORDS)
+    beside(page, "writing on a phone")
+    DRIVE.check(ck.camera(page)["scale"] > was["scale"] * 1.2, f"the page is at {ck.camera(page)} while writing, and was at {was}")
+    DRIVE.shot(page, "phone")
+    page.keyboard.press("Escape")
+    page.evaluate(KEYBOARD, 0)
+    DRIVE.check(ck.still(DRIVE, page) == was, f"after writing the page is at {ck.camera(page)}, and was at {was}")
+    beside(page, "a picked text on a phone")
+    DRIVE.shot(page, "phone-picked")
 raise SystemExit(DRIVE.play("cards are made, joined, grouped, written in and kept on a canvas"))

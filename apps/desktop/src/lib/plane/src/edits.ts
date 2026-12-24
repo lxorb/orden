@@ -7,6 +7,7 @@ import {
   type Shape,
   type Side,
   type TextAlign,
+  textSized,
 } from '@orden/markdown/canvas'
 import {
   bounds,
@@ -275,6 +276,12 @@ export const wordsChanged = (canvas: Canvas, picked: readonly string[], change: 
       return put(node, 'size', change.size === plainSize(node) ? null : change.size)
     },
   })
+export function scaledText(canvas: Canvas, was: TextNode, wide: number): Canvas {
+  const from = shownSize(was)
+  const size = textSized((from * wide) / was.width) ?? from
+  const width = Math.round((was.width * size) / from)
+  return wordsChanged(withWidth(canvas, was.id, { x: was.x, width }), [was.id], { size })
+}
 export function wordsLook(canvas: Canvas, picked: readonly string[]): { size: number; align: TextAlign | null } | null {
   const chosen = new Set(picked)
   const first = canvas.nodes.find((node) => node.type === 'text' && chosen.has(node.id))

@@ -46,10 +46,10 @@ class Views {
   selectedIn(): SharedDoc | null {
     return this.reporting ? documentOf(this.reporting) : null
   }
-  moved(view: EditorView) {
+  moved(view: EditorView, barred = false) {
     this.reporting = view
     this.chosen = view.state.selection.ranges.reduce((sum, one) => sum + (one.to - one.from), 0)
-    this.onSelection?.(view)
+    if (!barred) this.onSelection?.(view)
   }
 }
 export const views = new Views()
