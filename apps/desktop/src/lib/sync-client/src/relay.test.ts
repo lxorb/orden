@@ -1,4 +1,4 @@
-import { SharedDoc } from '@orden/editor'
+import { editorState, HeldState, SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import { pushPlane, readPlane, seedPlane } from '@orden/rooms/plane'
 import { beforeEach, describe, expect, test } from 'vitest'
@@ -100,6 +100,11 @@ class Device {
 function type(note: NoteDoc, at: number, words: string) {
   note.live.edit([{ from: at, to: at, insert: words }])
 }
+function caretAt(note: NoteDoc, at: number) {
+  const view = HeldState.waiting(note.live, editorState({ shared: note.live }))
+  view.dispatch({ selection: { anchor: at } })
+  rooms.moved(view)
+}
 class Surface implements PlaneSurface {
   shared: SharedPlane | null = null
   hands: readonly Hand[] = []
@@ -137,7 +142,7 @@ beforeEach(() => {
   for (const key of rooms.planes.keys()) rooms.drawing(key, null)
   rooms.present = {}
   rooms.seen = {}
-  rooms.carried.clear()
+  rooms.clear()
 })
 describe('a note open in a window that does not sync', () => {
   test('edits live through the one document the syncing window holds, and its own editor shows it', async () => {
@@ -204,7 +209,7 @@ describe('a note open in a window that does not sync', () => {
     device.window('w2').follow([{ key: 'k1', path: 'Notes/plan.md', note }], () => ID)
     await settled()
     rooms.worksIn('k1')
-    rooms.carried.get('k1')?.room.moved(2, 2)
+    caretAt(note, 2)
     const theirs = [...device.awareness.getStates().entries()].filter(([client]) => client !== device.live.clientID)
     expect(theirs.some(([, state]) => (state as { caret?: unknown }).caret)).toBe(true)
     rooms.inFront('k2')
@@ -236,7 +241,7 @@ describe('a note open in a window that does not sync', () => {
     const window = device.window('w2')
     window.follow([{ key: 'k1', path: 'Notes/plan.md', note }], () => ID)
     await settled()
-    rooms.carried.get('k1')?.room.moved(1, 1)
+    caretAt(note, 1)
     expect(device.awareness.getStates().size).toBe(2)
     window.follow([], () => ID)
     expect(device.awareness.getStates().size).toBe(1)

@@ -89,7 +89,7 @@ export class Mirror {
     this.awareness.setLocalStateField('who', line.who())
     this.doc.on('update', this.sendUpdate)
     this.awareness.on('update', this.sendAware)
-    rooms.carried.set(key, { live: shown.note?.live ?? shown.surface, room: this })
+    rooms.mirrored(key, shown.note?.live ?? shown.surface, this)
   }
   holds(shown: Shown): boolean {
     return (shown.note ?? null) === this.note && (shown.surface ?? null) === this.surface
@@ -198,8 +198,7 @@ export class Mirror {
     this.doc.off('update', this.sendUpdate)
     this.doc.destroy()
     this.note?.live.announce([setPeers.of([])])
-    if (rooms.carried.get(this.key)?.room === this) rooms.carried.delete(this.key)
-    rooms.heard(this.key, 0)
+    rooms.letGo(this.key)
   }
   private take(down: Down) {
     if (down.gen !== undefined && down.gen !== this.gen) return

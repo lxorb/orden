@@ -4,11 +4,20 @@ import { documentOf, type EditorView } from '@orden/editor'
 import { account, type SignIn } from '../../accounts/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { busy } from '../../ui-kit/src/api'
-import { sha256, whenQuiet, without } from '../../platform/src/api'
+import { log, sha256, whenQuiet, without } from '../../platform/src/api'
 import { demoted as demotedFrom, TOO_LARGE_FOR_A_ROOM } from './demoted'
 import { roomKindOf } from './kind'
-import type { CarriedPlaneRoom, CarriedRoom, LentPlane, LentWords, Room, Seen, Worn } from '../../collab-rooms/src/api'
-import { deviceName, ownAccent, personFace, personName } from './who'
+import type {
+  CarriedPlaneRoom,
+  CarriedRoom,
+  Carrying,
+  LentPlane,
+  LentWords,
+  Room,
+  Seen,
+  Worn,
+} from '../../collab-rooms/src/api'
+import { ownAccent, whoHere } from './who'
 import { type Scheme, theme } from '../../theme/src/api'
 import type { NoteDoc } from '../../documents/src/api'
 
@@ -28,33 +37,30 @@ export function inRooms(
     return held ? [{ key, note, noteId: held.id, hash: held.hash, version: held.version }] : []
   })
 }
-type Joined = {
-  noteId: string
-  signIn: SignIn
-  note: NoteDoc
-  hash: string
-} & Entered
-type Entered =
-  { kind: 'words'; room: Room } | { kind: 'lent'; room: CarriedRoom } | { kind: 'plane'; room: CarriedPlaneRoom }
-interface Carried {
+type Standing = Pick<Room, 'moved' | 'working' | 'repaint' | 'rename' | 'leave'>
+type Joined =
+  { kind: 'words'; room: Room } | { kind: 'carried'; room: CarriedRoom } | { kind: 'plane'; room: CarriedPlaneRoom }
+interface Place {
   live: unknown
-  room: Pick<Room, 'moved' | 'working' | 'repaint' | 'rename' | 'leave'>
-  shown?: () => void
+  opened: { noteId: string; signIn: SignIn; hash: string } | null
+  joined: Joined | { kind: 'mirror'; room: Standing } | null
 }
-interface Engine {
-  Room: typeof Room
-  CarriedPlaneRoom: typeof CarriedPlaneRoom
-  CarriedRoom: typeof CarriedRoom
-  LentPlane: typeof LentPlane
-  LentWords: typeof LentWords
+interface Carry {
+  noteId: string
+  on: { note: Pick<NoteDoc, 'live' | 'reads'> } | { surface: PlaneSurface } | { relay: true }
+  carrying: Carrying
+  gone: () => void
+  holds: () => boolean
 }
 function kindOf(note: NoteDoc) {
   const kind = roomKindOf(note)
-  return kind === 'words' && note.lent ? 'lent' : kind
+  return kind === 'words' && note.lent ? 'carried' : kind
 }
 const A_MINUTE = 60_000
 const A_BEAT = 10_000
 const roomsCode = door(() => import('../../collab-rooms/src/api'))
+type Engine = Awaited<ReturnType<typeof roomsCode>>
+const NOBODY = { announce: () => undefined }
 class Rooms {
   present = $state.raw<Record<string, number>>({})
   seen = $state.raw<Record<string, Seen>>({})
@@ -64,35 +70,32 @@ class Rooms {
     this.seen = count && seen ? { ...this.seen, [key]: seen } : without(this.seen, key)
   }
   private engine: Engine | null = null
-  private readonly held = new Map<string, Joined>()
+  private readonly places = new Map<string, Place>()
   private readonly lent = new WeakMap<NoteDoc, LentWords>()
   private readonly lentPlanes = new WeakMap<NoteDoc, LentPlane>()
-  private readonly shut = new Map<string, { noteId: string; signIn: SignIn }>()
   get planes(): ReadonlyMap<string, PlaneSurface> {
     return untrack(() => this.surfaces)
   }
   drawn: (() => void) | null = null
   private open: readonly Open[] = []
-  readonly carried = new Map<string, Carried>()
+  has(key: string): boolean {
+    return this.places.has(key)
+  }
   carries(noteId: string): boolean {
-    return !!this.settledFor(noteId)
+    return this.wordsOf(noteId) !== null
   }
   wordsOf(noteId: string): string | null {
-    return this.settledFor(noteId)?.words ?? null
-  }
-  private settledFor(noteId: string) {
-    return [...this.held.values()].find((one) => one.noteId === noteId && one.room.settled)?.room
-  }
-  private everyRoom(): [string, Carried][] {
-    const held = [...this.held].map(([key, { note, room }]): [string, Carried] => [key, { live: note.live, room }])
-    return [...held, ...this.carried]
+    for (const { opened, joined } of this.places.values()) {
+      if (opened?.noteId !== noteId || !joined || joined.kind === 'mirror') continue
+      if (joined.room.settled) return joined.room.words
+    }
+    return null
   }
   letGoUnreached(noteId: string): void {
-    const left = [...this.held].filter(
-      ([, one]) => one.noteId === noteId && one.kind === 'words' && one.room.bound && !one.room.settled,
-    )
-    for (const [key] of left) this.letGo(key)
-    if (left.length) this.follow(this.open)
+    for (const [key, { opened, joined }] of this.places) {
+      if (opened?.noteId !== noteId || joined?.kind !== 'words') continue
+      if (joined.room.bound && !joined.room.settled) this.rebuild(key)
+    }
   }
   follow(open: readonly Open[]) {
     const { signIn } = account
@@ -101,35 +104,20 @@ class Rooms {
   private followAs(open: readonly Open[], signIn: SignIn | null) {
     this.open = open
     const wanted = new Map(signIn ? open.map((one) => [one.key, one]) : [])
-    for (const [key, out] of this.shut) {
-      if (wanted.get(key)?.noteId !== out.noteId || !out.signIn.stands()) this.shut.delete(key)
-    }
-    for (const [key, joined] of this.held) {
-      const still = wanted.get(key)
-      if (
-        still?.noteId === joined.noteId &&
-        joined.signIn.stands() &&
-        kindOf(still.note) === joined.kind &&
-        this.ready(still) &&
-        !this.answered(joined, still)
-      ) {
-        continue
-      }
-      this.letGo(key)
-    }
+    for (const [key, place] of this.places) if (!this.stays(place, wanted.get(key))) this.letGo(key)
     if (!signIn) return
     if (!this.engine) {
       void this.reach().catch(() => undefined)
       return
     }
     for (const [key, one] of wanted) {
-      if (!this.held.has(key) && !this.shut.has(key) && this.ready(one)) this.join(key, one, signIn)
+      if (!this.has(key) && this.ready(one)) this.join(key, one, signIn)
     }
   }
   reach(): Promise<void> {
-    return roomsCode().then(({ Room, CarriedPlaneRoom, CarriedRoom, LentPlane, LentWords }) => {
+    return roomsCode().then((engine) => {
       if (this.engine) return
-      this.engine = { Room, CarriedPlaneRoom, CarriedRoom, LentPlane, LentWords }
+      this.engine = engine
       this.follow(this.open)
     })
   }
@@ -142,15 +130,14 @@ class Rooms {
     })
   }
   clear() {
-    this.follow([])
-    for (const one of this.carried.values()) one.room.leave()
-    this.carried.clear()
+    this.open = []
+    for (const key of this.places.keys()) this.letGo(key)
   }
-  moved(view: EditorView) {
+  moved(view: Pick<EditorView, 'state'>) {
     const shared = documentOf(view)
     if (!shared) return
     const { anchor, head } = view.state.selection.main
-    for (const [, { live, room }] of this.everyRoom()) if (live === shared) room.moved(anchor, head)
+    for (const { live, joined } of this.places.values()) if (live === shared) joined?.room.moved(anchor, head)
   }
   private active: string | null = null
   private readonly rests = whenQuiet(() => this.worksIn(null), A_MINUTE)
@@ -159,37 +146,85 @@ class Rooms {
     if (key === null) this.rests.cancel()
     else this.rests()
     const beat = Math.floor(Date.now() / A_BEAT)
-    for (const [one, { room }] of this.everyRoom()) room.working(one === key ? beat : null)
+    for (const [one, { joined }] of this.places) joined?.room.working(one === key ? beat : null)
   }
   inFront(key: string | null) {
     if (this.active !== key) untrack(() => this.worksIn(null))
   }
   repaint(scheme: Scheme) {
     untrack(() => {
-      for (const [, { room }] of this.everyRoom()) room.repaint(scheme)
+      for (const { joined } of this.places.values()) joined?.room.repaint(scheme)
     })
   }
   rename(person: string | undefined, worn?: Worn) {
     untrack(() => {
-      for (const [, { room }] of this.everyRoom()) room.rename(person, worn)
+      for (const { joined } of this.places.values()) joined?.room.rename(person, worn)
     })
   }
   private ready(open: Open): boolean {
     return kindOf(open.note) !== 'plane' || this.planes.has(open.key)
   }
-  private answered(joined: Joined, still: Open): boolean {
-    return joined.kind === 'words' && joined.room.waiting && still.hash !== joined.hash
+  private stays({ opened, joined }: Place, still: Open | undefined): boolean {
+    if (!opened) return true
+    if (still?.noteId !== opened.noteId || !opened.signIn.stands()) return false
+    if (!joined) return true
+    if (kindOf(still.note) !== joined.kind || !this.ready(still)) return false
+    return joined.kind !== 'words' || !joined.room.waiting || still.hash === opened.hash
   }
   private rebuild(key: string) {
-    if (this.letGo(key)) this.follow(this.open)
+    if (!this.places.get(key)?.joined) return
+    this.letGo(key)
+    this.follow(this.open)
   }
-  private letGo(key: string): boolean {
-    const joined = this.held.get(key)
-    if (!joined) return false
-    joined.room.leave()
-    this.held.delete(key)
+  letGo(key: string) {
+    const place = this.places.get(key)
+    if (!place) return
+    this.places.delete(key)
+    place.joined?.room.leave()
     this.heard(key, 0)
-    return true
+  }
+  mirrored(key: string, live: unknown, room: Standing) {
+    this.letGo(key)
+    this.places.set(key, { live, opened: null, joined: { kind: 'mirror', room } })
+  }
+  shown(key: string) {
+    const joined = this.places.get(key)?.joined
+    if (joined?.kind === 'carried') joined.room.shown()
+  }
+  async carry(key: string, { noteId, on, carrying, gone, holds }: Carry) {
+    const { signIn } = account
+    if (!signIn || this.has(key)) return null
+    const live = 'note' in on ? on.note.live : 'surface' in on ? on.surface : NOBODY
+    const place: Place = { live, opened: null, joined: null }
+    this.places.set(key, place)
+    const stands = () => this.places.get(key) === place
+    await this.reach().catch(() => undefined)
+    if (!stands()) return null
+    if (!this.engine || !signIn.stands()) {
+      this.letGo(key)
+      throw new Error('its room did not open')
+    }
+    const entering = {
+      ...this.entering(key, place, { noteId, signIn }, 'note' in on ? on.note : null, gone),
+      who: whoHere(),
+      holds,
+      carrying: {
+        ...carrying,
+        met: async (...asked: Parameters<Carrying['met']>) => {
+          const met = await carrying.met(...asked)
+          if (met === 'hold' && stands()) this.letGo(key)
+          return met
+        },
+      },
+    }
+    if ('surface' in on) {
+      const room = new this.engine.CarriedPlaneRoom({ ...entering, surface: on.surface })
+      place.joined = { kind: 'plane', room }
+      return { hand: room.hand.bind(room), awareness: room.awareness }
+    }
+    const room = new this.engine.CarriedRoom({ ...entering, note: 'note' in on ? on.note.live : NOBODY })
+    place.joined = { kind: 'carried', room }
+    return { awareness: room.awareness }
   }
   private lentTo(key: string, note: NoteDoc) {
     return {
@@ -226,36 +261,52 @@ class Rooms {
   private join(key: string, open: Open, signIn: SignIn) {
     if (!this.engine) return
     const { note, noteId, hash } = open
-    this.held.set(key, { ...this.enter(key, open, signIn, this.engine), noteId, signIn, note, hash })
+    const place: Place = { live: note.live, opened: { noteId, signIn, hash }, joined: null }
+    this.places.set(key, place)
+    place.joined = this.enter(key, place, open, signIn, this.engine)
   }
-  private enter(key: string, open: Open, signIn: SignIn, engine: Engine): Entered {
-    const { note, noteId, hash } = open
-    const letGo = () => this.letGo(key)
-    const shutOut = () => {
-      letGo()
-      this.shut.set(key, { noteId, signIn })
+  private entering(
+    key: string,
+    place: Place,
+    { noteId, signIn }: { noteId: string; signIn: SignIn },
+    note: { reads: boolean } | null,
+    again: () => void,
+  ) {
+    const leave = () => this.letGo(key)
+    const shutOut = (why: string) => {
+      log('info', `live: ${noteId} ${why}`)
+      leave()
+      this.places.set(key, { ...place, joined: null })
     }
-    const shape = {
+    return {
       noteId,
       signIn,
-      who: {
-        name: deviceName('Browser'),
-        accent: ownAccent(),
-        person: personName(),
-        ...personFace(),
-      },
       scheme: theme.current,
       onPeers: (count: number, seen?: Seen) => this.heard(key, count, seen),
-      gone: () => this.rebuild(key),
+      gone: () => {
+        log('info', `live: ${noteId} left its room to start again`)
+        leave()
+        again()
+      },
       refused: () => {
-        shutOut()
+        shutOut('is too large for a room')
         busy.failed(TOO_LARGE_FOR_A_ROOM)
       },
       shut: (signedOut: boolean) => {
-        shutOut()
+        shutOut(`was shut out of its room${signedOut ? ', signed out' : ''}`)
         if (signedOut) void account.recheck()
       },
-      demoted: () => void demotedFrom(note, letGo, () => this.follow(this.open)),
+      demoted: () => {
+        log('info', `live: ${noteId} may only be read now`)
+        void demotedFrom(note, leave, again)
+      },
+    }
+  }
+  private enter(key: string, place: Place, open: Open, signIn: SignIn, engine: Engine): Joined {
+    const { note, noteId, hash } = open
+    const shape = {
+      ...this.entering(key, place, { noteId, signIn }, note, () => this.follow(this.open)),
+      who: whoHere(ownAccent()),
     }
     const surface = this.planes.get(key)
     const kind = kindOf(note)
@@ -266,14 +317,14 @@ class Rooms {
       carrying.on(surface)
       return { kind, room }
     }
-    if (kind === 'lent') {
+    if (kind === 'carried') {
       const carrying = this.lentWords(open, engine)
       const room = new engine.CarriedRoom({ ...shape, holds: () => carrying.joined, note: note.live, carrying })
       return { kind, room }
     }
     const apart = async (theirs: string) => {
-      const [code, { modes }] = await Promise.all([roomsCode(), import('../../modes/src/api')])
-      return await code.apart(modes.conflicts, { path: note.path ?? '', id: noteId, version: open.version }, theirs)
+      const { modes } = await import('../../modes/src/api')
+      return await engine.apart(modes.conflicts, { path: note.path ?? '', id: noteId, version: open.version }, theirs)
     }
     return { kind: 'words', room: new engine.Room({ ...shape, note: note.live, hash, digest: sha256, apart }) }
   }
