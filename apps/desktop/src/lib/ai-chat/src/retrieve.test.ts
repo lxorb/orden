@@ -3,7 +3,7 @@ import type { Hit } from '@orden/scan/search/match'
 import {
   citationLinks,
   citedIn,
-  fitted,
+  excerpt,
   frontPassages,
   linesSaying,
   linkedAnswer,
@@ -100,9 +100,11 @@ describe('the passages of a note', () => {
     expect(tokensIn(found.map((one) => one.text).join(''))).toBeLessThanOrEqual(50)
     expect(found[0]?.text.endsWith('line')).toBe(false)
   })
-  test('and fitting cuts at a line rather than in a word', () => {
-    expect(fitted('short', 10)).toBe('short')
-    expect(fitted('aaaa\nbbbb\ncccc\ndddd', 3)).toBe('aaaa\nbbbb')
+  test('and an excerpt is cut at a line rather than in a word, and says so', () => {
+    expect(excerpt('short', 10)).toBe('short')
+    expect(excerpt('aaaa\nbbbb\ncccc\ndddd', 3)).toBe(
+      'aaaa\nbbbb\n(Cut off here: this is the first 9 of 19 characters.)',
+    )
   })
 })
 describe('the note in front', () => {
