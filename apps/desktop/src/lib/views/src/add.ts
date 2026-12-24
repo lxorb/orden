@@ -68,7 +68,7 @@ export async function addNote(base: Base, at: number, file: string | null, made:
   if (!space) return null
   const view = base.views[at]
   const place = rowPlace(base, view)
-  const folder = place.folder !== undefined && place.folder !== '' ? insideOnly(place.folder) : undefined
+  const folder = place.folder !== undefined && place.folder !== '' ? insideOnly(place.folder, space.root) : undefined
   if (folder === null) return null
   const dir = folder !== undefined ? insideSpace(space.root, folder) : file ? folderOf(file) : space.root
   const title = noteName(made.title ?? 'Untitled')

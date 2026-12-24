@@ -201,7 +201,7 @@ async function openSomething(call: Call) {
   if (shown === 'settings') return showSettings(call)
   if (shown !== null) throw new Refused('bad_arguments', 'view is graph, scratchpad or settings')
   const place = placeOf(call)
-  const relative = judged(need(call, 'path'))
+  const relative = judged(place, need(call, 'path'))
   const path = onDisk(place, relative)
   if (!(await entryIn(place, relative))) {
     throw new Refused('no_such_file', `there is nothing at ${relative}`)
@@ -270,7 +270,7 @@ async function saveTab(call: Call) {
   const behind = noteBehind(tab)
   if (behind !== null) await readable(call, behind, tab.shown)
   const place = placeFor(call, null)
-  const relative = judgedForWriting(need(call, 'path'))
+  const relative = judgedForWriting(place, need(call, 'path'))
   const folder = folderOf(relative)
   const file = fileNamed(nameOf(relative), tab.kind)
   writableAt(place, onDisk(place, relative))

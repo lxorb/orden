@@ -36,7 +36,7 @@ export async function runTerminal(call: Call): Promise<AgentAnswer> {
   }
   const place = placeOf(call)
   const cwd = maybe(call, 'cwd')
-  const folder = cwd === null ? place.space.root : onDisk(place, judged(cwd))
+  const folder = cwd === null ? place.space.root : onDisk(place, judged(place, cwd))
   await shells.ask()
   const shell = shells.chosen
   if (!shell) throw new Refused('unsupported_on_this_engine', 'there is no shell on this machine')
