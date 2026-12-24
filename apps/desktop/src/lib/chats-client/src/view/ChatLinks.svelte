@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FileMark } from '../../../marks/src/api'
-  import { nameOf as fileName, relativeTo, withoutExtension } from '../../../platform/src/api'
+  import { loadedFor, nameOf as fileName, relativeTo, withoutExtension } from '../../../platform/src/api'
   import { workspace } from '../../../workspace/src/api'
   import type { Hit } from '../shapes'
   import { firstLine } from './body'
@@ -8,25 +8,20 @@
   import { store } from './source.svelte'
 
   const { path }: { path: string } = $props()
-  let hits = $state.raw<Hit[]>([])
   let heard = $state(0)
   $effect(() => store().heard(() => heard++))
   const follows = (_value: unknown) => undefined
-  $effect(() => {
-    const root = workspace.rootHolding(path)
-    const names = [withoutExtension(fileName(path))]
-    if (root) names.push(withoutExtension(relativeTo(root, path)))
-    follows(heard)
-    let current = true
-    void store()
-      .linking(names)
-      .then((found) => {
-        if (current) hits = found.filter((one) => !one.message.deleted)
-      })
-    return () => {
-      current = false
-    }
-  })
+  const read = loadedFor(
+    () => path,
+    (of) => {
+      const root = workspace.rootHolding(of)
+      const names = [withoutExtension(fileName(of))]
+      if (root) names.push(withoutExtension(relativeTo(root, of)))
+      follows(heard)
+      return store().linking(names)
+    },
+  )
+  const hits = $derived((read.now?.value ?? []).filter((one) => !one.message.deleted))
   function open(hit: Hit) {
     const at = store().entry(hit.chat)?.path
     if (at) openChat(at, {}, hit.message.id)

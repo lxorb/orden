@@ -6,7 +6,7 @@
   import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere, Unloaded, held } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
-  import { dur, fade, invoke, isDesktop, openExternal, stands } from '../../platform/src/api'
+  import { dur, fade, invoke, isDesktop, loadedFor, openExternal, stands } from '../../platform/src/api'
   import { chrome, landed } from '../../theme/src/api'
   import { startup } from '../../launch/src/api'
   import { hiddenKinds, passOn } from '../../gates/src/api'
@@ -360,20 +360,14 @@
   let opener = $state<HTMLElement | null>(null)
   let head = $state<HTMLElement>()
   let root = $state<HTMLElement>()
-  let onStore = $state<string | null>(null)
+  const store = loadedFor(
+    () => (isDesktop && page.url ? page.url : null),
+    (url) => extensions.named(url),
+  )
+  const onStore = $derived(store.now?.value ?? null)
   const addable = $derived(
     onStore !== null && !extensions.list.some((one) => one.id === onStore || one.addon === onStore) ? onStore : null,
   )
-  $effect(() => {
-    const url = page.url
-    if (!isDesktop || !url) {
-      onStore = null
-      return
-    }
-    void extensions.named(url).then((id) => {
-      if (page.url === url) onStore = id
-    })
-  })
   $effect(() => {
     if (isDesktop && passOn())
       return whenLoaded(
