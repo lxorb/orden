@@ -37,6 +37,7 @@ const missing = (what: string) => err(failure('tasks-model', 'missing', what))
 const refused = (what: string) => err(failure('tasks-model', 'invalid', what))
 const stale = (what: string) => err(failure('tasks-model', 'conflict', what))
 const DAYLESS = { startTime: 'startTime needs a start', deadlineTime: 'deadlineTime needs a deadline' } as const
+const MOVED_BY_TICK = ['start', 'deadline', 'repeat', 'done'] as const
 const RULE = 'repeat is a rule like "every 3 days" or "every! 10 days"'
 interface Turn {
   readonly id: string
@@ -152,9 +153,9 @@ export class TodoStore {
           .filter((one): one is Todo => one !== null)
       : []
   }
-  private async write(records: TodoRecords, changes: Parameters<TodoRecords['change']>[0]): Promise<Result<void>> {
+  private async write(records: TodoRecords, ...change: Parameters<TodoRecords['change']>): Promise<Result<void>> {
     try {
-      await records.change(changes)
+      await records.change(...change)
     } catch (error) {
       log('warn', `the todos were not kept: ${String(error)}`)
       return err(failure('tasks-model', 'failed', 'the todo was not kept'))
@@ -221,7 +222,8 @@ export class TodoStore {
     const only = Object.keys(patch).length === 1
     if (only && patch.done === false && !was.done && back) return this.moveBack(records, was, back)
     const fields = fieldsOf(patch)
-    if (patch.done !== undefined && patch.done !== was.done) fields.doneAt = patch.done ? this.world.now() : null
+    if (patch.done === was.done) delete fields.done
+    else if (patch.done !== undefined) fields.doneAt = patch.done ? this.world.now() : null
     if (!Object.keys(fields).length) return ok(was)
     const fits = fitsOneChange(id, { ...records.fieldsOf(id), ...fields }, this.device)
     if (!fits.ok) return fits
@@ -272,12 +274,27 @@ export class TodoStore {
       done: one.done || back.was.subtasks.some((old) => old.id === one.id && old.done),
     }))
     const [todo, copy] = back.turns
-    const wrote = await this.wrote(records, was.id, turnedBack(todo, fieldsOf({ subtasks })), {
+    const { start, deadline, repeat } = was
+    const after = {
+      ...todo.after,
+      ...(records.together(was.id, MOVED_BY_TICK) && fieldsOf({ start, deadline, repeat })),
+    }
+    const wrote = await this.wrote(records, was.id, turnedBack({ ...todo, after }, fieldsOf({ subtasks })), {
       id: copy.id,
       fields: turnedBack(copy),
     })
     if (wrote.ok) this.moved = this.moved.filter((one) => one !== back)
     return wrote
+  }
+  private async pastDone(records: TodoRecords): Promise<void> {
+    const [, { movedPast }] = await tools()
+    const today = dayOf(this.world.now())
+    const isDone = (id: string) => this.todo(id)?.done === true
+    const changes = this.todos.flatMap((one) => {
+      const next = !one.done && records.together(one.id, MOVED_BY_TICK) ? movedPast(one, isDone, today) : null
+      return next ? [{ id: one.id, fields: fieldsOf({ ...next, done: false }) }] : []
+    })
+    if (changes.length) await this.write(records, changes, true)
   }
   async remove(id: string): Promise<Result<void>> {
     const records = await this.openRecords()
@@ -304,7 +321,9 @@ export class TodoStore {
     const { server, open } = this
     if (!server || !open || open.owner !== this.owner) return false
     try {
-      return await open.records.exchange(server)
+      const whole = await open.records.exchange(server)
+      await this.pastDone(open.records)
+      return whole
     } catch (error) {
       log('info', `the todos did not reach the account: ${String(error)}`)
       return false

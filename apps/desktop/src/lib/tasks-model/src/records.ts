@@ -35,10 +35,9 @@ export function joined(was: Kept | null | undefined, item: Kept): Kept {
 }
 const MOST_PAGES = 50
 const STAMP_TIME = 9
-function justAfter(stamp: string | undefined): number {
-  if (stamp === undefined) return 0
-  const at = parseInt(stamp.slice(0, STAMP_TIME), 36)
-  return Number.isFinite(at) ? at + 1 : 0
+function justAfter(stamps: readonly (string | undefined)[]): number {
+  const times = stamps.map((one) => parseInt(one?.slice(0, STAMP_TIME) ?? '', 36))
+  return times.reduce((most, at) => (at >= most ? at + 1 : most), 0)
 }
 export class TodoRecords {
   private held = new Map<string, Kept>()
@@ -63,8 +62,12 @@ export class TodoRecords {
   fieldsOf(id: string): InboxFields | null {
     return this.held.get(id)?.fields ?? null
   }
+  together(id: string, fields: readonly string[]): boolean {
+    const stamps = this.held.get(id)?.stamps
+    return new Set(fields.map((field) => stamps?.[field])).size === 1
+  }
   private stamp(over: readonly (string | undefined)[]): string {
-    const floor = over.reduce((most, one) => Math.max(most, justAfter(one)), 0)
+    const floor = justAfter(over)
     const at = this.now()
     if (floor > Math.max(at, this.last)) return inboxStamp(floor, 0, this.device)
     if (at > this.last) {
@@ -87,11 +90,12 @@ export class TodoRecords {
     this.take(await this.disk.put(items, cursor))
     if (items.length) this.landed()
   }
-  async change(changes: readonly { id: string; fields: InboxFields }[]): Promise<void> {
+  async change(changes: readonly { id: string; fields: InboxFields }[], mends = false): Promise<void> {
     const touched = changes.map(({ id, fields }): Kept => {
       const was = this.held.get(id)
       const dirty = Object.keys(fields)
-      const stamp = this.stamp(dirty.map((key) => was?.stamps[key]))
+      const over = dirty.map((key) => was?.stamps[key])
+      const stamp = mends ? inboxStamp(justAfter(over), 0, this.device) : this.stamp(over)
       const kept = joined(was, { id, fields, stamps: Object.fromEntries(dirty.map((key) => [key, stamp])), dirty })
       this.held.set(id, kept)
       return kept

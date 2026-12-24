@@ -3,6 +3,7 @@ import { changedTask, type TaskChange, writeTask } from '@orden/markdown/task-ed
 import { readTask, type TaskFields } from '@orden/markdown/task-line'
 import { addDays, civil, dayNumber } from './dates'
 import { fewerTimes, nextDate, parseRule, type Rule, ruleText } from './recurrence'
+import { countedRule } from './when-done'
 import { timesWith, type TodoTimes } from './todo-times'
 export { todayOf } from './dates'
 
@@ -67,6 +68,18 @@ export function tickedOver(
 ): { copy: string; next: Repeating & Partial<TodoTimes> } | null {
   const next = todo.repeat === null ? null : nextRepeat({ ...todo, repeat: todo.repeat }, today)
   return next && { copy: doneCopyId(todo, today), next: timesWith(next, todo) }
+}
+export function movedPast(
+  todo: Parameters<typeof tickedOver>[0],
+  isDone: (copy: string) => boolean,
+  today: string,
+): (Repeating & Partial<TodoTimes>) | null {
+  let past: ReturnType<typeof movedPast> = null
+  if (todo.repeat === null || countedRule(todo.repeat).whenDone) return null
+  for (let over = tickedOver(todo, today); over && isDone(over.copy); over = tickedOver({ ...todo, ...past }, today)) {
+    past = over.next
+  }
+  return past
 }
 interface NoteLine {
   text: string

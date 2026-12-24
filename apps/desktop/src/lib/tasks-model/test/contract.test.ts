@@ -238,6 +238,62 @@ describe('a repeating todo', () => {
     await alone.store.update(own.id, { done: true })
     expect(done().map((todo) => todo.deadline)).toEqual(['2026-11-16'])
   })
+  describe('ticked ahead on one device and late on another that had not heard', () => {
+    const late = async () => {
+      const server = new MemoryTodoServer()
+      const [ahead, behind] = [world(server), world(server)]
+      await ahead.open('u')
+      await behind.open('u')
+      const { id } = await added(ahead.store, { title: 'Pay rent', repeat: 'every day', deadline: TODAY })
+      await ahead.store.exchange()
+      await behind.store.exchange()
+      for (let at = 0; at < 3; at += 1) await ahead.store.update(id, { done: true })
+      await behind.store.update(id, { done: true })
+      const met = async (...stores: TodoStore[]) => {
+        for (const store of stores) await store.exchange()
+      }
+      return { id, met, ahead: ahead.store, behind: behind.store }
+    }
+    test('is open on no date that is done', async () => {
+      const { id, met, ahead, behind } = await late()
+      await met(ahead, behind, ahead, behind)
+      for (const store of [ahead, behind]) {
+        expect(store.todo(id)).toMatchObject({ done: false, deadline: '2026-11-17' })
+        expect(store.todos.filter((one) => one.done)).toHaveLength(3)
+      }
+    })
+    test('comes back to the date of a tick that is undone after that', async () => {
+      const { id, met, ahead, behind } = await late()
+      await met(ahead, behind)
+      await behind.update(id, { done: false })
+      await met(behind, ahead)
+      for (const store of [ahead, behind]) {
+        expect(store.todo(id)).toMatchObject({ done: false, deadline: TODAY })
+        expect(store.todos.filter((one) => one.done).map((one) => one.deadline)).not.toContain(TODAY)
+      }
+    })
+    test('stays on a date done before when a person puts it there, also by undo', async () => {
+      const { id, met, behind } = await late()
+      await met(behind)
+      const again = { start: TODAY, deadline: TODAY, repeat: 'every week for 3 times' }
+      await behind.update(id, { ...again, done: false })
+      await met(behind)
+      expect(behind.todo(id)).toMatchObject(again)
+      await behind.update(id, { done: true })
+      await behind.update(id, { done: false })
+      await met(behind)
+      expect(behind.todo(id)).toMatchObject(again)
+    })
+    test('keeps what was changed since, though the account hears of it last', async () => {
+      const { id, met, ahead, behind } = await late()
+      await met(ahead)
+      await ahead.update(id, { repeat: 'every week', deadline: '2026-12-24' })
+      await met(behind, behind, ahead, behind)
+      for (const store of [ahead, behind]) {
+        expect(store.todo(id)).toMatchObject({ repeat: 'every week', deadline: '2026-12-24' })
+      }
+    })
+  })
   test('ticked while a change to its subtasks is still being written, it keeps that change', async () => {
     const disk = new HeldDisk()
     const { store, open } = world(null, new Map([['', disk]]))

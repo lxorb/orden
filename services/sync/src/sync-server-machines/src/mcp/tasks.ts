@@ -361,15 +361,13 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
         repeat: null,
         gone: false,
       })
-      const moved: Fields = { ...patch, ...over.next, subtasks: undone(to.subtasks) }
-      delete moved.done
+      const moved: Fields = { ...patch, ...over.next, done: false, subtasks: undone(to.subtasks) }
       await keep(env, token.user_id, id, moved)
       return todoOf(id, { ...was, ...moved })
     }
   }
-  if (typeof patch.done === 'boolean' && patch.done !== before.done) {
-    patch.doneAt = patch.done ? Date.now() : null
-  }
+  if (patch.done === before.done) delete patch.done
+  else if (typeof patch.done === 'boolean') patch.doneAt = patch.done ? Date.now() : null
   if (!Object.keys(patch).length) return before
   await keep(env, token.user_id, id, patch)
   return todoOf(id, { ...was, ...patch })

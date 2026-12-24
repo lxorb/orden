@@ -242,6 +242,14 @@ describe('the todos, with Orden closed', () => {
       const done = (await json(key, 'list_tasks', { done: true })).todos.filter((one) => one.id !== id)
       expect(done.map((one) => one.id)).toEqual([copy])
       expect(done[0]).toMatchObject({ done: true, deadline: '2026-11-01', repeat: null })
+      const told = () => {
+        const { stamps } = env.db.prepare('select stamps from inbox_items where id = ?').get(id) as { stamps: string }
+        const of = JSON.parse(stamps) as Record<string, string>
+        return new Set(['start', 'deadline', 'repeat', 'done'].map((one) => of[one])).size
+      }
+      expect(told()).toBe(1)
+      await json(key, 'update_task', { id, start: null, deadline: '2026-11-01', repeat: 'every week', done: false })
+      expect(told()).toBe(2)
     })
     test('counted from when it is done goes from the asker’s today', async () => {
       const key = await connector()
