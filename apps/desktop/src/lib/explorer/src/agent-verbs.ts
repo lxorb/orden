@@ -93,7 +93,6 @@ async function changed(
       workspace.undone.record({ kind: 'outside', op: 'made', path: made })
       await view.reload()
     } else if (to) {
-      await listFolder(to)
       const left = await carry(view, paths, to, op === 'move' ? 'move' : 'copy', { fenced: true, tell })
       if (left.length && !said.length) said.push(`not everything was ${op === 'move' ? 'moved' : 'copied'}`)
     }

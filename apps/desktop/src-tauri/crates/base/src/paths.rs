@@ -1220,6 +1220,16 @@ fn real_past(path: &Path, links: u8) -> PathBuf {
     }
 }
 #[cfg(unix)]
+pub fn disk_of(path: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    path.ancestors().find_map(|one| fs::metadata(one).ok()).map(|one| one.dev())
+}
+#[cfg(windows)]
+pub fn disk_of(_: &Path) -> Option<u64> {
+    None
+}
+#[cfg(unix)]
 pub fn same_entry(one: &Path, other: &Path) -> bool {
     use std::os::unix::fs::MetadataExt as _;
 

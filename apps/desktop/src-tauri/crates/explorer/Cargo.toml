@@ -16,8 +16,10 @@ tauri.workspace = true
 serde.workspace = true
 notify.workspace = true
 
-[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
-trash.workspace = true
+[target.'cfg(target_os = "linux")'.dependencies]
+chrono.workspace = true
+dirs.workspace = true
+percent-encoding.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation.workspace = true
