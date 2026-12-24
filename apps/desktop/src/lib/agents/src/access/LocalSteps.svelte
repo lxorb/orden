@@ -17,6 +17,7 @@
   }
   async function make(event: Event) {
     event.preventDefault()
+    if (made !== 'naming') return
     const asked = { token: null }
     made = asked
     const token = await pane.mint(name)
@@ -60,7 +61,7 @@
             spellcheck="false"
             autocomplete="off"
           />
-          <button class="orden-chip" type="submit" disabled={!name.trim()}>Create a token</button>
+          <button class="orden-chip" type="submit" disabled={!name.trim() || made !== 'naming'}>Create a token</button>
         </form>
       {/if}
     </div>
