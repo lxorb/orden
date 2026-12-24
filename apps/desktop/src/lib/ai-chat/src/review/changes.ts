@@ -19,13 +19,12 @@ export interface Change extends Edit {
   added: number
   removed: number
 }
-export interface NoteChanges {
+interface InNote<T> {
   path: string
   agent: string
-  changes: Change[]
-  added: number
-  removed: number
+  changes: T[]
 }
+export type NoteChanges = InNote<Change> & Pick<Change, 'added' | 'removed'>
 const AGENT = 'orden-'
 export function agentOf(provider: string): string {
   return `${AGENT}${rightsKey(provider)}`
@@ -89,23 +88,23 @@ export function changesOf(
   }
   return changes.sort((one, other) => one.at - other.at)
 }
-export function byNote(changes: readonly Change[]): NoteChanges[] {
-  const notes = new Map<string, NoteChanges>()
+export function inNotes<T extends Edit>(changes: readonly T[]): InNote<T>[] {
+  const notes = new Map<string, InNote<T>>()
   for (const change of changes) {
-    const key = `${change.agent}\n${change.path}`
-    const note = notes.get(key) ?? {
-      path: change.path,
-      agent: change.agent,
-      changes: [],
-      added: 0,
-      removed: 0,
-    }
+    const { path, agent } = change
+    const note = notes.get(`${agent}\n${path}`) ?? { path, agent, changes: [] }
     note.changes.push(change)
-    note.added += change.added
-    note.removed += change.removed
-    notes.set(key, note)
+    notes.set(`${agent}\n${path}`, note)
   }
   return [...notes.values()]
+}
+export function byNote(changes: readonly Change[]): NoteChanges[] {
+  const sum = (these: Change[], of: 'added' | 'removed') => these.reduce((all, one) => all + one[of], 0)
+  return inNotes(changes).map((note) => ({
+    ...note,
+    added: sum(note.changes, 'added'),
+    removed: sum(note.changes, 'removed'),
+  }))
 }
 export function changesSince(changes: readonly Change[], turns: readonly Turn[], turn: string): Change[] {
   const marks = checkpoints(turns).map((one) => one.id)
