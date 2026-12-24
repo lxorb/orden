@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import type { EditorView } from '@codemirror/view'
+import { EditorView } from '@codemirror/view'
 import { expect, test } from 'vitest'
 import '@orden/markdown/eager'
-import { noteView } from '../../test/notes'
+import { noteView, typed } from '../../test/notes'
 
 const NOTE = '# Day\n\nabove\n\n- [ ] buy milk\n- [x] essen (30 min)\n- [x] plain done\n\nbelow\n‸'
 const boxes = (view: EditorView) => [...view.contentDOM.querySelectorAll<HTMLInputElement>('input.orden-checkbox')]
@@ -14,6 +14,14 @@ function typeAfter(view: EditorView, words: string) {
     words += letter
   }
 }
+test('a task whose first word is deleted shows the space before the next, so what is typed there stays apart', () => {
+  const view = noteView('- [ ] «old» words\n')
+  typed(view, '')
+  expect(view.contentDOM.querySelector('.cm-line')?.textContent).toBe(' words')
+  const covered = view.state.facet(EditorView.atomicRanges).map((ranges) => ranges(view))
+  const { head } = view.state.selection.main
+  for (const ranges of covered) ranges.between(head, head, (from, to) => expect(from < head && head < to).toBe(false))
+})
 test.each(['above', 'essen', 'essen (30 min)'])(
   'typing after %j keeps every box, and each still ticks its own line',
   (words) => {
