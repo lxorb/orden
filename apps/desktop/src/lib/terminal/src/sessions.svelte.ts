@@ -52,7 +52,7 @@ import { shellName, shells } from './shells.svelte'
 import { clipboardWrite, type Notice, osc777Notice, osc9Notice } from './signals'
 import { PtySource, type Said, type Source } from './source'
 import { folderAsked, hostIdOf, readSpec, reportedFolder, type Spec, writeSpec } from './spec'
-import { Typing } from './typing'
+import { type Takes, Typing } from './typing'
 import { Whereabouts } from './whereabouts'
 
 const SCROLLBACK = 5000
@@ -93,7 +93,6 @@ class Session implements Fronted, Taker {
   private readonly whereabouts = new Whereabouts()
   private shell = $state.raw<Shell>({ is: 'idle', run: null })
   private onlineKey = ''
-  private screened = false
   private readonly notes: string[] = []
   private mayType = $state(true)
   private applying = false
@@ -147,6 +146,10 @@ class Session implements Fronted, Taker {
   }
   get live(): boolean {
     return !this.online || this.arrival.here
+  }
+  get takes(): Takes {
+    if (!this.online) return 'now'
+    return this.ended ? 'never' : this.arrival.takes
   }
   get offline(): boolean {
     return this.shell.is === 'away'
@@ -452,7 +455,7 @@ class Session implements Fronted, Taker {
       }
     }
     if (this.arrival.failure !== null) return { why: this.arrival.failure, lasting: true }
-    if (this.offline || !this.live || this.arrival.relinking) {
+    if (this.offline || !this.live || this.takes === 'later') {
       return { why: 'it is not connected to its machine', lasting: false }
     }
     if (this.ended) return { why: 'its shell ended', lasting: false }
@@ -688,18 +691,17 @@ class Session implements Fronted, Taker {
     } else if ('machine' in what) {
       marks.set(this.tab.id, what.machine)
       this.arrival.machine(what.machine, what.reason)
-      void this.typing.send()
+      this.settled()
     } else if ('link' in what) {
       this.arrival.relink(what.link ? 'up' : 'down')
-      void this.typing.send()
-    } else if ('connected' in what) {
-      this.arrival.linkedNow(what.connected)
-      if (what.connected && this.screened) this.landed()
-    } else if ('typing' in what) this.mayType = what.typing
+      this.settled()
+    } else if ('connected' in what) this.arrival.linkedNow(what.connected)
+    else if ('typing' in what) this.mayType = what.typing
     else if ('writer' in what) this.writer = what.writer
     else if ('held' in what) {
       if (what.held) this.arrival.held(what.held)
       else this.arrival.unheld()
+      this.settled()
     } else if ('note' in what) {
       if (this.live) this.say(what.note)
       else this.notes.push(what.note)
@@ -711,9 +713,11 @@ class Session implements Fronted, Taker {
     }
   }
   private landed() {
-    this.screened = true
     this.arrival.arrived()
-    for (const note of this.notes.splice(0)) this.say(note)
+    this.settled()
+  }
+  private settled() {
+    if (this.live) for (const note of this.notes.splice(0)) this.say(note)
     void this.typing.send()
   }
   private screen(screen: Extract<Said, { screen: string }>) {
