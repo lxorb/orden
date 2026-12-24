@@ -122,6 +122,9 @@ const tracking = ViewPlugin.define((view) => {
         }
       }
     },
+    docViewUpdate() {
+      for (const table of live) if (table.editor === view) table.settle()
+    },
   }
 })
 export const tableTracking: Extension = [leaving, tracking, tablesKeptApart]
