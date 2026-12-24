@@ -321,16 +321,16 @@ class Settings {
     ]
     const chosen = options.length === 1 ? options[0]?.id : await prompt.choose({ title: label, options })
     if (chosen === 'oauth' && oauth) await this.signIn(provider, oauth.at)
-    else if (chosen === 'remove') await this.keyed(() => invoke('opencode_key_remove', { provider }))
+    else if (chosen === 'remove') await this.keyed(provider, null)
     else if (chosen === 'key') {
       const said = await prompt.ask({ title: `${label} API key`, placeholder: 'Paste the key', confirmLabel: 'Save' })
       const key = said?.trim()
-      if (key) await this.keyed(() => invoke('opencode_key_set', { provider, key }))
+      if (key) await this.keyed(provider, key)
     }
   }
-  private keyed(change: () => Promise<unknown>): Promise<void> {
+  private keyed(provider: string, key: string | null): Promise<void> {
     return this.trying(async () => {
-      await change()
+      await invoke('opencode_key', { provider, key })
       await this.lookKeys()
       await reconfigureOpenCode(modes.opencode)
       this.providers = await opencode.providers()

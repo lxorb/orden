@@ -189,15 +189,13 @@ fn ended_hung(report: &Report) -> bool {
     report.killed == Some(true) && matches!(report.kind.as_str(), "freeze" | "engine")
 }
 #[tauri::command(async)]
-pub fn crash_report_sent(id: String) -> Result<(), String> {
-    let dir = dir().ok_or_else(|| "crash reports are not kept here".to_owned())?;
-    report::drop_in(&dir, &id)?;
+pub fn crash_report_done(id: String, sent: bool) -> Result<(), String> {
+    if sent {
+        let dir = dir().ok_or_else(|| "crash reports are not kept here".to_owned())?;
+        report::drop_in(&dir, &id)?;
+    }
     CLAIMED.held().remove(&id);
     Ok(())
-}
-#[tauri::command(async)]
-pub fn crash_report_unsent(id: String) {
-    CLAIMED.held().remove(&id);
 }
 fn first_js(said: String) -> bool {
     let mut seen = JS_SEEN.held();
