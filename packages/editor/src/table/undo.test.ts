@@ -146,6 +146,9 @@ test('an undo in a cell of an edit above the table keeps the view on the table',
   view.dispatch({ changes: { from: 0, insert: pasted }, userEvent: 'input.paste' })
   forceParsing(view, view.state.doc.length, 10_000)
   const start = view.state.doc.toString().indexOf('| a')
+  const cell = [...view.dom.querySelectorAll<HTMLElement>('td')].find((one) => one.textContent === '1')
+  if (!cell) throw new Error('the table drew no cell holding 1')
+  cell.focus()
   const anchored = view as unknown as {
     viewState: { scrollAnchorAt: (top: number) => { from: number; top: number } }
   }
@@ -154,9 +157,6 @@ test('an undo in a cell of an edit above the table keeps the view on the table',
     anchored.viewState.scrollAnchorAt = anchorAt
     return { ...anchorAt(top), from: start, top: 0 }
   }
-  const cell = [...view.dom.querySelectorAll<HTMLElement>('td')].find((one) => one.textContent === '1')
-  if (!cell) throw new Error('the table drew no cell holding 1')
-  cell.focus()
   const scroll = (EditorView.scrollIntoView(0) as unknown as { type: StateEffectType<unknown> }).type
   const from = seen.length
   press(cell)

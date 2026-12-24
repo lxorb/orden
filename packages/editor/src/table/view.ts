@@ -15,6 +15,7 @@ import { fold } from '@orden/rooms/fold'
 import { type LinkParts, linkPartsAt } from '../link-edit'
 import { linkOpener, MAC, modifier } from '../links'
 import { followFootnote, footnoteRef } from '../live-preview/footnotes'
+import { caretWaits } from '../live-preview/reveal'
 import type { Span } from '../nodes'
 import { tagOpener } from '../tag-press'
 import { embedClicks } from '../web-frame'
@@ -505,6 +506,7 @@ export class TableView {
     if (state.selection.ranges.length === 1 && main.empty && main.head === beside) return
     this.editor.dispatch({
       selection: { anchor: beside },
+      effects: caretWaits.of(null),
       annotations: [tableWrite.of(true), Transaction.addToHistory.of(false)],
     })
   }
@@ -812,6 +814,7 @@ export class TableView {
     cell.addEventListener('focus', () => {
       this.composing = false
       if (!this.range) this.showSource(cell)
+      this.editor.dispatch({ effects: caretWaits.of(null) })
     })
     cell.addEventListener('blur', () => {
       const passed = { range: this.writes ?? null, whole: () => null }

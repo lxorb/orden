@@ -1,7 +1,7 @@
 import { Annotation, type ChangeSet, type ChangeSpec, EditorState, type Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { enclosingNamed, nodeAt, type Span, treeTo } from '../nodes'
-import { noReveal, overlaps } from '../live-preview/reveal'
+import { caretWaits, noReveal, overlaps } from '../live-preview/reveal'
 import { tableLead, type TableModel, unled } from './model'
 
 export interface CellAddress {
@@ -124,7 +124,7 @@ export function writingTable<T>(run: () => T): T {
   }
 }
 export const tableWrites = EditorState.transactionExtender.of(() =>
-  writing ? { annotations: tableWrite.of(true) } : null,
+  writing ? { annotations: tableWrite.of(true), effects: caretWaits.of(null) } : null,
 )
 const OWN_EDITS = ['input', 'delete', 'move']
 const pipeless = (text: string): boolean => {

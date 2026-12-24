@@ -186,6 +186,24 @@ describe('a cell being typed in, while the note is edited elsewhere', () => {
     expect(now.textContent).toBe('cxyzandle iris')
     expect(selectionIn(now)).toEqual({ from: from && from + 3, to: to + 3 })
   })
+  test.each([
+    ['in a cell written in', true],
+    ['in a cell only entered', false],
+  ])('stays a table %s while another pane writes on the blank line the caret waits on', async (_, writes) => {
+    const shared = new SharedDoc(TABLE)
+    const view = note(shared)
+    view.dispatch({ selection: { anchor: TABLE.indexOf('\nend') } })
+    if (writes) typeInCell(view)
+    else cellHolding(view, '1').focus()
+    const at = shared.text.toString().indexOf('\nend')
+    shared.edit([{ from: at, to: at, insert: '| 3 | 4 |' }])
+    await settled()
+    expect(cellHolding(view, '4')).toBeTruthy()
+    expect(document.activeElement).toBe(firstCell(view))
+    expect(firstCell(view)?.textContent).toBe(writes ? '1x' : '1')
+    view.focus()
+    expect(firstCell(view)).toBeNull()
+  })
   test('keeps its words and its caret when the note is changed above and below the table at once', async () => {
     const shared = new SharedDoc(TABLE)
     const view = note(shared)

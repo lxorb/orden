@@ -1,8 +1,9 @@
 import { untilLoaded } from '@orden/contracts'
 import { syntaxTree } from '@codemirror/language'
-import type { Extension, SelectionRange } from '@codemirror/state'
+import { type Extension, type SelectionRange, Transaction } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { door } from '@orden/markdown/door'
+import { waitingCaret } from '../live-preview/reveal'
 import { OrdenWidget } from '../live-preview/widget'
 import { trustChanged } from '../markup'
 import { noteIndex } from '../wikilink/notes'
@@ -67,8 +68,11 @@ const leaving = ViewPlugin.define(
   }),
   {
     eventHandlers: {
-      focus() {
+      focus(_event, editor) {
         this.place = null
+        const { state } = editor
+        if (state.field(waitingCaret, false))
+          editor.dispatch({ selection: state.selection, annotations: Transaction.addToHistory.of(false) })
       },
     },
   },

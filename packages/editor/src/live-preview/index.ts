@@ -11,7 +11,7 @@ import { dropSpacing, pointerSnap } from './snap'
 import { tableWrites } from '../table/navigation'
 import { tableTracking } from '../table/widget'
 import { itemStart } from './item-start'
-import { foundMatch } from './reveal'
+import { foundMatch, waitingCaret } from './reveal'
 
 export function livePreview(): Extension {
   return [
@@ -21,6 +21,7 @@ export function livePreview(): Extension {
     pointerSnap,
     itemStart,
     foundMatch,
+    waitingCaret,
     dropSpacing,
     livePreviewDecorations,
     blockDecorations,
