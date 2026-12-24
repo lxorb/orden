@@ -8,12 +8,12 @@ import {
   inOneColour,
   LUCIDE,
   MASKED,
-  rankIcons,
   readIcon,
   SITE_ICONS,
   takesTint,
   writtenIcon,
 } from '../../ui-kit/src/api'
+import { rankIcons } from './api'
 import { notoOutlines } from '../../../../emoji-outlines'
 import { BESIDE, LOOSE, SAME } from './flat-colour-places'
 import {

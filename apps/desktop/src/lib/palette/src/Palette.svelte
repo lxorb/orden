@@ -15,7 +15,7 @@
   import { links } from '../../link-index/src/api'
   import { FileMark, SpaceMark, TabMark } from '../../marks/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { frecency, MOST_PLACES, pieces, ranked } from '../../matching/src/api'
+  import { frecency, MOST_PLACES, pieces, ranked, recentFirst } from '../../matching/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { fade, isDesktop, LAYER, relativeTo, samePath, scale } from '../../platform/src/api'
   import { noteBehind, protection } from '../../protect/src/api'
@@ -28,7 +28,6 @@
     layer,
     Lit,
     OUTLINE_MARK,
-    recentFirst,
     scrollbar,
     SEARCH_MARK,
     UnsavedDot,

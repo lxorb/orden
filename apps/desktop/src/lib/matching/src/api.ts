@@ -1,4 +1,5 @@
 export { frecency } from './frecency'
+export { fuzzy, rank, recentFirst } from './fuzzy'
 export { fuzzyFolded } from './match'
 export { pieces } from './pieces'
 export { type Candidate, type Kind, LONGEST, MOST, MOST_PLACES, ranked } from './rank'

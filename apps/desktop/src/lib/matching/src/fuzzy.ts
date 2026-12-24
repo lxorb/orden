@@ -23,10 +23,6 @@ export function walked(needle: string, haystack: string, first: number, at?: num
   }
   return score
 }
-export function fuzzyAny(query: string, texts: readonly string[]): number | null {
-  if (query) return foldedAny(foldName(query), texts)
-  return texts.length ? 0 : null
-}
 function foldedAny(folded: string, texts: readonly string[]): number | null {
   let best: number | null = null
   for (const text of texts) {

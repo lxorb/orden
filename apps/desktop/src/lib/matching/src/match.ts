@@ -1,5 +1,5 @@
 import { foldName } from '@orden/markdown/links'
-import { walked } from '../../ui-kit/src/api'
+import { walked } from './fuzzy'
 
 const startsWord = (haystack: string, at: number) => at === 0 || /[\s/\\_.-]/.test(haystack.charAt(at - 1))
 function bestStart(needle: string, haystack: string): { score: number; first: number } | null {
