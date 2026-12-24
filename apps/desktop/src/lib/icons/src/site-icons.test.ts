@@ -33,6 +33,7 @@ vi.mock('../../accounts/src/client', () => ({
       })
     },
     forgetSites: (_token: string, which: unknown) => {
+      if (server.refuse) return Promise.reject(server.refuse)
       server.forgot.push(which)
       return Promise.resolve({ ok: true })
     },
@@ -167,6 +168,25 @@ describe('the list when the account changes', () => {
     await telling
     expect(siteIcons.list).toEqual([])
   })
+})
+test('what was cleared while the account was out of reach is cleared there before anything else is asked of it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(Date.now() + 30 * 60_000)
+    server.sites = [{ site: 'one.dev', label: 'One', seen: 9, hash: null }]
+    server.refuse = new TypeError('Failed to fetch')
+    await siteIcons.forgetSince(5)
+    await siteIcons.forgetSince(7)
+    await siteIcons.refresh()
+    expect(siteIcons.list).toEqual([])
+    server.refuse = null
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    await siteIcons.refresh()
+    expect(server.forgot).toEqual([{ since: 5 }])
+  } finally {
+    server.refuse = null
+    vi.useRealTimers()
+  }
 })
 describe('a service from before the Web icons', () => {
   test('is asked once, says nothing to anybody, and the picker leaves the section out', async () => {

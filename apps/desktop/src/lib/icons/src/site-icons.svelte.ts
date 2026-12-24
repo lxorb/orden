@@ -1,5 +1,5 @@
 import { account, api, type SignIn } from '../../accounts/src/api'
-import { isNumber, isRecord, isString, Kept } from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept, quietly } from '../../platform/src/api'
 
 const MOST_SITES = 300
 const MOST_TEXT = 1024 * 1024
@@ -70,6 +70,7 @@ async function draws(picture: string): Promise<boolean> {
 }
 class SiteIcons {
   private readonly kept = new Kept('orden:site-icons', readList)
+  private readonly owed = new Kept('orden:site-icons-cleared', (value) => (isNumber(value) ? value : null))
   get list(): HeldSite[] {
     return this.kept.value
   }
@@ -111,10 +112,17 @@ class SiteIcons {
     this.asking = this.fetch(me).finally(() => (this.asking = null))
     return this.asking
   }
+  private async clearedThere(me: SignIn) {
+    const since = this.owed.value
+    if (since === null) return
+    await api.forgetSites(me, { since })
+    if (me.stands()) this.owed.change((now) => (now === since ? null : now))
+  }
   private async fetch(me: SignIn) {
     const clearing = this.cleared
     let sites
     try {
+      await this.clearedThere(me)
       sites = (await api.siteIcons(me)).sites
     } catch (error) {
       if (me.stands()) this.failed(error)
@@ -147,6 +155,7 @@ class SiteIcons {
     this.told.set(site, said)
     const clearing = this.cleared
     try {
+      await this.clearedThere(me)
       const { site: row } = await api.sawSite(me, { site, label, icon, seen: Date.now() })
       if (!row) return
       const was = this.list.find((one) => one.site === row.site)
@@ -167,6 +176,7 @@ class SiteIcons {
   }
   forgetAccount() {
     this.kept.change(() => [])
+    this.owed.change(() => null)
     this.told.clear()
     this.asked = 0
     this.asking = null
@@ -177,7 +187,10 @@ class SiteIcons {
     this.cleared += 1
     this.kept.change((list) => list.filter((one) => one.seen < since))
     this.told.clear()
-    if (account.me) await api.forgetSites(account.me, { since }).catch(() => undefined)
+    const { me } = account
+    if (!me) return
+    this.owed.change((was) => Math.min(was ?? since, since))
+    await this.clearedThere(me).catch(quietly)
   }
 }
 export const siteIcons = new SiteIcons()
