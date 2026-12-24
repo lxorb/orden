@@ -32,14 +32,14 @@
     onchange={switched}
   />
   {#each content.mailboxes as mailbox (mailbox)}
-    <div class="line">
-      <span class="label">Forwards to</span>
-      <span class="value orden-one-line">{mailbox}</span>
+    <div class="pass-line">
+      <span class="label orden-quiet">Forwards to</span>
+      <span class="orden-one-line">{mailbox}</span>
     </div>
   {/each}
   {#if stats}
     <div class="stats" data-alias-stats>
-      <span class="when">{stats.days === null ? 'All time' : `Last ${String(stats.days)} days`}</span>
+      <span class="orden-quiet">{stats.days === null ? 'All time' : `Last ${String(stats.days)} days`}</span>
       <span><strong>{stats.forwarded}</strong> forwarded</span>
       <span><strong>{stats.replied}</strong> replied</span>
       <span><strong>{stats.blocked}</strong> blocked</span>
@@ -52,24 +52,8 @@
   .pass-card > :global(:not(:first-child)) {
     border-top: 1px solid var(--line);
   }
-  .line {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--row-height);
-    padding: var(--space-2) var(--space-3);
-    font-size: var(--text-row);
-  }
-  .label,
-  .when {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .label {
     flex: 1;
-  }
-  .value {
-    color: var(--text);
   }
   .stats {
     display: flex;

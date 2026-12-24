@@ -1,9 +1,9 @@
 <script lang="ts">
   import { brandOf, shortExpiry } from '@orden/pass/card'
   import { CARD_BRANDS, type Card } from '@orden/pass/types'
-  import { Select } from '../../ui-controls/src/api'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
+  import EditPick from './EditPick.svelte'
   import { FIELD_ICONS, brandLabel } from '../../pass-sync/src/api'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
@@ -32,19 +32,17 @@
     mono
     oninput={numberTyped}
   />
-  <div class="pass-pick is-indented orden-edit-row" style:--pick="min(12rem, 50%)">
-    <span class="pass-label">Card type</span>
-    <Select
-      plain
-      label="Card type"
-      value={content.brand}
-      options={brands}
-      onchange={(value: string) => {
-        content.brand = CARD_BRANDS.find((brand) => brand === value) ?? 'other'
-        oninput()
-      }}
-    />
-  </div>
+  <EditPick
+    label="Card type"
+    value={content.brand}
+    options={brands}
+    width="min(12rem, 50%)"
+    indented
+    onchange={(value: string) => {
+      content.brand = CARD_BRANDS.find((brand) => brand === value) ?? 'other'
+      oninput()
+    }}
+  />
   <EditField
     label="Expiration date"
     icon={FIELD_ICONS.expiry}

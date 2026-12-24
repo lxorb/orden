@@ -1,7 +1,6 @@
 <script lang="ts">
   import { pinIn } from '@orden/pass/device'
   import { deviceName } from '../../owner-check/src/api'
-  import { Select } from '../../ui-controls/src/api'
   import {
     clearWord,
     CLIPBOARD_CLEAR,
@@ -17,6 +16,7 @@
   import { Doing } from './doing.svelte'
   import { downloadRecovery } from './recovery'
   import { secret } from './secret'
+  import SelectRow from './SelectRow.svelte'
 
   let choosingPin = $state(false)
   let pin = $state('')
@@ -64,17 +64,14 @@
 </script>
 
 <div class="pass-stack">
-  <div class="orden-setting row">
-    <span class="name">Unlock with</span>
-    <Select
-      label="Unlock with"
-      value={choosingPin ? 'pin' : pass.settings.lock}
-      options={ways}
-      onchange={(value: string) => chooseWay(value as LockWay)}
-    />
-  </div>
+  <SelectRow
+    label="Unlock with"
+    value={choosingPin ? 'pin' : pass.settings.lock}
+    options={ways}
+    onchange={(value: string) => chooseWay(value as LockWay)}
+  />
   {#if choosingPin}
-    <form class="orden-setting row" onsubmit={keptPin}>
+    <form class="orden-setting pass-row" onsubmit={keptPin}>
       <span class="name">New PIN</span>
       <input class="orden-field is-value" {...secret('New PIN', 'off')} inputmode="numeric" bind:value={pin} />
       <button class="orden-chip" type="submit" disabled={doing.busy || pin === ''}>Use PIN</button>
@@ -84,29 +81,23 @@
       try every PIN.
     </p>
   {/if}
-  <div class="orden-setting row">
-    <span class="name">Lock after</span>
-    <Select
-      label="Lock after"
-      value={String(pass.settings.relockAfter)}
-      options={RELOCK_AFTER.map((one) => ({ value: String(one), label: relockWord(one) }))}
-      onchange={(value: string) => pass.setSetting('relockAfter', Number(value) as RelockAfter)}
-    />
-  </div>
-  <div class="orden-setting row">
-    <span class="name">Clear clipboard after</span>
-    <Select
-      label="Clear clipboard after"
-      value={String(pass.settings.clipboardClear)}
-      options={CLIPBOARD_CLEAR.map((one) => ({ value: String(one), label: clearWord(one) }))}
-      onchange={(value: string) => pass.setSetting('clipboardClear', Number(value) as ClipboardClear)}
-    />
-  </div>
+  <SelectRow
+    label="Lock after"
+    value={String(pass.settings.relockAfter)}
+    options={RELOCK_AFTER.map((one) => ({ value: String(one), label: relockWord(one) }))}
+    onchange={(value: string) => pass.setSetting('relockAfter', Number(value) as RelockAfter)}
+  />
+  <SelectRow
+    label="Clear clipboard after"
+    value={String(pass.settings.clipboardClear)}
+    options={CLIPBOARD_CLEAR.map((one) => ({ value: String(one), label: clearWord(one) }))}
+    onchange={(value: string) => pass.setSetting('clipboardClear', Number(value) as ClipboardClear)}
+  />
 </div>
 {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
 
 <h3 class="orden-section">Pass password</h3>
-<div class="pass-stack padded">
+<div class="pass-stack is-padded">
   {#if changing}
     <ChangePassword ondone={() => (changing = false)} oncancel={() => (changing = false)} />
   {:else}
@@ -121,7 +112,7 @@
 </div>
 
 <h3 class="orden-section">Recovery key</h3>
-<div class="pass-stack padded">
+<div class="pass-stack is-padded">
   {#if recovery}
     <output class="code" dir="ltr">{recovery}</output>
     <div class="buttons orden-acts">
@@ -151,15 +142,6 @@
 </div>
 
 <style>
-  .pass-stack.padded {
-    padding: var(--space-2) var(--space-3);
-  }
-  .row {
-    padding: var(--space-1) var(--space-3);
-  }
-  .row + .row {
-    border-top: 1px solid var(--line);
-  }
   .hint {
     margin: 0;
     padding: 0 var(--space-3) var(--space-2);

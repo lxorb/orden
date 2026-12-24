@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { FieldKind, Section } from '@orden/pass/types'
   import AddField from './AddField.svelte'
+  import EditCard from './EditCard.svelte'
   import FieldsEdit from './FieldsEdit.svelte'
   import Shed from './Shed.svelte'
   import { newField, newSection } from '../../pass-sync/src/api'
@@ -25,9 +26,7 @@
       <Shed label="Remove section" onclick={() => removeSection(section.id)} />
     </div>
     {#if section.fields.length}
-      <div class="pass-stack">
-        <FieldsEdit bind:fields={section.fields} {oninput} />
-      </div>
+      <EditCard><FieldsEdit bind:fields={section.fields} {oninput} /></EditCard>
     {/if}
     <AddField
       onadd={(kind: FieldKind) => {
@@ -68,9 +67,6 @@
   }
   .name:focus {
     color: var(--text-strong);
-  }
-  .pass-stack > :global(:not(:first-child)) {
-    border-top: 1px solid var(--line);
   }
   .add {
     align-self: flex-start;

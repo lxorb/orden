@@ -1,12 +1,12 @@
 <script lang="ts">
   import AtSign from 'lucide/dist/esm/icons/at-sign.mjs'
   import { message } from '../../ui-kit/src/api'
-  import { Select } from '../../ui-controls/src/api'
   import { type AliasAccount, aliasClient, type AliasOptions, type AliasService, pass } from '../../pass-sync/src/api'
   import { arrived } from './arrived'
   import { Doing } from './doing.svelte'
   import Glyph from './Glyph.svelte'
   import { secret } from './secret'
+  import SelectRow from './SelectRow.svelte'
 
   const NAMES: Record<AliasService, string> = { simplelogin: 'SimpleLogin', addy: 'addy.io' }
   let account = $state.raw<AliasAccount | null>(null)
@@ -62,50 +62,41 @@
 </script>
 
 {#if read && account}
-  <div class="card pass-stack">
-    <div class="orden-setting row">
+  <div class="pass-stack is-divided">
+    <div class="orden-setting pass-row">
       <span class="mark"><Glyph icon={AtSign} /></span>
       <span class="name">{NAMES[account.provider]}</span>
       <button class="orden-chip" type="button" onclick={disconnect}>Disconnect</button>
     </div>
     {#if options}
       {#if options.mailboxes.length}
-        <div class="orden-setting row">
-          <span class="name">Default mailbox</span>
-          <Select
-            label="Default mailbox"
-            value={account.mailbox ?? options.mailboxes.find((one) => one.isDefault)?.id ?? ''}
-            options={options.mailboxes.map((one) => ({ value: one.id, label: one.email }))}
-            onchange={(value: string) => chose({ mailbox: value })}
-          />
-        </div>
+        <SelectRow
+          label="Default mailbox"
+          value={account.mailbox ?? options.mailboxes.find((one) => one.isDefault)?.id ?? ''}
+          options={options.mailboxes.map((one) => ({ value: one.id, label: one.email }))}
+          onchange={(value: string) => chose({ mailbox: value })}
+        />
       {/if}
       {#if options.suffixes.length}
-        <div class="orden-setting row">
-          <span class="name">Default domain</span>
-          <Select
-            label="Default domain"
-            value={options.suffixes.find((one) => one.label === account?.suffix)?.label ??
-              options.suffixes[0]?.label ??
-              ''}
-            options={options.suffixes.map((one) => ({ value: one.label, label: one.label }))}
-            onchange={(value: string) => chose({ suffix: value })}
-          />
-        </div>
+        <SelectRow
+          label="Default domain"
+          value={options.suffixes.find((one) => one.label === account?.suffix)?.label ??
+            options.suffixes[0]?.label ??
+            ''}
+          options={options.suffixes.map((one) => ({ value: one.label, label: one.label }))}
+          onchange={(value: string) => chose({ suffix: value })}
+        />
       {/if}
     {/if}
   </div>
 {:else if read}
-  <form class="card pass-stack" onsubmit={connect}>
-    <div class="orden-setting row">
-      <span class="name">Alias service</span>
-      <Select
-        label="Alias service"
-        value={provider}
-        options={providers}
-        onchange={(value: string) => (provider = value === 'addy' ? 'addy' : 'simplelogin')}
-      />
-    </div>
+  <form class="pass-stack is-divided" onsubmit={connect}>
+    <SelectRow
+      label="Alias service"
+      value={provider}
+      options={providers}
+      onchange={(value: string) => (provider = value === 'addy' ? 'addy' : 'simplelogin')}
+    />
     <div class="key">
       <input class="orden-field is-value" {...secret('API key', 'off')} bind:value={key} />
       <button
@@ -123,15 +114,6 @@
 {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
 
 <style>
-  .card {
-    margin: 0;
-  }
-  .card > :global(:not(:first-child)) {
-    border-top: 1px solid var(--line);
-  }
-  .row {
-    padding: var(--space-1) var(--space-3);
-  }
   .mark {
     display: grid;
     place-items: center;

@@ -48,7 +48,7 @@
 
 <Sheet open={asked !== null} title={editing ? 'Edit vault' : 'New vault'} onclose={ui.close}>
   {#snippet mark()}<VaultMark color={form.color} icon={form.icon} mark={form.mark} />{/snippet}
-  <form class="vault-form" onsubmit={kept}>
+  <form class="pass-form is-sheet" onsubmit={kept}>
     <input class="orden-field is-value" placeholder="Name" aria-label="Name" bind:value={form.name} data-lands />
     <input
       class="orden-field is-value"
@@ -92,12 +92,6 @@
 </Sheet>
 
 <style>
-  .vault-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: 0 var(--space-2) var(--space-2);
-  }
   .orden-section {
     margin: var(--space-2) 0 0;
   }

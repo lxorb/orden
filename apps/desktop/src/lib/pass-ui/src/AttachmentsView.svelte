@@ -1,14 +1,12 @@
 <script lang="ts">
   import type { Item } from '@orden/pass/types'
   import Download from 'lucide/dist/esm/icons/download.mjs'
-  import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { message } from '../../ui-kit/src/api'
-  import { readableSize } from '../../accounts/src/api'
   import { mayEditItem, pass, passSync, refusedWord, savedAttachment, sure } from '../../pass-sync/src/api'
   import { arrived } from './arrived'
   import Act from './Act.svelte'
-  import Glyph from './Glyph.svelte'
+  import AttachmentLine from './AttachmentLine.svelte'
 
   const { item }: { item: Item } = $props()
   let busy = $state<string | null>(null)
@@ -56,10 +54,7 @@
   <section class="pass-card" aria-label="Attachments">
     <h3 class="orden-section">Attachments</h3>
     {#each item.attachments as file (file.id)}
-      <div class="line" data-file={file.name}>
-        <Glyph icon={Paperclip} />
-        <span class="name orden-one-line">{file.name}</span>
-        <span class="meta">{readableSize(file.size)}</span>
+      <AttachmentLine name={file.name} size={file.size}>
         <Act
           icon={Download}
           label="Download {file.name}"
@@ -71,7 +66,7 @@
         {#if editable}
           <Act icon={X} label="Remove {file.name}" title="Remove" onclick={() => void remove(file.id, file.name)} />
         {/if}
-      </div>
+      </AttachmentLine>
       {@const reason = refused.get(file.id)}
       {#if reason}<p class="wrong orden-wrong" role="alert">{refusedWord(reason)}</p>{/if}
     {/each}
@@ -80,25 +75,6 @@
 {/if}
 
 <style>
-  .line {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--row-height);
-    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-    font-size: var(--text-row);
-    color: var(--text);
-  }
-  .line + .line {
-    border-top: 1px solid var(--line);
-  }
-  .name {
-    flex: 1;
-  }
-  .meta {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .wrong {
     padding: var(--space-2) var(--space-3);
   }

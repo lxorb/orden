@@ -7,6 +7,7 @@
   import { dur, fade } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
+  import Act from './Act.svelte'
   import AdoptSheet from './AdoptSheet.svelte'
   import { asked, pass, PassUi, flagName } from '../../pass-sync/src/api'
   import ChangePassword from './ChangePassword.svelte'
@@ -180,15 +181,7 @@
           <main class="column item" class:is-wide={wide}>
             {#if wide && columns === 1}
               <div class="wide-column">
-                <button
-                  class="orden-glyph"
-                  type="button"
-                  aria-label="Back"
-                  title="Back"
-                  onclick={() => (ui.column = 'side')}
-                >
-                  <Glyph icon={ArrowLeft} />
-                </button>
+                <Act icon={ArrowLeft} label="Back" onclick={() => (ui.column = 'side')} />
                 <div class="wide-body">{@render wideColumn()}</div>
               </div>
             {:else if wide}
@@ -280,7 +273,7 @@
     flex-direction: column;
     height: 100%;
   }
-  .wide-column > .orden-glyph {
+  .wide-column > :global(.orden-glyph) {
     flex: none;
     margin: var(--space-2) var(--space-2) 0;
   }
@@ -306,24 +299,38 @@
     display: flex;
     flex-direction: column;
   }
+  :global(.pass-stack.is-divided > :not(:first-child)),
+  :global(.pass-line + .pass-line),
+  :global(.pass-row + .pass-row) {
+    border-top: 1px solid var(--line);
+  }
+  :global(.pass-stack.is-padded) {
+    padding: var(--space-2) var(--space-3);
+  }
+  :global(.pass-line) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--row-height);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-row);
+  }
+  :global(.orden-setting.pass-row) {
+    padding: var(--space-1) var(--space-3);
+  }
+  :global(.orden-setting.pass-row.is-roomy) {
+    padding: var(--space-2) var(--space-3);
+  }
+  :global(.pass-form) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  :global(.pass-form.is-sheet) {
+    padding: 0 var(--space-2) var(--space-2);
+  }
   :global(.pass-label) {
     font-size: var(--text-xs);
     color: var(--muted);
-  }
-  :global(.pass-pick) {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-  }
-  :global(.pass-pick > .pass-label) {
-    flex: 1;
-  }
-  :global(.pass-pick.is-indented > .pass-label) {
-    padding-inline-start: calc(var(--icon-md) + var(--space-2));
-  }
-  :global(.pass-pick > .pass-label + :last-child) {
-    flex: none;
-    width: var(--pick);
   }
 </style>

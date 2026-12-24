@@ -78,11 +78,11 @@
         {#each rows as link (link.id)}
           {@const item = itemOf(link)}
           {@const over = isExpired(link, now)}
-          <div class="orden-setting row" role="listitem" data-link={link.id} class:is-over={over}>
+          <div class="orden-setting row pass-row is-roomy" role="listitem" data-link={link.id} class:is-over={over}>
             {#if item}<ItemMark content={item.content} />{/if}
             <span class="what">
-              <span class="name">{item ? item.content.title || 'Untitled' : 'Deleted item'}</span>
-              <span class="meta">
+              <span class="name orden-one-line">{item ? item.content.title || 'Untitled' : 'Deleted item'}</span>
+              <span class="meta orden-quiet">
                 <span data-expires>{over ? 'Expired' : expiresIn(link.expires, now)}</span>
                 <span data-views>{viewsWord(link)}</span>
               </span>
@@ -112,10 +112,6 @@
   }
   .row {
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-  }
-  .row + .row {
-    border-top: 1px solid var(--line);
   }
   .what {
     flex: 1;
@@ -125,16 +121,11 @@
   }
   .name {
     color: var(--text-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .meta {
     display: flex;
     flex-wrap: wrap;
     column-gap: var(--space-2);
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
   .is-over .name {
     color: var(--muted);

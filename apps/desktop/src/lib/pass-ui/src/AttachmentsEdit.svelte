@@ -3,10 +3,10 @@
   import type { Attachment } from '@orden/pass/types'
   import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
-  import { readableSize } from '../../accounts/src/api'
   import { chooseFiles } from '../../ui-controls/src/api'
   import { newId, type Picked } from '../../pass-sync/src/api'
   import Act from './Act.svelte'
+  import AttachmentLine from './AttachmentLine.svelte'
   import Glyph from './Glyph.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the lists are bindable, and a $props() pattern cannot be split */
@@ -52,10 +52,7 @@
 </script>
 
 {#snippet line(name: string, size: number, remove: () => void)}
-  <div class="line">
-    <Glyph icon={Paperclip} />
-    <span class="name">{name}</span>
-    <span class="meta">{readableSize(size)}</span>
+  <AttachmentLine {name} {size}>
     <Act
       icon={X}
       label="Remove {name}"
@@ -65,7 +62,7 @@
         oninput()
       }}
     />
-  </div>
+  </AttachmentLine>
 {/snippet}
 
 <section
@@ -103,28 +100,6 @@
   .files.over {
     outline: var(--drop-ring);
     outline-offset: 2px;
-  }
-  .line {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--row-height);
-    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-    font-size: var(--text-row);
-  }
-  .line + .line {
-    border-top: 1px solid var(--line);
-  }
-  .name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .meta {
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
   .attach {
     align-self: flex-start;

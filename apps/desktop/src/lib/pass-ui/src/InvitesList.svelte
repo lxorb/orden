@@ -48,12 +48,12 @@
         {#if meta}<VaultMark color={meta.color} icon={meta.icon} mark={meta.mark} />{/if}
         <span class="what">
           <span class="name">{meta?.name ?? 'A shared vault'}</span>
-          <span class="meta">{fromOf(invite)} invited you: {roleName(invite.role)}</span>
+          <span class="orden-quiet">{fromOf(invite)} invited you: {roleName(invite.role)}</span>
           {#if codes[invite.vault]}
-            <span class="meta" data-inviter-code>Their safety code: {codes[invite.vault] ?? ''}</span>
+            <span class="orden-quiet" data-inviter-code>Their safety code: {codes[invite.vault] ?? ''}</span>
           {/if}
           {#if invite.key === null}
-            <span class="meta">Waiting for them to confirm you</span>
+            <span class="orden-quiet">Waiting for them to confirm you</span>
           {/if}
         </span>
         <div class="buttons">
@@ -107,10 +107,6 @@
   .name {
     color: var(--text-strong);
     font-weight: var(--weight-strong);
-  }
-  .meta {
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
   .buttons {
     display: flex;

@@ -29,11 +29,11 @@
   <section class="pass-card" aria-label="Passkeys">
     <h3 class="orden-section">Passkeys</h3>
     {#each content.passkeys as key (key.id)}
-      <div class="line" data-passkey={key.rpId}>
+      <div class="line pass-line" data-passkey={key.rpId}>
         <Glyph icon={KeyRound} />
         <span class="words">
-          <span class="user">{key.userName || key.userDisplayName || 'Passkey'}</span>
-          <span class="meta"
+          <span class="orden-one-line">{key.userName || key.userDisplayName || 'Passkey'}</span>
+          <span class="orden-quiet"
             ><Facts
               parts={[key.rpName || key.rpId, key.created ? localDate(key.created, { dateStyle: 'medium' }) : '']}
             /></span
@@ -54,30 +54,13 @@
 
 <style>
   .line {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--row-height);
     padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-  }
-  .line + .line {
-    border-top: 1px solid var(--line);
+    color: var(--text);
   }
   .words {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-  }
-  .user {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-row);
-    color: var(--text);
-  }
-  .meta {
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
 </style>

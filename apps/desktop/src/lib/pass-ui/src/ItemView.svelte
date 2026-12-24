@@ -164,7 +164,7 @@
     <ItemMark {content} big />
     <div class="named">
       <h2 class="title orden-title">
-        <span class="words" dir="auto">{content.title || 'Untitled'}</span>
+        <span class="orden-one-line" dir="auto">{content.title || 'Untitled'}</span>
         {#if item.pinned}<span class="pinned" title="Pinned"><Glyph icon={Pin} /></span>{/if}
       </h2>
       {#if vault}
@@ -233,7 +233,7 @@
 
     {#if content.kind === 'wifi' && !sealed}
       <section class="pass-card">
-        <button class="line is-pressable" type="button" onclick={() => (showingQr = !showingQr)}>
+        <button class="line pass-line" type="button" onclick={() => (showingQr = !showingQr)}>
           <span>{showingQr ? 'Hide QR code' : 'Show QR code'}</span>
         </button>
         {#if wifiCode}
@@ -248,7 +248,7 @@
       <section class="pass-card">
         <h3 class="orden-section">Websites</h3>
         {#each content.websites as website, index (index)}
-          <button class="line is-pressable site" type="button" onclick={() => openSite(website.url)}>
+          <button class="line pass-line site" type="button" onclick={() => openSite(website.url)}>
             <span class="address orden-one-line">{hostOf(website.url) ?? website.url}</span>
             <Glyph icon={ExternalLink} />
           </button>
@@ -325,11 +325,6 @@
     overflow: hidden;
     white-space: nowrap;
   }
-  .title .words {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .pinned {
     color: var(--muted);
   }
@@ -372,22 +367,16 @@
   }
   .line {
     width: 100%;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--row-height);
-    padding: var(--space-2) var(--space-3);
     border: none;
     background: none;
     color: var(--text);
     font-family: var(--font-ui);
-    font-size: var(--text-row);
     text-align: start;
   }
   .line + .line {
     border-top: 1px solid var(--line);
   }
-  .line.is-pressable:hover {
+  .line:hover {
     background: var(--surface-hover);
   }
   .site {

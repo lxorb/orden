@@ -3,7 +3,7 @@
   import Eye from 'lucide/dist/esm/icons/eye.mjs'
   import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs'
   import { copyField } from '../../pass-sync/src/api'
-  import Glyph from './Glyph.svelte'
+  import Act from './Act.svelte'
   import StrengthMeter from './StrengthMeter.svelte'
 
   const {
@@ -48,27 +48,15 @@
     </button>
   {/if}
   {#if hidden && !sealed}
-    <button
-      class="orden-glyph"
-      type="button"
+    <Act
+      icon={shown ? EyeOff : Eye}
+      label={shown ? 'Hide' : 'Show'}
       aria-pressed={shown}
-      aria-label={shown ? 'Hide' : 'Show'}
-      title={shown ? 'Hide' : 'Show'}
       onclick={() => (shown = !shown)}
-    >
-      <Glyph icon={shown ? EyeOff : Eye} />
-    </button>
+    />
   {/if}
   {#if !sealed}
-    <button
-      class="orden-glyph"
-      type="button"
-      aria-label="Copy {label}"
-      title="Copy {label}"
-      onclick={() => void copyField(label, value)}
-    >
-      <Glyph icon={Copy} />
-    </button>
+    <Act icon={Copy} label="Copy {label}" onclick={() => void copyField(label, value)} />
   {/if}
   {#if strength && !sealed && value !== ''}
     <div class="strength"><StrengthMeter password={value} /></div>
@@ -114,21 +102,16 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .orden-glyph {
+  .field > :global(.orden-glyph) {
     opacity: 0.7;
     transition: opacity var(--dur-fast) var(--ease-out);
   }
-  .field:hover .orden-glyph,
-  .orden-glyph:focus-visible,
-  .orden-glyph[aria-pressed='true'] {
+  .field:hover > :global(.orden-glyph),
+  .field > :global(:is(.orden-glyph:focus-visible, .orden-glyph[aria-pressed='true'])) {
     opacity: 1;
   }
   .strength {
     flex-basis: 100%;
     padding: var(--space-1) var(--space-2) 0 0;
-  }
-  [dir='auto'] {
-    text-align: -webkit-match-parent;
-    text-align: match-parent;
   }
 </style>

@@ -21,7 +21,7 @@
   }
 </script>
 
-<form class="change" onsubmit={changed}>
+<form class="pass-form" onsubmit={changed}>
   {#if asksOld}
     <input
       class="orden-field"
@@ -41,11 +41,3 @@
     </button>
   </div>
 </form>
-
-<style>
-  .change {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-</style>

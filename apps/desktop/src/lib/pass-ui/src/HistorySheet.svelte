@@ -54,9 +54,9 @@
   {:else if found.versions.length === 0}
     <p class="quiet">No older versions</p>
   {:else}
-    <div class="versions">
+    <div class="pass-stack">
       {#each found.versions as version (version.rev)}
-        <div class="orden-setting version">
+        <div class="orden-setting pass-row is-roomy">
           <span class="name">
             <span class="title">{version.content.title || 'Untitled'}</span>
             <span class="when">{when(version.modified)}</span>
@@ -72,18 +72,6 @@
 </Sheet>
 
 <style>
-  .versions {
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-  }
-  .version {
-    padding: var(--space-2) var(--space-3);
-  }
-  .version + .version {
-    border-top: 1px solid var(--line);
-  }
   .title {
     display: block;
     color: var(--text-strong);

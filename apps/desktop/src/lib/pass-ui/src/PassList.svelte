@@ -153,9 +153,7 @@
     {#if heading !== null}
       <BackButton title="Back"><Glyph icon={ArrowLeft} /></BackButton>
     {:else if stepped}
-      <button class="orden-glyph" type="button" aria-label="Back" title="Back" onclick={() => (ui.column = 'side')}>
-        <Glyph icon={ArrowLeft} />
-      </button>
+      <Act icon={ArrowLeft} label="Back" onclick={() => (ui.column = 'side')} />
     {/if}
     <label class="orden-field search">
       <Glyph icon={Search} class="orden-field-mark" />

@@ -1,8 +1,7 @@
 <script lang="ts">
   import { MEMORABLE_WORDS, RANDOM_LENGTH, SEPARATORS } from '@orden/pass/generate'
   import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs'
-  import { Select, Sheet } from '../../ui-controls/src/api'
-  import { segmented } from '../../ui-kit/src/api'
+  import { Segmented, Select, Sheet } from '../../ui-controls/src/api'
   import {
     copyField,
     generated,
@@ -12,8 +11,8 @@
     separatorLabel,
     setRule,
   } from '../../pass-sync/src/api'
+  import Act from './Act.svelte'
   import GeneratedText from './GeneratedText.svelte'
-  import Glyph from './Glyph.svelte'
   import StrengthMeter from './StrengthMeter.svelte'
   import SwitchRow from './SwitchRow.svelte'
 
@@ -68,24 +67,17 @@
 {/snippet}
 
 <Sheet {open} title="Generate password" onclose={ui.close} {foot}>
-  <div class="generator">
-    <div class="orden-segmented" role="radiogroup" aria-label="Generate password" use:segmented>
-      {#each MODES as mode (mode)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={prefs.mode === mode}
-          class:on={prefs.mode === mode}
-          onclick={() => generatorPrefs.change((now) => ({ ...now, mode }))}>{MODE_NAMES[mode]}</button
-        >
-      {/each}
-    </div>
+  <div class="pass-form generator">
+    <Segmented
+      label="Generate password"
+      options={MODES.map((mode) => ({ value: mode, label: MODE_NAMES[mode] }))}
+      value={prefs.mode}
+      onpick={(mode: (typeof MODES)[number]) => generatorPrefs.change((now) => ({ ...now, mode }))}
+    />
 
     <div class="result">
       <GeneratedText text={result} />
-      <button type="button" class="orden-glyph" aria-label="Regenerate" title="Regenerate" onclick={() => turn++}>
-        <Glyph icon={RefreshCw} />
-      </button>
+      <Act icon={RefreshCw} label="Regenerate" onclick={() => turn++} />
     </div>
     {#if prefs.mode !== 'username'}<StrengthMeter password={result} />{/if}
 
@@ -134,9 +126,6 @@
 
 <style>
   .generator {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
     padding: 0 var(--space-2);
   }
   .result {
@@ -151,7 +140,7 @@
     flex: 1;
     min-width: 0;
   }
-  .orden-glyph {
+  .result > :global(.orden-glyph) {
     flex: none;
     color: var(--muted-strong);
   }

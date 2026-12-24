@@ -51,7 +51,7 @@
 </script>
 
 <Sheet open={asked !== null} title="Create secure link" onclose={ui.close}>
-  <div class="link">
+  <div class="pass-form is-sheet">
     {#if !signedIn}
       <p class="orden-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
     {:else if !item || !mayEditItem(item, pass.vaults)}
@@ -79,7 +79,7 @@
         <button class="orden-button is-quiet" type="button" onclick={ui.close}>Done</button>
       </div>
     {:else}
-      <form class="form" onsubmit={made}>
+      <form class="pass-form" onsubmit={made}>
         <p class="orden-quiet">Anybody with the link sees this item without an account. Its attachments stay out.</p>
         <div class="orden-setting row">
           <span class="name">Expires after</span>
@@ -120,15 +120,6 @@
 </Sheet>
 
 <style>
-  .link,
-  .form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-  .link {
-    padding: 0 var(--space-2) var(--space-2);
-  }
   .row {
     gap: var(--space-2);
     padding: var(--space-1) 0;

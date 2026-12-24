@@ -24,7 +24,7 @@
 </script>
 
 <Sheet {open} title="This account already has a Pass" onclose={ui.close}>
-  <form class="adopt" onsubmit={adopted}>
+  <form class="pass-form is-sheet" onsubmit={adopted}>
     <p class="orden-quiet">
       Another device made a Pass for this account first. Enter that Pass’s password to use it here; what is on this
       device moves into a vault of its own.
@@ -42,12 +42,3 @@
     </div>
   </form>
 </Sheet>
-
-<style>
-  .adopt {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: 0 var(--space-2) var(--space-2);
-  }
-</style>

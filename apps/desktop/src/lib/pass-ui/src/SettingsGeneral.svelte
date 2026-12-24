@@ -1,9 +1,9 @@
 <script lang="ts">
   import { hostOf } from '@orden/pass/urls'
   import X from 'lucide/dist/esm/icons/x.mjs'
-  import { Select } from '../../ui-controls/src/api'
   import Act from './Act.svelte'
   import { mayEdit, pauseWord, type Paused, PAUSES, pass } from '../../pass-sync/src/api'
+  import SelectRow from './SelectRow.svelte'
   import SwitchRow from './SwitchRow.svelte'
 
   const FLAGS = [
@@ -45,18 +45,15 @@
 </div>
 
 <div class="pass-stack">
-  <div class="orden-setting row">
-    <span class="name">Default vault</span>
-    <Select
-      label="Default vault"
-      value={settings.defaultVault ?? ''}
-      options={[
-        { value: '', label: 'The vault you are in' },
-        ...pass.vaults.filter(mayEdit).map((one) => ({ value: one.id, label: one.name })),
-      ]}
-      onchange={(value: string) => pass.setSetting('defaultVault', value === '' ? null : value)}
-    />
-  </div>
+  <SelectRow
+    label="Default vault"
+    value={settings.defaultVault ?? ''}
+    options={[
+      { value: '', label: 'The vault you are in' },
+      ...pass.vaults.filter(mayEdit).map((one) => ({ value: one.id, label: one.name })),
+    ]}
+    onchange={(value: string) => pass.setSetting('defaultVault', value === '' ? null : value)}
+  />
 </div>
 
 <h3 class="orden-section">Excluded sites</h3>
@@ -85,9 +82,6 @@
 </div>
 
 <style>
-  .row {
-    padding: var(--space-1) var(--space-3);
-  }
   .site + .site,
   .site + .add {
     border-top: 1px solid var(--line);

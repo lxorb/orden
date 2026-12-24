@@ -1,6 +1,6 @@
 <script lang="ts">
   import { deliver } from '../../files-out/src/api'
-  import { segmented } from '../../ui-kit/src/api'
+  import { Segmented } from '../../ui-controls/src/api'
   import { pass } from '../../pass-sync/src/api'
   import { Doing } from './doing.svelte'
   import { secret } from './secret'
@@ -37,19 +37,12 @@
 
 <form class="card padded" onsubmit={exported}>
   <p class="orden-quiet">Only the vaults you own are exported. A vault shared with you stays with its owner.</p>
-  <div class="orden-segmented" role="radiogroup" aria-label="Format" use:segmented>
-    {#each Object.keys(FORMATS) as Format[] as one (one)}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={format === one}
-        class:on={format === one}
-        onclick={() => (format = one)}
-      >
-        {FORMATS[one]}
-      </button>
-    {/each}
-  </div>
+  <Segmented
+    label="Format"
+    options={(Object.keys(FORMATS) as Format[]).map((one) => ({ value: one, label: FORMATS[one] }))}
+    value={format}
+    onpick={(one: Format) => (format = one)}
+  />
   {#if format === 'sealed'}
     <input
       class="orden-field is-value"

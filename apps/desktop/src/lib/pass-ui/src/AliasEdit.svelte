@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Alias } from '@orden/pass/types'
   import { message } from '../../ui-kit/src/api'
-  import { Select } from '../../ui-controls/src/api'
   import { type AliasAsk, aliasOptions, type AliasOptions, defaultAsk, FIELD_ICONS } from '../../pass-sync/src/api'
   import { arrived } from './arrived'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
+  import EditPick from './EditPick.svelte'
   import SwitchRow from './SwitchRow.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
@@ -79,33 +79,27 @@
 {#if fresh && options}
   <EditCard>
     <EditField label="Prefix" bind:value={prefix} placeholder="shop" {oninput} />
-    <div class="pass-pick orden-edit-row" style:--pick="min(14rem, 60%)">
-      <span class="pass-label">Suffix</span>
-      <Select
-        plain
-        label="Suffix"
-        value={suffix}
-        options={suffixes}
+    <EditPick
+      label="Suffix"
+      value={suffix}
+      options={suffixes}
+      width="min(14rem, 60%)"
+      onchange={(value: string) => {
+        suffix = value
+        oninput()
+      }}
+    />
+    {#if mailboxes.length}
+      <EditPick
+        label="Forwards to"
+        value={mailbox}
+        options={mailboxes}
+        width="min(14rem, 60%)"
         onchange={(value: string) => {
-          suffix = value
+          mailbox = value
           oninput()
         }}
       />
-    </div>
-    {#if mailboxes.length}
-      <div class="pass-pick orden-edit-row" style:--pick="min(14rem, 60%)">
-        <span class="pass-label">Forwards to</span>
-        <Select
-          plain
-          label="Forwards to"
-          value={mailbox}
-          options={mailboxes}
-          onchange={(value: string) => {
-            mailbox = value
-            oninput()
-          }}
-        />
-      </div>
     {/if}
     <p class="preview" data-alias-preview>{cleanPrefix}{suffixLabel}</p>
   </EditCard>

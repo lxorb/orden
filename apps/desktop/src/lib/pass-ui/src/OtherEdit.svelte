@@ -1,11 +1,11 @@
 <script lang="ts">
   import { type Custom, type SshKey, type Wifi, WIFI_SECURITY } from '@orden/pass/types'
   import { canMakeSshKey, newSshKey, sshPublicOf } from '@orden/pass/ssh'
-  import { Select } from '../../ui-controls/src/api'
   import { arrived } from './arrived'
   import { Doing } from './doing.svelte'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
+  import EditPick from './EditPick.svelte'
   import { FIELD_ICONS, securityLabel, type PassUi } from '../../pass-sync/src/api'
   import PasswordField from './PasswordField.svelte'
   import SectionsEdit from './SectionsEdit.svelte'
@@ -76,19 +76,17 @@
   <EditCard>
     <EditField label="Network name" icon={FIELD_ICONS.network} bind:value={content.ssid} {oninput} />
     <PasswordField {ui} bind:value={content.password} {oninput} />
-    <div class="pass-pick is-indented orden-edit-row" style:--pick="min(10rem, 50%)">
-      <span class="pass-label">Security</span>
-      <Select
-        plain
-        label="Security"
-        value={content.security}
-        options={securities}
-        onchange={(value: string) => {
-          content.security = WIFI_SECURITY.find((one) => one === value) ?? 'wpa2'
-          oninput()
-        }}
-      />
-    </div>
+    <EditPick
+      label="Security"
+      value={content.security}
+      options={securities}
+      width="min(10rem, 50%)"
+      indented
+      onchange={(value: string) => {
+        content.security = WIFI_SECURITY.find((one) => one === value) ?? 'wpa2'
+        oninput()
+      }}
+    />
   </EditCard>
 {/if}
 
