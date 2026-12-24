@@ -742,8 +742,8 @@ describe('nesting a note in a note', () => {
     expect(workspace.undone.last).toMatchObject({
       kind: 'many',
       steps: [
-        { kind: 'move', from: '/space/a.md', to: '/space/a/a.md', nests: true },
-        { kind: 'move', from: '/space/d.md', to: '/space/a/d.md' },
+        { kind: 'move', from: '/space/a.md', to: '/space/a/a.md', folder: false, nests: true },
+        { kind: 'move', from: '/space/d.md', to: '/space/a/d.md', folder: false },
       ],
     })
     sent.length = 0
@@ -761,8 +761,8 @@ describe('nesting a note in a note', () => {
     expect(workspace.undone.last).toMatchObject({
       kind: 'many',
       steps: [
-        { kind: 'move', from: '/space/a/d.md', to: '/space/d.md' },
-        { kind: 'move', from: '/space/a/a.md', to: '/space/a.md', follows: true },
+        { kind: 'move', from: '/space/a/d.md', to: '/space/d.md', folder: false },
+        { kind: 'move', from: '/space/a/a.md', to: '/space/a.md', folder: false, follows: true },
       ],
     })
   })

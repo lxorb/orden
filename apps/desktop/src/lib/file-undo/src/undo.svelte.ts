@@ -13,6 +13,7 @@ export type FileStep =
       kind: 'move' | 'rename'
       from: string
       to: string
+      folder: boolean
       rewrote?: boolean
       wrote?: Rewrote[]
       follows?: boolean

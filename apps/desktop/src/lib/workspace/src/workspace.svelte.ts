@@ -44,6 +44,7 @@ import {
   MOST_GONE,
   SPACES_KEY,
   spacesFrom,
+  entryOnDisk,
   kindOnDisk,
   onDisk,
   takenOnDisk,
@@ -2370,6 +2371,7 @@ class Workspace {
           kind: 'move',
           from,
           to: target,
+          folder: kind === 'folder',
           ...rewrote,
           ...(await away?.carry()),
           ...(how ? { [how]: true } : {}),
@@ -2404,7 +2406,8 @@ class Workspace {
     await this.loadTree()
   }
   private async unnest(folder: string) {
-    const entry = this.entryAt(folder)
+    if (this.spaces.some((one) => samePath(one.root, folder))) return
+    const entry = this.entryAt(folder) ?? (await entryOnDisk(folder).catch(() => null))
     const back = entry && unnesting(entry)
     if (!back) return
     if (this.entryAt(joinPath(back.into, nameOf(back.note)))) return
@@ -3287,7 +3290,8 @@ class Workspace {
       if (sameSpelling(target, at) || !(await this.takesWritesAt(at))) return
       const kind = await this.saving.holding(at, () => kindOnDisk(at))
       await this.relocated(at, target, kind, {
-        record: (rewrote) => this.undone.record({ kind: 'rename', from: at, to: target, ...rewrote }),
+        record: (rewrote) =>
+          this.undone.record({ kind: 'rename', from: at, to: target, folder: kind === 'folder', ...rewrote }),
       })
     })
   }

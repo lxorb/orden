@@ -76,7 +76,7 @@ describe('a tile dragged into the list', () => {
     })
     expect(workspace.undone.last).toMatchObject({
       kind: 'many',
-      steps: [{ kind: 'keep' }, { kind: 'move', from: '/space/a.md', to: '/space/Work/a.md' }],
+      steps: [{ kind: 'keep' }, { kind: 'move', from: '/space/a.md', to: '/space/Work/a.md', folder: false }],
     })
     expect(workspace.isExpanded('/space/Work')).toBe(true)
     sent.length = 0

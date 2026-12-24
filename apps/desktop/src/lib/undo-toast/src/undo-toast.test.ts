@@ -3,8 +3,8 @@ import { nextBatch, UNDO_LINGER, undoToast } from './undo-toast.svelte'
 import type { FileAction } from '../../file-undo/src/api'
 
 const deleted = (path: string): FileAction => ({ kind: 'delete', path, content: '' })
-const moved = (from: string): FileAction => ({ kind: 'move', from, to: `Archive/${from}` })
-const renamed = (from: string): FileAction => ({ kind: 'rename', from, to: `${from}!` })
+const moved = (from: string): FileAction => ({ kind: 'move', from, to: `Archive/${from}`, folder: false })
+const renamed = (from: string): FileAction => ({ kind: 'rename', from, to: `${from}!`, folder: false })
 describe('what the toast offers', () => {
   test('a delete is offered, and so is a move', () => {
     const one = deleted('A.md')
