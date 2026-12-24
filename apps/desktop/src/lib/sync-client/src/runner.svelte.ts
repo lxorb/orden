@@ -1,7 +1,6 @@
 import { untrack } from 'svelte'
 import {
   passing,
-  pollDelay,
   RECONCILE_INTERVAL,
   log,
   onDisk,
@@ -16,7 +15,7 @@ import {
   saidElsewhere,
   writeArrivedOver,
 } from '../../platform/src/api'
-import { formerAsides, MIRRORS_KEY, mirrorsFor, notePass } from '../../sync-mirror/src/api'
+import { asides, leftRecord, type LeftSpace } from '../../sync-left/src/api'
 import type { HoldCheck } from '@orden/sync-core'
 import { calledAlso, landing, revived } from './revived'
 import {
@@ -33,9 +32,9 @@ import { aloneHere, holdThisWindow, keptBudget, TRIM_AFTER } from './budget'
 import { links } from '../../link-index/src/api'
 import { Indexing } from './indexing'
 import type { Leaving } from './keeping'
-import { forgetIndex, type IndexStore, openIndex } from './index-store'
+import { type IndexStore, openIndex } from './index-store'
 import { followRoots } from './roots'
-import { isDesktop, isNative, joinPath, amend, spacePairing, stored, waited, workspace, type LiveNote } from './ports'
+import { isDesktop, isNative, joinPath, spacePairing, waited, workspace, type LiveNote } from './ports'
 import { appWorld, lettingGo, readingFor, type Telling } from './app-world'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import type { Watched } from './watching'
@@ -75,13 +74,13 @@ import { carryNow } from './papers-carrying'
 import { holdsDocument, joinsAs, shapeOf } from './kinds'
 import { wordsToKeep } from './world'
 import { hub } from './hub.svelte'
-import { firstPass, mirrorsAsSent, mirrorsFrom, type V1Listing, type V1Space } from './migrate'
+import { firstPass, leftAsSent, leftFrom } from './migrate'
 import { carriedFor, carriedIds, carriedKept, isLocal, LOCAL_STORE, localFirst, localSpaceId } from './local'
 import { deviceOfSyncStore, forgetSyncStore, openSyncStore } from './store'
-import { eachDue, reachable, sentAll } from './rounds'
+import { eachDue } from './rounds'
 import { Cadence, FALLBACK, nextPassIn } from './cadence'
-import { pairsFromV1 } from './v1-pairs'
-import { account, api, ApiError, usage } from '../../accounts/src/api'
+import { pairsLeft } from './left-pairs'
+import { account, ApiError, usage } from '../../accounts/src/api'
 import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
 import {
   accountHolds,
@@ -100,20 +99,12 @@ const ASKS_AT_MOST = 30_000
 const ASK_ALIVE_EVERY = 10_000
 const ASK_LONGEST = 10 * 60_000
 const SIGN_OUT_WAITS = 10_000
-function v1Spaces(accountId: string): Map<string, V1Space> {
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once by the first pass; nothing renders from it
-  const out = new Map<string, V1Space>()
-  for (const mirror of Object.values(mirrorsFor(stored(MIRRORS_KEY), accountId))) {
-    out.set(mirror.spaceId, mirror)
-  }
-  return out
-}
-async function wholeV1(root: string, v1: V1Space | null): Promise<V1Space | null> {
-  if (!v1) return null
-  const { isAside } = await formerAsides()
-  if (!v1.moving && !Object.keys(v1.notes).some(isAside)) return v1
-  const { asidesBack } = await notePass()
-  return { ...v1, notes: await asidesBack(root, v1.notes, v1.moving) }
+async function leftIn(accountId: string, spaceId: string, root: string): Promise<LeftSpace | null> {
+  const { spacesLeft } = await leftRecord()
+  const left = Object.values(spacesLeft(accountId))
+    .filter((one) => one.spaceId === spaceId)
+    .at(-1)
+  return left ? (await asides()).asidesBack(root, left) : null
 }
 class Runner {
   status = $state<Light>('off')
@@ -315,13 +306,10 @@ class Runner {
       try {
         await engine.flush()
         const reached = new Set(account.spaces.map((one) => one.id))
-        const found = await mirrorsAsSent(engine.core, (id) => engine.core.firsts.has(id) && reached.has(id))
+        const found = await leftAsSent(engine.core, (id) => engine.core.firsts.has(id) && reached.has(id))
         if (!Object.keys(found).length) return
-        amend(MIRRORS_KEY, (was) => ({
-          account: userId,
-          seen: true,
-          mirrors: { ...found, ...mirrorsFor(was(), userId) },
-        }))
+        const { leaveRecord } = await leftRecord()
+        leaveRecord(userId, (held) => ({ ...found, ...held }))
       } finally {
         await engine.quit().catch(() => undefined)
         engine.stop()
@@ -589,83 +577,19 @@ class Runner {
       await engine.pass(id).catch(() => null)
     }
   }
-  rollBack(): Promise<boolean> {
-    return this.inLane(async () => {
-      if (this.local) await this.letGo(true)
-      return await this.rollBackNow()
-    })
-  }
-  private async rollBackNow(): Promise<boolean> {
-    const { user, signIn } = account
-    if (!user || !signIn) return false
-    const store = await openSyncStore(user.id, true, madeDeviceId(user.id))
-    const engine = await Engine.start(
-      appWorld(signInOf(user.id), this.telling, () => hubDeviceOf(store.opened.device, user.id)),
-      store,
-    )
-    let back = false
-    try {
-      const kept = await this.kept(engine)
-      if (!kept.size) return (back = true)
-      if (!(await sentAll(engine, kept, SENDING_ROUNDS, () => waited(SETTLING)))) return false
-      const { listings, gone } = await reachable(
-        kept,
-        (id) => listingOf(signIn, id),
-        async () => (await api.listSpaces(signIn)).spaces.map((one) => one.id),
-      )
-      const done = new Set([...kept].filter((id) => !gone.has(id)))
-      const mirrors = await this.mirrorsNow(engine, user.id, listings, done, gone)
-      back = amend(MIRRORS_KEY, () => ({ account: user.id, seen: true, mirrors }))
-      return back
-    } catch (error) {
-      log('warn', `sync: the way back to v1 waits - ${String(error)}`)
-      return false
-    } finally {
-      await engine.quit().catch(() => undefined)
-      engine.stop()
-      await store.close().catch(() => undefined)
-      if (back) {
-        await forgetSyncStore(user.id).catch(() => undefined)
-        if (!isNative()) await forgetIndex(user.id)
-      }
-    }
-  }
-  async walkBack(alive: () => boolean): Promise<boolean> {
-    const walked = await this.usingStore(async () => {
-      const lead = await leadSync(undefined, account.user?.id)
-      if (!lead) return false
-      try {
-        for (let tries = 0; alive(); tries += 1) {
-          if (await this.rollBack().catch(() => false)) return alive()
-          await waited(pollDelay(tries, document.hidden))
-        }
-        return false
-      } finally {
-        lead.release()
-      }
-    })
-    return walked ?? false
-  }
-  private async kept(engine: Engine): Promise<ReadonlySet<string>> {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once on the way back; nothing renders from it
+  private async recordFor(accountId: string, engine: Engine): Promise<void> {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once at sign-out; nothing renders from it
     const done = new Set<string>()
     for (const id of engine.core.spaces.keys()) {
       if (await this.firstDone(engine, id)) done.add(id)
     }
-    return done
-  }
-  private async mirrorsNow(
-    engine: Engine,
-    accountId: string,
-    listings: ReadonlyMap<string, V1Listing> | null,
-    done: ReadonlySet<string>,
-    gone: ReadonlySet<string> = new Set(),
-  ): Promise<Record<string, unknown>> {
-    const out: Record<string, unknown> = {}
-    for (const [root, mirror] of Object.entries(mirrorsFor(stored(MIRRORS_KEY), accountId))) {
-      if (!done.has(mirror.spaceId) && !gone.has(mirror.spaceId)) out[root] = mirror
-    }
-    return { ...out, ...(await mirrorsFrom(engine.core, listings, (id) => done.has(id))) }
+    if (!done.size) return
+    const found = await leftFrom(engine.core, (id) => done.has(id))
+    const { leaveRecord } = await leftRecord()
+    leaveRecord(accountId, (held) => ({
+      ...Object.fromEntries(Object.entries(held).filter(([, { spaceId }]) => !done.has(spaceId))),
+      ...found,
+    }))
   }
   signedOut(accountId: string, keepHere = false): Promise<void> {
     this.leaving ??= this.leave(accountId, keepHere).finally(() => (this.leaving = null))
@@ -697,11 +621,9 @@ class Runner {
     const sent = engine && !this.local && !isNative() && !keepHere ? await this.sentOf(engine, roots) : null
     if (engine) {
       try {
-        const done = await this.kept(engine)
-        const mirrors = done.size ? await this.mirrorsNow(engine, accountId, null, done) : null
-        if (mirrors) amend(MIRRORS_KEY, () => ({ account: accountId, seen: true, mirrors }))
+        await this.recordFor(accountId, engine)
       } catch (error) {
-        log('warn', `sync: signing out kept no mirrors - ${String(error)}`)
+        log('warn', `sync: signing out left no record - ${String(error)}`)
       }
       if (isDesktop() && !this.local) {
         const ids = await carriedIds(engine.core.store, () => true).catch(() => null)
@@ -718,7 +640,7 @@ class Runner {
       forgetMadeDeviceId(accountId)
       try {
         await forgetSyncStore(accountId)
-        if (sent?.size) await dropLeft(sent)
+        if (sent?.size) await dropLeft(accountId, sent)
       } finally {
         this.letGoLead()
       }
@@ -833,11 +755,11 @@ class Runner {
             this.watched?.follow()
             this.watched?.caughtUp(id)
           } else if (!(await this.firstDone(engine, id))) {
-            const v1 = await wholeV1(space.row.root, this.accountId ? (v1Spaces(this.accountId).get(id) ?? null) : null)
+            const left = this.accountId ? await leftIn(this.accountId, id, space.row.root) : null
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
             const listed = () => workspace().listedSpaceAt(engine.core.spaces.get(id)?.row.root ?? '')
             const early = async () => earlyOf(await listed())
-            if (!(await engine.core.use(() => firstPass(engine.core, space, v1, carried, early), space))) {
+            if (!(await engine.core.use(() => firstPass(engine.core, space, left, carried, early), space))) {
               offline = true
               engine.core.startOver(id)
               await engine.core.commit()
@@ -971,10 +893,12 @@ class Runner {
         return !!space && (!(await this.firstDone(engine, space.id)) || unsentIn(core, space))
       },
     }
-    if (this.accountId) {
+    const { accountId } = this
+    if (accountId) {
+      const { spacesLeft } = await leftRecord()
       const local = workspace().spaces.map((space) => space.root)
       const remote = account.spaces.map((space) => ({ id: space.id, role: space.role }))
-      for (const one of pairsFromV1(stored(MIRRORS_KEY), this.accountId, local, remote, pairing.pairs())) {
+      for (const one of pairsLeft(spacesLeft(accountId), local, remote, pairing.pairs())) {
         core.addSpace(one.spaceId, one.root, one.role)
       }
     }
@@ -1980,7 +1904,6 @@ export const runner = new Runner()
 owes('last', () => runner.flushing())
 owes('end', () => runner.parting())
 const SENDING_ROUNDS = 4
-const SETTLING = 1_500
 async function searchedAway(
   args: unknown,
   part: (found: Found) => void,
@@ -2016,17 +1939,6 @@ function isAway(value: unknown): value is { id: string; path: string; size: numb
     typeof one.size === 'number' &&
     typeof one.modified === 'number'
   )
-}
-async function listingOf(signIn: SyncSignIn, spaceId: string): Promise<V1Listing> {
-  const notes: V1Listing['notes'][number][] = []
-  let cursor = 0
-  for (;;) {
-    const page = await api.changes(signIn, spaceId, cursor)
-    notes.push(...page.notes)
-    const asked = cursor
-    cursor = page.cursor
-    if (!page.more || cursor === asked) return { cursor, notes }
-  }
 }
 function signInOf(id: string): () => SyncSignIn | null {
   return () => (runner.holderNow() === id ? account.signIn : null)

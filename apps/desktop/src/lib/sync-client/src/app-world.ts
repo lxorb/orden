@@ -23,7 +23,7 @@ import {
   writeArrivedOver,
   writeBytesOver,
 } from '../../platform/src/api'
-import { ancestry } from '../../sync-mirror/src/api'
+import { ancestry } from '../../sync-left/src/api'
 import { keptMounts, webInvoke } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
 import { isBaseTarget } from '@orden/markdown/links'

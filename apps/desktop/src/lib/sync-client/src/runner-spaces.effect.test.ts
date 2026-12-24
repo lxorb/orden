@@ -28,7 +28,7 @@ test('a space paired, renamed or forgotten after the sidebar asked which it is r
   const stop = root(() => watch(() => void seen.push(runner.remoteIdFor('/Spaces/Team'))))
   flushSync()
   expect(seen).toEqual([null])
-  Object.assign(account, { user: { id: 'u7', syncVersion: 2 } })
+  Object.assign(account, { user: { id: 'u7' } })
   try {
     await runner.start()
     const engine = runner.engine
@@ -53,7 +53,7 @@ test('a space paired, renamed or forgotten after the sidebar asked which it is r
 })
 test('a space heard to be gone just after the list was read has the list read again, and again (lxorb/orden-issues#2544)', async () => {
   const listing = vi.spyOn(account, 'loadSpaces').mockResolvedValue(undefined)
-  Object.assign(account, { user: { id: 'u8', syncVersion: 2 }, token: 'session' })
+  Object.assign(account, { user: { id: 'u8' }, token: 'session' })
   try {
     await runner.start()
     await runner.passNow()

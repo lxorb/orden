@@ -11,7 +11,7 @@ describe('the module stands on its own', () => {
     const reached = walk(SRC, code).flatMap((file) =>
       [...readFileSync(file, 'utf8').matchAll(/from '\.\.\/\.\.\/([a-z-]+)\/src\/api'/g)].map((found) => found[1]),
     )
-    expect([...new Set(reached)].sort()).toEqual(['accounts', 'platform', 'sync-client', 'sync-mirror', 'ui-kit'])
+    expect([...new Set(reached)].sort()).toEqual(['platform', 'sync-client', 'ui-kit'])
   })
 })
 describe('the conflict copies a sync left behind', () => {

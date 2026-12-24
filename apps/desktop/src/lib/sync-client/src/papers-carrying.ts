@@ -4,18 +4,14 @@ import {
   fileBytes,
   readDisk,
   sha256,
-  rootedAt,
   Kept,
   recordOf,
   isString,
   invokeArriving,
   isNative,
-  joinPath,
   readText,
   writeBytesOver,
 } from '../../platform/src/api'
-import { isPagesTarget } from '@orden/markdown/links'
-import type { Mirror } from '../../sync-mirror/src/api'
 import { type Carried, type Carrying, carryPapers, forgetLacking, paperFor } from './papers-carried'
 import { workspace } from './ports'
 import { syncTrouble } from './trouble.svelte'
@@ -71,24 +67,6 @@ async function onDisk(path: string): Promise<boolean> {
     (held) => typeof held === 'string',
     () => false,
   )
-}
-export function mirroredPages(
-  mirrors: readonly Mirror[],
-  spaces: readonly { root: string; name: string }[],
-  reads: (spaceId: string) => boolean,
-): Carried[] {
-  const out: Carried[] = []
-  for (const mirror of mirrors) {
-    const space = rootedAt(spaces, mirror.root)
-    if (!space) continue
-    const writes = !reads(mirror.spaceId)
-    for (const [path, held] of Object.entries(mirror.notes)) {
-      if (isPagesTarget(path)) {
-        out.push({ path: joinPath(mirror.root, path), id: held.id, writes, space: space.name })
-      }
-    }
-  }
-  return out
 }
 export function carryNow(notes: () => Carried[]): Promise<void> {
   const { signIn } = account

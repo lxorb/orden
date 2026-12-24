@@ -59,7 +59,7 @@ class Server {
   }
   private userOf(person: Person) {
     const { id, name, availability, avatar } = person
-    return { id, email: `${id}${tag(id)}@example.com`, name, availability, avatar, syncVersion: 2, nicks: {} }
+    return { id, email: `${id}${tag(id)}@example.com`, name, availability, avatar, nicks: {} }
   }
   answer(method: string, path: string, token: string, body: Record<string, unknown>): Reply {
     if (path === '/v1/auth/verify') {

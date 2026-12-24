@@ -192,8 +192,6 @@ export const KEYS = {
   'orden:spaces-gone': 'stays',
   'orden:spaces-root': 'stays',
   'orden:swipe': 'stays',
-  'orden:sync-log': 'stays',
-  'orden:sync-version': 'stays',
   'orden:tab-order': 'stays',
   'orden:terminal-ask-keys': 'stays',
   'orden:terminal-keys': 'stays',

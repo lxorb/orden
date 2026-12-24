@@ -458,7 +458,7 @@ describe('the account a sign-in leaves', () => {
       if (url.endsWith('/v1/auth/verify'))
         return Promise.resolve(new Response(JSON.stringify({ token: 'coded', user })))
       if (reached && url.endsWith('/v1/me'))
-        return Promise.resolve(new Response(JSON.stringify({ user: { ...user, syncVersion: 2 } })))
+        return Promise.resolve(new Response(JSON.stringify({ user: { ...user, nicks: {} } })))
       return Promise.reject(new Error('offline'))
     })
   })
@@ -466,23 +466,23 @@ describe('the account a sign-in leaves', () => {
     await account.signOut()
     vi.unstubAllGlobals()
   })
-  test('carries the sync version /v1/me gives, through a code', async () => {
+  test('is the whole person /v1/me tells of, through a code', async () => {
     account.form.email = 'ver@example.org'
     expect(await account.form.verify('123456')).toBe(true)
-    expect(account.user?.syncVersion).toBe(2)
+    expect(account.user?.nicks).toEqual({})
   })
-  test('and asks again for it when /v1/me could not be reached', async () => {
+  test('and is asked for again when /v1/me could not be reached', async () => {
     vi.useFakeTimers()
     reached = false
     await account.arrive(account.question(), 'coded', { user })
-    expect(account.user?.syncVersion).toBeUndefined()
+    expect(account.user?.nicks).toBeUndefined()
     reached = true
     await elapse(60_000)
-    expect(account.user?.syncVersion).toBe(2)
+    expect(account.user?.nicks).toEqual({})
     vi.useRealTimers()
   })
   test('and through a link or a token handed over', async () => {
     await account.arrive(account.question(), 'coded', { user })
-    expect(account.user?.syncVersion).toBe(2)
+    expect(account.user?.nicks).toEqual({})
   })
 })

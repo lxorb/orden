@@ -16,7 +16,6 @@ import { highlightTone, type HighlightColour } from '@orden/markdown/highlights'
 import { SvelteMap } from 'svelte/reactivity'
 import { AccountOwed, api, type AccountSettings, type SignIn } from '../../accounts/src/api'
 import { isPaper, type Paper } from '@orden/markdown/papers'
-import { type ConflictRule, conflictRule, DEFAULT_RULE } from '../../sync-mirror/src/api'
 import {
   isBoolean,
   isNumber,
@@ -51,6 +50,8 @@ const STEPS: Record<'zoom' | 'width' | 'lineHeight', readonly number[]> = {
 }
 const FRAMES = ['orden', 'system'] as const
 type Frame = (typeof FRAMES)[number]
+const CONFLICT_RULES = ['both', 'newest', 'ask'] as const
+type ConflictRule = (typeof CONFLICT_RULES)[number]
 export const choosesFrame = (): boolean => isDesktop && platform() === 'linux'
 export const VIM_WORDS: Record<VimMode, string> = {
   normal: 'NORMAL',
@@ -179,8 +180,8 @@ const SETTINGS = {
     },
   }),
   conflicts: setting<ConflictRule>({
-    start: DEFAULT_RULE,
-    read: (value) => conflictRule(value) ?? undefined,
+    start: 'both',
+    read: (value) => CONFLICT_RULES.find((one) => one === value),
     account: true,
   }),
   keepVersions: setting<number>({ start: KEEP_MONTH, read: oneOf(KEEP_VERSIONS), account: true }),

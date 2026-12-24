@@ -5,15 +5,14 @@ import { crate, crateStore, deviceOfStore } from './memory-crate'
 import { entryRow, spaceRow } from '../test/sim-device'
 import { locksOf } from '../test/window-pair'
 vi.mock('./store', (original) => crateStore(original as never))
-const asks = { hang: false, signIns: [] as (() => SyncSignIn | null)[] }
+const signIns: (() => SyncSignIn | null)[] = []
 vi.mock('./app-world', async () => {
   const { MemoryDisk } = await import('./memory-disk')
   const { testWorld } = await import('../test/test-world')
   return {
     appWorld: (signIn: () => SyncSignIn | null) => {
-      asks.signIns.push(signIn)
-      const ask = () => (asks.hang ? new Promise<null>(() => undefined) : Promise.resolve(null))
-      return testWorld(new MemoryDisk(), { account: { ask } })
+      signIns.push(signIn)
+      return testWorld(new MemoryDisk(), { account: { ask: () => Promise.resolve(null) } })
     },
   }
 })
@@ -31,7 +30,7 @@ async function aWindow() {
 }
 type Window = Awaited<ReturnType<typeof aWindow>>
 function signIn(one: Window) {
-  Object.assign(one.account, { user: { id: 'u1', syncVersion: 2 } })
+  Object.assign(one.account, { user: { id: 'u1' } })
   void one.runner.dropLocal()
   void one.runner.start()
 }
@@ -46,9 +45,6 @@ vi.mock('./watching', () => ({
     caughtUp: () => undefined,
   }),
 }))
-vi.mock('../../platform/src/backoff', () => ({
-  pollDelay: () => 400,
-}))
 async function storeHere(id: string) {
   const { MemoryStore } = await import('./memory-store')
   const mem = new MemoryStore(deviceOfStore(id))
@@ -61,9 +57,8 @@ async function storeHere(id: string) {
 const opens = (id: string) => crate.log.filter((line) => line === `open ${id}`).length
 beforeEach(() => {
   crate.reset()
-  asks.hang = false
-  asks.signIns.length = 0
   const query = () => Promise.resolve({ held: [], pending: [] })
+  signIns.length = 0
   Object.defineProperty(navigator, 'locks', { value: Object.assign(locksOf().manager, { query }), configurable: true })
 })
 describe('the hub asking the device id', () => {
@@ -87,7 +82,7 @@ describe('the hub asking the device id', () => {
     void b.runner.startLocal()
     await settle()
     expect(crate.held?.account).toBe('local')
-    Object.assign(b.account, { user: { id: 'u1', syncVersion: 2 } })
+    Object.assign(b.account, { user: { id: 'u1' } })
     const device = bHub.deviceId()
     await settle(20)
     signIn(a)
@@ -105,106 +100,10 @@ describe('the hub asking the device id', () => {
     await storeHere('u1')
     const one = await aWindow()
     const hub = await import('./hub.svelte')
-    Object.assign(one.account, { user: { id: 'u1', syncVersion: 1 } })
+    Object.assign(one.account, { user: { id: 'u1' } })
     expect(await hub.deviceId()).toBe(deviceOfStore('u1'))
     expect(crate.held).toBeNull()
     expect(opens('u1')).toBe(0)
-  })
-})
-describe('the way back to v1', () => {
-  test('waits for the window keeping the engine signed out, and opens no store under it (M3-2)', async () => {
-    const a = await aWindow()
-    await a.runner.startLocal()
-    const b = await aWindow()
-    void b.runner.startLocal()
-    await settle()
-    Object.assign(b.account, { user: { id: 'u1', syncVersion: 1 }, token: 't' })
-    const walked = b.runner.walkBack(() => true)
-    await settle(200)
-    expect(crate.log).not.toContain('open u1')
-    expect(crate.held?.account).toBe('local')
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 1 }, token: 't' })
-    await a.runner.dropLocal()
-    expect(await a.runner.walkBack(() => true)).toBe(true)
-    expect(await walked).toBe(true)
-    expect(wrong()).toEqual([])
-  })
-})
-describe('a drop left waiting from a v1 sign-in', () => {
-  test('signed out again, the window that takes the store over keeps its engine (M3-3)', async () => {
-    const a = await aWindow()
-    await a.runner.startLocal()
-    const b = await aWindow()
-    void b.runner.startLocal()
-    await settle()
-    for (const one of [a, b]) {
-      Object.assign(one.account, { user: { id: 'u1', syncVersion: 1 } })
-      void one.runner.dropLocal()
-    }
-    await settle()
-    for (const one of [a, b]) {
-      Object.assign(one.account, { user: null })
-      if (one.runner.accountNow) await one.runner.signedOut('u1')
-      void one.runner.startLocal()
-    }
-    await settle(1000)
-    await a.runner.stop()
-    crate.log.length = 0
-    await settle(1500)
-    expect(crate.held?.account).toBe('local')
-    expect(crate.log).not.toContain('close local')
-    expect(crate.log).not.toContain('forget local')
-    expect(crate.log).toContain('open local')
-  })
-})
-describe('who holds the device store, and for how long', () => {
-  test('a start in the wait of the way back keeps the store the way back lets go of (M3F-1)', async () => {
-    vi.stubGlobal('fetch', () => new Promise(() => undefined))
-    const a = await aWindow()
-    let alive = true
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 1 }, token: null })
-    const walked = a.runner.walkBack(() => alive)
-    await settle(100)
-    alive = false
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
-    void a.runner.start()
-    expect(await walked).toBe(false)
-    await settle(300)
-    expect(a.runner.engine).not.toBeNull()
-    const opened = opens('u1')
-    const b = await aWindow()
-    const bHub = await import('./hub.svelte')
-    Object.assign(b.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
-    void b.runner.start()
-    expect(await bHub.deviceId()).toBe(a.runner.engine?.core.store.opened.device)
-    expect(crate.held?.account).toBe('u1')
-    expect(opens('u1')).toBe(opened)
-    expect(wrong()).toEqual([])
-  }, 20_000)
-  test('a v1 session has the device id of the store at once, in the window that dropped the local engine and in another (M3F-2)', async () => {
-    vi.useFakeTimers()
-    try {
-      await storeHere('u1')
-      const a = await aWindow()
-      const aHub = await import('./hub.svelte')
-      Object.assign(a.account, { user: { id: 'u1', syncVersion: 1 } })
-      const dropped = a.runner.dropLocal()
-      await vi.advanceTimersByTimeAsync(100)
-      await dropped
-      const asked: (string | undefined)[] = [undefined, undefined]
-      void aHub.deviceId().then((id) => (asked[0] = id))
-      await vi.advanceTimersByTimeAsync(100)
-      expect(asked[0]).toBe(deviceOfStore('u1'))
-      const b = await aWindow()
-      const bHub = await import('./hub.svelte')
-      Object.assign(b.account, { user: { id: 'u1', syncVersion: 1 } })
-      void bHub.deviceId().then((id) => (asked[1] = id))
-      await vi.advanceTimersByTimeAsync(100)
-      expect(asked[1]).toBe(deviceOfStore('u1'))
-      expect(wrong()).toEqual([])
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
 describe('the device id read beside the store', () => {
@@ -213,7 +112,7 @@ describe('the device id read beside the store', () => {
     await storeHere('u1')
     const a = await aWindow()
     const hub = await import('./hub.svelte')
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
+    Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
     const device = hub.deviceId()
     await settle(100)
     signIn(a)
@@ -222,48 +121,27 @@ describe('the device id read beside the store', () => {
     expect(a.runner.engine?.core.store.opened.wasClean).toBe(true)
     expect(opens('u1')).toBe(1)
   })
-  test('answers at once in the window walking back while a try hangs, and in another (S-3)', async () => {
-    vi.stubGlobal('fetch', () => new Promise(() => undefined))
-    asks.hang = true
-    const mem = await storeHere('u1')
-    const { put } = await import('./store')
-    const kept = mem.open()
-    await kept.write([put('spaces', spaceRow('s1', '/Notes', 1)), put('meta', { key: 'first:s1', value: '1' })])
-    await kept.cleanExit(true)
-    await kept.close()
-    const a = await aWindow()
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 1 }, token: 't' })
-    void a.runner.walkBack(() => true)
-    await settle(200)
-    const b = await aWindow()
-    Object.assign(b.account, { user: { id: 'u1', syncVersion: 1 }, token: 't' })
-    const asked = await Promise.race([
-      Promise.all([a.runner.deviceOf('u1'), b.runner.deviceOf('u1')]),
-      settle(100).then(() => 'late'),
-    ])
-    expect(asked).toEqual([deviceOfStore('u1'), deviceOfStore('u1')])
-  })
 })
 describe('a start that a stop and a start overtake', () => {
   for (const gap of [0, 1, 3, 6, 12, 30]) {
     test(`leaves one engine, and a stop lets go of everything (S-1, ${gap} ms)`, async () => {
       vi.stubGlobal('fetch', () => new Promise(() => undefined))
       const a = await aWindow()
-      Object.assign(a.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
+      Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
       void a.runner.start()
       if (gap) await settle(gap)
       void a.runner.stop()
       void a.runner.start()
       await settle(300)
       const b = await aWindow()
-      Object.assign(b.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
+      Object.assign(b.account, { user: { id: 'u1' }, token: 't' })
       void b.runner.start()
       await settle(300)
       expect(a.runner.engine ?? b.runner.engine).not.toBeNull()
       await a.runner.stop()
       await b.runner.stop()
       const c = await aWindow()
-      Object.assign(c.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
+      Object.assign(c.account, { user: { id: 'u1' }, token: 't' })
       void c.runner.start()
       await vi.waitFor(() => expect(c.runner.engine).not.toBeNull())
       await c.runner.stop()
@@ -276,7 +154,7 @@ describe('one id for a device and an account', () => {
     vi.stubGlobal('fetch', () => new Promise(() => undefined))
     const a = await aWindow()
     const hub = await import('./hub.svelte')
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
+    Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
     const before = await hub.deviceId()
     signIn(a)
     await settle(300)
@@ -288,14 +166,14 @@ describe('one id for a device and an account', () => {
     await storeHere('u1')
     const a = await aWindow()
     const hub = await import('./hub.svelte')
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
+    Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
     signIn(a)
     await settle(300)
     expect(a.runner.engine?.core.store.opened.device).toBe(deviceOfStore('u1'))
     expect(await hub.deviceId()).toBe(deviceOfStore('u1'))
-    Object.assign(a.account, { user: { id: 'u2', syncVersion: 1 } })
+    Object.assign(a.account, { user: { id: 'u2' } })
     const other = await hub.deviceId()
-    Object.assign(a.account, { user: { id: 'u3', syncVersion: 1 } })
+    Object.assign(a.account, { user: { id: 'u3' } })
     expect(await hub.deviceId()).not.toBe(other)
   })
 })
@@ -303,7 +181,7 @@ describe('a stop and a start in one tick', () => {
   test('the start comes after the stop, and the window keeps an engine (DEV-2)', async () => {
     vi.stubGlobal('fetch', () => new Promise(() => undefined))
     const a = await aWindow()
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
+    Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
     await a.runner.start()
     await settle(100)
     expect(a.runner.engine).not.toBeNull()
@@ -318,13 +196,13 @@ describe('an engine kept while another account signs in', () => {
   test('never speaks with the token of the account that came after', async () => {
     vi.stubGlobal('fetch', () => new Promise(() => undefined))
     const a = await aWindow()
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 2 }, token: 'first' })
+    Object.assign(a.account, { user: { id: 'u1' }, token: 'first' })
     await a.runner.start()
     await settle(100)
     expect(a.runner.engine).not.toBeNull()
-    const signIn = asks.signIns.at(-1)
+    const signIn = signIns.at(-1)
     expect(signIn?.()?.lend((token) => token)).toBe('first')
-    Object.assign(a.account, { user: { id: 'u2', syncVersion: 2 }, token: 'second' })
+    Object.assign(a.account, { user: { id: 'u2' }, token: 'second' })
     expect(signIn?.()).toBeNull()
   })
 })

@@ -292,14 +292,12 @@ test("another program's change counts as made on this device, open or not, and o
   }
   await renamed(...(await moves(shut, moved)))
   await needPort('sync.workspace').fileMoved(...(await moves(moved, shut)), 'file')
-  needPort('sync.workspace').wordsArrived(shut, 'from sync\n')
   expect(heard).toEqual([
     [N, 'here'],
     [shut, 'here'],
     ['moved', false],
     [moved, 'here'],
     ['moved', true],
-    [shut, 'arrived'],
     [shut, 'arrived'],
   ])
 })

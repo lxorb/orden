@@ -19,7 +19,7 @@ import {
 import { startup, Stops } from './launch/src/api'
 import { choices, modes } from './modes/src/api'
 import { warmDoors } from './features'
-import { record } from './sync-mirror/src/api'
+import './sync-left/src/api'
 import { settings } from './settings/src/api'
 import { forgetDeveloper, hiddenKinds } from './gates/src/api'
 import { gate } from './onboarding/src/api'
@@ -71,9 +71,7 @@ export function start(): () => void {
     startup.settled = true
   }, 20_000)
   if (__AI__) installAiRunner()
-  record.restore()
   account.forgetWithSession(() => {
-    record.forgetEverything()
     void untilLoaded(() => import('./sync-client/src/api')).then(({ syncTrouble }) => syncTrouble.forget())
   })
   mark('stores restored')

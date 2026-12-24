@@ -395,22 +395,11 @@ describe('a disk that answers after 40 seconds', () => {
     expect(disk.files.has(PATH)).toBe(false)
     expect([workspace.tabs.length, workspace.undone.stack.map((one) => one.kind)]).toEqual([0, ['delete']])
   })
-  test('to a version still gets the words sync brought', async () => {
-    await opened('a\n')
-    workspace.tabs = []
-    const { look } = await import('../../platform/src/api')
-    const { writeDown } = await (await import('../../sync-mirror/src/api')).writingDown()
-    const was = await look(PATH)
-    slow('snapshot_note')
-    await after(11_000, () => writeDown(PATH, 'b\n', was))
-    expect(disk.files.get(PATH)).toBe('b\n')
-  })
   test('to a move or a removal by sync is waited for, and the app hears of it', async () => {
     await opened('a\n')
     disk.files.set(`${ROOT}/Old/c.md`, 'c\n')
     disk.folders.add(`${ROOT}/Old`)
     const { appWorld } = await import('../../sync-client/src/api')
-    const { writingDown } = await import('../../sync-mirror/src/api')
     const told: string[] = []
     const say = (one: string) => Promise.resolve(void told.push(one))
     const { disk: synced } = appWorld(() => null, {
@@ -425,9 +414,6 @@ describe('a disk that answers after 40 seconds', () => {
     await after(41_000, () => synced.remove(`${ROOT}/Old/c.md`, was))
     await after(41_000, () => synced.rmdir(`${ROOT}/Old`))
     expect(told).toEqual(['moved', 'gone', 'gone'])
-    const { renaming } = await writingDown()
-    expect(await after(41_000, () => renaming(`${ROOT}/z.md`, PATH))).not.toBeInstanceOf(Error)
-    expect(disk.files.has(PATH)).toBe(true)
   })
 })
 describe('a write of words sync brought, through the arrived lane (lxorb/orden-issues#2275 step 2)', () => {

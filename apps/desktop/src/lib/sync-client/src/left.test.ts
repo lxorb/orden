@@ -34,13 +34,25 @@ describe('a space signed out of (#2252)', () => {
     leaveSpaces('alice', ['/s/Work'])
     const dropped: string[] = []
     const hidden = shown([], dropped)
-    await dropLeft(new Map([['/s/Work', []]]))
+    await dropLeft('alice', new Map([['/s/Work', []]]))
     expect(dropped).toEqual(['/s/Work'])
     hidden()
     const back = shown(['/s/Work'])
     expect(ownRoots('bob')).toEqual([])
     expect(ownRoots('alice')).toEqual(['/s/Work'])
     back()
+  })
+  test.each([
+    ['dropped', true, ['/s/B']],
+    ['not dropped', false, ['/s/A', '/s/B']],
+  ])('%s: the record left for the next sign-in names what is still here', async (_said, drops, left) => {
+    const mirrors = Object.fromEntries(['/s/A', '/s/B'].map((root) => [root, { spaceId: root, notes: {} }]))
+    localStorage.setItem('orden:mirrors', JSON.stringify({ account: 'alice', mirrors }))
+    const here = providePort('sync.workspace', { spaces: [], dropSpace: () => Promise.resolve(drops) } as never)
+    await dropLeft('alice', new Map([['/s/A', []]]))
+    const kept = JSON.parse(localStorage.getItem('orden:mirrors') ?? '{}') as { mirrors: object }
+    expect(Object.keys(kept.mirrors)).toEqual(left)
+    here()
   })
   test('with a file or words sync never heard of stays on this device, and they are sent', async () => {
     const { engine, disk, root, hidden, goes } = await sentSpace()
@@ -104,7 +116,7 @@ describe('a space signed out of (#2252)', () => {
     await disk.typed(`${root}/Plan.md`, 'Written before signing out mk961z\n')
     await engine.foreign(`${root}/Plan.md`)
     leaveSpaces('alice', [root])
-    await dropLeft(await sent())
+    await dropLeft('alice', await sent())
     expect(dropped).toEqual([])
     expect(ownRoots('bob')).toEqual([])
     expect(ownRoots('alice')).toEqual([root])

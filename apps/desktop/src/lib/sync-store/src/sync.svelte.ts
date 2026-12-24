@@ -1,9 +1,8 @@
-import { account, type Account, arriving, GUEST_WAS, type SpaceRole } from '../../accounts/src/api'
-import { forget, isDesktop, joinPath, keep, log, storedText, within } from '../../platform/src/api'
+import { account, arriving, GUEST_WAS, type SignIn, type SpaceRole } from '../../accounts/src/api'
+import { forget, isDesktop, joinPath, log, storedText, within } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { homeFollowed } from '../../left-spaces/src/api'
 import { untrack } from 'svelte'
-import { record } from '../../sync-mirror/src/api'
 import type { HoldCheck } from '@orden/sync-core'
 import {
   needPort,
@@ -15,10 +14,7 @@ import {
   pressLoaded,
 } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
-import { firstEngineFor, onFirst, owing } from './first-engine.svelte'
-import type { Light, Status } from './status'
 
-const VERSION = 'orden:sync-version'
 type Runner = (typeof import('../../sync-client/src/api'))['runner']
 let loaded: Runner | null = null
 const theRunner = async (): Promise<Runner> => {
@@ -26,36 +22,29 @@ const theRunner = async (): Promise<Runner> => {
   loaded = (await untilLoaded(() => import('../../sync-client/src/api'))).runner
   return loaded
 }
-type FirstEngine = ReturnType<typeof firstEngineFor>
-type By = { first: FirstEngine; engine: null } | { first: null; engine: Runner }
+async function owing(signIn: SignIn | null, loading = untilLoaded) {
+  const owed = await loading(() => import('../../space-owed/src/api'))
+  const who = owed.holder()
+  return signIn?.stands() && who ? { ...owed, signIn, who } : null
+}
 class Sync {
-  readonly light = $state<Light>({ status: 'off', lastError: null, lastSyncedAt: null })
-  private by = $state.raw<By | null>(null)
+  private running = $state.raw<Runner | null>(null)
   spaceIdKept(root: string): string | null {
     return homeFollowed(root, account.who)
   }
   private local: Runner | null = null
   private generation = 0
-  private get running(): FirstEngine | Runner | null {
-    return this.by && (this.by.first ?? this.by.engine)
-  }
-  private get shown(): Light {
-    return this.running ?? this.light
-  }
-  get status(): Status {
-    return this.shown.status
+  get status(): Runner['status'] {
+    return this.engine?.status ?? 'off'
   }
   get lastError(): string | null {
-    return this.shown.lastError
+    return this.engine?.lastError ?? null
   }
   get lastSyncedAt(): number | null {
-    return this.shown.lastSyncedAt
-  }
-  get first(): FirstEngine | null {
-    return this.by?.first ?? null
+    return this.engine?.lastSyncedAt ?? null
   }
   get engine(): Runner | null {
-    return this.by?.engine ?? null
+    return this.running
   }
   private get here(): Runner | null {
     return this.early.length ? null : (this.engine ?? this.local)
@@ -64,10 +53,10 @@ class Sync {
     return loaded?.joinedOf(note) ?? null
   }
   get engineReady(): boolean {
-    return this.by !== null
+    return this.engine !== null
   }
   get passing(): boolean {
-    return this.running?.passing ?? false
+    return this.engine?.passing ?? false
   }
   start() {
     this.generation++
@@ -83,20 +72,19 @@ class Sync {
     })
   }
   private begin() {
-    this.by = null
     const { user, guest } = account
     if (!user) {
-      if (guest) this.startSecond(null)
+      if (guest) this.startEngine()
       return
     }
     const was = storedText(GUEST_WAS)
     if (was === null) {
-      this.beginFor(user)
+      this.startEngine()
       return
     }
     const mine = this.generation
     void this.handedOver(was, user.id).then(() => {
-      if (mine === this.generation) this.beginFor(user)
+      if (mine === this.generation) this.startEngine()
     })
   }
   private async handedOver(guestId: string, userId: string): Promise<void> {
@@ -109,40 +97,18 @@ class Sync {
       forget(GUEST_WAS)
     }
   }
-  private beginFor(user: Account) {
-    if (user.syncVersion === undefined) {
-      this.light.status = 'offline'
-      arriving.settled()
-    } else if (onFirst(user) && storedText(VERSION) !== '2') this.startFirst(user)
-    else this.startSecond(user)
-  }
   private leaveEngine(): Promise<unknown> | null {
-    const { first, engine } = this
-    if (first) return first.rest()
-    if (!engine) return null
-    this.by = null
-    return engine.stop()
+    const { engine } = this
+    this.running = null
+    return engine?.stop() ?? null
   }
-  private startFirst(user: Parameters<typeof firstEngineFor>[0]) {
-    const first = firstEngineFor(user)
-    this.by = { first, engine: null }
-    first.start()
-  }
-  private startSecond(user: Account | null) {
+  private startEngine() {
     const mine = this.generation
     arriving.settled()
     void (async () => {
       const runner = await theRunner()
       if (mine !== this.generation || !account.signedIn) return
-      if (user && onFirst(user)) {
-        this.light.status = 'offline'
-        if (!(await runner.walkBack(() => mine === this.generation)) || mine !== this.generation) return
-        keep(VERSION, '1')
-        this.startFirst(user)
-        return
-      }
-      keep(VERSION, '2')
-      this.by = { first: null, engine: runner }
+      this.running = runner
       await runner.start()
     })()
   }
@@ -166,17 +132,15 @@ class Sync {
     const mine = this.generation
     const stopping = this.leaveEngine() ?? Promise.resolve()
     void stopping.then(() => this.startLocal(mine))
-    this.light.status = 'off'
   }
   follow(op: FileOp): Promise<void> | undefined {
-    const engine = this.first ?? this.here
-    if (!engine) this.untilEngine((runner) => runner.follow(op))
-    return engine?.follow(op)
+    if (!this.here) this.untilEngine((runner) => runner.follow(op))
+    return this.here?.follow(op)
   }
   private readonly early: { signIn: SyncSignIn; tell: (runner: Runner) => unknown }[] = []
   private untilEngine(tell: (runner: Runner) => unknown) {
     const { signIn } = account
-    if (this.first || !signIn) return
+    if (!signIn) return
     if (this.early.push({ signIn, tell }) === 1) unawaited(this.tellEarly())
   }
   private async tellEarly(): Promise<void> {
@@ -192,12 +156,8 @@ class Sync {
     const due = this.early.splice(0).filter(({ signIn }) => signIn.stands())
     await Promise.all(due.map(({ tell }) => tell(runner)))
   }
-  marked(op: FileOp) {
-    if (!this.local) this.first?.marked(op)
-  }
   async ending(root: string, role: SpaceRole | null): Promise<{ owe: () => void; tell: () => Promise<void> }> {
-    const shared = this.first?.shares(root) ?? false
-    const how = shared || (role !== null && role !== 'owner') ? 'leave' : role && 'delete'
+    const how = role && (role === 'owner' ? 'delete' : 'leave')
     const spaceId = this.remoteIdFor(root)
     const owes = how && spaceId !== null ? await owing(account.signIn, pressLoaded) : null
     return {
@@ -207,7 +167,7 @@ class Sync {
       tell: async () => {
         if (this.local) await this.local.forget(root)
         if (spaceId === null) return
-        await this.running?.forget(root)
+        await this.engine?.forget(root)
         if (owes?.signIn.stands()) unawaited(owes.settleEnds(owes.signIn, owes.who))
       },
     }
@@ -231,7 +191,6 @@ class Sync {
   }
   wrote(path: string): void {
     if (this.here) void this.here.wrote(path)
-    else if (this.first) this.nudge()
     else this.untilEngine((runner) => runner.wrote(path))
   }
   mergeable(path: string): void {
@@ -242,22 +201,22 @@ class Sync {
       })
   }
   nudge() {
-    this.running?.nudge()
+    this.engine?.nudge()
   }
   async pass(): Promise<boolean> {
-    return (await this.running?.passNow()) ?? false
+    return (await this.engine?.passNow()) ?? false
   }
   remoteIdFor(root: string): string | null {
-    return this.running?.remoteIdFor(root) ?? null
+    return this.engine?.remoteIdFor(root) ?? null
   }
   roleKept(root: string): string | null {
-    return this.running?.roleKept(root) ?? null
+    return this.engine?.roleKept(root) ?? null
   }
   async broughtBack(id: string, path: string): Promise<boolean> {
-    return (await this.running?.broughtBack(id, path)) ?? false
+    return (await this.engine?.broughtBack(id, path)) ?? false
   }
   pathOf(id: string): string | null {
-    return this.running?.fileOf(id) ?? null
+    return this.engine?.fileOf(id) ?? null
   }
   entryIdAt(root: string, path: string): string | null {
     return this.engine?.tracked(joinPath(root, path))?.id ?? null
@@ -267,10 +226,10 @@ class Sync {
     return file ? within(root, file) : null
   }
   tracked(path: string): { id: string; version: number; hash: string } | null {
-    return this.running?.tracked(path) ?? null
+    return this.engine?.tracked(path) ?? null
   }
   async holds(path: string, how: HoldCheck = {}): Promise<boolean> {
-    return (await this.running?.holds(path, how)) ?? false
+    return (await this.engine?.holds(path, how)) ?? false
   }
 }
 function known(): Promise<void> {
@@ -302,12 +261,9 @@ providePort('sync.store', {
   roleKept: (root) => sync.roleKept(root),
   pathOf: (id) => sync.pathOf(id),
   idOf: (path) => sync.tracked(path)?.id ?? null,
-  moved: (from, to) => sync.first?.moved(from, to),
-  decided: (id, version) => sync.first?.decided(id, version),
   entryIdAt: (root, path) => sync.entryIdAt(root, path),
   entryPathOf: (root, id) => sync.entryPathOf(root, id),
 })
 whenPortProvided('workspace.view', (view) => {
-  view.follow((op) => (op.heard ? sync.marked(op) : sync.follow(op)))
-  view.follow((op) => (op.heard ? undefined : record.follow(op)))
+  view.follow((op) => (op.heard ? undefined : sync.follow(op)))
 })

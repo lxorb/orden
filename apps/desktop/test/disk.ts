@@ -19,7 +19,7 @@ export class Disk {
   readonly versions = new Map<string, string>()
   drive = 'disk'
   spaces: readonly string[] | null = null
-  private readonly trash = new Map<string, { path: string; files: [string, string][]; folders: string[] }>()
+  readonly trash = new Map<string, { path: string; files: [string, string][]; folders: string[] }>()
   constructor(public folds = false) {}
   spelled(path: string): string | null {
     if (this.files.has(path) || this.folders.has(path)) return path

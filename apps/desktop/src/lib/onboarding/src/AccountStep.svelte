@@ -2,7 +2,7 @@
   import { whenLoaded } from '@orden/contracts'
   import { joining } from '../../sharing/src/api'
   import { SignIn } from '../../sign-in/src/api'
-  import { settling } from '../../sync-mirror/src/api'
+  import { settling } from '../../sync-left/src/api'
   import { setup } from './setup-state.svelte'
 
   const { phone = null, alone = true }: { phone?: string | null; alone?: boolean } = $props()

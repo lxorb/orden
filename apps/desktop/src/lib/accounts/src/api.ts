@@ -18,7 +18,6 @@ export type {
   SharedTree,
   SharedTreeNote,
   Sharing,
-  SpaceFile,
   SpaceRole,
   SpaceSetup,
 } from './routes'

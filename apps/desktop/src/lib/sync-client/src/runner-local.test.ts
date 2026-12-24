@@ -51,7 +51,7 @@ describe('the engine kept signed out', () => {
     await runner.startLocal()
     expect(crate.log).toEqual(['open local'])
     expect(runner.engine).toBeNull()
-    Object.assign(account, { user: { id: 'u1', syncVersion: 2 } })
+    Object.assign(account, { user: { id: 'u1' } })
     const starting = runner.start()
     const dropping = runner.dropLocal()
     await Promise.all([starting, dropping])
@@ -65,10 +65,10 @@ describe('the engine kept signed out', () => {
     Object.assign(account, { user: null })
   })
   test('an account signed in while the one before is still leaving starts once that one is gone', async () => {
-    Object.assign(account, { user: { id: 'u1', syncVersion: 2 } })
+    Object.assign(account, { user: { id: 'u1' } })
     await runner.start()
     const leaving = runner.signedOut('u1')
-    Object.assign(account, { user: { id: 'u2', syncVersion: 2 } })
+    Object.assign(account, { user: { id: 'u2' } })
     await Promise.all([leaving, runner.start()])
     expect(crate.log.indexOf('forget u1')).toBeLessThan(crate.log.indexOf('open u2'))
     expect(runner.engine).not.toBeNull()
@@ -77,7 +77,7 @@ describe('the engine kept signed out', () => {
   })
   test('a guest who came and went while an account was leaving is not started, the one after is', async () => {
     const guest = vi.spyOn(account, 'guest', 'get')
-    Object.assign(account, { user: { id: 'u1', syncVersion: 2 } })
+    Object.assign(account, { user: { id: 'u1' } })
     await runner.start()
     const leaving = runner.signedOut('u1')
     Object.assign(account, { user: null })
@@ -93,7 +93,7 @@ describe('the engine kept signed out', () => {
   })
   test('does not start while somebody is signed in', async () => {
     crate.log.length = 0
-    Object.assign(account, { user: { id: 'u1', syncVersion: 2 } })
+    Object.assign(account, { user: { id: 'u1' } })
     await runner.startLocal()
     expect(crate.log).toEqual([])
     Object.assign(account, { user: null })
@@ -272,7 +272,7 @@ describe('the engine kept signed out', () => {
         put('spaces', spaceRow('local-1', '/Notes', 1)),
         put('entries', entryRow({ id, space_id: 'local-1', name: 'Plan.md' })),
       ])
-    Object.assign(account, { user: { id: 'u2', syncVersion: 2 } })
+    Object.assign(account, { user: { id: 'u2' } })
     await Promise.all([runner.dropLocal(), runner.start()])
     expect(crate.log).toContain('forget local')
     expect(crate.mems.has('local')).toBe(false)
@@ -292,7 +292,7 @@ describe('the engine kept signed out', () => {
         put('spaces', spaceRow('s3', '/Notes', 1)),
         put('entries', entryRow({ id, space_id: 's3', name: 'Plan.md' })),
       ])
-    Object.assign(account, { user: { id: 'u3', syncVersion: 2 } })
+    Object.assign(account, { user: { id: 'u3' } })
     await runner.start()
     await runner.signedOut('u3')
     Object.assign(account, { user: null })

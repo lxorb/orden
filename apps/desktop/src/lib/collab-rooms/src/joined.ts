@@ -1,11 +1,9 @@
-import { setPeers, type SharedDoc } from '@orden/editor'
-import { TEXT } from '@orden/rooms'
 import type { Awareness } from 'y-protocols/awareness'
 import { OwnCursor, TheirCursors } from './cursor'
-import { type Opening, RoomDoor, type Worn } from './door'
-import { peersIn, relative, type Seen } from './peers'
+import type { Opening, RoomDoor, Worn } from './door'
+import type { Seen } from './peers'
 
-export interface Entering extends Omit<Opening, 'caughtUp' | 'present'> {
+export interface Entering extends Omit<Opening, 'present'> {
   scheme: 'dark' | 'light'
   onPeers: (present: number, seen?: Seen) => void
 }
@@ -19,18 +17,10 @@ export abstract class JoinedRoom {
   })
   constructor(
     protected readonly entering: Entering,
-    opened = (opening: Opening) => new RoomDoor(opening),
+    opened: (opening: Opening) => RoomDoor,
   ) {
     this.scheme = entering.scheme
-    this.door = opened({
-      ...entering,
-      caughtUp: () => this.together(),
-      present: () => this.showPresent(),
-      gone: (otherRole) => {
-        this.rebuilt()
-        entering.gone(otherRole)
-      },
-    })
+    this.door = opened({ ...entering, present: () => this.showPresent() })
   }
   get settled(): boolean {
     return this.door.caughtUp
@@ -55,40 +45,6 @@ export abstract class JoinedRoom {
     this.scheme = scheme
     this.showPresent()
   }
-  protected rebuilt(): void {
-    // Nothing for a room that keeps nothing across a rebuild.
-  }
-  protected together(): Promise<void> | void {
-    return undefined
-  }
   protected abstract nobody(): void
   protected abstract showPresent(): void
-}
-export abstract class WordsRoom extends JoinedRoom {
-  protected abstract readonly note: Pick<SharedDoc, 'announce'>
-  protected get text() {
-    return this.door.doc.getText(TEXT)
-  }
-  get words(): string {
-    return this.text.toJSON()
-  }
-  moved(anchor: number, head: number) {
-    if (!this.shows()) return
-    this.cursor.moved('caret', () => ({
-      anchor: relative(this.text, anchor),
-      head: relative(this.text, head),
-    }))
-  }
-  shown() {
-    this.showPresent()
-  }
-  protected abstract shows(): boolean
-  protected nobody() {
-    this.note.announce([setPeers.of([])])
-  }
-  protected showPresent() {
-    const { present, carets, seen } = peersIn(this.awareness, this.door.doc, this.scheme, this.theirs)
-    this.note.announce([setPeers.of(this.shows() ? carets : [])])
-    this.entering.onPeers(present, seen)
-  }
 }

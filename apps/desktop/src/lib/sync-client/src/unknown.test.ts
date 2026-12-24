@@ -2,7 +2,7 @@ import '../../sync-ports'
 import { hash32 } from '@orden/sync-core'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { expect, test, vi } from 'vitest'
-import { freshDevice, type V1Space } from '../test/sim-device'
+import { freshDevice, type LeftKnown } from '../test/sim-device'
 import { firstPass } from './migrate'
 
 const at = vi.hoisted(() => ({ list: (): unknown[] => [] }))
@@ -144,7 +144,7 @@ test('a note v1 knew, renamed while the app was closed and not readable at the f
   if (!entry) throw new Error('no note')
   const notes = await live()
   const tracked = { id: entry.id, version: 1, hash: await engine.core.world.digest('third') }
-  const v1 = { cursor: 100, rootId: 'disk', notes: { 'c.md': tracked } } as unknown as V1Space
+  const v1 = { cursor: 100, rootId: 'disk', notes: { 'c.md': tracked } } as unknown as LeftKnown
   await move('c.md', 'x.md')
   await disk.typed(`${ROOT}/d.md`, 'another')
   shut.set(`${ROOT}/x.md`, 'will not read')

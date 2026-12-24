@@ -1853,49 +1853,6 @@ describe('reopening the tab that was closed last', () => {
     expect(workspace.active).toBe(first)
   })
 })
-describe('the welcome note, once there are real notes', () => {
-  const WELCOME = '/Notes/Read me.md'
-  beforeEach(() => {
-    notes[WELCOME] = '# Welcome to Orden'
-  })
-  afterEach(() => {
-    notes[WELCOME] = ''
-  })
-  function listing(paths: string[]) {
-    vi.spyOn(workspace, 'notes', 'get').mockReturnValue(
-      paths.map((path) => ({ path, name: path.split('/').pop() ?? path })) as never,
-    )
-  }
-  test('is stepped off once the account has brought notes down', async () => {
-    listing([WELCOME, '/space/a.md', '/space/b.md'])
-    await workspace.open(WELCOME)
-    expect(workspace.tabs).toHaveLength(1)
-    await workspace.leaveTheWelcomeNote()
-    expect(workspace.active?.path).not.toBe(WELCOME)
-    expect(workspace.tabs.some((one) => one.path === WELCOME)).toBe(false)
-  })
-  test('stays when it is the only note there is', async () => {
-    listing([WELCOME])
-    await workspace.open(WELCOME)
-    await workspace.leaveTheWelcomeNote()
-    expect(workspace.active?.path).toBe(WELCOME)
-  })
-  test('stays when somebody has written in it', async () => {
-    listing([WELCOME, '/space/a.md'])
-    await workspace.open(WELCOME)
-    const opened = workspace.tabs.find((one) => one.path === WELCOME)
-    opened?.note.unlanded()
-    await workspace.leaveTheWelcomeNote()
-    expect(workspace.tabs.some((one) => one.path === WELCOME)).toBe(true)
-  })
-  test('stays when something else is open beside it', async () => {
-    listing([WELCOME, '/space/a.md'])
-    await workspace.open(WELCOME)
-    await workspace.open('/space/a.md')
-    await workspace.leaveTheWelcomeNote()
-    expect(workspace.tabs.some((one) => one.path === WELCOME)).toBe(true)
-  })
-})
 describe('a canvas that comes back after a restart', () => {
   test('keeps a plane that was drawn on and never saved', async () => {
     const doc = '{ "nodes": [], "edges": [] }\n'

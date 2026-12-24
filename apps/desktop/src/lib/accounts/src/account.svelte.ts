@@ -189,7 +189,7 @@ class Holder extends SpaceList {
   readonly signIn = $derived(this.token ? new SignIn(this.token, () => this.token) : null)
   readonly me = $derived(this.user ? this.signIn : null)
   readonly unreached = $derived(!!this.token && !this.user && !this.guest)
-  private readonly owesEngine = $derived(!!this.token && !this.guest && this.user?.syncVersion === undefined)
+  private readonly owesWhole = $derived(!!this.token && !this.guest && !this.user?.nicks)
   readonly known = $derived<Known | null>(this.user ?? (this.unreached ? (this.held?.known ?? null) : null))
   readonly name = $derived(this.known ? called(this.known) : (this.guest?.name ?? null))
   readonly syncable = $derived(this.signedIn && !this.settling.on)
@@ -297,7 +297,7 @@ class Holder extends SpaceList {
     return () => !this.wishes.length && newest()
   }
   private async whole(token: string, user: Account): Promise<Account> {
-    if (user.syncVersion !== undefined) return user
+    if (user.nicks) return user
     const who = (await api.me(token).catch(quietly))?.user
     return who?.id === user.id ? who : user
   }
@@ -369,11 +369,11 @@ class Holder extends SpaceList {
   }
   private readonly asking = retrying(() => void this.askAgain(), LATER_ASKS)
   private askLater() {
-    if (this.owesEngine) this.asking.again()
+    if (this.owesWhole) this.asking.again()
     else this.asking.rest()
   }
   private async askAgain() {
-    if (this.token && this.owesEngine) await this.asked(this.token)
+    if (this.token && this.owesWhole) await this.asked(this.token)
     this.askLater()
   }
   private forget(ended: End) {
@@ -383,7 +383,7 @@ class Holder extends SpaceList {
     if (how === 'deleted' && user) this.became.change((names) => ({ ...names, [user]: NOBODY }))
     else this.became.reread()
     this.asking.rest()
-    arriving.reset()
+    arriving.settled()
     this.settling.leave()
     this.nobody()
     this.forgetSpaces()

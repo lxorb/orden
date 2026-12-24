@@ -8,7 +8,7 @@ import { parts as scratchpad } from './scratchpad/src/api'
 import { parts as session } from './session/src/api'
 import { parts as sharing } from './sharing/src/api'
 import { parts as spaces } from './spaces/src/api'
-import { parts as syncMirror } from './sync-mirror/src/api'
+import { parts as syncLeft } from './sync-left/src/api'
 import { parts as tree } from './tree/src/api'
 import { parts as workspace } from './workspace/src/api'
 
@@ -24,7 +24,7 @@ export const noteParts = () =>
     session(),
     sharing(),
     spaces(),
-    syncMirror(),
+    syncLeft(),
     tree(),
     workspace(),
     import('./archive/src/api').then((one) => one.parts()),

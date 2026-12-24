@@ -4,14 +4,10 @@
   "dependsOn": [
     "contracts",
     "accounts",
-    "collab",
-    "documents",
     "file-ops",
     "platform",
     "sync-client",
     "sync-core",
-    "sync-mirror",
-    "modes",
     "launch",
     "left-spaces",
     "space-owed"

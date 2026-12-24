@@ -444,7 +444,7 @@ function underSources(): string[] {
     .flatMap(sources)
     .filter((file) => !file.includes(`${sep}test${sep}`))
 }
-const SYNC = ['sync-client/src', 'sync-mirror/src'].map((one) => join(LIB, one))
+const SYNC = ['sync-client/src', 'sync-left/src'].map((one) => join(LIB, one))
 const LANE = /\b(invokeArriving|writeArrivedOver|removedOver)\b/
 const GATED_WRITERS =
   /import\s*\{[^}]*\b(invoke|writeNoteOver|removeTaking|writeNoteNew|writeWhole|changeText|writeBytes|writeIfAbsent|writeNewNote|writeFresh|saveAsset|copyPath|writeHighlights)\b[^}]*\}\s*from\s*'[./]*(platform|file-writes)\/src\/api'/

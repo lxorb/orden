@@ -1,12 +1,9 @@
 <script lang="ts">
   import { localNumber, dur, fade } from '../../platform/src/api'
   import { when } from '../../ui-controls/src/api'
-  import { type Answer, type Clash, record } from '../../sync-mirror/src/api'
-  import { sync } from '../../sync-store/src/api'
   import { syncedCopies } from '../../foreign/src/api'
   import { asking } from '../../sync-client/src/api'
   import { shownName } from '@orden/markdown/note-name'
-  import { shownPath } from '@orden/markdown/shown'
   import { settings } from './window.svelte'
 
   const copies = $derived(syncedCopies(asking.engine))
@@ -20,45 +17,18 @@
     })
     removing = false
   }
-  const ANSWERS: [Answer, string][] = [
-    ['mine', 'Keep mine'],
-    ['theirs', 'Take theirs'],
-    ['both', 'Keep both'],
-  ]
-  const settle = (clash: Clash, answer: Answer) =>
-    settings.tried(async () => {
-      await record.settle(clash, answer)
-      sync.nudge()
-    })
-  function shortPath(path: string): string {
-    return shownPath(path.split(/[\\/]/).slice(-2).join('/'))
-  }
 </script>
 
-{#if asking.engine ? asking.held.length : record.clashes.length}
+{#if asking.held.length}
   <h3>Waiting for you</h3>
 
   <div class="card" transition:fade={{ duration: dur(130) }}>
-    {#if asking.engine}
-      {#each asking.held as note (note.id)}
-        <button class="orden-action held" onclick={() => void asking.revisit(note)}>
-          <span class="name">{shownName(note.name)}</span>
-          <span class="hint">{when(note.theirs.at, 'short')}</span>
-        </button>
-      {/each}
-    {:else}
-      {#each record.clashes as clash (clash.path)}
-        <div class="clash">
-          <span class="name">{shortPath(clash.path)}</span>
-          <span class="hint">{when(clash.at, 'short')}</span>
-          <div class="answers">
-            {#each ANSWERS as [answer, label] (answer)}
-              <button class="orden-chip" onclick={() => void settle(clash, answer)}>{label}</button>
-            {/each}
-          </div>
-        </div>
-      {/each}
-    {/if}
+    {#each asking.held as note (note.id)}
+      <button class="orden-action held" onclick={() => void asking.revisit(note)}>
+        <span class="name">{shownName(note.name)}</span>
+        <span class="hint">{when(note.theirs.at, 'short')}</span>
+      </button>
+    {/each}
   </div>
 {/if}
 
@@ -74,30 +44,12 @@
 {/if}
 
 <style>
-  :global(.sheet.phone) .clash {
-    padding: var(--space-2) var(--touch-pad);
-    font-size: var(--touch-text);
-  }
-  .clash {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-    width: 100%;
-    padding: var(--space-2) 0;
-  }
-  .clash .name,
   .held .name {
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .answers {
-    display: flex;
-    gap: var(--space-2);
-    width: 100%;
   }
   .held {
     gap: var(--space-3);

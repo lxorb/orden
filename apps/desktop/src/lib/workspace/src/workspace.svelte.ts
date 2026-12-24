@@ -12,7 +12,6 @@ import {
   surfaceLoad,
   syncStore,
   tabKindLoaded,
-  WELCOME_PATH,
   webPages,
   type Cause,
   type OpenHow,
@@ -2119,16 +2118,6 @@ class Workspace {
   }
   gotoPage = $state.raw<{ path: string; page: number } | null>(null)
   titling = $state<string | null>(null)
-  async leaveTheWelcomeNote(): Promise<void> {
-    const only = this.tabs.length === 1 ? this.tabs[0] : null
-    if (!only || !samePath(only.path, WELCOME_PATH) || only.dirty) return
-    const mine = this.notes.filter((one) => !samePath(one.path, WELCOME_PATH))
-    const back = this.recent.find((path) => mine.some((one) => samePath(one.path, path)))
-    const next = back ?? mine[0]?.path
-    if (!next) return
-    await this.openEntry(next, { activate: true })
-    this.close(only.id)
-  }
   async openFirst(path: string) {
     await this.openEntry(path, { activate: false })
     const only = this.tabs.length === 1 ? this.tabs[0] : null

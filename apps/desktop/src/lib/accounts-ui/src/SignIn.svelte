@@ -4,7 +4,7 @@
   import { cubicOut } from 'svelte/easing'
   import { account } from '../../accounts/src/api'
   import { joining, whatIsShared } from '../../sharing/src/api'
-  import { settling } from '../../sync-mirror/src/api'
+  import { settling } from '../../sync-left/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { CodeEntry } from '../../sign-in/src/api'

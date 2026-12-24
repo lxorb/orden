@@ -10,9 +10,10 @@ import Canvas from '../../src/lib/canvas/src/Canvas.svelte'
 import Pages from '../../src/lib/pages/src/Pages.svelte'
 import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
-import { rooms } from '../../src/lib/collab/src/api'
+import { inRooms, rooms } from '../../src/lib/collab/src/api'
 import { account } from '../../src/lib/accounts/src/api'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
+import { sharedWithYou } from '../../src/lib/sharing/src/api'
 import { idle } from './settle'
 import * as sockets from '../room-sockets'
 
@@ -28,12 +29,13 @@ Element.prototype.animate = () =>
 Element.prototype.hasPointerCapture = () => false
 type Socket = sockets.FakeSocket
 const surfaces = {
-  canvas: { shown: Canvas, path: '/space/Board.canvas', text: writeCanvas(emptyCanvas()) },
-  pages: { shown: Pages, path: '/space/Notes.pages', text: writeCanvas(emptyPages('a4')) },
+  canvas: { shown: Canvas, text: writeCanvas(emptyCanvas()) },
+  pages: { shown: Pages, text: writeCanvas(emptyPages('a4')) },
 } as const
 let host: HTMLElement
 let close = () => undefined
 beforeAll(async () => {
+  vi.spyOn(sharedWithYou, 'mayWrite').mockReturnValue(true)
   await rooms.reach()
 })
 beforeEach(() => {
@@ -58,10 +60,11 @@ function carry(socket: Socket, doc: Y.Doc, awareness: Awareness) {
   }
 }
 async function onThePlane(kind: keyof typeof surfaces) {
-  const { shown, path, text } = surfaces[kind]
-  const note = new NoteDoc({ kind, path, name: path.split('/').at(-1) ?? path, text, dirty: false }, () => undefined)
+  const { shown, text } = surfaces[kind]
+  const lent = { id: 'plane-1', to: 'drawer' }
+  const note = new NoteDoc({ kind, path: null, name: kind, text, dirty: false, lent }, () => undefined)
   const tab = new Tab(note, 'pane')
-  rooms.follow([{ key: note.key, noteId: 'plane-1', note, hash: '', version: 1 }])
+  rooms.follow(inRooms([{ key: note.key, note }]))
   const mounted = mount(shown, { target: host, props: { tab, focused: true } })
   close = () => void unmount(mounted)
   flushSync()

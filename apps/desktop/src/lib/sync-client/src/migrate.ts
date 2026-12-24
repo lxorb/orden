@@ -1,6 +1,6 @@
 import { isUntouchedWelcome } from '@orden/contracts'
 import { holderOf } from '@orden/markdown/pages'
-import type { Mirror, Moving, Tracked, Untold } from '../../sync-mirror/src/api'
+import type { LeftNote, LeftSpace } from '../../sync-left/src/api'
 import { holdsDocuments, UNPROVEN } from './arrived'
 import type { Core } from './core'
 import { deleted, kindOfName, made, moved } from './create'
@@ -10,7 +10,7 @@ import { readFeed } from './pass'
 import { fileOfUpdates, readable, seedOf, shapeOf, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
 import { merges } from './rejoin'
-import { absentFrom, judgeRoot, missedBy, type SeenRoot } from '../../platform/src/api'
+import { absentFrom, judgeRoot, missedBy } from '../../platform/src/api'
 import { wrote } from './project'
 import type { EntryRow } from './store'
 import type { FeedItem } from '@orden/sync-core'
@@ -18,23 +18,17 @@ import type { Looks } from './root-disk'
 import { Turn, unlessOver } from './turn'
 import { type InList, wordsToKeep } from './world'
 
-export interface V1Space extends SeenRoot {
-  cursor: number
-  notes: Readonly<Record<string, Tracked>>
-  moving?: Moving
-  untold?: Readonly<Record<string, Untold>>
-  drives?: Readonly<Record<string, string>>
-}
+export type LeftKnown = Omit<LeftSpace, 'spaceId' | 'root' | 'shared'>
 interface Matched {
   entry: EntryRow
   item: FeedItem
   file: string
-  tracked: Tracked | undefined
+  tracked: LeftNote | undefined
 }
 export async function firstPass(
   core: Core,
   { id }: SpaceState,
-  v1: V1Space | null,
+  record: LeftKnown | null,
   carried: ReadonlyMap<string, string> = new Map(),
   earlyOf: EarlyOf = () => Promise.resolve(null),
 ): Promise<boolean> {
@@ -45,14 +39,14 @@ export async function firstPass(
     if (!space) return false
     const row = await earlyOf()
     const stands = async () => (await earlyOf())?.at === row?.at
-    const passed = await unlessOver(attempt(core, space, v1, ids, row?.value ?? {}, stands), false)
+    const passed = await unlessOver(attempt(core, space, record, ids, row?.value ?? {}, stands), false)
     if (core.life !== life || (passed !== 'again' && (passed || (await stands())))) return passed === true
   }
 }
 async function attempt(
   core: Core,
   space: SpaceState,
-  v1: V1Space | null,
+  record: LeftKnown | null,
   carried: Map<string, string>,
   early: Early,
   stands: () => Promise<boolean>,
@@ -62,14 +56,14 @@ async function attempt(
   let turn = new Turn(core, space, standing)
   const full = (path: string) => world.join(space.row.root, path)
   const nowAt = placesAfter(early, (path) => space.key(path))
-  const byPerson = (path: string) => !!v1?.notes[path]?.removed || nowAt(path) === null
+  const byPerson = (path: string) => !!record?.notes[path]?.removed || nowAt(path) === null
   const touched = (path: string) => byPerson(path) || nowAt(path) !== undefined
   const listing = async (disk: Looks) => {
     const listed = await disk.list()
     if (listed === null) return null
     const everything = [...listed]
     const shown = new Set(listed.map((one) => space.key(one.path)))
-    for (const path of Object.keys(v1?.notes ?? {})) {
+    for (const path of Object.keys(record?.notes ?? {})) {
       if (shown.has(space.key(path))) continue
       const seen = await disk.look(full(path))
       if (seen.kind === 'unread') return null
@@ -84,10 +78,10 @@ async function attempt(
     const look = await space.disk.lookedAt(listing)
     if (!look) return null
     await turn.stillStands()
-    const tracked = Object.keys(v1?.notes ?? {}).filter((path) => !touched(path))
+    const tracked = Object.keys(record?.notes ?? {}).filter((path) => !touched(path))
     const found = tracked.filter((path) => look.seen.shown.has(space.key(path)))
     const holding = holdsDocuments(look.seen.everything.flatMap((one) => (one.dir ? [] : [one.path])))
-    const mark = judgeRoot(space.row.root, v1 ?? {}, look.now, tracked.length, found.length, holding)
+    const mark = judgeRoot(space.row.root, record ?? {}, look.now, tracked.length, found.length, holding)
     return mark && { ...look.seen, mark }
   }
   if (!(await lookNow())) return false
@@ -112,26 +106,26 @@ async function attempt(
     const holder = one.dir ? null : holderOf(one.path)
     return holder === null || !notes.has(space.key(holder))
   })
-  const acts = await doneEarly(turn, early, items, (path) => v1?.notes[path]?.hash)
+  const acts = await doneEarly(turn, early, items, (path) => record?.notes[path]?.hash)
   if (acts.size && space.outbox.length) return 'again'
   told(core, space, items, acts)
   const wanted = space.paths()
   const matched: Matched[] = []
   const claimed = new Set([...acts].flatMap(([id, { to }]) => (to === null ? [id] : [])))
-  const untold = Object.entries(v1?.untold ?? {}).filter(([id, one]) => v1?.notes[one.from]?.id === id)
+  const untold = Object.entries(record?.untold ?? {}).filter(([id, one]) => record?.notes[one.from]?.id === id)
   const left = new Set(untold.map(([, one]) => one.from))
   const away = new Set(untold.map(([id]) => id))
-  const baseOf = (id: string): Tracked | undefined => {
+  const baseOf = (id: string): LeftNote | undefined => {
     const hash = acts.get(id)?.base
     return hash ? { id, version: UNSURE, hash } : undefined
   }
   const byTracked = (path: string): EntryRow | null => {
-    const tracked = left.has(path) ? undefined : v1?.notes[path]
+    const tracked = left.has(path) ? undefined : record?.notes[path]
     const entry = tracked ? space.entries.get(tracked.id) : undefined
     return entry && !entry.deleted && !claimed.has(entry.id) && !baseOf(entry.id) ? entry : null
   }
   const deletedUnseen = async (path: string): Promise<EntryRow | null> => {
-    const tracked = left.has(path) ? undefined : v1?.notes[path]
+    const tracked = left.has(path) ? undefined : record?.notes[path]
     const entry = tracked ? space.entries.get(tracked.id) : undefined
     if (!tracked || !entry?.deleted || claimed.has(entry.id)) return null
     const seen = await space.disk.look(full(path))
@@ -146,13 +140,13 @@ async function attempt(
     }
     return null
   }
-  const match = async (entry: EntryRow, file: string, tracked: Tracked | undefined) => {
+  const match = async (entry: EntryRow, file: string, tracked: LeftNote | undefined) => {
     await wrote(core, space, entry, file)
     const item = items.get(entry.id)
     if (item && shapeOf(entry.kind)) matched.push({ entry, item, file, tracked })
   }
   const another = async (entry: EntryRow, path: string): Promise<boolean> => {
-    if (shapeOf(entry.kind) || !entry.file_key || !world.blobs || v1?.notes[path]) return false
+    if (shapeOf(entry.kind) || !entry.file_key || !world.blobs || record?.notes[path]) return false
     const bytes = await space.disk.readBytes(full(path))
     return bytes !== null && (await world.blobs.hash(bytes)) !== entry.file_key
   }
@@ -181,7 +175,7 @@ async function attempt(
     space.put(entry, { local_path: listed.path, ...(document ? { written_hash: UNPROVEN } : {}) })
     if (!document) continue
     const seen = await space.disk.look(full(listed.path))
-    if (seen.kind === 'text') await match(entry, unixLines(seen.text), baseOf(entry.id) ?? v1?.notes[listed.path])
+    if (seen.kind === 'text') await match(entry, unixLines(seen.text), baseOf(entry.id) ?? record?.notes[listed.path])
   }
   const idOf = (path: string): { id?: string } => {
     const id = carried.get(space.key(path))
@@ -195,7 +189,7 @@ async function attempt(
   }
   const vacated = new Set<string>()
   const unknown = [...mine.filter((one) => one.dir), ...strays].flatMap((one) => (one.unlisted ? [one.path] : []))
-  const renamed = await renamedHere(core, space, v1, strays, claimed, unknown)
+  const renamed = await renamedHere(core, space, record, strays, claimed, unknown)
   for (const { entry, from, path, file, tracked } of renamed) {
     claimed.add(entry.id)
     if (entry.parent !== null) vacated.add(entry.parent)
@@ -203,16 +197,16 @@ async function attempt(
     if (!replaced) moved(core, space, from, path)
     await match(entry, file, tracked)
   }
-  const missing = Object.entries(v1?.notes ?? {}).flatMap(([path, { id }]) => {
+  const missing = Object.entries(record?.notes ?? {}).flatMap(([path, { id }]) => {
     const entry = space.entries.get(id)
     return entry && !entry.deleted && !claimed.has(id) ? [{ path, entry }] : []
   })
   const missed = missedBy(
     missing.filter(({ path }) => !touched(path)).length,
-    Object.keys(v1?.notes ?? {}).filter((path) => !touched(path)).length,
+    Object.keys(record?.notes ?? {}).filter((path) => !touched(path)).length,
     unknown,
   )
-  const absent = Object.keys(v1?.drives ?? {}).length ? null : absentFrom(v1?.rootId, mark.rootId, missed)
+  const absent = Object.keys(record?.drives ?? {}).length ? null : absentFrom(record?.rootId, mark.rootId, missed)
   const needs: Matched[] = []
   const copies: { id: string; hash: string }[] = []
   for (const one of matched) {
@@ -234,17 +228,17 @@ async function attempt(
   })
   for (const { path, entry } of missing) {
     const by = byPerson(path) ? 'person' : absent
-    if (!v1 || !by) continue
+    if (!record || !by) continue
     if (entry.parent !== null) vacated.add(entry.parent)
-    deleted(core, space, entry.id, v1.cursor, by)
+    deleted(core, space, entry.id, record.cursor, by)
   }
   for (const id of vacated) {
     const folder = space.entries.get(id)
     const by = byPerson(wanted.get(id) ?? '') ? 'person' : absent
-    if (!v1 || !by || folder?.kind !== 'folder' || claimed.has(id) || !space.isLive(id)) continue
+    if (!record || !by || folder?.kind !== 'folder' || claimed.has(id) || !space.isLive(id)) continue
     const shown = space.shown()
     if ([...shown.entries.values()].some((one) => one.parent === id && !one.deleted)) continue
-    deleted(core, space, id, v1.cursor, by)
+    deleted(core, space, id, record.cursor, by)
     if (folder.parent !== null) vacated.add(folder.parent)
   }
   for (const stray of strays) {
@@ -281,18 +275,18 @@ interface Renamed {
   from: string
   path: string
   file: string
-  tracked: Tracked
+  tracked: LeftNote
 }
 async function renamedHere(
   core: Core,
   space: SpaceState,
-  v1: V1Space | null,
+  record: LeftKnown | null,
   strays: readonly InList[],
   claimed: ReadonlySet<string>,
   unknown: string[],
 ): Promise<Renamed[]> {
-  const left = new Map<string, Tracked[]>()
-  for (const tracked of Object.values(v1?.notes ?? {})) {
+  const left = new Map<string, LeftNote[]>()
+  for (const tracked of Object.values(record?.notes ?? {})) {
     const entry = space.entries.get(tracked.id)
     if (!entry || entry.deleted || claimed.has(entry.id) || !shapeOf(entry.kind)) continue
     const gathered = left.get(tracked.hash)
@@ -311,8 +305,8 @@ async function renamedHere(
     loose.push({ path: stray.path, file: unixLines(seen.text), hashes: await hashesOf(core, seen.text) })
   }
   const out: Renamed[] = []
-  for (const [id, untold] of Object.entries(v1?.untold ?? {})) {
-    const tracked = v1?.notes[untold.from]
+  for (const [id, untold] of Object.entries(record?.untold ?? {})) {
+    const tracked = record?.notes[untold.from]
     const entry = space.entries.get(id)
     const from = entry && space.paths().get(id)
     const one = loose.find((stray) => space.key(stray.path) === space.key(untold.to))
@@ -360,7 +354,7 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
     // Nothing to do: the two agree.
   } else if (!readable(shape, local)) {
     // A plane another program cut short or left with conflict markers is no edit of it:
-    // the account's stands, as v1's own merge has it, and the file is kept as a version
+    // the account's stands, and the file is kept as a version
     // before it is written (`project`).
   } else if (one.tracked?.hash === remoteDigest) {
     doc.becomes(remote, local)
@@ -383,40 +377,19 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
   }
   doc.filed(local)
 }
-interface V1Note {
-  id: string
-  path: string
-  version: number
-  hash: string
-  seq: number
-  deleted: boolean
-}
-export interface V1Listing {
-  cursor: number
-  notes: readonly V1Note[]
-}
 const UNSURE = 0
-export async function mirrorsFrom(
+export async function leftFrom(
   core: Core,
-  listings: ReadonlyMap<string, V1Listing> | null,
   done: (space: string) => boolean = () => true,
-): Promise<Record<string, Mirror>> {
-  const out: Record<string, Mirror> = {}
+): Promise<Record<string, LeftSpace>> {
+  const out: Record<string, LeftSpace> = {}
   for (const space of core.spaces.values()) {
     if (!done(space.id)) continue
-    const listing = listings?.get(space.id)
-    const { cursor, notes } = await core.use(
-      async () => (listing ? await proven(core, space, listing) : { cursor: 0, notes: await confirmed(core, space) }),
-      space,
-    )
     out[space.row.root] = {
       spaceId: space.id,
       root: space.row.root,
-      cursor,
-      notes,
-      offered: {},
-      files: {},
-      dropped: false,
+      cursor: 0,
+      notes: await core.use(() => confirmed(core, space), space),
       shared: space.row.role !== null && space.row.role !== 'owner',
       ...(space.rootId ? { rootId: space.rootId } : {}),
       ...(space.left ? { left: space.left } : {}),
@@ -424,13 +397,13 @@ export async function mirrorsFrom(
   }
   return out
 }
-export async function mirrorsAsSent(
+export async function leftAsSent(
   core: Core,
   done: (space: string) => boolean = () => true,
-): Promise<Record<string, Mirror>> {
-  const found = await mirrorsFrom(core, null, done)
-  for (const mirror of Object.values(found)) {
-    const space = core.spaces.get(mirror.spaceId)
+): Promise<Record<string, LeftSpace>> {
+  const found = await leftFrom(core, done)
+  for (const left of Object.values(found)) {
+    const space = core.spaces.get(left.spaceId)
     if (!space) continue
     const pathOf = (id: string): string => {
       const names: string[] = []
@@ -439,12 +412,12 @@ export async function mirrorsAsSent(
       }
       return names.join('/')
     }
-    mirror.notes = Object.fromEntries(Object.values(mirror.notes).map((one) => [pathOf(one.id), one]))
+    left.notes = Object.fromEntries(Object.values(left.notes).map((one) => [pathOf(one.id), one]))
   }
   return found
 }
-async function confirmed(core: Core, space: SpaceState): Promise<Record<string, Tracked>> {
-  const notes: Record<string, Tracked> = {}
+async function confirmed(core: Core, space: SpaceState): Promise<Record<string, LeftNote>> {
+  const notes: Record<string, LeftNote> = {}
   for (const entry of space.entries.values()) {
     if (entry.deleted || !entry.local_path || entry.seq === null || !shapeOf(entry.kind)) continue
     const doc = entry.written_hash === UNPROVEN ? null : await core.doc(entry.id)
@@ -456,36 +429,4 @@ async function confirmed(core: Core, space: SpaceState): Promise<Record<string, 
     }
   }
   return notes
-}
-async function proven(
-  core: Core,
-  space: SpaceState,
-  listing: V1Listing,
-): Promise<{ cursor: number; notes: Record<string, Tracked> }> {
-  const notes: Record<string, Tracked> = {}
-  let cursor = listing.cursor
-  for (const remote of listing.notes) {
-    if (remote.deleted) continue
-    const tracked = await provenOne(core, space, remote)
-    if (tracked) notes[remote.path] = tracked
-    if (tracked?.version !== remote.version) cursor = Math.min(cursor, remote.seq - 1)
-  }
-  return { cursor: Math.max(0, cursor), notes }
-}
-async function provenOne(core: Core, space: SpaceState, remote: V1Note): Promise<Tracked | null> {
-  const entry = space.entries.get(remote.id)
-  if (!entry || entry.deleted || entry.local_path !== remote.path || !shapeOf(entry.kind)) {
-    return null
-  }
-  if (entry.written_hash === UNPROVEN) return null
-  const doc = await core.doc(entry.id)
-  const seen = await space.disk.look(space.full(entry.local_path))
-  if (!doc || seen.kind !== 'text') return null
-  const read = seen.text
-  if (core.isHeld(entry.id)) return { id: entry.id, version: UNSURE, hash: '' }
-  const agreed = await core.world.digest(doc.confirmedText())
-  if (agreed === remote.hash || (await hashesOf(core, read)).includes(remote.hash)) {
-    return { id: entry.id, version: remote.version, hash: remote.hash }
-  }
-  return { id: entry.id, version: UNSURE, hash: agreed }
 }

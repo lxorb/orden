@@ -93,7 +93,6 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   readonly activeSpace: SyncSpace | null
   readonly activePath: string | null
   readonly openNotes: readonly SyncOpenNote<Note>[]
-  readonly openPaths: ReadonlySet<string>
   entryAt(path: string): Entry | null
   rootHolding(path: string): string | null
   listedSpaceAt(root: string): Promise<string | null>
@@ -109,7 +108,6 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   arrived(path: string): Promise<unknown>
   fileCame(path: string, kind: Exclude<SyncFileKind, 'space'>, back: string | null): Promise<void>
   fileWritten(path: string): void
-  wordsArrived(path: string, words: string): void
   fileMoved(from: string, to: string, kind: SyncFileKind): Promise<unknown>
   fileGone(path: string, kind: SyncFileKind, back?: string): Promise<unknown>
   showsMove(from: string, to: string): () => void
@@ -128,12 +126,8 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   hearWrites(hearing: SyncWriteHearing): () => void
   rootMoves(): readonly SyncRootMove[]
   forgetRootMoves(): void
-  archivedIn(root: string, path: string): boolean
-  shownText(path: string): string | null
-  wroteHere(path: string): Promise<unknown>
   hearSpaces(heard: (news: SpaceNews) => void): Promise<() => void>
   heardOutside(news: SpaceNews): void
-  leaveTheWelcomeNote(): Promise<unknown>
 }
 export interface SyncStorePort {
   readonly engineReady: boolean
@@ -145,8 +139,6 @@ export interface SyncStorePort {
   roleKept(root: string): string | null
   pathOf(id: string): string | null
   idOf(path: string): string | null
-  moved(from: string, to: string): unknown
-  decided(id: string, version: number): void
   entryIdAt(root: string, path: string): string | null
   entryPathOf(root: string, id: string): string | null
 }

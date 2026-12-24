@@ -1,5 +1,4 @@
 import type { Term } from '@orden/online'
-import { termText } from '@orden/online/term'
 import { IMAGE_PART, type ImageKind, inputChunks, MOST_INPUT, INPUT_RATE, type ServerFrame } from '@orden/online/wire'
 import { account, ApiError, BASE } from '../../../accounts/src/api'
 import { found, inTime, toBase64, isDesktop, isNative, readText, waited } from '../../../platform/src/api'
@@ -47,18 +46,6 @@ async function answeredFor(id: string, at: At, until: number): Promise<Term> {
 }
 async function socketName(at: At, until: number): Promise<{ name: string } | { refused: string }> {
   const other = { refused: refusalWords('other') ?? '' }
-  const { sync } = await import('../../../sync-store/src/api')
-  if (sync.first) {
-    try {
-      const held = sessionIn(await readText(at()))
-      if (held) return { name: held }
-      const made = await termSession(null)
-      const { after } = await changeText(workspace, at(), (now) => (sessionIn(now) ? null : termText(made)))
-      return { name: sessionIn(after) ?? made.session }
-    } catch (error) {
-      return { refused: refusalWords(refusedOf(error)) ?? other.refused }
-    }
-  }
   const id = await termIdOf(at, until)
   if (id === null) return other
   try {

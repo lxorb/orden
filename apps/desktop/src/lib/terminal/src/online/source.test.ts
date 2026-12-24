@@ -13,7 +13,6 @@ interface Linked {
 }
 const seen = vi.hoisted(
   (): {
-    version: number
     passes: number
     forgets: (() => void)[]
     closed: number
@@ -21,7 +20,6 @@ const seen = vi.hoisted(
     said: ClientFrame[]
     up: boolean
   } => ({
-    version: 2,
     passes: 0,
     forgets: [],
     closed: 0,
@@ -34,13 +32,6 @@ vi.mock('../../../accounts/src/account.svelte', () => ({
   account: {
     me: 'token',
     forgetWithSession: (clear: () => void) => void seen.forgets.push(clear),
-  },
-}))
-vi.mock('../../../sync-store/src/api', () => ({
-  sync: {
-    get first() {
-      return seen.version === 1 ? {} : null
-    },
   },
 }))
 vi.mock('../../../sync-client/src/runner.svelte', () => ({
@@ -127,7 +118,6 @@ describe('an online source naming its session in its file', () => {
     asked.mockReset()
     asked.mockResolvedValue({ v: 1, machine: 'm1', session: 's_new' })
     disk.reset()
-    seen.version = 2
   })
   test('asks by the file’s id with the session its words name, and writes the one the account answered', async () => {
     disk.files.set(FILE, term('s_old'))
@@ -135,16 +125,14 @@ describe('an online source naming its session in its file', () => {
     expect(asked).toHaveBeenCalledWith('file-1', 's_old')
     expect(disk.files.get(FILE)).toBe(term('s_new'))
   })
-  test.each([1, 2])('under v%i keeps what the file came to hold while the account was asked', async (version) => {
-    seen.version = version
+  test('keeps what the file came to hold while the account was asked', async () => {
     disk.files.set(FILE, '')
-    const held = version === 1 ? term('s_theirs', 'leaf') : term('s_new', 'leaf')
     asked.mockImplementation(() => {
-      disk.files.set(FILE, version === 1 ? held : term('s_old', 'leaf'))
+      disk.files.set(FILE, term('s_old', 'leaf'))
       return Promise.resolve({ v: 1, machine: 'm1', session: 's_new' })
     })
     await begin()
-    expect(disk.files.get(FILE)).toBe(held)
+    expect(disk.files.get(FILE)).toBe(term('s_new', 'leaf'))
   })
   test('writes into the file under the name it was given meanwhile, and never brings the old one back', async () => {
     let at = FILE

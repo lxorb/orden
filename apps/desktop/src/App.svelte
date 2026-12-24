@@ -324,7 +324,7 @@
       stop?.()
     }
   })
-  const syncing = $derived(account.syncable ? `${account.user?.id ?? ''}:${account.user?.syncVersion}` : null)
+  const syncing = $derived(account.syncable ? (account.user?.id ?? '') : null)
   $effect(() => {
     if (syncing !== null) {
       untrack(() => {
@@ -341,7 +341,7 @@
   $effect(() => rooms.rename(account.name ?? undefined, personFace()))
   $effect(() => {
     const open = account.syncable && startup.reached('rooms') ? workspace.openNotes : []
-    rooms.follow(inRooms(open, sync.first ? (path) => sync.tracked(path) : null))
+    rooms.follow(inRooms(open))
   })
   $effect(() => {
     rooms.repaint(theme.current)

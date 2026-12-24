@@ -4,8 +4,6 @@ import { folderOf, listedSpaceAt, within } from './platform/src/api'
 import { outsideHearing, workspace, howFor } from './workspace/src/api'
 import { forgetRootsMoved, rootsMoved } from './workspace/src/roots-moved'
 import { hearWrites } from './file-writes/src/api'
-import { links } from './link-index/src/api'
-import { wroteHere } from './documents/src/api'
 import { isShared } from './sharing/src/api'
 
 workspace.sharedRoot = isShared
@@ -42,9 +40,6 @@ providePort('sync.workspace', {
   get openNotes() {
     return workspace.openNotes
   },
-  get openPaths() {
-    return workspace.opened.paths
-  },
   entryAt: (path) => workspace.entryAt(path),
   rootHolding: (path) => workspace.rootHolding(path),
   listedSpaceAt: (root) => Promise.resolve(listedSpaceAt(root)),
@@ -66,7 +61,6 @@ providePort('sync.workspace', {
       pdf.paperRewritten(path)
     })
   },
-  wordsArrived: (path, words) => links.noteSaved(path, words, 'arrived'),
   fileMoved: (from, to, kind) => workspace.fileMoved(from, to, kind, { arrived: true }),
   fileGone: (path, kind, back) => {
     workspace.keepUnsavedUnder(path)
@@ -97,13 +91,6 @@ providePort('sync.workspace', {
   hearWrites: (hearing) => hearWrites(hearing),
   rootMoves: () => rootsMoved(),
   forgetRootMoves: () => forgetRootsMoved(),
-  archivedIn: (root, path) => workspace.archive.holdsIn(root, path),
-  shownText: (path) => {
-    const note = workspace.openNotes.find((one) => one.path === path)?.note
-    return note && !note.dirty ? note.text : null
-  },
-  wroteHere,
   hearSpaces: async (heard) => (await outsideHearing()).theWatch.heardBy(heard),
   heardOutside: (news) => unawaited(untilLoaded(outsideHearing).then(({ heardNews }) => heardNews(news))),
-  leaveTheWelcomeNote: () => workspace.leaveTheWelcomeNote(),
 })

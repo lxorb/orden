@@ -9,7 +9,6 @@ export interface Account {
   id: string
   email: string
   name: string | null
-  syncVersion?: number
   avatar?: Avatar | null
   bio?: string | null
   status?: Status | null
@@ -201,10 +200,6 @@ export interface RemoteVersion {
   by: string
   hash?: string
 }
-export interface SpaceFile {
-  path: string
-  hash: string
-}
 interface TrashEntry {
   id: string
   spaceId: string
@@ -357,8 +352,6 @@ export const routes = {
     patch<{ space: RemoteSpace }>(`/v1/spaces/${id}`, token, { name }),
   setSpaceIcon: (token: By, id: string, icon: string | null, tint: string | null = null) =>
     patch<{ space: RemoteSpace }>(`/v1/spaces/${id}`, token, { icon, tint }),
-  saveSpaceFiles: (token: By, id: string, files: SpaceFile[]) =>
-    put<{ files: SpaceFile[]; missing: string[] }>(`/v1/spaces/${id}/files`, token, { files }),
   saveSpacePart: (token: By, id: string, part: string, body: object) =>
     put<Readonly<Record<string, unknown>>>(`/v1/spaces/${id}/${part}`, token, body),
   deleteSpace: (token: By, id: string) => drop<Ok>(`/v1/spaces/${id}`, token),
@@ -413,7 +406,6 @@ export const routes = {
     get<{ events: unknown[]; more?: boolean }>(`/v1/notes/${id}/activity?limit=${limit}`, token),
   said: (token: By, notes: readonly { id: string; hash: string }[]) =>
     post<{ said: string[] }>('/v1/notes/said', token, { notes }),
-  saidAs: (token: By, id: string, hash: string) => get<{ content: string }>(`/v1/notes/${id}/said/${hash}`, token),
   deleteNote: (token: By, id: string, _by: 'person' | Absent) => gone<Ok>(`/v1/notes/${id}`, token),
   trash: (token: By, after?: string) =>
     get<TrashListing>(`/v1/trash${after ? `?after=${encodeURIComponent(after)}` : ''}`, token),

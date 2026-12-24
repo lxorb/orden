@@ -354,7 +354,7 @@ describe('restoring a session', () => {
       await vi.advanceTimersByTimeAsync(10_000)
       await restoring
       expect(saved()).toBe('session')
-      server.me = () => [200, { user: { ...US.user, syncVersion: 2 } }]
+      server.me = () => [200, { user: { ...US.user, nicks: {} } }]
       await vi.advanceTimersByTimeAsync(5 * 60_000)
       expect(account.user?.id).toBe('u1')
       const asked = askedMe()

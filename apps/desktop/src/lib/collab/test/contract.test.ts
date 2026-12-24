@@ -15,28 +15,15 @@ describe('which room a note needs', () => {
     expect(roomKindOf({ path: '/Notes/plan.md', shared: null, kind: 'canvas' })).toBe('words')
   })
 })
-describe('the notes that are in rooms', () => {
+test('the notes a room is asked for on their own are those shared alone; the engine carries the rest', () => {
   const note = (shared: string | null) => ({ shared }) as unknown as Parameters<typeof inRooms>[0][number]['note']
-  test('are the shared ones and the tracked ones, each with its id, version and hash', () => {
-    const tracked = (path: string) => (path === '/a.md' ? { id: 'id-a', version: 3, hash: 'h' } : null)
-    const open = [
-      { key: 'k1', path: '/a.md', note: note(null) },
-      { key: 'k2', path: '/b.md', note: note(null) },
-      { key: 'k3', path: '/c.md', note: note('shared-c') },
-    ]
-    expect(
-      inRooms(open, tracked).map(({ key, noteId, version, hash }) => ({
-        key,
-        noteId,
-        version,
-        hash,
-      })),
-    ).toEqual([
-      { key: 'k1', noteId: 'id-a', version: 3, hash: 'h' },
-      { key: 'k3', noteId: 'shared-c', version: 0, hash: '' },
-    ])
-    expect(inRooms(open, null).map((one) => one.key)).toEqual(['k3'])
-  })
+  const [mine, theirs] = [note(null), note('shared-c')]
+  expect(
+    inRooms([
+      { key: 'k1', note: mine },
+      { key: 'k2', note: theirs },
+    ]),
+  ).toEqual([{ key: 'k2', noteId: 'shared-c', note: theirs }])
 })
 describe('the room store', () => {
   test('remembers who is present per key and forgets a key nobody is in', () => {

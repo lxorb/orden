@@ -11,7 +11,7 @@ interface Tracked {
   version: number
   hash: string
 }
-interface V1Space {
+interface LeftKnown {
   cursor: number
   notes: Record<string, Tracked>
   untold?: Record<string, { from: string; to: string; tries: number }>
@@ -61,41 +61,37 @@ interface Device {
   }
   asked: string[]
 }
-interface Listing {
-  cursor: number
-  notes: {
-    id: string
-    path: string
-    version: number
-    hash: string
-    seq: number
-    deleted: boolean
-  }[]
-}
-interface Mirror {
-  cursor: number
-  notes: Record<string, Tracked>
-}
 interface Engine {
   testDevice(making: {
     fetch: (request: Request) => Promise<Response>
     token: string
     files?: Record<string, string>
   }): Promise<Device>
-  firstPass(core: Core, space: SpaceState, v1: V1Space | null, carried?: ReadonlyMap<string, string>): Promise<boolean>
+  firstPass(
+    core: Core,
+    space: SpaceState,
+    record: LeftKnown | null,
+    carried?: ReadonlyMap<string, string>,
+  ): Promise<boolean>
   Engine: {
     start(world: unknown, store: unknown): Promise<Device['engine']>
   }
-  mirrorsFrom(core: Core, listings: ReadonlyMap<string, Listing> | null): Promise<Record<string, Mirror>>
+  leftFrom(core: Core): Promise<Record<string, LeftKnown>>
+  recordLeft(saved: unknown): unknown
+  spacesLeft(account: string, record: unknown): Record<string, LeftKnown>
 }
 async function engine(): Promise<Engine> {
-  const at = (file: string) => new URL(`../../../apps/desktop/src/lib/sync-client/${file}`, import.meta.url).href
-  const [device, migrate, running] = await Promise.all([
-    import(/* @vite-ignore */ at('test/test-device.ts')),
-    import(/* @vite-ignore */ at('src/migrate.ts')),
-    import(/* @vite-ignore */ at('src/engine.ts')),
-  ])
-  return { ...(device as object), ...(migrate as object), ...(running as object) } as Engine
+  const files = [
+    'sync-client/test/test-device',
+    'sync-client/src/migrate',
+    'sync-client/src/engine',
+    'sync-left/src/left-record',
+  ]
+  const loaded = files.map(async (file): Promise<object> => {
+    const at = new URL(`../../../apps/desktop/src/lib/${file}.ts`, import.meta.url).href
+    return (await import(/* @vite-ignore */ at)) as object
+  })
+  return Object.assign({}, ...(await Promise.all(loaded))) as Engine
 }
 let env: TestEnv
 let rooms: Live
@@ -149,9 +145,16 @@ async function migrated(
   files: Record<string, string>,
   notes: Record<string, Tracked>,
   cursor = 0,
-  untold?: V1Space['untold'],
-  carried?: ReadonlyMap<string, string>,
-  fetch: (request: Request) => Promise<Response> = async (request) => await app.fetch(request, env),
+  {
+    fetch = async (request) => await app.fetch(request, env),
+    carried,
+    ...left
+  }: {
+    fetch?: (request: Request) => Promise<Response>
+    carried?: ReadonlyMap<string, string>
+    rootId?: string
+    untold?: LeftKnown['untold']
+  } = { rootId: 'disk' },
 ) {
   const kit = await engine()
   const device = await kit.testDevice({
@@ -164,8 +167,10 @@ async function migrated(
   await core.commit()
   const state = core.spaces.get(space)
   if (!state) throw new Error('the space was not added')
-  const v1 = { cursor, notes, rootId: 'disk', ...(untold ? { untold } : {}) }
-  const first = await kit.firstPass(core, state, v1, carried)
+  const mirror = { spaceId: space, root: device.root, cursor, notes, ...left }
+  const saved = { ...mirror, offered: {}, files: {}, dropped: false, shared: false }
+  const record = kit.recordLeft({ account: 'mover', seen: true, mirrors: { [device.root]: saved } })
+  const first = await kit.firstPass(core, state, kit.spacesLeft('mover', record)[device.root] ?? null, carried)
   expect(first).toBe(true)
   const asked = [...device.asked]
   await rooms.settle()
@@ -211,7 +216,7 @@ describe('a device moving to v2', () => {
       notes[name] = { ...note, hash: await sha256(base) }
       files[name] = 'First line.\n\nSecond line, edited here.\n'
     }
-    const { file } = await migrated(files, notes, 0, undefined, undefined, oneDocAPull)
+    const { file } = await migrated(files, notes, 0, { fetch: oneDocAPull })
     for (const name of Object.keys(files)) {
       expect(file(name)).toBe('First line, edited elsewhere.\n\nSecond line, edited here.\n')
     }
@@ -329,8 +334,7 @@ describe('a device moving to v2', () => {
       { 'Plan.md': 'Plan.\n', 'Ideas/New.md': 'A new idea.\n' },
       { 'Plan.md': { ...note, hash: await sha256('Plan.\n') } },
       0,
-      undefined,
-      carried,
+      { carried },
     )
     const ids = env.db
       .prepare('select id, path from notes where space_id = ? and deleted = 0 order by path')
@@ -488,7 +492,7 @@ describe('a first pass over what v1 left unsaid', () => {
       { 'Two.md': 'One, here.\n', 'One.md': 'Shopping.\n' },
       { 'One.md': { ...note, version: note.version + 1, hash: '' } },
       await v1Cursor(),
-      { [note.id]: { from: 'One.md', to: 'Two.md', tries: 0 } },
+      { rootId: 'disk', untold: { [note.id]: { from: 'One.md', to: 'Two.md', tries: 0 } } },
     )
     expect(await liveNames()).toEqual(['One.md', 'Two.md'])
     expect(idAt('Two.md')).toBe(note.id)
@@ -552,90 +556,51 @@ describe('a first pass over what v1 left unsaid', () => {
     expect(file('Kept.md')).toBe('Deleted on the other device.\n\nBut written in here.\n')
   })
 })
-describe('the way back to v1', () => {
-  test('v1 -> v2 -> v1: renames, moves, deletes and unsent edits meet v1 with no copy', async () => {
-    const plan = await v1Note('Plan.md', 'Plan.\n')
-    const ideas = await v1Note('Notes/Ideas.md', 'Ideas.\n')
-    const old = await v1Note('Old.md', 'Old name.\n')
-    const inner = await v1Note('Folder/Inner.md', 'Inner.\n')
-    const doomed = await v1Note('Doomed.md', 'Doomed.\n')
-    const theirs = await v1Note('Theirs.md', 'Theirs.\n')
-    const files = {
-      'Plan.md': 'Plan.\n',
-      'Notes/Ideas.md': 'Ideas.\n',
-      'Old.md': 'Old name.\n',
-      'Folder/Inner.md': 'Inner.\n',
-      'Doomed.md': 'Doomed.\n',
-      'Theirs.md': 'Theirs.\n',
-    }
-    const tracked: Record<string, Tracked> = {}
-    for (const [path, note] of Object.entries({
-      'Plan.md': plan,
-      'Notes/Ideas.md': ideas,
-      'Old.md': old,
-      'Folder/Inner.md': inner,
-      'Doomed.md': doomed,
-      'Theirs.md': theirs,
-    })) {
-      tracked[path] = { ...note, hash: await sha256(files[path as keyof typeof files]) }
-    }
-    const { kit, device } = await migrated(files, tracked, await v1Cursor())
-    const engine = device.engine
-    const at = (path: string) => `${device.root}/${path}`
-    await device.disk.move(at('Old.md'), at('Renamed.md'))
-    await engine.moved(at('Old.md'), at('Renamed.md'))
-    await device.disk.move(at('Folder/Inner.md'), at('Notes/Inner.md'))
-    await engine.moved(at('Folder/Inner.md'), at('Notes/Inner.md'))
-    await device.disk.remove(at('Doomed.md'))
-    await engine.removed(at('Doomed.md'))
-    await device.disk.typed(at('Plan.md'), 'Plan.\n\nEdited under v2.\n')
-    await engine.foreign(at('Plan.md'))
-    await sentAll(device)
-    await device.disk.typed(at('Notes/Ideas.md'), 'Ideas.\n\nTyped and never sent.\n')
-    await engine.foreign(at('Notes/Ideas.md'))
-    const now = noteRow(theirs.id)
-    await v1Write(theirs.id, 'Theirs.md', 'Theirs, written on a v1 device.\n', now.version)
-    const mirror = (await kit.mirrorsFrom(engine.core, new Map([[space, await v1Listing()]])))[device.root]
-    if (!mirror) throw new Error('no mirror for the space')
-    const first = await v1Pass(device, mirror)
-    expect(first).toEqual({ copies: [], refused: [], deleted: [], created: [] })
-    for (const path of Object.keys(mirror.notes)) {
-      await device.disk.typed(at(path), `${(await device.disk.read(at(path))) ?? ''}\nOn v1.\n`)
-    }
-    const second = await v1Pass(device, mirror)
-    expect(second).toEqual({ copies: [], refused: [], deleted: [], created: [] })
-    expect(await liveNames()).toEqual(['Notes/Ideas.md', 'Notes/Inner.md', 'Plan.md', 'Renamed.md', 'Theirs.md'])
-    expect(idAt('Renamed.md')).toBe(old.id)
-    expect(idAt('Notes/Inner.md')).toBe(inner.id)
-    expect(await textOnAccount(ideas.id)).toBe('Ideas.\n\nTyped and never sent.\n\nOn v1.\n')
-    expect(await textOnAccount(theirs.id)).toBe('Theirs, written on a v1 device.\n\nOn v1.\n')
-    expect(await textOnAccount(plan.id)).toBe('Plan.\n\nEdited under v2.\n\nOn v1.\n')
-    expect(deletedNames()).toEqual(['Doomed.md'])
-  })
-  test('without the account, every note is left for v1 to judge from what was confirmed', async () => {
-    const note = await v1Note('Plan.md', 'Plan.\n')
-    const { kit, device } = await migrated(
-      { 'Plan.md': 'Plan.\n' },
-      { 'Plan.md': { ...note, hash: await sha256('Plan.\n') } },
-    )
-    await device.disk.typed(`${device.root}/Plan.md`, 'Plan.\n\nUnsent.\n')
-    await device.engine.foreign(`${device.root}/Plan.md`)
-    const mirror = (await kit.mirrorsFrom(device.engine.core, null))[device.root]
-    expect(mirror?.cursor).toBe(0)
-    expect(mirror?.notes['Plan.md']).toEqual({
-      id: note.id,
-      version: 0,
-      hash: await sha256('Plan.\n'),
-    })
-    if (!mirror) throw new Error('no mirror')
-    expect(await v1Pass(device, mirror)).toEqual({
-      copies: [],
-      refused: [],
-      deleted: [],
-      created: [],
-    })
-    expect(await textOnAccount(note.id)).toBe('Plan.\n\nUnsent.\n')
-  })
+test('what is left in the record is what was confirmed, not what is unsent', async () => {
+  const note = await v1Note('Plan.md', 'Plan.\n')
+  const hash = await sha256('Plan.\n')
+  const { kit, device } = await migrated({ 'Plan.md': 'Plan.\n' }, { 'Plan.md': { ...note, hash } })
+  await device.disk.typed(`${device.root}/Plan.md`, 'Plan.\n\nUnsent.\n')
+  await device.engine.foreign(`${device.root}/Plan.md`)
+  const left = (await kit.leftFrom(device.engine.core))[device.root]
+  expect(left).toMatchObject({ cursor: 0, notes: { 'Plan.md': { id: note.id, version: 0, hash } } })
+})
+test.each([
+  ['a release up to 0.23.4, whose record names no folder, so the deleted note comes back', {}, ['Gone.md']],
+  ['a later one, whose record names it', { rootId: 'disk' }, []],
+])('a device last run offline under %s, loses no word and doubles no note', async (_which, named, back) => {
+  const words = {
+    'Edited.md': 'Edited.\n',
+    'Gone.md': 'Gone.\n',
+    'Old/Moved.md': 'Moved.\n',
+    'Retitled.md': 'Retitled.\n',
+    'Same.md': 'Same.\n',
+  }
+  const notes: Record<string, Tracked> = {}
+  for (const [path, text] of Object.entries(words)) {
+    notes[path] = { ...(await v1Note(path, text)), hash: await sha256(text) }
+  }
+  const idOf = (path: string) => notes[path]?.id ?? ''
+  const untold = { [idOf('Retitled.md')]: { from: 'Retitled.md', to: 'Title.md', tries: 1 } }
+  const here = {
+    'Edited.md': 'Edited.\n\nWritten offline.\n',
+    'New.md': 'New.\n',
+    'New/Moved.md': 'Moved.\n',
+    'Same.md': 'Same.\n',
+    'Title.md': 'Retitled.\n\nWritten offline.\n',
+  }
+  const { device, file } = await migrated(here, notes, await v1Cursor(), { ...named, untold })
+  const now = { ...here, ...Object.fromEntries(back.map((path) => [path, 'Gone.\n'])) }
+  expect(await liveNames()).toEqual(Object.keys(now).sort())
+  expect([...device.disk.files.keys()].filter((path) => path.startsWith(`${device.root}/`))).toHaveLength(
+    Object.keys(now).length,
+  )
+  for (const [path, text] of Object.entries(now)) {
+    expect([path, file(path), await textOnAccount(idAt(path) ?? '')]).toEqual([path, text, text])
+  }
+  expect(['Edited.md', 'New/Moved.md', 'Same.md', 'Title.md'].map(idAt)).toEqual(
+    ['Edited.md', 'Old/Moved.md', 'Same.md', 'Retitled.md'].map(idOf),
+  )
 })
 function idAt(path: string): string | undefined {
   const row = env.db
@@ -643,119 +608,9 @@ function idAt(path: string): string | undefined {
     .get(space, path) as { id: string } | undefined
   return row?.id
 }
-function noteRow(id: string): { version: number; hash: string } {
-  return env.db.prepare('select version, hash from notes where id = ?').get(id) as {
-    version: number
-    hash: string
-  }
-}
-function deletedNames(): string[] {
-  const rows = env.db.prepare('select path from notes where space_id = ? and deleted = 1 order by path').all(space) as {
-    path: string
-  }[]
-  return rows.map((row) => row.path)
-}
 function liveFolders(): string[] {
   const rows = env.db
     .prepare('select name from folders where space_id = ? and deleted = 0 order by name')
     .all(space) as { name: string }[]
   return rows.map((row) => row.name)
-}
-async function sentAll(device: Device) {
-  for (let round = 0; round < 4; round++) {
-    const passed = await device.engine.pass(space)
-    expect(passed?.finished).toBe(true)
-    await rooms.settle()
-    if (!device.engine.waiting(space)) return
-  }
-}
-async function v1Listing(): Promise<Listing> {
-  const notes: Listing['notes'] = []
-  let cursor = 0
-  for (;;) {
-    const page = (await call(env, `/v1/spaces/${space}/changes?since=${String(cursor)}`, { token })).json as {
-      notes: Listing['notes']
-      cursor: number
-      more: boolean
-    }
-    notes.push(...page.notes)
-    cursor = page.cursor
-    if (!page.more) return { cursor, notes }
-  }
-}
-async function v1Pass(device: Device, mirror: Mirror) {
-  const at = (path: string) => `${device.root}/${path}`
-  const out = {
-    copies: [] as string[],
-    refused: [] as string[],
-    deleted: [] as string[],
-    created: [] as string[],
-  }
-  for (;;) {
-    const page = (
-      await call(env, `/v1/spaces/${space}/changes?since=${String(mirror.cursor)}`, {
-        token,
-      })
-    ).json as { notes: Listing['notes']; cursor: number; more: boolean }
-    for (const remote of page.notes) {
-      const known = mirror.notes[remote.path]
-      if (remote.deleted) {
-        if (known?.id === remote.id) {
-          Reflect.deleteProperty(mirror.notes, remote.path)
-          await device.disk.remove(at(remote.path))
-        }
-        continue
-      }
-      if (known?.version === remote.version) continue
-      const local = await device.disk.read(at(remote.path))
-      if (local === null && known) continue
-      const record = () => {
-        mirror.notes[remote.path] = { id: remote.id, version: remote.version, hash: remote.hash }
-      }
-      if (local !== null && (await sha256(local)) === remote.hash) {
-        record()
-        continue
-      }
-      const content = await textOnAccount(remote.id)
-      const news = remote.hash !== known?.hash
-      const diverged = local !== null && news && (await sha256(local)) !== known?.hash
-      record()
-      if (!news && local !== null && local !== content) continue
-      if (diverged && local !== content) {
-        out.copies.push(remote.path)
-        continue
-      }
-      await device.disk.typed(at(remote.path), content)
-    }
-    mirror.cursor = page.cursor
-    if (!page.more) break
-  }
-  const here = [...device.disk.files.keys()]
-    .filter((path) => path.startsWith(`${device.root}/`) && path.endsWith('.md'))
-    .map((path) => path.slice(device.root.length + 1))
-  for (const path of here) {
-    const content = (await device.disk.read(at(path))) ?? ''
-    const known = mirror.notes[path]
-    if (!known) {
-      out.created.push(path)
-      continue
-    }
-    if ((await sha256(content)) === known.hash) continue
-    const written = await call(env, `/v1/notes/${known.id}`, {
-      token,
-      method: 'PUT',
-      body: { path, content, baseVersion: known.version },
-    })
-    if (written.status !== 200) {
-      out.refused.push(`${path} ${String(written.status)}`)
-      continue
-    }
-    const note = written.json.note as { version: number; hash: string }
-    mirror.notes[path] = { id: known.id, version: note.version, hash: note.hash }
-  }
-  for (const path of Object.keys(mirror.notes)) {
-    if (!here.includes(path)) out.deleted.push(path)
-  }
-  await rooms.settle()
-  return out
 }

@@ -26,7 +26,7 @@ function put(text: Y.Text, { from, to, insert }: Replacement) {
   if (to > from) text.delete(from, to - from)
   if (insert) text.insert(from, insert)
 }
-export function replace(text: Y.Text, change: Replacement) {
+function replace(text: Y.Text, change: Replacement) {
   const { from, to, insert } = change
   if (to === from || !insert) {
     put(text, change)

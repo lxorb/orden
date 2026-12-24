@@ -48,10 +48,9 @@ async function signedInOver(made: Device, guest: { token: string }) {
   const token = await signIn(at.env, 'guest@example.com', guest.token)
   const k = await kit()
   await made.engine.quit()
-  const left = await k.Engine.start(made.engine.core.world, made.store.open())
-  const mirrors = await k.mirrorsAsSent(left.core)
-  const v1 = mirrors[made.root]
-  expect(Object.keys(v1?.notes ?? {}).length).toBeGreaterThan(0)
+  const before = await k.Engine.start(made.engine.core.world, made.store.open())
+  const left = (await k.leftAsSent(before.core))[made.root]
+  expect(Object.keys(left?.notes ?? {}).length).toBeGreaterThan(0)
   const files = Object.fromEntries(
     [...made.disk.files].map(([path, text]) => [path.slice(made.root.length + 1), text] as const),
   )
@@ -63,7 +62,7 @@ async function signedInOver(made: Device, guest: { token: string }) {
   })
   next.engine.core.addSpace(at.space, next.root, 'write')
   await next.engine.core.commit()
-  expect(await k.firstPass(next.engine.core, next.engine.core.spaces.get(at.space), v1)).toBe(true)
+  expect(await k.firstPass(next.engine.core, next.engine.core.spaces.get(at.space), left)).toBe(true)
   await at.rooms.settle()
   await passed(next)
   return next

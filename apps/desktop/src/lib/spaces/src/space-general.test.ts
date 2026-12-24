@@ -54,7 +54,7 @@ describe('the General part of a space in Settings', () => {
     expect(drawn('read', false)).toMatchObject({ names: false, icons: false })
   })
   test('has a Chats switch the owner and an admin turn, which shows the space flag to everyone else', () => {
-    account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 2 }
+    account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
     expect(drawn('owner', false, true).chats).toEqual({ on: true, turns: true })
     expect(drawn('owner', false, false).chats).toEqual({ on: false, turns: true })
     expect(drawn('write', true, false).chats).toEqual({ on: false, turns: true })

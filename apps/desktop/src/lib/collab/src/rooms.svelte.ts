@@ -5,7 +5,7 @@ import { documentOf, type EditorView } from '@orden/editor'
 import { account, type SignIn } from '../../accounts/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { busy } from '../../ui-kit/src/api'
-import { log, sha256, whenQuiet, without, quietly } from '../../platform/src/api'
+import { log, whenQuiet, without, quietly } from '../../platform/src/api'
 import { roomKindOf } from './kind'
 import type {
   CarriedPlaneRoom,
@@ -13,7 +13,6 @@ import type {
   Carrying,
   LentPlane,
   LentWords,
-  Room,
   Seen,
   Worn,
 } from '../../collab-rooms/src/api'
@@ -25,24 +24,15 @@ interface Open {
   key: string
   noteId: string
   note: NoteDoc
-  hash: string
-  version: number
 }
-export function inRooms(
-  open: readonly { key: string; path: string; note: NoteDoc }[],
-  tracked: ((path: string) => { id: string; version: number; hash: string } | null) | null,
-): Open[] {
-  return open.flatMap(({ key, path, note }) => {
-    const held = note.shared ? { id: note.shared, version: 0, hash: '' } : tracked?.(path)
-    return held ? [{ key, note, noteId: held.id, hash: held.hash, version: held.version }] : []
-  })
+export function inRooms(open: readonly { key: string; note: NoteDoc }[]): Open[] {
+  return open.flatMap(({ key, note }) => (note.shared ? [{ key, note, noteId: note.shared }] : []))
 }
-type Standing = Pick<Room, 'moved' | 'working' | 'repaint' | 'rename' | 'leave'>
-type Joined =
-  { kind: 'words'; room: Room } | { kind: 'carried'; room: CarriedRoom } | { kind: 'plane'; room: CarriedPlaneRoom }
+type Standing = Pick<CarriedRoom, 'moved' | 'working' | 'repaint' | 'rename' | 'leave'>
+type Joined = { kind: 'words'; room: CarriedRoom } | { kind: 'plane'; room: CarriedPlaneRoom }
 interface Place {
   live: unknown
-  opened: { noteId: string; signIn: SignIn; hash: string } | null
+  opened: { noteId: string; signIn: SignIn } | null
   joined: Joined | { kind: 'mirror'; room: Standing } | null
   note?: { reads: boolean } | null
 }
@@ -52,10 +42,6 @@ interface Carry {
   carrying: Carrying
   gone: () => void
   holds: () => boolean
-}
-function kindOf(note: NoteDoc) {
-  const kind = roomKindOf(note)
-  return kind === 'words' && note.lent ? 'carried' : kind
 }
 const TOO_LARGE_FOR_A_ROOM = 'This note is as large as a note in a room may get.'
 const A_MINUTE = 60_000
@@ -84,20 +70,9 @@ class Rooms {
     return this.places.has(key)
   }
   carries(noteId: string): boolean {
-    return this.wordsOf(noteId) !== null
-  }
-  wordsOf(noteId: string): string | null {
-    for (const { opened, joined } of this.places.values()) {
-      if (opened?.noteId !== noteId || !joined || joined.kind === 'mirror') continue
-      if (joined.room.settled) return joined.room.words
-    }
-    return null
-  }
-  letGoUnreached(noteId: string): void {
-    for (const [key, { opened, joined }] of this.places) {
-      if (opened?.noteId !== noteId || joined?.kind !== 'words') continue
-      if (joined.room.bound && !joined.room.settled) this.rebuild(key)
-    }
+    return [...this.places.values()].some(
+      ({ opened, joined }) => opened?.noteId === noteId && joined && joined.kind !== 'mirror' && joined.room.settled,
+    )
   }
   follow(open: readonly Open[]) {
     const { signIn } = account
@@ -164,14 +139,12 @@ class Rooms {
     })
   }
   private ready(open: Open): boolean {
-    return kindOf(open.note) !== 'plane' || this.planes.has(open.key)
+    return roomKindOf(open.note) !== 'plane' || this.planes.has(open.key)
   }
   private stays({ opened, joined }: Place, still: Open | undefined): boolean {
     if (!opened) return true
     if (still?.noteId !== opened.noteId || !opened.signIn.stands()) return false
-    if (!joined) return true
-    if (kindOf(still.note) !== joined.kind || !this.ready(still)) return false
-    return joined.kind !== 'words' || !joined.room.waiting || still.hash === opened.hash
+    return !joined || (roomKindOf(still.note) === joined.kind && this.ready(still))
   }
   private rebuild(key: string) {
     if (!this.places.get(key)?.joined) return
@@ -192,7 +165,7 @@ class Rooms {
   }
   shown(key: string) {
     const joined = this.places.get(key)?.joined
-    if (joined?.kind === 'carried') joined.room.shown()
+    if (joined?.kind === 'words') joined.room.shown()
   }
   async carry(key: string, { noteId, on, carrying, gone, holds }: Carry) {
     const { signIn } = account
@@ -230,7 +203,7 @@ class Rooms {
       return { hand: room.hand.bind(room), awareness: room.awareness }
     }
     const room = new this.engine.CarriedRoom({ ...entering, note: note?.live ?? NOBODY })
-    place.joined = { kind: 'carried', room }
+    place.joined = { kind: 'words', room }
     return { awareness: room.awareness }
   }
   private lentTo(key: string, note: NoteDoc) {
@@ -253,7 +226,6 @@ class Rooms {
     return lent
   }
   private lentPlane({ key, note }: Open, engine: Engine): LentPlane {
-    if (!note.lent) return new engine.LentPlane(null, this.lentTo(key, note))
     const held = this.lentPlanes.get(note)
     if (held) return held
     const lent = new engine.LentPlane(note.unsent(), this.lentTo(key, note))
@@ -268,8 +240,8 @@ class Rooms {
   }
   private join(key: string, open: Open, signIn: SignIn) {
     if (!this.engine) return
-    const { note, noteId, hash } = open
-    const place: Place = { live: note.live, opened: { noteId, signIn, hash }, joined: null, note }
+    const { note, noteId } = open
+    const place: Place = { live: note.live, opened: { noteId, signIn }, joined: null, note }
     this.places.set(key, place)
     place.joined = this.enter(key, place, open, signIn, this.engine)
   }
@@ -312,30 +284,22 @@ class Rooms {
     }
   }
   private enter(key: string, place: Place, open: Open, signIn: SignIn, engine: Engine): Joined {
-    const { note, noteId, hash } = open
+    const { note, noteId } = open
     const shape = {
       ...this.entering(key, place, { noteId, signIn }, note, () => this.follow(this.open)),
       who: whoHere(ownAccent()),
     }
     const surface = this.planes.get(key)
-    const kind = kindOf(note)
-    if (kind === 'plane' && surface) {
+    if (roomKindOf(note) === 'plane' && surface) {
       const carrying = this.lentPlane(open, engine)
       const room = new engine.CarriedPlaneRoom({ ...shape, surface, carrying })
       carrying.hand = room.hand.bind(room)
       carrying.on(surface)
-      return { kind, room }
+      return { kind: 'plane', room }
     }
-    if (kind === 'carried') {
-      const carrying = this.lentWords(open, engine)
-      const room = new engine.CarriedRoom({ ...shape, holds: () => carrying.joined, note: note.live, carrying })
-      return { kind, room }
-    }
-    const apart = async (theirs: string) => {
-      const { modes } = await import('../../modes/src/api')
-      return await engine.apart(modes.conflicts, { path: note.path ?? '', id: noteId, version: open.version }, theirs)
-    }
-    return { kind: 'words', room: new engine.Room({ ...shape, note: note.live, hash, digest: sha256, apart }) }
+    const carrying = this.lentWords(open, engine)
+    const room = new engine.CarriedRoom({ ...shape, holds: () => carrying.joined, note: note.live, carrying })
+    return { kind: 'words', room }
   }
 }
 export const rooms = new Rooms()

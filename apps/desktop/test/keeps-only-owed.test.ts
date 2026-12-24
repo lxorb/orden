@@ -125,7 +125,7 @@ test('who signs in while what an account left goes keeps all that was opened for
   open.mockRestore()
   expect(await held()).toMatchObject({ ...all(':dan'), 'orden-index:dan/notes': ['note'] })
 })
-const person = (id: string) => ({ user: { id, email: `${id}@example.org`, name: id, syncVersion: 2 } }) as never
+const person = (id: string) => ({ user: { id, email: `${id}@example.org`, name: id } }) as never
 test('one account straight after another finds no name and no version of the one before, and nobody after them finds more', async () => {
   vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
   const kept = (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown

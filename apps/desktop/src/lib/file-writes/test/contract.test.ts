@@ -89,7 +89,6 @@ test('only this module writes a file by save_asset or write_bytes, so every such
 test('a free name is only a first try: no file both picks a name and writes plainly, but those named here, each for its reason (a ratchet: it only narrows)', () => {
   const lib = join(import.meta.dirname, '../..')
   const allowed: Record<string, string> = {
-    'sync-mirror/src/write-down.ts': 'keepBeside writes only where nothing is, and steps on when refused',
     'workspace/src/saving.svelte.ts': 'the save of a draft writes only where nothing is, and steps on when refused',
   }
   const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(|\b(conflictPath|keptBeside)\(/

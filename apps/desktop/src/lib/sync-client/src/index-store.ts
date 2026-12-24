@@ -45,12 +45,3 @@ export async function openIndex(account: string): Promise<IndexStore> {
     close: () => db.close(),
   }
 }
-export function forgetIndex(account: string): Promise<void> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve()
-  return new Promise((resolve) => {
-    const request = indexedDB.deleteDatabase(nameOf(account))
-    request.onsuccess = () => resolve()
-    request.onerror = () => resolve()
-    request.onblocked = () => resolve()
-  })
-}

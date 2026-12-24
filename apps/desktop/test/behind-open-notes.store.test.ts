@@ -36,7 +36,6 @@ await (await acrossStarting()).startAcross()
 const { links } = await import('../src/lib/link-index/src/api')
 await import('../src/lib/features')
 const { startup } = await import('../src/lib/launch/src/api')
-const { record } = await import('../src/lib/sync-mirror/src/api')
 const { arriving } = await import('../src/lib/accounts/src/api')
 const TYPED = 'typed meanwhile '
 const FIRST = 'first\n\nsecond\n'
@@ -75,8 +74,6 @@ beforeEach(async () => {
   await indexed()
 })
 describe('what is typed into an open note while it is written to stays, in the note and on disk', () => {
-  const THEIRS = 'first\n\nsecond, from the other device\n'
-  const settle = (path: string, theirs: string) => record.settle({ path, id: 'n', version: 2, theirs, at: 1 }, 'theirs')
   const toHome = () => workspace.move(NOTE, HOME)
   const nothing = () => Promise.resolve()
   type Case = [what: string, path: string, first: () => Promise<unknown>, on: string, at: string | undefined]
@@ -96,7 +93,6 @@ describe('what is typed into an open note while it is written to stays, in the n
     ['the undo of a merge', PLAN, merge, 'write_note', IDEA, undo, PLAN, FIRST],
     ['the undo of a split', PLAN, split, 'delete_note', undefined, undo, PLAN, FIRST],
     ['the undo of that move', NOTE, toHome, 'write_note', NOTE, undo, NOTE, '![p](../pics/p.png)\n'],
-    ['taking the other device’s copy', PLAN, nothing, 'write_note', PLAN, () => settle(PLAN, THEIRS), PLAN, THEIRS],
   ]
   test.each(cases)('%s', async (_what, path, first, on, at, act, now, words) => {
     await workspace.open(path)
@@ -160,14 +156,6 @@ describe('a note whose words could not be kept as a version', () => {
     await workspace.writesSettled()
     expect(drawn.canvas.nodes).toMatchObject([{ file: 'Idea.md' }])
     expect([meanwhile, files.get(board)]).toEqual([null, words])
-  })
-  test('still waits to be settled where the other copy was taken', async () => {
-    const clash = { path: PLAN, id: 'n', version: 2, theirs: 'theirs\n', at: 1 }
-    record.clash(clash)
-    during('snapshot_note', PLAN, () => Promise.reject(new Error('no room')))
-    await record.settle(clash, 'theirs')
-    expect([files.get(PLAN), record.clashes]).toEqual([FIRST, [clash]])
-    record.forget(PLAN)
   })
 })
 describe('what cannot finish', () => {

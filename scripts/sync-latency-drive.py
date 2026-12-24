@@ -288,7 +288,7 @@ MERGED = (
 STATE = (
     "const app = window.ordenApp; const r = app?.sync?.engine;"
     " return { signed: app?.account.signedIn, settling: app?.account.settling.on, syncable: app?.account.syncable,"
-    " version: app?.account.user?.syncVersion, status: app?.sync.status, runner: r?.status,"
+    " status: app?.sync.status, runner: r?.status,"
     " engine: !!r?.engine, prompt: app?.prompt.open ? app.prompt.title : null, spaces: app?.workspace.spaces.map((one) => one.name) }"
 )
 TYPE = "const view = window.orden; view.dispatch({ changes: { from: view.state.doc.length, insert: %s } }); return true"

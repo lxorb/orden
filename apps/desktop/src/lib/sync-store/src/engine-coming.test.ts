@@ -1,5 +1,5 @@
 import { providePort, type SyncWorkspacePort } from '@orden/contracts'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
 import { memoryStorage } from '../../../../test/storage'
 
@@ -25,9 +25,9 @@ const { sync } = await import('./sync.svelte')
 const listening = { addEventListener: () => undefined, removeEventListener: () => undefined }
 vi.stubGlobal('document', { ...listening, hidden: false })
 vi.stubGlobal('window', listening)
-const signIn = (token: string, syncVersion?: number) => {
+const signIn = (token: string) => {
   account.token = token
-  account.user = { id: token, email: `${token}@example.com`, name: token, ...(syncVersion ? { syncVersion } : {}) }
+  account.user = { id: token, email: `${token}@example.com`, name: token }
 }
 beforeEach(() => {
   held.clear()
@@ -39,46 +39,18 @@ afterEach(() => {
   sync.stop()
   vi.useRealTimers()
 })
-describe('a pass asked for before the account has said who is signed in', () => {
-  test('moves nothing, and the engine the account asks for then passes once (lxorb/orden-issues#2651)', async () => {
-    account.token = 'session'
-    account.user = null
-    sync.start()
-    expect(await sync.pass()).toBe(false)
-    sync.nudge()
-    await elapse(10_000)
-    expect([paired, asked, held.has('orden:mirrors')]).toEqual([[], [], false])
-    signIn('session', 1)
-    sync.start()
-    await vi.waitFor(() => expect(paired).toEqual(['session']))
-    await elapse(1_000)
-    expect(paired).toEqual(['session'])
-  })
+test('a pass asked for before the account has said who is signed in moves nothing (lxorb/orden-issues#2651)', async () => {
+  account.token = 'session'
+  account.user = null
+  sync.start()
+  expect(await sync.pass()).toBe(false)
+  sync.nudge()
+  await elapse(10_000)
+  expect([sync.engineReady, sync.status, paired, asked]).toEqual([false, 'off', [], []])
 })
-test.each([null, '2'])('an account that has not named its engine starts none, with %s stored here', async (stored) => {
-  if (stored) held.set('orden:sync-version', stored)
+test('a pass asked for while the engine is still loading waits for it', async () => {
   signIn('session')
   sync.start()
   expect(await sync.pass()).toBe(false)
-  await elapse(10_000)
-  expect([sync.engineReady, paired, held.get('orden:sync-version') ?? null]).toEqual([false, [], stored])
-})
-describe('a pass asked for while the second sync engine is still loading', () => {
-  test('waits for that engine instead of pairing and syncing as the first one', async () => {
-    signIn('session', 2)
-    sync.start()
-    expect(await sync.pass()).toBe(false)
-    expect(paired).toEqual([])
-    expect(asked).toEqual([])
-    expect(held.has('orden:mirrors')).toBe(false)
-  })
-  test('runs as the first engine again once an account on it signs in after one on the second', async () => {
-    signIn('session', 2)
-    sync.start()
-    sync.stop()
-    signIn('other', 1)
-    sync.start()
-    await vi.waitFor(() => expect(paired).toEqual(['other']))
-    expect(sync.engine).toBeNull()
-  })
+  expect([paired, asked]).toEqual([[], []])
 })

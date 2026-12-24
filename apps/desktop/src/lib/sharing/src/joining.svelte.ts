@@ -2,7 +2,7 @@ import { api, type Asked, fromServer, type Invitation, type Joined, account, tur
 import { forget, inFront, keep, quietly, retrying, shownName, storedText } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
-import { settling } from '../../sync-mirror/src/api'
+import { settling } from '../../sync-left/src/api'
 
 const PATH = /^\/join\/([a-f0-9]{16,128})(?:\/([\w-]{1,128}))?\/?$/
 const WAITING_KEY = 'orden:waiting'

@@ -10,7 +10,6 @@
     "accounts",
     "platform",
     "ui-kit",
-    "documents",
-    "modes"
+    "documents"
   ]
 }

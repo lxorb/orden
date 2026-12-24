@@ -14,7 +14,7 @@ async function aWindow() {
 }
 type Window = Awaited<ReturnType<typeof aWindow>>
 function signIn(one: Window) {
-  Object.assign(one.account, { user: { id: 'u1', syncVersion: 2 } })
+  Object.assign(one.account, { user: { id: 'u1' } })
   void one.runner.dropLocal()
   void one.runner.start()
 }
@@ -36,7 +36,7 @@ describe('two windows on one crate store', () => {
     void b.runner.startLocal()
     await settle()
     expect(crate.held?.account).toBe('local')
-    Object.assign(a.account, { user: { id: 'u1', syncVersion: 2 } })
+    Object.assign(a.account, { user: { id: 'u1' } })
     await Promise.all([a.runner.start(), a.runner.dropLocal()])
     expect(a.runner.engine).not.toBeNull()
     expect(crate.held?.account).toBe('u1')

@@ -5,7 +5,7 @@ import { providePort } from '@orden/contracts'
 import { ONE, recentLog, rootIdentity, rootIdOf } from '../../platform/src/api'
 import type { RootDisk } from './root-disk'
 import { noteOf } from '../test/note-of'
-import { firstPass, freshDevice, mirrorsFrom, restarted, rootKey, saidIn, type V1Space } from '../test/sim-device'
+import { firstPass, freshDevice, leftFrom, restarted, rootKey, saidIn, type LeftKnown } from '../test/sim-device'
 import { watchFolders } from './api'
 
 const LOCAL = 'local-1'
@@ -468,21 +468,10 @@ describe('an older copy that took the place of the space', () => {
     await other.pass()
     expect(one.engine().core.held.size).toBe(0)
     expect(other.files()).toMatchObject(now)
-    const notes = [...one.space().entries.values()].map((entry) => ({
-      id: entry.id,
-      path: entry.local_path,
-      version: 2,
-      hash: 'of the account',
-      seq: 1,
-      deleted: false,
-    }))
-    for (const listings of [null, new Map([[one.space().id, { cursor: 9, notes }]])]) {
-      const mirror = (await mirrorsFrom(one.engine().core, listings))[one.root]
-      const known = Object.entries(mirror?.notes ?? {})
-      expect(known.length, 'the notes the old sync is told of').toBeGreaterThan(0)
-      for (const [path, { hash }] of known) {
-        expect(await one.here.world.digest(local()[path] ?? ''), path).toBe(hash)
-      }
+    const known = Object.entries((await leftFrom(one.engine().core))[one.root]?.notes ?? {})
+    expect(known.length, 'the notes a sign-out leaves in the record').toBeGreaterThan(0)
+    for (const [path, { hash }] of known) {
+      expect(await one.here.world.digest(local()[path] ?? ''), path).toBe(hash)
     }
     one.here.world.said = (copies) => Promise.resolve(new Set(copies.map(({ id }) => id)))
     await one.pass()
@@ -602,7 +591,7 @@ describe('a root that is swapped at any moment of a first pass', () => {
         let sent = 0
         for (; after < MOST; after += 1) {
           const one = await world()
-          const notes: Record<string, V1Space['notes'][string]> = {}
+          const notes: Record<string, LeftKnown['notes'][string]> = {}
           for (const [index, name] of NAMES.entries()) {
             notes[name] = { id: `n${String(index)}`, version: 1, hash: await one.here.world.digest(words(name)) }
             if (index) await one.disk.typed(`${one.root}/${name}`, words(name))
@@ -763,7 +752,7 @@ describe('a space without files whose drive is away', () => {
     one.mount(bare())
     await one.pass()
     await write(one, 'New.md')
-    const said = (await mirrorsFrom(one.engine().core, null))[one.root]
+    const said = (await leftFrom(one.engine().core))[one.root]
     expect(said).toMatchObject({ rootId: 'mount point', left: 'drive' })
     const next = await world(['New.md'])
     const notes = { 'New.md': { id: 'n0', version: 1, hash: await next.here.world.digest(words('New.md')) } }

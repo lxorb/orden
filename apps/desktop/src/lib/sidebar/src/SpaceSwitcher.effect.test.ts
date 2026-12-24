@@ -9,7 +9,7 @@ const { account } = await import('../../accounts/src/api')
 const { chatSpaces } = await import('../../gates/src/api')
 chatSpaces.everywhere = true
 account.token = 'session'
-account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 2 }
+account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
 const gone: (() => void)[] = []
 afterEach(() => {
   for (const one of gone.splice(0)) one()

@@ -29,14 +29,14 @@ import { holdsDocument } from '../src/kinds'
 import { MemoryDisk } from '../src/memory-disk'
 import { MemoryStore } from '../src/memory-store'
 import { Refused } from '../src/transport'
-import { firstPass, mirrorsFrom, type V1Space } from '../src/migrate'
+import { firstPass, leftFrom, type LeftKnown } from '../src/migrate'
 import { folderOf, hiddenPath, joined, nameOf, type Outboxed, type SpaceState } from '../src/places'
 import { firstKey, numbersRow, rootKey, rootOf, rootRow, wantedRow } from '../src/records'
 import { type Change, put } from '../src/store'
 import type { EntryRow, SpaceRow, World } from '../src/api'
 import { filesUnder } from './stepped-device'
 import { type Answers, listing, testWorld, through } from './test-world'
-export { firstPass, mirrorsFrom, type V1Space }
+export { firstPass, leftFrom, type LeftKnown }
 export { rootKey, rootOf, rootRow }
 
 const SPACE = 'sim'
@@ -134,7 +134,7 @@ export class EngineDevice implements DeviceAdapter {
   private heldNow: Held[] = []
   private met: Classification[] = []
   running = true
-  private left: V1Space | null = null
+  private left: LeftKnown | null = null
   private arrived = true
   private life = 0
   protected readonly root: string
@@ -505,7 +505,7 @@ export class EngineDevice implements DeviceAdapter {
     if (!engine) return
     if (this.arrived) {
       await this.saved(engine)
-      this.left = (await mirrorsFrom(engine.core, null))[this.root] ?? null
+      this.left = (await leftFrom(engine.core))[this.root] ?? null
     }
     await this.quit()
     this.arrived = false

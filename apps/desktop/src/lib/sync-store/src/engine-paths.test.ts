@@ -4,7 +4,11 @@ import { memoryStorage } from '../../../../test/storage'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
-vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ spaces: [] }), { status: 200 })))
+const asked: string[] = []
+vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  asked.push(`${init?.method ?? 'GET'} ${url.slice(url.indexOf('/v'))}`)
+  return Promise.resolve(new Response(JSON.stringify({ spaces: [] }), { status: 200 }))
+})
 const joined = vi.hoisted(() => ({ free: () => undefined }))
 const leaving = vi.hoisted((): { done: () => void } => ({ done: () => undefined }))
 const told = vi.hoisted((): unknown[] => [])
@@ -28,6 +32,7 @@ vi.mock('../../sync-client/src/api', () => ({
     fileOf: (id: string) => FILES[id] ?? null,
     follow: (op: unknown) => Promise.resolve(void told.push(op)),
     wrote: (path: string) => Promise.resolve(void told.push(path)),
+    forget: (root: string) => Promise.resolve(void told.push(root)),
   },
 }))
 providePort('sync.workspace', {
@@ -36,6 +41,7 @@ providePort('sync.workspace', {
 providePort('sync.pairing', { pairSpaces: () => Promise.resolve() })
 const { account } = await import('../../accounts/src/api')
 const { sync } = await import('./sync.svelte')
+await import('../../sync-client/src/api')
 const listening = { addEventListener: () => undefined, removeEventListener: () => undefined }
 vi.stubGlobal('document', { ...listening, hidden: false })
 vi.stubGlobal('window', listening)
@@ -47,7 +53,7 @@ describe('a file made and written while the sync engine is still loading', () =>
     account.user = null
     void sync.follow(made)
     sync.wrote(made.path)
-    account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 2 }
+    account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
     await vi.waitFor(() => expect(told).toEqual([made, made.path]))
   })
   test('is not told to the engine of the account that signs in after the one it was made under', async () => {
@@ -59,10 +65,32 @@ describe('a file made and written while the sync engine is still loading', () =>
     await vi.waitFor(() => expect(told).toEqual(['/spaces/Uni/Theirs.md']))
   })
 })
-describe('a note id on the second sync engine', () => {
-  test('leads back to the note path, as on the first engine, once that engine is up', async () => {
+test.each([
+  ['its owner', 'owner', 'session', ['DELETE /v1/spaces/uni']],
+  ['a member', 'write', 'session', ['DELETE /v1/spaces/uni/share/me']],
+  ['somebody whose role is not known yet', null, 'session', []],
+  ['the next session, which began meanwhile', 'owner', 'another-session', []],
+] as const)('a space let go of here ends on the account as %s ends it', async (_who, role, then, calls) => {
+  account.token = 'session'
+  account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
+  sync.start()
+  await vi.waitFor(() => expect(sync.engineReady).toBe(true))
+  const end = await sync.ending('/spaces/Uni', role)
+  told.length = 0
+  asked.length = 0
+  end.owe()
+  account.token = then
+  await end.tell()
+  expect(told).toEqual(['/spaces/Uni'])
+  await vi.waitFor(() => expect(asked).toEqual(calls))
+  held.clear()
+  sync.stop()
+  leaving.done()
+})
+describe('a note id', () => {
+  test('leads back to the note path once the engine is up', async () => {
     account.token = 'session'
-    account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 2 }
+    account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
     sync.start()
     await vi.waitFor(() => expect(syncStore()?.engineReady).toBe(true))
     expect(syncStore()?.pathOf('parent')).toBe('/spaces/Uni/Analysis II/Analysis II.md')

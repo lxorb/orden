@@ -25,7 +25,7 @@ import {
 } from '@orden/sync-core/sim'
 import { MemoryDisk, MemoryStore, type World } from '../src/api'
 import * as Y from 'yjs'
-import { firstPass, type V1Space } from '../src/migrate'
+import { firstPass, type LeftKnown } from '../src/migrate'
 import { madeTwice } from '../src/twins'
 import { SpaceState } from '../src/places'
 import { type EntryRow } from '../src/store'
@@ -136,7 +136,7 @@ describe('a device that has never synced', () => {
       const v1 = {
         cursor: 100,
         rootId: 'disk',
-        notes: Object.fromEntries(await Promise.all(known)) as V1Space['notes'],
+        notes: Object.fromEntries(await Promise.all(known)) as LeftKnown['notes'],
       }
       const done = await firstPass(core, here.space(), v1).catch(() => false)
       if (!done) expect(here.space().outbox).toEqual([])

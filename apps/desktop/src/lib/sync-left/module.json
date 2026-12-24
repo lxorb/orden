@@ -1,0 +1,5 @@
+{
+  "name": "sync-left",
+  "layer": "foundation",
+  "dependsOn": ["contracts", "accounts", "markdown", "platform", "sync-core", "ui-kit", "agents-seed"]
+}

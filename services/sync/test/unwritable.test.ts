@@ -126,7 +126,7 @@ test('a file in step that refuses one write is written the next pass', async () 
   await desk.engine.pass(at.space)
   expect(desk.disk.files.get(`${desk.root}/one.md`)).toBe('one\nlaptop words\n')
 })
-test('a name Windows keeps arrives under that name everywhere else, and the way back knows it', async () => {
+test('a name Windows keeps arrives under that name everywhere else, and the record a sign-out leaves has it', async () => {
   const laptop = await device('laptop', { 'one.md': 'one\n' })
   await passed(laptop)
   await tool({ path: 'Con.md', content: 'pros and cons\n' })
@@ -137,8 +137,8 @@ test('a name Windows keeps arrives under that name everywhere else, and the way 
   expect(desk.disk.files.get(`${desk.root}/aux/inside.md`)).toBe('inside\n')
   expect(await accountPaths()).toEqual(['Con.md', 'aux/inside.md', 'one.md'])
   const k = await kit()
-  const mirrors = await k.mirrorsFrom(desk.engine.core, null)
-  expect(Object.keys(mirrors[desk.root]?.notes ?? {}).sort()).toEqual(['Con.md', 'aux/inside.md', 'one.md'])
+  const left = await k.leftFrom(desk.engine.core)
+  expect(Object.keys(left[desk.root]?.notes ?? {}).sort()).toEqual(['Con.md', 'aux/inside.md', 'one.md'])
 })
 test('a note moved on Windows keeps the name the account has for it', async () => {
   const laptop = await device('laptop', { 'one.md': 'one\n' })

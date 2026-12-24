@@ -209,7 +209,7 @@ describe('a mailed invitation', () => {
     await joining.start()
     world.through = { space }
     expect(await account.form.verify('123456')).toBe(true)
-    const { settleLocalNotes } = await import('../../sync-mirror/src/settling')
+    const { settleLocalNotes } = await import('../../sync-left/src/settling')
     await settleLocalNotes()
     expect(account.syncable).toBe(true)
     await joining.walkThrough()

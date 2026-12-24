@@ -2,8 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { EditorState, SharedDoc, type Text } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
-import { bind, replace } from './bind'
-import { type Base, meeting } from './join'
+import { bind } from './bind'
 import { seeded } from '../../../../test/dice'
 
 interface Work {
@@ -23,21 +22,14 @@ class Device {
   static opening(file: string): Device {
     const device = new Device(file)
     device.doc.transact(() => device.text.insert(0, file), 'room')
-    device.arrive(file, { mine: true, theirs: true })
+    device.unbind = bind(device.note, device.text)
     return device
   }
-  static joining(room: Device, file: string, base: Base = { mine: true, theirs: false }): Device {
-    const device = new Device(file)
+  static joining(room: Device): Device {
+    const device = new Device(room.shared)
     Y.applyUpdate(device.doc, Y.encodeStateAsUpdate(room.doc), 'room')
-    device.arrive(file, base)
+    device.unbind = bind(device.note, device.text)
     return device
-  }
-  private arrive(file: string, base: Base) {
-    const met = meeting(file, this.text.toJSON(), base)
-    if (met.kind === 'apart') throw new Error('this device and the room are apart')
-    if (met.kind === 'take') this.note.arrived([met.change])
-    else if (met.kind === 'offer') this.doc.transact(() => replace(this.text, met.change), 'here')
-    this.unbind = bind(this.note, this.text)
   }
   get words(): string {
     return this.note.text.toString()
@@ -120,7 +112,7 @@ describe('a note bound to a room', () => {
       const dice = seeded(seed)
       const file = 'abcdefghijklmnop'
       const one = Device.opening(file)
-      const devices = [one, Device.joining(one, file), Device.joining(one, file)]
+      const devices = [one, Device.joining(one), Device.joining(one)]
       const left = new Set(file.split(''))
       for (let step = 0; step < 40; step += 1) {
         const device = dice.pick(devices)
@@ -146,7 +138,7 @@ describe('a note bound to a room', () => {
   test('keeps the words written between two places that were replaced in one go (lxorb/orden-issues#2849)', () => {
     const plan = 'The plan is good\n\nBuy milk and bread\n'
     const one = Device.opening(plan)
-    const two = Device.joining(one, plan)
+    const two = Device.joining(one)
     one.note.replace(plan.replace('plan', 'big plan').replace('bread', 'brown bread'))
     two.cut(plan.indexOf('milk'), plan.indexOf('bread'))
     two.type(plan.indexOf('good'), 'very ')
@@ -158,7 +150,7 @@ describe('a note bound to a room', () => {
   })
   test('undoes what you wrote and never what the other device wrote', () => {
     const one = Device.opening('base\n')
-    const two = Device.joining(one, 'base\n')
+    const two = Device.joining(one)
     one.type(5, 'mine\n')
     two.type(5, 'theirs\n')
     exchange(one, two)
@@ -184,7 +176,7 @@ describe('an edit that lands between the halves of one character', () => {
   const beam = '\u{1f601}'
   function afterwards(words: string, edit: (device: Device) => void) {
     const one = Device.opening(words)
-    const two = Device.joining(one, words)
+    const two = Device.joining(one)
     edit(one)
     exchange(one, two)
     return { note: one.words, room: one.shared, there: two.words }
@@ -239,28 +231,5 @@ describe('a keystroke in a note that is in a room', () => {
     expect(work).toMatchObject({ calls: 200, whole: 0 })
     expect(device.shared).toBe('two word. '.repeat(100))
     device.close()
-  })
-})
-describe('a device meeting the room it joined', () => {
-  const roomAhead: Base = { mine: true, theirs: false }
-  const deviceAhead: Base = { mine: false, theirs: true }
-  const apart: Base = { mine: false, theirs: false }
-  const all = (words: string) => ({ from: 0, to: 0, insert: words })
-  const second = { from: 4, to: 4, insert: 'two\n' }
-  test.each([
-    ['has nothing to do when the two agree', 'same', 'same', apart, { kind: 'agreed' }],
-    [
-      'takes the room’s words for an untouched file',
-      'one\n',
-      'one\ntwo\n',
-      roomAhead,
-      { kind: 'take', change: second },
-    ],
-    ['offers what only the file has', 'one\ntwo\n', 'one\n', deviceAhead, { kind: 'offer', change: second }],
-    ['never empties a file', 'words\n', '', roomAhead, { kind: 'offer', change: all('words\n') }],
-    ['never empties a room', '', 'words\n', apart, { kind: 'take', change: all('words\n') }],
-    ['writes over neither when both have moved', 'shared\nmine\n', 'shared\ntheirs\n', apart, { kind: 'apart' }],
-  ])('%s', (_what, here, there, base, met) => {
-    expect(meeting(here, there, base)).toEqual(met)
   })
 })

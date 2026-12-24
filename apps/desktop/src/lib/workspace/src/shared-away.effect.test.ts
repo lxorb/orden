@@ -36,7 +36,7 @@ vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
 const ITEM = { id: 'shared-plan', name: 'Plan', path: '/Team/Plan.md' }
 const TYPED = '# Plan\n\ntyped alone\n'
 const GUEST = { guest: { id: 'g1', name: 'Windows wren' } }
-const person = (id: string) => ({ user: { id, email: `${id}@example.com`, name: null, syncVersion: 2 } })
+const person = (id: string) => ({ user: { id, email: `${id}@example.com`, name: null } })
 let alive: Window | null = null
 async function ended() {
   alive?.rooms.clear()
@@ -68,7 +68,7 @@ async function launch() {
   void account.restore()
   const showing = () => workspace.tabs.filter((one) => one.note.shared === ITEM.id).map((one) => one.note)
   const type = (words: string) => showing()[0]?.live.replace(words)
-  const follow = () => rooms.follow(inRooms(workspace.openNotes, null))
+  const follow = () => rooms.follow(inRooms(workspace.openNotes))
   const window = { workspace, account, showing, type, follow, rooms }
   alive = window
   return window

@@ -1,7 +1,7 @@
 const DESKTOP = 'apps/desktop/src/**/*.{ts,svelte}'
 const LIB = 'apps/desktop/src/lib'
 const UNHEARD =
-  'agent-host,ai-chat,ai-sidebar,asking,canvas,chats-client,pages,pass-links,pass-sync,pass-ui,platform,protect,showcase,sync-client,sync-mirror,sync-store,todo-app,todo-reminders,ui-controls,ui-kit,web-backend,web-tab,workspace'
+  'agent-host,ai-chat,ai-sidebar,asking,canvas,chats-client,pages,pass-links,pass-sync,pass-ui,platform,protect,showcase,sync-client,sync-store,todo-app,todo-reminders,ui-controls,ui-kit,web-backend,web-tab,workspace'
 const HEARD = {
   files: [`${LIB}/*/src/**/*.{ts,svelte}`],
   ignores: ['**/*.test.ts', '**/test/**/*.ts', `${LIB}/{${UNHEARD}}/**`],

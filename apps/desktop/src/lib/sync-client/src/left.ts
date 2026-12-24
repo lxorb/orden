@@ -2,8 +2,8 @@ import type { SpaceLook } from '@orden/contracts'
 import { holderOf } from '@orden/markdown/links'
 import { type HoldCheck, kindOfName, spend } from '@orden/sync-core'
 import { leftByAnother } from '../../left-spaces/src/api'
-import { amend, asRecord, log, samePath, windows, without } from '../../platform/src/api'
-import { MIRRORS_KEY } from '../../sync-mirror/src/api'
+import { log, samePath, windows, without } from '../../platform/src/api'
+import { leftRecord } from '../../sync-left/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { workspace } from './ports'
 import type { Core } from './core'
@@ -127,14 +127,11 @@ export async function leaveUnsent(): Promise<boolean> {
   })
   return answer === 'leave'
 }
-export async function dropLeft(sent: Sent): Promise<void> {
+export async function dropLeft(accountId: string, sent: Sent): Promise<void> {
   for (const [root, look] of sent) {
     try {
-      if (!(await workspace().dropSpace(root, look))) continue
-      amend(MIRRORS_KEY, (was) => {
-        const saved = asRecord(was())
-        return { ...saved, mirrors: without(asRecord(saved.mirrors), root) }
-      })
+      const { leaveRecord } = await leftRecord()
+      if (await workspace().dropSpace(root, look)) leaveRecord(accountId, (held) => without(held, root))
     } catch (error) {
       log('warn', `sync: a space signed out of stays in this browser - ${String(error)}`)
     }

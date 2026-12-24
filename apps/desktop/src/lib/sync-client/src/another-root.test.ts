@@ -4,7 +4,7 @@ import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { providePort } from '@orden/contracts'
 import { rootIdentity } from '../../platform/src/api'
 import { keptOf, noneKept, removes } from '../test/early-acts'
-import { firstPass, freshDevice, mirrorsFrom, restarted, type V1Space } from '../test/sim-device'
+import { firstPass, freshDevice, leftFrom, restarted, type LeftKnown } from '../test/sim-device'
 import { watchFolders } from './api'
 
 interface Drive {
@@ -237,10 +237,10 @@ test('a space that was empty at its first pass has the deletes of what came late
   expect(await names()).toEqual([])
 })
 describe('a first pass over what v1 knew', () => {
-  async function moving(names: readonly string[], v1: Partial<V1Space> = {}) {
+  async function moving(names: readonly string[], v1: Partial<LeftKnown> = {}) {
     const made = await space(names)
     const { core } = made
-    const notes: Record<string, V1Space['notes'][string]> = {}
+    const notes: Record<string, LeftKnown['notes'][string]> = {}
     for (const [index, name] of names.entries()) {
       notes[name] = { id: `n${String(index)}`, version: 1, hash: await core.world.digest(words(name)) }
     }
@@ -278,10 +278,10 @@ describe('a first pass over what v1 knew', () => {
     expect(await names()).toEqual(['Kept.md', 'Other.md', 'Stays.md'])
   })
 })
-test('the root seen at the first pass is still known after a restart, and to v1 when it goes back to that', async () => {
+test('the root seen at the first pass is still known after a restart, and in the record a sign-out leaves', async () => {
   const { here, engine, core, root } = await space(NAMES)
   expect(await firstPass(core, here.space(), null)).toBe(true)
-  expect((await mirrorsFrom(core, null))[root]?.rootId).toBe('drive')
+  expect((await leftFrom(core))[root]?.rootId).toBe('drive')
   const again = await restarted(here, engine)
   expect([...again.core.spaces.values()].map((one) => one.rootId)).toEqual(['drive'])
 })
@@ -298,7 +298,7 @@ test('a folder a person deleted before the first pass goes with its notes, whate
   const here = await freshDevice(account, 'here', { 'Other.md': words('Other.md') })
   await noneKept(here)
   await removes(here, 'Trip', () => Promise.resolve())
-  const notes: Record<string, V1Space['notes'][string]> = {}
+  const notes: Record<string, LeftKnown['notes'][string]> = {}
   for (const { id, kind, name } of (await account.view()).entries) {
     if (kind === 'folder' || name === 'Stays.md') continue
     const hash = await here.engine.core.world.digest(words(`Trip/${name}`))

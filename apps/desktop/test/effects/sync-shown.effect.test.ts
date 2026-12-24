@@ -6,12 +6,12 @@ import { syncPane } from '../../src/lib/settings/src/sync-pane'
 import SyncPane from '../../src/lib/settings/src/SyncPane.svelte'
 import { syncTrouble } from '../../src/lib/sync-client/src/api'
 import { connectFake } from '../../src/lib/sync-client/test/fake-engine.svelte'
-import { sync } from '../../src/lib/sync-store/src/api'
 import { workspace } from '../../src/lib/workspace/src/api'
+import { syncRuns } from '../sync-runs'
 
 afterEach(() => {
   account.user = null
-  sync.light.status = 'off'
+  account.token = null
   syncTrouble.forget()
 })
 test('lists the notes that wait for the reader, and opens the one pressed', async () => {
@@ -29,11 +29,12 @@ test('lists the notes that wait for the reader, and opens the one pressed', asyn
   document.querySelector<HTMLButtonElement>('.held')?.click()
   await vi.waitFor(() => expect(opened).toHaveBeenCalledWith('/space/Plan.md'))
 })
-test('says what went wrong last, and that it is offline', () => {
+test('says what went wrong last, and that it is offline', async () => {
   account.user = { id: 'me', email: 'me@example.com', name: null }
-  sync.light.status = 'idle'
+  const runner = await syncRuns()
+  runner.status = 'idle'
   syncTrouble.say('No room on the account for photo.png')
   expect(syncPane().groups[0]?.caption).toBe('No room on the account for photo.png.')
-  sync.light.status = 'offline'
+  runner.status = 'offline'
   expect(syncPane().groups[0]?.caption).toMatch(/^Offline/)
 })

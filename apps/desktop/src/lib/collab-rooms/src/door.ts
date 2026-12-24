@@ -32,7 +32,6 @@ export interface Opening {
   noteId: string
   signIn: SyncSignIn
   who: Who
-  caughtUp: () => Promise<void> | void
   present: () => void
   gone: (otherRole: boolean) => void
   refused: () => void
@@ -43,7 +42,7 @@ interface Visit {
   at: 'asked' | 'answered' | 'meeting' | 'together'
   reads: boolean
 }
-export class RoomDoor {
+export abstract class RoomDoor {
   readonly awareness: Awareness
   private who: Who
   protected readonly line: Line
@@ -52,8 +51,8 @@ export class RoomDoor {
   private timer: ReturnType<typeof setTimeout> | null = null
   constructor(
     protected readonly opening: Opening,
-    readonly doc: Y.Doc = new Y.Doc(),
-    offers: readonly string[] = [],
+    readonly doc: Y.Doc,
+    offers: readonly string[],
   ) {
     const own = new Y.Doc()
     own.clientID = this.doc.clientID
@@ -100,15 +99,9 @@ export class RoomDoor {
     this.doc.off('update', this.sendOut)
     this.dropped()
   }
-  protected dropped() {
-    this.doc.destroy()
-  }
   private readonly sendOut = (update: Uint8Array, origin: unknown, _doc: Y.Doc, turn: Y.Transaction) => {
     if (origin === ROOM || !this.sending()) return
     this.line.send(syncUpdate(update, touchesRows(turn) ? Y.encodeStateVector(turn.beforeState) : undefined))
-  }
-  protected sending(): boolean {
-    return true
   }
   private sayLater() {
     if (this.timer || this.visit?.at !== 'together' || !this.saying.size) return
@@ -189,16 +182,13 @@ export class RoomDoor {
   protected get reads(): boolean {
     return this.visit?.reads === true
   }
-  protected async meets(): Promise<boolean> {
-    await this.opening.caughtUp()
-    return true
-  }
+  protected abstract sending(): boolean
+  protected abstract meets(): Promise<boolean>
+  protected abstract apart(): void
+  protected abstract dropped(): void
   protected together() {
     if (!this.reads) this.opening.reads(false)
     this.sayLater()
     this.opening.present()
-  }
-  protected apart(): void {
-    return undefined
   }
 }

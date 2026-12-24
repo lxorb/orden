@@ -1,54 +1,18 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
-const world = vi.hoisted(() => ({
-  engine: null as object | null,
-  held: [] as { id: string; name: string; theirs: { at: number } }[],
-  clashes: [] as { path: string; at: number }[],
-}))
 vi.mock('../../sync-client/src/api', () => ({
-  asking: {
-    get engine() {
-      return world.engine
-    },
-    get held() {
-      return world.held
-    },
-  },
+  asking: { engine: {}, held: [{ id: 'n1', name: 'Plan.md', theirs: { at: 1 } }] },
 }))
-vi.mock('../../sync-mirror/src/api', () => ({
-  record: {
-    get clashes() {
-      return world.clashes
-    },
-  },
+vi.mock('../../foreign/src/api', () => ({
+  syncedCopies: () => ({ count: 0, remove: () => Promise.resolve() }),
 }))
 const SyncPane = (await import('./SyncPane.svelte')).default
-let target: HTMLElement
-let close: (() => void) | undefined
-beforeEach(() => {
-  world.engine = null
-  world.held = []
-  world.clashes = []
-  target = document.createElement('div')
-  document.body.append(target)
-})
-afterEach(() => {
-  close?.()
+test("a note waiting for you is named without Orden's own ending", () => {
+  const target = document.body.appendChild(document.createElement('div'))
+  const made = mount(SyncPane, { target })
+  flushSync()
+  expect(target.querySelector('.held .name')?.textContent).toBe('Plan')
+  void unmount(made)
   target.remove()
-})
-describe('a note waiting for you', () => {
-  test("is named without Orden's own ending, and with its folder where the sync gave its path", () => {
-    world.clashes = [{ path: '/s/Plans/Notes/Board.canvas', at: 1 }]
-    let made = mount(SyncPane, { target })
-    flushSync()
-    expect(target.querySelector('.clash .name')?.textContent).toBe('Notes/Board')
-    void unmount(made)
-    world.engine = { on: () => () => undefined, store: { read: () => Promise.resolve([[], []]) } }
-    world.held = [{ id: 'n1', name: 'Plan.md', theirs: { at: 1 } }]
-    made = mount(SyncPane, { target })
-    close = () => void unmount(made)
-    flushSync()
-    expect(target.querySelector('.held .name')?.textContent).toBe('Plan')
-  })
 })

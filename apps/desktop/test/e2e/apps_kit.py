@@ -5,7 +5,7 @@ from typing import Any
 import harness
 import kit
 
-USER = {"id": "u1", "email": "wren@example.com", "name": "Wren", "syncVersion": 2}
+USER = {"id": "u1", "email": "wren@example.com", "name": "Wren", "nicks": {}}
 OPEN = {f"access-control-allow-{one}": "*" for one in ("origin", "headers", "methods")}
 FIRST = "[data-sign-in]"
 UNFIT = """() => {

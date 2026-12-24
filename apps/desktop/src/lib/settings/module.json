@@ -27,7 +27,6 @@
     "file-writes",
     "foreign",
     "sync-client",
-    "sync-mirror",
     "trash",
     "quitting",
     "workspace",
