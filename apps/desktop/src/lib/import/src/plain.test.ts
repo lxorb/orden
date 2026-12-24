@@ -129,6 +129,10 @@ describe('a folder of markdown', () => {
     expect(noteAt(plan, 'Note.md')).toBe('Costs $x$\n\n<u>under</u>\n')
   })
 })
+test('a link in a folder of markdown opens the note it would open in the app, whatever the case of a namesake', async () => {
+  const plan = await readPlain([file('Home.md', '[[plan]]\n'), file('Plan.md', 'near'), file('Work/plan.md', 'far')])
+  expect(noteAt(plan, 'Home.md')).toBe('[[plan]]\n')
+})
 test('the cover of a note names its picture where that landed', async () => {
   const plan = await readPlain([
     file('Trip.md', '---\ncover: my%20%20pics/a.png\n---\nx\n'),

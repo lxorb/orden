@@ -72,7 +72,7 @@ test('an embed stays one where a wikilink cannot name the note', () => {
   expect(formatLink({ name: 'C# basics', embed: true }, 'wikilink')).toBe('![C# basics](C%23%20basics.md)')
 })
 test('every writer in the app, an import too, follows the setting, which is a wikilink until told otherwise', () => {
-  const all = exportOf([{ source: { path: 'old/Plan.md' }, to: 'ideas/Plan.md' }])
+  const all = exportOf([{ source: { path: 'old/Plan.md' }, to: 'ideas/Plan.md' }], 'obsidian')
   const imported = () =>
     rewriteLinks('[the plan](old/Plan.md) [[old/Plan]]', { was: 'old/Monday.md', now: 'journal/Monday.md' }, all)
   expect(linkWriting()).toBe('wikilink')
