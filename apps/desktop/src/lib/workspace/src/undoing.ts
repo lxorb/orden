@@ -77,7 +77,7 @@ export interface PutsBack extends HoldsOpen, Takes {
     run: () => Promise<string | null>,
   ): Promise<void>
   undoFileAction(only?: FileAction): Promise<void>
-  renameOnDisk(from: string, to: string, kind: Kind): Promise<void>
+  renameOnDisk(from: string, to: string, kind: 'file' | 'folder'): Promise<void>
   holdingUnder(path: string, run: () => Promise<void>): Promise<void>
   loadTree(): Promise<void>
   readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }

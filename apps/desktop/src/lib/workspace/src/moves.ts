@@ -11,6 +11,8 @@ import {
   movedTo,
   onDisk,
   parsed,
+  type Recorded,
+  recorded,
   samePath,
   UNLESS_EMPTY,
 } from '../../platform/src/api'
@@ -47,11 +49,14 @@ function begins(move: Move): void {
   under.change((all) => [...but(all, move), long ? bare : move].slice(-MOST_GONE))
 }
 const drops = (move: Move): void => under.change((all) => but(all, move))
-export const moveBegins = (move: Move, rename: () => Promise<unknown>): Promise<void> =>
+export const moveBegins = (
+  move: Move & { kind: 'file' | 'folder' },
+  rename: (told: Recorded) => Promise<unknown>,
+): Promise<void> =>
   alone(move, async () => {
     begins(move)
     try {
-      await rename()
+      await rename(await recorded())
     } catch (error) {
       drops(move)
       throw error
@@ -74,6 +79,7 @@ export async function finishMoves(finish: (move: Move) => Promise<void>): Promis
     const move = under.now[at]
     if (!move) continue
     await alone(move, async () => {
+      if (move.kind === 'space') return finish(move)
       const [there, left] = [await onDisk(move.to), await onDisk(move.from)]
       if (there === 'there' && (left === 'gone' || samePath(move.from, move.to))) await finish(move)
       else if (there !== 'unread' && left !== 'unread') drops(move)

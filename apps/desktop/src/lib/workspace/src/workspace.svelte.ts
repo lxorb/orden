@@ -3295,7 +3295,7 @@ class Workspace {
   async renameOnDisk(
     from: string,
     to: string,
-    kind: Kind,
+    kind: 'file' | 'folder',
     how: { hold?: boolean } = {},
     words: readonly Rewrote[] = [],
   ) {

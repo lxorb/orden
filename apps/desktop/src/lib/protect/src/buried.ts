@@ -27,7 +27,7 @@ import { LOCKED_VERSIONS } from '../../held-database/src/api'
 import { inSpace, protectedMap, SPACE, type Way, type Ways } from './ways'
 
 const MOST_BURIED = 1000
-export const NO_LOCK_WAITS = 'no lock waits'
+export const LOCKS_STAY = 'no lock is laid for this'
 function waysIn(saved: unknown): Ways | null {
   const ways = protectedMap(saved)
   return Object.keys(ways).length ? ways : null
@@ -213,22 +213,22 @@ export async function returning(
   from: string,
   path: string,
   kind: 'file' | 'folder',
-  land: (to: string, told: Recorded | typeof NO_LOCK_WAITS) => Promise<string | null>,
+  land: (to: string, told: Recorded | typeof LOCKS_STAY) => Promise<string | null>,
   locks: Locks,
 ): Promise<string | null> {
   const space = samePath(path, from)
   const was = space ? SPACE : relativeTo(from, path)
-  if (!waits(back, from, was)) return land(path, NO_LOCK_WAITS)
+  if (!waits(back, from, was)) return land(path, LOCKS_STAY)
   return oneWindow(async () => {
     const trash = await inTrash()
     const tried = crossings.now[back]
-    if (tried && !trash) return land(path, NO_LOCK_WAITS)
+    if (tried && !trash) return land(path, LOCKS_STAY)
     if (tried) await finish(back, tried, trash, locks)
     const away = trash?.includes(back) === false
     const to = await landsAt(path, kind)
     const [root, at] = space ? [to, SPACE] : [from, relativeTo(from, to)]
     const one = comingBack(back, root, at, was, false)
-    if (!one) return land(path, NO_LOCK_WAITS)
+    if (!one) return land(path, LOCKS_STAY)
     const held = locks.held(root)
     const ways = Object.fromEntries(Object.entries(one.ways).filter(([key]) => !(key in held)))
     if (!away) noted(back, { ...one, ways, unless: back })
