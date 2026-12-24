@@ -43,6 +43,7 @@ const toggle = (line: number) => {
 }
 const ticked = () => search.chosen.map((hit) => hit.line)
 beforeEach(async () => {
+  write.mockClear()
   write.mockImplementation(async (changes) => {
     for (const change of changes) if ('after' in change) lines = change.after.split('\n')
     return changes.length
@@ -119,6 +120,20 @@ test('a replacement that fails shows its lines again', async () => {
   await expect(search.replace()).rejects.toThrow('disk full')
   expect(search.running).toBe(false)
   expect(ticked()).toEqual([0, 2])
+})
+test.each([
+  ['the field is emptied', () => search.ask('')],
+  ['another space is shown', () => search.forSpace('/other')],
+])('a replacement still being written when %s lists nothing once it is', async (_when, leave) => {
+  let written: (count: number) => void = () => undefined
+  write.mockImplementationOnce(() => new Promise((done) => (written = done)))
+  const replaced = search.replace()
+  await vi.waitFor(() => expect(write).toHaveBeenCalled())
+  leave()
+  written(3)
+  await replaced
+  expect(search.hits).toEqual([])
+  expect(search.running).toBe(false)
 })
 test('of two lines that say the same, none is changed when the note moved them and one was left out', async () => {
   lines = ['tulip', 'tulip', 'tulip three']

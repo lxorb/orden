@@ -53,7 +53,7 @@ class Search {
   showArchived(shown: boolean) {
     if (this.archived === shown) return
     this.archived = shown
-    this.again()
+    void this.run()
   }
   setSort(sort: SearchSort) {
     this.sorted.change((now) => ({ sort, descending: now.sort === sort && !now.descending }))
@@ -95,45 +95,29 @@ class Search {
     this.anew ||= text !== this.text
     this.text = text
     this.about = workspace.activeSpace?.root ?? null
-    this.asking.cancel()
     this.round++
-    if (!this.asks) {
-      this.empty()
-      this.running = false
-      return
-    }
-    this.running = true
-    this.asking()
+    this.running = this.asks
+    if (this.asks) this.asking()
+    else void this.run()
   }
   toggleReplace() {
     if (this.replacing) this.closeReplace()
     else {
       this.replacing = true
-      this.again()
+      void this.run()
     }
   }
   closeReplace() {
     if (!this.replacing) return
     this.replacing = false
     this.skipped.clear()
-    this.again()
-  }
-  private again() {
-    if (this.asks) void this.run()
+    void this.run()
   }
   clear() {
-    this.asking.cancel()
-    this.round++
     this.text = ''
     this.about = null
-    this.empty()
-    this.running = false
     this.skipped.clear()
-  }
-  private empty() {
-    this.found = []
-    this.loose = []
-    this.ended = 'whole'
+    void this.run()
   }
   forSpace(root: string | null) {
     if (this.about !== root) this.clear()
@@ -150,14 +134,14 @@ class Search {
     if (this.running || [...this.found, ...this.loose].some((hit) => within(left, hit.path) !== null)) this.asking()
   }
   private async run() {
+    this.asking.cancel()
     const round = ++this.round
+    this.found = []
+    this.loose = []
+    this.ended = 'whole'
     const root = workspace.activeSpace?.root
-    if (!root) {
-      this.running = false
-      return
-    }
-    this.running = true
-    this.empty()
+    this.running = this.asks && root !== undefined
+    if (!this.asks || root === undefined) return
     if (this.anew) this.skipped.clear()
     this.anew = false
     const ended = await this.walk(root, round).catch((): Ended => 'unread')
