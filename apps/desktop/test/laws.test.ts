@@ -182,8 +182,8 @@ const ONLY_IN: Law[] = [
       'lib/ui-kit/src/drags.ts',
       'lib/ui-kit/src/reloading.svelte.ts',
       'lib/ui-kit/src/spent-click.ts',
-      'lib/web-tab/src/AddressField.svelte',
       'lib/web-tab/src/WebTab.svelte',
+      'lib/web-tab/src/press.ts',
     ],
   },
   {
@@ -311,6 +311,7 @@ const ONLY_IN: Law[] = [
       'lib/ui-kit/src/reload-when.ts',
       'lib/ui-kit/src/reloading.svelte.ts',
       'lib/web-tab/src/AddressField.svelte',
+      'lib/web-tab/src/press.ts',
       'packages/editor/src/block/handle.ts',
       'packages/editor/src/editor.ts',
       'packages/editor/src/live-preview/cover.ts',

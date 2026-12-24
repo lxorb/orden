@@ -8,7 +8,7 @@
   import { untrack } from 'svelte'
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
-  import { Cross, DIVIDER, enterSends, hear, menu, layer } from '../../ui-kit/src/api'
+  import { Cross, DIVIDER, enterSends, menu, layer } from '../../ui-kit/src/api'
   import { region, fly, samePath, withinSpace } from '../../platform/src/api'
   import { chooseFiles, Facts, Glyph, Lit, longPaste } from '../../ui-controls/src/api'
   import { links } from '../../link-index/src/api'
@@ -323,8 +323,14 @@
       else addChip({ kind: 'words', id: crypto.randomUUID(), label: file.name, text })
     }
     reader.onerror = unread
-    reader.onloadend = () => (reading -= file.size)
-    untilRead(new Promise((done) => hear(reader, { loadend: done })))
+    untilRead(
+      new Promise<void>((done) => {
+        reader.onloadend = () => {
+          reading -= file.size
+          done()
+        }
+      }),
+    )
     reader.readAsText(file)
   }
   function onPaste(event: ClipboardEvent) {
