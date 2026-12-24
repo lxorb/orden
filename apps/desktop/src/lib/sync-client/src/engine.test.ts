@@ -2690,7 +2690,10 @@ describe('a note made here that the account already has', () => {
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(11, '- [ ] bread\n'), HERE)
     await here.disk.typed(`${ROOT}/.Inbox.md`, doc?.text() ?? '')
     await pageSaves(here, `${ROOT}/.Inbox.md`, doc?.text() ?? '')
+    const due: string[] = []
+    here.engine.on('due', ({ space }) => due.push(space))
     if (mine) await here.engine.letGo(mine.id)
+    expect(due).toEqual([SPACE])
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)
     const view = await here.account.view()

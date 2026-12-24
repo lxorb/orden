@@ -45,6 +45,7 @@ export interface EngineEvents {
   file: { id: string; text: string }
   free: { id: string }
   placed: { moved: number }
+  due: { space: string }
 }
 export interface ForeignCopies {
   foreignCopies(): readonly unknown[]

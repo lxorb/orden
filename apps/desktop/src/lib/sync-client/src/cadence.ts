@@ -20,11 +20,15 @@ export interface Moment {
   online: boolean
   quiet: number
   failed: number
+  vain: number
 }
 export function nextPassIn(at: Moment, spread = Math.random()): number {
-  if (at.waiting && at.online) return NUDGE
+  const usual = usualIn(at, spread)
+  return at.waiting && at.online ? Math.min(NUDGE * 2 ** Math.max(0, at.vain - 1), usual) : usual
+}
+function usualIn(at: Moment, spread: number): number {
   if (!at.online || at.failed) return retryIn(at, spread)
-  if (at.local && !at.waiting) return HIDDEN_FALLBACK
+  if (at.local) return HIDDEN_FALLBACK
   if (at.hubOpen) return at.hidden ? HIDDEN_FALLBACK : FALLBACK
   return at.hidden ? pollDelay(at.quiet, true) : ONLINE_POLL
 }
