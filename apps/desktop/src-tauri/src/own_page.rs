@@ -4,6 +4,7 @@ use std::time::Duration;
 use tauri::{Manager as _, Webview};
 
 const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
+const LOOK: Duration = Duration::from_millis(200);
 static LOADS: Watched<Loads> = Watched::new(Loads { last: 0, unanswered: BTreeMap::new() });
 struct Loads {
     last: u64,
@@ -47,11 +48,12 @@ pub fn ended(page: &Webview) {
         if LOADS.until(ANSWERS_WITHIN, |loads| !loads.is_unanswered(label, load)) {
             return;
         }
-        let said = format!("the page of {label} ended and did not come back");
-        orden_base::logs::say(page.app_handle(), "error", &said);
-        let again = crate::handover::asked(LOAD_IT, true)
-            .and_then(|mut question| question.wait())
-            .is_ok_and(|said| said.success());
+        let say = |said: &str| orden_base::logs::say(page.app_handle(), "error", said);
+        say(&format!("the page of {label} ended and did not come back"));
+        let again = load_again(label, load).unwrap_or_else(|error| {
+            say(&format!("nobody can be asked about {label}, so its window closes: {error}"));
+            false
+        });
         if !LOADS.change(|loads| loads.given_up(label, load)) {
             return;
         }
@@ -61,6 +63,16 @@ pub fn ended(page: &Webview) {
             let _ = page.window().destroy();
         }
     });
+}
+fn load_again(label: &str, load: u64) -> std::io::Result<bool> {
+    let mut question = crate::handover::asked(LOAD_IT, true)?;
+    while !LOADS.until(LOOK, |loads| !loads.is_unanswered(label, load)) {
+        if let Some(said) = question.try_wait()? {
+            return Ok(said.success());
+        }
+    }
+    let _ = question.kill();
+    question.wait().map(|_| false)
 }
 const LOAD_IT: &str = "This page crashed.\n\nReload it? Cancel closes its window.";
 #[tauri::command]
