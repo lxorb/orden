@@ -1,7 +1,9 @@
 import { isReserved } from '@orden/markdown/note-name'
 
 export const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
+const NORMAL = /^(?:\/(?!\.{1,2}(?:\/|$))[^\\/]+)+$/
 export function normalise(path: string): string {
+  if (NORMAL.test(path)) return path
   const parts = path
     .replace(/\\/g, '/')
     .replace(/\/+/g, '/')
@@ -15,11 +17,13 @@ export function normalise(path: string): string {
   }
   return `/${out.join('/')}`
 }
-export const basename = (path: string): string => normalise(path).split('/').pop() ?? ''
+export function basename(path: string): string {
+  const at = normalise(path)
+  return at.slice(at.lastIndexOf('/') + 1)
+}
 export function parent(path: string): string {
-  const parts = normalise(path).split('/')
-  parts.pop()
-  return parts.join('/') || '/'
+  const at = normalise(path)
+  return at.slice(0, at.lastIndexOf('/')) || '/'
 }
 export const join = (dir: string, name: string): string => normalise(`${normalise(dir)}/${name}`)
 export function hiddenUnder(root: string, path: string): boolean {

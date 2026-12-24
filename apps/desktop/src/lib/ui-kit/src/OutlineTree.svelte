@@ -66,18 +66,18 @@
     else row.removeAttribute('title')
   }
   let shownDoc: string | null = null
-  $effect.pre(() => {
-    const here = list
-    if (!here || doc === shownDoc) return
-    shownDoc = doc
-    const box = scrollerOf(here)
-    if (box) box.scrollTop = 0
-  })
   $effect(() => {
     const here = list
-    if (!here || holder < 0) return
+    const next = doc
+    const none = holder < 0
+    if (!here || (none && next === shownDoc)) return
     const soon = onceAFrame(() => {
-      if (here.contains(document.activeElement)) return
+      if (next !== shownDoc) {
+        shownDoc = next
+        const box = scrollerOf(here)
+        if (box) box.scrollTop = 0
+      }
+      if (none || here.contains(document.activeElement)) return
       here.querySelector('.row.is-on')?.scrollIntoView({ block: 'nearest' })
     })
     soon()
