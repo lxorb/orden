@@ -140,12 +140,16 @@ fn a_look_answers_the_words_with_a_token_and_a_missing_file_as_gone() {
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
     orden_base::paths::put(&note, "\u{feff}# A\n").expect("a note");
-    let notes::Look::Text { text, token } = notes::looked(&note) else {
+    let notes::Look::Text { text, token, modified } = notes::looked(&note) else {
         panic!("words");
     };
     assert_eq!(text, "# A\n");
     assert!(token.is_some());
-    assert_eq!(notes::looked(&note), notes::Look::Text { text, token });
+    assert_eq!(
+        Some(modified),
+        notes::stamp_of(&note).expect("a stamp").map(|stamp| stamp.modified)
+    );
+    assert_eq!(notes::looked(&note), notes::Look::Text { text, token, modified });
     assert_eq!(notes::looked(&dir.path().join("b.md")), notes::Look::Gone);
 }
 #[test]

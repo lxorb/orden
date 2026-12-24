@@ -26,6 +26,7 @@ import {
   outgoingBytes,
   outgoingOf,
   sentKey,
+  timeHintKey,
   sentOf,
   sentRow,
   wantedOf,
@@ -458,7 +459,7 @@ export class Core {
   flush(): void {
     for (const doc of this.docs.values()) doc.flush()
   }
-  private async kept<T extends 'docs' | 'written'>(table: T, id: string): Promise<Rows[T] | null> {
+  private async kept<T extends 'docs' | 'written' | 'meta'>(table: T, id: string): Promise<Rows[T] | null> {
     const due = () => this.due.get(`${table}/${id}`)?.()
     const [row] = due() ? [null] : await this.store.read([get(table, id) as Query])
     const now = due()
@@ -467,6 +468,12 @@ export class Core {
   }
   async written(id: string): Promise<string | null> {
     return (await this.kept('written', id))?.text ?? null
+  }
+  async timeHint(id: string): Promise<number> {
+    return Number((await this.kept('meta', timeHintKey(id)))?.value ?? 0)
+  }
+  timeHinted(id: string, value: number | undefined): void {
+    if (value !== undefined) this.owe('meta', timeHintKey(id), () => ({ key: timeHintKey(id), value }))
   }
   sentTo(id: string): readonly string[] {
     return this.sent.get(id) ?? []
@@ -501,6 +508,7 @@ export class Core {
     this.closed(id)
     this.owe('docs', id)
     this.owe('written', id)
+    this.owe('meta', timeHintKey(id))
     this.sentNow(id, [])
     if (this.binned.delete(id)) this.owe('meta', binnedKey(id))
   }

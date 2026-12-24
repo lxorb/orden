@@ -336,6 +336,14 @@ describe('an older copy that took the place of the space', () => {
     expect(other.files()).toEqual(both)
     expect([...one.engine().core.held.keys()].sort()).toEqual(['n0', 'n1'])
   })
+  test('is not what one file copied back with its older time is: it takes nothing from the words since', async () => {
+    const { one, other, now } = await aged()
+    await one.disk.typed(`${one.root}/Note 1.md`, words('Note 1.md'), 0)
+    await one.pass()
+    await other.pass()
+    expect(other.files()).toEqual(now)
+    expect(one.disk.files.get(`${one.root}/Note 1.md`)).toBe(now['Note 1.md'])
+  })
   test('is not what one file put back to its older words by hand is: that one is an edit', async () => {
     const { one, other, now } = await aged()
     await one.disk.typed(`${one.root}/Note 1.md`, words('Note 1.md'))

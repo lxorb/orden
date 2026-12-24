@@ -56,6 +56,7 @@ pub enum Look {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        modified: u64,
     },
     Unread {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,14 +86,15 @@ pub fn looked(target: &Path) -> Look {
 fn looked_as(target: &Path, identity: Identity) -> Look {
     let tokened = opened_file(target).and_then(|mut file| {
         let id = held_by(&file, identity);
-        tokened(&mut file, &id)
+        let modified = clock::of(file.metadata()?.modified().ok());
+        tokened(&mut file, &id).map(|read| (read, modified))
     });
-    let Ok((bytes, token)) = tokened else {
+    let Ok(((bytes, token), modified)) = tokened else {
         return unopened(target);
     };
     let token = Some(token);
     match bytes.as_deref().and_then(words_in) {
-        Some(text) => Look::Text { text, token },
+        Some(text) => Look::Text { text, token, modified },
         None => Look::Unread { token },
     }
 }

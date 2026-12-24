@@ -1,5 +1,8 @@
 export type Token = string | (() => string)
-export type Read = { kind: 'text'; text: string; token?: Token } | { kind: 'gone' } | { kind: 'unread'; token?: Token }
+export type Read =
+  | { kind: 'text'; text: string; token?: Token; modified?: number | undefined }
+  | { kind: 'gone' }
+  | { kind: 'unread'; token?: Token }
 export type Found<T> = { kind: 'there'; value: T } | { kind: 'gone' } | { kind: 'unread'; why: string }
 export interface Findable {
   file_stamp: { modified: number; created?: number; len: number }

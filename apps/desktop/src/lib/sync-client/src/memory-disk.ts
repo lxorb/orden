@@ -31,6 +31,8 @@ export class MemoryDisk implements Disk {
   }
   private readonly ids = new Map<string, number>()
   private made = 0
+  private readonly times = new Map<string, number>()
+  clock = { at: 0 }
   private lookedAt(path: string, was: Read): Read {
     const now = this.lookNow(path)
     const read = was.kind === 'gone' ? now.kind === 'gone' : now.kind !== 'gone' && now.token === was.token
@@ -57,7 +59,7 @@ export class MemoryDisk implements Disk {
     const raw = this.files.get(at)
     const text = raw ?? (bytes ? wordsOf(bytes) : null)
     const token = tokenFor(String(this.ids.get(at)), this.hashed(bytes ?? new TextEncoder().encode(raw)))
-    if (text !== null) return { kind: 'text', text: text.replace(/^\uFEFF/, ''), token }
+    if (text !== null) return { kind: 'text', text: text.replace(/^\uFEFF/, ''), token, modified: this.times.get(at) }
     if (bytes) return { kind: 'unread', token }
     return this.folders.has(at) ? { kind: 'unread' } : { kind: 'gone' }
   }
@@ -67,13 +69,14 @@ export class MemoryDisk implements Disk {
       this.typedNow(path, text)
     })
   }
-  typed(path: string, text: string): Promise<void> {
-    return settled(() => this.typedNow(path, text))
+  typed(path: string, text: string, modified?: number): Promise<void> {
+    return settled(() => this.typedNow(path, text, modified))
   }
-  private typedNow(path: string, text: string) {
+  private typedNow(path: string, text: string, modified = ++this.clock.at) {
     const at = this.placed(path)
     this.bytes.delete(at)
     this.files.set(at, text)
+    this.times.set(at, modified)
   }
   private placed(path: string): string {
     const at = this.filePlace(path)
@@ -101,7 +104,7 @@ export class MemoryDisk implements Disk {
     this.legal(target)
     const moved = (path: string) =>
       path === source || path.startsWith(`${source}/`) ? `${target}${path.slice(source.length)}` : null
-    for (const held of [this.files, this.bytes, this.ids] as Map<string, unknown>[]) {
+    for (const held of [this.files, this.bytes, this.ids, this.times] as Map<string, unknown>[]) {
       for (const [path, what] of [...held]) {
         const next = moved(path)
         if (next === null) continue
@@ -145,7 +148,7 @@ export class MemoryDisk implements Disk {
   private removeNow(path: string) {
     const at = this.found(path) ?? path
     const inside = (one: string) => one === at || one.startsWith(`${at}/`)
-    for (const held of [this.files, this.bytes, this.ids] as Map<string, unknown>[]) {
+    for (const held of [this.files, this.bytes, this.ids, this.times] as Map<string, unknown>[]) {
       for (const one of [...held.keys()]) if (inside(one)) held.delete(one)
     }
     for (const one of [...this.folders]) if (inside(one)) this.folders.delete(one)

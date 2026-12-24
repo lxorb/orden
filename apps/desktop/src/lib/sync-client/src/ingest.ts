@@ -117,6 +117,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const file = unixLines(read)
   const doc = await core.doc(entry.id)
   if (!doc) return false
+  const older = seen.modified !== undefined && seen.modified < (await core.timeHint(entry.id))
   const answer = core.answers.get(entry.id)
   const asked = answer && !answer.landed ? answer.asked : null
   const known = [asked ?? written, ...core.sentTo(entry.id)]
@@ -139,17 +140,21 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const landed = (): true => {
     wroteNow(core, space, entry, file, digest)
     stampTaken(core, space, entry, stamp)
+    core.timeHinted(entry.id, seen.modified)
     return true
   }
   const ours = doc.text()
   readFine(core, entry.id)
   if (file === written) {
+    core.timeHinted(entry.id, seen.modified)
     if (digest !== before) space.put(entry, { written_hash: digest })
     stampTaken(core, space, entry, stamp)
     return file !== ours
   }
   if (!foreign || file === ours) return landed()
-  const ancestor = doc.shape === 'words' ? known.reduce((one, other) => agreed(one, other, file)) : (asked ?? written)
+  const last = older ? file : (asked ?? written)
+  const base = doc.shape === 'words' ? known.reduce((one, other) => agreed(one, other, file)) : last
+  const ancestor = older ? shared(file, base) : base
   if (ancestor === ours) {
     doc.write((live) => turn(doc.shape, live, ancestor, file, MINE))
     doc.flush()
@@ -159,14 +164,14 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
     typedSince(core, space, doc, answer, ancestor, file)
     return landed()
   }
-  const times = { local: core.world.now(), remote: doc.pendingAt }
+  const times = older ? { local: 0, remote: 1 } : { local: core.world.now(), remote: doc.pendingAt }
   const judged = judge(doc.shape, ancestor, file, ours, times)
   core.met(doc.shape, { id: entry.id, base: ancestor, local: file, remote: ours, times }, judged)
-  if (judged.resolution === null) {
+  const resolution = judged.resolution ?? (older ? ours : null)
+  if (resolution === null) {
     core.hold(doc, { t: 'file', base: ancestor, local: file }, null)
     return false
   }
-  const resolution = judged.resolution
   keepLosers(core, space, entry.id, judged.lost, file, ours)
   doc.write((live) => turn(doc.shape, live, ours, resolution, MINE))
   doc.flush()

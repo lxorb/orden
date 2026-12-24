@@ -110,6 +110,10 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   }
   if (core.unwrittenFor.delete(entry.id)) readFine(core, entry.id)
   wroteNow(core, space, entry, words, digest, path)
+  const landed = await space.disk.look(full)
+  if (landed !== LEFT && landed.kind === 'text' && unixLines(landed.text) === words) {
+    core.timeHinted(entry.id, landed.modified)
+  }
 }
 export async function setAside(
   core: Core,
