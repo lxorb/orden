@@ -51,11 +51,12 @@ front = importlib.import_module("pane-front-drive")
 API_PORT = 47290
 u32 = ctypes.WinDLL("user32", use_last_error=True) if sys.platform == "win32" else None
 TOLD = """
-const was = localStorage.getItem('orden:crash-reports')
+const ready = localStorage.getItem('orden:crash-reports') === 'true' && localStorage.getItem('orden:setup') === '"done"'
+localStorage.setItem('orden:setup', '"done"')
 localStorage.setItem('orden:crash-reports-told', 'true')
 localStorage.setItem('orden:crash-reports', 'true')
 for (const sheet of document.querySelectorAll('.orden-screen.sheet[role="dialog"]')) sheet.querySelector('button[data-lands]')?.click()
-return was === 'true' ? 'kept' : 'changed'
+return ready ? 'kept' : 'changed'
 """
 def service(out: pathlib.Path) -> http.server.ThreadingHTTPServer:
     kept = out / "sent"
@@ -189,7 +190,7 @@ class Run:
             "ORDEN_CRASH_DRILL": "1",
         }
         self.process = subprocess.Popen([str(self.args.exe)], env=environment, cwd=str(self.args.exe.parent), stdout=self.log, stderr=subprocess.STDOUT)
-        self.app = endpoint(self.config, self.process.pid, secret, 30)
+        self.app = endpoint(self.config, self.process.pid, secret, 30, tell=False)
         self.starts += 1
         self.app.up(120)
         if self.app.eval(TOLD) == "changed":
