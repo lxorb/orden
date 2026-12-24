@@ -221,7 +221,6 @@ class Pages {
   private readonly gone = new Set<string>()
   private readonly closing = new Map<string, Promise<unknown>>()
   private listening: Promise<void> | null = null
-  readonly arriving = new Set<{ pane: Rect; done: Promise<void> }>()
   each(): [string, Page][] {
     return [...this.held.entries()]
   }
@@ -258,21 +257,13 @@ class Pages {
   typedInto(tabId: string): boolean {
     return (this.held.get(tabId)?.halfTyped ?? null) !== null
   }
-  show(tabId: string, url: string, pane: Rect, over: Over = NOTHING): Promise<void> {
-    const done = this.showing(tabId, url, { ...over, pane })
-    if (!this.held.get(tabId)?.live) return done
-    const one = { pane, done }
-    this.arriving.add(one)
-    void done.finally(() => this.arriving.delete(one))
-    return done
-  }
-  private async showing(tabId: string, url: string, room: Room): Promise<void> {
+  async show(tabId: string, url: string, pane: Rect, over: Over = NOTHING): Promise<void> {
     this.gone.delete(tabId)
     const page = this.of(tabId)
     this.wake(page)
     page.url ??= url
     page.stand = 'in'
-    page.room = room
+    page.room = { ...over, pane }
     this.cover(page)
     if (!isDesktop) {
       page.become({ to: 'open', url })
@@ -401,19 +392,17 @@ class Pages {
     const { pane, visible, frame, cut } = one
     const args = { tab: tabId, pane, visible, frame, cut, corner: one.corner ?? cardCorner() }
     const said = JSON.stringify([args, globalThis.devicePixelRatio])
-    if (page.sent && page.said === said) {
-      this.watch(tabId, page)
-      return
-    }
-    page.sent = one
-    page.said = said
-    try {
-      layered(await invoke<boolean | 'hollows' | undefined>('web_place', args))
-    } catch (error) {
-      if (page.sent !== one || this.held.get(tabId) !== page) return
-      page.sent = null
-      if (visible && onScreen) await this.closed(tabId, page, { to: 'close' })
-      return
+    if (!page.sent || page.said !== said) {
+      page.sent = one
+      page.said = said
+      try {
+        layered(await invoke<boolean | 'hollows' | undefined>('web_place', args))
+      } catch (error) {
+        if (page.sent !== one || this.held.get(tabId) !== page) return
+        page.sent = null
+        if (visible && onScreen) await this.closed(tabId, page, { to: 'close' })
+        return
+      }
     }
     if (visible && (page.pane?.width !== pane.width || page.pane.height !== pane.height)) page.shot = null
     page.pane = room.pane
@@ -423,9 +412,22 @@ class Pages {
       clearTimeout(page.blanking)
       page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
     }
-    page.shown = onScreen && visible
+    page.shown = onScreen && page.light === 'lit'
     this.doze(tabId, page, onScreen && cut?.all === true)
     this.watch(tabId, page)
+    this.makeWay()
+  }
+  private comesInto({ pane }: Room): boolean {
+    const over = (one?: Rect | null) => !!one && meets(one, pane)
+    return this.inPlace().some(([, one]) => !one.blank && over(one.room?.pane) && !(one.shown && over(one.pane)))
+  }
+  private makeWay(): void {
+    for (const [tabId, page] of this.held) {
+      if (page.stand !== 'leaving' || (page.room && this.comesInto(page.room))) continue
+      page.stand = 'out'
+      if (this.gone.has(tabId)) this.drop(tabId)
+      else void this.settle(tabId, page)
+    }
   }
   private watch(tabId: string, page: Page): void {
     const { room, stand, light, veil } = page
@@ -471,7 +473,6 @@ class Pages {
     if (!isDesktop || !page?.live || page.stand !== 'out' || !page.room) return
     this.wake(page)
     page.stand = 'coming'
-    if (page.sent?.visible !== true) page.light = 'veiled'
     void this.thaw(tabId).then(() => this.settle(tabId, page))
   }
   hide(tabId: string) {
@@ -479,19 +480,13 @@ class Pages {
     if (!page) return
     if (page.onScreen) page.stand = 'leaving'
     else if (page.stand === 'coming') page.stand = 'out'
-    if (page.light === 'veiled') page.light = 'dark'
     page.looked = Date.now()
     if (!isDesktop) return
-    void this.leave(tabId, page)
+    void Promise.resolve().then(() => {
+      this.makeWay()
+      return this.settle(tabId, page)
+    })
     unawaited(this.rest(tabId))
-  }
-  private async leave(tabId: string, page: Page): Promise<void> {
-    await Promise.resolve()
-    const { room } = page
-    const into = [...this.arriving].filter((one) => room && meets(one.pane, room.pane))
-    await Promise.allSettled(into.map((one) => one.done))
-    if (page.stand === 'leaving') page.stand = 'out'
-    await this.settle(tabId, page)
   }
   async rest(tabId: string): Promise<void> {
     await this.look(tabId)
@@ -529,6 +524,7 @@ class Pages {
     page.sent = null
     clearTimeout(page.resting)
     this.doze(tabId, page, false)
+    this.makeWay()
     return this.shut(tabId, keep)
   }
   async ended(tabId: string, failure: NotArrived | null = null): Promise<void> {
@@ -701,10 +697,11 @@ class Pages {
     this.asked.delete(tabId)
     if (page.inPrivate) void untilLoaded(() => import('./sites')).then(({ forgetAside }) => forgetAside(tabId))
     if (!isDesktop || !page.live) this.drop(tabId)
-    else void this.look(tabId).then(() => this.drop(tabId))
+    else void this.look(tabId).then(() => page.stand !== 'leaving' && this.drop(tabId))
   }
   private drop(tabId: string): void {
     this.held.delete(tabId)
+    this.makeWay()
     if (!this.each().some(([, page]) => page.inPrivate)) {
       void untilLoaded(() => import('./permissions.svelte')).then(({ grants }) => grants.leftPrivate())
     }

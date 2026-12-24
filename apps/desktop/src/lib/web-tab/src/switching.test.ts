@@ -47,6 +47,9 @@ async function crate(command: string, args: Record<string, unknown>): Promise<un
   })
   queue = turn.catch(() => undefined)
   await turn
+  if (command === 'web_watch_drawing' && args.on === true) {
+    void later(20).then(() => heard.get('orden://web-drew')?.({ payload: { tab: args.tab, picture: null } }))
+  }
   if (command === 'web_open') heard.get('orden://web-painted')?.({ payload: { tab: args.tab, url: args.url } })
   return undefined
 }
@@ -64,6 +67,7 @@ vi.mock('../../windows/src/api', () => ({
   },
 }))
 const { pages } = await import('./pages.svelte')
+const { awayFrom } = await import('./placing')
 await Promise.all([
   import('./web-data.svelte').then((one) => one.webData.merged()),
   import('./permissions.svelte'),
@@ -189,6 +193,6 @@ describe('a switch that lands late', () => {
       .slice(left)
       .filter((one) => one.command === 'web_place' && one.args.tab === 'pm' && one.args.visible === true)
       .map((one) => one.args.pane)
-    expect(placed).toEqual([PANE])
+    expect(placed).toEqual([awayFrom(PANE).pane, PANE])
   })
 })
