@@ -49,12 +49,14 @@ function within(name: Region, panel?: Panel): HTMLElement | null {
   return (panel ? region?.querySelector<HTMLElement>(`[data-panel="${panel}"]`) : null) ?? region
 }
 function entryOf(name: Region, panel?: Panel): HTMLElement | null {
-  const region = within(name, panel) ?? (name === 'editor' ? boxOfPane(workspace.panes.focusedId) : null)
+  const own = within(name, panel)
+  const region = own ?? (name === 'editor' ? boxOfPane(workspace.panes.focusedId) : null)
   const box = shownIn(region, '.column.is-active') ?? region
   if (!box) return null
   const writing = shownIn(box, '.cm-content, .xterm textarea, [data-entry]')
   if (writing) return writing
   for (const one of box.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    if (!own && one.closest('[data-region],[data-note-head]')) continue
     if (reachable(one) && one.getAttribute('role') !== 'separator') return one
   }
   if (box.tabIndex < 0 && !box.hasAttribute('tabindex')) box.tabIndex = -1
@@ -74,7 +76,7 @@ function focusRegion(name: Region, panel?: Panel, still = false): boolean {
 }
 export function focusEditor(still = false): boolean {
   const tab = workspace.active
-  if (tab?.kind !== 'web' || !isDesktop) return focusRegion('editor', undefined, still)
+  if (tab?.kind !== 'web' || !isDesktop || workspace.isNewTab(tab)) return focusRegion('editor', undefined, still)
   stopGoing()
   void keyboardBack(tab.id)
   return true

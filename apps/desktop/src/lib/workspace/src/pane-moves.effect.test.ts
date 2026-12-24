@@ -38,6 +38,7 @@ vi.mock('./workspace.svelte', () => ({
       },
     },
     focusPane: (id: string) => (state.focused = id),
+    isNewTab: () => false,
     get active() {
       return state.focused === state.web ? { id: `tab-${state.focused}`, kind: 'web' } : { kind: 'note' }
     },

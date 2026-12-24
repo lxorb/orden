@@ -70,20 +70,11 @@
     else void launch(one, slot, index)
   }
 
-  const idle = (at: Element | null) => at === null || at === document.body || at === document.documentElement
+  const idle = (at: Element | null) => at === null || at.contains(element ?? document.body)
   const showingHere = () => chosenOn === undefined || workspace.showing(paneId)?.id === chosenOn
-  function taken(): boolean {
-    if (!element) return false
-    if (idle(document.activeElement)) element.focus(UNASKED)
-    return element.contains(document.activeElement)
-  }
   $effect(() => {
-    if (workspace.panes.focusedId !== paneId || !showingHere() || taken()) return
-    const until = performance.now() + 1000
-    let frame = requestAnimationFrame(function again() {
-      if (!taken() && performance.now() < until) frame = requestAnimationFrame(again)
-    })
-    return () => cancelAnimationFrame(frame)
+    if (workspace.panes.focusedId !== paneId || !showingHere()) return
+    if (idle(document.activeElement)) element?.focus(UNASKED)
   })
   function hears(): boolean {
     if (launched || tabOverview.open || overlays.depth > 0) return false
@@ -126,6 +117,7 @@
   class="here"
   bind:this={element}
   data-new-here={paneId}
+  data-entry
   role="toolbar"
   tabindex="0"
   aria-label="New tab"

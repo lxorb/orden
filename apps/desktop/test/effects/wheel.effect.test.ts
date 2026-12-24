@@ -3,8 +3,18 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EXPERIMENTAL_WORD, hiddenKinds, PASS_WORD } from '../../src/lib/gates/src/api'
 import NewHere from '../../src/lib/new-here/src/NewHere.svelte'
-import { workspace } from '../../src/lib/workspace/src/api'
+import { watchKeyboard } from '../../src/lib/ui-controls/src/api'
+import { focusEditor, focusShown, workspace } from '../../src/lib/workspace/src/api'
 import { elapse, settle } from './settle'
+
+const on = vi.hoisted(() => ({ desktop: false }))
+vi.mock('../../src/lib/platform/src/api', async (actual) => ({
+  ...(await actual<typeof import('../../src/lib/platform/src/api')>()),
+  get isDesktop() {
+    return on.desktop
+  },
+  keyboardBack: () => Promise.resolve(false),
+}))
 
 const nothing = () => Promise.resolve()
 const made: string[] = []
@@ -32,6 +42,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   if (shown) await unmount(shown)
+  on.desktop = false
   document.body.replaceChildren()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -131,6 +142,42 @@ test('a tap after a finger was dragged over the wheel and let go opens the group
   sun?.dispatchEvent(new MouseEvent('click', { clientX: 340, clientY: 240, bubbles: true }))
   flushSync()
   expect(told()).toBe('Notes')
+})
+test('a pane without its view keeps the keyboard itself, never its status bar, and hands it to the wheel', async () => {
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)
+  const pane = document.body.appendChild(document.createElement('div'))
+  pane.dataset.pane = workspace.panes.focusedId
+  const status = pane.appendChild(document.createElement('footer'))
+  status.dataset.region = 'status'
+  status.tabIndex = 0
+  expect(focusEditor()).toBe(true)
+  expect(document.activeElement).toBe(pane)
+  shown = mount(NewHere, { target: pane, props: { paneId: workspace.panes.focusedId } })
+  flushSync()
+  expect(document.activeElement).toBe(wheel())
+  status.focus()
+  expect(focusEditor()).toBe(true)
+  expect(document.activeElement).toBe(wheel())
+})
+test.each([true, false])('a note that leaves hands the keyboard to the wheel of a new tab, desktop %s', async (at) => {
+  providePort('shell.focus', { editor: focusEditor, shown: focusShown })
+  await watchKeyboard()
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)
+  const pane = document.body.appendChild(document.createElement('div'))
+  pane.dataset.pane = workspace.panes.focusedId
+  pane.appendChild(document.createElement('button'))
+  const note = pane.appendChild(document.createElement('textarea'))
+  note.focus()
+  workspace.openWebsite()
+  on.desktop = at
+  note.hidden = true
+  const props = { paneId: workspace.panes.focusedId, chosenOn: workspace.active?.id ?? '' }
+  shown = mount(NewHere, { target: pane, props })
+  flushSync()
+  expect(document.activeElement).toBe(note)
+  note.blur()
+  await vi.waitFor(() => expect(document.activeElement).toBe(wheel()))
 })
 test('takes the keyboard from nothing that holds it', async () => {
   const address = document.body.appendChild(document.createElement('input'))
