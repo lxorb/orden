@@ -1,4 +1,3 @@
-export { NOWHERE } from './by-path'
 export { Archive, ArchivedSpaces } from './archive.svelte'
 export { Bookmarks, isTile, MOST_BOOKMARKS, sameBookmark } from './bookmarks.svelte'
 export { Excluded } from './excluded.svelte'
@@ -20,5 +19,5 @@ export {
   SpaceGraphSettings,
 } from './graph.svelte'
 export { ItemMetaStore } from './item-meta.svelte'
-export { SharedBySpace } from './shared'
+export { NOWHERE, SharedBySpace } from './shared'
 export type { By, Calls, Said } from './pushing'
