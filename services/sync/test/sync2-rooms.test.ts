@@ -4,6 +4,7 @@ import { hash32, type PullResponse, type PushResponse, roomNews, seedPlane, seed
 import { receive, syncStep1, syncStep2Of, syncUpdate, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
+import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
 import { call, type RpcView, signIn, type TestEnv, testEnv } from './harness'
 import { hubs } from './hub-fakes'
 import { join, say } from './room'
@@ -380,6 +381,43 @@ describe('an epoch starting', () => {
     const after = await startedOver('two\n')
     expect(after.paths).toHaveLength(2)
     expect(after.words).toBe('two\n')
+  })
+  test.each([
+    ['goes on with the history R2 holds', true, 1],
+    ['starts a new document where no history is left', false, 2],
+  ])('a room whose storage is gone %s, and never opens on what it could not read', async (_what, isKept, epoch) => {
+    const id = await made('Plan.md', 'one\n')
+    await prepare()
+    const device = new Device(id, 'one\n', 'a')
+    await device.push(device.type(4, 'two\n'))
+    await rooms.settle()
+    const { state } = rooms.of(id)
+    const all = rooms.all() as Map<string, { room: NoteRoom; state: typeof state }>
+    const lose = () => {
+      state.kept.clear()
+      all.set(id, { state, room: new NoteRoom(state as unknown as DurableObjectState, env) })
+    }
+    lose()
+    const get = env.NOTES.get.bind(env.NOTES)
+    env.NOTES.get = (key: string) => (key.startsWith('crdt/') ? Promise.reject(new Error('R2 is away')) : get(key))
+    const typed = device.type(0, 'zero\n')
+    const away = await device.push(typed)
+    expect(away.value.docs[0]).toMatchObject({ refused: 'gone' })
+    env.NOTES.get = () => Promise.resolve(null)
+    lose()
+    expect((await device.push(typed)).value.docs[0]).toMatchObject({ refused: 'gone' })
+    env.NOTES.get = get
+    if (!isKept) await env.NOTES.delete(`crdt/${id}`)
+    lose()
+    const { value } = await framed<PullResponse>(env, '/v2/docs/pull', token, {
+      docs: [{ id, epoch: 1, sv: typed.base }],
+    })
+    expect(value.docs[0]).toMatchObject(isKept ? { update: expect.any(Uint8Array) as Uint8Array } : { epoch: 2 })
+    device.seq = 3
+    expect((await device.push(typed)).value.docs[0]).toMatchObject(isKept ? { ok: true } : { epoch: 2 })
+    await rooms.settle()
+    expect(await body(id)).toBe(isKept ? 'zero\none\ntwo\n' : 'one\ntwo\n')
+    expect(row(id)).toMatchObject({ epoch })
   })
   test('closes a v2 socket with the new epoch and 4001', async () => {
     const id = await made('Plan.md', 'one\n')

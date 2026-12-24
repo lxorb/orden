@@ -2001,7 +2001,7 @@ describe('a file that changed which kind of room it is', () => {
     const { room: made, state } = room(env)
     const drawing = await onPlane(made, state, { id: boardId, spaceId })
     await made.alarm()
-    await renameTo(boardId, 'Board.md')
+    env.db.prepare("update notes set path = 'Board.md' where id = ?").run(boardId)
     await expect(join(made, { id: boardId, spaceId, kind: 'words' })).rejects.toThrow()
     expect(drawing.socket.closed).toBe(true)
     expect(drawing.socket.closedWith?.code).toBe(1012)

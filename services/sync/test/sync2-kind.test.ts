@@ -323,26 +323,16 @@ describe('a note renamed to a canvas, saved on an old version', () => {
   })
 })
 describe('a room that holds another kind than its entry', () => {
-  test('writes nothing over the file, and starts the next epoch, when a push wakes it', async () => {
+  test('is not made: a request that names another kind opens the room of the entry', async () => {
     const id = await made('Plan.md', 'one\n')
     await prepare()
     await join(rooms.of(id).room, { id, spaceId: space, kind: 'plane' })
     await rooms.settle()
-    expect(await body(id)).toBe('one\n')
     evict(id)
     const device = new Words(id, 'one\n')
-    const answer = await device.push(device.type(4, 'two\n'))
-    expect(answer).toMatchObject({ epoch: 2 })
+    expect(await device.push(device.type(4, 'two\n'))).toMatchObject({ ok: true })
     await rooms.settle()
-    expect(await body(id)).toBe('one\n')
-    expect(row(id).epoch).toBe(2)
-    const fresh = new Y.Doc()
-    const { value } = await framed<PullResponse>(env, '/v2/docs/pull', token, {
-      docs: [{ id, epoch: 2, sv: Y.encodeStateVector(fresh) }],
-    })
-    const pulled = value.docs[0]
-    if (!pulled || !('update' in pulled)) throw new Error(JSON.stringify(pulled))
-    Y.applyUpdateV2(fresh, pulled.update)
-    expect(fresh.getText(TEXT).toJSON()).toBe('one\n')
+    expect(await body(id)).toBe('one\ntwo\n')
+    expect(row(id).epoch).toBe(1)
   })
 })

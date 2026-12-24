@@ -27,7 +27,7 @@ import {
   whoIs,
 } from '../../../sync-server/src/api'
 import { askRoom } from '../rooms'
-import { seedOf, seedsAnything, snapshotKey } from '../rooms/epoch'
+import { historyOf, seedOf, seedsAnything } from '../rooms/epoch'
 import { noteKind } from '../rooms/kind'
 import { allows, holdsWhole, reachedSpace, type Standing, standingAt } from '../spaces/space'
 import { noteText } from '../text'
@@ -71,13 +71,8 @@ async function onEpochs(env: Env, found: Map<string, Held>): Promise<void> {
 }
 export async function documentOf(env: Env, note: Note): Promise<{ update: Uint8Array; seq: number } | null> {
   const epoch = note.epoch ?? 0
-  const kept = await env.NOTES.get(snapshotKey(note.id))
-  if (kept && kept.customMetadata?.epoch === String(epoch)) {
-    return {
-      update: new Uint8Array(await kept.arrayBuffer()),
-      seq: Number(kept.customMetadata.seq ?? 0) || 0,
-    }
-  }
+  const history = await historyOf(env, note.id, epoch)
+  if (history) return history
   const body = await noteText(env, note.space_id, note)
   if ((await sha256(body)) !== note.epoch_base) return null
   const update = seedOf(noteKind(note), note.id, epoch, body)
@@ -138,7 +133,9 @@ async function pulled(env: Env, found: Held | undefined, doc: PullDoc): Promise<
     if (held) return { id: doc.id, update: diffUpdateV2(held.update, doc.sv), seq: held.seq }
     const answer = await askRoom(env, note, 'pull', frame({ sv: doc.sv }))
     if (answer === LATE || !answer?.ok) return null
-    const { update, seq } = roomAnswer(new Uint8Array(await answer.arrayBuffer()))
+    const { update, seq, epoch: now, epochBase } = roomAnswer(new Uint8Array(await answer.arrayBuffer()))
+    if (typeof now !== 'number' || typeof epochBase !== 'string') return null
+    if (now !== epoch) return { id: doc.id, epoch: now, epochBase }
     if (update instanceof Uint8Array && typeof seq === 'number') return { id: doc.id, update, seq }
   } catch (error) {
     noted(`pull ${doc.id}`, error, null)

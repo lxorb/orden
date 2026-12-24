@@ -1,8 +1,10 @@
 import { expect, test, vi } from 'vitest'
 import { TEXT } from '@orden/rooms'
-import type { PullResponse, PushResponse } from '@orden/sync-core'
+import { frame, type PullResponse, type PushResponse } from '@orden/sync-core'
 import * as Y from 'yjs'
 import worker from '../src'
+import { sha256 } from '../src/sync-server/src/crypto'
+import { askRoom } from '../src/sync-server-engine/src/rooms'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
 import { call } from './harness'
 import { engineSpace } from './engine-kit'
@@ -54,15 +56,15 @@ const renamed = [
 async function begunEmpty(): Promise<{ doc: Y.Doc; hurt: Row }> {
   const made = await call(at.env, `/v1/spaces/${at.space}/notes`, {
     token: at.token,
-    body: { path: 'Plan.md', content: FILE },
+    body: { path: 'Plan.md', content: '' },
   })
   expect(made.status).toBe(201)
   await call(at.env, `/v2/spaces/${at.space}/prepare`, { token: at.token, method: 'POST' })
-  const get = at.env.NOTES.get.bind(at.env.NOTES)
-  at.env.NOTES.get = () => Promise.resolve(null)
+  at.env.db.prepare('update notes set epoch = 2').run()
   const doc = new Y.Doc()
-  await pulled(doc, row()).catch(() => 0)
-  at.env.NOTES.get = get
+  await askRoom(at.env, { ...row(), space_id: at.space, path: 'Plan.md' }, 'pull', frame({}))
+  await at.env.NOTES.put(`spaces/${at.space}/${row().id}`, FILE)
+  at.env.db.prepare('update notes set hash = ?, size = ?').run(await sha256(FILE), FILE.length)
   await at.rooms.settle()
   const hurt = row()
   expect(hurt).toMatchObject({ epoch: 2, version: 1, epoch_base: expect.stringMatching(/^e3b0c442/) as string })

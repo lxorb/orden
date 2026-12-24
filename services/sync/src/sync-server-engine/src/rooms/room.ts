@@ -53,14 +53,13 @@ import {
   steadyEnv,
   stillSignedIn,
   sweepOpened,
-  versionKey,
   WRITTEN_HEADER,
 } from '../../../sync-server/src/api'
 import { MAX_NOTE_BYTES, noteBeside, noteById, saveNote, toldAgain, UNREADABLE } from '../notes'
 import { revive } from '../sync2/ops'
 import { EMPTY_HASH, KEPT } from '../sync2/tree'
 import { noteText } from '../text'
-import { ingested, seedOf, snapshotKey } from './epoch'
+import { historyOf, ingested, says, seedOf, snapshotKey } from './epoch'
 import {
   fileOf,
   fill,
@@ -368,20 +367,18 @@ export class NoteRoom implements DurableObject {
     this.shut(socket, NOW_READS, 'may do something else here now')
   }
   private async arrive(held: Held): Promise<void> {
-    await this.crossed(held.kind)
+    const here = this.held ?? heldIn(await this.ctx.storage.get('note'))
+    if (here?.kind !== held.kind) {
+      const row = await noteById(this.env, held.noteId)
+      if (row?.epoch) held.kind = noteKind(row)
+      if (here && here.kind !== held.kind) await this.crossed(here, held.kind)
+    }
     await this.open(held)
   }
-  private async crossed(wanted: RoomKind): Promise<void> {
-    const held = this.held ?? heldIn(await this.ctx.storage.get('note'))
-    if (!held || held.kind === wanted) return
+  private async crossed(held: Held, wanted: RoomKind): Promise<void> {
     await this.open(held)
     if ((await this.carried(held)) !== null && !(await this.settle(true))) {
       throw new Error(`this room still holds the ${held.kind} its file was`)
-    }
-    if ((held.epoch ?? 0) >= 1) {
-      await this.env.DB.prepare('update notes set epoch = epoch + 1, epoch_base = hash where id = ? and epoch = ?')
-        .bind(held.noteId, held.epoch)
-        .run()
     }
     await this.forgetEveryone(held)
     for (const socket of this.ctx.getWebSockets()) this.shut(socket, REBUILT, 'this file is another kind of room now')
@@ -882,25 +879,23 @@ export class NoteRoom implements DurableObject {
   }
   private async startEpoch(held: Held, row: Note, carried: string | null): Promise<void> {
     const body = await this.fileText(held, row)
+    if (!body && row.size > 0) throw new Error('the text of this note could not be read')
+    const words = held.kind === 'words'
+    const text = words ? unixLines(body) : body
     const bodyHash = await sha256(body)
     let epoch = row.epoch ?? 0
     let base = row.epoch_base ?? bodyHash
-    let seed: string | null = bodyHash === base ? body : null
-    if (seed === null) {
-      const kept = await this.env.NOTES.get(versionKey(base))
-      if (kept) seed = await kept.text()
-    }
-    if (seed === null) {
+    let history = await historyOf(this.env, held.noteId, epoch)
+    const seedIn = (which: number) => seedOf(held.kind, held.noteId, which, body)
+    if (history ? says(held.kind, history.update) !== says(held.kind, seedIn(epoch)) : base !== bodyHash) {
+      history = null
       await this.env.DB.prepare('update notes set epoch = ?, epoch_base = ? where id = ? and epoch = ?')
         .bind(epoch + 1, bodyHash, held.noteId, epoch)
         .run()
       const again = await noteById(this.env, held.noteId)
       epoch = again?.epoch ?? epoch + 1
       base = again?.epoch_base ?? bodyHash
-      seed = body
     }
-    const words = held.kind === 'words'
-    const text = words ? unixLines(body) : body
     let target = text
     if (carried !== null) {
       if (held.hash === undefined || held.hash === bodyHash) target = carried
@@ -911,7 +906,9 @@ export class NoteRoom implements DurableObject {
     const wroteAt = this.state.changedAt
     await this.state.clear()
     this.startEmpty()
-    Y.applyUpdateV2(this.state.doc, seedOf(held.kind, held.noteId, epoch, seed), PUSHED)
+    if (history) this.state.goesOn(history)
+    Y.applyUpdateV2(this.state.doc, history?.update ?? seedIn(epoch), PUSHED)
+    if (history) this.state.changedAt = history.at
     const seeded = fileOf(held.kind, this.state.doc)
     held.epoch = epoch
     held.epochBase = base

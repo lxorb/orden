@@ -99,6 +99,9 @@ export class RoomState {
   set changedAt(at: number) {
     this.version = { ...this.version, at }
   }
+  goesOn({ seq, at }: Version) {
+    this.version = { seq, at }
+  }
   get durable(): boolean {
     return this.pending.length === 0
   }
