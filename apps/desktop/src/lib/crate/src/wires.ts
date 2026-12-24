@@ -630,7 +630,7 @@ export interface Commands {
   web_step: { args: { tab: string; step: WebTabsStepIn; by?: number | null | undefined }; gives: undefined }
   web_tint: { args: { tab: string }; gives: Tinted }
   web_trail: { args: { tab: string }; gives: [string[], number] }
-  web_watch_drawing: { args: { tab: string; on: boolean; sharp?: boolean | null | undefined }; gives: undefined }
+  web_watch_drawing: { args: { tab: string; on: boolean; width?: number | null | undefined }; gives: undefined }
   web_zoom: { args: { tab: string; factor: number }; gives: undefined }
   window_frame: { args: {  }; gives: undefined }
   window_fullscreen: { args: { on: boolean }; gives: undefined }

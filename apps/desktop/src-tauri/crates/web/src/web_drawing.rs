@@ -71,10 +71,10 @@ pub struct Drew {
     pub picture: String,
 }
 const SHARP: u8 = 92;
-fn asked(width: f64, sharp: bool) -> Value {
-    if sharp {
+fn asked(width: Option<f64>) -> Value {
+    let Some(width) = width else {
         return json!({ "format": "jpeg", "quality": SHARP, "everyNthFrame": 1 });
-    }
+    };
     let half = (width / 2.0).round().max(1.0);
     json!({ "format": "jpeg", "quality": QUALITY, "maxWidth": half, "maxHeight": 4096, "everyNthFrame": 1 })
 }
@@ -130,12 +130,12 @@ fn heard(app: &AppHandle, view: &Webview, tab: &str, session: Option<&str>, para
     let (app, view, tab) = (app.clone(), view.clone(), tab.to_owned());
     orden_base::lane::aside(move || turned(&app, &view, &label, &tab, turn));
 }
-#[tauri::command]
-pub async fn web_watch_drawing(
+#[tauri::command(async)]
+pub fn web_watch_drawing(
     app: AppHandle,
     tab: String,
     on: bool,
-    sharp: Option<bool>,
+    width: Option<f64>,
 ) -> Result<(), String> {
     let view = crate::web_tabs::found(&app, &tab)?;
     let label = view.label().to_owned();
@@ -154,27 +154,7 @@ pub async fn web_watch_drawing(
     }
     let window = view.window().label().to_owned();
     WATCHED.held().insert(label, Watched::new(window));
-    let measuring = view.clone();
-    let width = orden_base::lane::off_the_runtime(move || {
-        crate::engine::devtools::call(
-            &measuring,
-            None,
-            "Page.getLayoutMetrics",
-            &json!({}),
-            Duration::from_secs(2),
-        )
-        .ok()
-        .and_then(|metrics| {
-            metrics.pointer("/cssVisualViewport/clientWidth").and_then(Value::as_f64)
-        })
-    })
-    .await
-    .unwrap_or(1024.0);
-    crate::engine::devtools::tell(
-        &view,
-        None,
-        vec![("Page.startScreencast", asked(width, sharp.unwrap_or(false)))],
-    );
+    crate::engine::devtools::tell(&view, None, vec![("Page.startScreencast", asked(width))]);
     Ok(())
 }
 pub fn forget(label: &str) {
@@ -200,7 +180,7 @@ mod tests {
     }
     #[test]
     fn the_watch_asks_a_half_size_jpeg_and_says_it_at_most_every_200_ms() {
-        let picture = asked(1200.0, false);
+        let picture = asked(Some(1200.0));
         assert_eq!(picture["format"], "jpeg");
         assert_eq!(picture["maxWidth"], 600.0);
         assert_eq!(picture["quality"], 60);

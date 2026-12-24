@@ -418,8 +418,8 @@ class Pages {
     const turned = watch !== page.watched
     page.watched = watch
     if (watch !== 'sharp') page.under = null
-    const how = watch === 'none' ? { on: false } : { on: true, sharp: watch === 'sharp' }
-    if (turned) void invoke('web_watch_drawing', { tab: tabId, ...how }).catch(() => undefined)
+    const width = watch === 'sharp' ? null : (room?.pane.width ?? null)
+    if (turned) void invoke('web_watch_drawing', { tab: tabId, on: watch !== 'none', width }).catch(() => undefined)
     if (watch === 'none' || watch === 'first' || (page.shot && !turned)) return
     unawaited(watch === 'sharp' ? this.retake(tabId, page) : this.shoot(tabId))
   }
