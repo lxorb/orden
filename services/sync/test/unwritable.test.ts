@@ -94,10 +94,10 @@ test('after a restart nothing comes back as a new note, and the refused one stil
   const again = await k.Engine.start(core.world, desk.store.open())
   const after = placed(again.core)
   expect(after.filter((one) => one.local_path)).toHaveLength(30)
-  const live = again.core.spaces.get(at.space) as unknown as { at(path: string): unknown }
+  const live = again.core.spaces.get(at.space) as unknown as { heldAt(path: string): unknown }
   let strangers = 0
   for (const [path, text] of [...desk.disk.files]) {
-    if (live.at(path.slice(desk.root.length + 1))) continue
+    if (live.heldAt(path.slice(desk.root.length + 1))) continue
     strangers += 1
     await again.created(path, false, text)
   }
