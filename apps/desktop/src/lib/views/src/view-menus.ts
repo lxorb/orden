@@ -51,7 +51,7 @@ const LAYOUT_ICONS: Record<Layout, IconNode> = {
   form: ClipboardList,
 }
 export const UNLOCKING = { unlocking: true }
-export const viewTitle = ({ live, spec }: Kit, title: string): string =>
+const viewTitle = ({ live, spec }: Kit, title: string): string =>
   spec.builtin !== 'todos' && live.view?.name.trim() ? live.view.name : title
 async function templateRows(
   kit: Kit,
