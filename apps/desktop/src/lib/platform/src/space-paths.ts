@@ -1,5 +1,4 @@
 import { isRecord, stored } from './stored'
-import { insideOnly } from './inside'
 import { endingOf } from '@orden/markdown/note-name'
 import { readDisk } from './on-disk'
 import { isNative, joinPath, platform } from './tauri'
@@ -113,10 +112,6 @@ export function ownerOf(
 ): string | null {
   if (path === null) return home
   return spaceHolding(spaces, path)?.id ?? null
-}
-export function withinSpace(root: string, path: string): string | null {
-  const rest = root ? within(root, path) : null
-  return rest ? insideOnly(rest) : null
 }
 export const insideSpace = (root: string, relative: string) => joinPath(root, relative)
 export function placesOf(file: string, notePath: string | null, root: string | null): string[] {

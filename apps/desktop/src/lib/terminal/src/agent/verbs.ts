@@ -27,7 +27,8 @@ async function newTerminal(call: Call): Promise<string | null> {
     throw new Refused('bad_arguments', `there is no shell ${named ?? ''}: ${names}`)
   }
   const cwd = maybe(call, 'cwd')
-  const folder = cwd === null ? undefined : onDisk(placeFor(call, null), judged(cwd))
+  const place = cwd === null ? null : placeFor(call, null)
+  const folder = place === null || cwd === null ? undefined : onDisk(place, judged(place, cwd))
   const beside = workspace.activeTabId
   const tab = await openTerminal(shell.id, {
     ...(folder === undefined ? {} : { folder }),

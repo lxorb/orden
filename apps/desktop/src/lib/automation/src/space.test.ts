@@ -48,11 +48,11 @@ describe('the note on screen', () => {
 })
 describe('a path the caller named', () => {
   test('is refused whole for anything that is not one inside the space', () => {
-    expect(() => relativeIn({ path: '../outside.md' })).toThrow(/not a path inside the space/)
-    expect(() => relativeIn({ path: 'C:\\Windows\\hosts' })).toThrow(/not a path inside the space/)
-    expect(() => relativeIn({})).toThrow(/say which path/)
+    expect(() => relativeIn(space, { path: '../outside.md' })).toThrow(/not a path inside the space/)
+    expect(() => relativeIn(space, { path: 'C:\\Windows\\hosts' })).toThrow(/not a path inside the space/)
+    expect(() => relativeIn(space, {})).toThrow(/say which path/)
   })
   test('comes back as the space speaks of it', () => {
-    expect(relativeIn({ path: 'notes\\Plan.md' })).toBe('notes/Plan.md')
+    expect(relativeIn(space, { path: 'notes\\Plan.md' })).toBe('notes/Plan.md')
   })
 })

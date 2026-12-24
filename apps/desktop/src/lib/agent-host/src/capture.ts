@@ -130,14 +130,14 @@ export async function captureToNote(call: Call) {
   const shape = oneOf('as', maybe(call, 'as') ?? 'clip', SHAPES)
   const place = placeOf(call)
   const folder = maybe(call, 'folder')
-  const within = folder === null ? null : judgedForWriting(folder)
+  const within = folder === null ? null : judgedForWriting(place, folder)
   const page = await pageIn(call, need(call, 'tab'), shape)
   if (!page.url) throw new Refused('failed', 'that tab has no page to capture')
   const named = maybe(call, 'note')
   const relative =
     named === null
       ? await freshPath(place, within, stemOf(page.title || page.url))
-      : markdownNote(judgedForWriting(named))
+      : markdownNote(judgedForWriting(place, named))
   const path = onDisk(place, relative)
   writableAt(place, path)
   await permitted(call, null, `Capture ${page.url} into ${shownPath(relative)}`)

@@ -1,6 +1,6 @@
 import { canWriteAt } from '../../sharing/src/api'
 import { protection } from '../../protect/src/api'
-import { insideSpace, withinSpace, insideOnly, namesByShortName } from '../../platform/src/api'
+import { insideSpace, withinSpace, insideOnly, shortNamedIn } from '../../platform/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 import { said, type Said } from './args'
 
@@ -27,15 +27,15 @@ export async function spaceToWrite(args: Said): Promise<Space> {
   if (!canWriteAt(space.root)) throw new Error(`${space.name} is shared with you to read`)
   return space
 }
-export function relativeIn(args: Said, name = 'path'): string {
+export function relativeIn(space: Space, args: Said, name = 'path'): string {
   const asked = said(args, name)
   if (!asked) throw new Error(`say which ${name}`)
-  return insidePath(asked)
+  return insidePath(space, asked)
 }
-export function insidePath(asked: string): string {
-  const safe = insideOnly(asked)
+export function insidePath({ root }: Space, asked: string): string {
+  const safe = insideOnly(asked, root)
   if (safe === null) throw new Error(`${asked} is not a path inside the space`)
-  if (namesByShortName(safe)) throw new Error(`${asked} is a short name: give each name in full`)
+  if (shortNamedIn(root, safe)) throw new Error(`${asked} is a short name: give each name in full`)
   return safe
 }
 export function pathIn(space: Space, relative: string): string {
@@ -62,7 +62,7 @@ export async function noteFor(args: Said, name = 'path', writing = false): Promi
     agentsMayAll(path, relative)
     return { relative, path, text: open.doc }
   }
-  const relative = relativeIn(args, name)
+  const relative = relativeIn(space, args, name)
   const path = pathIn(space, relative)
   return { relative, path, text: await textAt(path, relative) }
 }

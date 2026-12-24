@@ -117,7 +117,7 @@ export async function idsLeftOut(into: string): Promise<((path: string, text: st
 }
 function folderAt(root: string, said: string): string | null {
   const named = said.replace(/^\/+|\/+$/g, '')
-  const inside = named ? insideOnly(named) : ''
+  const inside = named ? insideOnly(named, root) : ''
   return inside ? insideSpace(root, inside) : inside === null ? null : root
 }
 type Chain = readonly string[]
