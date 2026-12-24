@@ -87,6 +87,7 @@ async function pasteInto(field: TextField): Promise<void> {
   const text = await navigator.clipboard.readText().catch(() => '')
   if (!text) return
   field.focus()
+  if (!field.matches(':focus')) return
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only edit a field's own undo keeps
   if (document.execCommand('insertText', false, text)) return
   const end = field.value.length
