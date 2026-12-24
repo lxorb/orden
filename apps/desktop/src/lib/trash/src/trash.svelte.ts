@@ -85,21 +85,21 @@ class Trash {
     const { me } = account
     const after = this.next
     if (!me || after === null || this.pulling === after) return false
-    const asked = this.asked
     this.pulling = after
-    try {
-      const listing = await api.trash(me, after)
-      if (asked !== this.asked || this.next !== after) return false
-      this.items = [...this.items, ...fromListing(listing)].sort(newestFirst)
-      this.next = listing.next ?? null
-      this.pages++
-      return true
-    } catch (error) {
+    const listing = await this.page(me, after, this.asked)
+    if (this.pulling === after) this.pulling = null
+    if (!listing || this.next !== after) return false
+    this.items = [...this.items, ...fromListing(listing)].sort(newestFirst)
+    this.next = listing.next ?? null
+    this.pages++
+    return true
+  }
+  private async page(me: SignIn, after: string | undefined, asked: number): Promise<TrashListing | null> {
+    const listing = await api.trash(me, after).catch((error: unknown) => {
       if (asked === this.asked) this.error = message(error, 'could not reach the server')
-      return false
-    } finally {
-      if (this.pulling === after) this.pulling = null
-    }
+      return null
+    })
+    return asked === this.asked ? listing : null
   }
   forgetAccount(): void {
     this.asked++
@@ -134,14 +134,8 @@ class Trash {
     const items: TrashItem[] = []
     let after: string | undefined
     for (let page = 0; page < this.pages; page++) {
-      let listing: TrashListing
-      try {
-        listing = await api.trash(me, after)
-      } catch (error) {
-        if (asked === this.asked) this.error = message(error, 'could not reach the server')
-        return { items: [], next: null }
-      }
-      if (asked !== this.asked) return { items: [], next: null }
+      const listing = await this.page(me, after, asked)
+      if (!listing) return { items: [], next: null }
       items.push(...fromListing(listing))
       after = listing.next
       if (after === undefined) break
@@ -208,12 +202,10 @@ class Trash {
   private async act(work: () => Promise<void>) {
     this.busy = true
     this.error = null
-    let failed: string | null = null
-    try {
-      await work()
-    } catch (error) {
-      failed = message(error, 'that did not work')
-    }
+    const failed = await work().then(
+      () => null,
+      (error: unknown) => message(error, 'that did not work'),
+    )
     this.busy = false
     await this.load()
     if (failed !== null) this.error = failed
