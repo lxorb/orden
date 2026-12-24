@@ -247,19 +247,21 @@ export const joinLines: StateCommand = ({ state, dispatch }) => {
   const carets: number[] = []
   for (const { first, last } of blocksOf(state, false)) {
     const end = first === last ? Math.min(last + 1, doc.lines) : last
+    let before = doc.line(first).text
     for (let number = first; number < end; number++) {
       const line = doc.line(number)
       const next = doc.line(number + 1)
-      if (!joins(state, line, next)) continue
-      if (number === first && !isWritten(state, number)) {
-        changes.push({ from: line.from, to: next.from })
-        carets.push(line.from)
+      if (!joins(state, line, next)) {
+        before = next.text
         continue
       }
-      const lead = marksEnd(state, next)
-      const spaced = /\s$/.test(line.text) || next.text.length === lead || !line.text ? '' : ' '
-      changes.push({ from: line.to, to: next.from + lead, insert: spaced })
-      carets.push(line.to)
+      const blank = number === first && !isWritten(state, number)
+      const from = blank ? line.from : line.to
+      const lead = blank ? 0 : marksEnd(state, next)
+      const words = next.text.slice(lead)
+      changes.push({ from, to: next.from + lead, insert: !blank && words && /\S$/.test(before) ? ' ' : '' })
+      carets.push(from)
+      before = words || before
     }
   }
   if (!changes.length) return false

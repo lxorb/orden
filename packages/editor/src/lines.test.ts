@@ -68,6 +68,7 @@ describe('joining lines', () => {
     ['- I moved here in‸\n  1999. Then I left.', '- I moved here in‸ 1999. Then I left.'],
     ['```py\nx = 1 \\‸\n- 2\n```', '```py\nx = 1 \\‸ - 2\n```'],
     ['«a\nb\nc»', '«a b c»'],
+    ['«a\n\n- b\n\n\nc»', '«a b c»'],
     ['one‸\n\ntwo', 'one‸\ntwo'],
     ['‸\ntwo', '‸two'],
   ])
