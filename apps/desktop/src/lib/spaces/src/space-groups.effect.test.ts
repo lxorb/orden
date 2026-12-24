@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const pushed = vi.hoisted(() => ({ orders: 0 }))
 vi.mock('../../sync-store/src/api', () => ({
@@ -26,25 +26,21 @@ async function nudge(id: string, label: 'Move up' | 'Move down') {
   await vi.waitFor(() => expect(pushed.orders).toBeGreaterThan(0))
   pushed.orders = 0
 }
-test('your own spaces come first and shared ones after, each group in the order you gave it', () => {
+beforeEach(() => {
   workspace.changeSpaces(() => [
     { id: 'b', name: 'Work', root: '/b' },
     { id: 'a', name: 'Home', root: '/a' },
     { id: 'd', name: 'Desk', root: '/d' },
     { id: 'c', name: 'Club', root: '/c' },
   ])
+})
+test('your own spaces come first and shared ones after, each group in the order you gave it', () => {
   workspace.sharedRoot = () => false
   expect(ids()).toEqual(['b', 'a', 'd', 'c'])
   workspace.sharedRoot = (root) => SHARED.has(root)
   expect(ids()).toEqual(['a', 'c', 'b', 'd'])
 })
 test('a space moves only within its group, never across the line', async () => {
-  workspace.changeSpaces(() => [
-    { id: 'b', name: 'Work', root: '/b' },
-    { id: 'a', name: 'Home', root: '/a' },
-    { id: 'd', name: 'Desk', root: '/d' },
-    { id: 'c', name: 'Club', root: '/c' },
-  ])
   workspace.sharedRoot = (root) => SHARED.has(root)
   expect(offered('a')).toContain('Move down')
   expect(offered('a')).not.toContain('Move up')
