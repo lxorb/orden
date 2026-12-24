@@ -82,7 +82,9 @@ describe('which app an export came out of', () => {
       'logseq',
     )
   })
-  test('a folder of notes with a pages folder deep inside is a folder of notes', async () => {
+  test('a folder of notes with a pages folder of its own, or one deep inside, is a folder of notes', async () => {
+    const own = [file('Home.md', 'See [[A]]'), file('pages/A.md', 'words')]
+    await expect(detect(own)).resolves.toBe('markdown')
     const sources = [
       file('Home.md', 'Today:\n\n- TODO call the bank\n- DONE send invoice\n'),
       file('Clients/Acme/Website/pages/About.md', '# About'),
