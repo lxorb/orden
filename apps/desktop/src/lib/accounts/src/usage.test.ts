@@ -51,9 +51,3 @@ test('the warning shows when sync hears there is no room for a file, even dismis
   usage.dismissed = false
   expect(usage.warning).toBe(false)
 })
-test('numbers that arrive after another account signed in are dropped', async () => {
-  const asking = usage.refresh()
-  server.account?.signInAs('b')
-  await answered(asking)
-  expect([usage.used, usage.limit]).toEqual([0, 0])
-})

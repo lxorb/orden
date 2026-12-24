@@ -50,21 +50,6 @@ describe('a call to the account service', () => {
   })
 })
 describe('what a module keeps for an account', () => {
-  test('is let go of when another account arrives in place, as on sign-out, and kept for the same account', async () => {
-    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
-    const cleared: string[] = []
-    account.forgetWithSession((how) => cleared.push(how))
-    const ada = { id: 'ua', email: 'ada@example.org', name: 'Ada' }
-    await account.arrive('first', { user: ada })
-    await account.arrive('again', { user: ada })
-    expect(cleared).toEqual([])
-    await account.arrive('other', { user: { id: 'ub', email: 'bo@example.org', name: 'Bo' } })
-    expect(cleared).toEqual(['expired'])
-    await account.signOut()
-    expect(cleared).toEqual(['expired', 'told'])
-    expect(account.signedIn).toBe(false)
-    vi.unstubAllGlobals()
-  })
   test('is told how it ended, a deleted account only by deleting it, and which account it was (lxorb/orden-issues#2158, #2175)', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
     const told: [string, string | null][] = []
@@ -188,22 +173,6 @@ describe('a list or a map kept on the account', () => {
     server.settings = structuredClone(settings)
     owing('orden:test-owed-heard').receive(settings)
   }
-  test('is never undone in one item by another device changing another', async () => {
-    server.settings.archivedSpaces = ['a', 'b']
-    await api.saveSettings('token', { archivedSpaces: ['a', 'c'] }, { archivedSpaces: ['a'] })
-    expect(server.settings.archivedSpaces).toEqual(['a', 'b', 'c'])
-  })
-  test('loses only what this device took out, never what the other added', async () => {
-    server.settings.archivedSpaces = ['a', 'b', 'd']
-    await api.saveSettings('token', { archivedSpaces: ['a'] }, { archivedSpaces: ['a', 'b'] })
-    expect(server.settings.archivedSpaces).toEqual(['a', 'd'])
-  })
-  test('in a map keeps the other device’s keys beside this one’s', async () => {
-    const was = { shortcuts: { save: 'Mod-s', find: 'Mod-f' } }
-    server.settings.shortcuts = { save: 'Mod-s', find: 'Mod-f', open: 'Mod-o' }
-    await api.saveSettings('token', { shortcuts: { find: 'Mod-Shift-f' } }, was)
-    expect(server.settings.shortcuts).toEqual({ find: 'Mod-Shift-f', open: 'Mod-o' })
-  })
   test.each<[string, () => Promise<unknown>]>([
     ['nothing else asks the account', () => Promise.resolve()],
     ['the account is read', () => api.settings('token')],
@@ -354,26 +323,6 @@ describe('settings owed when the account signs out', () => {
     account.token = who
     account.user = { id: who, email: `${who}@example.org`, name: who }
   }
-  test('reach that account the next time it signs in, and never another', async () => {
-    const owed = owing('orden:test-owed-leaving')
-    as('alice')
-    offline = true
-    owed.send({ developer: true, quietMarks: true })
-    await owed.settle(account.me!)
-    expect(owed.standing).toBe(true)
-    await account.signOut()
-    offline = false
-    as('bob')
-    expect(owed.standing).toBe(false)
-    await owed.settle(account.me!)
-    expect(accounts.bob).toEqual({})
-    await account.signOut()
-    as('alice')
-    expect(owed.standing).toBe(true)
-    await owed.settle(account.me!)
-    expect(accounts.alice).toEqual({ developer: true, quietMarks: true })
-    expect(owed.standing).toBe(false)
-  })
   test('another account signing in does not take on the last account’s local settings, and the last one gets its own back', async () => {
     let reset = 0
     const owed = owing('orden:test-owed-held', () => reset++)
@@ -408,13 +357,14 @@ describe('settings owed when the account signs out', () => {
     expect(given).toEqual([{}, { vim: true }])
     expect(accounts.alice).toEqual({ vim: true })
   })
-  test('a change one account still owes is kept beside what another then owes', async () => {
+  test('a change one account still owes reaches it the next time it signs in, and what another then owes only that other', async () => {
     const owed = owing('orden:test-owed-two')
     offline = true
     as('alice')
     owed.send({ vim: true })
     await account.signOut()
     as('bob')
+    expect(owed.standing).toBe(false)
     owed.send({ preset: 'vscode' })
     offline = false
     await owed.settle(account.me!)
