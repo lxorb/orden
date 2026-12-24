@@ -1,5 +1,5 @@
-import { Facet } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
+import { given } from './given'
 import { jumpForHref, noteIndex, noteOpener } from './wikilink/notes'
 
 export interface LinkPress extends Modified {
@@ -7,15 +7,8 @@ export interface LinkPress extends Modified {
   shiftKey: boolean
   altKey?: boolean
 }
-export const linkOpener = Facet.define<
-  (href: string, press: LinkPress) => void,
-  (href: string, press: LinkPress) => void
->({
-  combine: (values) =>
-    values[0] ??
-    ((href) => {
-      if (hrefOf(href) !== null) window.open(href, '_blank', 'noopener')
-    }),
+export const linkOpener = given<(href: string, press: LinkPress) => void>((href) => {
+  if (hrefOf(href) !== null) window.open(href, '_blank', 'noopener')
 })
 export function hrefOf(target: string): string | null {
   const trimmed = target.trim()

@@ -2,7 +2,7 @@
 import { EditorState } from '@codemirror/state'
 import { BlockType, Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { afterEach, beforeAll, expect, test } from 'vitest'
-import { textBlockAt } from './handle'
+import { textBlockAt } from '../scroll'
 
 beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList

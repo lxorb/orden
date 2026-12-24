@@ -1,6 +1,3 @@
-import { Facet } from '@codemirror/state'
+import { given } from '../given'
 
-export const blockNamer = Facet.define<
-  (path: string, line: number) => Promise<string | null>,
-  (path: string, line: number) => Promise<string | null>
->({ combine: (values) => values[0] ?? (() => Promise.resolve(null)) })
+export const blockNamer = given<(path: string, line: number) => Promise<string | null>>(() => Promise.resolve(null))

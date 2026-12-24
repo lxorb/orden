@@ -1,6 +1,6 @@
 import { syntaxTree } from '@codemirror/language'
 import type { StateEffect } from '@codemirror/state'
-import { BlockType, EditorView } from '@codemirror/view'
+import { type BlockInfo, BlockType, EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 
@@ -21,10 +21,10 @@ export interface Spot {
   readonly lift: number
 }
 export const TOP: Spot = { line: -1, lift: -Infinity }
-function textTop(view: EditorView, pos: number): number {
+export function textBlockAt(view: EditorView, pos: number): BlockInfo {
   const whole = view.lineBlockAt(pos)
   const parts = typeof whole.type === 'number' ? [whole] : whole.type
-  return (parts.find((one) => one.type === BlockType.Text && one.from <= pos && pos <= one.to) ?? whole).top
+  return parts.find((one) => one.type === BlockType.Text && one.from <= pos && pos <= one.to) ?? whole
 }
 function blockStart(view: EditorView, pos: number): number {
   const doc = view.state.doc
@@ -47,7 +47,7 @@ export function spotOf(view: EditorView): Spot {
   const matter = frontMatterBlock(view.state.doc.toString())
   const at = matter && part.from < matter.to ? Math.min(matter.to, view.state.doc.length) : part.from
   const from = blockStart(view, at)
-  return { line: view.state.doc.lineAt(from).number - 1, lift: height - textTop(view, from) }
+  return { line: view.state.doc.lineAt(from).number - 1, lift: height - textBlockAt(view, from).top }
 }
 function spotTop(view: EditorView, spot: Spot): number {
   const scroller = view.scrollDOM
@@ -58,7 +58,7 @@ function spotTop(view: EditorView, spot: Spot): number {
   }
   const doc = view.state.doc
   const pos = doc.line(Math.min(spot.line + 1, doc.lines)).from
-  return scroller.scrollTop + textTop(view, pos) + view.documentTop - edge + spot.lift
+  return scroller.scrollTop + textBlockAt(view, pos).top + view.documentTop - edge + spot.lift
 }
 export function toSpot(view: EditorView, spot: Spot): void {
   placeSpot(view, spot, 4)

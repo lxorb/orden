@@ -699,13 +699,9 @@ export class TableView {
     const top = Math.max(frame.top, 0) - box.top
     const bottom = Math.min(frame.bottom, window.innerHeight) - box.top
     if (bottom < 0 || top > box.height) return
-    const rows = this.model.rows.length
-    const first = this.rowAtY(top)
-    const last = this.rowAtY(bottom)
-    const from = Math.max(0, Math.floor((first - AROUND) / STEP) * STEP)
-    const to = Math.min(rows, Math.ceil((last + 1 + AROUND) / STEP) * STEP)
-    if (from === this.shown.from && to === this.shown.to) return
-    this.shown = { from, to }
+    const next = around(this.rowAtY(top), this.model.rows.length, this.rowAtY(bottom))
+    if (next.from === this.shown.from && next.to === this.shown.to) return
+    this.shown = next
     this.steady(() => this.fill())
   }
   private rowAtY(y: number): number {
@@ -760,14 +756,16 @@ export class TableView {
     else this.drawCell(cell)
     const align = this.model.align[at.column]
     if (align) cell.style.textAlign = align
-    for (const type of ['auxclick', 'click']) {
+    const own = <K extends keyof HTMLElementEventMap>(type: K, run: (event: HTMLElementEventMap[K]) => void) =>
       cell.addEventListener(type, (event) => {
-        if (controlAt(event.target)) return
+        if (!controlAt(event.target)) run(event)
+      })
+    for (const type of ['auxclick', 'click'] as const) {
+      own(type, (event) => {
         if (event.target instanceof Element && event.target.closest('a[href]')) event.preventDefault()
       })
     }
-    cell.addEventListener('mousedown', (event) => {
-      if (controlAt(event.target)) return
+    own('mousedown', (event) => {
       if (this.followedLink(event)) return
       if (this.editor.state.readOnly) return
       if (event.target instanceof Element && event.target.closest('.orden-table-resize')) return
@@ -810,45 +808,19 @@ export class TableView {
         if (this.range && now && !this.dom.contains(now) && this.editor.dom.contains(now)) this.pick(null)
       })
     })
-    const own = <T extends Event>(run: (event: T) => void) => {
-      return (event: T) => {
-        if (!controlAt(event.target)) run(event)
-      }
-    }
-    for (const type of ['copy', 'cut'] as const)
-      cell.addEventListener(
-        type,
-        own((event) => this.copied(event, type === 'cut')),
-      )
-    cell.addEventListener(
-      'input',
-      own(() => {
-        if (!this.composing) this.edited(cell, at)
-      }),
-    )
-    cell.addEventListener(
-      'compositionstart',
-      own(() => {
-        this.composing = true
-        composedBy(this.editor, () => this.composing && attached(cell))
-      }),
-    )
-    cell.addEventListener(
-      'compositionend',
-      own(() => this.composed(cell, at)),
-    )
-    cell.addEventListener(
-      'keydown',
-      own((event) => this.keyInCell(event, cell, at)),
-    )
-    cell.addEventListener(
-      'beforeinput',
-      own((event) => this.inputInCell(event, cell, at)),
-    )
-    cell.addEventListener(
-      'paste',
-      own((event) => this.pasteInCell(event, cell, at)),
-    )
+    own('copy', (event) => this.copied(event, false))
+    own('cut', (event) => this.copied(event, true))
+    own('input', () => {
+      if (!this.composing) this.edited(cell, at)
+    })
+    own('compositionstart', () => {
+      this.composing = true
+      composedBy(this.editor, () => this.composing && attached(cell))
+    })
+    own('compositionend', () => this.composed(cell, at))
+    own('keydown', (event) => this.keyInCell(event, cell, at))
+    own('beforeinput', (event) => this.inputInCell(event, cell, at))
+    own('paste', (event) => this.pasteInCell(event, cell, at))
     for (const type of ['dragenter', 'dragover'] as const)
       cell.addEventListener(type, (event) => filesOver(event, this.editor))
     cell.addEventListener('drop', (event) => {
@@ -1338,10 +1310,10 @@ export class TableView {
     return columns - 1
   }
 }
-function around(row: number, rows: number): Span {
+function around(first: number, rows: number, last = first): Span {
   return {
-    from: Math.max(0, Math.floor((row - AROUND) / STEP) * STEP),
-    to: Math.min(rows, Math.ceil((row + 1 + AROUND) / STEP) * STEP),
+    from: Math.max(0, Math.floor((first - AROUND) / STEP) * STEP),
+    to: Math.min(rows, Math.ceil((last + 1 + AROUND) / STEP) * STEP),
   }
 }
 function headerOf(text: string): string {

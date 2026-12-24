@@ -1,12 +1,6 @@
-import {
-  type EditorState,
-  type Extension,
-  Facet,
-  StateEffect,
-  StateField,
-  type TransactionSpec,
-} from '@codemirror/state'
+import { type EditorState, type Extension, StateEffect, StateField, type TransactionSpec } from '@codemirror/state'
 import { fenceCode, fenceLanguage, fenceLead, fenceNear, opensFence } from '../fence'
+import { given } from '../given'
 import { todayHere } from '../task-days'
 import { ANSWER, documentOf, type SharedDoc } from '../shared'
 import { answerParts, answerSpan, isAiLanguage, mentionsNote } from './block'
@@ -19,9 +13,7 @@ export interface AiAsk {
   started: (model: string) => void
   wrote: (text: string) => void
 }
-export const aiPlace = Facet.define<string, string | null>({
-  combine: (values) => values[0] ?? null,
-})
+export const aiPlace = given<string | null>(null)
 export type AiRunner = (ask: AiAsk, signal: AbortSignal) => Promise<void>
 let runner: AiRunner | null = null
 export function setAiRunner(next: AiRunner | null) {
