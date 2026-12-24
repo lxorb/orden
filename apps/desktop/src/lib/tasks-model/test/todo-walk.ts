@@ -1,7 +1,8 @@
 import { nextRepeat, tick } from '@orden/bases/occurrence'
 import { readTask } from '@orden/markdown/task-line'
 import { vi } from 'vitest'
-import { Scheduler } from '../../todo-reminders/src/scheduler'
+import { after, elapse } from '../../../../test/effects/settle'
+import { Scheduler } from '../../todo-reminders/src/api'
 import {
   columnsOf,
   type Grouping,
@@ -78,8 +79,7 @@ function diced(seed: number) {
 type Dice = ReturnType<typeof diced>
 type TodoDisk = Awaited<ReturnType<StoreWorld['openDisk']>>
 type Kept = Awaited<ReturnType<TodoDisk['items']>>[number]
-const clock = () => Date.now()
-const goOn = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+const clock = () => Number(vi.getMockedSystemTime())
 const hops = (many: number) =>
   Array.from({ length: many }).reduce<Promise<void>>((last) => last.then(() => undefined), Promise.resolve())
 const shownText = (todos: readonly Todo[]) => JSON.stringify([...todos].sort((a, b) => (a.id < b.id ? -1 : 1)))
@@ -123,10 +123,10 @@ class Life {
           postMessage: () => {
             for (const other of device.lives) {
               if (other === this) continue
-              walk.later(walk.dice.below(10), () => {
+              after(walk.dice.below(10), () => {
                 if (!other.alive) return
                 other.channel?.onmessage?.(new MessageEvent('message', { data: 'changed' }))
-                walk.later(5, () => device.look(other))
+                after(5, () => device.look(other))
               })
             }
           },
@@ -144,7 +144,7 @@ class Life {
       keep: (set) => (device.moments = set),
       hand: (plan) => Promise.resolve(device.takes(plan)),
       show: (one) => device.rang(one, 'app'),
-      later: (run, ms) => walk.later(ms, () => this.alive && run()),
+      later: (run, ms) => after(ms, () => this.alive && run()),
     })
   }
   private disk(): TodoDisk {
@@ -208,7 +208,7 @@ class Device {
       await walk.wait(walk.dice.below(900))
       this.reached()
       if (walk.dice.below(12) === 0) throw new Error('the answer was lost')
-      walk.later(5, () => {
+      after(5, () => {
         for (const life of this.lives) this.look(life)
       })
       return said
@@ -308,12 +308,8 @@ class Walk {
     this.say(`WRONG: ${what}`)
     this.bad.push(what)
   }
-  later(ms: number, run: () => void): () => void {
-    const timer = setTimeout(run, ms)
-    return () => clearTimeout(timer)
-  }
   wait(ms: number): Promise<void> {
-    return new Promise((done) => this.later(ms, done))
+    return new Promise((done) => after(ms, done))
   }
   private look(): void {
     if (this.bad.length) throw new Error(this.bad.join('; '))
@@ -325,21 +321,20 @@ class Walk {
     const end = clock() + ms
     while (clock() < end) {
       this.lookAll()
-      await goOn(Math.min(500, end - clock()))
+      await elapse(Math.min(500, end - clock()))
       const now = clock()
       const next = this.devices.flatMap((one) => [...one.planned(), ...one.coming().map(({ at }) => at)])
       const soonest = Math.min(end, ...next.filter((at) => at > now))
-      await goOn(Math.max(0, soonest - 1 - now))
+      await elapse(Math.max(0, soonest - 1 - now))
       const expected = this.devices.map((device) => device.coming().filter((one) => one.at === soonest))
-      const after = soonest
-      await goOn(soonest - clock())
+      await elapse(soonest - clock())
       for (const device of this.devices) device.ringSystem()
-      await goOn(Math.min(500, Math.max(0, end - clock())))
-      if (clock() < after) continue
+      await elapse(Math.min(500, Math.max(0, end - clock())))
+      if (clock() < soonest) continue
       this.devices.forEach((device, at) => {
         const still = new Set(device.coming().map((one) => one.key))
         for (const { key } of expected[at] ?? []) {
-          if (still.has(key) && !device.heard.some((one) => one.key === key && one.now >= after)) {
+          if (still.has(key) && !device.heard.some((one) => one.key === key && one.now >= soonest)) {
             this.wrong(`${device.name} did not ring ${key}`)
           }
         }
@@ -371,7 +366,7 @@ class Walk {
     run: () => Promise<T>,
     names: Said,
   ): Promise<T | null> {
-    await goOn(0)
+    await elapse(0)
     device.here()
     const before = life.store.todos
     this.say(`${device.name} ${what}`)

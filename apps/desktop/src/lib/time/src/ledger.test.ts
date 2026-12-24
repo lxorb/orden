@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { FakeTimeServer, memoryDisk } from './fake-server'
+import { FakeTimeServer, memoryDisk } from '../test/fake-server'
 import { exchange, type TimeServer } from './exchange'
-import { changedFrom, entered, heard, isWaiting, Ledger, type Row, type Value } from './ledger'
+import { changedFrom, entered, heard, isWaiting, Ledger, type Row, type Value, written } from './ledger'
 import { activityOf, spanOf } from './records'
 
 const row = (value: Value, base?: Value, id = 'a'): Row => changedFrom(base, { kind: 'span', id, value, at: 0 })
@@ -81,17 +81,17 @@ describe('trading time records with the account', () => {
         )
       let failed: unknown = null
       let windows = 0
-      let written = 0
+      let writes = 0
       for (let step = 0; step < 120; step += 1) {
         const doing = any(12)
         const id = any(2) ? 'a' : 'b'
         const field = any(2) ? 'note' : 'place'
-        const change = (where: string) => ({ [field]: `${where} ${(written += 1)}` })
+        const change = (where: string) => ({ [field]: `${where} ${(writes += 1)}` })
         if (doing === 0) {
           const now = onDisk.find((one) => one.id === id)?.value ?? null
           const next = change('here')
           newest[`${id} ${field}`] = String(next[field])
-          await disk.put([row({ ...now, ...next }, now, id)])
+          await disk.put([row({ ...now, ...next }, now, id)], written)
         } else if (doing === 1) {
           const value = { ...server.entries.get(`span:${id}`)?.value, ...change('there') }
           await server.push([{ kind: 'span', id, value }])
@@ -139,7 +139,7 @@ describe('trading time records with the account', () => {
       const put = (value: Value) => server.push([{ kind: 'span', id: 'a', value }])
       await put(V)
       await traded(disk, server)
-      await disk.put([row(mine, V)])
+      await disk.put([row(mine, V)], written)
       const push = server.push.bind(server)
       const refusedOnce: unknown[] = []
       server.push = async (changes) => {
@@ -158,7 +158,7 @@ describe('trading time records with the account', () => {
     const server = new FakeTimeServer()
     const disk = memoryDisk('one')
     await server.push([{ kind: 'span', id: 'a', value: V }])
-    await disk.put([row(null)])
+    await disk.put([row(null)], written)
     await traded(disk, server)
     expect([server.entries.get('span:a')?.value, (await disk.rows())[0]]).toMatchObject([
       null,
@@ -170,7 +170,7 @@ describe('trading time records with the account', () => {
     const disk = memoryDisk('one')
     await server.push([{ kind: 'span', id: 'a', value: V }])
     await traded(disk, server)
-    await disk.put([row({ ...V, note: 'typo' }, V)])
+    await disk.put([row({ ...V, note: 'typo' }, V)], written)
     const push = server.push.bind(server)
     server.push = async (changes) => {
       await push(changes)
@@ -178,14 +178,14 @@ describe('trading time records with the account', () => {
     }
     await expect(traded(disk, server)).rejects.toThrow('was lost')
     server.push = push
-    await disk.put([row(V, { ...V, note: 'typo' })])
+    await disk.put([row(V, { ...V, note: 'typo' })], written)
     await traded(disk, server)
     expect(server.entries.get('span:a')?.value).toEqual(V)
   })
   test('a record made here and deleted elsewhere stays deleted though the answer to it was lost', async () => {
     const server = new FakeTimeServer()
     const disk = memoryDisk('one')
-    await disk.put([row(V)])
+    await disk.put([row(V)], written)
     const push = server.push.bind(server)
     server.push = async (changes) => {
       await push([...changes, { kind: 'span', id: 'a', value: null }])
@@ -200,7 +200,7 @@ describe('trading time records with the account', () => {
     const server = new FakeTimeServer()
     const disk = memoryDisk('one')
     await disk.put([entered({ kind: 'span', id: 'a', value: V, seq: 300, at: 0 })], heard, { since: 0, cursor: 300 })
-    await disk.put([row({ ...V, note: 'mine' }, V)])
+    await disk.put([row({ ...V, note: 'mine' }, V)], written)
     await traded(disk, server)
     expect(server.pushes).toBe(1)
     expect(server.entries.get('span:a')?.value).toEqual({ ...V, note: 'mine' })

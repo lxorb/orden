@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
 import { openTimeDisk } from './disk'
-import { FakeTimeServer, memoryDisk, OLD_SERVER } from './fake-server'
+import { FakeTimeServer, memoryDisk, OLD_SERVER } from '../test/fake-server'
+import { written } from './ledger'
 import { activityOf } from './records'
 import { mergeBlocks, moveBlock, placeBlock, removeBlock, resizeBlock, setActivity, splitBlock } from './schedule'
 import { TimeStore } from './store.svelte'
@@ -116,8 +117,8 @@ describe('the time a person records', () => {
     expect(one.activity(uni.id)?.tint).toBe('#ff7f2a')
     await met()
     expect(other.activity(uni.id)?.tint).toBe('#ff7f2a')
-    const written = server.entries.get(`activity:${uni.id}`)?.value
-    expect([written?.tint, written?.colour]).toEqual(['orange', '#ff7f2a'])
+    const sent = server.entries.get(`activity:${uni.id}`)?.value
+    expect([sent?.tint, sent?.colour]).toEqual(['orange', '#ff7f2a'])
     const older = { name: 'Uni', tint: 'orange', order: 2 }
     expect(activityOf(uni.id, older)?.tint).toBe('orange')
     expect(activityOf(uni.id, { ...older, colour: 'chartreuse' })?.tint).toBe('orange')
@@ -326,11 +327,14 @@ describe('the time a person records', () => {
     if (!mine) throw new Error('no goal')
     const activity = (id: string, name: string, at: number) =>
       ({ kind: 'activity', id, value: { name, order: 1 }, seq: 0, own: [undefined], at }) as const
-    await out.put([
-      { ...mine, value: null, seq: 0, own: [mine.value], at: now + M },
-      activity(uni.id, 'Later', now + M),
-      activity(sport.id, 'Earlier', now - M),
-    ])
+    await out.put(
+      [
+        { ...mine, value: null, seq: 0, own: [mine.value], at: now + M },
+        activity(uni.id, 'Later', now + M),
+        activity(sport.id, 'Earlier', now - M),
+      ],
+      written,
+    )
     const again = await opened(null, null)
     await again.opened({ owner: who, server: null, device: 'here' })
     expect([again.activity(uni.id)?.name, again.activity(sport.id)?.name, again.goals]).toEqual(['Later', 'Sport', []])
@@ -352,8 +356,8 @@ describe('the time a person records', () => {
   })
   test('reaches no account but the one whose records are open while it switches', async () => {
     const first = owner()
-    const written = await opened(first, null)
-    written.addActivity('Mine')
+    const early = await opened(first, null)
+    early.addActivity('Mine')
     await new Promise((go) => setTimeout(go, 20))
     let release: () => void = () => undefined
     const held = new Promise<void>((done) => (release = done))

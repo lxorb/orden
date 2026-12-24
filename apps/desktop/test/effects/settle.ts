@@ -16,6 +16,10 @@ export async function settle(): Promise<void> {
     flushSync()
   }
 }
+export function after(ms: number, run: () => void): () => void {
+  const timer = setTimeout(run, ms)
+  return () => clearTimeout(timer)
+}
 export async function elapse(ms: number): Promise<void> {
   await vi.dynamicImportSettled()
   await vi.advanceTimersByTimeAsync(ms)
