@@ -114,6 +114,7 @@
     readZoom = restZoom = camera.zoom
   }
   function flyTo(goal: Camera, leaving = NOBODY) {
+    if (!out) return
     zoomer.stop()
     restZoom = goal.zoom
     trip = stillness() ? null : { goal, leaving }
