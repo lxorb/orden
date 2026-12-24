@@ -1595,6 +1595,7 @@
   "packages/sync-core/src/time.test.ts": 1,
   "packages/sync-core/src/tree.test.ts": 2,
   "packages/sync-core/src/wire.test.ts": 1,
+  "packages/sync-core/test/merge-walks.test.ts": 1,
   "packages/sync-core/test/merges.test.ts": 1,
   "packages/sync-core/test/orders.test.ts": 1,
   "packages/sync-core/test/orders.ts": 3,
