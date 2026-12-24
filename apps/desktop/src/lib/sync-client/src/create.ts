@@ -352,24 +352,27 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     }
     walk(top, path, 0)
   }
-  const stays = here(top)
+  let stays = false
   const queueBack = ({ id }: EntryRow) =>
     queue(core, space, { op: core.nextId('o'), t: 'restore', id, seen: space.row.cursor })
   const full = (at: string) => core.world.join(space.row.root, at)
   const copies: { entry: EntryRow; at: string }[] = []
-  for (const { entry, at } of back) {
+  const takenUp = async ({
+    entry,
+    at,
+  }: {
+    entry: EntryRow
+    at: string
+  }): Promise<'stays' | 'done' | 'nowhere' | 'fold'> => {
     if (here(entry)) {
       if (space.key(entry.local_path) !== space.key(at) && !space.at(at)) copies.push({ entry, at })
       queueBack(entry)
-      continue
+      return 'stays'
     }
-    if (heldByAnother(space, at, entry) || !(await space.disk.exists(full(at)))) {
-      if (entry === top) return false
-      continue
-    }
+    if (heldByAnother(space, at, entry) || !(await space.disk.exists(full(at)))) return 'nowhere'
     const never = entry.seq === null && !making(space, entry.id)
     const kept = never && holdsDocument(entry.kind) ? await wordsToKeep(space.disk, full(at)) : {}
-    if (kept === null) continue
+    if (kept === null) return 'done'
     const words = core.binned.has(entry.id) && kept.text !== undefined
     if (never && !words) {
       const text = kept.text
@@ -380,7 +383,7 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
         kind: entry.kind as EntryKind,
         ...(text === undefined ? {} : { text }),
       })
-      continue
+      return 'done'
     }
     const unmade = making(space, entry.id, true)
     const shape = unmade && !core.hasDoc(entry.id) && !core.binned.has(entry.id) ? shapeOf(entry.kind) : null
@@ -397,8 +400,16 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     } else if (!folded || deleting || space.shown().entries.get(entry.id)?.deleted !== false) queueBack(entry)
     if (shape) {
       worded(core, space, entry, shape, text, digest)
-      continue
+      return 'done'
     }
+    return 'fold'
+  }
+  for (const one of back) {
+    const { entry, at } = one
+    const took = await space.placing([entry.id], () => takenUp(one))
+    if (took === 'nowhere' && entry === top) return false
+    if (took === 'stays' && entry === top) stays = true
+    if (took !== 'fold') continue
     const had = await core.unbinned(entry.id)
     if (had) {
       if (!(await movedOn(core, space, entry, had, hashes.get(entry.id)))) await foldedOut(core, space, entry)
