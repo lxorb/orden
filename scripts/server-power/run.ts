@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -13,12 +15,19 @@ const { values } = parseArgs({
     only: { type: 'string', default: '' },
     mode: { type: 'string', default: 'cut' },
     shard: { type: 'string', default: '0/1' },
-    port: { type: 'string', default: '8911' },
     lines: { type: 'string', default: '6' },
   },
 })
 const [shard = 0, shards = 1] = values.shard.split('/').map(Number)
-const port = Number(values.port) + shard
+async function freePort(): Promise<number> {
+  const taken = createServer().listen(0, '127.0.0.1')
+  await once(taken, 'listening')
+  const { port } = taken.address() as AddressInfo
+  taken.close()
+  await once(taken, 'close')
+  return port
+}
+const port = await freePort()
 const service = join(import.meta.dirname, '../../services/sync')
 const known = /"database_id": "([^"]+)"/.exec(readFileSync(join(service, 'wrangler.jsonc'), 'utf8'))?.[1]
 const folder = mkdtempSync(join(tmpdir(), 'orden-power-'))
@@ -59,7 +68,7 @@ const server = spawn(
     '--port',
     String(port),
     '--inspector-port',
-    String(port + 500),
+    String(await freePort()),
     '--show-interactive-dev-session=false',
   ],
   { env, stdio: ['ignore', 'pipe', 'pipe'] },
@@ -120,8 +129,8 @@ async function life(way: Way, times: number, at: number, mode: Mode): Promise<Li
   return { ...(struck ?? { names: [], dropped: [], off: false }), state: await ended(world, way) }
 }
 async function lived(way: Way, times: number, at = 0, mode: Mode = 'cut'): Promise<Life> {
-  const once = () => life(way, times, at, mode)
-  return await once().catch(once).catch(once)
+  const lives = () => life(way, times, at, mode)
+  return await lives().catch(lives).catch(lives)
 }
 async function tried(way: Way, mode: Mode): Promise<{ cuts: number; between: number; stuck: number }> {
   const { state: untouched } = await lived(way, 0)
