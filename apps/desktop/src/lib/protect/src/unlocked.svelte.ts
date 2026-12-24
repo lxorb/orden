@@ -1,4 +1,4 @@
-import { isDesktop, movedTo, relativeTo, samePath } from '../../platform/src/api'
+import { isDesktop, isString, movedTo, relativeTo, samePath, windows } from '../../platform/src/api'
 import type { Lock } from './protection.svelte'
 
 const MINUTE = 60_000
@@ -6,6 +6,7 @@ const RELOCK_MINUTES = 5
 const keyOf = (lock: Pick<Lock, 'root' | 'key'>) => `${lock.root}\u0000${lock.key}`
 const SEEN_EVERY = 20_000
 const LOCKED = 'locked'
+const SHUT = 'protected-shut'
 export class Relock {
   private timer: ReturnType<typeof setTimeout> | undefined
   private open = false
@@ -144,8 +145,12 @@ class Unlocks {
     return true
   }
   close(locks: readonly Lock[]): void {
+    const keys = locks.map(keyOf)
+    windows.say(SHUT, { keys })
+    this.shutThe(new Set(keys))
+  }
+  private shutThe(shut: ReadonlySet<string>): void {
     this.provenUntil = 0
-    const shut = new Set(locks.map(keyOf))
     if ([...shut].some((one) => this.open.has(one))) {
       this.open = new Set([...this.open].filter((one) => !shut.has(one)))
       this.shutting()
@@ -185,6 +190,7 @@ class Unlocks {
   private watch(): void {
     if (this.watching) return
     this.watching = true
+    windows.hear(SHUT, ({ keys }) => Array.isArray(keys) && this.shutThe(new Set(keys.filter(isString))))
     void import('../../accounts/src/api')
       .then(({ account }) => account.forgetWithSession(() => this.lockAll()))
       .catch(() => undefined)
