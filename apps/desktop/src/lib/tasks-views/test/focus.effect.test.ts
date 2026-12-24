@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
-import { addTask, todos } from '../../tasks-model/src/api'
+import { NO_LIST, addTask, todos } from '../../tasks-model/src/api'
 import { TodosBoard, TodosPanel } from '../src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 
@@ -75,7 +75,7 @@ test.each(VIEWS)('a focused todo ticked away in the %s hands the keyboard to the
   const { order, focus, focused } = await shownWith(View, 2)
   const [first, second] = order()
   focus(first ?? '')
-  await todos.update(first ?? '', { done: true })
+  await todos.change(NO_LIST, first ?? '', { done: true })
   await settled(() => expect(order()).toEqual([second]))
   expect(focused()).toBe(second)
 })
@@ -120,7 +120,7 @@ test.each([0, 1])('a title being typed in row %i outlives the rows changing plac
   title.focus()
   title.value = 'Call Ann'
   title.dispatchEvent(new Event('input', { bubbles: true }))
-  await todos.update(second, { order: (todos.todo(first)?.order ?? 0) - 1 })
+  await todos.change(NO_LIST, second, { order: (todos.todo(first)?.order ?? 0) - 1 })
   await settled(() => expect(order()).toEqual([second, first]))
   if (document.activeElement !== title) expect(todos.todo(mine)?.title).toBe('Call Ann')
   expect(title.value).toBe('Call Ann')

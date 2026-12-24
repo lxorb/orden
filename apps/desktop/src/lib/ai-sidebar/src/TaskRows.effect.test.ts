@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
-import { addTask, listed, todos } from '../../tasks-model/src/api'
+import { NO_LIST, addTask, listed, todos } from '../../tasks-model/src/api'
 import { draw } from '../test/stage.svelte'
 import TaskRows from './TaskRows.svelte'
 
@@ -23,7 +23,7 @@ const boxOf = (said: string, title: string) =>
 test('a repeating todo with a start and no deadline is ticked from a list kept from before lists named the date', async () => {
   const made = await addTask('Water plants', { typed: false })
   if (!made) throw new Error('no todo')
-  await todos.update(made.id, { start: '2026-01-15', repeat: 'every month' })
+  await todos.change(NO_LIST, made.id, { start: '2026-01-15', repeat: 'every month' })
   boxOf(older(JSON.stringify(await listed())), 'Water plants')?.click()
   await vi.waitFor(() => expect(todos.todo(made.id)?.start).not.toBe('2026-01-15'))
   const done = todos.todos.filter((one) => one.title === 'Water plants' && one.done)
@@ -37,9 +37,9 @@ test.each([
   async (_, title, kept) => {
     const made = await addTask(title, { typed: false })
     if (!made) throw new Error('no todo')
-    await todos.update(made.id, { deadline: '2099-11-15', repeat: 'every month' })
+    await todos.change(NO_LIST, made.id, { deadline: '2099-11-15', repeat: 'every month' })
     const said = kept(JSON.stringify(await listed()))
-    await todos.update(made.id, { done: true })
+    await todos.change(NO_LIST, made.id, { done: true })
     const box = boxOf(said, title)
     box?.click()
     flushSync()

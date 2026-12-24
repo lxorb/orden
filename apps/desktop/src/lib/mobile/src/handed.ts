@@ -30,9 +30,9 @@ async function take(asked: Handed): Promise<void> {
 }
 async function ticked(at: string, occurrence: string | undefined): Promise<void> {
   if (__ORDEN_APP__ !== 'orden') return
-  const { occurrenceSeen, tickTask } = await import('../../tasks-model/src/api')
-  if (!(await tickTask(at, true, occurrenceSeen(occurrence))))
-    log('error', `handed: the todo ${at} was not ticked: it is gone or on another date`)
+  const { NO_LIST, occurrenceSeen, todos } = await import('../../tasks-model/src/api')
+  const ticked = await todos.change(NO_LIST, at, { done: true }, occurrenceSeen(occurrence))
+  if (!ticked.ok) log('error', `handed: the todo ${at} was not ticked: it is gone or on another date`)
 }
 async function shared(said: string, word: string): Promise<void> {
   const port = needPort('import.bring')

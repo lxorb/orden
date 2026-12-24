@@ -1,5 +1,6 @@
 import { momentOf, shownTodos, sortedTodos } from './query'
-import { openTodos, todos } from './start.svelte'
+import { todos } from './start.svelte'
+import { NO_LIST } from './store.svelte'
 import { fittedDescription, occurrenceField, titledOf, type Todo, type TodoPatch } from './todo'
 
 interface TaskOut {
@@ -22,35 +23,25 @@ const taskOut = (todo: Todo): TaskOut => ({
   ...(todo.repeat === null ? {} : { repeat: todo.repeat }),
   ...occurrenceField(todo),
 })
-export async function addTask(text: string, options: { typed?: boolean } = {}): Promise<{ id: string } | null> {
+export async function addTask(text: string, options: { typed?: boolean } = {}): Promise<Todo | null> {
   const said = text.trim()
   if (!said) return null
-  await openTodos()
-  if (options.typed === false) {
-    const made = await todos.add(titledOf(said))
-    return made.ok ? { id: made.value.id } : null
-  }
+  if (options.typed === false) return addEntry({ title: said })
   const [{ parseTodo }, { region }] = await Promise.all([
     import('@orden/bases/language'),
     import('../../platform/src/api'),
   ])
   const read = parseTodo(said, [region()], new Date())
-  const made = await todos.add({ ...read, ...titledOf(read.title.trim() || said) })
-  return made.ok ? { id: made.value.id } : null
+  return addEntry({ ...read, title: read.title.trim() || said })
 }
 export async function addEntry(entry: TodoPatch & { title: string }): Promise<Todo | null> {
-  await openTodos()
   const { title, description: whole } = titledOf(entry.title)
   const description = fittedDescription([whole, entry.description].filter(Boolean).join('\n\n'))
-  const made = await todos.add({ ...entry, title, description })
+  const made = await todos.add(NO_LIST, { ...entry, title, description })
   return made.ok ? made.value : null
 }
-export async function tickTask(id: string, done: boolean, seen?: string | null): Promise<boolean> {
-  await openTodos()
-  return (await todos.update(id, { done }, seen)).ok
-}
 export async function listed(): Promise<{ total: number; tasks: TaskOut[] }> {
-  await openTodos()
+  await todos.ready()
   const shown = sortedTodos(shownTodos(todos.todos, { label: null, now: momentOf() }), 'deadline').filter(
     (one) => !one.done,
   )

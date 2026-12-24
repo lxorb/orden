@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { addTask, todos } from '../../tasks-model/src/api'
+import { NO_LIST, addTask, todos } from '../../tasks-model/src/api'
 import { shellWorld, Shown, TodoEditor } from '../src/api'
 
 let close: (() => void) | undefined
@@ -15,7 +15,7 @@ async function opened(labels: string[], subtasks: string[]) {
   const made = await addTask(`Pack ${String(Math.random())}`, { typed: false })
   if (!made) throw new Error('no todo')
   const id = made.id
-  await todos.update(id, {
+  await todos.change(NO_LIST, id, {
     labels,
     subtasks: subtasks.map((title, at) => ({ id: `s${String(at)}`, title, done: false })),
   })

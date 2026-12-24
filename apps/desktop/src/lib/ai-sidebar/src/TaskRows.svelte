@@ -37,10 +37,12 @@
     const done = !isDone(one)
     ticked[one.at] = done
     void import('../../tasks-model/src/api')
-      .then(({ occurrenceSeen, tickTask }) => tickTask(one.at, done, occurrenceSeen(one.occurrence)))
-      .catch(() => false)
+      .then(({ NO_LIST, occurrenceSeen, todos }) =>
+        todos.change(NO_LIST, one.at, { done }, occurrenceSeen(one.occurrence)),
+      )
+      .catch(() => null)
       .then((landed) => {
-        if (!landed && ticked[one.at] === done) ticked[one.at] = !done
+        if (!landed?.ok && ticked[one.at] === done) ticked[one.at] = !done
       })
   }
   const when = (one: Task) => [one.due, one.time].filter(Boolean).join(' ')

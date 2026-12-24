@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { addDays } from '@orden/bases'
 import { dayOf } from '../../platform/src/api'
-import { addTask, todos } from '../../tasks-model/src/api'
+import { NO_LIST, type TodoChange, addTask, todos } from '../../tasks-model/src/api'
 import BoardTab from './BoardTab.svelte'
 
 const NOW = new Date(2026, 11, 7, 12)
@@ -49,9 +49,9 @@ function board() {
     chip: () => target.querySelector('[data-todos-travel] .orden-chip')?.textContent.replace(/\s+/g, ' ').trim(),
   }
 }
-async function made(title: string, patch: Parameters<typeof todos.update>[1]) {
+async function made(title: string, patch: TodoChange) {
   const one = await addTask(title, { typed: false })
-  await todos.update(one?.id ?? '', patch)
+  await todos.change(NO_LIST, one?.id ?? '', patch)
   return one?.id ?? ''
 }
 describe('Travel in time on the board', () => {

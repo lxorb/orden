@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import {
+  NO_LIST,
   followingMoves,
   groupedByLabel,
   labelsOf,
@@ -55,6 +56,7 @@ const NOON = Date.parse(`${TODAY}T12:00:00`)
 let clock = NOON
 function world(server: MemoryTodoServer | null, disks = new Map<string, MemoryTodoDisk>()) {
   const made: StoreWorld = {
+    started: () => Promise.resolve(),
     openDisk: async (owner) => {
       const key = owner ?? ''
       const held = disks.get(key) ?? new MemoryTodoDisk()
@@ -79,28 +81,28 @@ describe('the times of a todo', () => {
   test('are kept on their day, move with it, and go when it goes', async () => {
     const { store, id } = await opened()
     expect(store.todo(id)).toMatchObject({ startTime: '13:00', deadlineTime: null })
-    await store.update(id, { start: '2026-11-16' })
+    await store.change(NO_LIST, id, { start: '2026-11-16' })
     expect(store.todo(id)).toMatchObject({ start: '2026-11-16', startTime: '13:00' })
-    await store.update(id, { start: null })
-    await store.update(id, { start: '2026-11-17' })
+    await store.change(NO_LIST, id, { start: null })
+    await store.change(NO_LIST, id, { start: '2026-11-17' })
     expect(store.todo(id)).toMatchObject({ start: '2026-11-17', startTime: null })
   })
   test('are refused without a day or when they are no time', async () => {
     const { store, id } = await opened()
-    expect((await store.add({ title: 'x', startTime: '13:00' })).ok).toBe(false)
-    expect((await store.update(id, { deadline: null, deadlineTime: '13:00' })).ok).toBe(false)
+    expect((await store.add(NO_LIST, { title: 'x', startTime: '13:00' })).ok).toBe(false)
+    expect((await store.change(NO_LIST, id, { deadline: null, deadlineTime: '13:00' })).ok).toBe(false)
     for (const wrong of ['24:00', '9:00', '13:60', 'noon', ''])
-      expect((await store.update(id, { startTime: wrong })).ok).toBe(false)
+      expect((await store.change(NO_LIST, id, { startTime: wrong })).ok).toBe(false)
     expect(store.todo(id)?.startTime).toBe('13:00')
   })
   test('stay on a repeating todo, on its done copy and after it is undone', async () => {
     const { store, id } = await opened()
-    await store.update(id, { repeat: 'every day', deadlineTime: '18:00' })
-    await store.update(id, { done: true })
+    await store.change(NO_LIST, id, { repeat: 'every day', deadlineTime: '18:00' })
+    await store.change(NO_LIST, id, { done: true })
     const times = { startTime: '13:00', deadlineTime: '18:00' }
     expect(store.todo(id)).toMatchObject({ start: '2026-11-15', deadline: '2026-11-15', ...times })
     expect(store.todos.find((one) => one.done)).toMatchObject({ start: TODAY, deadline: TODAY, ...times })
-    await store.update(id, { done: false })
+    await store.change(NO_LIST, id, { done: false })
     expect(store.todo(id)).toMatchObject({ start: TODAY, deadline: TODAY, ...times })
   })
   test('survive an app that knows only days, and one it left without a day does not come back', async () => {
@@ -119,7 +121,7 @@ describe('the times of a todo', () => {
     expect(store.todo(id)).toMatchObject({ title: 'Dentist, again', start: '2026-11-20', startTime: '13:00' })
     await send({ start: null })
     expect(store.todo(id)).toMatchObject({ start: null, startTime: null })
-    await store.update(id, { start: '2026-11-21' })
+    await store.change(NO_LIST, id, { start: '2026-11-21' })
     expect(store.todo(id)).toMatchObject({ start: '2026-11-21', startTime: null })
   })
 })
@@ -156,7 +158,7 @@ describe('a repeating todo', () => {
   test('done on a fixed day moves to the next date and leaves a done copy behind', async () => {
     const { store, add, copies } = await opened()
     const id = await add('every month on the 1st', null, '2026-11-01')
-    const kept = await store.update(id, { done: true })
+    const kept = await store.change(NO_LIST, id, { done: true })
     expect(kept.ok && kept.value).toMatchObject({
       done: false,
       deadline: '2026-12-01',
@@ -165,7 +167,7 @@ describe('a repeating todo', () => {
     expect(store.todo(id)?.subtasks).toEqual([{ id: 's', title: 'Log in', done: false }])
     expect(copies()).toHaveLength(1)
     expect(copies()[0]).toMatchObject({ deadline: '2026-11-01', repeat: null, done: true })
-    await store.update(id, { done: true })
+    await store.change(NO_LIST, id, { done: true })
     expect(store.todo(id)?.deadline).toBe('2027-01-01')
     expect(
       copies()
@@ -177,17 +179,17 @@ describe('a repeating todo', () => {
     const { store, add } = await opened()
     const id = await add('every! 10 days', '2026-11-01')
     expect(store.todo(id)?.repeat).toBe('every 10 days when done')
-    await store.update(id, { done: true })
+    await store.change(NO_LIST, id, { done: true })
     expect(store.todo(id)?.start).toBe('2026-11-24')
   })
   test('undone again goes back to where it was and its done copy goes', async () => {
     const { store, add, copies } = await opened()
     const id = await add('every week', '2026-11-02', '2026-11-04')
-    await store.update(id, { done: true })
-    await store.update(id, { done: false, priority: 3 })
+    await store.change(NO_LIST, id, { done: true })
+    await store.change(NO_LIST, id, { done: false, priority: 3 })
     expect(store.todo(id)).toMatchObject({ deadline: '2026-11-18', priority: 3 })
     expect(copies()).toHaveLength(1)
-    await store.update(id, { done: false })
+    await store.change(NO_LIST, id, { done: false })
     expect(store.todo(id)).toMatchObject({ start: '2026-11-02', deadline: '2026-11-04', done: false })
     expect(store.todo(id)?.subtasks).toEqual([{ id: 's', title: 'Log in', done: true }])
     expect(copies()).toHaveLength(0)
@@ -195,24 +197,24 @@ describe('a repeating todo', () => {
   test('undone on a date that was done before, it gives back the done copy of then as it was', async () => {
     const { store, add, copies } = await opened()
     const id = await add('every day', null, TODAY)
-    await store.update(id, { done: true })
+    await store.change(NO_LIST, id, { done: true })
     const [first] = copies()
     if (!first) throw new Error('no done copy')
-    await store.update(first.id, { description: 'Paid in cash' })
+    await store.change(NO_LIST, first.id, { description: 'Paid in cash' })
     const kept = copies()
-    await store.update(id, { deadline: TODAY })
-    await store.update(id, { done: true })
-    await store.update(id, { done: false })
+    await store.change(NO_LIST, id, { deadline: TODAY })
+    await store.change(NO_LIST, id, { done: true })
+    await store.change(NO_LIST, id, { done: false })
     expect(store.todo(id)).toMatchObject({ deadline: TODAY, done: false })
     expect(copies()).toEqual(kept)
   })
   test('one with no next date is simply done, and a rule it cannot read is refused', async () => {
     const { store, add, copies } = await opened()
     const id = await add('every day for 1 time', '2026-11-14')
-    await store.update(id, { done: true })
+    await store.change(NO_LIST, id, { done: true })
     expect(store.todo(id)?.done).toBe(true)
     expect(copies()).toHaveLength(1)
-    const bad = await store.add({ title: 'x', repeat: 'now and then' })
+    const bad = await store.add(NO_LIST, { title: 'x', repeat: 'now and then' })
     expect(bad.ok).toBe(false)
     if (!bad.ok) expect(bad.error.message).toBe('repeat is a rule like "every 3 days" or "every! 10 days"')
   })
@@ -220,13 +222,16 @@ describe('a repeating todo', () => {
     const alone = world(null)
     await alone.open(null)
     const own = await added(alone.store, { title: 'Water plants', repeat: 'every week', deadline: '2026-11-16' })
-    await Promise.all([alone.store.update(own.id, { done: true }), alone.store.update(own.id, { done: true })])
+    await Promise.all([
+      alone.store.change(NO_LIST, own.id, { done: true }),
+      alone.store.change(NO_LIST, own.id, { done: true }),
+    ])
     const done = () => alone.store.todos.filter((todo) => todo.title === 'Water plants' && todo.done)
     expect(done()).toHaveLength(1)
     expect(alone.store.todo(own.id)?.deadline).toBe('2026-11-23')
-    await alone.store.update(own.id, { done: false })
+    await alone.store.change(NO_LIST, own.id, { done: false })
     expect(done()).toHaveLength(0)
-    await alone.store.update(own.id, { done: true })
+    await alone.store.change(NO_LIST, own.id, { done: true })
     expect(done().map((todo) => todo.deadline)).toEqual(['2026-11-16'])
   })
   describe('ticked ahead on one device and late on another that had not heard', () => {
@@ -238,8 +243,8 @@ describe('a repeating todo', () => {
       const { id } = await added(ahead.store, { title: 'Pay rent', repeat: 'every day', deadline: TODAY })
       await ahead.store.exchange()
       await behind.store.exchange()
-      for (let at = 0; at < 3; at += 1) await ahead.store.update(id, { done: true })
-      await behind.store.update(id, { done: true })
+      for (let at = 0; at < 3; at += 1) await ahead.store.change(NO_LIST, id, { done: true })
+      await behind.store.change(NO_LIST, id, { done: true })
       const met = async (...stores: TodoStore[]) => {
         for (const store of stores) await store.exchange()
       }
@@ -256,7 +261,7 @@ describe('a repeating todo', () => {
     test('comes back to the date of a tick that is undone after that', async () => {
       const { id, met, ahead, behind } = await late()
       await met(ahead, behind)
-      await behind.update(id, { done: false })
+      await behind.change(NO_LIST, id, { done: false })
       await met(behind, ahead)
       for (const store of [ahead, behind]) {
         expect(store.todo(id)).toMatchObject({ done: false, deadline: TODAY })
@@ -267,18 +272,18 @@ describe('a repeating todo', () => {
       const { id, met, behind } = await late()
       await met(behind)
       const again = { start: TODAY, deadline: TODAY, repeat: 'every week for 3 times' }
-      await behind.update(id, { ...again, done: false })
+      await behind.change(NO_LIST, id, { ...again, done: false })
       await met(behind)
       expect(behind.todo(id)).toMatchObject(again)
-      await behind.update(id, { done: true })
-      await behind.update(id, { done: false })
+      await behind.change(NO_LIST, id, { done: true })
+      await behind.change(NO_LIST, id, { done: false })
       await met(behind)
       expect(behind.todo(id)).toMatchObject(again)
     })
     test('keeps what was changed since, though the account hears of it last', async () => {
       const { id, met, ahead, behind } = await late()
       await met(ahead)
-      await ahead.update(id, { repeat: 'every week', deadline: '2026-12-24' })
+      await ahead.change(NO_LIST, id, { repeat: 'every week', deadline: '2026-12-24' })
       await met(behind, behind, ahead, behind)
       for (const store of [ahead, behind]) {
         expect(store.todo(id)).toMatchObject({ repeat: 'every week', deadline: '2026-12-24' })
@@ -297,8 +302,8 @@ describe('a repeating todo', () => {
     })
     const id = made.id
     disk.holding = true
-    const adding = store.update(id, { subtasks: [...made.subtasks, { id: 't', title: 'Pay', done: false }] })
-    const ticking = store.update(id, { done: true })
+    const adding = store.change(NO_LIST, id, { subtasks: [...made.subtasks, { id: 't', title: 'Pay', done: false }] })
+    const ticking = store.change(NO_LIST, id, { done: true })
     await vi.waitFor(() => expect(disk.waiting).toHaveLength(2))
     disk.holding = false
     while (disk.waiting.length) disk.waiting.shift()?.()
@@ -309,9 +314,11 @@ describe('a repeating todo', () => {
   test('undone after a subtask was added, it keeps the subtask and gets back the ticks it had', async () => {
     const { store, add, copies } = await opened()
     const id = await add('every week', '2026-11-02', '2026-11-04')
-    await store.update(id, { done: true })
-    await store.update(id, { subtasks: [...(store.todo(id)?.subtasks ?? []), { id: 't', title: 'Pay', done: false }] })
-    await store.update(id, { done: false })
+    await store.change(NO_LIST, id, { done: true })
+    await store.change(NO_LIST, id, {
+      subtasks: [...(store.todo(id)?.subtasks ?? []), { id: 't', title: 'Pay', done: false }],
+    })
+    await store.change(NO_LIST, id, { done: false })
     expect(store.todo(id)).toMatchObject({ start: '2026-11-02', deadline: '2026-11-04', done: false })
     expect(store.todo(id)?.subtasks).toEqual([
       { id: 's', title: 'Log in', done: true },
@@ -335,15 +342,15 @@ describe('a repeating todo', () => {
     const met = async () => {
       for (const { store } of [here, there, here]) await store.exchange()
     }
-    await here.store.update(id, { done: true })
+    await here.store.change(NO_LIST, id, { done: true })
     await met()
-    await there.store.update(id, { deadline: '2026-12-24', title: 'Pay the rent' })
+    await there.store.change(NO_LIST, id, { deadline: '2026-12-24', title: 'Pay the rent' })
     await met()
-    await here.store.update(id, ({ subtasks }) => ({
+    await here.store.change(NO_LIST, id, ({ subtasks }) => ({
       subtasks: subtasks.map((one) => ({ ...one, done: one.id === 't' })),
     }))
-    await there.store.update(id, { deadline: '2026-12-31' })
-    await here.store.update(id, { done: false })
+    await there.store.change(NO_LIST, id, { deadline: '2026-12-31' })
+    await here.store.change(NO_LIST, id, { done: false })
     await met()
     for (const { store } of [here, there]) {
       expect(store.todos).toHaveLength(1)
@@ -362,7 +369,7 @@ describe('a repeating todo', () => {
   test('changed through an edit, it keeps every rule a patch keeps', async () => {
     const { store, add, copies } = await opened()
     const id = await add('every month on the 1st', null, '2026-11-01')
-    const moved = await store.update(id, () => ({ done: true }))
+    const moved = await store.change(NO_LIST, id, () => ({ done: true }))
     expect(moved.ok && moved.value).toMatchObject({ done: false, deadline: '2026-12-01' })
     expect(copies().map((one) => [one.deadline, typeof one.doneAt])).toEqual([['2026-11-01', 'number']])
     const before = store.todo(id)
@@ -371,7 +378,7 @@ describe('a repeating todo', () => {
       () => ({ startTime: '10:00' }),
       () => ({ repeat: 'now and then' }),
     ]) {
-      expect((await store.update(id, edit)).ok).toBe(false)
+      expect((await store.change(NO_LIST, id, edit)).ok).toBe(false)
     }
     expect(store.todo(id)).toEqual(before)
   })
@@ -387,7 +394,7 @@ describe('a repeating todo', () => {
     const shown = async (...changes: TodoPatch[]) => {
       const { store, add } = await opened()
       const id = await add('every month', '2026-11-01', '2026-11-15')
-      for (const change of changes) await store.update(id, change)
+      for (const change of changes) await store.change(NO_LIST, id, change)
       const seen = ({ created: _, doneAt: __, ...one }: Todo) => ({ ...one, id: one.id.replace(id, 'id') })
       return store.todos.map(seen).sort((one, other) => one.id.localeCompare(other.id))
     }
@@ -399,7 +406,7 @@ describe('a repeating todo', () => {
     await open(null)
     const made = await added(store, { title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
     disk.holding = true
-    const ticking = store.update(made.id, { done: true })
+    const ticking = store.change(NO_LIST, made.id, { done: true })
     await vi.waitFor(() => expect(disk.waiting).toHaveLength(1))
     expect(store.todo(made.id)).toMatchObject({ deadline: '2026-12-15', done: false })
     expect(store.todos.filter((one) => one.done).map((one) => one.deadline)).toEqual(['2026-11-15'])
@@ -412,8 +419,8 @@ describe('a repeating todo', () => {
     const id = await add('every month', null, '2026-11-15')
     const seen = occurrenceOf(store.todo(id) ?? { start: null, deadline: null })
     expect(seen).toBe('2026-11-15')
-    expect((await store.update(id, { done: true }, seen)).ok).toBe(true)
-    const again = await store.update(id, { done: true }, seen)
+    expect((await store.change(NO_LIST, id, { done: true }, seen)).ok).toBe(true)
+    const again = await store.change(NO_LIST, id, { done: true }, seen)
     expect(again.ok || again.error.kind).toBe('conflict')
     expect(store.todo(id)).toMatchObject({ deadline: '2026-12-15', done: false })
     expect(copies().map((one) => one.deadline)).toEqual(['2026-11-15'])
@@ -421,8 +428,8 @@ describe('a repeating todo', () => {
   test('a tick for a date the todo no longer has says that it has no date now', async () => {
     const { store, add } = await opened()
     const id = await add('every month', null, '2026-11-15')
-    await store.update(id, { deadline: null })
-    const stale = await store.update(id, { done: true }, '2026-11-15')
+    await store.change(NO_LIST, id, { deadline: null })
+    const stale = await store.change(NO_LIST, id, { done: true }, '2026-11-15')
     expect(stale.ok || stale.error.message).toBe('the todo has no date now, not the date this tick was for')
   })
   test('a shown todo carries its occurrence only when it repeats, and a tick reads back the date it named', () => {
@@ -463,8 +470,8 @@ describe('a change made while the todos are still opening', () => {
     await first.store.remove(back.id)
     const { later, letGo } = openedLater(disk)
     const opening = later.opened({ owner: null, server: null })
-    const ticking = later.update(made.id, { done: true })
-    const adding = later.add({ title: 'Water plants' })
+    const ticking = later.change(NO_LIST, made.id, { done: true })
+    const adding = later.add(NO_LIST, { title: 'Water plants' })
     const removing = later.remove(going.id)
     const restoring = later.restore(back.id)
     const arranging = later.arrange({ grouping: 'priority' })
@@ -524,7 +531,7 @@ describe('tasks-model contract', () => {
     const made = await added(store, { title: 'Call Sam', description: '[[Plan]]' })
     const id = made.id
     disk.holding = true
-    const typing = store.update(id, { description: '[[Plan]] and the budget' })
+    const typing = store.change(NO_LIST, id, { description: '[[Plan]] and the budget' })
     await vi.waitFor(() => expect(disk.waiting).toHaveLength(1))
     const following = followingMoves(store)({
       op: 'moved',
@@ -546,13 +553,13 @@ describe('tasks-model contract', () => {
     await open(null)
     const made = await added(store, { title: 'Call Sam' })
     disk.holding = true
-    const writing = store.update(made.id, { title: 'Call Sam today' })
+    const writing = store.change(NO_LIST, made.id, { title: 'Call Sam today' })
     await vi.waitFor(() => expect(disk.waiting).toHaveLength(1))
     expect(store.todo(made.id)?.title).toBe('Call Sam today')
     disk.holding = false
     disk.waiting.shift()?.()
     await writing
-    const both = await Promise.all([store.add({ title: 'a' }), store.add({ title: 'b' })])
+    const both = await Promise.all([store.add(NO_LIST, { title: 'a' }), store.add(NO_LIST, { title: 'b' })])
     const orders = both.map((one) => (one.ok ? one.value.order : null))
     expect(new Set(orders).size).toBe(2)
   })
@@ -571,10 +578,10 @@ describe('tasks-model contract', () => {
     ])
     await store.exchange()
     expect(store.todo('t1')?.labels).toHaveLength(25)
-    const off = await store.update('t1', (now) => ({ labels: now.labels.filter((one) => one !== 'l0') }))
+    const off = await store.change(NO_LIST, 't1', (now) => ({ labels: now.labels.filter((one) => one !== 'l0') }))
     expect(off.ok).toBe(true)
     expect(store.todo('t1')?.labels).toEqual(many.slice(1))
-    const more = await store.update('t1', (now) => ({ labels: [...now.labels, 'one more'] }))
+    const more = await store.change(NO_LIST, 't1', (now) => ({ labels: [...now.labels, 'one more'] }))
     expect(more.ok || more.error.message).toBe('a todo has at most 20 labels')
     const spaced = `${'x'.repeat(30)}  ${'y'.repeat(30)}`
     await server.forUser('u').push([
@@ -585,7 +592,7 @@ describe('tasks-model contract', () => {
       },
     ])
     await store.exchange()
-    const added = await store.update('t2', (now) => ({ labels: [...now.labels, 'short'] }))
+    const added = await store.change(NO_LIST, 't2', (now) => ({ labels: [...now.labels, 'short'] }))
     expect(added.ok || added.error.message).toBe(true)
   })
   test('a new todo has no space and nothing else set, and its record holds no space field', async () => {
@@ -611,19 +618,19 @@ describe('tasks-model contract', () => {
   test('a todo refuses an empty title, a bad day, a priority outside 0 to 3 and too many labels', async () => {
     const { store, open } = world(null)
     await open(null)
-    expect((await store.add({ title: '   ' })).ok).toBe(false)
+    expect((await store.add(NO_LIST, { title: '   ' })).ok).toBe(false)
     for (const deadline of ['14.11.2026', '2026-02-30'])
-      expect((await store.add({ title: 'x', deadline })).ok).toBe(false)
-    expect((await store.add({ title: 'x', priority: 7 as 1 })).ok).toBe(false)
+      expect((await store.add(NO_LIST, { title: 'x', deadline })).ok).toBe(false)
+    expect((await store.add(NO_LIST, { title: 'x', priority: 7 as 1 })).ok).toBe(false)
     const many = Array.from({ length: LIMITS.labels + 1 }, (_, i) => `l${i}`)
-    expect((await store.add({ title: 'x', labels: many })).ok).toBe(false)
+    expect((await store.add(NO_LIST, { title: 'x', labels: many })).ok).toBe(false)
     expect(store.todos).toHaveLength(0)
   })
   test('subtasks hold a title and a done state only, at most the limit, blanks dropped', async () => {
     const { store, open } = world(null)
     await open(null)
     const made = await added(store, { title: 'Trip' })
-    const kept = await store.update(made.id, {
+    const kept = await store.change(NO_LIST, made.id, {
       subtasks: [
         { id: 's1', title: 'Book', done: false },
         { id: 's2', title: '   ', done: false },
@@ -639,7 +646,7 @@ describe('tasks-model contract', () => {
       title: `step ${i}`,
       done: false,
     }))
-    expect((await store.update(made.id, { subtasks: tooMany })).ok).toBe(false)
+    expect((await store.change(NO_LIST, made.id, { subtasks: tooMany })).ok).toBe(false)
   })
   test('an old todo record that names a space keeps that field through an update, though the todo has none', async () => {
     const { store, open, disks } = world(null)
@@ -658,7 +665,7 @@ describe('tasks-model contract', () => {
     const later = world(null, disks)
     await later.open(null)
     expect(Object.keys(later.store.todo(made.id) ?? {})).not.toContain('space')
-    await later.store.update(made.id, { title: 'Old one, renamed' })
+    await later.store.change(NO_LIST, made.id, { title: 'Old one, renamed' })
     const after = (await disk.items()).find((one) => one.id === made.id)
     expect(after?.fields.space).toBe('home')
     expect(after?.fields.title).toBe('Old one, renamed')
@@ -742,14 +749,14 @@ describe('tasks-model contract', () => {
     const server = new MemoryTodoServer()
     const alice = world(server)
     await alice.open('alice')
-    await alice.store.add({ title: 'Mine' })
+    await alice.store.add(NO_LIST, { title: 'Mine' })
     const bob = world(server)
     await bob.open('bob')
     await bob.store.exchange()
     expect(bob.store.todos).toHaveLength(0)
     const guest = world(server)
     await guest.open(null)
-    await guest.store.add({ title: 'Before signing in' })
+    await guest.store.add(NO_LIST, { title: 'Before signing in' })
     await guest.open('carol')
     await guest.store.exchange()
     expect(guest.store.todos.map((t) => t.title)).toEqual(['Before signing in'])
@@ -817,7 +824,7 @@ describe('tasks-model contract', () => {
     const id = made.id
     await one.exchange()
     await two.exchange()
-    await one.update(id, (now) => ({
+    await one.change(NO_LIST, id, (now) => ({
       labels: [...now.labels, 'far'],
       subtasks: [...now.subtasks, { id: 'c', title: 'tent', done: false }],
     }))
@@ -830,10 +837,10 @@ describe('tasks-model contract', () => {
       subtasks: now.subtasks.map((one) => (one.id === subtask ? { ...one, done: true } : one)),
     })
     await Promise.all([
-      two.update(id, (now) => ({ labels: [...now.labels, 'work'] })),
-      two.update(id, tick('a')),
-      two.update(id, tick('c')),
-      two.update(id, (now) => ({ labels: now.labels.filter((one) => one !== 'home') })),
+      two.change(NO_LIST, id, (now) => ({ labels: [...now.labels, 'work'] })),
+      two.change(NO_LIST, id, tick('a')),
+      two.change(NO_LIST, id, tick('c')),
+      two.change(NO_LIST, id, (now) => ({ labels: now.labels.filter((one) => one !== 'home') })),
     ])
     paged.open()
     await pulling
@@ -883,16 +890,16 @@ describe('tasks-model contract', () => {
       subtasks: now.subtasks.map((one) => (one.id === subtask ? { ...one, done: true } : one)),
     })
     held.holding = true
-    const first = one.update(id, tick('a'))
-    const second = one.update(id, tick('b'))
+    const first = one.change(NO_LIST, id, tick('a'))
+    const second = one.change(NO_LIST, id, tick('b'))
     await vi.waitFor(() => expect(waiting).toHaveLength(2))
     waiting.shift()?.()
     await first
-    const third = one.update(id, tick('c'))
+    const third = one.change(NO_LIST, id, tick('c'))
     await vi.waitFor(() => expect(waiting).toHaveLength(2))
-    await two.update(id, (now) => ({ labels: [...now.labels, 'x'] }))
+    await two.change(NO_LIST, id, (now) => ({ labels: [...now.labels, 'x'] }))
     await vi.waitFor(() => expect(one.todo(id)?.labels).toEqual(['x']))
-    const fourth = one.update(id, tick('d'))
+    const fourth = one.change(NO_LIST, id, tick('d'))
     held.holding = false
     while (waiting.length) waiting.shift()?.()
     await Promise.all([second, third, fourth])

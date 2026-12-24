@@ -1,6 +1,6 @@
 import { inboxStamp } from '@orden/sync-core'
 import { expect, test } from 'vitest'
-import type { TodoStore } from '../src/api'
+import { NO_LIST, type TodoStore } from '../src/api'
 import { added, MemoryTodoDisk, MemoryTodoServer, storeOn } from './fakes'
 
 const NOON = Date.parse('2026-11-14T12:00:00')
@@ -23,7 +23,7 @@ test('a todo changed on a device whose clock is behind keeps the change over one
   await laptop.open()
   await laptop.store.exchange()
   expect(laptop.store.todo('tclaude')?.done).toBe(false)
-  const ticked = await laptop.store.update('tclaude', { done: true, priority: 3 })
+  const ticked = await laptop.store.change(NO_LIST, 'tclaude', { done: true, priority: 3 })
   expect(ticked.ok && ticked.value).toMatchObject({ done: true, priority: 3 })
   await laptop.store.exchange()
   const phone = device(server)
@@ -39,8 +39,8 @@ test('two windows of one device that change a todo in the same instant end with 
   const { id } = await added(first, { title: 'Call' })
   await first.exchange()
   await second.exchange()
-  await first.update(id, { title: 'Call Ann' })
-  await second.update(id, { title: 'Call Ben' })
+  await first.change(NO_LIST, id, { title: 'Call Ann' })
+  await second.change(NO_LIST, id, { title: 'Call Ben' })
   for (const one of [first, second, first]) await one.exchange()
   expect(['Call Ann', 'Call Ben']).toContain(first.todo(id)?.title)
   expect(second.todo(id)?.title).toBe(first.todo(id)?.title)
@@ -66,7 +66,7 @@ test('two devices apart under one stamp of an older app are the same again once 
       await one.opened({ owner: 'u', server: server.forUser('u') })
       await one.exchange()
     }
-    await phone.update('tapart', { done: true })
+    await phone.change(NO_LIST, 'tapart', { done: true })
     for (const one of [phone, laptop, laptop, phone]) await one.exchange()
     expect([laptop, phone].map((one) => one.todo('tapart')?.title)).toEqual(['Call Ben', 'Call Ben'])
   }
@@ -84,7 +84,7 @@ test('a todo changed over a stamp from a clock far ahead does not carry that clo
   const laptop = device(server)
   await laptop.open()
   await laptop.store.exchange()
-  await laptop.store.update('tahead', { done: true })
+  await laptop.store.change(NO_LIST, 'tahead', { done: true })
   const made = await added(laptop.store, { title: 'Today' })
   await laptop.store.exchange()
   const stampOf = (id: string, key: string) =>
@@ -99,7 +99,7 @@ test('a todo too long for one change to the account is refused instead of stayin
   const server = new MemoryTodoServer()
   const laptop = device(server)
   await laptop.open()
-  const long = await laptop.store.add({ title: 'Trip', description: 'ü'.repeat(8000) })
+  const long = await laptop.store.add(NO_LIST, { title: 'Trip', description: 'ü'.repeat(8000) })
   expect(long.ok).toBe(false)
   const made = await added(laptop.store, { title: 'Trip', description: 'u'.repeat(8000) })
   const subtasks = Array.from({ length: 50 }, (_, at) => ({
@@ -107,7 +107,7 @@ test('a todo too long for one change to the account is refused instead of stayin
     title: 'step "quoted" '.repeat(30),
     done: false,
   }))
-  expect((await laptop.store.update(made.id, { subtasks })).ok).toBe(false)
+  expect((await laptop.store.change(NO_LIST, made.id, { subtasks })).ok).toBe(false)
   await laptop.store.exchange()
   const phone = device(server)
   await phone.open()

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Arrived } from '@orden/contracts'
   import type { Asking, SharePlace } from '../../share-sheet/src/api'
-  import { labelsOf, type Todo, titledOf, todos } from '../../tasks-model/src/api'
+  import { labelsOf, NO_LIST, type Todo, titledOf, todos } from '../../tasks-model/src/api'
 
   const { arrived, words, Sheet, onanswer }: { arrived: Arrived; words: string } & Asking<Todo> = $props()
   const places = $derived<SharePlace[]>([
@@ -9,7 +9,7 @@
     ...labelsOf(todos.todos).map((one) => ({ id: one, label: one })),
   ])
   async function save(title: string, { id }: SharePlace) {
-    const made = await todos.add({ ...titledOf(title), labels: id ? [id] : [] })
+    const made = await todos.add(NO_LIST, { ...titledOf(title), labels: id ? [id] : [] })
     if (!made.ok) throw new Error(made.error.message)
     return made.value
   }

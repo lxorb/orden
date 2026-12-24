@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { addDays } from '@orden/bases'
 import { dayOf } from '../../platform/src/api'
-import { addTask, todos } from '../../tasks-model/src/api'
+import { NO_LIST, addTask, todos } from '../../tasks-model/src/api'
 import { shellWorld } from '../../tasks-views/src/api'
 import { patchTodo } from '../../tasks-views/src/acts'
 import { TodoNav } from './nav.svelte'
@@ -13,7 +13,7 @@ import { shownIn } from './views'
 test('a todo in Today put off to tomorrow in its details stays a moment and then leaves', async () => {
   const made = await addTask('Oil the winch', { typed: false })
   if (!made) throw new Error('no todo')
-  await todos.update(made.id, { start: dayOf() })
+  await todos.change(NO_LIST, made.id, { start: dayOf() })
   const nav = new TodoNav()
   const shown = shownIn(
     shellWorld(() => todos.todos),

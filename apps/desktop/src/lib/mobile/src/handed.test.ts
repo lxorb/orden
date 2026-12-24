@@ -43,9 +43,11 @@ vi.mock('../../share-sheet/src/api', () => ({
     }),
 }))
 vi.mock('../../tasks-model/src/api', () => ({
-  tickTask: (...asked: unknown[]) => {
-    world.ticked.push(asked)
-    return Promise.resolve(world.kept)
+  todos: {
+    change: (...asked: unknown[]) => {
+      world.ticked.push(asked)
+      return Promise.resolve({ ok: world.kept })
+    },
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -137,6 +139,6 @@ describe('what a tile or a widget asked for', () => {
     world.handed = JSON.stringify({ tick: 't1', ...shown })
     page.__ordenHanded()
     await vi.waitFor(() => expect(world.logged.some((one) => one.includes('t1 was not ticked'))).toBe(true))
-    expect(world.ticked).toEqual([['t1', true, seen]])
+    expect(world.ticked).toEqual([[null, 't1', { done: true }, seen]])
   })
 })

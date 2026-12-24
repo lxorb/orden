@@ -22,12 +22,13 @@ const added: unknown[] = []
 vi.mock('../../tasks-model/src/api', () => ({
   todos: {
     todos: held,
+    ready: () => Promise.resolve(true),
     todo: (id: string) => held.find((one) => one.id === id),
-    add: async (fields: Record<string, unknown>) => {
+    add: async (_from: null, fields: Record<string, unknown>) => {
       added.push(fields)
       return { ok: true, value: { ...todo('t3', null, String(fields.title)), ...fields } }
     },
-    update: async (id: string, patch: Record<string, unknown>) => {
+    change: async (_from: null, id: string, patch: Record<string, unknown>) => {
       updates.push({ id, patch })
       const was = held.find((one) => one.id === id)
       return { ok: true, value: { ...was, ...patch } }

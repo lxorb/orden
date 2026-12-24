@@ -12,7 +12,7 @@ vi.stubGlobal('localStorage', memoryStorage(held))
 vi.mock('../../tasks-model/src/api', () => ({
   todos: {
     todos: [{ labels: ['home', 'reading'], done: false, id: 'x' }],
-    add: (patch: { title: string; labels: readonly string[] }) => {
+    add: (_from: null, patch: { title: string; labels: readonly string[] }) => {
       world.added.push({ title: patch.title, labels: patch.labels })
       return Promise.resolve({ ok: true, value: { id: `t${world.added.length}` } })
     },

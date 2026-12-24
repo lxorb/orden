@@ -1,4 +1,4 @@
-import { addTask, tickTask, todos } from '../../tasks-model/src/api'
+import { addTask, NO_LIST, type TodoPatch, todos } from '../../tasks-model/src/api'
 import { baseOpening } from '../../views/src/api'
 import { box, Carried, fill, frame, nudged, phone, rest, shown, stepOf, stepper, until, type LoopScene } from './kit'
 import { keysOf, type Move, PAUSE, typedAt } from './motion'
@@ -44,8 +44,8 @@ export function todosScene(you: Pointer): LoopScene {
   const carried = new Carried()
   let made: string | null = null
   const row = () => document.querySelector<HTMLElement>(`[data-todo="${made}"]`)
-  const change = async (what: Parameters<typeof todos.update>[1]) => {
-    if (made) await todos.update(made, what)
+  const change = async (what: TodoPatch) => {
+    if (made) await todos.change(NO_LIST, made, what)
   }
   const remove = async () => {
     if (made) await todos.remove(made)
@@ -78,7 +78,7 @@ export function todosScene(you: Pointer): LoopScene {
     { at: closed, run: () => press(CLOSE) },
     { at: lifted, run: () => undefined },
     { at: dropped, run: () => change({ priority: 3 }) },
-    { at: ticked, run: () => made && tickTask(made, true) },
+    { at: ticked, run: () => change({ done: true }) },
     { at: end - 400, run: remove },
   ]
   const edges = steps.map((one) => one.at)

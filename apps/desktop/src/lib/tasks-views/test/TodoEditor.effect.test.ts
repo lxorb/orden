@@ -21,7 +21,7 @@ function editor(first: Todo) {
   const target = document.createElement('div')
   document.body.append(target)
   const onchange = vi.fn()
-  vi.spyOn(todos, 'update').mockImplementation((_id, patch) => {
+  vi.spyOn(todos, 'change').mockImplementation((_from, _id, patch) => {
     onchange(patch)
     return Promise.resolve(ok(first))
   })

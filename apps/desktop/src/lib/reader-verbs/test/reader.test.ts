@@ -9,6 +9,7 @@ vi.mock('../../tasks-model/src/api', async (actual) => {
   const later = new MemoryTodoDisk()
   const gate = new Promise<void>((done) => (late.letGo = done))
   const store = new real.TodoStore({
+    started: () => Promise.resolve(),
     openDisk: (owner) => (owner === 'later' ? gate.then(() => later) : Promise.resolve(disk)),
     now: () => Date.now(),
     channel: () => null,

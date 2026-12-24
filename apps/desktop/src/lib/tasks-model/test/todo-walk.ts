@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import { after, pass } from '../../../../test/effects/settle'
 import { Scheduler } from '../../todo-reminders/src/api'
 import {
+  NO_LIST,
   columnsOf,
   type Grouping,
   GROUPINGS,
@@ -107,6 +108,7 @@ class Life {
   ) {
     const { walk } = device
     this.store = new TodoStore({
+      started: () => Promise.resolve(),
       openDisk: (owner) => Promise.resolve(owner === null ? new MemoryTodoDisk() : this.disk()),
       now: () => device.here(),
       channel: () => {
@@ -441,7 +443,7 @@ class Walk {
       device,
       life,
       `ticks ${was.id} "${was.title}" on ${String(day)}`,
-      () => life.store.update(was.id, { done: true }, day),
+      () => life.store.change(NO_LIST, was.id, { done: true }, day),
       over
         ? {
             [was.id]: [
@@ -487,7 +489,7 @@ class Walk {
       device,
       life,
       `takes back the tick of ${was.id}`,
-      () => life.store.update(was.id, { done: false }),
+      () => life.store.change(NO_LIST, was.id, { done: false }),
       { [was.id]: ['done'] },
     )
     if (over) this.ticks.delete(`${was.id} ${String(day)}`)
@@ -560,7 +562,7 @@ class Walk {
       device,
       life,
       `drags ${todo.id} from ${from.name} to ${to.name}`,
-      () => life.store.update(todo.id, (held) => movedPatch(held, grouping, from.key, to.key, now) ?? {}),
+      () => life.store.change(NO_LIST, todo.id, (held) => movedPatch(held, grouping, from.key, to.key, now) ?? {}),
       namedBy(todo, patch),
     )
     if ('deadline' in patch) this.forget(todo.id)
@@ -589,7 +591,7 @@ class Walk {
       device,
       life,
       `changes ${todo.id}: ${JSON.stringify(patch)}`,
-      () => life.store.update(todo.id, patch),
+      () => life.store.change(NO_LIST, todo.id, patch),
       namedBy(todo, patch),
     )
     if ('start' in patch || 'repeat' in patch) this.forget(todo.id)
@@ -633,16 +635,28 @@ class Walk {
         labels: LABELS.filter(() => this.dice.below(3) === 0),
         repeat: this.dice.below(3) ? this.dice.pick(RULES) : null,
       }
-      const said = await this.act(device, life, `adds ${JSON.stringify(fields)}`, () => life.store.add(fields), {})
+      const said = await this.act(
+        device,
+        life,
+        `adds ${JSON.stringify(fields)}`,
+        () => life.store.add(NO_LIST, fields),
+        {},
+      )
       if (said?.ok) this.say(`it is ${(said as unknown as { value: Todo }).value.id}`)
     } else if (turn < 42 && open.length) await this.tick(device, life, this.dice.pick(open))
     else if (turn < 45) {
       const done = todos.filter((one) => one.done)
       if (!done.length) return
       const one = this.dice.pick(done)
-      const said = await this.act(device, life, `unticks ${one.id}`, () => life.store.update(one.id, { done: false }), {
-        [one.id]: ['done'],
-      })
+      const said = await this.act(
+        device,
+        life,
+        `unticks ${one.id}`,
+        () => life.store.change(NO_LIST, one.id, { done: false }),
+        {
+          [one.id]: ['done'],
+        },
+      )
       if (said) {
         this.forget(one.id)
         for (const [key, tick] of this.ticks) if (one.id.startsWith(`${tick.id}-`)) this.ticks.delete(key)
