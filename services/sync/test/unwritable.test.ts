@@ -150,7 +150,7 @@ test('a note moved on Windows keeps the name the account has for it', async () =
     token: at.token,
     name: 'desk',
   })
-  const world = desk.engine.core.world as { platform: string }
+  const world = desk.engine.core.world as unknown as { platform: string }
   world.platform = 'windows'
   const core = desk.engine.core
   core.addSpace(at.space, desk.root, 'owner')
@@ -214,7 +214,7 @@ async function firstPassOverShut(words: string) {
     name: 'desk',
     files: { 'shut/inside.md': words, 'open.md': 'open\n' },
   })
-  const core = desk.engine.core as Core & {
+  const core = desk.engine.core as unknown as Core & {
     world: { list(root: string): Promise<{ path: string; dir: boolean }[]> }
   }
   const shut = `${desk.root}/shut/`
