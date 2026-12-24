@@ -50,6 +50,7 @@ export const ELSEWHERE: readonly string[] = [
   'automation_listening',
   'automation_result',
   'browser_profiles',
+  'chat_store_accounts',
   'chat_store_forget',
   'chat_store_read',
   'chat_store_write',

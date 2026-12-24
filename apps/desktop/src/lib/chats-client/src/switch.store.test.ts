@@ -32,7 +32,7 @@ const signedIn = (id: string) => {
 beforeEach(() => {
   Object.assign(sent, { by: [], online: true })
 })
-afterEach(() => chats.forget(true))
+afterEach(() => chats.forget())
 test('what one account queued is not sent while another account is signed in', async () => {
   signedIn('ana')
   await chats.start('ana')
@@ -41,12 +41,12 @@ test('what one account queued is not sent while another account is signed in', a
   expect(sent.by).toEqual([])
 })
 test('what the signed-in account queued is sent, also when the page closed before it could be', async () => {
-  signedIn('ana')
-  await chats.start('ana')
+  signedIn('cem')
+  await chats.start('cem')
   sent.online = false
-  await chats.post(CHAT, { body: 'from ana', account: 'ana' })
+  await chats.post(CHAT, { body: 'from cem', account: 'cem' })
   await chats.start(null)
   sent.online = true
-  await chats.start('ana')
-  await vi.waitFor(() => expect(sent.by).toEqual(['ana']))
+  await chats.start('cem')
+  await vi.waitFor(() => expect(sent.by).toEqual(['cem']))
 })

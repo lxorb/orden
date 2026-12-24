@@ -2,7 +2,7 @@ import { type Event, ulid } from '@orden/chats'
 import { oweTogether, type Owing } from '../../held-database/src/api'
 import { log } from '../../platform/src/api'
 import type { OutboxRow } from './cache'
-import { dropFiles, type HeldFile, kept, lettingGo } from './kept-cache'
+import { type HeldFile, kept, lettingGo } from './kept-cache'
 import { postIn } from './shapes'
 
 const stays = (error: unknown) => log('warn', `chats: a file no longer needed stays: ${String(error)}`)
@@ -39,10 +39,6 @@ class HeldFiles {
   close(who: string): void {
     this.known.delete(who)
     this.list = this.list.filter((one) => one.who !== who)
-  }
-  forget(who: string): void {
-    this.close(who)
-    dropFiles(who).catch(stays)
   }
   blobOf(hash: string): Blob | null {
     for (const { ref, blob, preview } of this.list) {

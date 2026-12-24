@@ -41,7 +41,12 @@ async function begun() {
       who: 'ana',
       draft,
     }).then(([one]) => one?.ref)
-  return { chats, photo, held: (draft: string) => new Attachments('ana', () => draft) }
+  const deleted = async () => {
+    await account.restore()
+    await account.signOut('deleted')
+    await chats.forget(true)
+  }
+  return { chats, photo, deleted, held: (draft: string) => new Attachments('ana', () => draft) }
 }
 const pageOf = async (chat: string) => new (await import('./view/chat.svelte')).ChatPage(chat)
 beforeEach(() => {
@@ -245,7 +250,7 @@ test('words and files of a draft are there after the page closed and after a sig
   await vi.waitFor(async () => expect(await drafts()).toEqual(kept), 5000)
   await (await begun()).chats.forget()
   expect(await drafts()).toEqual(kept)
-  await (await begun()).chats.forget(true)
+  await (await begun()).deleted()
   const gone = [
     ['', 0],
     ['', 0],

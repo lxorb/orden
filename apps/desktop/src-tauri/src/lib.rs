@@ -107,6 +107,7 @@ macro_rules! commands {
             orden_store::sync_store::sync_store_clean_exit,
             orden_store::sync_store::sync_store_forget,
             orden_store::sync_store::sync_store_device,
+            orden_store::sync_store::chats::chat_store_accounts,
             orden_store::sync_store::chats::chat_store_read,
             orden_store::sync_store::chats::chat_store_write,
             orden_store::sync_store::chats::chat_store_forget,

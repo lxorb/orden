@@ -1,11 +1,11 @@
 import { isString, joinPath, Kept, recordOf, within, withOrWithout } from '../../platform/src/api'
 import { idHere } from './server'
 
-const KEY = 'orden:chat-own-pointers'
+export const OWN_POINTERS = 'orden:chat-own-pointers'
 export class OwnPointers {
   private readonly kept: Kept<Record<string, string>>
   constructor(account: string) {
-    this.kept = new Kept(`${KEY}:${account}`, (saved) => recordOf(saved, isString))
+    this.kept = new Kept(`${OWN_POINTERS}:${account}`, (saved) => recordOf(saved, isString))
   }
   of(chat: string): string | null {
     return this.kept.value[chat] ?? null
