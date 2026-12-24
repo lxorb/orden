@@ -1,10 +1,13 @@
-import { askSheet, untilLoaded } from '@orden/contracts'
+import { askSheet, type Listed, untilLoaded } from '@orden/contracts'
 import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '../../crate/src/api'
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
 import { inForeignCopy } from '@orden/sync-core'
 import { isPictureCopy, keptShaped, ONE, samePath } from '../../platform/src/api'
 import type { Engine as WholeEngine } from './engine'
+import type { SpaceState } from './places'
+import type { EntryRow } from './store'
+import { wentAway } from './went'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
 import { relative } from './engine'
@@ -163,7 +166,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     },
   }
 }
-async function changed(how: Watching, change: SpaceChange): Promise<void> {
+async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange): Promise<void> {
   const engine = how.engine
   const from = change.kind === 'renamed' ? engine.placed(change.from)?.space : undefined
   const into = engine.placed(change.path)?.space
@@ -217,6 +220,10 @@ async function gone(engine: Engine, path: string): Promise<void> {
   const absent = await space.disk.absent(path, ONE)
   if (absent) await engine.missing(path, absent)
 }
+interface Found {
+  one: Listed
+  inside: string
+}
 export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string): Promise<void> {
   const engine = how.engine
   const space = spaceAt(engine, root)
@@ -231,14 +238,16 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     const inside = relative(root, one.path, engine.core.world.foldsCase)
     return inside === null ? [] : [{ one, inside }]
   })
+  const ours = listed.filter(({ one, inside }) => kept(engine, inside, one.dir))
   const seen = new Set(listed.map(({ inside }) => space.key(inside)))
   const unread = listed.filter(({ one }) => one.unlisted).map(({ inside }) => `${space.key(inside)}/`)
   const known = [...space.entries.values()].filter(
     (entry) => entry.local_path && !entry.deleted && !hidden(entry.local_path) && !inForeignCopy(entry.local_path),
   )
   const isUnread = (path: string) => unread.some((folder) => space.key(path).startsWith(folder))
-  for (const { one, inside } of listed) {
-    if (isUnread(inside) || !kept(engine, inside, one.dir)) continue
+  const away = () => known.filter(({ local_path }) => !seen.has(space.key(local_path)) && !isUnread(local_path))
+  const take = async ({ one, inside }: Found) => {
+    if (isUnread(inside)) return
     const entry = space.knownAt(inside)
     if (one.unlisted && !one.dir) {
       if (entry) await engine.foreign(one.path)
@@ -250,13 +259,39 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     }
     if (one.dir && !(await engine.drive(space, inside, one.drive, seen))) unread.push(`${space.key(inside)}/`)
   }
-  const unseen = known.filter(({ local_path }) => !seen.has(space.key(local_path)) && !isUnread(local_path))
-  await engine.missed(space, known, unseen)
+  const strangers: Found[] = []
+  for (const one of ours) {
+    if (space.knownAt(one.inside)) await take(one)
+    else strangers.push(one)
+  }
+  const found = strangers.filter(({ one, inside }) => (one.dir || !one.unlisted) && !isUnread(inside))
+  await followed(how, space, away(), new Map(found.map(({ one, inside }) => [inside, one])))
+  for (const one of strangers) await take(one)
+  await engine.missed(space, known, away())
   const { disk } = space
   for (const twin of madeTwice(space)) {
     const from = engine.core.world.join(root, twin.from)
     const to = engine.core.world.join(root, twin.to)
     if (engine.ownWork(from) || (await disk.exists(to)) || !(await disk.exists(from))) continue
     if (await engine.renamed(from, to)) await how.moved?.(from, to, 'file')
+  }
+}
+async function followed(
+  how: Omit<Watching, 'hear' | 'tell'>,
+  space: SpaceState,
+  away: readonly EntryRow[],
+  strangers: ReadonlyMap<string, Listed>,
+): Promise<void> {
+  if (!strangers.size) return
+  const lost = await how.engine.lostOf(space, away)
+  if (!lost.size) return
+  const went = await wentAway(how.engine.core, space, [...lost], strangers)
+  const moves = went.map((one) => ({ ...one, entry: space.knownAt(one.from) }))
+  for (const { entry, to } of moves) {
+    const one = strangers.get(to)
+    if (!one || !entry?.local_path || entry.local_path === to) continue
+    const from = space.full(entry.local_path)
+    await changed(how, { ...one, kind: 'renamed', from })
+    if (entry.local_path === to) await how.moved?.(from, one.path, one.dir ? 'folder' : 'file')
   }
 }
