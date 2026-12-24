@@ -1,7 +1,6 @@
 import { newKey } from '@orden/pass/crypto'
 import type { Item } from '@orden/pass/types'
 import type { LinkRow } from '@orden/pass/wire'
-import { surely } from '../../accounts/src/api'
 import { linkUrl, newLinkId, sealedLink } from '../../pass-links/src/api'
 import type { ShareApi } from './share-api'
 
@@ -18,7 +17,7 @@ export interface MadeLink {
   link: LinkRow
 }
 export async function madeLink(
-  api: Pick<ShareApi, 'createLink' | 'links'>,
+  api: Pick<ShareApi, 'createLink'>,
   origin: string,
   item: Pick<Item, 'id' | 'vault' | 'content'>,
   options: LinkOptions,
@@ -28,13 +27,5 @@ export async function madeLink(
   const id = newLinkId()
   const body = await sealedLink(key, id, item.content)
   const sent = { id, vault: item.vault, item: item.id, body, expires: now + options.expires, views: options.views }
-  const make = () => api.createLink(sent)
-  const link = await surely(make, () =>
-    make().catch(async (error: unknown) => {
-      const made = (await api.links()).find((one) => one.id === id)
-      if (!made) throw error
-      return made
-    }),
-  )
-  return { url: linkUrl(origin, id, key), link }
+  return { url: linkUrl(origin, id, key), link: await api.createLink(sent) }
 }
