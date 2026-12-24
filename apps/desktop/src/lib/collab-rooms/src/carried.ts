@@ -1,6 +1,6 @@
 import type { SharedDoc } from '@orden/editor'
 import { readSync, syncStep1Of, syncStep2Of, take } from '@orden/rooms'
-import { DEVICE_PROTOCOL, roomNews, ROOM_V2 } from '@orden/sync-core'
+import { DEVICE_PROTOCOL, NEW_EPOCH, roomNews, ROOM_V2 } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { type InkStroke, writeCanvas } from '@orden/markdown/canvas'
 import { type PlaneSurface, type Point } from '@orden/markdown/plane'
@@ -16,7 +16,7 @@ export interface Carrying {
   confirmedSv(): Uint8Array
   met(update: Uint8Array, holds: Uint8Array, reads: boolean): Promise<'go' | 'hold'>
   acked(seq: number, sv: Uint8Array, gone?: Uint8Array): void
-  epoch?(epoch: number, base: string): void
+  isOn?(epoch: number): boolean
   live?(on: boolean): void
   parted?(): void
 }
@@ -45,7 +45,7 @@ class CarryingDoor extends RoomDoor {
   protected override hear(message: Uint8Array): boolean {
     const news = roomNews(message)
     if (news?.t === 'ack') this.carrying.acked(news.seq, news.sv, news.gone)
-    if (news?.t === 'epoch') this.carrying.epoch?.(news.epoch, news.epochBase)
+    if (news?.t === 'epoch' && this.carrying.isOn?.(news.epoch) === false) this.went(NEW_EPOCH)
     if (news) return false
     const { meeting } = this
     const sync = meeting && readSync(message)

@@ -158,7 +158,7 @@ export class RoomDoor {
     this.line.close()
     this.apart()
   }
-  private went(code: number) {
+  protected went(code: number) {
     this.visit = null
     this.apart()
     this.alone()

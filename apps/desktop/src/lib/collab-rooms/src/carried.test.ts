@@ -27,7 +27,7 @@ interface Device {
   verdict: 'go' | 'hold' | Promise<'go'>
   met: Uint8Array[]
   acks: [number, Uint8Array][]
-  epochs: number[]
+  epoch: number
   live: boolean[]
   gone: number
 }
@@ -44,7 +44,7 @@ function carrying(device: Device): Carrying {
       return verdict
     },
     acked: (seq, sv) => device.acks.push([seq, sv]),
-    epoch: (epoch) => device.epochs.push(epoch),
+    isOn: (epoch) => epoch === device.epoch,
     live: (on) => device.live.push(on),
   }
 }
@@ -73,7 +73,7 @@ function device(account: Uint8Array, typed?: string): Device {
     verdict: 'go',
     met: [],
     acks: [],
-    epochs: [],
+    epoch: 1,
     live: [],
     gone: 0,
   }
@@ -243,22 +243,36 @@ describe('a room carrying the engine’s document', () => {
     stayed.destroy()
     hall.destroy()
   })
-  test('hears the room’s acknowledgement and its new epoch, and lets go on 4001', async () => {
+  test('hears the room’s acknowledgement, and lets go on 4001', async () => {
     const account = seeded('We ship.')
     const server = new Server()
     Y.applyUpdate(server.doc, account)
     const one = device(account)
     const { socket } = join(one)
     socket.arrive()
+    socket.wire.heard(epochFrame(1, 'base'))
     await greet(server, socket)
+    expect(one.live).toEqual([true])
     const sv = Y.encodeStateVector(server.doc)
     socket.wire.heard(ackFrame(7, sv))
     expect(one.acks).toEqual([[7, sv]])
-    socket.wire.heard(epochFrame(2, 'base'))
-    expect(one.epochs).toEqual([2])
     socket.went(NEW_EPOCH)
     expect(one.gone).toBe(1)
     expect(one.live.at(-1)).toBe(false)
+  })
+  test('leaves a room on another document before a word passes either way', async () => {
+    const server = new Server()
+    Y.applyUpdate(server.doc, seeded('The same note, begun again.'))
+    const one = device(seeded('We ship.'))
+    const { socket } = join(one)
+    socket.arrive()
+    socket.take()
+    socket.wire.heard(epochFrame(2, 'base'))
+    await greet(server, socket)
+    expect(one.gone).toBe(1)
+    expect(one.doc.getText(TEXT).toJSON()).toBe('We ship.')
+    expect(server.words).toBe('The same note, begun again.')
+    expect(one.live).not.toContain(true)
   })
   test('a canvas’s room carries its document and says where this hand is', async () => {
     const account = seeded('')

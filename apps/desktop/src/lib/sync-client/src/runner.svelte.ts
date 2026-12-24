@@ -1897,9 +1897,9 @@ class Runner {
         confirmedSv: () => doc.confirmedSv(),
         met: (update, _holds, reads) => engine.meet(id, Y.convertUpdateFormatV1ToV2(update), reads),
         acked: (seq, sv, gone) => void engine.acked(id, seq, sv, gone),
-        epoch: (epoch) => {
+        isOn: (epoch) => {
           core.epochs.set(id, epoch)
-          this.kick(space.id)
+          return epoch === doc.epoch
         },
         live: (on) => {
           if (on) core.carried.add(id)
