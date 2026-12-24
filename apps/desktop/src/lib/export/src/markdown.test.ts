@@ -1,15 +1,29 @@
-import { findLinks, type FoundLink } from '@orden/markdown/links'
+import { findLinks } from '@orden/markdown/links'
 import { describe, expect, test } from 'vitest'
 import { CORPUS } from './corpus.fixture'
-import { toMarkdown } from './markdown'
+import { linksWritten, toMarkdown } from './markdown'
 
-const resolve = (link: FoundLink) => (link.target === 'Another note' ? 'Another note.md' : null)
+const resolve = (link: { target: string }) => (link.target === 'Another note' ? 'Another note.md' : null)
 describe('the note as it was written', () => {
   test('comes back character for character when nothing is asked of it', () => {
     expect(toMarkdown(CORPUS)).toBe(CORPUS)
   })
   test('keeps its front matter, which is the note’s own metadata', () => {
     expect(toMarkdown(CORPUS).startsWith('---\ntitle: Export corpus')).toBe(true)
+  })
+})
+describe('every address in an exported text', () => {
+  const link = ({ target }: { target: string }) =>
+    ({ 'Why?.md': 'Why？.md', '/Why?.md': 'Why？.md', 'a?.png': '../a？.png' })[target] ?? null
+  const forms = (note: string, picture: string) =>
+    `[w](${note}#Head) [t][r] ![p](${picture}) [far](https://a.test/Why%3F.md)\n\n<img src="${picture}">\n\n[r]: ${note}\n`
+  test('names the file as the export writes it, however its author wrote it', () => {
+    expect(toMarkdown(`---\ncover: a%3F.png\n---\n${forms('/Why%3F.md', 'a%3F.png')}`, { link })).toBe(
+      `---\ncover: ../a？.png\n---\n${forms('Why？.md', '../a？.png')}`,
+    )
+  })
+  test('names it in a page too, whose pictures are found by the names of the space', () => {
+    expect(linksWritten(forms('Why%3F.md', 'a%3F.png'), link)).toBe(forms('Why？.md', 'a%3F.png'))
   })
 })
 describe('wikilinks turned into real links', () => {

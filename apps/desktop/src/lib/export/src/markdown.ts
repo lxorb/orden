@@ -1,12 +1,26 @@
-import { embedKind, embedWords, findLinks, type FoundLink, lines, shownText, encodeTarget } from '@orden/markdown/links'
+import {
+  decodeTarget,
+  embedKind,
+  embedWords,
+  encodeTarget,
+  findLinks,
+  type FoundLink,
+  isNoteTarget,
+  type LinkKind,
+  lines,
+  shownText,
+} from '@orden/markdown/links'
 import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
+import { withCover } from '@orden/markdown/cover'
 import { stripFrontMatter } from '@orden/markdown/front-matter'
 import { matterEdits } from '@orden/markdown/matter-edits'
 import { codeSpans, inCode } from '@orden/markdown/tags'
 
+export type FileOf = (link: { kind: LinkKind; target: string }) => string | null
+type Rename = (src: string) => string | null
 export interface MarkdownOptions {
-  link?: (link: FoundLink) => string | null
-  picture?: (src: string) => string | null
+  link?: FileOf
+  picture?: Rename
 }
 const BARE = String.raw`(?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.|\([^\s()]*\))*\))*`
 const TITLE = String.raw`(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?`
@@ -14,10 +28,12 @@ const PICTURE = new RegExp(String.raw`!\[([^\]]*)\]\(\s*(<[^>]*>|${BARE})(${TITL
 const DEFINITION = new RegExp(String.raw`^([ >]*\[(?!\^)[^\]]+\]:[ \t]*)(<[^>]*>|[^\s<]\S*)(${TITLE})[ \t]*$`)
 const IMG_SOURCE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
 const STANDS_ALONE = /^(?:#{1,6}(?:\s|$)|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)/
+const NOWHERE = () => null
+const addressOf = (path: string): string => encodeTarget(path).replace(/'/g, '%27')
 function asLink(link: FoundLink, target: string): string {
   const fragment =
     link.block !== null ? `#^${encodeTarget(link.block)}` : link.heading ? `#${encodeTarget(link.heading)}` : ''
-  return `[${shownText(link)}](${encodeTarget(target).replace(/'/g, '%27')}${fragment})`
+  return `[${shownText(link)}](${addressOf(target)}${fragment})`
 }
 const asSource = (path: string, written: string): string =>
   written.startsWith('<') || path.includes(' ') || !balanced(path) ? `<${path}>` : path
@@ -32,7 +48,7 @@ function balanced(path: string): boolean {
 function unescaped(written: string): string {
   return written.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
-function sourceEdit(written: string, from: number, rename: (src: string) => string | null): TextEdit | null {
+function sourceEdit(written: string, from: number, rename: Rename): TextEdit | null {
   const bare = unescaped(written.startsWith('<') ? written.slice(1, -1) : written)
   const wanted = rename(bare)
   if (wanted === null || wanted === bare) return null
@@ -64,7 +80,7 @@ function spansByBlock(
   end()
   return spans
 }
-function pictureEdits(source: string, rename: (src: string) => string | null): TextEdit[] {
+function pictureEdits(source: string, rename: Rename, beside: Rename): TextEdit[] {
   const edits: TextEdit[] = []
   const body = bodyStart(source)
   let paragraph = false
@@ -87,7 +103,7 @@ function pictureEdits(source: string, rename: (src: string) => string | null): T
       if (inCode(spans, at + match.index)) continue
       const written = match[1] ?? match[2] ?? ''
       const name = written.replaceAll('&quot;', '"').replaceAll('&amp;', '&')
-      const wanted = rename(name)
+      const wanted = beside(name)
       if (wanted === null || wanted === name) continue
       const from = at + match.index + match[0].length - written.length - 1
       const insert = wanted.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
@@ -108,40 +124,50 @@ function mediaEmbed(link: FoundLink, target: string): string | null {
   const kind = embedKind(link.target)
   if (!link.embed || (kind !== 'image' && kind !== 'audio' && kind !== 'video')) return null
   const { alt: words } = embedWords(link.alias)
-  return `![${words}](${asSource(target, '')})`
+  return `![${words}](${addressOf(target)})`
 }
-function pictureEmbed(link: FoundLink, rename: (src: string) => string | null): string | null {
+function pictureEmbed(link: FoundLink, rename: Rename): string | null {
   if (!link.embed || embedKind(link.target) !== 'image') return null
   const wanted = rename(link.target)
   if (wanted === null) return null
   const { alt: words } = embedWords(link.alias)
   return `![${words}](${asSource(wanted, '')})`
 }
-export function toMarkdown(source: string, options: MarkdownOptions = {}): string {
-  const edits: TextEdit[] = []
-  if (options.link || options.picture) {
-    const body = bodyStart(source)
-    for (const found of findLinks(source)) {
-      if (found.kind !== 'wikilink') continue
-      const inBody = found.from >= body
-      const picture = options.picture && inBody ? pictureEmbed(found, options.picture) : null
-      if (picture !== null) {
-        edits.push({ from: found.from, to: found.to, insert: picture })
-        continue
-      }
-      if (!options.link) continue
-      const target = options.link(found)
-      if (target === null && found.embed && embedKind(found.target) !== null) continue
-      const within = found.target === '' && (found.heading !== null || found.block !== null)
-      const written =
-        target !== null
-          ? ((options.picture ? null : mediaEmbed(found, target)) ?? asLink(found, target))
-          : within
-            ? asLink(found, '')
-            : shownText(found)
-      edits.push({ from: found.from, to: found.to, insert: written })
-    }
-  }
-  if (options.picture) edits.push(...pictureEdits(source, options.picture))
+function linksToFiles(source: string, link: FileOf, which: (link: FoundLink) => boolean): TextEdit[] {
+  return findLinks(source).flatMap((found) => {
+    const file = found.kind === 'markdown' && which(found) ? link(found) : null
+    if (file === null || file === found.target) return []
+    return [{ from: found.targetFrom, to: found.targetTo, insert: addressOf(file) }]
+  })
+}
+export function linksWritten(source: string, link: FileOf = NOWHERE): string {
+  const edits = linksToFiles(source, link, ({ embed, target }) => !embed && embedKind(target) !== 'image')
   return appliedEdits(source, matterEdits(source, edits))
+}
+export function toMarkdown(given: string, { link, picture }: MarkdownOptions = {}): string {
+  const beside = (src: string) => {
+    const target = decodeTarget(src)
+    const file = isNoteTarget(src) ? (link?.({ kind: 'markdown', target }) ?? null) : null
+    return picture?.(src) ?? (file === null || file === target ? null : addressOf(file))
+  }
+  const source = withCover(given, beside)
+  const edits = pictureEdits(source, picture ?? NOWHERE, beside)
+  const carried = new Set(edits.map((one) => one.from))
+  const body = bodyStart(source)
+  for (const found of findLinks(source)) {
+    if (found.kind !== 'wikilink') continue
+    const shown = picture && found.from >= body ? pictureEmbed(found, picture) : null
+    const file = shown === null ? (link?.(found) ?? null) : null
+    if (shown === null && (!link || (file === null && found.embed && embedKind(found.target) !== null))) continue
+    const within = found.target === '' && (found.heading !== null || found.block !== null)
+    const written =
+      file !== null
+        ? ((picture ? null : mediaEmbed(found, file)) ?? asLink(found, file))
+        : within
+          ? asLink(found, '')
+          : shownText(found)
+    edits.push({ from: found.from, to: found.to, insert: shown ?? written })
+  }
+  const free = ({ targetFrom: at }: FoundLink) => !carried.has(at) && !carried.has(at - 1)
+  return appliedEdits(source, matterEdits(source, [...edits, ...linksToFiles(source, link ?? NOWHERE, free)]))
 }
