@@ -167,7 +167,7 @@ describe('a report', () => {
     expect(issue?.body).toContain('<details><summary>Recent app log</summary>')
     expect(issue?.body).toContain('a line\nanother line')
     expect(await rows()).toMatchObject([
-      { issue_number: 1, issue_url: `https://github.com/${REPO}/issues/1`, issue_tries: 0 },
+      { issue_number: 1, issue_url: `https://github.com/${REPO}/issues/1`, issue_tries: 1 },
     ])
   })
   test('from somebody signed in names the account, never its address', async () => {
@@ -273,9 +273,16 @@ describe('a report GitHub did not take', () => {
     expect(hub.issues).toHaveLength(1)
     expect((await rows())[0]).toMatchObject({ issue_number: 1 })
   })
-  test('whose issue opened without its answer coming back becomes no second issue', async () => {
+  test('whose issue opened, with nothing heard or written after it, becomes no second issue', async () => {
     hub.failing = ['lose']
+    hub.meanwhile = () => {
+      hub.meanwhile = null
+      vi.spyOn(env.DB, 'prepare').mockImplementation(() => {
+        throw new Error('the server stopped')
+      })
+    }
     await call(env, '/v1/feedback', { body: REPORT })
+    vi.restoreAllMocks()
     expect(hub.issues).toHaveLength(1)
     const [row] = await rows()
     expect(row).toMatchObject({ issue_number: null, issue_tries: 1 })
