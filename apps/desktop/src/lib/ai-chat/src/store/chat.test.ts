@@ -146,7 +146,6 @@ vi.mock('../review/index', () => ({
     panel.send(text)
     return Promise.resolve()
   },
-  lastMessage: () => null,
   openRewind: (...args: unknown[]) => void rewinds.push(args),
 }))
 const rewinds = vi.hoisted(() => [] as unknown[])
