@@ -205,7 +205,6 @@ export class Page {
   nodding: ReturnType<typeof setTimeout> | undefined
   playing = $state(false)
   muted = $state(false)
-  filling = $state(false)
   zoom = $state(1)
   find = $state({ open: false, query: '', count: 0, at: -1 })
 }

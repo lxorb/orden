@@ -365,7 +365,6 @@ macro_rules! desktop_commands {
             orden_web::page_carry::page_carry_over,
             orden_web::web_certificate::web_certificate,
             orden_web::web_page::web_mute,
-            orden_web::web_page::web_unfill,
             orden_web::web_pause::web_pause,
             orden_web::web_find::web_find,
             orden_web::web_find::web_find_stop,
