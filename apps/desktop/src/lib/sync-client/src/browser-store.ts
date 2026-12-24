@@ -22,21 +22,25 @@ const RETIRED_LOG = 'log'
 const BY_AGE = 'age'
 const nameOf = (account: string) => `orden-sync:${account}`
 export async function openWeb(account: string, made?: string): Promise<SyncStore> {
-  const db = await database(account)
-  db.onversionchange = () => db.close()
-  const opened = await started(db, made)
+  let open: Promise<IDBDatabase> | null = null
+  const lost = () => {
+    open = null
+  }
+  const live = (upgrade = refused) => (open ??= database(account, upgrade, lost))
+  const opened = await started(await live(shaped), made)
   return {
     opened,
-    read: <const Q extends readonly Query[]>(queries: Q) => answered(db, queries),
-    write: (changes, lasts) => written(db, changes, lasts),
-    cleanExit: (clean) =>
-      settled(db, ['meta'], (tx) => {
+    read: async <const Q extends readonly Query[]>(queries: Q) => answered(await live(), queries),
+    write: async (changes, lasts) => written(await live(), changes, lasts),
+    cleanExit: async (clean) =>
+      settled(await live(), ['meta'], (tx) => {
         tx.objectStore('meta').put({ key: 'clean_exit', value: clean ? 1 : 0 })
       }),
-    close: () => {
-      db.close()
-      return Promise.resolve()
-    },
+    close: () =>
+      live().then(
+        (db) => db.close(),
+        () => undefined,
+      ),
   }
 }
 export async function deviceWeb(account: string): Promise<string | null> {
@@ -80,17 +84,30 @@ function forget(name: string): Promise<void> {
     request.onerror = () => reject(request.error ?? new StoreError('the sync store stayed'))
   })
 }
-async function database(account: string): Promise<IDBDatabase> {
+const refused = (request: IDBOpenDBRequest) => request.transaction?.abort()
+async function database(
+  account: string,
+  upgrade: (request: IDBOpenDBRequest) => void,
+  lost: () => void,
+): Promise<IDBDatabase> {
   const name = await carriedName(nameOf(account))
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name, SCHEMA)
-    request.onupgradeneeded = () => made(request.result)
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new StoreError('the sync store would not open'))
+    request.onupgradeneeded = () => upgrade(request)
+    request.onsuccess = () => {
+      const db = request.result
+      db.onversionchange = () => db.close()
+      db.onclose = lost
+      resolve(db)
+    }
+    request.onerror = () => {
+      lost()
+      reject(request.error ?? new StoreError('the sync store would not open'))
+    }
     request.onblocked = () => reject(new StoreError('another tab holds an older sync store open'))
   })
 }
-function made(db: IDBDatabase): void {
+function shaped({ result: db }: IDBOpenDBRequest): void {
   for (const name of NAMES) {
     const spec = TABLES[name]
     const store = db.createObjectStore(name, { keyPath: spec.key })
