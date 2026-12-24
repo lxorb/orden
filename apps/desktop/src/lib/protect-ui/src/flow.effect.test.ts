@@ -66,6 +66,7 @@ describe('protecting from the menu', () => {
   test('with the device protects once it says yes', async () => {
     await chosen('Windows Hello')
     expect(workspace.protection.own(ROOT, NOTE)?.way).toBe('device')
+    expect(workspace.protection.locked(NOTE)).toBe(false)
     expect(busy.trouble).toBeNull()
   })
   test('with the device says so when the device says no', async () => {
