@@ -44,8 +44,8 @@ async function wornBy(path: string, content: string): Promise<Worn> {
     return { ...NOTHING, icon: term?.icon ?? null, iconColor: term?.iconColor ?? null }
   }
   if (isPlaneTarget(path)) {
-    const { planeMarks } = await import('@orden/scan/canvas')
-    const { icon, iconColor } = planeMarks(content)
+    const { scanCanvas } = await import('@orden/scan/canvas')
+    const { icon, iconColor } = scanCanvas(path, content)
     return { ...NOTHING, icon, iconColor }
   }
   return {

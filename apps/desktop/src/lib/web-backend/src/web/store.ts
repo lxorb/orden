@@ -15,7 +15,6 @@ import {
   utf8Of,
 } from '../../../platform/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
-import { type PlaneMarks, planeMarks } from '@orden/scan/canvas'
 import { assetGone, assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
 import { scans } from './scans'
@@ -49,7 +48,6 @@ interface StatRow {
   modified: number
   created: number
   size?: number
-  plane?: PlaneMarks
   turn?: string
 }
 let open: Promise<IDBDatabase> | null = null
@@ -124,9 +122,7 @@ function fillStats(change: IDBTransaction | null) {
 function statOf(row: Row): StatRow {
   const { path, modified } = row
   if ('data' in row) return { path, modified, created: modified, size: row.data.length }
-  const { content, created } = row
-  const drawn = isCanvas(path) || isPages(path)
-  return { path, modified, created, size: content.length, ...(drawn ? { plane: planeMarks(unmarked(content)) } : {}) }
+  return { path, modified, created: row.created, size: row.content.length }
 }
 function asked<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise<T>((done, failed) => {
@@ -417,8 +413,8 @@ export interface Rows {
   remove(path: string, empty?: boolean): Promise<boolean>
   holds(path: string): Promise<boolean>
   stats(root?: string): Promise<StatRow[]>
-  learn(found: readonly { path: string; modified: number; size: number; plane?: PlaneMarks }[]): Promise<void>
-  scans?: typeof scans
+  learn(found: readonly { path: string; modified: number; size: number }[]): Promise<void>
+  scans: Omit<typeof scans, 'forget'>
   words: {
     paths(root?: string): Promise<string[]>
     between(from: string, to: string): Promise<FileRow[]>
@@ -495,8 +491,7 @@ const OWN: Rows = {
       for (const one of found) {
         const row = (await asked(listing.get(one.path))) as StatRow | undefined
         if (row?.modified !== one.modified) continue
-        const { size = one.size, turn = crypto.randomUUID() } = row
-        listing.put({ ...row, size, turn, ...(one.plane ? { plane: one.plane } : {}) })
+        listing.put({ size: one.size, turn: crypto.randomUUID(), ...row })
       }
     }),
   scans,

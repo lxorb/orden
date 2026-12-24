@@ -13,10 +13,20 @@ function indexed(content: string): string {
   const worn = [...(marks ?? [])].map(([key, at]) => `"${key}":${content.slice(at.from, at.to)}`)
   return `{"nodes":${nodes ? content.slice(nodes.from, nodes.to) : '[]'},"orden":{${worn.join(',')}}}`
 }
-export type PlaneMarks = Pick<ScannedNote, 'icon' | 'iconColor' | 'links'>
-export function planeMarks(content: string): PlaneMarks {
+export function scanCanvas(path: string, content: string): ScannedNote {
   const canvas = readCanvas(indexed(content))
   return {
+    path,
+    name: path.split('/').pop() ?? path,
+    headings: [],
+    blocks: [],
+    tags: [],
+    aliases: [],
+    url: null,
+    favicon: null,
+    address: null,
+    cover: null,
+    bare: false,
     icon: canvas.icon ?? null,
     iconColor: canvas.iconColor ?? null,
     links: canvas.nodes
@@ -33,20 +43,3 @@ export function planeMarks(content: string): PlaneMarks {
       })),
   }
 }
-export const scanCanvas = (path: string, content: string): ScannedNote => markedPlane(path, planeMarks(content))
-export const markedPlane = (path: string, marks: PlaneMarks): ScannedNote => ({
-  path,
-  name: path.split('/').pop() ?? path,
-  headings: [],
-  blocks: [],
-  tags: [],
-  icon: marks.icon,
-  iconColor: marks.iconColor,
-  aliases: [],
-  url: null,
-  favicon: null,
-  address: null,
-  cover: null,
-  bare: false,
-  links: marks.links.map((link) => (link.target.startsWith('/') ? link : { ...link, target: `/${link.target}` })),
-})
