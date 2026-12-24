@@ -372,7 +372,7 @@ function placeCommands(view?: EditorView): Command[] {
       'hold-panel',
       held ? 'Follow the open note' : 'Stay on this note',
       () => workspace.holdPanel(held ? null : (workspace.panelTab?.id ?? null)),
-      { checked: held, disabled: workspace.holdablePanel === null },
+      { disabled: workspace.holdablePanel === null },
     ),
     ...apps('graph'),
     ...(passOn()
