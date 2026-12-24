@@ -7,6 +7,7 @@ import { type LinkFormat, linkTo, linkWriting } from '../../link-format/src/api'
 import { grouped, type Paths, type Written } from '../../link-index/src/api'
 import { aboutIn, inTableRow, pathsAs, reachedIn, retargetLinks } from '../../link-index/src/late'
 import { folderOf, isMarkdownPath, nameOf, withoutExtension } from '../../platform/src/api'
+import { joined } from './names'
 import type { FormatId } from './plan'
 
 export interface Export {
@@ -154,12 +155,4 @@ export function isCanvas(path: string): boolean {
 function isAddress(target: string): boolean {
   if (/^file:/i.test(target)) return false
   return /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#') || target.startsWith('//')
-}
-export function joined(folder: string, relative: string): string {
-  const parts = folder ? folder.split('/') : []
-  for (const part of relative.split('/')) {
-    if (part === '..') parts.pop()
-    else if (part && part !== '.') parts.push(part)
-  }
-  return parts.join('/')
 }

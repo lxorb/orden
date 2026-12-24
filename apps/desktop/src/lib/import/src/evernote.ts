@@ -1,15 +1,17 @@
-import { fromBase64, MIME_TYPES } from '../../platform/src/api'
+import { md5 } from '@noble/hashes/legacy.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { grouped } from '../../link-index/src/api'
+import { fromBase64, MIME_TYPES, nameOf } from '../../platform/src/api'
 import { taskLine } from '@orden/markdown/task-edits'
-import { NO_PRIORITY, plainTaskWords, type Remind } from '@orden/markdown/task-line'
-import { dayOf, noteText, wallClock, type Meta } from './meta'
-import { md5 } from './md5'
+import { NO_PRIORITY, plainTaskWords } from '@orden/markdown/task-line'
+import { dayOf, instantOf, noteText, wallClock } from './meta'
 import { Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
 import { encodeTarget } from '@orden/markdown/links'
 import type { Source } from './sources'
 import { element, elements, plainText, textOf, textsOf } from './xml'
-import { counted } from './counted'
-import { attachmentsMissing } from '../../ui-kit/src/api'
+import { lostLine, missingLine } from './counted'
+import { given, oneLine } from './said'
 import { pageMarkdown } from './from-page'
 import { pageOf } from './html'
 
@@ -44,7 +46,6 @@ interface Attachment {
 export async function readEvernote(sources: readonly Source[]): Promise<ImportPlan> {
   const names = new Names()
   const written: Planned[] = []
-  const lost: string[] = []
   const skipped: string[] = []
   let encrypted = 0
   let reminders = 0
@@ -53,7 +54,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
   const perNotebook = sources.length > 1
   for (const source of sources) {
     const xml = await source.text()
-    const notebook = perNotebook ? safeName((source.path.split('/').pop() ?? '').replace(/\.enex$/i, '')) : ''
+    const notebook = perNotebook ? safeName(nameOf(source.path).replace(/\.enex$/i, '')) : ''
     const notes = elements(xml, 'note')
     if (!notes.length) skipped.push(source.path)
     for (const note of notes) {
@@ -66,12 +67,11 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
           unreadable += 1
           continue
         }
-        const mime = (textOf(resource.inner, 'mime') ?? '').trim().toLowerCase()
-        const hash = md5(bytes)
+        const mime = said(resource.inner, 'mime').toLowerCase()
+        const hash = bytesToHex(md5(bytes))
         let path = stored.get(hash)
         if (!path) {
-          const said = textOf(resource.inner, 'file-name')
-          path = names.free(`${ASSETS}/${fileName(said, mime, hash)}`)
+          path = names.free(`${ASSETS}/${fileName(said(resource.inner, 'file-name'), mime, hash)}`)
           stored.set(hash, path)
           written.push({ kind: 'file', path, bytes: () => Promise.resolve(bytes) })
         }
@@ -84,37 +84,38 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
       const attributes = element(note.inner, 'note-attributes')?.inner ?? ''
       if (hadReminder(attributes)) reminders += 1
       const words = withTasks(pageMarkdown(body.html), body.order, groups)
-      const said = textOf(note.inner, 'title')?.trim()
-      const title = (said ? safeName(said) : titleFrom(words)) ?? 'Untitled'
+      const named = said(note.inner, 'title')
+      const title = (named ? safeName(named) : titleFrom(words)) ?? 'Untitled'
       const path = names.free(`${notebook ? `${notebook}/` : ''}${title}.md`)
-      const meta: Meta = { tags: textsOf(note.inner, 'tag') }
-      const made = dayOf(textOf(note.inner, 'created')?.trim())
-      const changed = dayOf(textOf(note.inner, 'updated')?.trim())
-      if (made) meta.date = made
-      if (changed) meta.updated = changed
-      const extra: [string, string][] = []
-      const origin = textOf(attributes, 'source-url')?.trim()
-      if (origin) extra.push(['source', origin])
-      const author = textOf(attributes, 'author')?.trim()
-      if (author) extra.push(['author', author])
-      if (extra.length) meta.extra = extra
+      const meta = {
+        tags: textsOf(note.inner, 'tag'),
+        date: dayOf(said(note.inner, 'created')),
+        updated: dayOf(said(note.inner, 'updated')),
+        extra: [
+          ['source', said(attributes, 'source-url')],
+          ['author', said(attributes, 'author')],
+        ] as const,
+      }
       written.push({ kind: 'note', path, text: noteText(title, words, meta) })
     }
   }
-  if (encrypted) {
-    lost.push(
-      counted(encrypted, 'passage is', 'passages are') +
-        ' encrypted, and nothing can read ' +
-        (encrypted === 1 ? 'it' : 'them') +
+  return {
+    format: 'evernote',
+    files: written,
+    lost: [
+      ...lostLine(
+        encrypted,
+        'passage is encrypted, and nothing can read it',
+        'passages are encrypted, and nothing can read them',
         ' without Evernote',
-    )
+      ),
+      ...lostLine(reminders, 'note', 'notes', ' had a reminder, which the export does not carry'),
+      ...missingLine(missing),
+    ],
+    skipped,
   }
-  if (reminders) {
-    lost.push(counted(reminders, 'note', 'notes') + ' had a reminder, which the export does not carry')
-  }
-  if (missing) lost.push(attachmentsMissing(missing))
-  return { format: 'evernote', files: written, lost, skipped }
 }
+const said = (xml: string, name: string): string => textOf(xml, name)?.trim() ?? ''
 function bytesOf(inner: string): Uint8Array | null {
   try {
     return fromBase64(plainText(inner))
@@ -122,86 +123,55 @@ function bytesOf(inner: string): Uint8Array | null {
     return null
   }
 }
-function hadReminder(attributes: string): boolean {
-  if (textOf(attributes, 'reminder-time')?.trim()) return true
-  const order = textOf(attributes, 'reminder-order')?.trim() ?? ''
-  return order !== '' && !/^0+$/.test(order)
-}
-function fileName(said: string | null, mime: string, hash: string): string {
-  const whole = said?.trim() ?? ''
-  const own = /^(?:[A-Za-z]:)?[\\/]/.test(whole) ? (whole.split(/[\\/]/).pop() ?? '') : whole
+const hadReminder = (attributes: string): boolean =>
+  said(attributes, 'reminder-time') !== '' || !/^0*$/.test(said(attributes, 'reminder-order'))
+function fileName(whole: string, mime: string, hash: string): string {
+  const own = /^(?:[A-Za-z]:)?[\\/]/.test(whole) ? nameOf(whole) : whole
   const named = own ? safeName(own) : ''
   if (named && /\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$/.test(named)) return named
   const subtype = mime.split('/')[1]?.replace(/^x-/, '') ?? ''
   const extension = EXTENSIONS[mime] ?? (/^[a-z0-9]{1,8}$/.test(subtype) ? subtype : 'bin')
-  return named ? `${named}.${extension}` : `${hash.slice(0, 16)}.${extension}`
-}
-interface EvernoteTask {
-  line: string
-  weight: string
+  return `${named || hash.slice(0, 16)}.${extension}`
 }
 const PLACE = '\uE001'
 function tasksOf(note: string): Map<string, string[]> {
-  const groups = new Map<string, EvernoteTask[]>()
-  for (const task of elements(note, 'task')) {
-    const group = textOf(task.inner, 'taskGroupNoteLevelID')?.trim() ?? ''
-    const held = groups.get(group) ?? []
-    held.push(taskOf(task.inner))
-    groups.set(group, held)
-  }
-  return new Map(
-    [...groups].map(([group, tasks]) => [
-      group,
-      tasks
-        .map((task, at) => ({ task, at }))
-        .sort((one, other) =>
-          one.task.weight === other.task.weight ? one.at - other.at : one.task.weight < other.task.weight ? -1 : 1,
-        )
-        .map(({ task }) => task.line),
-    ]),
-  )
+  const groups = grouped(elements(note, 'task'), ({ inner }) => [said(inner, 'taskGroupNoteLevelID')])
+  const weight = (task: { inner: string }) => said(ownPart(task.inner), 'sortWeight')
+  const sorted = (tasks: { inner: string }[]) =>
+    tasks.sort((one, other) => Number(weight(one) > weight(other)) - Number(weight(one) < weight(other)))
+  return new Map([...groups].map(([group, tasks]) => [group, sorted(tasks).map(({ inner }) => taskOf(inner))]))
 }
-function taskOf(inner: string): EvernoteTask {
-  const own = inner.replace(/<reminder\b[\s\S]*?<\/reminder>/gi, '')
-  const zone = zoneIn(own)
-  const done = textOf(own, 'taskStatus')?.trim().toLowerCase() === 'completed'
-  const due = momentOf(textOf(own, 'dueDate'))
-  const local = due ? (wallClock(due, zone) ?? wallClock(due)) : null
-  const time = textOf(own, 'dueDateUIOption')?.trim() === 'date_time' ? local?.time : undefined
-  const completed = done ? dayOf(textOf(own, 'statusUpdated')?.trim()) : null
-  const remind: Remind[] = []
-  for (const reminder of elements(inner, 'reminder')) {
-    const at = momentOf(textOf(reminder.inner, 'reminderDate'))
-    const shown = at ? wallClock(at, zoneIn(reminder.inner) ?? zone) : null
-    if (shown) remind.push({ at: shown.day, time: shown.time })
-  }
-  const line = taskLine({
-    text: plainTaskWords((textOf(own, 'title') ?? '').replace(/\s+/g, ' ').trim()),
+const ownPart = (task: string): string => task.replace(/<reminder\b[\s\S]*?<\/reminder>/gi, '')
+function taskOf(inner: string): string {
+  const own = ownPart(inner)
+  const zone = said(own, 'timeZone')
+  const done = said(own, 'taskStatus').toLowerCase() === 'completed'
+  const due = localIn(own, 'dueDate', zone)
+  const time = due && said(own, 'dueDateUIOption') === 'date_time' ? due.time : null
+  return taskLine({
+    text: plainTaskWords(oneLine(textOf(own, 'title'))),
     status: done ? 'x' : ' ',
     done,
     cancelled: false,
-    remind,
+    remind: elements(inner, 'reminder').flatMap((one) => {
+      const at = localIn(one.inner, 'reminderDate', said(one.inner, 'timeZone') || zone)
+      return at ? [{ at: at.day, time: at.time }] : []
+    }),
     priority: NO_PRIORITY,
     tags: [],
     dependsOn: [],
     fields: {},
-    ...(local ? { start: local.day } : {}),
-    ...(time ? { time } : {}),
-    ...(time && zone ? { zone } : {}),
-    ...(completed ? { completed } : {}),
+    ...given({
+      start: due?.day,
+      time,
+      zone: time && zone,
+      completed: done ? dayOf(said(own, 'statusUpdated')) : null,
+    }),
   })
-  return { line, weight: textOf(own, 'sortWeight')?.trim() ?? '' }
 }
-function zoneIn(xml: string): string | undefined {
-  const said = textOf(xml, 'timeZone')?.trim()
-  return said === '' ? undefined : said
-}
-function momentOf(said: string | null): Date | null {
-  const found = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(said?.trim() ?? '')
-  if (!found) return null
-  const [, year, month, day, hour, minute, second] = found
-  const moment = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`)
-  return Number.isNaN(moment.getTime()) ? null : moment
+function localIn(xml: string, name: string, zone: string): { day: string; time: string } | null {
+  const moment = instantOf(said(xml, name))
+  return moment === null ? null : (wallClock(moment, zone) ?? wallClock(moment))
 }
 function withTasks(words: string, order: readonly string[], groups: ReadonlyMap<string, readonly string[]>): string {
   const shown = new Set<string>()
@@ -269,7 +239,7 @@ function withoutEvernote(
   const pointAt = (attachment: Attachment, type: string): Element => {
     const address = `${inFolder ? '../' : ''}${encodeTarget(attachment.path)}`
     if (type.startsWith('image/')) return made(page, 'img', { src: address, alt: '' })
-    return made(page, 'a', { href: address }, attachment.path.split('/').pop() ?? attachment.path)
+    return made(page, 'a', { href: address }, nameOf(attachment.path))
   }
   const loose = new Map(attachments)
   let missing = 0

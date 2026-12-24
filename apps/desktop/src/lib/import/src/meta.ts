@@ -28,11 +28,8 @@ export function numberIn(text: string): number | null {
   const count = Number(text)
   return Number.isFinite(count) && String(count) === text ? count : null
 }
-function said(value: Property): boolean {
-  if (typeof value === 'string') return value.trim() !== ''
-  if (typeof value === 'number' || typeof value === 'boolean') return true
-  return value.length > 0
-}
+const said = (value: Property): boolean =>
+  typeof value === 'string' ? value.trim() !== '' : !Array.isArray(value) || value.length > 0
 export function noteText(title: string | null, body: string, meta: Meta = {}, opens = false): string {
   const all = body.replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '')
   const own = opens ? withMeta(all, meta) : null
@@ -104,8 +101,8 @@ function tagList(labels: readonly string[]): { tags: string[]; words: string[] }
   }
   return { tags, words }
 }
-export function dayOf(value: string | number | null | undefined): string | null {
-  if (value === null || value === undefined || value === '') return null
+export function dayOf(value: unknown): string | null {
+  if ((typeof value !== 'string' && typeof value !== 'number') || value === '') return null
   if (typeof value === 'number' || /^\d{10,19}$/.test(value)) {
     const count = Number(value)
     if (!Number.isFinite(count) || count <= 0) return null
@@ -122,7 +119,7 @@ export function dayOf(value: string | number | null | undefined): string | null 
   const parsed = Date.parse(value)
   return Number.isNaN(parsed) ? null : dayAt(new Date(parsed))
 }
-function instantOf(value: string): number | null {
+export function instantOf(value: string): number | null {
   const found = STAMP.exec(value.trim())
   if (!found) return null
   const [, year, month, day, hour, minute, second = '0', fraction = '0', sign, hours, minutes] = found
@@ -144,12 +141,12 @@ function dayAt(when: Date): string | null {
   if (Number.isNaN(when.getTime())) return null
   return dayFrom(when.getFullYear(), when.getMonth() + 1, when.getDate())
 }
+export const twoDigits = (value: string | number): string => String(value).padStart(2, '0')
 function dayFrom(year: number, month: number, day: number): string | null {
   if (year < 1970 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31) return null
-  const written = `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-  return `${year}-${written}`
+  return `${year}-${twoDigits(month)}-${twoDigits(day)}`
 }
-export function wallClock(moment: Date, zone?: string): { day: string; time: string } | null {
+export function wallClock(moment: Date | number, zone?: string): { day: string; time: string } | null {
   try {
     const parts = Object.fromEntries(
       new Intl.DateTimeFormat('en-CA', {

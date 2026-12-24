@@ -1,13 +1,13 @@
 import { plainWords } from '@orden/markdown/escapes'
 import { asWords } from '@orden/markdown/words'
+import { unreadLine } from './counted'
 import { dayOf, noteText, type Meta } from './meta'
 import { nameKey, Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
 import { closingOf, element, tagsIn, textOf, textsOf, unescapeXml } from './xml'
-import { folderOf, relativePath } from '../../platform/src/api'
+import { folderOf, noteName, relativePath, withoutExtension } from '../../platform/src/api'
 import { linkPath, linkWords } from './words'
-import { leftUnread } from './counted'
 
 const NOTEBOOK = /^system:notebook:(.*)$/i
 const SYSTEM = /^system:/i
@@ -48,25 +48,21 @@ export async function readTomboy(sources: readonly Source[]): Promise<ImportPlan
       else if (tag.trim()) tags.push(tag.trim().replace(SYSTEM, ''))
     }
     const title = (said ? safeName(said) : titleFrom(tomboyMarkdown(content))) ?? 'Untitled'
-    const meta: Meta = { tags }
-    const made = dayOf(textOf(xml, 'create-date'))
-    const changed = dayOf(textOf(xml, 'last-change-date'))
-    if (made) meta.date = made
-    if (changed) meta.updated = changed
+    const meta = { tags, date: dayOf(textOf(xml, 'create-date')), updated: dayOf(textOf(xml, 'last-change-date')) }
     const path = names.free(`${notebook ? `${notebook}/` : ''}${title}.md`)
     notes.push({ content, title, path, meta })
     if (said && !byTitle.has(nameKey(said))) byTitle.set(nameKey(said), path)
   }
   const named = new Map<string, number>()
   for (const note of notes) {
-    const key = nameKey(fileName(note.path))
+    const key = nameKey(noteName(note.path))
     named.set(key, (named.get(key) ?? 0) + 1)
   }
   const written: Planned[] = notes.map((note) => {
     const link = (title: string) => {
       const target = byTitle.get(nameKey(title.trim()))
       return target
-        ? linkTo(target, note.path, title, (named.get(nameKey(fileName(target))) ?? 0) > 1)
+        ? linkTo(target, note.path, title, (named.get(nameKey(noteName(target))) ?? 0) > 1)
         : linkTo(`${safeName(title)}.md`, '', title, false)
     }
     return {
@@ -75,8 +71,7 @@ export async function readTomboy(sources: readonly Source[]): Promise<ImportPlan
       text: noteText(note.title, tomboyMarkdown(note.content, link), note.meta),
     }
   })
-  const lost = unreadable ? [leftUnread(unreadable)] : []
-  return { format: 'tomboy', files: written, lost }
+  return { format: 'tomboy', files: written, lost: unreadLine(unreadable) }
 }
 export function tomboyMarkdown(content: string, link: (title: string) => string = (title) => `[[${title}]]`): string {
   const out: string[] = []
@@ -191,12 +186,9 @@ function marked(text: string, mark: string): string {
     .map((line) => {
       const [, lead = '', words = '', tail = ''] = /^(\s*(?:- )?\s*)(.*?)(\s*)$/.exec(line) ?? []
       if (!words) return line
-      return `${lead}${mark === '`' ? code(unescaped(words)) : `${mark}${words}${mark}`}${tail}`
+      return `${lead}${mark === '`' ? code(words.replace(/\\([!-/:-@[-`{-~])/g, '$1')) : `${mark}${words}${mark}`}${tail}`
     })
     .join('\n')
-}
-function unescaped(words: string): string {
-  return words.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
 function code(words: string): string {
   const longest = (words.match(/`+/g) ?? []).map((run) => run.length).reduce((high, one) => Math.max(high, one), 0)
@@ -205,20 +197,11 @@ function code(words: string): string {
   return `${fence}${pad}${words}${pad}${fence}`
 }
 function withoutTitle(content: string, title: string): string {
-  if (!title) return content
-  const end = content.indexOf('\n')
-  const first = end < 0 ? content : content.slice(0, end)
-  if (unescapeXml(first.replace(/<[^>]*>/g, '')).trim() !== title) return content
-  return end < 0 ? '' : content.slice(end + 1)
-}
-function stem(path: string): string {
-  return path.replace(/\.md$/i, '')
-}
-function fileName(path: string): string {
-  return stem(path.split('/').pop() ?? path)
+  const [first = '', ...rest] = content.split('\n')
+  return title && unescapeXml(first.replace(/<[^>]*>/g, '')).trim() === title ? rest.join('\n') : content
 }
 function linkTo(to: string, from: string, title: string, shared: boolean): string {
-  const name = shared ? stem(to) : fileName(to)
+  const name = shared ? withoutExtension(to) : noteName(to)
   if (!UNLINKABLE.test(name)) {
     const shown = /[\]|\n]/.test(title) || title === name ? '' : `|${title}`
     return `[[${name}${shown}]]`
