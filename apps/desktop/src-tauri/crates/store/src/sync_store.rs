@@ -3,10 +3,10 @@ mod store;
 mod tables;
 mod wire;
 
-use orden_base::Held as _;
+use orden_base::Slow;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::MutexGuard;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager};
 
@@ -16,7 +16,7 @@ use store::{device_of, files_of, set_aside, Failed, Opened, Store};
 use wire::{frame, unframe, Batch, Query};
 
 #[derive(Default)]
-pub struct Stores(Mutex<Option<Held>>, chats::ChatStores);
+pub struct Stores(Slow<Option<Held>>, chats::ChatStores);
 struct Held {
     account: String,
     path: PathBuf,
@@ -35,7 +35,7 @@ impl Held {
 }
 impl Stores {
     fn lock(&self) -> MutexGuard<'_, Option<Held>> {
-        self.0.held()
+        self.0.slowly()
     }
 }
 fn store_path(app: &AppHandle, account: &str) -> Result<PathBuf, String> {

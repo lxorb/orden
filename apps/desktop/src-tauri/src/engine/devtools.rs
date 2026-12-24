@@ -1,8 +1,7 @@
 use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::mpsc::{sync_channel, SyncSender};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
-use std::thread::ThreadId;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -18,13 +17,6 @@ struct Page {
 }
 type Pages = Mutex<HashMap<String, Arc<Page>>>;
 static PAGES: LazyLock<Pages> = LazyLock::new(Mutex::default);
-static WINDOW_THREAD: OnceLock<ThreadId> = OnceLock::new();
-pub(crate) fn mark_window_thread() {
-    let _ = WINDOW_THREAD.set(std::thread::current().id());
-}
-fn on_window_thread() -> bool {
-    WINDOW_THREAD.get().is_some_and(|id| *id == std::thread::current().id())
-}
 fn page(view: &Webview) -> Result<Arc<Page>, String> {
     page_in(&PAGES, view.label(), |made| {
         let heard = Arc::clone(made);
@@ -105,7 +97,7 @@ pub fn call(
         .send_dev_tools_message(asking(id, method, params, session).to_string().as_bytes())
         .map_err(|error| format!("the page's agent could not be reached: {error}"));
     let outcome = sent.and_then(|()| {
-        if on_window_thread() {
+        if orden_base::lane::on_window_thread() {
             orden_base::logs::say(
                 view.app_handle(),
                 "warn",

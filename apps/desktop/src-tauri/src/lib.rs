@@ -672,7 +672,7 @@ fn engine_started(handle: &tauri::AppHandle<Engine>) {
 #[cfg(desktop)]
 fn first_of_all(handle: &tauri::AppHandle) {
     orden_crashes::crashes::start(handle);
-    engine::devtools::mark_window_thread();
+    orden_base::lane::mark_window_thread();
     orden_crashes::crashes::hand_engine(orden_crashes::crashes::Engine {
         watch_page: engine::page_stack::watch,
         page_stack: engine::page_stack::stack,

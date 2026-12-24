@@ -1,10 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use orden_base::kept;
 use orden_base::paths::{cannot, write_privately};
-use orden_base::Held as _;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter};
@@ -13,10 +11,10 @@ const EVENT: &str = "orden://ai-accounts";
 const MOST_BYTES: usize = 256 * 1024;
 const SHELF: &str = "shelf.json";
 static ACCOUNTS: kept::Kept<Map<String, Value>> = kept::Kept::new(SHELF, |_, _| Map::new());
-static BRINGING: Mutex<()> = Mutex::new(());
+static BRINGING: orden_base::Slow<()> = orden_base::Slow::new(());
 fn accounts(root: &Path) -> Result<&'static kept::Kept<Map<String, Value>>, String> {
     let (shelf, earlier) = (root.join(SHELF), root.join("accounts.json"));
-    let _held = BRINGING.held();
+    let _held = BRINGING.slowly();
     if !shelf.try_exists().map_err(|error| cannot("read", &shelf, &error))? {
         match fs::read(&earlier) {
             Ok(text) => write_privately(&shelf, &text)?,

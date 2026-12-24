@@ -372,7 +372,7 @@ fn with_chats(grant: &mut Grant) {
 }
 const BUSY: &str = "the agents cannot be read just now";
 #[derive(Default)]
-pub struct Grants(Mutex<Option<File>>, Mutex<()>, AtomicBool);
+pub struct Grants(Mutex<Option<File>>, orden_base::Slow<()>, AtomicBool);
 impl Grants {
     fn with<T>(&self, app: &AppHandle, with: impl FnOnce(&mut File) -> T) -> Result<T, String> {
         self.with_at(&config_dir(app)?, &|said| told(app, said), with)
@@ -417,7 +417,7 @@ impl Grants {
         say: &dyn Fn(&str),
         change: impl FnOnce(&mut File) -> Result<T, String>,
     ) -> Result<T, String> {
-        let writing = self.1.held();
+        let writing = self.1.slowly();
         let mut next = self.with_at(dir, say, |held| held.clone())?;
         let made = KEPT.update(dir, |file| {
             let made = change(&mut next)?;
@@ -695,7 +695,7 @@ impl Grants {
     fn from(kept: Vec<Kept>) -> Self {
         Grants(
             Mutex::new(Some(File { agents: kept, ..begun(Start::Missing, Path::new("")) })),
-            Mutex::default(),
+            orden_base::Slow::default(),
             AtomicBool::default(),
         )
     }

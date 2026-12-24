@@ -18,7 +18,7 @@ use super::link::Store;
 const CONTROL: &str = "extensions-control";
 const LEAVING: &str = "extension-leaving";
 const PATIENCE: Duration = Duration::from_secs(20);
-static USING: Mutex<()> = Mutex::new(());
+static USING: orden_base::Slow<()> = orden_base::Slow::new(());
 const VIEWS_ARE_ALLOY: bool = cfg!(target_os = "macos");
 enum Shown {
     View(Webview),
@@ -270,7 +270,7 @@ fn controlled<T>(
     data: &WebData,
     with: impl FnOnce(&Page) -> Option<T>,
 ) -> Option<T> {
-    let _using = USING.held();
+    let _using = USING.slowly();
     reached(app, data, with)
 }
 fn reached<T>(app: &AppHandle, data: &WebData, with: impl FnOnce(&Page) -> Option<T>) -> Option<T> {

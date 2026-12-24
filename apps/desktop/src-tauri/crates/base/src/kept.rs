@@ -1,11 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde::{de::DeserializeOwned, Serialize};
 
 use crate::paths::{cannot, first_spot, made, write_atomically, write_privately};
-use crate::Held as _;
+use crate::Slow;
 
 pub struct Word(&'static str);
 impl Word {
@@ -36,16 +35,16 @@ pub enum Start<'a> {
     Broken(&'a Path),
 }
 pub struct Kept<T> {
-    lock: Mutex<()>,
+    lock: Slow<()>,
     file: &'static str,
     start: fn(Start, &Path) -> T,
 }
 impl<T: Serialize + DeserializeOwned> Kept<T> {
     pub const fn new(file: &'static str, start: fn(Start, &Path) -> T) -> Self {
-        Self { lock: Mutex::new(()), file, start }
+        Self { lock: Slow::new(()), file, start }
     }
     pub fn read(&self, dir: &Path) -> Result<T, String> {
-        let _held = self.lock.held();
+        let _held = self.lock.slowly();
         self.load(dir)
     }
     pub fn update<R>(
@@ -53,14 +52,14 @@ impl<T: Serialize + DeserializeOwned> Kept<T> {
         dir: &Path,
         change: impl FnOnce(&mut T) -> Result<R, String>,
     ) -> Result<R, String> {
-        let _held = self.lock.held();
+        let _held = self.lock.slowly();
         let mut kept = self.load(dir)?;
         let made = change(&mut kept)?;
         self.save(dir, &kept)?;
         Ok(made)
     }
     pub fn forget_copies(&self, dir: &Path) -> Result<(), String> {
-        let _held = self.lock.held();
+        let _held = self.lock.slowly();
         let stem = Path::new(self.file).with_extension("unread");
         let ours = |one: &fs::DirEntry| {
             one.file_name().to_string_lossy().starts_with(&*stem.to_string_lossy())

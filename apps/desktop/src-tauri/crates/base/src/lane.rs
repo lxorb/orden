@@ -7,8 +7,8 @@ use std::future::Future;
 use std::io::Write as _;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location};
 use std::sync::mpsc::{channel, Sender};
-use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
-use std::thread::{Builder, JoinHandle};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
+use std::thread::{current, Builder, JoinHandle, ThreadId};
 
 type Made = Box<dyn Any + Send>;
 
@@ -26,6 +26,30 @@ impl<T: ?Sized> Held<T> for Mutex<T> {
             Err(TryLockError::Poisoned(held)) => Some(held.into_inner()),
             Err(TryLockError::WouldBlock) => None,
         }
+    }
+}
+static WINDOW: OnceLock<ThreadId> = OnceLock::new();
+pub fn mark_window_thread() {
+    let _ = WINDOW.set(current().id());
+}
+pub fn on_window_thread() -> bool {
+    WINDOW.get().is_some_and(|window| *window == current().id())
+}
+#[derive(Default)]
+pub struct Slow<T>(Mutex<T>);
+impl<T> Slow<T> {
+    pub const fn new(value: T) -> Self {
+        Self(Mutex::new(value))
+    }
+    #[track_caller]
+    pub fn slowly(&self) -> MutexGuard<'_, T> {
+        let waits = on_window_thread();
+        let at = Location::caller();
+        if waits {
+            crate::logs::note("warn", &format!("stall: {at} may wait on the window's thread"));
+        }
+        debug_assert!(!waits, "{at} may wait on the window's thread");
+        self.0.held()
     }
 }
 #[must_use]
@@ -91,7 +115,7 @@ async fn blocking(work: Box<dyn FnOnce() -> Made + Send>) -> Made {
 }
 #[cfg(test)]
 mod tests {
-    use super::{lane, off_the_runtime};
+    use super::{beside, lane, mark_window_thread, off_the_runtime, Slow};
     use crate::Held as _;
     use std::any::Any;
     use std::sync::mpsc::channel;
@@ -115,6 +139,17 @@ mod tests {
         assert_eq!(refused, Err("refused".to_owned()));
         let boxed = block_on(off_the_runtime(|| Box::new(7u8) as Box<dyn Any + Send>));
         assert_eq!(boxed.downcast::<u8>().ok().map(|one| *one), Some(7));
+    }
+    #[test]
+    fn a_slow_lock_is_refused_to_the_window_s_thread_and_given_to_any_other() {
+        static SLOW: Slow<u8> = Slow::new(7);
+        let taken = || std::panic::catch_unwind(|| *SLOW.slowly()).ok();
+        let window = beside(move || {
+            mark_window_thread();
+            taken()
+        });
+        assert_eq!(window.join(), None);
+        assert_eq!(taken(), Some(7));
     }
     #[test]
     fn work_is_done_in_the_order_it_was_sent() {
