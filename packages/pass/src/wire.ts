@@ -1,6 +1,21 @@
-import { type Keyring, keyringIn } from './keyring'
-import { BASE64, type Fields, isCount, isSignature, isSignPub, recordIn } from './shape'
-import { type KeyProof, ROLES, type Role } from './types'
+import { keyring } from './keyring'
+import {
+  BASE64,
+  count,
+  flag,
+  isSignature,
+  isSignPub,
+  listOf,
+  maybe,
+  nullable,
+  type Of,
+  only,
+  orRead,
+  orNull,
+  shaped,
+  where,
+} from './shape'
+import { ROLES, type Role } from './types'
 
 export { isCount } from './shape'
 export const MOST_VAULTS = 50
@@ -23,108 +38,7 @@ export const LONGEST_NAME = 200
 export const MOST_HANDOVERS = 50
 const MEMBER_STATES = ['pending', 'active', 'confirm'] as const
 export type MemberState = (typeof MEMBER_STATES)[number]
-export type { KeyProof } from './types'
-export interface Handover {
-  to: string
-  sig: string
-}
-export interface Accepted {
-  owner: string
-  sig: string
-}
-export interface Pin {
-  owner: string
-  vouch: string | null
-}
-export interface PersonKey {
-  pub: string
-  signPub: string
-}
-export interface KeyringRow {
-  keyring: Keyring
-  rev: number
-}
-export interface VaultRow {
-  id: string
-  rev: number
-  meta: string
-  key: string | null
-  keyVersion: number
-  role: Role
-  owner: boolean
-  members: number
-  deleted: boolean
-  proof: KeyProof | null
-  handovers: Handover[]
-  accepted: Accepted | null
-  renew?: true
-}
-export interface ItemRow {
-  vault: string
-  id: string
-  rev: number
-  key: string
-  body: string
-  keyVersion: number
-  at: number
-  deleted: boolean
-}
-export interface Version {
-  rev: number
-  key: string
-  body: string
-  keyVersion: number
-  at: number
-}
-export interface Invite {
-  vault: string
-  from: string
-  fromName: string
-  role: Role
-  key: string | null
-  meta: string
-  keyVersion: number
-  fromKey: PersonKey | null
-  proof: KeyProof | null
-  pin: Pin | null
-}
-export interface Member {
-  email: string
-  name: string
-  role: Role
-  state: MemberState
-  pub: string | null
-  signPub: string | null
-  vouch: string | null
-}
-export interface Changes {
-  seq: number
-  more: boolean
-  keyring: KeyringRow | null
-  vaults: VaultRow[]
-  items: ItemRow[]
-  invites: Invite[]
-}
-export interface ItemPage {
-  items: ItemRow[]
-  more: boolean
-}
-export interface LinkRow {
-  id: string
-  vault: string
-  item: string
-  expires: number
-  views: number | null
-  seen: number
-  created: number
-}
-export interface LinkOpened {
-  body: string
-  expires: number
-  left: number | null
-}
 const ID = /^[A-Za-z0-9_-]{8,64}$/
-const fieldsOf = (value: unknown): Fields => recordIn(value) ?? {}
 export function isPassId(value: unknown): value is string {
   return typeof value === 'string' && ID.test(value)
 }
@@ -137,161 +51,122 @@ export function isRole(value: unknown): value is Role {
 export function isState(value: unknown): value is MemberState {
   return typeof value === 'string' && (MEMBER_STATES as readonly string[]).includes(value)
 }
-function isText(value: unknown, most: number): value is string {
-  return typeof value === 'string' && value.length <= most
-}
-function sealedOrNull(value: unknown, most: number): value is string | null {
-  return value === null || isSealed(value, most)
-}
-function sealedUnless(deleted: boolean, value: unknown, most: number): value is string {
-  return deleted ? value === '' : isSealed(value, most)
-}
+const id = only(isPassId)
+const role = only(isRole)
+const signPub = only(isSignPub)
+const signature = only(isSignature)
+const fromOne = where(count, (value) => value >= 1)
+const text = (most: number) => only((value): value is string => typeof value === 'string' && value.length <= most)
+const sealed = (most: number) => only((value): value is string => isSealed(value, most))
+const sealedOrEmpty = (most: number) => only((value): value is string => value === '' || isSealed(value, most))
+const keyProof = shaped({ by: signPub, sig: signature, vouch: nullable(signature) })
+const handovers = listOf(shaped({ to: signPub, sig: signature }), MOST_HANDOVERS)
+const accepted = shaped({ owner: signPub, sig: signature })
+const pin = shaped({ owner: signPub, vouch: nullable(signature) })
+const personKey = shaped({ pub: sealed(MOST_KEY_BYTES), signPub })
+const keyringRow = shaped({ keyring, rev: fromOne })
+const vaultRow = where(
+  shaped({
+    id,
+    rev: count,
+    meta: sealedOrEmpty(MOST_META_BYTES),
+    key: nullable(sealed(MOST_KEY_BYTES)),
+    keyVersion: count,
+    role,
+    owner: flag,
+    members: count,
+    deleted: flag,
+    proof: maybe(keyProof),
+    handovers: orRead(handovers, []),
+    accepted: maybe(accepted),
+    renew: (value) => (value === true ? value : undefined),
+  }),
+  ({ deleted, meta }) => deleted || meta !== '',
+)
+const itemRow = where(
+  shaped({
+    vault: id,
+    id,
+    rev: fromOne,
+    key: sealedOrEmpty(MOST_KEY_BYTES),
+    body: sealedOrEmpty(MOST_ITEM_BYTES),
+    keyVersion: count,
+    at: count,
+    deleted: flag,
+  }),
+  ({ deleted, key, body }) => deleted === (key === '') && deleted === (body === ''),
+)
+const invite = shaped({
+  vault: id,
+  from: text(LONGEST_EMAIL),
+  fromName: text(LONGEST_NAME),
+  role,
+  key: nullable(sealed(MOST_KEY_BYTES)),
+  meta: sealed(MOST_META_BYTES),
+  keyVersion: (value) => maybe(count)(value) ?? 1,
+  fromKey: maybe(personKey),
+  proof: maybe(keyProof),
+  pin: maybe(pin),
+})
+const member = shaped({
+  email: where(text(LONGEST_EMAIL), (email) => email !== ''),
+  name: text(LONGEST_NAME),
+  role,
+  state: only(isState),
+  pub: nullable(sealed(MOST_KEY_BYTES)),
+  signPub: maybe(signPub),
+  vouch: maybe(signature),
+})
+const changes = shaped({
+  seq: count,
+  more: flag,
+  keyring: nullable(keyringRow),
+  vaults: listOf(vaultRow),
+  items: listOf(itemRow),
+  invites: listOf(invite),
+})
+const itemPage = shaped({ items: listOf(itemRow), more: flag })
+const linkRow = shaped({
+  id,
+  vault: id,
+  item: id,
+  expires: count,
+  views: nullable(where(fromOne, (views) => views <= MOST_LINK_VIEWS)),
+  seen: count,
+  created: count,
+})
+const linkOpened = shaped({ body: sealed(MOST_ITEM_BYTES), expires: count, left: nullable(count) })
+export type { KeyProof } from './types'
+export type Handover = Of<typeof handovers>[number]
+export type Accepted = Of<typeof accepted>
+export type Pin = Of<typeof pin>
+export type PersonKey = Of<typeof personKey>
+export type KeyringRow = Of<typeof keyringRow>
+export type VaultRow = Of<typeof vaultRow>
+export type ItemRow = Of<typeof itemRow>
+export type Version = Omit<ItemRow, 'vault' | 'id' | 'deleted'>
+export type Invite = Of<typeof invite>
+export type Member = Of<typeof member>
+export type Changes = Of<typeof changes>
+export type ItemPage = Of<typeof itemPage>
+export type LinkRow = Of<typeof linkRow>
+export type LinkOpened = Of<typeof linkOpened>
 export function rowsIn<T>(value: unknown, each: (one: unknown) => T | null): T[] | null {
   if (!Array.isArray(value)) return null
   const rows = value.map(each).filter((row) => row !== null)
   return rows.length === value.length ? rows : null
 }
-export function keyProofIn(value: unknown): KeyProof | null {
-  const { by, sig, vouch } = fieldsOf(value)
-  if (!isSignPub(by) || !isSignature(sig) || !(vouch === null || isSignature(vouch))) return null
-  return { by, sig, vouch }
-}
-function handoverIn(value: unknown): Handover | null {
-  const { to, sig } = fieldsOf(value)
-  return isSignPub(to) && isSignature(sig) ? { to, sig } : null
-}
-export function handoversIn(value: unknown): Handover[] | null {
-  const read = rowsIn(value, handoverIn)
-  return read !== null && read.length <= MOST_HANDOVERS ? read : null
-}
-export function acceptedIn(value: unknown): Accepted | null {
-  const { owner, sig } = fieldsOf(value)
-  return isSignPub(owner) && isSignature(sig) ? { owner, sig } : null
-}
-export function pinIn(value: unknown): Pin | null {
-  const { owner, vouch } = fieldsOf(value)
-  return isSignPub(owner) && (vouch === null || isSignature(vouch)) ? { owner, vouch } : null
-}
-export function personKeyIn(value: unknown): PersonKey | null {
-  const { pub, signPub } = fieldsOf(value)
-  return isSealed(pub, MOST_KEY_BYTES) && isSignPub(signPub) ? { pub, signPub } : null
-}
-function optional<T>(value: unknown, read: (one: unknown) => T | null): T | null | undefined {
-  return value === undefined || value === null ? null : (read(value) ?? undefined)
-}
-export function keyringRowIn(value: unknown): KeyringRow | null {
-  const { rev, keyring: sent } = fieldsOf(value)
-  const keyring = keyringIn(sent)
-  return keyring !== null && isCount(rev) && rev >= 1 ? { keyring, rev } : null
-}
-export function vaultRowIn(value: unknown): VaultRow | null {
-  const raw = fieldsOf(value)
-  const { id, rev, meta, key, keyVersion, role, owner, members, deleted } = raw
-  const proof = optional(raw.proof, keyProofIn)
-  const accepted = optional(raw.accepted, acceptedIn)
-  const handovers = raw.handovers === undefined ? [] : handoversIn(raw.handovers)
-  if (
-    proof === undefined ||
-    accepted === undefined ||
-    handovers === null ||
-    !isPassId(id) ||
-    !isCount(rev) ||
-    typeof deleted !== 'boolean' ||
-    !((deleted && meta === '') || isSealed(meta, MOST_META_BYTES)) ||
-    !sealedOrNull(key, MOST_KEY_BYTES) ||
-    !isCount(keyVersion) ||
-    !isRole(role) ||
-    typeof owner !== 'boolean' ||
-    !isCount(members)
-  )
-    return null
-  const renew = raw.renew === true ? { renew: true as const } : {}
-  return { id, rev, meta, key, keyVersion, role, owner, members, deleted, proof, handovers, accepted, ...renew }
-}
-export function itemRowIn(value: unknown): ItemRow | null {
-  const { vault, id, rev, key, body, keyVersion, at, deleted } = fieldsOf(value)
-  if (
-    !isPassId(vault) ||
-    !isPassId(id) ||
-    !isCount(rev) ||
-    rev < 1 ||
-    typeof deleted !== 'boolean' ||
-    !sealedUnless(deleted, key, MOST_KEY_BYTES) ||
-    !sealedUnless(deleted, body, MOST_ITEM_BYTES) ||
-    !isCount(keyVersion) ||
-    !isCount(at)
-  )
-    return null
-  return { vault, id, rev, key, body, keyVersion, at, deleted }
-}
-export function inviteIn(value: unknown): Invite | null {
-  const raw = fieldsOf(value)
-  const { vault, from, fromName, role, key, meta } = raw
-  const keyVersion = raw.keyVersion ?? 1
-  const fromKey = optional(raw.fromKey, personKeyIn)
-  const proof = optional(raw.proof, keyProofIn)
-  const pin = optional(raw.pin, pinIn)
-  if (
-    fromKey === undefined ||
-    proof === undefined ||
-    pin === undefined ||
-    !isCount(keyVersion) ||
-    !isPassId(vault) ||
-    !isText(from, LONGEST_EMAIL) ||
-    !isText(fromName, LONGEST_NAME) ||
-    !isRole(role) ||
-    !sealedOrNull(key, MOST_KEY_BYTES) ||
-    !isSealed(meta, MOST_META_BYTES)
-  )
-    return null
-  return { vault, from, fromName, role, key, meta, keyVersion, fromKey, proof, pin }
-}
-export function memberIn(value: unknown): Member | null {
-  const { email, name, role, state, pub, signPub = null, vouch = null } = fieldsOf(value)
-  if (
-    !(signPub === null || isSignPub(signPub)) ||
-    !(vouch === null || isSignature(vouch)) ||
-    !isText(email, LONGEST_EMAIL) ||
-    email.length === 0 ||
-    !isText(name, LONGEST_NAME) ||
-    !isRole(role) ||
-    !isState(state) ||
-    !sealedOrNull(pub, MOST_KEY_BYTES)
-  )
-    return null
-  return { email, name, role, state, pub, signPub, vouch }
-}
-export function changesIn(value: unknown): Changes | null {
-  const { seq, more, ...raw } = fieldsOf(value)
-  const keyring = keyringRowIn(raw.keyring)
-  const vaults = rowsIn(raw.vaults, vaultRowIn)
-  const items = rowsIn(raw.items, itemRowIn)
-  const invites = rowsIn(raw.invites, inviteIn)
-  if (!isCount(seq) || typeof more !== 'boolean' || (raw.keyring !== null && keyring === null)) return null
-  if (vaults === null || items === null || invites === null) return null
-  return { seq, more, keyring, vaults, items, invites }
-}
-export function itemPageIn(value: unknown): ItemPage | null {
-  const { items: sent, more } = fieldsOf(value)
-  const items = rowsIn(sent, itemRowIn)
-  return items === null || typeof more !== 'boolean' ? null : { items, more }
-}
-export function linkRowIn(value: unknown): LinkRow | null {
-  const { id, vault, item, expires, views, seen, created } = fieldsOf(value)
-  if (
-    !isPassId(id) ||
-    !isPassId(vault) ||
-    !isPassId(item) ||
-    !isCount(expires) ||
-    !(views === null || (isCount(views) && views >= 1 && views <= MOST_LINK_VIEWS)) ||
-    !isCount(seen) ||
-    !isCount(created)
-  )
-    return null
-  return { id, vault, item, expires, views, seen, created }
-}
-export function linkOpenedIn(value: unknown): LinkOpened | null {
-  const { body, expires, left } = fieldsOf(value)
-  if (!isSealed(body, MOST_ITEM_BYTES) || !isCount(expires) || !(left === null || isCount(left))) return null
-  return { body, expires, left }
-}
+export const keyProofIn = orNull(keyProof)
+export const handoversIn = orNull(handovers)
+export const acceptedIn = orNull(accepted)
+export const pinIn = orNull(pin)
+export const personKeyIn = orNull(personKey)
+export const keyringRowIn = orNull(keyringRow)
+export const vaultRowIn = orNull(vaultRow)
+export const itemRowIn = orNull(itemRow)
+export const inviteIn = orNull(invite)
+export const memberIn = orNull(member)
+export const changesIn = orNull(changes)
+export const itemPageIn = orNull(itemPage)
+export const linkRowIn = orNull(linkRow)
+export const linkOpenedIn = orNull(linkOpened)

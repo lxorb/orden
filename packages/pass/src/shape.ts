@@ -39,3 +39,61 @@ export function jsonIn(text: string): unknown {
     return null
   }
 }
+export type Reader<T> = (value: unknown) => T
+class Malformed extends Error {}
+export function refused(): never {
+  throw new Malformed()
+}
+type Shape = Record<string, Reader<unknown>>
+type Left<S extends Shape> = { [K in keyof S]: undefined extends ReturnType<S[K]> ? K : never }[keyof S]
+type Read<S extends Shape> = { [K in Exclude<keyof S, Left<S>>]: ReturnType<S[K]> } & {
+  [K in Left<S>]?: ReturnType<S[K]>
+}
+export type Of<R extends Reader<unknown>> = Exclude<ReturnType<R>, null>
+export const only =
+  <T>(is: (value: unknown) => value is T): Reader<T> =>
+  (value) =>
+    is(value) ? value : refused()
+type Single = string | number | boolean | null | undefined
+export const orElse =
+  <T, F extends Single>(read: Reader<T>, fallback: F): Reader<T | F> =>
+  (value) =>
+    value === undefined ? fallback : read(value)
+export const orRead =
+  <T>(read: Reader<T>, raw: unknown): Reader<T> =>
+  (value) =>
+    read(value === undefined ? raw : value)
+export const nullable =
+  <T>(read: Reader<T>): Reader<T | null> =>
+  (value) =>
+    value === null ? null : read(value)
+export const maybe = <T>(read: Reader<T>): Reader<T | null> => orElse(nullable(read), null)
+export const listOf =
+  <T>(read: Reader<T>, most = Infinity): Reader<T[]> =>
+  (value) =>
+    Array.isArray(value) && value.length <= most ? value.map((one) => read(one)) : refused()
+export const shaped =
+  <S extends Shape>(shape: S): Reader<Read<S>> =>
+  (value) => {
+    const raw = recordIn(value) ?? refused()
+    const read = Object.entries(shape).map(([key, one]) => [key, one(raw[key])] as const)
+    return Object.fromEntries(read.filter(([, one]) => one !== undefined)) as Read<S>
+  }
+export const where =
+  <T>(read: Reader<T>, holds: (value: T) => boolean): Reader<T> =>
+  (value) => {
+    const one = read(value)
+    return holds(one) ? one : refused()
+  }
+export const orNull =
+  <T>(read: Reader<T>): Reader<T | null> =>
+  (value) => {
+    try {
+      return read(value)
+    } catch (error) {
+      if (error instanceof Malformed) return null
+      throw error
+    }
+  }
+export const flag = only((value): value is boolean => typeof value === 'boolean')
+export const count = only(isCount)

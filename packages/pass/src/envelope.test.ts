@@ -15,6 +15,7 @@ describe('blank', () => {
     expect(blank('card').brand).toBe('other')
     expect(blank('wifi').security).toBe('wpa2')
     expect(blank('identity').values).toEqual({})
+    expect(blank('login').fields).not.toBe(blank('login').fields)
     expect(blank('login')).toMatchObject({ websites: [], passkeys: [], totp: '' })
   })
 })
