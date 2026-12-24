@@ -1285,6 +1285,26 @@ describe('what is done in Orden before the first pass of its space is done (lxor
     for (let round = 0; round < 3; round += 1) await here.engine.pass('sim')
     expect((await account.view()).entries).toEqual([])
   })
+  test('the size a file is known by is the one on this disk, not the one the account tells', async () => {
+    const blobs = (disk: MemoryDisk) => ({
+      read: (path: string) => disk.readBytes(path),
+      write: (path: string, bytes: Uint8Array) => disk.writeBytes(path, bytes),
+      hash: (bytes: Uint8Array) => Promise.resolve(`h-${new TextDecoder().decode(bytes)}`),
+      up: () => Promise.resolve(true),
+      down: () => Promise.resolve(null),
+      replace: () => Promise.resolve(null),
+    })
+    const account = new ReferenceAccount(new Clock(), [])
+    const here = await freshDevice(account, 'here', {}, undefined, blobs)
+    expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
+    const path = `${here.space().row.root}/t.pdf`
+    await here.disk.writeBytes(path, new TextEncoder().encode('PDF'))
+    await here.engine.created(path, false)
+    await here.engine.stamped(path, 5, 3)
+    for (let round = 0; round < 3; round += 1) await here.engine.pass('sim')
+    const entry = here.space().at('t.pdf')
+    expect([entry?.seq, entry?.size, entry?.mtime]).toEqual([expect.any(Number), 3, 5])
+  })
   test('made again at its place on the disk before the pass, keeps the new words and is the same here and on the account', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await freshDevice(account, 'here', Object.fromEntries(SEEDED.map((one) => [one.name, one.text])))
