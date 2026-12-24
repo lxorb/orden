@@ -191,11 +191,16 @@ def a_reminder_rings_once_at_its_time(page: Any) -> None:
         page.clock.fast_forward(int(when.timestamp() * 1000) - page.evaluate("Date.now()"))
         DRIVE.settled(page)
         waited(page, f"JSON.stringify(window.__rung) === JSON.stringify({rung})", what, 5)
+    def laid(when: datetime) -> None:
+        set_ = "Object.values(JSON.parse(localStorage.getItem('orden:todo-reminders-set') ?? '{}'))"
+        waited(page, f"{set_}.includes({int(when.timestamp() * 1000)})", f"a reminder laid out for {when}", 5)
     page.evaluate("() => window.ordenApp.modes.set('remindBefore', 0)")
     panel(page, "Water the plants by today", "Call the bank by tomorrow")
+    laid(MORNING.replace(day=5, hour=9, minute=0))
     at(MORNING.replace(minute=59), [], "nothing ringing before nine")
     at(MORNING.replace(hour=9, minute=0, second=10), ["Water the plants"], "the todo due today ringing at nine")
     page.evaluate("() => window.ordenApp.modes.set('remindBefore', 15)")
+    laid(MORNING.replace(day=5, minute=45))
     at(MORNING.replace(day=5, minute=44), ["Water the plants"], "nothing more before 8:45 the next day")
     at(MORNING.replace(day=5, minute=45, second=10), ["Water the plants", "Call the bank"], "the next one 15 minutes before nine")
 @DRIVE.part(**kit.PHONE)

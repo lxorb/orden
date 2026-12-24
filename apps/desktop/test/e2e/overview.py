@@ -63,6 +63,10 @@ def place(page: Page, selector: str) -> tuple[float, float]:
     if not at:
         raise SystemExit(f"{selector} is not in the overview")
     return at[0], at[1]
+def of_every_space(page: Page) -> None:
+    page.evaluate(ALL)
+    page.reload()
+    DRIVE.ready(page)
 def spaces(page: Page, *names: str) -> None:
     for name in names:
         page.evaluate(
@@ -115,7 +119,7 @@ def opens_over_every_tab(page: Page) -> None:
     page.locator(".canvas .blank", has_text="No tabs in this space").wait_for()
 @DRIVE.part(**DESK)
 def lies_over_the_app(page: Page) -> None:
-    page.evaluate(ALL)
+    of_every_space(page)
     opened(DRIVE, page, "Plan")
     tree(page)
     spaces(page, "Work")
@@ -173,7 +177,7 @@ def lives(page: Page, name: str, space: str, path: str, what: str) -> None:
     )
 @DRIVE.part(**DESK)
 def to_another_space(page: Page) -> None:
-    page.evaluate(ALL)
+    of_every_space(page)
     opened(DRIVE, page, "Plan", "Brief")
     spaces(page, "Work")
     write(page, {"Plan.md": "theirs\n"}, "Work")
@@ -211,7 +215,7 @@ def to_another_space(page: Page) -> None:
     )
 @DRIVE.part(**DESK)
 def windows_and_spaces_on_the_canvas(page: Page) -> None:
-    page.evaluate(ALL)
+    of_every_space(page)
     spaces(page, "Work", "Ideas")
     page.evaluate(
         f"() => {{ for (const one of ['Here one', 'Here two', 'Here gone']) {WS}.openBlank(one, `# ${{one}}`) }}"
