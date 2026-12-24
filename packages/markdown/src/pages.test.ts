@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../scripts/growth'
 import {
   type Canvas,
+  type CanvasEdge,
   type CanvasNode,
   emptyCanvas,
   type InkStroke,
@@ -163,6 +164,9 @@ describe('a page', () => {
     const canvas = notebook([page('a'), page('b'), page('c')], [low, high], [over])
     const without = removed(canvas, 'b')
     expect([names(without), without.ink, yOf(without, 'low')]).toEqual([['a', 'c', 'low'], [], TALL - 150])
+    const edge: CanvasEdge = { id: 'e', fromNode: 'low', fromSide: 'right', toNode: 'high', toSide: 'left' }
+    const joined = { ...canvas, edges: [edge] }
+    expect([removed(joined, 'b').edges, removed(joined, 'c').edges]).toEqual([[], [edge]])
     const first = removed(canvas, 'a')
     expect([names(first), yOf(first, 'high'), yOf(first, 'over')]).toEqual([['b', 'c', 'high'], -50, -20])
     const turned = moved(canvas, 'a', 2)

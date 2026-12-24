@@ -130,7 +130,9 @@ export function removed(canvas: Canvas, id: string): Canvas {
   const column = columnOf(pages)
   const nodes = canvas.nodes.filter((node) => node.id !== id && (isPage(node) || ownerOf(node, column) !== page))
   const ink = canvas.ink.filter((stroke) => inkOwnerOf(stroke, column) !== page)
-  return settled({ ...canvas, nodes, ink }, pages)
+  const left = new Set(nodes.map((node) => node.id))
+  const edges = canvas.edges.filter((edge) => left.has(edge.fromNode) && left.has(edge.toNode))
+  return settled({ ...canvas, nodes, edges, ink }, pages)
 }
 export function onPage(
   stroke: { points: readonly { x: number; y: number }[] },
