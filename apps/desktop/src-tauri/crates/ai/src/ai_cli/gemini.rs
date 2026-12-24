@@ -11,9 +11,9 @@ use serde_json::{json, Value};
 use super::args::{self, Caps, Mode};
 use super::home::Home;
 use super::run::{self, Heard, Running};
-use super::say::{Message, Say};
+use super::say::{Message, Output, Say};
 
-pub type Output = Arc<dyn Fn(Message) + Send + Sync>;
+const CLOSED: &str = "Gemini CLI has been closed";
 pub type Base = Box<dyn Fn(&[String]) -> Command + Send + Sync>;
 pub struct Launch {
     pub base: Base,
@@ -23,20 +23,23 @@ pub struct Launch {
     pub mode: Option<Mode>,
     pub without: Vec<String>,
 }
-#[derive(Default)]
-struct Held {
-    session: Mutex<Option<String>>,
-    running: Mutex<Option<Running>>,
-    ended: AtomicBool,
-    starting: AtomicBool,
-    hushed: AtomicBool,
+enum Turn {
+    None,
+    Starting { stop: bool },
+    Over,
+    Answering(Running),
+    Closed,
+}
+struct Life {
+    session: Option<String>,
+    model: Option<String>,
+    turn: Turn,
 }
 pub struct Gemini {
     launch: Launch,
     files: PathBuf,
-    model: Mutex<Option<String>>,
     idle: Duration,
-    held: Arc<Held>,
+    life: Arc<Mutex<Life>>,
     output: Output,
 }
 impl Gemini {
@@ -55,14 +58,8 @@ impl Gemini {
             args::gemini_settings(mode, &launch.without, orden.unwrap_or_else(|| Path::new("")));
         write_atomically(&files.join("settings.json"), settings.to_string().as_bytes())?;
         write_atomically(&files.join("system.md"), args::session_system(launch.mode).as_bytes())?;
-        Ok(Self {
-            launch,
-            files,
-            model: Mutex::new(model.map(str::to_owned)),
-            idle,
-            held: Arc::default(),
-            output,
-        })
+        let life = Life { session: None, model: model.map(str::to_owned), turn: Turn::None };
+        Ok(Self { launch, files, idle, life: Arc::new(Mutex::new(life)), output })
     }
     pub fn say(&self, say: Say) -> Result<(), String> {
         match say {
@@ -73,18 +70,15 @@ impl Gemini {
                 self.turn(&text)
             }
             Say::Interrupt => {
-                let running = self.held.running.held();
-                match running.as_ref() {
-                    Some(running) => running.stop(),
-                    None => self
-                        .held
-                        .hushed
-                        .store(self.held.starting.load(Ordering::SeqCst), Ordering::SeqCst),
+                match &mut self.life.held().turn {
+                    Turn::Answering(running) => running.stop(),
+                    Turn::Starting { stop } => *stop = true,
+                    Turn::None | Turn::Over | Turn::Closed => {}
                 }
                 Ok(())
             }
             Say::Model { model } => {
-                *self.model.held() = Some(model);
+                self.life.held().model = Some(model);
                 Ok(())
             }
             Say::Effort { effort: None } => Ok(()),
@@ -95,57 +89,68 @@ impl Gemini {
         }
     }
     fn turn(&self, text: &str) -> Result<(), String> {
-        {
-            let running = self.held.running.held();
-            if self.held.ended.load(Ordering::SeqCst) {
-                return Err("Gemini CLI has been closed".into());
+        let (model, session) = {
+            let mut life = self.life.held();
+            match life.turn {
+                Turn::None => life.turn = Turn::Starting { stop: false },
+                Turn::Closed => return Err(CLOSED.into()),
+                Turn::Starting { .. } | Turn::Over | Turn::Answering(_) => {
+                    return Err("Gemini CLI is still answering".into())
+                }
             }
-            if running.is_some() || self.held.starting.swap(true, Ordering::SeqCst) {
-                return Err("Gemini CLI is still answering".into());
+            (life.model.clone(), life.session.clone())
+        };
+        let started = self.started(text, model.as_deref(), session.as_deref());
+        let mut life = self.life.held();
+        let (now, said) = match (std::mem::replace(&mut life.turn, Turn::None), started) {
+            (Turn::Starting { stop }, Ok(running)) => {
+                if stop {
+                    running.stop();
+                }
+                (Turn::Answering(running), Ok(()))
             }
-            self.held.hushed.store(false, Ordering::SeqCst);
-        }
-        let started = self.started(text);
-        let mut running = self.held.running.held();
-        self.held.starting.store(false, Ordering::SeqCst);
-        let (started, finished) = started?;
-        if self.held.ended.load(Ordering::SeqCst) {
-            drop(running);
-            started.stop();
-            return Err("Gemini CLI has been closed".into());
-        }
-        if !finished.load(Ordering::SeqCst) {
-            if self.held.hushed.swap(false, Ordering::SeqCst) {
-                started.stop();
+            (Turn::Closed, started) => {
+                if let Ok(running) = &started {
+                    running.stop();
+                }
+                (Turn::Closed, started.and(Err(CLOSED.into())))
             }
-            *running = Some(started);
-        }
-        Ok(())
+            (_, started) => (Turn::None, started.map(drop)),
+        };
+        life.turn = now;
+        said
     }
-    fn started(&self, text: &str) -> Result<(Running, Arc<AtomicBool>), String> {
-        let session = self.held.session.held().clone();
-        let model = self.model.held().clone();
-        let command = self.command(model.as_deref(), session.as_deref())?;
-        let held = Arc::clone(&self.held);
+    fn started(
+        &self,
+        text: &str,
+        model: Option<&str>,
+        session: Option<&str>,
+    ) -> Result<Running, String> {
+        let command = self.command(model, session)?;
+        let held = Arc::clone(&self.life);
         let output = Arc::clone(&self.output);
-        let answered = Arc::new(AtomicBool::new(false));
-        let finished = Arc::new(AtomicBool::new(false));
-        let over = Arc::clone(&finished);
-        let started = run::open(command, self.idle, move |heard| match heard {
+        let answered = AtomicBool::new(false);
+        let started = run::open(command, self.idle, move |_, heard| match heard {
             Heard::Line(line) => {
                 if let Some(said) = said_in(&line) {
                     if said.ended {
                         answered.store(true, Ordering::SeqCst);
                     }
-                    if let Some(id) = said.session {
-                        *held.session.held() = Some(id);
+                    if said.session.is_some() {
+                        held.held().session = said.session;
                     }
                 }
                 output(Message::Line { line });
             }
             Heard::End(ended) => {
-                over.store(true, Ordering::SeqCst);
-                held.running.held().take();
+                {
+                    let turn = &mut held.held().turn;
+                    match turn {
+                        Turn::Starting { .. } => *turn = Turn::Over,
+                        Turn::Answering(_) => *turn = Turn::None,
+                        Turn::None | Turn::Over | Turn::Closed => {}
+                    }
+                }
                 if ended.stopped || !answered.load(Ordering::SeqCst) {
                     output(Message::End(ended));
                 }
@@ -156,7 +161,7 @@ impl Gemini {
             .write_line(text)
             .map_err(|error| format!("Gemini CLI is not listening: {error}"))?;
         started.close_input();
-        Ok((started, finished))
+        Ok(started)
     }
     fn command(&self, model: Option<&str>, session: Option<&str>) -> Result<Command, String> {
         let launch = &self.launch;
@@ -171,12 +176,10 @@ impl Gemini {
         Ok(command)
     }
     pub fn stop(&self) {
-        let mut running = self.held.running.held();
-        self.held.ended.store(true, Ordering::SeqCst);
-        if let Some(running) = running.take() {
+        let turn = std::mem::replace(&mut self.life.held().turn, Turn::Closed);
+        if let Turn::Answering(running) = turn {
             running.stop();
         }
-        drop(running);
         let files = self.files.clone();
         orden_base::lane::aside(move || {
             let _ = orden_base::carry::delete(files);
@@ -311,7 +314,6 @@ mod tests {
         gemini.stop();
         let said = gemini.say(Say::Turn { text: "hello".into(), images: Vec::new() });
         assert!(said.is_err_and(|why| why.contains("closed")));
-        assert!(gemini.held.running.held().is_none());
         std::thread::sleep(Duration::from_millis(200));
         assert!(!started.load(Ordering::SeqCst));
     }
@@ -351,6 +353,6 @@ mod tests {
         go.send(()).expect("the turn goes on");
         let said = turn.join();
         assert!(said.is_err_and(|why| why.contains("closed")));
-        assert!(gemini.held.running.held().is_none());
+        assert!(matches!(gemini.life.held().turn, Turn::Closed));
     }
 }

@@ -28,19 +28,19 @@ impl Claude {
         idle: Duration,
         output: impl Fn(Message) + Send + 'static,
     ) -> io::Result<Self> {
-        let held: Waiting = Arc::default();
-        let heard_by = Arc::clone(&held);
-        let answering: Arc<Mutex<Option<Running>>> = Arc::default();
-        let answer_with = Arc::clone(&answering);
-        let running = run::open(command, idle, move |heard| match heard {
+        let waiting = Waiting::default();
+        let held = Arc::clone(&waiting);
+        let running = run::open(command, idle, move |running, heard| match heard {
             Heard::Line(line) => {
-                let writer = answer_with.held().clone();
-                if let Some(message) = read(&line, &heard_by, writer.as_ref()) {
+                let answer = |line: &str| {
+                    let _ = running.write_line(line);
+                };
+                if let Some(message) = read(&line, &held, answer) {
                     output(message);
                 }
             }
             Heard::End(ended) => {
-                for (_, asked) in heard_by.held().drain() {
+                for (_, asked) in held.held().drain() {
                     if let Asked::Crate(sent) = asked {
                         let _ = sent.send(Err("Claude Code ended".to_owned()));
                     }
@@ -48,8 +48,7 @@ impl Claude {
                 output(Message::End(ended));
             }
         })?;
-        *answering.held() = Some(running.clone());
-        Ok(Self { running, next: AtomicU64::new(1), waiting: held })
+        Ok(Self { running, next: AtomicU64::new(1), waiting })
     }
     pub fn stop(&self) {
         self.running.stop();
@@ -123,7 +122,7 @@ fn message(content: Value) -> String {
     })
     .to_string()
 }
-fn read(line: &str, held: &Waiting, writer: Option<&Running>) -> Option<Message> {
+fn read(line: &str, held: &Waiting, answer: impl Fn(&str)) -> Option<Message> {
     let event: Value = match serde_json::from_str(line) {
         Ok(event) => event,
         Err(_) => return Some(Message::Line { line: line.to_owned() }),
@@ -145,8 +144,8 @@ fn read(line: &str, held: &Waiting, writer: Option<&Running>) -> Option<Message>
             }
         }
         Some("control_request") => {
-            if let (Some(writer), Some(id)) = (writer, event["request_id"].as_str()) {
-                let _ = writer.write_line(&refusal(id, &event["request"]));
+            if let Some(id) = event["request_id"].as_str() {
+                answer(&refusal(id, &event["request"]));
             }
             None
         }
@@ -203,36 +202,19 @@ mod tests {
     }
     #[test]
     fn a_reply_goes_to_who_asked_and_a_request_of_its_own_is_refused() {
-        let held: Waiting = Arc::default();
+        let held = Waiting::default();
         held.held().insert("orden-1".into(), Asked::Window("context"));
-        let said = read(
-            r#"{"type":"control_response","response":{"subtype":"success","request_id":"orden-1","response":{"totalTokens":5}}}"#,
-            &held,
-            None,
-        );
-        assert_eq!(
-            said,
-            Some(Message::Reply {
-                to: "context".into(),
-                result: json!({ "totalTokens": 5 }),
-                error: None,
-            })
-        );
-        assert!(read(
-            r#"{"type":"control_response","response":{"subtype":"success","request_id":"orden-1"}}"#,
-            &held,
-            None
-        )
-        .is_none());
-        let refused = parsed(&refusal("x", &json!({ "subtype": "can_use_tool" })));
-        assert_eq!(refused["response"]["response"]["behavior"], "deny");
-        assert!(read(
-            r#"{"type":"control_request","request_id":"x","request":{"subtype":"can_use_tool"}}"#,
-            &held,
-            None
-        )
-        .is_none());
+        let answers = Mutex::new(Vec::new());
+        let said = |line: &str| read(line, &held, |said| answers.held().push(parsed(said)));
+        let reply = r#"{"type":"control_response","response":{"subtype":"success","request_id":"orden-1","response":{"totalTokens":5}}}"#;
+        let result = json!({ "totalTokens": 5 });
+        assert_eq!(said(reply), Some(Message::Reply { to: "context".into(), result, error: None }));
+        assert_eq!(said(reply), None, "nobody asked twice");
+        let asked =
+            r#"{"type":"control_request","request_id":"x","request":{"subtype":"can_use_tool"}}"#;
+        assert_eq!(said(asked), None);
+        assert_eq!(answers.held()[0]["response"]["response"]["behavior"], "deny");
         let line = r#"{"type":"assistant","message":{"content":[]}}"#;
-        assert_eq!(read(line, &held, None), Some(Message::Line { line: line.into() }));
+        assert_eq!(said(line), Some(Message::Line { line: line.into() }));
     }
 }

@@ -397,7 +397,7 @@ fn session_output(
     opening: u64,
     output: Channel<Value>,
     ended: &Arc<AtomicBool>,
-) -> codex_app::Output {
+) -> say::Output {
     let app = app.clone();
     let id = id.to_owned();
     let ended = Arc::clone(ended);
@@ -1099,10 +1099,10 @@ mod tests {
         Host::start(command, IDLE, PathBuf::from("orden.exe"), folder.to_path_buf())
             .expect("started")
     }
-    fn route() -> (codex_app::Output, Receiver<Message>) {
+    fn route() -> (say::Output, Receiver<Message>) {
         let (sent, heard) = mpsc::channel();
         let sent = Mutex::new(sent);
-        let output: codex_app::Output = Arc::new(move |message| {
+        let output: say::Output = Arc::new(move |message| {
             let _ = sent.held().send(message);
         });
         (output, heard)
