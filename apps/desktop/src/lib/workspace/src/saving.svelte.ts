@@ -111,9 +111,7 @@ export class Saving {
     flushTableEdits()
     surfacesToWords()
   }
-  restoreVersion(text: string, target?: Tab) {
-    const note = (target ?? this.ws.active)?.note
-    if (!note) return
+  restoreVersion(text: string, note: NoteDoc) {
     note.replace(text)
     note.restoredAt = note.revision
   }
