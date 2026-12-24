@@ -4,7 +4,7 @@
   import { workspace } from '../../workspace/src/api'
   import { chromeComes } from './chrome'
   import { unfill } from './fill'
-  import { atEdge, escapeLeaves, mayHide, stillFills } from './rules'
+  import { atEdge, EDGE, escapeLeaves, mayHide, stillFills } from './rules'
 
   const { children }: { children: Snippet } = $props()
   const GOES_AFTER = GRACE
@@ -16,7 +16,7 @@
   const lights = document.documentElement.hasAttribute('data-lights')
   function moved(y: number) {
     if (shown) {
-      pointer = y >= 0 && y < (bar?.getBoundingClientRect().bottom ?? 0)
+      pointer = y >= 0 && y < Math.max(bar?.offsetHeight ?? 0, EDGE)
       if (pointer) hold()
       else letGo()
       return
