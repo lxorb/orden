@@ -250,6 +250,30 @@ describe('three devices in one chat', () => {
     await again.engine.refresh()
     expect(again.engine.rowOf(CHAT)?.readSeq).toBe(0)
   })
+  test('a new message whose fetching failed is fetched again by itself (lxorb/orden-issues#2830)', async () => {
+    vi.useFakeTimers()
+    comesBack()
+    const account = new Account()
+    const ana = await device(account, 'user:ana')
+    try {
+      await settle([ana])
+      account.place('user:ben', { kind: 'post', id: 'p1', message: 'm1', body: 'one' })
+      ana.online = false
+      const said = { t: 'chat', chat: CHAT, seq: 1, at: 1, by: 'user:ben', mention: false } as const
+      ana.engine.poked({ ...said, readSeq: 0, mentions: 0 })
+      await elapse(1_000)
+      ana.online = true
+      await elapse(60_000)
+      expect([...(await kept(ana)).keys()]).toEqual(['m1'])
+      account.place('user:ben', { kind: 'post', id: 'p2', message: 'm2', body: 'two' })
+      vi.spyOn(ana.cache, 'write').mockRejectedValueOnce(new Error('the disk took it back'))
+      ana.engine.poked({ ...said, seq: 2, readSeq: 0, mentions: 0 })
+      await elapse(60_000)
+      expect((await kept(ana)).size).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   test('a list asked for before a poke came does not put back what the poke said (lxorb/orden-issues#2817)', async () => {
     const account = new Account()
     account.place('user:ben', { kind: 'post', id: 'p1', message: 'm1', body: 'one' })

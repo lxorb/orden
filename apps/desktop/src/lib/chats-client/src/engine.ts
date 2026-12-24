@@ -76,6 +76,7 @@ export class ChatEngine {
   }
   stop(): void {
     this.stopped = true
+    this.listing.rest()
     for (const retry of this.retries.values()) retry.rest()
     this.retries.clear()
   }
@@ -102,13 +103,19 @@ export class ChatEngine {
   lists(id: string): boolean {
     return this.chats.has(id) && this.chats.get(id)?.row?.members !== 0
   }
+  private readonly listing = retrying(() => void this.refresh().catch(() => false))
   readonly refresh = oneAtATime(() => this.relisted())
   private async relisted(): Promise<boolean> {
     if (this.halted()) return false
     const { blocks } = this
     this.told.clear()
     const listed = await this.remote.list()
-    if (!listed || this.halted()) return false
+    if (this.halted()) return false
+    if (!listed) {
+      this.listing.again()
+      return false
+    }
+    this.listing.rest()
     if (this.blocks !== blocks) return this.relisted()
     if (listed.blocked) this.standUnder(listed.blocked)
     await this.swap(() => (this.halted() ? {} : this.listed(listed)))
@@ -148,10 +155,14 @@ export class ChatEngine {
   async catchUpAll(): Promise<void> {
     for (const chat of [...this.chats.values()]) {
       if (this.stopped) return
-      if (!this.lists(chat.id)) continue
-      const behind = (chat.row?.lastSeq ?? 0) > chat.seq || (chat.seq === 0 && !chat.complete)
-      if (behind || !sameWho(chat.under, this.blocks)) await this.sync(chat.id).catch(() => undefined)
+      if (this.lags(chat.id)) await this.sync(chat.id).catch(() => undefined)
     }
+  }
+  private lags(id: string): boolean {
+    const chat = this.lists(id) ? this.chats.get(id) : undefined
+    if (!chat) return false
+    const behind = (chat.row?.lastSeq ?? 0) > chat.seq || (chat.seq === 0 && !chat.complete)
+    return behind || !sameWho(chat.under, this.blocks)
   }
   poked(poke: ChatPoke): void {
     const { seq, readSeq, mentions } = poke
@@ -176,26 +187,35 @@ export class ChatEngine {
     if (!sameWho(hides, this.blocks)) unawaited(this.refresh().catch(() => false))
     return hides
   }
-  sync(id: string): Promise<void> {
+  async sync(id: string): Promise<void> {
+    let came = false
+    try {
+      came = await this.fetched(id)
+    } finally {
+      if (!came) this.again(id)
+    }
+  }
+  private fetched(id: string): Promise<boolean> {
     return this.line(id, async () => {
-      if (this.halted()) return
+      if (this.halted()) return true
       let chat: CachedChat | null = this.chatOf(id)
       const head = chat.row?.lastSeq ?? 0
       if ((chat.seq === 0 && !chat.complete) || head - chat.seq > MOST_BEHIND) chat = await this.firstCopy(chat)
-      if (!chat) return
+      if (!chat) return false
       for (let pages = 0; pages < PAGES_A_TURN && !this.stopped; pages++) {
         const page = await this.remote.events(id, chat.seq)
-        if (!page) return
+        if (!page) return false
         if (!sameWho(this.hidesOf(page), chat.under)) {
           chat = await this.firstCopy(chat)
-          if (!chat) return
+          if (!chat) return false
           continue
         }
         const was: number = chat.seq
         await this.folded(chat, page.events, page.upto)
-        if (!page.more || chat.seq === was) return
+        if (!page.more || chat.seq === was) return true
       }
       unawaited(this.sync(id))
+      return true
     })
   }
   heard(id: string, events: readonly Logged[]): Promise<void> {
@@ -514,10 +534,10 @@ export class ChatEngine {
     } finally {
       this.sending.delete(chat)
     }
-    if (later || this.outbox.some(this.settled)) this.again(chat)
+    const owed = this.lags(chat) || this.outbox.some((row) => row.chat === chat && this.placed.has(row.id))
+    const came = !owed || (await this.fetched(chat).catch(() => false))
+    if (later || !came || this.outbox.some(this.settled)) this.again(chat)
     else this.retries.get(chat)?.rest()
-    if (this.outbox.some((row) => row.chat === chat && this.placed.has(row.id)))
-      await this.sync(chat).catch(() => this.again(chat))
   }
   private again(chat: string): void {
     if (this.stopped) return
