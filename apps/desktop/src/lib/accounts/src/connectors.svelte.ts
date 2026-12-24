@@ -1,7 +1,7 @@
 import { api, type SignIn } from './client'
 import { account } from './account.svelte'
 import { message } from '../../ui-kit/src/api'
-import { isRecord, Kept, KeptText } from '../../platform/src/api'
+import { every, isRecord, Kept, KeptText } from '../../platform/src/api'
 
 export type Client = 'claude' | 'chatgpt' | 'other'
 interface Connected {
@@ -57,10 +57,9 @@ class Connectors {
   }
   watch(): () => void {
     void this.load()
-    const timer = setInterval(() => {
+    return every(() => {
       if (document.visibilityState === 'visible') void this.load()
     }, POLL)
-    return () => clearInterval(timer)
   }
   async disconnect(id: string) {
     if (!account.me) return

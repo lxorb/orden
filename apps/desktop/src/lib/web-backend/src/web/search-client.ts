@@ -1,3 +1,4 @@
+import { every } from '../../../platform/src/api'
 import type { Found } from '@orden/scan/search/walk'
 import type { Answer, Ask, Warm } from './search-protocol'
 import type { Warmth } from '@orden/scan/search/warmth'
@@ -19,7 +20,7 @@ let told: ((warmth: Warmth) => void) | null = null
 let warmed: string | null = null
 let heard = 0
 let at: { id: number; relative: string } | null = null
-let watching: ReturnType<typeof setInterval> | null = null
+let watching: (() => void) | null = null
 export function warmSpace(root: string, heard: (warmth: Warmth) => void): void {
   told = heard
   warmed = root
@@ -67,9 +68,9 @@ function answer(message: Answer) {
   one.onFound({ hits, loose: message.loose })
 }
 function watch() {
-  watching ??= setInterval(() => {
+  watching ??= every(() => {
     if (!waiting.size) {
-      if (watching !== null) clearInterval(watching)
+      watching?.()
       watching = null
       return
     }

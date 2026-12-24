@@ -1,5 +1,5 @@
 import { unawaited, pressLoaded } from '@orden/contracts'
-import { KeptText, openExternal, isDesktop } from '../../platform/src/api'
+import { every, KeptText, openExternal, isDesktop } from '../../platform/src/api'
 import { asChannel, type Channel, look, managedBy, updatedBySystem } from './updater'
 import type { News } from './news'
 import { RELEASES_URL } from './links'
@@ -30,13 +30,13 @@ class Updates {
       .then((one) => one.newsSince())
       .then((found) => (this.news = found ?? this.news))
       .catch(() => undefined)
-    const timer = setInterval(() => void this.lookIfDue(), TICK)
+    const stopLooking = every(() => void this.lookIfDue(), TICK)
     const returned = () => void this.lookIfDue()
     const typed = () => (this.typedAt = Date.now())
     window.addEventListener('focus', returned)
     window.addEventListener('keydown', typed, true)
     return () => {
-      clearInterval(timer)
+      stopLooking()
       clearTimeout(this.waiting)
       window.removeEventListener('focus', returned)
       window.removeEventListener('keydown', typed, true)
@@ -69,13 +69,13 @@ class Updates {
     void this.look()
   }
   private offer(version: string) {
-    const since = Date.now() - this.typedAt
-    if (since >= QUIET) {
+    const quietAt = this.typedAt + QUIET
+    if (Date.now() >= quietAt) {
       this.show(version)
       return
     }
     clearTimeout(this.waiting)
-    this.waiting = setTimeout(() => this.offer(version), QUIET - since)
+    this.waiting = setTimeout(() => this.offer(version), quietAt - Date.now())
   }
   private show(version: string) {
     clearTimeout(this.waiting)

@@ -1,6 +1,6 @@
 import { timePlaces } from '@orden/contracts'
 import { untrack } from 'svelte'
-import { heldForLife, invoke, isDesktop } from '../../platform/src/api'
+import { every, heldForLife, invoke, isDesktop } from '../../platform/src/api'
 import { timeOn } from '../../gates/src/api'
 import { readingsIn, SAMPLE_EVERY } from './minutes'
 import { appIcons } from './app-icons.svelte'
@@ -94,4 +94,4 @@ window.addEventListener('pagehide', () => {
   tracker.flush()
   sampler.flush()
 })
-setInterval(() => void look(), SAMPLE_EVERY)
+every(() => void look(), SAMPLE_EVERY)

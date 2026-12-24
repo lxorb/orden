@@ -37,7 +37,7 @@ test('a clock in a surface a pane keeps behind its tab ticks only while the tab 
   const found: Record<string, number> = {}
   for (const module of SURFACES) {
     for (const path of sources(join(LIB, module, 'src'))) {
-      const count = readFileSync(path, 'utf8').match(/\bsetInterval\(/g)?.length ?? 0
+      const count = readFileSync(path, 'utf8').match(/(?<![.\w])every\(/g)?.length ?? 0
       if (count) found[relative(LIB, path)] = count
     }
   }
