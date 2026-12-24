@@ -2,11 +2,10 @@ import type { Message, Who } from '@orden/chats'
 import { chatListOf, eventsPageOf, statePageOf } from '@orden/chats/wire'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { MOST_BLOCKED, mailReports, sweepReports } from '../src/sync-server-chats/src/chats/safety'
-import { eraseAccount } from '../src/sync-server-engine/src/erase'
 import { reachAs } from '../src/sync-server-chats/src/chats/reach'
 import { type ChatSocket, chatLogs, fire, open } from './chat-fakes'
 import { google } from './google-fakes'
-import { call, chatsOn, mail, signIn, type TestEnv, testEnv, pastGuest } from './harness'
+import { call, chatsOn, mail, signIn, eraseNow, type TestEnv, testEnv, pastGuest } from './harness'
 import { connect, hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 27, 12)
@@ -144,7 +143,7 @@ describe('blocking and reporting in chats', () => {
     test('goes with the account of either side when it is deleted', async () => {
       await block(writer, who('owner'))
       await block(reader, who('writer'))
-      await eraseAccount(env, { id: ids.writer, email: 'writer@example.com', name: null, created_at: 1 })
+      await eraseNow(env, { id: ids.writer, email: 'writer@example.com' })
       expect(env.db.prepare('select user_id, blocked from chat_blocks').all()).toEqual([])
     })
   })
@@ -426,7 +425,7 @@ describe('blocking and reporting in chats', () => {
     test('outlives the account of either side: it no longer says who made it, and still says whom it was about', async () => {
       await report(writer, { who: who('owner'), reason: 'Made by the one leaving' })
       await report(reader, { who: who('writer'), reason: 'About the one leaving' })
-      await eraseAccount(env, { id: ids.writer, email: 'writer@example.com', name: null, created_at: 1 })
+      await eraseNow(env, { id: ids.writer, email: 'writer@example.com' })
       expect(rows().map((one) => [one.reporter, one.reported, one.reason])).toEqual([
         ['', who('owner'), 'Made by the one leaving'],
         [ids.reader, who('writer'), 'About the one leaving'],

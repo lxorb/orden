@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { KEPT_FOR, sweepLeaving } from '../src/sync-server-accounts/src/account'
 import { sessionFor, verifyCode } from '../src/sync-server-accounts/src/auth'
+import { finishErasing } from '../src/sync-server-engine/src/api'
 import { NO_SECOND_FACTOR } from '../src/sync-server/src/api'
 import { type Answer, call, file, joined, mail, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
 
@@ -347,6 +348,30 @@ describe('thirty days to change its mind', () => {
     await sweepLeaving(env, Date.now() + KEPT_FOR + A_DAY)
     expect(await reads()).toEqual([false, false])
     expect((await spacesOf(other)).map((one) => one.id)).not.toContain(mine)
+  })
+  test('who signs in while the night works through its list keeps the account, and one that is being erased lets nobody in', async () => {
+    await ask()
+    const day = held()?.delete_after ?? 0
+    const taken = await verifyCode(env, ME, await codeFor(ME))
+    if ('error' in taken) throw new Error(taken.error)
+    env.justBefore(/select blog_domain as domain from spaces/, () => {
+      env.db.exec('update users set delete_after = null')
+    })
+    await sweepLeaving(env, day)
+    expect(held()?.delete_after).toBeNull()
+    expect(many('leftovers')).toBe(0)
+    env.db.prepare('update users set delete_after = ?').run(day)
+    env.db.exec("create trigger down before delete on users begin select raise(abort, 'down'); end")
+    await sweepLeaving(env, day)
+    expect(await sessionFor(env, taken.user, '', taken.leaving)).toBeNull()
+    env.db.exec('drop trigger down')
+    await finishErasing(env, day)
+    expect(held()).toBeUndefined()
+  })
+  test('an erasing that broke off is not taken up again once the account is no longer due', async () => {
+    env.db.prepare("insert into leftovers (what, since) values ('accounts/' || ?, 1)").run(await idOf())
+    await finishErasing(env)
+    expect([held()?.delete_after, many('leftovers')]).toEqual([null, 0])
   })
   test('the nightly job is what deletes', async () => {
     const worker = (await import('../src/index')).default

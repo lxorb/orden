@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { eraseAccount } from '../src/sync-server-engine/src/erase'
 import {
   jpegWithout,
   MOST_IMAGES,
@@ -10,7 +9,7 @@ import {
 import { issueBody } from '../src/sync-server-feedback/src/feedback-issues'
 import { reportPage, standing } from '../src/sync-server-feedback/src/feedback-page'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
-import { call, signIn, type TestEnv, testEnv } from './harness'
+import { call, signIn, eraseNow, type TestEnv, testEnv } from './harness'
 
 let env: TestEnv
 beforeEach(() => {
@@ -181,7 +180,7 @@ describe('the pictures of a report', () => {
       body: { ...REPORT, images: [dataUrl('image/png', PNG)] },
     })
     expect(env.keys().filter((key) => key.startsWith('feedback/'))).toHaveLength(1)
-    await eraseAccount(env, { id: me.id, email: me.email, name: null, created_at: 1 })
+    await eraseNow(env, me)
     await sweepLeftovers(env)
     expect(env.db.prepare('select count(*) as n from feedback_images').get()).toEqual({ n: 0 })
     expect(env.keys().filter((key) => key.startsWith('feedback/'))).toEqual([])

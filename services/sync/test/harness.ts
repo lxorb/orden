@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import app from '../src'
+import { eraseAccount } from '../src/sync-server-engine/src/api'
 import { newGuest } from '../src/sync-server/src/guests'
 import type { Env } from '../src/sync-server/src/types'
 import { UNTIL_THE_NEXT_APP_RELEASE } from '../src/sync-server/src/under'
@@ -353,4 +354,8 @@ export async function joined(
   const token = as ?? (await signIn(env, email))
   await call(env, `/v1/join/${link}`, { method: 'POST', token })
   return token
+}
+export async function eraseNow(env: TestEnv, { id, email }: { id: string; email: string }): Promise<void> {
+  env.db.prepare('update users set delete_after = 1 where id = ?').run(id)
+  await eraseAccount(env, { id, email, name: null, created_at: 1 })
 }

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { eraseAccount } from '../src/sync-server-engine/src/api'
 import { tellReporters } from '../src/sync-server-feedback/src/api'
 import { type Env, fixedMessage, nextTry, sendLetters, type User } from '../src/sync-server/src/api'
-import { call, signIn, type TestEnv, testEnv } from './harness'
+import { call, signIn, eraseNow, type TestEnv, testEnv } from './harness'
 
 const REPO = 'lxorb/orden-feedback'
 const READER = 'reader@example.com'
@@ -166,7 +165,7 @@ describe('nobody is mailed', () => {
   test('once the account is deleted', async () => {
     await report({ token: await signIn(env, READER) })
     close(1)
-    await eraseAccount(env, env.db.prepare('select * from users').get() as User)
+    await eraseNow(env, env.db.prepare('select * from users').get() as User)
     await tell()
     expect(mails).toEqual([])
   })

@@ -1,8 +1,7 @@
 import { diagramKey } from '@orden/markdown/diagrams'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { call, file, joined, type Reply, signIn, stored, type TestEnv, testEnv } from './harness'
-import { eraseAccount } from '../src/sync-server-engine/src/erase'
+import { call, file, joined, type Reply, signIn, stored, eraseNow, type TestEnv, testEnv } from './harness'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { QUOTA } from '../src/sync-server/src/storage'
 
@@ -340,7 +339,7 @@ describe('giving an image back', () => {
     })
     test('leaves the paper a writer gave with the owner when the writer deletes their account', async () => {
       const paper = await givePaper('%PDF-1.4\nthe lecture\n%%EOF\n')
-      await eraseAccount(env, { id: userOf(ME), email: ME, name: null, created_at: 1 })
+      await eraseNow(env, { id: userOf(ME), email: ME })
       await sweepLeftovers(env)
       expect(await paperOf(paper.note)).toBe(200)
       expect(holders(paper.hash)).toEqual([userOf(OWNER)])

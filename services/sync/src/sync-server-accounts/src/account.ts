@@ -56,7 +56,7 @@ export async function sweepLeaving(env: Env, at: number): Promise<void> {
     .all<User>()
   for (const user of due) {
     try {
-      await eraseAccount(env, user)
+      await eraseAccount(env, user, at)
     } catch (error) {
       note('leaving', error, null)
     }

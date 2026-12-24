@@ -1,7 +1,6 @@
 import { type Member, MOST_MEMBERS, memberIn } from '@orden/pass/wire'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { eraseAccount } from '../src/sync-server-engine/src/api'
-import { type TestEnv, testEnv } from './harness'
+import { eraseNow, type TestEnv, testEnv } from './harness'
 import { hubs } from './hub-fakes'
 import { aKeyring, anId, pass, passCall, type Person, person, sealed, sharedVault } from './pass-fakes'
 
@@ -330,7 +329,7 @@ describe('a new vault key', () => {
     ['is removed', () => passCall(env, ada, 'DELETE', `/vaults/${vault}/members/${bob.email}`)],
     ['declines', () => passCall(env, bob, 'POST', `/invites/${vault}/decline`)],
     ['sees the vault deleted', () => passCall(env, ada, 'DELETE', `/vaults/${vault}`)],
-    ['sees the owner’s account erased', () => eraseAccount(env, { ...ada, name: null, created_at: 1 })],
+    ['sees the owner’s account erased', () => eraseNow(env, ada)],
   ])(
     'closes the vault for a member it leaves out, also when the member %s, on apps that ask for it',
     async (_, then) => {

@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import '../src/wiring'
-import { erased, eraseAccount, finishErasing } from '../src/sync-server-engine/src/erase'
-import { type TestEnv, testEnv } from './harness'
+import { erased, finishErasing } from '../src/sync-server-engine/src/erase'
+import { eraseNow, type TestEnv, testEnv } from './harness'
 import { hubs } from './hub-fakes'
 
 const HOLDS_NOTHING: Record<string, string> = {
@@ -337,31 +337,31 @@ describe('deleting one of two accounts', () => {
   })
   afterEach(() => env.close())
   test('leaves no row anywhere that names it', async () => {
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     const left = everyRow(env.db).filter(({ row }) => naming(LEAVING)(row))
     expect(left).toEqual([])
   })
   test('and every row of the other account that did not name it is where it was', async () => {
     const theirs = () => everyRow(env.db).filter(({ row }) => naming(STAYING)(row) && !naming(LEAVING)(row))
     const before = theirs()
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     expect(theirs()).toEqual(before)
     expect(before.length).toBeGreaterThan(20)
   })
   test('takes along the guests who have a place nowhere else', async () => {
     env.db.prepare('delete from guest_members where space_id = ?').run(STAYING.space)
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     expect(env.db.prepare('select id from guests').all()).toEqual([])
   })
   test('leaves its words in the other’s chat, and the last word in it nobody’s', async () => {
     env.db.prepare("update chats set last_by = 'user:' || ? where id = 'chat-' || ?").run(LEAVING.id, STAYING.id)
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     expect(env.db.prepare("select last_by from chats where id = 'chat-' || ?").get(STAYING.id)).toEqual({
       last_by: null,
     })
   })
   test('empties the bucket of it, and of nothing somebody else still names', async () => {
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     expect(env.keys().sort()).toEqual(
       [
         `spaces/${STAYING.space}/${STAYING.note}`,
@@ -378,7 +378,7 @@ describe('deleting one of two accounts', () => {
   test('empties its hub, and not the hub of a guest that said it was at its address', async () => {
     const running = hubs(env)
     env.HUB = running.HUB
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     const erased = running.asked.filter((one) => one.ask === 'erase').map((one) => one.id)
     expect(erased).toEqual([LEAVING.id])
     expect(env.db.prepare('select count(*) as many from leftovers').get()).toEqual({ many: 0 })
@@ -392,7 +392,7 @@ describe('deleting one of two accounts', () => {
          values (?, ?, '', 'write', 1, 1)`,
       )
       .run(LEAVING.space, STAYING.email)
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     const poked = running.asked.filter((one) => one.ask === 'poke' && one.id === STAYING.id)
     expect(poked.map((one) => one.headers.get('x-orden-space'))).toContain(LEAVING.space)
   })
@@ -408,7 +408,7 @@ describe('deleting one of two accounts', () => {
         },
       }),
     } as unknown as DurableObjectNamespace
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     const revoked = asked
       .filter((one) => one.ask === 'revoke')
       .map((one) => `${one.chat} ${one.who ?? ''}`)
@@ -426,7 +426,7 @@ describe('deleting one of two accounts', () => {
       idFromName: (name: string) => name,
       get: () => ({ fetch: () => Promise.reject(new Error('the hub is unwell')) }),
     } as unknown as DurableObjectNamespace
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     expect(env.db.prepare("select what from leftovers where what like 'hubs/%' order by what").all()).toEqual([
       { what: `hubs/${LEAVING.id}` },
     ])
@@ -435,9 +435,7 @@ describe('deleting one of two accounts', () => {
     const theirs = () => everyRow(env.db).filter(({ row }) => naming(STAYING)(row) && !naming(LEAVING)(row))
     const before = theirs()
     env.db.exec("create trigger refuse before delete on users begin select raise(abort, 'no'); end")
-    await expect(
-      eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 }),
-    ).rejects.toThrow()
+    await expect(eraseNow(env, LEAVING)).rejects.toThrow()
     expect(theirs()).toEqual(before)
     expect(env.db.prepare('select count(*) as many from sessions where user_id = ?').get(LEAVING.id)).toEqual({
       many: 0,
@@ -472,7 +470,7 @@ describe('deleting one of two accounts', () => {
       pieces.push(answers.reduce((sum, one) => sum + one.meta.changes, 0))
       return answers
     }
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     expect(env.db.prepare('select count(*) as many from users where id = ?').get(LEAVING.id)).toEqual({ many: 0 })
     expect(env.db.prepare("select count(*) as many from notes where id like 'big-%'").get()).toEqual({ many: 0 })
     expect(Math.max(...pieces)).toBeLessThanOrEqual(3000)
@@ -493,7 +491,7 @@ describe('deleting one of two accounts', () => {
     const bucket = env.NOTES as unknown as { delete: (keys: string | string[]) => Promise<void> }
     const real = bucket.delete.bind(bucket)
     bucket.delete = () => Promise.reject(new Error('the bucket is unwell'))
-    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    await eraseNow(env, LEAVING)
     expect(env.db.prepare('select count(*) as many from users where id = ?').get(LEAVING.id)).toEqual({ many: 0 })
     const listed = env.db.prepare('select count(*) as many from leftovers').get() as {
       many: number

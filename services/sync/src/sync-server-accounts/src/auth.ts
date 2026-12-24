@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import {
   type App,
   askHub,
+  basis,
   claimGuest,
   type CodeMail,
   codeMessage,
@@ -31,12 +32,14 @@ import {
   tokenIn,
   TRY_IN_AN_HOUR,
   type User,
+  whileStands,
   type Whoever,
   within,
   WRONG_CODE,
 } from '../../sync-server/src/api'
 import {
   endingDevices,
+  NOT_ERASING,
   ownProfile,
   presentOwnProfile,
   roomsSignedOut,
@@ -112,22 +115,32 @@ export async function sessionFor(
   leaving: number | null = null,
 ): Promise<Session | null> {
   const token = randomToken()
-  const [kept, made] = await env.DB.batch([
-    env.DB.prepare(
-      'update users set delete_after = null, delete_warned_at = null where id = ? and delete_after = ?',
-    ).bind(user.id, leaving),
-    env.DB.prepare(
-      `insert into sessions (token_hash, user_id, created_at, expires_at, id, name, last_used_at)
-       select ?, id, ?, ?, ?, ?, ? from users where id = ? and delete_after is null`,
-    ).bind(await sha256(token), now(), now() + SESSION_TTL, newId(), device, now(), user.id),
-    env.DB.prepare('delete from sessions where expires_at < ?').bind(now()),
-  ])
-  if (!made?.meta.changes) return null
+  const made = await whileStands(
+    env,
+    [
+      basis(
+        `exists (select 1 from users where id = ? and (delete_after is null or delete_after = ?) and ${NOT_ERASING})`,
+        user.id,
+        leaving,
+      ),
+    ],
+    [
+      env.DB.prepare(
+        'update users set delete_after = null, delete_warned_at = null where id = ? and delete_after is not null',
+      ).bind(user.id),
+      env.DB.prepare(
+        `insert into sessions (token_hash, user_id, created_at, expires_at, id, name, last_used_at)
+         values (?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(await sha256(token), user.id, now(), now() + SESSION_TTL, newId(), device, now()),
+      env.DB.prepare('delete from sessions where expires_at < ?').bind(now()),
+    ],
+  )
+  if (!made) return null
   const profile = await ownProfile(env, user.id)
   return {
     token,
     user: { ...presentUser(user), ...(profile ? presentOwnProfile(profile, Date.now()) : {}) },
-    ...(kept?.meta.changes ? { deletionCancelled: true as const } : {}),
+    ...(made[0]?.meta.changes ? { deletionCancelled: true as const } : {}),
   }
 }
 export async function sendCode(

@@ -1,4 +1,5 @@
 import {
+  basis,
   type Ended,
   type Env,
   goneMessage,
@@ -11,6 +12,7 @@ import {
   seatsEnded,
   sendLetter,
   type User,
+  whileStands,
   withLetter,
 } from '../../sync-server/src/api'
 import { ERASING, sweepLeftovers } from './leftovers'
@@ -199,7 +201,14 @@ async function drainedNotes(env: Env, user: User, at: number): Promise<void> {
     if (results.length < NOTES_AT_ONCE || !answers.at(-1)?.meta.changes) return
   }
 }
-export async function finishErasing(env: Env): Promise<void> {
+export const NOT_ERASING = `not exists (select 1 from leftovers where what = '${ERASING}' || users.id)`
+export async function finishErasing(env: Env, at = now()): Promise<void> {
+  await env.DB.prepare(
+    `delete from leftovers where what like '${ERASING}%' and exists
+       (select 1 from users where '${ERASING}' || id = what and (delete_after is null or delete_after > ?))`,
+  )
+    .bind(at)
+    .run()
   const { results } = await env.DB.prepare('select what from leftovers where what like ? order by since, what limit ?')
     .bind(`${ERASING}%`, ACCOUNTS_AT_ONCE)
     .all<{ what: string }>()
@@ -208,7 +217,7 @@ export async function finishErasing(env: Env): Promise<void> {
       const user = await env.DB.prepare('select * from users where id = ?')
         .bind(what.slice(ERASING.length))
         .first<User>()
-      if (user) await eraseAccount(env, user)
+      if (user) await eraseAccount(env, user, at)
       else await env.DB.prepare('delete from leftovers where what = ?').bind(what).run()
     } catch (error) {
       note('erase', error, null)
@@ -216,7 +225,7 @@ export async function finishErasing(env: Env): Promise<void> {
     }
   }
 }
-export async function eraseAccount(env: Env, user: User): Promise<void> {
+export async function eraseAccount(env: Env, user: User, due = now()): Promise<void> {
   const at = now()
   const values = [user.id, user.email, at]
   const { results: domains } = await env.DB.prepare(
@@ -239,11 +248,16 @@ export async function eraseAccount(env: Env, user: User): Promise<void> {
   const { results: owned } = await bound(env, OWNED, values).all<{ id: string }>()
   const pokes = await Promise.all(owned.map(({ id }) => pokeFor(env, id, 0)))
   const handed = await handedOn(env, user, at)
-  await env.DB.batch([
-    bound(env, `insert or ignore into leftovers (what, since) values ('${ERASING}' || ?1, ?3)`, values),
-    bound(env, 'delete from sessions where user_id = ?1', values),
-    bound(env, `update term_sessions set ended_at = ?3 where ${THEIR_TERMS}`, values),
-  ])
+  const claimed = await whileStands(
+    env,
+    [basis('exists (select 1 from users where id = ? and delete_after <= ?)', user.id, due)],
+    [
+      bound(env, `insert or ignore into leftovers (what, since) values ('${ERASING}' || ?1, ?3)`, values),
+      bound(env, 'delete from sessions where user_id = ?1', values),
+      bound(env, `update term_sessions set ended_at = ?3 where ${THEIR_TERMS}`, values),
+    ],
+  )
+  if (!claimed) return
   for (const each of DRAINED) await drained(env, values, each)
   await drainedNotes(env, user, at)
   const receipt: Letter = { key: `gone/${user.id}`, to: user.email, message: goneMessage(), about: ['nothing', ''] }

@@ -1,10 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { eraseAccount } from '../src/sync-server-engine/src/erase'
 import { guestMayReach } from '../src/sync-server/src/guests'
 import { sweepPassLinks } from '../src/sync-server-pass/src'
 import { programMayReach } from '../src/sync-server/src/programs'
-import { call, type TestEnv, testEnv, pastGuest } from './harness'
+import { call, eraseNow, type TestEnv, testEnv, pastGuest } from './harness'
 import { connect, hubs } from './hub-fakes'
 import { aKeyring, anId, pass, passCall, type Person, person, sealed, sharedVault } from './pass-fakes'
 
@@ -128,7 +127,7 @@ describe('deleting an account', () => {
       views: null,
     })
     const before = (await api.changes(bob)).seq
-    await eraseAccount(env, { id: ada.id, email: ada.email, name: null, created_at: 1 })
+    await eraseNow(env, ada)
     expect(rowsNaming(env.db, [ada.id, ada.email])).toEqual([])
     const after = await api.changes(bob, before)
     expect(after.vaults).toEqual(
@@ -147,7 +146,7 @@ describe('deleting an account', () => {
   })
   test('leaves a nameless removed mark in the vaults it was in, so their managers renew the key', async () => {
     const theirs = await sharedVault(env, bob, ada, 'editor')
-    await eraseAccount(env, { id: ada.id, email: ada.email, name: null, created_at: 1 })
+    await eraseNow(env, ada)
     const rows = env.db
       .prepare('select email, user_id, state, key, key_version from pass_members where vault_id = ?')
       .all(theirs) as { email: string; user_id: string | null; state: string; key: string | null }[]
@@ -160,7 +159,7 @@ describe('deleting an account', () => {
   test('takes a vault nobody else was in with it entirely', async () => {
     const alone = anId()
     await api.vault(ada, alone)
-    await eraseAccount(env, { id: ada.id, email: ada.email, name: null, created_at: 1 })
+    await eraseNow(env, ada)
     expect(env.db.prepare('select count(*) as n from pass_vaults').get()).toEqual({ n: 0 })
     expect(env.db.prepare('select count(*) as n from pass_members').get()).toEqual({ n: 0 })
   })
