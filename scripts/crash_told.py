@@ -11,11 +11,13 @@ TOLD = "orden:crash-reports-told"
 REPORTS = "orden:crash-reports"
 SETUP = "orden:setup"
 WATCH = 20.0
-CODE = f"""(() => {{
-  if (localStorage.getItem({json.dumps(SETUP)}) !== '"done"') {{
+ENDS_SETUP = f"""
+  if (localStorage.getItem({json.dumps(SETUP)})?.startsWith('{{')) {{
     localStorage.setItem({json.dumps(SETUP)}, '"done"')
     dispatchEvent(new StorageEvent('storage', {{ key: {json.dumps(SETUP)} }}))
   }}
+"""
+CODE = f"""(() => {{{ENDS_SETUP}
   const sheet = document.querySelector('.orden-screen.sheet[role="dialog"]')
   const box = sheet?.querySelector('input.orden-checkbox')
   const go = sheet?.querySelector('button[data-lands]')

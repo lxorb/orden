@@ -418,7 +418,10 @@ def quit_as_a_person(process: subprocess.Popen[bytes], seconds: float = 60) -> s
         return f"the app {how} and did not end within {seconds:.0f} s"
     print(f"the app {how} and ended with {process.returncode}", flush=True)
     return None if process.returncode == 0 else f"the app {how} and ended with {process.returncode}"
-LAUNCHED = "return !window.__leaving && performance.getEntriesByName('orden: launch order finished').length > 0 && !!orden.workspace"
+LAUNCHED = crash_told.ENDS_SETUP + (
+    "return !window.__leaving && performance.getEntriesByName('orden: launch order finished').length > 0 && !!orden.workspace"
+    " && !document.querySelector('[data-covers=all][aria-label=Orden]')"
+)
 BOX = (
     "const one = orden.pages.each().find(([id]) => id === %s)?.[1];"
     " return one?.shown && one.sent?.visible && !one.sent.away && one.sent.pane.x + one.sent.pane.width <= innerWidth + 1 ? one.sent.pane : null"

@@ -57,6 +57,12 @@ describe('what crash_told answers', () => {
     const gate = read(ROOT, 'apps', 'desktop', 'src', 'lib', 'onboarding', 'src', 'gate.svelte.ts')
     expect(TOLD).toContain(`SETUP = "${/^const KEY = '([^']+)'/m.exec(gate)?.[1] ?? 'no key'}"`)
     expect(TOLD).not.toContain('location.reload')
+    expect(TOLD).toContain("?.startsWith('{{')")
+    const covers = ['Setup', 'SetupShell'].map((name) =>
+      read(ROOT, 'apps', 'desktop', 'src', 'lib', 'onboarding', 'src', `${name}.svelte`),
+    )
+    for (const one of covers) expect(one).toMatch(/data-covers="all"[^>]*aria-label="Orden"/)
+    expect(read(SCRIPTS, 'native_app.py')).toContain('[data-covers=all][aria-label=Orden]')
   })
   test('finds the sheet, its box and its button as the app draws them', () => {
     expect(TOLD).toContain(`.orden-screen.sheet[role="dialog"]`)
