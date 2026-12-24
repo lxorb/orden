@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { paletteCss, rescoped, scopedRoots } from './sample'
+import { paletteCss, rescoped } from './sample'
 
 describe('pointing the prose rules at a miniature', () => {
   test.each([
@@ -18,17 +18,6 @@ describe('pointing the prose rules at a miniature', () => {
     expect(out).toContain('.mini ul')
     expect(out).toContain('.mini ol')
     expect(out).not.toContain('#write')
-  })
-})
-describe('the token blocks restated on the frame', () => {
-  test.each([
-    [':root { --space-1: 4px; }', '.mini { --space-1: 4px; }'],
-    [":root,\n[data-theme='dark'] { --bg: #000; }\n[data-theme='light'] { --bg: #fff; }", ''],
-    [':root { --code-block-bg-color: var(--surface); }', '.mini { --code-block-bg-color: var(--surface); }'],
-    ['/* The tokens. */\n:root { --a: 1; }', '.mini { --a: 1; }'],
-    ['@media (min-width: 1px) { :root { --a: 1; } }\n#write { color: red; }', ''],
-  ])('carries the root blocks and aliases of %j, not palettes, comments, at-rules or other rules', (css, out) => {
-    expect(scopedRoots(css, '.mini')).toBe(out)
   })
 })
 describe('the blocks a card is painted from', () => {

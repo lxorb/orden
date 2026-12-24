@@ -1,11 +1,11 @@
-import { rules } from './sample'
+import { scan } from './css'
 
 const SCHEME = /^\[data-theme\s*=\s*['"]?(light|dark)['"]?\s*\]$/
 export function pageSheet(css: string): string {
   const shared: string[] = []
   const light: string[] = []
   const dark: string[] = []
-  for (const { prelude, body } of rules(css)) {
+  for (const { prelude, body } of scan(css).rules) {
     const parts = prelude.split(',').map((part) => part.trim())
     const schemes = parts.map((part) => SCHEME.exec(part)?.[1])
     if (!schemes.every(Boolean)) {
