@@ -12,6 +12,7 @@ export type {
   RemoteNote,
   RemoteSession,
   RemoteSpace,
+  Seat,
   Seats,
   SharedItem,
   SharedTree,

@@ -8,7 +8,6 @@ export {
   hasOwnLink,
   isShared,
   isSharedItem,
-  isWebNote,
   managesSpace,
   mayLeaveShared,
   mayCarryBetween,
