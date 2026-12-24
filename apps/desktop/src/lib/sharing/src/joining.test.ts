@@ -501,6 +501,18 @@ describe('the asking behind a wait', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(world.asked.length - asks).toBe(20)
   })
+  test('is slower step by step after them: 20 s, 40 s, 80 s, then every 2 min', async () => {
+    await vi.advanceTimersByTimeAsync(120_000)
+    const gaps: number[] = []
+    for (let gap = 0, asks = world.asked.length; gaps.length < 5; gap += 1) {
+      await vi.advanceTimersByTimeAsync(1000)
+      if (world.asked.length === asks) continue
+      asks = world.asked.length
+      gaps.push(gap + 1)
+      gap = -1
+    }
+    expect(gaps).toEqual([20, 40, 80, 120, 120])
+  })
   test('is a few dozen asks in an hour, not a thousand', async () => {
     const asks = world.asked.length
     await vi.advanceTimersByTimeAsync(3_600_000)
