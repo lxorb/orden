@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { Disk, memoryStorage } from '../../../../test/disk'
 import { fakeLocks } from '../../../../test/fake-locks'
-import { endLife, firstStart, onlyNames } from '../../../../test/window-lives'
+import { endLife, firstStart, nothingKept, onlyNames } from '../../../../test/window-lives'
 
 const disk = new Disk()
 const held = {
@@ -103,8 +103,7 @@ async function startAgain(meanwhile: () => unknown = () => undefined) {
 }
 beforeEach(async () => {
   await endLife(workspace)
-  localStorage.clear()
-  vi.stubGlobal('indexedDB', new IDBFactory())
+  nothingKept()
   disk.reset()
   putBack()
   disk.folders.add(TWO)

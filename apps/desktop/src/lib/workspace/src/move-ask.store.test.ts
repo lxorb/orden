@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { memoryStorage } from '../../../../test/disk'
-import { firstStart } from '../../../../test/window-lives'
+import { firstStart, nothingKept } from '../../../../test/window-lives'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
@@ -39,7 +39,7 @@ async function opened() {
   return { ...one, tab }
 }
 beforeEach(() => {
-  localStorage.clear()
+  nothingKept()
   disk.reset()
   disk.folders.add(WORK.root).add(HOME.root)
   disk.files.set(PLAN, '# Plan\n')

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { endLife, firstStart } from '../window-lives'
+import { endLife, firstStart, nothingKept } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
@@ -21,7 +21,7 @@ test('a canvas that no longer reads is not reopened as a blank plane', async () 
   disk.current = new Disk()
   disk.current.files.set(BOARD, '{"nodes":[{"id":"a","type":"text","text":"precious"}],"edges":[]}')
   disk.current.files.set(PLAN, '# Plan\n')
-  localStorage.clear()
+  nothingKept()
   {
     const { workspace } = await import('../../src/lib/workspace/src/api')
     await firstStart(workspace)
@@ -59,7 +59,7 @@ test('a notebook that does not read is not opened as a blank one, nor put back a
   const broken = '{"nodes":[{"id":"a","type":"text","text":"precious"}],"edges":[],}'
   disk.current.files.set(LECTURE, broken)
   disk.current.files.set(PLAN, '# Plan\n')
-  localStorage.clear()
+  nothingKept()
   vi.resetModules()
   {
     const { workspace } = await import('../../src/lib/workspace/src/api')
