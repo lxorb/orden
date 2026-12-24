@@ -38,7 +38,7 @@
   <div class="orden-setting">
     {@render mark(null, FolderOpen)}
     <span class="name">Import a folder</span>
-    <span class="pair">
+    <span class="pair orden-acts">
       <button
         class="orden-chip"
         type="button"
@@ -203,7 +203,7 @@
   <div class="orden-setting">
     {@render mark(null, FolderOpen)}
     <span class="name">Another app</span>
-    <span class="pair">
+    <span class="pair orden-acts">
       <button
         class="orden-chip"
         type="button"
@@ -253,9 +253,6 @@
     font-size: var(--text-sm);
   }
   .pair {
-    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
 </style>

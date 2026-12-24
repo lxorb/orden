@@ -15,7 +15,7 @@
 <div class="gate" in:fade={{ duration: dur(160) }}>
   <div class="card">
     <span class="mark"><Glyph {icon} /></span>
-    <h2 class="pass-title">{title}</h2>
+    <h2 class="orden-title">{title}</h2>
     {#if line}<p class="line">{line}</p>{/if}
     {@render children?.()}
   </div>

@@ -33,4 +33,4 @@
   bind:value={again}
   oninput={typed}
 />
-{#if said}<p class="pass-wrong" role="alert">{said}</p>{/if}
+{#if said}<p class="orden-wrong" role="alert">{said}</p>{/if}

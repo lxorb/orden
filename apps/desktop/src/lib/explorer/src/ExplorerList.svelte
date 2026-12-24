@@ -355,7 +355,7 @@
               {:else}
                 <span class="orden-row-label" dir="auto">{view.search ? nameOf(entry.name) : entry.name}</span>
                 {#if view.search && folderOf(entry.name)}
-                  <span class="where" dir="auto">{folderOf(entry.name)}</span>
+                  <span class="where orden-one-line" dir="auto">{folderOf(entry.name)}</span>
                 {/if}
               {/if}
             </span>
@@ -455,11 +455,8 @@
     display: none;
     flex: none;
     max-width: 45%;
-    overflow: hidden;
     color: var(--muted);
     font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .list.searching.narrow {
     --columns: minmax(0, 1fr) 5rem;

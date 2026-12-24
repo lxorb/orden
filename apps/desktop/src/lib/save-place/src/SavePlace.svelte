@@ -99,7 +99,7 @@
         oninput={() => (cursor = 0)}
         autofocus
       />
-      <ul class="found">
+      <ul class="found orden-plain-list">
         {#each matches as option, index (option.id)}
           <li>
             <button
@@ -110,7 +110,7 @@
               onclick={() => pick(index)}
             >
               {#if option.space}
-                <span class="space"><SpaceMark {...option.space} /></span>
+                <span class="space orden-initial"><SpaceMark {...option.space} /></span>
               {:else if option.mark}
                 <FileMark mark={option.mark} path={option.id} />
               {/if}
@@ -122,7 +122,7 @@
     {:else if place}
       <button type="button" class="orden-field where" aria-label="Save to" onclick={() => (choosing = true)}>
         {#if place.space}
-          <span class="space"><SpaceMark {...place.space} /></span>
+          <span class="space orden-initial"><SpaceMark {...place.space} /></span>
         {:else if place.mark}
           <FileMark mark={place.mark} path={place.id} />
         {/if}
@@ -166,19 +166,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .found {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
   .space {
-    display: grid;
-    place-items: center;
-    width: var(--icon-md);
-    height: var(--icon-md);
-    flex: none;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
     color: var(--muted);
   }
   .row {

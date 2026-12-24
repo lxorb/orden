@@ -52,7 +52,7 @@
 
 <ul
   {id}
-  class="orden-layer suggest"
+  class="orden-layer suggest orden-plain-list"
   role="listbox"
   aria-label={label}
   transition:fly={{ y: -4, duration: dur(130), easing: cubicOut }}
@@ -74,7 +74,7 @@
         }}
       >
         {@render lead?.(value)}
-        <span class="words"
+        <span class="words orden-one-line"
           >{#each parts as part, at (at)}{#if part.hit}<span class="matched">{part.text}</span
               >{:else}{part.text}{/if}{/each}
           {#if after}<span class="aside">{after}</span>{/if}</span
@@ -94,9 +94,6 @@
     z-index: var(--z-popover);
     max-height: 15em;
     overflow-y: auto;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   button {
     width: 100%;
@@ -123,10 +120,6 @@
   }
   .words {
     flex: 1;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .aside {
     margin-inline-start: var(--space-2);

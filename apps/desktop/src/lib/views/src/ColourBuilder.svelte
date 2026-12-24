@@ -37,7 +37,7 @@
 
 {#if rules === null}
   <div class="row">
-    <code class="kept">{written}</code>
+    <code class="kept orden-one-line">{written}</code>
     <Remove onclick={() => kit.change(setViewOrden, { colour: undefined })} />
   </div>
 {:else}
@@ -45,7 +45,7 @@
     <div class="row">
       <ToneDot tone={rule.tone} ontone={(tone: string | null) => change(at, { ...rule, tone: tone ?? '1' })} />
       {#if 'kept' in shown}
-        <code class="kept">{rule.when}</code>
+        <code class="kept orden-one-line">{rule.when}</code>
       {:else if 'property' in shown}
         <ConditionRow
           base={live.base}
@@ -71,11 +71,8 @@
   }
   .kept {
     grid-column: 2 / 5;
-    overflow: hidden;
     color: var(--muted-strong);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

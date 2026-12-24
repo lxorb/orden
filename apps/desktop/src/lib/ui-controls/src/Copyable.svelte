@@ -18,7 +18,7 @@
 
 <div class="copyable">
   {#if label}<span class="label">{label}</span>{/if}
-  <code class="value" dir="ltr" class:plain class:off={disabled}>{value}</code>
+  <code class="value orden-one-line" dir="ltr" class:plain class:off={disabled}>{value}</code>
   {#if !plain}<CopyButton {value} {word} {disabled} />{/if}
 </div>
 
@@ -39,7 +39,6 @@
   }
   .value {
     flex: 1;
-    min-width: 0;
     padding: 6px 10px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
@@ -48,9 +47,6 @@
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: 1.6;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .value.off {
     color: var(--muted);

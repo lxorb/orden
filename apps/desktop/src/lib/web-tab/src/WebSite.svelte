@@ -108,7 +108,7 @@
       onclick={() => (showingCertificate = !showingCertificate)}
     >
       {@render how()}
-      <svg class="chevron" class:open={showingCertificate} viewBox="0 0 24 24" aria-hidden="true">
+      <svg class="chevron orden-stroked" class:open={showingCertificate} viewBox="0 0 24 24" aria-hidden="true">
         {#each ChevronRight as [tag, attrs], index (index)}
           <svelte:element this={tag} {...attrs} />
         {/each}
@@ -121,7 +121,7 @@
   {#if showingCertificate}
     <section class="certificate" aria-label="Certificate">
       {#if certificate && shown}
-        <ol class="chain" aria-label="Certificate chain">
+        <ol class="chain orden-plain-list" aria-label="Certificate chain">
           {#each certificate.chain as link, index (index)}
             <li>
               <button
@@ -172,7 +172,7 @@
   {/if}
 
   {#if decided.length}
-    <ul class="grants">
+    <ul class="grants orden-plain-list">
       {#each decided as ask (ask)}
         <li>
           <span>{ASK_NAMES[ask]}</span>
@@ -238,11 +238,7 @@
     flex: none;
     width: var(--icon-sm);
     height: var(--icon-sm);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     color: var(--text-muted);
     transition: transform var(--dur-fast) var(--ease-out);
   }
@@ -259,9 +255,6 @@
     gap: var(--space-2);
   }
   .chain {
-    margin: 0;
-    padding: 0;
-    list-style: none;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -337,9 +330,6 @@
     line-height: 1.6;
   }
   .grants {
-    margin: 0;
-    padding: 0;
-    list-style: none;
     display: flex;
     flex-direction: column;
     gap: var(--space-1);

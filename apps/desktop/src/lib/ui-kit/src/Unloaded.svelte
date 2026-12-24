@@ -5,7 +5,7 @@
 </script>
 
 <div class="unloaded" class:card role="alert">
-  <p>Could not load.</p>
+  <p class="orden-quiet">Could not load.</p>
   <button class="orden-button is-quiet" type="button" onclick={() => (onretry ? onretry() : reloading.again())}
     >{reloading.stuck && !onretry ? 'Reload' : 'Retry'}</button
   >
@@ -33,10 +33,7 @@
     pointer-events: auto;
   }
   p {
-    margin: 0;
-    color: var(--muted);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
   }
   .card p {
     color: var(--text);

@@ -5,7 +5,7 @@
 </script>
 
 <svg
-  class="sound"
+  class="sound orden-stroked"
   viewBox="0 0 14 14"
   role="img"
   aria-label={muted ? 'Muted' : 'Playing audio'}
@@ -20,11 +20,7 @@
     width: var(--icon-sm);
     height: var(--icon-sm);
     flex: none;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.1;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     opacity: 0.75;
   }
 </style>

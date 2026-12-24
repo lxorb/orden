@@ -69,7 +69,7 @@
             <span class="count">{group.todos.length}</span>
           </h2>
         {/if}
-        <ul class="rows" data-todos-list>
+        <ul class="rows orden-plain-list" data-todos-list>
           {#each lists[at] ?? [] as todo (todo.id)}
             <li>
               <TodoRow {todo} column={group.key} {rows} />
@@ -149,9 +149,6 @@
     color: var(--danger);
   }
   .rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);

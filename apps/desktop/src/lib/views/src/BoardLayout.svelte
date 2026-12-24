@@ -592,7 +592,7 @@
 
   {#if hiddenGroups.length && !phone}
     <div class="hidden" role="group" aria-label="Hidden groups">
-      <p class="hidden-head">Hidden groups</p>
+      <p class="hidden-head orden-quiet">Hidden groups</p>
       {#each hiddenGroups as group (groupName(group.key))}
         {@const tone = toneOfGroup(group)}
         <button
@@ -603,7 +603,7 @@
             carryTo(row, takenBy(property, from), group, undefined, group.rows.length)}
           onclick={() => kit.change(setHidden, groupName(group.key), false)}
         >
-          <span class="tag" class:toned={tone !== null} style:--pill={tone}>{columnName(group)}</span>
+          <span class="tag orden-one-line" class:toned={tone !== null} style:--pill={tone}>{columnName(group)}</span>
           <span class="count">{group.rows.length}</span>
         </button>
       {/each}
@@ -797,11 +797,8 @@
     display: flex;
     align-items: center;
     height: var(--row-height);
-    margin: 0;
     padding: 0 var(--space-3);
-    color: var(--muted);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
   }
   .hidden-row {
     display: flex;
@@ -827,14 +824,10 @@
     box-shadow: inset 0 0 0 1px var(--accent);
   }
   .tag {
-    min-width: 0;
-    overflow: hidden;
     padding: 1px var(--space-2);
     border-radius: var(--radius-sm);
     background: var(--surface-3);
     color: var(--text-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .tag.toned {
     background: color-mix(in srgb, var(--pill) 22%, transparent);

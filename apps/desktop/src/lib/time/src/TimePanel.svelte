@@ -50,7 +50,7 @@
       <div class="what">
         <button
           type="button"
-          class="name"
+          class="name orden-one-line"
           aria-haspopup="listbox"
           aria-expanded={switching !== null}
           title="Change activity"
@@ -164,7 +164,6 @@
   .name {
     max-width: 100%;
     padding: 0;
-    overflow: hidden;
     border: none;
     background: none;
     color: var(--text-strong);
@@ -172,8 +171,6 @@
     font-size: var(--text-row);
     font-weight: var(--weight-strong);
     text-align: start;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     cursor: default;
   }
   @media (hover: hover) {

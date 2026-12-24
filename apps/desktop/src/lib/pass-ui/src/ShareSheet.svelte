@@ -201,18 +201,18 @@
 
 {#snippet safety(found: Person | undefined, match: (found: Person) => void)}
   {#if found?.code === null}
-    <p class="pass-quiet" data-safety>They have not set up Pass yet. Confirm them here once they have.</p>
+    <p class="orden-quiet" data-safety>They have not set up Pass yet. Confirm them here once they have.</p>
   {:else if found}
     {#if found.known === 'changed'}
-      <p class="pass-wrong" role="alert" data-changed>
+      <p class="orden-wrong" role="alert" data-changed>
         Their key is not the one this device knew. Check their safety code with them again.
       </p>
     {/if}
     <p class="safety" data-safety>
-      <span class="pass-quiet">Safety code</span>
+      <span class="orden-quiet">Safety code</span>
       <code dir="ltr">{found.code}</code>
       {#if found.known === 'confirmed'}
-        <span class="pass-quiet" data-matched>Checked</span>
+        <span class="orden-quiet" data-matched>Checked</span>
       {:else}
         <button class="orden-button is-soft" type="button" disabled={doing.busy} onclick={() => match(found)}
           >Codes match</button
@@ -228,7 +228,7 @@
   {/snippet}
   <div class="share">
     {#if !signedIn}
-      <p class="pass-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
+      <p class="orden-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
     {:else if vault}
       {#if managing}
         <form class="invite" onsubmit={invited}>
@@ -253,7 +253,7 @@
         </form>
         {@render safety(now.person, (found) => void matched(now, found))}
         {#if now.person?.code}
-          <p class="pass-quiet">
+          <p class="orden-quiet">
             {now.person.known === 'confirmed'
               ? 'Pass gives them the vault’s key when you invite them.'
               : 'Read it to them. Only once you press Codes match does Pass give them the vault’s key.'}
@@ -320,7 +320,7 @@
             {/if}
           </div>
         {:else}
-          <p class="pass-quiet empty">{now.reading ? 'Reading…' : 'Only you'}</p>
+          <p class="orden-quiet empty">{now.reading ? 'Reading…' : 'Only you'}</p>
         {/each}
       </div>
 
@@ -334,12 +334,12 @@
           />
         </div>
       {:else if hidesPasswords(vault)}
-        <p class="pass-quiet">Passwords in this vault are hidden from you.</p>
+        <p class="orden-quiet">Passwords in this vault are hidden from you.</p>
       {/if}
 
-      {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
+      {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
 
-      <div class="pass-buttons">
+      <div class="orden-acts">
         {#if owning}
           <button
             class="orden-button is-quiet"

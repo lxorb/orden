@@ -125,7 +125,7 @@
         <button type="button" class="orden-glyph step" aria-label="Previous" title="Previous" onclick={() => step(-1)}
           ><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg></button
         >
-        <span class="title">{titled}</span>
+        <span class="title orden-one-line">{titled}</span>
         <button type="button" class="orden-glyph step" aria-label="Next" title="Next" onclick={() => step(1)}
           ><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg></button
         >
@@ -245,11 +245,8 @@
   }
   .title {
     padding: 0 var(--space-1);
-    overflow: hidden;
     color: var(--text-strong);
     font-weight: var(--weight-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .ends {
     display: flex;

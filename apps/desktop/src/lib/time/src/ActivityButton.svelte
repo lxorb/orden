@@ -29,7 +29,7 @@
   onclick={() => (open = !open)}
 >
   {#if value !== null}<ActivityMark activity={value} size={18} />{/if}
-  <span class="name" class:none={value === null} dir="auto">{nameOf(value, placeholder)}</span>
+  <span class="name orden-one-line" class:none={value === null} dir="auto">{nameOf(value, placeholder)}</span>
   <svg class="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" /></svg>
 </button>
 {#if open && button}
@@ -70,12 +70,6 @@
   }
   .start .chevron {
     stroke: currentColor;
-  }
-  .name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .none {
     color: var(--muted-strong);

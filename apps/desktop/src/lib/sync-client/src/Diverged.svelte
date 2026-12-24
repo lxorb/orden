@@ -89,7 +89,7 @@
   {@const head = `diverged-${whose}`}
   <section class="card side" aria-labelledby={head}>
     <header id={head}>
-      <span class="device">
+      <span class="device orden-one-line">
         {whose === 'mine' ? `This ${side.device}` : side.device}
       </span>
       <time datetime={new Date(side.at).toISOString()}>{when(side.at, 'short')}</time>
@@ -102,7 +102,7 @@
         {#if side.file.picture}
           <img src={side.file.picture} alt="" draggable="false" />
         {/if}
-        <span class="called">{side.file.name}</span>
+        <span class="called orden-one-line">{side.file.name}</span>
         <span class="size">{readableSize(side.file.size)}</span>
       </div>
     {:else}
@@ -144,10 +144,6 @@
   }
   .device {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-weight: var(--weight-strong);
     color: var(--text-strong);
     unicode-bidi: isolate;
@@ -207,11 +203,6 @@
     max-height: 10rem;
     object-fit: contain;
     border-radius: var(--radius-row);
-  }
-  .file .called {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .file .size {
     color: var(--muted);

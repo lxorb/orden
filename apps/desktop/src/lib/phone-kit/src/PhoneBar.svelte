@@ -39,7 +39,7 @@
               <svg viewBox="0 0 13 13" aria-hidden="true"><path d={tab.mark} /></svg>
               {#if tab.dot}<span class="dot" aria-hidden="true"></span>{/if}
             </span>
-            <span class="label">{tab.label}</span>
+            <span class="label orden-one-line">{tab.label}</span>
           </button>
         {/each}
       </nav>
@@ -120,9 +120,6 @@
   }
   .label {
     max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .add {
     position: absolute;

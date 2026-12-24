@@ -34,7 +34,7 @@
     {:else}
       <h2 class="orden-section">{group.label}</h2>
     {/if}
-    <ul class="card" aria-label={group.label}>
+    <ul class="card orden-plain-list" aria-label={group.label}>
       {#each group.list as place (place.key)}
         {@const rule = time.ruleFor(group.lane, place.key)}
         {@const named = group.lane === 'app' ? appName(place.key, place.name) : place.name}
@@ -64,11 +64,6 @@
   .lanes {
     width: 100%;
     margin-bottom: var(--space-4);
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .place {
     --bar: color-mix(in srgb, var(--tint) 14%, transparent);

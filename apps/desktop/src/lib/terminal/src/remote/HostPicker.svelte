@@ -111,7 +111,7 @@
     transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
   >
     {#each shown as { host, head, parted, at } (host.id)}
-      {#if parted && !typed}<hr />{/if}
+      {#if parted && !typed}<hr class="orden-rule" />{/if}
       {#if head && !typed}
         <p class="head" role="none" oncontextmenu={(event) => aboutGroup(event, head)}>
           <span>{head}</span><button class="all" tabindex="-1" onclick={() => hostPicker.chooseGroup(head)}
@@ -205,11 +205,6 @@
   .all:hover {
     background: var(--surface-hover);
     color: var(--text-strong);
-  }
-  hr {
-    margin: var(--space-1);
-    border: none;
-    border-top: 1px solid var(--line);
   }
   button:focus-visible {
     outline-offset: -1px;

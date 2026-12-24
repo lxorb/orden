@@ -27,7 +27,7 @@
     </form>
   {/if}
 
-  <div class="rows">
+  <div class="rows orden-acts">
     <button class="orden-button is-quiet" onclick={() => asking.answer(question.id, null)}> Dismiss </button>
     {#if question.kind === 'text'}
       <button class="orden-button" onclick={() => asking.answer(question.id, typed)}> Send </button>
@@ -68,10 +68,7 @@
     min-width: 0;
   }
   .rows {
-    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
     margin-top: var(--space-2);
   }
 </style>

@@ -198,7 +198,7 @@
         {/each}
       </div>
     {:else if typed}
-      <div class="none found">
+      <div class="none orden-nothing">
         <Mascot mood="shrug" size={32} />
         <p>Nothing found</p>
       </div>
@@ -311,14 +311,5 @@
     padding: var(--space-4) var(--row-pad);
     color: var(--muted);
     font-size: var(--text-sm);
-  }
-  .found {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .found p {
-    margin: 0;
   }
 </style>

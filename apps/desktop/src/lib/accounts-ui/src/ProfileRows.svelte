@@ -98,8 +98,8 @@
       <span class="edit" aria-hidden="true"><Mark node={Pencil} /></span>
     </span>
     <span class="who">
-      <b>{account.name ?? ''}</b>
-      {#if user.email}<small>{user.email}</small>{/if}
+      <b class="orden-one-line">{account.name ?? ''}</b>
+      {#if user.email}<small class="orden-one-line">{user.email}</small>{/if}
     </span>
   </div>
 
@@ -148,20 +148,14 @@
     gap: 2px;
   }
   .who b {
-    overflow: hidden;
     font-family: var(--font-ui);
     font-size: 20px;
     font-weight: var(--weight-strong);
     color: var(--text-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .who small {
-    overflow: hidden;
     font-size: var(--text-sm);
     color: var(--muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .picture {
     position: relative;

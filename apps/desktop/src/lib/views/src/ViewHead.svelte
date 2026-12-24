@@ -248,7 +248,7 @@
               oncontextmenu={(event) => menus.tab(event, at)}
             >
               <svg viewBox="0 0 13 13" aria-hidden="true"><path d={LAYOUT_MARKS[layoutOf(one.type)]} /></svg>
-              <span class="words">{one.name || title}</span>
+              <span class="words orden-one-line">{one.name || title}</span>
             </button>
           {/if}
         {/each}
@@ -280,7 +280,7 @@
     {:else}
       <div class="tool named">
         <button type="button" class="name" onclick={menus.name} oncontextmenu={menus.name}>
-          <span class="words">{viewTitle(kit, title)}</span>
+          <span class="words orden-one-line">{viewTitle(kit, title)}</span>
           <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M3.8 5.2l2.7 2.7 2.7-2.7" /></svg>
         </button>
         {@render layer(true)}
@@ -357,12 +357,6 @@
     .name:hover {
       background: var(--surface-hover);
     }
-  }
-  .words {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .head svg {
     flex: none;

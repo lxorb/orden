@@ -39,7 +39,7 @@
     <div class="top">
       {#if back}
         <button class="back" type="button" onclick={back}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           Back
         </button>
       {/if}
@@ -111,11 +111,7 @@
   .back svg {
     width: 20px;
     height: 20px;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 2.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .body {
     display: flex;

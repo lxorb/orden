@@ -135,7 +135,7 @@
             aria-label="Remove"
             onclick={() => kept.set({ groups: settings.groups.filter((one) => one !== group) })}
           >
-            <svg viewBox="0 0 13 13"><path d={DROP_MARK} /></svg>
+            <svg class="orden-stroked" viewBox="0 0 13 13"><path d={DROP_MARK} /></svg>
           </button>
         </div>
       {/each}
@@ -146,7 +146,7 @@
           onclick={() =>
             kept.set({ groups: [...settings.groups, { query: '', colour: colourAfter(settings.groups.length) }] })}
         >
-          <svg class="orden-row-mark" viewBox="0 0 13 13"><path d={ADD_MARK} /></svg>
+          <svg class="orden-row-mark orden-stroked" viewBox="0 0 13 13"><path d={ADD_MARK} /></svg>
           <span class="orden-row-label">Colour a group</span>
         </button>
       {/if}
@@ -182,7 +182,7 @@
             aria-label={playing ? 'Pause' : 'Play'}
             onclick={onplay}
           >
-            <svg viewBox="0 0 13 13" class:filled={!playing}>
+            <svg class="orden-stroked" viewBox="0 0 13 13" class:filled={!playing}>
               <path d={playing ? PAUSE_MARK : PLAY_MARK} />
             </svg>
           </button>
@@ -221,7 +221,7 @@
     aria-pressed={open}
     onclick={() => onopen(!open)}
   >
-    <svg viewBox="0 0 13 13"><path d={CARD_MARK} /></svg>
+    <svg class="orden-stroked" viewBox="0 0 13 13"><path d={CARD_MARK} /></svg>
   </button>
 </div>
 
@@ -330,11 +330,7 @@
   svg {
     width: var(--icon-md);
     height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   svg.filled {
     fill: currentColor;

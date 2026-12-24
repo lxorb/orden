@@ -185,7 +185,7 @@
       onkeydown={onPopKey}
       transition:fly={{ y: 32, duration: dur(220), easing: cubicOut }}
     >
-      <p class="heading">{label}</p>
+      <p class="heading orden-quiet">{label}</p>
       {@render picker()}
     </div>
   {:else if open}
@@ -310,11 +310,8 @@
   }
   .heading {
     align-self: stretch;
-    margin: 0;
     padding: 14px 20px 0;
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-    color: var(--muted);
   }
 </style>

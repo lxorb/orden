@@ -118,7 +118,7 @@
 <AgentLog {pane} {grant} />
 
 {#if !sidebars(grant)}
-  <p class="connected">
+  <p class="connected orden-quiet">
     It connects over MCP and manages its own permissions there: Orden asks it nothing. Your spaces, blocked sites and
     limits below still hold.
   </p>
@@ -272,11 +272,8 @@
     font-size: var(--text-base);
   }
   .connected {
-    margin: 0;
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
     line-height: 1.5;
-    color: var(--muted);
   }
   .trifecta {
     display: flex;

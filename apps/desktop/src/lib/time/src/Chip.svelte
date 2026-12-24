@@ -15,7 +15,7 @@
   {onclick}
 >
   {#if activity !== null}<ActivityMark {activity} size={14} />{/if}
-  <span class="name" dir="auto">{nameOf(activity, 'Choose activity')}</span>
+  <span class="name orden-one-line" dir="auto">{nameOf(activity, 'Choose activity')}</span>
 </button>
 
 <style>
@@ -47,11 +47,5 @@
     background: none;
     color: var(--muted-strong);
     font-weight: var(--weight-row);
-  }
-  .name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

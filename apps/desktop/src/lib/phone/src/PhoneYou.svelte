@@ -8,7 +8,7 @@
 </script>
 
 {#if arriving.showing}
-  <span class="coming" transition:fade={{ duration: dur(160) }} role="status" aria-live="polite">
+  <span class="coming orden-one-line" transition:fade={{ duration: dur(160) }} role="status" aria-live="polite">
     {arriving.said}
   </span>
 {/if}
@@ -63,13 +63,9 @@
     }
   }
   .coming {
-    min-width: 0;
     margin-inline-start: auto;
-    overflow: hidden;
     color: var(--muted);
     font-size: var(--text-xs);
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .coming + .you {
     margin-inline-start: 0;

@@ -78,7 +78,7 @@
     {#if bubble.logins.length + bubble.cards.length + bubble.identities.length === 0}
       <p class="which">Nothing in Pass for this site yet.</p>
     {/if}
-    <div class="rows">
+    <div class="rows orden-acts">
       <button class="orden-button is-quiet" onclick={() => opened(bubble.tab)}> Open Pass </button>
       {#if bubble.alias}
         <button class="orden-button is-quiet" onclick={() => orSaid(autofill.alias(bubble.tab))}> Use an alias </button>
@@ -90,7 +90,7 @@
   {:else if bubble?.kind === 'unlock'}
     <p class="what">Pass is locked</p>
     <p class="which">Unlock Pass to fill this page.</p>
-    <div class="rows">
+    <div class="rows orden-acts">
       <button class="orden-button" onclick={() => opened(bubble.tab)}>Unlock Pass</button>
     </div>
   {:else if bubble?.kind === 'save'}
@@ -100,7 +100,7 @@
     <p class="which">
       {bubble.username ? `${bubble.username} on ${bubble.site}` : bubble.site}
     </p>
-    <div class="rows">
+    <div class="rows orden-acts">
       {#if !bubble.update}
         <button class="orden-button is-quiet" onclick={() => autofill.never(bubble.tab)}> Never for this site </button>
       {/if}
@@ -111,7 +111,7 @@
     </div>
   {:else if bubble?.kind === 'signing'}
     <p class="what">Signing in as {bubble.name}…</p>
-    <div class="rows">
+    <div class="rows orden-acts">
       <button class="orden-button" onclick={() => autofill.stop(bubble.tab)}>Stop</button>
     </div>
   {/if}
@@ -166,10 +166,7 @@
     font-size: var(--text-sm);
   }
   .rows {
-    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
     margin-top: var(--space-2);
   }
 </style>

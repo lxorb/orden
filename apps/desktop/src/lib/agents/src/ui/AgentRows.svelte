@@ -39,9 +39,9 @@
       >
         <Spark colour={one.colour} turning={one.acting} paused={one.stopped} />
         <span class="orden-row-label">
-          <span class="name">{one.name}</span>
+          <span class="name orden-one-line">{one.name}</span>
           {#if one.asking}
-            <span class="asking">{one.asking}</span>
+            <span class="asking orden-one-line">{one.asking}</span>
           {/if}
         </span>
         {#if one.asks}
@@ -72,9 +72,6 @@
   }
   .name,
   .asking {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     unicode-bidi: isolate;
   }
   .asking {

@@ -131,7 +131,7 @@
       {#each crumbs as crumb, index (crumb.path)}
         {#if index > 0}<span class="step" aria-hidden="true">›</span>{/if}
         <button
-          class="crumb"
+          class="crumb orden-one-line"
           class:is-here={index === crumbs.length - 1}
           use:dropOver={(event) => over(event, view, crumb.path)}
           ondrop={(event) => dropInto(view, event, crumb.path)}
@@ -227,15 +227,12 @@
     max-width: 16rem;
     padding: 0 var(--space-2);
     height: 100%;
-    overflow: hidden;
     border: none;
     border-radius: var(--radius-row);
     background: none;
     color: var(--muted-strong);
     font: inherit;
     font-size: var(--text-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
     unicode-bidi: isolate;
   }
   @media (hover: hover) {

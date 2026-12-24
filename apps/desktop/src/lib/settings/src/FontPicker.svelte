@@ -101,6 +101,7 @@
     >
       {#each shown as one, at (one.name)}
         <li
+          class="orden-one-line"
           id={`${id}-${at}`}
           role="option"
           aria-selected={one.name === value}
@@ -142,9 +143,6 @@
     color: var(--text);
     font-size: var(--text-base);
     line-height: 20px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     cursor: default;
   }
   .list li.cursor {

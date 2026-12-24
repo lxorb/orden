@@ -559,7 +559,7 @@
     />
 
     {#if page.notice !== null}
-      <p class="waiting" transition:fade={{ duration: dur(140) }}>
+      <p class="waiting orden-quiet" transition:fade={{ duration: dur(140) }}>
         {page.notice}
       </p>
     {/if}
@@ -758,11 +758,8 @@
     background: var(--bg);
   }
   .waiting {
-    margin: 0;
     padding: var(--space-1) var(--space-3);
-    color: var(--muted);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
   }
   .unplayable {
     display: flex;

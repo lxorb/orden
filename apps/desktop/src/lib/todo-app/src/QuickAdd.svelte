@@ -31,7 +31,7 @@
 </script>
 
 <form class="quick" onsubmit={add} data-todos-quick-sheet>
-  <h2>Add a todo</h2>
+  <h2 class="orden-title">Add a todo</h2>
   <TodoField
     bind:this={field}
     bind:input
@@ -49,12 +49,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-  }
-  h2 {
-    margin: 0;
-    color: var(--text-strong);
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
   }
   .hint {
     margin: 0;

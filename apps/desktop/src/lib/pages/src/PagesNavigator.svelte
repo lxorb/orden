@@ -210,7 +210,7 @@
       <p class="none">No headings</p>
     {/if}
     <ul
-      class="sheets"
+      class="sheets orden-plain-list"
       bind:this={list}
       style:padding-block="{view.above}px {view.below}px"
       onfocusin={held}
@@ -271,9 +271,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
     gap: var(--space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
     position: relative;
   }
   .navigator li.away {

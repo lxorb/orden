@@ -88,7 +88,7 @@
     {/if}
 
     {#if joining.error}
-      <p class="wrong" transition:fade={{ duration: dur(140) }}>{joining.error}</p>
+      <p class="wrong orden-wrong" transition:fade={{ duration: dur(140) }}>{joining.error}</p>
     {/if}
   </div>
 {/if}
@@ -142,32 +142,10 @@
       animation: none;
     }
   }
-  input {
-    width: 100%;
-    min-height: var(--row-height);
-    padding: var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--bg);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-base);
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
-  }
-  input::placeholder {
-    color: var(--muted);
-  }
   .actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-2);
-  }
-  .wrong {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--danger);
   }
   :global([data-touch]) .panel {
     padding-bottom: max(var(--space-5), calc(var(--space-5) + var(--inset-bottom) - var(--keyboard)));
