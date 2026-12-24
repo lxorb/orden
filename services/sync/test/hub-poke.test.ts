@@ -88,6 +88,21 @@ describe('a poke', () => {
       ])
     }
   })
+  test('reaches somebody who asked to join, once they are let in', async () => {
+    const asking = await computer(env, running, 'one@example.com', 'One')
+    env.db
+      .prepare(
+        `insert into space_requests (space_id, email, role, created_at)
+         values (?, 'one@example.com', 'read', 1)`,
+      )
+      .run(space)
+    const path = `/v1/spaces/${space}/share/requests/one@example.com`
+    await call(env, path, { method: 'POST', token: laptop.token })
+    expect(asking.socket.take()).toEqual([
+      { t: 'poke', space, seq: 0 },
+      { t: 'chats', space },
+    ])
+  })
   test('reaches no guest a link has not let in yet', async () => {
     env.db.prepare(`insert into guests (id, name, created_at) values ('guest-2', 'Wren', 1)`).run()
     env.db
