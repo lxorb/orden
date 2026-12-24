@@ -18,12 +18,7 @@
         asking.answer(question.id, typed)
       }}
     >
-      <input
-        class="orden-input"
-        bind:value={typed}
-        placeholder={question.placeholder ?? ''}
-        aria-label={question.message}
-      />
+      <input bind:value={typed} placeholder={question.placeholder ?? ''} aria-label={question.message} />
     </form>
   {/if}
 
