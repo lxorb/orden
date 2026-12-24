@@ -42,6 +42,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
             if app.until(SHOWN, 60) is not True:
                 raise SystemExit("the window was never shown")
             if after == "loaded":
+                app.launched()
                 app.space("Quitting")
                 kinds = app.eval(LOAD % json.dumps(url), 60)
                 if app.until(LOADED, 60) is not True:
