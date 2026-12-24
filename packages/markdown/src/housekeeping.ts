@@ -1,4 +1,4 @@
-const FOLDERS: ReadonlySet<string> = new Set([
+export const HOUSEKEEPING_FOLDERS: ReadonlySet<string> = new Set([
   '.obsidian',
   '.orden',
   '.trash',
@@ -34,5 +34,5 @@ const MADE = /^(?:\._|~\$|\.trash-\d|\.(?:trashed|pending)-\d+-)|\.orden\.tmp$/
 export function isHousekeeping(path: string): boolean {
   const parts = path.toLowerCase().split('/')
   const name = parts.pop() ?? ''
-  return FILES.has(name) || MADE.test(name) || parts.some((part) => FOLDERS.has(part) || MADE.test(part))
+  return FILES.has(name) || MADE.test(name) || parts.some((part) => HOUSEKEEPING_FOLDERS.has(part) || MADE.test(part))
 }

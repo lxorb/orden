@@ -36,6 +36,7 @@ pub struct TreeOptions {
     pub show_hidden: bool,
     pub papers: bool,
     pub every: bool,
+    pub without: Vec<String>,
 }
 #[tauri::command(async)]
 pub fn read_tree(
@@ -95,6 +96,9 @@ fn walk(
                         Some(kind) => kind.is_dir(),
                         None => child.is_dir(),
                     };
+                if directory && options.without.contains(&name.to_lowercase()) {
+                    continue;
+                }
                 if directory {
                     room(left)?;
                     children.push(if in_the_space(space, &child) {
@@ -276,5 +280,15 @@ mod tests {
             panic!("a space larger than the tree was read anyway");
         };
         assert!(refused.contains("notes and folders"), "{refused}");
+    }
+    #[test]
+    fn a_folder_left_out_takes_no_room() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let here = dir.path();
+        std::fs::create_dir_all(here.join(".Git").join("objects")).expect("a repository");
+        orden_base::paths::put(here.join("Idea.md"), "").expect("a note");
+        let options = TreeOptions { show_hidden: true, without: vec![".git".into()], ..options() };
+        let whole = tree_at(here, here, &options, 1).expect("a tree");
+        assert_eq!(names(&whole.children), ["Idea.md"]);
     }
 }

@@ -1,5 +1,5 @@
 import { type Read, sentWas, type WroteOver } from '@orden/contracts'
-import { isHousekeeping } from '@orden/markdown/housekeeping'
+import { HOUSEKEEPING_FOLDERS, isHousekeeping } from '@orden/markdown/housekeeping'
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead } from '../../../platform/src/api'
 import { MOST_NOTE_BYTES } from '../web/commands'
@@ -38,19 +38,16 @@ export interface Found {
 }
 export type Below = { all: Found[] } | { some: Found[]; unread: string[] }
 export const isTheirs = ({ path, dir }: Found): boolean => !isHousekeeping(dir ? `${path}/` : path)
-export async function below(
-  root: string,
-  showHidden: boolean,
-  wanted: (one: Found) => boolean = () => true,
-): Promise<Below> {
-  const options = { every: true, papers: true, showHidden }
+export async function below(root: string, showHidden: boolean, onlyTheirs = false): Promise<Below> {
+  const without = onlyTheirs ? [...HOUSEKEEPING_FOLDERS] : []
+  const options = { every: true, papers: true, showHidden, without }
   const unread: string[] = []
   const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
   const walk = (node: Listed): Found[] => {
     if (node.unlisted) unread.push(node.path)
     return (node.children ?? []).flatMap((child) => {
       const one = { path: child.path.replace(/\\/g, '/').slice(base.length + 1), dir: child.is_dir }
-      return wanted(one) ? [one, ...walk(child)] : []
+      return onlyTheirs && !isTheirs(one) ? [] : [one, ...walk(child)]
     })
   }
   const found = walk(await invoke<Listed>('read_tree', { root, options }))

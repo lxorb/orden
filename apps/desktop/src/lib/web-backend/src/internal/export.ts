@@ -15,7 +15,7 @@ async function insideOf(root: string): Promise<{ all: Out[]; unread: string[] }>
     const all = (await folder.list()).map(({ path, entry }) => ({ path, dir: !entry.key }))
     return { all: all.filter(isTheirs).map((one) => ({ ...one, read: () => folder.read(one.path) })), unread: [] }
   }
-  const found = await below(root, true, isTheirs)
+  const found = await below(root, true, true)
   const { some, unread } = 'all' in found ? { some: found.all, unread: [] } : found
   const read = async (path: string) =>
     new Uint8Array(await crate<ArrayBuffer>('read_file', { path: joinPath(root, path) }))
