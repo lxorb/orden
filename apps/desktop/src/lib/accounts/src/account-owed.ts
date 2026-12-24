@@ -45,6 +45,10 @@ function over(owed: Kept, patch: AccountSettings, from: AccountSettings): Kept {
 }
 export const only = (settings: AccountSettings, names: readonly string[]): AccountSettings =>
   Object.fromEntries(Object.entries(settings).filter(([name]) => names.includes(name)))
+function apart({ patch, base }: Kept, from: AccountSettings): Kept | null {
+  const names = (Object.keys(patch) as Name[]).filter((name) => said(patch[name]) !== said(from[name]))
+  return names.length ? { patch: only(patch, names), base: only(base, names) } : null
+}
 export function heardSettings(): AccountSettings | undefined {
   const kept = stored(SETTINGS_HEARD)
   const who = account.known?.id
@@ -118,7 +122,8 @@ export class AccountOwed<N extends Name = Name> {
   send(patch: Pick<AccountSettings, N>): void {
     this.sends++
     if (account.noAccountForSure) return
-    this.keep(this.who, over(this.mine ?? { patch: {}, base: {} }, patch, heardSettings() ?? {}))
+    const owed = over(this.mine ?? { patch: {}, base: {} }, patch, heardSettings() ?? {})
+    this.keep(this.who, apart(owed, owed.base))
     if (account.me) void this.settle(account.me)
   }
   async settle(me: SignIn): Promise<void> {
@@ -142,15 +147,7 @@ export class AccountOwed<N extends Name = Name> {
   }
   private answered(who: string, kept: Kept, answer: AccountSettings | true): void {
     if (this.who !== who) return
-    const mine = this.mine ?? kept
-    const rest = Object.keys(mine.patch).filter(
-      (name) => said(mine.patch[name as Name]) !== said(kept.patch[name as Name]),
-    )
-    if (rest.length) {
-      this.keep(who, { patch: only(mine.patch, rest), base: only(mine.base, rest) })
-      return
-    }
-    this.keep(who, null)
+    this.keep(who, apart(this.mine ?? kept, kept.patch))
     if (answer !== true) this.take(answer)
   }
 }

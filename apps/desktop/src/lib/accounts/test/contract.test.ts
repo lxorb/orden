@@ -302,6 +302,10 @@ describe('a list or a map kept on the account', () => {
     ['nothing else asks the account', () => Promise.resolve()],
     ['the account is read', () => api.settings('token')],
     [
+      'another store takes its own',
+      () => Promise.resolve(new AccountOwed('orden:test-owed-other', ['vim'], () => undefined).receive({ vim: true })),
+    ],
+    [
       'another store sends its own',
       () => {
         const other = new AccountOwed('orden:test-owed-other', ['vim'], () => undefined)
@@ -312,14 +316,29 @@ describe('a list or a map kept on the account', () => {
   ])('changed on another device and then here, while %s, holds both changes', async (_, meanwhile) => {
     let mine: Record<string, unknown> = {}
     const owed = new AccountOwed('orden:test-owed-keys', ['shortcuts'], ({ shortcuts }) => (mine = shortcuts ?? {}))
-    server.settings = { shortcuts: { save: 'Mod-s' } }
+    server.settings = { shortcuts: { save: 'Mod-s', close: 'Mod-w' } }
     owed.receive(structuredClone(server.settings))
-    server.settings.shortcuts = { save: 'Mod-s', find: 'Mod-f' }
+    server.settings.shortcuts = { save: 'Mod-s', close: 'Mod-w', find: 'Mod-f' }
     await meanwhile()
     owed.send({ shortcuts: { save: 'Mod-s', open: 'Mod-o' } })
     await owed.settle(account.me!)
     expect(server.settings.shortcuts).toEqual({ save: 'Mod-s', find: 'Mod-f', open: 'Mod-o' })
     expect(mine).toEqual(server.settings.shortcuts)
+  })
+  test('chosen offline as it already was does not keep out what another device chose since', () => {
+    const owed = owing('orden:test-owed-same')
+    owed.receive({ preset: 'orden' })
+    server.offline = true
+    owed.send({ preset: 'orden' })
+    expect(owed.receive({ preset: 'vscode' })).toBe(true)
+  })
+  test('changed and saved while the account was read is not put back by that reading', async () => {
+    const owed = owing('orden:test-owed-read')
+    const asked = owed.sends
+    owed.send({ vim: true })
+    await owed.settle(account.me!)
+    expect(owed.standing).toBe(false)
+    expect(owed.take({ vim: false }, asked)).toBe(false)
   })
   test('changed offline and sent after a reload read newer settings still keeps the other device’s change', async () => {
     const taken: unknown[] = []
