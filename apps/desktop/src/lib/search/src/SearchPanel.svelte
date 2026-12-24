@@ -4,7 +4,7 @@
   import { cubicOut } from 'svelte/easing'
   import { shownName, relativeTo, dur, fly } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { ARCHIVE_MARK, roving, SEARCH_MARK, viewport } from '../../ui-kit/src/api'
+  import { ARCHIVE_MARK, Lit, roving, SEARCH_MARK, viewport } from '../../ui-kit/src/api'
   import { hitKey, search } from './panel.svelte'
   import { OPERATORS, toldOf } from '@orden/scan/search/query'
   import { searchWarmth, type Warming } from './api'
@@ -42,7 +42,6 @@
   let focused = $state(false)
   let shut = $state(false)
   let caret = $state(0)
-  let active = $state(0)
   const folders = $derived.by(() => {
     const root = workspace.activeSpace?.root
     const tree = workspace.tree
@@ -80,10 +79,14 @@
     const root = workspace.activeSpace?.root ?? null
     untrack(() => search.forSpace(root))
   })
-  const follows = (_value: unknown) => undefined
+  const lit = new Lit(
+    () => suggestions,
+    (one) => one,
+  )
+  const listing = $derived(suggestions.length > 0)
   $effect(() => {
-    follows(suggestions)
-    active = asking?.field === 'name' ? -1 : 0
+    const first = listing && asking?.field !== 'name' ? 0 : -1
+    untrack(() => lit.set(first))
   })
   const searchMark = $derived(search.asks ? workspace.bookmarks.forSearch(search.text) : null)
   const unfinished = $derived(toldOf(search.ended, search.hits.length > 0))
@@ -119,42 +122,23 @@
       field?.setSelectionRange(next.caret, next.caret)
     })
   }
+  function actOf(key: string): (() => void) | undefined {
+    if (listing && (key === 'ArrowDown' || key === 'ArrowUp')) return () => lit.step(key)
+    if (key === 'Enter' || key === 'Tab') {
+      const { row } = lit
+      return row === undefined ? undefined : () => take(row)
+    }
+    if (key !== 'Escape') return
+    if (listing) return () => (shut = true)
+    if (search.replacing) return () => search.closeReplace()
+    if (search.text) return () => search.ask('')
+    return () => workspace.showPanel('tree')
+  }
   function onKeydown(event: KeyboardEvent) {
-    if (suggestions.length) {
-      if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        active = (active + 1) % suggestions.length
-        return
-      }
-      if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        active = (active + suggestions.length - 1) % suggestions.length
-        return
-      }
-      if (event.key === 'Enter' || event.key === 'Tab') {
-        const value = suggestions[active]
-        if (value !== undefined) {
-          event.preventDefault()
-          take(value)
-          return
-        }
-      }
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        shut = true
-        return
-      }
-    }
-    if (event.key === 'Escape' && search.replacing) {
-      event.preventDefault()
-      search.closeReplace()
-      return
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      if (search.text) search.ask('')
-      else workspace.showPanel('tree')
-    }
+    const act = actOf(event.key)
+    if (!act) return
+    event.preventDefault()
+    act()
   }
   const shown = (hit: Hit, task: { text: string; ranges: Range[] } | null) =>
     task ? pieces(task.text, task.ranges) : pieces(hit.text, hit.ranges)
@@ -210,9 +194,9 @@
         autocorrect="off"
         role="combobox"
         aria-label="Search this space"
-        aria-expanded={suggestions.length > 0}
+        aria-expanded={listing}
         aria-controls="orden-search-values"
-        aria-activedescendant={suggestions.length ? `orden-search-values-${active}` : undefined}
+        aria-activedescendant={lit.at < 0 ? undefined : `orden-search-values-${lit.at}`}
         autofocus
       />
 
@@ -238,13 +222,13 @@
           </button>
         {/if}
       </span>
-      {#if suggestions.length}
+      {#if listing}
         <Suggest
           id="orden-search-values"
           label="Values"
           values={suggestions}
           typed={asking?.typed ?? ''}
-          {active}
+          active={lit.at}
           onchoose={take}
         />
       {/if}
