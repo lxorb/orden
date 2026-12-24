@@ -211,9 +211,11 @@ fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
             if let Some(listed) = args["held"].as_array() {
                 let top = under(&root, args["path"].as_str().expect("a folder"));
                 let stamped = listed.iter().map(|rel| {
-                    let rel = rel.as_str().expect("a name");
+                    let named = rel.as_str().expect("a name");
+                    let rel = named.trim_start_matches('~');
                     let stamp = notes::stamp_of(&under(&top, rel)).expect("a look");
-                    (rel.to_owned(), json!(stamp.map_or(0, |stamp| stamp.modified)))
+                    let since = u64::from(named != rel);
+                    (rel.to_owned(), json!(stamp.map_or(0, |stamp| stamp.modified + since)))
                 });
                 args["held"] = Value::Object(stamped.collect());
             }

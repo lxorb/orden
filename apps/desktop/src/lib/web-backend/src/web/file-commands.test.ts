@@ -85,10 +85,11 @@ async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
   let id: unknown
   let versions: { path: string }[] = []
   for (const [command, args, answer = null] of steps) {
-    const stamped = async (rel: string): Promise<[string, number]> => {
+    const stamped = async (named: string): Promise<[string, number]> => {
+      const rel = named.replace(/^~/, '')
       const path = `${root}/${String(args.path)}/${rel}`
       const stamp = await invoke<{ modified: number } | null>(STAMP, { path })
-      return [rel, stamp?.modified ?? 0]
+      return [rel, (stamp?.modified ?? 0) + Number(named !== rel)]
     }
     const names = Array.isArray(args.held) ? args.held.map(String) : []
     const held = Object.fromEntries(await Promise.all(names.map(stamped)))

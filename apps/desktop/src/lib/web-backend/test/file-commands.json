@@ -259,14 +259,21 @@
       "Held/In/b.md": "two",
       "Held/None/": null,
       "Trip/a.md": "one",
-      "Trip/new.md": "two"
+      "Trip/new.md": "two",
+      "Late/a.md": "one",
+      "Late/b.md": "two"
     },
     "steps": [
       ["trash_item", { "path": "Held", "kind": "folder", "held": ["a.md", "In/", "In/b.md", "None/"] }],
-      ["trash_item", { "path": "Trip", "kind": "folder", "held": ["a.md"] }, { "kind": "folder", "name": "Trip" }]
+      ["trash_item", { "path": "Trip", "kind": "folder", "held": ["a.md"] }, { "kind": "folder", "name": "Trip" }],
+      [
+        "trash_item",
+        { "path": "Late", "kind": "folder", "held": ["a.md", "~b.md"] },
+        { "kind": "folder", "name": "Late" }
+      ]
     ],
     "after": {},
-    "trash": { "Trip/a.md": "one", "Trip/new.md": "two" }
+    "trash": { "Trip/a.md": "one", "Trip/new.md": "two", "Late/a.md": "one", "Late/b.md": "two" }
   },
   {
     "name": "a move lands on nothing that is there, in itself, or beside a notebook that would take it as its paper",

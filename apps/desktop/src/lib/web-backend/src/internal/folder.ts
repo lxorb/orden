@@ -484,7 +484,7 @@ export class InternalFolder {
   }
   async holdsOnly(listing: Listing): Promise<boolean> {
     await this.fresh()
-    return [...this.paths.values()].every(({ path, entry }) => inListing(listing, path, entry))
+    return !this.trashed.length && [...this.paths.values()].every(({ path, entry }) => inListing(listing, path, entry))
   }
   async removeFolder(path: string, listing: Listing): Promise<boolean> {
     let filled = false

@@ -189,10 +189,20 @@ describe('a new space', () => {
     await made('Stays')
     await put(`${kept('Stays')}/Plan.md`, 'ship it')
     const { modified } = await call<{ modified: number }>('file_stamp', { path: `${kept('Stays')}/Plan.md` })
-    for (const held of [undefined, { 'Plan.md': modified }]) {
-      const how = held ? 'delete_folder' : 'trash_item'
+    await put(`${kept('Stays')}/Old.md`, 'binned')
+    const old = await call<{ modified: number }>('file_stamp', { path: `${kept('Stays')}/Old.md` })
+    const seen = { 'Plan.md': modified, 'Old.md': old.modified }
+    for (const [held, how] of [
+      [undefined, 'trash_item'],
+      [seen, 'delete_folder'],
+      [{ ...seen, 'Plan.md': modified + 1 }, 'trash_item'],
+      ['binned', 'trash_item'],
+    ] as const) {
+      if (held === 'binned') await call('trash_item', { path: `${kept('Stays')}/Old.md`, kind: 'note' })
       const refused = failing((asked, path) => path === '/spaces/.orden/Stays' && asked === how)
-      const going = disk.during(refused, () => call('trash_item', { path: kept('Stays'), kind: 'space', held }))
+      const going = disk.during(refused, () =>
+        call('trash_item', { path: kept('Stays'), kind: 'space', held: held === 'binned' ? seen : held }),
+      )
       await expect(going).rejects.toThrow('in use')
       expect(await read(`${kept('Stays')}/Plan.md`)).toBe('ship it')
     }
