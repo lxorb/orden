@@ -12,7 +12,7 @@ import {
   nameOf,
   type RootId,
   samePath,
-  VAULT_MARK,
+  VAULT_FILES,
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
 import { arrivingFrom, below, contents, folderBytes, freeIn, fromDisk, notRead, whole } from './bytes'
@@ -39,10 +39,9 @@ interface Told {
 }
 const quiet: Told = { progress: () => undefined, failed: () => undefined }
 const FAILED_SHOWN = 20000
-const VAULT = [VAULT_MARK, '.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
 const AT_ONCE = 500
 async function carry(from: string, into: InternalFolder, told: Told, known?: RootId | null): Promise<void> {
-  const all = whole(await contents(from, VAULT))
+  const all = whole(await contents(from, VAULT_FILES))
   const had = (await into.list()).map((one) => one.path)
   const keep = new Set<string>()
   for (const { path, dir } of all) {
@@ -104,7 +103,7 @@ async function begun(space: Space, ws: HoldsSpaces): Promise<Half> {
     if (said.kind === 'unread' && name.startsWith(uncounted(space.name))) unread.push(marker)
     const [from, backup = '', why = ''] = said.kind === 'text' ? said.text.split('\n') : []
     if (from && backup && samePath(from, space.root)) return { folder: path, backup, why }
-    if (!from || ws.spaces.some((one) => samePath(one.root, from)) || children?.some((one) => one.name === name))
+    if (!from || ws.spaces.some((one) => samePath(one.root, from)) || children.some((one) => one.name === name))
       taken.push(name)
     else await crate('delete_folder', { path }).catch(() => taken.push(name))
   }
@@ -136,7 +135,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
   let half: Half | null = null
   const done = { converted: false }
   try {
-    const seen = contents(from, VAULT).then(whole)
+    const seen = contents(from, VAULT_FILES).then(whole)
     if ((await seen.catch(() => null))?.every((one) => one.dir)) {
       log('warn', `${space.name} stays a folder: it shows no file, as a drive that is not connected does`)
       return false

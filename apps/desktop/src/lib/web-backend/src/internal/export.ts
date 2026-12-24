@@ -2,7 +2,8 @@ import type { DialogAnswer } from '@orden/contracts'
 import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
-import { invoke, joinPath } from '../../../platform/src/api'
+import { invoke, joinPath, utf8Of } from '../../../platform/src/api'
+import { unmarked } from '../web/store'
 import { below, type Found, freeIn, isTheirs, notRead } from './bytes'
 import { mountOf } from './roots'
 
@@ -23,7 +24,6 @@ async function insideOf(root: string): Promise<{ all: Out[]; unread: string[] }>
 }
 type MetaOf = (path: string) => ItemMeta | null
 export type LeftOut = (path: string, dir: boolean) => boolean
-const strict = new TextDecoder('utf-8', { fatal: true })
 async function bytesOut(file: Out, metaOf: MetaOf) {
   const bytes = await file.read()
   if (!bytes) throw new Error(`${file.path} could not be read`)
@@ -31,12 +31,9 @@ async function bytesOut(file: Out, metaOf: MetaOf) {
   const meta = metaOf(file.path)
   if (!meta) return bytes
   const { withOwnKeys } = await import('@orden/scan/own-keys')
-  let text: string
-  try {
-    text = strict.decode(bytes)
-  } catch {
-    return bytes
-  }
+  const words = utf8Of(bytes)
+  if (words === null) return bytes
+  const text = unmarked(words)
   const written = withOwnKeys(text, meta)
   return written === text ? bytes : new TextEncoder().encode(written)
 }

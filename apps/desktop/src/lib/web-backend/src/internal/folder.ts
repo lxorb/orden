@@ -69,6 +69,8 @@ export const idOf = (key: string | null): string | null => key?.replace(/~.*$/, 
 const endingOf = (path: string) => /[^/](\.[a-z0-9]{1,8})$/i.exec(path)?.[1]?.toLowerCase() ?? ''
 const rekeyed = (key: string, mark: string, path: string) => `${idOf(key) ?? key}~${mark}${endingOf(path)}`
 const toldOf = ({ key, size, modified }: InternalEntry) => ({ dir: !key, size, mtime: modified, id: idOf(key) })
+export const movedChange = (one: SpaceChange, at: (path: string) => string): SpaceChange =>
+  one.kind === 'renamed' ? { ...one, path: at(one.path), from: at(one.from) } : { ...one, path: at(one.path) }
 const goneOf = ({ path, entry }: Named): SpaceChange => ({
   kind: 'removed',
   path,
