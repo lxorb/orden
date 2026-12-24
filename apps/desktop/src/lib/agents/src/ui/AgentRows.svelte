@@ -83,7 +83,7 @@
     min-width: 15px;
     height: 15px;
     padding: 0 var(--space-1);
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--accent-ink);
     font-size: var(--text-xs);

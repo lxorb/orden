@@ -1090,7 +1090,7 @@
   }
   :global([data-drawer]) .panels {
     position: fixed;
-    inset-block: 0 var(--keyboard, 0px);
+    inset-block: 0 var(--keyboard);
     inset-inline: 0 auto;
     z-index: var(--z-drawer);
     transform: translateX(-100%);

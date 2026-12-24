@@ -408,7 +408,7 @@
     position: absolute;
     inset: calc((var(--touch-target) - 36px) / 2) 0;
     z-index: var(--z-under);
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--tint) 18%, transparent);
   }
   .phone :global(button[data-time-chip].none)::before {

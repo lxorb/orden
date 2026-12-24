@@ -712,7 +712,7 @@
   :global(.row.carried) {
     border-radius: var(--radius-sm);
     background: var(--surface);
-    box-shadow: var(--shadow-md, 0 6px 16px rgb(0 0 0 / 0.22));
+    box-shadow: var(--shadow-md);
     opacity: 0.95;
   }
   .row.is-left-out,
