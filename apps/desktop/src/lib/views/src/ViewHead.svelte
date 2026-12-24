@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { LOCK_MARK, ORDER_MARK, segmented } from '../../ui-kit/src/api'
+  import { Segmented } from '../../ui-controls/src/api'
+  import { LOCK_MARK, ORDER_MARK } from '../../ui-kit/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import AutomationsBuilder from './AutomationsBuilder.svelte'
   import ButtonBuilder from './ButtonBuilder.svelte'
@@ -19,7 +20,7 @@
   import NameField from './NameField.svelte'
   import ViewSettings from './ViewSettings.svelte'
   import { UNLOCKING, viewMenus, viewTitle } from './view-menus'
-  import { layoutName, layoutOf, propertyName } from './words'
+  import { type Layout, layoutName, layoutOf, propertyName } from './words'
 
   const {
     kit,
@@ -289,20 +290,16 @@
     {@render lock()}
 
     {#if kit.writable}
-      <div class="orden-segmented layouts" role="tablist" aria-label="Layout" use:segmented>
-        {#each layoutsFor(kit) as one (one)}
-          <button
-            type="button"
-            role="tab"
-            class:on={layout === one}
-            aria-selected={layout === one}
-            title={layoutName(one)}
-            aria-label={layoutName(one)}
-            onclick={() => pickLayout(kit, one)}
-          >
-            <svg viewBox="0 0 13 13"><path d={LAYOUT_MARKS[one]} /></svg>
-          </button>
-        {/each}
+      <div class="layouts">
+        <Segmented
+          tabs
+          label="Layout"
+          options={layoutsFor(kit).map((value) => ({ value, label: layoutName(value) }))}
+          value={layout}
+          onpick={(one: Layout) => pickLayout(kit, one)}
+        >
+          {#snippet mark(one: Layout)}<svg viewBox="0 0 13 13"><path d={LAYOUT_MARKS[one]} /></svg>{/snippet}
+        </Segmented>
       </div>
     {/if}
 
@@ -461,10 +458,8 @@
       translate: 2px 0;
     }
   }
-  .layouts button {
-    display: grid;
-    place-items: center;
-    padding: 0 var(--space-2);
+  .layouts {
+    min-width: 0;
   }
   .spring {
     flex: 1;

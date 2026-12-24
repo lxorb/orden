@@ -3,8 +3,7 @@
   import type { TimeRange } from '@orden/contracts'
   import { BACK_MARK, NEXT_MARK, NextRow, SwitchRow } from '../../../phone-kit/src/api'
   import { dayOf, instantAt } from '../../../platform/src/api'
-  import { DateField } from '../../../ui-controls/src/api'
-  import { segmented } from '../../../ui-kit/src/api'
+  import { DateField, Segmented } from '../../../ui-controls/src/api'
   import ActivityMark from '../ActivityMark.svelte'
   import { isOwn } from '../counted'
   import { length, nameOf, tintOf } from '../look'
@@ -65,18 +64,14 @@
   )
 </script>
 
-<div class="orden-segmented ranges" role="radiogroup" aria-label="Range" use:segmented>
-  {#each RANGES as { value, label } (value)}
-    <button
-      type="button"
-      role="radio"
-      class:on={range.kind === value}
-      aria-checked={range.kind === value}
-      data-track-range={value}
-      onclick={() => onrange(rangeOf(value, range, today))}>{label}</button
-    >
-  {/each}
-</div>
+<Segmented
+  tight
+  label="Range"
+  options={RANGES}
+  value={range.kind}
+  data="data-track-range"
+  onpick={(kind: TimeRange['kind']) => onrange(rangeOf(kind, range, today))}
+/>
 <div class="moving" data-track-step>
   <button
     type="button"
@@ -219,15 +214,6 @@
     height: 20px;
     border-radius: 6px;
     background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 5px);
-  }
-  .ranges {
-    flex: none;
-    width: 100%;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-  .ranges button {
-    min-width: 0;
-    padding-inline: var(--space-1);
   }
   .bounds {
     display: flex;
