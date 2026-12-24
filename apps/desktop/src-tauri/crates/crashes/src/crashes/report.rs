@@ -13,8 +13,8 @@ pub const MOST_KEPT: usize = 50;
 pub const KEPT_DAYS: u64 = 30;
 const MOST_CRUMBS: usize = 50;
 const LOG_LINES: usize = 120;
-const DONE: &str = "json";
-const ONGOING: &str = "ongoing";
+const DONE: &str = ".json";
+const ONGOING: &str = ".ongoing.json";
 #[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct App {
@@ -176,11 +176,7 @@ pub fn log_tail(log: &Path, within: Option<(u64, u64)>) -> Vec<String> {
         .collect()
 }
 fn path_of(dir: &Path, id: &str, ongoing: bool) -> PathBuf {
-    if ongoing {
-        dir.join(format!("{id}.{ONGOING}.{DONE}"))
-    } else {
-        dir.join(format!("{id}.{DONE}"))
-    }
+    dir.join(format!("{id}{}", if ongoing { ONGOING } else { DONE }))
 }
 pub fn keep_in(dir: &Path, report: &Report, ongoing: bool) -> Result<(), String> {
     orden_base::paths::made(dir)?;
@@ -214,59 +210,40 @@ pub fn keep_now(report: &Report, ongoing: bool) {
     }
 }
 pub fn waiting_in(dir: &Path) -> Vec<Report> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut found: Vec<Report> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| is_done(path))
-        .filter_map(|path| fs::read(&path).ok())
+    read_in(dir, DONE)
+}
+pub fn ongoing_in(dir: &Path) -> Vec<Report> {
+    read_in(dir, ONGOING)
+}
+fn read_in(dir: &Path, ending: &'static str) -> Vec<Report> {
+    let mut found: Vec<Report> = files_in(dir, ending)
+        .filter_map(|path| fs::read(path).ok())
         .filter_map(|bytes| serde_json::from_slice::<Report>(&bytes).ok())
         .collect();
     found.sort_by_key(|one| one.at);
     found
 }
-pub fn ongoing_in(dir: &Path) -> Vec<Report> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
+fn files_in(dir: &Path, ending: &'static str) -> impl Iterator<Item = PathBuf> {
+    let named = move |path: &PathBuf| {
+        path.file_name().and_then(|name| name.to_str()?.strip_suffix(ending)).is_some_and(is_id)
     };
-    entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.ends_with(&format!(".{ONGOING}.{DONE}")))
-        })
-        .filter_map(|path| fs::read(&path).ok())
-        .filter_map(|bytes| serde_json::from_slice::<Report>(&bytes).ok())
-        .collect()
+    fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()).filter(named)
 }
-fn is_done(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_suffix(&format!(".{DONE}")))
-        .is_some_and(|id| id.len() == 32 && id.chars().all(|one| one.is_ascii_hexdigit()))
+fn is_id(id: &str) -> bool {
+    id.len() == 32 && id.chars().all(|one| one.is_ascii_hexdigit())
 }
 pub fn drop_in(dir: &Path, id: &str) -> Result<(), String> {
-    if id.len() != 32 || !id.chars().all(|one| one.is_ascii_hexdigit()) {
+    if !is_id(id) {
         return Err("that is not a report".to_owned());
     }
     orden_base::paths::unless_missing(fs::remove_file(path_of(dir, id, false)))
         .map_err(|error| error.to_string())
 }
 pub fn prune(dir: &Path, most: usize, days: u64) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
     let oldest = std::time::SystemTime::now()
         .checked_sub(std::time::Duration::from_secs(days * 86_400))
         .unwrap_or(std::time::UNIX_EPOCH);
-    let mut kept: Vec<(std::time::SystemTime, PathBuf)> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| is_done(path))
+    let mut kept: Vec<(std::time::SystemTime, PathBuf)> = files_in(dir, DONE)
         .filter_map(|path| {
             let made = fs::metadata(&path).and_then(|one| one.modified()).ok()?;
             Some((made, path))

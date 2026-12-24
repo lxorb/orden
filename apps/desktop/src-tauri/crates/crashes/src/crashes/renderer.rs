@@ -1,5 +1,5 @@
 use orden_base::Held as _;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -18,7 +18,7 @@ struct Page {
 }
 #[derive(Default)]
 pub struct Pages {
-    pages: HashMap<String, Page>,
+    pages: BTreeMap<String, Page>,
     looked: Option<Instant>,
 }
 pub enum Seen {
@@ -89,10 +89,9 @@ impl Pages {
 fn summary(whose: &str, held: u64) -> String {
     format!("{whose} page did not answer for {} s", held / 1000)
 }
-static PAGES: Mutex<Option<Pages>> = Mutex::new(None);
+static PAGES: Mutex<Pages> = Mutex::new(Pages { pages: BTreeMap::new(), looked: None });
 fn with<T>(work: impl FnOnce(&mut Pages) -> T) -> T {
-    let mut held = PAGES.held();
-    work(held.get_or_insert_with(Pages::default))
+    work(&mut PAGES.held())
 }
 impl Pages {
     pub fn shown(&self, label: &str) -> bool {
@@ -122,18 +121,27 @@ fn kept(seen: Seen) {
         Seen::Answered(report) => report::keep(&report, false),
     }
 }
-pub fn heard(label: &str, whose: &str, visible: bool) {
-    if let Some(seen) = with(|pages| pages.heard(label, whose, visible, Instant::now())) {
+pub fn heard(label: &str, whose: &str, visible: bool) -> bool {
+    let (before, seen, count) = with(|pages| {
+        let before = pages.pages.len();
+        let seen = pages.heard(label, whose, visible, Instant::now());
+        (before, seen, pages.pages.len())
+    });
+    report::windows(count);
+    if let Some(seen) = seen {
         kept(seen);
     }
+    count > before
 }
 pub fn shown(label: &str) -> bool {
     with(|pages| pages.shown(label))
 }
 pub fn gone(label: &str) {
-    if let Some(seen) = with(|pages| pages.gone(label)) {
+    let (seen, count) = with(|pages| (pages.gone(label), pages.pages.len()));
+    if let Some(seen) = seen {
         kept(seen);
     }
+    report::windows(count);
 }
 pub fn look(window_answers: bool) {
     for seen in with(|pages| pages.look(Instant::now(), window_answers)) {

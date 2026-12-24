@@ -17,8 +17,13 @@ pub const FLAGS: [(&str, &str); 3] = [
     ("OPENCODE_DISABLE_AUTOUPDATE", "1"),
     ("OPENCODE_DISABLE_CLAUDE_CODE", "1"),
 ];
-pub const MOVED: [&str; 4] =
-    ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
+const CONFIG: &str = "config";
+pub const MOVED: [(&str, &str); 4] = [
+    ("XDG_CONFIG_HOME", CONFIG),
+    ("XDG_DATA_HOME", "data"),
+    ("XDG_STATE_HOME", "state"),
+    ("XDG_CACHE_HOME", "cache"),
+];
 pub const USER_PREFIX: &str = "ORDEN_USER_";
 pub const UNSET_SUFFIX: &str = "_UNSET";
 pub const USER_SHELL_VAR: &str = "ORDEN_USER_SHELL";
@@ -27,17 +32,8 @@ pub struct Dirs {
     pub root: PathBuf,
 }
 impl Dirs {
-    pub fn moved_to(&self, var: &str) -> PathBuf {
-        let part = match var {
-            "XDG_CONFIG_HOME" => "config",
-            "XDG_DATA_HOME" => "data",
-            "XDG_STATE_HOME" => "state",
-            _ => "cache",
-        };
-        self.root.join(part)
-    }
     pub fn own_config(&self) -> PathBuf {
-        self.moved_to("XDG_CONFIG_HOME").join("opencode")
+        self.root.join(CONFIG).join("opencode")
     }
     pub fn plugin(&self) -> PathBuf {
         self.own_config().join("orden.ts")
@@ -123,12 +119,12 @@ pub fn env_of(
     }
     env.extend(FLAGS.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())));
     env.push((HOME_VAR.to_owned(), dirs.home().to_string_lossy().into_owned()));
-    for var in MOVED {
+    for (var, folder) in MOVED {
         match user(var) {
             Some(kept) => env.push((format!("{USER_PREFIX}{var}"), kept)),
             None => env.push((format!("{USER_PREFIX}{var}{UNSET_SUFFIX}"), "1".to_owned())),
         }
-        env.push((var.to_owned(), dirs.moved_to(var).to_string_lossy().into_owned()));
+        env.push((var.to_owned(), dirs.root.join(folder).to_string_lossy().into_owned()));
     }
     env.push((USER_SHELL_VAR.to_owned(), real.to_string_lossy().into_owned()));
     env
