@@ -57,6 +57,13 @@ interface Live {
   account: string
   hear: ((said: Heard) => void) | null
   early: Heard[]
+  total: { input: number; output: number }
+}
+function pay(thread: Thread, live: Live, { spent, total }: Read): void {
+  if (spent) spend(thread, spent)
+  if (!total) return
+  spend(thread, { input: total.input - live.total.input, output: total.output - live.total.output })
+  live.total = total
 }
 interface Running {
   thread: Thread
@@ -162,6 +169,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       account: provider.id,
       hear: null,
       early,
+      total: { input: 0, output: 0 },
     }
     box.live = live
     sessions.set(thread.id, live)
@@ -315,7 +323,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
           place()
         }
         if (said.compacted) say({ kind: 'notice', code: 'compacted', text: '' })
-        if (said.spent) spend(thread, said.spent)
+        pay(thread, live, said)
         if (said.usage) counted(said.usage)
         if (said.ended) ended(said.ended)
       }
@@ -445,11 +453,9 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
         }
         signal.addEventListener('abort', stop, { once: true })
         live.hear = (said) => {
-          const over =
-            said.kind === 'end' ||
-            (said.kind === 'reply' && said.to === 'compact') ||
-            (said.kind === 'line' && finished(read(said.line)))
-          if (over) done()
+          const told = said.kind === 'line' ? read(said.line) : {}
+          pay(thread, live, told)
+          if (said.kind === 'end' || (said.kind === 'reply' && said.to === 'compact') || finished(told)) done()
         }
         live.session.say({ kind: 'compact', focus: focus ?? '' }).catch(done)
       })
