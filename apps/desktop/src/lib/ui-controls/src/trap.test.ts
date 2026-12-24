@@ -4,6 +4,7 @@ import { trap } from './trap'
 interface Fake {
   tagName: string
   isConnected: boolean
+  inert?: boolean
   tabIndex: number
   focused: number
   children: Fake[]
@@ -20,6 +21,7 @@ interface Fake {
   removeEventListener(): void
 }
 let active: Fake | null = null
+let changed: () => void = () => undefined
 function fake(tagName: string, children: Fake[] = []): Fake {
   const one: Fake = {
     tagName,
@@ -57,6 +59,16 @@ function page(rootSays?: string) {
   vi.stubGlobal('HTMLElement', {
     [Symbol.hasInstance]: (value: unknown) => typeof value === 'object' && value !== null && 'focus' in value,
   })
+  vi.stubGlobal(
+    'MutationObserver',
+    class {
+      constructor(heard: () => void) {
+        changed = heard
+      }
+      observe = () => undefined
+      disconnect = () => undefined
+    },
+  )
   return body
 }
 const layer = (children: Fake[] = []) => fake('DIV', children)
@@ -101,6 +113,20 @@ describe('the keyboard once the layer has gone', () => {
     expect(row.focused).toBe(1)
     held.destroy()
     expect(opener.focused).toBe(2)
+  })
+  test('goes back as the layer begins to leave, and into it again when it is asked for while it leaves', () => {
+    page()
+    const opener = fake('BUTTON')
+    opener.focus()
+    const inside = fake('BUTTON')
+    const node = layer([inside])
+    open(node)
+    node.inert = true
+    changed()
+    expect(active).toBe(opener)
+    node.inert = false
+    changed()
+    expect(active).toBe(inside)
   })
   test('goes back when the keyboard has fallen to the page', () => {
     const { body, opener, held } = openedFrom()
