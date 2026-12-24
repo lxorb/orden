@@ -91,8 +91,10 @@ test('the network coming back tries once by itself', async () => {
 test('a sheet somebody asked for says so in the corner and Retry answers who asked, one only warmed says nothing', async () => {
   watch()
   await shown({})
-  void latched(lazy()).ask(true)
+  const missed = vi.fn()
+  void latched(lazy()).warm().catch(missed)
   await settled()
+  expect(missed).toHaveBeenCalledOnce()
   expect(at('[data-corner]')).toBeNull()
   const heard = vi.fn()
   void latched(lazy()).ask().then(heard, heard)

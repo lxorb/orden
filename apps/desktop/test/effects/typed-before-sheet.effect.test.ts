@@ -11,7 +11,7 @@ import { keyboardDoors, latched, prompt } from '../../src/lib/ui-kit/src/api'
 import Latch from './Latch.svelte'
 import { settle } from './settle'
 
-const PromptSheet = await promptSheet.ask(true)
+const PromptSheet = await promptSheet.warm()
 Element.prototype.animate = () => {
   const one = { cancel: () => undefined, currentTime: 0, onfinish: () => undefined }
   void Promise.resolve().then(() => one.onfinish())

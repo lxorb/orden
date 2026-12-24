@@ -62,6 +62,7 @@ def more_at_the_narrowest(page: Page) -> None:
     page.evaluate(
         f"() => {{ for (const one of ['tree', 'tasks']) {WS}.movePanel(one, 'right'); {WS}.showPanel('ask') }}"
     )
+    page.locator(f"{RIGHT_SIDE} [data-tool=new-chat]").wait_for(state="hidden")
     edge = page.locator(f"{RIGHT_SIDE} [role=separator].edge")
     edge.press("End")
     more = page.locator(f"{RIGHT_SIDE} [role=tab][aria-label=More]")

@@ -1,4 +1,5 @@
 import { tick, untrack } from 'svelte'
+import { unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { type TextField, textFieldOf } from './menu.svelte'
 import { overlays } from './overlays'
@@ -38,7 +39,8 @@ export function held<T>(load: () => Promise<{ default: T }>): () => Promise<T> {
 const never = new Promise<never>(() => undefined)
 export const quietly = <T>(asked: Promise<T>): Promise<T> => asked.catch(() => never)
 export interface Latched<T> {
-  ask: (quietly?: boolean) => Promise<T>
+  ask: () => Promise<T>
+  warm: () => Promise<T>
   readonly asked: Promise<T> | null
 }
 type Land = (show: () => void) => unknown
@@ -138,7 +140,11 @@ export function latched<T>(load: () => Promise<{ default: T }>, quiet = false, t
     return answer
   }
   const latch: Latched<T> = {
-    ask,
+    ask: () => ask(),
+    warm: () => {
+      unawaited(ask(true))
+      return fetch()
+    },
     get asked() {
       return asked
     },

@@ -27,7 +27,7 @@ import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
 import { loadSavePlace } from './save-place/src/api'
 import { keyboardDoors, overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
-import { samePath, breathe, isDesktop } from './platform/src/api'
+import { samePath, idle, isDesktop } from './platform/src/api'
 import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
@@ -339,33 +339,40 @@ const blockMenu = async () => {
 setBlocks(blockMenu)
 export async function warmDoors(): Promise<void> {
   await startup.turn('doors')
-  await knock([
-    () => findBar(),
+  await Promise.all(
+    [
+      () => paneMoves().then((one) => one.followPointer()),
+      () => import('./ui-controls/src/api').then((one) => one.watchKeyboard()),
+      () => import('./back-swipe/src/api').then((one) => one.listenSwipes()),
+      () => import('./tab-strip/src/api').then((one) => one.tabNumbers()),
+      () => import('./tab-cycle/src/api'),
+      () => reloadWhen(),
+      () => undoToastNotice.warm(),
+      notices,
+      () => findBar(),
+      () => loadFind(),
+    ].map(knock),
+  )
+  const ahead = [
+    blockMenu,
+    ...keyboardDoors.map((one) => one.warm),
     () => searchPanel(),
     () => linksPanel(),
     () => readingSurface(),
     () => surfacesWarm().then((one) => one.warmSurfaces()),
-    () => loadFind(),
     () => loadLineCommands(),
-    blockMenu,
-    ...keyboardDoors.map((one) => () => one.ask(true)),
     () => scratchpadCard(),
     __AI__ ? () => askPanel() : undefined,
     () => loadSavePlace(),
     () => spacesMenu(),
-    () => formatBar.ask(),
-    () => undoToastNotice.ask(),
-    notices,
+    () => formatBar.warm(),
     () => import('./context-menu/src/api').then((one) => one.loadFieldMenu()),
     __AI__ ? () => import('./ai-providers/src/api') : undefined,
     () => import('./tab-strip/src/api').then((one) => one.tabMenus()),
     () => import('./tab-strip/src/api').then((one) => one.stripMenus()),
     () => import('./row-menu/src/api').then((one) => one.rowMenus()),
     () => import('./editor-menu/src/api'),
-    () => import('./tab-cycle/src/api'),
-    () => import('./tab-strip/src/api').then((one) => one.tabNumbers()),
     () => import('./tab-strip/src/api').then((one) => one.tabCarrying()),
-    () => paneMoves().then((one) => one.followPointer()),
     previewCards,
     noteCovers,
     () => warmCalls(),
@@ -373,20 +380,14 @@ export async function warmDoors(): Promise<void> {
       Promise.all([import('./first-screen/src/api'), import('./workspace/src/api')]).then(([one, { workspace }]) =>
         one.keepFirstScreens(workspace),
       ),
-    () => reloadWhen(),
     () => import('./icon-picker/src/api').then((one) => one.loadWebIcons()).then((one) => one.watchWebIcons()),
-    () => import('./ui-controls/src/api').then((one) => one.watchKeyboard()),
-    () => import('./back-swipe/src/api').then((one) => one.listenSwipes()),
-  ])
-}
-async function knock(doors: readonly ((() => unknown) | undefined)[]): Promise<void> {
-  const asked: Promise<unknown>[] = []
-  for (const open of doors) {
-    if (!open) continue
-    const one = Promise.resolve().then(open)
-    one.catch(() => undefined)
-    asked.push(one)
-    await breathe()
+  ]
+  for (const open of ahead) {
+    await idle()
+    await knock(open)
   }
-  await Promise.all(asked)
 }
+const knock = (open?: () => unknown): Promise<unknown> =>
+  Promise.resolve()
+    .then(open)
+    .catch(() => undefined)
