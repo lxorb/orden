@@ -48,8 +48,7 @@ impl PackageKit {
         format: Format,
     ) -> Result<bool, Failure> {
         match self.run("RefreshCache", &(false,)) {
-            Err(Failure::Absent) => return Err(Failure::Absent),
-            Err(Failure::Refused) => return Err(Failure::Refused),
+            Err(why @ (Failure::Absent | Failure::Refused)) => return Err(why),
             _ => {}
         }
         let offered = self.run("GetUpdates", &(NO_FILTER,))?;

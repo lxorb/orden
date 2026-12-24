@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Url};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{Update, UpdaterBuilder, UpdaterExt};
 
 pub struct Lifecycle {
     pub quit: fn(&tauri::AppHandle),
@@ -19,7 +19,7 @@ pub(crate) fn lifecycle() -> Option<&'static Lifecycle> {
 const UNSTABLE: &str = "unstable";
 const EDGE: &str = "https://github.com/lxorb/orden/releases/download/edge/latest.json";
 const RELEASES: &str = "https://github.com/lxorb/orden/releases/download/";
-pub(crate) fn offered(channel: &str, version: &str, download: &str) -> Result<(), String> {
+fn offered(channel: &str, version: &str, download: &str) -> Result<(), String> {
     let Some(file) = download.strip_prefix(RELEASES).and_then(|rest| rest.rsplit('/').next())
     else {
         return Err(format!("that version is not served from {RELEASES}"));
@@ -125,7 +125,7 @@ fn keep(
 pub(crate) fn forget() {
     *FETCHED.held() = None;
 }
-pub(crate) fn endpoints(channel: &str) -> Option<Vec<Url>> {
+fn endpoints(channel: &str) -> Option<Vec<Url>> {
     if channel != UNSTABLE {
         return None;
     }
@@ -138,7 +138,19 @@ pub async fn update_look(app: AppHandle, channel: String) -> Result<Option<Strin
         return Ok(Some(one.version.clone()));
     }
     *FETCHED.held() = None;
-    let Some(update) = found(&app, &channel).await? else {
+    let going = app.clone();
+    let mut builder = app
+        .updater_builder()
+        .configure_client(|client| client.read_timeout(SILENT))
+        .on_before_exit(move || {
+            if let Some(lifecycle) = lifecycle() {
+                (lifecycle.before_installer)(&going);
+            }
+        });
+    if let Some(target) = machine_target() {
+        builder = builder.target(target);
+    }
+    let Some(update) = found(builder, &channel).await? else {
         return Ok(None);
     };
     let version = update.version.clone();
@@ -153,19 +165,10 @@ pub async fn update_look(app: AppHandle, channel: String) -> Result<Option<Strin
     }
     Ok(Some(version))
 }
-async fn found(app: &AppHandle, channel: &str) -> Result<Option<Update>, String> {
-    let going = app.clone();
-    let mut builder = app
-        .updater_builder()
-        .configure_client(|client| client.read_timeout(SILENT))
-        .on_before_exit(move || {
-            if let Some(lifecycle) = lifecycle() {
-                (lifecycle.before_installer)(&going);
-            }
-        });
-    if let Some(target) = machine_target() {
-        builder = builder.target(target);
-    }
+pub(crate) async fn found(
+    mut builder: UpdaterBuilder,
+    channel: &str,
+) -> Result<Option<Update>, String> {
     if let Some(endpoints) = endpoints(channel) {
         builder = builder
             .endpoints(endpoints)
@@ -213,146 +216,81 @@ mod tests {
         assert!(fetched("stable").is_none());
     }
     #[test]
-    fn a_release_that_says_what_it_serves_is_installed() {
-        assert_eq!(offered("stable", "0.9.0", &bundle("0.9.0")), Ok(()));
-    }
-    #[test]
-    fn a_build_of_main_is_installed_on_the_channel_that_follows_main() {
-        assert_eq!(offered(UNSTABLE, "0.8.1-421", &bundle("0.8.1-421")), Ok(()));
-        assert!(offered("stable", "0.8.1-421", &bundle("0.8.1-421")).is_err());
-    }
-    #[test]
-    fn a_version_the_file_is_not_is_no_update() {
-        assert!(offered("stable", "99.0.0", &bundle("0.5.0")).is_err());
-        assert!(offered(UNSTABLE, "99.0.0", &bundle("0.5.0")).is_err());
-    }
-    #[test]
-    fn a_file_from_anywhere_else_is_no_update() {
-        for address in [
-            "https://evil.example/Orden-99.0.0-windows-x64-setup.exe",
-            "https://github.com/someone/else/releases/download/v99.0.0/Orden-99.0.0-windows-x64-setup.exe",
-            "http://github.com/lxorb/orden/releases/download/v99.0.0/Orden-99.0.0-windows-x64-setup.exe",
-            "https://github.com.evil.example/lxorb/orden/releases/download/v99.0.0/Orden-99.0.0-windows-x64-setup.exe",
-            "https://github.com/lxorb/ordenx/releases/download/v99.0.0/Orden-99.0.0-windows-x64-setup.exe",
-            "https://github.com/lxorb/orden.evil.example/releases/download/v99.0.0/Orden-99.0.0-windows-x64-setup.exe",
+    fn a_version_is_offered_only_from_a_file_of_ours_that_is_that_whole_version() {
+        for (channel, version, file, taken) in [
+            ("stable", "0.9.0", "0.9.0", true),
+            ("stable", "0.10.0", "0.10.0", true),
+            (UNSTABLE, "0.8.1-421", "0.8.1-421", true),
+            ("stable", "0.8.1-421", "0.8.1-421", false),
+            ("stable", "99.0.0", "0.5.0", false),
+            (UNSTABLE, "99.0.0", "0.5.0", false),
+            ("stable", "0.1", "0.10.0", false),
+            ("stable", "0.1", "0.1.0", false),
+            ("stable", "0.10", "0.10.0", false),
+            ("stable", "10.0", "0.10.0", false),
+            ("stable", "0.8.1", "0.8.1-421", false),
+            (UNSTABLE, "0.8.1", "0.8.1-421", false),
+            (UNSTABLE, "0.8.1-42", "0.8.1-421", false),
+            ("stable", "", "0.9.0", false),
         ] {
-            assert!(
-                offered("stable", "99.0.0", address).is_err(),
-                "{address} should not be an update"
+            let offer = offered(channel, version, &bundle(file));
+            assert_eq!(offer.is_ok(), taken, "{version} from {file} on {channel}: {offer:?}");
+        }
+        for (address, taken) in [
+            ("https://evil.example/Orden-9.0.0-windows-x64-setup.exe", false),
+            ("https://github.com/someone/else/releases/download/v9.0.0/Orden-9.0.0-windows-x64-setup.exe", false),
+            ("http://github.com/lxorb/orden/releases/download/v9.0.0/Orden-9.0.0-windows-x64-setup.exe", false),
+            ("https://github.com.evil.example/lxorb/orden/releases/download/v9.0.0/Orden-9.0.0-windows-x64-setup.exe", false),
+            ("https://github.com/lxorb/ordenx/releases/download/v9.0.0/Orden-9.0.0-windows-x64-setup.exe", false),
+            ("https://github.com/lxorb/orden.evil.example/releases/download/v9.0.0/Orden-9.0.0-windows-x64-setup.exe", false),
+            (&format!("{RELEASES}v9.0.0/Other-9.0.0-windows-x64-setup.exe"), false),
+            (&format!("{RELEASES}v9.0.0/Orden-9.0.0windows-x64-setup.exe"), false),
+            (&format!("{RELEASES}v9.0.0/orden-9.0.0-windows-x64-setup.exe"), false),
+            (&format!("{RELEASES}v9.0.0/Orden9.0.0-windows-x64-setup.exe"), false),
+            (&format!("{RELEASES}v9.0.0/evil-Orden-9.0.0-windows-x64-setup.exe"), false),
+            (&format!("{RELEASES}v9.0.0/Orden-9.0.0-windows-x64-setup.exe"), true),
+            (&format!("{RELEASES}v9.0.0/Orden-9.0.0-windows-arm64-setup.exe"), true),
+            (&format!("{RELEASES}v9.0.0/Orden-9.0.0-linux-x64.AppImage"), true),
+            (&format!("{RELEASES}v9.0.0/Orden-9.0.0-linux-arm64.AppImage"), true),
+            (&format!("{RELEASES}v9.0.0/Orden-9.0.0-macos-universal.app.tar.gz"), true),
+        ] {
+            assert_eq!(offered("stable", "9.0.0", address).is_ok(), taken, "{address}");
+        }
+    }
+    #[test]
+    fn unstable_follows_the_rolling_build_and_every_other_word_the_releases() {
+        assert_eq!(endpoints(UNSTABLE), Some(vec![Url::parse(EDGE).expect("the manifest url")]));
+        assert_eq!(EDGE.strip_prefix(RELEASES), Some("edge/latest.json"));
+        for channel in ["stable", "", "STABLE", "Unstable", "beta", "main"] {
+            assert_eq!(endpoints(channel), None, "{channel} should follow the releases");
+        }
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../../../tauri.conf.json")).expect("the config");
+        assert_eq!(
+            config["plugins"]["updater"]["endpoints"],
+            serde_json::json!([
+                "https://github.com/lxorb/orden/releases/latest/download/latest.json"
+            ])
+        );
+    }
+    #[test]
+    fn only_an_x64_install_on_an_arm_machine_moves_to_the_arm_build() {
+        for (os, built, native, moved) in [
+            ("windows", "x86_64", Some("aarch64"), Some("windows-aarch64")),
+            ("darwin", "x86_64", Some("aarch64"), Some("darwin-aarch64")),
+            ("windows", "x86_64", Some("x86_64"), None),
+            ("windows", "aarch64", Some("aarch64"), None),
+            ("darwin", "aarch64", Some("aarch64"), None),
+            ("darwin", "x86_64", Some("x86_64"), None),
+            ("windows", "x86_64", None, None),
+            ("linux", "x86_64", Some("aarch64"), None),
+            ("windows", "aarch64", Some("x86_64"), None),
+        ] {
+            assert_eq!(
+                moved_target(os, built, native).as_deref(),
+                moved,
+                "{os} {built} {native:?}"
             );
-        }
-    }
-    #[test]
-    fn a_version_is_the_whole_version_in_the_name() {
-        assert!(offered("stable", "0.1", &bundle("0.10.0")).is_err());
-        assert!(offered("stable", "0.1", &bundle("0.1.0")).is_err());
-        assert!(offered("stable", "0.10", &bundle("0.10.0")).is_err());
-        assert!(offered("stable", "10.0", &bundle("0.10.0")).is_err());
-        assert_eq!(offered("stable", "0.10.0", &bundle("0.10.0")), Ok(()));
-    }
-    #[test]
-    fn a_release_is_not_the_build_of_main_before_it() {
-        assert!(offered("stable", "0.8.1", &bundle("0.8.1-421")).is_err());
-        assert!(offered(UNSTABLE, "0.8.1", &bundle("0.8.1-421")).is_err());
-        assert!(offered(UNSTABLE, "0.8.1-42", &bundle("0.8.1-421")).is_err());
-        assert_eq!(offered(UNSTABLE, "0.8.1-421", &bundle("0.8.1-421")), Ok(()));
-    }
-    #[test]
-    fn every_platform_the_updater_serves_is_named_the_same_way() {
-        for platform in [
-            "windows-x64-setup.exe",
-            "windows-arm64-setup.exe",
-            "linux-x64.AppImage",
-            "linux-arm64.AppImage",
-            "macos-universal.app.tar.gz",
-        ] {
-            let address = format!("{RELEASES}v0.9.0/{PREFIX}0.9.0-{platform}");
-            assert_eq!(offered("stable", "0.9.0", &address), Ok(()), "{address}");
-        }
-    }
-    #[test]
-    fn a_bundle_is_named_by_the_product_and_nothing_else() {
-        for file in [
-            "Other-0.9.0-windows-x64-setup.exe",
-            "Orden-0.9.0windows-x64-setup.exe",
-            "orden-0.9.0-windows-x64-setup.exe",
-            "Orden0.9.0-windows-x64-setup.exe",
-            "evil-Orden-0.9.0-windows-x64-setup.exe",
-        ] {
-            let address = format!("{RELEASES}v0.9.0/{file}");
-            assert!(offered("stable", "0.9.0", &address).is_err(), "{file}");
-        }
-    }
-    #[test]
-    fn a_manifest_that_names_no_version_is_no_update() {
-        assert!(offered("stable", "", &bundle("0.9.0")).is_err());
-    }
-    #[test]
-    fn the_unstable_channel_follows_the_rolling_build_of_main() {
-        let looked = endpoints(UNSTABLE).expect("the unstable channel has an endpoint of its own");
-        assert_eq!(looked, vec![Url::parse(EDGE).expect("the manifest url parses")]);
-    }
-    #[test]
-    fn the_stable_channel_follows_the_endpoint_the_app_is_configured_with() {
-        assert!(endpoints("stable").is_none());
-    }
-    #[test]
-    fn anything_nobody_wrote_is_stable() {
-        for channel in ["", "STABLE", "Unstable", "beta", "main"] {
-            assert!(endpoints(channel).is_none(), "{channel} should follow the releases");
-        }
-    }
-    #[test]
-    fn the_rolling_manifest_is_served_over_https() {
-        let url = Url::parse(EDGE).expect("the manifest url parses");
-        assert_eq!(url.scheme(), "https");
-        assert!(url.path().ends_with("latest.json"));
-    }
-    #[test]
-    fn the_configured_endpoint_is_the_releases_one() {
-        let config: serde_json::Value =
-            serde_json::from_str(include_str!("../../../tauri.conf.json"))
-                .expect("the config parses");
-        let configured = config["plugins"]["updater"]["endpoints"]
-            .as_array()
-            .expect("the updater is configured with endpoints");
-        assert_eq!(configured.len(), 1);
-        assert_ne!(configured[0].as_str(), Some(EDGE));
-    }
-    #[test]
-    fn both_manifests_are_asked_for_under_the_new_name() {
-        let config: serde_json::Value =
-            serde_json::from_str(include_str!("../../../tauri.conf.json"))
-                .expect("the config parses");
-        assert_eq!(
-            config["plugins"]["updater"]["endpoints"][0].as_str(),
-            Some("https://github.com/lxorb/orden/releases/latest/download/latest.json")
-        );
-        assert!(EDGE.starts_with(RELEASES));
-    }
-    #[test]
-    fn an_x64_install_on_an_arm_machine_takes_the_arm_build() {
-        assert_eq!(
-            moved_target("windows", "x86_64", Some("aarch64")).as_deref(),
-            Some("windows-aarch64")
-        );
-        assert_eq!(
-            moved_target("darwin", "x86_64", Some("aarch64")).as_deref(),
-            Some("darwin-aarch64")
-        );
-    }
-    #[test]
-    fn an_install_built_for_its_machine_keeps_the_updater_s_own_choice() {
-        for (os, built, native) in [
-            ("windows", "x86_64", Some("x86_64")),
-            ("windows", "aarch64", Some("aarch64")),
-            ("darwin", "aarch64", Some("aarch64")),
-            ("darwin", "x86_64", Some("x86_64")),
-            ("windows", "x86_64", None),
-            ("linux", "x86_64", Some("aarch64")),
-            ("windows", "aarch64", Some("x86_64")),
-        ] {
-            assert_eq!(moved_target(os, built, native), None, "{os} {built} {native:?}");
         }
     }
     #[test]
