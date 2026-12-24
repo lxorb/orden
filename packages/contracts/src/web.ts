@@ -51,6 +51,7 @@ export interface WebPagesPort {
   faviconOf(url: string | null | undefined): string | null
   iconOf(tab: string): string | null
   holdStill(): Promise<void> | null
+  clearWay(): void
   letGo(): Promise<void>
   carryIn(paths: readonly string[]): void
   carriedIn(): void
@@ -135,6 +136,7 @@ export const NO_WEB_PAGES: WebPagesPort = {
   faviconOf: () => null,
   iconOf: () => null,
   holdStill: () => null,
+  clearWay: () => undefined,
   letGo: () => Promise.resolve(),
   carryIn: () => undefined,
   carriedIn: () => undefined,

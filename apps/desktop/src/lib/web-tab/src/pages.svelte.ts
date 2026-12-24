@@ -10,6 +10,7 @@ import { placeOf, placeKept } from './place'
 import {
   awayFrom,
   type Foot,
+  type Hold,
   type Life,
   type LifeEvent,
   next,
@@ -255,7 +256,7 @@ class Pages {
     page.url ??= url
     page.stand = 'in'
     page.room = room
-    page.veil = veilOver(page.veil, room.dimmed, page.sent?.visible === true && !page.sent.away)
+    this.cover(page)
     if (!isDesktop) {
       page.become({ to: 'open', url })
       page.become({ to: 'opened', store: null })
@@ -268,10 +269,12 @@ class Pages {
     await this.settle(tabId, page)
     if (page.veil === 'asked') unawaited(this.veiled(tabId, page))
   }
-  private async veiled(tabId: string, page: Page): Promise<void> {
-    await this.shoot(tabId)
-    if (page.veil === 'asked') page.veil = 'stands'
-    await this.settle(tabId, page)
+  private cover(page: Page): void {
+    const covered = this.still || page.room?.dimmed === true
+    page.veil = veilOver(page.veil, covered, page.sent?.visible === true && !page.sent.away)
+  }
+  private async veiled(tabId: string, page: Page, quick = false): Promise<void> {
+    await (await still()).stoodIn(this, tabId, page, quick)
   }
   private opens(page: Page, work: Promise<unknown>): Promise<void> {
     const opened = () => {
@@ -354,7 +357,7 @@ class Pages {
   }
   private placementOf(page: Page): Placement | null {
     const { room, blank, stand, lent, veil, dozing, grounded } = page
-    return placementOf({ room, blank, stand, lent, still: this.still, veil, dozing, grounded, layering })
+    return placementOf({ room, blank, stand, lent, hold: this.hold, veil, dozing, grounded, layering })
   }
   private doze(tabId: string, page: Page, covered: boolean): void {
     if (covered === (page.nodding !== undefined)) return
@@ -401,7 +404,7 @@ class Pages {
   }
   private watch(tabId: string, page: Page): void {
     const { room, stand, veil } = page
-    const watch = watchOf({ room, stand, still: this.still, veil })
+    const watch = watchOf({ room, stand, hold: this.hold, veil })
     const turned = watch !== page.watched
     page.watched = watch
     if (watch !== 'sharp') page.under = null
@@ -410,23 +413,32 @@ class Pages {
     if (watch === 'none' || (page.shot && !turned)) return
     unawaited(watch === 'sharp' ? this.retake(tabId, page) : this.shoot(tabId))
   }
-  still = $state(false)
+  private hold = $state<Hold>('none')
+  get still(): boolean {
+    return this.hold !== 'none'
+  }
   private inPlace(): [string, Page][] {
     return this.each().filter(([, page]) => isDesktop && page.live && page.onScreen)
   }
   holdStill(): Promise<void> | null {
-    this.still = true
+    this.hold = 'waits'
     const shown = this.inPlace()
     if (shown.length === 0) return null
-    const held = shown.map(async ([tabId, page]) => {
-      await this.settle(tabId, page)
-      unawaited(this.shoot(tabId, true))
+    const held = shown.map(([tabId, page]) => {
+      this.cover(page)
+      return this.veiled(tabId, page, true)
     })
     return Promise.all(held).then(() => undefined)
   }
+  clearWay(): void {
+    this.hold = 'moves'
+    for (const [tabId, page] of this.inPlace()) unawaited(this.settle(tabId, page))
+  }
   async letGo(): Promise<void> {
-    this.still = false
-    await Promise.all(this.inPlace().map(([tabId, page]) => this.settle(tabId, page)))
+    this.hold = 'none'
+    const shown = this.inPlace()
+    for (const [, page] of shown) this.cover(page)
+    await Promise.all(shown.map(([tabId, page]) => this.settle(tabId, page)))
   }
   hide(tabId: string) {
     const page = this.held.get(tabId)
@@ -834,6 +846,7 @@ providePort('web.pages', {
   faviconOf: (url) => favicons.of(url),
   iconOf: (tab) => pages.iconOf(tab),
   holdStill: () => pages.holdStill(),
+  clearWay: () => pages.clearWay(),
   letGo: () => pages.letGo(),
   carryIn: (paths) => carried((carry) => carry.carryToPages(paths)),
   carriedIn: () => carried((carry) => carry.carriedToPages()),

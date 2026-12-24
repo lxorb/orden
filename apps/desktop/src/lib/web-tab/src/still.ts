@@ -57,6 +57,15 @@ export async function pictured(pages: Held, tabId: string, page: Page, taken: Ta
   if (lies && grounded) lay()
   else unawaited(pages.settle(tabId, page))
 }
+export async function stoodIn(pages: Held, tabId: string, page: Page, quick: boolean): Promise<void> {
+  try {
+    await pages.shoot(tabId, quick)
+    await onceDrawn()
+  } finally {
+    if (page.veil === 'asked') page.veil = 'stands'
+    await pages.settle(tabId, page)
+  }
+}
 async function calm(): Promise<void> {
   if (typeof document === 'undefined' || typeof document.getAnimations !== 'function') return
   const ending = () =>
