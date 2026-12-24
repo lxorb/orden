@@ -16,6 +16,7 @@ import { closeWindow, invoke, isDesktop, reload } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
 import { type Toward, type Around, closeAfterLabel } from '../../panes/src/api'
+import { ran } from '../../usage/src/api'
 import type { UsageVia } from '@orden/sync-core'
 
 const askedAgain = new Set<() => boolean>()
@@ -553,7 +554,7 @@ export const runnable = (id: string): boolean => SHORTCUTS.some((one) => one.id 
 export function runEntry(id: string, context: AppContext, via?: UsageVia): boolean {
   const entry = BY_ID.get(id)
   if (!entry?.run || !offeredHere(entry) || (entry.scope === 'editor' && !context.view)) return false
-  if (via) void import('../../usage/src/api').then((one) => one.ran(id, via))
+  if (via) ran(id, via)
   entry.run(context)
   return true
 }
