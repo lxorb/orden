@@ -31,7 +31,7 @@ def tabs_take_you_to_notes_todos_and_search(page: Any) -> None:
     page.locator(".cm-content").tap()
     page.keyboard.press("Control+End")
     page.keyboard.type("\nbread")
-    wait_for(page, "window.ordenApp.workspace.active?.doc?.includes('bread')", "the line written")
+    wait_for(page, "window.ordenApp.workspace.active?.doc?.trimEnd() === 'milk and eggs\\nbread'", "the line written")
     page.locator("[data-phone-more]").tap()
     page.locator("[role=menuitem]", has_text="Outline").tap()
     wait_for(page, f"{SIDES} === 'outline'", "the outline from the note's menu")
