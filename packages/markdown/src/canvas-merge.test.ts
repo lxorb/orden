@@ -27,6 +27,10 @@ const typed = (canvas: Canvas, id: string, text: string) => ({
   ...canvas,
   nodes: canvas.nodes.map((node) => (node.id === id ? card(id, text) : node)),
 })
+const spoken = (was: string, ours: string, theirs: string) => {
+  if (ours === was || ours === theirs) return theirs
+  return theirs === was ? ours : `${ours} ${was} ${theirs}`
+}
 const ids = (canvas: Canvas) => canvas.nodes.map((node) => node.id)
 const words = (canvas: Canvas, id: string) => canvas.nodes.find((node) => node.id === id)
 function either(ours: Canvas, theirs: Canvas, now = 1000): Canvas {
@@ -186,20 +190,25 @@ describe('merging two copies of a canvas, the same whichever side asks', () => {
   test('hands back the side that holds something, and of two that hold nothing one and the same', () => {
     const ours = writeCanvas(shared)
     for (const nothing of ['', 'not json', '{}']) {
-      expect(mergeCanvasFiles(ours, ours, nothing)).toBe(ours)
-      expect(mergeCanvasFiles(ours, nothing, ours)).toBe(ours)
-      expect(mergeCanvasFiles('', nothing, '{"nodes": []}')).toBe(mergeCanvasFiles('', '{"nodes": []}', nothing))
+      expect(mergeCanvasFiles(ours, ours, nothing, spoken)).toBe(ours)
+      expect(mergeCanvasFiles(ours, nothing, ours, spoken)).toBe(ours)
+      const held = mergeCanvasFiles('', '{"nodes": []}', nothing, spoken)
+      expect(mergeCanvasFiles('', nothing, '{"nodes": []}', spoken)).toBe(held)
     }
   })
   test('of files without times, takes what one side did to a card, and picks no side where both did', () => {
     const file = (...nodes: CanvasNode[]) => writeCanvas(plane({ nodes }))
     const settles = (ours: string, theirs: string) => {
-      const one = mergeCanvasFiles(file(card('a'), card('b')), ours, theirs, 300)
-      expect(mergeCanvasFiles(file(card('a'), card('b')), theirs, ours, 300)).toBe(one)
+      const one = mergeCanvasFiles(file(card('a'), card('b')), ours, theirs, spoken, 300)
+      expect(mergeCanvasFiles(file(card('a'), card('b')), theirs, ours, spoken, 300)).toBe(one)
       return one && readCanvas(one).nodes
     }
     expect(settles(file(card('a', 'A'), card('b')), file(card('a'), card('c')))).toEqual([card('a', 'A'), card('c')])
-    expect(settles(file(card('a', 'A'), card('b')), file(card('a', 'other'), card('b')))).toBeNull()
+    expect(settles(file(card('a', 'A'), card('b')), file(card('a', 'other'), card('b')))).toEqual([
+      card('a', 'A a other'),
+      card('b'),
+    ])
+    expect(settles(file(card('a', 'a', 5), card('b')), file(card('a', 'a', 9), card('b')))).toBeNull()
     expect(settles(file(card('a', 'A'), card('b')), file(card('b')))).toBeNull()
   })
 })
@@ -302,7 +311,7 @@ describe('a notebook whose pages change on one side while the other writes', () 
       const [ours, theirs] = [changed(roll, 1000 + (turn % 3) * 400, 10), changed(roll, 1400, 20)]
       const together = either(ours, theirs, 5000)
       const base = writeCanvas(START)
-      const files = readCanvas(mergeCanvasFiles(base, writeCanvas(ours), writeCanvas(theirs), 5000)!)
+      const files = readCanvas(mergeCanvasFiles(base, writeCanvas(ours), writeCanvas(theirs), spoken, 5000)!)
       const [mine, yours] = [new Set(ours.ink.map((one) => one.id)), new Set(theirs.ink.map((one) => one.id))]
       const wanted = [...new Set([...mine, ...yours])].filter((id) => !old.has(id) || (mine.has(id) && yours.has(id)))
       for (const canvas of [ours, theirs, together, files]) {
@@ -337,8 +346,8 @@ describe('what another app wrote in a canvas', () => {
     return JSON.stringify(parsed, null, '\t')
   }
   const both = (ours: string, theirs: string) => {
-    const one = mergeCanvasFiles(written, ours, theirs, 300)
-    expect(mergeCanvasFiles(written, theirs, ours, 300)).toBe(one)
+    const one = mergeCanvasFiles(written, ours, theirs, spoken, 300)
+    expect(mergeCanvasFiles(written, theirs, ours, spoken, 300)).toBe(one)
     return one ?? ''
   }
   const parse = (text: string) => JSON.parse(text) as File

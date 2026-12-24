@@ -47,7 +47,17 @@ async function meanwhile(open: (path: string) => Promise<unknown>, mine: string,
 }
 const MINE = changed(text('a', 'Alpha mine'), 2000)
 const cases: [string, string, string[]][] = [
-  ['the same card', changed(text('a', 'Alpha theirs'), 1000), ['Alpha mine', 'Beta']],
+  ['the same card', changed(text('a', 'Their Alpha'), 1000), ['Beta', 'Their Alpha mine']],
+  [
+    'the same card by a program that writes no times',
+    JSON.stringify({ nodes: [card('a', 'Their Alpha'), card('b', 'Beta', 300)], edges: [] }),
+    ['Beta', 'Their Alpha mine'],
+  ],
+  [
+    'the same card made a frame',
+    changed((nodes) => nodes.map((one) => (one.id === 'a' ? { ...one, type: 'group', label: '' } : one)), 1000),
+    ['Alpha mine', 'Beta'],
+  ],
   ['another card', changed(text('b', 'Beta theirs'), 1000), ['Alpha mine', 'Beta theirs']],
   ['a card added', changed((nodes) => [...nodes, card('c', 'Gamma', 600)], 1000), ['Alpha mine', 'Beta', 'Gamma']],
   ['the changed card deleted', changed((nodes) => nodes.filter((one) => one.id !== 'a'), 1000), ['Alpha mine', 'Beta']],

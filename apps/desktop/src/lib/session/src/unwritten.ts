@@ -53,7 +53,7 @@ export async function cameBack(draft: Draft & { path: string }, asks: Asks): Pro
 }
 async function bothIn(kind: Draft['kind'], base: string, words: string, disk: string): Promise<string | null> {
   if (kind === 'note') return mergedOver(base, words, disk)
-  return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(base, words, disk)
+  return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(base, words, disk, mergedOn)
 }
 const AROUND = 40
 export function mergedOver(base: string, words: string, disk: string): string | null {

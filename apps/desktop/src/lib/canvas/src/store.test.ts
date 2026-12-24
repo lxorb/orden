@@ -339,6 +339,20 @@ test('what a program that writes no times changed and deleted stands, beside wha
     expect(words()).toEqual({ ...changed, f: 'typed here', g: 'g' })
   }
 })
+test('words typed in a card, a shape and a frame stay beside what a program without times wrote in the same ones', () => {
+  const plan = { ...card('t'), text: 'The plan' } as CanvasNode
+  const shape = { ...plan, id: 's', type: 'shape', shape: 'ellipse' } as CanvasNode
+  const frame = { id: 'g', type: 'group', x: 0, y: 200, width: 400, height: 300, label: 'The plan' } as CanvasNode
+  const { store, note } = opened(holding(plan, shape, frame))
+  const theirs = note.text.replaceAll('The plan', 'Their The plan')
+  const said = () => store.canvas.nodes.map((node) => ('text' in node ? node.text : 'label' in node && node.label))
+  const mine = readCanvas(note.text.replaceAll('The plan', 'The plan mine'))
+  draw(store, { nodes: mine.nodes })
+  note.replace(theirs)
+  store.follow()
+  expect(said()).toEqual(Array(3).fill('Their The plan mine'))
+  expect(readCanvas(note.text).nodes).toEqual(store.canvas.nodes)
+})
 test('a canvas another program cleared of every card is cleared, but for what was drawn here since', () => {
   const { store, note } = opened()
   lay(store, 'ab')

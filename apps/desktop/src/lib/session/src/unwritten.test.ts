@@ -115,8 +115,8 @@ describe('a tab with unwritten words', () => {
       onDisk: BASE,
     })
   })
-  test('a plane keeps what both drew; one card written over in both: the newer file stays, and the words a draft', async () => {
-    const card = (id: string, text: string) => ({ id, type: 'text', text, x: 0, y: 0, width: 200, height: 80 })
+  test('a plane keeps what both drew; one card moved in both: the newer file stays, and the words a draft', async () => {
+    const card = (id: string, text: string, x = 0) => ({ id, type: 'text', text, x, y: 0, width: 200, height: 80 })
     const plane = (...nodes: object[]) => JSON.stringify({ nodes, edges: [] })
     const base = plane(card('a', 'one'))
     const added = await back(plane(card('a', 'one'), card('b', 'theirs')), {
@@ -127,8 +127,8 @@ describe('a tab with unwritten words', () => {
     expect(added).toMatchObject({ path: '/s/Both.md', dirty: true })
     expect(added.text).toContain('mine')
     expect(added.text).toContain('theirs')
-    const doc = plane(card('a', 'mine'))
-    expect(await back(plane(card('a', 'theirs')), { kind: 'canvas', base, doc })).toEqual({
+    const doc = plane(card('a', 'mine', 50))
+    expect(await back(plane(card('a', 'theirs', 90)), { kind: 'canvas', base, doc })).toEqual({
       path: null,
       text: doc,
       dirty: true,

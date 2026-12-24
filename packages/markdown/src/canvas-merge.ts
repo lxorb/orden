@@ -1,5 +1,6 @@
 import {
   type Canvas,
+  type CanvasEdge,
   type CanvasNode,
   endless,
   isPage,
@@ -10,7 +11,7 @@ import {
   writeCanvas,
 } from './canvas'
 import { either, holdsExtras, mergedExtras } from './canvas-extras'
-import { stampedArrival, TOMBSTONE_KEPT, touchedIn } from './canvas-stamp'
+import { stamped, stampedArrival, TOMBSTONE_KEPT, touchedIn } from './canvas-stamp'
 import { joining, laidOnPages, pagesOf, pagesUnder, type Placed, placing, samePlaced } from './pages'
 
 type Times = Readonly<Record<string, number>>
@@ -148,7 +149,41 @@ const thingsOf = (canvas: Canvas) =>
 function same(one?: Placed, other?: Placed): boolean {
   return one && other ? samePlaced(one, other) : one === other
 }
-export function mergeCanvasFiles(base: string, ours: string, theirs: string, now = Date.now()): string | null {
+type Words = (base: string, ours: string, theirs: string) => string
+const SAID = ['text', 'label'] as const
+type Spoken = CanvasNode | CanvasEdge
+const kindOf = (thing: Spoken) => ('type' in thing ? thing.type : 'edge')
+const saidBy = (thing: Spoken, key: (typeof SAID)[number]): string =>
+  (thing as Partial<Record<typeof key, string>>)[key] ?? ''
+function speaking(was: Canvas, ours: Canvas, theirs: Canvas, words: Words): (canvas: Canvas) => Canvas {
+  const sides = [was, ours, theirs].map(
+    (side) => new Map<string, Spoken>([...side.nodes, ...side.edges].map((one) => [one.id, one])),
+  )
+  const since = (side: Canvas, id: string) => (touchedIn(side, id) ?? 0) > (touchedIn(was, id) ?? 0)
+  const said = <T extends Spoken>(thing: T): T => {
+    const [base, mine, yours] = sides.map((side) => side.get(thing.id))
+    if (!base || !mine || !yours || !since(ours, thing.id) || !since(theirs, thing.id)) return thing
+    if (kindOf(mine) !== kindOf(base) || kindOf(yours) !== kindOf(base)) return thing
+    const both = SAID.map((key) => {
+      const [one = '', other = ''] = [saidBy(mine, key), saidBy(yours, key)].sort()
+      return [key, words(saidBy(base, key), one, other)] as const
+    })
+    const changed = both.filter(([key, now]) => now !== saidBy(thing, key))
+    return changed.length ? { ...thing, ...Object.fromEntries(changed) } : thing
+  }
+  return (canvas) => ({ ...canvas, nodes: canvas.nodes.map(said), edges: canvas.edges.map(said) })
+}
+export function mergedOver(was: Canvas, ours: Canvas, theirs: Canvas, words: Words, now = Date.now()): Canvas {
+  const both = merged(ours, theirs, now)
+  return stamped(both, speaking(was, ours, theirs, words)(both), now)
+}
+export function mergeCanvasFiles(
+  base: string,
+  ours: string,
+  theirs: string,
+  words: Words,
+  now = Date.now(),
+): string | null {
   if (ours === theirs) return ours
   const [was, mine, yours] = [readCanvas(base), readCanvas(ours), readCanvas(theirs)]
   if (!weighs(mine) && !weighs(yours)) {
@@ -158,14 +193,15 @@ export function mergeCanvasFiles(base: string, ours: string, theirs: string, now
   if (!weighs(mine)) return theirs
   if (!weighs(yours)) return ours
   const [one, other] = [stampedArrival(was, mine, now), stampedArrival(was, yours, now)]
-  const [ourThings, theirThings] = [thingsOf(mine), thingsOf(yours)]
+  const speak = speaking(was, one.canvas, other.canvas, words)
+  const [ourThings, theirThings] = [thingsOf(speak(mine)), thingsOf(speak(yours))]
   const undecided = [...one.untimed, ...other.untimed].some(
     (id) =>
       touchedIn(one.canvas, id) !== touchedIn(was, id) &&
       touchedIn(other.canvas, id) !== touchedIn(was, id) &&
       !same(ourThings.get(id), theirThings.get(id)),
   )
-  return undecided ? null : writeCanvas(merged(one.canvas, other.canvas, now))
+  return undecided ? null : writeCanvas(mergedOver(was, one.canvas, other.canvas, words, now))
 }
 export const weighs = (canvas: Canvas): boolean =>
   holdsExtras(canvas.extras) ||

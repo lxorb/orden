@@ -1,6 +1,6 @@
 import { isOwnFile as carriedOwn, OWN_FILE as INBOX_PATH, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { isPdfTarget, isPlaneTarget, isWebTarget } from '@orden/markdown/links'
-import { hash32, isEntryId, isForeignCopy, syncDeletes, unownedNames } from '@orden/sync-core'
+import { hash32, isEntryId, isForeignCopy, mergedOn, syncDeletes, unownedNames } from '@orden/sync-core'
 import { api, ApiError, type By, type RemoteNote, type SpaceFile, turnedDown } from '../../accounts/src/api'
 import {
   absentFrom,
@@ -90,7 +90,7 @@ async function settled(
   const own = carriedOwn(path) ? withTasksOf(ours, theirs) : null
   const base = await (shared() ?? (drawn ? '' : null))
   if (base === null) return own
-  if (drawn) return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(base, ours, theirs)
+  if (drawn) return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(base, ours, theirs, mergedOn)
   return (await import('./merging')).mergedCleanly(base, unixLines(ours), theirs) ?? own
 }
 async function theirsIsNewer(path: string, updatedAt: number): Promise<boolean> {

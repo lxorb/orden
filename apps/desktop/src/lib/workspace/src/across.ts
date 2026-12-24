@@ -272,7 +272,7 @@ export class Across {
     if (!samePath(note.path, path)) return
     const mine = note.text
     const both = () => {
-      if (cards) return cards(base ?? '', mine, disk) ?? mine
+      if (cards) return cards(base ?? '', mine, disk, mergedOn) ?? mine
       return base === null || kept ? mine : mergedOn(base, mine, disk)
     }
     this.into(note, mine, mine === base ? disk : both())

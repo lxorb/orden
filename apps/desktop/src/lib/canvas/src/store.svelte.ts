@@ -9,8 +9,9 @@ import {
   takeParsed,
   writeCanvas,
 } from '@orden/markdown/canvas'
-import { merged, weighs } from '@orden/markdown/canvas-merge'
+import { mergedOver, weighs } from '@orden/markdown/canvas-merge'
 import { stamped, stampedArrival } from '@orden/markdown/canvas-stamp'
+import { mergedOn } from '@orden/sync-core'
 import { changesBetween, type Written, written } from './written'
 import {
   type Box,
@@ -332,7 +333,7 @@ export class CanvasStore implements PlaneSurface {
   private with(arrived: Canvas): Canvas {
     const was = this.opened ? this.parse(written(this.runs(this.opened.canvas)).text) : arrived
     const together: Canvas = {
-      ...merged(this.canvas, stampedArrival(was, arrived).canvas),
+      ...mergedOver(was, this.canvas, stampedArrival(was, arrived).canvas, mergedOn),
       icon: arrived.icon ?? null,
       iconColor: arrived.iconColor ?? null,
       ...(arrived.extras ? { extras: arrived.extras } : {}),
