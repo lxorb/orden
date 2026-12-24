@@ -1,5 +1,5 @@
+import { Asking } from '../../asking/src/api'
 import { mark } from '../../platform/src/api'
-import { Asking } from './asking'
 
 export interface AwayDraw {
   number: number
@@ -14,11 +14,9 @@ export type AwayAsked =
   | { kind: 'close'; doc: number }
   | { kind: 'drop'; id: number }
   | ({ kind: 'draw'; id: number; doc: number } & AwayDraw)
-export interface AwaySaid {
-  id: number
-  image: ImageBitmap | null
-}
-const worker = new Asking<AwaySaid>(() => new Worker(new URL('./paper-worker.ts', import.meta.url), { type: 'module' }))
+const worker = new Asking<ImageBitmap>(
+  () => new Worker(new URL('./paper-worker.ts', import.meta.url), { type: 'module' }),
+)
 let docs = 0
 const open = new Set<number>()
 export function openAway(bytes: Uint8Array): number {
