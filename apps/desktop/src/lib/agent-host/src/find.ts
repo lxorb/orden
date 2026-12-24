@@ -21,7 +21,7 @@ import {
   Refused,
   sharedSource,
 } from '../../agent-verbs/src/api'
-import { indexOf } from './links'
+import { links } from '../../link-index/src/api'
 
 const MATCHES = 50
 const MOST_MATCHES = 500
@@ -74,7 +74,7 @@ export async function listBacklinks(call: Call): Promise<AgentAnswer> {
   const place = placeOf(call)
   const asked = judged(need(call, 'path'))
   const relative = notePath(asked) ?? asked
-  const index = await indexOf(place)
+  const index = await links.readOf(place.space.root)
   const rows = index
     .backlinks(onDisk(place, relative))
     .filter((one) => seen(onDisk(place, one.path)))

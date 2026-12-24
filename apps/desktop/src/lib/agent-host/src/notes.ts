@@ -1,3 +1,4 @@
+import { links } from '../../link-index/src/api'
 import { shownPath } from '@orden/markdown/shown'
 import { frontMatterEdit, isPropertyName } from '@orden/markdown/front-matter'
 import { taskAt } from '@orden/markdown/tasks'
@@ -35,7 +36,6 @@ import {
   sharedSource,
   writableAt,
 } from '../../agent-verbs/src/api'
-import { heldIndex, indexOf } from './links'
 import { openFile } from './reader-view'
 import { createFile, fileKindOf, nothingAt, taken } from './new-files'
 import { readable, seen } from '../../reader-verbs/src/api'
@@ -145,7 +145,7 @@ export async function readNote(call: Call): Promise<AgentAnswer> {
   const { place, relative } = named
   const read: NoteRead = await notes.readNote(at(named), named.reached, call.args.include)
   if (!place.open && (read.links !== undefined || read.backlinks !== undefined)) {
-    const index = await indexOf(place)
+    const index = await links.readOf(place.space.root)
     const path = onDisk(place, relative)
     if (read.links !== undefined) read.links = index.outgoing(path)
     if (read.backlinks !== undefined) read.backlinks = index.backlinks(path)
@@ -322,7 +322,7 @@ export async function made(call: Call, place: Place, relative: string, sent: str
     await workspace.loadTree()
     if (open) await openFile(call, path)
   } else {
-    heldIndex(place)?.noteSaved(path, words)
+    links.noteSaved(path, words)
   }
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()

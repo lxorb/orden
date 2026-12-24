@@ -21,7 +21,7 @@ import {
   stopHeard,
 } from '../src/lib/automation/src/api'
 import { hearAgents, tellAgents } from '../src/lib/automation/test/fakes'
-import { type FileOp, FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
+import { FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
 import { freshAnswer, memoryStorage } from './disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -276,7 +276,7 @@ vi.mock('../src/lib/link-index/src/api', () => {
     root = '/s/Work'
     archivedIn: (root: string) => ReadonlySet<string> = () => new Set()
     build = async (root: string) => (this.root = root)
-    scanned = async () => undefined
+    readOf = async (root: string) => Object.assign(new Links(), { root })
     backlinks(path: string) {
       const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
       return [...files]
@@ -286,8 +286,6 @@ vi.mock('../src/lib/link-index/src/api', () => {
     outgoing = () => []
     fileFor = () => null
     retarget = async (...args: unknown[]) => indexed.push({ root: this.root, asked: 'retarget', args })
-    notesMoved = (...args: unknown[]) => indexed.push({ root: this.root, asked: 'notesMoved', args })
-    follow = (op: FileOp) => (op.op === 'moved' ? this.notesMoved(op.from, op.to) : undefined)
     noteSaved = () => undefined
   }
   return { links: new Links(), spaceLinks: () => new Links() }
@@ -494,7 +492,6 @@ vi.mock('../src/lib/rows/src/rows.svelte', async () => {
 })
 await import('./agent-verbs-wired')
 const { answerTheCrate } = await import('../src/lib/agent-host/src/api')
-const { forgetIndexes } = await import('../src/lib/agent-host/src/links')
 const { EXPERIMENTAL_WORD, BASES_WORD, hiddenKinds } = await import('../src/lib/gates/src/api')
 const { theme } = await import('../src/lib/theme/src/api')
 vi.spyOn(theme, 'setScheme').mockReturnValue(undefined)
@@ -570,7 +567,6 @@ function emptied() {
   beforeAnswer = () => undefined
   workspace.activeSpaceId = 'work'
   answerThreadSpaces(() => null)
-  forgetIndexes()
   hiddenKinds.change(() => [EXPERIMENTAL_WORD, BASES_WORD])
   vi.clearAllMocks()
   for (const one of Object.values(docs)) one.mockReset()
@@ -863,7 +859,6 @@ describe('the tree', () => {
     expect(workspace.holdingUnder).toHaveBeenCalledWith(from, expect.anything())
     expect(indexed).toEqual([
       { root: '/s/Home', asked: 'retarget', args: [from, to, '/s/Home', undefined, { moved: true }] },
-      { root: '/s/Home', asked: 'notesMoved', args: [from, to] },
     ])
     expect(workspace.fileMoved).toHaveBeenCalledWith(from, to, 'file')
     expect(workspace.rename).not.toHaveBeenCalled()

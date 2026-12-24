@@ -1,6 +1,6 @@
 import type { ScannedNote } from '@orden/scan/note'
 import { foldName, holderOf, isCanvasTarget, isChatTarget, isPagesTarget, paperOf } from '@orden/markdown/links'
-import { nameOf, noteName, pathKeyAs } from '../../platform/src/api'
+import { nameOf, noteName, pathKey, pathKeyAs } from '../../platform/src/api'
 
 interface FilesNamed {
   whole: ReadonlyMap<string, readonly string[]>
@@ -43,6 +43,7 @@ interface Kind<Item> {
   pathOf: (item: Item) => string
   at: (item: Item, path: string) => Item
   same: (one: Item, other: Item) => boolean
+  onto: (there: Item, item: Item) => Item
   list: (items: Item[]) => readonly Item[]
 }
 const NOTES: Kind<ScannedNote> = {
@@ -50,12 +51,15 @@ const NOTES: Kind<ScannedNote> = {
   at: (note, path) => ({ ...note, path, name: noteName(path) }),
   same: (one, other) =>
     (isCanvasTarget(one.path) || isPagesTarget(one.path)) && JSON.stringify(one) === JSON.stringify(other),
+  onto: (there, { stamp }) =>
+    stamp && there.stamp ? { ...there, stamp: { ...there.stamp, ctime: stamp.ctime } } : there,
   list: (notes) => notes,
 }
 const FILES: Kind<string> = {
   pathOf: (path) => path,
   at: (_, path) => path,
   same: () => true,
+  onto: (there) => there,
   list: (files) => files.sort(),
 }
 class Shelf<Item> {
@@ -86,7 +90,10 @@ class Shelf<Item> {
     for (const [key] of going) this.held.delete(key)
     for (const [, { item, at }] of going) {
       const now = to(this.kind.pathOf(item))
-      if (now !== null && !this.get(now)) this.held.set(this.keyOf(now), { item: this.kind.at(item, now), at })
+      if (now === null) continue
+      const there = this.held.get(this.keyOf(now))
+      const put = there ? { ...there, item: this.kind.onto(there.item, item) } : { item: this.kind.at(item, now), at }
+      this.held.set(this.keyOf(now), put)
     }
     if (going.length) this.listed = null
   }
@@ -112,9 +119,38 @@ export class Told {
   private readonly asked = new Map<number, string>()
   private readonly touched = new Map<string, number>()
   private readonly shifted = new Map<string, number>()
-  constructor(keyOf: (path: string) => string) {
-    this.notes = new Shelf(keyOf, NOTES)
-    this.files = new Shelf(keyOf, FILES)
+  readonly keyOf = (path: string): string => pathKey(path, this.root ?? undefined)
+  read = false
+  catching: { now: Promise<void>; next: Promise<void> | null } | null = null
+  landing: Promise<void> = Promise.resolve()
+  shown: () => void = () => undefined
+  readonly arriving = new Set<Promise<void>>()
+  constructor(readonly root: string | null) {
+    this.notes = new Shelf(this.keyOf, NOTES)
+    this.files = new Shelf(this.keyOf, FILES)
+  }
+  under(root: string): Told {
+    const made = new Told(root)
+    made.say({ notes: this.notes.list(), files: this.files.list(), away: [...this.away] })
+    made.read = this.read
+    return made
+  }
+  arrive(about: string, ask: () => Promise<Found | null>): Promise<void> {
+    const run = this.answered(about, ask)
+    this.arriving.add(run)
+    const landed = () => void this.arriving.delete(run)
+    run.then(landed, landed)
+    return run
+  }
+  private async answered(about: string, ask: () => Promise<Found | null>): Promise<void> {
+    const answer = this.ask(about)
+    let found: Found | null = null
+    try {
+      found = await ask()
+    } finally {
+      answer(found)
+      this.shown()
+    }
   }
   leadsAway(path: string): boolean {
     return above(path).some((one) => this.away.has(one))

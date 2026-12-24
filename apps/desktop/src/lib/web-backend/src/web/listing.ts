@@ -11,7 +11,7 @@ import {
   parent,
   spaceOf,
 } from '../../../platform/src/api'
-import { scanRows } from '@orden/bases/scan'
+import { frontOf } from '@orden/markdown/front-matter'
 import {
   holderOf,
   isBaseTarget,
@@ -216,7 +216,7 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
       const mark = turn ? { mark: turn } : {}
       const stamp = { size: row.content.length, mtime: row.modified, ctime: row.created, ...mark }
       const note = isMarkdown(row.path)
-        ? { ...scanNote(at, row.content), ...scanRows(row.content), stamp }
+        ? { ...scanNote(at, row.content), front: frontOf(row.content), stamp }
         : scanShortcut(at, row.content)
       notes.push(note)
       if (!isMarkdown(row.path)) beside.push(row.path)

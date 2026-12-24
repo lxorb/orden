@@ -1,5 +1,5 @@
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
-import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { frontMatterBlock, frontOf } from '@orden/markdown/front-matter'
 import { headingRows } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
 
@@ -33,7 +33,6 @@ interface Open {
 }
 export function scanRows(content: string): ScannedRows {
   const block = frontMatterBlock(content)
-  const front = block ? content.slice(block.body.from, block.body.to).replace(/\r?\n$/, '') : null
   const wordsFrom = block ? lineOf(content, block.close) + 1 : 0
   const tasks: ScannedTask[] = []
   const section: { level: number; text: string }[] = []
@@ -65,7 +64,7 @@ export function scanRows(content: string): ScannedRows {
     if (scanned) tasks.push(scanned)
     under(open, line, task !== null, scanned)
   }
-  return { front, tasks }
+  return { front: frontOf(content), tasks }
 }
 function under(open: Open[], line: string, isTask: boolean, task: ScannedTask | null) {
   const words = line.trim()

@@ -204,3 +204,7 @@ function blankAfter(source: string, at: number): number {
     else return over
   }
 }
+export function frontOf(content: string): string | null {
+  const block = frontMatterBlock(content)
+  return block ? content.slice(block.body.from, block.body.to).replace(/\r?\n$/, '') : null
+}

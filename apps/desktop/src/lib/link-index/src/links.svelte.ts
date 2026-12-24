@@ -45,6 +45,7 @@ import {
   isVault,
   onDisk,
   coveredBy,
+  readDisk,
   readText,
   look,
   keptShaped,
@@ -58,6 +59,7 @@ import type { Hit } from '@orden/scan/search/match'
 import { parseQuery } from '@orden/scan/search/query'
 import { tagUnder } from '@orden/scan/search/tags'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
+import { frontOf } from '@orden/markdown/front-matter'
 import { elsewhere } from './marks-elsewhere.svelte'
 import { type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, services } from './services'
@@ -78,11 +80,15 @@ const NOTHING: ReadonlySet<string> = new Set()
 const CACHED = 24
 const OWN = /\.(md|markdown|mdown|mkd|url|webloc)$/i
 export const readsWords = (path: string): boolean => ['note', 'plane', 'web'].includes(heldAs(path))
+const noteRead = (path: string, content: string): ScannedNote => ({
+  ...scanNote(path, content),
+  front: frontOf(content),
+})
 async function scanner(): Promise<(path: string, content: string) => ScannedNote> {
   const { scanCanvas } = await import('@orden/scan/canvas')
   return (path, content) => {
     const as = heldAs(path)
-    return (as === 'plane' ? scanCanvas : as === 'web' ? scanShortcut : scanNote)(path, content)
+    return (as === 'plane' ? scanCanvas : as === 'web' ? scanShortcut : noteRead)(path, content)
   }
 }
 export function comparable(path: string): string {
@@ -96,8 +102,9 @@ export function namesOf(note: { path: string; aliases: readonly string[] }): Rea
 export type Saved = 'arrived' | 'here' | { before: string | null; after: string }
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, never rendered
 export const hearing = new Set<(path: string, content: string, by: Saved) => void>()
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, never rendered
-const indexing = new Set<(root: string, scans: readonly ScannedNote[]) => void>()
+const showing: ((root: string) => void)[] = []
+const owning: ((root: string, note: ScannedNote, was?: ScannedNote | null) => void)[] = []
+const moving: ((from: string, to: string, own: boolean) => boolean)[] = []
 export interface Rebasing {
   was: string
   now: string
@@ -111,10 +118,6 @@ export interface Retargeting {
   wrote?: { path: string; before: string; after: string }[]
   back?: Retargeting['wrote']
   part?: string
-}
-interface OtherSpace {
-  refs: NoteRef[]
-  files: readonly string[]
 }
 function asWritten<Link extends { kind: LinkKind; target: string }>(source: string | null, link: Link): Link {
   if (source === null || link.target.startsWith('/')) return link
@@ -236,21 +239,36 @@ export const refOf = (note: ScannedNote): NoteRef => ({
   blocks: note.blocks,
   aliases: note.aliases,
 })
+const alike = (one: readonly unknown[], other: readonly unknown[]): boolean =>
+  one === other || (!one.length && !other.length)
 const noAnswersYet = (_names: unknown, _files: unknown) => new Map<string, string | null>()
 class Links {
   private notes = $state.raw<readonly ScannedNote[]>([])
   private files = $state.raw<readonly string[]>([])
-  private root: string | null = null
-  private told = this.toldIn('')
-  private readonly vaults = new Map<string, { is: boolean }>()
+  private told = new Told(null)
+  private landed = false
+  private readonly kept = new Map<string, Links>()
+  private readonly vaults: Map<string, { is: boolean }>
   version = $state(0)
-  scanning = $state(false)
-  private read = new Map<string, string>()
+  private words = new Map<string, string>()
   archivedIn: (root: string) => ReadonlySet<string> = () => NOTHING
   spaceOf: (path: string) => string | null = () => null
   lockedAt: (path: string) => boolean = () => false
   locksSeen: () => string = () => ''
-  private others = new Map<string, OtherSpace | 'reading'>()
+  constructor(private readonly top: Links | null = null) {
+    this.vaults = top?.vaults ?? new Map<string, { is: boolean }>()
+    if (!top) return
+    this.archivedIn = (root) => top.archivedIn(root)
+    this.spaceOf = (path) => top.spaceOf(path)
+    this.lockedAt = (path) => top.lockedAt(path)
+    this.locksSeen = () => top.locksSeen()
+  }
+  private get root(): string | null {
+    return this.told.root
+  }
+  get scanning(): boolean {
+    return this.version >= 0 && this.root !== null && !this.told.read
+  }
   private get archived(): ReadonlySet<string> {
     return this.root === null ? NOTHING : this.archivedIn(this.root)
   }
@@ -302,69 +320,85 @@ class Links {
   pictureOf(attachments: boolean): NoteGraph {
     return attachments ? this.graphWithFiles : this.graph
   }
-  private toldIn(root: string): Told {
-    return new Told((path) => pathKey(path, root || undefined))
-  }
   private say(found: Found) {
     this.told.say(found)
-    this.show(this.told)
+    this.show()
   }
   private carry(was: string, now: string | null) {
     this.told.carry(was, now)
-    this.show(this.told)
+    this.show()
   }
-  private readonly arriving = new Set<Promise<void>>()
-  private arrive(about: string, ask: () => Promise<Found | null>): Promise<void> {
-    const run = this.answered(about, ask)
-    this.arriving.add(run)
-    const landed = () => void this.arriving.delete(run)
-    run.then(landed, landed)
-    return run
-  }
-  private async answered(about: string, ask: () => Promise<Found | null>): Promise<void> {
-    const told = this.told
-    const answer = told.ask(about)
-    let found: Found | null = null
-    try {
-      found = await ask()
-    } finally {
-      answer(found)
-      this.show(told)
-    }
-  }
-  private show(told: Told) {
-    if (told !== this.told) return
+  private show() {
+    const { told } = this
     const notes = told.notes.list()
     const files = told.files.list()
-    if (notes === this.notes && files === this.files) return
+    if (told.read === this.landed && alike(notes, this.notes) && alike(files, this.files)) return
+    this.landed = told.read
     this.notes = notes
     this.files = files
     this.changed()
+    if (told.root !== null && (this.top ?? this) === links) for (const hear of showing) hear(told.root)
   }
-  private begin(root: string | null): Told {
-    this.root = root
-    this.told = this.toldIn(root ?? '')
-    this.others.clear()
-    this.scanning = root !== null
-    this.show(this.told)
-    return this.told
+  private hold(told: Told) {
+    this.told = told
+    told.shown = () => this.show()
+    this.show()
+  }
+  private at(root: string): Links | null {
+    if (this.top) return this.top.at(root)
+    if (this.root !== null && samePath(root, this.root)) return this
+    return this.kept.get(pathKey(root)) ?? null
+  }
+  private keep(told: Told, root: string): Links {
+    const made = new Links(this)
+    made.hold(told)
+    this.kept.set(pathKey(root), made)
+    return made
+  }
+  private in(root: string): Links {
+    const held = this.at(root)
+    if (held) return held
+    const made = this.keep(new Told(root), root)
+    unawaited(made.readIn(root))
+    return made
+  }
+  private of(path: string | null): Links {
+    const other = path === null || this.top ? null : this.otherHolding(path)
+    return other === null ? this : this.in(other)
+  }
+  async readOf(root: string): Promise<Links> {
+    const index = this.in(root)
+    await index.scanned()
+    return index
+  }
+  notesIn(root: string): readonly ScannedNote[] | null {
+    const index = this.at(root)
+    return index?.told.read ? index.notes : null
   }
   async build(root: string) {
     elsewhere.clear()
-    const told = this.begin(root)
-    let landed: () => void = () => undefined
-    this.landing = new Promise<void>((go) => (landed = go))
-    await this.arrive('', async () => {
-      await startup.turn('index')
-      if (this.told !== told) return null
-      mark('scan_links asked')
-      unawaited(this.seeVault(root))
-      const all = await scanLinks(root)
-      mark('scan_links answered')
-      return all
+    const was = this.told
+    const known = this.kept.get(pathKey(root))
+    this.kept.delete(pathKey(root))
+    this.hold(known?.told ?? new Told(root))
+    this.changed()
+    if (was.root !== null && !samePath(was.root, root) && this.spaceOf(was.root) !== null) this.keep(was, was.root)
+    await (known?.told.read ? this.catchUp(root) : known ? this.scanned() : this.readIn(root))
+  }
+  private readIn(root: string): Promise<void> {
+    const { told } = this
+    told.landing = told.arrive('', async () => {
+      try {
+        if (!this.top) await startup.turn('index')
+        mark('scan_links asked')
+        unawaited(this.seeVault(root))
+        return await scanLinks(root)
+      } finally {
+        mark('scan_links answered')
+        told.read = true
+      }
     })
-    if (this.told === told) this.scanning = false
-    landed()
+    return told.landing
   }
   async seeVault(root: string): Promise<void> {
     const seen = { is: this.vaults.get(root)?.is ?? false }
@@ -372,7 +406,7 @@ class Links {
     const is = await isVault(root)
     if (this.vaults.get(root) !== seen || seen.is === is) return
     seen.is = is
-    this.changed()
+    this.at(root)?.changed()
   }
   private dueReads(root: string | null): Pick<NoteIndex, 'dueReads'> {
     return root !== null && this.vaults.get(root)?.is ? { dueReads: 'deadline' } : {}
@@ -383,12 +417,11 @@ class Links {
     const keys = new Set(held.map((note) => this.keyOf(note.path)))
     return (path) => keys.has(this.keyOf(this.relative(path) ?? path))
   }
-  private landing: Promise<void> = Promise.resolve()
   private keyOf(path: string): string {
     return pathKey(path, this.root ?? undefined)
   }
   scanned(): Promise<void> {
-    return this.scanning ? this.landing : Promise.resolve()
+    return this.told.landing
   }
   rootOf(): string | null {
     return this.root
@@ -425,75 +458,64 @@ class Links {
   )
   readonly websiteNotes = $derived.by(() => this.notes.some((one) => !!one.url))
   clear() {
-    this.begin(null)
+    this.kept.clear()
+    this.hold(new Told(null))
   }
   private changed() {
-    this.read.clear()
+    this.words = new Map()
     this.filesFound.clear()
     this.version++
+    if (this.top) this.top.version++
   }
   noteSaved(path: string, content: string, by: Saved = 'arrived') {
     this.heard(path, content, by)
+    for (const other of this.kept.values()) other.saved(path, content, by)
+    if (this.relative(path)) this.saved(path, content, by)
+    else elsewhere.saved(path, content)
+  }
+  private saved(path: string, content: string, by: Saved) {
     const relative = this.relative(path)
-    if (!relative) {
-      this.otherSaved(path, content)
-      elsewhere.saved(path, content)
-      return
-    }
-    if (isHiddenPath(relative)) return
-    if (isNative && this.told.notes.get(relative)?.path !== relative) {
+    if (!relative || isHiddenPath(relative)) return
+    const { told } = this
+    toldHere(told, relative, content, by)
+    if (isNative && told.notes.get(relative)?.path !== relative) {
       unawaited(
-        this.arrive(relative, async () =>
-          (await staysInItsSpace(path)) ? this.words(path, relative, content) : { away: [relative] },
+        this.told.arrive(relative, async () =>
+          (await staysInItsSpace(path)) ? wordsOf(told, path, relative, content) : { away: [relative] },
         ),
       )
       return
     }
-    const words = this.words(path, relative, content)
+    const words = wordsOf(told, path, relative, content)
     if (words instanceof Promise) {
       this.fileAdded([relative])
-      unawaited(this.arrive(relative, () => words))
+      unawaited(this.told.arrive(relative, () => words))
       return
     }
     this.say(words)
-    if (isMarkdownPath(relative)) this.read.set(relative, content)
+    if (isMarkdownPath(relative)) this.words.set(relative, content)
   }
   private heard(path: string, content: string, by: Saved) {
     if (this === links) for (const hear of hearing) hear(path, content, by)
-  }
-  private words(path: string, relative: string, content: string): Found | Promise<Found> {
-    const files = [relative]
-    switch (heldAs(relative)) {
-      case 'note':
-        return { notes: [scanNote(relative, content)] }
-      case 'web':
-        return { notes: [scanShortcut(relative, content)], files }
-      case 'plane':
-        return scanner().then((scan) => ({ notes: [scan(relative, content)], files }))
-      case 'elsewhere':
-        elsewhere.saved(path, content)
-        return { files }
-      case 'file':
-        return { files }
-    }
   }
   hearSaves(hear: (path: string, content: string, by: Saved) => void): () => void {
     hearing.add(hear)
     return () => hearing.delete(hear)
   }
   indexed(root: string, scans: readonly ScannedNote[]) {
-    if (!scans.length) return
-    if (this === links) for (const hear of indexing) hear(root, scans)
-    if (this.root !== null && samePath(root, this.root)) this.say({ notes: scans })
-    else if (this.others.delete(root)) this.changed()
+    if (scans.length) this.at(root)?.say({ notes: scans, files: scans.map((one) => one.path).filter(isBeside) })
   }
   named(root: string, paths: readonly string[]) {
-    if (this.root === null || !samePath(root, this.root)) return
-    this.fileAdded(paths.filter((path) => isBeside(path) && !isHiddenPath(path)))
+    this.at(root)?.fileAdded(paths.filter((path) => isBeside(path) && !isHiddenPath(path)))
   }
-  hearIndexed(hear: (root: string, scans: readonly ScannedNote[]) => void): () => void {
-    indexing.add(hear)
-    return () => indexing.delete(hear)
+  hearShown(hear: (root: string) => void): void {
+    showing.push(hear)
+  }
+  hearOwn(hear: (typeof owning)[number]): void {
+    owning.push(hear)
+  }
+  hearMoves(hear: (typeof moving)[number]): void {
+    moving.push(hear)
   }
   held(): readonly ScannedNote[] {
     return this.notes
@@ -506,7 +528,7 @@ class Links {
     const relative = this.relative(path)
     if (!relative || isHiddenPath(relative) || heldAs(relative) !== 'plane' || this.told.leadsAway(relative)) return
     unawaited(
-      this.arrive(relative, async () => {
+      this.told.arrive(relative, async () => {
         const scan = await scanner()
         return { notes: [scan(relative, content)] }
       }),
@@ -516,38 +538,38 @@ class Links {
     const relative = this.relative(path)
     if (relative) this.carry(relative, null)
   }
-  async cameBack(path: string, folder: boolean, by: Saved = 'here') {
+  async cameBack(path: string, folder: boolean, by: Saved = 'here'): Promise<void> {
+    await Promise.all([this, ...this.kept.values()].map((one) => one.back(path, folder, by, by !== 'arrived')))
+  }
+  private async back(path: string, folder: boolean, by: Saved, own: boolean): Promise<void> {
     const relative = this.relative(path)
     if (!relative || isHiddenPath(relative)) return
-    await this.arrive(relative, () => (folder ? this.folderBack(path, relative) : this.fileBack(path, relative, by)))
-  }
-  private async fileBack(path: string, relative: string, by: Saved): Promise<Found | null> {
-    if (!(await staysInItsSpace(path))) return { away: [relative] }
-    if (!readsWords(relative)) return { files: [relative] }
-    const content = await readText(path)
-    if (content !== null) this.heard(path, content, by)
-    const words = content === null ? null : await this.words(path, relative, content)
-    const paper = isPagesTarget(relative) && (await onDisk(paperOf(path))) === 'there'
-    return { ...words, files: [...(words?.files ?? []), ...(paper ? [paperOf(relative)] : [])] }
-  }
-  private async folderBack(path: string, relative: string): Promise<Found | null> {
-    const all = await scanLinks(path)
-    const inside = (one: string) => `${relative}/${one}`
-    return (
-      all && {
-        notes: all.notes.map((note) => ({ ...note, path: inside(note.path) })),
-        files: all.files.map(inside),
-        away: all.away?.map(inside) ?? [],
+    const { told } = this
+    await told.arrive(relative, async () => {
+      if (!folder) {
+        return fileBack(told, path, relative, (content) => {
+          this.heard(path, content, by)
+          if (own) toldHere(told, relative, content, by)
+        })
       }
-    )
+      const found = await folderBack(path, relative)
+      if (own) for (const note of found?.notes ?? []) tellOwn(told, note)
+      return found
+    })
   }
-  notesMoved(from: string, to: string, folder: boolean, by: Saved = 'here'): Promise<void> | undefined {
+  notesMoved(
+    from: string,
+    to: string,
+    folder: boolean,
+    by: Saved = 'here',
+    own = by !== 'arrived',
+  ): Promise<void> | undefined {
     const was = this.relative(from)
     const now = this.relative(to)
     if (!was || !now) return undefined
     const known = this.told.knows(was)
     this.carry(was, isHiddenPath(now) ? null : now)
-    return known ? undefined : this.cameBack(to, folder, by)
+    return known ? undefined : this.back(to, folder, by, own)
   }
   private crossed(from: string, to: string): boolean {
     return (this.relative(from) === null) !== (this.relative(to) === null)
@@ -564,36 +586,47 @@ class Links {
   follow(op: SyncFileOp): Promise<void> | undefined {
     elsewhere.forget(op.op === 'moved' ? op.from : op.path)
     if (op.op === 'moved') elsewhere.forget(op.to)
-    const other = this.otherHolding(op.op === 'moved' ? op.from : op.path)
-    if (other !== null && this.others.delete(other)) this.changed()
-    const into = op.op === 'moved' ? this.otherHolding(op.to) : null
-    if (into !== null && this.others.delete(into)) this.changed()
+    if (op.kind === 'space') {
+      const was = op.op === 'moved' ? op.from : op.path
+      const told = this.at(was)?.told
+      this.kept.delete(pathKey(was))
+      if (op.op === 'moved' && told?.read && !this.at(op.to)) {
+        this.keep(told.under(op.to), op.to)
+        unawaited(this.catchUp(op.to))
+      }
+    }
+    let own = !op.arrived
+    if (op.op === 'moved' && this === links) for (const hear of moving) if (hear(op.from, op.to, own)) own = false
     if (op.kind === 'space') return undefined
     const by = op.arrived ? 'arrived' : 'here'
+    const following = [this, ...this.kept.values()].flatMap((one) => one.followed(op, by, own) ?? [])
+    return following.length ? Promise.all(following).then(() => undefined) : undefined
+  }
+  private followed(op: SyncFileOp, by: Saved, own: boolean): Promise<void> | undefined {
     if (op.op === 'moved' && this.crossed(op.from, op.to)) {
-      if (this.relative(op.to) !== null) return this.cameBack(op.to, op.kind === 'folder', by)
+      if (this.relative(op.to) !== null) return this.back(op.to, op.kind === 'folder', by, own)
       this.noteGone(op.from)
       return undefined
     }
     if (op.op === 'moved' && this.cameOut(op.from, op.to)) {
-      return this.cameBack(op.to, op.kind === 'folder', by)
+      return this.back(op.to, op.kind === 'folder', by, own)
     }
     if (op.op === 'moved' && op.kind === 'file' && heldAs(op.from) !== heldAs(op.to)) {
       this.noteGone(op.from)
-      return this.cameBack(op.to, false, by)
+      return this.back(op.to, false, by, own)
     }
-    if (op.op === 'moved') return this.notesMoved(op.from, op.to, op.kind === 'folder', by)
+    if (op.op === 'moved') return this.notesMoved(op.from, op.to, op.kind === 'folder', by, own)
     if (op.op === 'removed') this.noteGone(op.path)
-    else return this.cameBack(op.path, op.kind === 'folder', by)
+    else return this.back(op.path, op.kind === 'folder', by, own)
     return undefined
   }
   index(openPath: string | null, stranger: boolean | 'vault' = false): NoteIndex {
-    const other = openPath === null ? null : this.otherHolding(openPath)
-    if (openPath !== null && other !== null) return this.otherIndex(other, openPath)
+    const at = this.of(openPath)
+    if (at !== this) return at.index(openPath)
     const path = openPath === null ? null : this.relative(openPath)
     const locks = this.locksSeen()
     if (this.handedAt !== this.version || this.handedArchived !== this.archived || this.handedLocks !== locks) {
-      if (this.handedLocks !== locks) this.read.clear()
+      if (this.handedLocks !== locks) this.words = new Map()
       this.handedAt = this.version
       this.handedArchived = this.archived
       this.handedLocks = locks
@@ -609,13 +642,15 @@ class Links {
       read: (wanted) => this.readNote(wanted),
       locked: (wanted) => !!this.root && this.lockedAt(insideSpace(this.root, wanted)),
       ...(stranger ? stranger === 'vault' && { dueReads: 'deadline' } : this.dueReads(this.root)),
-      tags: this.spaceTags,
       searchBlocks: (text, most) => this.searchBlocks(text, most),
-      query: (code) => queryRowsHtml(code, 'Nothing found'),
-      pressRow: pressQueryRow,
       render: (source, from) => this.shownHtml(source, from),
-      drawFile: (card, file) => this.drawnFile(card, file),
-      mountBase: (host, ask) => this.mountedBase(host, ask, path, !!stranger),
+      ...(!this.top && {
+        tags: this.spaceTags,
+        query: (code) => queryRowsHtml(code, 'Nothing found'),
+        pressRow: pressQueryRow,
+        drawFile: (card, file) => this.drawnFile(card, file),
+        mountBase: (host, ask) => this.mountedBase(host, ask, path, !!stranger),
+      }),
     }
     this.handed.set(key, made)
     return made
@@ -636,65 +671,6 @@ class Links {
     const root = this.spaceOf(path)
     if (root === null || within(root, path) === null) return null
     return this.root !== null && samePath(root, this.root) ? null : root
-  }
-  private otherIndex(root: string, openPath: string): NoteIndex {
-    const locks = this.locksSeen()
-    if (this.handedAt !== this.version || this.handedLocks !== locks) {
-      if (this.handedLocks !== locks) this.read.clear()
-      this.handedAt = this.version
-      this.handedLocks = locks
-      this.handed.clear()
-    }
-    const path = within(root, openPath)
-    const key = `${root}\n${path ?? ''}`
-    const known = this.handed.get(key)
-    if (known) return known
-    const held = this.others.get(root)
-    if (held === undefined) void this.readOther(root)
-    const space = typeof held === 'object' ? held : { refs: [], files: [] }
-    const made: NoteIndex = {
-      notes: this.offered(space.refs, root, locks),
-      files: space.files,
-      path,
-      ...this.dueReads(root),
-      locked: (wanted) => this.lockedAt(insideSpace(root, wanted)),
-      read: (wanted) =>
-        this.lockedAt(insideSpace(root, wanted)) ? Promise.resolve(null) : readText(insideSpace(root, wanted)),
-      searchBlocks: (text, most) => this.searchBlocks(text, most, root),
-      render: (source, from) => this.shownHtml(source, from, root),
-    }
-    this.handed.set(key, made)
-    return made
-  }
-  private readingOther = new Map<string, Promise<void>>()
-  private readOther(root: string): Promise<void> {
-    this.others.set(root, 'reading')
-    unawaited(this.seeVault(root))
-    const reading: Promise<void> = scanLinks(root)
-      .then((found) => {
-        if (this.readingOther.get(root) !== reading || this.others.get(root) !== 'reading') return
-        this.others.set(root, {
-          refs: (found?.notes ?? []).map(refOf),
-          files: found?.files ?? [],
-        })
-        this.changed()
-      })
-      .finally(() => {
-        if (this.readingOther.get(root) === reading) this.readingOther.delete(root)
-      })
-    this.readingOther.set(root, reading)
-    return reading
-  }
-  private otherSaved(path: string, content: string) {
-    const root = this.otherHolding(path)
-    const space = root === null ? undefined : this.others.get(root)
-    const relative = root === null ? null : within(root, path)
-    if (root === null || typeof space !== 'object' || !relative || isHiddenPath(relative) || !isMarkdownPath(relative))
-      return
-    const ref = refOf(scanNote(relative, content))
-    const rest = space.refs.filter((one) => !samePath(one.path, relative))
-    this.others.set(root, { ...space, refs: [...rest, ref] })
-    this.changed()
   }
   private mountedBase(
     host: HTMLElement,
@@ -731,7 +707,8 @@ class Links {
       stop?.()
     }
   }
-  private shownHtml(source: string, from: string | null, root = this.root): Promise<string> {
+  private shownHtml(source: string, from: string | null): Promise<string> {
+    const { root } = this
     return services().html(source, from === null || root === null ? null : insideSpace(root, from))
   }
   private readonly handed = new Map<string, NoteIndex>()
@@ -741,15 +718,16 @@ class Links {
   private async readNote(relative: string): Promise<string | null> {
     const root = this.root
     if (!root || this.lockedAt(insideSpace(root, relative))) return null
-    const held = this.read.get(relative)
+    const { words } = this
+    const held = words.get(relative)
     if (held !== undefined) return held
     const text = await readText(insideSpace(root, relative))
     if (text === null) return null
-    if (this.read.size >= CACHED) {
-      const oldest = this.read.keys().next().value
-      if (oldest !== undefined) this.read.delete(oldest)
+    if (words.size >= CACHED) {
+      const oldest = words.keys().next().value
+      if (oldest !== undefined) words.delete(oldest)
     }
-    this.read.set(relative, text)
+    words.set(relative, text)
     return text
   }
   private readonly byName = $derived.by(() => {
@@ -770,39 +748,25 @@ class Links {
     return (await import('./leaving')).leaving(this, text, from, to, along)
   }
   reachedOf(from: string | null, link: { kind: LinkKind; target: string }): string | null {
-    const other = from === null ? null : this.otherHolding(from)
-    if (from !== null && other !== null) return this.otherReached(other, from, link)
-    return this.reachedFrom(from === null ? null : this.relative(from), link)
+    const at = this.of(from)
+    return at.reachedFrom(from === null ? null : at.relative(from), link)
   }
   private reachedFrom(source: string | null, link: { kind: LinkKind; target: string }): string | null {
     return this.resolveFrom(source, link) ?? fileNamed(this.files, source ?? '', link)
   }
   targetOf(from: string | null, link: { kind: LinkKind; target: string }): string | null {
-    const other = from === null ? null : this.otherHolding(from)
-    if (from !== null && other !== null) return this.otherTarget(other, from, link)
-    return this.resolveFrom(from === null ? null : this.relative(from), link)
+    const at = this.of(from)
+    return at.resolveFrom(from === null ? null : at.relative(from), link)
   }
   async targetWhenRead(from: string | null, link: { kind: LinkKind; target: string }): Promise<string | null> {
-    const other = from === null ? null : this.otherHolding(from)
-    if (from === null || other === null) return null
-    await this.otherRead(other)
-    return this.otherTarget(other, from, link)
+    const at = this.of(from)
+    if (at === this) return null
+    await at.scanned()
+    return at.targetOf(from, link)
   }
   async spaceRead(path: string | null): Promise<void> {
-    const other = path === null ? null : this.otherHolding(path)
-    if (other !== null) await this.otherRead(other)
-  }
-  private async otherRead(root: string): Promise<void> {
-    if (!this.others.has(root)) unawaited(this.readOther(root))
-    await this.readingOther.get(root)
-  }
-  private otherTarget(root: string, from: string, link: { kind: LinkKind; target: string }): string | null {
-    return resolvedIn(this.otherIndex(root, from), asWritten(from, link))
-  }
-  private otherReached(root: string, from: string, link: { kind: LinkKind; target: string }): string | null {
-    const index = this.otherIndex(root, from)
-    const written = asWritten(from, link)
-    return resolvedIn(index, written) ?? resolveFile(index, written.target, written.kind)
+    const at = this.of(path)
+    if (at !== this) await at.scanned()
   }
   examined = 0
   namesBuilt = 0
@@ -936,14 +900,14 @@ class Links {
       .map((one) => one.trim())
       .filter((one) => one.length >= 2)
     if (!written.length) return []
-    const found = await Promise.all(written.map((one) => heldBy(root, one, MOST_MENTIONS)))
     const linked = new Set(this.backlinks(path).map((reference) => `${reference.path}\0${reference.line}`))
+    const found = await Promise.all(written.map((one) => heldBy(root, one, MOST_MENTIONS)))
     const needles = written.map(foldName)
     const seen: string[] = []
     return found
       .flat()
       .map((hit) => ({
-        path: this.relative(hit.path) ?? hit.path,
+        path: within(root, hit.path) ?? hit.path,
         name: hit.name,
         line: hit.line,
         text: hit.text,
@@ -969,38 +933,32 @@ class Links {
     const now = within(root, to)
     if (!was || !now || was === now) return 0
     const { retargetIn } = await import('./retarget')
-    const here = () => this.root !== null && samePath(root, this.root)
-    if (here() && this.scanning && startup.reached('index')) await this.scanned()
-    const indexed = () => here() && !this.scanning && !this.readAfter(was, now)
-    const scanned = indexed() ? await this.caughtUp(root, beforeMove(was, now, how), { only: how.only }) : null
-    if (indexed()) {
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- one pass's notes, thrown away after it
-      const rescanned = new Map<string, string>()
+    const told = this.at(root)?.told
+    const back = beforeMove(was, now, how)
+    if (told && !told.read && startup.reached('index')) await told.landing
+    const indexed = () => !!told?.read && !readAfter(told, was, now)
+    const scanned = told && indexed() ? await caughtUp(told, root, back, { only: how.only }) : null
+    if (told && indexed()) {
+      const [notes, files] = [told.notes.list(), told.files.list()]
+      const rescanned: [string, string][] = []
       let touched = 0
-      await this.arrive('', async () => {
+      await told.arrive('', async () => {
         touched = await retargetIn(
-          this.notes,
-          (source, link) => this.resolveFrom(source, link, false) ?? fileNamed(this.files, source, link),
-          (note, after) => rescanned.set(note.path, after),
-          {
-            was,
-            now,
-            root,
-            open,
-            how,
-            files: this.files,
-            listed: (path) => this.notesByPath.get(path),
-          },
+          notes,
+          (source, link) => this.at(root)?.resolveFrom(source, link, false) ?? fileNamed(files, source, link),
+          (note, after) => rescanned.push([note.path, after]),
+          { was, now, root, open, how, files, listed: (path) => told.notes.get(path) },
         )
         const scan = await scanner()
-        return { notes: [...rescanned].map(([path, after]) => scan(path, after)) }
+        return {
+          notes: rescanned.map(([path, after]) => ({ ...scan(path, after), stamp: stampNow(told, path, after) })),
+        }
       })
-      if (touched) this.changed()
+      if (touched) this.at(root)?.changed()
       return touched
     }
     const there = scanned ?? (await scanLinks(root))
     if (!there) return 0
-    const back = beforeMove(was, now, how)
     const notes = there.notes.map(back.note)
     const index: NoteIndex = {
       notes: notes.map(refOf),
@@ -1008,120 +966,25 @@ class Links {
       path: null,
       read: nothing,
     }
-    const touched = await retargetIn(
+    return retargetIn(
       notes,
       (source, link) => resolvedIn({ ...index, path: source }, link) ?? fileNamed(index.files, source, link),
       () => undefined,
       { was, now, root, open, how, files: index.files },
     )
-    if (touched && this.others.delete(root)) this.changed()
-    return touched
   }
-  private readonly catching = new Map<string, { now: Promise<void>; next: Promise<void> | null }>()
   catchUp(root: string): Promise<void> {
-    const key = pathKey(root)
-    const held = this.catching.get(key)
+    const told = this.at(root)?.told
+    if (!told) return Promise.resolve()
+    const held = told.catching
     if (held) return (held.next ??= held.now.then(() => this.catchUp(root)))
-    const run = { now: this.caughtUpBy(root), next: null }
-    this.catching.set(key, run)
+    const run = { now: caughtUpAll(told, root), next: null }
+    told.catching = run
     const done = () => {
-      if (this.catching.get(key) === run) this.catching.delete(key)
+      told.catching = null
     }
     run.now.then(done, done)
     return run.now
-  }
-  private async caughtUpBy(root: string): Promise<void> {
-    await Promise.allSettled(this.arriving)
-    await this.scanned()
-    if (this.root === null || !samePath(root, this.root) || this.scanning) return
-    const { told } = this
-    const { moved } = told
-    await this.caughtUp(root, beforeMove('', '', {}), { stamps: true })
-    if (this.told === told && told.moved !== moved) await this.caughtUpBy(root)
-  }
-  private async caughtUp(
-    root: string,
-    back: ReturnType<typeof beforeMove>,
-    how: { only?: readonly string[] | undefined; stamps?: boolean },
-  ): Promise<SpaceLinks | null> {
-    let all: SpaceLinks | null = null
-    await this.arrive('', async () => {
-      const entries = new Map(this.notes.map((one) => [this.keyOf(one.path), one]))
-      const every: OnDisk[] | null = how.only
-        ? how.only.flatMap((path) => this.relative(path) ?? []).map((path) => ({ path }))
-        : how.stamps
-          ? await this.listed(root)
-          : null
-      all = every ? null : await scanLinks(root)
-      if (!every && !all) return null
-      const listed = every?.filter((one) => readsWords(one.path))
-      const beside = how.only
-        ? null
-        : (all?.files ?? every?.map((one) => one.path) ?? []).filter(isBeside).map(back.path)
-      const heldFor = (path: string) => entries.get(this.keyOf(back.path(path)))
-      const stale = (listed ?? []).flatMap((one) => {
-        const was = heldFor(one.path)?.stamp
-        if (!one.stamp) return [one]
-        return unchanged(was, one.stamp)
-          ? []
-          : [{ ...one, stamp: { ...one.stamp, ctime: was?.ctime ?? one.stamp.mtime } }]
-      })
-      const seen = new Set((listed ?? all?.notes ?? []).map((one) => this.keyOf(back.path(one.path))))
-      const lost = how.only ? [] : [...entries].flatMap(([key, { path }]) => (seen.has(key) ? [] : [{ path }]))
-      const rows: OnDisk[] = [...stale, ...lost]
-      const reads = await this.readEach(rows)
-      const gone = lost.flatMap(({ path }, at) => (reads[stale.length + at] === 'gone' ? [path] : []))
-      const got = reads.flatMap((one, at) =>
-        one !== 'gone' && (one.read || (rows[at]?.stamp && !heldFor(one.note.path))) ? [one.note] : [],
-      )
-      if (beside) gone.push(...(await this.gone(this.files, beside, root)))
-      const notes = [...(all?.notes ?? []), ...got].map(back.note)
-      const news = notes.flatMap((one) => {
-        const was = this.told.notes.get(one.path)
-        if (sameNote(was, one)) return []
-        return [was ? { ...one, path: was.path, name: was.name } : one]
-      })
-      return { notes: news, files: beside ?? [], gone }
-    })
-    return all
-  }
-  private async gone(held: readonly string[], found: readonly string[], root: string): Promise<string[]> {
-    const there = new Set(found.map((path) => this.keyOf(path)))
-    const missing = held.filter((path) => !there.has(this.keyOf(path)))
-    const left = await Promise.all(missing.map((path) => onDisk(insideSpace(root, path))))
-    return missing.filter((_, at) => left[at] === 'gone')
-  }
-  private async listed(root: string): Promise<OnDisk[] | null> {
-    if (keptShaped(root)) return null
-    const { scanSpace } = await import('../../crate/src/api')
-    const all = await scanSpace(root).catch(() => null)
-    return (
-      all?.flatMap(({ path, dir, size, mtime, mark }) => {
-        const relative = this.relative(path)
-        if (dir || !relative || isHiddenPath(relative)) return []
-        return [{ path: relative, stamp: { size, mtime, ctime: mtime, ...(mark ? { mark } : {}) } }]
-      }) ?? null
-    )
-  }
-  private async readEach(rows: readonly OnDisk[]): Promise<({ note: ScannedNote; read: boolean } | 'gone')[]> {
-    const root = this.root
-    const scan = await scanner()
-    const read = async ({ path, stamp }: OnDisk): Promise<{ note: ScannedNote; read: boolean } | 'gone'> => {
-      const got = root === null ? null : await look(insideSpace(root, path))
-      if (got?.kind === 'gone') return 'gone'
-      const note = scan(path, got?.kind === 'text' ? got.text : '')
-      const read = got?.kind === 'text'
-      const opened = read || (got?.kind === 'unread' && got.token !== undefined)
-      return { note: { ...note, ...(read ? {} : { bare: false }), ...(opened && stamp ? { stamp } : {}) }, read }
-    }
-    return Promise.all(rows.map(read))
-  }
-  private readAfter(was: string, now: string): boolean {
-    const held = (top: string) => {
-      const under = (path: string) => path === top || path.startsWith(`${top}/`)
-      return this.notes.some((one) => under(one.path)) || this.files.some(under)
-    }
-    return held(now) && !held(was)
   }
   async searchBlocks(text: string, most: number, root = this.root): Promise<SpaceBlock[]> {
     const needle = text.trim()
@@ -1174,31 +1037,19 @@ class Links {
     from: string | null,
     inSpaceOf: string | null,
   ): Promise<{ path: string; text: string } | null> {
-    const other = inSpaceOf === null ? null : this.otherHolding(inSpaceOf)
-    let root = this.root
-    let found: string | null
-    if (inSpaceOf !== null && other !== null) {
-      await this.otherRead(other)
-      const index = this.otherIndex(other, inSpaceOf)
-      const at = from === null ? '' : (within(other, from) ?? '')
-      found = resolvedIn({ ...index, path: at }, { kind: 'wikilink', target })
-      root = other
-    } else {
-      const source = from === null ? null : this.relative(from)
-      found = this.resolveFrom(source ?? '', { kind: 'wikilink', target })
-    }
+    const at = this.of(inSpaceOf)
+    if (at !== this) await at.scanned()
+    const { root } = at
+    const found = at.resolveFrom((from === null ? null : at.relative(from)) ?? '', { kind: 'wikilink', target })
     if (found === null || root === null) return null
-    const path = insideSpace(root, found)
-    if (this.lockedAt(path)) return null
-    const text = root === other ? await readText(path) : await this.readNote(found)
-    return text === null ? null : { path, text }
+    const text = await at.readNote(found)
+    return text === null ? null : { path: insideSpace(root, found), text }
   }
   relativeTarget(link: { kind: LinkKind; target: string }, from: string | null): string | null {
-    const other = from === null ? null : this.otherHolding(from)
-    const source = from === null ? null : other !== null ? within(other, from) : this.relative(from)
+    const at = this.of(from)
+    const source = from === null ? null : at.relative(from)
     if (source === null) return null
-    const found =
-      from !== null && other !== null ? this.otherReached(other, from, link) : this.reachedFrom(source, link)
+    const found = at.reachedFrom(source, link)
     return found === null ? null : relativePath(folderOf(source), found)
   }
   fileNamed(name: string): string | null {
@@ -1208,44 +1059,195 @@ class Links {
     return (path === null ? null : this.spaceOf(path)) ?? this.root
   }
   holdsFile(path: string): boolean {
-    const other = this.otherHolding(path)
-    const root = other ?? this.root
-    const at = root === null ? null : within(root, path)
-    if (root === null || at === null) return false
-    const files = other === null ? this.files : this.otherIndex(other, path).files
-    return (filesByName(files).keyed.get(pathKeyAs(at, true)) ?? []).some((one) => samePath(one, at))
+    const index = this.of(path)
+    const at = index.relative(path)
+    if (at === null) return false
+    return (filesByName(index.files).keyed.get(pathKeyAs(at, true)) ?? []).some((one) => samePath(one, at))
   }
   private filesFound = new Map<string, string | null>()
   fileFor(name: string, notePath: string | null, kind: LinkKind = 'wikilink'): string | null {
-    const key = `${String(this.version)}\n${this.root ?? ''}\n${notePath ?? ''}\n${kind}\n${name}`
+    const at = this.of(notePath)
+    if (at !== this) return at.fileFor(name, notePath, kind)
+    const key = `${String(this.version)}\n${notePath ?? ''}\n${kind}\n${name}`
     if (this.filesFound.has(key)) return this.filesFound.get(key) ?? null
     const found = this.fileFound(name, notePath, kind)
     this.filesFound.set(key, found)
     return found
   }
   private fileFound(name: string, notePath: string | null, kind: LinkKind): string | null {
-    const other = notePath === null ? null : this.otherHolding(notePath)
-    const root = other ?? this.root
+    const { root } = this
     if (root === null) return null
-    const { files, path } = this.index(notePath)
     const target = kind === 'markdown' ? decodeTarget(name) : name
-    const found = fileNamed(files, path, { kind, target })
+    const found = fileNamed(this.files, notePath === null ? null : this.relative(notePath), { kind, target })
     return found === null ? null : insideSpace(root, found)
   }
   fileWritten(root: string, relative: string) {
     if (isHiddenPath(relative) || isChatTarget(relative)) return
-    if (this.root !== null && samePath(root, this.root)) {
-      this.fileAdded([relative])
-      return
-    }
-    const space = this.others.get(root)
-    if (typeof space !== 'object' || space.files.includes(relative)) return
-    this.others.set(root, { ...space, files: [...space.files, relative].sort() })
-    this.changed()
+    this.at(root)?.fileAdded([relative])
   }
   fileAdded(relative: readonly string[]) {
     this.say({ files: relative })
   }
+}
+function wordsOf(
+  told: Told,
+  path: string,
+  relative: string,
+  content: string,
+  onDisk?: Stamp | null,
+): Found | Promise<Found> {
+  const files = [relative]
+  switch (heldAs(relative)) {
+    case 'note':
+      return { notes: [{ ...noteRead(relative, content), stamp: onDisk ?? stampNow(told, relative, content) }] }
+    case 'web':
+      return { notes: [scanShortcut(relative, content)], files }
+    case 'plane':
+      return scanner().then((scan) => ({ notes: [scan(relative, content)], files }))
+    case 'elsewhere':
+      elsewhere.saved(path, content)
+      return { files }
+    case 'file':
+      return { files }
+  }
+}
+function tellOwn({ root }: Told, note: ScannedNote, was?: ScannedNote | null) {
+  if (root !== null && isMarkdownPath(note.path)) for (const hear of owning) hear(root, note, was)
+}
+function toldHere(told: Told, relative: string, content: string, by: Saved) {
+  if (by === 'arrived' || !isMarkdownPath(relative)) return
+  const read = (words: string) => ({ ...noteRead(relative, words), stamp: stampNow(told, relative, words) })
+  if (by === 'here') tellOwn(told, read(content))
+  else tellOwn(told, read(by.after), by.before === null ? null : read(by.before))
+}
+function stampNow(told: Told, relative: string, content: string): Stamp {
+  const now = Date.now()
+  return { size: bytesOf(content), mtime: now, ctime: told.notes.get(relative)?.stamp?.ctime ?? now }
+}
+async function fileBack(
+  told: Told,
+  path: string,
+  relative: string,
+  heard: (content: string) => void,
+): Promise<Found | null> {
+  if (!(await staysInItsSpace(path))) return { away: [relative] }
+  if (!readsWords(relative)) return { files: [relative] }
+  const content = await readText(path)
+  if (content !== null) heard(content)
+  const words = content === null ? null : await wordsOf(told, path, relative, content, await stampOf(path, content))
+  const paper = isPagesTarget(relative) && (await onDisk(paperOf(path))) === 'there'
+  return { ...words, files: [...(words?.files ?? []), ...(paper ? [paperOf(relative)] : [])] }
+}
+async function folderBack(path: string, relative: string): Promise<Found | null> {
+  const all = await scanLinks(path)
+  const inside = (one: string) => `${relative}/${one}`
+  return (
+    all && {
+      notes: all.notes.map((note) => ({ ...note, path: inside(note.path) })),
+      files: all.files.map(inside),
+      away: all.away?.map(inside) ?? [],
+    }
+  )
+}
+async function caughtUpAll(told: Told, root: string): Promise<void> {
+  await Promise.allSettled(told.arriving)
+  if (!told.read) return
+  const { moved } = told
+  await caughtUp(told, root, beforeMove('', '', {}), { stamps: true })
+  if (told.moved !== moved) await caughtUpAll(told, root)
+}
+async function caughtUp(
+  told: Told,
+  root: string,
+  back: ReturnType<typeof beforeMove>,
+  how: { only?: readonly string[] | undefined; stamps?: boolean },
+): Promise<SpaceLinks | null> {
+  let all: SpaceLinks | null = null
+  await told.arrive('', async () => {
+    const entries = new Map(told.notes.list().map((one) => [told.keyOf(one.path), one]))
+    const every: OnDisk[] | null = how.only
+      ? how.only.flatMap((path) => within(root, path) ?? []).map((path) => ({ path }))
+      : how.stamps
+        ? await listedIn(root)
+        : null
+    all = every ? null : await scanLinks(root)
+    if (!every && !all) return null
+    const listed = every?.filter((one) => readsWords(one.path))
+    const beside = how.only ? null : (all?.files ?? every?.map((one) => one.path) ?? []).filter(isBeside).map(back.path)
+    const heldFor = (path: string) => entries.get(told.keyOf(back.path(path)))
+    const stale = (listed ?? []).flatMap((one) => {
+      const was = heldFor(one.path)?.stamp
+      if (!one.stamp) return [one]
+      return unchanged(was, one.stamp)
+        ? []
+        : [{ ...one, stamp: { ...one.stamp, ctime: was?.ctime ?? one.stamp.mtime } }]
+    })
+    const seen = new Set((listed ?? all?.notes ?? []).map((one) => told.keyOf(back.path(one.path))))
+    const lost = how.only ? [] : [...entries].flatMap(([key, { path }]) => (seen.has(key) ? [] : [{ path }]))
+    const rows: OnDisk[] = [...stale, ...lost]
+    const reads = await readEach(root, rows)
+    const gone = lost.flatMap(({ path }, at) => (reads[stale.length + at] === 'gone' ? [path] : []))
+    const got = reads.flatMap((one, at) =>
+      one !== 'gone' && (one.read || (rows[at]?.stamp && !heldFor(one.note.path))) ? [one.note] : [],
+    )
+    if (beside) gone.push(...(await goneOf(told, root, beside)))
+    const notes = [...(all?.notes ?? []), ...got].map(back.note)
+    const news = notes.flatMap((one) => {
+      const was = told.notes.get(one.path)
+      if (sameNote(was, one)) return []
+      return [was ? { ...one, path: was.path, name: was.name } : one]
+    })
+    return { notes: news, files: beside ?? [], gone }
+  })
+  return all
+}
+async function goneOf(told: Told, root: string, found: readonly string[]): Promise<string[]> {
+  const there = new Set(found.map((path) => told.keyOf(path)))
+  const missing = told.files.list().filter((path) => !there.has(told.keyOf(path)))
+  const left = await Promise.all(missing.map((path) => onDisk(insideSpace(root, path))))
+  return missing.filter((_, at) => left[at] === 'gone')
+}
+async function listedIn(root: string): Promise<OnDisk[] | null> {
+  if (keptShaped(root)) return null
+  const { scanSpace } = await import('../../crate/src/api')
+  const all = await scanSpace(root).catch(() => null)
+  return (
+    all?.flatMap(({ path, dir, size, mtime, mark }) => {
+      const relative = within(root, path)
+      if (dir || !relative || isHiddenPath(relative)) return []
+      return [{ path: relative, stamp: { size, mtime, ctime: mtime, ...(mark ? { mark } : {}) } }]
+    }) ?? null
+  )
+}
+async function readEach(
+  root: string,
+  rows: readonly OnDisk[],
+): Promise<({ note: ScannedNote; read: boolean } | 'gone')[]> {
+  const scan = await scanner()
+  const read = async ({ path, stamp }: OnDisk): Promise<{ note: ScannedNote; read: boolean } | 'gone'> => {
+    const got = await look(insideSpace(root, path))
+    if (got.kind === 'gone') return 'gone'
+    const note = scan(path, got.kind === 'text' ? got.text : '')
+    const read = got.kind === 'text'
+    const opened = got.kind === 'text' || got.token !== undefined
+    return { note: { ...note, ...(read ? {} : { bare: false }), ...(opened && stamp ? { stamp } : {}) }, read }
+  }
+  return Promise.all(rows.map(read))
+}
+function readAfter(told: Told, was: string, now: string): boolean {
+  const held = (top: string) => {
+    const under = (path: string) => path === top || path.startsWith(`${top}/`)
+    return told.notes.list().some((one) => under(one.path)) || told.files.list().some(under)
+  }
+  return held(now) && !held(was)
+}
+const encoder = new TextEncoder()
+const bytesOf = (text: string): number => encoder.encode(text).length
+async function stampOf(path: string, content: string): Promise<Stamp | null> {
+  const read = await readDisk('file_stamp', { path }).catch(() => null)
+  if (read?.kind !== 'there') return null
+  const { modified: mtime, created } = read.value
+  return { size: bytesOf(content), mtime, ctime: created ?? mtime }
 }
 const isBeside = (path: string): boolean => !isMarkdownPath(path) && !path.endsWith(PDF_SIDECAR)
 export const nothing = () => Promise.resolve(null)
