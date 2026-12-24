@@ -1,5 +1,4 @@
 import { NEVER_OVER } from '@orden/contracts'
-import { Terminal } from '@xterm/xterm'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { idle, settle } from './settle'
