@@ -715,6 +715,13 @@ test('a day of Track is turned by a finger let go of alone, and is always the da
   touch('touchend', 300)
   await rests()
   expect(days()).toEqual(['2026-05-11', '2026-05-11'])
+  for (const day of ['2026-05-12', '2026-05-13', '2026-05-12', '2026-05-13']) {
+    told.set('day', day)
+    flushSync()
+  }
+  touch('touchstart', 100)
+  expect(days()).toEqual(['2026-05-13', '2026-05-13'])
+  touch('touchend', 100)
   told.set('day', '2026-05-12')
   flushSync()
   told.set('day', '2026-05-13')
