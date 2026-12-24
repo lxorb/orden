@@ -110,13 +110,14 @@ export const completions: Wire = {
   },
 }
 interface Arriving {
+  index: number
   id: string
   name: string
   json: string
   part: number
 }
 class CompletionsReader extends PartsReader implements Reader {
-  private readonly calls = new Map<number, Arriving>()
+  private readonly calls: Arriving[] = []
   private readonly made = crypto.randomUUID()
   private words = ''
   private finish = ''
@@ -132,7 +133,7 @@ class CompletionsReader extends PartsReader implements Reader {
     this.finish = text(choice.finish_reason) || this.finish
     const thought = text(delta.reasoning_content) || text(delta.reasoning)
     if (thought) changed.push(this.think(thought))
-    const words = text(delta.content)
+    const words = text(delta.content) || text(delta.refusal)
     if (words) changed.push(this.say(words))
     if (Array.isArray(delta.tool_calls)) {
       for (const piece of delta.tool_calls.map(record)) changed.push(this.call(piece))
@@ -146,13 +147,14 @@ class CompletionsReader extends PartsReader implements Reader {
   private call(piece: Record<string, unknown>): number {
     const index = Number(piece.index ?? 0)
     const fn = record(piece.function)
-    let arriving = this.calls.get(index)
-    if (!arriving) {
+    const id = text(piece.id)
+    let arriving = this.calls.filter((one) => one.index === index).at(-1)
+    if (!arriving || (id && arriving.id && id !== arriving.id)) {
       const part = this.add({ kind: 'tool', id: '', verb: '', args: {}, state: 'running' })
-      arriving = { id: '', name: '', json: '', part }
-      this.calls.set(index, arriving)
+      arriving = { index, id: '', name: '', json: '', part }
+      this.calls.push(arriving)
     }
-    arriving.id = text(piece.id) || arriving.id
+    arriving.id = id || arriving.id
     arriving.name += text(fn.name)
     arriving.json += text(fn.arguments)
     const part = this.parts[arriving.part]
@@ -166,19 +168,14 @@ class CompletionsReader extends PartsReader implements Reader {
     return saidDone || this.finish !== ''
   }
   answer(): Answer {
-    const calls: Call[] = [...this.calls.entries()]
-      .sort(([a], [b]) => a - b)
-      .map(([at, one]) => ({
-        id: one.id || `call_${this.made}_${String(at)}`,
-        name: one.name,
-        args: argsOf(one.json),
-      }))
-    for (const [at, one] of this.calls) {
-      const part = this.parts[one.part]
-      if (part?.kind === 'tool') {
-        part.id = part.id || `call_${this.made}_${String(at)}`
-        part.args = argsOf(one.json)
-      }
+    const calls: Call[] = this.calls.map((one, at) => ({
+      id: one.id || `call_${this.made}_${String(at)}`,
+      name: one.name,
+      args: argsOf(one.json),
+    }))
+    for (const [at, { id, args }] of calls.entries()) {
+      const part = this.parts[this.calls[at]?.part ?? -1]
+      if (part?.kind === 'tool') Object.assign(part, { id, args })
     }
     const message = assistantMessage(this.words, calls)
     return {
