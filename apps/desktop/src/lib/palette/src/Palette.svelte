@@ -192,7 +192,7 @@
   const follows = (..._values: unknown[]) => undefined
   const listing = $derived(open && results.length > 0)
   $effect(() => {
-    follows(term, mode, listing)
+    follows(term, mode, scope.value, listing)
     untrack(() => lit.set(0))
   })
   $effect(() => {
