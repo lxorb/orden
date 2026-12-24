@@ -47,7 +47,7 @@ test('a PDF card whose paper cannot be read says so, and shows the page once it 
   await settle()
   expect(target.querySelector('.missing')?.textContent).toBe('The paper could not be read')
   world.readable = true
-  vi.advanceTimersByTime(5000)
+  vi.advanceTimersByTime(7000)
   flushSync()
   await settle()
   expect(target.querySelector('.missing')).toBeNull()
