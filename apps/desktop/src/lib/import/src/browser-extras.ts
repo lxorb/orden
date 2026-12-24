@@ -1,5 +1,4 @@
-import { isRecord } from '../../platform/src/api'
-import { browserJson } from './browsers'
+import { invoke, isRecord, parsed, quietly } from '../../platform/src/api'
 import { lostLine } from './counted'
 import { text } from './said'
 import type { Sidebar } from './sidebar'
@@ -8,7 +7,7 @@ const marked = (icon: string | null): boolean => icon?.startsWith('data:image/')
 export async function withMarks(sidebar: Sidebar, browser: string, profile: string): Promise<Sidebar> {
   const pages = [...new Set(sidebar.tabs.filter((tab) => !marked(tab.icon)).map((tab) => tab.url))]
   if (!pages.length) return sidebar
-  const marks = await browserJson('read_browser_icons', { browser, profile, pages })
+  const marks = await invoke<string>('read_browser_icons', { browser, profile, pages }).then(parsed).catch(quietly)
   if (!isRecord(marks)) return sidebar
   return {
     ...sidebar,
