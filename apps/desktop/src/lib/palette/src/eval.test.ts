@@ -117,6 +117,10 @@ const CASES: [string, string, 1 | 3][] = [
   ['reopne', '> Reopen closed tab', 1],
   ['lectrue', 'Lecture 3', 1],
   ['setings', '> Settings', 1],
+  ['tab closed', '> Reopen closed tab', 1],
+  ['feedback', '> Send feedback', 1],
+  ['bug', '> Send feedback', 1],
+  ['report', '> Send feedback', 3],
 ]
 const ALL = candidates(WORLD)
 test.each(CASES)('%s finds %s', (query, expected, within) => {

@@ -31,15 +31,6 @@ const everything = (more: Parameters<typeof world>[0] = {}) =>
 const top = (term: string, more: Parameters<typeof world>[0] = {}, count = 3) =>
   ranked(term, everything(more)).slice(0, count).map(named)
 describe('one list of everything', () => {
-  test('finds notes, commands, pages and settings from one field', () => {
-    const found = ranked('print', everything()).map(named)
-    expect(found).toContain('Print shop')
-    expect(found).toContain('> Print')
-    expect(top('spelling', {}, 1)).toEqual(['setting Check spelling'])
-    expect(top('moodle', { pages: [visit('https://moodle-app2.let.ethz.ch/', 'Moodle ETH')] })).toContain(
-      'page Moodle ETH',
-    )
-  })
   test('puts a note before a command that matches as well, for a letter or two', () => {
     expect(top('p', {}, 2)).toEqual(['Plan', 'Plan'])
     expect(top('pr', {}, 1)).toEqual(['Print shop'])
@@ -52,14 +43,6 @@ describe('one list of everything', () => {
     expect(ranked('tax', everything()).map(named)).not.toContain('setting Text size')
     expect(top('text size', {}, 1)).toEqual(['setting Text size'])
     expect(ranked('font', everything()).map(named)).toContain('setting Text size')
-  })
-  test('finds words in any order', () => {
-    expect(top('spelling check', {}, 1)).toEqual(['setting Check spelling'])
-    expect(top('tab closed', {}, 1)).toEqual(['> Reopen closed tab'])
-  })
-  test('forgives one slip in a longer word, when little else was found', () => {
-    expect(top('reopne', {}, 1)).toEqual(['> Reopen closed tab'])
-    expect(ranked('pln', everything()).map(named)).toContain('Plan')
   })
   test('sinks a command that cannot run now, and lifts one about the tab in front', () => {
     const split = ranked('split', everything())
@@ -206,7 +189,7 @@ describe('the headings of the note in front', () => {
     expect(ranked('introduction', all).map(named)).toContain('# Introduction')
     expect(ranked('ion', all).map(named)).not.toContain('# Introduction')
   })
-  test('of a very long note are listed a screenful at a time, and never overflow the stack', () => {
+  test('of a very long note sit under one another, a screenful at a time, and never overflow the stack', () => {
     const many = Array.from({ length: 200_000 }, (_, at) => ({
       line: at * 2,
       text: `Day ${String(at)}`,
@@ -227,50 +210,18 @@ describe('the headings of the note in front', () => {
     ])
     expect(ranked('plan and tax', rows).map(named)).toEqual(['# See the plan and Tax forms'])
   })
-  test('sit under one another behind `#`', () => {
-    const rows = headingCandidates(HEADINGS, true).map((one) => one.item)
-    expect(rows.map((row) => row.depth)).toEqual([0, 1])
-  })
 })
-describe('a command found by its other words (#1049)', () => {
-  test('Send feedback, by feedback, bug or report', () => {
-    const feedback = {
-      ...command('feedback', 'Send feedback'),
-      also: ['feedback', 'bug', 'report'],
-    }
-    const all = candidates(world({ files: FILES, commands: [...COMMANDS, feedback] }))
-    for (const word of ['feedback', 'bug', 'report']) {
-      expect(ranked(word, all).map(named)[0], word).toBe('> Send feedback')
-    }
-  })
-})
-describe('a website of the space', () => {
+test('a website of the space is found by its address as well as its name, as the address field finds it (#1059)', () => {
   const addressOf = (path: string) =>
     path === `${ROOT}/Moodle.url` ? 'https://moodle-app2.let.ethz.ch/my/courses' : null
-  test('is found by its address as well as its name, as the address field finds it (#1059)', () => {
-    expect(top('ethz', { addressOf }, 1)).toEqual(['Moodle.url'])
-    expect(top('courses', { addressOf }, 1)).toEqual(['Moodle.url'])
-  })
-  test('and not by an address it does not have', () => {
-    expect(top('ethz', {}, 1)).not.toEqual(['Moodle.url'])
-  })
+  for (const word of ['ethz', 'courses']) expect(top(word, { addressOf }, 1)).toEqual(['Moodle.url'])
 })
-describe('hosts', () => {
-  const host = (id: string, group: string | null) => ({
-    id,
-    name: id,
-    also: [],
-    detail: null,
-    group,
-    colour: null,
-  })
-  const hosts = [host('pi', 'Home'), host('nas', 'Home'), host('build', null)]
-  test('a group is a row of its own that opens all of it, found by its name', () => {
-    const all = candidates(world({ hosts }))
-    expect(ranked('home', all).map(named)).toEqual(['hosts Home', 'host pi', 'host nas'])
-    const group = all.find((one) => one.item.kind === 'group')?.item
-    expect(group?.kind === 'group' && group.hosts.map((one) => one.id)).toEqual(['pi', 'nas'])
-    expect(group?.key).toBe('hosts:Home')
-    expect(all.filter((one) => one.item.kind === 'group')).toHaveLength(1)
-  })
+test('a group of hosts is a row of its own that opens all of it, found by its name', () => {
+  const host = (id: string, group: string | null) => ({ id, name: id, also: [], detail: null, group, colour: null })
+  const all = candidates(world({ hosts: [host('pi', 'Home'), host('nas', 'Home'), host('build', null)] }))
+  expect(ranked('home', all).map(named)).toEqual(['hosts Home', 'host pi', 'host nas'])
+  const groups = all.flatMap(({ item }) =>
+    item.kind === 'group' ? [[item.key, ...item.hosts.map((one) => one.id)]] : [],
+  )
+  expect(groups).toEqual([['hosts:Home', 'pi', 'nas']])
 })

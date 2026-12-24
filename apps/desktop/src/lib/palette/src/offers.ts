@@ -1,9 +1,9 @@
 import { typedAddress } from '@orden/scan/typed'
 import { shownAddress, visitKey } from '@orden/scan/visits'
 import { nameFault, nameToWrite, shownName } from '../../platform/src/api'
-import type { NoteToMake, Row } from './kinds'
+import type { Row } from './kinds'
 
-export function noteToMake(term: string): NoteToMake | null {
+export function makeable(term: string, taken: ReadonlySet<string>): Row | null {
   const parts = term
     .split(/[\\/]/)
     .map((part) => part.trim())
@@ -11,14 +11,16 @@ export function noteToMake(term: string): NoteToMake | null {
   const last = parts.pop()
   const refused = (typed: string, extension = '') => nameFault({ typed, extension, taken: [] }) !== null
   if (last === undefined || refused(last, '.md') || parts.some((part) => refused(part))) return null
-  return { folder: parts.join('/'), name: nameToWrite(last, '.md') }
-}
-export function makeable(term: string, taken: ReadonlySet<string>): Row | null {
-  const make = noteToMake(term)
-  if (!make) return null
-  const { folder, name } = make
-  if (taken.has((folder ? `${folder}/${name}` : name).toLowerCase())) return null
-  return { name: 'make', key: null, kind: 'make', label: shownName(name), where: folder || null, make }
+  const [folder, name] = [parts.join('/'), nameToWrite(last, '.md')]
+  if (taken.has([...parts, name].join('/').toLowerCase())) return null
+  return {
+    name: 'make',
+    key: null,
+    kind: 'make',
+    label: shownName(name),
+    where: folder || null,
+    make: { folder, name },
+  }
 }
 export function withOffers(found: readonly Row[], term: string, web: boolean, make: Row | null): Row[] {
   const url = web ? typedAddress(term) : null

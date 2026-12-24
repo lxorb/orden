@@ -1,34 +1,22 @@
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { lineAsked, modeOf } from './mode'
 
-describe('the mark in front of the field', () => {
-  test('says which list it is', () => {
-    expect(modeOf('plan')).toEqual({ mode: 'everything', term: 'plan' })
-    expect(modeOf('> fold ')).toEqual({ mode: 'commands', term: 'fold' })
-    expect(modeOf('#intro')).toEqual({ mode: 'headings', term: 'intro' })
-    expect(modeOf(':42')).toEqual({ mode: 'line', term: '42' })
-  })
-  test('only counts at the very start', () => {
-    expect(modeOf(' #intro')).toEqual({ mode: 'everything', term: '#intro' })
-  })
-  test('is a word for another machine', () => {
-    expect(modeOf('SSH  pi@box ')).toEqual({ mode: 'hosts', term: 'pi@box' })
-    expect(modeOf('sshkeys')).toEqual({ mode: 'everything', term: 'sshkeys' })
-  })
-})
-describe('the line a number asks for', () => {
-  test('counts from one on screen and from zero underneath', () => {
-    expect(lineAsked('1', 10)).toBe(0)
-    expect(lineAsked('42', 100)).toBe(41)
-  })
-  test('stops at either end', () => {
-    expect(lineAsked('900', 300)).toBe(299)
-    expect(lineAsked('0', 300)).toBe(0)
-  })
-  test('is nothing for words, or for a note with no lines', () => {
-    expect(lineAsked('', 10)).toBeNull()
-    expect(lineAsked('4a', 10)).toBeNull()
-    expect(lineAsked('-3', 10)).toBeNull()
-    expect(lineAsked('3', 0)).toBeNull()
-  })
-})
+test.each([
+  ['plan', 'everything', 'plan'],
+  ['> fold ', 'commands', 'fold'],
+  ['#intro', 'headings', 'intro'],
+  [' #intro', 'everything', '#intro'],
+  [':42', 'line', '42'],
+  ['SSH  pi@box ', 'hosts', 'pi@box'],
+  ['sshkeys', 'everything', 'sshkeys'],
+])('%j asks for the list its mark names', (query, mode, term) => expect(modeOf(query)).toEqual({ mode, term }))
+test.each([
+  ['1', 10, 0],
+  ['42', 100, 41],
+  ['900', 300, 299],
+  ['0', 300, 0],
+  ['', 10, null],
+  ['4a', 10, null],
+  ['-3', 10, null],
+  ['3', 0, null],
+])('line %j of %i', (term, lines, at) => expect(lineAsked(term, lines)).toBe(at))
