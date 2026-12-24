@@ -47,25 +47,11 @@ export function readEdits(value: unknown): AgentEdit[] {
     return { at: readAnchor(edit.at), doing: doingOf(edit) }
   })
 }
-function trailingBreaks(words: string): number {
-  let count = 0
-  while (words[words.length - 1 - count] === '\n') count++
-  return count
-}
-function leadingBreaks(words: string): number {
-  let count = 0
-  while (words[count] === '\n') count++
-  return count
-}
-function apartFromBefore(words: string, gap: number, text: string, at: number): string {
-  if (at === 0) return words
-  const have = trailingBreaks(text.slice(0, at)) + leadingBreaks(words)
-  return '\n'.repeat(Math.max(0, gap - have)) + words
-}
-function apartFromAfter(words: string, gap: number, text: string, at: number): string {
-  if (at === text.length) return words
-  const have = trailingBreaks(words) + leadingBreaks(text.slice(at))
-  return words + '\n'.repeat(Math.max(0, gap - have))
+function breaks(gap: number, before: string, after: string): string {
+  let have = 0
+  for (let at = before.length - 1; before[at] === '\n'; at--) have++
+  for (let at = 0; after[at] === '\n'; at++) have++
+  return '\n'.repeat(Math.max(0, gap - have))
 }
 function withKept(words: string, keep: string): string {
   const trimmed = words.replace(/\n+$/, '')
@@ -94,16 +80,17 @@ function placed(text: string, place: Place, doing: Doing): Replacement {
   switch (doing.kind) {
     case 'replace': {
       const keep = place.keep && !asked.includes(place.keep.trim()) ? place.keep : ''
-      const words = keep ? withKept(asked, keep) : asked
-      return { from: place.from, to: place.to, insert: words }
+      return { from: place.from, to: place.to, insert: keep ? withKept(asked, keep) : asked }
     }
     case 'before':
     case 'after': {
       const at = doing.kind === 'before' ? place.from : (place.after ?? place.to)
       const edge = place.shape === 'edge'
       const atEnd = edge ? at === text.length : doing.kind === 'after'
-      const apart = atEnd ? apartFromBefore(asked, gap, text, at) : apartFromAfter(asked, gap, text, at)
-      const words = edge ? apart : atEnd ? apartFromAfter(apart, gap, text, at) : apartFromBefore(apart, gap, text, at)
+      const above = (words: string) => (at === 0 ? words : breaks(gap, text.slice(0, at), words) + words)
+      const below = (words: string) => (at === text.length ? words : words + breaks(gap, words, text.slice(at)))
+      const apart = atEnd ? above(asked) : below(asked)
+      const words = edge ? apart : atEnd ? below(apart) : above(apart)
       const ending = at === text.length && text.endsWith('\n') && !words.endsWith('\n')
       return { from: at, to: at, insert: ending ? `${words}\n` : words }
     }

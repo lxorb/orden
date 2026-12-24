@@ -71,16 +71,12 @@ export function tracksRemoved(path: string): void {
   for (const one of going) tell(one.agent.id, one.path)
 }
 function besideName(at: string, path: string): boolean {
-  if (!samePath(folderOf(at), folderOf(path))) return false
   const name = nameOf(at)
   const dot = name.lastIndexOf('.')
   const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
   const there = nameOf(path)
-  return (
-    there.startsWith(`${stem} `) &&
-    there.endsWith(end) &&
-    /^[1-9]\d*$/.test(there.slice(stem.length + 1, there.length - end.length))
-  )
+  const number = there.slice(stem.length, there.length - end.length)
+  return samePath(folderOf(at), folderOf(path)) && there === stem + number + end && /^ [1-9]\d*$/.test(number)
 }
 export async function tracksCame(
   path: string,

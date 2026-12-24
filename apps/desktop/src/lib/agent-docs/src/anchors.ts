@@ -5,10 +5,10 @@ import { isRecord } from '../../platform/src/api'
 import { DocError } from './problem'
 
 export type Anchor =
-  | { quote: string; prefix?: string; suffix?: string }
-  | { heading: string; nth?: number }
+  | { quote: string; prefix?: string | undefined; suffix?: string | undefined }
+  | { heading: string; nth?: number | undefined }
   | { block: string }
-  | { task: string; nth?: number }
+  | { task: string; nth?: number | undefined }
   | { selection: true }
   | { start: true }
   | { end: true }
@@ -47,21 +47,11 @@ export function readAnchor(value: unknown): Anchor {
   const nth = optionalCount(value.nth)
   if (typeof quote === 'string') {
     if (!quote) throw new DocError('bad_anchor', value, 'a quote needs words')
-    const prefix = optionalWords(value.prefix)
-    const suffix = optionalWords(value.suffix)
-    return {
-      quote: oneEnding(quote),
-      ...(prefix === undefined ? {} : { prefix }),
-      ...(suffix === undefined ? {} : { suffix }),
-    }
+    return { quote: oneEnding(quote), prefix: optionalWords(value.prefix), suffix: optionalWords(value.suffix) }
   }
-  if (typeof heading === 'string' && heading.trim()) {
-    return { heading, ...(nth === undefined ? {} : { nth }) }
-  }
+  if (typeof heading === 'string' && heading.trim()) return { heading, nth }
   if (typeof block === 'string' && block.trim()) return { block: block.trim().replace(/^\^/, '') }
-  if (typeof task === 'string' && task.trim()) {
-    return { task: oneEnding(task), ...(nth === undefined ? {} : { nth }) }
-  }
+  if (typeof task === 'string' && task.trim()) return { task: oneEnding(task), nth }
   if (value.selection === true) return { selection: true }
   if (value.start === true) return { start: true }
   if (value.end === true) return { end: true }
@@ -77,10 +67,8 @@ export function resolve(anchor: Anchor, text: string, selected: Selected | null 
   if ('block' in anchor) return blockNamed(anchor, text)
   if ('task' in anchor) return taskNamed(anchor, text)
   if ('selection' in anchor) {
-    if (!selected) {
-      throw new DocError('no_selection', anchor, 'the note is not in front of the reader')
-    }
-    return { from: selected.from, to: selected.to, shape: 'words' }
+    if (!selected) throw new DocError('no_selection', anchor, 'the note is not in front of the reader')
+    return { ...selected, shape: 'words' }
   }
   if ('start' in anchor) {
     const at = frontMatterBlock(text)?.to ?? 0
@@ -88,30 +76,17 @@ export function resolve(anchor: Anchor, text: string, selected: Selected | null 
   }
   return { from: text.length, to: text.length, shape: 'edge' }
 }
-function one<T>(found: readonly T[], anchor: Anchor, nth: number | undefined): T {
-  if (nth !== undefined) {
-    const picked = found[nth - 1]
-    if (picked !== undefined) return picked
-    throw new DocError(
-      'not_found',
-      anchor,
-      `${described(anchor)} is in the note ${String(found.length)} times, not ${String(nth)}`,
-      found.length,
-    )
-  }
-  const [only] = found
-  if (only === undefined) {
-    throw new DocError('not_found', anchor, `${described(anchor)} is not in the note`)
-  }
-  if (found.length > 1) {
-    throw new DocError(
-      'ambiguous',
-      anchor,
-      `${described(anchor)} is in the note ${String(found.length)} times`,
-      found.length,
-    )
-  }
-  return only
+function one<T>(found: readonly T[], anchor: Anchor, nth?: number): T {
+  const picked = found[(nth ?? 1) - 1]
+  if (picked !== undefined && (nth !== undefined || found.length === 1)) return picked
+  const times = `is in the note ${String(found.length)} times`
+  const [code, said] =
+    nth !== undefined
+      ? (['not_found', `${times}, not ${String(nth)}`] as const)
+      : found.length
+        ? (['ambiguous', times] as const)
+        : (['not_found', 'is not in the note'] as const)
+  throw new DocError(code, anchor, `${described(anchor)} ${said}`, found.length)
 }
 function quoted(anchor: Extract<Anchor, { quote: string }>, text: string): Place {
   const { quote, prefix = '', suffix = '' } = anchor
@@ -121,7 +96,7 @@ function quoted(anchor: Extract<Anchor, { quote: string }>, text: string): Place
     if (suffix && !text.startsWith(suffix, at + quote.length)) continue
     found.push(at)
   }
-  const at = one(found, anchor, undefined)
+  const at = one(found, anchor)
   return { from: at, to: at + quote.length, shape: 'words' }
 }
 export interface HeadingAt {
@@ -134,13 +109,11 @@ export interface HeadingAt {
 }
 export function headingsIn(text: string): HeadingAt[] {
   const found: HeadingAt[] = []
-  const open: HeadingAt[] = []
+  let open: HeadingAt[] = []
   let words = 0
   const close = (level: number) => {
-    while (open.length && (open.at(-1)?.level ?? 0) >= level) {
-      const done = open.pop()
-      if (done) done.to = words
-    }
+    for (const done of open) if (done.level >= level) done.to = words
+    open = open.filter((one) => one.level < level)
   }
   const starts = new Map(headingRows(text).map((one) => [one.line, one]))
   for (const row of lines(text)) {
@@ -166,9 +139,6 @@ export function headingsIn(text: string): HeadingAt[] {
 export function headingPath(heading: Pick<HeadingAt, 'path' | 'title'>): string {
   return [...heading.path, heading.title].map((one) => one.replaceAll('/', '\\/')).join('/')
 }
-function steps(path: string): string[] {
-  return path.split(/(?<!\\)\//).map((one) => one.replaceAll('\\/', '/').trim())
-}
 function names(step: string, title: string): boolean {
   return title.toLowerCase() === step.toLowerCase() || slugify(title) === slugify(step)
 }
@@ -184,15 +154,15 @@ function under(heading: HeadingAt, wanted: readonly string[]): boolean {
   return true
 }
 function headingsNamed(headings: readonly HeadingAt[], named: string): HeadingAt[] {
-  const wanted = steps(named)
+  const wanted = named.split(/(?<!\\)\//).map((one) => one.replaceAll('\\/', '/').trim())
   const whole = named.trim()
   return headings.filter((heading) => under(heading, wanted) || (wanted.length > 1 && names(whole, heading.title)))
 }
-export function headingAnchor(headings: readonly HeadingAt[], heading: HeadingAt): { heading: string; nth?: number } {
+export function headingAnchor(headings: readonly HeadingAt[], heading: HeadingAt): Anchor {
   const path = headingPath(heading)
   const found = headingsNamed(headings, path)
   const nth = found.indexOf(heading) + 1
-  return found.length > 1 && nth > 0 ? { heading: path, nth } : { heading: path }
+  return { heading: path, nth: found.length > 1 && nth > 0 ? nth : undefined }
 }
 function section(anchor: Extract<Anchor, { heading: string }>, text: string): Place {
   const found = headingsNamed(headingsIn(text), anchor.heading)
@@ -202,7 +172,7 @@ function section(anchor: Extract<Anchor, { heading: string }>, text: string): Pl
 function blockNamed(anchor: Extract<Anchor, { block: string }>, text: string): Place {
   const rows = [...lines(text)]
   const marked = rows.filter((row) => !row.matter && (row.code ? row.fenceName : blockIdOf(row.text)) === anchor.block)
-  const row = one(marked, anchor, undefined)
+  const row = one(marked, anchor)
   const alone = row.text.trim() === `^${anchor.block}`
   const span = blockSpan(rows, row.line)
   const start = rows[span.first] ?? row
