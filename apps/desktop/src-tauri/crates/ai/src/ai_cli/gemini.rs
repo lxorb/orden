@@ -157,9 +157,7 @@ impl Gemini {
             }
         })
         .map_err(|error| format!("gemini could not be started: {error}"))?;
-        started
-            .write_line(text)
-            .map_err(|error| format!("Gemini CLI is not listening: {error}"))?;
+        let _ = started.write_line(text);
         started.close_input();
         Ok(started)
     }
