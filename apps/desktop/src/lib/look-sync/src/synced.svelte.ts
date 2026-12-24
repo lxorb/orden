@@ -24,7 +24,7 @@ export async function syncLook(following: Following = {}): Promise<void> {
   ])
   const wearable = following.wearable ?? ((look: Look) => look)
   const looks = new LookSync({
-    owed: (landed) => new AccountOwed('orden:look-owed', landed),
+    owed: (taken) => new AccountOwed('orden:look-owed', ['look'], taken),
     who: () => account.user?.id ?? null,
     holder: {
       read: () => storedText(HOLDER),

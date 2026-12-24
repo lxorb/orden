@@ -14,7 +14,7 @@ export async function retried(
   for (const name of names) {
     const patch = only(kept.patch, [name])
     const one = await api.saveSettings(me, patch, kept.base).then(
-      (answer): AccountSettings | boolean => answer.settings,
+      (answer): AccountSettings | boolean => answer?.settings ?? true,
       (failed: unknown) => retried(me, { patch, base: kept.base }, failed),
     )
     if (one === false) return false

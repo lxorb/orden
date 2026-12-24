@@ -18,7 +18,17 @@ import { readPerson } from '../src/read'
 import { elapse, memoryStorage } from './fakes'
 
 const SRC = join(import.meta.dirname, '../src')
-const owing = (key: string, reset?: (owed: object) => void) => new AccountOwed(key, () => undefined, reset)
+const HELD = [
+  'archivedSpaces',
+  'shortcuts',
+  'preset',
+  'hiddenKinds',
+  'chatHours',
+  'vim',
+  'developer',
+  'quietMarks',
+] as const
+const owing = (key: string, reset?: (owed: object) => void) => new AccountOwed(key, HELD, () => undefined, reset)
 describe('the module stands on its own', () => {
   test('nothing under src reaches the sign-in sheet, the profile views or the sync engine', () => {
     const reaching = readdirSync(SRC)
@@ -268,55 +278,79 @@ describe('a list or a map kept on the account', () => {
     account.user = null
     vi.unstubAllGlobals()
   })
-  async function heard(settings: Record<string, unknown>) {
+  function heard(settings: Record<string, unknown>) {
     server.settings = structuredClone(settings)
-    await api.settings('token')
+    owing('orden:test-owed-heard').receive(settings)
   }
   test('is never undone in one item by another device changing another', async () => {
-    await heard({ archivedSpaces: ['a'] })
     server.settings.archivedSpaces = ['a', 'b']
-    await api.saveSettings('token', { archivedSpaces: ['a', 'c'] })
+    await api.saveSettings('token', { archivedSpaces: ['a', 'c'] }, { archivedSpaces: ['a'] })
     expect(server.settings.archivedSpaces).toEqual(['a', 'b', 'c'])
   })
   test('loses only what this device took out, never what the other added', async () => {
-    await heard({ archivedSpaces: ['a', 'b'] })
     server.settings.archivedSpaces = ['a', 'b', 'd']
-    await api.saveSettings('token', { archivedSpaces: ['a'] })
+    await api.saveSettings('token', { archivedSpaces: ['a'] }, { archivedSpaces: ['a', 'b'] })
     expect(server.settings.archivedSpaces).toEqual(['a', 'd'])
   })
   test('in a map keeps the other device’s keys beside this one’s', async () => {
-    await heard({ shortcuts: { save: 'Mod-s', find: 'Mod-f' } })
+    const was = { shortcuts: { save: 'Mod-s', find: 'Mod-f' } }
     server.settings.shortcuts = { save: 'Mod-s', find: 'Mod-f', open: 'Mod-o' }
-    await api.saveSettings('token', { shortcuts: { find: 'Mod-Shift-f' } })
+    await api.saveSettings('token', { shortcuts: { find: 'Mod-Shift-f' } }, was)
     expect(server.settings.shortcuts).toEqual({ find: 'Mod-Shift-f', open: 'Mod-o' })
   })
-  test('changed offline and sent after a reload heard newer settings still keeps the other device’s change', async () => {
-    const landed: unknown[] = []
-    const owed = new AccountOwed('orden:test-owed-settings', (answer) => landed.push(answer.archivedSpaces))
-    await heard({ archivedSpaces: ['a'] })
+  test.each<[string, () => Promise<unknown>]>([
+    ['nothing else asks the account', () => Promise.resolve()],
+    ['the account is read', () => api.settings('token')],
+    [
+      'another store sends its own',
+      () => {
+        const other = new AccountOwed('orden:test-owed-other', ['vim'], () => undefined)
+        other.send({ vim: true })
+        return other.settle(account.me!)
+      },
+    ],
+  ])('changed on another device and then here, while %s, holds both changes', async (_, meanwhile) => {
+    let mine: Record<string, unknown> = {}
+    const owed = new AccountOwed('orden:test-owed-keys', ['shortcuts'], ({ shortcuts }) => (mine = shortcuts ?? {}))
+    server.settings = { shortcuts: { save: 'Mod-s' } }
+    owed.receive(structuredClone(server.settings))
+    server.settings.shortcuts = { save: 'Mod-s', find: 'Mod-f' }
+    await meanwhile()
+    owed.send({ shortcuts: { save: 'Mod-s', open: 'Mod-o' } })
+    await owed.settle(account.me!)
+    expect(server.settings.shortcuts).toEqual({ save: 'Mod-s', find: 'Mod-f', open: 'Mod-o' })
+    expect(mine).toEqual(server.settings.shortcuts)
+  })
+  test('changed offline and sent after a reload read newer settings still keeps the other device’s change', async () => {
+    const taken: unknown[] = []
+    const owed = new AccountOwed('orden:test-owed-settings', ['archivedSpaces'], (all) =>
+      taken.push(all.archivedSpaces),
+    )
+    owed.receive({ archivedSpaces: ['a'] })
     server.offline = true
     owed.send({ archivedSpaces: ['a', 'c'] })
     await owed.settle(account.me!)
     expect(owed.standing).toBe(true)
     server.offline = false
-    await heard({ archivedSpaces: ['a', 'b'] })
-    expect(heardSettings()?.archivedSpaces).toEqual(['a', 'b'])
+    server.settings = { archivedSpaces: ['a', 'b'] }
+    await api.settings('token')
     await owed.settle(account.me!)
     expect(server.settings.archivedSpaces).toEqual(['a', 'b', 'c'])
-    expect(landed).toEqual([['a', 'b', 'c']])
+    expect(taken).toEqual([['a'], ['a', 'b', 'c']])
+    expect(heardSettings()?.archivedSpaces).toEqual(['a', 'b', 'c'])
     expect(owed.standing).toBe(false)
   })
   test('sent beside a change of this device’s own does not overwrite what it did not change', async () => {
-    await heard({ shortcuts: { save: 'Mod-s' }, preset: 'orden' })
+    const was = { shortcuts: { save: 'Mod-s' }, preset: 'orden' }
     server.settings.shortcuts = { save: 'Mod-s', find: 'Mod-f' }
-    await api.saveSettings('token', { shortcuts: { save: 'Mod-s' }, preset: 'vscode' })
+    await api.saveSettings('token', { ...was, preset: 'vscode' }, was)
     expect(server.settings).toEqual({ shortcuts: { save: 'Mod-s', find: 'Mod-f' }, preset: 'vscode' })
   })
   const FIRST = { preset: 'orden', shortcuts: { save: 'Mod-s', find: 'Mod-f' }, archivedSpaces: ['a'] }
   const CHANGED = { preset: 'vscode', shortcuts: { save: 'Mod-x', find: 'Mod-f' }, archivedSpaces: ['b'] }
   const BACK = { ...FIRST, shortcuts: { save: 'Mod-s', find: 'Mod-g' } }
   test('changed back in this window or another while the change is on its way is changed back on the account (lxorb/orden-issues#2633)', async () => {
-    await heard(FIRST)
+    heard(FIRST)
     const [here, there] = [owing('orden:test-owed-back'), owing('orden:test-owed-back')]
     let free: () => void = () => undefined
     server.held = new Promise((resolve) => (free = resolve))
@@ -331,7 +365,7 @@ describe('a list or a map kept on the account', () => {
     expect(server.settings).toEqual(BACK)
   })
   async function answerLost(first: Record<string, unknown>, change: Record<string, unknown>) {
-    await heard(first)
+    heard(first)
     server.loses = true
     const before = owing('orden:test-owed-lost')
     before.send(change)

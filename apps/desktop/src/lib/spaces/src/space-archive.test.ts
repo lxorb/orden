@@ -170,6 +170,7 @@ describe('the account', () => {
 describe('an archived space opened to look at it', () => {
   test('stays open when the account says again it is archived, and any other archived space open is still left', async () => {
     await archive.archiveSpace(at(2))
+    await settled()
     workspace.openedArchived = 'Old'
     workspace.activeSpaceId = 'Old'
     await archive.receive({ archivedSpaces: ['id-Old'] })

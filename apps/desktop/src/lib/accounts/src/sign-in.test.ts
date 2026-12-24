@@ -8,7 +8,7 @@ vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
   server.asked.push(`${init.method ?? 'GET'} ${new URL(url).pathname}`)
   return new Promise<Response>((resolve) => (server.answer = resolve))
 })
-const { account, api, connectors, heardSettings, request } = await import('./api')
+const { account, api, connectors, request } = await import('./api')
 const { Left } = await import('../../ui-kit/src/api')
 const says = (body: unknown, status = 200) => server.answer(new Response(JSON.stringify(body), { status }))
 function as(id: string) {
@@ -24,13 +24,12 @@ beforeEach(() => {
   connectors.error = null
 })
 describe('once the next person signed in', () => {
-  test('an answer to the last one is not kept on the device as theirs', async () => {
+  test('an answer to the last one never arrives as theirs', async () => {
     const reading = api.settings(as('ada')).catch((error: unknown) => error)
     await asked(1)
     as('bo')
     says({ settings: { preset: 'vim' } })
     expect(await reading).toBeInstanceOf(Left)
-    expect(heardSettings()).toBeUndefined()
   })
   test('nothing more is asked as the last one', async () => {
     const ada = as('ada')

@@ -1,4 +1,4 @@
-import { account, AccountOwed, type AccountSettings } from '../../accounts/src/api'
+import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, SNAPSHOT_MINUTES, snapshotMinutes } from '../../snapshots/src/api'
 import { invoke, isRecord, Kept, keepVersion } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -57,10 +57,7 @@ class Recovery {
     this.share({ recoveryDays: wanted })
   }
   receive(remote: AccountSettings) {
-    this.owed.follows()
-    if (this.owed.standing) {
-      if (account.me) void this.owed.settle(account.me)
-    } else this.take(remote)
+    this.owed.receive(remote)
   }
   private take(remote: AccountSettings) {
     const every = remote.recoveryEvery
@@ -96,7 +93,8 @@ class Recovery {
   }
   private readonly owed = new AccountOwed(
     OWED_KEY,
-    (answer) => this.take(answer),
+    ['recoveryEvery', 'recoveryDays'],
+    (remote) => this.take(remote),
     (owed) => this.backToDefaults(owed),
   )
   private backToDefaults(owed: AccountSettings) {

@@ -206,7 +206,7 @@ type Said<T> = T extends string ? string : T
 export type Confirming = Extract<Name, `confirm${string}`>
 const ROWS: Record<Name, Setting<unknown>> = SETTINGS
 const NAMES = Object.keys(SETTINGS) as Name[]
-const CARRIED = NAMES.filter((name) => ROWS[name].account)
+const CARRIED = NAMES.filter((name): name is Name & keyof AccountSettings => ROWS[name].account === true)
 export const DEFAULTS = Object.fromEntries(NAMES.map((name) => [name, ROWS[name].start])) as Settings
 const same = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other)
 const fromOlder = (saved: Record<string, unknown>): Record<string, unknown> => ({
@@ -228,7 +228,8 @@ class Modes extends (Object as unknown as new () => Settings) {
   private readonly shown = new WeakMap<EditorView, Shown>()
   private readonly owed = new AccountOwed(
     OWED_KEY,
-    (answer) => this.take(answer),
+    CARRIED,
+    (remote) => this.take(remote),
     (owed) => this.backToDefaults(owed),
   )
   constructor() {
@@ -385,7 +386,7 @@ class Modes extends (Object as unknown as new () => Settings) {
     } catch {
       return null
     }
-    if (this.owed.sends === asked && !this.owed.standing) this.take(remote)
+    this.owed.take(remote, asked)
     return remote
   }
   private take(remote: AccountSettings) {
