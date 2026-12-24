@@ -7,7 +7,7 @@ export interface SpaceMade {
 }
 interface SpacesArchivedPort {
   readonly listed: () => Promise<void>
-  readonly made: (spaces: readonly SpaceMade[]) => Promise<void>
+  readonly made: (space: SpaceMade) => Promise<void>
 }
 export interface SharingPorts {
   readonly 'sharing.spaces': SharingSpacesPort

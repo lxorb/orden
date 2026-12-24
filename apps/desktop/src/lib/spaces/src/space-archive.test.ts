@@ -164,7 +164,7 @@ describe('the account', () => {
     await archive.receive({ archivedSpaces: ['id-Work'] })
     await archive.archiveSpace(at(3))
     expect(server.sent).toEqual([])
-    archive.made([{ id: 'id-Local', root: '/spaces/Local' }])
+    archive.made({ id: 'id-Local', root: '/spaces/Local' })
     await settled()
     expect(server.settings.archivedSpaces).toEqual(['id-Work', 'id-Local'])
   })

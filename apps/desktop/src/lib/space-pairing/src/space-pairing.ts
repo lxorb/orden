@@ -1,4 +1,4 @@
-import { portOf, sayNotice, type SpaceMade, type SyncPairing } from '@orden/contracts'
+import { portOf, sayNotice, type SyncPairing } from '@orden/contracts'
 import { account, api, type By } from '../../accounts/src/api'
 import { forgetHome, homeOf, keepHomes, leaveSpaces, leftByAnother } from '../../left-spaces/src/api'
 import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
@@ -14,7 +14,7 @@ let last: Promise<unknown> = Promise.resolve()
 export function pairSpaces(token: By, pairing: SyncPairing): Promise<void> {
   const running = inTheAir.get(pairing)
   if (running) return running
-  const made: SpaceMade[] = []
+  const made: string[] = []
   const now = last
     .catch(() => undefined)
     .then(() => pairOnce(token, pairing, made))
@@ -59,7 +59,7 @@ async function handedOver(root: string, spaceId: string): Promise<string> {
   await workspace.renameSpace(space.id, name)
   return workspace.spaces.find((one) => one.id === space.id)?.root ?? root
 }
-async function pairOnce(token: By, pairing: SyncPairing, made: SpaceMade[]): Promise<void> {
+async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promise<void> {
   const { me } = account
   const who = account.user?.id ?? null
   await workspace.spacesKnown()
@@ -108,16 +108,17 @@ async function pairOnce(token: By, pairing: SyncPairing, made: SpaceMade[]): Pro
     pairing.pair(given ? await handedOver(root, spaceId) : root, spaceId, shared(spaceId))
     if (given) forgetSeedSpace()
   }
-  if (account.user) {
-    for (const space of plan.upload) {
-      const { space: remote } = await api.createSpace(token, space.name)
-      pairing.pair(space.root, remote.id, false)
-      made.push({ id: remote.id, root: space.root })
-      if (who) leaveSpaces(who, [space.root])
+  if (who) {
+    const archived = portOf('spaces.archived')
+    for (const { name, root } of plan.upload) {
+      const { space: remote } = await api.createSpace(token, name)
+      pairing.pair(root, remote.id, false)
+      made.push(remote.id)
+      if (archived.ok) await archived.value.made({ id: remote.id, root })
+      leaveSpaces(who, [root])
+      keepHomes(who, [{ root, spaceId: remote.id }])
     }
   }
-  const archived = portOf('spaces.archived')
-  if (made.length && archived.ok) await archived.value.made(made)
   if (seeded !== null && pairing.pairs().some((one) => samePath(one.root, seeded))) forgetSeedSpace()
   const paired = () => pairing.pairs()
   for (const space of plan.adopt) {

@@ -183,18 +183,25 @@ test('the locks of the account are here before pairing is done, and pairing outl
   world.locks = () => Promise.reject(new Error('no answer'))
   await pairSpaces('token-b', pairing().pairing)
 })
-test('a space made in the account is said to the archive before its folder is known as that space (lxorb/orden-issues#2991)', async () => {
+test('each space made in the account is said to the archive before its folder is known as that space, and one refused holds back no other (lxorb/orden-issues#2991)', async () => {
   const { homeOf } = await import('../../left-spaces/src/api')
   const said: unknown[] = []
   const gone = providePort('spaces.archived', {
     listed: () => Promise.resolve(),
-    made: (spaces) => Promise.resolve(void said.push([...spaces], homeOf('/Fresh', 'b'))),
+    made: ({ id, root }) => Promise.resolve(void said.push([id, homeOf(root, 'b')])),
   })
-  signedIn('b', ['Hunt out'])
-  await pairSpaces('token-b', pairing().pairing)
+  signedIn('b', [])
+  const { pairing: held } = pairing()
+  world.onMade = () => (world.made.length === 2 ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve())
+  await expect(pairSpaces('token-b', held)).rejects.toThrow('Failed to fetch')
+  expect([said, homeOf('/Hunt out', 'b')]).toEqual([[['made-Hunt out', null]], 'made-Hunt out'])
+  account.spaces = [{ id: 'made-Hunt out', name: 'Hunt out', role: 'owner' }] as never
+  await pairSpaces('token-b', held)
   gone()
-  expect(said).toEqual([[{ id: 'made-Fresh', root: '/Fresh' }], null])
-  expect(homeOf('/Fresh', 'b')).toBe('made-Fresh')
+  expect(said).toEqual([
+    ['made-Hunt out', null],
+    ['made-Fresh', null],
+  ])
 })
 describe('signing in on a device another account signed out of', () => {
   test('neither uploads nor pairs by name the spaces that account left here', async () => {

@@ -58,10 +58,10 @@ async function reconcile(): Promise<void> {
   }
   await workspace.leaveArchived()
 }
-export function made(spaces: readonly SpaceMade[]): void {
-  if (spaces.some(({ root }) => workspace.archivedSpaces.has(root))) tell(spaces)
+export function made(space: SpaceMade): void {
+  if (workspace.archivedSpaces.has(space.root)) tell(space)
 }
-function tell(fresh: readonly SpaceMade[] = []): void {
+function tell(...fresh: SpaceMade[]): void {
   const mine = [...withIds(), ...fresh]
   const theirs = (heard() ?? []).filter((id) => !mine.some((one) => one.id === id))
   const archived = mine.filter((one) => workspace.archivedSpaces.has(one.root)).map((one) => one.id)
