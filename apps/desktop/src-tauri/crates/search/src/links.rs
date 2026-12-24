@@ -302,7 +302,7 @@ fn opens_base(line: &str) -> bool {
     BASE.is_match(line)
 }
 static BLOCK_ID: Written = Written::new(&["^"], r"(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$");
-fn block_id_of(line: &str) -> Option<String> {
+pub(crate) fn block_id_of(line: &str) -> Option<String> {
     Some(BLOCK_ID.captures(line)?[1].to_string())
 }
 fn without_code(text: &str) -> String {

@@ -1,5 +1,5 @@
 import { lastOf, NoteLines, stripLine } from './comments'
-import { CODE, OPENS, WORDS } from './fences'
+import { CODE, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { columnOf, indentOf, isHeading, offsetAt } from './lead'
 import { codeAndWords } from './tags'
@@ -427,50 +427,69 @@ export interface Row {
   listWidth: number
 }
 export function rowsOf(text: string): Row[] {
-  const matter = frontMatterBlock(text)
-  const wordsAt = matter ? matter.close + 1 : 0
+  const wordsAt = frontMatterBlock(text)?.to ?? 0
   const rows: Row[] = []
-  let reader: NoteLines | null = null
+  const reader = new NoteLines(lastOf(text), wordsAt)
   let run: CodeRun | null = null
-  let holding = -1
+  let held: Held | null = null
+  let comment = -1
   let from = 0
+  const keep = (first: number, last: number, over: Partial<Row>) => {
+    const { quoted = false, listWidth = 0 } = rows[first] ?? {}
+    const block = { held: { first, last }, quoted, listWidth, ...over }
+    for (const row of rows.slice(first)) Object.assign(row, block)
+  }
   for (const [line, words] of text.split('\n').entries()) {
     const matters = from < wordsAt
-    if (!matters) reader ??= new NoteLines(lastOf(text), from)
-    const fence = reader?.reader.fence ?? null
-    const kind = reader?.line(words) ?? WORDS
-    const code = reader?.reader
-    if (kind === WORDS) run = null
-    else if (kind === OPENS || !run || run.ended)
+    const {
+      raw,
+      reader: { fence },
+    } = reader
+    const kind = matters ? WORDS : reader.line(words)
+    const code = reader.reader
+    if (kind !== HELD) held = null
+    else if (raw === null || held === null) {
+      held = { first: line, last: line }
+      run = { first: line, fenced: false, ended: true, closed: false }
+    }
+    if (held) held.last = line
+    else if (kind === WORDS) run = null
+    else if (kind === OPENS || !run || run.ended || raw !== null)
       run = { first: line, fenced: kind === OPENS, ended: false, closed: false }
-    if (run && kind === CODE && fence !== null && code?.fence === null) {
+    if (run && kind === CODE && fence !== null && code.fence === null) {
       run.ended = true
       run.closed = code.closedFence
     }
     rows.push({
       text: words,
-      shown: reader?.shown ?? words,
+      shown: matters ? words : reader.shown,
       from,
       line,
       matter: matters,
       code: run,
       goesOn: run !== null && words.trim() !== '',
-      fenceName: run && (code?.closedName ?? null),
-      held: null,
-      hidden: reader?.hidden ?? false,
-      quoted: code?.quoted ?? false,
-      listWidth: code?.listWidth ?? 0,
+      fenceName: run && (held ? blockIdOf(words) : code.closedName),
+      held,
+      hidden: reader.hidden,
+      quoted: code.quoted,
+      listWidth: code.listWidth,
     })
     for (let up = line - 1; rows[line]?.goesOn && rows[up]?.code === run && !rows[up]?.goesOn; up--) {
       const above = rows[up]
       if (above) above.goesOn = true
     }
-    if (reader?.holds) {
-      if (holding === -1) holding = line
-    } else if (holding !== -1) {
-      const held = { first: holding, last: line }
-      for (const row of rows.slice(holding)) Object.assign(row, { held, quoted: false })
-      holding = -1
+    if (reader.formula > 0) {
+      const first = line - reader.formula
+      const kept = { first, fenced: false, ended: true, closed: true }
+      run = kept
+      keep(first, line, { code: kept, goesOn: true, fenceName: null })
+      for (const row of [rows[first], rows[line]]) if (row) row.fenceName = blockIdOf(row.text)
+    }
+    if (reader.block) {
+      if (comment === -1) comment = line
+    } else if (comment !== -1) {
+      keep(comment, line, {})
+      comment = -1
     }
     from += words.length + 1
   }
@@ -627,7 +646,7 @@ export function blockSpan(rows: readonly Row[], at: number): BlockSpan {
   const block = (line: number) => rows[line]?.held ?? null
   const held = (line: number) => filled(line) || rows[line]?.goesOn === true || block(line) !== null
   const row = rows[at]
-  if (row?.code && row.fenceName) return { first: row.code.first, last: at, indent: 0 }
+  if (row?.code && row.fenceName) return { first: row.code.first, last: row.held?.last ?? at, indent: 0 }
   const plain = (line: number) => !rows[line]?.code && block(line) === null
   const loose = (line: number) => !itemLines(rows, line)
   const reach = (from: number, apart = false) => {

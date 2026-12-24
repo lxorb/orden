@@ -1,4 +1,4 @@
-import { CODE, CodeBlocks, type CodeLine, closingTicks, OPENS } from './fences'
+import { CODE, CodeBlocks, type CodeLine, closingTicks, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { holdersEnd } from './lead'
 
@@ -135,8 +135,11 @@ export class NoteLines {
   get reader(): CodeBlocks {
     return this.within ?? this.code
   }
-  get holds(): boolean {
-    return this.block || this.reader.holds
+  get formula(): number {
+    return this.code.formula
+  }
+  get raw(): unknown {
+    return this.code.raw
   }
   line(line: string): CodeLine {
     this.at += line.length + 1
@@ -146,11 +149,11 @@ export class NoteLines {
       const kind = this.within.line(line)
       const { text, inside } = this.stripped(line)
       this.shown = keptInQuote(line, text, this.quoted)
-      this.code.line(this.shown)
+      const drawn = this.code.line(this.shown)
       this.inside = inside
       if (inside === null) this.within = null
       this.block &&= inside !== null
-      return kind
+      return drawn === HELD ? HELD : kind === HELD ? CODE : kind
     }
     if (!COMMENTS.some((one) => line.includes(one.open))) return this.code.line(line)
     const before = this.code.copy()
@@ -169,7 +172,7 @@ export class NoteLines {
     this.inside = inside
     if (inside !== null) {
       this.within = this.code
-      this.block = /^\s*<!--/u.test(line)
+      this.block = kind === WORDS && /^\s*<!--/u.test(line)
       this.quoted = QUOTE_LEAD.exec(line)?.[0] ?? ''
     }
     this.code = before

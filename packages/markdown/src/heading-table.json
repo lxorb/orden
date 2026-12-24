@@ -44,5 +44,9 @@
   ["%% open\n# Hidden\n", []],
   ["- %% open\n# Hidden\n", []],
   ["Write a <!-- to start\n\n# Shown\n", [["Shown", 2]]],
-  ["<!-- open\n# Hidden\n", []]
+  ["<!-- open\n# Hidden\n", []],
+  ["<pre>\n# Hidden\n", []],
+  ["> <pre>\n> a\n\n# Shown\n", [["Shown", 3]]],
+  ["$$\n# Shown\n", [["Shown", 1]]],
+  ["- a\n  $$\n  # In maths\n  $$\n\n# Shown\n", [["Shown", 5]]]
 ]

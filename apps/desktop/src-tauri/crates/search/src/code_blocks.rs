@@ -1,4 +1,5 @@
 use crate::front_matter::block;
+use crate::links::block_id_of;
 use crate::{blank, Written};
 use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
@@ -9,6 +10,7 @@ enum CodeLine {
     Words,
     Code,
     Opens,
+    Held,
 }
 #[derive(Clone, Copy)]
 enum Container {
@@ -22,46 +24,62 @@ enum Leaf {
     Paragraph,
     Indented,
     Fence(String),
+    Raw(&'static str),
 }
 #[derive(Clone)]
-struct Apart {
-    closer: String,
-    after: Box<CodeBlocks>,
+struct Maths {
+    depth: usize,
+    outside: bool,
+    lines: usize,
 }
 #[derive(Clone, Default)]
 struct CodeBlocks {
     containers: Vec<Container>,
     leaf: Leaf,
-    apart: Option<Apart>,
+    maths: Vec<Maths>,
+    rest: String,
+    kept: usize,
+    outside: bool,
+    formula: usize,
     named: Option<String>,
 }
 impl CodeBlocks {
     fn line(&mut self, raw: &str) -> CodeLine {
-        let Some(apart) = self.apart.take() else {
-            let opened = closer_of(raw).map(|closer| (closer, Box::new(self.clone())));
-            let kind = self.read(raw);
-            self.apart = opened.filter(|_| kind == CodeLine::Words).map(|(closer, mut after)| {
-                after.read("");
-                Apart { closer, after }
-            });
-            return kind;
-        };
-        let kind = self.read(raw);
-        if closes_apart(raw, &apart.closer) {
-            self.containers = apart.after.containers;
-            self.leaf = apart.after.leaf;
-        } else {
-            self.apart = Some(apart);
+        static MARK: Written =
+            Written::new(&["$$"], r"^ {0,3}\$\$(?:[ \t]+\^[A-Za-z0-9-]+)?[ \t]*$");
+        let line = expanded(raw);
+        let line = line.as_ref();
+        self.formula = 0;
+        let kind = self.read(line);
+        let (kept, outside) = (self.kept, self.outside);
+        self.maths.retain(|one| if one.outside { outside } else { one.depth <= kept });
+        for index in 0..self.maths.len() {
+            let Some(depth) = self.maths.get(index).map(|one| one.depth) else {
+                break;
+            };
+            let rest = line.get(self.entered(line, depth).0..).unwrap_or_default();
+            let Some(one) = self.maths.get_mut(index) else {
+                break;
+            };
+            one.lines += 1;
+            if one.lines > 1 && MARK.is_match(rest) {
+                self.formula = one.lines;
+                self.containers.truncate(depth);
+                self.maths.truncate(index);
+                self.leaf = Leaf::Nothing;
+                return kind;
+            }
+        }
+        if kind == CodeLine::Words && MARK.is_match(&self.rest) {
+            let (depth, outside) = (self.containers.len(), self.outside);
+            self.maths.push(Maths { depth, outside, lines: 0 });
         }
         kind
     }
-    fn read(&mut self, raw: &str) -> CodeLine {
-        self.named = None;
-        let line = expanded(raw);
-        let line = line.as_ref();
+    fn entered(&self, line: &str, most: usize) -> (usize, usize) {
         let mut at = 0;
         let mut matched = 0;
-        for container in &self.containers {
+        for container in self.containers.iter().take(most) {
             let indent = spaces_at(line, at);
             match *container {
                 Container::Quote => {
@@ -85,12 +103,25 @@ impl CodeBlocks {
             }
             matched += 1;
         }
+        (at, matched)
+    }
+    fn read(&mut self, line: &str) -> CodeLine {
+        self.named = None;
+        let (at, matched) = self.entered(line, self.containers.len());
+        self.kept = matched;
+        self.outside = false;
         let rest = line.get(at..).unwrap_or_default();
+        self.rest = rest.to_string();
         if matched < self.containers.len() {
             if self.leaf == Leaf::Paragraph
                 && !rest.trim_matches(blank).is_empty()
                 && !opens_block(rest)
             {
+                self.outside =
+                    self.containers.iter().skip(matched).any(|one| matches!(one, Container::Quote));
+                if !self.outside {
+                    self.kept = self.containers.len();
+                }
                 return CodeLine::Words;
             }
             self.containers.truncate(matched);
@@ -106,6 +137,12 @@ impl CodeBlocks {
                 self.named = found.get(2).map(|one| one.as_str().to_string());
             }
             return CodeLine::Code;
+        }
+        if let Leaf::Raw(tag) = &self.leaf {
+            if closes_raw(rest, tag) {
+                self.leaf = Leaf::Nothing;
+            }
+            return CodeLine::Held;
         }
         if self.leaf == Leaf::Indented {
             if rest.trim_matches(blank).is_empty() || spaces_at(rest, 0) >= 4 {
@@ -139,6 +176,7 @@ impl CodeBlocks {
             self.leaf = Leaf::Nothing;
             rest = text.get(width..).unwrap_or("");
         }
+        self.rest = rest.to_string();
         if rest.trim_matches(blank).is_empty() {
             self.leaf = Leaf::Nothing;
             return CodeLine::Words;
@@ -150,6 +188,10 @@ impl CodeBlocks {
             self.leaf = Leaf::Indented;
             return CodeLine::Code;
         }
+        if let Some(tag) = raw_tag(rest) {
+            self.leaf = if closes_raw(rest, tag) { Leaf::Nothing } else { Leaf::Raw(tag) };
+            return CodeLine::Held;
+        }
         if let Some(marks) = fence(rest) {
             self.leaf = Leaf::Fence(marks.to_string());
             return CodeLine::Opens;
@@ -159,23 +201,18 @@ impl CodeBlocks {
         CodeLine::Words
     }
 }
-fn closer_of(line: &str) -> Option<String> {
-    static OPENS: Written =
-        Written::new(&["$$", "<"], r"^\s*(?:(\$\$)\s*$|<((?i:pre|script|style|textarea))\b)");
-    let found = OPENS.captures(line)?;
-    let Some(tag) = found.get(2) else {
-        return Some("$$".to_string());
-    };
-    let closer = format!("</{}>", tag.as_str().to_ascii_lowercase());
-    (!closes_apart(line, &closer)).then_some(closer)
+fn raw_tag(rest: &str) -> Option<&'static str> {
+    let inside =
+        rest.trim_start_matches(' ').strip_prefix('<').filter(|_| spaces_at(rest, 0) < 4)?;
+    ["pre", "script", "style", "textarea"].into_iter().find(|tag| {
+        inside.split_at_checked(tag.len()).is_some_and(|(name, after)| {
+            name.eq_ignore_ascii_case(tag)
+                && after.chars().next().is_none_or(|next| next == '>' || blank(next))
+        })
+    })
 }
-fn closes_apart(line: &str, closer: &str) -> bool {
-    static MATHS: Written = Written::new(&["$$"], r"^\s*\$\$\s*(?:\^[\w-]+\s*)?$");
-    if closer == "$$" {
-        MATHS.is_match(line)
-    } else {
-        line.to_ascii_lowercase().contains(closer)
-    }
+fn closes_raw(rest: &str, tag: &str) -> bool {
+    rest.to_ascii_lowercase().contains(&format!("</{tag}>"))
 }
 type ClosedBelow<'a> = &'a dyn Fn(&str) -> bool;
 #[derive(Default)]
@@ -203,11 +240,16 @@ impl NoteLines {
             {
                 shown.insert_str(0, lead());
             }
-            self.code.line(&shown);
+            let drawn = self.code.line(&shown);
             if self.inside.is_none() {
                 self.within = None;
                 self.block = false;
             }
+            let kind = match (drawn, kind) {
+                (CodeLine::Held, _) => CodeLine::Held,
+                (_, CodeLine::Held) => CodeLine::Code,
+                _ => kind,
+            };
             return (kind, Cow::Owned(shown));
         }
         if !line.contains("<!--") && !line.contains("%%") {
@@ -215,7 +257,7 @@ impl NoteLines {
         }
         let before = self.code.clone();
         let kind = self.code.line(line);
-        if kind != CodeLine::Words {
+        if matches!(kind, CodeLine::Code | CodeLine::Opens) {
             return (kind, Cow::Borrowed(line));
         }
         let shown = without_comments(line, &mut self.inside, closed_below);
@@ -225,7 +267,7 @@ impl NoteLines {
             return (drawn, Cow::Owned(shown));
         }
         self.within = Some(raw);
-        self.block = line.trim_start_matches(blank).starts_with("<!--");
+        self.block = kind == CodeLine::Words && line.trim_start_matches(blank).starts_with("<!--");
         self.quoted = lead().to_string();
         (kind, Cow::Owned(shown))
     }
@@ -325,7 +367,7 @@ pub(crate) fn rows(body: &str) -> Vec<Row<'_>> {
     let last = [body.rfind("%%"), body.rfind("-->")];
     let mut reader = NoteLines::default();
     let mut rows: Vec<Row> = Vec::new();
-    let mut holding: Option<usize> = None;
+    let mut comment: Option<usize> = None;
     let mut next = 0;
     for whole in body.split_inclusive('\n') {
         let from = next;
@@ -348,14 +390,29 @@ pub(crate) fn rows(body: &str) -> Vec<Row<'_>> {
             from,
             text,
             kind: if kind == CodeLine::Words { Kind::Words } else { Kind::Code },
-            name: reader.reader().named.clone(),
+            name: if kind == CodeLine::Held {
+                block_id_of(text)
+            } else {
+                reader.reader().named.clone()
+            },
             hidden: within || (empty(&shown) && !empty(text)),
             held: false,
             shown,
         });
-        if reader.block || reader.reader().apart.is_some() {
-            holding = holding.or(Some(rows.len() - 1));
-        } else if let Some(first) = holding.take() {
+        if reader.code.formula > 0 {
+            let first = rows.len() - 1 - reader.code.formula;
+            for row in rows.iter_mut().skip(first) {
+                (row.kind, row.name) = (Kind::Code, None);
+            }
+            for at in [first, rows.len() - 1] {
+                if let Some(row) = rows.get_mut(at) {
+                    row.name = block_id_of(row.text);
+                }
+            }
+        }
+        if reader.block {
+            comment = comment.or(Some(rows.len() - 1));
+        } else if let Some(first) = comment.take() {
             rows.iter_mut().skip(first).for_each(|row| row.held = true);
         }
     }
@@ -371,6 +428,8 @@ fn opens_block(rest: &str) -> bool {
         || fence(rest).is_some()
         || heading(rest)
         || thematic_break(rest)
+        || raw_tag(rest).is_some()
+        || text.starts_with("<!--")
         || marker(text, false).is_some()
 }
 fn marker(text: &str, interrupting: bool) -> Option<usize> {
@@ -511,7 +570,7 @@ mod tests {
         note.split('\n')
             .map(|line| match code.line(line.strip_suffix('\r').unwrap_or(line), &|_| false).0 {
                 CodeLine::Words => 'w',
-                CodeLine::Code => 'c',
+                CodeLine::Code | CodeLine::Held => 'c',
                 CodeLine::Opens => 'o',
             })
             .collect()

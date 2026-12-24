@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { CODE, CodeBlocks, closesFence, closingTicks, fenceMark, OPENS, WORDS } from './fences'
+import { CODE, CodeBlocks, closesFence, closingTicks, fenceMark, HELD, OPENS, WORDS } from './fences'
 
 describe('the mark a fence line carries', () => {
   test('three or more of either character; with the info string after it, which is not part of the mark; indented by up to three spaces', () => {
@@ -52,7 +52,7 @@ describe('the run that closes a code span', () => {
 })
 function walk(note: string): string {
   const code = new CodeBlocks()
-  const letters = { [WORDS]: 'w', [CODE]: 'c', [OPENS]: 'o' }
+  const letters = { [WORDS]: 'w', [CODE]: 'c', [OPENS]: 'o', [HELD]: 'h' }
   return note
     .split('\n')
     .map((line) => letters[code.line(line)])
