@@ -96,7 +96,9 @@ describe('reading a map somebody else wrote', () => {
     expect(folderIconMap({ Work: picture(2048), Notes: picture(2049) })).toEqual({ Work: picture(2048) })
     expect(folderIconMap({ Work: 'a'.repeat(64), Notes: 'a'.repeat(65) }, 64)).toEqual({ Work: 'a'.repeat(64) })
   })
-  test('which is also where choosing another one stops', () => {
+  test('stops at the number a space may keep, and so does choosing another one', () => {
+    const many = Array.from({ length: MOST_FOLDER_ICONS + 10 }, (_, at) => [`Folder ${at}`, 'rocket'])
+    expect(Object.keys(folderIconMap(Object.fromEntries(many)))).toHaveLength(MOST_FOLDER_ICONS)
     for (let at = 0; at < MOST_FOLDER_ICONS; at++) icons.set(`/space/Folder ${at}`, 'rocket')
     icons.set('/space/One too many', 'anchor')
     expect(icons.iconOf('/space/One too many')).toBeNull()
