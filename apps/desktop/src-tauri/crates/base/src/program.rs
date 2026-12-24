@@ -136,42 +136,12 @@ fn path_from_shell(
     mut shell: std::process::Command,
     patience: std::time::Duration,
 ) -> Option<OsString> {
-    use std::os::unix::ffi::OsStringExt as _;
-    use std::process::Stdio;
-    use std::sync::mpsc;
-    use std::time::{Duration, Instant};
-
-    let mut child = shell
-        .args(["-ilc", &format!("printf '\\n{MARK}%s\\n' \"$PATH\"")])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let heard = crate::printed::chunks(child.stdout.take()?);
-    let started = Instant::now();
-    let mut printed = Vec::new();
-    let found = loop {
-        let Some(left) = patience.checked_sub(started.elapsed()) else {
-            break None;
-        };
-        match heard.recv_timeout(left.min(Duration::from_millis(20))) {
-            Ok(more) => printed.extend(more),
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                break marked_path(&String::from_utf8_lossy(&printed)).map(str::to_owned);
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-        }
-        let text = String::from_utf8_lossy(&printed);
-        if text.split_once(MARK).is_some_and(|(_, said)| said.contains('\n')) {
-            break marked_path(&text).map(str::to_owned);
-        }
-    };
-    if child.try_wait().ok().flatten().is_none() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-    found.map(|path| OsString::from_vec(path.into_bytes()))
+    let asked = shell.args(["-ilc", &format!("printf '\\n{MARK}%s\\n' \"$PATH\"")]);
+    let printed = crate::printed::said_until(asked, patience, |printed| {
+        let text = String::from_utf8_lossy(printed);
+        text.split_once(MARK).is_some_and(|(_, said)| said.contains('\n'))
+    });
+    marked_path(&String::from_utf8_lossy(&printed.ok()??)).map(OsString::from)
 }
 #[cfg(test)]
 mod tests {

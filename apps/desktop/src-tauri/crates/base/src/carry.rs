@@ -12,7 +12,7 @@ use system::{
 };
 
 use crate::kept::Kept;
-use crate::paths::{cannot, held_open, lies, temp_beside, unnamed, Place};
+use crate::paths::{cannot, held_open, lies_in, temp_beside, unnamed};
 use crate::Held as _;
 
 #[allow(unsafe_code)]
@@ -271,12 +271,8 @@ pub fn into_itself(source: &Path, target: &Path) -> Result<(), String> {
         return Err(format!("{} {why}", target.display()));
     }
     let folder = fs::symlink_metadata(source).is_ok_and(|kind| kind.is_dir());
-    let holds = |source: &Path, target: &Path| match lies(source, target) {
-        Place::In => true,
-        Place::Out | Place::Unsure => false,
-    };
-    if holds(source, target)
-        || (folder && fs::canonicalize(source).is_ok_and(|source| holds(&source, &real_target)))
+    if lies_in(source, target)
+        || (folder && fs::canonicalize(source).is_ok_and(|source| lies_in(&source, &real_target)))
     {
         return Err(format!("{} cannot go inside itself", source.display()));
     }

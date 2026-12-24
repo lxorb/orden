@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::logs::note;
-use crate::paths::{cannot, folder_key, lies, made, poured, whole_as_left, Place};
+use crate::paths::{
+    cannot, folder_key, if_there, lies, lies_in, made, poured, whole_as_left, Place,
+};
 use crate::Held as _;
 
 pub const MOST: usize = 64 * 1024 * 1024;
@@ -69,7 +71,7 @@ pub(crate) fn log_at(target: &Path) -> PathBuf {
     POURS.get().expect("started").log_of(target)
 }
 pub fn left_in(root: &Path) -> Vec<PathBuf> {
-    left(|target| matches!(lies(root, target), Place::In))
+    left(|target| lies_in(root, target))
 }
 pub fn left(which: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
     POURS.get().map(|pours| pours.left(which)).unwrap_or_default()
@@ -210,11 +212,9 @@ impl Pours {
 }
 impl Pour {
     fn read(log: &Path) -> io::Result<Option<Self>> {
-        match fs::read(log) {
-            Ok(log) => Ok(Self::said(&log)),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(io::Error::other(cannot("read", log, &error))),
-        }
+        if_there(fs::read(log))
+            .map(|log| log.and_then(|log| Self::said(&log)))
+            .map_err(|error| io::Error::other(cannot("read", log, &error)))
     }
     fn said(mut log: &[u8]) -> Option<Self> {
         let (target, length) = head(&mut log)?;

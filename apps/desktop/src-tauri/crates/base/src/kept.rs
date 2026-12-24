@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{de::DeserializeOwned, Serialize};
 
-use crate::paths::{cannot, first_spot, made, write_atomically, write_privately};
+use crate::paths::{cannot, first_spot, if_there, made, write_atomically, write_privately};
 use crate::Slow;
 
 pub struct Word(&'static str);
@@ -16,11 +16,8 @@ impl Word {
     }
     pub fn read(&self, dir: &Path) -> Result<Option<String>, String> {
         let path = self.at(dir);
-        match fs::read_to_string(&path) {
-            Ok(said) => Ok(Some(said.trim().to_owned())),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(cannot("read", &path, &error)),
-        }
+        let said = if_there(fs::read_to_string(&path));
+        Ok(said.map_err(|error| cannot("read", &path, &error))?.map(|said| said.trim().to_owned()))
     }
     pub fn is(&self, dir: &Path, word: &str) -> bool {
         self.read(dir).is_ok_and(|said| said.as_deref() == Some(word))
@@ -64,23 +61,17 @@ impl<T: Serialize + DeserializeOwned> Kept<T> {
         let ours = |one: &fs::DirEntry| {
             one.file_name().to_string_lossy().starts_with(&*stem.to_string_lossy())
         };
-        let found = match fs::read_dir(dir) {
-            Ok(found) => found,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(cannot("read", dir, &error)),
-        };
-        found.flatten().filter(ours).map(|one| one.path()).try_for_each(|one| {
+        let found = if_there(fs::read_dir(dir)).map_err(|error| cannot("read", dir, &error))?;
+        let copies = found.into_iter().flatten().flatten().filter(ours).map(|one| one.path());
+        copies.into_iter().try_for_each(|one| {
             fs::remove_file(&one).map_err(|error| cannot("delete", &one, &error))
         })
     }
     fn load(&self, dir: &Path) -> Result<T, String> {
         let path = dir.join(self.file);
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok((self.start)(Start::Missing, dir))
-            }
-            Err(error) => return Err(cannot("read", &path, &error)),
+        let read = if_there(fs::read(&path)).map_err(|error| cannot("read", &path, &error))?;
+        let Some(bytes) = read else {
+            return Ok((self.start)(Start::Missing, dir));
         };
         if let Ok(kept) = serde_json::from_slice(&bytes) {
             return Ok(kept);
