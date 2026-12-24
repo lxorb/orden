@@ -158,7 +158,7 @@
       void invoke('web_unfill', { tab: tab.id }).catch(() => undefined)
       void filling.give(tab.id)
     }
-    if (held?.onScreen) pages.hide(tab.id)
+    if (held?.onScreen || held?.stand === 'coming') pages.hide(tab.id)
   }
   function heldOrLet(..._now: unknown[]) {
     untrack(() => void now())
@@ -190,7 +190,11 @@
   }
   function look(): Promise<void> | undefined {
     if (!ready || own || !shown) return
-    if (pages.still || (workspace.panes.steady !== null && !page.live)) return
+    if (pages.still) {
+      pages.rouse(tab.id)
+      return
+    }
+    if (workspace.panes.steady !== null && !page.live) return
     const box = rect()
     if (!box) {
       if (page.onScreen) pages.hide(tab.id)

@@ -26,6 +26,8 @@ import {
   next,
   NONE,
   type Layering,
+  type Light,
+  lightOf,
   meets,
   NOTHING,
   type Over,
@@ -196,6 +198,7 @@ export class Page {
     this.arriving = loading ? Infinity : Date.now() + ARRIVES
   }
   stand: Stand = 'out'
+  light: Light = 'lit'
   veil: Veil = 'no'
   get onScreen(): boolean {
     return this.stand === 'in'
@@ -336,6 +339,7 @@ class Pages {
       clearTimeout(page.blanking)
       page.shown = false
       page.sent = null
+      page.light = 'lit'
       page.watched = 'none'
       const store = page.home
       page.become({ to: 'open', url: page.url })
@@ -362,13 +366,14 @@ class Pages {
   }
   painted(tabId: string, page: Page): void {
     clearTimeout(page.blanking)
-    if (!page.blank) return
-    page.become({ to: 'painted' })
+    if (page.light === 'waking') page.light = 'lit'
+    else if (page.blank) page.become({ to: 'painted' })
+    else return
     void this.settle(tabId, page)
   }
   private placementOf(page: Page): Placement | null {
-    const { room, blank, stand, lent, veil, dozing, grounded } = page
-    return placementOf({ room, blank, stand, lent, hold: this.hold, veil, dozing, grounded, layering })
+    const { room, blank, stand, light, lent, veil, dozing, grounded } = page
+    return placementOf({ room, blank, stand, light, lent, hold: this.hold, veil, dozing, grounded, layering })
   }
   private doze(tabId: string, page: Page, covered: boolean): void {
     if (covered === (page.nodding !== undefined)) return
@@ -409,19 +414,25 @@ class Pages {
     }
     if (visible && (page.pane?.width !== pane.width || page.pane.height !== pane.height)) page.shot = null
     page.pane = room.pane
+    const was = page.light
+    page.light = lightOf(was, one)
+    if (page.light === 'waking' && was === 'dark') {
+      clearTimeout(page.blanking)
+      page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
+    }
     page.shown = onScreen && visible
     this.doze(tabId, page, onScreen && cut?.all === true)
     this.watch(tabId, page)
   }
   private watch(tabId: string, page: Page): void {
-    const { room, stand, veil } = page
-    const watch = watchOf({ room, stand, hold: this.hold, veil })
+    const { room, stand, light, veil } = page
+    const watch = watchOf({ room, stand, light, hold: this.hold, veil })
     const turned = watch !== page.watched
     page.watched = watch
     if (watch !== 'sharp') page.under = null
     const how = watch === 'none' ? { on: false } : { on: true, sharp: watch === 'sharp' }
     if (turned) void invoke('web_watch_drawing', { tab: tabId, ...how }).catch(() => undefined)
-    if (watch === 'none' || (page.shot && !turned)) return
+    if (watch === 'none' || watch === 'first' || (page.shot && !turned)) return
     unawaited(watch === 'sharp' ? this.retake(tabId, page) : this.shoot(tabId))
   }
   private hold = $state<Hold>('none')
@@ -452,10 +463,18 @@ class Pages {
     for (const [, page] of shown) this.cover(page)
     await Promise.all(shown.map(([tabId, page]) => this.settle(tabId, page)))
   }
+  rouse(tabId: string): void {
+    const page = this.held.get(tabId)
+    if (!isDesktop || !page?.live || page.stand !== 'out' || !page.room) return
+    this.wake(page)
+    page.stand = 'coming'
+    void this.thaw(tabId).then(() => this.settle(tabId, page))
+  }
   hide(tabId: string) {
     const page = this.held.get(tabId)
     if (!page) return
     if (page.onScreen) page.stand = 'leaving'
+    else if (page.stand === 'coming') page.stand = 'out'
     page.looked = Date.now()
     if (!isDesktop) return
     void this.leave(tabId, page)
@@ -730,8 +749,9 @@ class Pages {
       await hear('orden://web-blocked', (page, payload) => {
         page.blocked = readOpening(payload)?.url ?? page.blocked
       })
-      await hear('orden://web-drew', (_, { picture }, tab) => {
-        if (isString(picture)) void stills.drew(this, tab, picture)
+      await hear('orden://web-drew', (page, { picture }, tab) => {
+        if (page.light === 'waking') this.painted(tab, page)
+        else if (isString(picture)) void stills.drew(this, tab, picture)
       })
       await hear('orden://web-painted', (page, _, tab) => {
         this.painted(tab, page)
@@ -813,7 +833,7 @@ class Pages {
         const ended = was && !on
         if (ended) {
           page.landed ??= page.url
-          this.painted(tab, page)
+          if (page.blank) this.painted(tab, page)
           page.shot = null
         }
         const placed = this.settle(tab, page)
