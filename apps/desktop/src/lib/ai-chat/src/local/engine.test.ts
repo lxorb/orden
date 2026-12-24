@@ -585,6 +585,23 @@ describe('a Codex thread', () => {
     expect(on.usage).toEqual({ input: 300, cached: 100, output: 20, reasoning: 5, window: 272000 })
     expect(events.at(-1)).toEqual({ type: 'done', stop: 'end' })
   })
+  test('is counted by how far the total of its session moved, also when a turn hears the old one again', async () => {
+    const count = (input: number, output: number) => {
+      const tokenUsage = { total: { inputTokens: input, outputTokens: output }, last: { inputTokens: 1 } }
+      return JSON.stringify({ method: 'thread/tokenUsage/updated', params: { tokenUsage } })
+    }
+    const turns = [
+      [count(300, 20), count(700, 50), ...codexTurn('One.')],
+      [count(700, 50), count(900, 60), ...codexTurn('Two.')],
+    ]
+    answer = (_, said) => (said.kind === 'turn' ? (turns.shift() ?? []) : [])
+    const built = engine(CODEX)
+    const on = thread(CODEX)
+    await send(CODEX, on, 'one', built)
+    expect(on.spent).toEqual({ input: 700, output: 50 })
+    await send(CODEX, on, 'two', built)
+    expect(on.spent).toEqual({ input: 900, output: 60 })
+  })
   test('steers the running turn and says Fast when it changes', async () => {
     let held = false
     answer = (_, said) => {

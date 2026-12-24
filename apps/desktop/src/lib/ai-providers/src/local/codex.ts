@@ -7,7 +7,6 @@ const OWN = 'orden'
 const NEAR = 80
 export function codexReader(): (line: string) => Heard {
   const said = new Map<string, number>()
-  let total = 0
   function more(id: string, text: string, whole: boolean): Heard {
     const before = said.get(id) ?? 0
     const gap = said.size > 0 && !said.has(id) ? '\n\n' : ''
@@ -37,10 +36,9 @@ export function codexReader(): (line: string) => Heard {
       case 'thread/tokenUsage/updated': {
         const said = record(params.tokenUsage)
         const usage = countsIn(record(said.last), number(said.modelContextWindow))
-        const now = number(record(said.total).totalTokens)
-        if (now && now === total) return { usage }
-        total = now
-        return { usage, spent: { input: usage.input, output: usage.output } }
+        if (!isRecord(said.total)) return { usage }
+        const { input, output } = countsIn(said.total, 0)
+        return { usage, total: { input, output } }
       }
       case 'account/rateLimits/updated': {
         const limit = limitIn(record(params.rateLimits))
