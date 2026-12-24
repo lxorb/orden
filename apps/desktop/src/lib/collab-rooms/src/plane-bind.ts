@@ -1,5 +1,5 @@
 import { merged } from '@orden/markdown/canvas-merge'
-import { planeIsEmpty, pushPlane, readPlane, rootsOf } from '@orden/rooms/plane'
+import { keepingPages, planeIsEmpty, pushPlane, readPlane, rootsOf } from '@orden/rooms/plane'
 import * as Y from 'yjs'
 import { type Canvas, emptyCanvas } from '@orden/markdown/canvas'
 import type { PlaneSurface, Pushed, SharedPlane } from '@orden/markdown/plane'
@@ -37,10 +37,10 @@ export class PlaneBinding implements SharedPlane {
     this.doc.transact(() => pushPlane(this.doc, before, after), how === 'aside' ? this.by : HERE)
   }
   undo(): boolean {
-    return this.history.undo() !== null
+    return keepingPages(this.doc, () => this.history.undo() !== null, this.by)
   }
   redo(): boolean {
-    return this.history.redo() !== null
+    return keepingPages(this.doc, () => this.history.redo() !== null, this.by)
   }
   part() {
     for (const map of this.watched) map.unobserveDeep(this.heard)

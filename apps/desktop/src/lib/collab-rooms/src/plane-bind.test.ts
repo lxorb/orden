@@ -10,6 +10,7 @@ import {
   type InkStroke,
   writeCanvas,
 } from '@orden/markdown/canvas'
+import { added, newPage, pageAt, pagesOf } from '@orden/markdown/pages'
 import { ordered } from '../../canvas/src/arrange'
 import type { Hand, PlaneSurface, Pushed, Reachable, SharedPlane } from '@orden/markdown/plane'
 import { PlaneBinding } from './plane-bind'
@@ -242,6 +243,21 @@ describe('undo on a shared plane', () => {
     expect(one.canvas.ink).toEqual([])
     expect(one.redo()).toBe(true)
     expect(one.canvas.ink.map((held) => held.id)).toEqual(['mine'])
+  })
+  test('takes back no page somebody else wrote on since (lxorb/orden-issues#2835)', () => {
+    const one = Device.opening(withNodes(emptyCanvas(), [newPage()]))
+    const two = Device.joining(one)
+    one.edit(added(one.canvas).canvas)
+    carry(one, two)
+    const [, page] = pagesOf(two.canvas)
+    const [first, ...rest] = points(4).map((point) => ({ ...point, y: page!.y + 90 }))
+    two.edit(withInk(two.canvas, [{ ...stroke('theirs'), points: [first!, ...rest] }]))
+    carry(two, one)
+    one.undo()
+    both(one, two)
+    for (const { canvas } of [one, two]) {
+      expect(pageAt(pagesOf(canvas), canvas.ink[0]!.points[0]!)?.id).toBe(page!.id)
+    }
   })
   test('and never what somebody else drew', () => {
     const one = Device.opening(emptyCanvas())
