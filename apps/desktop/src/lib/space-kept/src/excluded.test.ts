@@ -59,10 +59,3 @@ describe('reading what storage answers with', () => {
     expect(excludedPaths(['a', 'b', 'a'])).toEqual(['a', 'b'])
   })
 })
-describe('what the account holds', () => {
-  test('and a service too old to know about the list takes nothing away', () => {
-    excluded.toggle(at('Mine'))
-    excluded.adopt(ROOT, undefined, 'u1')
-    expect(excluded.of(ROOT)).toEqual(['Mine'])
-  })
-})

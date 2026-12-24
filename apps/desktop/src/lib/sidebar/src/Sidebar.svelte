@@ -58,7 +58,7 @@
     timePanel,
   } from '../../surfaces/src/api'
   import { rowMenus } from '../../row-menu/src/api'
-  import { DEEPEST, SHALLOWEST } from '../../space-kept/src/api'
+  import { DIALS } from '../../space-kept/src/api'
   import { holdPanes, letPanes, SidebarWidth } from './sidebar-width.svelte'
   import { dur, fly, KeptSwitch, untilDragOver } from '../../platform/src/api'
   import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
@@ -460,7 +460,8 @@
               class="orden-glyph depth"
               title="Depth"
               aria-label="Depth"
-              onclick={() => workspace.graphSettings.set({ depth: depth >= DEEPEST ? SHALLOWEST : depth + 1 })}
+              onclick={() =>
+                workspace.graphSettings.set({ depth: depth >= DIALS.depth.most ? DIALS.depth.least : depth + 1 })}
               transition:fly={{ x: 10, duration: dur(130), easing: cubicOut }}
             >
               {depth}

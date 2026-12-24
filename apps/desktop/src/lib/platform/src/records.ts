@@ -1,4 +1,5 @@
 import { turned } from '@orden/contracts'
+import { insideItsSpace } from './space-paths'
 import { asRecord, isRecord, isString } from './stored'
 
 export const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
@@ -11,6 +12,15 @@ export const withNewest = <T>(record: Record<string, T>, key: string, value: T, 
 export function readEach<T>(saved: unknown, read: (one: unknown) => T | null): Record<string, T> {
   const all = Object.entries(asRecord(saved)).map(([key, one]) => [key, read(one)] as const)
   return Object.fromEntries(all.filter((one): one is [string, T] => one[1] !== null))
+}
+export function readPaths<T>(
+  saved: unknown,
+  read: (one: unknown) => T | null,
+  most?: number,
+  isPath: (path: string) => boolean = insideItsSpace,
+): Record<string, T> {
+  const held = Object.entries(readEach(saved, read)).filter(([path]) => isPath(path))
+  return Object.fromEntries(held.slice(0, most))
 }
 export interface Folded {
   account: string | null
