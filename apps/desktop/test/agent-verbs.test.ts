@@ -12,9 +12,15 @@ import { bodyFor } from '@orden/markdown/note-name'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AGENT_WINDOW_VERBS } from '../src/lib/agent-protocol/src/api'
 import TOOL_TABLE from '../src/lib/agent-protocol/src/tools.json'
-import { answerThreadSpaces, type Caller, callerOf, READER } from '../src/lib/automation/src/api'
-import { answeredWithin } from '../src/lib/automation/src/life'
-import { tellAgents } from '../src/lib/automation/test/fakes'
+import {
+  answeredWithin,
+  answerThreadSpaces,
+  type Caller,
+  callerOf,
+  READER,
+  stopHeard,
+} from '../src/lib/automation/src/api'
+import { hearAgents, tellAgents } from '../src/lib/automation/test/fakes'
 import { type FileOp, FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
 import { freshAnswer, memoryStorage } from './disk'
 
@@ -333,6 +339,7 @@ vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
   agentDocs: () => Promise.resolve({ notes: docs }),
 }))
 vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
+void hearAgents(stopHeard)
 providePort('agents.reader', {
   knows: () => Promise.resolve(false),
   waiting: () => Promise.resolve(0),

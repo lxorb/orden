@@ -114,7 +114,7 @@ describe('with two windows open', () => {
     const of = (agent: string | null, thread?: string) => ({
       verb: 'run_terminal',
       thread,
-      agent: agent && { id: agent, name: agent, scopes: [] },
+      agent: agent && { id: agent, built_in: true },
     })
     const sent = [of('claude', 'one'), of('claude', 'two'), of('codex'), of(null)]
     const ended = async (event: Record<string, unknown>) => {
