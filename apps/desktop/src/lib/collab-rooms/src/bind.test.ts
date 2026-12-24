@@ -127,6 +127,19 @@ describe('a note bound to a room', () => {
     one.close()
     two.close()
   })
+  test('keeps the words written between two places that were replaced in one go (lxorb/orden-issues#2849)', () => {
+    const plan = 'The plan is good\n\nBuy milk and bread\n'
+    const one = Device.opening(plan)
+    const two = Device.joining(one, plan)
+    one.note.replace(plan.replace('plan', 'big plan').replace('bread', 'brown bread'))
+    two.cut(plan.indexOf('milk'), plan.indexOf('bread'))
+    two.type(plan.indexOf('good'), 'very ')
+    exchange(one, two)
+    expect(one.words).toBe('The big plan is very good\n\nBuy brown bread\n')
+    expect(two.words).toBe(one.words)
+    one.close()
+    two.close()
+  })
   test('keeps every edit when both wrote while they were apart', () => {
     const one = Device.opening('# Together\n')
     const two = Device.joining(one, '# Together\n')
@@ -244,6 +257,14 @@ describe('a keystroke in a note that is in a room', () => {
     const large = perKeystroke(200_000)
     expect(small).toEqual({ covered: 100, calls: 100, characters: 100, whole: 0 })
     expect(large).toEqual(small)
+  })
+  test('a replacement in many places reads the note at no place as a whole (lxorb/orden-issues#2849)', () => {
+    const device = Device.opening('one word. '.repeat(100))
+    const work = device.watch()
+    device.note.edit(Array.from({ length: 100 }, (_, at) => ({ from: at * 10, to: at * 10 + 3, insert: 'two' })))
+    expect(work).toMatchObject({ calls: 200, whole: 0 })
+    expect(device.shared).toBe('two word. '.repeat(100))
+    device.close()
   })
 })
 describe('a device meeting the room it joined', () => {

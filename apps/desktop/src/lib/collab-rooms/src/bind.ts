@@ -1,5 +1,6 @@
 import type { ChangeSet, SharedDoc, Text } from '@orden/editor'
 import type { Replacement } from '@orden/rooms/fold'
+import { textops } from '@orden/rooms/textops'
 import * as Y from 'yjs'
 import { HERE } from './door'
 
@@ -29,27 +30,34 @@ export function replacements(delta: readonly Op[]): Replacement[] {
   }
   return edits
 }
+function put(text: Y.Text, { from, to, insert }: Replacement) {
+  if (to > from) text.delete(from, to - from)
+  if (insert) text.insert(from, insert)
+}
 export function replace(text: Y.Text, change: Replacement) {
-  if (change.to > change.from) text.delete(change.from, change.to - change.from)
-  if (change.insert) text.insert(change.from, change.insert)
+  const { from, to, insert } = change
+  if (to === from || !insert) {
+    put(text, change)
+    return
+  }
+  const held = text.toJSON()
+  textops(text, held, held.slice(0, from) + insert + held.slice(to), HERE, 'semantic')
 }
 function unit(words: Text, at: number): number {
   return at < 0 || at >= words.length ? 0 : words.sliceString(at, at + 1).charCodeAt(0)
 }
 function apply(text: Y.Text, changes: ChangeSet, words: Text) {
-  let adjust = 0
+  const edits: Replacement[] = []
   changes.iterChanges((fromA, toA, fromB, toB) => {
     const before = unit(words, fromB - 1)
     const after = unit(words, toB)
     const front = before >= 0xd800 && before <= 0xdbff ? 1 : 0
     const back = after >= 0xdc00 && after <= 0xdfff ? 1 : 0
-    replace(text, {
-      from: fromA + adjust - front,
-      to: toA + adjust + back,
-      insert: words.sliceString(fromB - front, toB + back),
-    })
-    adjust += toB - fromB - (toA - fromA)
+    const from = fromB - front
+    edits.push({ from, to: from + toA - fromA + front + back, insert: words.sliceString(from, toB + back) })
   })
+  const write = edits.length === 1 ? replace : put
+  for (const edit of edits) write(text, edit)
 }
 export function bind(note: SharedDoc, text: Y.Text): () => void {
   const doc = text.doc

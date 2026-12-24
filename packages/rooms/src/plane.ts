@@ -15,8 +15,8 @@ import { extrasRead, extrasText, holdsExtras } from '@orden/markdown/canvas-extr
 import { type Hunk, hunksOf, standing } from '@orden/markdown/canvas-diff'
 import { pagesOf } from '@orden/markdown/pages'
 import * as Y from 'yjs'
-import { fold } from './fold'
 import { columnFrom, cornerOf, cornersIn, ON, pinned, placeWritten, standsAt } from './on-page'
+import { textops } from './textops'
 
 const PLANE = 'canvas'
 const BURIED = 'gone'
@@ -94,7 +94,7 @@ function put(
   for (const [key, value] of Object.entries(fields)) {
     const current = held.get(key)
     if (key === WORDS && typeof value === 'string' && current instanceof Y.Text) {
-      rewrite(current, value)
+      textops(current, current.toJSON(), value)
       continue
     }
     if (!same(current, value)) held.set(key, shared(key, value))
@@ -109,12 +109,6 @@ function put(
 const WORDS = 'text'
 const shared = (key: string, value: unknown): unknown =>
   key === WORDS && typeof value === 'string' ? new Y.Text(value) : value
-function rewrite(text: Y.Text, wanted: string) {
-  const change = fold(text.toJSON(), wanted)
-  if (!change) return
-  if (change.to > change.from) text.delete(change.from, change.to - change.from)
-  if (change.insert) text.insert(change.from, change.insert)
-}
 interface Placing {
   id: string
   z: number

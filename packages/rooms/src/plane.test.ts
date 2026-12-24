@@ -642,3 +642,17 @@ test('a stroke written while zoomed in reaches the other device as closely as it
   expect(two.canvas.ink[0]).toMatchObject({ unit: 1 / 16, points: [{ x: 0.123 }, { x: 1 }] })
   expect(planeOf(two.doc).get('near')?.has('unit')).toBe(false)
 })
+test('two people who each change two places of one card keep all four changes (lxorb/orden-issues#2849)', () => {
+  const one = new Device()
+  const two = new Device()
+  const plan = 'The plan is good\n\nBuy milk and bread\n'
+  const write = (device: Device, change: (text: string) => string) =>
+    device.edit(withNodes(device.canvas, [card('a', 0, 0, change(plan))]))
+  one.edit(withNodes(emptyCanvas(), [card('a', 0, 0, plan)]))
+  carry(one, two)
+  write(one, (text) => text.replace('plan', 'big plan').replace('bread', 'brown bread'))
+  write(two, (text) => text.replace('good', 'very good').replace('milk', 'oat milk'))
+  both(one, two)
+  for (const { canvas } of [one, two])
+    expect(canvas.nodes[0]).toMatchObject({ text: 'The big plan is very good\n\nBuy oat milk and brown bread\n' })
+})

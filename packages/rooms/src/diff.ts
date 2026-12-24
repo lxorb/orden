@@ -1,5 +1,4 @@
-import { sharedEnd, sharedStart } from '@orden/markdown/edits'
-import { fold } from '@orden/rooms/fold'
+import { sharedEnd, sharedStart, type TextEdit as Edit } from '@orden/markdown/edits'
 import {
   DIFF_DELETE,
   DIFF_EQUAL,
@@ -10,7 +9,7 @@ import {
   diffMain,
   type Diff,
 } from 'diff-match-patch-es'
-import type { Edit, Span } from './merge3'
+import { fold } from './fold'
 import { charAt, charBefore, isWordChar, tokens, wordEnd, wordStart } from './words'
 
 const MOST_DIFFED = 5_000
@@ -373,7 +372,7 @@ function slid(old: string, list: readonly Edit[]): Edit[] {
   })
 }
 export type Tidy = 'semantic' | 'operations'
-function wordSpan(old: string, edit: Edit): Span {
+function wordSpan(old: string, edit: Edit): Omit<Edit, 'insert'> {
   const gone = old.slice(edit.from, edit.to)
   const opens = isWordChar(charAt(gone, 0)) || isWordChar(charAt(edit.insert, 0))
   const closes = isWordChar(charBefore(gone, gone.length)) || isWordChar(charBefore(edit.insert, edit.insert.length))

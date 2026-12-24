@@ -1,4 +1,4 @@
-import { edits, remembering, wordEdits } from './diff'
+import { edits, remembering, wordEdits } from '@orden/rooms/diff'
 
 export interface Span {
   from: number
