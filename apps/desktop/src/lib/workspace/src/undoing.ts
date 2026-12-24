@@ -449,7 +449,7 @@ const unmerge = (ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) =
     await saysAgain(ws, into, intoAfter, intoContent, async () => {
       note()
       const there = await look(was)
-      if (there.kind === 'text' && unixLines(there.text) === unixLines(content)) return
+      if (there.kind === 'text' && unixLines(there.text) === unixLines(content)) return ws.fileCame(was, 'file', back)
       from = await putBack(ws, { kind: 'delete', path: was, content, back })
       if (samePath(from, was)) return
       relinks = []
