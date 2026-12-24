@@ -120,7 +120,7 @@ describe('a picture the account keeps, drawn for someone signed in', () => {
     await settled()
     expect(imageUrl(address, NOTE).startsWith('blob:')).toBe(true)
   })
-  test('one that was missed is asked for again by itself, ever more seldom, until it is there', async () => {
+  test('one that was missed is asked for again by itself, never in two rows at once, until it is there', async () => {
     vi.useFakeTimers()
     const hash = '7a'.repeat(32)
     const src = `https://orden.so/i/${hash}.png`
@@ -138,8 +138,13 @@ describe('a picture the account keeps, drawn for someone signed in', () => {
       await vi.advanceTimersByTimeAsync(200)
       expect(asked).toBe(2)
       expect(imageUrl(src, NOTE)).toBe(src)
-      await vi.advanceTimersByTimeAsync(3_600_000)
-      expect(asked).toBeLessThan(130)
+      for (let at = 0; at < 10; at++) {
+        await pictureBytes(src)
+        await vi.advanceTimersByTimeAsync(3_000)
+      }
+      asked = 0
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(asked).toBeLessThanOrEqual(20)
       there = true
       await vi.advanceTimersByTimeAsync(30_000)
       expect(imageUrl(src, NOTE).startsWith('blob:')).toBe(true)

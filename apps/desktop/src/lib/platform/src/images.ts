@@ -63,7 +63,7 @@ const PENDING = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAA
 type Fetcher = (hash: string) => Promise<Blob | null>
 interface Asked {
   going: Promise<Blob | null> | null
-  wait: number
+  readonly wait: number
   due: boolean
 }
 interface Source {
@@ -108,20 +108,20 @@ export function heldPicture(src: string): string | null {
   return hash ? heldUrl(hash.toLowerCase()) : null
 }
 function fetched({ fetch, asked }: Source, key: string): Promise<Blob | null> {
-  const one = asked.get(key) ?? { going: null, wait: 0, due: false }
+  const one: Asked = asked.get(key) ?? { going: null, wait: 0, due: false }
   if (one.going) return one.going
   asked.set(key, one)
   one.due = false
   one.going = fetch(key)
     .catch(() => null)
     .then((bytes) => {
-      one.going = null
       if (bytes) {
         asked.delete(key)
         held(key, bytes, false)
       } else {
-        one.wait = Math.min(one.wait * 2 || AGAIN_AFTER, AGAIN_AT_MOST)
-        setTimeout(() => askAgain([one]), one.wait)
+        const miss = { going: null, wait: Math.min(one.wait * 2 || AGAIN_AFTER, AGAIN_AT_MOST), due: false }
+        asked.set(key, miss)
+        setTimeout(() => askAgain([miss]), miss.wait)
       }
       picturesMoved()
       return bytes
