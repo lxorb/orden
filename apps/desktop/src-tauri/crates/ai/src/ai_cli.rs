@@ -581,10 +581,6 @@ pub fn ai_cli_say(webview: Webview, id: String, say: Value) -> Result<(), String
         On::Gemini(gemini) => gemini.say(say),
     }
 }
-#[tauri::command(async)]
-pub fn ai_cli_close(webview: Webview, id: String) {
-    webview.state::<Asks>().close(webview.label(), &id);
-}
 #[derive(Clone, Copy)]
 enum Asking {
     Models,

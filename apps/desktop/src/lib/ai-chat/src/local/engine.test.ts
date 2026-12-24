@@ -32,7 +32,7 @@ async function fakeInvoke(command: string, args: Record<string, unknown> = {}): 
   }
   const open = opened.find((one) => one.id === args.id)
   if (!open) throw new Error(`${String(args.id)} is not open`)
-  if (command === 'ai_cli_close') {
+  if (command === 'ai_cli_stop') {
     open.closed = true
     open.channel.onmessage({ kind: 'end', code: null, timedOut: false, stopped: true, err: '' })
     return null

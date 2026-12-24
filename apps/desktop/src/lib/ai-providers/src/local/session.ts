@@ -94,7 +94,7 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
     },
     async close() {
       ended = true
-      await inTurn(() => invoke('ai_cli_close', { id })).catch(() => undefined)
+      await inTurn(() => invoke('ai_cli_stop', { id })).catch(() => undefined)
     },
   }
 }

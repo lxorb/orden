@@ -48,8 +48,8 @@ test('what is said to a session reaches it one at a time, in the order it was sa
   answers.get('turn')?.()
   await turn
   await settle()
-  expect(asked).toEqual(['model', 'interrupt', 'turn', 'ai_cli_close'])
-  answers.get('ai_cli_close')?.()
+  expect(asked).toEqual(['model', 'interrupt', 'turn', 'ai_cli_stop'])
+  answers.get('ai_cli_stop')?.()
   await closed
 })
 test('a session of an account the vault moved to a fresh id goes by the agent rights it had, as that account', async () => {

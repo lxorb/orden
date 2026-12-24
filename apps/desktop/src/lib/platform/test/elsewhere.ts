@@ -59,7 +59,6 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
   ],
   'ends work, a page or an app that runs': [
     'agents_stop',
-    'ai_cli_close',
     'ai_cli_stop',
     'ai_fetch_stop',
     'crash_drill',
