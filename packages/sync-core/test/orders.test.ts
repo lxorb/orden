@@ -21,6 +21,7 @@ test.each([
   ['one folder', 4, [at('f', 'folder', 'a')]],
   ['a note beside a folder', 4, [at('f', 'folder', 'a'), at('n', 'note', 'b')]],
   ['a note in a folder', 4, [at('f', 'folder', 'a'), at('n', 'note', 'b', 'f')]],
+  ['a note two folders down', 4, [at('f', 'folder', 'a'), at('g', 'folder', 'b', 'f'), at('n', 'note', 'b', 'g')]],
   ['two folders', 4, [at('f', 'folder', 'a'), at('g', 'folder', 'b')]],
   ['a deleted note in a folder', 4, [at('f', 'folder', 'a'), at('n', 'note', 'b', 'f', true)]],
 ] as const)(

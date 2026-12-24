@@ -14,8 +14,6 @@ export interface TreeEntry {
   by?: string
   docBy?: string
   deletedIn?: number
-  placedSeq?: number
-  placedBy?: string
   changesBy?: Record<string, number>
   pos?: string
   meta?: ItemMeta
@@ -60,8 +58,10 @@ interface Names {
   size: number
   byPlace: Map<string | null, Map<string, Set<TreeEntry>>>
 }
-const NOBODY = ''
-const BY_WORDS = '*'
+const WORDS = ''
+const PUT = '>'
+const BACK = '<'
+type What = typeof WORDS | typeof PUT | typeof BACK
 const namesOf = new WeakMap<TreeState, Names>()
 function placeName(names: Names, entry: TreeEntry) {
   if (entry.deleted) return
@@ -148,57 +148,50 @@ function foldersAbove(state: TreeState, parent: string | null): TreeEntry[] {
   }
   return out
 }
-function changesOf(entry: TreeEntry): Record<string, number> {
-  const out = { ...entry.changesBy }
-  const add = (by: string, at: number) => (out[by] = Math.max(out[by] ?? 0, at))
-  if (entry.docSeq > 0) add(entry.docBy ?? NOBODY, entry.docSeq)
-  if (entry.placedBy !== undefined && entry.placedSeq !== undefined) add(entry.placedBy, entry.placedSeq)
-  if (!entry.changesBy && entry.by !== undefined && entry.seq !== entry.deletedIn) add(entry.by, entry.seq)
-  return out
-}
-function changedSince(entry: TreeEntry, seen: number, device: string | undefined, settled = 0): boolean {
-  const knew = (by: string) => (by === BY_WORDS ? (entry.deletedIn ?? 0) > seen : by === device)
-  return Object.entries(changesOf(entry)).some(([by, at]) => at > Math.max(seen, settled) && !knew(by))
+function unseen(entry: TreeEntry, what: What, seen: number, device: string | undefined): boolean {
+  if (what === WORDS && entry.docSeq > seen && (entry.docBy ?? '') !== device) return true
+  return Object.entries(entry.changesBy ?? {}).some(([by, at]) => {
+    if (at <= seen || (/^[<>]/.exec(by)?.[0] ?? WORDS) !== what) return false
+    return by === BACK ? (entry.deletedIn ?? 0) <= seen : by !== `${what}${String(device)}`
+  })
 }
 function stamp(state: TreeState, entry: TreeEntry, device: string | undefined) {
-  entry.changesBy = changesOf(entry)
   entry.seq = tick(state)
-  if (device === undefined || device === BY_WORDS) delete entry.by
+  if (device === undefined) delete entry.by
   else entry.by = device
 }
-function changed(state: TreeState, entry: TreeEntry, device: string | undefined) {
+function mark(state: TreeState, entry: TreeEntry, what: What, device: string | undefined) {
   stamp(state, entry, device)
-  entry.changesBy = { ...entry.changesBy, [device ?? NOBODY]: entry.seq }
+  entry.changesBy = { ...entry.changesBy, [`${what}${device ?? ''}`]: entry.seq }
 }
-function set(
-  state: TreeState,
-  entry: TreeEntry,
-  to: Pick<TreeEntry, 'parent' | 'name' | 'pos'>,
-  device: string | undefined,
-) {
-  const name = freeName(state, to.parent, to.name, entry.kind, entry.id)
-  if (!entry.deleted && name === entry.name && to.parent === entry.parent && to.pos === entry.pos) return
-  entry.name = name
+type Place = Pick<TreeEntry, 'parent' | 'name' | 'pos'>
+function laid(entry: TreeEntry, to: Place) {
+  entry.name = to.name
   entry.parent = to.parent
   if (to.pos === undefined) delete entry.pos
   else entry.pos = to.pos
+}
+function set(state: TreeState, entry: TreeEntry, to: Place, device: string | undefined) {
+  const name = freeName(state, to.parent, to.name, entry.kind, entry.id)
+  const what = entry.deleted ? BACK : to.parent !== entry.parent ? PUT : null
+  if (what === null && name === entry.name && to.pos === entry.pos) return
+  laid(entry, { ...to, name })
   entry.deleted = false
   named(state, entry)
-  changed(state, entry, device)
+  if (what === null) stamp(state, entry, device)
+  else mark(state, entry, what, device)
 }
 function openUp(state: TreeState, parent: string | null, device: string | undefined) {
   for (const folder of foldersAbove(state, parent).reverse()) if (folder.deleted) set(state, folder, folder, device)
 }
-function put(
-  state: TreeState,
-  entry: TreeEntry,
-  to: Pick<TreeEntry, 'parent' | 'name' | 'pos'>,
-  device: string | undefined,
-) {
-  const along = comesBackWith(state, entry.id)
+function put(state: TreeState, entry: TreeEntry, to: Place, along: readonly TreeEntry[], device: string | undefined) {
   openUp(state, to.parent, device)
   set(state, entry, to, device)
   for (const one of along) set(state, one, one, device)
+}
+function wentWithFolder(state: TreeState, entry: TreeEntry): boolean {
+  const folder = entry.parent === null ? undefined : state.entries.get(entry.parent)
+  return entry.deleted && folder?.deleted === true && folder.deletedIn === entry.deletedIn
 }
 function isPlace(state: TreeState, parent: string | null): boolean {
   if (parent === null) return true
@@ -257,7 +250,7 @@ class Rules {
       docSeq: 0,
     }
     if (pos !== undefined) entry.pos = pos
-    changed(state, entry, device)
+    mark(state, entry, PUT, device)
     state.entries.set(id, entry)
     named(state, entry)
     return placement(op, entry)
@@ -288,33 +281,41 @@ class Rules {
     const folder = folderNamed(this.state, op.parent, nameKey(heldName(op.name)))
     return folder ? { op: op.op, merged: folder.id } : null
   }
-  there(op: Op): TreeEntry | null {
-    const entry = this.state.entries.get(op.id)
-    return entry && (!entry.deleted || entry.seq > op.seen) ? entry : null
-  }
   renamed(op: Op & { t: 'rename' }): OpResult {
-    const entry = this.there(op)
-    if (!entry) return { op: op.op, refused: 'gone' }
-    put(this.state, entry, { ...entry, name: op.name }, this.device)
-    return placement(op, entry)
+    const entry = this.state.entries.get(op.id)
+    return entry ? this.put(op, entry, { ...entry, name: op.name }) : { op: op.op, refused: 'gone' }
+  }
+  put(op: Op, entry: TreeEntry, to: Place): OpResult {
+    const { state, device } = this
+    const away = to.parent !== entry.parent && entry.seq > op.seen && wentWithFolder(state, entry)
+    if (!entry.deleted || away) {
+      put(state, entry, to, comesBackWith(state, entry.id), device)
+      return placement(op, entry)
+    }
+    laid(entry, { ...to, name: heldName(to.name) })
+    stamp(state, entry, entry.by)
+    return { op: op.op, refused: 'gone' }
   }
   moved(op: Op & { t: 'move' }): OpResult {
-    const { state, device } = this
-    const entry = this.there(op)
+    const { state } = this
+    const entry = state.entries.get(op.id)
     if (!entry || !isPlace(state, op.parent)) return { op: op.op, refused: 'gone' }
     if (op.parent === entry.id || foldersAbove(state, op.parent).includes(entry)) {
       return { op: op.op, refused: 'cycle' }
     }
     const pos = op.pos ?? (op.parent === entry.parent ? entry.pos : undefined)
-    put(state, entry, { parent: op.parent, name: op.name ?? entry.name, ...(pos === undefined ? {} : { pos }) }, device)
-    return placement(op, entry)
+    return this.put(op, entry, {
+      parent: op.parent,
+      name: op.name ?? entry.name,
+      ...(pos === undefined ? {} : { pos }),
+    })
   }
   placed(op: Op & { t: 'place' }): OpResult {
     const entry = this.state.entries.get(op.id)
     if (!entry || entry.deleted) return { op: op.op, refused: 'gone' }
     if (entry.pos !== op.pos) {
       entry.pos = op.pos
-      changed(this.state, entry, this.device)
+      stamp(this.state, entry, this.device)
     }
     return placement(op, entry)
   }
@@ -325,7 +326,7 @@ class Rules {
     if (!sameMeta(meta, entry.meta)) {
       if (meta === undefined) delete entry.meta
       else entry.meta = meta
-      changed(this.state, entry, this.device)
+      stamp(this.state, entry, this.device)
     }
     return placement(op, entry)
   }
@@ -334,17 +335,19 @@ class Rules {
     const entry = state.entries.get(op.id)
     if (!entry) return { op: op.op, refused: 'gone' }
     if (entry.deleted) {
-      const folder = entry.parent === null ? undefined : state.entries.get(entry.parent)
-      if (folder?.deleted && folder.deletedIn === entry.deletedIn) this.gone([entry, ...comesBackWith(state, entry.id)])
+      if (wentWithFolder(state, entry)) this.gone([entry, ...comesBackWith(state, entry.id)])
       return { op: op.op, ok: true }
     }
     const held = under(state, entry.id).filter((one) => !one.deleted)
-    const inside = held.filter((one) => !this.hidden(one.id))
-    const others = inside.some((one) => changedSince(one, op.seen, device))
-    if (others || changedSince(entry, op.seen, device, entry.deletedIn)) {
-      return { op: op.op, refused: 'edited' }
+    const news = (one: TreeEntry, what: What) => unseen(one, what, op.seen, device)
+    const stays = new Set<string | null>(news(entry, BACK) ? [entry.id] : [])
+    for (const one of held) if (stays.has(one.parent) || news(one, PUT) || news(one, BACK)) stays.add(one.id)
+    const inside = [entry, ...held.filter((one) => !this.hidden(one.id))]
+    for (const one of [...inside].reverse()) {
+      if (stays.has(one.id) || news(one, WORDS)) stays.add(one.id).add(one.parent)
     }
-    const going = new Set([entry.id, ...inside.map((one) => one.id)])
+    const goes = inside.filter((one) => !stays.has(one.id))
+    const going = new Set(goes.map((one) => one.id))
     for (const one of held) {
       if (!this.hidden(one.id) || one.parent === null || !going.has(one.parent)) continue
       let parent: string | null = one.parent
@@ -355,8 +358,8 @@ class Rules {
       named(state, one)
       stamp(state, one, undefined)
     }
-    this.gone([entry, ...inside])
-    return { op: op.op, ok: true }
+    this.gone(goes)
+    return going.has(entry.id) ? { op: op.op, ok: true } : { op: op.op, refused: 'edited' }
   }
   gone(entries: readonly TreeEntry[]) {
     const batch = this.state.cursor + 1
@@ -370,8 +373,8 @@ class Rules {
     const { state, device } = this
     const entry = state.entries.get(op.id)
     if (!entry) return { op: op.op, refused: 'gone' }
-    if (entry.deleted) put(state, entry, entry, device)
-    else changed(state, entry, device)
+    if (entry.deleted) put(state, entry, entry, comesBackWith(state, entry.id), device)
+    else mark(state, entry, BACK, device)
     return placement(op, entry)
   }
   applied(op: Op): OpResult {
@@ -415,8 +418,8 @@ export function applyOp(state: TreeState, op: Op, context: OpContext): OpResult 
 export function contentChanged(state: TreeState, id: string, device?: string): number {
   const entry = state.entries.get(id)
   if (!entry) return state.cursor
-  if (entry.deleted) put(state, entry, entry, BY_WORDS)
-  changed(state, entry, device)
+  if (entry.deleted) put(state, entry, entry, [], undefined)
+  mark(state, entry, WORDS, device)
   entry.docSeq = entry.seq
   if (device === undefined) delete entry.docBy
   else entry.docBy = device

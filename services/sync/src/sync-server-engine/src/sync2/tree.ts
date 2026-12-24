@@ -51,8 +51,6 @@ const OPTIONAL = [
   ['by', 'updated_by'],
   ['docBy', 'doc_by'],
   ['deletedIn', 'deleted_in'],
-  ['placedSeq', 'placed_seq'],
-  ['placedBy', 'placed_by'],
   ['pos', 'pos'],
 ] as const
 const COMPARED = ['parent', 'name', 'deleted', 'seq', 'docSeq', 'changesBy', ...OPTIONAL.map(([key]) => key)] as const
@@ -77,8 +75,6 @@ interface NoteRow extends Row {
   kind: string
   doc_seq: number | null
   doc_by: string | null
-  placed_seq: number | null
-  placed_by: string | null
   path: string
   epoch: number
   hash: string | null
@@ -431,7 +427,7 @@ type Table = 'folders' | 'notes'
 const PLACED = ['name', 'name_key', 'seq', 'deleted', 'deleted_in', 'updated_by', 'pos', 'meta', 'changes_by']
 const COLUMNS: Record<Table, string[]> = {
   folders: ['parent_id', ...PLACED],
-  notes: ['folder_id', ...PLACED, 'kind', 'path', 'doc_seq', 'doc_by', 'placed_seq', 'placed_by'],
+  notes: ['folder_id', ...PLACED, 'kind', 'path', 'doc_seq', 'doc_by'],
 }
 const MADE: Record<Table, string[]> = {
   folders: [],
@@ -470,7 +466,7 @@ async function foldersWhere(env: Env, where: string, ...values: unknown[]): Prom
 async function notesWhere(env: Env, where: string, ...values: unknown[]): Promise<NoteRow[]> {
   const { results } = await env.DB.prepare(
     `select id, kind, folder_id as parent, name, deleted, seq, doc_seq, updated_by, doc_by, deleted_in,
-            placed_seq, placed_by, pos, meta, changes_by, path, epoch, hash,
+            pos, meta, changes_by, path, epoch, hash,
             case when ${webNoteIn('notes')} then ${makerOf('notes')} end as maker
        from notes where ${KEPT} and ${where}`,
   )

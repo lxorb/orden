@@ -268,7 +268,7 @@ describe('a folder the account kept because another device wrote in it (lxorb/or
     await passes(there)
     const restore = await bin(here, 'Work')
     await passes(here)
-    expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md', 'Work'])
+    expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Work'])
     await restore('Work 2')
     await passes(here, there)
     expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md', 'Work'])

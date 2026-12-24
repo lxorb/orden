@@ -28,6 +28,7 @@ async function keptUnderATakenName() {
   await bin(there, 'Plan.md')
   const [was, now] = [full(there, 'Ideas.md'), full(there, 'Plan.md')]
   await there.engine.moving(was, now, () => there.disk.move(was, now))
+  await write(there, 'Plan.md', 'mk66z from there')
   await passes(there)
   await write(here, 'Plan.md', 'mk77z not sent')
   await bin(here, 'Ideas.md')
