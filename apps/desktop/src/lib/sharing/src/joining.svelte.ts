@@ -42,6 +42,7 @@ class Joining {
   private wanted: string | null = null
   private readonly asking = retrying(() => this.askNow(), { after: inFront })
   private waitingSince = 0
+  private pace = QUICK
   private stall: ReturnType<typeof setTimeout> | undefined
   watch() {
     clearTimeout(this.stall)
@@ -225,7 +226,10 @@ class Joining {
     this.askSoon()
   }
   private askSoon() {
-    this.asking.again(Date.now() - this.waitingSince < QUICK_FOR ? QUICK : LATER)
+    const pace = Date.now() - this.waitingSince < QUICK_FOR ? QUICK : LATER
+    if (pace !== this.pace) this.asking.rest()
+    this.pace = pace
+    this.asking.again(pace)
   }
   private askNow() {
     void this.walkThrough().finally(() => {
