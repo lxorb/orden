@@ -15,6 +15,7 @@ import {
   count,
   done,
   flag,
+  inTime,
   maybe,
   need,
   placeFor,
@@ -163,6 +164,7 @@ async function writing(call: Call, most = Infinity) {
 }
 async function permittedIn(call: Call, chat: Seen, summary: string): Promise<void> {
   if (chat.entry.members > 1) await permitted(call, 'publishing', summary, `chat:${chat.entry.id}`)
+  else inTime(call, 'it was sent')
 }
 function viaOf(call: Call): { via: { agent: string } } | Record<string, never> {
   const agent = call.caller.agent
@@ -172,6 +174,7 @@ export async function draftMessage(call: Call): Promise<AgentAnswer> {
   const { store, chat, words } = await writing(call)
   const parent = maybe(call, 'reply_to') ?? undefined
   if (parent) await seqOf(store, chat, parent)
+  inTime(call, 'it was drafted')
   store.drafts.offer(chat.entry.id, words, parent ? { parent } : {})
   if (chat.entry.path) {
     await import('./view/host-here')

@@ -144,7 +144,7 @@ export async function editCanvas(call: Call): Promise<AgentAnswer> {
   applied(before, call.args.ops, sizes)
   const named = nameOf(target, call)
   await permitted(call, null, `Edit the canvas ${shownPath(named)} in ${target.place.space.name}`)
-  const made = await edited(target, (canvas) => applied(canvas, call.args.ops, sizes))
+  const made = await edited(call, target, (canvas) => applied(canvas, call.args.ops, sizes))
   return done({ path: target.relative, made })
 }
 export async function addPictureCard(call: Call): Promise<AgentAnswer> {
@@ -158,12 +158,15 @@ export async function addPictureCard(call: Call): Promise<AgentAnswer> {
   const size = width === undefined ? own : { width, height: height ?? Math.round((width * own.height) / own.width) }
   const carried = nothingCarried()
   const picture = await kept(given, target.path, carried)
-  inTime(call, 'the picture was put on the canvas')
-  const made = await edited(target, (canvas) => withPicture(canvas, picture, at, size))
+  const made = await edited(call, target, (canvas) => withPicture(canvas, picture, at, size))
   return done({ path: target.relative, made, picture, ...pictureNotes(carried) })
 }
 type Change = (canvas: Canvas) => { canvas: Canvas; made: string[] }
-async function edited(target: Target, change: Change): Promise<string[]> {
+async function edited(call: Call, target: Target, asked: Change): Promise<string[]> {
+  const change: Change = (canvas) => {
+    inTime(call, 'the canvas was changed')
+    return asked(canvas)
+  }
   const drawn = await drawnAt(target)
   if (drawn) {
     return drawn.make(change)?.made ?? []
