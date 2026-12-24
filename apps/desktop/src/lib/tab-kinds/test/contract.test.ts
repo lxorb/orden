@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TAB_KINDS as KINDS } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import { builtinName, isTabKind, kindsWhere, readViewSpec, TAB_KINDS, writeViewSpec } from '../src/api'
+import { builtinName, isTabKind, kindsWhere, readViewSpec, TAB_KINDS } from '../src/api'
 
 describe('the module stands on its own', () => {
   test('reads nothing but contracts and the platform', () => {
@@ -27,12 +27,9 @@ describe('the traits of every tab kind', () => {
   })
 })
 describe('the spec a view tab holds', () => {
-  test('is read back as it was written, in a fixed order and with nothing unknown', () => {
-    const spec = { yaml: 'views: []', path: '/s/Tasks.base', space: 's', view: 'Board' }
-    const words = writeViewSpec(spec)
-    expect(words).toBe('{"space":"s","path":"/s/Tasks.base","view":"Board","yaml":"views: []"}')
-    expect(readViewSpec(words)).toEqual(spec)
-    expect(readViewSpec('{"builtin":"todos","odd":1,"tag":3}')).toEqual({ builtin: 'todos' })
+  test('is read with nothing unknown, also as an older build wrote it', () => {
+    expect(readViewSpec('{"view":"Board","builtin":"other"}')).toEqual({ view: 'Board' })
+    expect(readViewSpec('{"builtin":"todos","space":"Old","odd":1,"view":3}')).toEqual({ builtin: 'todos' })
   })
   test('is nothing when the words are not a record', () => {
     expect(readViewSpec('not json')).toBeNull()
