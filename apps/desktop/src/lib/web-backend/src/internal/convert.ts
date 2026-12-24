@@ -1,3 +1,4 @@
+import { uncounted } from '@orden/markdown/paths'
 import { busy } from '../../../ui-kit/src/api'
 import {
   absentFrom,
@@ -97,16 +98,18 @@ const noted = (from: string, { folder, backup, why }: Half) =>
 async function begun(space: Space, ws: HoldsSpaces): Promise<Half> {
   const home = joinPath(await crate<string>('spaces_root'), KEPT_HOME)
   const taken = ws.spaces.filter((one) => one !== space).map((one) => one.name)
+  const unread: string[] = []
   for (const { name, path, children } of await keptFolders()) {
     const marker = joinPath(path, CONVERTING)
     const said = await lookThrough(crate, marker)
-    if (said.kind === 'unread') throw notRead([marker])
+    if (said.kind === 'unread' && name.startsWith(uncounted(space.name))) unread.push(marker)
     const [from, backup = '', why = ''] = said.kind === 'text' ? said.text.split('\n') : []
     if (from && backup && samePath(from, space.root)) return { folder: path, backup, why }
     if (!from || ws.spaces.some((one) => samePath(one.root, from)) || children?.some((one) => one.name === name))
       taken.push(name)
-    else await crate('delete_folder', { path })
+    else await crate('delete_folder', { path }).catch(() => taken.push(name))
   }
+  if (unread.length) throw notRead(unread)
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', ' ')
   const backup = await freeIn(joinPath(home, '.backups'), `${space.name} ${stamp}`)
   for (;;) {

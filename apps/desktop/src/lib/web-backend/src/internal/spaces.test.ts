@@ -581,17 +581,21 @@ describe('a folder moved in as a kept space', () => {
     expect(entries()).toHaveLength(3)
     expect(backups()).toEqual([backup])
   })
-  test('waits while the note of whose half it is cannot be read, and makes no second one', async () => {
-    disk.fill('/spaces/Notes', NOTES)
-    const { ws } = workspace('Notes')
+  test('waits while the note of whose half it is cannot be read, and makes no second one, but holds no other space up', async () => {
+    disk.fill('/spaces/Notes 2', NOTES)
+    disk.put(kept('Notes 2'), '')
+    disk.fill('/spaces/Work', NOTES)
+    const { ws } = workspace('Notes 2')
     ws.during = full
     expect(await convertSpace(ws, 's0')).toBe(false)
     ws.during = null
-    stopped('look_note', '.converting')()
+    stopped('look_note', '/Notes 3/.converting')()
     expect(await convertSpace(ws, 's0')).toBe(false)
+    expect(await convertSpace(workspace('Work', 'Notes 2').ws, 's0')).toBe(true)
     disk.before = null
     expect(await convertSpace(ws, 's0')).toBe(true)
-    expect([ws.spaces[0]?.root, backups().length]).toEqual([kept('Notes'), 1])
+    expect(ws.spaces[0]?.root).toBe(kept('Notes 3'))
+    expect(backups().filter((path) => path.includes('/Notes '))).toHaveLength(1)
   })
   test('is listed from the moment it is kept, whatever fails after', async () => {
     disk.fill('/spaces/Notes', NOTES)
