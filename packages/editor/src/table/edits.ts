@@ -15,6 +15,7 @@ import type { CellAddress } from './navigation'
 export interface Focus {
   at: CellAddress
   offset: number
+  to?: number
 }
 export interface Edit {
   next: TableModel
