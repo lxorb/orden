@@ -57,13 +57,19 @@ let drawnAt = 0
 const told = createSubscriber((update) => onPicturesMoved(update))
 const HELD_HASH = /(?:^|\/)i\/([\da-f]{64})(?:\.\w+)?$/i
 const MOST_HELD = 200
-const AGAIN_AFTER = 30_000
+const AGAIN_AFTER = 2_000
+const AGAIN_AT_MOST = 30_000
 const PENDING = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 type Fetcher = (hash: string) => Promise<Blob | null>
+interface Asked {
+  going: Promise<Blob | null> | null
+  wait: number
+  due: boolean
+}
 interface Source {
   readonly fetch: Fetcher
   readonly able: () => boolean
-  readonly asked: Map<string, Promise<Blob | null> | number>
+  readonly asked: Map<string, Asked>
 }
 let account: Source | null = null
 const reachable = (): Source | null => (account?.able() ? account : null)
@@ -102,31 +108,42 @@ export function heldPicture(src: string): string | null {
   return hash ? heldUrl(hash.toLowerCase()) : null
 }
 function fetched({ fetch, asked }: Source, key: string): Promise<Blob | null> {
-  const going = asked.get(key)
-  if (going instanceof Promise) return going
-  const answer = fetch(key)
+  const one = asked.get(key) ?? { going: null, wait: 0, due: false }
+  if (one.going) return one.going
+  asked.set(key, one)
+  one.due = false
+  one.going = fetch(key)
     .catch(() => null)
     .then((bytes) => {
+      one.going = null
       if (bytes) {
         asked.delete(key)
         held(key, bytes, false)
-      } else asked.set(key, Date.now())
+      } else {
+        one.wait = Math.min(one.wait * 2 || AGAIN_AFTER, AGAIN_AT_MOST)
+        setTimeout(() => askAgain([one]), one.wait)
+      }
       picturesMoved()
       return bytes
     })
-  asked.set(key, answer)
-  return answer
+  return one.going
 }
+function askAgain(missed: Iterable<Asked>): void {
+  for (const one of missed) one.due = true
+  picturesMoved()
+}
+if ('addEventListener' in globalThis)
+  globalThis.addEventListener('online', () => askAgain(account?.asked.values() ?? []))
 function wanted(hash: string): string | null {
   told()
   const key = hash.toLowerCase()
   const known = heldUrl(key)
   if (known) return known
   const from = reachable()
-  const asked = from?.asked.get(key)
-  if (!from || (typeof asked === 'number' && Date.now() - asked < AGAIN_AFTER)) return null
-  void fetched(from, key)
-  return PENDING
+  if (!from) return null
+  const one = from.asked.get(key)
+  if (!one || one.due) void fetched(from, key)
+  return one?.wait ? null : PENDING
 }
 export async function pictureBytes(src: string): Promise<Blob | null> {
   const read = decodeTarget(src).replace(/[?#].*$/, '')
