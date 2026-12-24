@@ -61,6 +61,11 @@ describe('printing a page with pictures in a frame', () => {
     expect(page).toMatch(/<image href="blob:/)
     expect(world.read.sort()).toEqual(['/space/a.png', '/space/b.jpg'])
   })
+  test('has no link to a file, which on paper would say where on this machine it was printed from', async () => {
+    const kept = '<a href="#far">here</a> <a class="url" href="https://a.org">web</a> <a href="mailto:a@b.c">mail</a>'
+    await printed(`<a class="x" href="Work/Other%20note.md" title="t"><em>a</em> note</a> ${kept}`, resolve)
+    expect(printedPage()).toBe(`<em>a</em> note ${kept}`)
+  })
   test('lets every link go once the print is done', async () => {
     await printed(PAGE, resolve)
     const links = new Set(printedPage().match(/blob:[^"]+/g))
