@@ -14,6 +14,7 @@ pub(super) const CONNECT_TIMEOUT: &str = "ConnectTimeout=15";
 const ALIVE: [&str; 4] = ["-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3"];
 const FAREWELL: &str = "\u{1b}[9001~";
 const HERE: &str = r",*:smcup=\033]7770;tmux\007:rmcup@:Tc";
+const ENDS_THERE_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
 const MOST_HOSTS: usize = 500;
 const MOST_WORDS: usize = 200;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -410,8 +411,12 @@ pub async fn remote_end(webview: Webview, host: String, key: String) -> Result<(
             .stderr(std::process::Stdio::null())
             .spawn()
             .map_err(|error| error.to_string())?;
-        orden_base::printed::left_running(ending);
-        Ok(())
+        let done = orden_base::printed::wait_output(ending, ENDS_THERE_WITHIN)
+            .map_err(|error| error.to_string())?;
+        match done.status.code() {
+            Some(0 | 1) => Ok(()),
+            code => Err(format!("the host did not end it: {code:?}")),
+        }
     })
     .await
 }

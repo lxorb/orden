@@ -1,4 +1,4 @@
-import { InOrder } from '../../../platform/src/api'
+import { InOrder, quietly } from '../../../platform/src/api'
 import { hub } from '../../../sync-client/src/api'
 import { endSession, type Listed, listed } from './calls'
 
@@ -17,8 +17,11 @@ class OnlineSessions {
   }
   async end(one: Listed): Promise<void> {
     this.order.past()
-    if (this.list) this.list = this.list.filter((other) => other.session !== one.session)
-    await endSession(one.term ?? one.session).catch(() => undefined)
+    const before = this.list
+    const without = before?.filter((other) => other.session !== one.session) ?? null
+    this.list = without
+    const ended = await endSession(one.term ?? one.session).then(() => true, quietly)
+    if (!ended && this.list === without) this.list = before
     await this.refresh()
   }
 }

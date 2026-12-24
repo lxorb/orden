@@ -1,4 +1,4 @@
-import { asRecord, isRecord, isString, invoke, isDesktop } from '../../../platform/src/api'
+import { asRecord, invoke, isDesktop, isRecord, isString, quietly } from '../../../platform/src/api'
 import {
   type ConfigHost,
   type Destination,
@@ -85,7 +85,7 @@ class Remote {
     this.pending = [...this.pending, edit]
     this.show()
     return this.next(async () => {
-      await this.write(edit)
+      await this.write(edit).catch(quietly)
       this.pending = this.pending.slice(1)
       this.show()
     })
@@ -96,9 +96,9 @@ class Remote {
       try {
         this.disk = readKept(await invoke<unknown>('remote_keep', { was, kept: this.edited(was, edit) }))
         return
-      } catch {
+      } catch (error) {
         await this.reread()
-        if (JSON.stringify(this.disk) === JSON.stringify(was)) return
+        if (JSON.stringify(this.disk) === JSON.stringify(was)) throw error
       }
     }
   }

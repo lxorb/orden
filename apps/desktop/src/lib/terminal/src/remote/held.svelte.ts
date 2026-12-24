@@ -1,5 +1,5 @@
 import { pressLoaded } from '@orden/contracts'
-import { identifier, invoke, isNumber, isRecord, isString } from '../../../platform/src/api'
+import { identifier, invoke, isNumber, isRecord, isString, quietly } from '../../../platform/src/api'
 import { spaceMoving, spaceSets, workspace } from '../../../workspace/src/api'
 import type { Tab } from '../../../documents/src/api'
 import type { Allowed } from '../running'
@@ -117,12 +117,12 @@ class HeldSessions {
   }
   async endIdle(may: Allowed): Promise<void> {
     const idle = this.idle()
-    for (const row of idle) await endKept(row.key, may)
+    for (const row of idle) await endKept(row.key, may).catch(quietly)
     if (idle.length) await this.refresh()
   }
   async end({ key }: HeldRow, may: Allowed): Promise<void> {
     this.list = this.list.filter((one) => one.key !== key)
-    await endKept(key, may)
+    await endKept(key, may).catch(quietly)
     const ended = holds(key)
     for (const { id } of workspace.tabs) {
       const behind = workspace.twinOf(id)
