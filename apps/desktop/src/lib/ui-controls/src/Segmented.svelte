@@ -7,19 +7,15 @@
     options,
     value,
     tabs = false,
-    named = false,
-    tight = false,
+    fit,
     still = false,
     data,
     after,
     onpick,
-  }: {
-    label?: string
+  }: ({ tabs: true; label?: string } | { tabs?: false; label: string }) & {
     options: readonly { label: string; value: Value; disabled?: boolean; title?: string }[]
     value: Value
-    tabs?: boolean
-    named?: boolean
-    tight?: boolean
+    fit?: 'names' | 'tight'
     still?: boolean
     data?: `data-${string}`
     after?: Snippet<[Value]>
@@ -30,8 +26,8 @@
 
 <div
   class="orden-segmented"
-  class:has-names={named}
-  class:is-tight={tight}
+  class:has-names={fit === 'names'}
+  class:is-tight={fit === 'tight'}
   role={tabs ? 'tablist' : 'radiogroup'}
   aria-label={label}
   use:slides

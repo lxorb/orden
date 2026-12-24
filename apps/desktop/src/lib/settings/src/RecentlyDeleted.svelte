@@ -190,7 +190,7 @@
       {#if kinds.length > 1}
         <Segmented
           label="Show"
-          named
+          fit="names"
           options={[{ value: null, label: 'All' }, ...kinds.map((one) => ({ value: one.kind, label: one.label }))]}
           value={only}
           onpick={(kind: Kind | null) => (only = kind)}
