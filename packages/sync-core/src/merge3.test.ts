@@ -444,6 +444,29 @@ describe('mergedOn takes nothing from either side', () => {
       '- trip on Monday',
     ])
   })
+  test('a line one side made of two, by deleting what stood between, is two again where the other side wrote in between (lxorb/orden-issues#2857)', () => {
+    const base = '# ship plan the Ideas\n\nA long paragraph about what comes next.\n'
+    const joined = '# ship plan about what comes next.\n'
+    const wrote = '# ship plan review the Ideas\n fresh\nA the long paragraph soon about what comes next.\n'
+    for (const text of [mergedOn(base, joined, wrote), mergedOn(base, wrote, joined)]) {
+      expect(text).toBe('# ship plan review\n fresh\nthe soon about what comes next.\n')
+    }
+    const list = '- Monday milk\n- Tuesday eggs\n'
+    expect(mergedOn(list, '- Monday Tuesday eggs\n', '- Monday sour milk\n- bread\n- Tuesday eggs\n')).toBe(
+      '- Monday sour\n- bread\n- Tuesday eggs\n',
+    )
+  })
+  test.each([
+    ['| Monday | milk |', '| Tuesday | eggs |', '| Monday | eggs |', '| Friday | bread |'],
+    ['- [ ] Monday milk', '- [ ] Tuesday eggs', '- [ ] Monday eggs', '- [ ] Friday bread'],
+    ['> Monday milk', '> Tuesday eggs', '> Monday eggs', '> Friday bread'],
+  ])(
+    'a line made of %s and %s stays one where the other side wrote only in between (lxorb/orden-issues#2857)',
+    (first, second, joined, fresh) => {
+      const [base, theirs] = [`${first}\n${second}\n`, `${first}\n${fresh}\n${second}\n`]
+      expect(mergedOn(base, `${joined}\n`, theirs)).toBe(`${joined}\n${fresh}\n`)
+    },
+  )
   test('what both documents lack is in the base only where both texts have the words again (lxorb/orden-issues#3041)', () => {
     const pieces = (...list: [string, boolean][]) => list.map(([text, gone]) => ({ text, gone }))
     const torn = pieces(
