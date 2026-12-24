@@ -122,7 +122,7 @@ class Joining {
     if (!this.told.trim()) return
     await this.walkThrough()
   }
-  async walkThrough() {
+  async walkThrough(guest?: string) {
     const token = this.token
     const again = this.step === 'waiting'
     if (!token || this.busy) return
@@ -134,12 +134,14 @@ class Joining {
     this.error = null
     this.watch()
     let joined: Joined
+    const { signIn } = account
     try {
       joined = await api.join(token, {
-        ...(account.signIn ? { token: account.signIn } : {}),
+        ...(signIn ? { token: signIn } : {}),
         device: deviceName('Browser'),
         ...(this.told.trim() ? said(this.told.trim()) : {}),
         ...(again ? { again } : {}),
+        ...(guest ? { guest } : {}),
       })
     } catch (error) {
       if (this.token !== token) return
@@ -158,7 +160,8 @@ class Joining {
       this.busy = false
     }
     if (this.token !== token) return
-    await this.landed(joined)
+    if (!signIn && account.signIn) await this.walkThrough(joined.token)
+    else await this.landed(joined)
   }
   private askToSignIn() {
     this.stopAsking()
