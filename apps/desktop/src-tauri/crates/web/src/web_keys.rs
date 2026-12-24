@@ -341,10 +341,6 @@ pub fn listen(_webview: &tauri::webview::PlatformWebview, _app: tauri::AppHandle
 }
 #[cfg(not(target_os = "linux"))]
 pub fn focus_to(_page: u32) {}
-#[cfg(not(target_os = "linux"))]
-pub fn focus_in(_pages: &[u32]) -> Option<u32> {
-    None
-}
 #[cfg(target_os = "linux")]
 mod grabbed {
     use orden_base::Held as _;
