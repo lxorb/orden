@@ -10,6 +10,7 @@ interface Page {
   margin: number
   landscape: boolean
 }
+const asPrinted = (_: string, on: string) => (on === 'print' ? '@media all' : '@media print')
 export function previewOf(html: string, page: Page): PdfPreview {
   const margin = `${page.margin}in`
   const css = [
@@ -21,7 +22,7 @@ export function previewOf(html: string, page: Page): PdfPreview {
   const shown =
     cut < 0
       ? html
-      : `${html.slice(0, cut).replaceAll('@media print', '@media all')}<style>\n${css}\n</style>\n${html.slice(cut)}`
+      : `${html.slice(0, cut).replace(/@media (print|screen)/g, asPrinted)}<style>\n${css}\n</style>\n${html.slice(cut)}`
   const [across, down] = page.landscape ? [page.height, page.width] : [page.width, page.height]
   return { html: shown, width: across * PX_PER_INCH, height: down * PX_PER_INCH }
 }

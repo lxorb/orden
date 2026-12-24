@@ -2150,7 +2150,6 @@ select:focus-visible,
   border-radius: var(--radius-md);
   padding: var(--space-4);
   margin: 1.5em 0;
-  overflow-x: auto;
 }
 #write pre code {
   background: none;
@@ -2296,7 +2295,6 @@ select:focus-visible,
   min-width: 100%;
   max-width: 100%;
   margin: 1.6em 0;
-  overflow-x: auto;
 }
 @container reading (width > 0) {
   #write .reading-table {
@@ -2434,7 +2432,14 @@ select:focus-visible,
 #write .diagram {
   margin: 1.7em 0;
   text-align: center;
-  overflow-x: auto;
+}
+@media screen {
+  #write pre,
+  #write .reading-table,
+  #write .math-block,
+  #write .diagram {
+    overflow-x: auto;
+  }
 }
 #write .math-inline {
   padding: 0 0.1em;
@@ -2559,7 +2564,7 @@ select:focus-visible,
 #write .callout-quote {
   --callout-accent: var(--callout-quote);
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   #write {
     padding-top: var(--space-5);
     padding-bottom: 40vh;
