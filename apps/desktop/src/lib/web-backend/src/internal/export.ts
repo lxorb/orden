@@ -3,29 +3,26 @@ import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
 import { invoke, joinPath } from '../../../platform/src/api'
-import { contents, freeIn, notRead } from './bytes'
+import { below, type Found, freeIn, isTheirs, notRead } from './bytes'
 import { mountOf } from './roots'
 
-interface Out {
-  path: string
+interface Out extends Found {
   read: () => Promise<Uint8Array | null>
 }
-async function filesOf(root: string): Promise<{ files: Out[]; unread: string[] }> {
+async function insideOf(root: string): Promise<{ all: Out[]; unread: string[] }> {
   const folder = mountOf(root)?.mount.folder
   if (folder) {
-    const files = (await folder.list()).filter(({ entry }) => entry.key)
-    return { files: files.map(({ path }) => ({ path, read: () => folder.read(path) })), unread: [] }
+    const all = (await folder.list()).map(({ path, entry }) => ({ path, dir: !entry.key }))
+    return { all: all.filter(isTheirs).map((one) => ({ ...one, read: () => folder.read(one.path) })), unread: [] }
   }
-  const found = await contents(root, [])
+  const found = await below(root, isTheirs)
   const { some, unread } = 'all' in found ? { some: found.all, unread: [] } : found
-  const files = some.flatMap(({ path, dir }) => {
-    const read = async () => new Uint8Array(await crate<ArrayBuffer>('read_file', { path: joinPath(root, path) }))
-    return dir ? [] : [{ path, read }]
-  })
-  return { files, unread }
+  const read = async (path: string) =>
+    new Uint8Array(await crate<ArrayBuffer>('read_file', { path: joinPath(root, path) }))
+  return { all: some.map((one) => ({ ...one, read: () => read(one.path) })), unread }
 }
 type MetaOf = (path: string) => ItemMeta | null
-export type LeftOut = (path: string) => boolean
+export type LeftOut = (path: string, dir: boolean) => boolean
 const strict = new TextDecoder('utf-8', { fatal: true })
 async function bytesOut(file: Out, metaOf: MetaOf) {
   const bytes = await file.read()
@@ -51,10 +48,11 @@ export async function exportSpaceTo(
   leftOut: LeftOut = () => false,
 ): Promise<string> {
   const into = await freeIn(picked, name)
-  const { files, unread } = await filesOf(root)
-  for (const file of files.filter(({ path }) => !leftOut(path))) {
-    const path = joinPath(into, diskPath(file.path))
-    await invoke('write_bytes', { path, bytes: await bytesOut(file, metaOf) })
+  const { all, unread } = await insideOf(root)
+  for (const one of all.filter(({ path, dir }) => !leftOut(path, dir))) {
+    const path = joinPath(into, diskPath(one.path))
+    if (one.dir) await invoke('create_folder', { path })
+    else await invoke('write_bytes', { path, bytes: await bytesOut(one, metaOf) })
   }
   if (unread.length) throw notRead(unread)
   return into

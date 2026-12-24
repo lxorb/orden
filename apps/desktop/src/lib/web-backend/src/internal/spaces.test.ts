@@ -283,6 +283,19 @@ describe('a space written out as Markdown and folders', () => {
       'cat.png': '\u0001\u0002',
     })
   })
+  test('is the same whichever way the space is held: what is hidden and what is empty goes too, what an app or a system keeps does not', async () => {
+    const { exportSpaceTo } = await import('./export')
+    const mine = { '.dot.md': 'mine', '.pics/cat.png': 'cat', Empty: null, 'Work/Later': null, 'Plan.md': 'ship it' }
+    const theirs = ['.git/HEAD', '.obsidian/app.json', '.orden/a.md', 'Work/.DS_Store', '.Plan.md.1-0.orden.tmp']
+    const all = { ...mine, ...Object.fromEntries(theirs.map((path) => [path, 'theirs'])) }
+    const root = await made('Kept')
+    for (const [path, words] of Object.entries(all))
+      if (words === null) await call('create_folder', { path: `${root}/${path}` })
+      else await call('write_bytes', { path: `${root}/${path}`, base64: btoa(words) })
+    disk.fill('/spaces/Disk', all)
+    for (const [from, name] of [[root, 'Kept'] as const, ['/spaces/Disk', 'Disk'] as const])
+      expect(disk.inside(await exportSpaceTo(from, name, '/picked'))).toEqual({ ...mine, '.pics': null, Work: null })
+  })
   test('has the icon and cover of a note as front matter, bytes that are not words as they are, and nothing it is told to leave out (#1210, lxorb/orden-issues#1033)', async () => {
     const { exportSpaceTo } = await import('./export')
     const latin = new Uint8Array([0x43, 0x61, 0x66, 0xe9])
@@ -293,7 +306,7 @@ describe('a space written out as Markdown and folders', () => {
       'Old.md': { icon: 'rocket' },
     }
     const metaOf = (path: string) => meta[path] ?? null
-    await exportSpaceTo('/spaces/Disk', 'Disk', '/picked', metaOf, (path) => path.startsWith('Diary/'))
+    await exportSpaceTo('/spaces/Disk', 'Disk', '/picked', metaOf, (path) => path.startsWith('Diary'))
     expect(disk.inside('/picked/Disk')).toEqual({
       ...plain,
       Work: null,
@@ -308,7 +321,7 @@ describe('a space written out as Markdown and folders', () => {
     disk.shut.add('/spaces/Disk/Deep')
     const going = exportSpaceTo('/spaces/Disk', 'Disk', '/picked')
     await expect(going).rejects.toThrow('/spaces/Disk/Deep could not be read')
-    expect(disk.inside('/picked/Disk')).toEqual({ Work: null, 'Work/Plan.md': 'ship it' })
+    expect(disk.inside('/picked/Disk')).toEqual({ Deep: null, Work: null, 'Work/Plan.md': 'ship it' })
   })
   test.each([
     ['the path an agent named, with no dialog', () => Promise.resolve('/agent'), '/agent/Disk', 0],
