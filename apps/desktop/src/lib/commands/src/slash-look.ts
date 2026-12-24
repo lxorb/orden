@@ -64,4 +64,3 @@ export const SLASH_LOOKS: ReadonlyMap<string, SlashLook> = new Map<string, Slash
   ['paragraph.footnote', { group: INLINE, icon: Superscript, markdown: '[^1]' }],
   ['format.comment', { group: INLINE, icon: MessageSquare, markdown: '<!-- -->' }],
 ])
-export const SLASH_ORDER: readonly string[] = [...SLASH_LOOKS.keys()]

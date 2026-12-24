@@ -12,7 +12,7 @@ vi.mock('../../web-backend/src/api', async (importOriginal) => ({
 const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')
-const { exportUnprotected, leftOutWords, SPACE_PROTECTED } = await import('./space-out')
+const { exportUnprotected } = await import('./space-out')
 const ROOT = '/spaces/Mine'
 const SPACE = { root: ROOT, name: 'Mine' }
 let said: string[] = []
@@ -34,9 +34,9 @@ describe('a space exported leaves its protected notes out (lxorb/orden-issues#10
     protection.set(ROOT, `${ROOT}/Work/Secret.md`, 'device')
     expect(await exportUnprotected(SPACE, () => null, undefined)).toBe('/picked/Mine')
     expect(world.written).toEqual(['Plan.md', 'Work/Open.md', '.Inbox.md'])
-    expect(said).toEqual([leftOutWords(3)])
-    expect(leftOutWords(3)).toBe('3 protected files were left out.')
-    expect(leftOutWords(1)).toBe('One protected file was left out.')
+    protection.set(ROOT, `${ROOT}/Diary`, null)
+    await exportUnprotected(SPACE, () => null, undefined)
+    expect(said).toEqual(['3 protected files were left out.', 'One protected file was left out.'])
   })
   test('says nothing when nothing is protected', async () => {
     await exportUnprotected(SPACE, () => null, undefined)
@@ -47,6 +47,6 @@ describe('a space exported leaves its protected notes out (lxorb/orden-issues#10
     protection.set(ROOT, ROOT, 'password')
     expect(await exportUnprotected(SPACE, () => null, undefined)).toBeNull()
     expect(world.written).toEqual([])
-    expect(said).toEqual([SPACE_PROTECTED])
+    expect(said).toEqual(['This space is protected, so it is not exported.'])
   })
 })
