@@ -1,7 +1,7 @@
-import { listen } from '@tauri-apps/api/event'
-import { every, log, invoke } from '../../platform/src/api'
+import { every, log, invoke, oneAtATime } from '../../platform/src/api'
 import { crashAsk, crashAskDue } from '../../surfaces/src/api'
 import { updates } from '../../updates/src/api'
+import { hearHere } from '../../windows/src/api'
 import { workspace } from '../../workspace/src/api'
 import { crashReports } from './choice.svelte'
 import { nativeSending, sendWaiting } from './send'
@@ -45,38 +45,33 @@ export function watchForCrashes(sending: boolean): () => void {
     () => crashReports.on,
     () => updates.channel,
   )
-  let going = false
   let ended = false
+  const sendAll = oneAtATime(() =>
+    sendWaiting(how).catch((error: unknown) => log('warn', `crash reports: ${String(error)}`)),
+  )
   const send = () => {
-    if (ended || going || crashAskDue() || crashReports.asking) return
-    going = true
-    void sendWaiting(how)
-      .catch((error: unknown) => log('warn', `crash reports: ${String(error)}`))
-      .finally(() => (going = false))
+    if (!ended && !crashAskDue() && !crashReports.asking) void sendAll()
   }
   let stopAnswer: (() => void) | null = null
-  void invoke<boolean>('crash_hang_ended')
-    .catch(() => false)
-    .then((hung) => {
-      if (ended) return
-      if (hung) {
-        crashReports.askAfterHang()
-        void crashAsk.ask()
-      }
-      stopAnswer = $effect.root(() => {
-        $effect(() => {
-          if (!crashReports.asking) send()
-        })
+  const listening = hearHere(TOLD, send).catch(() => () => undefined)
+  void Promise.all([invoke<boolean>('crash_hang_ended').catch(() => false), listening]).then(([hung]) => {
+    if (ended) return
+    if (hung) {
+      crashReports.askAfterHang()
+      void crashAsk.ask()
+    }
+    stopAnswer = $effect.root(() => {
+      $effect(() => {
+        if (!crashReports.asking) send()
       })
     })
+  })
   const stopSending = every(send, AGAIN)
-  let unlisten: (() => void) | null = null
-  void listen(TOLD, send).then((stop) => (unlisten = stop))
   return () => {
     ended = true
     stopWatching()
     stopSending()
     stopAnswer?.()
-    unlisten?.()
+    void listening.then((stop) => stop())
   }
 }

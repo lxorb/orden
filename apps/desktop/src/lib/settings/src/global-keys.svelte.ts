@@ -1,5 +1,6 @@
 import { door } from '@orden/markdown/door'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { invoke, isDesktop, oneAtATime } from '../../platform/src/api'
+import { hearThenTake } from '../../windows/src/api'
 
 export interface GlobalKeys {
   reach: 'system' | 'portal' | 'none'
@@ -43,14 +44,12 @@ export function noteFor(keys: GlobalKeys | null, id: string, shown: string | nul
 }
 class Global {
   keys = $state.raw<GlobalKeys | null>(null)
-  readonly #read = door(() => invoke<GlobalKeys>('global_keys').then((keys) => (this.keys = keys)))
-  readonly #heard = door(() =>
-    import('@tauri-apps/api/event').then(({ listen }) =>
-      listen<GlobalKeys>('orden://global-keys', (event) => (this.keys = event.payload)),
-    ),
-  )
+  readonly #read = oneAtATime(async () => {
+    this.keys = await invoke<GlobalKeys>('global_keys').catch(() => this.keys)
+  })
+  readonly #heard = door(() => hearThenTake('orden://global-keys', () => void this.#read()))
   follow() {
-    if (isDesktop) for (const ask of [this.#read, this.#heard]) void ask().catch(() => undefined)
+    if (isDesktop) void this.#heard().catch(() => undefined)
   }
   change() {
     void invoke('global_keys_change').catch(() => undefined)

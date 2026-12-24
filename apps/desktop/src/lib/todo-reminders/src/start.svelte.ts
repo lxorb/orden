@@ -14,7 +14,7 @@ import {
   todos,
 } from '../../tasks-model/src/api'
 import { eachMinute } from '../../ui-controls/src/api'
-import { hearHere } from '../../windows/src/api'
+import { hearThenTake } from '../../windows/src/api'
 import { type Host, Scheduler } from './scheduler'
 
 const WORDS = { done: 'Done', snooze: 'Snooze', minutes: '15 min', hour: '60 min', tomorrow: 'Tomorrow' }
@@ -72,6 +72,5 @@ export function startTodoReminders(): void {
   startTodos()
   heldForLife('orden:todo-reminders', lead)
   if (!isDesktop) return
-  void answerPresses()
-  void hearHere('orden://reminder', () => void answerPresses())
+  void hearThenTake('orden://reminder', () => void answerPresses())
 }

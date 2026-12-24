@@ -12,7 +12,7 @@ import {
 import { keptCameFrom, keptFolder } from '../../web-backend/src/api'
 import { invoke as crate } from '../../crate/src/api'
 import { addTask } from '../../tasks-model/src/api'
-import { hearHere } from '../../windows/src/api'
+import { hearThenTake } from '../../windows/src/api'
 
 export const TAKEN = '.shortcuts'
 const OPEN_TASK = /^[-*+]\s+\[ \]\s+(.+)$/
@@ -111,6 +111,5 @@ export const takeAdded = (add: Add = addedHere): Promise<number> =>
     return behind + (await waiting(add))
   })
 export async function hearShortcuts(): Promise<void> {
-  await takeAdded()
-  await hearHere('orden://shortcuts-added', () => void takeAdded())
+  await hearThenTake('orden://shortcuts-added', () => void takeAdded())
 }

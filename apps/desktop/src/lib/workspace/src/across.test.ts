@@ -570,34 +570,19 @@ describe('while an input method is composing', () => {
     expect(inA.text).toBe(disk.get(PATH))
   })
 })
-describe('a space made in another window', () => {
-  test('the list of spaces is read again', async () => {
-    const said = new Map<string, (what: Record<string, unknown>) => void>()
-    let lists = 0
-    const windows = {
-      alone: false,
-      say: () => undefined,
-      hear: (kind: string, listener: (what: Record<string, unknown>) => void) => {
-        said.set(kind, listener)
-        return () => undefined
-      },
-    }
-    const across = new Across(
-      {
-        documents: [],
-        tell: () => Promise.resolve(),
-        follow: () => undefined,
-        loadTree: () => Promise.resolve(),
-        loadSpaces: async () => {
-          lists += 1
-        },
-      } as never,
-      windows as never,
-    )
-    said.get('spaces-again')?.({})
-    await across.heardSoFar()
-    expect(lists).toBe(1)
-  })
+test('a window that starts reads the lists again that another window may have changed before it could hear', async () => {
+  const { end, deliver } = channel()
+  const starts = () => {
+    const read: string[] = []
+    const lists = { loadTree: async () => void read.push('tree'), loadSpaces: async () => void read.push('spaces') }
+    new Across({ documents: [], follow: () => undefined, ...lists } as never, new Windows(end))
+    return read
+  }
+  starts()
+  await deliver()
+  const read = starts()
+  await deliver()
+  await vi.waitFor(() => expect(read.sort()).toEqual(['spaces', 'tree']))
 })
 test.each([
   ['told', { kept: false, accountGone: false, pressed: true }],
