@@ -78,6 +78,7 @@ const DEFAULT_GRAPH = new SpaceGraphSettings(() => ROOT).here
 serveSyncStore({ remoteIdFor: () => 'remote' })
 interface Kind {
   readers?: true
+  stamped?: true
   first: Wire
   open: () => { adopt: () => unknown; turn: (at: number) => void }
   there: (at: number) => void
@@ -160,6 +161,7 @@ const kinds: Record<string, Kind> = {
     on: (at) => dial(at) !== DEFAULT_GRAPH[DIALS[at]!],
   },
   archive: {
+    stamped: true,
     first: { archived: {} },
     open: () => {
       const store = new Archive(() => ROOT)
@@ -254,6 +256,36 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
     here.turn(0)
     await settled()
     expect([server.sent, lists]).toEqual([1, 0])
+  })
+  test('is not sent when it was changed back before the request', async () => {
+    server.held = structuredClone(kind.first)
+    const here = kind.open()
+    await here.adopt()
+    here.turn(0)
+    here.turn(0)
+    await settled()
+    expect(server.sent).toBe(kind.stamped ? 1 : 0)
+  })
+  test.each([false, true])('is read as an app before kept it, sent: %s', async (sent) => {
+    server.held = structuredClone(kind.first)
+    const before = kind.open()
+    await before.adopt()
+    server.lost = sent ? null : 'asked'
+    before.turn(0)
+    await settled()
+    for (const key of Object.keys(localStorage)) {
+      const rows = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, Wire>
+      const older = Object.entries(rows).map(([root, { said: _said, tried: _tried, ...row }]) => [
+        root,
+        { ...row, sent },
+      ])
+      localStorage.setItem(key, JSON.stringify(Object.fromEntries(older)))
+    }
+    kind.there(3)
+    server.sent = 0
+    await kind.open().adopt()
+    await settled()
+    expect([kind.on(0), kind.on(3), server.sent]).toEqual([true, true, sent ? 0 : 1])
   })
   test('is sent by who may only read the space where it is their own list, and else stays here', async () => {
     server.held = structuredClone(kind.first)

@@ -82,7 +82,6 @@ export abstract class KeptByPath<T extends Own & Folded, Own extends object, Wen
   }
 }
 interface Told<Own> {
-  sent: boolean
   said: Said | undefined
   tried: Own | undefined
 }
@@ -102,14 +101,13 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
     pace?: Pace,
   ) {
     const told = (one: Record<string, unknown>): Told<Own> => ({
-      sent: one.sent !== false,
-      said: isRecord(one.said) ? one.said : undefined,
+      said: isRecord(one.said) ? one.said : one.sent === false ? {} : undefined,
       tried: isRecord(one.tried) ? own(one.tried) : undefined,
     })
     super(
       key,
       (saved) => spacesOf(saved, (one) => ({ ...own(one), ...told(one) })),
-      { ...empty, account: null, sent: true, said: undefined, tried: undefined },
+      { ...empty, account: null, said: undefined, tried: undefined },
       lying,
       pace,
     )
@@ -120,11 +118,7 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
   protected abstract send(calls: Calls, by: By, spaceId: string, own: Own, was: Said): Promise<Said>
   protected abstract heard(root: string, said: Said): Partial<Own>
   protected mine(root: string, make: (held: Own) => Partial<Own>): void {
-    const altered = this.alter(root, (held) => {
-      const next = { ...held, ...make(held) }
-      return differ(held, next) ? { ...next, sent: false } : held
-    })
-    if (altered) this.soon(root)
+    if (this.alter(root, (held) => ({ ...held, ...make(held) }))) this.soon(root)
   }
   protected async meets(root: string, said: Said, account: string, readOnly = false): Promise<void> {
     if (this.met(root, said, account, readOnly)) await this.push(root)
@@ -134,6 +128,9 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
     this.telling.set(root, telling)
     return telling
   }
+  private owes(root: string, held: Held<Own>): boolean {
+    return !!held.said && (!!held.tried || !this.folding.same(this.with(root, held, held.said), held))
+  }
   private met(root: string, said: Said, account: string, readOnly = false): boolean {
     let tell = false
     this.alter(root, (held) => {
@@ -141,10 +138,11 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
       const { fold } = this.folding
       const based = held.account === account && held.said ? this.with(root, held, held.said) : undefined
       const base = based && held.tried ? fold(based, held.tried, true, held) : based
-      const met = meet<Own>(held, account, held, theirs, this.folding, readOnly, base)
+      const known = { account: held.account, sent: !this.owes(root, held) }
+      const met = meet<Own>(known, account, held, theirs, this.folding, readOnly, base)
       tell = met?.tell ?? false
       const tried = tell && based && held.tried ? this.bare(fold(theirs, held.tried, true, based)) : undefined
-      return { ...held, ...(met?.value ?? theirs), account, sent: !tell, said, tried }
+      return { ...held, ...(met?.value ?? theirs), account, said, tried }
     })
     return tell
   }
@@ -160,8 +158,8 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
     try {
       const { answered, reached, refreshed } = await import('./pushing')
       for (let more = true; more;) {
-        const { sent, said: was, account } = now()
-        const way = sent || !was ? null : reached(root, this.readers)
+        const { said: was, account } = now()
+        const way = this.owes(root, now()) ? reached(root, this.readers) : null
         if (!way || !was || account === null) return
         const own = this.bare(now())
         this.alter(root, (held) => {
@@ -172,11 +170,8 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
         if (!answer || now().account !== account) return
         if (answer.landed) {
           const { said } = answer
-          this.alter(root, (held) => {
-            const kept = same(held, own) && same(this.with(root, held, said), own)
-            return { ...held, said, tried: undefined, sent: kept }
-          })
-          if (now().sent) await refreshed()
+          this.alter(root, (held) => ({ ...held, said, tried: undefined }))
+          if (!this.owes(root, now())) await refreshed()
           more = !same(now(), own)
         } else {
           this.met(root, answer.said, account)
