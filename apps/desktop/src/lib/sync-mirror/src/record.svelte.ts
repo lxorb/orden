@@ -1,6 +1,16 @@
 import { ChangedSince, needPort, syncStore, workspaceView } from '@orden/contracts'
 import { isWebTarget } from '@orden/markdown/links'
-import { log, insideSpace, withinSpace, forget, isRecord, Kept, look, readText } from '../../platform/src/api'
+import {
+  log,
+  insideSpace,
+  withinSpace,
+  forget,
+  isRecord,
+  Kept,
+  keepVersion,
+  look,
+  readText,
+} from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Answer, Clash } from './conflicts'
 
@@ -86,7 +96,7 @@ class Record {
     }
     if (answer === 'theirs') {
       const { writeDown } = await import('./write-down')
-      await writeDown(path, clash.theirs, await look(path))
+      await writeDown(path, clash.theirs, await look(path), keepVersion)
       await needPort('sync.workspace').wroteHere(path)
     }
     if (answer === 'both' && isWebTarget(path)) {

@@ -46,6 +46,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const words = (path: string) => ws.documentAt(path)?.text ?? readText(path)
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
   if (fromContent === null || intoContent === null) return
+  await keepVersion(from, fromContent)
   const coming = (await links.rebased(fromContent, from, into)) ?? fromContent
   const [{ merged }, { putWordsBack, undoOf }] = await Promise.all([carving(), import('./undoing')])
   const wrote = await changeText(ws, into, (now) => merged(now, coming), { keep: true }).catch(unwritten)
@@ -61,7 +62,6 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const relinked: string[] = []
   await ws.retarget(from, into, { touched: relinked, wrote: relinks })
   const intoAfter = (await words(into)) ?? wrote.after
-  await keepVersion(from, fromContent)
   const seen = ws.documentAt(from) ? undefined : await look(from)
   const left = ws.documentAt(from)?.text ?? (seen?.kind === 'text' ? seen.text : null)
   const said = [...relinks].reverse().find((one) => samePath(one.path, from))?.after ?? fromContent
@@ -107,11 +107,12 @@ async function carve(
   const stem = file.replace(/\.md$/, '')
   const named = cut(stem) ?? wanted
   const carved = { ...named, taken: bodyFor(stem, named.taken) }
+  await keepVersion(path, before)
   const created = await asked(() => writeNewNote(joinPath(folder, file), carved.taken))
   if (created === null) return
   keptLike(ws, path, created)
   const relinks: Rewrote[] = []
-  const wrote = await changeText(ws, path, turned(before, carved.kept), { keep: true }).catch(unwritten)
+  const wrote = await changeText(ws, path, turned(before, carved.kept)).catch(unwritten)
   if (wrote.kind !== 'written' && wrote.kind !== 'deferred') {
     ws.undone.record({
       kind,

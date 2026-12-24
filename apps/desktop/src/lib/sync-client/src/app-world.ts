@@ -11,7 +11,6 @@ import {
   deviceName,
   iCloud,
   isPictureCopy,
-  keepVersion,
   onDisk,
   type Standing,
   answered,
@@ -20,6 +19,7 @@ import {
   readDisk,
   removedOver,
   rootIdentity,
+  versionKept,
   writeArrivedOver,
   writeBytesOver,
 } from '../../platform/src/api'
@@ -95,7 +95,7 @@ function diskOf(telling: Telling): Disk {
         },
       )
     },
-    keep: keepVersion,
+    keep: versionKept,
     async move(from, to, kind) {
       await invoke('create_folder', { path: parentOf(to), arrived: true }).catch(() => undefined)
       const hold = kind === 'file' && holderOf(to) !== null

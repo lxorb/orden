@@ -52,9 +52,9 @@ describe('a note the app writes', () => {
   test('is not waited for by a version that never answers', async () => {
     vi.useFakeTimers()
     sent.answer = new Promise(() => undefined)
-    const kept = keepVersion('/s/a.md', 'words')
+    const kept = expect(keepVersion('/s/a.md', 'words')).rejects.toThrow('a could not be written.')
     await elapse(10_000)
     vi.useRealTimers()
-    expect(await kept).toBe(false)
+    await kept
   })
 })

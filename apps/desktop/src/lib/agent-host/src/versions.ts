@@ -1,6 +1,6 @@
 import { shownPath } from '@orden/markdown/shown'
 import type { AgentAnswer } from '../../automation/src/api'
-import { keepVersion, notePath } from '../../platform/src/api'
+import { notePath, versionKept } from '../../platform/src/api'
 import { type Version, versionsOf, versionText } from '../../history/src/api'
 import {
   permitted,
@@ -53,7 +53,7 @@ export async function restoreVersion(call: Call): Promise<AgentAnswer> {
   const now = await notes.readNote(at(judgedNote(note)), path, ['text'])
   const when = new Date(version.at).toISOString().slice(0, 16).replace('T', ' ')
   await permitted(call, 'deleting', `Put back ${shownPath(relative)} as it was at ${when}`)
-  if (now.text?.trim() && !(await keepVersion(path, now.text))) {
+  if (now.text && !(await versionKept(path, now.text))) {
     throw new Refused('failed', `the words ${relative} has now could not be kept as a version, so nothing was put back`)
   }
   const wrote = await noteWritten(call, note, words, now.rev)

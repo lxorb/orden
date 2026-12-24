@@ -12,7 +12,7 @@ import {
 } from '@orden/markdown/links'
 import type { ScannedNote } from '@orden/scan/note'
 import { type OpenNote, workspaceNotes } from '@orden/contracts'
-import { breathe, folderOf, insideSpace, keepVersion, log, nameOf, samePath } from '../../platform/src/api'
+import { breathe, folderOf, insideSpace, log, nameOf, samePath, versionKept } from '../../platform/src/api'
 import { type Placed, retargetLinks } from './link-rewrite'
 import {
   BREATHE_EVERY,
@@ -190,6 +190,10 @@ export async function retargetIn(
     let read = note
     let was: string | null = null
     if (doc && drawn && rewrite) {
+      if (!(await versionKept(target, doc.text))) {
+        log('warn', `the links in ${target} are left as they are: no version of it was kept`)
+        continue
+      }
       const before = doc.text
       if (drawn.relinked((canvas) => rewrite.retargetPlane(canvas, source, file, to))) was = before
     }
@@ -198,7 +202,6 @@ export async function retargetIn(
       const words = rewrite ? rewrite.retargetCanvas(now, source, file, to) : retargetLinks(now, source, to)
       return words ?? (was === null ? null : now)
     }
-    if (was !== null) await keepVersion(target, was)
     const wrote = await workspaceNotes()
       .changeText(target, retargeted, { keep: was === null, at: absolute })
       .catch((error: unknown) => {

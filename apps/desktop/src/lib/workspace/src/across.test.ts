@@ -66,6 +66,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
   const owed: NoteDoc[] = []
   const edited: NoteDoc[] = []
   const versions: string[] = []
+  const full = new Set<string>()
   const desk: Desk = {
     documents,
     tell: async (op) => {
@@ -104,7 +105,10 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     pause: async () => {
       moved?.()
     },
-    keepVersion: async (_path, text) => versions.push(text) > 0,
+    keepVersion: async (_path, text) => {
+      if (versions.push(text) && full.has(text)) throw new Error('no room')
+      return true
+    },
   }
   const windows = new Windows(() => line)
   const across = new Across(desk, windows)
@@ -159,6 +163,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     owed,
     edited,
     versions,
+    full,
     documents,
     failRead,
     outOfReach,
@@ -338,6 +343,15 @@ describe('one note in two windows', () => {
     b.type(inB, ' ')
     await b.save(inB)
     expect(b.versions).toEqual(['{\r\n"nodes":[1]\r\n}'])
+  })
+  test('and where that version could not be kept the file stays as it stood', async () => {
+    const { disk, b } = twoWindows()
+    const inB = b.open('{"nodes":[]}', 'canvas')
+    disk.set(PATH, '{"nodes":[1]}')
+    b.full.add('{"nodes":[1]}')
+    b.type(inB, ' ')
+    await expect(b.save(inB)).rejects.toThrow('no room')
+    expect([disk.get(PATH), inB.dirty]).toEqual(['{"nodes":[1]}', true])
   })
   test('a card added in each of two windows is in both, and what a write replaces is kept as a version', async () => {
     const plane = (...ids: string[]) =>

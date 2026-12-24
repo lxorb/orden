@@ -7,7 +7,7 @@ import { keepVersion, look, oneWriteAt, saidElsewhere, writeNoteOver } from '../
 
 export interface HoldsOpen {
   documentAt(path: string): NoteDoc | null
-  saveNow(note: NoteDoc, path: string, first?: () => Promise<unknown>): Promise<Saved>
+  saveNow(note: NoteDoc, path: string): Promise<Saved>
 }
 type Past = (before: string, edits: readonly Edit[]) => Edit[] | null
 export type Make = (now: string, past: Past) => string | Edit[] | null
@@ -48,14 +48,19 @@ export async function changeText(
   how: { keep?: boolean; at?: string; arrived?: boolean } = {},
 ): Promise<Changed> {
   const opened = () => ws.documentAt(how.at ?? path)
-  const keep = (words: string) => (how.keep ? keepVersion(path, words) : Promise.resolve())
+  let kept: string | null = null
   for (let tries = 1; ; tries += 1) {
     const open = opened()
     if (open) {
       const { edits, ...made } = madeOf(open.text, make, (before) => open.live.since(before))
+      if (how.keep && edits.length && kept !== made.before) {
+        await keepVersion(path, made.before)
+        kept = made.before
+        continue
+      }
       if (edits.length) open.edited(edits, made.after, undefined, !how.arrived)
       else if (made.kind === 'left' || !open.dirty) return made
-      const saved = await ws.saveNow(open, path, () => keep(made.before))
+      const saved = await ws.saveNow(open, path)
       if ('why' in saved) throw new Unwritten({ ...made, kind: saved.kind, why: saved.why }, path)
       return { ...made, kind: saved.kind }
     }
@@ -66,7 +71,7 @@ export async function changeText(
       if (read.kind !== 'text' || !edits.length) return made
       const words = appliedToFile(read.text, edits)
       await turn.write(async () => {
-        await keep(read.text)
+        if (how.keep) await keepVersion(path, read.text)
         await writeNoteOver(path, words, wasOf(read))
         saidElsewhere(path, words)
         unawaited(Promise.resolve(hearing?.changed?.(path)))

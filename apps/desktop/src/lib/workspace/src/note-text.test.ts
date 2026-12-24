@@ -86,7 +86,7 @@ function space(notes: Record<string, string>, openAt?: string) {
     undone: new FileActions(),
     loadTree: () => Promise.resolve(),
     takesWritesAt: () => Promise.resolve(true),
-    saveNow: (note: Doc, path: string, first?: () => Promise<unknown>) => saving.now(note, path, first),
+    saveNow: (note: Doc, path: string) => saving.now(note, path),
   }
   const saving = new Saving({ tabs: [], documents: open, active: null, previewTabId: null, ...idle })
   return { ws: ws as unknown as HoldsNotes, edits, saving }

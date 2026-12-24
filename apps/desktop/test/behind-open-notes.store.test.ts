@@ -17,8 +17,10 @@ const SHUT = `${ROOT}/sub/Shut.md`
 const COMING = `${ROOT}/Coming.md`
 let meanwhile: { on: string; path?: string | undefined; run: () => unknown } | null = null
 const during = (on: string, path: string | undefined, run: () => unknown) => (meanwhile = { on, path, run })
+const versions: string[] = []
 providePort('backend.web', {
   invoke: withLook(async <T>(command: string, args?: Record<string, unknown>) => {
+    if (command === 'snapshot_note') versions.push(String(args?.content))
     const meant = meanwhile
     if (meant?.on === command && (meant.path === undefined || args?.path === meant.path)) {
       meanwhile = null
@@ -29,6 +31,7 @@ providePort('backend.web', {
   }),
 })
 vi.stubGlobal('localStorage', memoryStorage())
+const { asked } = await import('../src/lib/platform/src/api')
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { links } = await import('../src/lib/link-index/src/api')
@@ -118,12 +121,61 @@ describe('what is typed into an open note while it is written to stays, in the n
     expect(files.get(COMING)).toBe(`${TYPED}# Coming\n`)
   })
 })
+describe('a note whose words could not be kept as a version', () => {
+  const replace = () => workspace.replaceInNotes([changeOf(PLAN, FIRST, [{ from: 0, to: 5, insert: '1st' }])])
+  test.each<[string, string, () => Promise<unknown>]>([
+    ['a merge into another', IDEA, merge],
+    ['a merge into it', PLAN, merge],
+    ['a split', PLAN, split],
+    ['a replacement', PLAN, replace],
+  ])('is left as it is by %s, and the person is told', async (_what, path, act) => {
+    const told: string[] = []
+    providePort('shell.notice', { say: (words) => void told.push(words) })
+    await workspace.open(PLAN)
+    const before = [...files]
+    during('snapshot_note', path, () => Promise.reject(new Error('no room')))
+    await asked(act)
+    await workspace.writesSettled()
+    expect([meanwhile, [...files], text(PLAN), steps()]).toEqual([null, before, FIRST, []])
+    expect(told).toEqual([`${path === IDEA ? 'Idea' : 'Plan'} could not be written.`])
+  })
+  test('is what is written over: words typed while the version is kept are in one too', async () => {
+    await workspace.open(PLAN)
+    during('snapshot_note', PLAN, () => type(PLAN))
+    await workspace.replaceInNotes([{ path: PLAN, make: () => 'whole new\n' }])
+    expect(text(PLAN)).toBe('whole new\n')
+    expect(versions).toContain(TYPED + FIRST)
+  })
+  test('keeps its link to a note that moves while it is an open canvas', async () => {
+    const board = `${ROOT}/Board.canvas`
+    const words = JSON.stringify({
+      nodes: [{ id: 'a', type: 'file', file: 'Idea.md', x: 0, y: 0, width: 9, height: 9 }],
+    })
+    files.set(board, words)
+    await indexed()
+    await workspace.openCanvas(board)
+    const { CanvasStore } = await import('../src/lib/canvas/src/api')
+    const drawn = new CanvasStore(workspace.active!)
+    during('snapshot_note', board, () => Promise.reject(new Error('no room')))
+    await workspace.move(IDEA, `${ROOT}/sub`)
+    await workspace.writesSettled()
+    expect(drawn.canvas.nodes).toMatchObject([{ file: 'Idea.md' }])
+    expect([meanwhile, files.get(board)]).toEqual([null, words])
+  })
+  test('still waits to be settled where the other copy was taken', async () => {
+    const clash = { path: PLAN, id: 'n', version: 2, theirs: 'theirs\n', at: 1 }
+    record.clash(clash)
+    during('snapshot_note', PLAN, () => Promise.reject(new Error('no room')))
+    await record.settle(clash, 'theirs')
+    expect([files.get(PLAN), record.clashes]).toEqual([FIRST, [clash]])
+    record.forget(PLAN)
+  })
+})
 describe('what cannot finish', () => {
   const asItWas = () => {
     expect([text(PLAN), files.get(PLAN), files.get(IDEA)]).toEqual([FIRST, FIRST, '# Idea\n'])
     expect(steps()).toEqual([])
   }
-  const shutsMeanwhile = () => during('snapshot_note', PLAN, () => shutRoots.add(ROOT))
   test('a merge whose note does not reach the disk leaves both notes, and goes through once it does', async () => {
     await workspace.open(PLAN)
     during('write_note', PLAN, () => {
@@ -146,7 +198,7 @@ describe('what cannot finish', () => {
   })
   test('a merge into a note shut meanwhile is one step to undo, also once it is merged again', async () => {
     await workspace.open(PLAN)
-    shutsMeanwhile()
+    during('snapshot_note', PLAN, () => shutRoots.add(ROOT))
     await expect(merge()).rejects.toThrow('half merged')
     expect(steps()).toHaveLength(1)
     shutRoots.clear()
@@ -159,7 +211,7 @@ describe('what cannot finish', () => {
   test('a split of a note shut meanwhile is undone whole', async () => {
     await workspace.open(PLAN)
     const before = [...files.keys()]
-    shutsMeanwhile()
+    during('write_note', `${ROOT}/second.md`, () => shutRoots.add(ROOT))
     await expect(split()).rejects.toThrow()
     shutRoots.clear()
     await undo()
@@ -173,7 +225,7 @@ describe('what cannot finish', () => {
     await indexed()
     for (const path of [OTHER, SHUT, IDEA, PLAN]) links.noteSaved(path, files.get(path)!)
     await workspace.open(IDEA)
-    during('snapshot_note', IDEA, () => {
+    during('write_note', SHUT, () => {
       type(IDEA)
       shutRoots.add(`${ROOT}/sub`)
     })

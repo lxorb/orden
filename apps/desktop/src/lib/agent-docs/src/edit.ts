@@ -86,13 +86,19 @@ function changed(asked: Asked): Promise<NoteEdited> {
     new DocError('reader_typing', note.relative, 'the reader is still writing where the edit goes')
   const run = async () => {
     let again = false
+    let kept: string | null = null
     for (;;) {
       if (over?.aborted) throw again && over.reason !== STOPPED ? stillTyping() : late(over)
       const open = openNote(desk, note)
-      const done = open ? changeOpen(asked, open, again) : await changeClosed(asked)
-      if (done) return done
+      const done = open ? changeOpen(asked, open, again, kept) : await changeClosed(asked)
+      if (done && done !== 'keep') return done
       if (!open) continue
       if (Date.now() - started > PATIENCE) throw stillTyping()
+      if (done) {
+        kept = open.live.text.toString()
+        await desk.snapshot(note.path, kept)
+        continue
+      }
       const quietFor = Date.now() - (open.live.readerAt ?? 0)
       await waitedUntil(Math.max(50, TYPING - quietFor + 10), over)
       again = true
@@ -110,7 +116,7 @@ function selectedIn(desk: Desk, open: NoteDoc): Selected | null {
   const { from, to } = desk.frontView(open)?.state.selection.main ?? {}
   return from === undefined || to === undefined ? null : { from, to }
 }
-function changeOpen(asked: Asked, open: NoteDoc, again: boolean): NoteEdited | null {
+function changeOpen(asked: Asked, open: NoteDoc, again: boolean, kept: string | null): NoteEdited | 'keep' | null {
   const { desk, agent, note } = asked
   const text = open.live.text.toString()
   refuseStale(text, asked)
@@ -120,7 +126,7 @@ function changeOpen(asked: Asked, open: NoteDoc, again: boolean): NoteEdited | n
   const typed = open.live.touchedWithin(TYPING)
   if (planned.edits.some((edit) => typed.some((one) => edit.from <= one.to && one.from <= edit.to))) return null
   const track = trackFor(agent, note.path)
-  if (!track.begun && !note.draft) void desk.snapshot(note.path, text)
+  if (!track.begun && !note.draft && kept !== text) return 'keep'
   track.catchUp(open)
   const changes = track.land(track.making(planned.edits, agent.thread), open)
   showAgent(open, agent, changes.mapPos(last.to, 1), desk.scheme(), desk.tabsShowing(open))
