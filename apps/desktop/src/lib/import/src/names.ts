@@ -31,6 +31,10 @@ export function keptName(name: string, extension = ''): string {
   const one = extension ? `${rest.trimEnd()}${own}` : rest.trimEnd()
   return one.trim() ? one.replace(LEADING_DOTS, '_') : 'Untitled'
 }
+export function safeNames(steps: readonly string[]): string {
+  const said = steps.filter((one) => one.trim())
+  return (said.length ? said : ['']).map((one) => safeName(one)).join('/')
+}
 export function withoutNotionId(name: string): string {
   if (NOTION_ID.test(name)) return name.replace(NOTION_ID, '')
   const at = name.lastIndexOf('.')
@@ -64,6 +68,14 @@ export function titleFrom(text: string): string | null {
     return safeName((heading?.[1] ?? said).slice(0, LONGEST))
   }
   return null
+}
+export function joined(folder: string, relative: string): string {
+  const parts = folder ? folder.split('/') : []
+  for (const part of relative.split('/')) {
+    if (part === '..') parts.pop()
+    else if (part && part !== '.') parts.push(part)
+  }
+  return parts.join('/')
 }
 export const nameKey = (path: string): string => path.normalize('NFC').toLowerCase()
 export class Names {
