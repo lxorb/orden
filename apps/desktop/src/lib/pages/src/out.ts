@@ -26,6 +26,7 @@ import {
   type Box,
   isPaper,
   onPaper,
+  overlaps,
   paperPalette,
 } from '../../plane/src/api'
 import { busy } from '../../ui-kit/src/api'
@@ -109,19 +110,9 @@ export const pagesOutOf = (
 })
 const stem = (name: string): string => stemOf(name) || 'Pages'
 const numbered = (at: number, of: number): string => String(at).padStart(String(of).length, '0')
-function inkOn(canvas: Canvas, page: PageNode): InkStroke[] {
-  const box = { x: page.x, y: page.y, width: page.width, height: page.height }
-  return canvas.ink.filter((stroke) => onPage(stroke, box))
-}
+const inkOn = (canvas: Canvas, page: PageNode): InkStroke[] => canvas.ink.filter((stroke) => onPage(stroke, page))
 const cardsOn = (canvas: Canvas, page: PageNode): CanvasNode[] =>
-  canvas.nodes.filter(
-    (node) =>
-      node.type !== 'page' &&
-      node.x + node.width > page.x &&
-      node.x < page.x + page.width &&
-      node.y + node.height > page.y &&
-      node.y < page.y + page.height,
-  )
+  canvas.nodes.filter((node) => node.type !== 'page' && overlaps(node, page))
 const whitened = (palette: Palette): Palette => ({
   [DEFAULT_INK]: '#0b0d10',
   text: '#1a1d23',
@@ -176,7 +167,6 @@ export function pageSvg(
   const papers = out.canvas.nodes.filter(isPaper)
   const sheet = page.file || !themed ? '#ffffff' : (palette.surface ?? '#ffffff')
   const ink = inkSvg(strokes, palette)
-  const label = `Page ${index}`
   const ruling = page.file ? '' : rulingSvg(page, palette.dot ?? '')
   const cards = cardsOn(out.canvas, page)
     .map((node) => {
@@ -189,7 +179,7 @@ export function pageSvg(
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${page.width}" height="${page.height}"`,
     ` viewBox="0 0 ${page.width} ${page.height}">`,
-    `<title>${label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>`,
+    `<title>Page ${index}</title>`,
     cards ? `<style>${plain ? localFaces() : ''}${styles(palette)}</style>` : '',
     `<defs><clipPath id="sheet"><rect width="${page.width}" height="${page.height}"/></clipPath>${ruling}</defs>`,
     ground ? `<rect width="${page.width}" height="${page.height}" fill="${sheet}"/>` : '',
@@ -270,7 +260,7 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
   if (!pages.length) return null
   const out = await laidOf(given)
   const lib = await import('pdf-lib')
-  const { BlendMode, degrees, PDFDocument, rgb } = lib
+  const { BlendMode, degrees, PDFDocument } = lib
   const papers = new Set(pages.map((page) => page.file).filter((one): one is string => !!one))
   const source = papers.size === 1 ? [...papers][0] : null
   const at = source ? { file: source, note: out.path, root: out.root, shared: out.shared ?? null } : null
@@ -336,7 +326,6 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
     for (const stroke of inkOn(out.canvas, page)) {
       const ring = outlineOf(stroke)
       if (ring.length < 2) continue
-      const colour = hexOf(inkColour(stroke.color, palette))
       const path = ring
         .map((point, index) => {
           const x = (point.x - page.x).toFixed(2)
@@ -349,7 +338,7 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
         y,
         rotate: degrees(turn),
         scale,
-        color: rgb(colour.r, colour.g, colour.b),
+        color: rgbOf(lib, inkColour(stroke.color, palette)),
         opacity: inkOpacity(stroke),
         borderWidth: 0,
         ...(INK_STYLES[stroke.tool].multiply ? { blendMode: BlendMode.Multiply } : {}),
@@ -492,22 +481,8 @@ function framePath(x: number, y: number, width: number, height: number): string 
 function facesFor(lib: PdfLib, doc: import('pdf-lib').PDFDocument) {
   const embedded = new Map<string, Promise<Font>>()
   return (run: Pick<Run, 'weight' | 'italic' | 'mono'>): Promise<Font> => {
-    const bold = run.weight >= 600
-    const name = run.mono
-      ? bold
-        ? run.italic
-          ? lib.StandardFonts.CourierBoldOblique
-          : lib.StandardFonts.CourierBold
-        : run.italic
-          ? lib.StandardFonts.CourierOblique
-          : lib.StandardFonts.Courier
-      : bold
-        ? run.italic
-          ? lib.StandardFonts.HelveticaBoldOblique
-          : lib.StandardFonts.HelveticaBold
-        : run.italic
-          ? lib.StandardFonts.HelveticaOblique
-          : lib.StandardFonts.Helvetica
+    const face = run.mono ? 'Courier' : 'Helvetica'
+    const name = lib.StandardFonts[`${face}${run.weight >= 600 ? 'Bold' : ''}${run.italic ? 'Oblique' : ''}`]
     let font = embedded.get(name)
     if (!font) embedded.set(name, (font = doc.embedFont(name)))
     return font
@@ -533,17 +508,10 @@ async function wordsPdf(
   const look = frameOf(card, palette)
   if (look) {
     const d = framePath(left, top, card.width, card.height)
-    sheet.drawSvgPath(d, { x: 0, y: 0, color: rgb1(lib, hexOf('#ffffff')), borderWidth: 0 })
-    if (look.wash) {
-      sheet.drawSvgPath(d, {
-        x: 0,
-        y: 0,
-        color: rgb1(lib, hexOf(look.wash)),
-        opacity: 0.09,
-        borderWidth: 0,
-      })
-    }
-    sheet.drawSvgPath(d, { x: 0, y: 0, borderColor: rgb1(lib, hexOf(look.edge)), borderWidth: 1 })
+    const draw = (how: object) => sheet.drawSvgPath(d, { x: 0, y: 0, ...how })
+    draw({ color: rgbOf(lib, '#ffffff'), borderWidth: 0 })
+    if (look.wash) draw({ color: rgbOf(lib, look.wash), opacity: 0.09, borderWidth: 0 })
+    draw({ borderColor: rgbOf(lib, look.edge), borderWidth: 1 })
   }
   for (const run of runs) {
     const font = await fonts(run)
@@ -570,7 +538,10 @@ async function wordsPdf(
   }
   sheet.pushOperators(lib.popGraphicsState())
 }
-const rgb1 = (lib: PdfLib, colour: { r: number; g: number; b: number }) => lib.rgb(colour.r, colour.g, colour.b)
+function rgbOf(lib: PdfLib, colour: string) {
+  const { r, g, b } = hexOf(colour)
+  return lib.rgb(r, g, b)
+}
 const PRINT_SCALE = 2
 export async function printPages(out: PagesOut): Promise<void> {
   const bytes = await pagesPdf(out)
@@ -612,7 +583,7 @@ export async function printPages(out: PagesOut): Promise<void> {
   if (!first) return
   const html = [
     '<!doctype html><html><head><meta charset="utf-8">',
-    `<title>${escaped(stem(out.name))}</title><style>`,
+    `<title>${escapeAll(stem(out.name))}</title><style>`,
     sheetStyle(sizes),
     '</style></head><body>',
     ...texts,
@@ -651,9 +622,6 @@ async function pngOf(canvas: HTMLCanvasElement): Promise<Blob> {
   if (!blob) throw new Error('a page could not be turned into a picture')
   return blob
 }
-function escaped(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
 function hexOf(colour: string): { r: number; g: number; b: number } {
   const said = cssColour(colour.trim())
   const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(said)
@@ -664,10 +632,6 @@ function hexOf(colour: string): { r: number; g: number; b: number } {
   const found = /^#?([\da-f]{3}|[\da-f]{6})$/i.exec(said)
   if (!found?.[1]) return { r: 0, g: 0, b: 0 }
   const six = found[1].length === 3 ? found[1].replace(/./g, '$&$&') : found[1]
-  const value = Number.parseInt(six, 16)
-  return {
-    r: ((value >> 16) & 0xff) / 255,
-    g: ((value >> 8) & 0xff) / 255,
-    b: (value & 0xff) / 255,
-  }
+  const part = (at: number) => Number.parseInt(six.slice(at, at + 2), 16) / 255
+  return { r: part(0), g: part(2), b: part(4) }
 }
