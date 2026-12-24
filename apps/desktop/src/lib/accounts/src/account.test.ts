@@ -399,6 +399,18 @@ test('a guest is signed in with no account behind it, so nothing it changes is o
   await account.arrive('link-session', { guest: { id: 'g1', name: 'Windows wren' } })
   expect(account).toMatchObject({ settling: false, syncable: true })
 })
+test('a window that hears late that its account was left takes nothing of the next one from the device', async () => {
+  await account.verify('123456')
+  const late = account
+  await launch()
+  await restored('session')
+  await account.arrive('next', OTHER)
+  const next = new Map(kept)
+  expect(next.get('orden:account-known')).toContain('other@example.com')
+  await late.signOut('expired')
+  expect(late.known).toBeNull()
+  expect(kept).toEqual(next)
+})
 describe('what is here for one account', () => {
   test.each<[string, () => Promise<void>, typeof US | typeof GUEST, (string | null)[]]>([
     ['nobody', () => Promise.resolve(), US, []],
