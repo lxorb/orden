@@ -35,7 +35,7 @@ fn sensed(front: bool) -> Sensed {
         idle_ms: crate::presence::input_idle().map(|one| one.idle_ms),
         front,
         app: platform::front_app().and_then(|(name, source)| {
-            let app = app_name(&name)?;
+            let app = crate::presence::shown(stem(&name), LONGEST_APP)?;
             crate::app_icon::seen(&app, source);
             Some(app)
         }),
@@ -60,14 +60,9 @@ fn kept(held: &Mutex<Option<(Instant, Slow)>>, ask: impl FnOnce() -> Slow) -> Sl
     *held.held() = Some((Instant::now(), slow));
     slow
 }
-fn app_name(path: &str) -> Option<String> {
+pub(crate) fn stem(path: &str) -> &str {
     let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let bare = file
-        .strip_suffix(".exe")
-        .or_else(|| file.strip_suffix(".EXE"))
-        .or_else(|| file.strip_suffix(".app"))
-        .unwrap_or(file);
-    crate::presence::shown(bare, LONGEST_APP)
+    [".exe", ".EXE", ".app"].iter().find_map(|one| file.strip_suffix(one)).unwrap_or(file)
 }
 #[cfg(target_os = "linux")]
 mod platform {
@@ -202,20 +197,15 @@ mod platform {
 }
 #[cfg(test)]
 mod tests {
-    use super::{app_name, kept, Sensed, Slow, SLOW_EVERY};
+    use super::{kept, stem, Sensed, Slow, SLOW_EVERY};
     use std::sync::Mutex;
     use std::time::Instant;
 
     #[test]
     fn an_app_is_named_by_its_file_without_the_ending() {
-        assert_eq!(
-            app_name(r"C:\Program Files\Mozilla Firefox\firefox.exe").as_deref(),
-            Some("firefox")
-        );
-        assert_eq!(app_name("/Applications/Zed.app").as_deref(), Some("Zed"));
-        assert_eq!(app_name("Code").as_deref(), Some("Code"));
-        assert_eq!(app_name("  "), None);
-        assert_eq!(app_name(&"x".repeat(200)).map(|one| one.len()), Some(80));
+        assert_eq!(stem(r"C:\Program Files\Mozilla Firefox\firefox.exe"), "firefox");
+        assert_eq!(stem("/Applications/Zed.app"), "Zed");
+        assert_eq!(stem("Code"), "Code");
     }
     #[test]
     fn the_tracker_is_sent_its_app_and_the_device_s_state() {
