@@ -2,6 +2,7 @@
   import { feedback } from '../../feedback/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { modes } from '../../modes/src/api'
+  import { quietly } from '../../platform/src/api'
   import { LogoTile } from '../../sign-in/src/api'
   import Screen from './Screen.svelte'
   import { setup } from './setup-state.svelte'
@@ -9,11 +10,7 @@
   const sent = $state<Record<number, 'sending' | 'sent' | undefined>>({})
   async function report(id: number, text: string) {
     sent[id] = 'sending'
-    const kept = await feedback.send(text).then(
-      () => true,
-      () => false,
-    )
-    sent[id] = kept ? 'sent' : undefined
+    sent[id] = await feedback.send(text).then(() => 'sent' as const, quietly)
   }
 </script>
 

@@ -6,6 +6,7 @@
 
 <script lang="ts">
   import { feedback } from '../../feedback/src/api'
+  import { quietly } from '../../platform/src/api'
   import Logo from './Logo.svelte'
 
   interface Props {
@@ -18,10 +19,7 @@
   async function ask() {
     const app = name
     sending = true
-    await feedback.askFor(app).then(
-      () => received.add(app),
-      () => null,
-    )
+    await feedback.askFor(app).then(() => received.add(app), quietly)
     sending = false
   }
 </script>
