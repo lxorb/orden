@@ -73,7 +73,8 @@ test('a search in a browser that keeps some notes away shows the best guesses of
     told({ hits: [], loose: [guess('/space/Team.chat', 10)] })
     return Promise.resolve('whole')
   }
-  await searchSpace('/space', { kind: 'term', text: 'tulip' } as never, ['tulip'], 4, (found) => {
+  const query = { kind: 'text', text: 'tulip', fold: true } as const
+  await searchSpace({ root: '/space', query, terms: ['tulip'], limit: 4, excluded: [] }, (found) => {
     hits.push(...found.hits.map((one) => one.path))
     loose.push(...found.loose.map((one) => one.path))
   })
