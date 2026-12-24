@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
@@ -89,6 +90,16 @@ const floor: Plugin = {
     handler: (code) => ({ code: `import ${JSON.stringify(FLOOR)};\n${code}`, map: null }),
   },
 }
+const startWhole: Plugin = {
+  name: 'orden-start-whole',
+  transformIndexHtml: {
+    order: 'pre',
+    handler: () => [{ tag: 'script', children: startScript(), injectTo: 'head' }],
+  },
+}
+function startScript(): string {
+  return readFileSync(resolve(import.meta.dirname, 'src/start-whole.js'), 'utf8').replace(/\r\n?/g, '\n')
+}
 function releaseChannel(given: string | undefined): 'stable' | 'unstable' | null {
   if (given === 'stable' || given === 'true') return 'stable'
   return given === 'unstable' ? 'unstable' : null
@@ -147,6 +158,7 @@ export default defineConfig(({ command, mode }) => {
       emojiOutlines(),
       stylesAgain,
       floor,
+      startWhole,
       ...(ai ? [] : [without(NAMES_AI, AI_MODULES, app !== 'orden')]),
       ...(entryOf(app) === 'index.html' ? [] : [asIndex(entryOf(app))]),
       ...(left.length ? [without(new RegExp(names), new RegExp(`/src/lib/(${names})/src/`), true)] : []),
