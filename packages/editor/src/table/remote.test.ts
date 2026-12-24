@@ -231,3 +231,19 @@ describe('what is about to happen to a cell happens to that cell, wherever anoth
     expect(shared.text.toString()).toBe(`${wanted}\n\nend`)
   })
 })
+test.each([
+  ['', null, TABLE.indexOf('2') + 2],
+  [', and more is written above at once', { from: 0, to: 0, insert: 'more ' }, TABLE.indexOf('2') + 2 + 'more '.length],
+  [', and the rest of the note goes at once', { from: 3, to: TABLE.length + 1, insert: '' }, 3],
+])('the caret stays in its words when another device breaks the table around them%s', async (_, then, caret) => {
+  const shared = new SharedDoc(TABLE)
+  const view = note(shared)
+  const cell = cellHolding(view, '2')
+  cell.focus()
+  selectIn(cell, 1)
+  shared.edit([{ from: TABLE.indexOf('---'), to: TABLE.indexOf('---') + 3, insert: 'gone' }])
+  if (then) shared.edit([then])
+  await settled()
+  expect(view.hasFocus).toBe(true)
+  expect(view.state.selection.main.head).toBe(caret)
+})
