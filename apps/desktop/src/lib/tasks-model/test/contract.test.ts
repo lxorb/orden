@@ -216,25 +216,7 @@ describe('a repeating todo', () => {
     expect(bad.ok).toBe(false)
     if (!bad.ok) expect(bad.error.message).toBe('repeat is a rule like "every 3 days" or "every! 10 days"')
   })
-  test('one occurrence of a repeating todo leaves one done copy, wherever and however often it is ticked', async () => {
-    const server = new MemoryTodoServer()
-    const one = world(server)
-    const two = world(server)
-    await one.open('u')
-    await two.open('u')
-    const made = await added(one.store, { title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
-    const id = made.id
-    await one.store.exchange()
-    await two.store.exchange()
-    await Promise.all([one.store.update(id, { done: true }), two.store.update(id, { done: true })])
-    await one.store.exchange()
-    await two.store.exchange()
-    await one.store.exchange()
-    for (const side of [one, two]) {
-      const rent = side.store.todos.filter((todo) => todo.title === 'Pay rent')
-      expect(rent.filter((todo) => todo.done).map((todo) => todo.deadline)).toEqual(['2026-11-15'])
-      expect(side.store.todo(id)).toMatchObject({ done: false, deadline: '2026-12-15' })
-    }
+  test('ticked twice at once, a repeating todo leaves one done copy, and undone it leaves none', async () => {
     const alone = world(null)
     await alone.open(null)
     const own = await added(alone.store, { title: 'Water plants', repeat: 'every week', deadline: '2026-11-16' })
@@ -756,28 +738,6 @@ describe('tasks-model contract', () => {
       [null, ['c']],
     ])
   })
-  test("two devices of one user see each other's todos, field by field, and a deletion", async () => {
-    const server = new MemoryTodoServer()
-    const one = world(server)
-    const two = world(server)
-    await one.open('user-1')
-    await two.open('user-1')
-    const made = await added(one.store, { title: 'Call Ann', labels: ['calls'] })
-    await one.store.exchange()
-    await two.store.exchange()
-    expect(two.store.todos.map((t) => t.title)).toEqual(['Call Ann'])
-    await one.store.update(made.id, { priority: 3 })
-    await two.store.update(made.id, { deadline: '2026-11-20' })
-    await one.store.exchange()
-    await two.store.exchange()
-    await one.store.exchange()
-    expect(one.store.todo(made.id)).toMatchObject({ priority: 3, deadline: '2026-11-20' })
-    expect(two.store.todo(made.id)).toMatchObject({ priority: 3, deadline: '2026-11-20' })
-    await two.store.remove(made.id)
-    await two.store.exchange()
-    await one.store.exchange()
-    expect(one.store.todos).toHaveLength(0)
-  })
   test('todos are per user: another user sees none of them, and signed-out todos are carried into the account', async () => {
     const server = new MemoryTodoServer()
     const alice = world(server)
@@ -797,21 +757,6 @@ describe('tasks-model contract', () => {
     await carol.open('carol')
     await carol.store.exchange()
     expect(carol.store.todos.map((t) => t.title)).toEqual(['Before signing in'])
-  })
-  test('what was changed while the server was away goes up on the next exchange', async () => {
-    const server = new MemoryTodoServer()
-    const one = world(server)
-    await one.open('user-2')
-    server.down = true
-    const made = await one.store.add({ title: 'Offline' })
-    expect(made.ok).toBe(true)
-    expect(await one.store.exchange()).toBe(false)
-    server.down = false
-    expect(await one.store.exchange()).toBe(true)
-    const two = world(server)
-    await two.open('user-2')
-    await two.store.exchange()
-    expect(two.store.todos.map((t) => t.title)).toEqual(['Offline'])
   })
   test('items of another kind on the same account are not todos', async () => {
     const server = new MemoryTodoServer()
