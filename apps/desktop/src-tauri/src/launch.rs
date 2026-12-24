@@ -299,12 +299,10 @@ pub fn open_for_what_waits(app: &AppHandle) {
 }
 #[cfg(target_os = "macos")]
 pub fn reopen(app: &AppHandle) {
-    let windows = document_windows(app);
-    let waiting = windows.iter().find(|window| window.label() == MAIN).or_else(|| windows.first());
-    match waiting {
+    match host(app) {
         Some(window) => {
             let _ = window.show();
-            bring_forward(window);
+            bring_forward(&window);
         }
         None => {
             let _ = open_again(app);

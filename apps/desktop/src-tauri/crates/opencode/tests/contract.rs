@@ -17,7 +17,7 @@ fn the_server_lives_in_ordens_folder_and_says_its_state_plainly() {
         wrapper: None,
     };
     let env = env_of(&launch, "pw", std::path::Path::new("/bin/sh"), |_| None);
-    for var in MOVED {
+    for (var, _) in MOVED {
         let given = env.iter().find(|(name, _)| name == var).map(|(_, value)| PathBuf::from(value));
         let within = |path: PathBuf| orden_base::paths::below(&root, &path).is_some();
         assert!(given.is_some_and(within), "{var}");
