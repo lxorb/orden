@@ -60,7 +60,7 @@ export async function planFor(read: AppleNotes): Promise<ImportPlan> {
       if (!said) return { to }
       return {
         to,
-        read: (text) => ({ text: fromTheTop(text), title: said.title, meta: said.meta }),
+        read: (text) => ({ text: fromTheTop(text, source.path), title: said.title, meta: said.meta }),
       }
     },
   })
@@ -68,11 +68,12 @@ export async function planFor(read: AppleNotes): Promise<ImportPlan> {
   return plan
 }
 const FROM_HERE = /^(?:[a-z][a-z0-9+.-]*:|[/#<]|\.\.?\/)/i
-function fromTheTop(text: string): string {
+function fromTheTop(text: string, path: string): string {
+  const top = '../'.repeat(path.split('/').length - 1)
   let out = text
   for (const link of findLinks(text).reverse()) {
     if (link.kind !== 'markdown' || FROM_HERE.test(text.slice(link.targetFrom))) continue
-    out = `${out.slice(0, link.targetFrom)}/${out.slice(link.targetFrom)}`
+    out = `${out.slice(0, link.targetFrom)}${top}${out.slice(link.targetFrom)}`
   }
   return out
 }
