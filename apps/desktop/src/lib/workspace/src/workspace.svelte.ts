@@ -41,6 +41,7 @@ import { fileAddress, openerFor, opensAsWords, sharedKind } from './openers'
 import { links, type Retargeting } from '../../link-index/src/api'
 import {
   GONE_KEY,
+  goneFrom,
   MOST_GONE,
   SPACES_KEY,
   spacesFrom,
@@ -395,10 +396,12 @@ class Workspace {
     this.sharedSpaces.change(make)
     this.scheduleSession()
     const left = before.filter((one) => !this.heldSpaces.some((kept) => kept.id === one.id))
-    if (left.length) amend(GONE_KEY, (was) => [...left, ...spacesFrom(was())].slice(0, MOST_GONE))
+    const gone = left.map((one) => ({ ...one, who: leftBy(one.root) ?? account.accountId ?? undefined }))
+    if (left.length) amend(GONE_KEY, (was) => [...gone, ...goneFrom(was())].slice(0, MOST_GONE))
   }
   formerId(root: string): string | null {
-    const was = spacesFrom(stored(GONE_KEY)).find((one) => samePath(one.root, root))
+    const mine = ({ who }: { who?: string }) => who === undefined || who === account.accountId
+    const was = goneFrom(stored(GONE_KEY)).find((one) => samePath(one.root, root) && mine(one))
     return was && !this.heldSpaces.some((one) => one.id === was.id) ? was.id : null
   }
   async spaceCameBack(from: string, at: string, back: string): Promise<void> {

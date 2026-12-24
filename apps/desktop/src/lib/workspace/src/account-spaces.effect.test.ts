@@ -151,3 +151,24 @@ test('a saved note left open is nobody’s, so what the next account writes in i
   if (note) workspace.keepAsDraft(note)
   expect(note?.of).toBe('bob')
 })
+test('a space with the name of one that another account had here is a new one, and the same one again for the account that had it', async () => {
+  let listed = [NOTES]
+  providePort('backend.web', {
+    invoke: <T>(command: string) =>
+      command === 'list_spaces' ? Promise.resolve(listed as T) : Promise.reject(new Error(command)),
+  })
+  const idFor = async (who: string) => {
+    account.user = as(who)
+    listed = [NOTES]
+    await workspace.loadSpaces()
+    const id = workspace.spaces.find((one) => one.root === NOTES.path)?.id
+    leaveSpaces(who, [NOTES.path])
+    listed = []
+    workspace.changeSpaces((all) => all.filter((one) => one.root !== NOTES.path))
+    leftGone(NOTES.path)
+    return id
+  }
+  const [alice, bob] = [await idFor('alice'), await idFor('bob')]
+  expect(new Set([undefined, alice, bob]).size).toBe(3)
+  expect([await idFor('alice'), await idFor('bob')]).toEqual([alice, bob])
+})

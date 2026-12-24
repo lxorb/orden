@@ -179,17 +179,22 @@ interface Listed {
 export const SPACES_KEY = 'orden:spaces'
 export const GONE_KEY = 'orden:spaces-gone'
 export const MOST_GONE = 64
-export function spacesFrom(saved: unknown): Listed[] {
+interface Gone extends Listed {
+  who?: string
+}
+function listedIn(saved: unknown, alike: (one: Gone, held: Gone) => boolean): Gone[] {
   if (!Array.isArray(saved)) return []
-  const out: Listed[] = []
+  const out: Gone[] = []
   for (const one of saved) {
     if (!isRecord(one)) continue
-    const { id, name, root } = one
+    const { id, name, root, who } = one
     if (typeof id !== 'string' || typeof name !== 'string' || typeof root !== 'string') continue
-    if (out.some((held) => held.id === id || samePath(held.root, root))) continue
-    out.push({ id, name, root })
+    const read = { id, name, root, ...(typeof who === 'string' ? { who } : {}) }
+    if (!out.some((held) => held.id === id || (samePath(held.root, root) && alike(read, held)))) out.push(read)
   }
   return out
 }
+export const spacesFrom = (saved: unknown): Listed[] => listedIn(saved, () => true)
+export const goneFrom = (saved: unknown): Gone[] => listedIn(saved, (one, held) => one.who === held.who)
 export const listedSpaceAt = (root: string): string | null =>
   [SPACES_KEY, GONE_KEY].flatMap((key) => spacesFrom(stored(key))).find((one) => samePath(one.root, root))?.id ?? null
