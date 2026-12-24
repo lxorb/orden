@@ -25,9 +25,14 @@ export function pagesOf(totalHeight: number, pageHeight: number | null | undefin
     return { top, height: Math.min(pageHeight, total - top) }
   })
 }
-export function svgOf(html: string, size: { width: number; height: number }, background: string) {
+interface Size {
+  width: number
+  height: number
+}
+export function svgOf(html: string, size: Size, background: string, laid = size.width) {
   const page = wellFormed(html).documentElement
   const scheme = escapeAll(page.dataset.theme ?? 'light')
+  page.querySelector('body')?.style.setProperty('width', `${laid}px`)
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" data-theme="${scheme}" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}">`,
     `<rect width="100%" height="100%" fill="${escapeAll(background)}" />`,
@@ -43,7 +48,7 @@ function svgUrl(svg: string): string {
 async function decoded(picture: HTMLImageElement): Promise<void> {
   await picture.decode().catch(() => undefined)
 }
-async function measuredHeight(html: string, width: number): Promise<number> {
+async function measured(html: string, width: number): Promise<Size> {
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:100px;border:0;visibility:hidden;`
@@ -63,7 +68,8 @@ async function measuredHeight(html: string, width: number): Promise<number> {
     if (!inside) throw new Error('The note could not be laid out, so it cannot be pictured.')
     await inside.fonts.ready.catch(() => undefined)
     await Promise.all([...inside.images].map(decoded))
-    return Math.max(inside.documentElement.scrollHeight, inside.body.scrollHeight, 1)
+    const { scrollHeight, scrollWidth } = inside.documentElement
+    return { width: Math.max(scrollWidth, width), height: Math.max(scrollHeight, inside.body.scrollHeight, 1) }
   } finally {
     frame.remove()
   }
@@ -120,18 +126,19 @@ async function pageBytes(drawing: HTMLImageElement, page: Page, paper: Paper): P
   return bytesOf(canvas, paper.mime, paper.quality)
 }
 export async function toImages(html: string, options: ImageOptions): Promise<Uint8Array[]> {
-  const width = options.width ?? DEFAULT_WIDTH
-  const height = await measuredHeight(html, width)
-  const drawing = await loadedPicture(svgUrl(svgOf(html, { width, height }, options.background)))
+  const laid = options.width ?? DEFAULT_WIDTH
+  const still = html.replace(/^[\s\S]*?<\/head>/, (head) => head.replaceAll('@media screen', '@media print'))
+  const size = await measured(still, laid)
+  const drawing = await loadedPicture(svgUrl(svgOf(still, size, options.background, laid)))
   const paper: Paper = {
-    width,
+    width: size.width,
     scale: options.scale ?? DEFAULT_SCALE,
     background: options.background,
     mime: options.mime,
     quality: options.quality,
   }
   const pages: Uint8Array[] = []
-  for (const page of pagesOf(height, options.pageHeight)) {
+  for (const page of pagesOf(size.height, options.pageHeight)) {
     pages.push(await pageBytes(drawing, page, paper))
   }
   return pages
