@@ -17,11 +17,9 @@ import {
   turnedDown,
 } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
-import { rooms } from '../../collab/src/api'
 import {
   everyInFront,
   InOrder,
-  isNumber,
   isRecord,
   joinPath,
   Kept,
@@ -36,7 +34,6 @@ import {
   without,
 } from '../../platform/src/api'
 import { covers, headsFolder } from './subtree'
-import { type Origin, originOf, trustsHtml } from './trust'
 import type { NoteDoc } from '../../documents/src/api'
 import { keeping } from '../../file-ops/src/api'
 import {
@@ -217,20 +214,11 @@ export async function trustAgain(space: WorkspaceSpace): Promise<void> {
   await api.trustSpace(me, id)
   await account.loadSpaces().catch(() => undefined)
 }
-export function originOfDocument(note: NoteDoc): Origin {
-  return originOf({
-    guest: account.guest !== null,
-    pasted: note.pasted,
-    shared: note.shared !== null || reachedByOthers(note.path),
-    peers: (rooms.present[note.key] ?? 0) > 0,
-  })
-}
-export function trustsHtmlIn(note: NoteDoc): boolean {
-  return trustsHtml(originOfDocument(note))
-}
 export const sharedFromVault = ({ shared }: NoteDoc): boolean =>
   shared !== null && !!sharedWithYou.rootOf(shared)?.space.vault
 export const trustsHtmlAt = (path: string | null): boolean => account.guest === null && !reachedByOthers(path)
+export const trustsHtmlIn = ({ pasted, shared, path }: NoteDoc): boolean =>
+  !pasted && shared === null && trustsHtmlAt(path)
 interface Someone {
   email?: string | null
   guest?: string | null
@@ -246,15 +234,6 @@ export function addressesIn(typed: string): string[] {
   const all = said.split(/[,;\s]+/).filter(Boolean)
   const keys = all.map((one) => one.toLowerCase())
   return all.filter((one, at) => keys.indexOf(one.toLowerCase()) === at)
-}
-const isCount = (value: unknown): value is number => isNumber(value) && Number.isInteger(value) && value >= 0
-export function readSeats(value: unknown): Seats | null {
-  if (!isRecord(value)) return null
-  const { used, most } = value
-  return isCount(used) && isCount(most) && most > 0 ? { used, most } : null
-}
-export function isFull(seats: Seats | null): boolean {
-  return seats !== null && seats.used >= seats.most
 }
 export function looksLikeAddress(one: string): boolean {
   return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(one)
@@ -274,10 +253,10 @@ class Share {
     return this.working !== null
   }
   get seats(): Seats | null {
-    return this.item ? null : readSeats(this.who?.seats)
+    return this.item ? null : (this.who?.seats ?? null)
   }
   get full(): boolean {
-    return isFull(this.seats)
+    return this.seats !== null && this.seats.used >= this.seats.most
   }
   waiting(about: string): boolean {
     return this.working === about

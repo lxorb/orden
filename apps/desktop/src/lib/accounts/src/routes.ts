@@ -25,13 +25,15 @@ export interface Guest {
   id: string
   name: string
 }
-export interface Member {
+interface Seated {
   id?: string | null
   avatar?: Avatar | null
   email: string | null
   guest: string | null
   name: string | null
   role: GivenRole
+}
+export interface Member extends Seated {
   admin?: boolean
   pending: boolean
   since?: number | null
@@ -62,13 +64,7 @@ export interface ShareLink {
   role: GivenRole
   mode: 'open' | 'approval'
 }
-interface JoinRequest {
-  id?: string | null
-  avatar?: Avatar | null
-  email: string | null
-  guest: string | null
-  name: string | null
-  role: GivenRole
+interface JoinRequest extends Seated {
   at: number
 }
 export interface Sharing {
@@ -288,6 +284,7 @@ export type Seat = readonly [kind: 'members' | 'guests' | 'requests', who: strin
 interface Ok {
   ok: true
 }
+type Binned = 'note' | 'folder' | 'space'
 interface Purged extends Ok {
   more?: boolean
 }
@@ -436,13 +433,9 @@ export const routes = {
   deleteNote: (token: By, id: string, _by: 'person' | Absent) => drop<Ok>(`/v1/notes/${id}`, token),
   trash: (token: By, after?: string) =>
     get<TrashListing>(`/v1/trash${after ? `?after=${encodeURIComponent(after)}` : ''}`, token),
-  restoreNote: (token: By, id: string) => post<{ note: RemoteNote }>(`/v1/trash/notes/${id}/restore`, token),
-  restoreFolder: (token: By, id: string) =>
-    post<{ folder: { id: string; spaceId: string; path: string } }>(`/v1/trash/folders/${id}/restore`, token),
-  purgeFolder: (token: By, id: string) => drop<Purged>(`/v1/trash/folders/${id}`, token),
-  restoreSpace: (token: By, id: string) => post<{ space: RemoteSpace }>(`/v1/trash/spaces/${id}/restore`, token),
-  purgeNote: (token: By, id: string) => drop<Ok>(`/v1/trash/notes/${id}`, token),
-  purgeSpace: (token: By, id: string) => drop<Purged>(`/v1/trash/spaces/${id}`, token),
+  restore: (token: By, kind: Binned, id: string) =>
+    post<{ note?: RemoteNote; folder?: { path: string } }>(`/v1/trash/${kind}s/${id}/restore`, token),
+  purge: (token: By, kind: Binned, id: string) => drop<Purged>(`/v1/trash/${kind}s/${id}`, token),
   emptyTrash: (token: By) => drop<Purged>('/v1/trash', token),
   connector: (token: By) => get<Connector>('/v1/mcp/token', token),
   disconnectClient: (token: By, id: string) => drop<Ok>(`/v1/mcp/clients/${id}`, token),

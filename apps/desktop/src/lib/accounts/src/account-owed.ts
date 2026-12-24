@@ -1,7 +1,7 @@
 import { account } from './account.svelte'
 import { api, type SignIn, turnedDown } from './client'
 import type { AccountSettings } from './routes'
-import { amend, forget, inTurn, isRecord, keep, stored, storedText } from '../../platform/src/api'
+import { amend, asRecord, forget, inTurn, isRecord, keep, stored, storedText } from '../../platform/src/api'
 
 interface Kept {
   patch: AccountSettings
@@ -12,34 +12,23 @@ const SETTINGS_HEARD = 'orden:settings-heard'
 const ordered = (_: string, one: unknown) =>
   isRecord(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => a.localeCompare(b))) : one
 export const said = (value: unknown): string | undefined => JSON.stringify(value, ordered)
-const listed = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
-const fieldsOf = (value: unknown) => (isRecord(value) ? value : {})
-function mayHold(base: unknown, was: unknown, now: unknown): unknown {
-  if (said(now) === said(base)) return was
-  if (Array.isArray(was) || Array.isArray(now)) {
-    const lies = (list: unknown) => {
-      const all = new Set(listed(list).map(said))
-      return (one: unknown) => all.has(said(one))
-    }
-    const [inBase, inWas, inNow] = [lies(base), lies(was), lies(now)]
-    return [
-      ...listed(base).filter((one) => !inNow(one) || inWas(one)),
-      ...listed(was).filter((one) => !inNow(one) && !inBase(one)),
-    ]
-  }
-  if (!isRecord(was) && !isRecord(now)) return base
-  const [from, past, next] = [fieldsOf(base), fieldsOf(was), fieldsOf(now)]
-  return Object.fromEntries(
-    Object.keys({ ...from, ...past, ...next }).map((key) => [
-      key,
-      said(next[key]) === said(from[key]) ? past[key] : from[key],
-    ]),
-  )
+const partsOf = (value: unknown): Map<unknown, unknown> =>
+  new Map(Array.isArray(value) ? value.map((one) => [said(one), one]) : Object.entries(asRecord(value)))
+export function byPart(now: unknown, base: unknown, untouched: unknown, touched: unknown): unknown {
+  if (said(now) === said(base)) return untouched
+  const list = Array.isArray(now) || Array.isArray(untouched)
+  if (!list && !isRecord(now) && !isRecord(untouched)) return touched
+  const [here, was, kept, moved] = [partsOf(now), partsOf(base), partsOf(untouched), partsOf(touched)]
+  const parts = [...new Set([...kept.keys(), ...moved.keys()])].flatMap((key) => {
+    const from = said(here.get(key)) === said(was.get(key)) ? kept : moved
+    return from.has(key) ? [[key, from.get(key)] as const] : []
+  })
+  return list ? parts.map(([, one]) => one) : Object.fromEntries(parts)
 }
 function over(owed: Kept, patch: AccountSettings, from: AccountSettings): Kept {
   const base: Record<string, unknown> = { ...owed.base }
   for (const name of Object.keys(patch) as Name[]) {
-    base[name] = name in owed.patch ? mayHold(base[name], owed.patch[name], patch[name]) : from[name]
+    base[name] = name in owed.patch ? byPart(patch[name], base[name], owed.patch[name], base[name]) : from[name]
   }
   return { patch: { ...owed.patch, ...patch }, base }
 }
@@ -73,7 +62,7 @@ export class AccountOwed<N extends Name = Name> {
     const all = isRecord(kept.owed) ? kept.owed : { [typeof kept.who === 'string' ? kept.who : '']: kept }
     return Object.fromEntries(
       Object.entries(all).flatMap(([who, one]) =>
-        isRecord(one) && isRecord(one.patch) ? [[who, { patch: one.patch, base: fieldsOf(one.base) }]] : [],
+        isRecord(one) && isRecord(one.patch) ? [[who, { patch: one.patch, base: asRecord(one.base) }]] : [],
       ),
     )
   }

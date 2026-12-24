@@ -136,38 +136,29 @@ function listed(after?: string) {
   }
 }
 const apiCalls: string[] = []
+function goes(kind: string, id: string) {
+  if (kind === 'space') remote.spaces = remote.spaces.filter((one) => one.id !== id)
+  if (kind === 'note') remote.notes = remote.notes.filter((one) => one.id !== id)
+  if (kind !== 'folder') return
+  remote.folders = remote.folders.filter((one) => one.id !== id && one.within !== id)
+  remote.notes = remote.notes.filter((one) => one.within !== id)
+}
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),
   api: {
     ...(await importOriginal<typeof import('../../accounts/src/api')>()).api,
     trash: async (_token: string, after?: string) => listed(after),
-    restoreFolder: async (_token: string, id: string) => {
-      apiCalls.push(`restoreFolder ${id}`)
+    restore: async (_token: string, kind: string, id: string) => {
+      apiCalls.push(`restore ${kind} ${id}`)
       const path = remote.folders.find((one) => one.id === id)?.path ?? ''
-      remote.folders = remote.folders.filter((one) => one.id !== id && one.within !== id)
-      remote.notes = remote.notes.filter((one) => one.within !== id)
-      return { folder: { id, spaceId: 'remote', path } }
+      if (kind === 'note') lockedThen.push(protection.ways('/space'))
+      goes(kind, id)
+      if (kind === 'folder') return { folder: { id, spaceId: 'remote', path } }
+      return kind === 'note' ? { note: remote.landsAt ? { path: remote.landsAt } : {} } : { space: {} }
     },
-    purgeFolder: async (_token: string, id: string) => {
-      apiCalls.push(`purgeFolder ${id}`)
-      remote.folders = remote.folders.filter((one) => one.id !== id && one.within !== id)
-      remote.notes = remote.notes.filter((one) => one.within !== id)
-      return { ok: true }
-    },
-    restoreNote: async (_token: string, id: string) => {
-      apiCalls.push(`restoreNote ${id}`)
-      lockedThen.push(protection.ways('/space'))
-      remote.notes = remote.notes.filter((one) => one.id !== id)
-      return { note: remote.landsAt ? { path: remote.landsAt } : {} }
-    },
-    restoreSpace: async (_token: string, id: string) => {
-      apiCalls.push(`restoreSpace ${id}`)
-      remote.spaces = remote.spaces.filter((one) => one.id !== id)
-      return { space: {} }
-    },
-    purgeNote: async (_token: string, id: string) => {
-      apiCalls.push(`purgeNote ${id}`)
-      remote.notes = remote.notes.filter((one) => one.id !== id)
+    purge: async (_token: string, kind: string, id: string) => {
+      apiCalls.push(`purge ${kind} ${id}`)
+      goes(kind, id)
       return { ok: true }
     },
     emptyTrash: async () => {
@@ -518,7 +509,7 @@ describe('signed in', () => {
     vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
     await trash.purge(itemOf('note:n2'))
     await trash.purge(itemOf('folder:trip'))
-    expect(apiCalls).toEqual(['restoreNote n1', 'restoreSpace s2', 'purgeNote n2', 'purgeFolder trip'])
+    expect(apiCalls).toEqual(['restore note n1', 'restore space s2', 'purge note n2', 'purge folder trip'])
     expect(trash.items).toEqual([])
   })
   test.each([
@@ -558,7 +549,7 @@ describe('signed in', () => {
     ])
     await trash.restore(itemOf('folder:trip'))
     await trash.restore(itemOf('note:pic'))
-    expect(apiCalls).toEqual(['restoreFolder trip', 'restoreNote pic'])
+    expect(apiCalls).toEqual(['restore folder trip', 'restore note pic'])
     expect(trash.items).toEqual([])
   })
   test('past one page the list goes on as asked, and a restore keeps as far as was read', async () => {

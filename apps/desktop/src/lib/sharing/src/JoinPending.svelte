@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Cross } from '../../ui-kit/src/api'
   import { joining, whatIsShared, whoShares } from './joining.svelte'
-  import Pulse from './Pulse.svelte'
 
   const said = $derived(
     joining.step === 'waiting' ? `Waiting for ${whoShares(joining.invitation)}` : whatIsShared(joining.invitation),
@@ -11,7 +10,7 @@
 {#if joining.aside}
   <div class="orden-bar pending">
     <button type="button" class="open" onclick={() => joining.reopen()}>
-      {#if joining.step === 'waiting'}<Pulse />{/if}
+      {#if joining.step === 'waiting'}<span class="orden-pulse"></span>{/if}
       {said}
     </button>
     {#if joining.step === 'asking'}

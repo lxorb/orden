@@ -19,8 +19,8 @@ export class RoomSocket {
   private socket: WebSocket | null = null
   private readonly retry = retrying(() => this.connect())
   private stopped = false
-  private beat: (() => void) | null = null
-  private opening: ReturnType<typeof setTimeout> | null = null
+  private beat: (() => void) | undefined
+  private opening: ReturnType<typeof setTimeout> | undefined
   private quiet = 0
   private answers = false
   constructor(
@@ -48,42 +48,29 @@ export class RoomSocket {
   }
   private drop() {
     this.beat?.()
-    this.beat = null
-    if (this.opening) clearTimeout(this.opening)
-    this.opening = null
-    const socket = this.socket
+    clearTimeout(this.opening)
+    const { socket } = this
     this.socket = null
-    if (socket) {
-      socket.onopen = null
-      socket.onmessage = null
-      socket.onclose = null
-      socket.onerror = null
-      socket.close()
-    }
+    if (!socket) return
+    socket.onopen = socket.onmessage = socket.onclose = null
+    socket.close()
   }
-  private lost(socket: WebSocket) {
-    if (this.socket !== socket) return
+  private lost(code: number) {
     this.drop()
-    this.wire.closed(SILENT)
+    this.wire.closed(code)
     this.again()
   }
   private beating(socket: WebSocket) {
     this.quiet = 0
     this.answers = false
-    this.beat?.()
     this.beat = every(() => {
-      if (this.socket !== socket) return
       this.quiet += 1
       if (this.answers && this.quiet >= SILENT_BEATS) {
-        this.lost(socket)
+        this.lost(SILENT)
         return
       }
       this.retry.rest()
-      try {
-        socket.send(BEAT)
-      } catch {
-        // Closing; its close brings the next try.
-      }
+      socket.send(BEAT)
     }, BEAT_EVERY)
   }
   private connect() {
@@ -99,13 +86,9 @@ export class RoomSocket {
     }
     this.socket = socket
     socket.binaryType = 'arraybuffer'
-    this.opening = setTimeout(() => {
-      this.opening = null
-      if (socket.readyState !== WebSocket.OPEN) this.lost(socket)
-    }, OPEN_WITHIN)
+    this.opening = setTimeout(() => this.lost(SILENT), OPEN_WITHIN)
     socket.onopen = () => {
-      if (this.opening) clearTimeout(this.opening)
-      this.opening = null
+      clearTimeout(this.opening)
       this.beating(socket)
       this.wire.opened()
     }
@@ -114,13 +97,7 @@ export class RoomSocket {
       if (event.data === BEAT_ANSWER) this.answers = true
       if (event.data instanceof ArrayBuffer) this.wire.heard(new Uint8Array(event.data))
     }
-    socket.onclose = (event: CloseEvent) => {
-      if (this.socket !== socket) return
-      this.drop()
-      this.wire.closed(event.code)
-      this.again()
-    }
-    socket.onerror = () => undefined
+    socket.onclose = (event: CloseEvent) => this.lost(event.code)
   }
   private again() {
     if (!this.stopped) this.retry.again()

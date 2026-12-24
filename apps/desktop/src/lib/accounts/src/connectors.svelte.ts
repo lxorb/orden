@@ -50,30 +50,20 @@ class Connectors {
       if (document.visibilityState === 'visible') void this.load()
     }, POLL)
   }
-  async disconnect(id: string) {
-    if (!account.me) return
-    this.clients = this.clients.filter((one) => one.id !== id)
-    this.error = null
-    try {
-      await api.disconnectClient(account.me, id)
-    } catch (error) {
-      this.error = message(error, 'could not reach the server')
-    } finally {
-      await this.load()
-    }
-  }
-  private async change(work: (me: SignIn) => Promise<void>, fallback: string) {
+  private async change(work: (me: SignIn) => Promise<unknown>, fallback = 'could not reach the server') {
     const { me } = account
     if (!me) return
     this.busy = true
     this.error = null
-    try {
-      await work(me)
-      await this.load()
-    } catch (error) {
+    await work(me).catch((error: unknown) => {
       this.error = message(error, fallback)
-    }
+    })
+    await this.load()
     if (me.stands()) this.busy = false
+  }
+  disconnect(id: string): Promise<void> {
+    this.clients = this.clients.filter((one) => one.id !== id)
+    return this.change((me) => api.disconnectClient(me, id))
   }
   createToken(): Promise<void> {
     return this.change(async (me) => {
@@ -84,7 +74,7 @@ class Connectors {
     return this.change(async (me) => {
       await api.revokeConnector(me)
       this.freshToken = null
-    }, 'could not reach the server')
+    })
   }
   setReadOnly(on: boolean) {
     this.reads.change(() => ({ readOnly: on }))
