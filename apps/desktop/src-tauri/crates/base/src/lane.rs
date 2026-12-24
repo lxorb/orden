@@ -28,12 +28,12 @@ impl<T: ?Sized> Held<T> for Mutex<T> {
         }
     }
 }
-static WINDOW: OnceLock<ThreadId> = OnceLock::new();
-pub fn mark_window_thread() {
-    let _ = WINDOW.set(current().id());
+static WINDOW: OnceLock<(ThreadId, fn(String))> = OnceLock::new();
+pub fn mark_window_thread(waited: fn(String)) {
+    let _ = WINDOW.set((current().id(), waited));
 }
 pub fn on_window_thread() -> bool {
-    WINDOW.get().is_some_and(|window| *window == current().id())
+    WINDOW.get().is_some_and(|(window, _)| *window == current().id())
 }
 #[derive(Default)]
 pub struct Slow<T>(Mutex<T>);
@@ -43,12 +43,11 @@ impl<T> Slow<T> {
     }
     #[track_caller]
     pub fn slowly(&self) -> MutexGuard<'_, T> {
-        let waits = on_window_thread();
-        let at = Location::caller();
-        if waits {
-            crate::logs::note("warn", &format!("stall: {at} may wait on the window's thread"));
+        if let Some((_, waited)) = WINDOW.get().filter(|_| on_window_thread()) {
+            let at = Location::caller();
+            waited(format!("{at} may wait on the window's thread"));
+            debug_assert!(false, "{at} may wait on the window's thread");
         }
-        debug_assert!(!waits, "{at} may wait on the window's thread");
         self.0.held()
     }
 }
@@ -145,7 +144,7 @@ mod tests {
         static SLOW: Slow<u8> = Slow::new(7);
         let taken = || std::panic::catch_unwind(|| *SLOW.slowly()).ok();
         let window = beside(move || {
-            mark_window_thread();
+            mark_window_thread(|at| panic!("{at}"));
             taken()
         });
         assert_eq!(window.join(), None);

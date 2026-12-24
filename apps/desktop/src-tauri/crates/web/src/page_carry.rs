@@ -27,7 +27,19 @@ fn root(app: &AppHandle) -> Result<PathBuf, String> {
 }
 pub fn forget_carried(app: &AppHandle) {
     if let Ok(root) = root(app) {
-        let _ = orden_base::carry::delete(root);
+        let started = stamp(SystemTime::now());
+        orden_base::lane::aside(move || forget_before(&root, started));
+    }
+}
+fn stamp(at: SystemTime) -> u128 {
+    at.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()
+}
+fn forget_before(root: &Path, started: u128) {
+    for folder in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let made = folder.file_name().to_string_lossy().parse::<u128>();
+        if !made.is_ok_and(|made| made >= started) {
+            let _ = orden_base::carry::delete(folder.path());
+        }
     }
 }
 fn is_address(said: &str) -> bool {
@@ -52,8 +64,7 @@ fn made_in(
     if sources.is_empty() && addresses.is_empty() {
         return Ok(None);
     }
-    let stamp = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-    let folder = root.join(stamp.to_string());
+    let folder = root.join(stamp(now).to_string());
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("there is no folder to carry files in: {error}"))?;
     let mut files = Vec::new();
@@ -200,7 +211,7 @@ pub async fn page_carry_over(
 }
 #[cfg(test)]
 mod tests {
-    use super::{drop_untaken, is_address, made_in, prune};
+    use super::{drop_untaken, forget_before, is_address, made_in, prune, stamp};
     use orden_base::cache::KEPT;
     use std::time::{Duration, SystemTime};
 
@@ -231,6 +242,17 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&carried.files[0]).unwrap(), "# Idea\n\nwords");
         assert_eq!(carried.text.as_deref(), Some("# Idea\n\nwords"));
         assert!(note.is_file());
+    }
+    #[test]
+    fn a_start_forgets_what_the_run_before_carried_and_not_what_is_carried_since() {
+        let root = carry_room("start");
+        let address = || vec!["https://a.example/".to_owned()];
+        let made = |at| made_in(&root, &[], address(), at).expect("carried").expect("something");
+        let started = SystemTime::now();
+        let before = made(started - Duration::from_secs(1)).folder.expect("a folder");
+        let since = made(started).folder.expect("a folder");
+        forget_before(&root, stamp(started));
+        assert!(!before.exists() && since.exists());
     }
     #[test]
     fn two_files_of_one_name_are_both_carried() {
