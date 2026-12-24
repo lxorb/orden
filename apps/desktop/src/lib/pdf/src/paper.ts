@@ -16,6 +16,7 @@ import {
   forReader,
   pathKey,
   placesOf,
+  quietly,
   reachedAt,
   samePath,
   idle,
@@ -158,16 +159,18 @@ const readingPage = <T>(
     const { doc } = (await one.open).pdf
     return number < 1 || number > doc.numPages ? none : read(await doc.getPage(number), one, doc)
   })
+const nowhere = (at: PaperAt): Error => new Error(`${at.file} is nowhere this space can read`)
 async function opened(at: PaperAt): Promise<Opened> {
-  let refused: Error = new Error(`${at.file} is nowhere this space can read`)
+  let refused = nowhere(at)
   for (const path of paperPlaces(at.file, at.note, at.root)) {
     const pdf = await openDocument(forReader(path)).catch((error: unknown) => {
       if (unreadable(error)) refused = new DamagedFile(at.file)
+      quietly(error)
       return null
     })
     if (pdf) return { pdf, path, bytes: () => fileBytes(path) }
   }
-  const fetched = await fromAccount(at).catch(() => null)
+  const fetched = await fromAccount(at).catch(quietly)
   if (!fetched) throw refused
   const copy = fetched.slice()
   return { pdf: await openBytes(fetched), path: null, bytes: () => Promise.resolve(copy) }
@@ -175,10 +178,12 @@ async function opened(at: PaperAt): Promise<Opened> {
 export async function paperBytesOf(at: PaperAt, reach: Reach): Promise<Uint8Array | null> {
   if (!(await paperInReach(at, reach))) return null
   for (const path of paperPlaces(at.file, at.note, at.root)) {
-    const bytes = await fileBytes(path).catch(() => null)
+    const bytes = await fileBytes(path).catch(quietly)
     if (bytes) return bytes
   }
-  return fromAccount(at).catch(() => null)
+  const fetched = await fromAccount(at)
+  if (!fetched) throw nowhere(at)
+  return fetched
 }
 async function fromAccount(at: PaperAt): Promise<Uint8Array | null> {
   const idOf = async (note: string) => (await import('../../sync-store/src/api')).sync.tracked(note)?.id

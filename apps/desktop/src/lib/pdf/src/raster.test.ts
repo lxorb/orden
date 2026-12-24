@@ -1,3 +1,4 @@
+import { providePort } from '@orden/contracts'
 import { afterEach, expect, test, vi } from 'vitest'
 
 const paper = vi.hoisted(() => ({ widths: [] as number[], asked: 0 }))
@@ -15,6 +16,8 @@ vi.mock('./paper', () => ({
   },
 }))
 const { paperPicture } = await import('./raster')
+const said: string[] = []
+providePort('shell.notice', { say: (words: string) => said.push(words) })
 vi.stubGlobal(
   'FileReader',
   class {
@@ -39,8 +42,9 @@ test('a page let go of on the way is drawn again', async () => {
   expect(paper.asked).toBe(2)
   expect(drawn).toHaveBeenCalledTimes(1)
 })
-test('a page that will not stay is no page', async () => {
+test('a page that will not stay is no page, and that is said', async () => {
   paper.widths = [0, 0]
   expect(await paperPicture(AT, 1)).toBeNull()
+  expect(said).toEqual(['The paper could not be read'])
   expect(drawn).not.toHaveBeenCalled()
 })
