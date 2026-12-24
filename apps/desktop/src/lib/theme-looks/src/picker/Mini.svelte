@@ -1,37 +1,36 @@
 <script lang="ts">
-  import type { Look } from './looks'
+  import type { Scheme } from '@orden/contracts'
+  import { tokensOn } from '../gallery/css'
 
-  const { looks, pictured = false }: { looks: readonly Look[]; pictured?: boolean } = $props()
+  interface Props {
+    css: string
+    sides: readonly { scheme: Scheme; worn: Readonly<Record<string, string>> }[]
+    pictured?: boolean
+  }
+  const { css, sides, pictured = false }: Props = $props()
+  const card = $props.id()
+  const styled = (worn: Readonly<Record<string, string>>) =>
+    Object.entries(worn)
+      .map(([name, value]) => `${name}: ${value}`)
+      .join('; ')
 </script>
 
 <span class="mini" class:pictured aria-hidden="true">
-  {#each looks as look, index (index)}
-    <span
-      class="window"
-      class:second={index > 0}
-      style:--mini-ground={look.ground}
-      style:--mini-side={look.side}
-      style:--mini-frame={look.frame}
-      style:--mini-text={look.text}
-      style:--mini-muted={look.muted}
-      style:--mini-line={look.line}
-      style:--mini-accent={look.accent}
-      style:--mini-open={look.open}
-      style:--mini-picture={look.picture || undefined}
-      style:--mini-scrim={look.scrim}
-      style:--mini-floor={look.floor}
-      style:--mini-dim={look.dim}
-    >
-      <span class="bar"><span class="tab"></span></span>
-      <span class="side">
-        <span class="row open"><span class="dot"></span></span>
-        <span class="row"></span>
-        <span class="row short"></span>
-      </span>
-      <span class="note">
-        <span class="head"></span>
-        <span class="line"></span>
-        <span class="line"><span class="link"></span></span>
+  <svelte:element this={"style"}>{tokensOn(`.${card}`, css)}</svelte:element>
+  {#each sides as { scheme, worn }, index (scheme)}
+    <span class="look orden-look {card}" data-palette={card} data-theme={scheme} style={styled(worn)}>
+      <span class="window" class:second={index > 0}>
+        <span class="bar"><span class="tab"></span></span>
+        <span class="side">
+          <span class="row open"><span class="dot"></span></span>
+          <span class="row"></span>
+          <span class="row short"></span>
+        </span>
+        <span class="note">
+          <span class="head"></span>
+          <span class="line"></span>
+          <span class="line"><span class="link"></span></span>
+        </span>
       </span>
     </span>
   {/each}
@@ -46,6 +45,9 @@
     overflow: hidden;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
   }
+  .look {
+    display: contents;
+  }
   .window {
     position: absolute;
     inset: 0;
@@ -53,7 +55,7 @@
     display: grid;
     grid-template-columns: 30% 1fr;
     grid-template-rows: 17% 1fr;
-    background: var(--mini-ground);
+    background: var(--bg);
   }
   .second {
     clip-path: polygon(100% 0, 100% 100%, 0 100%);
@@ -63,28 +65,28 @@
     display: flex;
     align-items: flex-end;
     padding-inline-start: 34%;
-    background: var(--mini-frame);
-    border-bottom: 1px solid var(--mini-line);
+    background: var(--tab-frame);
+    border-bottom: 1px solid var(--line);
   }
   .tab {
     width: 30%;
     height: 72%;
     border-radius: 3px 3px 0 0;
-    background: var(--mini-ground);
+    background: var(--bg);
   }
   .side {
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding: 7px 6px;
-    background: var(--mini-side);
-    border-inline-end: 1px solid var(--mini-line);
+    background: var(--side-bar-bg-color);
+    border-inline-end: 1px solid var(--line);
   }
   .row {
     height: 3px;
     width: 80%;
     border-radius: 2px;
-    background: var(--mini-muted);
+    background: var(--muted);
     opacity: 0.55;
   }
   .row.short {
@@ -98,14 +100,14 @@
     margin-inline-start: -3px;
     padding-inline-start: 3px;
     border-radius: 3px;
-    background: var(--mini-open);
+    background: var(--surface-selected);
     opacity: 1;
   }
   .dot {
     width: 3px;
     height: 3px;
     border-radius: 50%;
-    background: var(--mini-accent);
+    background: var(--accent);
   }
   .note {
     display: flex;
@@ -117,7 +119,7 @@
     width: 48%;
     height: 5px;
     border-radius: 2px;
-    background: var(--mini-text);
+    background: var(--text);
   }
   .line {
     display: flex;
@@ -125,7 +127,7 @@
     width: 86%;
     height: 3px;
     border-radius: 2px;
-    background: var(--mini-muted);
+    background: var(--muted);
   }
   .line + .line {
     width: 68%;
@@ -134,31 +136,31 @@
     width: 34%;
     height: 100%;
     border-radius: 2px;
-    background: var(--mini-accent);
+    background: var(--accent);
   }
   .pictured .window {
     background:
       var(
-          --mini-picture,
-          radial-gradient(110% 90% at 0% 0%, color-mix(in srgb, var(--mini-accent) 40%, transparent), transparent 62%)
+          --wallpaper-picture,
+          radial-gradient(110% 90% at 0% 0%, color-mix(in srgb, var(--accent) 40%, transparent), transparent 62%)
         )
         center / cover no-repeat,
-      var(--mini-ground);
+      var(--bg);
   }
   .pictured .bar,
   .pictured .side {
     border-color: transparent;
     background:
       linear-gradient(
-        color-mix(in srgb, var(--mini-scrim) var(--mini-dim), transparent),
-        color-mix(in srgb, var(--mini-scrim) var(--mini-dim), transparent)
+        color-mix(in srgb, var(--wallpaper-scrim) var(--orden-dim), transparent),
+        color-mix(in srgb, var(--wallpaper-scrim) var(--orden-dim), transparent)
       ),
       linear-gradient(
-        color-mix(in srgb, var(--mini-scrim) var(--mini-floor), transparent),
-        color-mix(in srgb, var(--mini-scrim) var(--mini-floor), transparent)
+        color-mix(in srgb, var(--wallpaper-scrim) var(--wallpaper-floor), transparent),
+        color-mix(in srgb, var(--wallpaper-scrim) var(--wallpaper-floor), transparent)
       );
   }
   .pictured .note {
-    background: var(--mini-ground);
+    background: var(--bg);
   }
 </style>
