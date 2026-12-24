@@ -104,7 +104,7 @@ import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
 import { carried, carriedRows, busy, message, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
-import { GIVE_UP, keepsWords, wordsKept } from '../../parting/src/api'
+import { GIVE_UP, keepsWords, surfacesToWords, wordsKept } from '../../parting/src/api'
 import {
   holdsRetiredTab,
   type DocumentStart,
@@ -1613,11 +1613,13 @@ class Workspace {
     return await this.adoptSpace('Notes')
   }
   keepUnsavedUnder(path: string, which: (note: NoteDoc) => boolean = () => true) {
+    surfacesToWords()
     for (const note of this.documents) {
       if (note.path !== null && within(path, note.path) !== null && note.holdsOwn && which(note)) this.keepAsDraft(note)
     }
   }
   fileWentFrom(note: NoteDoc, _by: Absent) {
+    surfacesToWords()
     if (note.holdsOwn) {
       this.keepAsDraft(note)
       return

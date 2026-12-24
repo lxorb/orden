@@ -3,6 +3,7 @@ import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { type Canvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
+import type { Absent } from '../../platform/src/api'
 
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 const d = new Disk()
@@ -15,6 +16,8 @@ providePort('backend.web', {
 })
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('./api')
+const { CanvasStore } = await import('../../canvas/src/api')
+type Workspaced = Parameters<typeof workspace.fileWentFrom>[0]
 const across = await (await acrossStarting()).startAcross()
 const ROOT = '/s'
 const PATH = `${ROOT}/Board.canvas`
@@ -59,6 +62,21 @@ const openings: [string, (path: string) => Promise<unknown>][] = [
   ['opened as a canvas', (path) => workspace.openCanvas(path)],
   ['opened as a note', (path) => workspace.open(path)],
 ]
+const goings: [string, (note: Workspaced) => void][] = [
+  ['in another window', () => workspace.keepUnsavedUnder(PATH)],
+  ['with its folder', () => workspace.keepUnsavedUnder(ROOT)],
+  ['under a write', (note) => workspace.fileWentFrom(note, {} as Absent)],
+]
+test.each(goings)('a canvas drawn on a moment before its file was deleted %s stays as a draft', async (_, goes) => {
+  await meanwhile((path) => workspace.openCanvas(path), writeCanvas(START), writeCanvas(START))
+  const tab = workspace.active!
+  const store = new CanvasStore(tab)
+  store.edit((canvas) => ({ ...canvas, nodes: text('a', 'Drawn just now')(canvas.nodes) }))
+  goes(tab.note)
+  expect(workspace.tabs).toContain(tab)
+  expect([tab.path, tab.note.text.includes('Drawn just now')]).toEqual([null, true])
+  store.gone()
+})
 describe.each(openings)('a canvas %s, with an unsaved change, changed on disk meanwhile', (_, open) => {
   test.each(cases)('(%s) holds what both drew, and a version holds the other', async (_, theirs, cards) => {
     const { held, file } = await meanwhile(open, MINE, theirs)
