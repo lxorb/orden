@@ -296,13 +296,15 @@ export class Run {
   async ending(at: Window, items: readonly Item[], why: string, run: () => Promise<unknown>): Promise<void> {
     const { n } = this.world
     const { device } = at
+    const isWhole = ['remove', 'emptyTrash', 'removeVault'].includes(why)
+    const past = isWhole ? await Promise.all(items.map((item) => at.pass.history(item.id))) : []
     const one: Ended = {
       n,
       device,
       knew: device.knows,
       why,
       sure: false,
-      tokens: new Set(items.flatMap(tokensOf)),
+      tokens: new Set([...items, ...past.flat()].flatMap(tokensOf)),
       items: new Set(items.map((item) => item.id)),
     }
     this.ended.push(one)
