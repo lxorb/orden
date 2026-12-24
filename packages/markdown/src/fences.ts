@@ -1,6 +1,6 @@
 import { isHeading } from './lead'
 
-const FENCE = /^ {0,3}(`{3,}(?!.*`)|~{3,})[ \t]*(\S*)/
+const FENCE = /^ {0,3}(`{3,}(?![^\n]*`)|~{3,})[ \t]*(\S*)/
 function couldBeFence(line: string): boolean {
   let at = 0
   while (at < 3 && line[at] === ' ') at++
@@ -34,7 +34,7 @@ export const OPENS = 2
 export type CodeLine = typeof WORDS | typeof CODE | typeof OPENS
 type Container = { quote: true } | { quote: false; width: number }
 type Leaf = null | 'paragraph' | 'indented' | { mark: string }
-const MARKER = /^([-*+]|(\d{1,9})[.)])( *)(.?)/
+const MARKER = /^([-*+]|(\d{1,9})[.)])( *)([^\n]?)/
 export const BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const NEST_DEEPEST = 100
 function expanded(line: string): string {

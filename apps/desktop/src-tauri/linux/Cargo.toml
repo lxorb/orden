@@ -165,7 +165,6 @@ orden-documents = { path = "crates/documents" }
 orden-notes = { path = "crates/notes" }
 orden-search = { path = "crates/search" }
 orden-store = { path = "crates/store" }
-orden-web-engine = { path = "crates/web-engine" }
 tauri = { version = "=3.0.0-alpha.5", features = ["protocol-asset", "unstable", "custom-protocol"] }
 tauri-runtime-cef = { version = "=3.0.0-alpha.6", features = ["unstable"] }
 tauri-runtime = "=3.0.0-alpha.4"
@@ -200,6 +199,7 @@ orden-pty = { path = "crates/pty" }
 orden-reminders = { path = "crates/reminders" }
 orden-system = { path = "crates/system" }
 orden-web = { path = "crates/web" }
+orden-web-engine = { path = "crates/web-engine" }
 tauri-runtime-cef = { version = "=3.0.0-alpha.6", features = ["devtools"] }
 tauri-plugin-dialog.workspace = true
 tempfile.workspace = true

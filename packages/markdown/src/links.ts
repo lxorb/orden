@@ -500,7 +500,7 @@ export const slugify = (text: string): string =>
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s+/g, '-') || 'section'
 const HEADING = /^ {0,3}(#{1,6})[ \t]/
-const HEADING_LINE = /^ {0,3}#{1,6}((?:[ \t].*)?)\r?$/
+const HEADING_LINE = /^ {0,3}#{1,6}((?:[ \t][^\n]*?)?)\r?$/
 const CLOSING_HASHES = /[ \t]+#+[ \t]*$/
 export const isHeading = (line: string): boolean => HEADING.test(line)
 export function headingText(written: string): string {

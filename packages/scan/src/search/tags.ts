@@ -11,7 +11,7 @@ export interface TagUse {
 const NAME = new RegExp(`^${TAG_NAME}$`, 'u')
 const HASH = /#/g
 const KEY = /^tags?$/i
-const ITEM = /^\s*-\s*(.*?)\s*$/
+const ITEM = /^\s*-\s*([^\n]*?)\s*$/
 const VALUE = /[^\s,[\]'"]+/g
 export function tagUses(body: string): TagUse[] {
   const out: TagUse[] = []

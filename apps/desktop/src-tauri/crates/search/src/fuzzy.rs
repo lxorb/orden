@@ -1,5 +1,6 @@
 use serde::Serialize;
 
+use crate::blank;
 use crate::matcher::{composed, fold, utf16_at, Folded, Note, Range};
 use crate::query::Query;
 
@@ -81,7 +82,7 @@ fn walk(word: &Word, folded: &Folded, at: usize, to: usize, out: &mut Vec<usize>
     true
 }
 fn missed(body: &str, from: usize, to: usize) -> usize {
-    body.get(from..to).map_or(0, |skipped| skipped.chars().take(WORST).count())
+    body.get(from..to).map_or(0, |skipped| skipped.encode_utf16().take(WORST).count())
 }
 fn gap(missing: usize) -> i32 {
     if missing == 0 {
@@ -292,8 +293,8 @@ fn row(
     positions: &[usize],
 ) -> FuzzyHit {
     let raw = note.body.get(from..end).unwrap_or_default();
-    let lead = raw.len() - raw.trim_start().len();
-    let text: String = raw.trim().chars().take(SHOWN).collect();
+    let lead = raw.len() - raw.trim_start_matches(blank).len();
+    let text: String = raw.trim_matches(blank).chars().take(SHOWN).collect();
     let mut found = positions.to_vec();
     found.sort_unstable();
     let mut moved: Vec<Span> = Vec::new();

@@ -39,11 +39,12 @@ export interface ScannedNote {
 }
 export interface SpaceLinks {
   notes: ScannedNote[]
+  webs?: { path: string; words: string; stamp: Stamp | null }[]
   files: string[]
   away?: string[]
 }
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
-const BASE_FENCE = /^[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)/m
+const BASE_FENCE = /(?:^|\n)[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)/
 const CONTEXT = 200
 export function scanNote(path: string, content: string): ScannedNote {
   const name = (path.split('/').pop() ?? path).replace(MARKDOWN, '')

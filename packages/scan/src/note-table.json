@@ -1,0 +1,617 @@
+[
+  [
+    "Work/Meeting Notes.md",
+    "---\nicon: rocket\nicon-color: blue\naliases: [Standup]\nurl: https://svelte.dev/docs\ncover: assets/wide.jpg\ncover-position: 20\n---\n\n# Later\n\nSee [[Plan]] #work ^abc123\n",
+    {
+      "name": "Meeting Notes",
+      "headings": ["Later"],
+      "blocks": ["abc123"],
+      "tags": ["work"],
+      "icon": "rocket",
+      "iconColor": "blue",
+      "aliases": ["Standup"],
+      "url": "https://svelte.dev/docs",
+      "cover": "assets/wide.jpg",
+      "links": [{ "kind": "wikilink", "target": "Plan", "line": 11, "text": "See [[Plan]] #work ^abc123" }],
+      "front": "icon: rocket\nicon-color: blue\naliases: [Standup]\nurl: https://svelte.dev/docs\ncover: assets/wide.jpg\ncover-position: 20"
+    }
+  ],
+  ["v1.2 plan.md", "# Plan\n\nWords.\n", { "name": "v1.2 plan", "headings": ["Plan"] }],
+  ["Plan.md", "", { "name": "Plan", "bare": true }],
+  ["Plan.md", "  \n\n\t\n", { "name": "Plan", "bare": true }],
+  ["Trips/Plan.md", "## Plan ##\r\n\r\n", { "name": "Plan", "headings": ["Plan"], "bare": true }],
+  ["Q1 costs.md", "# Q1: costs\n", { "name": "Q1 costs", "headings": ["Q1: costs"], "bare": true }],
+  [
+    "Plan.md",
+    "---\nicon: rocket\ntitle: Plan\n---\n# Plan\n",
+    { "name": "Plan", "headings": ["Plan"], "icon": "rocket", "bare": true, "front": "icon: rocket\ntitle: Plan" }
+  ],
+  ["Plan.md", "# Another\n", { "name": "Plan", "headings": ["Another"] }],
+  ["Plan.md", "Plan\n", { "name": "Plan" }],
+  [
+    "Plan.md",
+    "# Plan\n- [ ] task\n",
+    {
+      "name": "Plan",
+      "headings": ["Plan"],
+      "tasks": [{ "line": 1, "indent": 0, "mark": " ", "text": "task", "section": ["Plan"] }]
+    }
+  ],
+  ["Plan.md", "#Plan\n", { "name": "Plan", "tags": ["plan"] }],
+  [
+    "Wikilinks.md",
+    "[[Other Note]] ![[Note#Heading|shown]] [[folder/Note.md]] [[ Note ]] [[Note#^abc123]] [[#Heading]]\n\n[[]] [[a]b]] [[|only an alias]] [[#^]] \\[[Note]] `[[Note]]`\n\n`` ` [[No]] `` [[Real]]\n\n\\` [[Note]] `b`\n\n\\\\` [[No]] `b`\n\n`a\\` [[Note]] `b`\n\n`` `[[No]]`\n\n`` [[Plan]]\n\n` [[Note]]\n\n[x]([[a]]) [x](http://a/[[no]]) [[\\]](x)\n\n| [[a\\|b]] |\n\n[[a]](b.md) [x [[a]] y](b.md)\n\n[[over\na line]] [[a]]\n\n[[a]] [[﻿b ]]\n",
+    {
+      "name": "Wikilinks",
+      "links": [
+        {
+          "kind": "wikilink",
+          "target": "Other Note",
+          "line": 0,
+          "text": "[[Other Note]] ![[Note#Heading|shown]] [[folder/Note.md]] [[ Note ]] [[Note#^abc123]] [[#Heading]]"
+        },
+        {
+          "kind": "wikilink",
+          "target": "Note",
+          "heading": "Heading",
+          "alias": "shown",
+          "embed": true,
+          "line": 0,
+          "text": "[[Other Note]] ![[Note#Heading|shown]] [[folder/Note.md]] [[ Note ]] [[Note#^abc123]] [[#Heading]]"
+        },
+        {
+          "kind": "wikilink",
+          "target": "folder/Note.md",
+          "line": 0,
+          "text": "[[Other Note]] ![[Note#Heading|shown]] [[folder/Note.md]] [[ Note ]] [[Note#^abc123]] [[#Heading]]"
+        },
+        {
+          "kind": "wikilink",
+          "target": "Note",
+          "line": 0,
+          "text": "[[Other Note]] ![[Note#Heading|shown]] [[folder/Note.md]] [[ Note ]] [[Note#^abc123]] [[#Heading]]"
+        },
+        {
+          "kind": "wikilink",
+          "target": "Note",
+          "block": "abc123",
+          "line": 0,
+          "text": "[[Other Note]] ![[Note#Heading|shown]] [[folder/Note.md]] [[ Note ]] [[Note#^abc123]] [[#Heading]]"
+        },
+        {
+          "kind": "wikilink",
+          "target": "",
+          "heading": "Heading",
+          "line": 0,
+          "text": "[[Other Note]] ![[Note#Heading|shown]] [[folder/Note.md]] [[ Note ]] [[Note#^abc123]] [[#Heading]]"
+        },
+        { "kind": "wikilink", "target": "Real", "line": 4, "text": "`` ` [[No]] `` [[Real]]" },
+        { "kind": "wikilink", "target": "Note", "line": 6, "text": "\\` [[Note]] `b`" },
+        { "kind": "wikilink", "target": "Note", "line": 10, "text": "`a\\` [[Note]] `b`" },
+        { "kind": "wikilink", "target": "Plan", "line": 14, "text": "`` [[Plan]]" },
+        { "kind": "wikilink", "target": "Note", "line": 16, "text": "` [[Note]]" },
+        {
+          "kind": "markdown",
+          "target": "[[a]]",
+          "alias": "x",
+          "line": 18,
+          "text": "[x]([[a]]) [x](http://a/[[no]]) [[\\]](x)"
+        },
+        { "kind": "wikilink", "target": "\\", "line": 18, "text": "[x]([[a]]) [x](http://a/[[no]]) [[\\]](x)" },
+        { "kind": "wikilink", "target": "a", "alias": "b", "line": 20, "text": "| [[a\\|b]] |" },
+        { "kind": "wikilink", "target": "a", "line": 22, "text": "[[a]](b.md) [x [[a]] y](b.md)" },
+        { "kind": "wikilink", "target": "a", "line": 22, "text": "[[a]](b.md) [x [[a]] y](b.md)" },
+        { "kind": "wikilink", "target": "a", "line": 25, "text": "a line]] [[a]]" },
+        { "kind": "wikilink", "target": "a", "line": 27, "text": "[[a]] [[﻿b ]]" },
+        { "kind": "wikilink", "target": "b", "line": 27, "text": "[[a]] [[﻿b ]]" }
+      ]
+    }
+  ],
+  [
+    "Links.md",
+    "[x](%€) [x](%😀) [x](100%) [x](%zz) [x](%2f) [x](%+1) [x](a%2520b.md) [x](%FF.md)\n\n[the note](notes/Other.md) [S](C%23.md#a%20b) [S](a.md#^b1) [x](My%20Note.md#a-heading) [x](<My Note.md>) [x](Note.md \"A title\")\n\n[x](https://x.dev) [y](mailto:a@b.dev) [y](//x.dev/a) [x](a b.md) [x](<a<b>)\n\n[x](a﻿b.md) [x](ab.md)\n\n[x](a%20(1).md) [x](a(1).md \"t\") [y](b.md) [x](a\\(1.md) [x](a)1).md)\n\n[x](a((1)).md) [x](a(1.md)\n\n[a[b]c](d.md) [a\\]b](d.md)\n\n[a[b](d.md)\n\n[a[b](c.md)d](e.md)\n\n[![i](p.png)](e.md) \\![x](a.md)\n\nA label that [runs over\na line](Three.md) ends here.\n\n[four]: Four.md \"The fourth\"\n[^note]: Not.md\n[web]: https://example.com\n\n[Todo]: Chapter 3\n\n[Todo]: Chapter \"\n\n[r]: B.md\n\n<!-- [no](No.md) -->\n\n<pre>\n[no](No.md)\n</pre>\n\n$$\n[no](No.md)\n$$\n\nInline $[no](No.md)$ maths and a comment <!-- [no](No.md) --> here, and [[Five]].\n\nCosts $5 and [six](Six.md) $10.\n",
+    {
+      "name": "Links",
+      "links": [
+        {
+          "kind": "markdown",
+          "target": "%€",
+          "alias": "x",
+          "line": 0,
+          "text": "[x](%€) [x](%😀) [x](100%) [x](%zz) [x](%2f) [x](%+1) [x](a%2520b.md) [x](%FF.md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "%😀",
+          "alias": "x",
+          "line": 0,
+          "text": "[x](%€) [x](%😀) [x](100%) [x](%zz) [x](%2f) [x](%+1) [x](a%2520b.md) [x](%FF.md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "100%",
+          "alias": "x",
+          "line": 0,
+          "text": "[x](%€) [x](%😀) [x](100%) [x](%zz) [x](%2f) [x](%+1) [x](a%2520b.md) [x](%FF.md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "%zz",
+          "alias": "x",
+          "line": 0,
+          "text": "[x](%€) [x](%😀) [x](100%) [x](%zz) [x](%2f) [x](%+1) [x](a%2520b.md) [x](%FF.md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "/",
+          "alias": "x",
+          "line": 0,
+          "text": "[x](%€) [x](%😀) [x](100%) [x](%zz) [x](%2f) [x](%+1) [x](a%2520b.md) [x](%FF.md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "%+1",
+          "alias": "x",
+          "line": 0,
+          "text": "[x](%€) [x](%😀) [x](100%) [x](%zz) [x](%2f) [x](%+1) [x](a%2520b.md) [x](%FF.md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "a%20b.md",
+          "alias": "x",
+          "line": 0,
+          "text": "[x](%€) [x](%😀) [x](100%) [x](%zz) [x](%2f) [x](%+1) [x](a%2520b.md) [x](%FF.md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "%FF.md",
+          "alias": "x",
+          "line": 0,
+          "text": "[x](%€) [x](%😀) [x](100%) [x](%zz) [x](%2f) [x](%+1) [x](a%2520b.md) [x](%FF.md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "notes/Other.md",
+          "alias": "the note",
+          "line": 2,
+          "text": "[the note](notes/Other.md) [S](C%23.md#a%20b) [S](a.md#^b1) [x](My%20Note.md#a-heading) [x](<My Note.md>) [x](Note.md \"A title\")"
+        },
+        {
+          "kind": "markdown",
+          "target": "C#.md",
+          "heading": "a b",
+          "alias": "S",
+          "line": 2,
+          "text": "[the note](notes/Other.md) [S](C%23.md#a%20b) [S](a.md#^b1) [x](My%20Note.md#a-heading) [x](<My Note.md>) [x](Note.md \"A title\")"
+        },
+        {
+          "kind": "markdown",
+          "target": "a.md",
+          "block": "b1",
+          "alias": "S",
+          "line": 2,
+          "text": "[the note](notes/Other.md) [S](C%23.md#a%20b) [S](a.md#^b1) [x](My%20Note.md#a-heading) [x](<My Note.md>) [x](Note.md \"A title\")"
+        },
+        {
+          "kind": "markdown",
+          "target": "My Note.md",
+          "heading": "a-heading",
+          "alias": "x",
+          "line": 2,
+          "text": "[the note](notes/Other.md) [S](C%23.md#a%20b) [S](a.md#^b1) [x](My%20Note.md#a-heading) [x](<My Note.md>) [x](Note.md \"A title\")"
+        },
+        {
+          "kind": "markdown",
+          "target": "My Note.md",
+          "alias": "x",
+          "line": 2,
+          "text": "[the note](notes/Other.md) [S](C%23.md#a%20b) [S](a.md#^b1) [x](My%20Note.md#a-heading) [x](<My Note.md>) [x](Note.md \"A title\")"
+        },
+        {
+          "kind": "markdown",
+          "target": "Note.md",
+          "alias": "x",
+          "line": 2,
+          "text": "[the note](notes/Other.md) [S](C%23.md#a%20b) [S](a.md#^b1) [x](My%20Note.md#a-heading) [x](<My Note.md>) [x](Note.md \"A title\")"
+        },
+        { "kind": "markdown", "target": "ab.md", "alias": "x", "line": 6, "text": "[x](a﻿b.md) [x](ab.md)" },
+        {
+          "kind": "markdown",
+          "target": "a (1).md",
+          "alias": "x",
+          "line": 8,
+          "text": "[x](a%20(1).md) [x](a(1).md \"t\") [y](b.md) [x](a\\(1.md) [x](a)1).md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "a(1).md",
+          "alias": "x",
+          "line": 8,
+          "text": "[x](a%20(1).md) [x](a(1).md \"t\") [y](b.md) [x](a\\(1.md) [x](a)1).md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "b.md",
+          "alias": "y",
+          "line": 8,
+          "text": "[x](a%20(1).md) [x](a(1).md \"t\") [y](b.md) [x](a\\(1.md) [x](a)1).md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "a(1.md",
+          "alias": "x",
+          "line": 8,
+          "text": "[x](a%20(1).md) [x](a(1).md \"t\") [y](b.md) [x](a\\(1.md) [x](a)1).md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "a",
+          "alias": "x",
+          "line": 8,
+          "text": "[x](a%20(1).md) [x](a(1).md \"t\") [y](b.md) [x](a\\(1.md) [x](a)1).md)"
+        },
+        { "kind": "markdown", "target": "a((1)).md", "alias": "x", "line": 10, "text": "[x](a((1)).md) [x](a(1.md)" },
+        { "kind": "markdown", "target": "d.md", "alias": "a[b]c", "line": 12, "text": "[a[b]c](d.md) [a\\]b](d.md)" },
+        { "kind": "markdown", "target": "d.md", "alias": "a\\]b", "line": 12, "text": "[a[b]c](d.md) [a\\]b](d.md)" },
+        { "kind": "markdown", "target": "d.md", "alias": "b", "line": 14, "text": "[a[b](d.md)" },
+        { "kind": "markdown", "target": "c.md", "alias": "b", "line": 16, "text": "[a[b](c.md)d](e.md)" },
+        {
+          "kind": "markdown",
+          "target": "e.md",
+          "alias": "![i](p.png)",
+          "line": 18,
+          "text": "[![i](p.png)](e.md) \\![x](a.md)"
+        },
+        {
+          "kind": "markdown",
+          "target": "p.png",
+          "alias": "i",
+          "embed": true,
+          "line": 18,
+          "text": "[![i](p.png)](e.md) \\![x](a.md)"
+        },
+        { "kind": "markdown", "target": "a.md", "alias": "x", "line": 18, "text": "[![i](p.png)](e.md) \\![x](a.md)" },
+        {
+          "kind": "markdown",
+          "target": "Three.md",
+          "alias": "runs over\na line",
+          "line": 20,
+          "text": "A label that [runs over"
+        },
+        {
+          "kind": "markdown",
+          "target": "Four.md",
+          "alias": "four",
+          "line": 23,
+          "text": "[four]: Four.md \"The fourth\""
+        },
+        { "kind": "markdown", "target": "B.md", "alias": "r", "line": 31, "text": "[r]: B.md" },
+        {
+          "kind": "wikilink",
+          "target": "Five",
+          "line": 43,
+          "text": "Inline $[no](No.md)$ maths and a comment <!-- [no](No.md) --> here, and [[Five]]."
+        },
+        {
+          "kind": "markdown",
+          "target": "Six.md",
+          "alias": "six",
+          "line": 45,
+          "text": "Costs $5 and [six](Six.md) $10."
+        }
+      ]
+    }
+  ],
+  [
+    "Fences.md",
+    "```\n~~~\n```\n\nSee [[Plan]]\n- [ ] call Bob\n\n````md\n```\n[[No]]\n````\n[[Plan]]\n\n```a`b\n[[Plan]]\n\n~~~md\n```js\n- [ ] no\n[[No]]\n```\n~~~\n[[Real]]\n\n> ```\n> [[No]]\n> - [ ] no\n> ```\n\n[[Real]]\n\nWords.\n\n    [[No]]\n    - [ ] no\n    # Not a heading\n\n- a\n  ```\n  [[No]]\n  # Not a heading\n  ```\n- [[Real]]\n",
+    {
+      "name": "Fences",
+      "links": [
+        { "kind": "wikilink", "target": "Plan", "line": 4, "text": "See [[Plan]]" },
+        { "kind": "wikilink", "target": "Plan", "line": 11, "text": "[[Plan]]" },
+        { "kind": "wikilink", "target": "Plan", "line": 14, "text": "[[Plan]]" },
+        { "kind": "wikilink", "target": "Real", "line": 22, "text": "[[Real]]" },
+        { "kind": "wikilink", "target": "Real", "line": 29, "text": "[[Real]]" },
+        { "kind": "wikilink", "target": "Real", "line": 42, "text": "- [[Real]]" }
+      ],
+      "tasks": [{ "line": 5, "indent": 0, "mark": " ", "text": "call Bob" }]
+    }
+  ],
+  [
+    "Front.md",
+    "---\nscript: |\n  ```\nup: '[[Bob''s plan#It''s|Bob''s]] \"x\"'\nby: \"[[A \\\"B\\\"]] [x](C%20\\\\D.md)\"\n# a comment\nnote: Later ^idea\nnot: '[[open''s]]\n---\n# Real\n- [ ] t [[L]]\n[[Bob''s]] ^idea\n",
+    {
+      "name": "Front",
+      "headings": ["Real"],
+      "blocks": ["idea"],
+      "links": [
+        {
+          "kind": "wikilink",
+          "target": "Bob's plan",
+          "heading": "It's",
+          "alias": "Bob's",
+          "line": 3,
+          "text": "up: '[[Bob''s plan#It''s|Bob''s]] \"x\"'"
+        },
+        { "kind": "wikilink", "target": "A \"B\"", "line": 4, "text": "by: \"[[A \\\"B\\\"]] [x](C%20\\\\D.md)\"" },
+        {
+          "kind": "markdown",
+          "target": "C \\D.md",
+          "alias": "x",
+          "line": 4,
+          "text": "by: \"[[A \\\"B\\\"]] [x](C%20\\\\D.md)\""
+        },
+        { "kind": "wikilink", "target": "open''s", "line": 7, "text": "not: '[[open''s]]" },
+        { "kind": "wikilink", "target": "L", "line": 10, "text": "- [ ] t [[L]]" },
+        { "kind": "wikilink", "target": "Bob''s", "line": 11, "text": "[[Bob''s]] ^idea" }
+      ],
+      "front": "script: |\n  ```\nup: '[[Bob''s plan#It''s|Bob''s]] \"x\"'\nby: \"[[A \\\"B\\\"]] [x](C%20\\\\D.md)\"\n# a comment\nnote: Later ^idea\nnot: '[[open''s]]",
+      "tasks": [{ "line": 10, "indent": 0, "mark": " ", "text": "t [[L]]", "section": ["Real"] }]
+    }
+  ],
+  [
+    "Win.md",
+    "---\r\ntags:\r\n  - work\r\n\r\n  - b\r\naliases:\r\n- Foo\r\n- \"Bar\"\r\n---\r\n- [ ] one #orden\r\n",
+    {
+      "name": "Win",
+      "tags": ["work", "b", "orden"],
+      "aliases": ["Foo", "Bar"],
+      "front": "tags:\r\n  - work\r\n\r\n  - b\r\naliases:\r\n- Foo\r\n- \"Bar\"",
+      "tasks": [{ "line": 9, "indent": 0, "mark": " ", "text": "one #orden" }]
+    }
+  ],
+  [
+    "Blocks.md",
+    "Some paragraph. ^abc123\n\n^on-its-own\n\na^b\n\n^abc in the middle\n\nx^2^ is a superscript\n",
+    { "name": "Blocks", "blocks": ["abc123", "on-its-own"] }
+  ],
+  ["Base.md", "> ~~~~ base\n> views: []\n> ~~~~\n", { "name": "Base", "bases": true }],
+  ["Base.md", "# Dash\n\n```baseball\n```\n\nbase\n", { "name": "Base", "headings": ["Dash"] }],
+  ["Base.md", "words ```base\n", { "name": "Base" }],
+  [
+    "Errands.md",
+    "# Home\n- [ ] Water the plants 📅 2026-10-04\n## Kitchen\n  - [/] Descale\n# Bank\n1. [x] Call ✅ 2026-10-01\n- [ ] Call the bank\n  Their number is on the back.\n  And a second line.\n\n  - [ ] Find the old card\n    - a note under the sub-task\n  - Called, no answer.\n    - a bullet inside the comment\n  - Called again.\n- [ ] Water\nLazy words at the margin belong to nobody.\n- [ ] Pay rent\n  - [ ] One step\n  Words after a step are not the description.\n## Next\n  Under a heading, nobody.\n- [ ] a\n  ```\n  not words\n  ```\n  words\n- item\n  - [ ] four\n\n  - [ ] five\n",
+    {
+      "name": "Errands",
+      "headings": ["Home", "Kitchen", "Bank", "Next"],
+      "tasks": [
+        { "line": 1, "indent": 0, "mark": " ", "text": "Water the plants 📅 2026-10-04", "section": ["Home"] },
+        { "line": 3, "indent": 2, "mark": "/", "text": "Descale", "section": ["Home", "Kitchen"] },
+        { "line": 5, "indent": 0, "mark": "x", "text": "Call ✅ 2026-10-01", "section": ["Bank"] },
+        {
+          "line": 6,
+          "indent": 0,
+          "mark": " ",
+          "text": "Call the bank",
+          "section": ["Bank"],
+          "description": "Their number is on the back.",
+          "comments": 2
+        },
+        { "line": 10, "indent": 2, "mark": " ", "text": "Find the old card", "section": ["Bank"], "comments": 1 },
+        { "line": 15, "indent": 0, "mark": " ", "text": "Water", "section": ["Bank"] },
+        { "line": 17, "indent": 0, "mark": " ", "text": "Pay rent", "section": ["Bank"] },
+        { "line": 18, "indent": 2, "mark": " ", "text": "One step", "section": ["Bank"] },
+        { "line": 22, "indent": 0, "mark": " ", "text": "a", "section": ["Bank", "Next"], "description": "words" },
+        { "line": 28, "indent": 2, "mark": " ", "text": "four", "section": ["Bank", "Next"] },
+        { "line": 30, "indent": 2, "mark": " ", "text": "five", "section": ["Bank", "Next"] }
+      ]
+    }
+  ],
+  [
+    "Tags.md",
+    "# Heading #here\n\n#tag a#b (#nested) #42 #2024 #work/2026 #a-b #c_d #Work #work\n\n#हिन्दी #café #tag👍 #2024-review\n\n`#no` and #yes, ``x `#no` y`` #also\n\n`a\nb` #x1 `c`\n\n`a\n#no\nc`\n\na `b\n\nc` #x2\n\n- a `x\n- b` #x3\n\n# A `x\nb` #x4\n\n\\` #x5 ` #x6\n\nSee [setup](#no) and ![x](#no) and [s](#no\n\n**#e1** *#e2* ~~#e3~~ ==#e4== _#e5_ and __#e6__ and _#snake_case_\n\n| x | y |\n| - | - |\n|#f1|#f2|\n\nhttps://x.test/?q=#no [link](https://x.test/?q=#no) <https://x.test/#no>\n\nplain a|#no a=#no color=#no snake_#no 3*#no a~#no [[Note|#no]]\n\na#no b #l1 c﻿#l2\n",
+    {
+      "name": "Tags",
+      "headings": ["Heading #here", "A `x"],
+      "tags": [
+        "here",
+        "tag",
+        "nested",
+        "work/2026",
+        "a-b",
+        "c_d",
+        "work",
+        "हिन्दी",
+        "café",
+        "tag👍",
+        "2024-review",
+        "yes",
+        "also",
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "e1",
+        "e2",
+        "e3",
+        "e4",
+        "e5",
+        "e6",
+        "snake_case",
+        "f1",
+        "f2",
+        "l1",
+        "l2"
+      ],
+      "links": [
+        {
+          "kind": "markdown",
+          "target": "",
+          "heading": "no",
+          "alias": "setup",
+          "line": 27,
+          "text": "See [setup](#no) and ![x](#no) and [s](#no"
+        },
+        {
+          "kind": "markdown",
+          "target": "",
+          "heading": "no",
+          "alias": "x",
+          "embed": true,
+          "line": 27,
+          "text": "See [setup](#no) and ![x](#no) and [s](#no"
+        },
+        {
+          "kind": "wikilink",
+          "target": "Note",
+          "alias": "#no",
+          "line": 37,
+          "text": "plain a|#no a=#no color=#no snake_#no 3*#no a~#no [[Note|#no]]"
+        }
+      ]
+    }
+  ],
+  [
+    "Code.md",
+    "> [!example] Button\n> ```css\n> .button { color: #no; }\n> ```\n> #a1\n\n> ```\n> #no\n\n#a2\n\n- item\n\n  ```\n  #no\n  ```\n\nNotes\n\n    #include <stdio.h>\n\n#a3\n\n- item\n\n      #define X\n\n> words\n>\n>     #no\n\nwords\n    #a4\n\n```\n``` ts\n#no\n```\n#a5\n\n   ```\n#no\n```\n\nwords\n    ```\n#a6\n\n> ```\n> #no\n#a7\n",
+    { "name": "Code", "tags": ["a1", "a2", "a3", "a4", "a5", "a6", "a7"] }
+  ],
+  [
+    "Breaks.md",
+    "# One ﻿ two\n\n## Three\r\n\n### Four\n\n#five\f#six\n\n- [ ] a b\n\n- [x] last\r",
+    {
+      "name": "Breaks",
+      "headings": ["One ﻿ two", "Three", "Four"],
+      "tags": ["five", "six"],
+      "tasks": [
+        { "line": 8, "indent": 0, "mark": " ", "text": "a b", "section": ["One ﻿ two", "Three", "Four"] },
+        { "line": 10, "indent": 0, "mark": "x", "text": "last", "section": ["One ﻿ two", "Three", "Four"] }
+      ]
+    }
+  ],
+  [
+    "Matter.md",
+    "---\ntags: work/orden, other\n---\n",
+    { "name": "Matter", "tags": ["work/orden", "other"], "bare": true, "front": "tags: work/orden, other" }
+  ],
+  [
+    "Matter.md",
+    "---\ntags: [work/orden, \"b, c\"]\n---\n",
+    { "name": "Matter", "tags": ["work/orden", "b", "c"], "bare": true, "front": "tags: [work/orden, \"b, c\"]" }
+  ],
+  [
+    "Matter.md",
+    "---\ntags:\n  - a\n\n  # c\n  - b # d\nother: x\n---\n",
+    { "name": "Matter", "tags": ["a", "b"], "bare": true, "front": "tags:\n  - a\n\n  # c\n  - b # d\nother: x" }
+  ],
+  [
+    "Matter.md",
+    "---\ntags: [\n  work, # mine\n  # a comment\n  #\tnone\n  \"b\", #\n]\nz: 1\n---\n",
+    {
+      "name": "Matter",
+      "tags": ["work", "b"],
+      "bare": true,
+      "front": "tags: [\n  work, # mine\n  # a comment\n  #\tnone\n  \"b\", #\n]\nz: 1"
+    }
+  ],
+  [
+    "Matter.md",
+    "---\ntags: [a\nz: b\n---\n",
+    { "name": "Matter", "tags": ["a"], "bare": true, "front": "tags: [a\nz: b" }
+  ],
+  [
+    "Matter.md",
+    "---\ntitle: \"a\ntags: b\"\ntag: c\n---\n",
+    { "name": "Matter", "tags": ["c"], "bare": true, "front": "title: \"a\ntags: b\"\ntag: c" }
+  ],
+  [
+    "Matter.md",
+    "---\ntags: [\n  a# b,\n]\n---\n",
+    { "name": "Matter", "tags": ["b"], "bare": true, "front": "tags: [\n  a# b,\n]" }
+  ],
+  [
+    "Matter.md",
+    "---\ntags: [#work/orden]\n---\n",
+    { "name": "Matter", "tags": ["work/orden"], "bare": true, "front": "tags: [#work/orden]" }
+  ],
+  [
+    "Matter.md",
+    "---\ntags: a # old\n---\n",
+    { "name": "Matter", "tags": ["a"], "bare": true, "front": "tags: a # old" }
+  ],
+  ["Matter.md", "---\nstatus: done # no\n---\n", { "name": "Matter", "bare": true, "front": "status: done # no" }],
+  [
+    "Matter.md",
+    "---\naliases: [Roadmap, The plan]\n---\n",
+    { "name": "Matter", "aliases": ["Roadmap", "The plan"], "bare": true, "front": "aliases: [Roadmap, The plan]" }
+  ],
+  [
+    "Matter.md",
+    "---\naliases:\n  - Roadmap\n  - The plan\n---\n",
+    {
+      "name": "Matter",
+      "aliases": ["Roadmap", "The plan"],
+      "bare": true,
+      "front": "aliases:\n  - Roadmap\n  - The plan"
+    }
+  ],
+  [
+    "Matter.md",
+    "---\naliases: Roadmap\n---\n",
+    { "name": "Matter", "aliases": ["Roadmap"], "bare": true, "front": "aliases: Roadmap" }
+  ],
+  [
+    "Matter.md",
+    "---\naliases: [\"One\", 'Two']\n---\n",
+    { "name": "Matter", "aliases": ["One", "Two"], "bare": true, "front": "aliases: [\"One\", 'Two']" }
+  ],
+  [
+    "Matter.md",
+    "---\nexport:\n  aliases: [One]\n---\n",
+    { "name": "Matter", "bare": true, "front": "export:\n  aliases: [One]" }
+  ],
+  [
+    "Matter.md",
+    "---\naliases: One\n---\n",
+    { "name": "Matter", "aliases": ["One"], "bare": true, "front": "aliases: One" }
+  ],
+  [
+    "boards/Board.canvas",
+    "{\"nodes\":[{\"id\":\"a\",\"type\":\"file\",\"file\":\"Plan.md\"},{\"id\":\"b\",\"type\":\"file\",\"file\":\"/Plan.md\",\"subpath\":\"#Later\"},{\"id\":\"c\",\"type\":\"file\",\"file\":\"Plan.md\",\"subpath\":\"#^abc123\"},{\"id\":\"d\",\"type\":\"text\",\"text\":\"#work [[Not a link out of here]]\"},{\"type\":\"file\",\"file\":\"Unnamed.md\"},{\"id\":\"\",\"type\":\"file\",\"file\":\"Blank.md\"},{\"id\":\"e\",\"type\":\"file\",\"file\":\"\",\"subpath\":\"#x\"},{\"id\":\"f\",\"type\":\"file\",\"file\":\"Plan.md\",\"subpath\":5},{\"id\":\"g\",\"type\":\"file\",\"file\":\"Goal.md\",\"x\":\"far\"},{\"id\":\"h\",\"type\":\"link\",\"url\":\"https://a.b\"}],\"edges\":[],\"orden\":{\"version\":1,\"icon\":\"rocket\",\"iconColor\":\"violet\"}}",
+    {
+      "name": "Board.canvas",
+      "icon": "rocket",
+      "iconColor": "violet",
+      "links": [
+        { "kind": "wikilink", "target": "/Plan.md", "line": 0, "text": "Plan.md" },
+        { "kind": "wikilink", "target": "/Plan.md", "heading": "Later", "line": 0, "text": "/Plan.md" },
+        { "kind": "wikilink", "target": "/Plan.md", "block": "abc123", "line": 0, "text": "Plan.md" },
+        { "kind": "wikilink", "target": "/Plan.md", "line": 0, "text": "Plan.md" },
+        { "kind": "wikilink", "target": "/Goal.md", "line": 0, "text": "Goal.md" }
+      ]
+    }
+  ],
+  ["Board.canvas", "{\"nodes\":[],\"orden\":{\"icon\":\"   \"}}", { "name": "Board.canvas" }],
+  ["Board.canvas", "{\"orden\":{\"icon\":7}}", { "name": "Board.canvas" }],
+  ["Board.canvas", "not json", { "name": "Board.canvas" }],
+  ["Board.canvas", "", { "name": "Board.canvas" }],
+  ["Board.canvas", "{\"nodes\":{},\"orden\":{\"icon\":\"a\"}}", { "name": "Board.canvas", "icon": "a" }],
+  [
+    "Board.canvas",
+    "{\"nodes\":[7,null,{\"id\":\"a\",\"type\":\"file\",\"file\":\"A.md\"}]}",
+    { "name": "Board.canvas", "links": [{ "kind": "wikilink", "target": "/A.md", "line": 0, "text": "A.md" }] }
+  ],
+  [
+    "Board.canvas",
+    "{\"nodes\":[{\"id\":7,\"type\":\"file\",\"file\":\"A.md\"},{\"id\":\"b\",\"type\":\"file\",\"file\":\"B.md\",\"subpath\":\"\"},{\"id\":\"c\",\"type\":\"file\",\"file\":\"C.md\",\"subpath\":\"x\"},{\"id\":\"d\",\"type\":\"file\",\"file\":\"D.md\",\"subpath\":\"#\"},{\"id\":\"b\",\"type\":\"file\",\"file\":\"E.md\"}]}",
+    {
+      "name": "Board.canvas",
+      "links": [
+        { "kind": "wikilink", "target": "/B.md", "line": 0, "text": "B.md" },
+        { "kind": "wikilink", "target": "/C.md", "line": 0, "text": "C.md" },
+        { "kind": "wikilink", "target": "/D.md", "heading": "", "line": 0, "text": "D.md" },
+        { "kind": "wikilink", "target": "/E.md", "line": 0, "text": "E.md" }
+      ]
+    }
+  ],
+  ["Board.canvas", "{\"orden\":{\"icon\":\"a\",\"iconColor\":7}}", { "name": "Board.canvas", "icon": "a" }],
+  ["Board.canvas", "{\"orden\":{\"icon\":\"\\u0085a\"}}", { "name": "Board.canvas", "icon": "a" }],
+  [
+    "Board.canvas",
+    "{\"nodes\":[{\"id\":\"a\",\"type\":\"file\",\"file\":\"A.md\"}],\"orden\":null}",
+    { "name": "Board.canvas", "links": [{ "kind": "wikilink", "target": "/A.md", "line": 0, "text": "A.md" }] }
+  ]
+]

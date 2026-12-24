@@ -1,5 +1,6 @@
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashSet;
 use std::fs::Metadata;
 use std::ops::Range;
@@ -9,7 +10,7 @@ use tauri::AppHandle;
 use crate::code_blocks::{code_spans, CodeBlocks, CodeLine};
 use crate::tags::tags_in;
 use crate::tasks::task_at;
-use crate::{front_matter, written, Written};
+use crate::{blank, front_matter, lines, pieces, written, Written};
 use orden_base::mark::mark_of;
 use orden_base::paths::{
     is_canvas, is_markdown, is_pages, is_shortcut, relative_to, walked_in_spaces, HIGHLIGHTS,
@@ -50,11 +51,11 @@ fn is_list_item(line: &str) -> bool {
     ITEM.is_match(line)
 }
 fn under(open: &mut Vec<Open>, tasks: &mut [Task], line: &str, task: Option<usize>, is_task: bool) {
-    let words = line.trim();
+    let words = line.trim_matches(blank);
     if words.is_empty() {
         return;
     }
-    let indent = line.chars().count() - line.trim_start().chars().count();
+    let indent = line.chars().count() - line.trim_start_matches(blank).chars().count();
     while open.last().is_some_and(|one| one.indent >= indent) {
         open.pop();
     }
@@ -107,8 +108,6 @@ pub struct Note {
     icon_color: Option<String>,
     aliases: Vec<String>,
     url: Option<String>,
-    favicon: Option<String>,
-    address: Option<String>,
     cover: Option<String>,
     bare: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -118,8 +117,15 @@ pub struct Note {
     stamp: Option<Stamp>,
 }
 #[derive(Serialize)]
+struct Web {
+    path: String,
+    words: String,
+    stamp: Option<Stamp>,
+}
+#[derive(Serialize)]
 pub struct SpaceLinks {
     notes: Vec<Note>,
+    webs: Vec<Web>,
     files: Vec<String>,
     away: Vec<String>,
 }
@@ -130,6 +136,7 @@ pub fn scan_links(app: AppHandle, root: String) -> Result<SpaceLinks, String> {
 fn links_in_folder(dir: &Path) -> Result<SpaceLinks, String> {
     let walked = space_files(dir)?;
     let mut notes = Vec::new();
+    let mut webs = Vec::new();
     let mut files = Vec::new();
     for one in &walked.files {
         let path = dir.join(&one.rel);
@@ -143,24 +150,24 @@ fn links_in_folder(dir: &Path) -> Result<SpaceLinks, String> {
         } else if is_canvas(&path) || is_pages(&path) {
             canvas_note
         } else if is_shortcut(&path) {
-            shortcut_note
+            let (words, meta) = words_stamped(&path).ok().unzip();
+            let stamp = meta.as_ref().map(stamp_of);
+            webs.push(Web { path: relative, words: words.unwrap_or_default(), stamp });
+            continue;
         } else {
             continue;
         };
-        match words_stamped(&path) {
-            Ok((body, meta)) => {
-                let mut note = made(relative, &body);
-                note.stamp = Some(stamp_of(&meta));
-                notes.push(note);
-            }
-            Err(_) if is_shortcut(&path) => notes.push(shortcut_note(relative, "")),
-            Err(_) => {}
+        if let Ok((body, meta)) = words_stamped(&path) {
+            let mut note = made(relative, &body);
+            note.stamp = Some(stamp_of(&meta));
+            notes.push(note);
         }
     }
     notes.sort_by(|one, other| one.path.cmp(&other.path));
     files.sort();
     Ok(SpaceLinks {
         notes,
+        webs,
         files,
         away: walked.links.iter().map(|rel| relative_to(dir, &dir.join(rel))).collect(),
     })
@@ -191,7 +198,7 @@ fn note_at(relative: String, body: &str) -> Note {
         url: said("url"),
         cover: said("cover"),
         bare,
-        bases: body.lines().any(opens_base),
+        bases: lines(body).any(opens_base),
         front: block.as_ref().and_then(|one| {
             let lines = body.get(one.from..one.close)?;
             let lines = lines.strip_suffix('\n').unwrap_or(lines);
@@ -204,19 +211,20 @@ fn note_at(relative: String, body: &str) -> Note {
 #[derive(Default, Deserialize)]
 struct CanvasFile {
     #[serde(default)]
-    nodes: Vec<serde_json::Value>,
+    nodes: Value,
     orden: Option<CanvasOwn>,
 }
 #[derive(Default, Deserialize)]
 struct CanvasOwn {
-    icon: Option<String>,
+    #[serde(default)]
+    icon: Value,
     #[serde(default, rename = "iconColor")]
-    icon_color: Option<String>,
+    icon_color: Value,
 }
-fn card_field<'a>(card: &'a serde_json::Value, key: &str) -> Option<&'a str> {
-    card.get(key).and_then(serde_json::Value::as_str)
+fn card_field<'a>(card: &'a Value, key: &str) -> Option<&'a str> {
+    card.get(key).and_then(Value::as_str)
 }
-fn card_link(card: &serde_json::Value) -> Option<Link> {
+fn card_link(card: &Value) -> Option<Link> {
     card_field(card, "id").filter(|id| !id.is_empty())?;
     if card_field(card, "type") != Some("file") {
         return None;
@@ -235,8 +243,9 @@ fn card_link(card: &serde_json::Value) -> Option<Link> {
         ..Link::default()
     })
 }
-fn said(value: Option<String>) -> Option<String> {
-    value.map(|one| one.trim().to_string()).filter(|one| !one.is_empty())
+fn said(value: &Value) -> Option<String> {
+    let words = value.as_str()?.trim_matches(blank);
+    (!words.is_empty()).then(|| words.to_string())
 }
 fn canvas_note(relative: String, body: &str) -> Note {
     let read: CanvasFile = serde_json::from_str(body).unwrap_or_default();
@@ -244,90 +253,14 @@ fn canvas_note(relative: String, body: &str) -> Note {
     Note {
         name: file_name(&relative).to_string(),
         path: relative,
-        links: read.nodes.iter().filter_map(card_link).collect(),
-        icon: said(own.icon),
-        icon_color: said(own.icon_color),
-        ..Note::default()
-    }
-}
-fn shortcut_note(relative: String, content: &str) -> Note {
-    Note {
-        name: file_name(&relative).to_string(),
-        path: relative,
-        icon: key_of(content, "orden-chosen-icon"),
-        icon_color: key_of(content, "orden-chosen-color"),
-        favicon: favicon_of(content),
-        address: address_of(content),
+        links: read.nodes.as_array().into_iter().flatten().filter_map(card_link).collect(),
+        icon: said(&own.icon),
+        icon_color: said(&own.icon_color),
         ..Note::default()
     }
 }
 fn file_name(relative: &str) -> &str {
     relative.rsplit('/').next().unwrap_or(relative)
-}
-fn favicon_of(content: &str) -> Option<String> {
-    key_of(content, "orden-icon")
-}
-fn address_of(content: &str) -> Option<String> {
-    let said = if content.contains("<key>URL</key>") {
-        webloc_address(content)
-    } else {
-        shortcut_url(content)
-    };
-    said.filter(|one| is_web_address(one))
-}
-fn shortcut_url(content: &str) -> Option<String> {
-    let mut section = String::new();
-    content.lines().find_map(|line| {
-        let line = line.trim();
-        if let Some(named) = line.strip_prefix('[').and_then(|one| one.strip_suffix(']')) {
-            section = named.trim().to_ascii_lowercase();
-            return None;
-        }
-        if section != "internetshortcut" {
-            return None;
-        }
-        let (key, value) = line.split_once('=')?;
-        let value = value.trim();
-        (key.trim().eq_ignore_ascii_case("url") && !value.is_empty()).then(|| value.to_string())
-    })
-}
-fn is_web_address(url: &str) -> bool {
-    let inner = url
-        .split_at_checked(12)
-        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("view-source:"))
-        .map_or(url, |(_, inner)| inner);
-    let lower = inner.to_ascii_lowercase();
-    let Some(rest) = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://"))
-    else {
-        return false;
-    };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    let host = authority.rsplit('@').next().unwrap_or(authority);
-    let host = host.split(':').next().unwrap_or(host).trim_end_matches('.');
-    !host.is_empty() && !orden_web_engine::app_host(host)
-}
-fn webloc_address(content: &str) -> Option<String> {
-    let (_, after) = content.split_once("<key>URL</key>")?;
-    let (_, after) = after.split_once("<string>")?;
-    let (said, _) = after.split_once("</string>")?;
-    let said = said
-        .trim()
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&");
-    (!said.is_empty()).then_some(said)
-}
-fn key_of(content: &str, wanted: &str) -> Option<String> {
-    content.lines().find_map(|line| {
-        let (key, value) = line.split_once('=')?;
-        if !key.trim().eq_ignore_ascii_case(wanted) {
-            return None;
-        }
-        let value = value.trim();
-        (!value.is_empty()).then(|| value.to_string())
-    })
 }
 fn note_tags(body: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -345,7 +278,7 @@ fn prose_lines<'a>(
     mut each: impl FnMut(usize, &'a str, Option<&str>),
 ) {
     let mut code = CodeBlocks::default();
-    for (index, line) in body.lines().enumerate() {
+    for (index, line) in lines(body).enumerate() {
         if index < words_from || code.line(line) == CodeLine::Words {
             each(index, line, None);
         } else if let Some(name) = code.closed_name() {
@@ -373,7 +306,7 @@ fn prose(body: &str, words_from: usize) -> Prose {
         let joins = fence_name.is_none()
             && index >= words_from
             && !held.contains(&index)
-            && !line.trim().is_empty();
+            && !line.trim_matches(blank).is_empty();
         if !joins || group.last().is_some_and(|(last, _)| last + 1 != index) {
             links_in(&group, &mut links);
             group.clear();
@@ -424,7 +357,7 @@ fn prose(body: &str, words_from: usize) -> Prose {
     Prose { headings, blocks, links, tasks }
 }
 fn context_of(line: &str) -> String {
-    clipped(line.trim(), LINE).to_string()
+    clipped(line.trim_matches(blank), LINE).to_string()
 }
 fn clipped(text: &str, most: usize) -> &str {
     text.char_indices().nth(most).and_then(|(at, _)| text.get(..at)).unwrap_or(text)
@@ -444,13 +377,13 @@ fn stamp_of(meta: &Metadata) -> Stamp {
 fn loose(words: &str) -> String {
     let spaced: String = words
         .chars()
-        .map(|one| if "<>:\"/\\|?* -".contains(one) || one.is_whitespace() { ' ' } else { one })
+        .map(|one| if "<>:\"/\\|?* -".contains(one) || blank(one) { ' ' } else { one })
         .collect();
-    let joined = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
-    joined.trim_matches(|one: char| one == '.' || one.is_whitespace()).to_string()
+    let joined = pieces(&spaced).collect::<Vec<_>>().join(" ");
+    joined.trim_matches(|one: char| one == '.' || blank(one)).to_string()
 }
 fn says_nothing(body: &str, name: &str) -> bool {
-    let mut lines = body.lines().filter(|line| !line.trim().is_empty());
+    let mut lines = lines(body).filter(|line| !line.trim_matches(blank).is_empty());
     let Some(first) = lines.next() else {
         return true;
     };
@@ -465,8 +398,8 @@ fn heading_of(line: &str) -> Option<(usize, String)> {
     static CLOSING: Written = Written::new(|| written(r"[ \t]#+[ \t]*$"));
     let level = HEADING.captures(line)?[1].len();
     let shown = without_hidden(line, &mut None);
-    let words = BLOCK_ID.replace(shown.trim_start().trim_start_matches('#'), "");
-    Some((level, CLOSING.replace(&words, "").trim().to_string()))
+    let words = BLOCK_ID.replace(shown.trim_start_matches(blank).trim_start_matches('#'), "");
+    Some((level, CLOSING.replace(&words, "").trim_matches(blank).to_string()))
 }
 fn without_hidden(line: &str, inside: &mut Option<&'static str>) -> String {
     static NEXT: Written = Written::new(|| written(r"\\.|`+|<!--|%%"));
@@ -510,13 +443,14 @@ fn hidden_lines(body: &str, words_from: usize) -> HashSet<usize> {
     }
     let mut code = CodeBlocks::default();
     let mut inside = None;
-    for (index, line) in body.lines().enumerate().skip(words_from) {
+    for (index, line) in lines(body).enumerate().skip(words_from) {
         let started = inside.is_some();
         if code.line(line) != CodeLine::Words && !started {
             continue;
         }
         let shown = without_hidden(line, &mut inside);
-        if started || (shown.trim().is_empty() && !line.trim().is_empty()) {
+        if started || (shown.trim_matches(blank).is_empty() && !line.trim_matches(blank).is_empty())
+        {
             hidden.insert(index);
         }
     }
@@ -681,11 +615,11 @@ fn maths_end(letters: &[char], at: usize) -> Option<usize> {
         }
         return Some(one + 2);
     }
-    if before(letters, at) == Some('$') || letters.get(at + 1)?.is_whitespace() {
+    if before(letters, at) == Some('$') || blank(*letters.get(at + 1)?) {
         return None;
     }
     let close = next_dollar(at + 1)?;
-    let fits = !before(letters, close)?.is_whitespace()
+    let fits = !blank(before(letters, close)?)
         && !letters.get(close + 1).is_some_and(char::is_ascii_digit);
     fits.then_some(close + 1)
 }
@@ -735,14 +669,11 @@ fn closes(key: &str, line: &str) -> bool {
     }
 }
 fn closing_brackets(letters: &[char], from: usize) -> Option<usize> {
-    let inner = letters.get(from..)?.iter().position(|one| matches!(one, '[' | ']'))?;
+    let inner = letters.get(from..)?.iter().position(|one| matches!(one, '[' | ']' | '\n'))?;
     let end = from + inner;
     (inner > 0 && letters.get(end..)?.starts_with(&[']', ']'])).then_some(end)
 }
 const DEEPEST_PARENS: usize = 32;
-fn is_blank(one: char) -> bool {
-    one == '\u{FEFF}' || (one != '\u{85}' && one.is_whitespace())
-}
 fn label_ends(letters: &[char]) -> Vec<Option<usize>> {
     let mut ends = vec![None; letters.len()];
     let mut open: Vec<usize> = Vec::new();
@@ -780,7 +711,7 @@ fn bare_target_end(letters: &[char], from: usize) -> Option<usize> {
     let mut at = from;
     while let Some(&letter) = letters.get(at) {
         match letter {
-            one if is_blank(one) => break,
+            one if blank(one) => break,
             '\\' => {
                 at += 2;
                 continue;
@@ -810,7 +741,7 @@ fn markdown_link(
 ) -> Option<(usize, usize, String, String)> {
     let letters = letters.get(..letters.len().min(at + LONGEST_LINK))?;
     let past_blanks =
-        |from: usize| from + letters.iter().skip(from).take_while(|one| is_blank(**one)).count();
+        |from: usize| from + letters.iter().skip(from).take_while(|one| blank(**one)).count();
     let close = (*ends.get(at)?)?;
     if letters.get(close + 1) != Some(&'(') {
         return None;
@@ -842,8 +773,8 @@ fn markdown_link(
 }
 fn split_target(named: &str) -> (String, Option<String>, Option<String>) {
     let (target, fragment) = match named.split_once('#') {
-        Some((target, rest)) => (target.trim().to_string(), rest.trim()),
-        None => (named.trim().to_string(), ""),
+        Some((target, rest)) => (target.trim_matches(blank).to_string(), rest.trim_matches(blank)),
+        None => (named.trim_matches(blank).to_string(), ""),
     };
     let (heading, block) = anchors(fragment);
     (target, heading, block)
@@ -858,7 +789,7 @@ fn wikilink(inner: &str, embed: bool) -> Option<Link> {
     let (named, alias) = match inner.split_once('|') {
         Some((named, alias)) => (
             named.strip_suffix('\\').unwrap_or(named),
-            Some(alias.trim()).filter(|one| !one.is_empty()),
+            Some(alias.trim_matches(blank)).filter(|one| !one.is_empty()),
         ),
         None => (inner, None),
     };
@@ -922,19 +853,45 @@ fn decode(target: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        block_id_of, canvas_note, decode, favicon_of, note_at, note_tags, prose, shortcut_note,
-        stamp_of, without_code, words_stamped, Link, LONGEST_DESCRIPTION, LONGEST_TASK,
+        canvas_note, is_canvas, note_at, prose, stamp_of, words_stamped, Link, LONGEST_DESCRIPTION,
+        LONGEST_TASK,
     };
     use crate::front_matter::{self, Block};
     use crate::fuzzy::Fuzzy;
     use crate::matcher::{self, Matcher};
-    use serde_json::json;
+    use serde_json::{json, Value};
+    use std::path::Path;
 
     fn links_in(body: &str) -> Vec<Link> {
         prose(body, 0).links
     }
-    fn headings_in(body: &str) -> Vec<String> {
-        prose(body, 0).headings
+    fn bare(value: Value) -> Value {
+        let says = |one: &Value| {
+            !one.is_null() && one != false && one.as_array().is_none_or(|all| !all.is_empty())
+        };
+        match value {
+            Value::Object(all) => all
+                .into_iter()
+                .filter(|(_, one)| says(one))
+                .map(|(key, one)| (key, bare(one)))
+                .collect(),
+            Value::Array(all) => all.into_iter().map(bare).collect(),
+            other => other,
+        }
+    }
+    #[test]
+    fn both_engines_read_a_note_and_a_canvas_by_the_one_table() {
+        let table: Vec<(String, String, Value)> = serde_json::from_str(include_str!(
+            "../../../../../../packages/scan/src/note-table.json"
+        ))
+        .expect("the table parses");
+        for (path, body, said) in table {
+            let read = if is_canvas(Path::new(&path)) { canvas_note } else { note_at };
+            let mut read = bare(serde_json::to_value(read(path.clone(), &body)).expect("a note"));
+            assert_eq!(read["path"].take(), path);
+            read.as_object_mut().expect("a note").remove("path");
+            assert_eq!(read, said, "{path} {body:?}");
+        }
     }
     const PIECES: &str = concat!(
         "\n;\n; ; ;  ;\t;\r\n;\\;#;# ;- ;- [ ] ;> ;1. ;---\n;```\n;~~~;`;$;$$;[;];(;);[x]: ;^id",
@@ -961,7 +918,6 @@ mod tests {
             let front = if turn % 2 == 0 { None } else { Some(format!("---\n{}\n---\n", some())) };
             let body = front.unwrap_or_default() + &some();
             note_at("a.md".into(), &body);
-            shortcut_note("a.url".into(), &body);
             let whole = Block { from: 0, close: body.len(), end: body.len(), indent: 0 };
             for key in ["a", "tags"] {
                 front_matter::list(&body, &whole, key);
@@ -973,263 +929,6 @@ mod tests {
             }
             let _ = fuzzy.best(&note);
         }
-    }
-    #[test]
-    fn reads_a_note_into_what_the_index_holds() {
-        let read = note_at(
-            "Work/Meeting Notes.md".to_string(),
-            "---\nicon: rocket\nicon-color: blue\naliases: [Standup]\n---\n\n# Later\n\nSee [[Plan]] #work ^abc123\n",
-        );
-        assert_eq!(read.path, "Work/Meeting Notes.md");
-        assert_eq!(read.name, "Meeting Notes");
-        assert_eq!(read.headings, ["Later"]);
-        assert_eq!(read.blocks, ["abc123"]);
-        assert_eq!(read.tags, ["work"]);
-        assert_eq!(read.icon.as_deref(), Some("rocket"));
-        assert_eq!(read.icon_color.as_deref(), Some("blue"));
-        assert_eq!(read.aliases, ["Standup"]);
-        assert!(read.url.is_none());
-        assert_eq!(read.links.len(), 1);
-        assert_eq!(read.links[0].target, "Plan");
-    }
-    #[test]
-    fn a_note_that_is_a_website_says_where_it_points() {
-        let read = note_at(
-            "Reading/Svelte.md".to_string(),
-            "---\nurl: https://svelte.dev/docs\ntitle: Svelte docs\n---\n\n# Svelte docs\n",
-        );
-        assert_eq!(read.url.as_deref(), Some("https://svelte.dev/docs"));
-    }
-    #[test]
-    fn a_note_says_which_picture_is_across_the_top_of_it() {
-        let read = note_at(
-            "Trips/Iceland.md".to_string(),
-            "---\ncover: assets/wide.jpg\ncover-position: 20\n---\n\n# Iceland\n",
-        );
-        assert_eq!(read.cover.as_deref(), Some("assets/wide.jpg"));
-        assert!(read.icon.is_none());
-        let read = note_at("Trips/Plan.md".to_string(), "# Plan\n\nWords.\n");
-        assert!(read.cover.is_none());
-    }
-    #[test]
-    fn a_note_that_says_nothing_yet_is_bare() {
-        let bare = |path: &str, body: &str| note_at(path.to_string(), body).bare;
-        assert!(bare("Plan.md", ""));
-        assert!(bare("Plan.md", "  \n\n\t\n"));
-        assert!(bare("Plan.md", "# Plan\n\n"));
-        assert!(bare("Trips/Plan.md", "## Plan ##\r\n\r\n"));
-        assert!(bare("Q1 costs.md", "# Q1: costs\n"));
-        assert!(bare("Plan.md", "---\nicon: rocket\ntitle: Plan\n---\n\n"));
-        assert!(bare("Plan.md", "---\ntitle: Plan\n---\n# Plan\n"));
-        assert!(!bare("Plan.md", "# Plan\n\nWords.\n"));
-        assert!(!bare("Plan.md", "# Another\n"));
-        assert!(!bare("Plan.md", "Plan\n"));
-        assert!(!bare("Plan.md", "# Plan\n- [ ] task\n"));
-        assert!(!bare("Plan.md", "#Plan\n"));
-    }
-    #[test]
-    fn a_website_carries_its_favicon_for_the_file_list() {
-        let read = shortcut_note(
-            "Reading/Svelte docs.url".to_string(),
-            "[InternetShortcut]\nURL=https://svelte.dev/docs\nOrden-Icon=https://svelte.dev/favicon.png\n",
-        );
-        assert_eq!(read.name, "Svelte docs.url");
-        assert_eq!(read.favicon.as_deref(), Some("https://svelte.dev/favicon.png"));
-        assert_eq!(read.address.as_deref(), Some("https://svelte.dev/docs"));
-        assert!(read.url.is_none());
-        assert!(read.icon.is_none());
-    }
-    #[test]
-    fn a_website_wears_the_icon_chosen_for_it() {
-        let read = shortcut_note(
-            "Svelte docs.url".to_string(),
-            "[InternetShortcut]\r\nURL=https://svelte.dev/\r\nOrden-Icon=data:image/png;base64,AA\r\nOrden-Chosen-Icon=rocket\r\nOrden-Chosen-Color=violet\r\n",
-        );
-        assert_eq!(read.icon.as_deref(), Some("rocket"));
-        assert_eq!(read.icon_color.as_deref(), Some("violet"));
-        assert_eq!(read.favicon.as_deref(), Some("data:image/png;base64,AA"));
-    }
-    #[test]
-    fn a_website_says_where_it_points_and_nothing_else_does() {
-        let webloc = shortcut_note(
-            "A.webloc".to_string(),
-            "<plist><dict><key>URL</key><string>https://a.example/?x=1&amp;y=2</string></dict></plist>",
-        );
-        assert_eq!(webloc.address.as_deref(), Some("https://a.example/?x=1&y=2"));
-        assert!(webloc.favicon.is_none());
-        let empty = shortcut_note("B.url".to_string(), "[InternetShortcut]\n");
-        assert!(empty.address.is_none());
-        assert!(note_at("Plan.md".to_string(), "# Plan\n").address.is_none());
-    }
-    #[test]
-    fn a_shortcut_with_no_mark_has_no_favicon() {
-        let bare =
-            shortcut_note("A.url".to_string(), "[InternetShortcut]\nURL=https://a.example/\n");
-        assert!(bare.favicon.is_none());
-        assert_eq!(
-            favicon_of("orden-icon=https://a.example/i.png").as_deref(),
-            Some("https://a.example/i.png")
-        );
-        assert!(favicon_of("Orden-Icon=   ").is_none());
-        assert!(favicon_of("URL=https://a.example/").is_none());
-    }
-    #[test]
-    fn a_notes_name_is_its_own_and_loses_only_its_extension() {
-        let dotted = note_at("Work/v1.2 plan.md".to_string(), "");
-        assert_eq!(dotted.name, "v1.2 plan");
-        assert_eq!(note_at("Idea.md".to_string(), "").name, "Idea");
-    }
-    fn targets(body: &str) -> Vec<String> {
-        links_in(body).into_iter().map(|one| one.target).collect()
-    }
-    #[test]
-    fn a_percent_before_a_wide_character_is_text() {
-        assert_eq!(decode("%€"), "%€");
-        assert_eq!(decode("a%€b"), "a%€b");
-        assert_eq!(decode("%😀 and more"), "%😀 and more");
-        assert_eq!(targets("see [x](%€) now"), vec!["%€"]);
-        assert_eq!(decode("My%20Note.md"), "My Note.md");
-        assert_eq!(decode("100%"), "100%");
-        assert_eq!(decode("%zz"), "%zz");
-        assert_eq!(decode("%2f"), "/");
-        assert_eq!(decode("%2F"), "/");
-        assert_eq!(decode("%+1"), "%+1");
-        assert_eq!(decode("%-1"), "%-1");
-    }
-    #[test]
-    fn finds_a_wikilink_in_every_spelling() {
-        assert_eq!(targets("see [[Other Note]] now"), vec!["Other Note"]);
-        assert_eq!(targets("[[Note|shown]]"), vec!["Note"]);
-        assert_eq!(targets("[[Note#Heading]]"), vec!["Note"]);
-        assert_eq!(targets("[[folder/Note.md]]"), vec!["folder/Note.md"]);
-        assert_eq!(targets("[[ Note ]]"), vec!["Note"]);
-    }
-    #[test]
-    fn reads_what_a_wikilink_says() {
-        let links = links_in("![[Note#Heading|shown]]");
-        assert_eq!(links.len(), 1);
-        assert_eq!(links[0].heading.as_deref(), Some("Heading"));
-        assert_eq!(links[0].alias.as_deref(), Some("shown"));
-        assert!(links[0].embed);
-        let block = links_in("[[Note#^abc123]]");
-        assert_eq!(block[0].block.as_deref(), Some("abc123"));
-        assert_eq!(block[0].heading, None);
-    }
-    #[test]
-    fn an_empty_link_an_anchor_an_escape_or_code_is_no_link() {
-        assert!(targets("[[]]").is_empty());
-        assert!(targets("[[a]b]]").is_empty());
-        assert!(targets("[[|only an alias]]").is_empty());
-        let links = links_in("[[#Heading]]");
-        assert_eq!(links[0].target, "");
-        assert_eq!(links[0].heading.as_deref(), Some("Heading"));
-        assert!(targets("\\[[Note]]").is_empty());
-        assert!(targets("write `[[Note]]` to link").is_empty());
-        assert_eq!(targets("```\n[[Note]]\n```\n[[Real]]"), vec!["Real"]);
-        assert_eq!(targets("`` ` [[Note]] `` [[Real]]"), vec!["Real"]);
-        assert_eq!(targets("\\` [[Note]] `b`"), vec!["Note"]);
-        assert!(targets("\\\\` [[Note]] `b`").is_empty());
-        assert_eq!(targets("`a\\` [[Note]] `b`"), vec!["Note"]);
-        assert!(targets("`` `[[Plan]]`").is_empty());
-        assert_eq!(targets("`` [[Plan]]"), vec!["Plan"]);
-        assert_eq!(targets("` [[Note]]"), vec!["Note"]);
-        assert!(links_in("[[#^]]").is_empty());
-    }
-    #[test]
-    fn a_fence_closes_only_on_its_own_mark() {
-        let tilde = "```\n~~~\n```\n\nSee [[Plan]]\n- [ ] call Bob\n";
-        assert_eq!(targets(tilde), vec!["Plan"]);
-        assert_eq!(prose(tilde, 0).tasks.len(), 1);
-        assert_eq!(targets("````md\n```\n````\n[[Plan]]"), vec!["Plan"]);
-        assert_eq!(targets("```a`b\n[[Plan]]"), vec!["Plan"]);
-        let shown = "~~~md\n```js\n- [ ] example\n[[Example]]\n```\n~~~\n[[Real]]\n";
-        assert_eq!(targets(shown), vec!["Real"]);
-        assert!(prose(shown, 0).tasks.is_empty());
-    }
-    #[test]
-    fn a_fence_in_the_front_matter_opens_no_code() {
-        let read = note_at(
-            "Fenced.md".to_string(),
-            "---\nscript: |\n  ```\nup: \"[[Up]]\"\n---\n- [ ] t [[L]]\n",
-        );
-        let targets: Vec<&str> = read.links.iter().map(|one| one.target.as_str()).collect();
-        assert_eq!(targets, ["Up", "L"]);
-        assert_eq!(read.tasks.len(), 1);
-        assert_eq!(read.tasks[0].text, "t [[L]]");
-    }
-    #[test]
-    fn a_link_in_a_quoted_front_matter_value_is_read_the_way_the_value_means_it() {
-        let read = note_at(
-            "Quoted.md".to_string(),
-            "---\nup: '[[Bob''s plan#It''s|Bob''s]] \"x\"'\nby: \"[[A \\\"B\\\"]] [x](C%20\\\\D.md)\"\nnot: '[[open''s]]\n---\n[[Bob''s]]\n",
-        );
-        let said: Vec<(&str, Option<&str>, Option<&str>)> = read
-            .links
-            .iter()
-            .map(|one| (one.target.as_str(), one.heading.as_deref(), one.alias.as_deref()))
-            .collect();
-        assert_eq!(
-            said,
-            [
-                ("Bob's plan", Some("It's"), Some("Bob's")),
-                ("A \"B\"", None, None),
-                ("C \\D.md", None, Some("x")),
-                ("open''s", None, None),
-                ("Bob''s", None, None),
-            ]
-        );
-    }
-    #[test]
-    fn code_in_quotes_items_and_indents_holds_nothing() {
-        let quoted = "> ```\n> [[Example]]\n> - [ ] example\n> ```\n\n[[Real]]\n";
-        assert_eq!(targets(quoted), vec!["Real"]);
-        assert!(prose(quoted, 0).tasks.is_empty());
-        let indented =
-            "Words.\n\n    [[Example]]\n    - [ ] example\n    # Not a heading\n\n[[Real]]\n";
-        assert_eq!(targets(indented), vec!["Real"]);
-        assert!(prose(indented, 0).tasks.is_empty());
-        let item = "- a\n  ```\n  [[Example]]\n  # Not a heading\n  ```\n- [[Real]]\n";
-        assert_eq!(targets(item), vec!["Real"]);
-        assert!(headings_in(item).is_empty());
-        let tasks = prose(
-            "- [ ] one\n    - [ ] two\n\t- [ ] three\n- item\n  - [ ] four\n\n  - [ ] five\n",
-            0,
-        )
-        .tasks;
-        let texts: Vec<&str> = tasks.iter().map(|task| task.text.as_str()).collect();
-        assert_eq!(texts, ["one", "two", "three", "four", "five"]);
-    }
-    #[test]
-    fn blanking_code_keeps_the_line_the_same_length() {
-        let line = "a `b c` d";
-        assert_eq!(without_code(line).chars().count(), line.chars().count());
-    }
-    #[test]
-    fn an_internal_markdown_link_counts_and_a_web_one_does_not() {
-        assert_eq!(targets("see [the note](notes/Other.md) here"), vec!["notes/Other.md"]);
-        assert!(targets("[x](https://x.dev) [y](mailto:a@b.dev)").is_empty());
-        assert!(targets("[y](//x.dev/a)").is_empty());
-    }
-    #[test]
-    fn an_escaped_hash_is_part_of_the_name() {
-        let links = links_in("[S](C%23.md#a%20b)");
-        assert_eq!(links[0].target, "C#.md");
-        assert_eq!(links[0].heading.as_deref(), Some("a b"));
-        assert_eq!(targets("[S](Why%3F.md)"), vec!["Why?.md"]);
-        assert_eq!(targets("[S](a%2520b.md)"), vec!["a%20b.md"]);
-        assert_eq!(decode("a%20b%"), "a b%");
-        assert_eq!(decode("%FF.md"), "%FF.md");
-        assert_eq!(links_in("[S](a.md#^b1)")[0].block.as_deref(), Some("b1"));
-    }
-    #[test]
-    fn the_walk_agrees_with_links_ts() {
-        assert_eq!(targets("[x]([[a]])"), vec!["[[a]]"]);
-        assert!(targets("[x](http://a/[[b]])").is_empty());
-        assert_eq!(targets("[[\\]](x)"), vec!["\\"]);
-        assert_eq!(targets("| [[a\\|b]] |"), vec!["a"]);
-        assert_eq!(links_in("[[a\\|b]]")[0].alias.as_deref(), Some("b"));
-        assert!(targets("[x](a\u{FEFF}b.md)").is_empty());
-        assert_eq!(targets("[x](a\u{85}b.md)"), vec!["a\u{85}b.md"]);
     }
     #[test]
     fn a_line_of_brackets_is_read_once() {
@@ -1245,41 +944,10 @@ mod tests {
         assert_eq!(of("[a\\]b]")[0], Some(5));
     }
     #[test]
-    fn a_markdown_link_holds_balanced_parentheses_and_brackets() {
-        assert_eq!(targets("[x](a%20(1).md)"), vec!["a (1).md"]);
-        assert_eq!(targets("[x](a(1).md)"), vec!["a(1).md"]);
-        assert_eq!(targets("[x](a((1)).md)"), vec!["a((1)).md"]);
-        assert_eq!(targets("[x](a(1).md \"t\") [y](b.md)"), vec!["a(1).md", "b.md"]);
-        assert_eq!(targets("[x](a\\(1.md)"), vec!["a(1.md"]);
-        assert!(targets("[x](a(1.md)").is_empty());
-        assert_eq!(targets("[x](a)1).md)"), vec!["a"]);
-        assert_eq!(links_in("[a[b]c](d.md)")[0].alias.as_deref(), Some("a[b]c"));
-        assert_eq!(links_in("[a\\]b](d.md)")[0].alias.as_deref(), Some("a\\]b"));
-        assert_eq!(links_in("[a[b](d.md)")[0].alias.as_deref(), Some("b"));
-        assert_eq!(targets("[a[b](c.md)d](e.md)"), vec!["c.md"]);
-        let image = links_in("[![i](p.png)](e.md)");
-        assert_eq!(image.len(), 2);
-        assert_eq!((image[0].target.as_str(), image[0].embed), ("e.md", false));
-        assert_eq!((image[1].target.as_str(), image[1].embed), ("p.png", true));
-        let wiki = links_in("[[a]](b.md)");
-        assert_eq!(wiki.len(), 1);
-        assert_eq!(wiki[0].kind, "wikilink");
-        assert_eq!(targets("[x [[a]] y](b.md)"), vec!["a"]);
-        assert!(targets("[x](a b.md)").is_empty());
-        assert!(targets("[x](<a<b>)").is_empty());
-        assert!(!links_in("\\![x](a.md)")[0].embed);
-        assert!(links_in(&format!("[a]({}", "(".repeat(100_000))).is_empty());
-    }
-    #[test]
-    fn a_markdown_target_is_read_as_written() {
-        let links = links_in("[x](My%20Note.md#a-heading)");
-        assert_eq!(links[0].target, "My Note.md");
-        assert_eq!(links[0].heading.as_deref(), Some("a-heading"));
-        assert_eq!(targets("[x](<My Note.md>)"), vec!["My Note.md"]);
-        assert_eq!(targets("[x](Note.md \"A title\")"), vec!["Note.md"]);
-        assert_eq!(targets("[[A]] and [[B|b]] and ![[C]]"), vec!["A", "B", "C"]);
-        assert!(links_in(&"[a](".repeat(5_000)).is_empty());
-        assert!(links_in(&"[[a".repeat(5_000)).is_empty());
+    fn brackets_that_never_close_are_read_once() {
+        for opened in ["[a](", "[[a", "("] {
+            assert!(links_in(&format!("[a]({}", opened.repeat(5_000))).is_empty());
+        }
     }
     #[test]
     fn a_link_longer_than_any_link_is_not_one() {
@@ -1300,9 +968,6 @@ mod tests {
         let read = prose(&body, 0);
         assert_eq!(read.links.len(), super::MOST_LINKS);
         assert_eq!(read.headings, vec!["Later"]);
-        let links = links_in("first\nsecond [[Note]] third");
-        assert_eq!(links[0].line, 1);
-        assert_eq!(links[0].text, "second [[Note]] third");
     }
     #[test]
     fn the_headings_of_a_note_are_the_table_both_sides_read() {
@@ -1316,229 +981,17 @@ mod tests {
         }
     }
     #[test]
-    fn a_shortcut_to_an_address_that_is_not_a_web_page_points_nowhere() {
-        for url in ["file:///etc/passwd", "javascript:alert(1)", "http://tauri.localhost/x"] {
-            let read =
-                shortcut_note("A.url".to_string(), &format!("[InternetShortcut]\nURL={url}\n"));
-            assert!(read.address.is_none(), "{url}");
-        }
-        let other = shortcut_note(
-            "A.url".to_string(),
-            "[Other]\nURL=https://b.example/\n[InternetShortcut]\nURL=https://a.example/\n",
-        );
-        assert_eq!(other.address.as_deref(), Some("https://a.example/"));
-        let source = shortcut_note(
-            "A.url".to_string(),
-            "[InternetShortcut]\nURL=view-source:https://a.example/\n",
-        );
-        assert_eq!(source.address.as_deref(), Some("view-source:https://a.example/"));
-    }
-    #[test]
-    fn a_label_before_a_word_and_one_character_is_read_as_words() {
-        for line in ["[Todo]: Chapter 3", "[Todo]: Chapter \"", "[Todo]: Chapter é"] {
-            assert!(links_in(line).is_empty(), "{line}");
-        }
-    }
-    #[test]
-    fn counts_definitions_pictures_in_a_label_and_labels_over_two_lines_but_not_html_or_maths() {
-        let links = prose("Intro [one](One.md) and a picture link [![chart](chart.png)](Two.md).\n\nA label that [runs over\na line](Three.md) ends here.\n\n[four]: Four.md \"The fourth\"\n[^note]: Not.md\n[web]: https://example.com\n\n<!-- [hidden](Hidden1.md) -->\n\n<pre>\n[hidden](Hidden2.md)\n</pre>\n\n$$\n[hidden](Hidden3.md)\n$$\n\nInline $[hidden](Hidden4.md)$ maths and a comment <!-- [hidden](Hidden5.md) --> here, and [[Five]].\n\nCosts $5 and [six](Six.md) $10.\n", 0).links;
-        let targets: Vec<&str> = links.iter().map(|one| one.target.as_str()).collect();
-        assert_eq!(
-            targets,
-            ["One.md", "Two.md", "chart.png", "Three.md", "Four.md", "Five", "Six.md"]
-        );
-        assert_eq!(links[3].line, 2);
-        assert_eq!(links[4].alias.as_deref(), Some("four"));
-    }
-    #[test]
-    fn a_note_that_holds_a_base_says_so() {
-        let holds = |body: &str| note_at("Dash.md".to_string(), body).bases;
-        assert!(holds("# Dash\n\n```base\nviews: []\n```\n"));
-        assert!(holds("> ~~~~ base\n> views: []\n> ~~~~\n"));
-        assert!(!holds("# Dash\n\n```baseball\n```\n"));
-        assert!(!holds("# Dash\n\nbase\n"));
-    }
-    #[test]
-    fn a_block_name_ends_a_line_and_starts_a_word() {
-        assert_eq!(block_id_of("Some paragraph. ^abc123").as_deref(), Some("abc123"));
-        assert_eq!(block_id_of("^on-its-own").as_deref(), Some("on-its-own"));
-        assert_eq!(block_id_of("a^b"), None);
-        assert_eq!(block_id_of("^abc in the middle"), None);
-        assert_eq!(block_id_of("x^2^ is a superscript"), None);
-    }
-    #[test]
-    fn reads_the_icon_a_canvas_wears() {
-        let read = canvas_note(
-            "boards/Board.canvas".to_string(),
-            r#"{"nodes":[],"edges":[],"orden":{"version":1,"icon":"rocket"}}"#,
-        );
-        assert_eq!(read.icon.as_deref(), Some("rocket"));
-        assert_eq!(read.name, "Board.canvas");
-        assert_eq!(read.path, "boards/Board.canvas");
-    }
-    #[test]
-    fn a_canvas_that_says_nothing_wears_nothing() {
-        let plain = canvas_note("Board.canvas".to_string(), r#"{"nodes":[],"edges":[]}"#);
-        assert_eq!(plain.icon, None);
-        let blank =
-            canvas_note("Board.canvas".to_string(), r#"{"nodes":[],"orden":{"icon":"   "}}"#);
-        assert_eq!(blank.icon, None);
-        let broken = canvas_note("Board.canvas".to_string(), "not json");
-        assert_eq!(broken.icon, None);
-        assert!(broken.links.is_empty());
-    }
-    #[test]
-    fn a_card_that_names_a_file_is_a_link_out_of_the_canvas() {
-        let read = canvas_note(
-            "Board.canvas".to_string(),
-            concat!(
-                r##"{"nodes":["##,
-                r##"{"id":"a","type":"file","file":"Plan.md"},"##,
-                r##"{"id":"b","type":"file","file":"Plan.md","subpath":"#Later"},"##,
-                r##"{"id":"c","type":"file","file":"Plan.md","subpath":"#^abc123"},"##,
-                r##"{"id":"d","type":"text","text":"[[Not a link out of here]]"}"##,
-                r##"],"edges":[]}"##
-            ),
-        );
-        let targets: Vec<&str> = read.links.iter().map(|link| link.target.as_str()).collect();
-        assert_eq!(targets, vec!["/Plan.md", "/Plan.md", "/Plan.md"]);
-        assert_eq!(read.links[0].heading, None);
-        assert_eq!(read.links[1].heading.as_deref(), Some("Later"));
-        assert_eq!(read.links[2].block.as_deref(), Some("abc123"));
-        assert!(read.headings.is_empty());
-    }
-    #[test]
-    fn a_card_without_its_own_name_or_a_file_links_nowhere_and_spoils_no_other_card() {
-        let read = canvas_note(
-            "Board.canvas".to_string(),
-            concat!(
-                r##"{"nodes":["##,
-                r##"{"type":"file","file":"Unnamed.md"},"##,
-                r##"{"id":"","type":"file","file":"Blank.md"},"##,
-                r##"{"id":"b","type":"file","file":"","subpath":"#x"},"##,
-                r##"{"id":"c","type":"file","file":"Plan.md","subpath":5},"##,
-                r##"{"id":"d","type":"file","file":"Goal.md","x":"far"}"##,
-                r##"],"edges":[]}"##
-            ),
-        );
-        let targets: Vec<&str> = read.links.iter().map(|link| link.target.as_str()).collect();
-        assert_eq!(targets, vec!["/Plan.md", "/Goal.md"]);
-        assert_eq!(read.links[0].heading, None);
-    }
-    #[test]
-    fn the_index_keeps_each_tag_once_folded_and_without_the_hash() {
-        assert_eq!(
-            note_tags("#Work/Orden twice: #work/orden and #plans"),
-            vec!["work/orden".to_string(), "plans".to_string()]
-        );
-        assert!(note_tags("nothing here").is_empty());
-    }
-    #[test]
-    fn a_canvas_carries_no_tags() {
-        let read = canvas_note(
-            "Board.canvas".to_string(),
-            r##"{"nodes":[{"id":"a","type":"text","text":"#work"}],"edges":[]}"##,
-        );
-        assert!(read.tags.is_empty());
-    }
-    #[test]
-    fn a_note_carries_its_task_lines_and_the_sections_above_them() {
-        let read = note_at(
-            "Errands.md".to_string(),
-            "# Home\n- [ ] Water the plants 📅 2026-10-04\n## Kitchen\n  - [/] Descale\n# Bank\n1. [x] Call ✅ 2026-10-01\n",
-        );
-        let tasks: Vec<_> = read
-            .tasks
-            .iter()
-            .map(|one| (one.line, one.indent, one.mark, one.text.as_str(), one.section.join(" > ")))
-            .collect();
-        assert_eq!(
-            tasks,
-            [
-                (1, 0, ' ', "Water the plants 📅 2026-10-04", "Home".to_string()),
-                (3, 2, '/', "Descale", "Home > Kitchen".to_string()),
-                (5, 0, 'x', "Call ✅ 2026-10-01", "Bank".to_string()),
-            ]
-        );
-    }
-    #[test]
-    fn front_matter_holds_no_headings_or_block_names() {
-        let read = note_at(
-            "Bug.md".to_string(),
-            "---\nstatus: open\n# a comment\nnote: Later ^idea\n---\n# Real\nLater ^idea\n",
-        );
-        assert_eq!(read.headings, vec!["Real".to_string()]);
-        assert_eq!(read.blocks, vec!["idea".to_string()]);
-    }
-    #[test]
-    fn front_matter_is_raw_and_code_holds_no_tasks() {
-        let read = note_at(
-            "Bug.md".to_string(),
-            "---\nstatus: open\n# a comment\n---\n```\n- [ ] not a task\n```\n- [ ] a task\n",
-        );
-        assert_eq!(read.front.as_deref(), Some("status: open\n# a comment"));
-        assert_eq!(read.tasks.len(), 1);
-        assert_eq!(read.tasks[0].line, 7);
-        assert!(read.tasks[0].section.is_empty());
-        let plain = note_at("Plain.md".to_string(), "- [ ] one\r\n");
-        assert!(plain.front.is_none());
-        assert_eq!(plain.tasks[0].text, "one");
-        let crlf = note_at("Win.md".to_string(), "---\r\na: 1\r\n---\r\n");
-        assert_eq!(crlf.front.as_deref(), Some("a: 1"));
-    }
-    #[test]
     fn a_task_line_is_kept_to_a_length() {
         let long = format!("- [ ] {}", "é".repeat(LONGEST_TASK + 10));
         let read = note_at("Long.md".to_string(), &long);
         assert_eq!(read.tasks[0].text.chars().count(), LONGEST_TASK);
     }
     #[test]
-    fn a_task_carries_its_description_and_its_comments() {
-        let note = [
-            "- [ ] Call the bank",
-            "  Their number is on the back.",
-            "  And a second line.",
-            "",
-            "  - [ ] Find the old card",
-            "    - a note under the sub-task",
-            "  - Called, no answer.",
-            "    - a bullet inside the comment",
-            "  - Called again.",
-            "- [ ] Water the plants",
-            "Lazy words at the margin belong to nobody.",
-            "- [ ] Pay rent",
-            "  - [ ] One step",
-            "  Words after a step are not the description.",
-            "## Next",
-            "  Under a heading, nobody.",
-        ]
-        .join("\n");
-        let read = note_at("Errands.md".to_string(), &note);
-        let tasks: Vec<_> = read
-            .tasks
-            .iter()
-            .map(|one| (one.text.as_str(), one.description.as_deref(), one.comments))
-            .collect();
-        assert_eq!(
-            tasks,
-            [
-                ("Call the bank", Some("Their number is on the back."), 2),
-                ("Find the old card", None, 1),
-                ("Water the plants", None, 0),
-                ("Pay rent", None, 0),
-                ("One step", None, 0),
-            ]
-        );
-    }
-    #[test]
-    fn a_description_is_kept_to_a_length_and_code_is_none() {
+    fn a_description_is_kept_to_a_length() {
         let long = format!("- [ ] a\n  {}\n", "é".repeat(LONGEST_DESCRIPTION + 5));
         let read = note_at("Long.md".to_string(), &long);
         let kept = read.tasks[0].description.as_deref().unwrap_or_default();
         assert_eq!(kept.chars().count(), LONGEST_DESCRIPTION);
-        let code =
-            note_at("Code.md".to_string(), "- [ ] a\n  ```\n  not words\n  ```\n  words\r\n");
-        assert_eq!(code.tasks[0].description.as_deref(), Some("words"));
     }
     #[test]
     fn a_stamp_says_the_size_and_the_times() {
@@ -1584,6 +1037,7 @@ mod tests {
             .map(|one| (one.rel.to_string_lossy().replace('\\', "/"), one.mark.clone()))
             .collect();
         let mut in_index: Vec<&str> = indexed.notes.iter().map(|one| one.path.as_str()).collect();
+        in_index.extend(indexed.webs.iter().map(|one| one.path.as_str()));
         in_index.extend(indexed.files.iter().map(String::as_str));
         in_index.sort_unstable();
         in_index.dedup();

@@ -11,7 +11,7 @@ use crate::matcher::{Ended, Hit, Matcher, Note};
 use crate::query::Query;
 use crate::turn::{Asked, Turn};
 use orden_base::mark::mark_of;
-use orden_base::paths::{is_markdown, is_shortcut, relative_to, walked_in_spaces};
+use orden_base::paths::{is_markdown, relative_to, walked_in_spaces};
 use orden_notes::notes::words_of;
 use orden_notes::space_watch::{says_gone, space_files};
 
@@ -239,8 +239,7 @@ fn left_out(relative: &str, excluded: &HashSet<&str>) -> bool {
 fn notes_in(dir: &Path) -> Result<(Vec<PathBuf>, Ended), String> {
     let walked = space_files(dir)?;
     let paths = walked.files.into_iter().map(|one| dir.join(one.rel));
-    let mut notes: Vec<PathBuf> =
-        paths.filter(|path| is_markdown(path) || is_shortcut(path)).collect();
+    let mut notes: Vec<PathBuf> = paths.filter(|path| is_markdown(path)).collect();
     notes.sort();
     Ok((notes, if walked.unread { Ended::Unread } else { Ended::Whole }))
 }
