@@ -86,6 +86,16 @@ interface Done {
   freed?: readonly string[]
   placed?: Placed
 }
+export interface Candidates {
+  words: readonly string[]
+  authors: readonly Who[] | null
+  pinned: boolean
+  mentions: boolean
+  replies: boolean
+  since: number
+  until: number
+  before: number
+}
 const MOST_MESSAGES = 1000
 const MOST_PAGE_BYTES = 4 * 1024 * 1024
 const MOST_CANDIDATES = 1000
@@ -207,7 +217,7 @@ export class ChatLog implements DurableObject {
     if (ask === 'message') return Response.json({ message: this.messageById(query.get('id')) })
     if (ask === 'search') {
       const hides = await blockedBy(this.env, person)
-      return Response.json({ messages: this.candidates(await request.json(), hides) })
+      return Response.json(this.candidates(await request.json(), hides))
     }
     if (!person) return new Response('nobody', { status: 400 })
     switch (ask) {
@@ -659,34 +669,32 @@ export class ChatLog implements DurableObject {
       return [none]
     })
   }
-  candidates(asked: unknown, hides: ReadonlySet<Who>): Message[] {
-    const words = (
-      Array.isArray((asked as { words?: unknown } | null)?.words) ? (asked as { words: unknown[] }).words : []
-    )
-      .filter((one): one is string => typeof one === 'string')
-      .flatMap((one) => one.split(/[^\p{L}\p{N}]+/u))
-      .filter(Boolean)
-      .slice(0, 20)
-    const rows = words.length
-      ? this.sql
-          .exec<{ json: string }>(
-            `select m.json from messages m
-              where m.deleted = 0 and m.seq in (select rowid from words where words match ?)
-              order by m.seq desc limit ?`,
-            words.map((one) => `"${one.replaceAll('"', '')}"*`).join(' '),
-            MOST_CANDIDATES,
-          )
-          .toArray()
-      : this.sql
-          .exec<{ json: string }>(
-            'select json from messages where deleted = 0 order by seq desc limit ?',
-            MOST_CANDIDATES,
-          )
-          .toArray()
-    return this.seenWithout(
-      rows.flatMap((row) => messageOf(JSON.parse(row.json)) ?? []),
-      hides,
-    )
+  candidates({ words, authors, since, until, before, ...only }: Candidates, hides: ReadonlySet<Who>) {
+    const parts = words.flatMap((one) => one.split(/[^\p{L}\p{N}]+/u)).filter(Boolean)
+    const said = parts.slice(0, 20).map((one) => `"${one}"*`)
+    const rows = this.sql
+      .exec<{ seq: number; json: string }>(
+        `select m.seq, m.json from messages m
+          where m.deleted = 0 and m.seq < ? and m.at >= ? and m.at < ?
+            ${only.pinned ? "and json_extract(m.json, '$.pinned')" : ''}
+            ${only.mentions ? "and json_array_length(m.json, '$.mentions') > 0" : ''}
+            ${only.replies ? 'and m.parent is not null' : ''}
+            ${authors ? 'and m.author in (select value from json_each(?))' : ''}
+            ${said.length ? 'and m.seq in (select rowid from words where words match ?)' : ''}
+          order by m.seq desc limit ?`,
+        before,
+        since,
+        until,
+        ...(authors ? [JSON.stringify(authors)] : []),
+        ...(said.length ? [said.join(' ')] : []),
+        MOST_CANDIDATES,
+      )
+      .toArray()
+    const messages = rows.flatMap((row) => messageOf(JSON.parse(row.json)) ?? [])
+    return {
+      messages: this.seenWithout(messages, hides),
+      next: rows.length === MOST_CANDIDATES ? rows.at(-1)?.seq : undefined,
+    }
   }
   private chatId(): string | null {
     return this.started() ? readMeta(this.sql, 'chat') : null
