@@ -1,14 +1,12 @@
 use orden_base::Held as _;
 use std::ffi::OsStr;
-use std::fs::File;
-use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, Url};
 
 use orden_base::kept::Kept;
-use orden_base::paths::{a_space, cannot, data_dir, folded, is_markdown, is_pdf, same_path};
+use orden_base::paths::{a_space, data_dir, folded, is_markdown, is_pdf, same_bytes, same_path};
 use orden_notes::space_watch::space_files;
 
 const LONGEST: usize = 32 * 1024;
@@ -132,23 +130,6 @@ fn same_in(root: &Path, pdf: &Path) -> Option<PathBuf> {
             && one.metadata().is_ok_and(|meta| meta.len() == size)
             && same_bytes(one, pdf).unwrap_or(false)
     })
-}
-fn same_bytes(one: &Path, other: &Path) -> Result<bool, String> {
-    let open = |path: &Path| {
-        File::open(path).map(BufReader::new).map_err(|error| cannot("read", path, &error))
-    };
-    let (mut one_read, mut other_read) = (open(one)?, open(other)?);
-    let (mut ours, mut theirs) = ([0u8; 8 * 1024], [0u8; 8 * 1024]);
-    loop {
-        let got = one_read.read(&mut ours).map_err(|error| cannot("read", one, &error))?;
-        if got == 0 {
-            let mut rest = [0u8; 1];
-            return Ok(other_read.read(&mut rest).is_ok_and(|more| more == 0));
-        }
-        if other_read.read_exact(&mut theirs[..got]).is_err() || ours[..got] != theirs[..got] {
-            return Ok(false);
-        }
-    }
 }
 #[cfg(test)]
 mod tests {

@@ -190,7 +190,6 @@ export const ELSEWHERE: readonly string[] = [
   'pass_stretch',
   'path_exists',
   'path_taken',
-  'pdf_supported',
   'print_page',
   'pty_busy',
   'pty_detach',
