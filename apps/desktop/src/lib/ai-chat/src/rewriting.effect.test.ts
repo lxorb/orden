@@ -1,13 +1,17 @@
 import { EditorState, EditorView, SharedDoc, sharing } from '@orden/editor'
 import { expect, test, vi } from 'vitest'
 
-const completed = vi.hoisted(() => ({ count: 0, stream: (_: string): void => undefined }))
+const completed = vi.hoisted(() => ({
+  count: 0,
+  stream: (_: string): void => undefined,
+  end: (_?: Error): void => undefined,
+}))
 vi.mock('../../ai-providers/src/api', async (original) => ({
   ...(await original<typeof import('../../ai-providers/src/api')>()),
   complete: ({ stream }: { stream: (piece: string) => void }) => {
     completed.count++
     completed.stream = stream
-    return new Promise(() => undefined)
+    return new Promise<void>((done, failed) => (completed.end = (error) => (error ? failed(error) : done())))
   },
   ai: { providerFor: () => ({ id: 'p', model: 'm' }) },
 }))
@@ -31,19 +35,33 @@ function viewOf(doc: string, from: number, to: number): EditorView {
     state: EditorState.create({ doc, selection: { anchor: from, head: to }, extensions: sharing() }),
   })
 }
-test('a rewrite taken after the note changed above its words replaces those words', () => {
-  const view = viewOf('Notes. A heron stands still. The end.', 7, 28)
+async function rewritten(view: EditorView, words: string, error?: Error): Promise<void> {
   rewriting.show(view)
-  rewriting.after = 'A heron waits.'
+  rewriting.run('shorter')
+  completed.stream(words)
+  completed.end(error)
+  await vi.waitFor(() => expect(rewriting.running).toBe(false))
+}
+test('a rewrite cut short is not put in place of the words it was made from', async () => {
+  const view = viewOf('Notes. A heron stands still. The end.', 7, 28)
+  await rewritten(view, 'A heron', new Error('Length limit'))
+  rewriting.accept()
+  expect(view.state.doc.toString()).toBe('Notes. A heron stands still. The end.')
+  expect(rewriting.trouble).toBe('Length limit')
+  rewriting.close()
+  view.destroy()
+})
+test('a rewrite taken after the note changed above its words replaces those words', async () => {
+  const view = viewOf('Notes. A heron stands still. The end.', 7, 28)
+  await rewritten(view, 'A heron waits.')
   view.dispatch({ changes: { from: 0, insert: 'Synced from the phone. ' } })
   rewriting.accept()
   expect(view.state.doc.toString()).toBe('Synced from the phone. Notes. A heron waits. The end.')
   view.destroy()
 })
-test('a rewrite whose words are gone from the note replaces nothing, and says so', () => {
+test('a rewrite whose words are gone from the note replaces nothing, and says so', async () => {
   const view = viewOf('Notes. A heron stands still. The end.', 7, 28)
-  rewriting.show(view)
-  rewriting.after = 'A heron waits.'
+  await rewritten(view, 'A heron waits.')
   view.dispatch({ changes: { from: 7, to: 28, insert: 'An egret flew off.' } })
   rewriting.accept()
   expect(view.state.doc.toString()).toBe('Notes. An egret flew off. The end.')

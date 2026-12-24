@@ -2,6 +2,7 @@ import { unawaited } from '@orden/contracts'
 import { invoke, isDesktop } from '../../../platform/src/api'
 import type { Ask } from '../complete'
 import { KINDS, type LocalKind } from '../kinds'
+import { cutShort } from '../providers'
 import { ai } from '../store.svelte'
 import { nameIn } from '../vault/shelf'
 import type { Heard } from './heard'
@@ -43,7 +44,8 @@ export async function askLocal(ask: Ask & { provider: { kind: LocalKind } }): Pr
   let answer = ''
   let done: (end: Ending) => void = () => undefined
   const ended = new Promise<Ending>((resolve) => (done = resolve))
-  const line = ({ text = '', ended, ...rest }: Heard) => {
+  const line = ({ text = '', ...rest }: Heard) => {
+    const { ended } = rest
     Object.assign(heard, rest)
     if (rest.limit) plans.heard(login, rest.limit)
     if (text) {
@@ -65,7 +67,7 @@ export async function askLocal(ask: Ask & { provider: { kind: LocalKind } }): Pr
     const end = await ended
     if (end.stopped || signal?.aborted) throw stopped()
     if (heard.signedOut) plans.signedOut(login)
-    const trouble = troubleOf(kind, heard, end, !!answer)
+    const trouble = troubleOf(kind, heard, end, !!answer) ?? (heard.ended === 'end' ? null : cutShort(''))
     if (trouble) throw new Error(trouble)
     return answer
   } finally {
