@@ -1,71 +1,19 @@
-import { describe, expect, test } from 'vitest'
-import { linkDelay, pollDelay, roomDelay } from './backoff'
+import { expect, test } from 'vitest'
+import { linkDelay, passing, pollDelay, roomDelay } from './backoff'
 
 const SECOND = 1000
-describe('how often syncing looks for changes', () => {
-  test('never returns something a timer cannot use', () => {
-    for (const quiet of [0, 1, 5, 8, 40, 1000]) {
-      for (const hidden of [false, true]) {
-        const delay = pollDelay(quiet, hidden)
-        expect(Number.isFinite(delay), `${quiet}/${hidden}`).toBe(true)
-        expect(delay).toBeGreaterThan(0)
-      }
-    }
-  })
+test('syncing looks less often the longer nothing changes, and far less often out of sight', () => {
+  expect([0, 1, 2, 3, 99].map((quiet) => pollDelay(quiet, false) / SECOND)).toEqual([20, 40, 80, 120, 120])
+  expect([pollDelay(0, true), pollDelay(99, true)]).toEqual([20 * SECOND, 600 * SECOND])
 })
-describe('how long a room waits before trying again', () => {
-  test('never returns something a timer cannot use', () => {
-    for (const tries of [0, 1, 2, 9, 60, 5000]) {
-      for (const spread of [0, 0.5, 1]) {
-        const delay = roomDelay(tries, spread)
-        expect(Number.isFinite(delay), `${tries}/${spread}`).toBe(true)
-        expect(delay).toBeGreaterThan(0)
-      }
-    }
-  })
+test('a room is tried again after twice the wait each time, up to 20 seconds, spread so that not all come at once', () => {
+  expect([0, 1, 2, 3, 20, 5000].map((tries) => roomDelay(tries, 0.5))).toEqual([400, 400, 800, 1600, 20_000, 20_000])
+  expect([roomDelay(1, 0), roomDelay(1, 1)]).toEqual([280, 520])
 })
-describe('how long an online terminal waits before trying again', () => {
-  test('tries again in a quarter of a second, then doubles', () => {
-    expect([1, 2, 3, 4, 5].map((tries) => linkDelay(tries, false, 0.5))).toEqual([250, 500, 1000, 2000, 4000])
-  })
-  test('never waits more than five seconds while it is on screen', () => {
-    expect(linkDelay(6, false, 0.5)).toBe(5 * SECOND)
-    expect(linkDelay(400, false, 0.5)).toBe(5 * SECOND)
-    expect(linkDelay(400, false, 1)).toBeLessThanOrEqual(6.5 * SECOND)
-  })
-  test('waits as a room does while nobody can see it', () => {
-    expect(linkDelay(400, true, 0.5)).toBe(20 * SECOND)
-  })
-  test('never returns something a timer cannot use', () => {
-    for (const tries of [0, 1, 2, 9, 60, 5000]) {
-      for (const spread of [0, 0.5, 1]) {
-        const delay = linkDelay(tries, tries % 2 === 0, spread)
-        expect(Number.isFinite(delay), `${tries}/${spread}`).toBe(true)
-        expect(delay).toBeGreaterThan(0)
-      }
-    }
-  })
+test('an online terminal is tried again sooner, within 5 seconds in sight and as a room out of it', () => {
+  expect([1, 2, 3, 6, 5000].map((tries) => linkDelay(tries, false, 0.5))).toEqual([250, 500, 1000, 5000, 5000])
+  expect(linkDelay(5000, true, 0.5)).toBe(20 * SECOND)
 })
-test.each<[unknown, ...Parameters<typeof pollDelay>]>([
-  [20 * SECOND, 0, false],
-  [40 * SECOND, 1, false],
-  [80 * SECOND, 2, false],
-  [120 * SECOND, 3, false],
-  [120 * SECOND, 99, false],
-  [600 * SECOND, 99, true],
-  [20 * SECOND, 0, true],
-])('%j from %j', (expected, ...args) => {
-  expect(pollDelay(...args)).toBe(expected)
-})
-test.each<[unknown, ...Parameters<typeof roomDelay>]>([
-  [400, 1, 0.5],
-  [800, 2, 0.5],
-  [1600, 3, 0.5],
-  [3200, 4, 0.5],
-  [20 * SECOND, 20, 0.5],
-  [20 * SECOND, 400, 0.5],
-  [280, 1, 0],
-  [520, 1, 1],
-])('%j from %j', (expected, ...args) => {
-  expect(roomDelay(...args)).toBe(expected)
+test('only what a server may recover from is asked again', () => {
+  expect([400, 401, 404, 408, 425, 429, 500, 503].filter(passing)).toEqual([408, 425, 429, 500, 503])
 })

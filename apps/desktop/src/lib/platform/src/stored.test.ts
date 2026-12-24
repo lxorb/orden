@@ -1,7 +1,6 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import {
   forget,
   isBoolean,
@@ -16,131 +15,46 @@ import {
   stringList,
 } from './stored'
 
-describe('parsing what storage holds', () => {
-  test('reads plain JSON', () => {
-    expect(parsed('{"a":1}')).toEqual({ a: 1 })
-  })
-  test('answers null for nothing written', () => {
-    expect(parsed(null)).toBeNull()
-  })
-  test('answers null rather than throwing on a truncated entry', () => {
-    expect(parsed('{"a":')).toBeNull()
-    expect(parsed('')).toBeNull()
-  })
+afterEach(() => vi.unstubAllGlobals())
+test('what is not JSON reads as nothing', () => {
+  expect([parsed('{"a":1}'), parsed(null), parsed('{"a":'), parsed('')]).toEqual([{ a: 1 }, null, null, null])
 })
-describe('reading a key as the word it was written as', () => {
-  test('comes back as it went in', () => {
-    const store = new Map([['k', 'yes']])
-    vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null })
-    expect(storedText('k')).toBe('yes')
-    expect(storedText('missing')).toBeNull()
+test('a write says whether storage took it, and what is not there reads as nothing', () => {
+  const store = new Map([['list', '[1,2]']])
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (value.length > 8) throw new Error('quota exceeded')
+      store.set(key, value)
+    },
   })
-  test('survives a browser that refuses storage outright', () => {
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('site data is blocked')
-      },
-    })
-    expect(storedText('k')).toBeNull()
-  })
+  expect([keep('k', 'small'), keep('k', 'a value too long for this storage')]).toEqual([true, false])
+  expect([storedText('k'), stored('list'), storedText('missing'), stored('missing')]).toEqual([
+    'small',
+    [1, 2],
+    null,
+    null,
+  ])
 })
-describe('reading a key', () => {
-  test('comes back parsed', () => {
-    const store = new Map([['k', '[1,2]']])
-    vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null })
-    expect(stored('k')).toEqual([1, 2])
-    expect(stored('missing')).toBeNull()
-  })
-  test('survives a browser that refuses storage outright', () => {
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('site data is blocked')
-      },
-    })
-    expect(stored('k')).toBeNull()
-  })
-})
-describe('writing one down', () => {
-  test('says whether storage took it, and does not throw when it would not', () => {
-    const store = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      setItem: (key: string, value: string) => {
-        if (value.length > 8) throw new Error('quota exceeded')
-        store.set(key, value)
-      },
-      removeItem: (key: string) => store.delete(key),
-    })
-    expect(keep('k', 'small')).toBe(true)
-    expect(keep('k', 'a value too long for this storage')).toBe(false)
-    expect(store.get('k')).toBe('small')
-  })
-  test('and forgetting one is quiet whatever storage does', () => {
-    vi.stubGlobal('localStorage', {
-      removeItem: () => {
-        throw new Error('site data is blocked')
-      },
-    })
-    expect(() => forget('k')).not.toThrow()
-  })
-})
-const SOURCE = fileURLToPath(new URL('../../..', import.meta.url))
-function sourceFiles(directory: string, found: string[] = []): string[] {
-  for (const name of readdirSync(directory)) {
-    const path = join(directory, name)
-    if (statSync(path).isDirectory()) sourceFiles(path, found)
-    else if (/\.(ts|svelte)$/.test(name) && !name.endsWith('.test.ts')) found.push(path)
+test('a browser that refuses storage outright keeps nothing and throws nothing', () => {
+  const refuses = () => {
+    throw new Error('site data is blocked')
   }
-  return found
-}
-const HERE = join(import.meta.dirname, './stored.ts')
-function writesItself(): string[] {
-  const writing = /localStorage\.(setItem|removeItem|clear)\(/
-  return sourceFiles(SOURCE)
-    .filter((path) => path !== HERE)
-    .filter((path) => writing.test(readFileSync(path, 'utf8')))
-    .map((path) => path.slice(SOURCE.length).replace(/\\/g, '/'))
-    .sort()
-}
-describe('who writes to storage', () => {
-  test('is this module alone', () => {
-    expect(writesItself()).toEqual([])
-  })
+  vi.stubGlobal('localStorage', { getItem: refuses, setItem: refuses, removeItem: refuses })
+  expect([storedText('k'), stored('k'), keep('k', 'v')]).toEqual([null, null, false])
+  expect(() => forget('k')).not.toThrow()
 })
-const readsItself = (): string[] =>
-  sourceFiles(SOURCE)
-    .filter((path) => path !== HERE)
-    .filter((path) => readFileSync(path, 'utf8').includes('localStorage.getItem('))
-    .map((path) => path.slice(SOURCE.length).replace(/\\/g, '/'))
-    .sort()
-describe('who reads storage', () => {
-  test('is this module alone', () => {
-    expect(readsItself()).toEqual([])
-  })
+test('this file alone reads and writes storage', () => {
+  const root = join(import.meta.dirname, '../../..')
+  const touching = readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.(ts|svelte)$/.test(name) && !name.endsWith('.test.ts'))
+    .filter((name) => /localStorage\.(getItem|setItem|removeItem|clear)\(/.test(readFileSync(join(root, name), 'utf8')))
+  expect(touching.map((name) => name.replace(/\\/g, '/'))).toEqual(['lib/platform/src/stored.ts'])
 })
-describe('the checks', () => {
-  test('a record is an object that is neither null nor a list', () => {
-    expect(isRecord({})).toBe(true)
-    expect(isRecord(null)).toBe(false)
-    expect(isRecord([])).toBe(false)
-    expect(isRecord('x')).toBe(false)
-  })
-  test('a list of strings comes back whole, or not at all', () => {
-    expect(stringList(['a', 'b'])).toEqual(['a', 'b'])
-    expect(stringList([])).toEqual([])
-    expect(stringList(['a', 2])).toBeNull()
-    expect(stringList({ 0: 'a' })).toBeNull()
-    expect(stringList(null)).toBeNull()
-  })
-  test('a record drops the entries that do not fit and keeps the rest', () => {
-    expect(recordOf({ a: 'one', b: 2, c: 'three' }, isString)).toEqual({ a: 'one', c: 'three' })
-    expect(recordOf({ a: true, b: 'no' }, isBoolean)).toEqual({ a: true })
-    expect(recordOf(['a'], isString)).toEqual({})
-    expect(recordOf(null, isString)).toEqual({})
-  })
-  test('a number has to be a real one', () => {
-    expect(isNumber(3)).toBe(true)
-    expect(isNumber(Number.NaN)).toBe(false)
-    expect(isNumber(Number.POSITIVE_INFINITY)).toBe(false)
-    expect(isNumber('3')).toBe(false)
-  })
+test('a check takes only what it names, and a record drops the entries that do not fit', () => {
+  expect([{}, null, [], 'x'].map(isRecord)).toEqual([true, false, false, false])
+  expect([3, Number.NaN, Number.POSITIVE_INFINITY, '3'].map(isNumber)).toEqual([true, false, false, false])
+  expect([['a'], [], ['a', 2], { 0: 'a' }, null].map(stringList)).toEqual([['a'], [], null, null, null])
+  expect(recordOf({ a: 'one', b: 2, c: 'three' }, isString)).toEqual({ a: 'one', c: 'three' })
+  expect([recordOf({ a: true, b: 'no' }, isBoolean), recordOf(['a'], isString)]).toEqual([{ a: true }, {}])
 })

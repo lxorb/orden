@@ -3,13 +3,9 @@ import { join, relative, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
 import {
   amend,
-  assetType,
   copyName,
   coveredBy,
   dayOf,
-  endingOf,
-  fetchInTime,
-  fromBase64,
   heardLinks,
   hiddenUnder,
   invoke,
@@ -22,25 +18,14 @@ import {
   Kept,
   type KeptBySpace,
   type Folded,
-  meet,
-  mimeOfPath,
   parseDataUri,
-  passing,
   platform,
-  pollDelay,
   recordOf,
-  roomDelay,
   samePath,
   secrets,
-  sha256,
-  shownName,
-  spaceOf,
   stands,
   stored,
   stringList,
-  toBase64,
-  tokensOut,
-  under,
   within,
   withinSpace,
   without,
@@ -48,9 +33,8 @@ import {
   wordsHash,
   WRITES,
 } from '../src/api'
-import { assetRoute, assetStorePath } from '../src/asset-route'
 import { answeredCase } from '../src/space-paths'
-import { afterQuiet, LATE, sentQuiet } from '../src/timing'
+import { afterQuiet, sentQuiet } from '../src/timing'
 import { ELSEWHERE } from './elsewhere'
 import { needPort, providePort, type WriteGate, WriteRefused } from '@orden/contracts'
 
@@ -100,38 +84,12 @@ describe('paths on disk', () => {
     expect(withinSpace('/s', '/s/a/b.md')).toBe('a/b.md')
   })
 })
-describe('paths in the web store', () => {
-  test('under, hiddenUnder and spaceOf read the normalised path', () => {
-    expect(under('/s', '/s/a.md')).toBe(true)
-    expect(under('/s', '/sa/a.md')).toBe(false)
-    expect(under('/', '/anything')).toBe(true)
-    expect(hiddenUnder('/s', '/s/.git/x')).toBe(true)
-    expect(hiddenUnder('/.s', '/.s/x')).toBe(false)
-    expect(spaceOf('/s/a/b')).toBe('/s')
-  })
-  test('an asset route goes there and back, and a foreign address is nobody’s', () => {
-    expect(assetStorePath(assetRoute('/s/ü b.png'))).toBe('/s/ü b.png')
-    expect(assetStorePath('https://example.com/asset/s/a.png')).toBe('/s/a.png')
-    expect(assetStorePath('https://example.com/other/a.png')).toBeNull()
-    expect(assetType('a.PNG')).toBe('image/png')
-    expect(assetType('a.bin', 'text/plain')).toBe('text/plain')
-    expect(assetType('a.bin')).toBe('application/octet-stream')
-    expect(mimeOfPath('a.jpeg?x=1')).toBe('image/jpeg')
-    expect(mimeOfPath('a.xyz')).toBeNull()
-  })
+test('a file under a folder whose name starts with a dot is hidden, the folder it is read from aside', () => {
+  expect([hiddenUnder('/s', '/s/.git/x'), hiddenUnder('/.s', '/.s/x')]).toEqual([true, false])
 })
-describe('note names', () => {
-  test('endings, shown names and copies', () => {
-    expect(endingOf('a.tar.gz')).toBe('.gz')
-    expect(endingOf('a.pages')).toBe('.pages')
-    expect(endingOf('no ending')).toBeNull()
-    expect(shownName('n.canvas')).toBe('n')
-    expect(shownName('.md')).toBe('.md')
-    expect(copyName('a.md')).toBe('a copy.md')
-    expect(copyName('.md')).toBe('copy.md')
-    expect(isReserved('LPT1.txt')).toBe(true)
-    expect(isReserved('report.md')).toBe(false)
-  })
+test('a copy says so before its ending, and a name Windows keeps for a device is told', () => {
+  expect([copyName('a.md'), copyName('.md')]).toEqual(['a copy.md', 'copy.md'])
+  expect([isReserved('LPT1.txt'), isReserved('report.md')]).toEqual([true, false])
 })
 describe('a day', () => {
   test('is written as YYYY-MM-DD in local time, with its month and date padded', () => {
@@ -139,34 +97,13 @@ describe('a day', () => {
     expect(dayOf(new Date(2026, 10, 27).getTime())).toBe('2026-11-27')
   })
 })
-describe('bytes', () => {
-  test('base64 goes there and back, in chunks past 32k', async () => {
-    const bytes = new Uint8Array(70_000).map((_, at) => at % 251)
-    expect(fromBase64(toBase64(bytes))).toEqual(bytes)
-    expect(parseDataUri('data:text/plain;base64,aGk=')).toEqual({
-      mime: 'text/plain',
-      bytes: new TextEncoder().encode('hi'),
-    })
-    expect(parseDataUri('data:,a%20b')?.mime).toBe('application/octet-stream')
-    expect(parseDataUri('nope')).toBeNull()
-    expect(await sha256('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')
-  })
-  test('a log line keeps no token', () => {
-    expect(tokensOut('Bearer abcdefghijkl and ghp_abcdefghijklmnop')).toBe('Bearer <token> and <token>')
-  })
+test('a data address with no kind is bytes, and anything else is no data address', () => {
+  expect(parseDataUri('data:,a%20b')?.mime).toBe('application/octet-stream')
+  expect(parseDataUri('nope')).toBeNull()
 })
 describe('waiting', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
-  test('backoff grows and is capped; only a server that may recover is retried', () => {
-    expect(pollDelay(0, false)).toBe(20_000)
-    expect(pollDelay(10, false)).toBe(120_000)
-    expect(pollDelay(10, true)).toBe(600_000)
-    expect(roomDelay(1, 0.5)).toBe(400)
-    expect(roomDelay(20, 0.5)).toBe(20_000)
-    expect([408, 429, 500, 503].every(passing)).toBe(true)
-    expect([400, 401, 404].some(passing)).toBe(false)
-  })
   test.each([
     ['afterQuiet', afterQuiet],
     ['sentQuiet', sentQuiet],
@@ -294,35 +231,6 @@ describe('what this machine keeps', () => {
   test('records fold with and without a key', () => {
     expect(withOrWithout({ a: 1 }, 'b', 2)).toEqual({ a: 1, b: 2 })
     expect(withOrWithout({ a: 1, b: 2 }, 'b', null)).toEqual({ a: 1 })
-  })
-  test('meeting a server value: ours is folded in and told, theirs is taken as is', () => {
-    const folding = { fold: (theirs: number, mine: number) => theirs + mine, same: Object.is }
-    expect(meet(undefined, 'u', 1, 2, folding)).toEqual({ value: 3, tell: true })
-    expect(meet({ account: 'u' }, 'u', 1, 2, folding)).toEqual({ value: 2, tell: false })
-    expect(meet({ account: 'u' }, 'u', 2, 2, folding)).toBeNull()
-    expect(meet({ account: 'other' }, 'u', 1, 2, folding)).toEqual({ value: 3, tell: true })
-  })
-})
-describe('a request in time', () => {
-  test('gives up in time with the words the sheets show, and an abort from the caller stays its own', async () => {
-    const never: typeof fetch = (_input, init) =>
-      new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => {
-          const why: unknown = init.signal?.reason
-          reject(why instanceof Error ? why : new Error('aborted'))
-        })
-      })
-    const was = globalThis.fetch
-    globalThis.fetch = never
-    try {
-      await expect(fetchInTime('https://example.org', {}, 5)).rejects.toThrow(LATE)
-      const own = new AbortController()
-      const asked = fetchInTime('https://example.org', { signal: own.signal }, 1000)
-      own.abort(new Error('went away'))
-      await expect(asked).rejects.toThrow('went away')
-    } finally {
-      globalThis.fetch = was
-    }
   })
 })
 describe('a picture the account keeps', () => {

@@ -43,26 +43,20 @@ describe('a path a link may be joined to a space by', () => {
     }
     expect(insideOnly('Diary./secret.md')).toBe('Diary./secret.md')
   })
-  test('holds nothing a file name cannot hold', () => {
-    expect(insideOnly(`notes/${String.fromCharCode(0)}.md`)).toBeNull()
-    expect(insideOnly('notes/two\nlines.md')).toBeNull()
-    expect(insideOnly(`notes/${String.fromCharCode(0x7f)}.md`)).toBeNull()
+  test.each([
+    'notes/\0.md',
+    'notes/two\nlines.md',
+    'notes/\x7f.md',
+    'nul.md',
+    'notes/COM¹.md',
+    'CONOUT$.md',
+    '   ',
+    './',
+  ])('is never what no file can be named, nor what Windows keeps for a device, nor nothing: %j', (said) => {
+    expect(insideOnly(said)).toBeNull()
   })
-  test('is never a name Windows keeps for a device', () => {
-    expect(insideOnly('NUL')).toBeNull()
-    expect(insideOnly('nul.md')).toBeNull()
-    expect(insideOnly('notes/COM1.md')).toBeNull()
-    expect(insideOnly('aux.markdown')).toBeNull()
-    expect(insideOnly('notes/COM¹.md')).toBeNull()
-    expect(insideOnly('CONOUT$.md')).toBeNull()
-    expect(insideOnly('console.md')).toBe('console.md')
-    expect(insideOnly('notes/COM10.md')).toBe('notes/COM10.md')
-  })
-  test('is nothing at all for nothing at all', () => {
-    expect(insideOnly('')).toBeNull()
-    expect(insideOnly('   ')).toBeNull()
-    expect(insideOnly('.')).toBeNull()
-    expect(insideOnly('./')).toBeNull()
+  test('but may begin like a device', () => {
+    expect([insideOnly('console.md'), insideOnly('notes/COM10.md')]).toEqual(['console.md', 'notes/COM10.md'])
   })
 })
 test.each<[unknown, ...Parameters<typeof namesByShortName>]>([

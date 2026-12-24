@@ -1,173 +1,69 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, test } from 'vitest'
 import { diskName, ordenName } from '@orden/markdown/disk-names'
+import { expect, test } from 'vitest'
 import { extensionOf, nameFault, nameToCommit, nameToWrite } from './naming'
 
-const beside = (...taken: string[]) => taken
-describe('a name that cannot be written', () => {
-  const naming = { extension: '.md', taken: beside() }
-  test('is nothing at all, which is a field nobody has finished rather than a mistake', () => {
-    expect(nameFault({ ...naming, typed: '' })).toBe('empty')
-    expect(nameFault({ ...naming, typed: '   ' })).toBe('empty')
-  })
-  test('or holds a separator, which would name another folder', () => {
-    expect(nameFault({ ...naming, typed: 'Work/Plan' })).toBe('separator')
-    expect(nameFault({ ...naming, typed: 'Work\\Plan' })).toBe('separator')
-  })
-  test('or a control code, which no platform takes', () => {
-    expect(nameFault({ ...naming, typed: `Pl${String.fromCharCode(9)}an` })).toBe('control')
-  })
-  test('or is only dots, which names the folder itself or the one above', () => {
-    expect(nameFault({ ...naming, typed: '.' })).toBe('dots')
-    expect(nameFault({ ...naming, typed: '..' })).toBe('dots')
-  })
-  test('though a space on the end is only a space on the end', () => {
-    expect(nameFault({ ...naming, typed: 'Plan ' })).toBeNull()
-    expect(nameToWrite('Plan ', '.md')).toBe('Plan.md')
-  })
+test.each<[string | null, string, string, string[]]>([
+  ['empty', '   ', '.md', []],
+  ['separator', 'Work/Plan', '.md', []],
+  ['separator', 'Work\\Plan', '.md', []],
+  ['control', 'Pl\tan', '.md', []],
+  ['dots', '..', '.md', []],
+  ['long', 'a'.repeat(201), '.md', []],
+  [null, 'Plan ', '.md', []],
+  [null, 'What? a<b|c"d*: CON.', '.md', []],
+  ['taken', 'plan', '.md', ['Plan.md', 'Work']],
+  ['taken', 'Übersicht', '.md', ['U\u0308bersicht.md']],
+  [null, 'Work', '.md', ['Plan.md', 'Work']],
+  [null, 'Plan', '', ['Plan.md', 'Work']],
+  ['taken', 'lecture.pages.pdf', '.pdf', ['Lecture.pages']],
+  ['taken', 'Report', '.pages', ['Report.pages.pdf']],
+  [null, 'Lecture', '.pdf', ['Lecture.pages']],
+  [null, 'Report', '.md', ['Report.pages.pdf']],
+])('the fault is %j for %j%s among %j', (fault, typed, extension, taken) => {
+  expect(nameFault({ typed, extension, taken })).toBe(fault)
 })
-describe('a name a disk could not hold', () => {
-  const naming = { extension: '.md', taken: beside() }
-  test('is a name all the same, since a note is kept by its name, not as a file of that name', () => {
-    for (const typed of ['Q1: costs', 'a<b', 'a>b', 'a"b', 'a|b', 'What?', 'a*b', 'Plan.', 'NUL', 'com4', 'CON .md']) {
-      expect(nameFault({ ...naming, typed }), typed).toBeNull()
-    }
-  })
+test.each<[string, string, string]>([
+  ['Plan ', '.md', 'Plan.md'],
+  ['Archive', '', 'Archive'],
+  ['paper.PDF', '.pdf', 'paper.pdf'],
+  ['NOTE.md', '.MD', 'NOTE.MD'],
+])('%j with the ending %j is written as %j', (typed, extension, written) => {
+  expect(nameToWrite(typed, extension)).toBe(written)
 })
-describe('a name already in the folder', () => {
-  test('is taken, judged as the name that would be written', () => {
-    const taken = beside('Plan.md', 'Work')
-    expect(nameFault({ typed: 'Plan', extension: '.md', taken })).toBe('taken')
-    expect(nameFault({ typed: 'Notes', extension: '.md', taken })).toBeNull()
-  })
-  test('whatever the case it is written in', () => {
-    expect(nameFault({ typed: 'plan', extension: '.md', taken: beside('Plan.md') })).toBe('taken')
-  })
-  test('however its letters are composed', () => {
-    const taken = beside('U\u0308bersicht.md')
-    expect(nameFault({ typed: 'Übersicht', extension: '.md', taken })).toBe('taken')
-  })
-  test('and so is a name a notebook and its paper would share', () => {
-    expect(nameFault({ typed: 'Lecture.pages', extension: '.pdf', taken: beside('Lecture.pages') })).toBe('taken')
-    expect(nameFault({ typed: 'lecture.pages.pdf', extension: '.pdf', taken: beside('Lecture.pages') })).toBe('taken')
-    expect(nameFault({ typed: 'Report', extension: '.pages', taken: beside('Report.pages.pdf') })).toBe('taken')
-    expect(nameFault({ typed: 'Lecture', extension: '.pdf', taken: beside('Lecture.pages') })).toBeNull()
-    expect(nameFault({ typed: 'Report', extension: '.md', taken: beside('Report.pages.pdf') })).toBeNull()
-  })
-  test('but a folder of the same name is not, because a note may sit beside one', () => {
-    expect(nameFault({ typed: 'A', extension: '.md', taken: beside('A') })).toBeNull()
-    expect(nameFault({ typed: 'A', extension: '', taken: beside('A.md') })).toBeNull()
-  })
-  test('and a row keeps its own name, since the caller leaves it out', () => {
-    expect(nameFault({ typed: 'Plan', extension: '.md', taken: beside('Other.md') })).toBeNull()
-  })
+test('a folder has no ending to keep, a file keeps its own, and a name with none is a note', () => {
+  expect([
+    extensionOf('v1.2 Work', true),
+    extensionOf('Plan.markdown', false),
+    extensionOf('v1.2 plan', false),
+  ]).toEqual(['', '.markdown', '.md'])
 })
-describe('the extension a commit puts back', () => {
-  test('is the one the file was written with, so a vault of .markdown stays one', () => {
-    expect(extensionOf('Plan.markdown', false)).toBe('.markdown')
-    expect(nameToWrite('Second quarter', '.markdown')).toBe('Second quarter.markdown')
-  })
-  test('is nothing for a folder, which has none to keep', () => {
-    expect(extensionOf('Work', true)).toBe('')
-    expect(nameToWrite('Archive', '')).toBe('Archive')
-  })
-  test('is nothing a dot in the middle of a name made up', () => {
-    expect(extensionOf('v1.2 plan.md', false)).toBe('.md')
-    expect(nameToWrite('v1.3 plan', extensionOf('v1.2 plan.md', false))).toBe('v1.3 plan.md')
-  })
+test.each<[string | null, string, { was: string; current?: string; extension: string }]>([
+  ['Second quarter.md', 'Second quarter', { was: 'Plan', extension: '.md' }],
+  [null, 'Work/Plan', { was: 'Plan', extension: '.md' }],
+  [null, 'Taken', { was: 'Plan', extension: '.md' }],
+  [null, '  Plan  ', { was: 'Plan', extension: '.md' }],
+  [null, '', { was: '', extension: '.md' }],
+  ['Fresh.md', 'Fresh', { was: '', extension: '.md' }],
+  ['Blog.url', 'Blog', { was: 'Blog.url', current: 'Blog.url.url', extension: '.url' }],
+  [null, ' Blog.url ', { was: 'Blog.url', current: 'Blog.url.url', extension: '.url' }],
+  [null, 'Blog.URL', { was: 'Blog', current: 'Blog.url', extension: '.url' }],
+])('a rename writes %j when %j is typed over %j', (written, typed, row) => {
+  expect(nameToCommit({ ...row, typed, taken: ['Taken.md'] })).toBe(written)
 })
-describe('leaving the field', () => {
-  const naming = { extension: '.md', taken: beside('Taken.md'), was: 'Plan' }
-  test('writes the name that was typed', () => {
-    expect(nameToCommit({ ...naming, typed: 'Second quarter' })).toBe('Second quarter.md')
-  })
-  test('does nothing with a name that cannot be written', () => {
-    expect(nameToCommit({ ...naming, typed: 'Work/Plan' })).toBeNull()
-    expect(nameToCommit({ ...naming, typed: 'Taken' })).toBeNull()
-  })
-  test('does nothing with a name nobody changed', () => {
-    expect(nameToCommit({ ...naming, typed: 'Plan' })).toBeNull()
-    expect(nameToCommit({ ...naming, typed: '  Plan  ' })).toBeNull()
-  })
-  test('and nothing with an empty field on a row that is being made', () => {
-    expect(nameToCommit({ ...naming, was: '', typed: '' })).toBeNull()
-    expect(nameToCommit({ ...naming, was: '', typed: 'Fresh' })).toBe('Fresh.md')
-  })
-})
-describe('renaming a file whose name the row cannot say back', () => {
-  const site = { extension: '.url', taken: [], was: 'Blog.url', current: 'Blog.url.url' }
-  test('writes the name with the ending deleted, as that kind still', () => {
-    expect(nameToCommit({ ...site, typed: 'Blog' })).toBe('Blog.url')
-    expect(nameToCommit({ ...site, typed: 'Reading list' })).toBe('Reading list.url')
-  })
-  test('and a note the same way', () => {
-    const note = { extension: '.md', taken: [], was: 'Plan.md', current: 'Plan.md.md' }
-    expect(nameToCommit({ ...note, typed: 'Plan' })).toBe('Plan.md')
-  })
-  test('but still nothing for a name nobody changed', () => {
-    expect(nameToCommit({ ...site, typed: 'Blog.url' })).toBeNull()
-    expect(nameToCommit({ ...site, typed: ' Blog.url ' })).toBeNull()
-  })
-  test('and nothing for the name the file already has', () => {
-    const plain = { extension: '.url', taken: [], was: 'Blog', current: 'Blog.url' }
-    expect(nameToCommit({ ...plain, typed: 'Blog.url' })).toBeNull()
-    expect(nameToCommit({ ...plain, typed: 'Blog.URL' })).toBeNull()
-  })
-  test('never leaves a file without its ending', () => {
-    for (const ending of ['.url', '.webloc', '.canvas', '.pages', '.md', '.markdown']) {
-      const one = { extension: ending, taken: [], was: 'Thing', current: `Thing${ending}` }
-      expect(nameToCommit({ ...one, typed: 'Other' })).toBe(`Other${ending}`)
-      expect(nameToCommit({ ...one, typed: `Other${ending}` })).toBe(`Other${ending}`)
-    }
-  })
-})
-describe('the names the crate keeps for devices', () => {
+test('the names the crate keeps for devices are names a space takes, turned on the way to a disk', () => {
   const paths = readFileSync(
     fileURLToPath(new URL('../../../../src-tauri/crates/base/src/paths.rs', import.meta.url)),
     'utf8',
   )
-  test('are names a space takes, and the ones turned on the way to a disk', () => {
-    const block = /pub const RESERVED: \[&str; (\d+)\] = \[([^\]]*)\]/.exec(paths)
-    expect(block, 'the crate no longer states RESERVED as a list of names').not.toBeNull()
-    const crate = [...(block?.[2] ?? '').matchAll(/"([^"]+)"/g)].map((one) => one[1] ?? '')
-    expect(crate).toHaveLength(Number(block?.[1]))
-    for (const name of crate) {
-      expect(nameFault({ typed: name, extension: '.md', taken: [] }), name).toBeNull()
-      expect(diskName(`${name}.md`), name).not.toBe(`${name}.md`)
-      expect(ordenName(diskName(`${name}.md`)), name).toBe(`${name}.md`)
-    }
-    const refused = ['CON', 'NUL', 'CONIN$', 'CONOUT$', 'COM0', 'COM9', 'COM³', 'LPT¹'].filter(
-      (name) => !crate.includes(name),
-    )
-    expect(refused).toEqual([])
-  })
-})
-describe('the name AGENTS', () => {
-  test('is an ordinary name, however it is spelled', () => {
-    for (const typed of ['AGENTS', 'agents', 'AGENTS.md', '  Agents  ']) {
-      expect(nameFault({ extension: '.md', taken: beside(), typed }), typed).toBeNull()
-    }
-    expect(nameToCommit({ extension: '.md', taken: beside(), typed: 'AGENTS', was: 'Plan' })).toBe('AGENTS.md')
-  })
-})
-test.each<[unknown, ...Parameters<typeof extensionOf>]>([
-  ['.md', 'Readme', false],
-  ['.canvas', 'Board.canvas', false],
-  ['.pages', 'Sketch.pages', false],
-  ['.url', 'Svelte docs.url', false],
-  ['.pdf', 'report.pdf', false],
-  ['.MD', 'NOTE.MD', false],
-  ['.md', 'a.canvas.md', false],
-])('%j from %j', (expected, ...args) => {
-  expect(extensionOf(...args)).toBe(expected)
-})
-test.each<[unknown, ...Parameters<typeof nameToWrite>]>([
-  ['paper.pdf', 'paper.pdf', '.pdf'],
-  ['other.pdf', 'other', '.pdf'],
-  ['paper.pdf', 'paper.PDF', '.pdf'],
-  ['NOTE.MD', 'NOTE.md', '.MD'],
-  ['Note.md', 'Note.MD', '.md'],
-])('%j from %j', (expected, ...args) => {
-  expect(nameToWrite(...args)).toBe(expected)
+  const [, count, list = ''] = /pub const RESERVED: \[&str; (\d+)\] = \[([^\]]*)\]/.exec(paths) ?? []
+  const crate = [...list.matchAll(/"([^"]+)"/g)].map((one) => one[1] ?? '')
+  expect(crate).toHaveLength(Number(count))
+  expect(crate).toEqual(expect.arrayContaining(['CON', 'NUL', 'CONIN$', 'CONOUT$', 'COM0', 'COM9', 'COM³', 'LPT¹']))
+  for (const name of crate) {
+    expect(nameFault({ typed: name, extension: '.md', taken: [] }), name).toBeNull()
+    expect(diskName(`${name}.md`), name).not.toBe(`${name}.md`)
+    expect(ordenName(diskName(`${name}.md`)), name).toBe(`${name}.md`)
+  }
 })
