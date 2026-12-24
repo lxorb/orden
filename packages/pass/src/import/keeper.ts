@@ -1,26 +1,24 @@
-import { recordIn } from '../shape'
-import type { FieldKind, IdentityKey } from '../types'
+import { recordIn, type Fields } from '../shape'
+import type { Content, FieldKind, IdentityKey } from '../types'
 import {
   Collector,
-  type Extra,
-  type IdentityEntry,
-  type IdentityValues,
   cardOf,
-  dateOf,
   dayOf,
   fieldKindOf,
   fieldsOf,
   identityOf,
-  itemOf,
+  joined,
   jsonOf,
-  listOf,
   loginOf,
   noteOf,
   recordOf,
+  recordsOf,
   sshOf,
   stringOf,
-  valuesOf,
   wifiOf,
+  type Extra,
+  type IdentityEntry,
+  type IdentityValues,
 } from './build'
 import { csvRows } from './csv'
 import type { Imported } from './types'
@@ -58,184 +56,127 @@ function labelOf(custom: Custom): string {
 function textOfValue(type: string, value: unknown): string {
   if (DATE_TYPES.has(type) && typeof value === 'number') return dayOf(value)
   if (Array.isArray(value))
-    return value
-      .map((one) => textOfValue(type, one))
-      .filter(Boolean)
-      .join(', ')
+    return joined(
+      value.map((one) => textOfValue(type, one)),
+      ', ',
+    )
   const record = recordIn(value)
-  return record === null ? stringOf(value) : Object.values(record).map(stringOf).filter(Boolean).join(' ')
+  return record === null ? stringOf(value) : joined(Object.values(record), ' ')
+}
+function kindOf(type: string): FieldKind {
+  if (HIDDEN_TYPES.has(type)) return 'hidden'
+  if (DATE_TYPES.has(type)) return 'date'
+  return type === 'oneTimeCode' ? 'totp' : fieldKindOf(type)
 }
 function extraOf(custom: Custom): Extra {
-  const kind: FieldKind = HIDDEN_TYPES.has(custom.type)
-    ? 'hidden'
-    : DATE_TYPES.has(custom.type)
-      ? 'date'
-      : custom.type === 'oneTimeCode'
-        ? 'totp'
-        : fieldKindOf(custom.type)
-  return { name: labelOf(custom), value: textOfValue(custom.type, custom.value), kind }
+  return { name: labelOf(custom), value: textOfValue(custom.type, custom.value), kind: kindOf(custom.type) }
 }
 function placesOf(custom: Custom, type: string): IdentityValues {
   const one = recordOf(custom.value)
   const text = textOfValue(custom.type, custom.value)
   switch (custom.type) {
     case 'name':
-      return valuesOf(one, { first: 'firstName', middle: 'middleName', last: 'lastName' })
-    case 'address':
-      return {
-        ...valuesOf(one, { city: 'city', state: 'state', zip: 'zip', country: 'country' }),
-        street: [one.street1, one.street2].map(stringOf).filter(Boolean).join(', '),
-      }
+      return { firstName: one.first, middleName: one.middle, lastName: one.last }
+    case 'address': {
+      const { city, state, zip, country } = one
+      return { city, state, zip, country, street: joined([one.street1, one.street2], ', ') }
+    }
     case 'phone':
-      return { phone: [one.number, one.ext].map(stringOf).filter(Boolean).join(' ') || text }
+      return { phone: joined([one.number, one.ext], ' ') || text }
     case 'email':
       return { email: text }
     case 'birthDate':
       return { birthdate: text }
-    case 'accountNumber': {
-      const place = ACCOUNT_NUMBERS[type]
-      return place ? { [place]: text } : {}
-    }
+    case 'accountNumber':
+      return ACCOUNT_NUMBERS[type] ? { [ACCOUNT_NUMBERS[type]]: text } : {}
     default:
       return custom.type === 'text' && custom.label.toLowerCase() === 'company' ? { company: text } : {}
   }
 }
+const valuesIn = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value])
 function identityEntries(custom: Custom, type: string): IdentityEntry[] {
-  const values: unknown[] = Array.isArray(custom.value) ? custom.value : [custom.value]
-  return values.map((value) => ({ ...custom, value })).map((one) => ({ ...extraOf(one), places: placesOf(one, type) }))
+  const values = valuesIn(custom.value).map((value) => ({ ...custom, value }))
+  return values.map((one) => ({ ...extraOf(one), places: placesOf(one, type) }))
 }
-function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, string>): void {
-  const record = recordOf(raw)
+function contentOf(record: Fields, into: Collector): Content {
   const type = stringOf(record.$type) || 'login'
-  const title = stringOf(record.title)
-  const note = stringOf(record.notes)
-  const login = stringOf(record.login)
-  const password = stringOf(record.password)
+  const { title, notes: note, login: username, password } = record
   const customs: Custom[] = [
-    { type: 'login', label: 'Username', value: login },
+    { type: 'login', label: 'Username', value: username },
     { type: 'password', label: type === 'sshKeys' ? 'Passphrase' : 'Password', value: password },
     { type: 'url', label: 'URL', value: record.login_url },
     ...customsOf(record.custom_fields),
   ]
-  const placeOf = listOf(record.folders).map(recordOf)[0] ?? {}
-  const folderPath = stringOf(placeOf.folder)
-  const shared = stringOf(placeOf.shared_folder)
-  const parts = { modified: dateOf(record.last_modified), folder: keeperFolderOf(folderPath) }
-  const vault = shared === '' ? '' : (sharedFolders.get(shared) ?? keeperFolderOf(shared))
-  const take = (wanted: string): Custom | undefined => {
-    const at = customs.findIndex((one) => one.type === wanted)
-    return at < 0 ? undefined : customs.splice(at, 1)[0]
+  const takeWhere = (is: (one: Custom) => boolean): unknown => {
+    const at = customs.findIndex(is)
+    return at < 0 ? undefined : customs.splice(at, 1)[0]?.value
   }
-  const takeLabel = (label: string): string => {
-    const at = customs.findIndex((one) => one.label.toLowerCase() === label)
-    return at < 0 ? '' : stringOf(customs.splice(at, 1)[0]?.value)
-  }
-  const add = (content: Parameters<typeof itemOf>[0]): void => {
-    into.add(itemOf(content, parts), vault)
-  }
+  const take = (wanted: string): unknown => takeWhere((one) => one.type === wanted)
+  const takeLabel = (label: string): unknown => takeWhere((one) => one.label.toLowerCase() === label)
+  const rest = () => fieldsOf(customs.map(extraOf))
   if (type === 'bankCard') {
-    const card = recordOf(take('paymentCard')?.value)
-    const holder = takeLabel('cardholdername')
-    add(
-      cardOf({
-        title,
-        note,
-        holder,
-        number: stringOf(card.cardNumber),
-        expiry: stringOf(card.cardExpirationDate),
-        code: stringOf(card.cardSecurityCode),
-        pin: stringOf(take('pinCode')?.value),
-        fields: fieldsOf(customs.map(extraOf)),
-      }),
-    )
-    return
+    const { cardNumber: number, cardExpirationDate: expiry, cardSecurityCode: code } = recordOf(take('paymentCard'))
+    const card = { holder: takeLabel('cardholdername'), number, expiry, code, pin: take('pinCode') }
+    return cardOf({ title, note, ...card, fields: rest() })
   }
   if (IDENTITY_TYPES.has(type)) {
-    add(identityOf({ title, note, extra: customs.flatMap((one) => identityEntries(one, type)) }))
-    return
+    return identityOf({ title, note, extra: customs.flatMap((one) => identityEntries(one, type)) })
   }
   if (type === 'sshKeys') {
-    const pair = recordOf(take('keyPair')?.value)
-    add(
-      sshOf({
-        title,
-        note,
-        privateKey: stringOf(pair.privateKey),
-        publicKey: stringOf(pair.publicKey),
-        fields: fieldsOf(customs.map(extraOf)),
-      }),
-    )
-    return
+    const { privateKey, publicKey } = recordOf(take('keyPair'))
+    return sshOf({ title, note, privateKey, publicKey, fields: rest() })
   }
   if (type === 'wifiCredentials') {
-    const ssid = takeLabel('ssid')
-    take('password')
-    const security = textOfValue('wifiEncryption', take('wifiEncryption')?.value)
-    add(wifiOf({ title, note, ssid, password, security, fields: fieldsOf(customs.map(extraOf)) }))
-    return
+    const network = { ssid: takeLabel('ssid'), password: take('password') }
+    const security = textOfValue('wifiEncryption', take('wifiEncryption'))
+    return wifiOf({ title, note, ...network, security, fields: rest() })
   }
   if (type === 'encryptedNotes') {
-    const body = take('note')
-    const text = [note, textOfValue('note', body?.value)].filter(Boolean).join('\n\n')
-    add(noteOf(title, text, fieldsOf(customs.map(extraOf))))
-    return
+    return noteOf(title, [stringOf(note), textOfValue('note', take('note'))].filter(Boolean).join('\n\n'), rest())
   }
-  if (type === 'login' || login !== '' || password !== '') {
-    take('login')
-    take('password')
-    const urls = [stringOf(take('url')?.value)]
-    let totp = textOfValue('oneTimeCode', take('oneTimeCode')?.value)
-    const extra: Extra[] = []
-    for (const custom of customs) {
-      if (custom.type === 'url' && custom.label === '')
-        urls.push(...(Array.isArray(custom.value) ? custom.value : [custom.value]).map(stringOf))
-      else if (custom.label === 'TFC:Keeper' && totp === '') totp = stringOf(custom.value)
-      else extra.push(extraOf(custom))
-    }
-    add(loginOf({ title, note, username: login, password, totp, urls, fields: fieldsOf(extra) }))
-    if (type !== 'login') into.skip(`Kept as a login: Orden has no kind for Keeper's "${type}".`, title)
-    return
+  if (type !== 'login' && !username && !password) {
+    into.keptAsNote(type, title)
+    return noteOf(title, note, rest())
   }
-  add(noteOf(title, note, fieldsOf(customs.map(extraOf))))
-  into.keptAsNote(type, title)
+  if (type !== 'login') into.skip(`Kept as a login: Orden has no kind for Keeper's "${type}".`, title)
+  const person = { username: take('login'), password: take('password') }
+  const first = stringOf(take('url'))
+  const totp = textOfValue('oneTimeCode', take('oneTimeCode')) || takeLabel('tfc:keeper')
+  const isUrl = (one: Custom): boolean => one.type === 'url' && one.label === ''
+  const others = customs.filter(isUrl).flatMap((one) => valuesIn(one.value))
+  const fields = fieldsOf(customs.filter((one) => !isUrl(one)).map(extraOf))
+  return loginOf({ title, note, ...person, totp, urls: [first, ...others.map(stringOf)], fields })
 }
 function parseKeeperJson(text: string): Imported {
   const root = recordOf(jsonOf(text))
   const into = new Collector('Keeper')
   const shared = new Map<string, string>()
-  for (const one of listOf(root.shared_folders)) {
-    const folder = recordOf(one)
-    const uid = stringOf(folder.uid)
-    const path = keeperFolderOf(stringOf(folder.path))
-    if (uid !== '') shared.set(uid, path)
-    if (path !== '') shared.set(stringOf(folder.path), path)
+  for (const folder of recordsOf(root.shared_folders)) {
+    const path = stringOf(folder.path)
+    shared.set(stringOf(folder.uid), keeperFolderOf(path)).set(path, keeperFolderOf(path))
   }
-  for (const record of listOf(root.records)) recordInto(into, record, shared)
+  for (const record of recordsOf(root.records)) {
+    const [place = {}] = recordsOf(record.folders)
+    const vault = stringOf(place.shared_folder)
+    const around = { modified: record.last_modified, folder: keeperFolderOf(stringOf(place.folder)) }
+    into.add(contentOf(record, into), around, vault && (shared.get(vault) ?? keeperFolderOf(vault)))
+  }
   return into.result()
 }
 function parseKeeperCsv(text: string): Imported {
   const into = new Collector('Keeper')
   for (const row of csvRows(text)) {
     if (row.length < 6) continue
-    const [folder = '', title = '', login = '', password = '', url = '', note = '', shared = ''] = row
+    const [folder = '', title, username, password, url = '', note, shared = '', ...more] = row
     let totp = ''
     const extra: Extra[] = []
-    for (let at = 7; at + 1 < row.length; at += 2) {
-      const name = row[at] ?? ''
-      const value = row[at + 1] ?? ''
+    for (let at = 0; at + 1 < more.length; at += 2) {
+      const [name, value = ''] = more.slice(at)
       if (name === 'TFC:Keeper' || name === '$oneTimeCode') totp = value
       else extra.push({ name, value })
     }
-    const content = loginOf({
-      title,
-      username: login,
-      password,
-      urls: [url],
-      note,
-      totp,
-      fields: fieldsOf(extra),
-    })
-    into.add(itemOf(content, { folder: keeperFolderOf(folder) }), keeperFolderOf(shared))
+    const content = loginOf({ title, username, password, urls: [url], note, totp, fields: fieldsOf(extra) })
+    into.add(content, { folder: keeperFolderOf(folder) }, keeperFolderOf(shared))
   }
   return into.result()
 }

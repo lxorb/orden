@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { csvText } from './csv'
 import { SOURCES, SOURCE_IDS, guessSource, importFile, needsZip } from './index'
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -14,6 +15,24 @@ describe('SOURCES', () => {
     expect(needsZip('onepassword', 'x.1pif')).toBe(false)
     expect(needsZip('dashlane', 'export.zip')).toBe(true)
     expect(needsZip('chrome', 'x.zip')).toBe(false)
+  })
+})
+describe('a CSV export', () => {
+  const cells = {
+    ...{ name: 'Bank', username: 'ada', email: 'ada@example.com', password: 'one', grouping: 'Work' },
+    ...{ url: 'https://bank.example', totp: 'JBSWY3DPEHPK3PXP', extra: 'a note', note: 'a note' },
+  }
+  const saved = (id: 'lastpass' | 'proton', head: readonly string[]) =>
+    importFile(id, 'x.csv', utf8(csvText([head, Object.values(cells)])))
+  it.each(['lastpass', 'proton'] as const)('from %s says the same with its header in capitals', (id) => {
+    const plain = saved(id, Object.keys(cells))
+    expect(plain.vaults[0]?.items[0]?.content).toMatchObject({ username: 'ada', password: 'one', note: 'a note' })
+    expect(
+      saved(
+        id,
+        Object.keys(cells).map((name) => name.toUpperCase()),
+      ),
+    ).toEqual(plain)
   })
 })
 describe('guessSource', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBrave, parseChrome, parseEdge } from './chromium'
+import { parseBrave, parseChrome, parseEdge } from './browsers'
 
 const CSV =
   'name,url,username,password,note\r\n' +

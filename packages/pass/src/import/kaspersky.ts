@@ -1,4 +1,4 @@
-import { Collector, fieldsOf, itemOf, loginOf, noteOf, pick } from './build'
+import { Collector, fieldsOf, loginOf, noteOf, pick } from './build'
 import type { Imported } from './types'
 
 const HEADERS = ['Websites', 'Applications', 'Other Accounts', 'Notes']
@@ -44,18 +44,14 @@ export function parseKaspersky(text: string): Imported {
   const into = new Collector('Kaspersky')
   for (const { header, entry } of entriesOf(text)) {
     if (header === 'Notes') {
-      into.add(itemOf(noteOf(pick(entry, 'Name'), pick(entry, 'Text'))))
+      into.add(noteOf(entry.Name, entry.Text))
       continue
     }
-    const content = loginOf({
-      title: pick(entry, 'Website name', 'Application', 'Account name'),
-      urls: [pick(entry, 'Website URL')],
-      username: pick(entry, 'Login'),
-      password: pick(entry, 'Password'),
-      note: pick(entry, 'Comment'),
-      fields: fieldsOf([{ name: 'Login name', value: pick(entry, 'Login name') }]),
-    })
-    into.add(itemOf(content, { folder: header === 'Websites' ? null : header }))
+    const { Login: username, Password: password, Comment: note } = entry
+    const title = pick(entry, 'Website name', 'Application', 'Account name')
+    const fields = fieldsOf([{ name: 'Login name', value: entry['Login name'] }])
+    const login = loginOf({ title, note, username, password, urls: [entry['Website URL'] ?? ''], fields })
+    into.add(login, { folder: header === 'Websites' ? null : header })
   }
   return into.result()
 }

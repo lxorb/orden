@@ -1,5 +1,5 @@
 import type { Field } from '../types'
-import { Collector, fieldOf, itemOf, loginOf, noteOf } from './build'
+import { Collector, fieldOf, loginOrNoteOf } from './build'
 import { csvRows } from './csv'
 import type { Imported } from './types'
 
@@ -24,33 +24,16 @@ function rfFieldsOf(cells: readonly string[], login: string, password: string): 
 }
 export function parseRoboForm(text: string): Imported {
   const into = new Collector('RoboForm')
-  const [head, ...rows] = csvRows(text)
-  if (!head) return into.result()
+  const [head = [], ...rows] = csvRows(text)
   const names = head.map((one) => one.trim().toLowerCase())
-  const column = (name: string): number => names.indexOf(name.toLowerCase())
-  const at = {
-    name: column('Name'),
-    url: column('Url'),
-    match: column('MatchUrl'),
-    login: column('Login'),
-    password: column('Pwd'),
-    note: column('Note'),
-    folder: column('Folder'),
-    fields: column('RfFieldsV2'),
-  }
+  const extraAt = names.indexOf('rffieldsv2')
   for (const row of rows) {
-    const cell = (index: number): string => (index < 0 ? '' : (row[index] ?? ''))
-    const { folder, title } = folderOf(cell(at.folder), cell(at.name))
-    const login = cell(at.login)
-    const password = cell(at.password)
-    const url = cell(at.url)
-    const note = cell(at.note)
-    const fields = at.fields < 0 ? [] : rfFieldsOf(row.slice(at.fields), login, password)
-    const content =
-      url === '' && login === '' && password === ''
-        ? noteOf(title, note, fields)
-        : loginOf({ title, username: login, password, urls: [url, cell(at.match)], note, fields })
-    into.add(itemOf(content, { folder }))
+    const cell = (name: string): string => row[names.indexOf(name)] ?? ''
+    const { folder, title } = folderOf(cell('folder'), cell('name'))
+    const [username, password] = [cell('login'), cell('pwd')]
+    const fields = extraAt < 0 ? [] : rfFieldsOf(row.slice(extraAt), username, password)
+    const urls = [cell('url'), cell('matchurl')]
+    into.add(loginOrNoteOf({ title, note: cell('note'), username, password, urls, fields }), { folder })
   }
   return into.result()
 }

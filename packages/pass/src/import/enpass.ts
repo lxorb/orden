@@ -2,29 +2,26 @@ import type { Fields } from '../shape'
 import type { Content, IdentityKey } from '../types'
 import {
   Collector,
-  type Extra,
-  type IdentityValues,
   cardOf,
-  dateOf,
   fieldKindOf,
   fieldsOf,
   folderPaths,
   identityOf,
-  itemOf,
   jsonOf,
   listOf,
   loginOf,
   noteOf,
   recordOf,
+  recordsOf,
   stringOf,
+  type Extra,
 } from './build'
 import type { Imported } from './types'
 
-interface EnpassField {
-  label: string
+interface EnpassField extends Extra {
   type: string
+  label: string
   value: string
-  sensitive: boolean
 }
 const IDENTITY_LABELS: Record<string, IdentityKey> = {
   'full name': 'fullName',
@@ -51,96 +48,61 @@ const IDENTITY_LABELS: Record<string, IdentityKey> = {
   website: 'website',
 }
 function fieldsIn(item: Fields): EnpassField[] {
-  return listOf(item.fields)
-    .map(recordOf)
-    .filter((one) => !one.deleted && stringOf(one.type) !== 'section')
-    .map((one) => ({
-      label: stringOf(one.label),
+  const written = recordsOf(item.fields).filter((one) => !one.deleted && one.type !== 'section' && stringOf(one.value))
+  return written.map((one) => {
+    const kind = fieldKindOf(stringOf(one.type))
+    const label = stringOf(one.label)
+    return {
       type: stringOf(one.type),
+      label,
+      name: label || one.type,
       value: stringOf(one.value),
-      sensitive: Boolean(one.sensitive),
-    }))
-    .filter((one) => one.value !== '')
+      kind: kind === 'text' && one.sensitive ? 'hidden' : kind,
+    }
+  })
 }
-function extraOf(field: EnpassField): Extra {
-  const kind = fieldKindOf(field.type)
-  return {
-    name: field.label || field.type,
-    value: field.value,
-    kind: kind === 'text' && field.sensitive ? 'hidden' : kind,
-  }
-}
-function takeFirst(fields: EnpassField[], type: string): string {
-  const at = fields.findIndex((one) => one.type === type)
-  return at < 0 ? '' : (fields.splice(at, 1)[0]?.value ?? '')
-}
-function identityIn(shared: { title: string; note: string }, fields: readonly EnpassField[]): Content {
-  const values: IdentityValues = {}
-  const extra: Extra[] = []
-  for (const field of fields) {
-    const key = IDENTITY_LABELS[field.label.trim().toLowerCase()]
-    if (key !== undefined && values[key] === undefined) values[key] = field.value
-    else extra.push(extraOf(field))
-  }
-  return identityOf({ ...shared, values, extra })
+function placesOf(field: EnpassField) {
+  const key = IDENTITY_LABELS[field.label.trim().toLowerCase()]
+  return key ? { [key]: field.value } : {}
 }
 function contentOf(item: Fields, into: Collector): Content {
   const category = stringOf(item.category)
-  const title = stringOf(item.title)
-  const note = stringOf(item.note)
+  const { title, note } = item
   const fields = fieldsIn(item)
-  if (category === 'creditcard') {
-    return cardOf({
-      title,
-      note,
-      holder: takeFirst(fields, 'ccName'),
-      number: takeFirst(fields, 'ccNumber'),
-      code: takeFirst(fields, 'ccCvc'),
-      pin: takeFirst(fields, 'ccPin'),
-      expiry: takeFirst(fields, 'ccExpiry'),
-      fields: fieldsOf(fields.map(extraOf)),
-    })
+  const take = (type: string): string | undefined => {
+    const at = fields.findIndex((one) => one.type === type)
+    return at < 0 ? undefined : fields.splice(at, 1)[0]?.value
   }
-  if (category === 'identity') return identityIn({ title, note }, fields)
+  if (category === 'creditcard') {
+    const card = { holder: take('ccName'), number: take('ccNumber'), code: take('ccCvc'), pin: take('ccPin') }
+    return cardOf({ title, note, ...card, expiry: take('ccExpiry'), fields: fieldsOf(fields) })
+  }
+  if (category === 'identity') {
+    return identityOf({ title, note, extra: fields.map((one) => ({ ...one, places: placesOf(one) })) })
+  }
   const isLogin = category === 'login' || category === 'password'
   if (isLogin || (category !== 'note' && fields.some((one) => one.type === 'password' || one.type === 'username'))) {
     if (!isLogin) into.skip(`Kept as a login: Orden has no kind for Enpass's "${category}".`, title)
-    return loginOf({
-      title,
-      note,
-      username: takeFirst(fields, 'username'),
-      email: takeFirst(fields, 'email'),
-      password: takeFirst(fields, 'password'),
-      totp: takeFirst(fields, 'totp'),
-      urls: fields.filter((one) => one.type === 'url').map((one) => one.value),
-      fields: fieldsOf(fields.filter((one) => one.type !== 'url').map(extraOf)),
-    })
+    const login = { username: take('username'), email: take('email'), password: take('password'), totp: take('totp') }
+    const urls = fields.filter((one) => one.type === 'url').map((one) => one.value)
+    return loginOf({ title, note, ...login, urls, fields: fieldsOf(fields.filter((one) => one.type !== 'url')) })
   }
   if (category !== 'note') into.keptAsNote(category || 'item', title)
-  return noteOf(title, note, fieldsOf(fields.map(extraOf)))
+  return noteOf(title, note, fieldsOf(fields))
 }
 export function parseEnpass(text: string): Imported {
   const root = recordOf(jsonOf(text))
   const into = new Collector('Enpass')
-  const folders = listOf(root.folders).map(recordOf)
-  const paths = folderPaths(
-    folders.map((folder) => ({
-      id: stringOf(folder.uuid),
-      name: stringOf(folder.title),
-      parent: stringOf(folder.parent_uuid),
-    })),
-  )
-  for (const item of listOf(root.items).map(recordOf)) {
-    if (listOf(item.attachments).length) into.skip('Its attachments did not come in.', stringOf(item.title))
-    into.add(
-      itemOf(contentOf(item, into), {
-        created: dateOf(item.createdAt),
-        modified: dateOf(item.updated_at),
-        pinned: Boolean(item.favorite),
-        trashed: Boolean(item.trashed),
-        folder: paths.get(stringOf(listOf(item.folders)[0])) ?? null,
-      }),
-    )
+  const paths = folderPaths(root.folders, 'uuid', 'title', 'parent_uuid')
+  for (const item of recordsOf(root.items)) {
+    if (listOf(item.attachments).length) into.skip('Its attachments did not come in.', item.title)
+    into.add(contentOf(item, into), {
+      created: item.createdAt,
+      modified: item.updated_at,
+      pinned: Boolean(item.favorite),
+      trashed: Boolean(item.trashed),
+      folder: paths.get(stringOf(listOf(item.folders)[0])),
+    })
   }
   return into.result()
 }

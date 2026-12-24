@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { totpOf } from './build'
-import { parseSafari } from './safari'
+import { parseSafari } from './browsers'
 
 const OTP = 'otpauth://totp/Example:me?secret=JBSWY3DPEHPK3PXP&issuer=Example'
 describe('parseSafari', () => {

@@ -1,81 +1,40 @@
 import { yearMonthOf } from '../card'
-import type { IdentityKey } from '../types'
-import {
-  Collector,
-  type Files,
-  cardOf,
-  fieldOf,
-  fieldsOf,
-  identityOf,
-  itemOf,
-  loginOf,
-  noteOf,
-  pick,
-  textOf,
-} from './build'
-import { csvHeader, csvRecords, type CsvRecord } from './csv'
-import type { Imported, ImportedItem } from './types'
+import type { Content, IdentityKey } from '../types'
+import { Collector, cardOf, fieldsOf, identityOf, joined, loginOf, noteOf, pick, textOf, type Files } from './build'
+import { csvHeader, csvRecords } from './csv'
+import type { Imported } from './types'
 
-type Kind = 'credentials' | 'securenotes' | 'payments' | 'ids' | 'personalInfo'
-function kindOfHeader(header: readonly string[]): Kind | null {
-  const has = (name: string): boolean => header.includes(name)
-  if (has('username') && has('password') && has('url')) return 'credentials'
-  if (has('cc_number') || has('account_holder')) return 'payments'
-  if (has('place_of_issue') || (has('number') && has('issue_date'))) return 'ids'
-  if (has('first_name') || has('address_recipient') || has('phone_number')) return 'personalInfo'
-  if (has('title') && has('note')) return 'securenotes'
-  return null
+type Cell = (...names: string[]) => string
+function credential(cell: Cell): Content {
+  const [username = '', ...others] = [cell('username'), cell('username2'), cell('username3')].filter(Boolean)
+  return loginOf({
+    title: cell('title'),
+    username,
+    password: cell('password'),
+    urls: [cell('url')],
+    note: cell('note'),
+    totp: cell('otpUrl', 'otpSecret'),
+    fields: fieldsOf(others.map((value, i) => ({ name: `Username ${String(i + 2)}`, value }))),
+  })
 }
-function credential(row: CsvRecord): ImportedItem {
-  const usernames = [pick(row, 'username'), pick(row, 'username2'), pick(row, 'username3')]
-  const [first = '', ...others] = usernames.filter((one) => one !== '')
-  return itemOf(
-    loginOf({
-      title: pick(row, 'title'),
-      username: first,
-      password: pick(row, 'password'),
-      urls: [pick(row, 'url')],
-      note: pick(row, 'note'),
-      totp: pick(row, 'otpUrl', 'otpSecret'),
-      fields: others.map((one, i) => fieldOf(`Username ${String(i + 2)}`, one)),
-    }),
-    { folder: pick(row, 'category') },
-  )
-}
-function secureNote(row: CsvRecord): ImportedItem {
-  return itemOf(noteOf(pick(row, 'title'), pick(row, 'note')), { folder: pick(row, 'category') })
-}
-function payment(row: CsvRecord): ImportedItem {
-  const title = pick(row, 'account_name')
-  if (pick(row, 'cc_number') !== '' || pick(row, 'type') === 'payment_card') {
-    return itemOf(
-      cardOf({
-        title,
-        holder: pick(row, 'account_holder'),
-        number: pick(row, 'cc_number'),
-        code: pick(row, 'code'),
-        expiry: yearMonthOf(pick(row, 'expiration_year'), pick(row, 'expiration_month')),
-        note: pick(row, 'note'),
-        fields: fieldsOf([
-          { name: 'Issuing bank', value: pick(row, 'issuing_bank') },
-          { name: 'Country', value: pick(row, 'country') },
-        ]),
-      }),
-    )
+function payment(cell: Cell): Content {
+  const [title, note] = [cell('account_name'), cell('note')]
+  const holder = cell('account_holder')
+  const bank = cell('issuing_bank')
+  const country = { name: 'Country', value: cell('country') }
+  if (cell('cc_number') !== '' || cell('type') === 'payment_card') {
+    const expiry = yearMonthOf(cell('expiration_year'), cell('expiration_month'))
+    const fields = fieldsOf([{ name: 'Issuing bank', value: bank }, country])
+    return cardOf({ title, note, holder, number: cell('cc_number'), code: cell('code'), expiry, fields })
   }
-  return itemOf(
-    noteOf(
-      title,
-      pick(row, 'note'),
-      fieldsOf([
-        { name: 'Account holder', value: pick(row, 'account_holder') },
-        { name: 'Account number', value: pick(row, 'account_number'), kind: 'hidden' },
-        { name: 'Routing number', value: pick(row, 'routing_number') },
-        { name: 'Bank', value: pick(row, 'issuing_bank') },
-        { name: 'Country', value: pick(row, 'country') },
-      ]),
-    ),
-  )
+  const fields = fieldsOf([
+    { name: 'Account holder', value: holder },
+    { name: 'Account number', value: cell('account_number'), kind: 'hidden' },
+    { name: 'Routing number', value: cell('routing_number') },
+    { name: 'Bank', value: bank },
+    country,
+  ])
+  return noteOf(title, note, fields)
 }
 const ID_KEYS: Record<string, IdentityKey> = {
   passport: 'passport',
@@ -83,83 +42,73 @@ const ID_KEYS: Record<string, IdentityKey> = {
   driver_license: 'license',
   social_security: 'ssn',
 }
-function idDocument(row: CsvRecord): ImportedItem {
-  const type = pick(row, 'type')
+function idDocument(cell: Cell): Content {
+  const [type, fullName, number] = [cell('type'), cell('name'), cell('number')]
   const key = ID_KEYS[type]
-  const number = pick(row, 'number')
   const label = type.replace(/_/g, ' ') || 'ID'
-  return itemOf(
-    identityOf({
-      title: `${label[0]?.toUpperCase() ?? ''}${label.slice(1)}${pick(row, 'name') ? ` (${pick(row, 'name')})` : ''}`,
-      values: { fullName: pick(row, 'name'), ...(key ? { [key]: number } : {}) },
-      extra: [
-        ...(key ? [] : [{ name: `${label} number`, value: number }]),
-        { name: 'Issued', value: pick(row, 'issue_date'), kind: 'date' as const },
-        { name: 'Expires', value: pick(row, 'expiration_date'), kind: 'date' as const },
-        { name: 'Place of issue', value: pick(row, 'place_of_issue') },
-        { name: 'State', value: pick(row, 'state') },
-      ],
-    }),
-  )
+  return identityOf({
+    title: `${label.charAt(0).toUpperCase()}${label.slice(1)}${fullName ? ` (${fullName})` : ''}`,
+    values: { fullName, ...(key && { [key]: number }) },
+    extra: [
+      { name: `${label} number`, value: key ? '' : number },
+      { name: 'Issued', value: cell('issue_date'), kind: 'date' },
+      { name: 'Expires', value: cell('expiration_date'), kind: 'date' },
+      { name: 'Place of issue', value: cell('place_of_issue') },
+      { name: 'State', value: cell('state') },
+    ],
+  })
 }
-function personal(row: CsvRecord): ImportedItem {
-  const street = [pick(row, 'address'), pick(row, 'address_building'), pick(row, 'address_apartment')]
-    .filter((one) => one !== '')
-    .join(', ')
-  return itemOf(
-    identityOf({
-      title: pick(row, 'item_name'),
-      values: {
-        firstName: pick(row, 'first_name'),
-        middleName: pick(row, 'middle_name'),
-        lastName: pick(row, 'last_name'),
-        birthdate: pick(row, 'date_of_birth'),
-        email: pick(row, 'email'),
-        phone: pick(row, 'phone_number'),
-        street,
-        floor: pick(row, 'address_floor'),
-        zip: pick(row, 'zip'),
-        city: pick(row, 'city'),
-        state: pick(row, 'state'),
-        country: pick(row, 'country'),
-        jobTitle: pick(row, 'job_title'),
-        website: pick(row, 'url'),
-      },
-      extra: [
-        { name: 'Title', value: pick(row, 'title') },
-        { name: 'Login', value: pick(row, 'login') },
-        { name: 'Place of birth', value: pick(row, 'place_of_birth') },
-        { name: 'Recipient', value: pick(row, 'address_recipient') },
-        { name: 'Door code', value: pick(row, 'address_door_code'), kind: 'hidden' },
-      ],
-    }),
-  )
+function personal(cell: Cell): Content {
+  return identityOf({
+    title: cell('item_name'),
+    values: {
+      firstName: cell('first_name'),
+      middleName: cell('middle_name'),
+      lastName: cell('last_name'),
+      birthdate: cell('date_of_birth'),
+      email: cell('email'),
+      phone: cell('phone_number'),
+      street: joined([cell('address'), cell('address_building'), cell('address_apartment')], ', '),
+      floor: cell('address_floor'),
+      zip: cell('zip'),
+      city: cell('city'),
+      state: cell('state'),
+      country: cell('country'),
+      jobTitle: cell('job_title'),
+      website: cell('url'),
+    },
+    extra: [
+      { name: 'Title', value: cell('title') },
+      { name: 'Login', value: cell('login') },
+      { name: 'Place of birth', value: cell('place_of_birth') },
+      { name: 'Recipient', value: cell('address_recipient') },
+      { name: 'Door code', value: cell('address_door_code'), kind: 'hidden' },
+    ],
+  })
 }
-const READERS: Record<Kind, (row: CsvRecord) => ImportedItem> = {
-  credentials: credential,
-  securenotes: secureNote,
-  payments: payment,
-  ids: idDocument,
-  personalInfo: personal,
-}
-function readCsv(into: Collector, text: string, name: string): void {
-  const kind = kindOfHeader(csvHeader(text))
-  if (kind === null) {
-    into.skip('Orden does not know this Dashlane file.', name)
-    return
-  }
-  for (const row of csvRecords(text)) into.add(READERS[kind](row))
+function readerFor(header: readonly string[]): ((cell: Cell) => Content) | null {
+  const has = (...names: string[]): boolean => names.every((name) => header.includes(name))
+  if (has('username', 'password', 'url')) return credential
+  if (has('cc_number') || has('account_holder')) return payment
+  if (has('place_of_issue') || has('number', 'issue_date')) return idDocument
+  if (has('first_name') || has('address_recipient') || has('phone_number')) return personal
+  return has('title', 'note') ? (cell) => noteOf(cell('title'), cell('note')) : null
 }
 export function parseDashlane(data: string | Files): Imported {
   const into = new Collector('Dashlane')
-  if (typeof data === 'string') {
-    readCsv(into, data, 'Dashlane')
-    return into.result()
-  }
-  for (const [path, bytes] of Object.entries(data).sort(([a], [b]) => a.localeCompare(b))) {
+  const files: [string, string | Uint8Array][] =
+    typeof data === 'string' ? [['Dashlane.csv', data]] : Object.entries(data)
+  for (const [path, held] of files.sort(([a], [b]) => a.localeCompare(b))) {
     const name = path.split('/').pop() ?? path
     if (!name.toLowerCase().endsWith('.csv')) continue
-    readCsv(into, textOf(bytes), name)
+    const text = typeof held === 'string' ? held : textOf(held)
+    const read = readerFor(csvHeader(text))
+    if (!read) into.skip('Orden does not know this Dashlane file.', typeof data === 'string' ? 'Dashlane' : name)
+    else
+      for (const row of csvRecords(text)) {
+        const cell: Cell = (...names) => pick(row, ...names)
+        into.add(read(cell), { folder: cell('category') })
+      }
   }
   return into.result()
 }

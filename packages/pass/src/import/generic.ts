@@ -1,4 +1,4 @@
-import { Collector, type Extra, ImportError, dateOf, fieldsOf, itemOf, loginOf, noteOf, urlsIn } from './build'
+import { Collector, ImportError, fieldsOf, loginOrNoteOf, urlsIn, type Extra } from './build'
 import { csvRows } from './csv'
 import type { Imported } from './types'
 
@@ -41,36 +41,17 @@ export function parseCsv(text: string): Imported {
   const [head, ...rows] = csvRows(text)
   const into = new Collector('Imported')
   if (!head) return into.result()
+  if (!csvLooksLike(head)) throw new ImportError('Orden could not tell which column holds the passwords.')
   const columns = columnsOf(head)
-  if (!csvLooksLike(head)) {
-    throw new ImportError('Orden could not tell which column holds the passwords.')
-  }
-  const used = new Set(Object.values(columns))
+  const used = Object.values(columns)
   for (const row of rows) {
-    const cell = (role: Role): string => row[columns[role] ?? -1] ?? ''
+    const cells = Object.fromEntries(Object.entries(columns).map(([role, at]) => [role, row[at] ?? '']))
     const extra = head.map((name, at): Extra => {
-      const value = used.has(at) || name.trim() === '' ? '' : (row[at] ?? '')
+      const value = used.includes(at) || name.trim() === '' ? '' : row[at]
       return { name: name.trim(), value, kind: HIDDEN.test(name) ? 'hidden' : 'text' }
     })
-    const fields = fieldsOf(extra)
-    const title = cell('title')
-    const note = cell('note')
-    const password = cell('password')
-    const username = cell('username')
-    const email = cell('email')
-    const url = cell('url')
-    const totp = cell('totp')
-    const content =
-      password === '' && username === '' && email === '' && url === '' && totp === ''
-        ? noteOf(title, note, fields)
-        : loginOf({ title, note, password, username, email, totp, urls: urlsIn(url), fields })
-    into.add(
-      itemOf(content, {
-        folder: cell('folder'),
-        created: dateOf(cell('created')),
-        modified: dateOf(cell('modified')),
-      }),
-    )
+    const { url = '', folder, created, modified, ...login } = cells
+    into.add(loginOrNoteOf({ ...login, urls: urlsIn(url), fields: fieldsOf(extra) }), { folder, created, modified })
   }
   return into.result()
 }

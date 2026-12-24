@@ -1,5 +1,5 @@
 import type { Field } from '../types'
-import { Collector, ImportError, dateOf, fieldOf, itemOf, loginOf, noteOf } from './build'
+import { Collector, ImportError, fieldOf, loginOrNoteOf } from './build'
 import type { Imported } from './types'
 import { childOf, childrenOf, parseXml, textAt, type XmlElement } from './xml'
 
@@ -59,29 +59,11 @@ function entryOf(entry: XmlElement, folder: string, trashed: boolean, context: C
     else if (URL_KEY.test(key)) urls.push(text)
     else fields.push(fieldOf(key, text, hidden ? 'hidden' : 'text'))
   }
-  const title = value('Title')
-  const parts = {
-    created: dateOf(textAt(entry, 'Times', 'CreationTime')),
-    modified: dateOf(textAt(entry, 'Times', 'LastModificationTime')),
-    trashed,
-    folder,
-  }
-  const plainNote = value('UserName') === '' && value('Password') === '' && urls.every((u) => u === '') && totp === ''
-  const content = plainNote
-    ? noteOf(title, value('Notes'), fields)
-    : loginOf({
-        title,
-        username: value('UserName'),
-        password: value('Password'),
-        urls,
-        note: value('Notes'),
-        totp: codeOf(totp, settings),
-        fields,
-      })
-  context.into.add(itemOf(content, parts))
-  if (childrenOf(entry, 'Binary').length > 0) {
-    context.into.skip('Its attachments did not come in.', title)
-  }
+  const [title, note, username, password] = ['Title', 'Notes', 'UserName', 'Password'].map(value)
+  const content = loginOrNoteOf({ title, note, username, password, urls, totp: codeOf(totp, settings), fields })
+  const created = textAt(entry, 'Times', 'CreationTime')
+  context.into.add(content, { created, modified: textAt(entry, 'Times', 'LastModificationTime'), trashed, folder })
+  if (childrenOf(entry, 'Binary').length > 0) context.into.skip('Its attachments did not come in.', title)
 }
 function groupOf(group: XmlElement, path: string[], trashed: boolean, context: Context): void {
   const folder = path.join('/')

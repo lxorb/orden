@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { totpOf } from './build'
-import { parseKeePassXC } from './keepassxc'
+import { parseKeePassXC } from './browsers'
 
 const OTP = 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&period=30&digits=6&issuer=x'
 describe('parseKeePassXC', () => {

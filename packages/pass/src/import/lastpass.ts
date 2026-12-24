@@ -2,25 +2,23 @@ import { expiryOf, yearMonthOf } from '../card'
 import { jsonIn } from '../shape'
 import type { Content, Field, IdentityKey } from '../types'
 import {
-  Collector,
-  ImportError,
+  type Collector,
   cardOf,
   fieldOf,
+  fromCsv,
   identityOf,
-  itemOf,
+  joined,
   loginOf,
   noteOf,
   recordOf,
   sshOf,
-  stringOf,
   urlsIn,
   valuesOf,
   wifiOf,
+  type Row,
 } from './build'
-import { csvRecords, type CsvRecord } from './csv'
 import type { Imported } from './types'
 
-const NAME = 'LastPass'
 const NOTE_URL = 'http://sn'
 const IDENTITY: Record<string, IdentityKey> = {
   'First Name': 'firstName',
@@ -38,27 +36,16 @@ const IDENTITY: Record<string, IdentityKey> = {
   Phone: 'phone',
   'Mobile Phone': 'secondPhone',
 }
-const KNOWN = ['Credit Card', 'Address', 'SSH Key', 'Wi-Fi Password', 'Generic']
 const STREET = ['Address 1', 'Address 2', 'Address 3']
 const UNUSED = ['Language', 'NoteType', 'Notes']
 const KEY = /^([A-Za-z][A-Za-z0-9 /'.#()&-]{0,48}):(.*)$/
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
 export function parseLastPass(text: string): Imported {
-  const rows = csvRecords(text)
-  const first = rows[0]
-  if (first && !('url' in first && 'password' in first && 'extra' in first)) {
-    throw new ImportError('This is not a LastPass CSV export.')
+  const read = ({ cell }: Row, into: Collector) => {
+    const folder = cell('grouping').trim().replace(/\\/g, '/')
+    into.add(contentOf(cell, into), { pinned: cell('fav') === '1', folder: folder === '(none)' ? null : folder })
   }
-  const into = new Collector(NAME)
-  for (const row of rows) {
-    const content = contentOf(row, into)
-    into.add(itemOf(content, { pinned: row.fav === '1', folder: folderOf(row.grouping ?? '') }))
-  }
-  return into.result()
-}
-function folderOf(grouping: string): string | null {
-  const folder = grouping.trim().replace(/\\/g, '/')
-  return folder === '(none)' ? null : folder
+  return fromCsv(text, 'LastPass', read, 'url', 'password', 'extra')
 }
 function goesOn(key: string, value: string): boolean {
   return key === 'Notes' || (value.includes('-----BEGIN') && !value.includes('-----END'))
@@ -75,9 +62,8 @@ function noteValuesOf(extra: string): Map<string, string> | null {
   return values
 }
 function phoneOf(value: string): string {
-  const phone = recordOf(jsonIn(value))
-  if (phone.num === undefined) return value
-  return [stringOf(phone.num), stringOf(phone.ext)].filter((one) => one !== '').join(' ')
+  const { num, ext } = recordOf(jsonIn(value))
+  return num === undefined ? value : joined([num, ext], ' ')
 }
 function monthNumberOf(text: string): string {
   if (/^\d{1,2}$/.test(text)) return text
@@ -94,24 +80,14 @@ function lastPassExpiry(value: string): string {
   const [month = '', year = ''] = value.split(',').map((one) => one.trim())
   return yearMonthOf(year, monthNumberOf(month)) || expiryOf(value)
 }
-function contentOf(row: CsvRecord, into: Collector): Content {
-  const title = row.name ?? ''
-  const extra = row.extra ?? ''
-  const url = (row.url ?? '').trim()
-  if (url !== NOTE_URL) {
-    return loginOf({
-      title,
-      note: extra,
-      username: row.username ?? '',
-      password: row.password ?? '',
-      totp: row.totp ?? '',
-      urls: urlsIn(url),
-    })
-  }
+function contentOf(cell: Row['cell'], into: Collector): Content {
+  const [title, extra, url] = [cell('name'), cell('extra'), cell('url')]
+  const person = { username: cell('username'), password: cell('password'), totp: cell('totp') }
+  if (url.trim() !== NOTE_URL) return loginOf({ title, note: extra, ...person, urls: urlsIn(url) })
   const values = noteValuesOf(extra)
   return values === null ? noteOf(title, extra) : noteContent(title, values, into)
 }
-function noteContent(title: string, values: ReadonlyMap<string, string>, into: Collector): Content {
+function noteContent(title: unknown, values: ReadonlyMap<string, string>, into: Collector): Content {
   const get = (key: string): string => values.get(key)?.trim() ?? ''
   const rest = (...used: string[]): Field[] =>
     [...values]
@@ -120,13 +96,11 @@ function noteContent(title: string, values: ReadonlyMap<string, string>, into: C
         fieldOf(key, value, /password|passphrase|pin|security code/i.test(key) ? 'hidden' : 'text'),
       )
   const type = get('NoteType')
-  const note = values.get('Notes') ?? ''
-  if (!KNOWN.includes(type)) into.skip(`Kept as a note: Orden has no kind for LastPass's "${type}".`, title)
+  const shared = { title, note: values.get('Notes') }
   switch (type) {
     case 'Credit Card':
       return cardOf({
-        title,
-        note,
+        ...shared,
         holder: get('Name on Card'),
         number: get('Number'),
         code: get('Security Code'),
@@ -135,37 +109,26 @@ function noteContent(title: string, values: ReadonlyMap<string, string>, into: C
       })
     case 'Address':
       return identityOf({
-        title,
-        note,
+        ...shared,
         values: {
           ...valuesOf(Object.fromEntries(values), IDENTITY),
           phone: phoneOf(get('Phone')),
           secondPhone: phoneOf(get('Mobile Phone')),
           birthdate: birthdayOf(get('Birthday')),
-          street: STREET.map(get)
-            .filter((one) => one !== '')
-            .join('\n'),
+          street: joined(STREET.map(get), '\n'),
         },
         extra: rest(...Object.keys(IDENTITY), ...STREET).map((one) => ({ ...one, value: phoneOf(one.value) })),
       })
-    case 'SSH Key':
-      return sshOf({
-        title,
-        note,
-        privateKey: values.get('Private Key') ?? '',
-        publicKey: get('Public Key'),
-        fields: rest('Private Key', 'Public Key'),
-      })
-    case 'Wi-Fi Password':
-      return wifiOf({
-        title,
-        note,
-        ssid: get('SSID'),
-        password: get('Password'),
-        security: get('Authentication'),
-        fields: rest('SSID', 'Password', 'Authentication'),
-      })
+    case 'SSH Key': {
+      const pair = { privateKey: values.get('Private Key'), publicKey: get('Public Key') }
+      return sshOf({ ...shared, ...pair, fields: rest('Private Key', 'Public Key') })
+    }
+    case 'Wi-Fi Password': {
+      const network = { ssid: get('SSID'), password: get('Password'), security: get('Authentication') }
+      return wifiOf({ ...shared, ...network, fields: rest('SSID', 'Password', 'Authentication') })
+    }
     default:
-      return noteOf(title, note, rest())
+      if (type !== 'Generic') into.skip(`Kept as a note: Orden has no kind for LastPass's "${type}".`, title)
+      return noteOf(title, shared.note, rest())
   }
 }

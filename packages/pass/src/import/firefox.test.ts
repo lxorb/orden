@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseFirefox } from './firefox'
+import { parseFirefox } from './browsers'
 
 const CSV = [
   '"url","username","password","httpRealm","formActionOrigin","guid","timeCreated","timeLastUsed","timePasswordChanged"',
