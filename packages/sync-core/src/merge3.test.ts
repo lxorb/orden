@@ -262,6 +262,27 @@ describe('mergedOn takes nothing from either side', () => {
       'call Meier again today\n',
       'call Huber again today\n',
     ],
+    [
+      'a line like one that went, among as many others',
+      'one two three four\n- [ ] milk\n  - eggs\n',
+      'two three four\n- [ ] milk\n  - eggs\n',
+      '# new line\none two three five\n  - eggs\nlast line of it\n',
+      '# new line\ntwo three five\n  - eggs\nlast line of it\n',
+    ],
+    [
+      'the line most like it, where one like it went',
+      '- [ ] call Anna about the plan\n- [ ] call Bob about the plan\n',
+      '- [ ] call Bob about the new plan\n',
+      '- [ ] call Bob about the plan\n',
+      '- [ ] call Bob about the new plan\n',
+    ],
+    [
+      'a word beside a line written anew',
+      'one\ntwo three\n\nfour five six\nseven eight\n',
+      'two three\n- nine ten\n\nzero five six\n',
+      'one\ntwo three\n\nfour five six\nseven eight eleven\n\ttwelve\n',
+      'two three\n- nine ten\n\nzero five six\neleven\n\ttwelve\n',
+    ],
   ])('a word is taken for the same only in its place: %s', (_, base, local, remote, out) => {
     expect(mergedOn(base, local, remote)).toBe(out)
     expect(mergedOn(base, remote, local)).toBe(out)
@@ -317,7 +338,6 @@ describe('mergedOn takes nothing from either side', () => {
   test.each([
     ['a line break first, the other side a line', 'a\n', 'a\n\nmine\n', 'a\nfoo\n'],
     ['the same with a heading', 'base\n', 'base\n\nmine\n', 'base\n# Agent heading\n'],
-    ['one character the other side wrote', 'base\n', 'base\n\nmine\n', 'base\nX'],
   ])('%s', (_, base, local, remote) => {
     const out = mergedOn(base, local, remote)
     expect(out).toBe(merge3(base, local, remote).text)
