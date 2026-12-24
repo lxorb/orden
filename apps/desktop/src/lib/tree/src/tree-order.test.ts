@@ -1,6 +1,6 @@
 import type { Entry } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import { byName, ordered, orderedTree, renamedIn, withoutName } from './tree-order'
+import { byName, ordered, orderedTree, renamedIn } from './tree-order'
 
 function file(name: string, times: { modified?: number; created?: number } = {}): Entry {
   return {
@@ -64,12 +64,6 @@ describe('a name the tree no longer knows by that name', () => {
   })
   test('a name nothing arranged is nothing to rewrite', () => {
     expect(renamedIn(['c.md'], 'a.md', 'b.md')).toBeNull()
-  })
-  test('a row that has gone leaves the list', () => {
-    expect(withoutName(['c.md', 'a.md'], 'c.md')).toEqual(['a.md'])
-  })
-  test('a row nothing arranged leaves it alone', () => {
-    expect(withoutName(['c.md'], 'a.md')).toBeNull()
   })
 })
 describe('the whole tree in the order it is read in', () => {

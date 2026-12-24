@@ -1,12 +1,10 @@
 import { BOOKMARK_KINDS, type Bookmark, type BookmarkKind, type SyncStorePort, syncStore } from '@orden/contracts'
 import { isNumber, isRecord, isString, listTurned, pathKey, relativeTo, samePath, within } from '../../platform/src/api'
-import { carried, moving } from '../../file-ops/src/api'
-import { Buried } from './item-meta.svelte'
+import { landed } from '../../file-ops/src/api'
 import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:bookmarks'
-const BURIED_KEY = 'orden:bookmarks-buried'
 export const MOST_BOOKMARKS = 60
 const POINTS_AT_A_FILE: ReadonlySet<BookmarkKind> = new Set(['note', 'folder', 'heading', 'block'])
 const LONGEST_ID = 64
@@ -126,12 +124,11 @@ const keyOf = ({ kind, path, text }: Bookmark) => JSON.stringify([kind, pathKey(
 interface List {
   list: Bookmark[]
 }
-export class Bookmarks extends SharedBySpace<List> {
+export class Bookmarks extends SharedBySpace<List, Grave[]> {
   protected override readonly readers = true
   private get ids(): SyncStorePort | null {
     return syncStore()
   }
-  private readonly buried = new Buried(BURIED_KEY, gravesOf)
   constructor(
     private readonly root: () => string | null,
     changed?: () => void,
@@ -145,6 +142,27 @@ export class Bookmarks extends SharedBySpace<List> {
           list: listTurned(mine.list, base?.list ?? [], theirs.list, keyOf).slice(0, MOST_BOOKMARKS),
         }),
         same: (one, other) => sameList(one.list, other.list),
+      },
+      {
+        read: gravesOf,
+        cut: ({ list }, top, root) => {
+          const went = list.flatMap((mark, at) => {
+            const rest = POINTS_AT_A_FILE.has(mark.kind) ? within(top, fileOf(mark), root) : null
+            return rest === null ? [] : [{ at, rest, mark }]
+          })
+          return went.length
+            ? { left: { list: list.filter((one) => !went.some(({ mark }) => mark === one)) }, went }
+            : null
+        },
+        lay: ({ list }, top, went, how) => ({
+          list: went.reduce((held, { at, rest, mark }) => {
+            const one = refiled(mark, landed(top, rest))
+            const place = how === 'across' ? held.length : at
+            return holds(held, one) || held.length >= MOST_BOOKMARKS
+              ? held
+              : [...held.slice(0, place), one, ...held.slice(place)]
+          }, list),
+        }),
       },
       { changed },
     )
@@ -184,52 +202,6 @@ export class Bookmarks extends SharedBySpace<List> {
   remove(mark: Bookmark, root = this.root()) {
     if (root !== null) this.edit(root, (list) => list.filter((one) => !sameBookmark(one, mark)))
   }
-  moved(from: string, to: string, root = this.root(), into: string | null = root) {
-    if (root === null || from === to) return
-    const move = moving(from, to, root, into)
-    if (!move.was) return
-    const pathOf = (one: Bookmark) => (POINTS_AT_A_FILE.has(one.kind) ? fileOf(one) : null)
-    if (!move.across) {
-      this.edit(root, (list) => {
-        const next = list.map((one) => carried([one], move, pathOf, refiled).went[0] ?? one)
-        return sameList(list, next) ? list : mergeBookmarks([], next)
-      })
-      return
-    }
-    let gone: Bookmark[] = []
-    this.edit(root, (list) => {
-      const { left, went } = carried(list, move, pathOf, refiled)
-      gone = went
-      return left.length < list.length ? left : list
-    })
-    if (gone.length) this.edit(move.there, (list) => mergeBookmarks(list, gone))
-  }
-  gone(path: string, root = this.root(), back?: string) {
-    if (root === null || !back) return
-    const top = relativeTo(root, path)
-    const graves = this.of(root).flatMap((mark, at) => {
-      const rest = top && POINTS_AT_A_FILE.has(mark.kind) ? within(top, fileOf(mark), root) : null
-      return rest === null ? [] : [{ at, rest, mark }]
-    })
-    if (!graves.length) return
-    this.buried.put(back, graves)
-    this.edit(root, (list) => list.filter((one) => !graves.some(({ mark }) => sameBookmark(one, mark))))
-  }
-  cameBack(path: string, root = this.root(), back?: string) {
-    if (root === null || !back) return
-    const top = relativeTo(root, path)
-    const graves = this.buried.take(back) ?? []
-    if (!top || !graves.length) return
-    this.edit(root, (list) =>
-      graves.reduce((held, { at, rest, mark }) => {
-        const one = refiled(mark, rest ? `${top}/${rest}` : top)
-        return holds(held, one) || held.length >= MOST_BOOKMARKS ? held : [...held.slice(0, at), one, ...held.slice(at)]
-      }, list),
-    )
-  }
-  override forget() {
-    return undefined
-  }
   forEntry(entry: { path: string; is_dir: boolean }): Bookmark | null {
     const root = this.root()
     if (root === null || !within(root, entry.path)) return null
@@ -267,9 +239,12 @@ export class Bookmarks extends SharedBySpace<List> {
     this.edit(root, (list) => turned(list, from, to))
   }
   private edit(root: string, make: (list: Bookmark[]) => Bookmark[]) {
-    this.mine(root, ({ list }) => {
-      const next = make(list)
-      return next !== list && this.ids ? { list: located(root, next, this.ids, { moves: false }) } : { list: next }
+    this.mine(root, ({ list }) => ({ list: make(list) }))
+  }
+  protected override mine(root: string, make: (held: List) => Partial<List>) {
+    super.mine(root, (held) => {
+      const { list = held.list } = make(held)
+      return { list: list !== held.list && this.ids ? located(root, list, this.ids, { moves: false }) : list }
     })
   }
   protected heard(root: string, { bookmarks }: Said) {

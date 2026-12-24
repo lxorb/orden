@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SyncFileOp } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import { carried, FileOps, inFlight, keeping, landing, moving, onLanded } from '../src/api'
+import { FileOps, inFlight, keeping, landed, landing, moving, onLanded, parted } from '../src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 test('the module stands on its own reaches no app module but the platform', () => {
@@ -74,14 +74,10 @@ describe('a store kept by path', () => {
   test('what sat under a moved folder goes with it, and the rest stays', () => {
     const move = moving('/s/Work', '/s/Done/Work', '/s')
     expect(move.across).toBe(false)
-    const { left, went } = carried(
-      ['Work/Plan.md', 'Idea.md'],
-      move,
-      (one) => one,
-      (_, path) => path,
-    )
-    expect(left).toEqual(['Idea.md'])
-    expect(went).toEqual(['Done/Work/Plan.md'])
+    const { left, went } = parted({ 'Work/Plan.md': 1, Work: 2, 'Workshop.md': 3 }, move.was, '/s')
+    expect(left).toEqual({ 'Workshop.md': 3 })
+    expect(went).toEqual({ 'Plan.md': 1, '': 2 })
+    expect(Object.keys(went).map((rest) => landed('Done/Work', rest))).toEqual(['Done/Work/Plan.md', 'Done/Work'])
     expect(moving('/s/Work', '/t/Work', '/s', '/t').across).toBe(true)
   })
 })

@@ -283,14 +283,6 @@ describe('a bookmark whose note is deleted', () => {
     marks.cameBack('/Notes/Third.md', ROOT, 't1')
     expect(marks.of(ROOT)).toHaveLength(4)
   })
-  test('goes and comes back with its folder', () => {
-    const marks = store()
-    marks.put(ROOT, [folder('Work'), note('Work/x.md'), note('Workshop.md')])
-    marks.gone('/Notes/Work', ROOT, 't2')
-    expect(marks.of(ROOT)).toEqual([note('Workshop.md')])
-    store().cameBack('/Notes/Job', ROOT, 't2')
-    expect(store().of(ROOT)).toEqual([folder('Job'), note('Job/x.md'), note('Workshop.md')])
-  })
   test('stays where another program wrote the file anew', () => {
     const marks = store()
     marks.put(ROOT, [note('a.md')])

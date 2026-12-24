@@ -3,20 +3,17 @@ import {
   insideItsSpace,
   isNumber,
   isRecord,
-  isString,
   Kept,
   relativeTo,
   samePath,
   stringList,
   within,
 } from '../../platform/src/api'
-import { carried, moving } from '../../file-ops/src/api'
-import { Buried } from './item-meta.svelte'
+import { landed } from '../../file-ops/src/api'
 import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:archived'
-const BURIED_KEY = 'orden:archived-buried'
 const SETTLING = 700
 const SPACES_KEY = 'orden:archived-spaces'
 const MOST_SPACES = 500
@@ -70,13 +67,12 @@ function sameMap(one: ArchiveMap, other: ArchiveMap): boolean {
 function under(path: string, key: string, root: string): boolean {
   return !!key && within(key, path, root) !== null
 }
-const gravesOf = (saved: unknown): string[] | null => (Array.isArray(saved) ? saved.filter(isString) : null)
+const liveIn = (map: ArchiveMap): string[] => Object.keys(map).filter((path) => (map[path] ?? 0) > 0)
 interface Rows {
   map: ArchiveMap
 }
-export class Archive extends SharedBySpace<Rows> {
+export class Archive extends SharedBySpace<Rows, string[]> {
   private live = new WeakMap<ArchiveMap, ReadonlySet<string>>()
-  private readonly buried = new Buried(BURIED_KEY, gravesOf)
   constructor(private readonly root: () => string | null) {
     super(
       STORAGE_KEY,
@@ -86,6 +82,25 @@ export class Archive extends SharedBySpace<Rows> {
         fold: (theirs, mine) => ({ map: merged(theirs.map, mine.map, Date.now()) }),
         same: (one, other) => sameMap(one.map, other.map),
         always: true,
+      },
+      {
+        read: stringList,
+        cut: ({ map }, at, root) => {
+          const keys = liveIn(map).filter((path) => under(path, at, root))
+          if (!keys.length) return null
+          return {
+            left: { map: changed(map, [], keys, Date.now()) },
+            went: keys.map((path) => within(at, path, root) ?? ''),
+          }
+        },
+        lay: ({ map }, at, went) => ({
+          map: changed(
+            map,
+            went.map((rest) => landed(at, rest)),
+            [],
+            Date.now(),
+          ),
+        }),
       },
       { sending: SETTLING },
     )
@@ -98,7 +113,7 @@ export class Archive extends SharedBySpace<Rows> {
     let keys = this.live.get(map)
     if (!keys) {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- one map's snapshot, replaced with the map
-      keys = new Set(Object.keys(map).filter((path) => (map[path] ?? 0) > 0))
+      keys = new Set(liveIn(map))
       this.live.set(map, keys)
     }
     return keys
@@ -117,43 +132,6 @@ export class Archive extends SharedBySpace<Rows> {
   holdsIn(root: string, path: string): boolean {
     const at = relativeTo(root, path)
     return this.coverIn(root, path) !== null || [...this.keysOf(root)].some((one) => under(one, at, root))
-  }
-  moved(from: string, to: string, root = this.root(), into: string | null = root) {
-    if (root === null || from === to) return
-    const move = moving(from, to, root, into)
-    const keys = [...this.keysOf(root)]
-    const { left, went } = carried(
-      keys,
-      move,
-      (one) => one,
-      (_, path) => path,
-    )
-    if (left.length === keys.length) return
-    const taken = keys.filter((one) => !left.includes(one))
-    if (move.across) {
-      this.change(root, [], taken)
-      if (went.length) this.change(move.there, went, [])
-    } else {
-      this.change(root, went, taken)
-    }
-  }
-  gone(path: string, root = this.root(), back?: string): void {
-    if (root === null || !back) return
-    const top = relativeTo(root, path)
-    const keys = [...this.keysOf(root)].filter((one) => under(one, top, root))
-    if (!top || !keys.length) return
-    this.buried.put(
-      back,
-      keys.map((one) => within(top, one, root) ?? ''),
-    )
-    this.change(root, [], keys)
-  }
-  cameBack(path: string, root = this.root(), back?: string): void {
-    const rests = back ? this.buried.take(back) : null
-    if (root === null || !rests) return
-    const top = relativeTo(root, path)
-    const keys = rests.map((rest) => (rest ? `${top}/${rest}` : top))
-    this.change(root, keys, [])
   }
   change(root: string, archive: readonly string[], restore: readonly string[]) {
     this.mine(root, ({ map }) => ({ map: changed(map, archive, restore, Date.now()) }))

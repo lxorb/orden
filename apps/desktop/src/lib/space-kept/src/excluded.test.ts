@@ -56,24 +56,6 @@ describe('leaving a path out', () => {
     expect(excluded.of(ROOT)).toHaveLength(MOST_EXCLUDED)
   })
 })
-describe('a path that moves or goes', () => {
-  test('takes its exclusion with it, and everything under it', () => {
-    excluded.toggle(at('Archive'))
-    excluded.moved(at('Archive'), at('Old/Archive'))
-    expect(excluded.of(ROOT)).toEqual(['Old/Archive'])
-    expect(excluded.has(at('Old/Archive/Note.md'))).toBe(true)
-  })
-  test('and a note moved inside a folder that moved is re-keyed once', () => {
-    excluded.toggle(at('Work/Old plan.md'))
-    excluded.moved(at('Work'), at('Archive'))
-    expect(excluded.of(ROOT)).toEqual(['Archive/Old plan.md'])
-  })
-  test('and a path that has gone is forgotten', () => {
-    excluded.toggle(at('Archive/Old.md'))
-    excluded.gone(at('Archive'))
-    expect(excluded.of(ROOT)).toEqual([])
-  })
-})
 describe('reading what storage answers with', () => {
   test('keeps the paths and leaves the rest', () => {
     expect(excludedPaths(['Archive', { glob: '*.tmp' }, 7, '', 'Work'])).toEqual(['Archive', 'Work'])

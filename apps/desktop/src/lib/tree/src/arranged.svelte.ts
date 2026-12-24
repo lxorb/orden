@@ -1,7 +1,8 @@
 import { turned } from '@orden/contracts'
 import { isName } from '@orden/sync-core'
-import { type By, type Calls, type Said, SharedBySpace } from '../../space-kept/src/api'
+import { type By, type Calls, NOWHERE, type Said, SharedBySpace } from '../../space-kept/src/api'
 import {
+  folderOf,
   insideItsSpace,
   nameOf,
   relativeTo,
@@ -11,8 +12,8 @@ import {
   stored,
   without,
 } from '../../platform/src/api'
-import { renamedIn, withoutName } from './tree-order'
-import { carriedKeys, keysOutside, type Moving, moving, rekeyed } from '../../file-ops/src/api'
+import { renamedIn } from './tree-order'
+import { landed, parted } from '../../file-ops/src/api'
 
 export const STORAGE_KEY = 'orden:arranged'
 export const MOST_ARRANGED = 200
@@ -67,7 +68,7 @@ export interface Positioned {
 interface Lists {
   folders: Folders
 }
-export class Arranged extends SharedBySpace<Lists> {
+export class Arranged extends SharedBySpace<Lists, Folders> {
   private showing = $state.raw<Showing | null>(null)
   private positioned: Positioned | null = null
   private placings = $state(0)
@@ -82,6 +83,19 @@ export class Arranged extends SharedBySpace<Lists> {
           folders: arrangedMap(turned(mine.folders, base?.folders ?? {}, theirs.folders)),
         }),
         same: (one, other) => sameFolders(one.folders, other.folders),
+      },
+      {
+        read: arrangedMap,
+        cut: ({ folders }, at, root) => {
+          const { left, went } = parted(folders, at, root)
+          return Object.keys(went).length ? { left: { folders: left }, went } : null
+        },
+        lay: ({ folders }, at, went) => ({
+          folders: Object.entries(went).reduce(
+            (held, [rest, names]) => withNames(held, landed(at, rest), names),
+            folders,
+          ),
+        }),
       },
       { sending: SETTLING },
     )
@@ -173,39 +187,14 @@ export class Arranged extends SharedBySpace<Lists> {
     }
     this.mine(root, ({ folders }) => ({ folders: withNames(folders, at, names) }))
   }
-  moved(from: string, to: string, root = this.root(), into: string | null = root) {
-    if (root === null || from === to) return
-    const move = moving(from, to, root, into)
-    if (!move.was) return
-    if (move.across) {
-      this.carry(move)
-      return
-    }
-    const now = move.now ?? ''
-    this.mine(root, ({ folders }) => ({
-      folders: listing(
-        rekeyed(folders, move),
-        move.was,
-        folderKeyOf(now) === folderKeyOf(move.was) ? nameOf(now) : null,
-      ),
-    }))
-  }
-  private carry(move: Moving) {
-    let gone: Folders = {}
-    this.mine(move.root, ({ folders }) => {
-      const { left, went } = carriedKeys(folders, move)
-      gone = went
-      return { folders: listing(left, move.was, null) }
+  override moved(from: string, to: string, root: string | null, into: string | null = root) {
+    super.moved(from, to, root, into)
+    if (root === null || !samePath(folderOf(from), folderOf(to), root)) return
+    this.mine(root, ({ folders }) => {
+      const owner = relativeTo(root, folderOf(from))
+      const names = renamedIn(folders[owner] ?? [], nameOf(from), nameOf(to))
+      return names ? { folders: { ...folders, [owner]: names } } : {}
     })
-    this.mine(move.there, ({ folders }) => ({
-      folders: Object.entries(gone).reduce((held, [at, names]) => withNames(held, at, names), folders),
-    }))
-  }
-  gone(path: string, root = this.root()) {
-    if (root === null) return
-    const at = relativeTo(root, path)
-    if (!at) return
-    this.mine(root, ({ folders }) => ({ folders: listing(keysOutside(at, folders, root), at, null) }))
   }
   adopt(root: string, theirs: unknown, accountId: string, readOnly = false): Promise<void> {
     return this.meets(root, { arranged: theirs }, accountId, readOnly)
@@ -217,17 +206,7 @@ export class Arranged extends SharedBySpace<Lists> {
     return calls.saveArranged(by, spaceId, folders, was)
   }
 }
-function listing(folders: Folders, was: string, now: string | null): Folders {
-  const owner = folderKeyOf(was)
-  const listed = folders[owner] ?? []
-  const next = now === null ? withoutName(listed, nameOf(was)) : renamedIn(listed, nameOf(was), now)
-  return next ? withList(folders, owner, next) : folders
-}
 const placingKey = (root: string, at: string): string => `${root}\u0000${at}`
-function folderKeyOf(at: string): string {
-  const cut = at.lastIndexOf('/')
-  return cut < 0 ? '' : at.slice(0, cut)
-}
 const withList = (held: Record<string, string[]>, folder: string, names: string[]): Record<string, string[]> =>
   names.length ? { ...held, [folder]: names } : without(held, folder)
 export const SORT_KEY = 'orden:sorting'
@@ -257,6 +236,7 @@ export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
         fold: (theirs, mine, unsent) => (unsent || theirs.mode === FIRST_MODE ? mine : theirs),
         same: (one, other) => one.mode === other.mode,
       },
+      NOWHERE,
     )
     if (isRecord(stored(SORT_KEY))) return
     for (const [root, mode] of Object.entries(recordOf(stored(BEFORE), isFormerMode))) {

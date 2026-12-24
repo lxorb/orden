@@ -391,7 +391,8 @@ class Workspace {
     const was = spacesFrom(stored(GONE_KEY)).find((one) => samePath(one.root, root))
     return was && !this.heldSpaces.some((one) => one.id === was.id) ? was.id : null
   }
-  async spaceCameBack(from: string, at: string): Promise<void> {
+  async spaceCameBack(from: string, at: string, back: string): Promise<void> {
+    for (const store of this.spaceStores) store.spaceMoved(back, at)
     if (!samePath(from, at)) {
       const { cameBack } = await changes()
       amend(GONE_KEY, (was) => cameBack(was(), this.spaces, from, at))
@@ -594,6 +595,16 @@ class Workspace {
   readonly sorting = new SpaceSorting()
   readonly excluded = new Excluded(() => this.activeSpace?.root ?? null)
   readonly archive = new Archive(() => this.activeSpace?.root ?? null)
+  private readonly spaceStores = [
+    this.bookmarks,
+    this.folderIcons,
+    this.itemMeta,
+    this.arranged,
+    this.excluded,
+    this.archive,
+    this.graphSettings,
+    this.sorting,
+  ]
   readonly protection = protection
   leftOutOf(root: string): string[] {
     return [...this.excluded.of(root), ...this.archive.keysOf(root)]
@@ -672,18 +683,7 @@ class Workspace {
       if (op.op === 'moved') rowIds.moved(op.from, op.to)
       else if (op.op === 'removed') rowIds.gone(op.path)
     })
-    for (const store of [
-      this.bookmarks,
-      this.folderIcons,
-      this.itemMeta,
-      this.arranged,
-      this.excluded,
-      this.archive,
-      this.graphSettings,
-      this.sorting,
-      this.protection,
-      unlocks,
-    ]) {
+    for (const store of [...this.spaceStores, this.protection, unlocks]) {
       const kept = store === this.protection ? keepingShared(store) : keeping(store)
       this.fileOps.follow(this.rowStores.has(store) ? (op) => this.unshown(op) && kept(op) : kept)
     }
@@ -3036,7 +3036,7 @@ class Workspace {
   }
   revived(path: string, back: string) {
     const root = this.rootHolding(path)
-    for (const store of [this.bookmarks, this.itemMeta, this.archive]) store.cameBack(path, root, back)
+    for (const store of this.spaceStores) store.cameBack(path, root, back)
   }
   freshEntry(path: string, isFolder: boolean): Entry {
     const at = Date.now()

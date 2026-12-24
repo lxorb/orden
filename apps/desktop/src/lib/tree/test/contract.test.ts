@@ -146,13 +146,13 @@ describe('a move the tree shows before the disk has it', () => {
     arranged.set('/s', ['b.md', 'a.md', 'c.md'])
     arranged.set('/s/Box', ['two.md', 'one.md'])
     for (let told = 0; told < 2; told++) {
-      arranged.moved('/s/a.md', '/s/z.md')
-      arranged.moved('/s/Box', '/s/Crate')
+      arranged.moved('/s/a.md', '/s/z.md', '/s')
+      arranged.moved('/s/Box', '/s/Crate', '/s')
     }
     expect(arranged.listOf('/s')).toEqual(['b.md', 'z.md', 'c.md'])
     expect(arranged.listOf('/s/Crate')).toEqual(['two.md', 'one.md'])
-    arranged.moved('/s/z.md', '/s/a.md')
-    arranged.moved('/s/Crate', '/s/Box')
+    arranged.moved('/s/z.md', '/s/a.md', '/s')
+    arranged.moved('/s/Crate', '/s/Box', '/s')
     expect(arranged.listOf('/s')).toEqual(['b.md', 'a.md', 'c.md'])
     expect(arranged.listOf('/s/Box')).toEqual(['two.md', 'one.md'])
   })
