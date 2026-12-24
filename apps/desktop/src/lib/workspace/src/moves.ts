@@ -10,6 +10,7 @@ import {
   MOST_GONE,
   movedTo,
   onDisk,
+  parsed,
   samePath,
   UNLESS_EMPTY,
 } from '../../platform/src/api'
@@ -34,7 +35,9 @@ function movesIn(saved: unknown): readonly Move[] {
   }
   return Array.isArray(saved) ? saved.flatMap(read) : []
 }
-const under = new Kept('orden:moving', movesIn, { form: UNLESS_EMPTY })
+export const MOVING = 'orden:moving'
+export const movingToo = (text: string, move: Move): string => JSON.stringify([...movesIn(parsed(text)), move])
+const under = new Kept(MOVING, movesIn, { form: UNLESS_EMPTY })
 const but = (all: readonly Move[], { from, to }: Move) =>
   all.filter((one) => !samePath(one.from, from) || !samePath(one.to, to))
 const alone = <T>({ from }: Move, run: () => Promise<T>) => inTurn(() => `orden:moving ${from}`, run)

@@ -1,6 +1,17 @@
-import { forget, isRecord, keep, stored, storedText, invoke, isMobile } from '../../platform/src/api'
+import {
+  forget,
+  isRecord,
+  keep,
+  keepTogether,
+  stored,
+  type StoredKey,
+  storedKeys,
+  storedText,
+  invoke,
+  isMobile,
+} from '../../platform/src/api'
 import { noteRootsMoved, ROOTS_MOVED } from './roots-moved'
-import { moveEnds } from './moves'
+import { moveEnds, MOVING, movingToo } from './moves'
 import { readSession } from '../../session/src/api'
 
 export const SPACES_ROOT = 'orden:spaces-root'
@@ -80,35 +91,29 @@ export function restated(text: string, was: string, now: string): string {
   const moved = JSON.stringify(valueMoved(value, was, now))
   return moved === JSON.stringify(value) ? text : moved
 }
-export function restate(was: string, now: string, storage: Storage = localStorage): number {
-  let changed = 0
-  const keys: string[] = []
-  for (let at = 0; at < storage.length; at++) {
-    const key = storage.key(at)
-    if (key?.startsWith('orden:') && key !== SPACES_ROOT && key !== ROOTS_MOVED) keys.push(key)
+export function restate(was: string, now: string, also: readonly (readonly [StoredKey, string])[] = []): number {
+  const moved = new Map<StoredKey, string>()
+  for (const key of storedKeys()) {
+    if (!key.startsWith('orden:') || key === SPACES_ROOT || key === ROOTS_MOVED || key === MOVING) continue
+    const text = storedText(key)
+    const said = text === null ? null : restated(text, was, now)
+    if (said !== null && said !== text) moved.set(key as StoredKey, said)
   }
-  for (const key of keys) {
-    const text = storage.getItem(key)
-    if (text === null) continue
-    const moved = restated(text, was, now)
-    if (moved === text) continue
-    storage.setItem(key, moved)
-    changed++
-  }
-  return changed
+  const moving = movingToo(restated(storedText(MOVING) ?? '[]', was, now), { from: was, to: now, kind: 'space' })
+  keepTogether(new Map([...moved, [MOVING, moving], ...also]))
+  return moved.size
 }
 export function settleRoot(now: string, roots: readonly string[], listed: readonly string[]): string | null {
   const written = storedText(SPACES_ROOT)
   const was = formerRoot(written, roots)
   if (hasMoved(was, now, roots, listed)) {
     try {
-      restate(was, now)
+      restate(was, now, [[SPACES_ROOT, now]])
+      return was
     } catch {
       forget(SPACES_ROOT)
       return null
     }
-    keep(SPACES_ROOT, now)
-    return was
   }
   if (written !== now) keep(SPACES_ROOT, now)
   return null
