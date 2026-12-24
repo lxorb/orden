@@ -17,8 +17,14 @@ vi.mock('./letters.svelte', () => ({
   essentialLetters: { pathOf: (letter: string) => (letter === 'N' ? '/space/Notes.md' : null) },
 }))
 vi.stubGlobal('CSS', { escape: (text: string) => text })
+let drawing = false
+let frame: FrameRequestCallback = () => undefined
 vi.stubGlobal('requestAnimationFrame', (then: FrameRequestCallback) => {
+  frame = then
+  if (drawing) return 1
+  drawing = true
   then(0)
+  drawing = false
   return 1
 })
 const { numbers } = await import('./numbers.svelte')
@@ -48,6 +54,13 @@ describe("an Essential's letter", () => {
     expect(numbers.worn).toEqual([{ id: 'essential:N', label: 'N', x: 40, y: 40 }])
     up()
     expect(numbers.worn).toEqual([])
+  })
+  test('goes where its tile goes as the sidebar scrolls with Alt held', () => {
+    const button = tile('N')
+    key({ key: 'Alt', altKey: true })
+    button.getBoundingClientRect = () => ({ left: 10, right: 40, top: 60, bottom: 90, width: 30 }) as DOMRect
+    frame(0)
+    expect(numbers.worn).toEqual([{ id: 'essential:N', label: 'N', x: 40, y: 90 }])
   })
   test('is not worn by a tile out of sight, as in a folded sidebar', () => {
     tile('N', { left: -300, right: -270, top: 10, bottom: 40 })

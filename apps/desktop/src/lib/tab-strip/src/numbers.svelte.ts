@@ -1,4 +1,4 @@
-import { mount, untrack } from 'svelte'
+import { mount } from 'svelte'
 import { shortcuts } from '../../shortcuts/src/api'
 import { essentials, tabOverview, workspace } from '../../workspace/src/api'
 import { invoke, isDesktop } from '../../platform/src/api'
@@ -18,7 +18,6 @@ class Numbers {
   worn = $state.raw<Worn[]>([])
   private readonly hold = new AltHold()
   private frame = 0
-  private following = 0
   private pageTells = isDesktop && shortcuts.platform === 'win'
   constructor() {
     const options = { capture: true, passive: true }
@@ -35,10 +34,6 @@ class Numbers {
       options,
     )
     $effect.root(() => {
-      $effect(() => {
-        const front = `${workspace.panes.focusedId}:${workspace.activeTabId}:${workspace.tabs.length}`
-        if (front && untrack(() => this.hold.holding)) this.place()
-      })
       if (isDesktop) {
         $effect(() => {
           const letters = Object.values(essentialLetters.given).map((letter): Taken => ({
@@ -106,21 +101,12 @@ class Numbers {
     if (this.worn.length) this.worn = []
   }
   private place() {
-    this.following = FOLLOW_FRAMES
-    this.follow()
-  }
-  private follow() {
     cancelAnimationFrame(this.frame)
-    this.frame = requestAnimationFrame(() => this.show())
-  }
-  private show() {
-    if (!this.hold.holding || viewport.touch) return
-    if (document.querySelector('[data-spaces-open]')) return
-    if (tabOverview.open) return
-    const worn = [...this.tabsWorn(), ...this.essentialsWorn()]
-    const moved = !same(worn, this.worn)
-    if (moved) this.worn = worn
-    if ((moved || moving()) && --this.following > 0) this.follow()
+    this.frame = requestAnimationFrame(() => {
+      const covered = viewport.touch || tabOverview.open || document.querySelector('[data-spaces-open]')
+      this.worn = covered ? [] : [...this.tabsWorn(), ...this.essentialsWorn()]
+      this.place()
+    })
   }
   private tabsWorn(): Worn[] {
     const paneId = workspace.panes.focusedId
@@ -149,27 +135,6 @@ class Numbers {
       return [{ id: `essential:${label}`, label, x, y: box.bottom }]
     })
   }
-}
-const FOLLOW_FRAMES = 60
-function moving(): boolean {
-  return [...document.querySelectorAll('[data-strip]')].some(
-    (strip) => typeof strip.getAnimations === 'function' && strip.getAnimations({ subtree: true }).length > 0,
-  )
-}
-function same(one: readonly Worn[], other: readonly Worn[]): boolean {
-  return (
-    one.length === other.length &&
-    one.every((worn, at) => {
-      const that = other[at]
-      return (
-        !!that &&
-        that.id === worn.id &&
-        that.label === worn.label &&
-        Math.abs(that.x - worn.x) < 0.5 &&
-        Math.abs(that.y - worn.y) < 0.5
-      )
-    })
-  )
 }
 const PAGE_TAKES = ['pane.focus-left', 'pane.focus-down', 'pane.focus-up', 'pane.focus-right']
 export const numbers = new Numbers()

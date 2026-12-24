@@ -42,8 +42,12 @@ vi.mock('./letters.svelte', () => ({
   },
 }))
 vi.stubGlobal('CSS', { escape: (text: string) => text })
+let drawing = false
 vi.stubGlobal('requestAnimationFrame', (then: FrameRequestCallback) => {
+  if (drawing) return 1
+  drawing = true
   then(0)
+  drawing = false
   return 1
 })
 const { numbers } = await import('./numbers.svelte')
