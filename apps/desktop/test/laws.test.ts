@@ -398,6 +398,18 @@ test('a key kept as words is never read as JSON by the file that keeps it', () =
   })
   expect(mixed).toEqual([])
 })
+test('windows ring each other on one channel; a channel of its own is only a question with an answer', () => {
+  const ASKING = [
+    'lib/hub/src/hub.svelte.ts',
+    'lib/platform/src/locks.ts',
+    'lib/platform/src/windows.ts',
+    'lib/quick-add/src/channel.ts',
+    'lib/web-backend/src/web/carry-database.ts',
+    'lib/web-tab/src/one-window.svelte.ts',
+  ]
+  const own = files.filter((one) => one.text.includes('new BroadcastChannel(')).map((one) => one.name)
+  expect(own.sort()).toEqual(ASKING)
+})
 test('two space paths are compared only through the path helper where tabs and sessions follow files', () => {
   const PATH = String.raw`[\w$.?]*(?:[pP]ath|PATH|[rR]oot|[fF]older|\bdir)\b(?!\s*\()`
   const BARE = new RegExp(String.raw`${PATH}\s*[!=]==\s*${PATH}|${PATH}\??\.startsWith\(`)

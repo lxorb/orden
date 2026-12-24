@@ -88,6 +88,7 @@ export const KEYS = {
   'orden:icons': 'spaceless',
   'orden:icons-recent': 'stays',
   'orden:inks': 'stays',
+  'orden:input-at': 'stays',
   'orden:item-meta': 'stays',
   'orden:item-meta-buried': 'stays',
   'orden:kept-for-good-asked': 'stays',

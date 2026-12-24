@@ -1,3 +1,6 @@
+import { heardElsewhere, keep } from '../../platform/src/api'
+
+const INPUT_AT = 'orden:input-at'
 export const IDLE_AFTER = 5 * 60_000
 export const INPUT_EVERY = 30_000
 export interface SystemInput {
@@ -61,19 +64,18 @@ export class Activity {
 export function listenForInput(heard: () => void): () => void {
   if (typeof window === 'undefined') return () => undefined
   let at = -Infinity
-  const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel('orden:input') : null
-  if (others) others.onmessage = () => heard()
+  const deafen = heardElsewhere([INPUT_AT], heard)
   const input = (event: Event) => {
     if (event.type === 'focus' && event.target !== window) return
     if (event.timeStamp - at < 1000) return
     at = event.timeStamp
-    others?.postMessage(0)
+    keep(INPUT_AT, String(performance.timeOrigin + at), true)
     heard()
   }
   const kinds = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'focus'] as const
   for (const kind of kinds) window.addEventListener(kind, input, { capture: true, passive: true })
   return () => {
     for (const kind of kinds) window.removeEventListener(kind, input, { capture: true })
-    others?.close()
+    deafen()
   }
 }
