@@ -8,7 +8,7 @@ import { CONTESTED, diverge, excerpt } from './diverge'
 import { analyse } from './merge3'
 import { mergedOn } from './merged-on'
 import { seedUpdate } from './seed'
-import { textops } from './textops'
+import { textops } from '@orden/rooms/textops'
 
 const LOCAL_NEWER = { local: 2, remote: 1 }
 const REMOTE_NEWER = { local: 1, remote: 2 }

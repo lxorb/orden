@@ -1,8 +1,8 @@
 import { metMatter } from '@orden/markdown/matter'
-import { coder, inCommon, linesOf, type Pair } from './diff'
+import { coder, inCommon, linesOf, type Pair } from '@orden/rooms/diff'
 import { HELD_WHOLE } from './merge3'
 import { withTables } from './tables'
-import { charAt, charBefore, isWordChar, tokens } from './words'
+import { charAt, charBefore, isWordChar, tokens } from '@orden/rooms/words'
 
 interface Piece {
   gap: string | null

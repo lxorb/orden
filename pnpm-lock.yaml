@@ -530,6 +530,9 @@ importers:
       '@orden/markdown':
         specifier: workspace:*
         version: link:../markdown
+      diff-match-patch-es:
+        specifier: ^2.0.1
+        version: 2.0.1
       lib0:
         specifier: ^0.2.117
         version: 0.2.117
@@ -574,9 +577,6 @@ importers:
       '@orden/rooms':
         specifier: workspace:*
         version: link:../rooms
-      diff-match-patch-es:
-        specifier: ^2.0.1
-        version: 2.0.1
       yjs:
         specifier: ^13.6.32
         version: 13.6.32
