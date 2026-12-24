@@ -36,7 +36,7 @@ function shared(one: string, other: string): number {
   return wordEdits(first, second).reduce((left, edit) => left - (edit.to - edit.from), first.length)
 }
 const ONE_PASSAGE = 16
-const HELD_WHOLE = 8
+export const HELD_WHOLE = 8
 function heldWhole(one: string, other: string): boolean {
   const [shorter, longer] = one.trim().length <= other.trim().length ? [one, other] : [other, one]
   const words = shorter.trim()
