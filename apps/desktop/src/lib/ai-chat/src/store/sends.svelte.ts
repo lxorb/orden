@@ -27,6 +27,8 @@ const isQueued = (one: Queued): boolean => one.at === 'next' || one.at === 'back
 const isSteering = (one: Queued): boolean => one.at === 'steering'
 const isLeaving = (one: Queued): boolean => one.at === 'leaving'
 const isOnItsWay = (one: Queued): boolean => !isQueued(one)
+const isWrittenWith = ({ own, turns }: Thread, { turn }: Queued): boolean =>
+  !turn || (own?.turns ?? turns).includes(turn)
 
 export class Sends {
   private lines = $state.raw<Readonly<Record<string, Line>>>({})
@@ -79,12 +81,13 @@ export class Sends {
   refused(id: string, send: string, back: boolean): void {
     this.mark(id, (one) => isSteering(one) && one.id === send, back ? 'back' : 'next')
   }
-  unsaid({ id, turns }: Thread, send: string | undefined, back: boolean): void {
-    const left = (one: Queued) => isLeaving(one) && (one.id === send || (!!one.turn && !turns.includes(one.turn)))
-    this.mark(id, (one) => isSteering(one) || left(one), back ? 'back' : 'next')
+  unsaid(thread: Thread, send: string | undefined, back: boolean): void {
+    const left = (one: Queued) => isLeaving(one) && (one.id === send || !isWrittenWith(thread, one))
+    this.mark(thread.id, (one) => isSteering(one) || left(one), back ? 'back' : 'next')
   }
-  leaving(id: string): (written: boolean) => void {
-    const sent = this.lines[id]?.filter(isLeaving) ?? []
+  leaving(thread: Thread): (written: boolean) => void {
+    const { id } = thread
+    const sent = this.lines[id]?.filter((one) => isLeaving(one) && isWrittenWith(thread, one)) ?? []
     return (written) => {
       this.line(id, (was) => was.filter((one) => !sent.includes(one) || !(written || one.settle)))
       this.mark(id, (one) => sent.includes(one), 'back')

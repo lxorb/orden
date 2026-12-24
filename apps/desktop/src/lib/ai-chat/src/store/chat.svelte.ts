@@ -611,7 +611,7 @@ class Chat implements Panel {
     this.unkept.delete(thread)
     const listed = this.every.some((one) => one.id === thread.id)
     const kept = keepThread(thread).catch(() => undefined)
-    const over = this.sends.leaving(thread.id)
+    const over = this.sends.leaving(thread)
     onceKept(thread.id, (written) => written && over(true))
     if (thread === this.open) rememberOpen(thread.id)
     if (!listed) void kept.then(() => this.refreshHeads())
@@ -1018,7 +1018,7 @@ class Chat implements Panel {
     this.move(thread, { type: 'end', stop, busy: tasks.of(thread.id).length > 0 })
     const life = isLive(was) ? was : null
     this.sends.unsaid(thread, life?.lost && !send?.settle ? send?.id : undefined, !!life?.stopped)
-    const over = this.sends.leaving(thread.id)
+    const over = this.sends.leaving(thread)
     const kept = this.kept(thread)
     if (!onceKept(thread.id, over)) over(!thread.elsewhere)
     this.everything = true
