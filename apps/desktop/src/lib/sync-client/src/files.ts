@@ -2,8 +2,8 @@ import { contentsOf, type Read } from '@orden/contracts'
 import { OPS_BATCH, type CreateOp, type Op } from '@orden/sync-core'
 import type { Core, Refusal } from './core'
 import { shownName } from '../../platform/src/api'
-import { readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
-import { shapeOf } from './kinds'
+import { project, readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
+import { holdsDocument, shapeOf, unixLines } from './kinds'
 import type { Outboxed, SpaceState } from './places'
 import type { RootDisk } from './root-disk'
 import type { EntryRow } from './store'
@@ -463,7 +463,19 @@ export const madeBy = (op: Op) => op.t === 'create' || op.t === 'mkdir'
 function waitingCreate(space: SpaceState, id: string): boolean {
   return space.outbox.some(({ record }) => record.t === 'op' && madeBy(record.op) && record.op.id === id)
 }
-export async function claimed(core: Core, space: SpaceState, entry: EntryRow, path: string): Promise<boolean> {
+export async function claimed(
+  core: Core,
+  space: SpaceState,
+  entry: EntryRow,
+  path: string,
+  text = '',
+): Promise<boolean> {
+  if (holdsDocument(entry.kind)) {
+    const doc = await core.doc(entry.id)
+    if (!doc || unixLines(doc.text()) !== unixLines(text)) return false
+    await project(core, space, entry, doc)
+    return entry.local_path !== ''
+  }
   const here = await readBytes(core, space, path)
   if (!here || typeof here === 'string' || here.hash !== entry.file_key) return false
   space.put(entry, { local_path: path, written_hash: here.hash, size: here.bytes.byteLength })
