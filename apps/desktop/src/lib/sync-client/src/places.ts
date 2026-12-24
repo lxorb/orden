@@ -50,6 +50,7 @@ import {
   usedOneRow,
 } from './records'
 import type { EntryRow, OutboxRow, Rows, SpaceRow, TableName } from './store'
+import type { Refusal } from './pass'
 import { type Bare, type Looks, RootDisk } from './root-disk'
 import { ChangedSince, UNREAD, type World } from './world'
 export interface Outboxed {
@@ -165,6 +166,8 @@ export class SpaceState {
       this.owe('meta', usedOneKey(this.id, id), () => usedOneRow(this.id, id, this.keeping.used.get(id))),
     ),
   }
+  readonly refusals = new Map<string, Refusal>()
+  readonly unstacked = new Set<string>()
   reorders = 0
   lostCheckedAt = -Infinity
   readonly emptied: Set<string> = new TrackedSet(() =>

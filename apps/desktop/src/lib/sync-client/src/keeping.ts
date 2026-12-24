@@ -99,7 +99,7 @@ async function letGo(core: Core, space: SpaceState, entry: EntryRow, how: Lettin
     await core.commit()
     return true
   }
-  const full = core.world.join(space.row.root, entry.local_path)
+  const full = space.full(entry.local_path)
   const run = (turn: Writes) => lettingGo(core, space, entry, how, full, turn)
   return how.turn ? await how.turn(full, run) : await run(atOnce)
 }
@@ -112,7 +112,7 @@ async function lettingGo(
   turn: Writes,
 ): Promise<boolean> {
   if (!mayLetGo(core, space, entry)) return false
-  if (core.world.join(space.row.root, entry.local_path) !== full) return false
+  if (space.full(entry.local_path) !== full) return false
   const seen = await space.disk.look(full)
   if (seen.kind === 'unread') return false
   const text = seen.kind === 'text' ? seen.text : null
@@ -145,7 +145,7 @@ async function lettingGo(
 }
 async function finishGoing(core: Core, space: SpaceState, how: LettingGo) {
   for (const path of [...space.keeping.going]) {
-    if (space.heldAt(path)?.local_path !== path) await how.drop(core.world.join(space.row.root, path))
+    if (space.heldAt(path)?.local_path !== path) await how.drop(space.full(path))
     space.keeping.going.delete(path)
   }
   await core.commit()

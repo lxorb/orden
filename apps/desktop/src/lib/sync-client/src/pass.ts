@@ -42,17 +42,16 @@ import {
 import * as Y from 'yjs'
 import { Core } from './core'
 import type { Doc } from './docs'
-import { MINE } from './docs'
 import { foldedOut, foldIn, owedFolded } from './ingest'
-import { fileOfUpdates, holdsDocument, judge, shapeOf, turn, unixLines } from './kinds'
+import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
 import { deleted, dropUnmade, makes, type Ready, readied, unstackedNames } from './create'
 import { wordsThere } from './early'
 import { hiddenPath, opIn, type Outboxed, type Queued, settle, type SpaceState } from './places'
 import { keptHere, listedOnly } from './keeping'
-import { notWritten, project, setAside, staysHere, trouble } from './project'
+import { notWritten, project, projected, setAside, staysHere, trouble } from './project'
 import { madeBy, type OpRecord, withBase } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
-import { keepLosers, loserKeptHere, rejoin } from './rejoin'
+import { loserKeptHere, merges, rejoin } from './rejoin'
 import type { EntryRow } from './store'
 import { FULL, Refused } from './transport'
 import { Turn, unlessOver } from './turn'
@@ -392,7 +391,7 @@ export function madeAnew(core: Core, space: SpaceState, op: Op, ready: Ready | n
   if (op.t !== 'restore') core.drop(space, op.id)
   space.changed()
   const id = makes(core, space, ready, words)
-  refusals.get(core)?.delete(id)
+  space.refusals.delete(id)
   if (holdsDocument(ready.kind)) core.readsAgain(id)
 }
 export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Promise<void> {
@@ -472,7 +471,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
       const heard = sending && entry.deleted
       const same = heard && !holdsDocument(entry.kind) ? await still(core, space, entry, entry.written_hash) : 'large'
       if (same !== 'large') return same
-      const was = await space.disk.look(core.world.join(space.row.root, entry.local_path))
+      const was = await space.disk.look(space.full(entry.local_path))
       if (heard && was.kind === 'text') {
         await foldedOut(core, space, entry)
         await core.commit()
@@ -485,8 +484,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
   const wanted = space.paths()
   for (const entry of moved) {
     if (entry.local_path || !wanted.has(entry.id) || !holdsDocument(entry.kind) || core.isHeld(entry.id)) continue
-    const doc = await core.doc(entry.id)
-    if (doc) await project(core, space, entry, doc)
+    await projected(core, space, entry)
   }
   await core.commit()
   if (moved.length) core.events.placed?.({ moved: moved.length })
@@ -518,8 +516,7 @@ export async function unfiled(core: Core, space: SpaceState): Promise<void> {
   for (const entry of space.entries.values()) {
     if (entry.local_path || !Core.isDocument(entry) || !core.hasDoc(entry.id)) continue
     if (core.isHeld(entry.id) || !space.isLive(entry.id)) continue
-    const doc = await core.doc(entry.id)
-    if (doc) await project(core, space, entry, doc)
+    await projected(core, space, entry)
   }
 }
 async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<number> {
@@ -628,22 +625,10 @@ async function mergeDays(core: Core, space: SpaceState) {
     const base = create.mergeable?.text ?? ''
     const remote = theirs.text()
     if (target.parent === null && carriedOwn(target.name)) {
-      const resolution = withTasksOf(remote, words)
-      theirs.write((live) => turn(theirs.shape, live, remote, resolution, MINE))
-      theirs.flush()
+      theirs.becomes(withTasksOf(remote, words))
     } else {
-      const times = { local: ours.pendingAt, remote: theirs.pendingAt }
-      const judged = judge(theirs.shape, base, words, remote, times)
-      core.met(theirs.shape, { id: into, base, local: words, remote, times }, judged)
-      if (judged.resolution === null) {
-        const conflict = { t: 'merge', base, local: words, from: mine } as const
-        core.hold(theirs, conflict, core.by.get(into) ?? null)
-      } else {
-        const resolution = judged.resolution
-        keepLosers(core, space, into, judged.lost, words, remote)
-        theirs.write((live) => turn(theirs.shape, live, remote, resolution, MINE))
-        theirs.flush()
-      }
+      const sides = { base, local: words, remote, times: { local: ours.pendingAt, remote: theirs.pendingAt } }
+      merges(core, space, theirs, sides, { t: 'merge', base, local: words, from: mine }, core.by.get(into) ?? null)
     }
     space.changed()
     if (!core.isHeld(into)) await project(core, space, target, theirs)
@@ -654,7 +639,7 @@ async function offDisk(core: Core, space: SpaceState, mine: string): Promise<boo
   const entry = space.entries.get(mine)
   if (!entry?.local_path) return true
   const path = entry.local_path
-  const full = core.world.join(space.row.root, path)
+  const full = space.full(path)
   const seen = await space.disk.look(full)
   if (seen.kind !== 'text') return seen.kind === 'gone'
   if ((await core.world.digest(unixLines(seen.text))) !== entry.written_hash || entry.local_path !== path) return false
@@ -665,43 +650,31 @@ async function offDisk(core: Core, space: SpaceState, mine: string): Promise<boo
     throw error
   }
 }
-function pushable(core: Core, entry: EntryRow): boolean {
+function pushable(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!Core.isDocument(entry) || entry.seq === null) return false
-  if (core.isHeld(entry.id) || core.carried.has(entry.id) || resting(core, entry.id)) return false
+  if (core.isHeld(entry.id) || core.carried.has(entry.id) || resting(core, space, entry.id)) return false
   return core.hasPending(entry.id)
 }
-interface Refusal {
+export interface Refusal {
   why: DocRefusal
   times: number
   until: number
 }
 const AGAIN = 2_000
 const LONGEST = 30 * 60_000
-const refusals = new WeakMap<Core, Map<string, Refusal>>()
-function refusalsOf(core: Core): Map<string, Refusal> {
-  let held = refusals.get(core)
-  if (!held) {
-    held = new Map()
-    refusals.set(core, held)
-  }
-  return held
-}
-export function resting(core: Core, id: string): boolean {
-  const one = refusals.get(core)?.get(id)
-  return one !== undefined && one.until > core.world.now()
-}
-function refusedAgain(core: Core, entry: EntryRow, why: DocRefusal): void {
-  const held = refusalsOf(core)
-  const before = held.get(entry.id)
+export const resting = (core: Core, space: SpaceState, id: string) =>
+  (space.refusals.get(id)?.until ?? -Infinity) > core.world.now()
+function refusedAgain(core: Core, space: SpaceState, entry: EntryRow, why: DocRefusal): void {
+  const before = space.refusals.get(entry.id)
   const one: Refusal = before?.why === why ? before : { why, times: 0, until: 0 }
   one.times += 1
   one.until = core.world.now() + Math.min(AGAIN * 4 ** (one.times - 1), LONGEST)
-  held.set(entry.id, one)
+  space.refusals.set(entry.id, one)
   if (why === 'large' && one.times === 1) trouble(core, `${shownName(entry.name)} is too large to sync`)
 }
 async function pushDocs(turn: Turn): Promise<number> {
   const { core, space } = turn
-  const due = [...space.entries.values()].filter((entry) => pushable(core, entry))
+  const due = [...space.entries.values()].filter((entry) => pushable(core, space, entry))
   let pushed = 0
   let at = 0
   while (at < due.length) {
@@ -724,7 +697,7 @@ async function pushDocs(turn: Turn): Promise<number> {
       if (out.update.byteLength > MOST_UPDATE_BYTES) {
         at += 1
         doc.land()
-        if (entry) refusedAgain(core, entry, 'large')
+        if (entry) refusedAgain(core, space, entry, 'large')
         continue
       }
       if (going.length && bytes + out.update.byteLength > PUSH_BYTES) break
@@ -756,14 +729,14 @@ async function pushDocs(turn: Turn): Promise<number> {
       }
       if ('refused' in one) {
         doc.land()
-        refusedAgain(core, entry, one.refused)
+        refusedAgain(core, space, entry, one.refused)
         if (one.refused === 'gone' && entry.deleted) {
           const restore: Op = { op: core.nextId('o'), t: 'restore', id: one.id, seen: space.row.cursor }
           core.queue(space, { t: 'op', op: restore })
         }
         continue
       }
-      refusals.get(core)?.delete(one.id)
+      space.refusals.delete(one.id)
       if ('ok' in one) {
         doc.confirmFlight(one.seq)
         pushed += 1
@@ -791,10 +764,10 @@ export async function readOnly(core: Core, space: SpaceState, entry: EntryRow, d
     const kept = at && local !== doc.confirmedText() ? await space.disk.keep(space.full(at), local) : null
     if (!core.current(doc)) return
     if (!doc.letPendingGo(core.freshClient(), kept)) {
-      refusedAgain(core, entry, 'role')
+      refusedAgain(core, space, entry, 'role')
       return
     }
-    refusals.get(core)?.delete(entry.id)
+    space.refusals.delete(entry.id)
     if (kept?.text.trim() && entry.local_path) await setAside(core, space, entry, kept, doc.text(), act)
   })
   await project(core, space, entry, doc)
@@ -809,21 +782,10 @@ async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
   const base = doc.baseAgainst(remote)
   const local = doc.text()
   doc.restart(whole.update, whole.seq, epoch, core.freshClient())
-  if (local === remote || local === base) {
-    await project(core, space, entry, doc)
-    return
+  if (local !== remote && local !== base) {
+    const sides = { base, local, remote, times: { local: doc.pendingAt, remote: core.world.now() } }
+    if (!merges(core, space, doc, sides, { t: 'file', base, local }, core.by.get(doc.id) ?? null)) return
+    doc.joined(base)
   }
-  const times = { local: doc.pendingAt, remote: core.world.now() }
-  const judged = judge(doc.shape, base, local, remote, times)
-  core.met(doc.shape, { id: doc.id, base, local, remote, times }, judged)
-  if (judged.resolution === null) {
-    core.hold(doc, { t: 'file', base, local }, core.by.get(doc.id) ?? null)
-    return
-  }
-  const resolution = judged.resolution
-  keepLosers(core, space, doc.id, judged.lost, local, remote)
-  doc.write((live) => turn(doc.shape, live, remote, resolution, MINE))
-  doc.joined(base)
-  doc.flush()
   await project(core, space, entry, doc)
 }

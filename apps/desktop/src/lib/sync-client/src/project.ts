@@ -61,10 +61,14 @@ export function notWritten(core: Core, entry: EntryRow, error: unknown): void {
 export function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
   return space.placing([entry.id], (act) => projecting(core, space, entry, doc, act))
 }
+export async function projected(core: Core, space: SpaceState, entry: EntryRow): Promise<void> {
+  const doc = await core.doc(entry.id)
+  if (doc) await project(core, space, entry, doc)
+}
 async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, act: Act): Promise<void> {
   if (core.pinned.has(entry.id)) return
   const path = space.belongsAt(entry)
-  const full = core.world.join(space.row.root, path ?? '')
+  const full = space.full(path ?? '')
   if (core.inHand.has(entry.id) || (path && core.handOn(norm(space.row.root, full)))) {
     core.readsAgain(entry.id)
     return
@@ -125,7 +129,7 @@ export async function setAside(
 ): Promise<void> {
   const { disk } = space
   const { id, local_path: path } = entry
-  const full = core.world.join(space.row.root, path)
+  const full = space.full(path)
   try {
     const seen = await disk.look(full)
     const was = seen.kind === 'text' ? seen.text : null

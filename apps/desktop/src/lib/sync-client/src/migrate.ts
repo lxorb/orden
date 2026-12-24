@@ -4,13 +4,12 @@ import type { Mirror, Moving, Tracked, Untold } from '../../sync-mirror/src/api'
 import { holdsDocuments, UNPROVEN } from './arrived'
 import type { Core } from './core'
 import { deleted, kindOfName, made, moved } from './create'
-import { MINE } from './docs'
 import { doneEarly, type Early, type EarlyOf, placesAfter, pullWhole, told } from './early'
 import { copyPath } from './held'
 import { readFeed } from './pass'
-import { fileOfUpdates, judge, readable, seedOf, shapeOf, turn, unixLines } from './kinds'
+import { fileOfUpdates, readable, seedOf, shapeOf, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
-import { keepLosers } from './rejoin'
+import { merges } from './rejoin'
 import { absentFrom, judgeRoot, missedBy, type SeenRoot } from '../../platform/src/api'
 import { wrote } from './project'
 import type { EntryRow } from './store'
@@ -304,7 +303,7 @@ async function renamedHere(
   const loose: { path: string; file: string; hashes: string[] }[] = []
   for (const stray of strays) {
     if (stray.dir || !shapeOf(kindOfName(stray.path))) continue
-    const seen = await space.disk.look(core.world.join(space.row.root, stray.path))
+    const seen = await space.disk.look(space.full(stray.path))
     if (seen.kind !== 'text') {
       unknown.push(stray.path)
       continue
@@ -356,10 +355,6 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
   const doc = core.made(one.entry.id, shape, epoch, update, seq)
   doc.pulledTo(one.item.docSeq ?? 0)
   core.wanted(space.id).delete(one.entry.id)
-  const take = (to: string) => {
-    doc.write((live) => turn(shape, live, remote, to, MINE))
-    doc.flush()
-  }
   const remoteDigest = await core.world.digest(remote)
   if (local === remote) {
     // Nothing to do: the two agree.
@@ -368,22 +363,16 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
     // the account's stands, as v1's own merge has it, and the file is kept as a version
     // before it is written (`project`).
   } else if (one.tracked?.hash === remoteDigest) {
-    take(local)
+    doc.becomes(local)
   } else if (isUntouchedWelcome(one.entry.local_path, local)) {
     // Orden's own words, and nobody's: the account's note is the one there is.
   } else {
     const ancestor = one.tracked?.hash ? ((await core.world.ancestor?.(one.entry.id, one.tracked.hash)) ?? null) : null
     if (ancestor !== null) {
-      const times = { local: core.world.now(), remote: 0 }
-      const judged = judge(shape, ancestor, local, remote, times)
-      if (judged.resolution === null) {
-        core.hold(doc, { t: 'file', base: ancestor, local }, null)
-      } else {
-        keepLosers(core, space, one.entry.id, judged.lost, local, remote)
-        take(judged.resolution)
-      }
+      const sides = { base: ancestor, local, remote, times: { local: core.world.now(), remote: 0 } }
+      merges(core, space, doc, sides, { t: 'file', base: ancestor, local })
     } else if (local.includes(remote)) {
-      take(local)
+      doc.becomes(local)
     } else if (!one.tracked && !remote.includes(local)) {
       const path = await copyPath(core, space, one.entry.name, folderOf(one.entry.local_path))
       const copy = space.entries.get((await made(core, space, { path, folder: false, text: local })) ?? '')
@@ -490,7 +479,7 @@ async function provenOne(core: Core, space: SpaceState, remote: V1Note): Promise
   }
   if (entry.written_hash === UNPROVEN) return null
   const doc = await core.doc(entry.id)
-  const seen = await space.disk.look(core.world.join(space.row.root, entry.local_path))
+  const seen = await space.disk.look(space.full(entry.local_path))
   if (!doc || seen.kind !== 'text') return null
   const read = seen.text
   if (core.isHeld(entry.id)) return { id: entry.id, version: UNSURE, hash: '' }

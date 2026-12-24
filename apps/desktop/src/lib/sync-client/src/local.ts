@@ -47,7 +47,7 @@ export async function localFirst(
     .sort((a, b) => a.path.split('/').length - b.path.split('/').length)
   for (const one of listing) {
     if (core.life !== life) return false
-    const full = core.world.join(space.row.root, one.path)
+    const full = space.full(one.path)
     await core.oneAt(full, async () => {
       const id = carried.get(space.key(one.path))
       if (space.heldAt(one.path) || (id === undefined && space.leavesOut(one.path))) return

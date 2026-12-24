@@ -1,7 +1,7 @@
 import { MINE } from '@orden/rooms'
 import { ancestorOf } from '@orden/sync-core'
 import * as Y from 'yjs'
-import { fileOf, fileOfUpdates, type Shape, unixLines } from './kinds'
+import { fileOf, fileOfUpdates, type Shape, turn, unixLines } from './kinds'
 import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
 import type { DocRow } from './store'
 import type { Kept } from './world'
@@ -268,6 +268,10 @@ export class Doc {
   write(change: (doc: Y.Doc) => void) {
     const doc = this.open()
     change(doc)
+  }
+  becomes(text: string) {
+    this.write((live) => turn(this.shape, live, fileOf(this.shape, live), text, MINE))
+    this.flush()
   }
   restart(confirmed: Uint8Array, seq: number, epoch: number, client: number) {
     this.roomed = []

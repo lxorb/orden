@@ -41,7 +41,7 @@ export async function standingIn(
   for (const path of paths) {
     const entry = space.knownAt(path)
     if (hiddenPath(path) || !holdsDocument(entry?.kind ?? kindOfName(path))) continue
-    const seen = await disk.look(core.world.join(space.row.root, path))
+    const seen = await disk.look(space.full(path))
     if (seen.kind !== 'text') continue
     const text = unixLines(seen.text)
     const hash = await core.world.digest(text)
@@ -75,7 +75,7 @@ export async function arrived(core: Core, space: SpaceState, standing: readonly 
 export async function judgedAnew(core: Core, space: SpaceState, entries: readonly EntryRow[]): Promise<void> {
   const standing: Standing[] = []
   for (const entry of entries) {
-    const seen = await space.disk.look(core.world.join(space.row.root, entry.local_path))
+    const seen = await space.disk.look(space.full(entry.local_path))
     if (seen.kind === 'unread') readRefused(core, entry)
     else readFine(core, entry.id)
     if (seen.kind !== 'text') continue

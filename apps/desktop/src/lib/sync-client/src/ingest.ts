@@ -3,11 +3,10 @@ import { wordEdits } from '@orden/rooms/diff'
 import { log } from '../../platform/src/api'
 import { judgedAnew, UNPROVEN } from './arrived'
 import type { Core, Stamp } from './core'
-import { MINE } from './docs'
 import { used } from './keeping'
-import { holdsDocument, judge, readable, turn, unixLines } from './kinds'
+import { holdsDocument, judge, readable, unixLines } from './kinds'
 import { project, readFine, readRefused, saidUnsynced, wroteNow } from './project'
-import { keepLosers, typedSince } from './rejoin'
+import { merges, typedSince } from './rejoin'
 import type { SpaceState } from './places'
 import { LEFT } from './root-disk'
 import type { EntryRow } from './store'
@@ -106,7 +105,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
     await judgedAnew(core, space, [entry])
     return !unproven(entry)
   }
-  const full = core.world.join(space.row.root, path)
+  const full = space.full(path)
   const stamp = core.stampWaiting.get(entry.id)
   const seen = await space.disk.look(full)
   if (seen === LEFT) core.readsAgain(entry.id)
@@ -156,8 +155,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const base = doc.shape === 'words' ? known.reduce((one, other) => agreed(one, other, file)) : last
   const ancestor = older ? shared(file, base) : base
   if (ancestor === ours) {
-    doc.write((live) => turn(doc.shape, live, ancestor, file, MINE))
-    doc.flush()
+    doc.becomes(file)
     return landed()
   }
   if (answer && asked !== null) {
@@ -166,14 +164,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   const times = older ? { local: 0, remote: 1 } : { local: core.world.now(), remote: doc.pendingAt }
   const judged = judge(doc.shape, ancestor, file, ours, times)
-  core.met(doc.shape, { id: entry.id, base: ancestor, local: file, remote: ours, times }, judged)
-  const resolution = judged.resolution ?? (older ? ours : null)
-  if (resolution === null) {
-    core.hold(doc, { t: 'file', base: ancestor, local: file }, null)
-    return false
-  }
-  keepLosers(core, space, entry.id, judged.lost, file, ours)
-  doc.write((live) => turn(doc.shape, live, ours, resolution, MINE))
-  doc.flush()
-  return landed()
+  const answered = older ? { ...judged, resolution: judged.resolution ?? ours } : judged
+  const sides = { base: ancestor, local: file, remote: ours, times }
+  return merges(core, space, doc, sides, { t: 'file', base: ancestor, local: file }, null, answered) && landed()
 }

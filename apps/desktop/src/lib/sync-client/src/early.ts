@@ -187,7 +187,7 @@ export async function doneEarly(
 ): Promise<ReadonlyMap<string, Done>> {
   const { core, space } = turn
   const key = (path: string) => space.key(path)
-  const full = (path: string) => core.world.join(space.row.root, path)
+  const full = (path: string) => space.full(path)
   const account = accountHolds(space, items)
   const at = placesAfter(early, key)
   const asked = account.flatMap(({ path, folder }) => (folder && at(path) !== undefined ? [path, at(path)] : []))

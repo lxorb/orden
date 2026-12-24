@@ -3,8 +3,8 @@ import { freeName, freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
 import { kindOfName, type MetaPatch, type EntryKind, type Op } from '@orden/sync-core'
 import type { Core } from './core'
-import { type Doc, MINE } from './docs'
-import { holdsDocument, type Shape, shapeOf, turn, unixLines } from './kinds'
+import type { Doc } from './docs'
+import { holdsDocument, type Shape, shapeOf, unixLines } from './kinds'
 import { listedOnly } from './keeping'
 import {
   folderOf,
@@ -119,9 +119,8 @@ function worded(
   words = text,
 ): void {
   const doc = core.made(entry.id, shape, 1)
-  if (text) doc.write((live) => turn(shape, live, '', text, MINE))
-  if (words !== text) doc.write((live) => turn(shape, live, text, words, MINE))
-  doc.flush()
+  doc.becomes(text)
+  doc.becomes(words)
   wroteNow(core, space, entry, text, digest)
 }
 function creating(space: SpaceState, op: string, entry: EntryRow, mergeable?: string): Kept & { t: 'create' } {
@@ -369,7 +368,7 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
   }
   const queueBack = ({ id }: EntryRow) =>
     queue(core, space, { op: core.nextId('o'), t: 'restore', id, seen: space.row.cursor })
-  const full = (at: string) => core.world.join(space.row.root, at)
+  const full = (at: string) => space.full(at)
   const copies: { entry: EntryRow; at: string }[] = []
   const takenUp = async ({ entry, at }: { entry: EntryRow; at: string }): Promise<'done' | 'nowhere' | 'fold'> => {
     if (here(entry)) {
@@ -453,7 +452,7 @@ async function movedOn(
   doc: Doc,
   went: string | undefined,
 ): Promise<boolean> {
-  const seen = await space.disk.look(core.world.join(space.row.root, entry.local_path))
+  const seen = await space.disk.look(space.full(entry.local_path))
   if (went === undefined || seen.kind !== 'text') return false
   const text = seen.text
   if (went === entry.written_hash && (await core.world.digest(unixLines(text))) !== went) return false
@@ -462,17 +461,14 @@ async function movedOn(
   return true
 }
 const naming = ({ op, sent }: Queued) => !sent && 'name' in op
-const unstacking = new WeakMap<SpaceState, Set<string>>()
 export function unstackedNames(core: Core, space: SpaceState): void {
   if (space.row.role === 'read') return
-  const tried = unstacking.get(space) ?? new Set<string>()
-  unstacking.set(space, tried)
   const named = new Set(space.ops().flatMap((one) => (naming(one) ? [one.op.id] : [])))
   for (const entry of space.shown().entries.values()) {
-    if (entry.deleted || tried.has(entry.id) || !space.entries.has(entry.id) || !named.has(entry.id)) continue
+    if (entry.deleted || space.unstacked.has(entry.id) || !space.entries.has(entry.id) || !named.has(entry.id)) continue
     const name = unstacked(entry.name)
     if (name === entry.name) continue
-    tried.add(entry.id)
+    space.unstacked.add(entry.id)
     queue(core, space, { op: core.nextId('o'), t: 'rename', id: entry.id, name, seen: space.row.cursor })
   }
 }

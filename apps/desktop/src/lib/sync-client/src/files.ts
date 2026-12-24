@@ -41,7 +41,7 @@ async function readBytes(
 ): Promise<{ bytes: Uint8Array; hash: string } | 'large' | 'unread' | null> {
   const blobs = core.world.blobs
   if (!blobs || !path) return null
-  const full = core.world.join(space.row.root, path)
+  const full = space.full(path)
   if (((await space.disk.sizeOf(full)) ?? 0) > LARGEST) return 'large'
   const bytes = await space.disk.readBytes(full)
   if (!bytes) return (await space.disk.exists(full)) ? 'unread' : null
@@ -51,7 +51,7 @@ async function readBytes(
 const GONE: Read = { kind: 'gone' }
 async function seen(core: Core, space: SpaceState, entry: EntryRow) {
   if (!entry.local_path) return null
-  const full = core.world.join(space.row.root, entry.local_path)
+  const full = space.full(entry.local_path)
   const size = await space.disk.sizeOf(full)
   if ((size ?? 0) > LARGEST) return 'large'
   const was = await space.disk.look(full)
@@ -180,7 +180,7 @@ export async function holdUnread(core: Core, space: SpaceState, making: Making):
     making.looked.add(op.id)
     const entry = space.entries.get(op.id)
     if (!entry?.local_path || (await core.doc(op.id))?.text()) continue
-    if ((await space.disk.look(core.world.join(space.row.root, entry.local_path))).kind !== 'unread') continue
+    if ((await space.disk.look(space.full(entry.local_path))).kind !== 'unread') continue
     making.held.add(op.id)
     readRefused(core, entry)
   }
@@ -239,7 +239,7 @@ export async function lostBytes(core: Core, space: SpaceState, ops: readonly Op[
   for (const op of ops) {
     const path = space.entries.get(op.id)?.local_path
     if (op.t !== 'create' || op.kind !== 'file' || !op.hash || !path) continue
-    if (await space.disk.exists(core.world.join(space.row.root, path))) lost.set(op.id, op.hash)
+    if (await space.disk.exists(space.full(path))) lost.set(op.id, op.hash)
   }
   const kept = await keptOf(core, space, lost.values())
   for (const [id, hash] of lost) if (kept?.has(hash)) lost.delete(id)
@@ -321,7 +321,7 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
     core.touched.settled(entry.id, mark)
     if (heardGone || core.isHeld(entry.id)) continue
     if (changedThere || !entry.local_path) {
-      const full = core.world.join(space.row.root, path)
+      const full = space.full(path)
       if (!entry.local_path) {
         if (space.heldAt(path)) continue
         if (await space.disk.exists(full)) {

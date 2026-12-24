@@ -136,7 +136,7 @@ export class Engine implements AskedEngine {
     const waits = space.ops().filter((one) => waitsForBytes(this.core, space, one) || waitsForRight(space, one))
     if (space.outbox.length > waits.length) return true
     for (const entry of space.entries.values()) {
-      if (entry.seq === null || this.core.isHeld(entry.id) || resting(this.core, entry.id)) continue
+      if (entry.seq === null || this.core.isHeld(entry.id) || resting(this.core, space, entry.id)) continue
       if (this.core.hasPending(entry.id)) return true
     }
     return false
@@ -272,7 +272,7 @@ export class Engine implements AskedEngine {
         out.push({
           id: entry.id,
           space: space.id,
-          path: this.core.world.join(space.row.root, at),
+          path: space.full(at),
           relative: at,
           size: entry.size ?? 0,
           modified: entry.mtime ?? 0,
@@ -597,7 +597,7 @@ export class Engine implements AskedEngine {
       if (tooMany(missed)) await this.comeBack(space, lost)
       const alone = new Alone()
       for (const one of lost) {
-        const path = this.core.world.join(space.row.root, one.local_path)
+        const path = space.full(one.local_path)
         await alone.judge([], async () => {
           const absent = one.local_path ? await space.disk.absent(path, missed) : null
           if (absent) await this.remove(path, absent)
@@ -613,7 +613,7 @@ export class Engine implements AskedEngine {
       if (folder?.kind !== 'folder' || (!folder.written_hash && !now)) return true
       const files = space.inside(path).filter((one) => one.kind !== 'folder' && !hiddenPath(one.local_path))
       const unseen = files.filter((one) => !seen.has(space.key(one.local_path)))
-      const full = this.core.world.join(space.row.root, path)
+      const full = space.full(path)
       const mark = judgeDrive(full, folder.written_hash, now, files.length, files.length - unseen.length)
       if (!mark) return false
       space.put(folder, { written_hash: now ?? null })
@@ -625,7 +625,7 @@ export class Engine implements AskedEngine {
   async lostOf(space: SpaceState, unseen: readonly EntryRow[]): Promise<ReadonlySet<EntryRow>> {
     const lost = new Set<EntryRow>()
     for (const one of unseen) {
-      const path = this.core.world.join(space.row.root, one.local_path)
+      const path = space.full(one.local_path)
       if (
         !one.local_path ||
         one.deleted ||

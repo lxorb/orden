@@ -1,9 +1,10 @@
 import type { Answer, Core } from './core'
-import { type Doc, MINE } from './docs'
+import type { Doc } from './docs'
 import { inline } from './classify'
-import { fileOf, fileOfUpdates, judge, turn } from './kinds'
+import { fileOfUpdates, judge } from './kinds'
 import type { SpaceState } from './places'
-import { type KeepRecord, keepRecord } from './records'
+import { type Conflict, type KeepRecord, keepRecord } from './records'
+import type { Times } from '@orden/sync-core'
 import type { Kept } from './world'
 
 export async function rejoin(
@@ -29,19 +30,33 @@ export async function rejoin(
   if (JSON.stringify(now) !== JSON.stringify(asked)) {
     judged = judge(now.shape, now.base, now.local, now.remote, now.times, now.merged)
   }
-  const { shape, base, local, remote, times } = now
-  core.met(shape, { id: doc.id, base, local, remote, times }, judged)
-  if (judged.resolution === null) {
-    core.hold(doc, { t: 'moved', update, seq, at }, by)
+  const { base, local, remote, times } = now
+  const took = () => doc.took(update, seq)
+  if (!merges(core, space, doc, { base, local, remote, times }, { t: 'moved', update, seq, at }, by, judged, took)) {
     return 'held'
   }
-  doc.took(update, seq)
-  const resolution = judged.resolution
-  doc.write((live) => turn(shape, live, fileOf(shape, live), resolution, MINE))
   doc.joined(base)
-  doc.flush()
-  keepLosers(core, space, doc.id, judged.lost, local, remote)
   return 'joined'
+}
+export function merges(
+  core: Core,
+  space: SpaceState,
+  doc: Doc,
+  sides: { base: string; local: string; remote: string; times: Times },
+  asks: Conflict,
+  by: string | null = null,
+  judged = judge(doc.shape, sides.base, sides.local, sides.remote, sides.times),
+  first?: () => void,
+): boolean {
+  core.met(doc.shape, { id: doc.id, ...sides }, judged)
+  if (judged.resolution === null) {
+    core.hold(doc, asks, by)
+    return false
+  }
+  first?.()
+  doc.becomes(judged.resolution)
+  keepLosers(core, space, doc.id, judged.lost, sides.local, sides.remote)
+  return true
 }
 export function typedSince(
   core: Core,
@@ -56,8 +71,7 @@ export function typedSince(
   const typed = judge(doc.shape, base, words, chosen, times)
   const met = judge(doc.shape, chosen, typed.resolution ?? chosen, now, times)
   const local = [typed, met].some((one) => one.resolution === null || one.lost.local)
-  doc.write((live) => turn(doc.shape, live, now, met.resolution ?? now, MINE))
-  doc.flush()
+  doc.becomes(met.resolution ?? now)
   keepLosers(core, space, doc.id, { local, remote: false }, words, now)
 }
 export function keepLosers(
