@@ -125,6 +125,7 @@ export const ELSEWHERE: readonly string[] = [
   'keyboard_back',
   'keyboard_here',
   'keyboard_into',
+  'keyboard_layers',
   'keyboard_own',
   'keyboard_pressed',
   'keyboard_released',

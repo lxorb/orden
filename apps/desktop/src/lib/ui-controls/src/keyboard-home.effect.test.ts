@@ -9,10 +9,17 @@ const crate = vi.hoisted(() => ({
   hold: null as Promise<void> | null,
   heard: new Map<string, () => void>(),
   said: [] as string[],
+  told: [] as { layers: number; here: boolean }[],
+  slow: null as Promise<void> | null,
 }))
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
-  invoke: async (command: string) => {
+  invoke: async (command: string, args?: { layers: number; here: boolean }) => {
+    if (command === 'keyboard_layers' && args) {
+      crate.told.push(args)
+      await crate.slow
+      return undefined
+    }
     crate.said.push(command)
     if (command === 'keyboard_back') return crate.owed
     if (command !== 'keyboard_went') return undefined
@@ -29,6 +36,7 @@ vi.mock('../../windows/src/api', async (importOriginal) => ({
 }))
 const { IN_PAGE } = await import('./keyboard-home')
 const { keyboardBack } = await import('../../platform/src/api')
+const { layer } = await import('../../ui-kit/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
 const { IN_A_PAGE, POINTING } = await import('./trap')
 async function pageTookIt() {
@@ -313,6 +321,56 @@ test('a layer shut by a press past it leaves the keyboard s home where it was, f
   await windowFocused()
   await vi.waitFor(() => expect(document.activeElement).toBe(field))
   off()
+})
+describe('a layer that opens and closes', () => {
+  const layers = () => crate.told.map((one) => one.layers)
+  test('says so to the crate, which is the one that keeps the keyboard from the pages', async () => {
+    focused = false
+    crate.told.length = 0
+    const shut = [layer(true, () => undefined), layer(true, () => undefined)]
+    await vi.waitFor(() => expect(layers()).toEqual([1, 2]))
+    expect(crate.told[0]).toEqual({ layers: 1, here: false })
+    for (const one of shut) one()
+    await vi.waitFor(() => expect(layers().at(-1)).toBe(0))
+  })
+  test('is told as it is now, however long an answer took', async () => {
+    let answer: () => void = () => undefined
+    crate.told.length = 0
+    crate.slow = new Promise<void>((done) => (answer = done))
+    const first = layer(true, () => undefined)
+    first()
+    const second = layer(true, () => undefined)
+    second()
+    await settle()
+    expect(layers()).toEqual([1])
+    crate.slow = null
+    answer()
+    await vi.waitFor(() => expect(layers()).toEqual([1, 0]))
+  })
+  test('is no layer when it is a peek, or a popup a page draws itself', async () => {
+    crate.told.length = 0
+    const off = [
+      overlays.peek(() => undefined),
+      overlays.show(
+        () => undefined,
+        () => [],
+        null,
+        true,
+      ),
+    ]
+    await settle()
+    for (const one of off) one()
+    expect(crate.told).toEqual([])
+  })
+  test('keeps its field through a word that a page had the keyboard, which came too late', async () => {
+    const opened = control('<div class="orden-screen"><input aria-label="Find"></div>')
+    const field = opened.querySelector('input')
+    field?.focus()
+    const shut = layer(true, () => undefined)
+    await pageTookIt()
+    expect(document.activeElement).toBe(field)
+    shut()
+  })
 })
 describe('a page owed the keyboard', () => {
   test('is owed it no more after the first key typed in the app, and no later key says so again', () => {

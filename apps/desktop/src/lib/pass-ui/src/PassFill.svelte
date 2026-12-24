@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { dur, fly, takeKeyboard, isDesktop } from '../../platform/src/api'
+  import { dur, fly } from '../../platform/src/api'
   import { layer } from '../../ui-kit/src/api'
   import { autofill, type FillChoice, openPass, orSaid, pass, passBubbles, roleWord } from '../../pass-sync/src/api'
 
@@ -31,7 +31,6 @@
   })
   onMount(() => {
     card?.focus({ preventScroll: true })
-    if (isDesktop && !document.hasFocus()) void takeKeyboard()
   })
   function opened(tab: string) {
     autofill.dismiss(tab)

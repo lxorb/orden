@@ -707,9 +707,9 @@ pub fn web_place(
         view.show().map_err(|error| format!("that page could not be shown: {error}"))?;
     }
     let _doing = orden_crashes::stall::doing("web_place: keyboard");
-    let covered = cut.is_some() || !seen;
+    let covered = !seen || cut.is_some_and(|cut| cut.all);
     if visible && covered {
-        crate::keyboard::hold_for_layer(&app, window.label());
+        crate::keyboard::covered(&app, window.label(), view.label());
     }
     crate::keyboard::placed(&app, &view, visible && !covered);
     Ok(crate::web_cut::LAYERING)
