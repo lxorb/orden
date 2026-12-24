@@ -5,9 +5,8 @@ import type { Bookmark, Entry, FileMark, PaletteDestination, PaletteHost, Palett
 import type { Command } from '../../commands/src/api'
 import type { TabKind } from '../../documents/src/api'
 import { fileMark } from '../../marks/src/api'
-import type { Candidate, Kind } from '../../matching/src/api'
+import { type Candidate, type Kind, recentFirst } from '../../matching/src/api'
 import { folderOf, insideSpace, relativeTo, rowName, shownName, withinSpace } from '../../platform/src/api'
-import { recentFirst } from '../../ui-kit/src/api'
 
 export interface OpenTab {
   id: string

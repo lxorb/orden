@@ -2,7 +2,6 @@ import {
   BRANDS,
   EMOJI_OUTLINE,
   EMOJI_SET,
-  type IconEntry,
   type IconNode,
   loadIcons,
   LUCIDE,
@@ -10,6 +9,7 @@ import {
   squash,
   writtenIcon,
 } from '../../ui-kit/src/api'
+import type { IconEntry } from './icon-rank'
 import { outlineName, plain } from './outline-names'
 import { loadSites } from './site-set'
 

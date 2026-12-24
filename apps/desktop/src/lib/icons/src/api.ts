@@ -1,3 +1,4 @@
+export { type IconEntry, rankIcons } from './icon-rank'
 export {
   type IconPlace,
   type IconSet,

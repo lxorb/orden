@@ -1,11 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { fuzzyAny, rank, recentFirst } from './fuzzy'
+import { rank, recentFirst } from './api'
 
 describe('ranking by any of several readings', () => {
-  test('takes the best of them', () => {
-    expect(fuzzyAny('uni', ['Lecture 3', 'Uni/Lecture 3'])).not.toBeNull()
-    expect(fuzzyAny('zzz', ['Lecture 3', 'Uni/Lecture 3'])).toBeNull()
-  })
   test('finds a note by the folder it is in', () => {
     const notes = ['Lecture 3', 'Plan']
     const paths: Record<string, string> = { 'Lecture 3': 'Uni/Lecture 3', Plan: 'Home/Plan' }

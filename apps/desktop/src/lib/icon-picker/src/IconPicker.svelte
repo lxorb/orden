@@ -6,10 +6,8 @@
     brandIcon,
     BRANDS,
     EMOJI_OUTLINE,
-    type IconEntry,
     inOneColour,
     layer,
-    rankIcons,
     readIcon,
     sameIcon,
     SITE_ICONS,
@@ -24,12 +22,14 @@
   import { iconChoice, type IconTarget } from './icon-choice.svelte'
   import { offersPlain, tintOf, wear, wornBy } from './icon-target'
   import {
+    type IconEntry,
     iconRecent,
     keptSitePicture,
     LATER_SETS,
     mergeSets,
     PICKER_SETS,
     pickerCredit,
+    rankIcons,
     refreshSites,
     siteMasks,
   } from '../../icons/src/api'

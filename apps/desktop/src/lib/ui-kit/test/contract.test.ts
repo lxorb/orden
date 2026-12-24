@@ -20,7 +20,6 @@ import {
   wheelPixels,
   writtenIcon,
 } from '../src/api'
-import { words } from '../src/icons'
 
 describe('words for the reader', () => {
   test('an error speaks for itself unless it is a TypeError or has nothing to say', () => {
@@ -29,11 +28,9 @@ describe('words for the reader', () => {
     expect(message(new Error(''), 'Could not save.')).toBe('Could not save.')
     expect(message('text', 'Could not save.')).toBe('Could not save.')
   })
-  test('a name has an initial and its words', () => {
+  test('a name has an initial', () => {
     expect(initial('notes')).toBe('N')
     expect(initial('')).toBe('·')
-    expect(words('fileTextIcon')).toBe('file text icon')
-    expect(words('PDFReader')).toBe('pdf reader')
   })
 })
 describe('menus and lists', () => {

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { FileMark, SpaceMark } from '../../marks/src/api'
-  import { prompt, rank, selectAll } from '../../ui-kit/src/api'
+  import { rank } from '../../matching/src/api'
+  import { prompt, selectAll } from '../../ui-kit/src/api'
   import { ListView, measuredRow, offsetOf, type Rows, windowFor } from '../../windows/src/api'
   import { TickBox } from '../../ui-controls/src/api'
   import { isDesktop, platform } from '../../platform/src/api'

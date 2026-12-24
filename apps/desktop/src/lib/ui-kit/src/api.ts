@@ -18,7 +18,6 @@ export { frameOf, paneCorners } from './pane-corners.svelte'
 export { whileHere } from './while-here'
 export { linkScroll, type ScrollEnd } from './linked-scroll'
 export const systemMenu = () => import('./system-menu')
-export { rank, recentFirst, walked } from './fuzzy'
 export {
   brandIcon,
   BRANDS,
@@ -35,7 +34,6 @@ export {
   LONGEST_PICTURE,
   LUCIDE,
   MASKED,
-  rankIcons,
   readIcon,
   readTint,
   sameIcon,
@@ -48,7 +46,7 @@ export {
   takesTint,
   writtenIcon,
 } from './icons'
-export type { IconEntry, IconNode, WrittenIcon } from './icons'
+export type { IconNode, WrittenIcon } from './icons'
 export {
   chorded,
   isFunctionKey,
