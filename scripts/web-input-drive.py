@@ -508,6 +508,10 @@ def measured(app: Driven, args: argparse.Namespace, drive: Drive, pulse: Pulse, 
         print(f"{kind}: {len(sent)} sent, {len(came)} reached the page; at once at +{sorted(set(bursts))[:10]} s", flush=True)
     drawn = sorted(round(one["at"] - one["from"]) for one in HEARD if one["kind"].startswith("shown "))
     print(f"inputs drawn 16 ms or more after they came: {len(drawn)}, the slowest {drawn[-5:]} ms", flush=True)
+    for one in HEARD:
+        if one["kind"].startswith("shown ") and one["at"] - one["from"] > 110:
+            near = [f"{kind}@{round(at * 1000 - one['from'])}" for kind, at in drive.sends if abs(at * 1000 - one["from"]) < 1500]
+            print(f"SLOW {one['kind']} {one['where']} from {round(one['from'])} took {round(one['at'] - one['from'])} at +{one['from'] / 1000 - drive.began:.1f} s near {near}", flush=True)
     if drawn and drawn[-1] > args.limit:
         app.wrong.append(f"an input was drawn {drawn[-1]} ms after it came, over {args.limit:.0f} ms")
     if pulse.ident:
