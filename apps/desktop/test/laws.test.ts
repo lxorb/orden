@@ -309,6 +309,7 @@ const ONLY_IN: Law[] = [
       'lib/ui-kit/src/reloading.svelte.ts',
       'lib/web-tab/src/AddressField.svelte',
       'packages/editor/src/block/handle.ts',
+      'packages/editor/src/editor.ts',
       'packages/editor/src/live-preview/cover.ts',
       'packages/editor/src/live-preview/dragging.ts',
       'packages/editor/src/live-preview/image/widget.ts',
