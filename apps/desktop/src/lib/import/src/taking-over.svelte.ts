@@ -1,6 +1,6 @@
 import { untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { log, isNative, reload } from '../../platform/src/api'
+import { every, log, isNative, reload } from '../../platform/src/api'
 import { HANDOFF_PATH, isEmpty, isHandoff, LEGACY_WEBS, unpack, WEB } from '../../handoff/src/api'
 import { firstVisiting } from '../../workspace/src/api'
 
@@ -32,7 +32,7 @@ class TakingOver {
     let closedOnce = false
     const stop = () => {
       window.removeEventListener('message', heard)
-      clearInterval(watching)
+      stopWatching()
     }
     const heard = (event: MessageEvent) => {
       if (event.origin !== asked || event.source !== popup || !isHandoff(event.data)) return
@@ -64,7 +64,7 @@ class TakingOver {
           this.state = 'idle'
         })
     }
-    const watching = setInterval(() => {
+    const stopWatching = every(() => {
       if (!popup.closed || this.state !== 'asking') return
       if (!closedOnce) {
         closedOnce = true

@@ -1,4 +1,4 @@
-import { fileBytes, mimeOfPath, UNKNOWN_TYPE, nameOf } from '../../platform/src/api'
+import { every, fileBytes, mimeOfPath, UNKNOWN_TYPE, nameOf } from '../../platform/src/api'
 import { carriedNothing, carryOutside } from './drag-paths'
 
 export interface Said {
@@ -11,7 +11,7 @@ interface Held {
   x: number
   y: number
   taken: boolean
-  timer: ReturnType<typeof setInterval>
+  rest: () => void
 }
 const AT_REST = 350
 export interface Engine {
@@ -88,7 +88,7 @@ export class OutsideDrops {
       x: 0,
       y: 0,
       taken: false,
-      timer: setInterval(() => this.step(), AT_REST),
+      rest: every(() => this.step(), AT_REST),
     }
     this.moved(event)
   }
@@ -106,7 +106,7 @@ export class OutsideDrops {
     const held = this.held
     if (!held) return
     this.held = null
-    clearInterval(held.timer)
+    held.rest()
     if (held.target) said('dragleave', held.target, holding(held.paths, 'hover'), held)
     carriedNothing()
   }
@@ -116,7 +116,7 @@ export class OutsideDrops {
     const held = this.held
     if (!held) return
     this.held = null
-    clearInterval(held.timer)
+    held.rest()
     const { target, paths } = held
     try {
       if (!target) return

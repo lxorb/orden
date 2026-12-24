@@ -1,5 +1,6 @@
 import { mount } from 'svelte'
 import { on } from 'svelte/events'
+import { every } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
 import Tip from './Tip.svelte'
 
@@ -19,13 +20,11 @@ const CHECK = 200
 const PASSING = { capture: true, passive: true }
 export function follow(node: HTMLElement, label: () => string, keys: () => string | undefined, first: Event) {
   let waiting: ReturnType<typeof setTimeout> | undefined
-  let checking: ReturnType<typeof setInterval> | undefined
   let away: (() => void)[] = []
   let by: ':hover' | ':focus-visible' = ':hover'
   const still = () => node.isConnected && node.matches(by) && document.hasFocus()
   const leave = () => {
     clearTimeout(waiting)
-    clearInterval(checking)
     for (const off of away.splice(0)) off()
     if (tip.shown?.over === node) tip.shown = null
   }
@@ -35,8 +34,8 @@ export function follow(node: HTMLElement, label: () => string, keys: () => strin
     leave()
     drawn ??= mount(Tip, { target: document.body })
     tip.shown = { label: text, keys: keys() ?? '', at: node.getBoundingClientRect(), over: node }
-    checking = setInterval(() => !still() && leave(), CHECK)
     away = [
+      every(() => !still() && leave(), CHECK),
       on(window, 'blur', leave),
       on(window, 'scroll', leave, PASSING),
       on(window, 'wheel', leave, PASSING),

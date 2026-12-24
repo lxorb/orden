@@ -1,7 +1,7 @@
 import type { SyncSignIn } from '@orden/contracts'
 import { subprotocol } from '@orden/rooms'
 import { BEAT, BEAT_ANSWER, CLOSES_PROTOCOL } from '@orden/sync-core'
-import { BEAT_EVERY, retrying } from '../../platform/src/api'
+import { BEAT_EVERY, every, retrying } from '../../platform/src/api'
 import { BASE } from '../../accounts/src/api'
 
 const SILENT_BEATS = 3
@@ -19,7 +19,7 @@ export class RoomSocket {
   private socket: WebSocket | null = null
   private readonly retry = retrying(() => this.connect())
   private stopped = false
-  private beat: ReturnType<typeof setInterval> | null = null
+  private beat: (() => void) | null = null
   private opening: ReturnType<typeof setTimeout> | null = null
   private quiet = 0
   private answers = false
@@ -47,7 +47,7 @@ export class RoomSocket {
     this.drop()
   }
   private drop() {
-    if (this.beat) clearInterval(this.beat)
+    this.beat?.()
     this.beat = null
     if (this.opening) clearTimeout(this.opening)
     this.opening = null
@@ -70,8 +70,8 @@ export class RoomSocket {
   private beating(socket: WebSocket) {
     this.quiet = 0
     this.answers = false
-    if (this.beat) clearInterval(this.beat)
-    this.beat = setInterval(() => {
+    this.beat?.()
+    this.beat = every(() => {
       if (this.socket !== socket) return
       this.quiet += 1
       if (this.answers && this.quiet >= SILENT_BEATS) {

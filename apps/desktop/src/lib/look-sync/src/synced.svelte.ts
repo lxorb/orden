@@ -17,7 +17,7 @@ let started = false
 export async function syncLook(following: Following = {}): Promise<void> {
   if (started) return
   started = true
-  const [{ account, AccountOwed, api, heardSettings }, { hub }, { keep, storedText }] = await untilLoaded(() =>
+  const [{ account, AccountOwed, api, heardSettings }, { hub }, { every, keep, storedText }] = await untilLoaded(() =>
     Promise.all([import('../../accounts/src/api'), import('../../hub/src/api'), import('../../platform/src/api')]),
   )
   const wearable = following.wearable ?? ((look: Look) => look)
@@ -51,7 +51,7 @@ export async function syncLook(following: Following = {}): Promise<void> {
       if (document.visibilityState === 'visible') adopt()
     }
     document.addEventListener('visibilitychange', shown)
-    setInterval(() => {
+    every(() => {
       if (hub.state !== 'open') shown()
     }, LOOK_AGAIN)
   }

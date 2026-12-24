@@ -4,7 +4,7 @@
   import { account, called } from '../../accounts/src/api'
   import type { Member, MemberRole, Sharing } from '../../accounts/src/api'
   import { agoShort, Facts, Select } from '../../ui-controls/src/api'
-  import { dur, fade, localDate } from '../../platform/src/api'
+  import { dur, every, fade, localDate } from '../../platform/src/api'
   import { showProfile } from './card.svelte'
   import { ADMIN, ROLES } from './roles'
 
@@ -21,12 +21,11 @@
   function name(person: Person): string {
     return person.email ? called({ name: person.name, email: person.email }) : (person.name ?? '')
   }
-  $effect(() => {
-    const clock = setInterval(() => {
+  $effect(() =>
+    every(() => {
       if (document.visibilityState !== 'hidden') void store.lookAgain()
-    }, LOOK_AGAIN)
-    return () => clearInterval(clock)
-  })
+    }, LOOK_AGAIN),
+  )
   let opened = $state<string | null>(null)
   function seen(person: Member): (string | null)[] {
     return [

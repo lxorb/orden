@@ -3,7 +3,7 @@ import { serverFrameOf, socketPath, text, type ClientFrame } from '@orden/chats/
 import { subprotocol } from '@orden/rooms'
 import { BEAT, CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut } from '@orden/sync-core'
 import { BASE } from '../../accounts/src/api'
-import { BEAT_EVERY, inFront, retrying } from '../../platform/src/api'
+import { BEAT_EVERY, every, inFront, retrying } from '../../platform/src/api'
 
 const SILENT_BEATS = 3
 const OPEN_WITHIN = 10_000
@@ -54,7 +54,7 @@ export class ChatSocket implements Live {
   private quiet = 0
   private readonly retry = retrying(() => this.connect(), { after: inFront })
   private opening: ReturnType<typeof setTimeout> | undefined
-  private beat: ReturnType<typeof setInterval> | undefined
+  private beat: (() => void) | undefined
   constructor(
     private readonly chat: string,
     private readonly token: string,
@@ -103,8 +103,8 @@ export class ChatSocket implements Live {
           wire.send(text({ t: 'hello', since: this.since() }))
           this.greeted = true
           this.heard.state(true)
-          clearInterval(this.beat)
-          this.beat = setInterval(() => {
+          this.beat?.()
+          this.beat = every(() => {
             if (this.wire !== wire) return
             this.quiet += 1
             if (this.quiet >= SILENT_BEATS) {
@@ -178,7 +178,7 @@ export class ChatSocket implements Live {
   }
   private drop(): void {
     clearTimeout(this.opening)
-    clearInterval(this.beat)
+    this.beat?.()
     this.beat = undefined
     const wire = this.wire
     this.wire = null
