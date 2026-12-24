@@ -209,6 +209,16 @@ describe('a space purged from Recently deleted', () => {
     expect(kept(id)).toBe(0)
     expect(count('retired_notes')).toBe(0)
   })
+  test('frees its ids the next night when the server stops while it writes down what it emptied', async () => {
+    await purged()
+    env.justBefore(/delete from retired_notes/, () => {
+      throw new Error('the server stopped')
+    })
+    await expect(sweepLeftovers(env)).rejects.toThrow('the server stopped')
+    await sweepLeftovers(env)
+    expect(count('retired_notes')).toBe(0)
+    expect(count('leftovers')).toBe(0)
+  })
   test('takes away its chats, who it was shared with, and a guest that was in nothing else', async () => {
     insert('chats', { id: 'c_space', space_id: space, created_at: 1 })
     await ask('PUT', `/v1/spaces/${space}/share/link`, { role: 'read', mode: 'open' })

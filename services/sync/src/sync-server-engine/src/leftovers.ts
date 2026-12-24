@@ -104,22 +104,16 @@ export async function sweepLeftovers(env: Env, at = now()): Promise<number> {
     for (const one of piece) settled.add(one)
   }
   const done = names.filter((one) => settled.has(one))
-  await among(env, done, 'delete from leftovers where what in (select value from json_each(?1))')
-  await among(
-    env,
-    names.filter((one) => !settled.has(one)),
-    'update leftovers set since = ?2 where what in (select value from json_each(?1))',
-    now(),
-  )
-  await among(
-    env,
-    done.filter((one) => one.startsWith(ROOM)).map((one) => one.slice(ROOM.length)),
+  const settling = [
+    'delete from leftovers where what in (select value from json_each(?1))',
     `delete from retired_notes
-      where id in (select value from json_each(?1))
+      where id in (select substr(value, ${ROOM.length + 1}) from json_each(?1) where value like '${ROOM}%')
         and not exists (select 1 from leftovers
                          where what in ('rooms/' || retired_notes.id, 'crdt/' || retired_notes.id)
                             or what like 'spaces/%/' || retired_notes.id)`,
-  )
+  ].map((sql) => env.DB.prepare(sql).bind(JSON.stringify(done)))
+  const waits = env.DB.prepare('update leftovers set since = ?2 where what in (select value from json_each(?1))')
+  await env.DB.batch([...settling, waits.bind(JSON.stringify(names.filter((one) => !settled.has(one))), at)])
   return done.length
 }
 const HELD_NOTE = 'select id as one from notes where not (deleted = 1 and deleted_at is null) and id in'
