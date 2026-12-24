@@ -9,7 +9,7 @@ export function writeNew(event: Event) {
     workspace.newTab()
     return
   }
-  workspace.openBlank()
+  if (!workspace.openBlank()) return
   flushSync()
   views.of(workspace.panes.focusedId)?.focus()
 }

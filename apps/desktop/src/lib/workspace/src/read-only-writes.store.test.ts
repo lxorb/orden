@@ -147,6 +147,15 @@ test('a change the check before let through but the gate refuses is told once an
   )
   expect(disk.files.get(NOTE)).toBe('Words')
 })
+test('a new tab for a note, canvas or pages does not open there, and tells the person, unless it holds words', async () => {
+  for (const blank of ['openBlank', 'newCanvas', 'newPages'] as const) {
+    said.length = 0
+    await workspace[blank]()
+    expect([blank, workspace.tabs.length, said]).toEqual([blank, 0, [SHARED_TO_READ]])
+  }
+  workspace.openBlank('Draft', 'Draft words')
+  expect(workspace.tabs).toHaveLength(1)
+})
 test('a draft a phone keeps on its own as another tab comes in front says nothing where it may not be kept', async () => {
   const { gateNote } = await notices()
   const { viewport } = await import('../../ui-kit/src/api')
