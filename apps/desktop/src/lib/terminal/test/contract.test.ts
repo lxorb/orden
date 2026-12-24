@@ -302,11 +302,16 @@ describe('a terminal tab runs one shell, kept by a holder under the tab key', ()
     holder.print('out-1', 'three')
     await vi.waitFor(() => expect(screen(page, tab)).toBe('one two\nthree'))
   })
-  test('a resize of the view resizes the shell', async () => {
+  test('resizes of the view reach the shell one after the other, and the last one stays', async () => {
     const page = await pageOf('main')
     const tab = await running(page, 'size-1')
-    page.act(() => session(page, tab).term.resize(100, 30))
-    await vi.waitFor(() => expect(holder.size('size-1')).toEqual([100, 30]))
+    await vi.waitFor(() => expect(session(page, tab).current).toBe(true))
+    const release = holder.stall('pty_resize')
+    const before = holder.asked('pty_resize').length
+    for (const cols of [100, 110, 120]) page.act(() => session(page, tab).term.resize(cols, 30))
+    await vi.waitFor(() => expect(holder.asked('pty_resize')).toHaveLength(before + 1))
+    release()
+    await vi.waitFor(() => expect(holder.size('size-1')).toEqual([120, 30]))
   })
   test('keys typed and a size given while the shell is starting reach it once it has started', async () => {
     const page = await pageOf('main')
@@ -611,22 +616,82 @@ describe('a host with a command of its own runs that command as its session', ()
     expect(holder.asked('remote_end')).toHaveLength(0)
   })
 })
-describe('today: one shell can be shown in two windows, and the newer one types', () => {
-  test('today: a terminal opened in a second window shows the same shell, takes the typing, and the first window types nothing', async () => {
-    const first = await pageOf('first')
-    const here = await running(first, 'two-1')
-    holder.print('two-1', 'shared')
-    await vi.waitFor(() => expect(screen(first, here)).toBe('shared'))
-    const second = await pageOf('second')
-    const there = await running(second, 'two-1')
-    await vi.waitFor(() => expect(screen(second, there)).toBe('shared'))
-    await vi.waitFor(() => expect(session(first, here).writer).toBe(false))
-    type(first, here, 'a')
-    type(second, there, 'b')
-    await vi.waitFor(() => expect(holder.typed('two-1')).toBe('b'))
-    holder.print('two-1', ' more')
-    await vi.waitFor(() => expect(screen(first, here)).toBe('shared more'))
-    expect(holder.asked('pty_write', 'first')).toEqual([])
+const steps = [
+  'open',
+  'open',
+  'close',
+  'detach',
+  'type',
+  'type',
+  'print',
+  'print',
+  'resize',
+  'take',
+  'busy',
+  'exit',
+] as const
+describe('one shell shown in two windows', () => {
+  test.each([1, 2, 3])('has one of them typing, at its size, and both show all it prints (%i)', async (seed) => {
+    const pages = [await pageOf('first'), await pageOf('second')]
+    const open: { page: Page; tab: Tab }[] = []
+    const key = `walk-${seed}`
+    const soon = (check: () => void) => vi.waitFor(check, { interval: 2 })
+    let [state, printed, typed, starts, busy] = [seed * 7919, 0, '', 0, false]
+    const below = (many: number) => {
+      state = (state * 48271) % 2147483647
+      return state % many
+    }
+    for (let step = 0; step < 40; step += 1) {
+      const kind = steps[below(steps.length)]
+      const page = pages[below(2)] ?? expect.unreachable()
+      const at = open.findIndex((one) => one.page === page)
+      const mine = open[at]
+      if (kind === 'open' && !mine) {
+        if (!holder.keeps(key)) [starts, printed, typed, busy] = [starts + 1, 0, '', false]
+        const tab = await running(page, key)
+        await soon(() => expect(session(page, tab).current).toBe(true))
+        open.push({ page, tab })
+      } else if (kind === 'close' && mine && page === pages[1]) {
+        asked.stop = below(2) === 0
+        const before = asked.titles.length
+        const last = open.length === 1
+        await close(page, mine.tab)
+        expect(asked.titles.length - before).toBe(last && busy ? 1 : 0)
+        if (last && busy && !asked.stop) continue
+        open.splice(at, 1)
+        await soon(() => expect(holder.runs(key)).toBe(!last))
+      } else if (kind === 'detach' && mine) {
+        page.act(() => session(page, mine.tab).detachSession())
+        open.splice(at, 1)
+      } else if (kind === 'type' && mine) {
+        type(page, mine.tab, `${step},`)
+        if (mine === open.at(-1)) typed += `${step},`
+      } else if (kind === 'print' && holder.runs(key)) holder.print(key, `line ${(printed += 1)}\r\n`)
+      else if (kind === 'resize' && mine)
+        for (let one = 0; one < 3; one += 1)
+          page.act(() => session(page, mine.tab).term.resize(40 + below(60), 10 + below(30)))
+      else if (kind === 'take' && mine) {
+        page.act(() => session(page, mine.tab).takeOver())
+        open.push(...open.splice(at, 1))
+      } else if (kind === 'busy' && holder.runs(key)) holder.now(key, { busy: (busy = !busy) })
+      else if (kind === 'exit' && open.length && below(3) === 0) {
+        holder.exit(key, 0)
+        await soon(() => expect(pages.flatMap((one) => one.desk.tabs)).toEqual([]))
+        open.length = 0
+      } else continue
+      await soon(() => expect(holder.views(key)).toBe(open.length))
+      const writer = open.at(-1)
+      for (const { page: on, tab } of open) {
+        await soon(() => expect(session(on, tab).writer).toBe(tab === writer?.tab))
+        if (printed) await soon(() => expect(screen(on, tab).split('\n').at(-1)).toBe(`line ${printed}`))
+      }
+      if (writer) {
+        const { term } = session(writer.page, writer.tab)
+        await soon(() => expect(holder.size(key)).toEqual([term.cols, term.rows]))
+      }
+      if (holder.keeps(key)) await soon(() => expect(holder.typed(key)).toBe(typed))
+      expect(holder.started(key)).toBe(starts)
+    }
   })
   test('closing the terminal in one window leaves the shell to the other, and closing the last one ends it', async () => {
     const page = await pageOf('main')
