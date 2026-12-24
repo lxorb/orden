@@ -1,5 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { account } from './accounts/src/api'
+import type { Overview } from './agent-protocol/src/api'
 import { busy, guardDrops, outsideDrops, reloading, viewport } from './ui-kit/src/api'
 import { installAiRunner } from './ai-chat/src/api'
 import { joining } from './sharing/src/api'
@@ -11,6 +12,7 @@ import {
   isDesktop,
   onTheActivity,
   factsOfLaunch,
+  invoke,
   mark,
   stallWatch,
   whileWaiting,
@@ -42,7 +44,10 @@ async function listenForAgents(): Promise<() => void> {
   if (!__AI__ || !isDesktop) return () => undefined
   const heard = door(() => import('./agents/src/api').then((one) => one.agentsUi()).then(({ start }) => start()))
   const { hearAgents } = await import('./automation/src/api')
-  return hearAgents((event) => void untilLoaded(heard).then((hear) => hear(event)))
+  const stop = await hearAgents((event) => void untilLoaded(heard).then((hear) => hear(event)))
+  const now = await invoke<Overview | null>('agents_state').catch(() => null)
+  if (now?.approvals.length || now?.connected.length) unawaited(untilLoaded(heard))
+  return stop
 }
 export function start(): () => void {
   mark('start')
@@ -78,6 +83,9 @@ export function start(): () => void {
   mark('stores restored')
   if (theme.offerContrast) settings.show('appearance')
   const stops = new Stops()
+  const guarded = untilLoaded(closing)
+    .then((one) => one.guardClose(() => import('./quitting/src/api')))
+    .catch((error: unknown) => log('warn', `quit is not heard: ${String(error)}`))
   void workspace
     .restore()
     .then(async () => {
@@ -90,6 +98,7 @@ export function start(): () => void {
           .catch((error: unknown) => log('warn', `recordings left behind: ${String(error)}`)),
       )
       unawaited(startup.turn('right').then(() => workspace.finishHalves()))
+      await guarded
       const { startAutomation } = await (await import('./automation/src/api')).automationStart()
       stops.keep(await startAutomation())
       stops.keep(await listenForAgents())
@@ -109,7 +118,6 @@ export function start(): () => void {
   whileWaiting((until) => void busy.run('Waiting for another window', () => until))
   void untilLoaded(() => import('./history/src/api')).then(({ recovery }) => stops.keep(recovery.start()))
   const stopStrayDrops = guardDrops((paths) => void openPdfs(paths))
-  void (async () => (await untilLoaded(closing)).guardClose(() => import('./quitting/src/api')))()
   const stopReloading = reloading.watch(async () => {
     await settled()
     return !workspace.writing && !busy.active

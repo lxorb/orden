@@ -19,7 +19,7 @@ export interface ToolInfo {
   readOnly: boolean
   permission: Permission
 }
-export type State = 'off' | 'starting' | 'ready' | 'failed'
+type State = 'off' | 'starting' | 'ready' | 'failed'
 export interface ServerView extends Server {
   state: State
   error?: string | null

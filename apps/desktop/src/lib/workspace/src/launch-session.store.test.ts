@@ -110,12 +110,12 @@ function freshDisk() {
 }
 let lastWindow: { persist: () => void } | null = null
 function freshRound(session: object = SESSION) {
-  if (lastWindow) lastWindow.persist = () => undefined
   freshDisk()
   localStorage.clear()
   localStorage.setItem('orden:workspace', JSON.stringify(session))
 }
 async function newWindow() {
+  if (lastWindow) lastWindow.persist = () => undefined
   vi.resetModules()
   const { startup } = await import('../../launch/src/api')
   const turn = startup.turn.bind(startup)

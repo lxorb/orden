@@ -12,7 +12,7 @@ const back = vi.hoisted(() => {
     missing: false,
     refusal: '',
     held: null as Promise<void> | null,
-    heard: null as ((event: { payload: unknown }) => void) | null,
+    heard: null as (() => void) | null,
     listened: '',
     answer(command: string, args: Record<string, unknown>): unknown {
       const at = (id: unknown) => state.servers.find((one) => one.id === id)
@@ -104,10 +104,11 @@ vi.mock('../../platform/src/tauri', async (original) => ({
     return Promise.resolve(back.answer(command, args))
   },
 }))
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: (name: string, handler: (event: { payload: unknown }) => void) => {
+vi.mock('../../windows/src/api', () => ({
+  hearThenTake: (name: string, handler: () => void) => {
     back.listened = name
     back.heard = handler
+    handler()
     return Promise.resolve(() => {
       back.heard = null
     })
@@ -325,7 +326,7 @@ describe('the MCP servers settings', () => {
     await shown(McpServers, {})
     await openServer('Files')
     back.servers = [{ ...FILES, state: 'failed', error: 'spawn npx ENOENT' }]
-    back.heard?.({ payload: { id: 'files', state: 'failed' } })
+    back.heard?.()
     await settle()
     expect(target.textContent).toContain('Failed')
     expect(target.textContent).toContain('spawn npx ENOENT')
