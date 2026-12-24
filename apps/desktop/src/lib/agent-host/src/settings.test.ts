@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { READER } from '../../automation/src/api'
 
@@ -31,7 +32,7 @@ vi.mock('../../settings/src/api', async (original) => ({
     }),
 }))
 const { readSetting, writeSetting } = await import('./settings')
-const call = (verb: string, args: Record<string, unknown>) => ({ verb, args, caller: READER })
+const call = (verb: string, args: Record<string, unknown>) => ({ verb, args, caller: READER, over: NEVER_OVER })
 beforeEach(() => {
   world.style = 'default'
   world.loaded = true

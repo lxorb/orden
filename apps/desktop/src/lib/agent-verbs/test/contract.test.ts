@@ -1,5 +1,5 @@
-import { describe, expect, test, vi } from 'vitest'
-import { hearAgents, tellAgents } from '../../automation/test/fakes'
+import { NEVER_OVER } from '@orden/contracts'
+import { describe, expect, test } from 'vitest'
 import {
   answerOf,
   type Call,
@@ -13,12 +13,10 @@ import {
   permitted,
   Refused,
   short,
-  untilStopped,
   verbsOf,
   writerOf,
 } from '../src/api'
 
-vi.mock('../../automation/src/agent-events', () => import('../../automation/test/fakes'))
 const READER = { agent: null }
 function agent(scopes: string[], mode: 'unsupervised' | 'confirm' | 'autonomous' = 'confirm') {
   return {
@@ -35,7 +33,7 @@ function agent(scopes: string[], mode: 'unsupervised' | 'confirm' | 'autonomous'
   }
 }
 function call(args: Record<string, unknown>, caller: Call['caller'] = READER): Call {
-  return { verb: 'read_note', args, caller }
+  return { verb: 'read_note', args, caller, over: NEVER_OVER }
 }
 describe('what a verb was told', () => {
   test('a word it needs, one it may have, a flag and a count within bounds', () => {
@@ -93,45 +91,9 @@ describe('a table of verbs', () => {
         },
       ),
     })
-    expect(await verbs.list_spaces('list_spaces', {}, READER)).toEqual(done('list_spaces'))
-    expect(await verbs.read_note('read_note', {}, READER)).toMatchObject({ code: 'no_such_file' })
-    expect(await verbs.query_base('query_base', {}, READER)).toMatchObject({ code: 'not_granted' })
+    expect(await verbs.list_spaces('list_spaces', {}, READER, NEVER_OVER)).toEqual(done('list_spaces'))
+    expect(await verbs.read_note('read_note', {}, READER, NEVER_OVER)).toMatchObject({ code: 'no_such_file' })
+    expect(await verbs.query_base('query_base', {}, READER, NEVER_OVER)).toMatchObject({ code: 'not_granted' })
     expect(ran).toBe(0)
-  })
-})
-describe('a call the reader can stop', () => {
-  test('does not begin while the stop cannot be heard', async () => {
-    hearAgents.mockRejectedValueOnce(new Error('not heard'))
-    const run = vi.fn(() => Promise.resolve(null))
-    await expect(untilStopped(call({}, agent([])), run)).rejects.toThrow('not heard')
-    expect(run).not.toHaveBeenCalled()
-  })
-})
-describe('a chat ending its thread', () => {
-  test('ends the calls of that thread, never those of another thread or of no thread', async () => {
-    const calls: Call[] = [
-      { verb: 'run_terminal', args: {}, caller: { ...agent([]), thread: 'thread-t' } },
-      { verb: 'run_terminal', args: {}, caller: { ...agent([]), thread: 'thread-u' } },
-      { verb: 'run_terminal', args: {}, caller: agent([]) },
-    ]
-    const signals: AbortSignal[] = []
-    let end: () => void = () => undefined
-    const over = new Promise<null>((done) => {
-      end = () => done(null)
-    })
-    const running = calls.map((one, at) =>
-      untilStopped(one, (stopped) => {
-        signals[at] = stopped
-        return over
-      }),
-    )
-    const aborted = () => signals.map((one) => one.aborted)
-    await vi.waitFor(() => expect(aborted()).toEqual([false, false, false]))
-    tellAgents({ kind: 'ended', thread: 'thread-t' })
-    expect(aborted()).toEqual([true, false, false])
-    end()
-    await Promise.all(running)
-    tellAgents({ kind: 'stopped', closed: false })
-    expect(aborted()).toEqual([true, false, false])
   })
 })

@@ -14,8 +14,8 @@ export const terminalVerbs = verbsOf({
   read_terminal: async (call) => readTerminal(await heldCall(call)),
   type_terminal: async (call) => typeTerminal(await heldCall(call)),
 })
-function callOf(args: AgentSaid, caller: AgentCaller): Call {
-  return { verb: 'workspace_tabs', args, caller }
+function callOf(args: AgentSaid, caller: AgentCaller, over: AbortSignal): Call {
+  return { verb: 'workspace_tabs', args, caller, over }
 }
 async function newTerminal(call: Call): Promise<string | null> {
   const list = await shells.ask()
@@ -37,8 +37,8 @@ async function newTerminal(call: Call): Promise<string | null> {
   return openedBy(call, tab, false)?.id ?? null
 }
 export const terminalTabs: AgentTabKind = {
-  open: (args, caller) => newTerminal(callOf(args, caller)),
-  list: (args, caller) => listHeld(callOf(args, caller)),
+  open: (...asked) => newTerminal(callOf(...asked)),
+  list: (...asked) => listHeld(callOf(...asked)),
   running: (tab) => shellRunning(tab),
   selection: async (id, most) => {
     const tab = workspace.tabs.find((one) => one.id === id)
@@ -46,6 +46,6 @@ export const terminalTabs: AgentTabKind = {
   },
 }
 export const onlineTabs: AgentTabKind = {
-  open: (args, caller) => newOnline(callOf(args, caller)),
-  list: (args, caller) => listOnline(callOf(args, caller)),
+  open: (...asked) => newOnline(callOf(...asked)),
+  list: (...asked) => listOnline(callOf(...asked)),
 }

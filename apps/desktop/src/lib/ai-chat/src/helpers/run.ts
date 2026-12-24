@@ -1,3 +1,4 @@
+import { type OverWhy, overWhy } from '@orden/contracts'
 import { fullPermissions } from '../../../automation/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
@@ -19,7 +20,6 @@ export interface Reach {
   asks?: Readonly<Record<string, boolean>>
   always?: Readonly<Record<string, readonly string[]>>
 }
-const RAN_OUT = 'the time to answer ran out before the helper was started; nothing was started'
 export interface Asker {
   thread: string | null
   mode: Mode
@@ -112,7 +112,7 @@ export type Answered =
       answer?: string
       error?: string
     }
-  | { refused: string; late?: true }
+  | { refused: string; code?: OverWhy['code'] }
 function said(helper: Helper): Answered {
   return {
     agent: helper.id,
@@ -125,12 +125,16 @@ function said(helper: Helper): Answered {
 }
 const first = (...words: (string | undefined)[]): string => words.find(Boolean) ?? ''
 const word = (args: Record<string, unknown>, name: string): string => textIn(args[name]).trim()
-class RanOut extends Error {}
-function inTime(deadline: AbortSignal | undefined): void {
-  if (deadline?.aborted) throw new RanOut(RAN_OUT)
+class Over extends Error {
+  constructor(readonly by: OverWhy) {
+    super(`${by.why} before the helper was started; nothing was started`)
+  }
 }
-async function offered(deadline: AbortSignal | undefined): Promise<Offered[]> {
-  inTime(deadline)
+function inTime(over: AbortSignal | undefined): void {
+  if (over?.aborted) throw new Over(overWhy(over))
+}
+async function offered(over: AbortSignal | undefined): Promise<Offered[]> {
+  inTime(over)
   const { chat } = await import('../store/chat.svelte')
   const usableOnes = ai.providers.filter(usable)
   const listed = await Promise.all(
@@ -140,18 +144,18 @@ async function offered(deadline: AbortSignal | undefined): Promise<Offered[]> {
       const late = new Promise<[]>((done) => {
         gaveUp = () => done([])
         timer = setTimeout(gaveUp, LISTING)
-        deadline?.addEventListener('abort', gaveUp, { once: true })
+        over?.addEventListener('abort', gaveUp, { once: true })
       })
       const models = await Promise.race([chat.loadModels(provider), late])
       clearTimeout(timer)
-      deadline?.removeEventListener('abort', gaveUp)
+      over?.removeEventListener('abort', gaveUp)
       return { provider, models }
     }),
   )
-  inTime(deadline)
+  inTime(over)
   return listed
 }
-export async function runAgent(args: Record<string, unknown>, asker: Asker, deadline?: AbortSignal): Promise<Answered> {
+export async function runAgent(args: Record<string, unknown>, asker: Asker, over?: AbortSignal): Promise<Answered> {
   const prompt = word(args, 'prompt')
   if (!prompt) return { refused: 'say prompt: the whole task, as the helper should read it' }
   const { chat } = await import('../store/chat.svelte')
@@ -190,7 +194,7 @@ export async function runAgent(args: Record<string, unknown>, asker: Asker, dead
         ...(instructions ? { instructions } : {}),
       },
       {
-        offered: async () => offeredWithin(await offered(deadline), reach, parent?.provider ?? null, all),
+        offered: async () => offeredWithin(await offered(over), reach, parent?.provider ?? null, all),
         run: (thread: Thread, text: string, signal: AbortSignal) => {
           chat.adopt(thread)
           return chat.turn(thread, text, { signal })
@@ -198,21 +202,21 @@ export async function runAgent(args: Record<string, unknown>, asker: Asker, dead
       },
     )
     .catch((error: unknown) => {
-      if (error instanceof RanOut) return { refused: error.message, late: true as const }
+      if (error instanceof Over) return { refused: error.message, code: error.by.code }
       throw error
     })
   if ('refused' in started) return started
-  const now = await helpers.wait(started.id, WAIT, deadline)
+  const now = await helpers.wait(started.id, WAIT, over)
   return said(now ?? started)
 }
 export async function agentResult(
   args: Record<string, unknown>,
   asking: string | null,
-  deadline?: AbortSignal,
+  over?: AbortSignal,
 ): Promise<Answered> {
   const id = word(args, 'agent')
   const theirs = id && helpers.get(id)?.parent === asking
-  const now = theirs ? await helpers.wait(id, WAIT, deadline) : null
+  const now = theirs ? await helpers.wait(id, WAIT, over) : null
   return now ? said(now) : { refused: `there is no helper called "${id}"` }
 }
 export async function helperHere(name: string, args: Record<string, unknown>, asker: Asker): Promise<Answered> {

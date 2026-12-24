@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
@@ -79,6 +80,7 @@ async function splitCopy() {
     verb: 'workspace_tabs',
     caller: reader(),
     args: { op: 'open', path: 'Finance/Bank.url' },
+    over: NEVER_OVER,
   })
   const locked = workspace.tabs.find((one) => one.path === LOCKED)
   expect(locked).toBeDefined()
@@ -86,6 +88,7 @@ async function splitCopy() {
     verb: 'workspace_tabs',
     caller: { agent: null },
     args: { op: 'split', tab: locked?.id },
+    over: NEVER_OVER,
   })
   const copy = workspace.tabs.find((one) => one.id !== locked?.id && one.kind === 'web')
   return { split, copy }
@@ -107,6 +110,7 @@ test('the copy is not saved by an agent, and saved by the reader it is as locked
       verb: 'workspace_tabs',
       caller: reader(),
       args: { op: 'save', tab: copy?.id, path: 'Open/Bank copy.url' },
+      over: NEVER_OVER,
     }),
   ).rejects.toMatchObject({ code: 'protected' })
   protection.set('/space', '/space/Finance', 'password')

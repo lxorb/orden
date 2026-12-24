@@ -128,9 +128,13 @@ export {
   agentTabKindLoaded,
   agentTabKindParts,
   agentVerbNames,
+  NEVER_OVER,
+  type OverWhy,
+  overWhy,
   registerAgentTabKind,
   registerAgentVerbs,
   runAgentVerb,
+  STOPPED,
 } from './agents'
 export {
   type ChatPlace,

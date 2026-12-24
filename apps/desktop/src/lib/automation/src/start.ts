@@ -2,8 +2,9 @@ import { portOf, startHearings, unawaited } from '@orden/contracts'
 import { busy } from '../../ui-kit/src/api'
 import { log, invoke, isDesktop, isNative, openExternal, isRecord, takesHanded } from '../../platform/src/api'
 import { hearHere } from '../../windows/src/api'
+import { hearAgents } from './agent-events'
 import { callerOf } from './caller'
-import { dueWithin } from './due'
+import { answeredWithin, stopHeard } from './life'
 import { callbackKind, isFileUri, readUri, withOutcome } from './uri'
 import { dispatch, isVerb, linkHearsFrom, verbForAction } from './verbs'
 
@@ -24,6 +25,7 @@ export async function startAutomation(): Promise<() => void> {
   if (isDesktop) stopping.push(...(await startHearings()))
   stopping.push(await hearHere('orden://open-url', () => void takeStartup()))
   if (isDesktop) {
+    stopping.push(await hearAgents(stopHeard))
     stopping.push(
       await hearHere<Request>('orden://automation', (event) => {
         const asked = event.payload
@@ -49,18 +51,15 @@ interface Request {
   within_ms?: unknown
 }
 async function answer(id: number, asked: Request) {
-  const due = dueWithin(asked.within_ms)
-  try {
-    if ((await invoke('automation_claim', { id }).catch(() => false)) !== true) return
-    const verb = typeof asked.verb === 'string' ? asked.verb : ''
-    const args = isRecord(asked.args) ? asked.args : {}
-    const rest = Array.isArray(asked.rest) ? asked.rest.filter((one): one is string => typeof one === 'string') : []
-    const caller = callerOf(asked.agent, asked.thread, asked.call)
-    const result = await Promise.race([dispatch(verb, args, rest, 'here', caller, due.deadline), due.late])
-    await invoke('automation_result', { id, result }).catch(() => undefined)
-  } finally {
-    due.end()
-  }
+  const verb = typeof asked.verb === 'string' ? asked.verb : ''
+  const args = isRecord(asked.args) ? asked.args : {}
+  const rest = Array.isArray(asked.rest) ? asked.rest.filter((one): one is string => typeof one === 'string') : []
+  const caller = callerOf(asked.agent, asked.thread, asked.call)
+  const result = await answeredWithin(caller, asked.within_ms, async (over) => {
+    const claimed = await invoke('automation_claim', { id }).catch(() => false)
+    return claimed === true ? dispatch(verb, args, rest, 'here', caller, over) : null
+  })
+  if (result !== null) await invoke('automation_result', { id, result }).catch(() => undefined)
 }
 async function follow(uri: string, depth = 0): Promise<void> {
   if (isFileUri(uri)) return

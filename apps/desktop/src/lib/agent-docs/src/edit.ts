@@ -1,3 +1,4 @@
+import { overWhy, STOPPED } from '@orden/contracts'
 import type { ChangeSet } from '@orden/editor'
 import { oneEdit } from '@orden/markdown/edits'
 import { changeOf } from '@orden/scan/search/replace'
@@ -26,7 +27,7 @@ interface Asked {
   agent: Agent
   note: Located
   ifRev?: string | undefined
-  deadline?: AbortSignal | undefined
+  over?: AbortSignal | undefined
   planner: (text: string, selected: Selected | null, open: NoteDoc | null, again: boolean) => Planned
 }
 const inTurnOf = <T>(agent: Agent, note: Located, run: () => Promise<T>) => inTurn(`${agent.id}\n${note.path}`, run)
@@ -36,7 +37,7 @@ export async function editNote(
   at: NoteAt,
   edits: unknown,
   ifRev?: string,
-  deadline?: AbortSignal,
+  over?: AbortSignal,
 ): Promise<NoteEdited> {
   const asked = readEdits(edits)
   const planner: Asked['planner'] = (text, selected, _open, again) => {
@@ -47,17 +48,17 @@ export async function editNote(
       throw new DocError('reader_edited_here', error.about, `the reader edited there: ${error.message}`)
     }
   }
-  return changed({ desk, agent, note: reachable(desk, at), ifRev, deadline, planner })
+  return changed({ desk, agent, note: reachable(desk, at), ifRev, over, planner })
 }
 export async function changeNote(
   desk: Desk,
   agent: Agent,
   at: NoteAt,
   make: (text: string) => string,
-  deadline?: AbortSignal,
+  over?: AbortSignal,
 ): Promise<NoteEdited> {
   const planner = (words: string) => between(words, make(words))
-  return changed({ desk, agent, note: reachable(desk, at), deadline, planner })
+  return changed({ desk, agent, note: reachable(desk, at), over, planner })
 }
 function between(words: string, wanted: string): Planned {
   const edit = oneEdit(words, wanted)
@@ -69,7 +70,7 @@ export async function writeNote(
   at: NoteAt,
   text: string,
   ifRev?: string,
-  deadline?: AbortSignal,
+  over?: AbortSignal,
 ): Promise<NoteEdited> {
   const note = reachable(desk, at)
   let first: { text: string; planned: Planned } | null = null
@@ -82,34 +83,32 @@ export async function writeNote(
     first = { text: words, planned: between(words, oneEnding(text)) }
     return first.planned
   }
-  return changed({ desk, agent, note, ifRev, deadline, planner })
+  return changed({ desk, agent, note, ifRev, over, planner })
 }
 function changed(asked: Asked): Promise<NoteEdited> {
-  const { desk, agent, note, deadline } = asked
+  const { desk, agent, note, over } = asked
   const started = Date.now()
-  const late = () =>
-    new DocError(
-      'timeout',
-      note.relative,
-      'the time to answer ran out before the edit’s turn came, and nothing was changed',
-    )
+  const late = (by: AbortSignal) => {
+    const { code, why } = overWhy(by)
+    return new DocError(code, note.relative, `${why} before the edit’s turn came, and nothing was changed`)
+  }
   const stillTyping = () =>
     new DocError('reader_typing', note.relative, 'the reader is still writing where the edit goes')
   const run = async () => {
     let again = false
     for (;;) {
-      if (deadline?.aborted) throw again ? stillTyping() : late()
+      if (over?.aborted) throw again && over.reason !== STOPPED ? stillTyping() : late(over)
       const open = openNote(desk, note)
       const done = open ? changeOpen(asked, open, again) : await changeClosed(asked)
       if (done) return done
       if (!open) continue
       if (Date.now() - started > PATIENCE) throw stillTyping()
       const quietFor = Date.now() - (open.live.readerAt ?? 0)
-      await waitedUntil(Math.max(50, TYPING - quietFor + 10), deadline)
+      await waitedUntil(Math.max(50, TYPING - quietFor + 10), over)
       again = true
     }
   }
-  return startsBefore(deadline, late, (go) => inTurnOf(agent, note, go), run)
+  return startsBefore(over, late, (go) => inTurnOf(agent, note, go), run)
 }
 function refuseStale(text: string, { ifRev, note }: Asked) {
   if (ifRev !== undefined && revOf(text) !== ifRev) throw stale(note)
@@ -140,7 +139,7 @@ function changeOpen(asked: Asked, open: NoteDoc, again: boolean): NoteEdited | n
 async function changeClosed(asked: Asked): Promise<NoteEdited | null> {
   const { desk, agent, note } = asked
   const before = await wordsOf(desk, note)
-  if (openNote(desk, note)) return null
+  if (openNote(desk, note) || asked.over?.aborted) return null
   refuseStale(before, asked)
   const planned = asked.planner(before, null, null, false)
   if (!planned.edits.length) return answer(note, before, planned, null)

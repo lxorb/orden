@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { afterEach, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
@@ -43,6 +44,7 @@ test('a base that does not read says where, never the lines written in it', asyn
       mode: 'unsupervised',
       spaces: 'all',
     }),
+    over: NEVER_OVER,
   }).then(
     (answer) => JSON.stringify(answer),
     (error: unknown) => (error instanceof Error ? error.message : JSON.stringify(error)),
@@ -56,6 +58,7 @@ test('a base that will not read is refused as such, never taken for empty (lxorb
     verb: 'edit_base',
     args: { path: 'Tasks.base', ops: [] },
     caller: callerOf({ id: 'c', name: 'C', scopes: ['bases'], mode: 'unsupervised', spaces: 'all' }),
+    over: NEVER_OVER,
   }).then(
     (answer) => JSON.stringify(answer),
     (error: unknown) => (error instanceof Error ? error.message : JSON.stringify(error)),

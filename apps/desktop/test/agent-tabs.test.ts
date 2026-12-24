@@ -4,6 +4,7 @@ import { providePort, runAgentVerb, settingsWindow, webPages } from '@orden/cont
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from './disk'
 import { callerOf, type Caller } from '../src/lib/automation/src/api'
+import { answeredWithin } from '../src/lib/automation/src/life'
 import { tellAgents } from '../src/lib/automation/test/fakes'
 vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
@@ -269,7 +270,8 @@ const agent = (change: Args = {}): Caller =>
   })
 const READER: Caller = { agent: null }
 const onlyWork = () => agent({ spaces: ['Work'] })
-const call = (verb: string, args: Args, caller = agent()) => runAgentVerb(verb, args, caller)
+const call = (verb: string, args: Args, caller = agent()) =>
+  answeredWithin(caller, null, (over) => runAgentVerb(verb, args, caller, over))
 const inTabs = (op: string, args: Args = {}, caller = agent()) => call('workspace_tabs', { op, ...args }, caller)
 beforeEach(() => {
   tabs = [

@@ -15,7 +15,6 @@ import {
   type Call,
   done,
   flag,
-  inTime,
   maybe,
   need,
   needScope,
@@ -152,7 +151,6 @@ export async function captureToNote(call: Call): Promise<AgentAnswer> {
   const path = onDisk(place, relative)
   writableAt(place, path)
   await permitted(call, null, `Capture ${page.url} into ${shownPath(relative)}`)
-  inTime(call, 'the page was kept')
   const embed = page.file ? await attachment(place, path, page.file) : null
   const words = await wordsFor(page, shape, embed)
   const under = maybe(call, 'under')

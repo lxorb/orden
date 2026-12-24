@@ -17,9 +17,8 @@ import {
   maybe,
   namedTab,
   need,
+  overAfter,
   Refused,
-  stopRefused,
-  untilStopped,
 } from '../../../agent-verbs/src/api'
 import { KEY_NAMES, keyBytes, linesFrom, linesOf, typesFreely } from './keys'
 
@@ -62,20 +61,20 @@ function refusedFor(tab: Tab, session: Session): Refused {
   }
   return new Refused('failed', why)
 }
-async function started(tab: Tab, signal: AbortSignal): Promise<Session> {
+async function started(call: Call, tab: Tab): Promise<Session> {
   const session = await sessionFor(tab)
   if (session.agentBlocked() === null) return session
   if (session.ended) session.startAgain()
   else if (!session.online && session.host.isConnected) session.reconnect()
-  await readied(session, signal)
-  unlessStopped(signal, `${tab.shown}: typed nothing`)
+  await readied(session, call.over)
+  unlessOver(call, `${tab.shown}: typed nothing`)
   if (session.agentBlocked() !== null) throw refusedFor(tab, session)
-  await atPrompt(session.term, signal)
-  unlessStopped(signal, `${tab.shown}: typed nothing`)
+  await atPrompt(session.term, call.over)
+  unlessOver(call, `${tab.shown}: typed nothing`)
   return session
 }
-function unlessStopped(signal: AbortSignal, words: string): void {
-  if (signal.aborted) throw stopRefused(words)
+function unlessOver(call: Call, words: string): void {
+  if (call.over.aborted) throw overAfter(call, words)
 }
 async function atPrompt(term: Session['term'], signal: AbortSignal): Promise<void> {
   const until = Date.now() + PROMPT_WAIT
@@ -97,12 +96,10 @@ export async function readTerminal(call: Call): Promise<AgentAnswer> {
   unlocked(tab)
   const most = count(call, 'lines', LINES, MOST_LINES)
   if (isOnlineTab(tab) && !shellRunning(tab.id)) {
-    return untilStopped(call, async (stopped) => {
-      const session = await sessionFor(tab)
-      await readied(session, stopped)
-      unlessStopped(stopped, `${tab.shown}: read nothing`)
-      return screenOf(tab, session, most)
-    })
+    const session = await sessionFor(tab)
+    await readied(session, call.over)
+    unlessOver(call, `${tab.shown}: read nothing`)
+    return screenOf(tab, session, most)
   }
   if (!shellRunning(tab.id)) {
     const spec = readSpec(tab.doc)
@@ -179,31 +176,29 @@ async function typed(call: Call, text: string, patience: number, rest: number): 
   const free = typesFreely(text, enter, keys)
   const shown = [text, enter ? 'Enter' : '', ...keys].filter(Boolean).join(' + ')
   await permitted(call, free ? null : 'terminal', `${tab.note.shown}: ${shown}`)
-  return untilStopped(call, async (stopped) => {
-    const session = await started(tab, stopped)
-    const { term } = session
-    const since = linesFrom(term)
-    const sent = keyBytes(keys, term.modes.applicationCursorKeysMode)
-    const bytes = text + (enter ? '\r' : '') + ('bytes' in sent ? sent.bytes : '')
-    unlessStopped(stopped, `${tab.shown}: typed nothing`)
-    if (session.agentTyped(bytes) !== null) throw refusedFor(tab, session)
-    const interrupt = () => {
-      if (enter) session.agentTyped('\x03')
-    }
-    stopped.addEventListener('abort', interrupt, { once: true })
-    await quiet(term, patience, rest * 2, rest, stopped)
-    unlessStopped(stopped, `${tab.shown}: ${shown}${enter ? ', then Ctrl+C' : ''}`)
-    const read = since(MOST_LINES)
-    return done(
-      {
-        ...about(tab),
-        typed: shown,
-        output: read.text,
-        ...(read.truncated ? { truncated: true } : {}),
-      },
-      SOURCE,
-    )
-  })
+  const session = await started(call, tab)
+  const { term } = session
+  const since = linesFrom(term)
+  const sent = keyBytes(keys, term.modes.applicationCursorKeysMode)
+  const bytes = text + (enter ? '\r' : '') + ('bytes' in sent ? sent.bytes : '')
+  unlessOver(call, `${tab.shown}: typed nothing`)
+  if (session.agentTyped(bytes) !== null) throw refusedFor(tab, session)
+  const interrupt = () => {
+    if (enter) session.agentTyped('\x03')
+  }
+  call.over.addEventListener('abort', interrupt, { once: true })
+  await quiet(term, patience, rest * 2, rest, call.over)
+  unlessOver(call, `${tab.shown}: ${shown}${enter ? ', then Ctrl+C' : ''}`)
+  const read = since(MOST_LINES)
+  return done(
+    {
+      ...about(tab),
+      typed: shown,
+      output: read.text,
+      ...(read.truncated ? { truncated: true } : {}),
+    },
+    SOURCE,
+  )
 }
 function quiet(
   term: Session['term'],

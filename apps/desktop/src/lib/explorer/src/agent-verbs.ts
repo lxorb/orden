@@ -5,7 +5,7 @@ import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { Category } from '../../agent-protocol/src/api'
 import { explorerOn } from '../../gates/src/api'
-import { permitted, type Call, done, gatedBy, inTime, maybe, need, Refused, verbsOf } from '../../agent-verbs/src/api'
+import { permitted, type Call, done, gatedBy, maybe, need, Refused, verbsOf } from '../../agent-verbs/src/api'
 import { carry, changeable, renamePath, trash } from './changes'
 import { listFolder, makeIn } from './commands'
 import { inASpace, openExplorer } from './open'
@@ -77,7 +77,6 @@ async function changed(
   }
   const category: Category = op === 'trash' ? 'trashing' : call.caller.agent?.mode === 'confirm' ? 'writing' : 'files'
   await permitted(call, category, summary(op, paths, to, maybe(call, 'name')), folder)
-  inTime(call, `the ${op} began`)
   const said: string[] = []
   const tell = (words: string) => {
     said.push(words)

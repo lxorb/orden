@@ -88,12 +88,17 @@ export const agentRefusal = (code: string, message: string): AgentAnswer => ({
   message,
   error: message,
 })
-export type AgentVerb = (
-  name: string,
-  args: AgentSaid,
-  caller: AgentCaller,
-  deadline?: AbortSignal,
-) => Promise<AgentAnswer>
+export const STOPPED = 'stopped'
+export interface OverWhy {
+  readonly code: 'stopped' | 'timeout'
+  readonly why: string
+}
+export const overWhy = (over: AbortSignal): OverWhy =>
+  over.reason === STOPPED
+    ? { code: 'stopped', why: 'the reader pressed the stop' }
+    : { code: 'timeout', why: 'the time to answer ran out' }
+export const NEVER_OVER = new AbortController().signal
+export type AgentVerb = (name: string, args: AgentSaid, caller: AgentCaller, over: AbortSignal) => Promise<AgentAnswer>
 export type AgentVerbs = Readonly<Record<string, AgentVerb>>
 const verbLoads = new Set<() => Promise<AgentVerbs>>()
 let verbsHeld: Promise<ReadonlyMap<string, AgentVerb>> | null = null
@@ -154,17 +159,17 @@ export async function runAgentVerb(
   name: string,
   args: AgentSaid,
   caller: AgentCaller,
-  deadline?: AbortSignal,
+  over: AbortSignal = NEVER_OVER,
 ): Promise<AgentAnswer> {
   const verb = (await verbsLoaded()).get(name)
   if (!verb) return agentRefusal('bad_arguments', `there is no verb called ${name}`)
-  return verb(name, args, caller, deadline).catch((error: unknown) =>
+  return verb(name, args, caller, over).catch((error: unknown) =>
     agentRefusal('failed', error instanceof Error ? error.message : String(error)),
   )
 }
 export interface AgentTabKind {
-  readonly open?: (args: AgentSaid, caller: AgentCaller) => Promise<string | null>
-  readonly list?: (args: AgentSaid, caller: AgentCaller) => Promise<AgentAnswer>
+  readonly open?: (args: AgentSaid, caller: AgentCaller, over: AbortSignal) => Promise<string | null>
+  readonly list?: (args: AgentSaid, caller: AgentCaller, over: AbortSignal) => Promise<AgentAnswer>
   readonly running?: (tab: string) => boolean
   readonly selection?: (tab: string, most: number) => Promise<unknown>
 }

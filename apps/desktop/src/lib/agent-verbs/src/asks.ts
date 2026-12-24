@@ -3,7 +3,7 @@ import { fullPermissions, threadSpaceOf } from '../../automation/src/api'
 import { invoke, isRecord } from '../../platform/src/api'
 import { actOf, type Category } from '../../agent-protocol/src/api'
 import { workspace } from '../../workspace/src/api'
-import { type Call, maybe } from './call'
+import { type Call, inTime, maybe } from './call'
 import { type Code, Refused, Unapproved } from './problem'
 
 export function readersOwn(call: Call, why: string): void {
@@ -39,12 +39,12 @@ export async function askCrate(command: string, args: Record<string, unknown>): 
   }
   throw new Refused((words('code') || 'denied') as Code, words('message') || 'the reader was not asked')
 }
-export async function permitted(
+async function askedFor(
   call: Call,
   category: Category | null,
   summary: string,
-  site?: string,
-  quietly: Category = 'writing',
+  site: string | undefined,
+  quietly: Category,
 ): Promise<void> {
   const caller = call.caller
   if (caller.agent === null || fullPermissions(caller.agent)) return
@@ -58,4 +58,14 @@ export async function permitted(
     key: keyOf(call) + meant(call, summary, site),
     ...(site ? { site } : {}),
   })
+}
+export async function permitted(
+  call: Call,
+  category: Category | null,
+  summary: string,
+  site?: string,
+  quietly: Category = 'writing',
+): Promise<void> {
+  await askedFor(call, category, summary, site, quietly)
+  inTime(call, 'it was done')
 }

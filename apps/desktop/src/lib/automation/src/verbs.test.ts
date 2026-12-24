@@ -14,21 +14,21 @@ async function verbs(): Promise<string[]> {
   return said
 }
 describe('the table', () => {
-  test('hands an agent verb the deadline the window was given', async () => {
+  test('hands an agent verb the end of its call', async () => {
     const { registerAgentVerbs } = await import('@orden/contracts')
-    const given: (AbortSignal | undefined)[] = []
+    const given: AbortSignal[] = []
     const stop = registerAgentVerbs(() =>
       Promise.resolve({
-        read_note: (_name, _args, _caller, deadline) => {
-          given.push(deadline)
+        read_note: (_name, _args, _caller, over) => {
+          given.push(over)
           return Promise.resolve({ ok: true as const, status: 'ok' as const, result: {} })
         },
       }),
     )
-    const deadline = new AbortController().signal
-    await dispatch('read_note', {}, [], 'here', { agent: null }, deadline)
+    const over = new AbortController().signal
+    await dispatch('read_note', {}, [], 'here', { agent: null }, over)
     stop()
-    expect(given).toEqual([deadline])
+    expect(given).toEqual([over])
   })
   test('says so plainly about a verb that does not exist', async () => {
     expect(await dispatch('nonsense', {})).toEqual({

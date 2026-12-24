@@ -9,9 +9,11 @@ export {
   need,
   needScope,
   oneOf,
-  ranOut,
+  overAfter,
+  overBefore,
   short,
   text,
+  threadOf,
   writerOf,
 } from './call'
 export { openedBy } from './front'
@@ -36,7 +38,6 @@ export {
   tabsInReach,
   writableAt,
 } from './spaces'
-export { readerPort, stopRefused, threadOf, untilStopped } from './stopping'
 export { byPath, namedTab, tabsOwnSpace, tabWithId } from './tab-target'
 export { gatedBy, type Verb, verbsOf } from './table'
 export { onViewSlip } from './view'

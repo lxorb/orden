@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
@@ -46,7 +47,8 @@ const caller = () =>
 beforeEach(() => {
   written.length = 0
 })
-const capture = (args: Record<string, string>) => captureToNote({ verb: 'capture_to_note', caller: caller(), args })
+const capture = (args: Record<string, string>) =>
+  captureToNote({ verb: 'capture_to_note', caller: caller(), args, over: NEVER_OVER })
 describe('an agent capturing a page into a folder', () => {
   test('cannot walk out of the space it was given', async () => {
     for (const folder of ['../B', '..', '../NewSpace', 'Notes/../../B']) {

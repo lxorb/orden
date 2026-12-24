@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import type { Provider } from '../../../ai-providers/src/providers'
 
@@ -86,7 +87,7 @@ describe('a helper of an agent whose grant is narrowed', () => {
     const client = (mode: string, sites: Record<string, string> = {}) =>
       callerOf({ id: 'codex', name: 'Codex', scopes: ['notes.read'], spaces: 'all', mode, sites })
     const run = (caller: ReturnType<typeof callerOf>) =>
-      runAgent({ verb: 'run_agent', caller, args: { prompt: 'Find the herons.' } })
+      runAgent({ verb: 'run_agent', caller, args: { prompt: 'Find the herons.' }, over: NEVER_OVER })
     await expect(run(client('autonomous'))).resolves.toMatchObject({
       status: 'error',
       message: 'not here',
@@ -105,7 +106,7 @@ describe('a helper of an agent whose grant is narrowed', () => {
       mode: 'unsupervised',
       chat: { mode: 'plan' },
     })
-    await runAgent({ verb: 'run_agent', caller, args: { prompt: 'x', model: 'astra' } })
+    await runAgent({ verb: 'run_agent', caller, args: { prompt: 'x', model: 'astra' }, over: NEVER_OVER })
     expect(asked[0]?.asker).toMatchObject({ reach: { spaces: ['Work'] } })
   })
 })

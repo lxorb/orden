@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import type { Who } from '@orden/chats'
 import { MOST_BODY } from '@orden/chats/limits'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -53,7 +54,7 @@ const { chatSpaces } = await import('../../gates/src/api')
 const { answerOf } = await import('../../agent-verbs/src/api')
 const VERBS: Record<
   string,
-  (call: { verb: string; args: Record<string, unknown>; caller: Caller }) => Promise<unknown>
+  (call: { verb: string; args: Record<string, unknown>; caller: Caller; over: AbortSignal }) => Promise<unknown>
 > = {
   list_chats: verbs.listChats,
   read_chat: verbs.readChat,
@@ -73,7 +74,7 @@ function agent(mode: 'unsupervised' | 'confirm' | 'autonomous', spaces: 'all' | 
 }
 async function call(verb: string, args: Record<string, unknown>, caller: Caller = agent('confirm')) {
   try {
-    return await VERBS[verb]?.({ verb, args, caller })
+    return await VERBS[verb]?.({ verb, args, caller, over: NEVER_OVER })
   } catch (error) {
     return answerOf(error)
   }

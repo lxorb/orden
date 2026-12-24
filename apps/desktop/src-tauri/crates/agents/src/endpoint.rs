@@ -831,9 +831,9 @@ mod tests {
     #[test]
     fn the_window_stops_its_work_before_the_answer_is_too_late_to_carry_back() {
         let start = include_str!("../../../../src/lib/automation/src/start.ts");
-        assert!(start.contains("dueWithin(asked.within_ms)"));
-        let due = include_str!("../../../../src/lib/automation/src/due.ts");
-        assert!(due.contains("\nconst LAST_WORD = 1000\n"));
+        assert!(start.contains("answeredWithin(caller, asked.within_ms"));
+        let life = include_str!("../../../../src/lib/automation/src/life.ts");
+        assert!(life.contains("\nconst LAST_WORD = 1000\n"));
         let last_word = Duration::from_secs(1);
         assert!(last_word < DELIVERY / 2);
         assert_eq!(DELIVERY, Duration::from_secs(5));

@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import type { AgentAnswer, AgentCaller } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { TimeStore } from './store.svelte'
@@ -54,7 +55,7 @@ const H = 3_600_000
 const M = 60_000
 const DAY = Date.UTC(2026, 10, 20)
 async function run(verb: keyof typeof OPS, args: Record<string, unknown>, caller = READER) {
-  return (await timeVerbs[verb](verb, args, caller)) as AgentAnswer & { result?: Record<string, unknown> }
+  return (await timeVerbs[verb](verb, args, caller, NEVER_OVER)) as AgentAnswer & { result?: Record<string, unknown> }
 }
 async function result<T = Record<string, unknown>>(verb: keyof typeof OPS, args: Record<string, unknown>): Promise<T> {
   const said = await run(verb, args)

@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { Terminal } from '@xterm/xterm'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -331,7 +332,7 @@ test('a tmux session of this computer is opened in a tab that attaches to it', a
 test('an agent lists detached sessions and names one as a tab, which opens it behind the reader', async () => {
   listed = [one('d3')]
   const caller = { agent: null } as never
-  const answer = await terminalTabs.list?.({ op: 'list', kind: 'terminal' }, caller)
+  const answer = await terminalTabs.list?.({ op: 'list', kind: 'terminal' }, caller, NEVER_OVER)
   expect(answer).toMatchObject({
     ok: true,
     result: {
@@ -339,13 +340,13 @@ test('an agent lists detached sessions and names one as a tab, which opens it be
     },
   })
   const active = workspace.activeTabId
-  const call = await heldCall({ verb: 'read_terminal', args: { tab: 'session:d3' }, caller })
+  const call = await heldCall({ verb: 'read_terminal', args: { tab: 'session:d3' }, caller, over: NEVER_OVER })
   const tab = workspace.tabs.find((it) => it.id === call.args.tab)
   expect(JSON.parse(tab?.doc ?? '{}')).toMatchObject({ key: 'd3' })
   expect(workspace.activeTabId).toBe(active)
-  const again = await heldCall({ verb: 'read_terminal', args: { tab: 'session:d3' }, caller })
+  const again = await heldCall({ verb: 'read_terminal', args: { tab: 'session:d3' }, caller, over: NEVER_OVER })
   expect(again.args.tab).toBe(call.args.tab)
-  await expect(heldCall({ verb: 'read_terminal', args: { tab: 'session:gone' }, caller })).rejects.toThrow(
-    'there is no session gone',
-  )
+  await expect(
+    heldCall({ verb: 'read_terminal', args: { tab: 'session:gone' }, caller, over: NEVER_OVER }),
+  ).rejects.toThrow('there is no session gone')
 })

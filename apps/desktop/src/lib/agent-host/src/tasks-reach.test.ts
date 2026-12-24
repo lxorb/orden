@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
@@ -62,14 +63,16 @@ beforeEach(() => {
 describe('an agent given space A only', () => {
   test('reaches no todo at all', async () => {
     const narrow = caller(['A'])
-    await expect(listTasks({ verb: 'list_tasks', caller: narrow, args: {} })).rejects.toMatchObject({
-      code: 'not_granted',
-    })
-    await expect(addTask({ verb: 'add_task', caller: narrow, args: { title: 'Sneaky' } })).rejects.toMatchObject({
+    await expect(listTasks({ verb: 'list_tasks', caller: narrow, args: {}, over: NEVER_OVER })).rejects.toMatchObject({
       code: 'not_granted',
     })
     await expect(
-      updateTask({ verb: 'update_task', caller: narrow, args: { id: 't1', done: true } }),
+      addTask({ verb: 'add_task', caller: narrow, args: { title: 'Sneaky' }, over: NEVER_OVER }),
+    ).rejects.toMatchObject({
+      code: 'not_granted',
+    })
+    await expect(
+      updateTask({ verb: 'update_task', caller: narrow, args: { id: 't1', done: true }, over: NEVER_OVER }),
     ).rejects.toMatchObject({ code: 'not_granted' })
     expect(added).toEqual([])
     expect(updates).toEqual([])
@@ -77,27 +80,31 @@ describe('an agent given space A only', () => {
 })
 describe('an agent given every space', () => {
   test('lists every todo, none with a space', async () => {
-    const todos = result(await listTasks({ verb: 'list_tasks', caller: caller('all'), args: {} })).todos as Record<
-      string,
-      unknown
-    >[]
+    const todos = result(await listTasks({ verb: 'list_tasks', caller: caller('all'), args: {}, over: NEVER_OVER }))
+      .todos as Record<string, unknown>[]
     expect(todos.map((one) => one.title)).toEqual(['Work item', 'Divorce lawyer'])
     expect(todos.every((one) => !('space' in one))).toBe(true)
   })
   test('ignores a space it is given on a list', async () => {
-    const todos = result(await listTasks({ verb: 'list_tasks', caller: caller('all'), args: { space: 'A' } }))
-      .todos as unknown[]
+    const todos = result(
+      await listTasks({ verb: 'list_tasks', caller: caller('all'), args: { space: 'A' }, over: NEVER_OVER }),
+    ).todos as unknown[]
     expect(todos).toHaveLength(2)
   })
   test('adds a todo without a space', async () => {
     const made = result(
-      await addTask({ verb: 'add_task', caller: caller('all'), args: { title: 'Call mum', space: 'B' } }),
+      await addTask({
+        verb: 'add_task',
+        caller: caller('all'),
+        args: { title: 'Call mum', space: 'B' },
+        over: NEVER_OVER,
+      }),
     )
     expect(added).toEqual([{ title: 'Call mum', done: false }])
     expect('space' in made).toBe(false)
   })
   test('changes a todo, which belongs to no space', async () => {
-    await updateTask({ verb: 'update_task', caller: caller('all'), args: { id: 't2', done: true } })
+    await updateTask({ verb: 'update_task', caller: caller('all'), args: { id: 't2', done: true }, over: NEVER_OVER })
     expect(updates).toEqual([{ id: 't2', patch: { done: true } }])
   })
 })

@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { afterEach, expect, test, vi } from 'vitest'
 
 const none = () => undefined
@@ -50,7 +51,7 @@ vi.spyOn(remote, 'byId').mockReturnValue({ id: 'box', name: 'Box' } as unknown a
 vi.spyOn(held, 'refresh').mockResolvedValue()
 
 const opening = verbsOf({
-  workspace_tabs: async (call) => done({ tab: await terminalTabs.open?.(call.args, call.caller) }),
+  workspace_tabs: async (call) => done({ tab: await terminalTabs.open?.(call.args, call.caller, call.over) }),
 })
 let slips: string[] = []
 const unhear = onViewSlip((verb) => slips.push(verb))
@@ -81,7 +82,7 @@ test.each([
     const field = writing()
     const before = seen()
     const had = new Set(workspace.tabs.map((one) => one.id))
-    await opening.workspace_tabs('workspace_tabs', args, CALLER)
+    await opening.workspace_tabs('workspace_tabs', args, CALLER, NEVER_OVER)
     const tab = workspace.tabs.find((one) => !had.has(one.id))
     expect(tab?.kind).toBe('terminal')
     expect(agentMarks.opened[tab?.id ?? '']).toBe('Helper')
@@ -108,7 +109,7 @@ test('an agent reading a terminal session no tab holds opens its tab behind and 
   ])
   const field = writing()
   const before = seen()
-  await terminalVerbs.read_terminal('read_terminal', { tab: 'session:kept-1' }, CALLER)
+  await terminalVerbs.read_terminal('read_terminal', { tab: 'session:kept-1' }, CALLER, NEVER_OVER)
   expect(workspace.tabs.some((one) => one.kind === 'terminal' && one.shown === 'Build')).toBe(true)
   expect(slips).toEqual([])
   expect(seen()).toEqual(before)

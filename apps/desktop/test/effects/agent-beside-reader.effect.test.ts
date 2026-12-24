@@ -1,10 +1,12 @@
 import { EditorState, EditorView } from '@orden/editor'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { elapse } from './settle'
 
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { callerOf } = await import('../../src/lib/automation/src/api')
 await import('../agent-verbs-wired')
 const { runAgentVerb } = await import('@orden/contracts')
+const { answeredWithin, stopHeard } = await import('../../src/lib/automation/src/life')
 const { agentMarks } = await import('../../src/lib/workspace/src/api')
 const agent = callerOf({
   id: 'claude',
@@ -23,6 +25,8 @@ const agent = callerOf({
   spaces: 'all',
   mode: 'autonomous',
 })
+const asks = (verb: string, args: Record<string, unknown>) =>
+  answeredWithin(agent, null, (over) => runAgentVerb(verb, args, agent, over))
 let view: EditorView | null = null
 beforeEach(() => {
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
@@ -32,6 +36,7 @@ afterEach(() => {
   view?.destroy()
   view = null
   document.body.replaceChildren()
+  vi.useRealTimers()
 })
 function reading() {
   const words = `${'line\n'.repeat(80)}alpha beta gamma\n${'more\n'.repeat(80)}`
@@ -78,7 +83,7 @@ test('nothing an agent does moves the reader’s tab, keyboard, selection or scr
     ['read_note', { tab: tab.id }],
   ]
   for (const [verb, args] of runs) {
-    const said = await runAgentVerb(verb, args, agent)
+    const said = await asks(verb, args)
     expect(said, `${verb} ${JSON.stringify(said)}`).not.toMatchObject({ ok: false })
     expect(readerState(), `${verb} ${JSON.stringify(args)}`).toEqual(before)
   }
@@ -87,4 +92,16 @@ test('nothing an agent does moves the reader’s tab, keyboard, selection or scr
   expect(words.trimEnd().endsWith('THE END')).toBe(true)
   expect(Object.keys(agentMarks.opened).length).toBeGreaterThan(0)
   expect(Object.keys(agentMarks.opened)).not.toContain(tab.id)
+})
+test('an edit that waits for the reader never begins once they stopped the agent', async () => {
+  vi.useFakeTimers()
+  const tab = reading()
+  view?.dispatch(view.state.replaceSelection('beta!'), { userEvent: 'input.type' })
+  const words = view?.state.doc.toString()
+  const edit = asks('edit_note', { tab: tab.id, edits: [{ at: { quote: 'beta!' }, replace: 'delta' }] })
+  await elapse(100)
+  stopHeard({ kind: 'paused', agent: 'claude' })
+  await elapse(30_000)
+  expect(await edit).toMatchObject({ code: 'stopped' })
+  expect(view?.state.doc.toString()).toBe(words)
 })
