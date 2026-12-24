@@ -143,3 +143,13 @@ test('a call a server sends without an id gets one no other round of the turn ha
   expect(second).toMatch(/^call_/)
   expect(first).not.toBe(second)
 })
+test('calls a server sends without numbering them stay two calls', () => {
+  const reader = completions.reader(null)
+  const piece = (id: string, said: string) => ({ id, function: { name: id && 'read_note', arguments: said } })
+  for (const one of [piece('a', '{"path":'), piece('', '"a.md"}'), piece('b', '{"path":"b.md"}')])
+    reader.heard({ choices: [{ delta: { tool_calls: [one] } }] })
+  expect(reader.answer().calls).toEqual([
+    { id: 'a', name: 'read_note', args: { path: 'a.md' } },
+    { id: 'b', name: 'read_note', args: { path: 'b.md' } },
+  ])
+})

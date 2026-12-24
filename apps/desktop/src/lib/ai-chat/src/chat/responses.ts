@@ -156,6 +156,7 @@ class ResponsesReader extends PartsReader implements Reader {
       case 'response.output_item.added':
         return this.added(index, record(said.item))
       case 'response.output_text.delta':
+      case 'response.refusal.delta':
         return this.grew(index, 'text', text(said.delta))
       case 'response.reasoning_summary_text.delta':
         return this.grew(index, 'thinking', text(said.delta))
