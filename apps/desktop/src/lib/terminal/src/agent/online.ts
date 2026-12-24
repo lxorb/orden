@@ -4,7 +4,7 @@ import type { Listed, Refused as Why } from '../online/calls'
 import { opens, rowOf } from '../online/listing'
 import { isOnlineTab } from '../../../online-terms/src/api'
 import { termOf } from '@orden/online/term'
-import { relativeTo, samePath, spaceHolding } from '../../../platform/src/api'
+import { quietly, relativeTo, samePath, spaceHolding } from '../../../platform/src/api'
 import { runner } from '../../../sync-client/src/api'
 import { type Call, done, openedBy, reachable, Refused, tabsInReach } from '../../../agent-verbs/src/api'
 import { workspace } from '../../../workspace/src/api'
@@ -36,7 +36,7 @@ export async function listOnline(call: Call): Promise<AgentAnswer> {
   if (machine.refused) throw refusedOf(machine.refused)
   const known = machine.known
   const mine = known?.machine ?? null
-  const sessions = known?.allowed && mine ? await listed().catch(() => null) : []
+  const sessions = known?.allowed && mine ? ((await listed().catch(quietly)) ?? null) : []
   return done(
     {
       allowed: known?.allowed === true,

@@ -1,4 +1,4 @@
-import { asRecord, folderOf, withinSpace, isString, parsed } from '../../platform/src/api'
+import { asRecord, folderOf, isString, parsed, tried, withinSpace } from '../../platform/src/api'
 
 export interface Spec {
   shell: string
@@ -62,12 +62,8 @@ export function reportedFolder(code: 7 | 9, data: string, windows: boolean, wsl:
   }
   const match = /^file:\/\/[^/]*(\/.*)$/.exec(data)
   if (!match?.[1]) return null
-  let path: string
-  try {
-    path = decodeURIComponent(match[1])
-  } catch {
-    path = match[1]
-  }
+  const [, said] = match
+  const path = tried(() => decodeURIComponent(said)) ?? said
   if (!windows || wsl) return path
   const drive = /^\/([A-Za-z])(?::?)(\/.*)?$/.exec(path)
   if (!drive?.[1]) return null

@@ -7,7 +7,7 @@ class OnlineSessions {
   private readonly order = new InOrder()
   async refresh(): Promise<void> {
     const newest = this.order.ask()
-    const list = await listed().catch(() => null)
+    const list = await listed().catch(quietly)
     if (list && newest()) this.list = list
   }
   watch(): () => void {

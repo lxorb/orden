@@ -9,6 +9,7 @@ import {
   outsideRows,
   prompt,
 } from '../../ui-kit/src/api'
+import { quietly } from '../../platform/src/api'
 import { carried, clipboardPicture, type Picture, pictureAt, pictureOf } from './images'
 import { asksFirst, imageIn, linesIn, pasted, spokenPaths } from './paste'
 import type { Source } from './source'
@@ -37,7 +38,7 @@ export class Handing {
     })
   }
   async fromClipboard() {
-    const text = await navigator.clipboard.readText().catch(() => '')
+    const text = await navigator.clipboard.readText().catch(quietly)
     if (text) await this.paste(text)
     else await this.pictureOrKey('')
   }

@@ -1,4 +1,5 @@
 import type { PreviewedTab, ScreenPreview } from '@orden/contracts'
+import { quietly } from '../../platform/src/api'
 import { peekHistory } from './history'
 import { readSpec } from './spec'
 
@@ -10,7 +11,7 @@ export function screenText(serialized: string, rows: number): string {
   return lines.slice(-Math.max(rows, 1)).join('\n')
 }
 export async function scrollbackOf(tab: PreviewedTab): Promise<ScreenPreview | null> {
-  const live = await import('./sessions.svelte').then((one) => one.screenOf(tab)).catch(() => null)
+  const live = await import('./sessions.svelte').then((one) => one.screenOf(tab)).catch(quietly)
   if (live) return live
   const key = readSpec(tab.doc)?.key ?? ''
   const history = await peekHistory({ space: tab.home, key })

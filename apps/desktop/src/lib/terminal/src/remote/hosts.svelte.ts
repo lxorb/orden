@@ -65,7 +65,7 @@ class Remote {
         this.disk = kept
         this.show()
       })
-      .catch(() => undefined)
+      .catch(quietly)
       .finally(() => (this.read = true))
   }
   async ready(): Promise<void> {

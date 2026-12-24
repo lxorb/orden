@@ -1,7 +1,7 @@
 import { type Usage, usageOf } from '@orden/online/load'
 import type { DownReason, ImageKind } from '@orden/online/wire'
 import { Channel } from '../../crate/src/api'
-import { asRecord, isNumber, isRecord, invoke, oneAtATime } from '../../platform/src/api'
+import { asRecord, invoke, isNumber, isRecord, oneAtATime, quietly } from '../../platform/src/api'
 import type { Destination } from './remote/hosts'
 import type { Allowed } from './running'
 import { filled } from './spec'
@@ -41,7 +41,11 @@ const remoteShells = new Map<string, Promise<string | null>>()
 export function remoteShell(host: string): Promise<string | null> {
   let asked = remoteShells.get(host)
   if (!asked) {
-    asked = invoke<unknown>('remote_shell', { host }).then(filled, () => null)
+    asked = invoke<unknown>('remote_shell', { host }).then(filled, (error: unknown) => {
+      remoteShells.delete(host)
+      quietly(error)
+      return null
+    })
     remoteShells.set(host, asked)
   }
   return asked
@@ -61,7 +65,7 @@ export class PtySource implements Source {
     private readonly at: () => string | null,
   ) {}
   private tell(command: string, more: object = {}): Promise<unknown> {
-    return invoke<unknown>(command, { id: this.id, ...more }).catch(() => undefined)
+    return invoke<unknown>(command, { id: this.id, ...more }).catch(quietly)
   }
   async usage(): Promise<Usage | null> {
     return usageOf(await this.tell('pty_usage'))
@@ -101,10 +105,10 @@ export class PtySource implements Source {
     void this.tell('pty_seen', { bytes })
   }
   get begun(): Promise<unknown> {
-    return Promise.resolve(this.spawned).catch(() => undefined)
+    return Promise.resolve(this.spawned).catch(quietly)
   }
   leave(): void {
-    void this.spawned?.then(() => this.tell('pty_detach')).catch(() => undefined)
+    void this.spawned?.then(() => this.tell('pty_detach')).catch(quietly)
   }
   take(): void {
     void this.tell('pty_take')

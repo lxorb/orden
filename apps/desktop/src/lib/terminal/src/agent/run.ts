@@ -1,7 +1,7 @@
 import type { AgentAnswer } from '@orden/contracts'
 import { Channel } from '../../../crate/src/api'
 import { shells } from '../shells.svelte'
-import { identifier, invoke, platform, whenQuiet } from '../../../platform/src/api'
+import { identifier, invoke, platform, quietly, whenQuiet } from '../../../platform/src/api'
 import {
   permitted,
   type Call,
@@ -80,7 +80,7 @@ function session(
     const over = whenQuiet(() => halt(), patience)
     const halt = () => {
       over.cancel()
-      void invoke('pty_kill', { id }).catch(() => undefined)
+      void invoke('pty_kill', { id }).catch(quietly)
       settle(ended(null))
     }
     signal.addEventListener('abort', halt, { once: true })
@@ -89,7 +89,7 @@ function session(
       if (message instanceof ArrayBuffer) {
         const bytes = new Uint8Array(message)
         printed.push(decoder.decode(bytes, { stream: true }))
-        void invoke('pty_seen', { id, bytes: bytes.length }).catch(() => undefined)
+        void invoke('pty_seen', { id, bytes: bytes.length }).catch(quietly)
         return
       }
       const exit = (message as { exit?: unknown } | null)?.exit
@@ -107,7 +107,7 @@ function session(
         }
         over()
         await invoke('pty_write', { id, data: `${command}\r`, binary: false })
-        await invoke('pty_write', { id, data: 'exit\r', binary: false }).catch(() => undefined)
+        await invoke('pty_write', { id, data: 'exit\r', binary: false }).catch(quietly)
       })
       .catch((error: unknown) => {
         over.cancel()

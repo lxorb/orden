@@ -1,14 +1,15 @@
 import { untilLoaded } from '@orden/contracts'
 import {
-  withOrWithout,
+  invoke,
+  isDesktop,
   isRecord,
   isString,
   Kept,
   KeptSwitch,
   KeptText,
-  invoke,
-  isDesktop,
+  quietly,
   recordOf,
+  withOrWithout,
 } from '../../platform/src/api'
 
 export interface Shell {
@@ -68,7 +69,8 @@ class Shells {
         this.list = readShells(found)
         return this.list
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        quietly(error)
         this.asked = null
         return []
       })
