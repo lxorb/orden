@@ -1,5 +1,5 @@
 import type { FoldLines } from '@orden/editor'
-import { isBaseTarget, isChatTarget, isPagesTarget, isWebTarget } from '@orden/markdown/links'
+import { isBaseTarget, isChatTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/markdown/links'
 import {
   identifier,
   nameOf,
@@ -79,10 +79,6 @@ export interface Session {
   activeSpace: string | null
   positions?: Record<string, Position>
   layout?: Layout
-  tabs?: Draft[]
-  active?: number
-  openPaths?: string[]
-  activePath?: string | null
   closed?: ClosedTab[]
   away?: ClosedTab[]
   panel: Panel | null
@@ -102,6 +98,7 @@ function tabKind(value: unknown, path: unknown): TabKind {
   if (isBaseTarget(path)) return 'view'
   if (isChatTarget(path)) return 'channel'
   if (isPagesTarget(path)) return 'pages'
+  if (isPdfTarget(path)) return 'pdf'
   if (roomKind(path) === 'plane') return 'canvas'
   return said === 'canvas' || said === 'pages' ? 'note' : said
 }
@@ -247,25 +244,15 @@ export function readClosed(value: unknown): ClosedTab | null {
     ...(isString(value.trashed) ? { trashed: value.trashed } : {}),
   }
 }
-export function arrangementIn(state: Session): Layout | null {
-  if (state.layout) return state.layout
-  const paths = state.openPaths ?? []
-  const tabs = state.tabs?.length
-    ? state.tabs
-    : paths.flatMap((path) => readDraft({ path, name: nameOf(path), doc: '' }) ?? [])
+function readStrip(value: Record<string, unknown>, panel: Panel | null): Layout | null {
+  const strip = Array.isArray(value.tabs) ? readDrafts(value.tabs) : []
+  const paths = stringList(value.openPaths) ?? []
+  const tabs = strip.length ? strip : readDrafts(paths.map((path) => ({ path, name: nameOf(path), doc: '' })))
   if (!tabs.length) return null
+  const at = isString(value.activePath) ? value.activePath : null
+  const front = isNumber(value.active) ? value.active : tabs.findIndex((tab) => samePath(tab.path, at))
   const id = identifier()
-  const active = state.tabs?.length
-    ? (state.active ?? 0)
-    : Math.max(
-        0,
-        paths.findIndex((path) => samePath(path, state.activePath ?? null)),
-      )
-  return {
-    frame: { kind: 'pane', pane: { id, tabs, active, linked: false } },
-    focused: id,
-    panel: state.panel,
-  }
+  return { frame: { kind: 'pane', pane: { id, tabs, active: Math.max(0, front), linked: false } }, focused: id, panel }
 }
 export function arrivingWith(read: Layout, now: Layout): Layout {
   const panes = panesOf(read.frame)
@@ -281,13 +268,12 @@ export function arrivingWith(read: Layout, now: Layout): Layout {
 }
 export function readSession(value: unknown): Session | null {
   if (!isRecord(value)) return null
-  const layout = readLayout(value.layout)
-  const drafts = Array.isArray(value.tabs) ? readDrafts(value.tabs) : null
-  const openPaths = stringList(value.openPaths)
+  const panel = isPanel(value.panel) ? value.panel : null
+  const layout = readLayout(value.layout) ?? readStrip(value, panel)
   return {
     spaces: Array.isArray(value.spaces) ? value.spaces.filter(isSpace) : [],
     activeSpace: isString(value.activeSpace) ? value.activeSpace : null,
-    panel: layout?.panel ?? (isPanel(value.panel) ? value.panel : null),
+    panel: layout?.panel ?? panel,
     ...(Array.isArray(value.right) ? { right: [...new Set(value.right.filter(isPanel))] } : {}),
     ...(isPanel(value.rightPanel) ? { rightPanel: value.rightPanel } : {}),
     ...(isPanel(value.lastRight) ? { lastRight: value.lastRight } : {}),
@@ -295,10 +281,6 @@ export function readSession(value: unknown): Session | null {
     ...(value.sets === undefined ? {} : { sets: value.sets }),
     positions: readPositions(value.positions),
     ...(layout ? { layout } : {}),
-    ...(drafts ? { tabs: drafts } : {}),
-    ...(isNumber(value.active) ? { active: value.active } : {}),
-    ...(openPaths ? { openPaths } : {}),
-    ...(isString(value.activePath) ? { activePath: value.activePath } : {}),
     closed: allClosed(value.closed),
     away: allClosed(value.away),
   }
