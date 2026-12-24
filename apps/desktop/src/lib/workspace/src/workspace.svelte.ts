@@ -1508,13 +1508,15 @@ class Workspace {
     }
     for (const note of this.documents.filter((one) => one.shared === id && here(one))) note.name = name
   }
-  private keepOwn(id: string, why: string) {
+  keepOwn(id: string, why: string): boolean {
     const own = this.documents.filter((one) => one.shared === id && here(one) && one.holdsOwn)
     for (const note of own) {
       note.lent = null
+      note.reads = false
       this.keepAsDraft(note)
       sayNotice(`${note.shown} ${why}. What you wrote is kept here as an unsaved note.`)
     }
+    return own.length > 0
   }
   private openAs(id: string): NoteDoc | undefined {
     return this.documents.find((one) => one.shared === id && here(one))
@@ -3834,6 +3836,7 @@ providePort('workspace.view', {
   openShared: (item, text) => workspace.openShared(item, text),
   showingShared: (id) => workspace.showingShared(id),
   sharedAs: (id, name) => workspace.sharedAs(id, name),
+  keepOwn: (id, why) => workspace.keepOwn(id, why),
   follow: (follower) => workspace.fileOps.follow(follower),
 })
 providePort('workspace.notes', {

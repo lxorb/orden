@@ -9,13 +9,14 @@ import { APART, type Ledger, type LedgerEvent, next } from './lent-ledger'
 export interface LentTo {
   stored: (all: boolean) => void
   again: () => void
+  keeps: () => boolean
 }
 export abstract class LentDoc implements Carrying {
   doc = new Y.Doc()
   protected ledger: Ledger = APART
   constructor(private readonly to: LentTo) {}
   protected abstract join(reads: boolean): void
-  protected abstract startOver(reads: boolean): void
+  protected abstract startOver(): void
   get joined(): boolean {
     return this.ledger.at === 'joined'
   }
@@ -32,9 +33,11 @@ export abstract class LentDoc implements Carrying {
     return Y.encodeStateVector(this.doc)
   }
   met(update: Uint8Array, holds: Uint8Array, reads: boolean): Promise<'go' | 'hold'> {
-    const met = next(this.ledger, { is: 'met', room: Y.decodeStateVector(holds), reads })
+    if (reads && this.joined && this.goneIn(update)) this.acked(0, holds)
+    if (reads && this.to.keeps()) return Promise.resolve('hold')
+    const met = next(this.ledger, { is: 'met', room: Y.decodeStateVector(holds) })
     if (this.joined && met.at === 'apart') {
-      this.startOver(reads)
+      this.startOver()
       this.doc = new Y.Doc()
       this.ledger = met
       this.follow()
@@ -48,6 +51,10 @@ export abstract class LentDoc implements Carrying {
     }
     this.settle()
     return Promise.resolve('go')
+  }
+  private goneIn(update: Uint8Array): boolean {
+    const [mine, theirs] = [Y.createDeleteSetFromStructStore(this.doc.store), Y.decodeUpdate(update).ds]
+    return Y.equalDeleteSets(Y.mergeDeleteSets([mine, theirs]), Y.mergeDeleteSets([theirs]))
   }
   acked(_seq: number, sv: Uint8Array) {
     this.hears({ is: 'acked', stored: Y.decodeStateVector(sv), has: Y.decodeStateVector(this.confirmedSv()) })

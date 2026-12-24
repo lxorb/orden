@@ -8,7 +8,7 @@ export type LedgerEvent =
   | { is: 'typed' }
   | { is: 'heard'; has: Clocks }
   | { is: 'acked'; stored: Clocks; has: Clocks }
-  | { is: 'met'; room: Clocks; reads: boolean }
+  | { is: 'met'; room: Clocks }
   | { is: 'joined' }
 export const APART: Ledger = { at: 'apart', kept: new Map(), owed: false }
 const covers = (has: Clocks, wants: Clocks) => [...wants].every(([client, clock]) => (has.get(client) ?? 0) >= clock)
@@ -31,7 +31,7 @@ export function next(ledger: Ledger, event: LedgerEvent): Ledger {
       return { ...ledger, kept: now, owed: owed && !(at === 'joined' && covers(now, event.has)) }
     }
     case 'met':
-      return at === 'joined' && (!covers(event.room, kept) || (event.reads && owed)) ? APART : ledger
+      return at === 'joined' && !covers(event.room, kept) ? APART : ledger
     case 'joined':
       return { ...ledger, at: 'joined' }
   }

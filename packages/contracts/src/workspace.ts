@@ -59,6 +59,7 @@ export interface WorkspaceViewPort {
   openShared(item: SharedNote, text: string): void
   showingShared(id: string): boolean
   sharedAs(id: string, name: string | null): void
+  keepOwn(id: string, why: string): boolean
   follow(follower: (op: SyncFileOp) => unknown): () => void
 }
 export interface WorkspacePorts {
@@ -85,5 +86,6 @@ export const NO_WORKSPACE_VIEW: WorkspaceViewPort = {
   openShared: () => undefined,
   showingShared: () => false,
   sharedAs: () => undefined,
+  keepOwn: () => false,
   follow: () => () => undefined,
 }
