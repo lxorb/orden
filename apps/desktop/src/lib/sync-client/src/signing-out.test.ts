@@ -1,4 +1,4 @@
-import type { SyncSignIn } from '@orden/contracts'
+import { needPort, type SyncSignIn } from '@orden/contracts'
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { signedIn } from '../../../../test/signed-in'
@@ -110,8 +110,10 @@ describe('a browser signed out of', () => {
       leftGone(root)
       return Promise.resolve()
     })
+    const look = vi.spyOn(needPort('sync.workspace'), 'lookSpace').mockResolvedValue('')
     runner.runs(engine as never)
     await runner.signedOut('u2')
+    look.mockRestore()
     expect(dropped).toEqual(['/Notes'])
     expect(leftBy('/Notes')).toBe(null)
     expect(leftBy('/Draft')).toBe('u2')

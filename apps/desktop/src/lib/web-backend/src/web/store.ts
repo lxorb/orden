@@ -568,10 +568,13 @@ const OWN: Rows = {
     },
   },
 }
-export const dropUnchanged = (space: string, since: number): Promise<boolean> =>
+const lookOf = (stats: readonly StatRow[]): string => JSON.stringify(stats.map(({ path, turn }) => [path, turn]))
+export const lookAt = (space: string): Promise<string> =>
+  Change.over(async (change) => lookOf(await change.under(space)))
+export const dropUnchanged = (space: string, look: string): Promise<boolean> =>
   Change.over(async (change) => {
     const going = await change.under(space)
-    if (going.some((one) => one.modified >= since)) return false
+    if (lookOf(going) !== look) return false
     const inside = ({ from }: Trashed) => from === space || under(space, from)
     const deleted = (await change.bin()).filter(inside)
     for (const { id } of deleted) going.push(...(await change.under(`${TRASH}/${id}`)))

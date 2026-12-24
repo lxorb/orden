@@ -122,10 +122,10 @@ export function cameBack(saved: unknown, spaces: readonly Space[], from: string,
   )
   return isRecord(was) ? [{ ...was, root: at }, ...gone.filter((one) => one !== was)] : gone
 }
-export async function dropSpace(ws: HoldsSpaces, root: string, since: number) {
+export async function dropSpace(ws: HoldsSpaces, root: string, look: string) {
   const space = ws.heldSpaces.find((entry) => samePath(entry.root, root))
   if (!space) return
-  if (!(await invoke<boolean>('drop_space', { path: space.root, since }))) return
+  if (!(await invoke<boolean>('drop_space', { path: space.root, look }))) return
   ws.changeSpaces((all) => all.filter((one) => one.id !== space.id))
   leftGone(root)
   await spaceGone(ws, space)

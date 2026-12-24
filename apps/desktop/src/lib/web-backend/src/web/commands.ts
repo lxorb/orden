@@ -35,6 +35,7 @@ import { staleSnapshots } from '../../../snapshots/src/api'
 import { listStamps, scanLinks, spaceList, tree } from './listing'
 import {
   dropUnchanged,
+  lookAt,
   everyRows,
   type Held,
   meta,
@@ -308,7 +309,7 @@ interface Args {
   age: number
   modified: number
   created?: number
-  since: number
+  look: string
 }
 function spaceNamed(name: string): string {
   const wanted = safeName(name)
@@ -448,7 +449,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     await rowsAt(space).remove(space)
     keptAway.letGoUnder(space)
   },
-  drop_space: ({ path, since }) => dropUnchanged(aSpace(path), since),
+  look_space: ({ path }) => lookAt(aSpace(path)),
+  drop_space: ({ path, look }) => dropUnchanged(aSpace(path), look),
   async trash_item({ path, kind, alone, arrived, was }) {
     const asked = askedOf(path, was)
     const seen = asked && (await seenAt(path, asked))

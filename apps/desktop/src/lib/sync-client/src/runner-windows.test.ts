@@ -194,6 +194,37 @@ describe('the engine’s window', () => {
     const next = await leading('a', store, worlds.made())
     expect((await noteOf(next.engine, next.engine.entryAt('/s/early.md')?.id ?? ''))?.text()).toBe('words')
   })
+  test('takes nothing written under the account that came while it was still leaving, which gets it', async () => {
+    const { engine } = await leading('a')
+    const read = vi.spyOn(engine, 'foreign').mockResolvedValue()
+    account.user = { id: 'b', email: 'b@example.com' } as never
+    await runner.wrote('/s/of-b.md')
+    expect(read).not.toHaveBeenCalled()
+    await runner.stop()
+    await leading('b')
+    await settled('b')
+  })
+  test('takes a rename its own account owes, though another one signs in meanwhile', async () => {
+    const { owedSync } = await import('./owed')
+    const { engine, disk } = await leading('a')
+    engine.core.addSpace('s1', '/s', 'owner')
+    engine.core.firstDone('s1')
+    await engine.core.commit()
+    await disk.typed('/s/two.md', 'two')
+    const id = await engine.created('/s/two.md', false, 'two')
+    await disk.move('/s/two.md', '/s/new.md')
+    const op = { op: 'moved', from: '/s/two.md', to: '/s/new.md', kind: 'file', root: '/s' } as const
+    await owedSync.owe('a', 'x1', { kind: 'wrote', path: '/s/new.md' })
+    await owedSync.owe('a', 'x2', { kind: 'op', op })
+    vi.spyOn(engine, 'foreign').mockImplementation(() => {
+      account.user = { id: 'b', email: 'b@example.com' } as never
+      return Promise.resolve()
+    })
+    other.say('sync-owed', { account: 'a' })
+    await settled('a')
+    expect(await owedSync.of('b')).toEqual([])
+    expect(engine.entryAt('/s/new.md')?.id).toBe(id)
+  })
   test('takes what its own account owes and nothing of another’s', async () => {
     const { engine } = await leading('b')
     const read = vi.spyOn(engine, 'foreign').mockResolvedValue()

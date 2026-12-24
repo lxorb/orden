@@ -435,7 +435,7 @@ describe('a space signed out of (#2252)', () => {
       leaveSpaces('alice', ['/s/Work'])
       const dropped: string[] = []
       const hidden = shown([], dropped)
-      await dropLeft(['/s/Work'], 0)
+      await dropLeft(new Map([['/s/Work', '']]))
       expect(dropped).toEqual(['/s/Work'])
       hidden()
       const back = shown(['/s/Work'])
@@ -443,7 +443,7 @@ describe('a space signed out of (#2252)', () => {
       expect(ownRoots('alice')).toEqual(['/s/Work'])
       back()
     }))
-  test('with a file sync never heard of stays on this device', () =>
+  test('with a file or words sync never heard of stays on this device, and they are sent', () =>
     signedOutOf(async () => {
       const here = await freshDevice(new ReferenceAccount(new Clock(), SEEDED), 'alice-device')
       expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
@@ -453,6 +453,12 @@ describe('a space signed out of (#2252)', () => {
       expect(await unsentRoots(here.engine, [root], done)).toEqual([])
       await here.disk.typed(`${root}/Unheard.md`, 'Nobody told sync\n')
       expect(await unsentRoots(here.engine, [root], done)).toEqual([root])
+      await here.engine.pass('sim')
+      expect(await unsentRoots(here.engine, [root], done)).toEqual([])
+      await here.disk.typed(`${root}/Unheard.md`, 'Nobody told sync\nof this line either\n')
+      expect(await unsentRoots(here.engine, [root], done)).toEqual([root])
+      await here.engine.pass('sim')
+      expect(await unsentRoots(here.engine, [root], done)).toEqual([])
     }))
   test('with words not yet sent stays on this device as the leaving account’s, and is no other account’s', () =>
     signedOutOf(async () => {
@@ -469,10 +475,7 @@ describe('a space signed out of (#2252)', () => {
       leaveSpaces('alice', [root])
       const dropped: string[] = []
       const listed = shown([root], dropped)
-      await dropLeft(
-        [root].filter((one) => !unsent.includes(one)),
-        0,
-      )
+      await dropLeft(new Map([root].filter((one) => !unsent.includes(one)).map((one) => [one, ''])))
       expect(dropped).toEqual([])
       expect(ownRoots('bob')).toEqual([])
       expect(ownRoots('alice')).toEqual([root])

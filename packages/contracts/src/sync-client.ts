@@ -96,7 +96,8 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   copied(from: string, to: string, root: string | null, into: string | null): void
   open(path: string): Promise<unknown>
   openBehind(path: string): Promise<unknown>
-  dropSpace(root: string, since: number): Promise<unknown>
+  lookSpace(root: string): Promise<string>
+  dropSpace(root: string, look: string): Promise<unknown>
   loadTree(): Promise<unknown>
   writeNow(): Promise<unknown>
   writesSettled(): Promise<unknown>

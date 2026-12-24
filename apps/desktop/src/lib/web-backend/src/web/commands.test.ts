@@ -299,16 +299,24 @@ describe('spaces', () => {
       expect(await webInvoke('root_identity', { path: '/Notes' })).toBeNull()
     },
   )
-  test('are dropped with what was deleted in them, unless something in them is as new as what the drop was decided on', async () => {
-    const since = Date.now()
+  test('are dropped with what was deleted in them, unless something in them changed since the look the drop was decided on', async () => {
     await write('/Notes/Plan.md', 'ship it')
     await write('/Notes/Old.md', 'gone')
     await write('/Notebook/Kept.md', 'beside')
-    await trash('/Notes/Old.md', 'note')
-    expect(await webInvoke('drop_space', { path: '/Notes', since })).toBe(false)
+    const look = () => webInvoke('look_space', { path: '/Notes' })
+    for (const change of [
+      () => trash('/Notes/Old.md', 'note'),
+      () => webInvoke('rename_note', { from: '/Notebook/Kept.md', to: '/Notes/Kept.md' }),
+      () => webInvoke('rename_note', { from: '/Notes/Kept.md', to: '/Notebook/Kept.md' }),
+      () => webInvoke('set_file_times', { path: '/Notes/Plan.md', modified: 1000, created: 1000 }),
+    ]) {
+      const before = await look()
+      await change()
+      expect(await webInvoke('drop_space', { path: '/Notes', look: before })).toBe(false)
+    }
     expect(await names()).toContain('/Notes')
     expect(await webInvoke('list_trash')).toHaveLength(1)
-    expect(await webInvoke('drop_space', { path: '/Notes', since: Date.now() + 1 })).toBe(true)
+    expect(await webInvoke('drop_space', { path: '/Notes', look: await look() })).toBe(true)
     expect(await names()).toEqual(['/Notebook'])
     expect(await webInvoke('list_trash')).toEqual([])
   })

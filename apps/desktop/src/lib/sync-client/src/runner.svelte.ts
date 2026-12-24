@@ -17,7 +17,7 @@ import {
   writeArrivedOver,
 } from '../../platform/src/api'
 import { formerAsides, MIRRORS_KEY, mirrorsFor, notePass } from '../../sync-mirror/src/api'
-import { type HoldCheck, spend } from '@orden/sync-core'
+import type { HoldCheck } from '@orden/sync-core'
 import { calledAlso, landing, revived } from './revived'
 import {
   providePort,
@@ -72,7 +72,7 @@ import { placesOf } from './placing'
 import { manages } from './manages'
 import type { Carried } from './papers-carried'
 import { carryNow } from './papers-carrying'
-import { holdsDocument, joinsAs, shapeOf, unixLines } from './kinds'
+import { holdsDocument, joinsAs, shapeOf } from './kinds'
 import { wordsToKeep } from './world'
 import { hub } from './hub.svelte'
 import { firstPass, mirrorsAsSent, mirrorsFrom, type V1Listing, type V1Space } from './migrate'
@@ -83,7 +83,18 @@ import { Cadence, FALLBACK, nextPassIn } from './cadence'
 import { pairsFromV1 } from './v1-pairs'
 import { account, api, ApiError, usage } from '../../accounts/src/api'
 import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
-import { dropLeft, hearUnheard, leaveUnsent, ownRoots, unsentIn, unsentRoots, unsentSomewhere } from './left'
+import {
+  accountHolds,
+  dropLeft,
+  hearUnheard,
+  leaveUnsent,
+  ownRoots,
+  type Sent,
+  sentRoots,
+  unsentIn,
+  unsentRoots,
+  unsentSomewhere,
+} from './left'
 
 type Light = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
 const ASKS_AT_MOST = 30_000
@@ -115,6 +126,10 @@ class Runner {
     return this.local ? null : this.current
   }
   private accountId: string | null = null
+  private get mine(): Engine | null {
+    const now = this.holderNow()
+    return this.accountId && now && now !== this.accountId ? null : this.current
+  }
   get accountNow(): string | null {
     return this.accountId
   }
@@ -412,9 +427,17 @@ class Runner {
       log('warn', `sync: the files nobody told of were not looked for - ${String(error)}`)
     })
   }
-  private async unsentOf(engine: Engine, roots: readonly string[]): Promise<string[]> {
-    await this.unheardHeard(engine)
+  private unsentOf(engine: Engine, roots: readonly string[]): Promise<string[]> {
     return unsentRoots(engine, roots, (id) => this.firstDone(engine, id))
+  }
+  private async sentOf(engine: Engine, roots: readonly string[]): Promise<Sent | null> {
+    await workspace()
+      .writesSettled()
+      .catch(() => undefined)
+    return sentRoots(roots, () => this.unsentOf(engine, roots)).catch((error: unknown) => {
+      log('warn', `sync: every space signed out of stays in this browser - ${String(error)}`)
+      return null
+    })
   }
   private async watch(engine: Engine): Promise<void> {
     const { watchFolders } = await import('./watching')
@@ -664,15 +687,7 @@ class Runner {
   private async leave(accountId: string, keepHere: boolean): Promise<void> {
     const engine = this.current
     const roots = ownRoots(accountId)
-    const since = Date.now()
-    let sent: string[] = []
-    if (engine && !this.local && !isNative() && !keepHere) {
-      await workspace()
-        .writesSettled()
-        .catch(() => undefined)
-      const unsent = await this.unsentOf(engine, roots)
-      sent = roots.filter((root) => !unsent.includes(root))
-    }
+    const sent = engine && !this.local && !isNative() && !keepHere ? await this.sentOf(engine, roots) : null
     if (engine) {
       try {
         const done = await this.kept(engine)
@@ -696,7 +711,7 @@ class Runner {
       forgetMadeDeviceId(accountId)
       try {
         await forgetSyncStore(accountId)
-        if (sent.length) await dropLeft(sent, since)
+        if (sent?.size) await dropLeft(sent)
       } finally {
         this.letGoLead()
       }
@@ -1181,8 +1196,10 @@ class Runner {
     return this.owe(crypto.randomUUID(), { kind: 'op', op: withoutKey(op), ...(entry ? { entry } : {}) })
   }
   follow(op: SyncFileOp): Promise<void> | undefined {
-    const engine = this.current
-    if (!engine) return this.oweOp(op, this.entryOf(op))
+    const engine = this.mine
+    return engine ? this.heardOf(engine, op) : this.oweOp(op, this.entryOf(op))
+  }
+  private heardOf(engine: Engine, op: SyncFileOp): Promise<void> | undefined {
     const key = op.op === 'moved' ? `moved:${op.from}` : op.op === 'removed' ? `removed:${op.path}` : ''
     if (key && this.own.has(key)) return undefined
     const done = (async () => {
@@ -1225,7 +1242,7 @@ class Runner {
     this.mergeables.add(path)
   }
   async wrote(path: string): Promise<void> {
-    const engine = this.current
+    const engine = this.mine
     if (!engine) return this.owe(`wrote:${path}`, { kind: 'wrote', path })
     await engine.foreign(path).catch((error: unknown) => {
       log('error', `sync: saved ${path} - ${String(error)}`)
@@ -1280,27 +1297,8 @@ class Runner {
   }
   async holds(path: string, how: HoldCheck = {}): Promise<boolean> {
     if (!this.engine && this.accountId) return (await this.ask('holds', { path })) === true
-    const engine = this.engine
     if (keptAway.at(path)) return true
-    const entry = engine?.entryAt(path)
-    const disk = engine?.placed(path)?.space.disk
-    if (!engine || !disk || entry?.seq == null || entry.deleted || !entry.written_hash) {
-      return false
-    }
-    const core = engine.core
-    if (core.isHeld(entry.id)) return false
-    if (holdsDocument(entry.kind)) {
-      if (core.hasPending(entry.id)) return false
-      const seen = await disk.look(path)
-      if (seen.kind !== 'text' || !spend(how, seen.text.length)) return false
-      return (await core.world.digest(unixLines(seen.text))) === entry.written_hash
-    }
-    if (core.touched.has(entry.id) || entry.file_key !== entry.written_hash) return false
-    const blobs = core.world.blobs
-    if (!blobs || (how.budget && (entry.size ?? Infinity) > how.budget.left)) return false
-    const bytes = await disk.readBytes(path)
-    if (!bytes || !spend(how, bytes.byteLength)) return false
-    return (await blobs.hash(bytes)) === entry.written_hash
+    return !!this.engine && (await accountHolds(this.engine, path, how))
   }
   async forget(root: string): Promise<void> {
     if (!this.current && this.accountId) {
@@ -1404,7 +1402,7 @@ class Runner {
     return workspace().hearWrites(hearing)
   }
   async changed(path: string): Promise<void> {
-    const engine = this.current
+    const engine = this.mine
     if (!engine) return this.owe(`changed:${path}`, { kind: 'changed', path })
     if (!engine.placed(path)) return
     await engine.foreign(path).catch((error: unknown) => {
@@ -1556,7 +1554,7 @@ class Runner {
   }
   private owing: Promise<unknown> = Promise.resolve()
   private owe(key: string, what: Owing): Promise<void> {
-    const who = this.accountId ?? this.holderNow()
+    const who = this.holderNow() ?? this.accountId
     if (who === null) return Promise.resolve()
     const told = owedSync
       .owe(who, key, what)
@@ -1584,7 +1582,7 @@ class Runner {
     return this.taking
   }
   private async took(engine: Engine, what: Owing): Promise<void> {
-    await takeOwed(engine, what, (op) => this.follow(op))
+    await takeOwed(engine, what, (op) => this.heardOf(engine, op))
     if (what.kind === 'wrote') this.nudge()
     else this.push()
   }

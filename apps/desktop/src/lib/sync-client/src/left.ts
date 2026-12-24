@@ -1,12 +1,15 @@
+import { type HoldCheck, spend } from '@orden/sync-core'
 import { leftByAnother } from '../../left-spaces/src/api'
 import { log, samePath, windows } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { workspace } from './ports'
 import type { Core } from './core'
 import type { Engine } from './engine'
+import { holdsDocument, unixLines } from './kinds'
 import type { SpaceState } from './places'
 import { kept } from './watching'
 
+const READ_AT_ONCE = 16
 export function ownRoots(accountId: string | null): string[] {
   return workspace()
     .spaces.map((space) => space.root)
@@ -19,20 +22,51 @@ function owes(engine: Engine, space: SpaceState): boolean {
 export function unsentSomewhere(engine: Engine): boolean {
   return [...engine.core.spaces.values()].some((space) => owes(engine, space))
 }
-async function unheardIn(engine: Engine, space: SpaceState): Promise<string[] | null> {
-  const { root } = space.row
+async function filesIn(engine: Engine, space: SpaceState): Promise<string[] | null> {
   const listed = await space.disk.list()
   return (
     listed
-      ?.filter(({ path, dir }) => !dir && !space.knownAt(path))
-      .map(({ path }) => engine.core.world.join(root, path))
+      ?.filter(({ dir }) => !dir)
+      .map(({ path }) => space.full(path))
       .filter((path) => kept(engine, path, false)) ?? null
   )
+}
+export async function accountHolds(engine: Engine, path: string, how: HoldCheck = {}): Promise<boolean> {
+  const { core } = engine
+  const entry = engine.entryAt(path)
+  const disk = engine.placed(path)?.space.disk
+  if (!disk || entry?.seq == null || entry.deleted || !entry.written_hash || core.isHeld(entry.id)) return false
+  if (holdsDocument(entry.kind)) {
+    if (core.hasPending(entry.id)) return false
+    const seen = await disk.look(path)
+    if (seen.kind !== 'text' || !spend(how, seen.text.length)) return false
+    return (await core.world.digest(unixLines(seen.text))) === entry.written_hash
+  }
+  if (core.touched.has(entry.id) || entry.file_key !== entry.written_hash) return false
+  const { blobs } = core.world
+  if (!blobs || (how.budget && (entry.size ?? Infinity) > how.budget.left)) return false
+  const bytes = await disk.readBytes(path)
+  if (!bytes || !spend(how, bytes.byteLength)) return false
+  return (await blobs.hash(bytes)) === entry.written_hash
+}
+async function sentWhole(engine: Engine, space: SpaceState): Promise<boolean> {
+  const files = await filesIn(engine, space)
+  if (!files) return false
+  let whole = true
+  for (let from = 0; from < files.length; from += READ_AT_ONCE) {
+    const some = files.slice(from, from + READ_AT_ONCE)
+    const held = await Promise.all(some.map((path) => accountHolds(engine, path)))
+    for (const path of some.filter((_, at) => !held[at])) {
+      whole = false
+      await engine.foreign(path)
+    }
+  }
+  return whole
 }
 export async function hearUnheard(engine: Engine): Promise<void> {
   for (const space of engine.core.spaces.values()) {
     if (!engine.core.firsts.has(space.id)) continue
-    for (const path of (await unheardIn(engine, space)) ?? []) await engine.foreign(path)
+    for (const path of (await filesIn(engine, space)) ?? []) if (!engine.entryAt(path)) await engine.foreign(path)
   }
 }
 export async function unsentRoots(
@@ -43,8 +77,8 @@ export async function unsentRoots(
   const unsent: string[] = []
   for (const root of roots) {
     const space = [...engine.core.spaces.values()].find((one) => samePath(one.row.root, root))
-    const waits = !space || !(await done(space.id)) || owes(engine, space)
-    if (waits || (await unheardIn(engine, space))?.length !== 0) unsent.push(root)
+    const sent = space && (await done(space.id)) && !owes(engine, space) && (await sentWhole(engine, space))
+    if (!sent) unsent.push(root)
   }
   return unsent
 }
@@ -68,10 +102,17 @@ export async function leaveUnsent(): Promise<boolean> {
   })
   return answer === 'leave'
 }
-export async function dropLeft(roots: readonly string[], since: number): Promise<void> {
-  for (const root of roots) {
+export type Sent = ReadonlyMap<string, string>
+export async function sentRoots(roots: readonly string[], unsent: () => Promise<readonly string[]>): Promise<Sent> {
+  const looks = new Map<string, string>()
+  for (const root of roots) looks.set(root, await workspace().lookSpace(root))
+  for (const root of await unsent()) looks.delete(root)
+  return looks
+}
+export async function dropLeft(sent: Sent): Promise<void> {
+  for (const [root, look] of sent) {
     try {
-      await workspace().dropSpace(root, since)
+      await workspace().dropSpace(root, look)
     } catch (error) {
       log('warn', `sync: a space signed out of stays in this browser - ${String(error)}`)
     }

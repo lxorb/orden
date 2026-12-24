@@ -19,6 +19,7 @@ providePort('sync.workspace', {
   copied: nothing,
   open: done,
   openBehind: done,
+  lookSpace: () => Promise.resolve(''),
   dropSpace: done,
   loadTree: done,
   writeNow: done,

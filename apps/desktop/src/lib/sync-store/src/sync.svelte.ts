@@ -18,7 +18,15 @@ import { startup } from '../../launch/src/api'
 import { untrack } from 'svelte'
 import { record } from '../../sync-mirror/src/api'
 import type { HoldCheck } from '@orden/sync-core'
-import { needPort, providePort, unawaited, whenPortProvided, untilLoaded, pressLoaded } from '@orden/contracts'
+import {
+  needPort,
+  providePort,
+  type SyncSignIn,
+  unawaited,
+  whenPortProvided,
+  untilLoaded,
+  pressLoaded,
+} from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
 import { firstEngineFor, onFirst, owing } from './first-engine.svelte'
 import type { Light, Status } from './status'
@@ -85,7 +93,7 @@ class Sync {
     return this.by?.engine ?? null
   }
   private get here(): Runner | null {
-    return this.engine ?? this.local
+    return this.early.length ? null : (this.engine ?? this.local)
   }
   joinedOf(note: Parameters<Runner['joinedOf']>[0]): ReturnType<Runner['joinedOf']> {
     return loaded?.joinedOf(note) ?? null
@@ -196,22 +204,28 @@ class Sync {
     this.light.status = 'off'
   }
   follow(op: FileOp): Promise<void> | undefined {
-    const engine = this.here ?? this.first
+    const engine = this.first ?? this.here
     if (!engine) this.untilEngine((runner) => runner.follow(op))
     return engine?.follow(op)
   }
-  private telling: Promise<void> = Promise.resolve()
+  private readonly early: { signIn: SyncSignIn; tell: (runner: Runner) => unknown }[] = []
   private untilEngine(tell: (runner: Runner) => unknown) {
     const { signIn } = account
-    if (this.by || !signIn) return
-    const told = async () => {
-      const runner = await theRunner()
+    if (this.first || !signIn) return
+    if (this.early.push({ signIn, tell }) === 1) unawaited(this.tellEarly())
+  }
+  private async tellEarly(): Promise<void> {
+    let runner: Awaited<ReturnType<typeof theRunner>>
+    try {
+      runner = await theRunner()
       await known()
-      if (signIn.stands()) await tell(runner)
-    }
-    this.telling = this.telling.then(told).catch((error: unknown) => {
+    } catch (error) {
+      this.early.length = 0
       log('error', `sync: a change made before it started was not taken in - ${String(error)}`)
-    })
+      return
+    }
+    const due = this.early.splice(0).filter(({ signIn }) => signIn.stands())
+    await Promise.all(due.map(({ tell }) => tell(runner)))
   }
   marked(op: FileOp) {
     if (!this.local) this.first?.marked(op)
