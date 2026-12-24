@@ -133,6 +133,16 @@ describe('what is pasted beside the words', () => {
       expect(panel.chips).toEqual([{ kind: 'words', id: expect.any(String), label: 'notes.txt', text: 'plain words' }]),
     )
   })
+  test('goes with the message sent before it was read, a picture and a text file alike', async () => {
+    const { field } = composer('what is this?')
+    const sent: string[][] = []
+    panel.submit.mockImplementationOnce(() => {
+      sent.push((panel.chips as { label: string }[]).map((one) => one.label).sort())
+    })
+    pasted(field, [file('shot.png', 'x', 'image/png'), file('notes.txt', 'plain words')])
+    press(field, 'Enter')
+    await vi.waitFor(() => expect(sent).toEqual([['notes.txt', 'shot.png']]))
+  })
   test('stops at as much text as a message takes, though every file came at once, and says so', async () => {
     const { field } = composer()
     pasted(
