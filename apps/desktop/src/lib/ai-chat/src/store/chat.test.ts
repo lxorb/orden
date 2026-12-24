@@ -164,8 +164,10 @@ const ticking = vi.hoisted(() => ({
   answer: null as { id: string; ticked: boolean } | null,
   asked: [] as string[],
 }))
+const asksName = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
 vi.mock('../../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
+    ask: asksName,
     confirm: () => Promise.resolve(true),
     chooseTicking: (options: { title: string }) => {
       ticking.asked.push(options.title)
@@ -641,6 +643,32 @@ describe('the field while a message is changed', () => {
     await waitFor(() => expect(chat.busy).toBe(false))
     expect(steer).toHaveBeenCalledWith(expect.anything(), 'second')
     expect(sentWords()).toEqual(['first'])
+  })
+  test('keeps a queued message whole when its note cannot go into the running answer', async () => {
+    const chat = await asked()
+    const answer = await queuedBehind(chat)
+    chat.chips = [{ kind: 'words', id: 'Herons', label: 'Herons', text: 'Herons fish.' }]
+    chat.text = 'with a note'
+    chat.submit(around)
+    chat.steerQueued(chat.queue[1]!.id)
+    expect(chat.queue[1]).toMatchObject({ text: 'with a note', chips: [{ id: 'Herons' }] })
+    expect(engine.steer).not.toHaveBeenCalled()
+    answer()
+  })
+  test('lists a chat by the name typed while its answer ended behind another chat', async () => {
+    const chat = await asked()
+    const id = chat.thread!.id
+    const answer = await queuedBehind(chat)
+    chat.unqueue(chat.queue[0]!.id)
+    let named: (name: string) => void = () => undefined
+    asksName.mockReturnValueOnce(new Promise((resolve) => (named = resolve)))
+    const renamed = chat.rename(undefined, id)
+    chat.newThread()
+    answer()
+    await waitFor(() => expect(chat.threadOf(id)).toBeNull())
+    named('Herons')
+    await renamed
+    expect(chat.heads.find((one) => one.id === id)?.title).toBe('Herons')
   })
   async function heldAfterAnswer(chat: Awaited<ReturnType<typeof asked>>) {
     const answer = await queuedBehind(chat)
