@@ -20,13 +20,15 @@ function ofPages(count: number, path?: string) {
   for (let at = 1; at < count; at++) held.store.addPage()
   return held
 }
+const belowPaper = (store: InstanceType<typeof PagesStore>) =>
+  store.top + store.pane.height / store.camera.scale - store.tall
 beforeEach(() => {
   localStorage.clear()
 })
 describe('a notebook', () => {
   test('opens on one page, as large as most of the page still in sight allows', () => {
     const { store } = opened()
-    expect(store.count).toBe(1)
+    expect(store.pages.length).toBe(1)
     expect(store.camera.scale).toBeCloseTo((722 - 56) / (MOST_OF_A_PAGE * A4.height), 6)
   })
   test('lays its column out with a gutter between the sheets', () => {
@@ -42,7 +44,7 @@ describe('a page added', () => {
   test('goes in at the end and says which page it is', () => {
     const { store } = opened()
     expect(store.addPage()).toBe(2)
-    expect(store.count).toBe(2)
+    expect(store.pages.length).toBe(2)
     expect(store.addPage()).toBe(3)
   })
   test('takes the size and the ruling of the one it follows', () => {
@@ -57,7 +59,7 @@ describe('a page added', () => {
     const second = store.pages[1]
     if (!second) throw new Error('no second page')
     expect(store.addPage(second.id)).toBe(3)
-    expect(store.count).toBe(4)
+    expect(store.pages.length).toBe(4)
   })
   test('joins the pages another program added just before and just after, unheard of by this view', () => {
     const { store, note } = opened()
@@ -71,17 +73,17 @@ describe('a page added', () => {
   test('is taken back whole by one undo', () => {
     const { store } = opened()
     store.addPage()
-    expect(store.count).toBe(2)
+    expect(store.pages.length).toBe(2)
     expect(store.canUndo).toBe(true)
     store.undo()
-    expect(store.count).toBe(1)
+    expect(store.pages.length).toBe(1)
   })
   test('and put back again by redo', () => {
     const { store } = opened()
     store.addPage()
     store.undo()
     store.redo()
-    expect(store.count).toBe(2)
+    expect(store.pages.length).toBe(2)
   })
   test('reaches the file, so a page is a page after the note is closed', () => {
     const { store, note } = opened()
@@ -93,7 +95,7 @@ describe('a page added', () => {
     const { store } = opened()
     store.readOnly = true
     expect(store.addPage()).toBe(0)
-    expect(store.count).toBe(1)
+    expect(store.pages.length).toBe(1)
   })
 })
 describe('where the next sheet would go', () => {
@@ -121,15 +123,15 @@ describe('the view held to the column', () => {
   test('reaches a band past the last page, for the sheet that is not there yet', () => {
     const { store } = ofPages(3)
     store.camera = store.held({ ...store.camera, y: 10_000 })
-    const below = store.viewBottom - store.tall
+    const below = belowPaper(store)
     expect(below).toBeCloseTo(GUTTER + PEEK / store.camera.scale, 6)
-    expect(store.camera.y).toBeCloseTo(store.bottom, 6)
+    expect(store.camera.y).toBeCloseTo(store.range.last, 6)
   })
   test('and stops at the paper in a note nobody may write in', () => {
     const { store } = ofPages(3)
     store.readOnly = true
     store.camera = store.held({ ...store.camera, y: 10_000 })
-    expect(store.viewBottom - store.tall).toBeLessThan(GUTTER)
+    expect(belowPaper(store)).toBeLessThan(GUTTER)
   })
   test('sits sideways on nought while the paper is wider than the pane', () => {
     const { store } = ofPages(2)
@@ -272,7 +274,7 @@ describe('a pane that changes', () => {
     store.zoomTo(zoom)
     const gaps = {
       top: () => (0 - store.top) * zoom,
-      bottom: () => (store.viewBottom - store.tall) * zoom,
+      bottom: () => belowPaper(store) * zoom,
       left: () => (-A4.width / 2 - store.camera.x) * zoom + store.pane.width / 2,
       right: () => (store.camera.x - A4.width / 2) * zoom + store.pane.width / 2,
     }
@@ -320,7 +322,7 @@ describe('turning to a page', () => {
   })
   test('works the same in a note of sixty pages', () => {
     const { store } = ofPages(60)
-    expect(store.count).toBe(60)
+    expect(store.pages.length).toBe(60)
     store.turnTo(60)
     expect(store.showing).toBe(60)
     expect(store.tall).toBe(60 * A4.height + 59 * GUTTER)

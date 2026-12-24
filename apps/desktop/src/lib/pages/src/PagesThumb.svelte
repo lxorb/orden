@@ -14,7 +14,7 @@
   const follows = (..._values: unknown[]) => undefined
   let element = $state<HTMLCanvasElement>()
   let near = $state(typeof IntersectionObserver === 'undefined')
-  let shown: { sheet: SheetDrawn; repaint: number } | null = null
+  let shown: SheetDrawn | null = null
   let inked: HTMLCanvasElement | null = null
   let drawing = new AbortController()
   $effect(() => {
@@ -41,10 +41,10 @@
   async function draw() {
     if (!near || !element) return
     const { ink } = store.canvas
-    const sheet = sheetDrawn(page, isPaper(page) ? inkOnPaper(ink, [page], paperInk([page])) : ink, palette)
-    const repaint = repaints.now
+    const own = isPaper(page) ? inkOnPaper(ink, [page], paperInk([page])) : ink
+    const sheet = sheetDrawn(page, own, palette, repaints.now)
     drawing.abort()
-    if (shown?.repaint === repaint && sameSheet(shown.sheet, sheet)) return
+    if (shown && sameSheet(shown, sheet)) return
     shown = null
     drawing = new AbortController()
     const { signal } = drawing
@@ -59,7 +59,7 @@
         ? await paperOf(store.paperAt(page.file, root), page.page, signal, true, densityFor(scale * ratio))
         : null
     if (signal.aborted) return
-    if (paper || !backed) shown = { sheet, repaint }
+    if (paper || !backed) shown = sheet
     const over = paper ? (inked ??= document.createElement('canvas')) : on
     sized(over, width, height)
     const into = over.getContext('2d')

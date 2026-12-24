@@ -1,5 +1,5 @@
 import type { InkStroke, PageNode } from '@orden/markdown/canvas'
-import { strokeBox } from '../../plane/src/api'
+import { overlaps, strokeBox } from '../../plane/src/api'
 import { sharpness } from '../../pdf/src/api'
 
 export interface Sheet {
@@ -8,6 +8,7 @@ export interface Sheet {
 }
 export interface Shelves {
   columns: number
+  cell: number
   tops: number[]
   heights: number[]
   total: number
@@ -41,7 +42,7 @@ export function shelvesOf(sheets: readonly Sheet[], wide: number, shelf: Shelf):
     heights.push(tall)
     y += tall + gap
   }
-  return { columns, tops, heights, total: Math.max(0, y - gap) }
+  return { columns, cell, tops, heights, total: Math.max(0, y - gap) }
 }
 export interface ThumbSize {
   scale: number
@@ -87,38 +88,12 @@ function rowAt(tops: readonly number[], y: number): number {
   return low
 }
 export interface SheetDrawn {
-  x: number
-  y: number
-  width: number
-  height: number
-  file: string | null
-  page: number | null
   ink: readonly InkStroke[]
-  palette: unknown
+  from: readonly unknown[]
 }
-export function sheetDrawn(page: PageNode, ink: readonly InkStroke[], palette: unknown): SheetDrawn {
-  const { x, y, width, height } = page
-  return {
-    x,
-    y,
-    width,
-    height,
-    file: page.file ?? null,
-    page: page.page ?? null,
-    palette,
-    ink: ink.filter((stroke) => {
-      const box = strokeBox(stroke)
-      return box.x < x + width && x < box.x + box.width && box.y < y + height && y < box.y + box.height
-    }),
-  }
+export function sheetDrawn(page: PageNode, all: readonly InkStroke[], ...look: readonly unknown[]): SheetDrawn {
+  const ink = all.filter((stroke) => overlaps(strokeBox(stroke), page))
+  return { ink, from: [page.x, page.y, page.width, page.height, page.file, page.page, ...look, ...ink] }
 }
 export const sameSheet = (one: SheetDrawn, other: SheetDrawn): boolean =>
-  one.x === other.x &&
-  one.y === other.y &&
-  one.width === other.width &&
-  one.height === other.height &&
-  one.file === other.file &&
-  one.page === other.page &&
-  one.palette === other.palette &&
-  one.ink.length === other.ink.length &&
-  one.ink.every((stroke, at) => stroke === other.ink[at])
+  one.from.length === other.from.length && one.from.every((part, at) => part === other.from[at])

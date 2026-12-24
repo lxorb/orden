@@ -1,14 +1,4 @@
-import {
-  added,
-  columnHeight,
-  GUTTER,
-  grown,
-  lowestOf,
-  pageCount,
-  pagesOf,
-  pageShowing,
-  settled,
-} from '@orden/markdown/pages'
+import { added, columnHeight, GUTTER, grown, lowestOf, pagesOf, pageShowing, settled } from '@orden/markdown/pages'
 import { untrack } from 'svelte'
 import { type Camera, clampScale, PAPER_CLOSEST, zoomed } from '../../camera/src/api'
 import { type Canvas, canvasRuns, type PageNode, readCanvas, takeParsed } from '@orden/markdown/canvas'
@@ -71,6 +61,8 @@ export class PagesStore extends CanvasStore {
   }
   private theirs() {
     this.chose = true
+    this.halt()
+    this.stillZoom()
   }
   protected override get keptView(): KeptView {
     const view = { ...this.camera, height: this.tab.cameraHeight }
@@ -78,9 +70,6 @@ export class PagesStore extends CanvasStore {
   }
   get pages() {
     return pagesOf(this.canvas)
-  }
-  get count(): number {
-    return pageCount(this.canvas)
   }
   get tall(): number {
     return columnHeight(this.pages)
@@ -132,25 +121,23 @@ export class PagesStore extends CanvasStore {
   get range(): { first: number; last: number } {
     return this.limits(this.camera.scale)
   }
-  get bottom(): number {
-    return this.range.last
-  }
-  get viewBottom(): number {
-    return this.camera.y + this.pane.height / this.camera.scale / 2
-  }
   turnToPaper(paper: number) {
     const at = this.pages.findIndex((one) => one.page === paper)
     this.turnTo(at >= 0 ? at + 1 : paper)
   }
-  turnTo(number: number) {
+  private atPage(number: number): number | null {
     const page = this.pages[Math.min(Math.max(1, Math.round(number)), this.pages.length) - 1]
-    if (!page) return
+    return page ? page.y + (this.pane.height / 2 - MARGIN) / this.camera.scale : null
+  }
+  turnTo(number: number) {
+    const y = this.atPage(number)
+    if (y === null) return
     this.halt()
-    const down = this.pane.height / this.camera.scale
-    this.camera = this.held({
-      ...this.camera,
-      y: page.y + down / 2 - MARGIN / this.camera.scale,
-    })
+    this.camera = this.held({ ...this.camera, y })
+  }
+  glideTo(number: number) {
+    const y = this.atPage(number)
+    if (y !== null) this.glideDown(y, SETTLE)
   }
   open(keepTop = true) {
     this.fitTo(this.opening, keepTop)
@@ -178,15 +165,12 @@ export class PagesStore extends CanvasStore {
     this.glideAt({ x: width / 2, y: height / 2 }, by)
   }
   glideAt(at: { x: number; y: number }, by: number, ease?: number) {
-    const { width, height } = this.pane
-    this.theirs()
+    this.chose = true
     this.halt()
-    this.zoomToward({ ...at, width, height }, by, ease)
+    this.zoomToward({ ...at, ...this.pane }, by, ease)
   }
   zoomAt(at: { x: number; y: number }, by: number) {
     this.theirs()
-    this.halt()
-    this.stillZoom()
     this.zoomNow({ ...at, ...this.pane }, by)
   }
   protected override zoomNow(at: Sighted, by: number) {
@@ -209,8 +193,6 @@ export class PagesStore extends CanvasStore {
     const page = this.pages[this.showing - 1] ?? this.last
     if (!page || !this.pane.width || !this.pane.height) return
     this.theirs()
-    this.halt()
-    this.stillZoom()
     const scale = clampScale(
       Math.min((this.pane.width - 2 * MARGIN) / page.width, (this.pane.height - 2 * MARGIN) / page.height),
     )
@@ -219,8 +201,6 @@ export class PagesStore extends CanvasStore {
   zoomTo(scale: number) {
     if (!this.pane.height) return
     this.theirs()
-    this.halt()
-    this.stillZoom()
     const wanted = clampScale(scale, PAPER_CLOSEST)
     this.camera = this.held({
       ...this.camera,
@@ -236,12 +216,6 @@ export class PagesStore extends CanvasStore {
     if (!this.canAdd) return 0
     const made = this.make((canvas) => added(canvas, after))
     return pagesOf(this.canvas).findIndex((one) => one.id === made?.id) + 1
-  }
-  glideTo(number: number) {
-    const page = this.pages[Math.min(Math.max(1, Math.round(number)), this.pages.length) - 1]
-    if (!page) return
-    const down = this.pane.height / this.camera.scale
-    this.glideDown(page.y + down / 2 - MARGIN / this.camera.scale, SETTLE)
   }
   snapToPage(): boolean {
     const scale = this.camera.scale

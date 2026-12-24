@@ -56,14 +56,10 @@
     if (away) out.splice(pinned < view.from ? 0 : out.length, 0, { page: away, at: pinned, away: true })
     return out
   })
-  function spotOf(at: number): { top: number; start: number; width: number } {
-    const { columns, tops } = shelves
-    const cell = Math.max(0, (wide - gap * (columns - 1)) / columns)
-    return {
-      top: tops[Math.floor(at / columns)] ?? 0,
-      start: (at % columns) * (cell + gap),
-      width: cell,
-    }
+  function spotOf(at: number): string {
+    const { columns, cell, tops } = shelves
+    const start = (at % columns) * (cell + gap)
+    return `top: ${tops[Math.floor(at / columns)] ?? 0}px; inset-inline-start: ${start}px; width: ${cell}px`
   }
   function held(event: FocusEvent) {
     window.clearTimeout(letting)
@@ -221,14 +217,7 @@
       onfocusout={letFocusGo}
     >
       {#each shown as { page, at, away } (page.id)}
-        {@const spot = away ? spotOf(at) : null}
-        <li
-          data-id={page.id}
-          class:away
-          style:top={spot ? `${spot.top}px` : undefined}
-          style:inset-inline-start={spot ? `${spot.start}px` : undefined}
-          style:width={spot ? `${spot.width}px` : undefined}
-        >
+        <li data-id={page.id} class:away style={away ? spotOf(at) : undefined}>
           <button
             class="page"
             class:is-on={at + 1 === on}
