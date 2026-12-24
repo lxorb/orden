@@ -4,6 +4,7 @@ import type { OpsResponse } from '@orden/sync-core'
 import { saveNote } from '../src/sync-server-engine/src/notes'
 import { purgeExpired } from '../src/sync-server-engine/src/trash'
 import { GRACE } from '../src/sync-server-engine/src/unused'
+import { isHash } from '../src/sync-server/src/api'
 import type { Note } from '../src/sync-server/src/types'
 import { sweepVersions } from '../src/sync-server/src/versions'
 import { call, signIn, type TestEnv, testEnv } from './harness'
@@ -60,9 +61,9 @@ async function rewritten(id: string, content: string): Promise<void> {
   expect(await saveNote(env, held, content, held.path)).not.toBeNull()
 }
 const shown = (id: string) =>
-  (env.db.prepare('select hash from note_pictures where note_id = ?').all(id) as { hash: string }[]).map(
-    (one) => one.hash,
-  )
+  (env.db.prepare('select hash from note_pictures where note_id = ?').all(id) as { hash: string }[])
+    .map((one) => one.hash)
+    .filter(isHash)
 const entry = (id: string) =>
   env.db.prepare('select deleted, deleted_at from notes where id = ?').get(id) as {
     deleted: number

@@ -4,13 +4,11 @@ import {
   type App,
   bytesAtMost,
   type Env,
-  hooks,
   isHash,
   NOT_A_HASH,
   OUT_OF_SPACE,
   said,
   sha256,
-  type Space,
   SVG_POLICY,
   type Variables,
   type Whoever,
@@ -22,8 +20,8 @@ import {
   held,
   homePicture,
   letGo,
+  linkedInPublic,
   reachedSpace,
-  readSpaceFiles,
   seesPicture,
   shownInPublic,
   spellsADiagramName,
@@ -117,40 +115,25 @@ async function keptType(env: Env, hash: string): Promise<string> {
 }
 export const publicBlobs = new Hono<{ Bindings: Env; Variables: Partial<Variables> }>()
 const DRESSING = new Set(['text/css', 'text/javascript'])
-async function publishedAnywhere(env: Env, hash: string): Promise<boolean> {
-  const { results } = await env.DB.prepare(
-    `select * from spaces s
-      where s.deleted = 0 and instr(s.files, ?1) > 0
-        and exists (select 1 from published_notes p where p.space_id = s.id) limit 50`,
-  )
-    .bind(hash)
-    .all<Space>()
-  for (const space of results) {
-    for (const file of readSpaceFiles(space.files)) {
-      if (file.hash === hash && (await hooks().blog.publishesFile(env, space, file))) return true
-    }
-  }
-  return false
-}
 publicBlobs.get('/:name', async (context) => {
   const hash = context.req.param('name').split('.')[0]?.toLowerCase() ?? ''
   if (!isHash(hash)) return context.notFound()
   const said = await keptType(context.env, hash)
+  if (DRESSING.has(said)) return context.notFound()
   const who = context.get('who')
-  const dressing = DRESSING.has(said)
-  const open = !dressing && (await shownInPublic(context.env, hash, said))
-  const seen = open || (!dressing && !!who && (await seesPicture(context.env, who, hash)))
-  const published = !seen && (await publishedAnywhere(context.env, hash))
-  if (!seen && !published) return context.notFound()
+  const open = await shownInPublic(context.env, hash, said)
+  const seen = open || (!!who && (await seesPicture(context.env, who, hash)))
+  const linked = !seen && (await linkedInPublic(context.env, hash))
+  if (!seen && !linked) return context.notFound()
   const object = await context.env.NOTES.get(blobKey(hash))
   if (!object) return context.notFound()
   const stored = object.httpMetadata?.contentType ?? BYTES
   const type = stored === BYTES ? await declaredType(context.env, hash) : stored
-  if (type === BYTES || (DRESSING.has(type) && !published)) return context.notFound()
+  if (type === BYTES || DRESSING.has(type)) return context.notFound()
   return new Response(object.body, {
     headers: {
       'content-type': type,
-      'cache-control': open || published ? 'public, max-age=300' : 'private, max-age=86400',
+      'cache-control': open || linked ? 'public, max-age=300' : 'private, max-age=86400',
       vary: 'authorization',
       etag: `"${hash}"`,
       'x-content-type-options': 'nosniff',

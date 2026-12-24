@@ -1,37 +1,31 @@
-import {
-  codeBlocks,
-  documentTitle,
-  findLinks,
-  noteWithoutComments,
-  renderMarkdown,
-  type Wikilink,
-} from '@orden/markdown'
-import { diagramAlt, diagramFigure, diagramKey, isDiagram } from '@orden/markdown/diagrams'
+import { documentTitle, findLinks, noteWithoutComments, renderMarkdown, type Wikilink } from '@orden/markdown'
+import { diagramAlt, diagramFigure, isDiagram } from '@orden/markdown/diagrams'
 import '@orden/markdown/eager'
-import { among, escape, type Note, readFront } from '../../sync-server/src/api'
+import { among, diagramsNamed, escape, type Note, readFront } from '../../sync-server/src/api'
 import { isMarkdown, noteText } from '../../sync-server-engine/src/api'
 import { type Around, type Drawn, nameOf, pictureAt, resolvers, stemOf } from './around'
 import { blogFence } from './code'
 import { keptCover } from './kept-cover'
 
 const MOST_EMBEDDED = 20
-const MOST_DIAGRAMS = 24
-async function embedded(around: Around, source: string): Promise<(link: Wikilink) => string | null> {
+export function embeddedIn(pages: Around['pages'], text: string): Map<string, Note> {
   const wanted = new Set<string>()
-  for (const link of findLinks(source)) {
+  for (const link of findLinks(noteWithoutComments(text))) {
     if (!link.embed || link.kind !== 'wikilink' || !link.target) continue
     if (wanted.size >= MOST_EMBEDDED) break
     wanted.add(nameOf(link.target))
   }
-  const bodies = new Map<string, string>()
-  await Promise.all(
-    [...wanted].map(async (name) => {
-      const note = around.pages.get(name)?.note
-      if (note && isMarkdown(note.path))
-        bodies.set(name, noteWithoutComments(await noteText(around.env, around.space.id, note)))
-    }),
+  const found = [...wanted].map((name) => [name, pages.get(name)?.note] as const)
+  return new Map(found.flatMap(([name, note]) => (note && isMarkdown(note.path) ? [[name, note]] : [])))
+}
+async function embedded(around: Around, text: string): Promise<(link: Wikilink) => string | null> {
+  const bodies = await Promise.all(
+    [...embeddedIn(around.pages, text)].map(
+      async ([name, note]) => [name, noteWithoutComments(await noteText(around.env, around.space.id, note))] as const,
+    ),
   )
-  return (link) => bodies.get(nameOf(link.target)) ?? null
+  const byName = new Map(bodies)
+  return (link) => byName.get(nameOf(link.target)) ?? null
 }
 async function heldDiagrams(around: Around, hashes: readonly string[]): Promise<Set<string>> {
   const found = await among<{ hash: string }>(
@@ -44,18 +38,7 @@ async function heldDiagrams(around: Around, hashes: readonly string[]): Promise<
   return new Set(found.map((row) => row.hash))
 }
 async function diagramsIn(around: Around, source: string): Promise<Map<string, string>> {
-  const fences = codeBlocks(source)
-    .filter((one) => isDiagram(one.language))
-    .slice(0, MOST_DIAGRAMS)
-  if (!fences.length) return new Map<string, string>()
-  const spaceId = around.space.id
-  const named = await Promise.all(
-    fences.map(async (one) => ({
-      fence: one,
-      light: await diagramKey(spaceId, one.language, one.code, 'light'),
-      dark: await diagramKey(spaceId, one.language, one.code, 'dark'),
-    })),
-  )
+  const named = await diagramsNamed(around.space.id, source)
   const held = await heldDiagrams(around, [...new Set(named.flatMap((one) => [one.light, one.dark]))])
   const drawn = new Map<string, string>()
   for (const { fence, light, dark } of named) {
@@ -97,7 +80,7 @@ export async function markdownNote(around: Around, note: Note, text: string): Pr
     code: (code, language) =>
       isDiagram(language) ? (drawn.get(`${language}\n${code}`) ?? null) : blogFence(code, language),
     ...resolvers(around, note.path),
-    resolveEmbed: await embedded(around, source),
+    resolveEmbed: await embedded(around, text),
   })
   const title = front.title ?? documentTitle(source) ?? stemOf(note.path)
   return {

@@ -9,6 +9,7 @@ import {
   hooks,
   isObject,
   NO_SUCH_NOTE,
+  type Note,
   now,
   objectBody,
   objectIn,
@@ -18,6 +19,7 @@ import {
   type Whoever,
 } from '../../../sync-server/src/api'
 import { byOf, keepDone } from '../activity'
+import { readNames } from '../site/fill'
 import { NOT_ALONE } from './share'
 import { atLeast, manages, spaceOf } from './space'
 
@@ -79,9 +81,9 @@ function publishedRow(env: Env, spaceId: string, noteId: string): Promise<Row | 
     .first<Row>()
 }
 async function noteIn(env: Env, spaceId: string, noteId: string) {
-  return await env.DB.prepare('select id, path from notes where id = ? and space_id = ? and deleted = 0')
+  return await env.DB.prepare('select * from notes where id = ? and space_id = ? and deleted = 0')
     .bind(noteId, spaceId)
-    .first<{ id: string; path: string }>()
+    .first<Note>()
 }
 function asked(value: unknown, held: PublishedOptions): PublishedOptions | null {
   if (value === undefined) return held
@@ -128,6 +130,7 @@ published.get('/:id/publish/:note/preview', manages(), async (context) => {
   const theme = context.req.query('theme') === 'dark' ? 'dark' : 'light'
   const origin = siteOrigin(context.env).replace(/\/+$/, '')
   const camera = cameraIn(context.req.query('camera')) ?? cameraOf(objectIn(held?.options)?.camera)
+  await readNames(context.env, note)
   return await hooks().blog.previewPublished(context.env, space.id, note.id, { ...options, camera }, theme, origin)
 })
 published.put('/:id/publish/:note', manages(), async (context) => {
@@ -146,6 +149,7 @@ published.put('/:id/publish/:note', manages(), async (context) => {
   if (camera === undefined) return context.json({ error: CAMERA }, 400)
   const kept = JSON.stringify(camera ? { ...options, camera } : options)
   const slug = slugFor(note.path)
+  await readNames(context.env, note)
   const row = await context.env.DB.prepare(
     `insert into published_notes (note_id, space_id, slug, options, published_at, updated_at)
      values (?1, ?2, ?3, ?4, ?5, ?5)

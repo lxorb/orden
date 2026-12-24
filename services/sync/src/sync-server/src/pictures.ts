@@ -1,9 +1,10 @@
-import { lexMarkdown, withoutComments } from '@orden/markdown'
+import { type CodeBlock, codeBlocks, lexMarkdown, noteWithoutComments, withoutComments } from '@orden/markdown'
 import { coverOf } from '@orden/markdown/cover'
+import { diagramKey, isDiagram } from '@orden/markdown/diagrams'
 import { frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
-import { withoutBlockIds } from '@orden/markdown/links'
+import { decodeTarget, foldName, isNoteTarget, isPdfTarget, withoutBlockIds } from '@orden/markdown/links'
 import { metaFromText } from '@orden/sync-core'
-import { isHash, now } from './crypto'
+import { now } from './crypto'
 import type { Env } from './types'
 
 export const RESTAMP = 'on conflict(user_id, hash) do update set since = max(since, excluded.since)'
@@ -35,11 +36,30 @@ export const pictureHash = (address: string): string | undefined => PICTURE.exec
 export function picturesOfMeta(meta: Readonly<Record<string, string>> | null | undefined): string[] {
   return Object.values(meta ?? {}).flatMap((said) => pictureHash(said) ?? [])
 }
+export const BESIDE = './'
+export const DIAGRAM = 'svg/'
+const MOST_DIAGRAMS = 24
+export function diagramsNamed(
+  spaceId: string,
+  source: string,
+): Promise<{ fence: CodeBlock; light: string; dark: string }[]> {
+  const fences = codeBlocks(source).filter((one) => isDiagram(one.language))
+  return Promise.all(
+    fences.slice(0, MOST_DIAGRAMS).map(async (fence) => ({
+      fence,
+      light: await diagramKey(spaceId, fence.language, fence.code, 'light'),
+      dark: await diagramKey(spaceId, fence.language, fence.code, 'dark'),
+    })),
+  )
+}
 export function picturesOf(source: string, liveHtml = false): Set<string> {
   const found = new Set<string>()
   const add = (address: string | null | undefined) => {
     const hash = address ? pictureHash(address) : undefined
     if (hash) found.add(hash)
+  }
+  const link = (target: string | undefined, place = '') => {
+    if (target && isNoteTarget(target) && isPdfTarget(target)) found.add(foldName(place + target))
   }
   const html = liveHtml
     ? (markup: string) => {
@@ -52,7 +72,10 @@ export function picturesOf(source: string, liveHtml = false): Set<string> {
   const canvas = cardsOf(source)
   if (canvas) {
     for (const card of canvas) {
-      if (card.type === 'file') add(card.file)
+      if (card.type === 'file') {
+        add(card.file)
+        link(card.file)
+      }
       add(card.background)
       if (typeof card.text === 'string') {
         for (const hash of picturesOf(card.text, liveHtml)) found.add(hash)
@@ -63,27 +86,36 @@ export function picturesOf(source: string, liveHtml = false): Set<string> {
   add(coverOf(source)?.src)
   for (const key of FRONT_PICTURES) add(frontMatterValue(source, key))
   const tokens = lexMarkdown(withoutComments(withoutBlockIds(stripFrontMatter(source))))
-  visit(tokens, add, html)
+  visit(tokens, add, html, link)
   return found
 }
-function visit(value: unknown, add: (address: string | undefined) => void, html: (markup: string) => void): void {
+function visit(
+  value: unknown,
+  add: (address: string | undefined) => void,
+  html: (markup: string) => void,
+  link: (target: string | undefined, place?: string) => void,
+): void {
   if (Array.isArray(value)) {
-    for (const one of value) visit(one, add, html)
+    for (const one of value) visit(one, add, html, link)
     return
   }
   if (!value || typeof value !== 'object') return
   const token = value as { type?: unknown; href?: unknown; text?: unknown; link?: unknown }
   if (token.type === 'code' || token.type === 'codespan') return
   if (token.type === 'image' && typeof token.href === 'string') add(token.href)
+  if (token.type === 'link' && typeof token.href === 'string') {
+    link(decodeTarget(token.href.split('#')[0]?.trim() ?? ''), BESIDE)
+  }
   if (token.type === 'html' && typeof token.text === 'string') {
     html(token.text)
   }
   if (token.type === 'embed' || token.type === 'wikilink') {
-    const link = token.link as { embed?: boolean; target?: string } | undefined
-    if (link?.embed) add(link.target)
+    const written = token.link as { embed?: boolean; target?: string } | undefined
+    if (written?.embed) add(written.target)
+    link(written?.target)
   }
   for (const inner of Object.values(token)) {
-    if (inner && typeof inner === 'object') visit(inner, add, html)
+    if (inner && typeof inner === 'object') visit(inner, add, html, link)
   }
 }
 interface Card {
@@ -128,9 +160,14 @@ export async function keepPictures(
     for (const hash of picturesOfMeta(metaFromText(row?.meta))) pictures.add(hash)
     for (const hash of await assetsShown(env, note.space_id, content)) pictures.add(hash)
     const shown = live ? pictures : new Set([...pictures, ...picturesOf(content, true)])
-    const blocked = new Set(unvouched.filter(isHash))
+    const drawn = (await diagramsNamed(note.space_id, noteWithoutComments(content)))
+      .flatMap((one) => [one.light, one.dark])
+      .map((hash) => DIAGRAM + hash)
+    const blocked = new Set(unvouched)
     for (const hash of await assetsShown(env, note.space_id, unvouched.join(' '))) blocked.add(hash)
-    const vouched = [...pictures].filter((hash) => !blocked.has(hash) && !before.some((one) => one.hash === hash))
+    const named = JSON.stringify([...pictures, ...drawn])
+    const fresh = [...pictures].filter((hash) => !blocked.has(hash) && !before.some((one) => one.hash === hash))
+    const vouched = [...drawn, ...(vouch ? fresh : [])]
     await env.DB.batch([
       env.DB.prepare(
         `insert into unused_blobs (user_id, hash, since)
@@ -149,12 +186,12 @@ export async function keepPictures(
       env.DB.prepare(
         `insert or ignore into note_pictures (note_id, hash)
            select ?1, value from json_each(?2)`,
-      ).bind(note.id, JSON.stringify([...pictures])),
+      ).bind(note.id, named),
       env.DB.prepare(
         `delete from vouched_pictures
           where note_id = ?1 and hash not in (select value from json_each(?2))`,
-      ).bind(note.id, JSON.stringify([...pictures])),
-      ...(vouch
+      ).bind(note.id, named),
+      ...(vouched.length
         ? [
             env.DB.prepare(
               `insert or ignore into vouched_pictures (note_id, hash)

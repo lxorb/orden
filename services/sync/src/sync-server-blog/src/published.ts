@@ -15,10 +15,17 @@ import {
   type Space,
   type SpaceFile,
 } from '../../sync-server/src/api'
-import { blobKey, isMarkdown, noteText, readSpaceFiles } from '../../sync-server-engine/src/api'
-import { type Around, blobUrl, type Drawn, filesOf, type Listed, pagesOf } from './around'
+import {
+  blobKey,
+  filesByName,
+  filesLinked,
+  isMarkdown,
+  noteText,
+  readSpaceFiles,
+} from '../../sync-server-engine/src/api'
+import { type Around, type Drawn, filesOf, type Listed, pagesOf } from './around'
 import { COPY_SCRIPT, copySource } from './copy'
-import { markdownNote } from './markdown'
+import { embeddedIn, markdownNote } from './markdown'
 import { MATH_CSS, MATH_CSS_PATH, MATH_FONTS } from './math'
 import { planeNote } from './plane'
 import { PAGE_CSS, PAGE_CSS_PATH } from './style'
@@ -33,7 +40,6 @@ type Theme = 'light' | 'dark'
 const AT = '/p/_'
 const MATH_SHEET = MATH_CSS.replaceAll('url(/s/', `url(${AT}/s/`)
 const MOST_LISTED = 500
-const MOST_CHECKED = 20
 const NO_SCRIPT = "script-src 'none'"
 const POLICY = [
   "default-src 'none'",
@@ -90,7 +96,11 @@ async function listedIn(env: Env, space: Space, shut: Shut): Promise<Listed[]> {
     .filter((one) => kindOf(one) && !shut(space.id, one.path))
     .map(({ published_slug, ...note }) => ({ note, slug: published_slug }))
 }
-async function filesOfNote({ env, space, shut, files }: Around, note: Note): Promise<Around['files']> {
+type Within = Omit<Around, 'files'>
+async function filesOfNote({ env, space, shut, pages }: Within, note: Note, text: string): Promise<Around['files']> {
+  const beside = readSpaceFiles(space.files).filter((file) => !shut(space.id, file.path))
+  const embedded = kindOf(note) === 'markdown' ? embeddedIn(pages, text).values() : []
+  const linked = await filesLinked(env, filesByName(beside), [note, ...embedded])
   const { results } = await env.DB.prepare(
     `select n.path, n.hash from vouched_pictures p
       join notes n on n.hash = p.hash and n.kind = 'file' and n.space_id = ? and n.deleted = 0
@@ -98,9 +108,9 @@ async function filesOfNote({ env, space, shut, files }: Around, note: Note): Pro
   )
     .bind(space.id, note.id)
     .all<SpaceFile>()
-  return new Map([...files, ...filesOf(results.filter((file) => !shut(space.id, file.path)))])
+  return new Map([...filesOf(beside, linked), ...filesOf(results.filter((file) => !shut(space.id, file.path)))])
 }
-async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around> {
+async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Within> {
   const owner = await env.DB.prepare('select name from users where id = ?')
     .bind(space.user_id)
     .first<{ name: string | null }>()
@@ -113,13 +123,12 @@ async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around
     author: byline ? (owner?.name ?? null) : null,
     listed,
     pages: pagesOf(listed),
-    files: filesOf(readSpaceFiles(space.files).filter((file) => !shut(space.id, file.path))),
   }
 }
-async function drawnOf(within: Around, note: Note, camera?: Camera | null): Promise<Drawn> {
+async function drawnOf(within: Within, note: Note, camera?: Camera | null): Promise<Drawn> {
   const kind = kindOf(note)
   const text = await textOf(within.env, within.space, note)
-  const around = { ...within, files: await filesOfNote(within, note) }
+  const around = { ...within, files: await filesOfNote(within, note, text) }
   if (kind === 'markdown') return markdownNote(around, note, text)
   if (kind === 'plane') return planeNote(around, note, text, camera)
   return baseNote(around, note, text)
@@ -242,14 +251,4 @@ export async function previewPublished(
     .first<{ slug: string }>()
   const shown = await drawnPage(env, spaceId, noteId, options, { origin, slug: row?.slug ?? '', preview: theme })
   return shown ? html(shown.page, 200, { 'cache-control': 'private, no-store' }) : missing(env, origin)
-}
-export async function publishesFile(env: Env, space: Space, file: SpaceFile): Promise<boolean> {
-  const around = await aroundOf(env, space, false)
-  if (around.shut(space.id, file.path)) return false
-  const wanted = blobUrl(file)
-  for (const { note } of around.listed.slice(0, MOST_CHECKED)) {
-    if (kindOf(note) === 'base') continue
-    if ((await drawnOf(around, note)).body.includes(`="${wanted}`)) return true
-  }
-  return false
 }

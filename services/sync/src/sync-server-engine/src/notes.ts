@@ -6,10 +6,12 @@ import {
   followOnlyNote,
   forgetWords,
   foldVersions,
-  FRONT_REV,
   hooks,
   hashNamed,
+  isHash,
   keepPictures,
+  NAMES_REV,
+  picturesOf,
   pokeNow,
   laterOf,
   madeByAnother,
@@ -147,7 +149,7 @@ export async function addNote(
     note.size,
     note.hash,
     note.front,
-    FRONT_REV,
+    NAMES_REV,
     note.meta,
     maker,
   )
@@ -239,6 +241,19 @@ export interface Saving {
   staysDeleted?: boolean
   versionBy?: string
 }
+export async function writtenWhole(env: Env, spaceId: string): Promise<boolean> {
+  const inPart = ['space_members', 'guest_members', 'space_links'].map(
+    (table) => `select 1 from ${table} where space_id = ?1 and item <> '' and role = 'write'`,
+  )
+  const found = await env.DB.prepare(`${inPart.join(' union all ')} limit 1`)
+    .bind(spaceId)
+    .first()
+  return !found
+}
+async function namesUnread(env: Env, note: Note): Promise<string[]> {
+  if ((note.front_rev ?? NAMES_REV) >= NAMES_REV || (await writtenWhole(env, note.space_id))) return []
+  return [...picturesOf(await noteText(env, note.space_id, note))].filter((one) => !isHash(one))
+}
 export async function saveNote(
   env: Env,
   note: Note,
@@ -253,6 +268,7 @@ export async function saveNote(
   if (path !== note.path) await keepMarks(env, note.space_id, [note.id])
   const words = hash !== note.hash
   const staysDeleted = !!saving.staysDeleted && !!note.deleted
+  const unvouched = [...(saving.unvouched ?? []), ...(saving.vouches ? await namesUnread(env, note) : [])]
   const updated: Note = {
     ...note,
     path,
@@ -263,6 +279,7 @@ export async function saveNote(
     size,
     hash,
     front: writeFront(content),
+    front_rev: NAMES_REV,
     doc_seq: words ? 0 : (note.doc_seq ?? null),
     doc_by: words ? (saving.docBy ?? null) : (note.doc_by ?? null),
     updated_by: staysDeleted ? (note.updated_by ?? null) : (saving.docBy ?? null),
@@ -283,7 +300,7 @@ export async function saveNote(
     updated.size,
     updated.hash,
     updated.front,
-    FRONT_REV,
+    NAMES_REV,
     words ? 1 : 0,
     note.doc_seq ?? null,
     updated.doc_by ?? null,
@@ -306,7 +323,7 @@ export async function saveNote(
   await forgetWords(env, note.id)
     .run()
     .catch(() => undefined)
-  await keepBeside(env, updated, content, saving)
+  await keepBeside(env, updated, content, { ...saving, unvouched })
   return updated
 }
 export function presentNote(note: Note) {

@@ -1,6 +1,6 @@
 import type { People } from './bound'
 import type { Camera } from './camera'
-import type { Env, Note, Space, SpaceFile, Whoever } from './types'
+import type { Env, Note, Whoever } from './types'
 
 export interface Ended {
   machine: string
@@ -19,7 +19,6 @@ interface AccountHooks {
   sendCode(env: Env, address: string, machine: string | null): Promise<CodeSent>
 }
 interface BlogHooks {
-  publishesFile(env: Env, space: Space, file: SpaceFile): Promise<boolean>
   previewPublished(
     env: Env,
     spaceId: string,

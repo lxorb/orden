@@ -4,6 +4,7 @@ import type { OpsResponse } from '@orden/sync-core'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { previewPublished, servePublished } from '../src/sync-server-blog/src/api'
 import { PAGE_CSS_PATH } from '../src/sync-server-blog/src/style'
+import { fillPublished } from '../src/sync-server-engine/src/api'
 import { call, file, joined, signIn, testEnv, type TestEnv } from './harness'
 import { live } from './sync2'
 
@@ -233,6 +234,33 @@ describe('what a published note embeds', () => {
     expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(404)
     expect((await call(env, `/i/${picture.hash}.png`, { token })).status).toBe(200)
   })
+})
+test.each([
+  ['Trips/Trip.md', '[the paper](../Papers/The%20paper.pdf#page=2)\n'],
+  ['Trip.md', '> [!note]\n> - see [[The paper.pdf|it]]\n'],
+  ['Trip.md', '| a |\n| --- |\n| [[Papers/The paper.pdf]] |\n'],
+  [
+    'Board.canvas',
+    writeCanvas({
+      ...emptyCanvas(),
+      nodes: [{ id: 'a', type: 'file', file: 'Papers/The paper.pdf', x: 0, y: 0, width: 240, height: 80 }],
+    }),
+  ],
+])('a published note leads to the PDF it names, and the PDF is served: %s %s', async (path, content) => {
+  const paper = file(64, 5)
+  const headers = { 'content-type': 'application/pdf' }
+  await call(env, `/v1/blobs/${paper.hash}?space=${space}`, { method: 'PUT', token, raw: paper.bytes, headers })
+  const body = { files: [{ path: 'Papers/The paper.pdf', hash: paper.hash }] }
+  await call(env, `/v1/spaces/${space}/files`, { method: 'PUT', token, body })
+  const note = await addNote(path, content)
+  env.db.prepare('delete from note_pictures').run()
+  env.db.prepare('delete from vouched_pictures').run()
+  env.db.prepare('update notes set front_rev = 4 where id = ?').run(note)
+  publish(note, 'trip-a1')
+  expect(await fillPublished(env)).toBe(1)
+  expect((await open('/p/trip-a1')).text).toContain(`href="/i/${paper.hash}.pdf`)
+  expect((await call(env, `/i/${paper.hash}.pdf`)).status).toBe(200)
+  expect(await fillPublished(env)).toBe(0)
 })
 test('a published note shows the picture kept beside it in a folder, and none that a guest of the note names', async () => {
   live(env)

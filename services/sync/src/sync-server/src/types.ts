@@ -119,6 +119,7 @@ export interface Note {
   size: number
   hash: string
   front: string | null
+  front_rev?: number
   folder_id?: string | null
   name?: string | null
   name_key?: string | null

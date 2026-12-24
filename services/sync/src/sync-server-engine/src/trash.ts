@@ -12,6 +12,7 @@ import {
   FRONT_REV,
   hooks,
   htmlIsLive,
+  isHash,
   keptFrom,
   type Note,
   note as noted,
@@ -164,7 +165,7 @@ async function usedBy(env: Env, note: Pick<Note, 'id' | 'space_id'>): Promise<Se
     const words = await noteText(env, note.space_id, { id: note.id, hash: row.hash })
     for (const hash of picturesOf(words, await htmlIsLive(env, note.space_id))) used.add(hash)
   }
-  return used
+  return new Set([...used].filter(isHash))
 }
 const SHARING = ['space_members', 'space_links', 'space_requests', 'guest_members']
 async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: string | null): Promise<boolean> {
@@ -267,7 +268,8 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
              union
              select space_id, paper from notes where id in ${these} and paper is not null
              union
-             select n.space_id, p.hash from note_pictures p join notes n on n.id = p.note_id
+             select n.space_id, p.hash from note_pictures p
+               join notes n on n.id = p.note_id join blobs b on b.hash = p.hash
               where p.note_id in ${these}
            ) used join spaces sp on sp.id = used.space_id where true ${RESTAMP}`,
       `insert or ignore into leftovers (what, since) select 'rooms/' || id, ?2 from notes where id in ${these}`,

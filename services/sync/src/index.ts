@@ -43,6 +43,7 @@ import {
   profileTold,
   presentOwnProfile,
   fillFronts,
+  fillPublished,
   sweepLeftovers,
   finishErasing,
   sweepAnswers,
@@ -355,7 +356,7 @@ function unframed(response: Response, url: URL, framer: string | null): Response
 }
 const EVERY_MINUTE = '* * * * *'
 type Job = (env: Env, at: number) => Promise<unknown>
-const MINUTELY: readonly Job[] = [sendChatReminders, openWaitingIssues, mailReports, sendLetters]
+const MINUTELY: readonly Job[] = [sendChatReminders, openWaitingIssues, mailReports, sendLetters, fillPublished]
 const SELDOM: readonly Job[] = [
   purgeExpired,
   expireGuests,

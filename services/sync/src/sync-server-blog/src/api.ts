@@ -1,1 +1,1 @@
-export { previewPublished, publishesFile, servePublished } from './published'
+export { previewPublished, servePublished } from './published'

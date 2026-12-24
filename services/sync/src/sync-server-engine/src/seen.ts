@@ -1,10 +1,9 @@
-import { type Env, guestIsIn, hooks, shutFor, type Space, type Variables, writesUnder } from '../../sync-server/src/api'
+import { DIAGRAM, type Env, guestIsIn, shutFor, type Variables, writesUnder } from '../../sync-server/src/api'
 import { reachedNote } from './notes'
 import { readSpaceFiles } from './spaces/files'
 
 type Who = Variables['who']
 const MOST_TRIED = 10
-const MOST_RENDERED = 5
 const SVG = 'image/svg+xml'
 const heldBy = (user: string, space: string): string =>
   `(${user} = ${space}.user_id or exists (
@@ -60,11 +59,12 @@ export async function shownInPublic(env: Env, hash: string, type: string): Promi
        join published_notes pn on pn.note_id = p.note_id
        join notes n on n.id = p.note_id and n.space_id = pn.space_id and n.deleted = 0
        join spaces sp on sp.id = n.space_id and sp.deleted = 0
-      where p.hash = ?1 and ${homed('sp', 'p.hash')} and ${vouched('p.note_id', 'p.hash')}
-        and ${kept('p.hash', heldBy('b.user_id', 'sp'))}
+      where p.hash in (?1, ?2) and ${vouched('p.note_id', 'p.hash')}
+        and case p.hash when ?1 then ${homed('sp', '?1')} and ${kept('?1', heldBy('b.user_id', 'sp'))}
+                        else ${kept('?1', 'b.user_id = sp.user_id')} end
       limit ${MOST_TRIED}`,
   )
-    .bind(hash)
+    .bind(hash, type === SVG ? DIAGRAM + hash : hash)
     .all<{ space_id: string; path: string; user_id: string; files: string }>()
   for (const one of results) {
     const shut = await shutFor(env, one.user_id)
@@ -72,7 +72,7 @@ export async function shownInPublic(env: Env, hash: string, type: string): Promi
     const at = await placesOf(env, one.space_id, one.files, hash)
     if (!at.length || at.some((path) => !shut(one.space_id, path))) return true
   }
-  return type === SVG && (await drawnInPublic(env, hash))
+  return false
 }
 async function placesOf(env: Env, spaceId: string, files: string, hash: string): Promise<string[]> {
   const { results } = await env.DB.prepare(
@@ -82,17 +82,4 @@ async function placesOf(env: Env, spaceId: string, files: string, hash: string):
     .all<{ path: string }>()
   const beside = readSpaceFiles(files).filter((file) => file.hash === hash)
   return [...results.map((row) => row.path), ...beside.map((file) => file.path)]
-}
-async function drawnInPublic(env: Env, hash: string): Promise<boolean> {
-  const { results } = await env.DB.prepare(
-    `select distinct sp.* from blobs b join spaces sp on sp.user_id = b.user_id and sp.deleted = 0
-      where b.hash = ? and b.type = ? and exists (select 1 from published_notes pn where pn.space_id = sp.id)
-      limit ${MOST_RENDERED}`,
-  )
-    .bind(hash, SVG)
-    .all<Space>()
-  for (const space of results) {
-    if (await hooks().blog.publishesFile(env, space, { path: 'drawn.svg', hash })) return true
-  }
-  return false
 }

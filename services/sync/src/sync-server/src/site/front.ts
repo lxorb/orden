@@ -86,6 +86,7 @@ export function readFront(raw: string | null): NoteFront {
   return front
 }
 export const FRONT_REV = 4
+export const NAMES_REV = 5
 export function writeFront(source: string): string {
   return JSON.stringify(frontOf(source))
 }

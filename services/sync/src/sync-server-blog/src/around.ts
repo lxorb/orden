@@ -1,7 +1,7 @@
 import type { Wikilink } from '@orden/markdown'
 import { decodeTarget, foldName, isPdfTarget } from '@orden/markdown/links'
-import { type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
-import { withoutMarkdown } from '../../sync-server-engine/src/api'
+import { BESIDE, type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
+import { against, fileNamed, filesByName, named, withoutMarkdown } from '../../sync-server-engine/src/api'
 
 export interface Listed {
   note: Note
@@ -35,43 +35,27 @@ export function stemOf(path: string): string {
       .pop() ?? path
   )
 }
-function named<T>(all: readonly T[], pathOf: (one: T) => string): Map<string, T> {
-  const byName = new Map<string, T>()
-  const ordered = all.map((one) => ({ one, parts: pathOf(one).split('/') }))
-  for (const { one, parts } of ordered.sort((a, b) => b.parts.length - a.parts.length)) {
-    for (let at = 0; at < parts.length; at++) byName.set(parts.slice(at).join('/'), one)
-    byName.set(`/${parts.join('/')}`, one)
-  }
-  return byName
-}
-export function blobUrl(file: SpaceFile): string {
+function blobUrl(file: SpaceFile): string {
   const extension = /\.([a-z0-9]+)$/i.exec(file.path)?.[1]?.toLowerCase() ?? 'bin'
   return `/i/${file.hash}.${extension}`
 }
 export function pagesOf(listed: readonly Listed[]): Map<string, Listed> {
   return named(listed, (one) => nameOf(one.note.path))
 }
-export function filesOf(files: readonly SpaceFile[]): Map<string, string> {
-  return new Map([...named(files, (file) => foldName(file.path))].map(([name, file]) => [name, blobUrl(file)]))
+export function filesOf(files: readonly SpaceFile[], shown?: ReadonlySet<SpaceFile>): Map<string, string> {
+  return new Map(
+    [...filesByName(files)]
+      .filter(([, file]) => !shown || shown.has(file))
+      .map(([name, file]) => [name, blobUrl(file)]),
+  )
 }
 function pageUrl(around: Around, path: string): string | null {
   const page = around.pages.get(nameOf(path))
   return page ? `/p/${encodeURIComponent(page.slug)}` : null
 }
-function against(from: string, target: string): string {
-  const out = from.replace(/\\/g, '/').split('/').slice(0, -1)
-  for (const step of target.replace(/\\/g, '/').split('/')) {
-    if (step === '' || step === '.') continue
-    if (step === '..') out.pop()
-    else out.push(step)
-  }
-  return out.join('/')
-}
 export function linkTo(around: Around, target: string): string | null {
   if (!target) return null
-  return isPdfTarget(target)
-    ? (around.files.get(foldName(target.replace(/\\/g, '/'))) ?? null)
-    : pageUrl(around, target)
+  return isPdfTarget(target) ? (fileNamed(around.files, '', target) ?? null) : pageUrl(around, target)
 }
 export function resolvers(around: Around, from: string) {
   return {
@@ -79,8 +63,8 @@ export function resolvers(around: Around, from: string) {
     resolveNoteHref: (target: string) => {
       const written = decodeTarget(target.trim())
       if (!written) return null
+      if (isPdfTarget(written)) return fileNamed(around.files, from, BESIDE + written) ?? null
       const path = against(from, written)
-      if (isPdfTarget(path)) return around.files.get(foldName(path)) ?? null
       return pageUrl(around, path) ?? pageUrl(around, written)
     },
     resolvePicture: (src: string, wikilink: boolean) => pictureAt(around, src, from, wikilink) ?? src,
