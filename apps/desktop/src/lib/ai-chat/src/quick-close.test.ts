@@ -30,14 +30,14 @@ vi.mock('./store/chat.svelte', () => ({
     backInField: (words: unknown) => void back.push(words),
     sendIn: (_thread: unknown, question: string) => {
       sent.push(question)
-      return Promise.resolve({ stop: 'end', turn: null, usage: null })
+      return Promise.resolve({ stop: 'end', turn: null })
     },
     startHere: (question: string, chips: unknown[]) => {
       started.push(question)
       carried.push(chips)
       return {
         thread: { id: 't', turns: [] },
-        ended: Promise.resolve({ stop: 'end', turn: null, usage: null, ...refusal.now }),
+        ended: Promise.resolve({ stop: 'end', turn: null, ...refusal.now }),
       }
     },
   },

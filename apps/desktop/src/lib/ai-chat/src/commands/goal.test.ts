@@ -11,12 +11,10 @@ function turnWith(parts: Part[]): Turn {
 const worked = (): Ended => ({
   stop: 'end',
   turn: turnWith([tool, { kind: 'text', text: 'done a step' }]),
-  usage: null,
 })
 const talked = (): Ended => ({
   stop: 'end',
   turn: turnWith([{ kind: 'text', text: 'hm' }]),
-  usage: null,
 })
 function scripted(turns: (() => Ended)[], verdicts: (Verdict | Error)[]) {
   const sent: string[] = []
@@ -114,7 +112,6 @@ describe('/goal', () => {
       stop: 'error',
       error: 'That key was refused.',
       turn: null,
-      usage: null,
     })
     const { road, sent, lines } = scripted([refused], [notYet('')])
     expect(await pursued(goal, road)).toBe('cleared')
@@ -127,7 +124,6 @@ describe('/goal', () => {
       stop: 'error',
       error: 'usage',
       turn: null,
-      usage: null,
       limit: { state: 'reached', until: null, untilWords: null },
     })
     const { road } = scripted([limited], [notYet('')])
@@ -139,7 +135,6 @@ describe('/goal', () => {
       stop: 'error',
       error: 'Overloaded',
       turn: null,
-      usage: null,
     })
     const { road, sent, lines } = scripted([overloaded], [notYet('')])
     expect(await pursued(goal, road)).toBe('paused')
@@ -152,14 +147,13 @@ describe('/goal', () => {
       stop: 'error',
       error: 'Overloaded',
       turn: null,
-      usage: null,
     })
     const { road } = scripted([overloaded, worked], [new Error('timeout'), { verdict: 'met', reason: 'ok' }])
     expect(await pursued(goal, road)).toBe('met')
   })
   test('pauses when the reader stops a turn', async () => {
     const goal = goalOf()
-    const stopped = (): Ended => ({ stop: 'stopped', turn: null, usage: null })
+    const stopped = (): Ended => ({ stop: 'stopped', turn: null })
     const { road } = scripted([stopped], [notYet('')])
     expect(await pursued(goal, road)).toBe('paused')
   })

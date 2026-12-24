@@ -18,7 +18,6 @@ const CLAUDE: Provider = { id: 'claude-code', kind: 'claude-code', name: '', mod
 const CODEX: Provider = { id: 'codex', kind: 'codex', name: '', model: '' }
 const answered = (text: string, stop: Ended['stop'] = 'end'): Ended => ({
   stop,
-  usage: null,
   turn: { id: 't', role: 'model', at: 0, parts: [{ kind: 'text', text }] },
 })
 function roads() {
@@ -121,7 +120,7 @@ describe('a helper', () => {
     const { made, runs } = roads()
     const started = await helpers.start(asked(parent('p5'), 'opus'), made)
     if ('refused' in started) throw new Error(started.refused)
-    runs[0]?.end({ stop: 'error', error: 'signed out', usage: null, turn: null })
+    runs[0]?.end({ stop: 'error', error: 'signed out', turn: null })
     expect(await helpers.wait(started.id, 1000)).toMatchObject({
       state: 'failed',
       error: 'signed out',
@@ -304,7 +303,7 @@ describe('a helper that ends', () => {
       if ('refused' in started) throw new Error(started.refused)
       expect(released).toEqual([])
       if (how === 'done') runs[0]?.end(answered('Two herons.'))
-      if (how === 'failed') runs[0]?.end({ stop: 'error', error: 'signed out', usage: null, turn: null })
+      if (how === 'failed') runs[0]?.end({ stop: 'error', error: 'signed out', turn: null })
       if (how === 'stopped') helpers.stop(started.id)
       expect(await helpers.wait(started.id, 1000)).toMatchObject({ state: how })
       expect(released).toEqual([started.id])

@@ -9,7 +9,7 @@ vi.mock('../store/chat.svelte', () => ({
     threadOf: () => null,
     loadModels: () => Promise.resolve([]),
     adopt: (thread: Thread) => world.adopted.push(thread),
-    turn: () => Promise.resolve({ stop: 'end', turn: null, usage: null }),
+    turn: () => Promise.resolve({ stop: 'end', turn: null }),
   },
 }))
 vi.mock('../commands/found', () => ({
