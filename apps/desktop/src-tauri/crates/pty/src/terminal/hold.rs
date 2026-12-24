@@ -1109,7 +1109,7 @@ pub mod tests {
         thread::sleep(Duration::from_secs(1));
         let left = stranger.try_wait().expect("its state").is_none();
         let kept = file.exists();
-        drop(lock);
+        lock.unlock().expect("let go of");
         assert!(end(&place, "far").is_err());
         let _ = stranger.kill();
         let _ = stranger.wait();
