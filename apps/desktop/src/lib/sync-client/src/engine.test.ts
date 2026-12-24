@@ -1730,6 +1730,51 @@ describe('the folder watcher', () => {
     ])
     expect(here.engine.entryAt(`${ROOT}/Goals.md`)?.id).toBe(PLAN)
   })
+  test('refuses a rename of a file whose own rename by the engine is not recorded yet (lxorb/orden-issues#2783)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const there = await device(account, 'd1')
+    const [plan, goals, mine] = ['Plan.md', 'Goals.md', 'Mine.md'].map((name) => `${ROOT}/${name}`) as [
+      string,
+      string,
+      string,
+    ]
+    await there.engine.moving(plan, goals, () => there.disk.move(plan, goals))
+    await there.engine.pass(SPACE)
+    const move = here.disk.move.bind(here.disk)
+    let refused: Promise<void> | undefined
+    here.disk.move = async (from: string, to: string) => {
+      await move(from, to)
+      refused ??= expect(here.engine.moving(goals, mine, () => move(goals, mine))).rejects.toThrow(ChangedSince)
+      await refused
+    }
+    await here.engine.pass(SPACE)
+    expect(refused).toBeDefined()
+    expect(here.engine.entryAt(goals)?.id).toBe(PLAN)
+    await here.engine.moving(goals, mine, () => move(goals, mine))
+    expect(here.engine.entryAt(mine)?.id).toBe(PLAN)
+  })
+  test('takes in a file put where another device’s note of that name has yet to come (lxorb/orden-issues#2763)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const there = await device(account, 'd1')
+    await there.disk.typed(`${ROOT}/Later.md`, 'theirs mk1z')
+    await there.engine.created(`${ROOT}/Later.md`, false, 'theirs mk1z')
+    await there.engine.pass(SPACE)
+    await here.disk.typed(`${ROOT}/Later.md`, 'mine mk2z')
+    const { say, stop } = await listening(here.engine)
+    await here.engine.pass(SPACE)
+    await say(created(`${ROOT}/Later.md`))
+    await here.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    stop()
+    const both = ['mine mk2z', 'theirs mk1z']
+    const { entries, texts } = await account.view()
+    const later = entries.filter((entry) => entry.name.startsWith('Later'))
+    expect(later.map((entry) => texts[entry.id]).sort()).toEqual(both)
+    const files = [...here.disk.files].filter(([path]) => path.startsWith(`${ROOT}/Later`))
+    expect(files.map(([, text]) => text).sort()).toEqual(both)
+  })
   test('says a rename another program made to everything kept by path (#1068)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')

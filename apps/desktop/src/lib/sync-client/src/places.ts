@@ -228,7 +228,16 @@ export class SpaceState {
     return one.startsWith(other) || other.startsWith(one)
   }
   unjudged(path: string): boolean {
-    return this.leftOver().some(([, one]) => touched(one).some((at) => this.meet(at, path)))
+    return this.leftOver().some(([, one]) => this.touches(one, path))
+  }
+  landing(path: string): boolean {
+    return !this.at(path) && [...this.doing.values()].some((one) => 'to' in one && this.key(one.to) === this.key(path))
+  }
+  changing(path: string): boolean {
+    return [...this.doing].some(([, one]) => this.touches(one, path))
+  }
+  private touches(one: Doing, path: string): boolean {
+    return touched(one).some((at) => this.meet(at, path))
   }
   private inTheWay(as: string, doing: Doing, own: ReadonlySet<string>): string | undefined {
     for (const [id, one] of this.doing) {
@@ -529,7 +538,8 @@ export class SpaceState {
   awaitedAt(path: string): EntryRow | null {
     for (const id of this.shownKeys().get(this.key(path)) ?? []) {
       const entry = this.entries.get(id)
-      if (entry?.kind === 'file' && !entry.local_path && entry.seq !== null && this.isLive(id)) return entry
+      if (!entry || entry.kind === 'folder' || entry.local_path || entry.seq === null) continue
+      if (this.isLive(id)) return entry
     }
     return null
   }

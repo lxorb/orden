@@ -145,7 +145,9 @@ export class Engine implements AskedEngine {
     for (const path of paths) {
       const placed = this.placed(path)
       await this.core.ended(placed?.space)
-      if (placed?.space.unjudged(placed.path)) throw new ChangedSince(path)
+      if (!placed) continue
+      const { space, path: at } = placed
+      if (space.unjudged(at) || space.landing(at)) throw new ChangedSince(path)
     }
   }
   entryAt(path: string) {
@@ -354,7 +356,7 @@ export class Engine implements AskedEngine {
     }
     if (folder && placed.space.folderAt(placed.path) !== undefined) return null
     const awaited = folder ? null : placed.space.awaitedAt(placed.path)
-    if (awaited && (await claimed(this.core, placed.space, awaited, placed.path))) return null
+    if (awaited && (await claimed(this.core, placed.space, awaited, placed.path, text))) return null
     if (!folder && (await this.heldPaper(path))) return null
     const id = await made(this.core, placed.space, {
       path: placed.path,
@@ -493,7 +495,9 @@ export class Engine implements AskedEngine {
   }
   async isNews(path: string): Promise<boolean> {
     await Promise.allSettled(this.comingBack)
-    return !this.ownWork(path) && !this.entryAt(path)
+    const placed = this.placed(path)
+    if (this.core.handOn(this.normed(path)) || placed?.space.changing(placed.path)) return false
+    return !this.entryAt(path)
   }
   private async inHand(
     placed: Placed | null,
