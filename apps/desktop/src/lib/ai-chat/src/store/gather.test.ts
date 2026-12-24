@@ -252,6 +252,18 @@ describe('words somebody else may have steered', () => {
       othersWrite.clear()
     }
   })
+  test('a selection of a draft is judged by the space the draft is for, whatever is shared beside it', async () => {
+    othersWrite.add('/notes/Work/Plan.md')
+    try {
+      const chip = { kind: 'selection' as const, id: 'selection', label: 'selection' }
+      const of = (home: string | null) =>
+        draftOf('what is this', [chip], 'auto', null, 'My words', HOME, { path: null, shared: null, home })
+      const drafts = await Promise.all(['home', 'work', null].map(of))
+      expect(drafts.map((one) => !!one.attachments[0]?.untrusted)).toEqual([false, true, true])
+    } finally {
+      othersWrite.clear()
+    }
+  })
   test('a chat that read words from outside goes marked', async () => {
     const draft = await draftOf(
       'what did it say?',

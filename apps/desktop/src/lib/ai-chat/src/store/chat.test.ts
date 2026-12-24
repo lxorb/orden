@@ -374,6 +374,15 @@ describe('the panel’s chats', () => {
     expect(deleted).toEqual([`home/${garden.id}`])
     expect(chat.heads.some((one) => one.id === garden.id)).toBe(false)
   })
+  test('read and delete a chat made after the list was read from its own space, not from the one in front', async () => {
+    const chat = await opened(['work', 'home'])
+    const late = await had('home', 'Made elsewhere', 1_000)
+    await chat.openThread(late.id)
+    expect(chat.thread?.title).toBe('Made elsewhere')
+    const later = await had('home', 'Made elsewhere too', 2_000)
+    await chat.remove(later.id)
+    expect(deleted).toEqual([`home/${later.id}`])
+  })
   test('take a task done with AI as one more, sent in its mode while the open one stays', async () => {
     const chat = await opened(['work', 'home'])
     const open = chat.thread

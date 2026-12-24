@@ -7,7 +7,7 @@ import { insideSpace, relativeTo, within, withinSpace } from '../../../platform/
 import { workspace } from '../../../workspace/src/api'
 import { threadCopy } from '../chat/threads'
 import { readOutside, sinceCompaction, textOf } from '../chat/transcript'
-import { fromOthers, fromOthersIn } from '../commands/found'
+import { fromOthers, fromOthersIn, rootOfSpace } from '../commands/found'
 import type { Attachment, Draft, Mode } from '../../../ai-providers/src/api'
 import { excerpt, retrieve } from '../retrieve'
 import { passageAttachments } from './citations'
@@ -21,14 +21,17 @@ const LISTED = 200
 export interface Picked {
   path: string | null
   shared: string | null
+  home?: string | null
 }
 async function pickedFromOthers(picked: Picked | null): Promise<boolean> {
   const active = workspace.active
-  const from = picked ?? (active ? { path: active.path, shared: active.note.shared } : null)
+  const from = picked ?? (active ? { path: active.path, shared: active.note.shared, home: active.note.home } : null)
   if (from?.shared != null) return true
   if (from?.path) return await fromOthers(from.path)
-  const open = workspace.activeSpace?.root
-  return !!open && (await fromOthersIn(open))
+  const home = from?.home ? rootOfSpace(from.home) : null
+  const maybe = home === null ? workspace.spaces.map(({ root }) => root) : [home]
+  const theirs = await Promise.all(maybe.map(fromOthersIn))
+  return theirs.includes(true)
 }
 export interface Front {
   path: string
@@ -47,9 +50,7 @@ async function markedFrom(one: Attachment | null, paths: readonly string[]): Pro
 }
 const agentsMay = (path: string) => protection.agentsMay(path)
 function agentsMayPicked(picked: Picked | null): boolean {
-  if (picked) return protection.agentsMay(picked.path)
-  const open = workspace.activeSpace?.root
-  return open ? protection.agentsMayAll(open) : !protection.any
+  return picked ? protection.agentsMay(picked.path) : protection.agentsMayAllOf()
 }
 export const chipsMay = (chips: readonly Mention[]) => chips.filter((one) => protection.agentsMay(one.from))
 export function aroundMay({ front, selection, picked = null }: Around, root: string | undefined): Around {

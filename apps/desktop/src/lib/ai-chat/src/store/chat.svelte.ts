@@ -222,8 +222,12 @@ class Chat implements Panel {
   pin(id: string, on = true): Promise<void> {
     return this.change(id, (thread) => putFields(thread, { pinned: on ? Date.now() : null }))
   }
-  private spaceOf(id: string): string {
-    return this.live.get(id)?.space ?? this.every.find((one) => one.id === id)?.space ?? this.space
+  spaceOf(id: string): string | null {
+    return this.list.spaceOf(id)
+  }
+  private async spaceFound(id: string): Promise<string | null> {
+    if (this.spaceOf(id) === null) await this.list.read()
+    return this.spaceOf(id)
   }
   private fresh(): Thread {
     const provider = providerForNew()
@@ -654,7 +658,7 @@ class Chat implements Panel {
     leaveWaiting(workspace.windowSlot, this.waitingMay())
   }
   private waitingMay(): Waiting[] {
-    return $state.snapshot(mayBeKept(this.waiting(), (chat) => this.spaceOf(chat)))
+    return $state.snapshot(mayBeKept(this.waiting(), (chat) => (chat ? this.spaceOf(chat) : this.space)))
   }
   private async wordsBack(heads: readonly Listed[]): Promise<string | undefined> {
     this.wordsLeft = false
@@ -1083,7 +1087,10 @@ class Chat implements Panel {
   }
   private async held(id = ''): Promise<Thread | null> {
     if (id && !this.live.has(id)) {
-      const read = await this.reads.read(id, () => latestThread(this.spaceOf(id), id))
+      const read = await this.reads.read(id, async () => {
+        const space = await this.spaceFound(id)
+        return space === null ? null : await latestThread(space, id)
+      })
       if (!read || isDeleted(id)) return null
       if (!this.live.has(id)) this.live.set(id, Object.assign(read, this.list.settled(read)))
     }
@@ -1122,7 +1129,9 @@ class Chat implements Panel {
       danger: true,
     })
     if (!sure) return
-    const deleting = deleteThread(this.spaceOf(id), id).then(
+    const space = await this.spaceFound(id)
+    if (space === null) return
+    const deleting = deleteThread(space, id).then(
       () => true,
       () => false,
     )
@@ -1190,7 +1199,7 @@ $effect.root(() => {
     untrack(() => chat.waitingSoon())
   })
 })
-answerThreadSpaces((id) => chat.threadOf(id)?.space ?? chat.every.find((one) => one.id === id)?.space ?? null)
+answerThreadSpaces((id) => chat.spaceOf(id))
 function spaceOfThread(thread: Thread): { id: string; root: string } | null {
   const { spaces, activeSpace } = workspace
   return (thread.space ? spaces.find((one) => one.id === thread.space) : activeSpace) ?? null

@@ -27,7 +27,7 @@ vi.mock('../../protect/src/api', () => ({
       return diary.locked
     },
     agentsMay: (path?: string | null) => path !== '/notes/Private/Diary.md',
-    agentsMayAll: () => !diary.locked,
+    agentsMayAllOf: () => !diary.locked,
   },
 }))
 const { answer } = await import('./answering')

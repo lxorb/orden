@@ -23,6 +23,9 @@ export class Listing {
     private readonly live: Map<string, Thread>,
     private readonly lives: Answers,
   ) {}
+  spaceOf(id: string): string | null {
+    return (this.live.get(id) ?? this.every.find((one) => one.id === id))?.space ?? null
+  }
   async read(): Promise<boolean> {
     const { spaces } = this
     const read = await this.onDisk(spaces)

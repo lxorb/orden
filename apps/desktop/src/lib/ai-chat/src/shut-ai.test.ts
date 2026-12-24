@@ -6,7 +6,7 @@ const sent: unknown[] = []
 vi.mock('../../protect/src/api', () => ({
   protection: {
     agentsMay: (path: string) => !path.startsWith('/notes/Work/Private'),
-    agentsMayAll: (path: string) => !'/notes/Work/Private'.startsWith(path),
+    agentsMayAllOf: () => false,
   },
 }))
 vi.mock('../../workspace/src/api', () => ({

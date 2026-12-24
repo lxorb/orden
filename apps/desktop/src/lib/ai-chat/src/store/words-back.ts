@@ -5,7 +5,7 @@ import type { Mention } from './mentions'
 import type { Queued } from './sends.svelte'
 import { takeWaiting, type Waiting } from './waiting'
 
-export const mayBeKept = (words: readonly Waiting[], spaceOf: (chat: string) => string): Waiting[] =>
+export const mayBeKept = (words: readonly Waiting[], spaceOf: (chat: string) => string | null): Waiting[] =>
   words.map(({ around, ...one }) => {
     const root = workspace.spaces.find((space) => space.id === spaceOf(one.chat))?.root
     return { ...one, chips: chipsMay(one.chips), ...(around ? { around: aroundMay(around, root) } : {}) }
