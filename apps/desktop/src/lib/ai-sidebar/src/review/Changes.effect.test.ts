@@ -45,7 +45,7 @@ test('an agent change to a protected note shows none of its words while the note
   expect(target.textContent).toContain('what nobody may read')
 })
 test('y and n answer the change that is lit though the agent made another above it', async () => {
-  const { review } = await import('../chat-parts')
+  const { review } = await import('../../../ai-chat/src/late')
   const kept = vi.spyOn(review, 'keep').mockReturnValue(undefined)
   const notes = writable(changed('one', 'two'))
   const read = fromStore(notes)

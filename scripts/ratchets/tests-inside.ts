@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { findModules, ROOT } from '../modules.mjs'
+import { findModules, LATE, ROOT } from '../modules.mjs'
 import { perFile } from '../per-file.mjs'
 
 interface Module {
@@ -32,7 +32,7 @@ export function count(): Record<string, number> {
   }
   const inside = (path: string) => {
     const home = modules.find((one) => `${path}/`.startsWith(`${one.dir}/src/`))
-    return home !== undefined && bare(path) !== bare(`${home.dir}/${home.api}`)
+    return home !== undefined && ![home.api, LATE].some((one) => bare(path) === bare(`${home.dir}/${one}`))
   }
   return perFile(
     ['*.ts', '*.js', '*.mjs', '*.svelte'],

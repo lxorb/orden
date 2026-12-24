@@ -115,10 +115,7 @@ const docs = {
   readNote: vi.fn((at: { path: string }) => Promise.resolve({ path: at.path, rev: 'r1', text: 'words' })),
   writeNote: vi.fn((_agent: unknown, at: { path: string }) => Promise.resolve({ path: at.path, rev: 'r2' })),
 }
-vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/agent-docs/src/api')>()),
-  agentDocs: { notes: docs },
-}))
+vi.mock('../src/lib/agent-docs/src/late', () => ({ notes: docs }))
 const { revOf } = await import('../src/lib/agent-docs/src/api')
 providePort('web.pages', { ...webPages(), addressOf: () => null })
 vi.mock('../src/lib/panes/src/api', async (original) => ({
