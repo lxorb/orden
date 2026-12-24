@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   names:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
       run:
@@ -17,18 +17,18 @@ jobs:
           mkdir sym && cd sym
           curl -fsS --retry 3 "https://cef-builds.spotifycdn.com/cef_binary_154.0.34%2Bg14c5a08%2Bchromium-154.0.8037.98_macosarm64_release_symbols.tar.bz2" -o s.tar.bz2
           tar xjf s.tar.bz2 && rm s.tar.bz2
-          find . -name "*.dSYM" -maxdepth 4
           dwarf="$(find . -path '*Chromium Embedded Framework.dSYM/Contents/Resources/DWARF/*' -type f | head -1)"
-          dwarfdump --uuid "$dwarf"
-          while IFS= read -r line; do
-            case "$line" in
-              "# "*) echo "$line" ;;
-              "C "*) a=$(cut -d' ' -f2 <<<"$line"); echo "$a" >> all; echo "@ $a" ;;
-              *) echo "  $line" ;;
-            esac
-          done < ../scripts/frames.txt > shape
-          sort -u all > one
-          atos -i -o "$dwarf" -arch arm64 -l 0x116f74000 -f one -d '|' > names 2>/dev/null || true
-          head -3 names
-          echo "=== NAMES"
-          while IFS= read -r a; do echo "NAME $a $(atos -i -o "$dwarf" -arch arm64 -l 0x116f74000 "$a" 2>/dev/null | tr '\n' '~' | cut -c1-900)"; done < one
+          ls -la "$dwarf"; ls /usr/bin/llvm-symbolizer* /usr/lib/llvm-*/bin/llvm-symbolizer || true
+          tool="$(ls /usr/lib/llvm-*/bin/llvm-symbolizer | tail -1)"
+          grep '^C ' ../scripts/frames.txt | cut -d' ' -f2 | sort -u > one
+          while IFS= read -r a; do echo "$a"; done < one | python3 -c "
+          import sys
+          for l in sys.stdin: print(hex(int(l,16)-0x116f74000-1))" > off
+          "$tool" --obj="$dwarf" --inlines --functions=linkage --demangle --output-style=JSON < off > out.json
+          python3 - <<'P'
+          import json
+          one=[l.strip() for l in open('one')]
+          for a,l in zip(one,open('out.json')):
+              d=json.loads(l)
+              print('NAME',a,'~'.join(f"{s['FunctionName'][:160]} ({s['FileName'].split('/src/')[-1][-70:]}:{s['Line']})" for s in d.get('Symbol',[]))[:1500])
+          P
