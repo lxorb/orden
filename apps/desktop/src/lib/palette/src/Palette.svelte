@@ -1,55 +1,45 @@
 <script lang="ts">
-  import {
-    OUTLINE_MARK,
-    GRAPH_MARK,
-    SEARCH_MARK,
-    recentFirst,
-    layer,
-    UnsavedDot,
-    viewport,
-    scrollbar,
-    Lit,
-  } from '../../ui-kit/src/api'
   import { tick, untrack } from 'svelte'
-  import { Caps } from '../../keytip/src/api'
   import { cubicOut } from 'svelte/easing'
-  import type { EditorView } from '@orden/editor'
   import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
   import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
   import Server from 'lucide/dist/esm/icons/server.mjs'
+  import { type PaletteHost, paletteKind, webPages } from '@orden/contracts'
+  import type { EditorView } from '@orden/editor'
+  import { visitKey } from '@orden/scan/visits'
   import { paletteCommands } from '../../commands/src/api'
-  import { Mascot } from '../../mascot/src/api'
-  import { fileMark } from '../../marks/src/api'
-  import { FileMark } from '../../marks/src/api'
-  import { Icon } from '../../glyphs/src/api'
-  import { links } from '../../link-index/src/api'
-  import { shownName } from '../../platform/src/api'
-  import { browse, RECENT } from './browse'
-  import { candidates, headingCandidates, resting, rowKey, litName, type World } from './kinds'
-  import { lineAsked, modeOf } from './mode'
-  import { choose, type Hands } from './choose'
-  import { makeable, typedAddress, withOffers } from './offers'
-  import { pieces } from '../../matching/src/api'
-  import { frecency, MOST_PLACES, ranked } from '../../matching/src/api'
-  import type { OpenTab, Row } from './rows'
   import { isDraft, scanHeadings } from '../../documents/src/api'
-  import { pageLock } from '../../page-lock/src/api'
-  import { lookOf } from './trying'
   import { hiddenKinds } from '../../gates/src/api'
-  import { relativeTo, samePath } from '../../platform/src/api'
-  import { SpaceMark, TabMark } from '../../marks/src/api'
-  import { theme } from '../../theme/src/api'
+  import { Icon } from '../../glyphs/src/api'
+  import { Caps } from '../../keytip/src/api'
+  import { links } from '../../link-index/src/api'
+  import { FileMark, SpaceMark, TabMark } from '../../marks/src/api'
+  import { Mascot } from '../../mascot/src/api'
+  import { frecency, MOST_PLACES, pieces, ranked } from '../../matching/src/api'
+  import { pageLock } from '../../page-lock/src/api'
+  import { fade, isDesktop, LAYER, relativeTo, samePath, scale } from '../../platform/src/api'
   import { canWriteAt } from '../../sharing/src/api'
-  import { joinPath } from '../../platform/src/api'
-  import { trap } from '../../ui-controls/src/api'
-  import { isDesktop } from '../../platform/src/api'
-  import { type PaletteHost, paletteKind, searching, webPages } from '@orden/contracts'
-  import { shownAddress, visitKey } from '@orden/scan/visits'
-  import { paletteWords, workspace, middleOpens } from '../../workspace/src/api'
-  import { fade, LAYER, scale } from '../../platform/src/api'
-  import { wholeRows } from './whole-rows'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { distinct, keepScope, keptScope, type Scope } from './scope'
+  import { theme } from '../../theme/src/api'
+  import { trap } from '../../ui-controls/src/api'
+  import {
+    GRAPH_MARK,
+    layer,
+    Lit,
+    OUTLINE_MARK,
+    recentFirst,
+    scrollbar,
+    SEARCH_MARK,
+    UnsavedDot,
+    viewport,
+  } from '../../ui-kit/src/api'
+  import { middleOpens, paletteWords, workspace } from '../../workspace/src/api'
+  import { browse, RECENT } from './browse'
+  import { choose, lookOf } from './choose'
+  import { candidates, headingCandidates, type OpenTab, resting, type Row, type World } from './kinds'
+  import { lineAsked, modeOf, scope } from './mode'
+  import { makeable, withOffers } from './offers'
+  import { wholeRows } from './whole-rows'
 
   /* eslint-disable prefer-const -- `open` is bindable, and a $props() pattern cannot be split */
   let {
@@ -64,24 +54,16 @@
   /* eslint-enable prefer-const */
   let query = $state('')
   let input = $state<HTMLInputElement>()
-  const asked = $derived(modeOf(query))
-  const mode = $derived(asked.mode)
-  const term = $derived(asked.term)
+  const { mode, term } = $derived(modeOf(query))
   const browses = $derived(!viewport.touch)
   const visits = paletteKind('visits')
   let forgotten = $state(0)
   const commands = $derived(open ? paletteCommands(view) : [])
-  const settingRows = $derived(open ? paletteKind('settings').rows(view) : [])
-  let scope = $state<Scope>('all')
-  $effect(() => {
-    if (open) untrack(() => (scope = keptScope()))
-  })
   const spaced = $derived(workspace.shownSpaces.length > 1)
-  const onlyHere = $derived(spaced && scope === 'here')
-  const marksSpaces = $derived(spaced && scope === 'all')
+  const onlyHere = $derived(spaced && scope.value === 'here')
+  const marksSpaces = $derived(spaced && !onlyHere)
   function flipScope() {
-    scope = scope === 'all' ? 'here' : 'all'
-    keepScope(scope)
+    scope.change((now) => (now === 'all' ? 'here' : 'all'))
     input?.focus()
   }
   const tabs = $derived(
@@ -92,17 +74,10 @@
       return [{ id: tab.id, kind: tab.kind, path: tab.path, shown: tab.shown, url, space }]
     }),
   )
-  const root = $derived(workspace.activeSpace?.root ?? null)
+  const root = $derived(workspace.activeSpace?.root ?? '')
   $effect(() => {
     if (open && marksSpaces) untrack(() => workspace.spaceFiles.want())
   })
-  const elsewhere = $derived(
-    marksSpaces
-      ? workspace.spaceFiles.all
-          .filter((one) => one.space.id !== workspace.activeSpaceId)
-          .map((one) => ({ root: one.space.root, files: one.files }))
-      : [],
-  )
   let hosts = $state.raw<readonly PaletteHost[]>([])
   $effect(() => {
     if (!open || !isDesktop) return
@@ -114,7 +89,7 @@
     if (!open) return null
     follows(forgotten)
     return {
-      root: root ?? '',
+      root,
       files: workspace.shownFiles,
       tabs,
       active: workspace.activeTabId,
@@ -123,162 +98,101 @@
       bookmarks: workspace.bookmarks.list,
       commands,
       pages: browses ? visits.list() : [],
-      settings: settingRows,
+      settings: paletteKind('settings').rows(view),
       hosts,
       worth: (key) => frecency.worth(key),
       now: Date.now(),
       addressOf: (path) => links.shortcutOf(path),
-      elsewhere,
+      elsewhere: marksSpaces
+        ? workspace.spaceFiles.all
+            .filter((one) => one.space.id !== workspace.activeSpaceId)
+            .map((one) => ({ root: one.space.root, files: one.files }))
+        : [],
     }
   })
   const all = $derived(world ? candidates(world) : [])
-  const offered = $derived.by(() => {
-    const whole = term.trim().toLowerCase()
-    return all.filter(
-      ({ item }) =>
-        item.kind !== 'note' ||
-        archivedAt(item.entry.path) === null ||
-        shownName(item.entry.name).toLowerCase() === whole,
-    )
-  })
-  function archivedAt(path: string): string | null {
+  const offered = $derived(
+    all.filter(
+      ({ item }) => item.kind !== 'note' || !isArchived(item.path) || item.label.toLowerCase() === term.toLowerCase(),
+    ),
+  )
+  function isArchived(path: string): boolean {
     const holding = workspace.rootHolding(path)
-    return holding === null ? null : workspace.archive.coverIn(holding, path)
+    return holding !== null && workspace.archive.coverIn(holding, path) !== null
   }
   const writing = $derived(workspace.active?.kind === 'note' ? view : undefined)
   const wantsHeadings = $derived(mode === 'headings' || (mode === 'everything' && term.length >= 3))
-  const headings = $derived(open && wantsHeadings && writing ? scanHeadings(writing.state.doc.toString()) : [])
-  const headingRows = $derived(headingCandidates(headings, mode === 'headings'))
-  const taken = $derived(new Set(workspace.files.map((one) => relativeTo(root ?? '', one.path).toLowerCase())))
+  const headings = $derived(
+    headingCandidates(
+      open && wantsHeadings && writing ? scanHeadings(writing.state.doc.toString()) : [],
+      mode === 'headings',
+    ),
+  )
+  const taken = $derived(new Set(workspace.files.map((one) => relativeTo(root, one.path).toLowerCase())))
   const makes = $derived(
     mode === 'everything' && root && hiddenKinds.offers('note') && canWriteAt(root) ? makeable(term, taken) : null,
   )
-  const address = $derived.by(() => {
-    const url = browses && mode === 'everything' ? typedAddress(term) : null
-    return url ? { url, shown: shownAddress(url) } : null
-  })
-  function commandRows(): Row[] {
-    const list = all.filter((one) => one.kind === 'command')
-    if (term) return ranked(term, list)
-    const lately = frecency.latest('command:', 8)
-    return recentFirst(list, lately, (one) => one.key ?? '').map((one) => one.item)
-  }
-  function hostRows(): Row[] {
-    const list = all.filter((one) => one.kind === 'host')
-    const found = term ? ranked(term, list) : list.map((one) => one.item)
-    const offer = paletteKind('hosts').wanted(term)
-    return offer ? [...found, { kind: 'connect', ...offer }] : found
-  }
-  const browsed = $derived(
-    mode === 'everything' && !term && world
-      ? browse(
-          resting(offered, world, (key) => frecency.last(key), RECENT),
-          commands,
-        )
-      : null,
-  )
-  const listed = $derived.by((): Row[] => {
-    if (mode === 'commands') return commandRows()
-    if (mode === 'hosts') return hostRows()
-    if (mode === 'headings') return ranked(term, headingRows, MOST_PLACES)
+  const results = $derived.by((): Row[] => {
+    if (!world) return []
+    if (mode === 'commands') {
+      const list = all.filter((one) => one.kind === 'command')
+      return ranked(
+        term,
+        term ? list : recentFirst(list, frecency.latest('command:', 8), (one) => one.key ?? ''),
+        term ? undefined : Infinity,
+      )
+    }
+    if (mode === 'hosts') {
+      const found = ranked(
+        term,
+        all.filter((one) => one.kind === 'host'),
+        Infinity,
+      )
+      const offer = paletteKind('hosts').wanted(term)
+      if (!offer) return found
+      return [...found, { name: 'connect', key: null, kind: 'connect', label: offer.said, wanted: offer.wanted }]
+    }
+    if (mode === 'headings') return ranked(term, headings, MOST_PLACES)
     if (mode === 'line') {
       const line = writing ? lineAsked(term, writing.state.doc.lines) : null
       if (line === null || !writing) return []
-      const text = writing.state.doc.line(line + 1).text.trim()
-      return [{ kind: 'place', line, text, depth: 0, hint: String(line + 1) }]
+      const label = writing.state.doc.line(line + 1).text.trim()
+      return [{ name: 'place', key: null, kind: 'place', label, line, hint: String(line + 1) }]
     }
-    if (!term) return browsed?.rows ?? []
-    return withOffers(ranked(term, [...offered, ...headingRows]), term, address, makes)
+    return term
+      ? withOffers(ranked(term, [...offered, ...headings]), term, browses, makes)
+      : browse(
+          resting(offered, world, (key) => frecency.last(key), RECENT),
+          commands,
+        )
   })
-  const results = $derived(browsed ? listed : distinct(listed, shownAs))
-  const lit = new Lit(() => results, litName)
-  const spaceWith = (id: string | null) => workspace.spaces.find((one) => one.id === id) ?? null
-  const spaceAt = (path: string) => {
-    const root = workspace.rootHolding(path)
-    return root === null ? null : (workspace.spaces.find((one) => samePath(one.root, root)) ?? null)
-  }
+  const lit = new Lit(
+    () => results,
+    (row) => row.name,
+  )
   function fromOf(row: Row) {
     if (!marksSpaces) return null
-    if (row.kind === 'note') return spaceAt(row.entry.path)
-    if (row.kind === 'tab') return spaceWith(row.tab.space)
-    if (row.kind === 'bookmark') return row.path === null ? null : spaceAt(row.path)
-    if (row.kind !== 'place' || !workspace.active) return null
-    return spaceWith(workspace.spaceOf(workspace.active.note))
+    const { active, spaces } = workspace
+    const at = row.path === undefined ? null : workspace.rootHolding(row.path)
+    if (at !== null) return spaces.find((one) => samePath(one.root, at)) ?? null
+    const id =
+      row.kind === 'tab' ? row.tab.space : row.kind === 'place' && active ? workspace.spaceOf(active.note) : null
+    return spaces.find((one) => one.id === id) ?? null
   }
-  function shownAs(row: Row): string {
-    const facts = [label(row), whereOf(row) ?? '', fromOf(row)?.id ?? '']
-    return facts.join('\n')
+  function whereOf(row: Row): string | null | undefined {
+    const plain = row.shared === false && (!term || pieces(row.label, term).some((one) => one.hit))
+    return plain ? null : row.where
   }
-  function label(row: Row): string {
-    switch (row.kind) {
-      case 'command':
-        return row.command.label
-      case 'note':
-        return shownName(row.entry.name)
-      case 'tab':
-        return row.tab.shown
-      case 'bookmark':
-        return row.label
-      case 'page':
-        return row.title
-      case 'setting':
-        return row.setting.label
-      case 'make':
-        return shownName(row.make.name)
-      case 'address':
-        return row.address
-      case 'place':
-        return row.text
-      case 'host':
-        return row.host.name
-      case 'group':
-        return row.group
-      case 'connect':
-        return row.said
-    }
-  }
-  function whereOf(row: Row): string | null {
-    switch (row.kind) {
-      case 'note':
-      case 'tab': {
-        const byName = pieces(label(row), term).some((one) => one.hit)
-        return row.folder && (row.shared || (term && !byName)) ? row.folder : null
-      }
-      case 'bookmark':
-        return row.note
-      case 'page':
-        return row.title === row.address ? null : row.address
-      case 'setting':
-        return row.setting.where
-      case 'make':
-        return row.make.folder || null
-      case 'host':
-        return row.host.detail
-      case 'group':
-        return 'Open all'
-      case 'command':
-      case 'place':
-      case 'address':
-      case 'connect':
-        return null
-    }
-  }
-  function hintOf(row: Row): string | null {
-    if (row.kind === 'command') return row.command.hint ?? null
-    return row.kind === 'place' ? row.hint : null
+  function drawnOf(row: Row): string | null {
+    if (row.kind === 'place') return OUTLINE_MARK
+    if (row.kind !== 'bookmark' || row.file) return null
+    return row.mark.kind === 'graph' ? GRAPH_MARK : SEARCH_MARK
   }
   const dimmed = (row: Row) => row.kind === 'command' && row.command.disabled === true
-  const tabOf = (row: Extract<Row, { kind: 'tab' }>) => workspace.shownTabs.find((one) => one.id === row.tab.id)
-  const unsavedTab = (row: Extract<Row, { kind: 'tab' }>) => {
-    const tab = tabOf(row)
-    return tab !== undefined && (isDraft(tab.note) || pageLock.strayed(tab))
-  }
-  const follows = (_value: unknown) => undefined
+  const follows = (..._values: unknown[]) => undefined
   const listing = $derived(open && results.length > 0)
   $effect(() => {
-    follows(term)
-    follows(mode)
-    follows(listing)
+    follows(term, mode, listing)
     untrack(() => lit.set(0))
   })
   $effect(() => {
@@ -299,64 +213,29 @@
     list?.querySelector('.orden-row.is-lit')?.scrollIntoView({ block: 'nearest' })
   })
   let trying = false
-  function wear(row: Row | undefined) {
-    const look = lookOf(row, theme.kept)
-    if (look) {
-      trying = true
-      theme.preview(look.id, look.scheme, look.accent)
-    } else if (trying) {
-      const kept = theme.kept
-      theme.preview(kept.id, kept.scheme, kept.accent)
-      trying = false
-    }
-  }
   $effect(() => {
     const row = open ? lit.row : undefined
-    untrack(() => wear(row))
+    untrack(() => {
+      const look = lookOf(row, theme.kept)
+      if (!look && !trying) return
+      trying = look !== null
+      const { id, scheme, accent } = look ?? theme.kept
+      theme.preview(id, scheme, accent)
+    })
   })
   const opensTab = (row: Row) =>
-    row.kind === 'note' ||
-    row.kind === 'tab' ||
-    row.kind === 'page' ||
-    row.kind === 'address' ||
+    ['note', 'tab', 'page', 'address'].includes(row.kind) ||
     (row.kind === 'bookmark' && (row.mark.kind === 'heading' || row.mark.kind === 'block'))
-  const hands: Hands = {
-    openEntry: (path, how) => void workspace.openEntry(path, how),
-    openAside: (path) => void workspace.openAside(path),
-    openPage: (url, ask) => {
-      const opened = workspace.openPage(url, ask)
-      if (opened) visits.opened(opened, term, url)
-    },
-    openHere: (tab, how) => workspace.openHere(tab, how),
-    openAtHeading: (path, heading, how) => void workspace.openAtHeading(path, heading, how),
-    openAtBlock: (target, how) => void workspace.openAtBlock(target, how),
-    revealFolder: (path) => workspace.revealFolder(path),
-    searchFor: (words) => searching()?.show(words),
-    openGraph: (view) => {
-      workspace.graphSettings.take(view)
-      workspace.openGraph()
-    },
-    showSetting: (section, label) => paletteKind('settings').show(section, label),
-    make: (note) => {
-      if (root) void workspace.createNote(note.folder ? joinPath(root, note.folder) : root, note.name)
-    },
-    goto: (line) => ongoto?.(line),
-    openHost: (id) => paletteKind('hosts').open(id),
-    openHosts: (ids) => paletteKind('hosts').openAll(ids),
-    connect: (wanted) => paletteKind('hosts').connect(wanted),
-  }
   function pick(row: Row, press?: KeyboardEvent | MouseEvent) {
-    if (lookOf(row, theme)) trying = false
-    const chosen = choose(row, press, hands)
+    const chosen = choose(row, press, term, ongoto)
     if (chosen === 'nothing') return
-    const key = row.kind === 'note' ? null : rowKey(row)
-    if (key) frecency.use(key)
+    if (row.key && row.kind !== 'note') frecency.use(row.key)
     if (chosen === 'close') dismiss()
   }
   function forget(row: Row, key: string) {
     frecency.forget(key)
-    if (row.kind === 'note') workspace.device.unremember(row.entry.path)
-    if (row.kind === 'tab' && row.tab.path) workspace.device.unremember(row.tab.path)
+    const path = row.kind === 'note' ? row.path : row.kind === 'tab' && row.tab.path
+    if (path) workspace.device.unremember(path)
     if (row.kind === 'page') visits.forget(row.url)
     forgotten++
   }
@@ -372,49 +251,25 @@
     query = ''
   }
   $effect(() => layer(open, dismiss))
-  function spend(event: KeyboardEvent) {
-    event.preventDefault()
-    event.stopPropagation()
+  function act(event: KeyboardEvent): (() => unknown) | undefined {
+    const { key, ctrlKey, metaKey, shiftKey, altKey } = event
+    const { row } = lit
+    if (shortcuts.pressed('palette.scope', event)) return () => spaced && flipScope()
+    if (key === 'ArrowDown' || (key === 'n' && ctrlKey)) return () => lit.step('ArrowDown')
+    if (key === 'ArrowUp' || (key === 'p' && ctrlKey)) return () => lit.step('ArrowUp')
+    if (key === 'Home' && (ctrlKey || metaKey)) return () => lit.set(0)
+    if (key === 'End' && (ctrlKey || metaKey)) return () => lit.set(results.length - 1)
+    if (key === 'Delete' && shiftKey && row) return () => row.key && lit.past(() => forget(row, row.key ?? ''))
+    if (key !== 'Enter') return
+    if (shiftKey && !ctrlKey && !metaKey && !altKey && makes) return () => pick(makes)
+    return row && (() => pick(row, event))
   }
   function onKeydown(event: KeyboardEvent) {
-    if (shortcuts.pressed('palette.scope', event)) {
-      spend(event)
-      if (spaced) flipScope()
-      return
-    }
-    if (event.key === 'ArrowDown' || (event.key === 'n' && event.ctrlKey)) {
-      spend(event)
-      lit.step('ArrowDown')
-      return
-    }
-    if (event.key === 'ArrowUp' || (event.key === 'p' && event.ctrlKey)) {
-      spend(event)
-      lit.step('ArrowUp')
-      return
-    }
-    if ((event.key === 'Home' || event.key === 'End') && (event.ctrlKey || event.metaKey)) {
-      spend(event)
-      lit.set(event.key === 'Home' ? 0 : results.length - 1)
-      return
-    }
-    if (event.key === 'Delete' && event.shiftKey) {
-      const chosen = lit.row
-      const key = chosen && rowKey(chosen)
-      if (chosen) spend(event)
-      if (key) void lit.past(() => forget(chosen, key))
-      return
-    }
-    if (event.key !== 'Enter') return
-    if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && makes) {
-      spend(event)
-      pick({ kind: 'make', make: makes })
-      return
-    }
-    const chosen = lit.row
-    if (chosen) {
-      spend(event)
-      pick(chosen, event)
-    }
+    const run = act(event)
+    if (!run) return
+    event.preventDefault()
+    event.stopPropagation()
+    run()
   }
 </script>
 
@@ -453,7 +308,7 @@
           type="button"
           class="orden-chip scope"
           {@attach shortcuts.tip('Search all spaces or only this one', 'palette.scope')}
-          onclick={flipScope}>{scope === 'here' ? 'Only this space' : 'All spaces'}</button
+          onclick={flipScope}>{onlyHere ? 'Only this space' : 'All spaces'}</button
         >
       {/if}
       {#if viewport.touch}
@@ -470,12 +325,15 @@
         role="listbox"
         aria-label="Search notes and commands"
       >
-        {#each results as row, index (`${row.kind}:${label(row)}:${index}`)}
+        {#each results as row, index (row.name)}
           {@const where = whereOf(row)}
           {@const from = fromOf(row)}
-          {@const hint = hintOf(row)}
-          {@const head = browsed?.heads.get(index)}
-          {#if head}<li role="none" class="orden-section">{head}</li>{/if}
+          {@const drawn = drawnOf(row)}
+          {@const setting = row.kind === 'setting' ? row.setting : null}
+          {@const quiet = row.kind === 'command' || row.kind === 'make'}
+          {@const colour = row.kind === 'host' && row.host.colour}
+          {@const tab = row.kind === 'tab' && workspace.shownTabs.find((one) => one.id === row.tab.id)}
+          {#if row.head}<li role="none" class="orden-section">{row.head}</li>{/if}
           <li role="none">
             <button
               class="orden-row"
@@ -486,62 +344,47 @@
               aria-disabled={dimmed(row) ? 'true' : undefined}
               class:is-lit={index === lit.at}
               class:dim={dimmed(row)}
-              style:--depth={row.kind === 'place' ? row.depth : 0}
+              style:--depth={row.depth ?? 0}
               onmousemove={() => lit.set(index)}
               onclick={(event) => pick(row, event)}
               use:middleOpens={(event) => opensTab(row) && pick(row, event)}
             >
-              {#if row.kind === 'command'}
-                {#if row.command.checked}
-                  <span class="mark tick">✓</span>
-                {:else}
-                  <span class="mark quiet"><Icon icon={null} fallback={ChevronRight} /></span>
-                {/if}
-              {:else if row.kind === 'note'}
-                <FileMark mark={fileMark(row.entry.name)} path={row.entry.path} />
+              {#if row.kind === 'command' && row.command.checked}
+                <span class="mark tick">✓</span>
               {:else if row.kind === 'tab'}
-                {@const tab = tabOf(row)}
                 {#if tab}<TabMark {tab} />{:else}<span class="mark"></span>{/if}
-              {:else if row.kind === 'bookmark'}
-                {#if row.file}
-                  <FileMark mark={row.file} path={row.path ?? undefined} />
-                {:else}
-                  <svg class="mark drawn" viewBox="0 0 13 13"
-                    ><path d={row.mark.kind === 'graph' ? GRAPH_MARK : SEARCH_MARK} /></svg
-                  >
-                {/if}
-              {:else if row.kind === 'page' || row.kind === 'address'}
-                <FileMark mark="web" url={row.url} />
-              {:else if row.kind === 'setting'}
-                <svg class="mark drawn" viewBox="0 0 16 16"><path d={row.setting.icon} /></svg>
-              {:else if row.kind === 'place'}
-                <svg class="mark drawn" viewBox="0 0 13 13"><path d={OUTLINE_MARK} /></svg>
-              {:else if row.kind === 'make'}
-                <span class="mark quiet"><Icon icon={null} fallback={FilePlus} /></span>
-              {:else if row.kind === 'host' || row.kind === 'connect' || row.kind === 'group'}
-                {@const colour = row.kind === 'host' ? row.host.colour : null}
-                <span class="mark" style:color={colour ? `var(--canvas-${colour})` : undefined}
-                  ><Icon icon={null} fallback={Server} /></span
+              {:else if row.file}
+                <FileMark mark={row.file} path={row.path} url={row.url} />
+              {:else if setting}
+                <svg class="mark drawn" viewBox="0 0 16 16"><path d={setting.icon} /></svg>
+              {:else if drawn}
+                <svg class="mark drawn" viewBox="0 0 13 13"><path d={drawn} /></svg>
+              {:else}
+                <span class="mark" class:quiet style:color={colour ? `var(--canvas-${colour})` : undefined}
+                  ><Icon
+                    icon={null}
+                    fallback={row.kind === 'command' ? ChevronRight : row.kind === 'make' ? FilePlus : Server}
+                  /></span
                 >
               {/if}
               <span class="orden-row-label" dir="auto"
-                >{#each pieces(label(row), mode === 'everything' || mode === 'commands' || mode === 'headings' || mode === 'hosts' ? term : '') as piece, at (at)}{#if piece.hit}<b
+                >{#each pieces(row.label, mode === 'line' ? '' : term) as piece, at (at)}{#if piece.hit}<b
                       >{piece.text}</b
                     >{:else}{piece.text}{/if}{/each}</span
               >
-              {#if row.kind === 'tab' && unsavedTab(row)}<UnsavedDot />{/if}
+              {#if tab && (isDraft(tab.note) || pageLock.strayed(tab))}<UnsavedDot />{/if}
               {#if where}<span class="where">{where}</span>{/if}
               {#if from}<span class="where from"
                   ><span><SpaceMark id={from.id} name={from.name} /></span>{from.name}</span
                 >{/if}
-              {#if row.kind === 'setting' && row.setting.switched() !== null}
+              {#if setting && setting.switched() !== null}
                 <span class="flip" aria-hidden="true"
-                  ><span class="orden-switch" class:on={row.setting.switched()}></span></span
+                  ><span class="orden-switch" class:on={setting.switched()}></span></span
                 >
-              {:else if row.kind === 'setting' && row.setting.value()}
-                <span class="value">{row.setting.value()}</span>
-              {:else if hint && !viewport.touch}
-                <Caps shown={hint} />
+              {:else if setting?.value()}
+                <span class="value">{setting.value()}</span>
+              {:else if row.hint && !viewport.touch}
+                <Caps shown={row.hint} />
               {/if}
             </button>
           </li>

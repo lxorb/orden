@@ -1,186 +1,113 @@
-import { describe, expect, test } from 'vitest'
-import { choose, type Hands } from './choose'
-import type { Row } from './rows'
-import { command, file, ROOT, setting, tab } from './world.fixture'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { registered, registerPaletteKind } from '@orden/contracts'
+import { workspace } from '../../workspace/src/api'
+import { choose, lookOf } from './choose'
+import { candidates, type Row, type World } from './kinds'
+import { command, file, ROOT, setting, tab, world } from './world.fixture'
 
-function hands(): { asked: string[]; hands: Hands } {
-  const asked: string[] = []
-  const say =
-    (what: string) =>
-    (...args: unknown[]) =>
-      void asked.push(`${what} ${JSON.stringify(args)}`)
-  return {
-    asked,
-    hands: {
-      openEntry: say('open'),
-      openAside: say('aside'),
-      openPage: say('page'),
-      openHere: say('here'),
-      openAtHeading: say('heading'),
-      openAtBlock: say('block'),
-      revealFolder: say('folder'),
-      searchFor: say('search'),
-      openGraph: say('graph'),
-      showSetting: say('setting'),
-      make: say('make'),
-      goto: say('goto'),
-      openHost: say('host'),
-      openHosts: say('hosts'),
-      connect: say('connect'),
-    },
+let asked: string[] = []
+const say =
+  <T>(what: string, answer?: T) =>
+  (...args: unknown[]) => {
+    asked.push(`${what} ${args.map((one) => JSON.stringify(one)).join(' ')}`.trim())
+    return answer as T
   }
-}
-const key = (held: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {}) => ({
-  ctrlKey: held.ctrl ?? false,
-  metaKey: false,
-  shiftKey: held.shift ?? false,
-  altKey: held.alt ?? false,
+registerPaletteKind('visits', () =>
+  Promise.resolve({ list: () => [], forget: () => undefined, opened: say<undefined>('visited') }),
+)
+registerPaletteKind('settings', () => Promise.resolve({ rows: () => [], show: say<undefined>('setting') }))
+registerPaletteKind('hosts', () =>
+  Promise.resolve({
+    list: () => Promise.resolve([]),
+    wanted: () => null,
+    open: say<undefined>('host'),
+    openAll: say<undefined>('hosts'),
+    connect: say<undefined>('connect'),
+  }),
+)
+await registered()
+beforeEach(() => {
+  asked = []
+  vi.spyOn(workspace, 'openEntry').mockImplementation(say('open', Promise.resolve()))
+  vi.spyOn(workspace, 'openAside').mockImplementation(say('aside', Promise.resolve()))
+  vi.spyOn(workspace, 'openPage').mockImplementation(say('page', 'w9'))
+  vi.spyOn(workspace, 'openHere').mockImplementation(say('here'))
+  vi.spyOn(workspace, 'openAtHeading').mockImplementation(say('heading', Promise.resolve()))
 })
-const NOTE: Row = { kind: 'note', entry: file('Plan.md'), folder: null, shared: false }
-describe('choosing a note', () => {
-  test('opens it in front with Enter', () => {
-    const { asked, hands: with_ } = hands()
-    expect(choose(NOTE, key(), with_)).toBe('close')
-    expect(asked).toEqual([`open ["${ROOT}/Plan.md",{}]`])
+afterEach(() => vi.restoreAllMocks())
+const PLAIN = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }
+const BEHIND = { ...PLAIN, ctrlKey: true }
+const FRONT = { ...BEHIND, shiftKey: true }
+const rowOf = (more: Partial<World>): Row => candidates(world(more)).map((one) => one.item)[0]!
+const goto = say<undefined>('goto')
+const chose = (row: Row, press = PLAIN) => choose(row, press, 'typed', goto)
+describe('choosing', () => {
+  const plan = `"${ROOT}/Plan.md"`
+  const url = 'https://svelte.dev/'
+  const note = rowOf({ files: [file('Plan.md')] })
+  const open = rowOf({ tabs: [tab('t1', 'Plan', { path: `${ROOT}/Plan.md` })] })
+  const page = rowOf({ tabs: [tab('w1', 'Svelte', { kind: 'web', url })] })
+  const graph = rowOf({ tabs: [tab('g1', 'Graph', { kind: 'graph' })] })
+  const visited = rowOf({ pages: [{ url, title: 'Svelte', visits: 1, typed: 0, last: 0 }] })
+  const heading = candidates(
+    world({ files: [file('Plan.md')], bookmarks: [{ kind: 'heading', path: 'Plan.md', text: 'Goals' }] }),
+  )[1]!.item
+  test.each([
+    ['a note', note, PLAIN, `open ${plan} {}`],
+    ['a note with Ctrl', note, BEHIND, `open ${plan} {"activate":false,"beside":true}`],
+    ['a note with Ctrl and Shift', note, FRONT, `open ${plan} {"beside":true}`],
+    ['a note with Ctrl and Alt', note, { ...BEHIND, altKey: true }, `aside ${plan}`],
+    ['a note with the middle button', note, { ...PLAIN, button: 1 }, `open ${plan} {"activate":false,"beside":true}`],
+    ['an open tab', open, PLAIN, 'here "t1" {}'],
+    ['an open tab with Ctrl', open, BEHIND, `open ${plan} {"activate":false,"beside":true}`],
+    ['a bookmarked heading', heading, BEHIND, 'heading "Plan.md" "Goals" {"activate":false,"beside":true}'],
+    ['a tab with neither file nor page, with Ctrl', graph, BEHIND, 'here "g1" {"activate":false,"beside":true}'],
+  ])('%s opens it the way the press asks', (_what, row, press, said) => {
+    expect(chose(row, press)).toBe('close')
+    expect(asked).toEqual([said])
   })
-  test('in a tab of its own behind with Ctrl+Enter, in front with Ctrl+Shift+Enter', () => {
-    const behind = hands()
-    choose(NOTE, key({ ctrl: true }), behind.hands)
-    expect(behind.asked).toEqual([`open ["${ROOT}/Plan.md",{"activate":false,"beside":true}]`])
-    const front = hands()
-    choose(NOTE, key({ ctrl: true, shift: true }), front.hands)
-    expect(front.asked).toEqual([`open ["${ROOT}/Plan.md",{"beside":true}]`])
-  })
-  test('in a pane to the right with Ctrl+Alt+Enter', () => {
-    const { asked, hands: with_ } = hands()
-    choose(NOTE, key({ ctrl: true, alt: true }), with_)
-    expect(asked).toEqual([`aside ["${ROOT}/Plan.md"]`])
-  })
-  test('with the middle button, in a tab of its own', () => {
-    const { asked, hands: with_ } = hands()
-    choose(NOTE, { ...key(), button: 1 }, with_)
-    expect(asked).toEqual([`open ["${ROOT}/Plan.md",{"activate":false,"beside":true}]`])
-  })
-})
-describe('choosing an open tab', () => {
-  const open: Row = {
-    kind: 'tab',
-    tab: tab('t1', 'Plan', { path: `${ROOT}/Plan.md` }),
-    folder: null,
-    shared: false,
-  }
-  const page: Row = {
-    kind: 'tab',
-    tab: tab('w1', 'Svelte', { kind: 'web', url: 'https://svelte.dev/' }),
-    folder: null,
-    shared: false,
-  }
-  test('brings it here, whatever space holds it, so the window stays in this space', () => {
-    const { asked, hands: with_ } = hands()
-    choose(open, key(), with_)
-    choose(page, key(), with_)
-    expect(asked).toEqual(['here ["t1",{}]', 'here ["w1",{}]'])
-  })
-  test('one with neither a file nor a page comes here the way the modifier asks', () => {
-    const { asked, hands: with_ } = hands()
-    const graph: Row = { kind: 'tab', tab: tab('g1', 'Graph', { kind: 'graph' }), folder: null, shared: false }
-    choose(graph, key({ ctrl: true }), with_)
-    expect(asked).toEqual(['here ["g1",{"activate":false,"beside":true}]'])
-  })
-  test('with a modifier, opens what it holds again the way the modifier asks', () => {
-    const note = hands()
-    choose(open, key({ ctrl: true }), note.hands)
-    expect(note.asked).toEqual([`open ["${ROOT}/Plan.md",{"activate":false,"beside":true}]`])
-    const site = hands()
-    choose(page, key({ ctrl: true, shift: true }), site.hands)
-    expect(site.asked).toEqual(['page ["https://svelte.dev/","front"]'])
-  })
-})
-describe('choosing the rest', () => {
-  test('a page opens in a tab, behind with Ctrl', () => {
-    const row: Row = {
-      kind: 'page',
-      url: 'https://svelte.dev/',
-      title: 'Svelte',
-      address: 'svelte.dev',
-    }
-    const { asked, hands: with_ } = hands()
-    choose(row, key(), with_)
-    choose(row, key({ ctrl: true }), with_)
-    expect(asked).toEqual(['page ["https://svelte.dev/","plain"]', 'page ["https://svelte.dev/","behind"]'])
+  test('a page opens in a tab, and its visit is counted under what was typed', () => {
+    chose(visited)
+    chose(page, FRONT)
+    expect(asked).toEqual([
+      `page "${url}" "plain"`,
+      `visited "w9" "typed" "${url}"`,
+      `page "${url}" "front"`,
+      `visited "w9" "typed" "${url}"`,
+    ])
   })
   test('a command runs, and one that cannot run does nothing and keeps the list up', () => {
-    let ran = 0
-    const { hands: with_ } = hands()
-    expect(choose({ kind: 'command', command: command('a', 'A', { run: () => ran++ }) }, key(), with_)).toBe('close')
-    expect(
-      choose({ kind: 'command', command: command('b', 'B', { run: () => ran++, disabled: true }) }, key(), with_),
-    ).toBe('nothing')
-    expect(ran).toBe(1)
+    const run = vi.fn()
+    expect(chose(rowOf({ commands: [command('a', 'A', { run })] }))).toBe('close')
+    expect(chose(rowOf({ commands: [command('b', 'B', { run, disabled: true })] }))).toBe('nothing')
+    expect(run).toHaveBeenCalledTimes(1)
   })
-  test('a switch is flipped where it stands, and the list stays up', () => {
-    let on = false
-    const press = () => (on = !on)
-    const { asked, hands: with_ } = hands()
-    expect(choose({ kind: 'setting', setting: setting('Vim keys', 'Editor', { press }) }, key(), with_)).toBe('stay')
-    expect(on).toBe(true)
-    expect(asked).toEqual([])
+  test('a setting is pressed where it stands, or opens its pane on it', () => {
+    const press = vi.fn()
+    expect(chose(rowOf({ settings: [setting('Vim keys', 'Editor', { press })] }))).toBe('stay')
+    expect(press).toHaveBeenCalledTimes(1)
+    expect(chose(rowOf({ settings: [setting('Text size', 'Editor')] }))).toBe('close')
+    chose(rowOf({ settings: [setting('Editor', 'Settings', { row: false })] }))
+    expect(asked).toEqual(['setting "editor" "Text size"', 'setting "editor" null'])
   })
-  test('a value is copied where it stands, and the list stays up (#490)', () => {
-    let pressed = 0
-    const press = () => (pressed += 1)
-    const { asked, hands: with_ } = hands()
-    expect(choose({ kind: 'setting', setting: setting('Version', 'General', { press }) }, key(), with_)).toBe('stay')
-    expect(pressed).toBe(1)
-    expect(asked).toEqual([])
-  })
-  test('any other setting opens its pane on it, and a pane opens on its top', () => {
-    const { asked, hands: with_ } = hands()
-    choose({ kind: 'setting', setting: setting('Text size', 'Editor') }, key(), with_)
-    choose({ kind: 'setting', setting: setting('Editor', 'Settings', { row: false }) }, key(), with_)
-    expect(asked).toEqual(['setting ["editor","Text size"]', 'setting ["editor",null]'])
-  })
-  test('a bookmarked heading opens at it, in a tab of its own with Ctrl', () => {
-    const row: Row = {
-      kind: 'bookmark',
-      mark: { kind: 'heading', path: 'Plan.md', text: 'Goals' },
-      label: 'Goals',
-      note: 'Plan',
-      path: `${ROOT}/Plan.md`,
-      file: 'note',
-    }
-    const { asked, hands: with_ } = hands()
-    choose(row, key({ ctrl: true }), with_)
-    expect(asked).toEqual(['heading ["Plan.md","Goals",{"activate":false,"beside":true}]'])
-  })
-  test('a name nothing has is made, and a place is gone to', () => {
-    const { asked, hands: with_ } = hands()
-    choose({ kind: 'make', make: { folder: 'Uni', name: 'Lecture 4.md' } }, key(), with_)
-    choose({ kind: 'place', line: 41, text: 'x', depth: 0, hint: '42' }, key(), with_)
-    expect(asked).toEqual(['make [{"folder":"Uni","name":"Lecture 4.md"}]', 'goto [41]'])
+  test('another machine opens a terminal on it, its group all of them', () => {
+    const pi = { id: 'pi', name: 'pi', also: [], detail: null, group: 'Home', colour: null }
+    for (const { item } of candidates(world({ hosts: [pi] }))) chose(item)
+    chose({
+      name: 'connect',
+      key: null,
+      kind: 'connect',
+      label: 'emil@box',
+      wanted: { user: 'emil', hostname: 'box', port: null },
+    })
+    expect(asked).toEqual(['host "pi"', 'hosts ["pi"]', 'connect {"user":"emil","hostname":"box","port":null}'])
   })
 })
-describe('another machine', () => {
-  test('a host opens a terminal on it, and a destination typed is connected to', () => {
-    const { asked, hands: hand } = hands()
-    const host = {
-      id: 'pi',
-      name: 'pi',
-      own: false,
-      also: [],
-      detail: null,
-      user: null,
-      hostname: null,
-      port: null,
-      group: null,
-      colour: null,
-      pinned: false,
-      last: null,
-    }
-    const wanted = { user: 'emil', hostname: 'box', port: 2222 }
-    expect(choose({ kind: 'host', host }, undefined, hand)).toBe('close')
-    expect(choose({ kind: 'connect', wanted, said: 'emil@box:2222' }, undefined, hand)).toBe('close')
-    expect(choose({ kind: 'group', group: 'Home', hosts: [host] }, undefined, hand)).toBe('close')
-    expect(asked).toEqual(['host ["pi"]', `connect [${JSON.stringify(wanted)}]`, 'hosts [["pi"]]'])
-  })
+test('the look a row tries on is the theme, the mode or the accent it names, over what was kept', () => {
+  const kept = { id: 'default', scheme: 'system' as const, accent: 'violet' }
+  const look = (id: string, disabled = false) => lookOf(rowOf({ commands: [command(id, id, { disabled })] }), kept)
+  expect(look('theme:file:rose')).toEqual({ ...kept, id: 'file:rose' })
+  expect(look('scheme:dark')).toEqual({ ...kept, scheme: 'dark' })
+  expect(look('accent:teal')).toEqual({ ...kept, accent: 'teal' })
+  for (const one of [look('themes'), look('scheme:dark', true), lookOf(undefined, kept)]) expect(one).toBeNull()
 })

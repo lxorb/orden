@@ -63,3 +63,12 @@ test('a mode tried with the arrows on it is taken off on the way out', () => {
   flushSync()
   expect(theme.scheme).toBe(was)
 })
+test('one that is fetched while a theme is tried elsewhere leaves that theme on', async () => {
+  await unmount(shown)
+  const { id, scheme, accent } = theme.kept
+  theme.preview('contrast', scheme, accent)
+  shown = mount(Palette, { target: document.body, props: { open: false } }) as unknown as typeof shown
+  flushSync()
+  expect(theme.id).toBe('contrast')
+  theme.preview(id, scheme, accent)
+})

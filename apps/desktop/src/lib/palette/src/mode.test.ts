@@ -11,6 +11,10 @@ describe('the mark in front of the field', () => {
   test('only counts at the very start', () => {
     expect(modeOf(' #intro')).toEqual({ mode: 'everything', term: '#intro' })
   })
+  test('is a word for another machine', () => {
+    expect(modeOf('SSH  pi@box ')).toEqual({ mode: 'hosts', term: 'pi@box' })
+    expect(modeOf('sshkeys')).toEqual({ mode: 'everything', term: 'sshkeys' })
+  })
 })
 describe('the line a number asks for', () => {
   test('counts from one on screen and from zero underneath', () => {
