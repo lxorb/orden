@@ -421,6 +421,15 @@ describe('what the settings show', () => {
     expect(await clientsOf(session)).toEqual([])
     expect((await rpc(tokens.json.access_token, 'ping')).status).toBe(401)
   })
+  test('is empty too when every other session is ended while a program is being let in', async () => {
+    const session = await signIn(env, EMAIL)
+    const { ask } = await allowed()
+    env.beforeBatch(/insert into oauth_grants/, async () => {
+      expect((await call(env, '/v1/sessions', { token: session, method: 'DELETE' })).status).toBe(200)
+    })
+    expect((await exchange(ask)).json.error).toBe('invalid_grant')
+    expect(count('oauth_grants')).toBe(0)
+  })
   test('is empty once every other session is ended, and no code waits to be exchanged', async () => {
     const session = await signIn(env, EMAIL)
     const { tokens, clientId } = await connect({ write: true })

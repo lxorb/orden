@@ -1,5 +1,16 @@
 import { Hono } from 'hono'
-import { base64UrlOf, digestOf, type Env, equals, newId, now, randomToken, sha256 } from '../../../sync-server/src/api'
+import {
+  base64UrlOf,
+  basis,
+  digestOf,
+  type Env,
+  equals,
+  newId,
+  now,
+  randomToken,
+  sha256,
+  whileStands,
+} from '../../../sync-server/src/api'
 import { clientFor } from './clients'
 import { failure, fieldsSent, GRANTS, resourceMatches, resourceUrl, SCOPES } from './protocol'
 
@@ -74,8 +85,7 @@ tokens.post('/token', async (context) => {
     }
     const hash = await sha256(body.code)
     const code = await context.env.DB.prepare(
-      `delete from oauth_codes where code_hash = ?
-       returning client_id, user_id, redirect_uri, challenge, read_only, expires_at`,
+      'select client_id, user_id, redirect_uri, challenge, read_only, expires_at from oauth_codes where code_hash = ?',
     )
       .bind(hash)
       .first<{
@@ -86,6 +96,8 @@ tokens.post('/token', async (context) => {
         read_only: number
         expires_at: number
       }>()
+    const spent = context.env.DB.prepare('delete from oauth_codes where code_hash = ?').bind(hash)
+    const refused = () => context.json(failure('invalid_grant', 'the code is not valid'), 400)
     if (
       !code ||
       code.expires_at < now() ||
@@ -93,33 +105,35 @@ tokens.post('/token', async (context) => {
       (body.redirect_uri && body.redirect_uri !== code.redirect_uri) ||
       !(await verifierMatches(body.code_verifier, code.challenge))
     ) {
-      return context.json(failure('invalid_grant', 'the code is not valid'), 400)
+      await spent.run()
+      return refused()
     }
     const grant: Grant = { id: newId(), client_id: client.id, read_only: code.read_only }
     const issued = await issue(grant)
-    const added = await context.env.DB.prepare(
+    const added = context.env.DB.prepare(
       `insert into oauth_grants
          (id, user_id, client_id, client_name, read_only, access_hash, access_expires_at, refresh_hash, created_at)
        select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
         where (select count(*) from oauth_grants where user_id = ?2) < ?10
           and ((select count(distinct client_id) from oauth_grants where user_id = ?2) < ?11
                or exists (select 1 from oauth_grants where user_id = ?2 and client_id = ?3))`,
+    ).bind(
+      grant.id,
+      code.user_id,
+      client.id,
+      client.name,
+      code.read_only,
+      issued.hashes.access,
+      issued.hashes.expiresAt,
+      issued.hashes.refresh,
+      now(),
+      MOST_CONNECTIONS,
+      MOST_CLIENTS_AN_ACCOUNT,
     )
-      .bind(
-        grant.id,
-        code.user_id,
-        client.id,
-        client.name,
-        code.read_only,
-        issued.hashes.access,
-        issued.hashes.expiresAt,
-        issued.hashes.refresh,
-        now(),
-        MOST_CONNECTIONS,
-        MOST_CLIENTS_AN_ACCOUNT,
-      )
-      .run()
-    if (!added.meta.changes) {
+    const stands = basis('exists (select 1 from oauth_codes where code_hash = ?)', hash)
+    const done = await whileStands(context.env, [stands], [added, spent])
+    if (!done) return refused()
+    if (!done[0]?.meta.changes) {
       return context.json(failure('invalid_grant', 'that is as many apps as one account connects'), 400)
     }
     return context.json(issued.reply, 200, { 'cache-control': 'no-store' })
