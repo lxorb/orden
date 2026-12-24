@@ -14,7 +14,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 }))
 const unread: string[] = []
 vi.mock('../../workspace/src/api', () => ({
-  notices: () => Promise.resolve({ unread: { say: (path: string) => unread.push(path) } }),
+  unread: { say: (path: string) => unread.push(path) },
 }))
 const shown: unknown[] = []
 vi.mock('../../pdf/src/api', () => ({
