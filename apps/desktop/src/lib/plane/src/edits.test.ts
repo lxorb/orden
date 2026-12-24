@@ -240,7 +240,7 @@ describe('the words inside a shape', () => {
   test('are written into it, and taken away rather than written empty', () => {
     const written = withText(canvasOf([shape()]), 's', 'Ready?')
     expect(written.nodes[0]).toMatchObject({ text: 'Ready?' })
-    expect(withText(written, 's', '   ').nodes[0]).not.toHaveProperty('text')
+    expect(withText(written, 's', '').nodes[0]).not.toHaveProperty('text')
   })
 })
 describe('grouping', () => {

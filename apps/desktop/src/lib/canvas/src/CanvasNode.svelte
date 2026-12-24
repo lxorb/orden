@@ -8,6 +8,7 @@
     type LinkPress,
     type NoteJump,
     setReadOnlyMode,
+    SharedDoc,
     type Text,
   } from '@orden/editor'
   import type { CanvasNode } from '@orden/markdown/canvas'
@@ -140,14 +141,13 @@
     }
   })
   let editor: EditorView | undefined
-  function edit(host: HTMLElement) {
-    if (node.type !== 'text' && node.type !== 'shape') return
-    const doc = words ?? ''
+  function edit(host: HTMLElement, said = '') {
+    const live = new SharedDoc(said)
+    live.onChange = (now: Text) => ontext?.(now.toString())
     const view = createEditor({
       parent: host,
-      doc,
+      shared: live,
       onCard: true,
-      onChange: (now: Text) => ontext?.(now.toString()),
       notes: links.index(canvasPath, canvasPath === null && !trusted && (vault ? 'vault' : true)),
       writeLink: pickedLink,
       trustedMarkup: trusted,
@@ -155,7 +155,7 @@
       ...(onfollow ? { openNote: (jump: NoteJump, press?: LinkPress) => onfollow(jump, press, canvasPath) } : {}),
       openLink: followHref,
       shortcuts: shortcuts.forEditor,
-      selection: { anchor: doc.length },
+      selection: { anchor: said.length },
       onSelection: (one: EditorView) => views.moved(one, growsWithWords(node)),
     })
     editor = view
@@ -186,6 +186,7 @@
     view.focus()
     views.hold(view)
     return {
+      update: (now = '') => void live.replace(now, false),
       destroy: () => {
         host.removeEventListener('contextmenu', menu)
         host.removeEventListener('pointerdown', pressed)
@@ -310,7 +311,7 @@
 >
   {#if node.type === 'text'}
     {#if editing}
-      <div class="editor" use:edit onkeydowncapture={onKey}></div>
+      <div class="editor" use:edit={words} onkeydowncapture={onKey}></div>
     {:else}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- the reader's own note, through the same renderer the reading view uses -->
       <div class="card page orden-rendered" use:embeds use:fitted={fitting}>{@html html}</div>
@@ -385,7 +386,7 @@
     </svg>
 
     {#if editing}
-      <div class="editor inside" use:edit onkeydowncapture={onKey}></div>
+      <div class="editor inside" use:edit={words} onkeydowncapture={onKey}></div>
     {:else if html}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- the reader's own words, through the same renderer the reading view uses -->
       <div class="card page inside orden-rendered">{@html html}</div>

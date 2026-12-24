@@ -109,6 +109,19 @@ def caret(page) -> None:
     text = ck.saved(page)["nodes"][0]["text"]
     DRIVE.check(text.replace("!", "").replace("?", "") == words, f"two quick taps and a key wrote over a word: {text!r}")
 @DRIVE.part(**kit.DESK)
+def words_from_outside(page) -> None:
+    ck.board(DRIVE, page, ck.card("t", "The plan", -200, -40), ck.card("s", "Beside it", 200, -40))
+    page.locator('.node[data-id="t"]').dblclick()
+    page.locator(WRITING).wait_for()
+    page.keyboard.press("Control+End")
+    page.keyboard.type(" mistyped")
+    ck.keeps(DRIVE, page, "plane.nodes[0].text === 'The plan mistyped'", "the words typed into the card")
+    page.locator('.cluster:visible button[aria-label="Undo"]').click()
+    page.locator(WRITING, has_not_text="mistyped").click()
+    page.keyboard.press("Control+End")
+    page.keyboard.type("!")
+    ck.keeps(DRIVE, page, "plane.nodes[0].text === 'The plan!'", "a key after an undo beside the open card")
+@DRIVE.part(**kit.DESK)
 def pictures(page) -> None:
     ck.board(DRIVE, page, {"id": "gone", "type": "file", "file": "gone.png", "x": -500, "y": -300, "width": 160, "height": 120})
     page.locator(".canvas .node .missing").wait_for()

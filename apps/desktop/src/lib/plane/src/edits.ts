@@ -207,7 +207,7 @@ export const withText = (canvas: Canvas, id: string, text: string): Canvas =>
   restyled(canvas, [id], {
     node: (node) => {
       if (node.type === 'text') return put(node, 'text', text)
-      return node.type === 'shape' ? put(node, 'text', text.trim() ? text : null) : node
+      return node.type === 'shape' ? put(node, 'text', text || null) : node
     },
   })
 export type TextNode = CanvasNode & { type: 'text' }
