@@ -58,8 +58,6 @@ vi.mock('../../../platform/src/windows', async (original) => {
   beside.other = new Windows(() => theirs)
   return { windows: new Windows(() => mine) }
 })
-await import('../../../platform/src/windows')
-const { other } = beside
 const { answerFreed, claimAnswer, unclaimAnswer } = await import('./claims')
 const { headOf, threadIn } = await import('./thread-file')
 const {
@@ -77,6 +75,7 @@ const {
   unreadOf,
   writeThread,
 } = await import('./threads')
+const { other } = beside
 import type { Thread } from '../../../ai-providers/src/api'
 function had(): Thread {
   const thread = newThread('space-1', 'anthropic', 'claude-opus-5-5', 'high', 'full')
