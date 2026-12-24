@@ -24,12 +24,7 @@ function shown(view: string, rows: Row[]) {
   const live = { base, at: 0, view: base.views[0], rows, context, columns, colourOf: () => null }
   const target = document.createElement('div')
   document.body.append(target)
-  const kit = kitFor(
-    { ...live, today: context.today, answer: answer(base, 0, rows, context) } as never,
-    {},
-    null,
-    false,
-  )
+  const kit = kitFor({ ...live, today: context.today, answer: answer(base, 0, rows, context) } as never, null, false)
   const board = mount(BoardLayout, { target, props: { kit } })
   flushSync()
   onTestFinished(() => {
