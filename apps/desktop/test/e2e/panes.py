@@ -23,7 +23,7 @@ KINDS = {
     "web": f"() => {WS}.openPage('http://127.0.0.1:9/')",
     "todos": "async () => (await window.ordenApp.tasks()).openTodos()",
     "canvas": f"() => {WS}.newCanvas()",
-    "pages": f"() => {WS}.createPages(undefined, 'Front.pages')",
+    "pages": f"() => {WS}.createPages({WS}.activeSpace.root, 'Front.pages')",
     "settings": "() => window.ordenApp.settings.show('general')",
 }
 WHOLE = """

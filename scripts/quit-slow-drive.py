@@ -14,7 +14,7 @@ PAGE = b"<!doctype html><title>a page</title><p>a page held open while Orden qui
 SHOWN = "return (await window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'main' })) || null"
 LOAD = """
 const ws = orden.workspace, kinds = new Set(ws.tabs.map((one) => one.kind))
-if (!kinds.has('note')) await ws.noteFrom('A note open while Orden quits')
+if (!kinds.has('note')) await ws.noteFrom('A note open while Orden quits', ws.activeSpace.root)
 if (!kinds.has('web')) ws.openPage(%s)
 if (!kinds.has('terminal')) {
   const shells = await orden.invoke('terminal_shells')

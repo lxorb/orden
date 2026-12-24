@@ -276,7 +276,7 @@ def look(output, moved=True, tag=""):
         if strip_area and inked and ink(after, strip_area) < inked * 0.3:
             fail(f"{output}: after {name} the window's own page is not drawn: no tab strip")
     run(
-        "(async () => { const path = await orden.workspace.noteFrom('# A toast over a page\\n');"
+        "(async () => { const path = await orden.workspace.noteFrom('# A toast over a page\\n', orden.workspace.activeSpace.root);"
         " if (path) await orden.workspace.remove(path, false); return path })()"
     )
     card = None

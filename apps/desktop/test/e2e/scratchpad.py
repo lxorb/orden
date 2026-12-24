@@ -50,7 +50,7 @@ def on_a_phone(page) -> None:
     DRIVE.seed(page, PLAN)
     DRIVE.open_note(page, "Plan")
     for make, kind in (("createCanvas", "canvas"), ("createPages", "pages")):
-        page.evaluate(f"() => window.ordenApp.workspace.{make}(undefined, 'Made.{kind}')")
+        page.evaluate(f"() => window.ordenApp.workspace.{make}(window.ordenApp.workspace.activeSpace.root, 'Made.{kind}')")
         DRIVE.wait_for(page, f"window.ordenApp.workspace.active?.kind === '{kind}'", f"the {kind} open")
         page.locator(".cluster:visible").first.wait_for()
         DRIVE.phone_scratchpad(page)

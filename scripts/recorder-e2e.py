@@ -158,7 +158,7 @@ def drive(app: pathlib.Path, given: str | None) -> None:
         if not space:
             wrong("no space could be made, so there is nowhere to record into")
             return
-        note = ran(held, "orden.workspace.createNote().then(() => orden.workspace.active?.path ?? null)")
+        note = ran(held, "orden.workspace.createNote(orden.workspace.activeSpace.root).then(() => orden.workspace.active?.path ?? null)")
         say(f"recording into {note!r}")
         answer = asked(held, "commands.run", {"id": "record"})
         if not answer.get("ok"):

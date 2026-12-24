@@ -43,7 +43,7 @@ def everywhere(page: Any, mod: str, left: list[str], right: list[str], tree: str
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press(tree)
     DRIVE.wait_for(page, "window.ordenApp.workspace.openOn('left') === 'tree'", "the file list on its key")
-    page.evaluate("() => window.ordenApp.workspace.createCanvas(undefined, 'Board.canvas')")
+    page.evaluate("() => window.ordenApp.workspace.createCanvas(window.ordenApp.workspace.activeSpace.root, 'Board.canvas')")
     page.locator(".canvas:visible").first.click(position={"x": 60, "y": 200})
     searches(page, f"{mod}+k", "a canvas")
     turns(page, "left", f"{mod}+b", "a canvas")

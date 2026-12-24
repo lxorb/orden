@@ -98,7 +98,7 @@ class Drive:
     def opened(self, kind: str, named: str) -> dict[str, float] | None:
         selector, make = KINDS[kind]
         for _try in range(4):
-            made = self.run(f"(async () => {{ try {{ await orden.workspace.{make}(undefined, {json.dumps(named)}); return 'made' }} catch (error) {{ return String(error) }} }})()")
+            made = self.run(f"(async () => {{ try {{ await orden.workspace.{make}(orden.workspace.activeSpace.root, {json.dumps(named)}); return 'made' }} catch (error) {{ return String(error) }} }})()")
             if self.until(f"orden.workspace.active?.kind === '{kind}' && !!document.querySelector('{selector}')", 6):
                 break
             print(

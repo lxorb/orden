@@ -77,7 +77,7 @@ def ending(app: Driven, folder: pathlib.Path, way: Way) -> list[str]:
         if waited(lambda: len(documents_of(pid)) >= 2, 30) is not True:
             raise SystemExit(f"a second window did not open: {documents_of(pid)}")
     log, since = app.log()
-    note = app.eval("const ws = orden.workspace, path = await ws.noteFrom('Before'); if (!path) return null; await ws.open(path); return ws.active?.path ? path : null", 30)
+    note = app.eval("const ws = orden.workspace, path = await ws.noteFrom('Before', ws.activeSpace.root); if (!path) return null; await ws.open(path); return ws.active?.path ? path : null", 30)
     if not isinstance(note, str):
         raise SystemExit(f"the note to owe a write to did not open: {note}")
     app.spells(ASKED)

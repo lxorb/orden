@@ -63,7 +63,7 @@ kept("a note first written as lpt1.md", "write_note", {"path": str(folder / "lpt
 kept("copied to conin$.md", "copy_path", {"from": str(folder / "CON .md"), "to": str(folder / "conin$.md")}, folder / "conin$.md", "# Plan\n")
 if there(folder / "nul.md") or there(plan):
     failures.append("a note renamed twice still holds a name it left")
-saved = run("orden.workspace.noteFrom('# NUL\\n\\nwords').then((path) => path)")
+saved = run("orden.workspace.noteFrom('# NUL\\n\\nwords', orden.workspace.activeSpace.root).then((path) => path)")
 print(f"reserved: a note made from words headed NUL is saved as {Path(saved).name if saved else saved!r}")
 if not saved or not there(Path(saved)):
     failures.append(f"a note headed NUL was not saved: {saved!r}")

@@ -57,7 +57,7 @@ def a_menu_stays_or_is_slid_onto(page: Page) -> None:
     DRIVE.wait_for(page, f"{WS}.active.note.text.split('Words about').length === 3", "Duplicate by letting go on it")
 def surface(page: Page, kind: str) -> Spot:
     selector, make = SURFACES[kind]
-    page.evaluate(f"() => {WS}.{make}()")
+    page.evaluate(f"() => {WS}.{make}({WS}.activeSpace.root)")
     page.locator(f"{selector}:visible").first.wait_for()
     page.locator(".cluster:visible button.pen").first.wait_for()
     x, y = middle(page, f"{selector}:visible")

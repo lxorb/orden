@@ -57,7 +57,7 @@ ASKED = """
 NOTICES = """
 async () => {
   const ws = window.ordenApp.workspace
-  const made = await ws.noteFrom('# Soon gone\\n', undefined)
+  const made = await ws.noteFrom('# Soon gone\\n', ws.activeSpace.root)
   await ws.loadTree()
   await ws.remove(made, false)
   window.ordenApp.updates.ready = '9.9.9'
