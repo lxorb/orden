@@ -1,10 +1,13 @@
+import { providePort } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
-import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
+import { Disk, memoryStorage } from '../../../../test/disk'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+const disk = new Disk()
+providePort('backend.web', {
+  invoke: <T>(command: string, args?: Record<string, unknown>) => disk.invoke(command, args) as Promise<T>,
+})
 vi.stubGlobal('localStorage', memoryStorage())
-const { workspace } = await import('./workspace.svelte')
+const { workspace } = await import('../src/api')
 const { links } = await import('../../link-index/src/api')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
