@@ -578,6 +578,37 @@ describe('a send that ends early', () => {
     expect(model?.replay).toBeUndefined()
     expect(model?.parts.map((one) => one.kind)).toEqual(['thinking', 'text', 'tool', 'notice'])
   })
+  test.each(['models', 'context', 'tools', 'instructions', 'answer', 'call'])(
+    'Stop ends it at once while the %s never come, and keeps the words sent',
+    async (hung) => {
+      answers = [stream('anthropic-1')]
+      const halt = new AbortController()
+      const hangs = <T>(wait: string, real: () => Promise<T>): Promise<T> => {
+        if (wait !== hung) return real()
+        setTimeout(() => halt.abort())
+        return new Promise(() => undefined)
+      }
+      const { fetch } = globalThis
+      vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+        hangs(url.includes('/models') ? 'models' : 'answer', () => fetch(url, init)),
+      )
+      engine = createApiEngine({
+        provider: () => PROVIDERS.anthropic ?? null,
+        tools: {
+          list: (...given) => hangs('tools', () => tools.list(...given)),
+          context: (...given) => hangs('context', () => tools.context(...given)),
+          call: (...given) => hangs('call', () => tools.call(...given)),
+        },
+        instructions: () => hangs('instructions', () => Promise.resolve('')),
+      })
+      const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'full')
+      const heard = await send(thread, 'What is in Birds.md?', halt).finally(() => vi.stubGlobal('fetch', fetch))
+      expect(heard.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
+      expect(thread.turns.map((one) => one.draft?.text)).toEqual(['What is in Birds.md?', undefined])
+      const left = thread.turns[1]?.parts.flatMap((one) => (one.kind === 'tool' ? [one.state] : []))
+      expect(left).toEqual(hung === 'call' ? ['error'] : [])
+    },
+  )
   test('a call cut off by the token limit is not left running', async () => {
     const cut = events('anthropic-1').map((one) =>
       (one as { type: string }).type === 'message_delta'

@@ -2,6 +2,7 @@ import { compactUrl, jsonOf, type SignedIn, sseJson } from '../../../ai-provider
 import { ANTHROPIC_COMPACT_BETA } from './catalogue'
 import { request } from './request'
 import { round } from './round'
+import { until } from './stopping'
 import { type Step, stepsOf, textOf, toldTurn } from './transcript'
 import type { Api, Compaction, ModelInfo, Thread } from '../../../ai-providers/src/api'
 import { compactionSpent, estimateText, noUsage, responsesUsage, spend } from './usage'
@@ -30,7 +31,6 @@ export async function compactThread(job: Compacting, signal: AbortSignal): Promi
   const last = thread.turns.at(-1)
   if (!last) return
   const made = await compactionOf(job, signal)
-  signal.throwIfAborted()
   thread.compaction = { ...made, upTo: last.id }
   thread.usage = { ...noUsage(job.model.window), input: estimateText(made.summary) }
   thread.turns.push(toldTurn({ kind: 'notice', code: 'compacted', text: '' }))
@@ -57,18 +57,24 @@ function stepsFor(job: Compacting, api: Api, after: Step[] = []): Step[] {
   const size = (steps: Step[]) => tokensIn(job.wire.request(askOf(job, [...steps, ...after])).body)
   return [...fitSteps(job.steps ?? stepsOf(job.thread, api, job.model.id), size, most, window), ...after]
 }
-export async function compactionOf(job: Compacting, signal?: AbortSignal): Promise<Made> {
+export async function compactionOf(job: Compacting, signal: AbortSignal): Promise<Made> {
   if (job.api === 'anthropic' && job.model.compaction) {
-    const own = await anthropicCompaction(job, signal).catch(() => null)
+    const own = await until(
+      signal,
+      anthropicCompaction(job, signal).catch(() => null),
+    )
     if (own) return own
   }
   if (job.provider.kind === 'openai') {
-    const own = await responsesCompaction(job, signal).catch(() => null)
+    const own = await until(
+      signal,
+      responsesCompaction(job, signal).catch(() => null),
+    )
     if (own) return own
   }
   return await ownSummary(job, signal)
 }
-async function anthropicCompaction(job: Compacting, signal?: AbortSignal): Promise<Made | null> {
+async function anthropicCompaction(job: Compacting, signal: AbortSignal): Promise<Made | null> {
   const { url, body, headers } = job.wire.request(askOf(job, stepsFor(job, 'anthropic')))
   const asked = {
     ...record(body),
@@ -86,7 +92,7 @@ async function anthropicCompaction(job: Compacting, signal?: AbortSignal): Promi
     { body: jsonOf(asked), headers: { ...headers, 'anthropic-beta': betas } },
     signal,
   )
-  const answer = record(sseJson(await response.text()))
+  const answer = record(sseJson(await until(signal, response.text())))
   spend(job.thread, compactionSpent(answer.usage))
   if (answer.stop_reason !== 'compaction') return null
   const content = Array.isArray(answer.content) ? answer.content.map(record) : []
@@ -94,7 +100,7 @@ async function anthropicCompaction(job: Compacting, signal?: AbortSignal): Promi
   if (!block) return null
   return { kind: 'anthropic', provider: job.provider.id, model: job.model.id, summary: text(block.content), block }
 }
-async function responsesCompaction(job: Compacting, signal?: AbortSignal): Promise<Made | null> {
+async function responsesCompaction(job: Compacting, signal: AbortSignal): Promise<Made | null> {
   const input = itemsOf(stepsFor(job, 'responses'))
   const response = await request(
     job.provider,
@@ -108,12 +114,12 @@ async function responsesCompaction(job: Compacting, signal?: AbortSignal): Promi
     },
     signal,
   )
-  const { output, usage } = record(sseJson(await response.text()))
+  const { output, usage } = record(sseJson(await until(signal, response.text())))
   spend(job.thread, responsesUsage(usage, null))
   if (!Array.isArray(output) || !output.length) return null
   return { kind: 'responses', provider: job.provider.id, model: job.model.id, summary: '', block: output }
 }
-async function ownSummary(job: Compacting, signal?: AbortSignal): Promise<Made> {
+async function ownSummary(job: Compacting, signal: AbortSignal): Promise<Made> {
   const steps = stepsFor(job, job.api, [{ role: 'user', text: summaryPrompt(job.focus), images: [] }])
   const result = await round(
     job.wire,
@@ -121,7 +127,7 @@ async function ownSummary(job: Compacting, signal?: AbortSignal): Promise<Made> 
     () => undefined,
     () => undefined,
     (usage) => spend(job.thread, usage),
-    signal ?? new AbortController().signal,
+    signal,
   )
   const summary = textOf(result.parts)
   if (!summary.trim()) throw new Error('No answer')
