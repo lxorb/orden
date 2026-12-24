@@ -88,12 +88,12 @@ vi.mock('../../../workspace/src/api', () => ({
     goto: null,
   },
 }))
-vi.mock('../../../agent-docs/src/api', async (original) => {
+vi.mock('../../../agent-docs/src/late', async () => {
   const edit = await import('../../../agent-docs/src/edit')
   const tracks = await import('../../../agent-docs/src/tracks')
   const { located } = await import('../../../agent-docs/src/desk')
   const at = (path: string) => located(fake.desk.desk, { path: path.slice('/space/'.length), space: 's1' })
-  const docs = {
+  return {
     onTracks: tracks.onTracks,
     trackedAgents: tracks.trackedAgents,
     tracksOf: tracks.tracksOf,
@@ -102,10 +102,6 @@ vi.mock('../../../agent-docs/src/api', async (original) => {
       edit.undoSomeAt(fake.desk.desk, agent, at(path), ids, token),
     putBackIn: (agent: { id: string; name: string }, path: string, token: string) =>
       edit.putBackAt(fake.desk.desk, agent, at(path), token),
-  }
-  return {
-    ...(await original<typeof import('../../../agent-docs/src/api')>()),
-    agentDocs: docs,
   }
 })
 vi.mock('../../../platform/src/writes', async (original) => ({

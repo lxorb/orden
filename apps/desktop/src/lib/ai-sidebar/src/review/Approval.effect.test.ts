@@ -43,7 +43,7 @@ test.each([
 ])(
   'an answer that was %s leaves the card answered, or free to be answered again, Always too (lxorb/orden-issues#2168, #2188)',
   async (_, outcome, freed) => {
-    const { crateAnswers } = await import('../chat-parts')
+    const { crateAnswers } = await import('../../../ai-chat/src/late')
     const send = vi.spyOn(crateAnswers, 'answer').mockImplementation(outcome)
     const { target } = await asked({ category: 'writing' })
     const buttons = () => [...target.querySelectorAll<HTMLButtonElement>('.answers button')]

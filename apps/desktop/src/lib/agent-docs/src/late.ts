@@ -15,8 +15,6 @@ import { type NoteRead, readNote } from './read'
 import { tracksCame, tracksMoved, tracksRemoved } from './tracks'
 
 export type { Agent } from './presence'
-export type { NoteRead } from './read'
-export { DocError } from './problem'
 export { whereIn } from './read'
 export { onTracks, trackedAgents, tracksAside, tracksOf } from './tracks'
 workspace.fileOps.follow((op) => {
