@@ -26,7 +26,7 @@ beforeEach(async () => {
   )
   server.speak(chat, ANA, 'Morning')
   const target = server.speak(chat, ME, 'Lunch?')
-  await server.postRead(chat, 0)
+  await server.changeRow(chat, { readSeq: 0, back: true })
   theirs = server.speak(chat, BEN, 'Buy my course')
   for (const who of [ANA, BEN])
     server.place(chat, who, { kind: 'react', id: server.id(), target, emoji: '👍', on: true })
@@ -78,7 +78,7 @@ test('what a blocked person wrote is not counted as unread, not found by a searc
   view.close()
 })
 test('a chat read to its end has no mark in the list once its messages have come (lxorb/orden-issues#2785)', async () => {
-  await server.postRead(chat, 3)
+  await server.changeRow(chat, { readSeq: 3, back: false })
   const page = await server.stateOf(chat)
   let come = (_page: typeof page): void => undefined
   vi.spyOn(server, 'stateOf').mockReturnValueOnce(new Promise((answer) => (come = answer)))

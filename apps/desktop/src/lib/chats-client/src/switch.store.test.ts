@@ -16,7 +16,6 @@ vi.mock('./http', async (importOriginal) => {
     listChats: () => Promise.resolve(null),
     eventsOf: () => Promise.resolve(null),
     stateOf: () => Promise.resolve(null),
-    postRead: () => Promise.resolve(true),
     membersOf: () => Promise.resolve([]),
     sendEvents: (_chat: string, events: { id: string }[]) => {
       if (!sent.online) return Promise.resolve(null)

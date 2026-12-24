@@ -33,7 +33,6 @@ function heard(): Heard & { calls: string[] } {
     events: note('events'),
     behind: note('behind'),
     typing: note('typing'),
-    read: note('read'),
     here: note('here'),
     profile: note('profile'),
     scheduled: note('scheduled'),
@@ -58,12 +57,11 @@ afterEach(() => {
 })
 describe('a chat’s socket', () => {
   test('says hello with the place held, and hands on what it hears', () => {
-    const { sockets, ears, socket } = started('device-0001', 41)
+    const { sockets, ears } = started('device-0001', 41)
     const [one] = sockets
     expect(one?.protocols).toEqual(['orden.token.token', 'orden.device.device-0001', 'orden.closes'])
     one?.on.opened()
     expect(one?.sent[0]).toBe(JSON.stringify({ t: 'hello', since: 41 }))
-    expect(socket.read(42)).toBe(true)
     one?.on.heard(JSON.stringify({ t: 'here', who: ['user:ana'] }))
     one?.on.heard(JSON.stringify({ t: 'behind', seq: 90_000 }))
     one?.on.heard('not a frame')

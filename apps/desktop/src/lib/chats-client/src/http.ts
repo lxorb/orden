@@ -47,10 +47,15 @@ export const changeCategory = (id: string, change: { name?: string; place?: numb
   answered(categoryPath(id), { method: 'PATCH', body: change })
 export const dropCategory = (id: string) => answered(categoryPath(id), { method: 'DELETE' })
 export async function changeRow(chat: string, change: RowChange['change']): Promise<boolean | null> {
-  const mutes = 'notify' in change
+  const path = chatPath(chat)
   try {
-    const path = chatPath(chat) + (mutes ? '/me' : '')
-    return (await answered(path, { method: mutes ? 'PUT' : 'PATCH', body: change })) || null
+    const done =
+      'readSeq' in change
+        ? answered(`${path}/read`, { body: { seq: change.readSeq, back: change.back } })
+        : 'notify' in change
+          ? answered(`${path}/me`, { method: 'PUT', body: change })
+          : answered(path, { method: 'PATCH', body: change })
+    return (await done) || null
   } catch (error) {
     return turnedDown(error) ? false : null
   }
@@ -78,8 +83,6 @@ export const putReminder = (id: string, reminder: unknown): Promise<unknown> =>
   ask(reminderPath(id), { method: 'PUT', body: reminder }).catch(() => null)
 export const dropReminder = (id: string): Promise<boolean> =>
   answered(reminderPath(id), { method: 'DELETE' }).catch(() => false)
-export const postRead = (chat: string, seq: number, back = false) =>
-  answered(`${chatPath(chat)}/read`, { body: { seq, back } })
 const ROLES = ['read', 'write', 'owner'] as const
 export async function membersOf(chat: string): Promise<ChatMember[] | null> {
   const said = await ask(`${chatPath(chat)}/members`)

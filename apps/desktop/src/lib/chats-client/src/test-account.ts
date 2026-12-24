@@ -46,7 +46,7 @@ export function random(seed: number): () => number {
 }
 export class Account extends MemoryChat {
   row: Partial<ChatRow> = {}
-  refusesRow = false
+  refusesRow: boolean | null = false
   listed = true
   blocked: Who[] = []
   constructor() {
@@ -67,10 +67,9 @@ export class Account extends MemoryChat {
         reach(() => (this.listed ? { results: events.map((event) => this.place(who, event)) } : 'gone')),
       row: (_chat, change) =>
         reach(() => {
-          if (!this.refusesRow) this.row = { ...this.row, ...change }
-          return !this.refusesRow
+          if (this.refusesRow === false) this.row = { ...this.row, ...change }
+          return this.refusesRow === null ? null : !this.refusesRow
         }),
-      read: () => reach(() => true).then(Boolean),
     }
   }
 }

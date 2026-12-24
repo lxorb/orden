@@ -11,7 +11,6 @@ export interface Heard {
   events(events: Logged[]): void
   behind(seq: number): void
   typing(who: Who, parent: string | undefined): void
-  read(who: Who, seq: number): void
   here(who: Who[]): void
   profile(who: Who): void
   scheduled(): void
@@ -20,7 +19,6 @@ export interface Heard {
 }
 export interface Live {
   typing(parent?: string): boolean
-  read(seq: number): boolean
   close(): void
 }
 export interface Wire {
@@ -72,9 +70,6 @@ export class ChatSocket implements Live {
   }
   typing(parent?: string): boolean {
     return this.say(parent ? { t: 'typing', parent } : { t: 'typing' })
-  }
-  read(seq: number): boolean {
-    return this.say({ t: 'read', seq })
   }
   close(): void {
     this.stopped = true
@@ -166,9 +161,6 @@ export class ChatSocket implements Live {
       case 'typing':
         this.heard.typing(frame.who, frame.parent)
         break
-      case 'read':
-        this.heard.read(frame.who, frame.seq)
-        break
       case 'here':
         this.heard.here(frame.who)
         break
@@ -178,6 +170,7 @@ export class ChatSocket implements Live {
       case 'scheduled':
         this.heard.scheduled()
         break
+      case 'read':
       case 'placed':
       case 'refused':
         break
