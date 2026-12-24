@@ -41,7 +41,7 @@ vi.mock('../../platform/src/tauri', () => ({
       )
     }
     if (command === 'read_arc_sidebar') {
-      return arc === null ? Promise.reject(new Error('no sidebar')) : Promise.resolve(JSON.stringify(arc))
+      return Promise.resolve(JSON.stringify(arc))
     }
     if (command === 'open_full_disk_access') return Promise.resolve()
     if (command === 'read_note') return Promise.reject(new Error('not found'))
@@ -245,8 +245,25 @@ describe('an Arc profile brought into Orden', () => {
     files.set('Sessions/Session_13436813666016900', chromium.SESSION)
     const space = await landBrowser(ARC_PROFILE, false, told)
     expect(space.name).toBe('Arc')
+    expect(told.failed).toEqual([])
   })
 })
+const words = (text: string) => toBase64(new TextEncoder().encode(text))
+test.each([
+  [FIREFOX, 'sessionstore.jsonlz4', words('mozLz40\0 broken')],
+  [CHROME, 'Bookmarks', words('{"roots": {"bookmark_bar"')],
+  [CHROME, 'Sessions/Session_13436813666016900', words('no session at all')],
+])(
+  'a file that is there and cannot be made out is listed as not read, the rest of the profile comes',
+  async (profile, file, bytes) => {
+    files.set('Bookmarks', bookmarksFile())
+    files.set('Sessions/Session_13436813666016900', chromium.SESSION)
+    files.set(file, bytes)
+    await landBrowser({ ...profile, files: [...new Set([file, ...profile.files])] }, false, told)
+    expect(written).not.toEqual([])
+    expect(told.failed).toContainEqual({ path: file, why: 'Could not be read.' })
+  },
+)
 const SAFARI: BrowserProfile = {
   browser: 'safari',
   name: 'Safari',

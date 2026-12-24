@@ -28,7 +28,7 @@ function snss(...commands: [number, Uint8Array][]): Uint8Array {
 describe("Chromium's session file", () => {
   test('replays to the open window: its tabs in order, pinned and grouped', () => {
     const read = readSnss(fromBase64(SESSION))
-    if (read === null || read === 'locked') throw new Error('the fixture is a session')
+    if (read === 'locked') throw new Error('the fixture is a session')
     expect(read.windows).toHaveLength(1)
     const tabs = read.windows[0]?.tabs ?? []
     expect(tabs.map((one) => [one.url, one.pinned])).toEqual([
@@ -48,7 +48,7 @@ describe("Chromium's session file", () => {
   })
   test('says an encrypted one is locked, and anything else is not a session', () => {
     expect(readSnss(LOCKED)).toBe('locked')
-    expect(readSnss(new TextEncoder().encode('not a session'))).toBeNull()
+    expect(() => readSnss(new TextEncoder().encode('not a session'))).toThrow('not a session')
   })
   test('follows a history Chromium cut, to the page the tab is on now', () => {
     const read = readSnss(
@@ -70,7 +70,7 @@ describe("Chromium's session file", () => {
         navigation(8, 1, 'https://g.example.com/'),
       ),
     )
-    if (read === null || read === 'locked') throw new Error('a session')
+    if (read === 'locked') throw new Error('a session')
     expect(read.windows[0]?.tabs.map((one) => one.url)).toEqual(['https://b.example.com/', 'https://g.example.com/'])
   })
   test('reads as far as a file cut short goes', () => {

@@ -1,4 +1,3 @@
-import { tried } from '../../platform/src/api'
 const MAGIC = [0x6d, 0x6f, 0x7a, 0x4c, 0x7a, 0x34, 0x30, 0x00]
 const MOST_BYTES = 256 * 1024 * 1024
 const SHORTEST_MATCH = 4
@@ -10,8 +9,7 @@ export function unmozLz4(bytes: Uint8Array): Uint8Array {
   if (size > MOST_BYTES) throw new Error('a mozLz4 file larger than any session')
   return lz4Block(bytes.subarray(12), size)
 }
-export const mozJson = (bytes: Uint8Array | null): unknown =>
-  tried(() => bytes && (JSON.parse(new TextDecoder().decode(unmozLz4(bytes))) as unknown))
+export const mozJson = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(unmozLz4(bytes)))
 export function lz4Block(input: Uint8Array, size: number): Uint8Array {
   const out = new Uint8Array(size)
   let from = 0
