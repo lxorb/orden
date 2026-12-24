@@ -16,7 +16,7 @@ GONE = f"!document.querySelector({json.dumps(PICKER)})"
 def mode(scheme):
     return f"{PICKER} .modes button[aria-label='{NAMES[scheme]}']"
 def kept(scheme):
-    return f"{SCHEME} === {json.dumps(scheme)} && !!document.querySelector({json.dumps(mode(scheme) + '[aria-pressed=true]')})"
+    return f"{SCHEME} === {json.dumps(scheme)} && !!document.querySelector({json.dumps(mode(scheme) + '[aria-checked=true]')})"
 def themes_row(run):
     at = run(
         "[...document.querySelectorAll(%s)].find((one) => one.textContent.trim() === 'Themes')?.dataset.at ?? null"
