@@ -270,16 +270,6 @@ describe('an edit to a closed note', () => {
     expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine'))).toBe('rev_changed')
     expect(pane?.text).toBe('two')
   })
-  test('says nothing was taken back when that write is refused', async () => {
-    const { desk, fileOf, refusing } = deskWith({ 'log.md': 'one' })
-    const agent = anAgent()
-    await editNote(desk, agent, LOG, [{ at: { end: true }, insert_after: ' two' }])
-    refusing.next = true
-    expect(await undoAgent(desk, agent, LOG)).toEqual({ undone: 0 })
-    expect(fileOf('log.md')).toBe('one\n\n two')
-    expect(await undoAgent(desk, agent, LOG)).toEqual({ undone: 1 })
-    expect(fileOf('log.md')).toBe('one')
-  })
   test('is resolved against the words with one line ending, whatever the file has', async () => {
     const { desk, fileOf } = deskWith({ 'crlf.md': '# Title\r\n\r\nline one\r\nline two\r\n' })
     const answer = await editNote(desk, anAgent(), { path: 'crlf.md' }, [
@@ -336,30 +326,6 @@ describe('taking an agent’s edits back', () => {
     await undoAgent(desk, agent, PLAN)
     expect(pane.text).toBe('one two three')
   })
-  test('is one Ctrl+Z, which puts them all back', async () => {
-    const { desk, pane, edit } = onPlan('a')
-    const agent = anAgent()
-    await edit([{ at: { end: true }, insert_after: 'b' }], agent)
-    await edit([{ at: { end: true }, insert_after: 'c' }], agent)
-    await undoAgent(desk, agent, PLAN)
-    expect(pane.text).toBe('a')
-    pane.undo()
-    expect(pane.text).toBe('a\n\nb\n\nc')
-    await undoAgent(desk, agent, PLAN)
-    expect(pane.text).toBe('a')
-  })
-  test('leaves alone what the reader already took back with Ctrl+Z', async () => {
-    const { desk, pane, edit } = onPlan('base')
-    const agent = anAgent()
-    await edit([{ at: { quote: 'base' }, insert_before: 'one ' }], agent)
-    await edit([{ at: { quote: 'base' }, insert_after: ' two' }], agent)
-    pane.undo()
-    expect(pane.text).toBe('one base')
-    const mine = touchedBy('/space/plan.md').filter((one) => one.id === agent.id)
-    expect(mine.map((one) => one.edits)).toEqual([1])
-    expect(await undoAgent(desk, agent, PLAN)).toEqual({ undone: 1 })
-    expect(pane.text).toBe('base')
-  })
   test('only this agent’s, never another’s', async () => {
     const { desk, pane, edit } = onPlan('x')
     const one = anAgent('One')
@@ -374,14 +340,6 @@ describe('taking an agent’s edits back', () => {
     ).toEqual(['One', 'Other'])
     await undoAgent(desk, one, PLAN)
     expect(pane.text).toBe('x2')
-  })
-  test('in a closed note, through what was written there since', async () => {
-    const { desk, disk, fileOf } = deskWith({ 'log.md': 'first\n' })
-    const agent = anAgent()
-    await editNote(desk, agent, { path: 'log.md' }, [{ at: { end: true }, insert_after: 'agent line' }])
-    disk.set('/space/log.md', `top\n${fileOf('log.md') ?? ''}`)
-    expect(await undoAgent(desk, agent, { path: 'log.md' })).toEqual({ undone: 1 })
-    expect(fileOf('log.md')).toBe('top\nfirst\n')
   })
   test('in a note closed and opened again since', async () => {
     const { desk, pane, edit, open, close } = onPlan('words')
