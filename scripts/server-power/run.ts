@@ -76,13 +76,14 @@ const server = spawn(
 const log: string[] = []
 for (const stream of [server.stdout, server.stderr]) stream.on('data', (bytes: Buffer) => log.push(String(bytes)))
 const origin = `http://127.0.0.1:${String(port)}`
+const up = new Promise<boolean>((tell) => {
+  server.once('exit', () => tell(false))
+  server.stdout.on('data', () => {
+    if (log.join('').includes('Ready on')) tell(true)
+  })
+})
 async function ready(): Promise<void> {
-  for (let round = 0; round < 240; round++) {
-    const answer = await fetch(`${origin}/health`).catch(() => null)
-    if (answer?.ok) return
-    if (server.exitCode !== null) break
-    await new Promise((done) => setTimeout(done, 500))
-  }
+  if ((await up) && (await fetch(`${origin}/health`)).ok) return
   throw new Error(`the server never came up:\n${log.join('')}`)
 }
 async function begun(way: Way): Promise<World> {

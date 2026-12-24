@@ -1,5 +1,5 @@
 import server, { AccountHub as Hub, AppRelay as Relay, ChatLog as Log, NoteRoom as Room } from '../src/index'
-import type { Env } from '../src/sync-server/src/api'
+import { type Env, wait } from '../src/sync-server/src/api'
 
 export type Mode = 'cut' | 'fails' | 'lost'
 export interface Order {
@@ -223,7 +223,6 @@ export const NoteRoom = powered(Room)
 export const AccountHub = powered(Hub)
 export const ChatLog = powered(Log)
 export const AppRelay = powered(Relay)
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const GIVEN_UP_AFTER = 1500
 async function idle(): Promise<void> {
   let still = 0
@@ -242,7 +241,7 @@ async function idle(): Promise<void> {
       continue
     }
     still = left.length ? 0 : still + 1
-    await pause(still ? 1 : 3)
+    await wait(still ? 1 : 3)
   }
 }
 async function restarted(env: Env): Promise<void> {
