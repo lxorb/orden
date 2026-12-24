@@ -38,16 +38,13 @@ async function ownerOpens(): Promise<boolean | null> {
     return null
   }
 }
-export async function unlockAt(path: string, typed: string): Promise<boolean> {
-  if (!(await passwordOpens(path, typed))) return false
+async function opens(path: string, said: Promise<boolean | null>): Promise<boolean> {
+  if (!(await said)) return false
   unlocks.unlock(protection.covering(path))
   return true
 }
-export async function unlockByDevice(path: string): Promise<boolean> {
-  if ((await ownerOpens()) !== true) return false
-  unlocks.unlock(protection.covering(path))
-  return true
-}
+export const unlockAt = (path: string, typed: string) => opens(path, passwordOpens(path, typed))
+export const unlockByDevice = (path: string) => opens(path, ownerOpens())
 export function openedWithin(path: string): boolean {
   return unlocks.stillProven(protection.covering(path))
 }
@@ -96,12 +93,11 @@ export async function protect(root: string, path: string): Promise<void> {
     const way = await wayFor(root)
     if (way === null) return
     protection.set(root, path, way)
+    const own = protection.own(root, path)
+    if (own) unlocks.unlock([own])
   } catch (error) {
     busy.failed(`That could not be protected: ${reasonOf(error)}`)
-    return
   }
-  const own = protection.own(root, path)
-  if (own) unlocks.unlock([own])
 }
 function wholeAsked(keys: readonly string[]): Promise<boolean> {
   const space = keys.includes('')
