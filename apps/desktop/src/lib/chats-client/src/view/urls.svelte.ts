@@ -1,29 +1,22 @@
 import { pressLoaded } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { giveOut } from '../../../downloads/src/api'
+import { retrying } from '../../../platform/src/api'
 import type { ChatFiles } from '../files.svelte'
 import { store } from './source.svelte'
 
-const FIRST_WAIT = 2_000
-const LONGEST_WAIT = 5 * 60_000
+const WAITS = { first: 2_000, most: 5 * 60_000 }
 class DrawnFile {
   private held: string | null = null
   private asking = false
-  private tries = 0
-  private timer: ReturnType<typeof setTimeout> | undefined
+  private readonly retry = retrying(() => this.ask(), { waits: WAITS })
   private redraw: (() => void) | null = null
   private readonly drawn = createSubscriber((redraw) => {
     this.redraw = redraw
-    const online = () => {
-      this.tries = 0
-      this.ask()
-    }
-    window.addEventListener('online', online)
     this.ask()
     return () => {
       this.redraw = null
-      window.removeEventListener('online', online)
-      clearTimeout(this.timer)
+      this.retry.rest()
     }
   })
   constructor(private readonly fetched: () => Promise<string | null>) {}
@@ -33,7 +26,6 @@ class DrawnFile {
   }
   private ask(): void {
     if (this.held !== null || this.asking) return
-    clearTimeout(this.timer)
     this.asking = true
     void this.fetched()
       .catch(() => null)
@@ -42,11 +34,8 @@ class DrawnFile {
         this.held = url
         if (!this.redraw) return
         if (url !== null) this.redraw()
-        else this.timer = setTimeout(() => this.ask(), this.nextWait())
+        else this.retry.again()
       })
-  }
-  private nextWait(): number {
-    return Math.min(FIRST_WAIT * 2 ** this.tries++, LONGEST_WAIT) * (0.75 + Math.random() / 2)
   }
 }
 interface Session {
