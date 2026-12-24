@@ -179,9 +179,6 @@
     min-width: 0;
     line-height: 19px;
   }
-  .title :global(button) {
-    margin-top: 2px;
-  }
   .name {
     display: -webkit-box;
     min-width: 0;
