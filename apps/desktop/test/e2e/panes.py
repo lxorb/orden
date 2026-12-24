@@ -175,6 +175,15 @@ def three_side_by_side_on_a_wide_screen(page: Page) -> None:
     DRIVE.ready(page)
     back = three_wide(page, "the three after a reload")
     DRIVE.check(all(abs(a - b) <= 2 for a, b in zip(back, dragged)), f"the panes came back {back} wide, not {dragged}")
+    held = "document.body.classList.contains('orden-unselectable')"
+    page.mouse.move(page.locator(".divider[role=separator]").first.bounding_box()["x"], 700)  # type: ignore[index]
+    page.mouse.down()
+    DRIVE.waited(page, held, "the divider held", 10)
+    page.evaluate(f"() => {WS}.closePane({WS}.panes.all[1].id)")
+    DRIVE.waited(page, f"{WIDTHS}.length === 2", "the middle pane closed", 10)
+    page.mouse.move(1700, 700, steps=5)
+    DRIVE.waited(page, f"!{held}", "the divider let go of as its pane closed", 10)
+    page.mouse.up()
 @DRIVE.part(**PHONE)
 def never_side_by_side_on_a_phone(page: Page) -> None:
     DRIVE.seed(page, "# First\n\nWords.\n", "# Second\n\nWords.\n")

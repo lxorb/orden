@@ -25,9 +25,7 @@ class Chosen {
     this.ids = ids
     this.unwatch ??= $effect.root(() => {
       $effect(() => {
-        const paneId = workspace.tabs.find((one) => this.ids.includes(one.id))?.paneId
-        const front = paneId && workspace.panes.at(paneId)?.activeTabId
-        if (front && !this.ids.includes(front)) untrack(() => this.clear())
+        if (!workspace.panes.all.some((one) => this.of(one.id).length)) untrack(() => this.clear())
       })
     })
   }
