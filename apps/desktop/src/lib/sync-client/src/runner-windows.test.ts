@@ -9,7 +9,7 @@ import { memoryStorage } from '../../../../test/disk'
 import { noteOf } from '../test/note-of'
 import { forgiven, owesWords, settled } from '../test/owes'
 import { freshDevice } from '../test/sim-device'
-import { testWorld } from '../test/test-world'
+import { listing, testWorld } from '../test/test-world'
 import { locksOf } from '../test/window-pair'
 
 vi.mock('../../platform/src/windows', async (original) => {
@@ -174,6 +174,29 @@ describe('what a window owes', () => {
   })
 })
 describe('the engine’s window', () => {
+  test('takes in a file made here that nobody told of, as when the page ended right after writing it', async () => {
+    const store = new MemoryStore('device-a')
+    const { engine, disk } = await leading('a', store)
+    engine.core.addSpace('s1', '/s', 'owner')
+    engine.core.firstDone('s1')
+    await engine.core.commit()
+    await runner.stop()
+    await disk.typed('/s/untold.md', 'words')
+    const next = await leading('a', store, { ...testWorld(disk), list: listing(disk) })
+    await vi.waitFor(() => expect(next.engine.entryAt('/s/untold.md')).toBeTruthy())
+  })
+  test('takes in a file made here before syncing started', async () => {
+    const store = new MemoryStore('device-a')
+    const { engine, disk } = await leading('a', store)
+    engine.core.addSpace('s1', '/s', 'owner')
+    engine.core.firstDone('s1')
+    await engine.core.commit()
+    await runner.stop()
+    await disk.typed('/s/early.md', 'words')
+    await runner.follow({ op: 'created', path: '/s/early.md', kind: 'file', root: '/s' })
+    const next = await leading('a', store, worlds.made())
+    expect((await noteOf(next.engine, next.engine.entryAt('/s/early.md')?.id ?? ''))?.text()).toBe('words')
+  })
   test('takes what its own account owes and nothing of another’s', async () => {
     const { engine } = await leading('b')
     const read = vi.spyOn(engine, 'foreign').mockResolvedValue()
