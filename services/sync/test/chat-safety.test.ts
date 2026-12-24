@@ -7,7 +7,7 @@ import { reachAs } from '../src/sync-server-chats/src/chats/reach'
 import { type ChatSocket, chatLogs, fire, open } from './chat-fakes'
 import { google } from './google-fakes'
 import { call, chatsOn, mail, signIn, type TestEnv, testEnv, pastGuest } from './harness'
-import { hubs } from './hub-fakes'
+import { connect, hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 27, 12)
 let counter = 0
@@ -253,6 +253,25 @@ describe('blocking and reporting in chats', () => {
       expect(heardBy(late)).toEqual([
         ['post', who('writer')],
         ['post', who('reader')],
+      ])
+    })
+    test('every device hears of a block and of its end, and list, events and copy say whom they leave out (lxorb/orden-issues#2784)', async () => {
+      const device = connect(running.of(ids.writer).hub, { device: 'device-laptop', who: ids.writer })
+      const said = async (path: string) => (await call(env, `/v2/chats${path}`, { token: writer })).json
+      const leftOut = async () => [
+        chatListOf(await said(''))?.blocked,
+        eventsPageOf(await said(`/${chat}/events`))?.hides,
+        statePageOf(await said(`/${chat}/state`))?.hides,
+      ]
+      const theirs = [who('owner')]
+      expect(await leftOut()).toEqual([theirs, theirs, theirs])
+      await unblock(writer, who('owner'))
+      expect(await leftOut()).toEqual([[], [], []])
+      await block(writer, who('owner'))
+      expect(await leftOut()).toEqual([theirs, theirs, theirs])
+      expect(device.take()).toEqual([
+        { t: 'chats', space: '' },
+        { t: 'chats', space: '' },
       ])
     })
     test('a page is full of what the blocker may see, so an app of v0.23.4, which stops at an empty one, reads to the end (lxorb/orden-issues#2628)', async () => {

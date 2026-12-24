@@ -65,7 +65,7 @@ export class AccountHub implements DurableObject {
         break
       }
       case 'chats':
-        if (space) this.tell({ t: 'chats', space })
+        this.tell({ t: 'chats', space })
         break
       case 'ai':
       case 'pass':

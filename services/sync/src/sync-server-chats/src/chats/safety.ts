@@ -3,6 +3,7 @@ import { isWho, messageOf } from '@orden/chats/wire'
 import { Hono } from 'hono'
 import {
   type App,
+  askHub,
   type Env,
   escape,
   mailer,
@@ -43,12 +44,16 @@ safety.put('/blocks/:who', async (context) => {
   )
     .bind(id, blocked, now(), MOST_BLOCKED)
     .run()
-  return meta.changes ? context.json({ ok: true }) : context.json({ error: 'that is too many people blocked' }, 409)
+  if (!meta.changes) return context.json({ error: 'that is too many people blocked' }, 409)
+  await askHub(context.env, id, 'chats')
+  return context.json({ ok: true })
 })
 safety.delete('/blocks/:who', async (context) => {
+  const { id } = context.get('user')
   await context.env.DB.prepare('delete from chat_blocks where user_id = ? and blocked = ?')
-    .bind(context.get('user').id, context.req.param('who'))
+    .bind(id, context.req.param('who'))
     .run()
+  await askHub(context.env, id, 'chats')
   return context.json({ ok: true })
 })
 interface Report {

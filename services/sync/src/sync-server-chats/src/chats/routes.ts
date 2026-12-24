@@ -38,7 +38,7 @@ import { askChat, asking, CHAT_AWAY, chatsMoved, NO_SUCH_CHAT, NOT_THAT } from '
 import { categoriesFor, changeCategory, dropCategory, fileChat, makeCategory, writable } from './categories'
 import { turnChats } from './turned'
 import { INVALID, RATE } from './placing'
-import { askingOf, hubIdOf, peopleIn, reachChat, type Reached } from './reach'
+import { askingOf, blockedBy, hubIdOf, peopleIn, reachChat, type Reached } from './reach'
 import { reminders } from './reminders'
 import { safety } from './safety'
 
@@ -140,9 +140,13 @@ export async function listed(env: Env, who: Whoever, space: string | null, most:
 chats.get('/', async (context) => {
   const space = context.req.query('space') ?? null
   const who = context.get('who')
-  const rows = await listed(context.env, who, space)
+  const [rows, blocked] = await Promise.all([
+    listed(context.env, who, space),
+    blockedBy(context.env, who.kind === 'user' ? { id: who.user.id, guest: false } : null),
+  ])
   const named = rows.flatMap((one) => (one.category ? [one.category] : []))
-  return context.json({ chats: rows, categories: await categoriesFor(context.env, askingOf(who), space, named) })
+  const categories = await categoriesFor(context.env, askingOf(who), space, named)
+  return context.json({ chats: rows, categories, blocked: [...blocked] })
 })
 chats.put('/spaces/:space', turnChats)
 chats.post('/categories', makeCategory)

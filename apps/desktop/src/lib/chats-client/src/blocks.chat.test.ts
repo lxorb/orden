@@ -1,4 +1,5 @@
 import type { Message, Who } from '@orden/chats'
+import type { ChatList } from '@orden/chats/wire'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
@@ -32,7 +33,7 @@ test('blocking somebody at once hides what they wrote and gave in an open chat, 
   const view = chats.open(chat)
   await vi.waitFor(() => expect(view.messages).toHaveLength(3))
   expect(await chats.block(BEN)).toBe(true)
-  expect(await server.listBlocks()).toEqual([BEN])
+  expect((await server.listChats()).blocked).toEqual([BEN])
   await vi.waitFor(() => expect(bodies(view.messages)).toEqual(['Morning', 'Lunch?']))
   expect(view.messages[1]?.reactions).toEqual({ '👍': [ANA] })
   expect([chats.blocked, chats.hides(BEN), chats.hides(ANA)]).toEqual([[BEN], true, false])
@@ -79,19 +80,20 @@ test('the list of blocked people comes from the account, so another device’s b
   await vi.waitFor(() => expect(chats.hides(BEN)).toBe(true))
 })
 test('a block outlives a list the account gave before it, which is asked for again, and never reaches the account signed in after', async () => {
-  let list = (_who: Who[]): void => undefined
-  vi.spyOn(server, 'listBlocks').mockReturnValueOnce(new Promise((answer) => (list = answer)))
+  let list = (_said: ChatList): void => undefined
+  const listed = vi.spyOn(server, 'listChats').mockReturnValueOnce(new Promise((answer) => (list = answer)))
   const again = chats.reconnected()
+  await vi.waitFor(() => expect(listed).toHaveBeenCalled())
   await chats.block(BEN)
   await server.putBlock(ANA)
-  list([])
+  list({ chats: [], blocked: [] })
   await again
   expect(chats.hides(BEN)).toBe(true)
   await vi.waitFor(() => expect([...chats.blocked].sort()).toEqual([ANA, BEN]))
   let take = (_done: boolean): void => undefined
   vi.spyOn(server, 'putBlock').mockReturnValue(new Promise((answer) => (take = answer)))
   const asked = chats.block('user:cem')
-  vi.spyOn(server, 'listBlocks').mockResolvedValue([])
+  listed.mockResolvedValue({ chats: [], blocked: [] })
   await chats.start('other')
   take(true)
   expect(await asked).toBe(true)
@@ -100,7 +102,7 @@ test('a block outlives a list the account gave before it, which is asked for aga
 test('with no network the last known list still hides, and a block the account did not take hides nothing', async () => {
   await chats.block(BEN)
   await chats.start(null)
-  vi.spyOn(server, 'listBlocks').mockRejectedValue(new Error('offline'))
+  vi.spyOn(server, 'listChats').mockRejectedValue(new Error('offline'))
   vi.spyOn(server, 'putBlock').mockResolvedValue(false)
   vi.spyOn(server, 'dropBlock').mockResolvedValue(false)
   await chats.start('me')
@@ -112,5 +114,5 @@ test('with no network the last known list still hides, and a block the account d
 })
 test('nobody blocks themselves', async () => {
   expect(await chats.block(ME)).toBe(false)
-  expect(await server.listBlocks()).toEqual([])
+  expect((await server.listChats()).blocked).toEqual([])
 })

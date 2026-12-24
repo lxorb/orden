@@ -177,7 +177,8 @@ describe('a chat’s window', () => {
     await engine.sync(CHAT)
     const last = view.messages.at(-1)?.id ?? ''
     account.place('user:ben', { kind: 'delete', id: 'd1', target: last })
-    await engine.recopy()
+    account.blocked = ['user:zoe']
+    await engine.refresh()
     await vi.waitFor(() => expect(view.messages.map((one) => one.seq)).toEqual([1, 2]))
   })
   test('asks the account for no more once it is closed', async () => {
