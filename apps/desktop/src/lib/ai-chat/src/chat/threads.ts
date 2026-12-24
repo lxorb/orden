@@ -83,16 +83,11 @@ export function forgetCutCompaction(thread: Thread): void {
   if (!thread.turns.some((one) => one.id === thread.compaction?.upTo)) delete thread.compaction
 }
 export function branchThread(thread: Thread, upTo: string, title?: string): Thread {
-  const copy = copied({ ...thread, ...thread.own })
-  delete copy.own
+  const left = { goal: undefined, helpers: undefined, parent: undefined }
+  const copy = copied({ ...thread, ...thread.own, ...HERE_ONLY, ...left }) as Thread
   const at = copy.turns.findIndex((one) => one.id === upTo)
   if (at >= 0) copy.turns = copy.turns.slice(0, at + 1)
   forgetCutCompaction(copy)
-  delete copy.goal
-  delete (copy as Thread & { helpers?: string[] }).helpers
-  delete copy.parent
-  delete copy.answering
-  delete copy.elsewhere
   const now = Date.now()
   return {
     ...copy,
@@ -232,22 +227,13 @@ export function otherWindowDeleted(listener: (id: string) => void): () => void {
     listener(id)
   })
 }
-function ownFields(thread: Thread): Record<string, unknown> {
-  const fields = {
-    ...thread,
-    ...thread.own,
-    turns: undefined,
-    own: undefined,
-    elsewhere: undefined,
-    answering: undefined,
-  }
-  return JSON.parse(JSON.stringify(fields)) as Record<string, unknown>
-}
+const HERE_ONLY = { own: undefined, elsewhere: undefined, answering: undefined }
+const ownFields = (thread: Thread): Fields => copied({ ...thread, ...thread.own, ...HERE_ONLY, turns: undefined })
 export function leaveTo(thread: Thread): void {
   thread.elsewhere = true
   readHere.set(thread.id, ownFields(thread))
 }
-const readHere = new Map<string, Record<string, unknown>>()
+const readHere = new Map<string, Fields>()
 function changedHere(thread: Thread): Fields {
   const fields = ownFields(thread)
   const read = readHere.get(thread.id) ?? fields
