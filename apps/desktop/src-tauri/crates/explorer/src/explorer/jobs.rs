@@ -12,7 +12,7 @@ use super::bin::{self, Ticket};
 use super::listing::{asked, listed, touches, Entry};
 use super::reach::{Explored, Use};
 use super::watch::unwatched_below;
-use orden_base::paths::{first_spot, lies, path_key, same_path, taken, Place};
+use orden_base::paths::{first_spot, lies_in, path_key, same_path, taken};
 use orden_base::sought::sought;
 use orden_base::Held as _;
 
@@ -279,7 +279,7 @@ fn planned_by(
             to = free(&to);
         } else if fs::symlink_metadata(&to).is_ok() {
             match clash {
-                Clash::Replace if froms.iter().any(|one| holds(&to, one)) => {
+                Clash::Replace if froms.iter().any(|one| lies_in(&to, one)) => {
                     out.failed.push(failed(
                         from,
                         format!(
@@ -305,12 +305,6 @@ fn planned_by(
         plan.push((from.clone(), to));
     }
     plan
-}
-fn holds(folder: &Path, one: &Path) -> bool {
-    match lies(folder, one) {
-        Place::In => true,
-        Place::Out | Place::Unsure => false,
-    }
 }
 fn weight(path: &Path, running: &Job) -> u64 {
     let Ok(meta) = fs::symlink_metadata(path) else {
