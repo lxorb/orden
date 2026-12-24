@@ -137,7 +137,7 @@ fn put(app: &AppHandle, which: Which, placed: String) -> bool {
             .global_shortcut()
             .on_shortcut(placed.as_str(), move |app, _, event| {
                 if event.state == ShortcutState::Pressed {
-                    pressed(app, which, None);
+                    pressed(app, which);
                 }
             })
             .is_ok();
@@ -222,9 +222,9 @@ fn plugin_added(app: &AppHandle) -> bool {
     static READY: OnceLock<bool> = OnceLock::new();
     *READY.get_or_init(|| app.plugin(tauri_plugin_global_shortcut::Builder::new().build()).is_ok())
 }
-pub fn pressed(app: &AppHandle, which: Which, token: Option<String>) {
+pub fn pressed(app: &AppHandle, which: Which) {
     match which {
-        Which::QuickAdd => crate::quick_add::asked(app, token),
+        Which::QuickAdd => crate::quick_add::asked(app),
         Which::StopAgents => {
             orden_agents::stop::stop(app);
         }
