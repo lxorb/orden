@@ -222,9 +222,7 @@ export function createApiEngine(setup: Setup): Engine {
         return null
       })
       if (!compacted) return
-      const { spent, ...made } = compacted
-      thread.compaction = { ...made, upTo: upTo.id }
-      if (spent) spend(thread, spent)
+      thread.compaction = { ...compacted, upTo: upTo.id }
       steps = [
         ...stepsOf({ ...thread, turns: before, provider: provider.id }, api, model.id, perMessage),
         { role: 'user', text: GO_ON, images: [] },
@@ -255,15 +253,15 @@ export function createApiEngine(setup: Setup): Engine {
             }
           },
           adjusted,
+          (usage) => {
+            used = used ? added(used, usage) : usage
+            thread.usage = { ...usage, window: usage.window ?? model.window }
+            spend(thread, usage)
+            on({ type: 'usage', usage: thread.usage })
+          },
           signal,
         )
         result.parts.forEach((part, index) => (turn.parts[start + index] = { ...part }))
-        if (result.usage) {
-          used = used ? added(used, result.usage) : result.usage
-          thread.usage = { ...result.usage, window: result.usage.window ?? model.window }
-          spend(thread, result.usage)
-          on({ type: 'usage', usage: thread.usage })
-        }
         addedNow = [...addedNow, ...result.answer.messages]
         const { ending, calls } = result.answer
         if (ending === 'end' && !turn.parts.some((part) => part.kind === 'text' || part.kind === 'tool')) {

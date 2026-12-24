@@ -4,7 +4,7 @@ import { request } from './request'
 import { round } from './round'
 import { type Step, stepsOf, textOf, toldTurn } from './transcript'
 import type { Api, Compaction, ModelInfo, Thread } from '../../../ai-providers/src/api'
-import { compactionSpent, estimateText, noUsage, spend } from './usage'
+import { compactionSpent, estimateText, noUsage, responsesUsage, spend } from './usage'
 import { itemsOf } from './responses'
 import { type Ask, record, text, type ToolDef, type Wire } from './wire'
 import { fitSteps, tokensIn, windowOf } from './window'
@@ -29,15 +29,14 @@ export async function compactThread(job: Compacting, signal: AbortSignal): Promi
   const { thread } = job
   const last = thread.turns.at(-1)
   if (!last) return
-  const { spent, ...made } = await compactionOf(job, signal)
+  const made = await compactionOf(job, signal)
   signal.throwIfAborted()
   thread.compaction = { ...made, upTo: last.id }
-  if (spent) spend(thread, spent)
   thread.usage = { ...noUsage(job.model.window), input: estimateText(made.summary) }
   thread.turns.push(toldTurn({ kind: 'notice', code: 'compacted', text: '' }))
   thread.updated = Date.now()
 }
-export type Made = Omit<Compaction, 'upTo'> & { spent?: { input: number; output: number } }
+type Made = Omit<Compaction, 'upTo'>
 function askOf(job: Compacting, steps: Step[]): Ask {
   return {
     provider: job.provider,
@@ -88,19 +87,14 @@ async function anthropicCompaction(job: Compacting, signal?: AbortSignal): Promi
     signal,
   )
   const answer = record(sseJson(await response.text()))
+  spend(job.thread, compactionSpent(answer.usage))
   if (answer.stop_reason !== 'compaction') return null
   const content = Array.isArray(answer.content) ? answer.content.map(record) : []
   const block = content.find((one) => one.type === 'compaction')
   if (!block) return null
-  return {
-    kind: 'anthropic',
-    model: job.model.id,
-    summary: text(block.content),
-    block,
-    spent: compactionSpent(answer.usage),
-  }
+  return { kind: 'anthropic', provider: job.provider.id, model: job.model.id, summary: text(block.content), block }
 }
-async function responsesCompaction(job: Compacting, signal?: AbortSignal): Promise<Omit<Compaction, 'upTo'> | null> {
+async function responsesCompaction(job: Compacting, signal?: AbortSignal): Promise<Made | null> {
   const input = itemsOf(stepsFor(job, 'responses'))
   const response = await request(
     job.provider,
@@ -114,17 +108,19 @@ async function responsesCompaction(job: Compacting, signal?: AbortSignal): Promi
     },
     signal,
   )
-  const output = record(sseJson(await response.text())).output
+  const { output, usage } = record(sseJson(await response.text()))
+  spend(job.thread, responsesUsage(usage, null))
   if (!Array.isArray(output) || !output.length) return null
   return { kind: 'responses', provider: job.provider.id, model: job.model.id, summary: '', block: output }
 }
-async function ownSummary(job: Compacting, signal?: AbortSignal): Promise<Omit<Compaction, 'upTo'>> {
+async function ownSummary(job: Compacting, signal?: AbortSignal): Promise<Made> {
   const steps = stepsFor(job, job.api, [{ role: 'user', text: summaryPrompt(job.focus), images: [] }])
   const result = await round(
     job.wire,
     askOf(job, steps),
     () => undefined,
     () => undefined,
+    (usage) => spend(job.thread, usage),
     signal ?? new AbortController().signal,
   )
   const summary = textOf(result.parts)

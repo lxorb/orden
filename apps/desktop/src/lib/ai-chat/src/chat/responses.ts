@@ -178,8 +178,10 @@ class ResponsesReader extends PartsReader implements Reader {
         return { changed: [], usage: this.usage, model: text(response.model) }
       }
       case 'response.failed':
-      case 'error':
-        return { changed: [], trouble: said }
+      case 'error': {
+        const { usage } = record(said.response)
+        return { changed: [], trouble: said, ...(usage ? { usage: responsesUsage(usage, this.window) } : {}) }
+      }
       default:
         return { changed: [] }
     }
