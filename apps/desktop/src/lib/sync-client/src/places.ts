@@ -911,8 +911,8 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
           continue
         }
         const orphan = [...space.emptied].find((one) => space.key(one) === space.key(want))
-        if (orphan !== undefined && entry.kind === 'folder' && (await disk.holds(full(want))) && !busy(entry.id)) {
-          space.emptied.delete(orphan)
+        if (entry.kind === 'folder' && (await disk.holds(full(want))) && !busy(entry.id)) {
+          if (orphan !== undefined) space.emptied.delete(orphan)
           space.emptied.add(entry.local_path)
           space.put(entry, { local_path: want })
           moved.add(entry)
