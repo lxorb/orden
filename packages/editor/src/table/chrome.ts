@@ -104,7 +104,7 @@ export class TableChrome {
     }
     const right = Math.min(table.right, seen.right)
     this.adds.row.style.width = `${Math.max(0, right - table.left)}px`
-    this.adds.row.style.top = `${table.bottom - wrap.top}px`
+    this.adds.row.style.top = `${seen.bottom - wrap.top}px`
     const room = (document.documentElement.clientWidth || Infinity) - this.adds.column.offsetWidth - SCREEN_EDGE
     this.adds.column.style.left = `${right - wrap.left}px`
     this.adds.column.classList.toggle('is-past', table.right > seen.right + 1 || right > room)
