@@ -872,7 +872,7 @@ describe('a session let go', () => {
     const halt = new AbortController()
     const given = [
       () => {
-        setTimeout(() => halt.abort())
+        queueMicrotask(() => halt.abort())
         return new Promise<string>(() => undefined)
       },
       () => Promise.resolve('Be brief.'),
