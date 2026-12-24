@@ -191,8 +191,10 @@ fn homes(root: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(entries.iter().map(fs::DirEntry::path).collect())
 }
 fn is_of(home: &Path, path: &str) -> Option<bool> {
-    let origin = fs::read_to_string(home.join(ORIGIN)).ok()?;
-    Some(folder_key(&origin) == folder_key(path))
+    match fs::read_to_string(home.join(ORIGIN)) {
+        Err(error) if says_gone(&error) => None,
+        origin => Some(origin.is_ok_and(|origin| folder_key(&origin) == folder_key(path))),
+    }
 }
 fn home_of(root: &Path, path: &str) -> Result<PathBuf, String> {
     let mut home = kept_folder(root, path);
@@ -282,6 +284,17 @@ mod tests {
         assert!([A, C].iter().all(|note| words(root, B)[2..].contains(&format!("{note} 7"))));
         assert_eq!(rehome_in(root, "/notes", "/moved"), Ok(2));
         assert_eq!((words(root, "/moved/a.md").len(), words(root, "/moved/b.md").len()), (1, 4));
+    }
+    #[test]
+    fn a_history_whose_address_cannot_be_read_is_given_to_no_note() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let root = dir.path();
+        let place = kept_folder(root, A);
+        std::fs::create_dir_all(place.join(ORIGIN)).expect("an address nobody can read");
+        put(place.join("7.md"), "of another note").expect("a version");
+        keep_in(root, A, "mine").expect("kept");
+        assert_eq!(words(root, A), ["mine"]);
+        assert!(place.join("7.md").exists());
     }
     #[test]
     fn the_sweep_drops_what_the_table_the_browser_is_held_to_says() {
