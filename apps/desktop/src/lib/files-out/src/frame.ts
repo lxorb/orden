@@ -17,10 +17,7 @@ export function printInFrame(html: string): Promise<void> {
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;'
   const show = async (finish: () => void) => {
     const inner = frame.contentWindow
-    if (!inner) {
-      finish()
-      return
-    }
+    if (!inner) throw new Error('the print frame has no window')
     await inner.document.fonts.ready
     inner.addEventListener('afterprint', finish, { once: true })
     inner.focus()

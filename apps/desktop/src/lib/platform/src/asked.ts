@@ -15,11 +15,13 @@ export function quietly(error: unknown): undefined {
   log('warn', `went on without it: ${kindOf(error)}`)
 }
 function kindOf(error: unknown): string {
-  if (!(error instanceof Error)) return 'an answer of the app itself'
+  if (!(error instanceof Error)) return /os error \d+/.exec(String(error))?.[0] ?? 'an answer of the app itself'
   const at = /[\w-]+\.js:\d+:\d+/.exec(error.stack?.replace(error.message, '') ?? '')
   return [error.name, ...(at ?? [])].join(' at ')
 }
-export function tried<T>(read: () => T, ..._later: T extends PromiseLike<unknown> ? [never] : []): T | null {
+type Later<T> = [Extract<T, PromiseLike<unknown>>] extends [never] ? [] : [never]
+type Read<T> = [Exclude<T, undefined>] extends [NonNullable<unknown> | null] ? Later<T> : [never]
+export function tried<T>(read: () => T, ..._none: unknown extends T ? [] : Read<T>): T | null {
   try {
     return read()
   } catch {
