@@ -15,7 +15,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 
@@ -25,38 +25,19 @@ use known::Seen;
 use orden_base::paths::{a_space, cannot, folded, in_spaces, openable, same_path, spaces_dir};
 use orden_base::pours;
 use walk::Walked;
-use watching::{armed, Heard, Root, Said, Watch, MOST_CHANGES};
+use watching::{armed, Root, Said, Sink, Watch, MOST_CHANGES};
 
 #[derive(Default)]
 pub struct Watching(Mutex<Option<Watch>>);
-impl Watching {
-    fn lock(&self) -> MutexGuard<'_, Option<Watch>> {
-        self.0.held()
-    }
-}
 #[derive(Default)]
 pub struct Working(Mutex<HashMap<PathBuf, Watch>>);
-impl Working {
-    fn lock(&self) -> MutexGuard<'_, HashMap<PathBuf, Watch>> {
-        self.0.held()
-    }
-}
 pub(crate) const KEPT: &str = ".orden";
 const WORKING: &str = ".work";
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub struct Listed {
     path: String,
-    dir: bool,
-    size: u64,
-    mtime: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    mark: Option<String>,
-    id: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    unlisted: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    drive: Option<String>,
+    #[serde(flatten)]
+    found: Found,
 }
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -90,31 +71,15 @@ pub struct Listing {
     listed: Vec<Listed>,
     done: bool,
 }
-fn listed(root: &Path, one: Found) -> Listed {
-    Listed {
-        path: spelled(root, &one.rel),
-        dir: one.dir,
-        size: one.size,
-        mtime: one.mtime,
-        mark: one.mark,
-        id: one.id,
-        unlisted: one.unlisted,
-        drive: one.drive,
-    }
+fn listed(root: &Path, found: Found) -> Listed {
+    Listed { path: spelled(root, &found.rel), found }
 }
 fn walked(root: &Path, one: Walked) -> Option<Listed> {
     match one {
         Walked::Entry(one) => Some(listed(root, one)),
-        Walked::Unread(rel) => Some(Listed {
-            path: spelled(root, &rel),
-            dir: false,
-            size: 0,
-            mtime: 0,
-            mark: None,
-            id: None,
-            unlisted: true,
-            drive: None,
-        }),
+        Walked::Unread(rel) => {
+            Some(listed(root, Found { rel, unlisted: true, ..Found::default() }))
+        }
         Walked::Link(_) => None,
     }
 }
@@ -131,15 +96,17 @@ fn change(root: &Path, seen: Seen) -> Change {
         }
     }
 }
-fn news(roots: &[Root], heard: Heard) -> News {
-    let root = &roots[heard.root].given;
-    News {
-        root: root.to_string_lossy().into_owned(),
-        changes: heard.seen.into_iter().map(|one| change(root, one)).collect(),
-        scan: heard.said == Said::Scan,
-        gone: heard.said == Said::Gone,
-        unwatched: heard.unwatched,
-    }
+fn telling(news: Channel<News>) -> Sink {
+    Box::new(move |Root { given, .. }, heard| {
+        let told = News {
+            root: given.to_string_lossy().into_owned(),
+            changes: heard.seen.into_iter().map(|one| change(given, one)).collect(),
+            scan: heard.said == Said::Scan,
+            gone: heard.said == Said::Gone,
+            unwatched: heard.unwatched,
+        };
+        news.send(told).is_ok()
+    })
 }
 fn judged_root(app: &AppHandle, root: &str) -> Result<Root, String> {
     rooted(a_space(app, root)?, root)
@@ -172,15 +139,12 @@ pub fn space_watch(app: AppHandle, roots: Vec<String>, news: Channel<News>) -> R
         .map(|root| a_space(&app, root).map(Root::waiting))
         .collect::<Result<Vec<_>, _>>()?;
     let watching = app.state::<Watching>();
-    let mut running = watching.lock();
+    let mut running = watching.0.held();
     if judged.is_empty() {
         *running = None;
         return Ok(());
     }
-    let spelled = judged.clone();
-    let made = armed(judged)?
-        .replacing(&mut running)
-        .start(Box::new(move |heard| news.send(self::news(&spelled, heard)).is_ok()));
+    let made = armed(judged)?.replacing(&mut running).start(telling(news));
     *running = Some(made);
     Ok(())
 }
@@ -197,21 +161,14 @@ pub async fn space_scan(
 pub fn working_watch(app: AppHandle, root: String, news: Channel<News>) -> Result<(), String> {
     let judged = Root::waiting(working_copy(&spaces_dir(&app)?, &root)?);
     let key = judged.given.clone();
-    let spelled = vec![judged.clone()];
     let ready = armed(vec![judged])?;
-    let working = app.state::<Working>();
-    let mut running = working.lock();
-    ready.start_in(
-        &mut running,
-        key,
-        Box::new(move |heard| news.send(self::news(&spelled, heard)).is_ok()),
-    );
+    ready.start_in(&mut app.state::<Working>().0.held(), key, telling(news));
     Ok(())
 }
 #[tauri::command(async)]
 pub fn working_unwatch(app: AppHandle, root: String) -> Result<(), String> {
     let given = working_copy(&spaces_dir(&app)?, &root)?;
-    let old = app.state::<Working>().lock().remove(&given);
+    let old = app.state::<Working>().0.held().remove(&given);
     drop(old);
     Ok(())
 }
@@ -270,11 +227,8 @@ pub fn file_identity(app: AppHandle, path: String) -> Result<Option<String>, Str
 }
 #[cfg(test)]
 mod tests {
-    use super::{change, working_copy, Change, Listed, KEPT, WORKING};
-    use crate::space_watch::known::Seen;
-    use crate::space_watch::walk::{Found, Walked};
+    use super::*;
     use serde_json::json;
-    use std::path::{Path, PathBuf};
 
     #[test]
     fn only_a_spaces_working_folder_is_watched_as_one() {
@@ -313,13 +267,11 @@ mod tests {
         let root = Path::new("/spaces/Work");
         let found = |rel: &str| Found {
             rel: PathBuf::from(rel),
-            dir: false,
             size: 5,
             mtime: 1_700_000_000_000,
             mark: Some("5:1".into()),
-            unlisted: false,
-            drive: None,
             id: Some("2a:1f".into()),
+            ..Found::default()
         };
         let renamed =
             change(root, Seen::Renamed { from: PathBuf::from("Old.md"), to: found("New.md") });
@@ -336,16 +288,7 @@ mod tests {
             serde_json::to_value(&removed).expect("json"),
             json!({ "kind": "removed", "path": spelled("Gone"), "dir": true, "id": null })
         );
-        let created = Change::Created(Listed {
-            path: "p".into(),
-            dir: false,
-            size: 0,
-            mtime: 0,
-            mark: None,
-            id: None,
-            unlisted: false,
-            drive: None,
-        });
+        let created = change(root, Seen::Created(found("Plan.md")));
         assert_eq!(serde_json::to_value(&created).expect("json")["kind"], "created");
     }
 }

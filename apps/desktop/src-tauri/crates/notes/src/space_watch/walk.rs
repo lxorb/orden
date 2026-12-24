@@ -1,3 +1,4 @@
+use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -8,15 +9,19 @@ use orden_base::clock;
 use orden_base::mark::mark_of;
 use orden_base::paths::MAX_DEPTH;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Found {
+    #[serde(skip)]
     pub rel: PathBuf,
     pub dir: bool,
     pub size: u64,
     pub mtime: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,
     pub id: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unlisted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub drive: Option<String>,
 }
 pub fn ignored(name: &str) -> bool {
@@ -76,9 +81,7 @@ fn measured(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
         size: if meta.is_dir() { 0 } else { meta.len() },
         mtime: clock::of(meta.modified().ok()),
         mark: if meta.is_dir() { None } else { mark_of(&meta) },
-        id: None,
-        unlisted: false,
-        drive: None,
+        ..Found::default()
     }))
 }
 pub fn says_gone(error: &std::io::Error) -> bool {
@@ -295,37 +298,6 @@ mod tests {
         assert!(!walked.unread);
         assert!(walked.files.iter().all(|one| one.id.is_none()), "no file is opened for its id");
     }
-    #[cfg(unix)]
-    #[test]
-    fn a_folder_that_will_not_list_leaves_the_rest_of_the_files() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let root = dir.path();
-        fs::create_dir_all(root.join("Shut")).expect("a folder");
-        orden_base::paths::put(root.join("Shut").join("Inside.md"), "words").expect("a note");
-        orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
-        let _locked = Locked::up(root.join("Shut"));
-        let walked = super::space_files(root).expect("what could be read");
-        assert!(walked.unread);
-        let files: Vec<PathBuf> = walked.files.into_iter().map(|one| one.rel).collect();
-        assert_eq!(files, [PathBuf::from("Open.md")]);
-    }
-    #[cfg(unix)]
-    #[test]
-    fn a_folder_whose_names_will_not_stat_leaves_the_rest_of_the_files() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().expect("a folder");
-        let root = dir.path();
-        let half = root.join("Half");
-        fs::create_dir_all(&half).expect("a folder");
-        orden_base::paths::put(half.join("Inside.md"), "words").expect("a note");
-        orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
-        fs::set_permissions(&half, fs::Permissions::from_mode(0o444)).expect("half shut");
-        let walked = super::space_files(root);
-        fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
-        let files: Vec<PathBuf> =
-            walked.expect("the rest").files.into_iter().map(|one| one.rel).collect();
-        assert_eq!(files, [PathBuf::from("Open.md")]);
-    }
     #[test]
     fn a_space_larger_than_the_walk_says_so() {
         let dir = tempfile::tempdir().expect("a folder");
@@ -373,9 +345,9 @@ mod tests {
     struct Locked(PathBuf);
     #[cfg(unix)]
     impl Locked {
-        fn up(folder: PathBuf) -> Self {
+        fn to(folder: PathBuf, mode: u32) -> Self {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).expect("locked");
+            fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).expect("locked");
             Self(folder)
         }
     }
@@ -391,10 +363,9 @@ mod tests {
     fn a_folder_that_will_not_list_says_so_and_the_walk_goes_on() {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
-        fs::create_dir_all(root.join("Shut")).expect("a folder");
-        orden_base::paths::put(root.join("Shut").join("Inside.md"), "words").expect("a note");
-        orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
-        let _locked = Locked::up(root.join("Shut"));
+        beside(root, "Shut");
+        let _locked = Locked::to(root.join("Shut"), 0o000);
+        assert_eq!(files(root), (vec!["Open.md".into()], true));
         let all = everything(root).expect("the rest of the space");
         let shut = all.iter().find(|one| one.rel == Path::new("Shut")).expect("the folder itself");
         assert!(shut.unlisted, "it is not empty, it is unread");
@@ -407,31 +378,36 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_name_that_will_not_stat_is_unread_by_itself_and_the_rest_is_listed() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
-        let half = root.join("Half");
-        fs::create_dir_all(&half).expect("a folder");
-        orden_base::paths::put(half.join("Inside.md"), "words").expect("a note");
-        orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
-        fs::set_permissions(&half, fs::Permissions::from_mode(0o444)).expect("half shut");
-        let walked = walked(root);
-        fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
-        let (all, unread) = walked.expect("a walk");
+        beside(root, "Half");
+        let _locked = Locked::to(root.join("Half"), 0o444);
+        assert_eq!(files(root), (vec!["Open.md".into()], true));
+        let (all, unread) = walked(root);
         assert_eq!(all, [("Half".into(), false), ("Open.md".into(), false)]);
         assert_eq!(unread, [Path::new("Half").join("Inside.md")]);
     }
     #[cfg(unix)]
-    type Names = (Vec<(PathBuf, bool)>, Vec<PathBuf>);
+    fn beside(root: &Path, folder: &str) {
+        fs::create_dir_all(root.join(folder)).expect("a folder");
+        orden_base::paths::put(root.join(folder).join("Inside.md"), "words").expect("a note");
+        orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
+    }
     #[cfg(unix)]
-    fn walked(root: &Path) -> Result<Names, String> {
+    fn files(root: &Path) -> (Vec<PathBuf>, bool) {
+        let walked = super::space_files(root).expect("what could be read");
+        (walked.files.into_iter().map(|one| one.rel).collect(), walked.unread)
+    }
+    #[cfg(unix)]
+    fn walked(root: &Path) -> (Vec<(PathBuf, bool)>, Vec<PathBuf>) {
         let (mut all, mut unread) = (Vec::new(), Vec::new());
         walk(root, Path::new(""), &mut 100, &mut |walked| match walked {
             Walked::Entry(one) => all.push((one.rel, one.unlisted)),
             Walked::Unread(rel) => unread.push(rel),
             Walked::Link(_) => {}
-        })?;
-        Ok((all, unread))
+        })
+        .expect("a walk");
+        (all, unread)
     }
     #[cfg(unix)]
     #[test]
@@ -439,21 +415,18 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("Space");
         fs::create_dir_all(&root).expect("a space");
-        let _locked = Locked::up(root.clone());
+        let _locked = Locked::to(root.clone(), 0o000);
         assert!(everything(&root).is_err());
     }
     #[cfg(unix)]
     #[test]
     fn a_space_whose_names_will_not_stat_has_each_one_unread_and_is_not_an_empty_space() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("Space");
         fs::create_dir_all(root.join("Trip")).expect("a space");
         orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
-        fs::set_permissions(&root, fs::Permissions::from_mode(0o644)).expect("chmod 644");
-        let walked = walked(&root);
-        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).expect("opened");
-        assert_eq!(walked, Ok((Vec::new(), vec!["Plan.md".into(), "Trip".into()])));
+        let _locked = Locked::to(root.clone(), 0o644);
+        assert_eq!(walked(&root), (Vec::new(), vec!["Plan.md".into(), "Trip".into()]));
     }
     #[test]
     fn a_space_that_is_not_there_is_an_error_not_an_empty_space() {

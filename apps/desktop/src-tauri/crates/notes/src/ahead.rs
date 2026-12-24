@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -31,14 +32,7 @@ pub struct Answer {
     tree: Option<Entry>,
     notes: BTreeMap<String, String>,
 }
-enum Reading {
-    Idle,
-    Busy,
-    Ready(Box<Answer>),
-    Taken,
-}
-static READING: Mutex<Reading> = Mutex::new(Reading::Idle);
-static READ: Condvar = Condvar::new();
+static READING: Mutex<Option<Receiver<Answer>>> = Mutex::new(None);
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(config_dir(app)?.join(FILE))
 }
@@ -53,17 +47,10 @@ pub fn start(app: &AppHandle) {
     let Some(plan) = planned(app) else {
         return;
     };
-    *READING.held() = Reading::Busy;
+    let (tell, reading) = channel();
+    *READING.held() = Some(reading);
     let app = app.clone();
-    orden_base::lane::aside(move || {
-        let answer = read(&app, plan);
-        let mut reading = READING.held();
-        if matches!(*reading, Reading::Busy) {
-            *reading = Reading::Ready(Box::new(answer));
-        }
-        drop(reading);
-        READ.notify_all();
-    });
+    orden_base::lane::aside(move || drop(tell.send(read(&app, plan))));
 }
 fn read(app: &AppHandle, plan: Plan) -> Answer {
     let spaces = list_spaces(app.clone()).ok();
@@ -107,13 +94,8 @@ pub async fn launch_ahead(app: AppHandle) -> Option<Answer> {
     .await
 }
 fn taken() -> Option<Answer> {
-    let (mut reading, _) = READ
-        .wait_timeout_while(READING.held(), PATIENCE, |now| matches!(now, Reading::Busy))
-        .unwrap_or_else(PoisonError::into_inner);
-    match std::mem::replace(&mut *reading, Reading::Taken) {
-        Reading::Ready(answer) => Some(*answer),
-        _ => None,
-    }
+    let reading = READING.held().take()?;
+    reading.recv_timeout(PATIENCE).ok()
 }
 #[tauri::command(async)]
 pub fn remember_launch(app: AppHandle, plan: Plan) -> Result<(), String> {

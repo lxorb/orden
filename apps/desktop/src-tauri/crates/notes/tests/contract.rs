@@ -369,36 +369,9 @@ fn a_write_over_a_link_that_was_read_lands_and_leaves_the_far_file_alone() {
     assert_eq!(std::fs::read(&link).expect("the note"), b"mine");
     assert_eq!(std::fs::read(&far).expect("the far file"), b"words");
 }
-const TAKING: &str = "ORDEN_TEST_TAKING";
-fn as_a_taker() {
-    use std::io::Write as _;
-    let Some(asked) = std::env::var_os(TAKING) else { return };
-    for note in std::env::split_paths(&asked) {
-        orden_base::carry::replace(&note, &aside::aside_of(&note).expect("a hidden name"))
-            .expect("taken");
-    }
-    let mut out = std::io::stdout();
-    writeln!(out, "orden-test taken").and_then(|()| out.flush()).expect("said");
-    let _ = std::io::stdin().read_line(&mut String::new());
-    std::process::exit(0);
-}
-fn taker(test: &str, notes: &[&std::path::Path]) -> std::process::Child {
-    use std::io::BufRead as _;
-    let mut child = std::process::Command::new(std::env::current_exe().expect("the test binary"))
-        .args(["--exact", test, "--nocapture", "--test-threads=1", "-q"])
-        .env(TAKING, std::env::join_paths(notes).expect("paths"))
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .expect("another Orden");
-    let said = std::io::BufReader::new(child.stdout.take().expect("its output"));
-    let taken = said.lines().map_while(Result::ok).any(|line| line.contains("orden-test taken"));
-    assert!(taken, "the other Orden took its notes aside");
-    child
-}
-fn crashed(mut taker: std::process::Child) {
-    taker.kill().expect("killed");
-    taker.wait().expect("gone");
+fn left_aside(note: &std::path::Path) {
+    let aside = aside::aside_of(note).expect("a hidden name");
+    orden_base::carry::replace(note, &aside).expect("taken");
 }
 fn restored(root: &std::path::Path) -> Result<(), String> {
     block_on(aside::restored_in(root.to_path_buf(), trees_in(None, &[root])))
@@ -414,29 +387,28 @@ fn words(note: &std::path::Path) -> String {
 }
 #[test]
 fn notes_left_aside_by_an_orden_that_ended_come_back_to_their_names() {
-    as_a_taker();
     let dir = tempfile::tempdir().expect("a space");
     let deep = dir.path().join("Trip").join("Days");
     std::fs::create_dir_all(&deep).expect("folders");
     let (top, low) = (dir.path().join("a.md"), deep.join("b.md"));
-    orden_base::paths::put(&top, "top").expect("a note");
-    orden_base::paths::put(&low, "low").expect("a deep note");
-    let test = "notes_left_aside_by_an_orden_that_ended_come_back_to_their_names";
-    crashed(taker(test, &[&top, &low]));
+    let former = dir.path().join(".c.md.7-0.orden.aside");
+    for (note, words) in [(&top, "top"), (&low, "low"), (&former, "former")] {
+        orden_base::paths::put(note, words).expect("a note");
+    }
+    left_aside(&top);
+    left_aside(&low);
     assert!(!top.exists() && !low.exists());
     assert_eq!(restored(dir.path()), Ok(()));
     assert_eq!((words(&top), words(&low)), ("top".into(), "low".into()));
-    assert_eq!(names(dir.path()), ["Trip", "a.md"]);
+    assert_eq!(names(dir.path()), ["Trip", "a.md", "c.md"]);
     assert_eq!(names(&deep), ["b.md"]);
 }
 #[test]
 fn a_note_left_aside_whose_name_was_taken_since_comes_back_under_a_visible_new_name() {
-    as_a_taker();
     let dir = tempfile::tempdir().expect("a space");
     let note = dir.path().join("a.md");
     orden_base::paths::put(&note, "words").expect("a note");
-    let test = "a_note_left_aside_whose_name_was_taken_since_comes_back_under_a_visible_new_name";
-    crashed(taker(test, &[&note]));
+    left_aside(&note);
     orden_base::paths::put(&note, "new").expect("a new note at its name");
     for scan in ["first", "again"] {
         assert_eq!(restored(dir.path()), Ok(()), "{scan}");
@@ -495,20 +467,6 @@ fn a_note_that_cannot_be_put_back_is_there_unread_and_never_written_over_until_i
     }
 }
 #[test]
-fn a_note_left_aside_comes_back_whatever_process_its_name_names() {
-    as_a_taker();
-    let dir = tempfile::tempdir().expect("a space");
-    let note = dir.path().join("a.md");
-    orden_base::paths::put(&note, "words").expect("a note");
-    let test = "a_note_left_aside_comes_back_whatever_process_its_name_names";
-    let mut running = taker(test, &[&note]);
-    assert_eq!(restored(dir.path()), Ok(()));
-    assert_eq!(names(dir.path()), ["a.md"]);
-    assert_eq!(words(&note), "words");
-    drop(running.stdin.take());
-    running.wait().expect("ended");
-}
-#[test]
 fn a_take_in_flight_in_this_process_is_waited_for_and_never_put_back() {
     let dir = tempfile::tempdir().expect("a space");
     let root = dir.path().to_path_buf();
@@ -552,15 +510,14 @@ fn an_aside_name_that_reads_as_dot_or_dot_dot_is_left() {
 #[cfg(unix)]
 #[test]
 fn a_restore_moves_only_files_and_links_taken_aside_and_never_leaves_the_space() {
-    as_a_taker();
     let (dir, far) = (tempfile::tempdir().expect("a space"), tempfile::tempdir().expect("away"));
     orden_base::paths::put(far.path().join("c.md"), "c").expect("a note away");
     orden_base::paths::put(far.path().join("d.md"), "d").expect("another note away");
     let link = dir.path().join("link.md");
     std::os::unix::fs::symlink(far.path(), dir.path().join("Away")).expect("a folder link");
     std::os::unix::fs::symlink(far.path().join("d.md"), &link).expect("a note link");
-    let test = "a_restore_moves_only_files_and_links_taken_aside_and_never_leaves_the_space";
-    crashed(taker(test, &[&link, &far.path().join("c.md")]));
+    left_aside(&link);
+    left_aside(&far.path().join("c.md"));
     let folder = aside::aside_of(&dir.path().join("x.md")).expect("a hidden name");
     std::fs::create_dir(&folder).expect("a folder named like a note taken aside");
     let away = names(far.path());
@@ -574,13 +531,10 @@ fn a_restore_moves_only_files_and_links_taken_aside_and_never_leaves_the_space()
 #[cfg(unix)]
 #[test]
 fn a_note_whose_name_leaves_no_room_for_the_hidden_name_comes_back_under_a_shorter_one() {
-    as_a_taker();
     let dir = tempfile::tempdir().expect("a space");
     let note = dir.path().join(format!("{}.md", "a".repeat(240)));
     orden_base::paths::put(&note, "long").expect("a note with a long name");
-    let test =
-        "a_note_whose_name_leaves_no_room_for_the_hidden_name_comes_back_under_a_shorter_one";
-    crashed(taker(test, &[&note]));
+    left_aside(&note);
     assert_eq!(restored(dir.path()), Ok(()));
     let back = names(dir.path());
     assert_eq!(back.len(), 1);
