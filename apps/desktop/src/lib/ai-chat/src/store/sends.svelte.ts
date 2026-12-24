@@ -12,7 +12,7 @@ export interface Queued {
   once?: Way
   signal?: AbortSignal
   settle?: (ended: Ended) => void
-  at: 'leaving' | 'taken' | 'steering' | 'next' | 'back'
+  at: 'gathering' | 'leaving' | 'taken' | 'steering' | 'next' | 'back'
 }
 type Line = readonly Queued[]
 export const queuedWords = (text: string): Queued => ({
@@ -80,9 +80,13 @@ export class Sends {
   refused(id: string, send: string, back: boolean): void {
     this.mark(id, (one) => isSteering(one) && one.id === send, back ? 'back' : 'next')
   }
+  gathered(id: string, send: string): void {
+    this.mark(id, (one) => one.id === send, 'leaving')
+  }
   unsaid(thread: Thread, send: string | undefined, back: boolean): void {
     const left = (one: Queued) => isLeaving(one) && (one.id === send || !isWrittenWith(thread, one))
-    this.mark(thread.id, (one) => isSteering(one) || left(one), back ? 'back' : 'next')
+    const unasked = (one: Queued) => one.at === 'gathering' || isSteering(one) || left(one)
+    this.mark(thread.id, unasked, back ? 'back' : 'next')
   }
   leaving(thread: Thread): (written: boolean) => void {
     const { id } = thread
