@@ -190,7 +190,7 @@ test('a guest who signs out leaves the words as an unsaved note, which the next 
 test('a guest who makes an account keeps what was typed and closed as a guest', async () => {
   const { workspace, account, showing } = await typedBy(GUEST)
   workspace.closeShared(ITEM.id)
-  await account.arrive('second', person('ada'))
+  await account.arrive('second', person('ada'), { was: 'guest:g1' })
   expect(workspace.closed.any).toBe(true)
   await account.signOut()
   expect(workspace.closed.any).toBe(false)
