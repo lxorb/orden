@@ -3,7 +3,7 @@ import * as Y from 'yjs'
 import { type Canvas, emptyCanvas, type InkStroke, packed, type PageNode, unpacked } from '@orden/markdown/canvas'
 import { added, moved, newPage, pageAt, pagesOf, removed } from '@orden/markdown/pages'
 import { stamped } from '@orden/markdown/canvas-stamp'
-import { keepingPages, planeOf, pushPlane, readPlane, seedPlane } from './plane'
+import { planeOf, pushPlane, readPlane, seedPlane, walked } from './plane'
 
 type Change = (canvas: Canvas) => Canvas
 const below = (id: string) => 40 + ((Number(id.split('@')[0]) * 97) % 1000)
@@ -180,7 +180,7 @@ describe('strokes on pages that change in a room', () => {
     meet(one, other)
     other.edit((canvas) => wrote(canvas, `7@${pagesOf(canvas)[2]!.id}`), 1100)
     meet(one, other)
-    keepingPages(one.doc, () => history.undo() !== null, 'room')
+    walked(one.doc, () => history.undo() !== null, 'room')
     meet(one, other)
     for (const canvas of [one.read(), other.canvas]) {
       expect(pagesOf(canvas)).toHaveLength(7)

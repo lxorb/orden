@@ -218,6 +218,37 @@ describe('the stack on a shared plane', () => {
     expect(stack(two.canvas)).toEqual(['b', 'c', 'a'])
     expect(two.canvas.nodes.at(-1)?.x).toBe(99)
   })
+  test.each([
+    [1, 700],
+    [3, 900],
+  ])('undo of a move somebody else made too leaves card and stroke where they are (client %i)', (client, x) => {
+    const at = (left: number): Canvas => ({
+      ...withNodes(emptyCanvas(), [card('a', left)]),
+      ink: [{ ...stroke('s'), points: points(4).map((point) => ({ ...point, x: point.x + left })) }],
+    })
+    const one = Device.opening(at(500))
+    const two = Device.joining(one)
+    one.doc.clientID = client
+    two.doc.clientID = 2
+    one.edit(at(900))
+    two.edit(at(700))
+    both(one, two)
+    one.undo()
+    both(one, two)
+    one.redo()
+    both(one, two)
+    for (const { canvas } of [one, two]) {
+      expect([canvas.nodes[0]?.x, canvas.ink[0]?.points[0]?.x]).toEqual([x, x])
+    }
+  })
+  test('undo of a colour given for the first time takes it away', () => {
+    const one = Device.opening(withNodes(emptyCanvas(), [card('a')]))
+    one.edit(withNodes(one.canvas, [{ ...card('a'), color: '1' }]))
+    one.edit(withNodes(one.canvas, [card('a')]))
+    one.edit(withNodes(one.canvas, [{ ...card('a'), color: '2' }]))
+    one.undo()
+    expect(one.canvas.nodes[0]?.color).toBeUndefined()
+  })
   test('undo takes the move back', () => {
     const one = Device.opening(board())
     one.edit(ordered(one.canvas, ['a'], 'forward'))

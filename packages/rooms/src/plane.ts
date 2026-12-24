@@ -229,14 +229,34 @@ export function seedPlane(doc: Y.Doc, canvas: Canvas) {
   }
   for (const [id, when] of Object.entries(canvas.gone)) buried.set(id, when)
 }
-export function keepingPages(doc: Y.Doc, change: () => boolean, by: unknown): boolean {
+function contested(item: Y.Item | null | undefined): boolean {
+  for (let at = item; at?.left; at = at.left) if (!Y.compareIDs(at.origin, at.left.lastId)) return true
+  return false
+}
+export function walked(doc: Y.Doc, walk: () => boolean, by: unknown): boolean {
   const plane = planeOf(doc)
   const pages = [...plane].flatMap(([id, record]) =>
     record.get('type') === 'page' ? [{ id, was: record.toJSON() }] : [],
   )
-  const changed = change()
-  const lost = pages.filter(({ id }) => !plane.has(id))
-  if (lost.length) doc.transact(() => lost.forEach(({ id, was }) => takenOf(doc).set(id, was)), by)
+  const fields: { record: Y.Map<unknown>; key: string; was: unknown }[] = []
+  const heard = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
+    for (const { target, changes } of events) {
+      if (!(target instanceof Y.Map) || target.parent !== plane) continue
+      for (const [key, { action, oldValue }] of changes.keys) {
+        if (action === 'delete' && contested(target._map.get(key))) fields.push({ record: target, key, was: oldValue })
+      }
+    }
+  }
+  plane.observeDeep(heard)
+  const changed = walk()
+  plane.unobserveDeep(heard)
+  const gone = pages.filter(({ id }) => !plane.has(id))
+  if (gone.length || fields.length) {
+    doc.transact(() => {
+      for (const { id, was } of gone) takenOf(doc).set(id, was)
+      for (const { record, key, was } of fields) if (!record.has(key)) record.set(key, was)
+    }, by)
+  }
   return changed
 }
 function putBack(doc: Y.Doc, canvas: Canvas) {
@@ -470,6 +490,8 @@ export function readPlane(doc: Y.Doc, previous?: Canvas, changed?: ReadonlySet<s
   for (const page of named) {
     nodes.push(page)
     at[page.id] = (buriedOf(doc).get(page.id) ?? 0) + 1
+    const shifted = takenOf(doc).get(page.id)?.[MOVED]
+    if (typeof shifted === 'number') moved[page.id] = shifted
   }
   nodes.sort(stacked)
   const there = new Set(nodes.map((one) => one.id))

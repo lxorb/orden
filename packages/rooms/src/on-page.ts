@@ -36,7 +36,7 @@ export function cornerOf(record: Y.Map<unknown> | undefined): Corner | null {
   const on = record?.get(ON)
   if (!record || !Array.isArray(on)) return null
   const [page, x, y, ...spot] = on as unknown[]
-  if (typeof page !== 'string' || typeof x !== 'number' || typeof y !== 'number') return null
+  if (typeof page !== 'string' || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x + y)) return null
   return spotOf((key) => record.get(key)).every((one, at) => one === spot[at]) ? { page, x, y } : null
 }
 export const standsAt = (record: Y.Map<unknown>, page: PageNode): boolean =>
