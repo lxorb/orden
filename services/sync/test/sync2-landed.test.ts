@@ -81,6 +81,28 @@ test('words the account took without the device hearing it stay once when somebo
   await pass(a, b, a, b)
   expect([reads(a), reads(b)]).toEqual([HALF, HALF])
 })
+test.each([
+  ['midle', 'centre'],
+  ['midle', ''],
+  ['muddle', 'centre'],
+])(
+  'a word made %s that landed unheard and was then made "%s" elsewhere stays what it was made last',
+  async (cured, other) => {
+    const { a, b, sends } = await three()
+    a.net.down = true
+    await writes(a, START.replace('middle', cured))
+    await pass(a).catch(() => undefined)
+    expect((await sends()).hasPending).toBe(true)
+    await pass(b)
+    expect(reads(b)).toBe(START.replace('middle', cured))
+    await writes(b, START.replace('middle', other))
+    await pass(b)
+    a.net.down = false
+    await pass(a, b, a, b)
+    const right = START.replace('middle', other)
+    expect([reads(a), reads(b)]).toEqual([right, right])
+  },
+)
 test('a deletion counts as stored only once an ack names it', async () => {
   const { a, sends, news } = await three()
   a.net.down = true

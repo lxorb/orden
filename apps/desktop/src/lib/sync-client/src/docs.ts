@@ -1,5 +1,5 @@
-import { MINE } from '@orden/rooms'
-import { ancestorOf } from '@orden/sync-core'
+import { MINE, TEXT } from '@orden/rooms'
+import { ancestorOf, sharedOf } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { fileOf, fileOfUpdates, type Shape, turn, unixLines } from './kinds'
 import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
@@ -168,8 +168,17 @@ export class Doc {
     )
     const doc = new Y.Doc({ gc: false })
     Y.applyUpdateV2(doc, mine)
-    const both = Y.createDocFromSnapshot(doc, Y.createSnapshot(Y.mergeDeleteSets(gone), new Map(clocks)))
-    return this.baseAgainst(remote, fileOf(this.shape, both))
+    const [had, both] = [gone.slice(0, 1), gone].map((sets) =>
+      Y.createSnapshot(Y.mergeDeleteSets(sets), new Map(clocks)),
+    )
+    if (this.shape !== 'words') return this.baseAgainst(remote, fileOf(this.shape, Y.createDocFromSnapshot(doc, both)))
+    const pieces = doc.getText(TEXT).toDelta(both, had) as { insert: string; attributes?: object }[]
+    const shared = sharedOf(
+      pieces.map(({ insert, attributes }) => ({ text: insert, gone: attributes !== undefined })),
+      this.text(),
+      remote,
+    )
+    return this.baseAgainst(remote, shared)
   }
   joined(base: string) {
     if (this.shape !== 'words') return
