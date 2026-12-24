@@ -44,10 +44,17 @@ export function offsetAtPoint(element: HTMLElement, x: number, y: number): numbe
   return point && offsetOf(element, ...point)
 }
 export function selectAtPoint(element: HTMLElement, x: number, y: number) {
-  const range = document.createRange()
-  range.setStart(...(pointUnder(element, x, y) ?? ([element, 0] as const)))
-  range.collapse(true)
-  apply(range)
+  const point = pointUnder(element, x, y)
+  selectIn(element, point ? offsetOf(element, ...point) : offsetBeside(element, x, y))
+}
+function offsetBeside(element: HTMLElement, x: number, y: number): number {
+  let nearest = { offset: 0, away: Infinity }
+  for (let offset = 0; offset <= element.textContent.length; offset++) {
+    const { left, top, bottom } = rangeIn(element, offset, offset).getBoundingClientRect()
+    const away = Math.abs(left - x) + (y < top || y > bottom ? window.innerWidth : 0)
+    if (away < nearest.away) nearest = { offset, away }
+  }
+  return nearest.offset
 }
 export function caretRect(): DOMRect | null {
   const selection = window.getSelection()

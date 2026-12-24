@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 import '@orden/markdown/eager'
 import { noteView } from '../../test/notes'
+import { caretOffset, selectAtPoint } from './caret'
 
 const LETTER = 10
 let cell: HTMLElement
@@ -43,4 +44,17 @@ test.each([
   const { focusNode, focusOffset } = window.getSelection()!
   written.setEnd(focusNode!, focusOffset)
   expect(written.toString()).toBe(before)
+})
+test('a point that something else covers is the nearest place in the cell', () => {
+  document.body.append((cell = document.createElement('div')))
+  cell.textContent = 'grove valley'
+  vi.spyOn(document as unknown as { caretRangeFromPoint: () => null }, 'caretRangeFromPoint').mockReturnValue(null)
+  vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (this: Range) {
+    return new DOMRect(this.startOffset * LETTER, 0, 0, 20)
+  })
+  const at = (x: number) => {
+    selectAtPoint(cell, x, 10)
+    return caretOffset(cell)
+  }
+  expect([at(0), at(5 * LETTER + 1), at(500)]).toEqual([0, 5, 12])
 })
