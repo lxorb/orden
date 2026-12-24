@@ -205,7 +205,7 @@ describe('a whole scan of a space that is there', () => {
       ])
     await scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
     expect(engine.missing.mock.calls.map(([path]) => path)).toEqual([`${ROOT}/n2.md`])
-    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n0.md`], [`${ROOT}/n1.md`], [`${ROOT}/New.md`, false]])
+    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n0.md`], [`${ROOT}/n1.md`, false], [`${ROOT}/New.md`, false]])
   })
 })
 describe('what is heard while a first pass runs', () => {
