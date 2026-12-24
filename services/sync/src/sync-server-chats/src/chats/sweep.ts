@@ -23,7 +23,9 @@ async function pointedAgainOrEnded(env: Env, at: number): Promise<void> {
   )
     .bind(at - ORPHANED_AFTER, AT_ONCE)
     .all<Unpointed>()
+  const next = '(select next from space_cursor where space_id = ?)'
   for (const space of new Set(results.map((one) => one.space))) {
+    const read = await env.DB.prepare(`select ${next} as next`).bind(space).first<{ next: number | null }>()
     const pointers = await pointersIn(env, space).catch((error: unknown) => {
       note(`chats of ${space}`, error, null)
     })
@@ -32,8 +34,10 @@ async function pointedAgainOrEnded(env: Env, at: number): Promise<void> {
       if (one.space !== space) return []
       const to = pointers.get(one.chat)
       if (to !== undefined) return [linking(env, one, to)]
-      const ending = 'update chats set ended_at = ? where id = ? and file_id is ? and ended_at is null'
-      return one.ends ? [env.DB.prepare(ending).bind(at, one.chat, one.file)] : []
+      const ending = `update chats set ended_at = ?
+        where id = ? and space_id = ? and file_id is ? and ended_at is null and ${next} is ?`
+      const as = [at, one.chat, space, one.file, space, read?.next ?? null]
+      return one.ends ? [env.DB.prepare(ending).bind(...as)] : []
     })
     if (settled.length) await env.DB.batch(settled)
   }
