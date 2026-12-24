@@ -6,7 +6,7 @@ import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { unawaited } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { isNative, amend, stored, waited } from '../../platform/src/api'
+import { isNative, amend, stored } from '../../platform/src/api'
 import { type ChatCache, isMain, leave, type RowChange } from './cache'
 import { Counts } from './counts'
 import { Drafts } from './drafts'
@@ -33,8 +33,6 @@ import {
 import { type Host, View } from './view.svelte'
 
 const BLOCKED = 'orden:chat-blocked'
-const HEARD_FIRST = 500
-const HEARD_LAST = 16_000
 const neverShared = (path: string) => /\.url$/i.test(path)
 const newId = () => ulid(Date.now(), Math.random)
 function keptBlocks(id: string): Who[] {
@@ -202,12 +200,8 @@ class Store {
   }
   async reconnected(): Promise<void> {
     const engine = this.here?.engine
-    if (!engine) return
-    await engine.flushAll()
-    for (let wait = HEARD_FIRST; this.here?.engine === engine && wait <= HEARD_LAST; wait *= 2) {
-      if (await engine.refresh()) return
-      await waited(wait)
-    }
+    await engine?.flushAll()
+    await engine?.refresh()
   }
   poked(said: unknown): void {
     const poke = chatPokeOf(said)
