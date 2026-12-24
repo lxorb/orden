@@ -51,15 +51,17 @@ function penFor({ answers = crateAnswers }: Setup, { thread, message }: Sent, on
   let unhear: (() => void) | null | undefined
   let model = ''
   let closed = false
-  const write = (turn: Turn, index: number, part: Part) => {
+  const tell = (event: EngineEvent, change?: () => void) => {
     if (closed) return
-    turn.parts[index] = part
-    on({ type: 'part', turn: turn.id, index, part })
+    change?.()
+    on(event)
+  }
+  const write = (turn: Turn, index: number, part: Part) => {
+    tell({ type: 'part', turn: turn.id, index, part }, () => (turn.parts[index] = part))
+    if (part.kind === 'tool' && part.state !== 'asking') place()
   }
   const push = (turn: Turn): Turn => {
-    if (closed) return turn
-    thread.turns.push(turn)
-    on({ type: 'turn', turn })
+    tell({ type: 'turn', turn }, () => thread.turns.push(turn))
     return turn
   }
   const find = (is: (part: Tool, turn: Turn) => boolean) => {
@@ -117,7 +119,6 @@ function penFor({ answers = crateAnswers }: Setup, { thread, message }: Sent, on
       const settled = part.kind === 'tool' && !goesOn(part) && was?.kind === 'tool' && was.result?.approval
       if (settled && !open.get(settled)?.questions) open.delete(settled)
       write(turn, index, part)
-      if (part.kind === 'tool') place()
     },
     say: (part: Part): void => pen.put(pen.turn, pen.turn.parts.length, part),
     find,
@@ -132,13 +133,10 @@ function penFor({ answers = crateAnswers }: Setup, { thread, message }: Sent, on
     named(name: string): void {
       if (model || !name) return
       model = name
-      on({ type: 'model', model })
+      tell({ type: 'model', model })
     },
-    limited: (limit: Limit): void => on({ type: 'limit', limit }),
-    used(usage: Usage): void {
-      thread.usage = usage
-      on({ type: 'usage', usage })
-    },
+    limited: (limit: Limit): void => tell({ type: 'limit', limit }),
+    used: (usage: Usage): void => tell({ type: 'usage', usage }, () => (thread.usage = usage)),
   }
   const close = ({ stop, text = '' }: End) => {
     over.abort()
@@ -147,6 +145,7 @@ function penFor({ answers = crateAnswers }: Setup, { thread, message }: Sent, on
     if (before) {
       if (!turns.length) pen.begin()
       for (const [id, asked] of open) if (asked.questions || asking(id)) void answers.answer(id, false)
+      open.clear()
       for (const turn of turns)
         for (const [index, part] of turn.parts.entries())
           if (part.kind === 'tool' && goesOn(part)) write(turn, index, bare(part, 'error'))
