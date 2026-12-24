@@ -144,7 +144,7 @@ fn asked(
         }
         "list_snapshots" => told(history::listed(&versions_of(&history, &note)?)?),
         "read_snapshot" => told(history::version_in(&history, &args.path)?),
-        "rehome_snapshots" => told(history::rehome_in(&history, &was_at, &now_at)),
+        "rehome_snapshots" => told(history::rehome_in(&history, &was_at, &now_at)?),
         "list_themes" => told(themes::listed(&looks)?),
         "read_theme" => told(themes::words_of(&looks, &under(own, &args.path).to_string_lossy())?),
         "write_theme" => told(themes::written(&looks, &args.id, &args.css)?),

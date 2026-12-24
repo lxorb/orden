@@ -151,14 +151,12 @@ pub fn purge_snapshots(app: AppHandle, days: u64) -> Result<usize, String> {
 }
 #[tauri::command(async)]
 pub fn rehome_snapshots(app: AppHandle, from: String, to: String) -> Result<usize, String> {
-    Ok(rehome_in(&history_dir(&app)?, &from, &to))
+    rehome_in(&history_dir(&app)?, &from, &to)
 }
-pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> usize {
-    let Ok(entries) = fs::read_dir(root) else {
-        return 0;
-    };
-    let mut moved = 0;
-    for note in entries.flatten().map(|entry| entry.path()) {
+pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> Result<usize, String> {
+    let (mut moved, mut left) = (0, 0);
+    for note in entries_of(root).map_err(|error| cannot("read", root, &error))? {
+        let note = note.path();
         let Ok(was) = fs::read_to_string(note.join(ORIGIN)) else {
             continue;
         };
@@ -171,12 +169,17 @@ pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> usize {
         let now = format!("{to}{rest}");
         let there = kept_folder(root, &now);
         let whole = there == note || rename_new(&note, &there).is_ok();
-        if there.exists() {
-            let _ = write_atomically(&there.join(ORIGIN), now.as_bytes());
-            moved += usize::from(whole || joined(&note, &there));
+        let named = there.exists() && write_atomically(&there.join(ORIGIN), now.as_bytes()).is_ok();
+        if named && (whole || joined(&note, &there)) {
+            moved += 1;
+        } else {
+            left += 1;
         }
     }
-    moved
+    if left > 0 {
+        return Err(format!("{left} of the histories kept for {from} are still there"));
+    }
+    Ok(moved)
 }
 fn joined(note: &Path, there: &Path) -> bool {
     for version in snapshot_files(note).unwrap_or_default() {
@@ -226,7 +229,10 @@ fn snapshot_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{clock, keep_in, listed, rehome_in, snapshot_files, stale, versions_of, DAY, KEEP};
+    use super::{
+        clock, keep_in, kept_folder, listed, rehome_in, snapshot_files, stale, versions_of, DAY,
+        KEEP,
+    };
     use std::fs;
     use std::path::Path;
 
@@ -245,6 +251,10 @@ mod tests {
             files.iter().map(|one| fs::read_to_string(one).expect("it")).collect::<Vec<_>>()
         };
         assert_eq!(words(&was), ["/notes/a.md", "words"]);
+        let taken = kept_folder(root.path(), "/notes/c.md");
+        fs::write(&taken, "in the way").expect("a file");
+        assert!(rehome_in(root.path(), "/notes/a.md", "/notes/c.md").is_err());
+        assert_eq!(words(&was), ["/notes/a.md", "words"]);
         let moments = [
             now.join("1000000000001.md"),
             was.join("1000000000001.md"),
@@ -253,7 +263,7 @@ mod tests {
         for at in &moments {
             orden_base::paths::put(at, at.to_string_lossy().as_bytes()).expect("a version");
         }
-        assert_eq!(rehome_in(root.path(), "/notes/a.md", "/notes/b.md"), 1);
+        assert_eq!(rehome_in(root.path(), "/notes/a.md", "/notes/b.md"), Ok(1));
         assert_eq!(words(&now)[..3], moments.map(|at| at.to_string_lossy().into_owned()));
         assert_eq!(words(&now).len(), 7);
         assert!(!was.exists());
