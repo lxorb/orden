@@ -1,4 +1,5 @@
 import { EVERYWHERE } from '@orden/contracts'
+import type { IconNode } from 'lucide'
 import Link from 'lucide/dist/esm/icons/link.mjs'
 import AlignCenterHorizontal from 'lucide/dist/esm/icons/align-center-horizontal.mjs'
 import AlignCenterVertical from 'lucide/dist/esm/icons/align-center-vertical.mjs'
@@ -43,6 +44,7 @@ import {
   coloured,
   connected,
   copied,
+  DEFAULT_INK,
   exportCanvasPdf,
   exportCanvasPng,
   exportCanvasSvg,
@@ -58,7 +60,6 @@ import {
   pasted,
   placedAt,
   type Point,
-  reattached,
   rectBetween,
   removed,
   snapped,
@@ -98,7 +99,7 @@ import { tools } from './tools.svelte'
 import type { NoteDoc } from '../../documents/src/api'
 import { pageLock } from '../../page-lock/src/api'
 import { NOTCH, turned, turnOf } from '../../camera/src/api'
-import { type Keystroke, DIVIDER, LOCK_MARK, type MenuEntry, prompt, busy } from '../../ui-kit/src/api'
+import { type Keystroke, DIVIDER, LOCK_MARK, type MenuEntry, type MenuItem, prompt, busy } from '../../ui-kit/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { accountAddress, storeImage, openHref, workspace } from '../../workspace/src/api'
 import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
@@ -111,7 +112,8 @@ import {
   fileBytes,
   spaceRelative,
 } from '../../platform/src/api'
-import { drawScale, loading, PDF_TO_CSS, pdfjs } from '../../pdf/src/api'
+import { loading, pdfjs } from '../../pdf/src/api'
+import { pdfPicture } from './pdf-picture'
 import { croppable, cropPicture } from '../../picture-crop/src/api'
 
 const NUDGE = 1
@@ -127,24 +129,9 @@ export const run = {
     })
     if (made?.id) store.pick(made.id)
   },
-  reattach(store: CanvasStore, edge: string, end: 'from' | 'to', to: string) {
-    store.edit((canvas) => reattached(canvas, edge, end, to))
-  },
-  shape(store: CanvasStore, shape: Shape, from: Point, to: Point, colour: string) {
-    const made = store.make((canvas) => withShape(canvas, shape, from, to, colour === 'ink' ? undefined : colour))
-    if (made) store.pick(made.id)
-  },
   group(store: CanvasStore) {
-    if (store.picked.length < 1) return
     const made = store.make((canvas) => grouped(canvas, store.picked))
     if (made?.id) store.pick(made.id)
-  },
-  lock(store: CanvasStore) {
-    store.edit((canvas) => locking(canvas, store.picked, true))
-    store.pickAll(store.picked)
-  },
-  unlock(store: CanvasStore, id: string) {
-    store.edit((canvas) => locking(canvas, [id], false))
   },
   ungroup(store: CanvasStore) {
     const made = store.make((canvas) => ungrouped(canvas, store.picked))
@@ -174,13 +161,8 @@ export const run = {
     store.edit((canvas) => (canvas.ink.length ? { ...canvas, ink: [] } : canvas))
   },
   lasso(store: CanvasStore, points: readonly Point[], partly = false, cards = false) {
-    const ink = strokesInLasso(store.canvas.ink, points, partly)
-    if (!cards) {
-      store.pickAll(ink)
-      return
-    }
-    const held = store.canvas.nodes.filter((node) => node.type !== 'page')
-    store.pickAll([...cardsInLasso(held, points, partly), ...ink])
+    const held = cards ? store.canvas.nodes.filter((node) => node.type !== 'page') : []
+    store.pickAll([...cardsInLasso(held, points, partly), ...strokesInLasso(store.canvas.ink, points, partly)])
   },
   remove(store: CanvasStore, ids: readonly string[] = store.picked) {
     if (!ids.length) return
@@ -193,25 +175,8 @@ export const run = {
     if (made) store.pickAll(made.ids)
     return true
   },
-  nudge(store: CanvasStore, dx: number, dy: number) {
-    if (!store.picked.length) return
-    store.edit((canvas) => movedBy(canvas, store.picked, dx, dy))
-  },
-  align(store: CanvasStore, how: Alignment) {
-    store.edit((canvas) => aligned(canvas, store.picked, how))
-  },
-  distribute(store: CanvasStore, axis: 'x' | 'y') {
-    store.edit((canvas) => distributed(canvas, store.picked, axis))
-  },
-  order(store: CanvasStore, how: Order) {
-    store.edit((canvas) => ordered(canvas, store.picked, how))
-  },
   colour(store: CanvasStore, colour: string | null) {
-    if (!store.picked.length) return
-    store.edit((canvas) => coloured(canvas, store.picked, colour))
-  },
-  ends(store: CanvasStore, from: boolean, to: boolean) {
-    store.edit((canvas) => withEnds(canvas, store.picked, from, to))
+    onPicked(store, (canvas, ids) => coloured(canvas, ids, colour))
   },
   paste(store: CanvasStore, incoming: Canvas, text: string, at: Point, bare = false) {
     if (incoming.nodes.length || incoming.ink.length) {
@@ -222,37 +187,21 @@ export const run = {
       if (made) store.pickAll(made.ids)
       return
     }
-    if (/^[a-z][a-z\d+.-]*:\/\/\S*$/i.test(text)) {
-      putCard(store, linkCard(text, placedAt(at, DEFAULT_WIDTH, GRID * 4)))
-    } else if (bare) {
-      putCard(store, { ...wordsAt(at), id: freshId(), type: 'text', text, bare: true })
-    } else {
-      putText(store, text, placedAt(at, DEFAULT_WIDTH, DEFAULT_HEIGHT))
-    }
+    const link = /^[a-z][a-z\d+.-]*:\/\/\S*$/i.test(text)
+    const words = bare ? { ...textCard(wordsAt(at), text), bare: true as const } : textCard(ownBox('text', at), text)
+    putCard(store, link ? linkCard(text, ownBox('link', at)) : words)
   },
   dropPaths: placing(async (store, paths: readonly string[], at: Point) => {
     const root = canvasRoot(store)
     if (!root) return []
-    const inside = paths.flatMap((path) => {
-      const file = withinSpace(root, path)
-      return file ? [{ path, file }] : []
-    })
-    const sizes = await Promise.all(
-      inside.map(({ path, file }) =>
-        isPicturePath(file)
-          ? fileBytes(path)
-              .then((bytes) => pictureSize(new Blob([bytes as Uint8Array<ArrayBuffer>])))
-              .catch(() => ownSize('picture'))
-          : /\.pdf$/i.test(file)
-            ? paperSize(path).catch(() => ownSize('file'))
-            : Promise.resolve(ownSize('file')),
-      ),
+    const inside = await Promise.all(
+      paths.flatMap((path) => {
+        const file = withinSpace(root, path)
+        return file ? [sizeOf(path, file).then((size) => ({ file, size }))] : []
+      }),
     )
     const spot = stacked(at)
-    return inside.map(({ file }, index) => {
-      const size = sizes[index] ?? ownSize('file')
-      return fileCard(file, spot(size.width, size.height))
-    })
+    return inside.map(({ file, size }) => fileCard(file, spot(size)))
   }),
   dropFiles(store: CanvasStore, files: readonly File[], at: Point): Promise<void> {
     return workspace.whileHeld(store.note, async () => {
@@ -265,17 +214,13 @@ export const run = {
       pickOn(store.note, all)
     })
   },
-  dropImage: placing(async (store, file: File, where: Point | Box | Spots) => {
+  dropImage: placing(async (store, file: File, where: Where) => {
     if (store.readOnly) return []
     const label = 'Storing the image'
     const notePath = store.path ?? (await workspace.savedFirst(store.tab))
     const stored = await busy.run(label, () => storeImage(file, notePath)).catch(failing(label))
-    if (!stored) return []
-    const relative = storedFile(store, notePath, stored)
-    if (!relative) return []
-    const size = await pictureSize(file)
-    if ('width' in where) return [fileCard(relative, where)]
-    return [fileCard(relative, ('x' in where ? stacked(where) : where)(size.width, size.height))]
+    const relative = stored && storedFile(store, notePath, stored)
+    return relative ? [fileCard(relative, stacked(where)(await pictureSize(file)))] : []
   }),
   crop(store: CanvasStore, card: { id: string; file: string }, drawn: HTMLImageElement, path: string) {
     return cropPicture(drawn, path, (stored, size) => {
@@ -283,11 +228,9 @@ export const run = {
       return file !== null && takes(store.note) && change(store.note, (canvas) => withCropped(canvas, card, file, size))
     })
   },
-  dropPdf: placing(async (store, file: File, where: Point | Spots) => {
+  dropPdf: placing(async (store, file: File, where: Where) => {
     if (store.readOnly) return []
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const library = await pdfjs()
-    const task = loading(library, bytes)
+    const task = loading(await pdfjs(), new Uint8Array(await file.arrayBuffer()))
     try {
       const doc = await task.promise.catch(() => null)
       if (!doc?.numPages) {
@@ -313,35 +256,17 @@ export const run = {
       const notePath = store.path ?? (await workspace.savedFirst(store.tab))
       if (!canvasRoot(store)) return []
       const made: CanvasNode[] = []
-      const spot = 'x' in where ? stacked(where) : where
+      const spot = stacked(where)
       const label = 'Import PDF'
       await busy
         .run(label, async () => {
           for (const number of pages) {
-            const page = await doc.getPage(number)
-            const natural = page.getViewport({ scale: PDF_TO_CSS })
-            const scale = drawScale(natural.width, natural.height, 2)
-            const viewport = page.getViewport({ scale: PDF_TO_CSS * scale })
-            const canvas = document.createElement('canvas')
-            canvas.width = Math.max(1, Math.round(viewport.width))
-            canvas.height = Math.max(1, Math.round(viewport.height))
-            const context = canvas.getContext('2d')
-            if (!context) {
-              page.cleanup()
-              continue
-            }
-            await page.render({ canvas, canvasContext: context, viewport }).promise
-            page.cleanup()
-            const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-            if (!blob) continue
-            const image = new File([blob], `${file.name.replace(/\.pdf$/i, '')}-page-${number}.png`, {
-              type: 'image/png',
-            })
-            const stored = await storeImage(image, notePath)
-            if (!stored) continue
-            const relative = storedFile(store, notePath, stored)
-            if (!relative) continue
-            made.push(fileCard(relative, spot(Math.round(natural.width), Math.round(natural.height))))
+            const drawn = await pdfPicture(doc, number)
+            if (!drawn) continue
+            const name = `${file.name.replace(/\.pdf$/i, '')}-page-${number}.png`
+            const stored = await storeImage(new File([drawn.png], name, { type: 'image/png' }), notePath)
+            const relative = stored && storedFile(store, notePath, stored)
+            if (relative) made.push(fileCard(relative, spot(drawn)))
           }
         })
         .catch(failing(label))
@@ -351,37 +276,28 @@ export const run = {
     }
   }),
   async open(store: CanvasStore, hit: Hit, at: Point) {
-    if (hit.edge) {
-      await askLabel(store, hit.edge)
-      return
-    }
+    if (hit.edge) return askLabel(store, hit.edge)
     const node = hit.node ? store.canvas.nodes.find((one) => one.id === hit.node) : null
-    if (!node) {
-      putText(store, '', placedAt(at, DEFAULT_WIDTH, DEFAULT_HEIGHT), true)
-      return
-    }
-    switch (node.type) {
+    switch (node?.type) {
+      case undefined:
+        begin(store, textCard(ownBox('text', at)))
+        return
       case 'text':
       case 'shape':
         if (!store.readOnly) run.write(store, node.id)
-        break
+        return
       case 'group':
-        await askLabel(store, node.id)
-        break
+        return askLabel(store, node.id)
       case 'link':
         openHref(typedAddress(node.url) ?? node.url)
-        break
+        return
       case 'file': {
-        if (/^https?:\/\//i.test(node.file)) {
-          openHref(node.file)
-          break
-        }
         const root = canvasRoot(store)
-        if (root) await workspace.openEntry(insideSpace(root, node.file))
-        break
+        if (/^https?:\/\//i.test(node.file)) openHref(node.file)
+        else if (root) await workspace.openEntry(insideSpace(root, node.file))
+        return
       }
       case 'page':
-        break
     }
   },
   async toNote(store: CanvasStore, canvasPath: string | null) {
@@ -398,13 +314,8 @@ export const run = {
         nodes: canvas.nodes.map((one) =>
           one.id === node.id && one.type === 'text' && one.text === node.text
             ? {
+                ...fileCard(relativeTo(root, path), boxOf(one)),
                 id: one.id,
-                type: 'file',
-                x: one.x,
-                y: one.y,
-                width: one.width,
-                height: one.height,
-                file: relativeTo(root, path),
                 ...(one.color === undefined ? {} : { color: one.color }),
               }
             : one,
@@ -419,23 +330,17 @@ export const run = {
       return true
     }
     if (nudged(store, event)) return true
-    if (shortcuts.pressed('canvas.delete', event) || shortcuts.pressed('canvas.delete.alt', event)) {
-      if (!store.picked.length) return false
-      run.remove(store)
-      return true
-    }
-    for (const [id, act] of ACTS) {
-      if (!shortcuts.pressed(id, event)) continue
-      return act(store, view) !== false
-    }
-    return false
+    const act = ACTS.find(([id]) => shortcuts.pressed(id, event))?.[1]
+    return act !== undefined && act(store, view) !== false
   },
 }
+type Arranging = (canvas: Canvas, ids: readonly string[]) => Canvas
+const onPicked = (store: CanvasStore, how: Arranging) => store.edit((canvas) => how(canvas, store.picked))
 export function nudged(store: CanvasStore, event: KeyboardEvent): boolean {
   const step = event.shiftKey ? GRID : NUDGE
   const arrow = { ...keystroke(event), shiftKey: false }
   const nudge = store.picked.length ? NUDGES.find(([id]) => shortcuts.pressed(id, arrow)) : undefined
-  if (nudge) run.nudge(store, nudge[1] * step, nudge[2] * step)
+  if (nudge) onPicked(store, (canvas, ids) => movedBy(canvas, ids, nudge[1] * step, nudge[2] * step))
   return nudge !== undefined
 }
 export const toolPressed = (event: KeyboardEvent): Tool | null =>
@@ -455,7 +360,15 @@ const NUDGES: readonly (readonly [string, number, number])[] = [
   ['canvas.nudge.up', 0, -1],
   ['canvas.nudge.down', 0, 1],
 ]
+const ordersTo =
+  (how: Order): Arranging =>
+  (canvas, ids) =>
+    ordered(canvas, ids, how)
+const removing = (store: CanvasStore) => (store.picked.length ? run.remove(store) : false)
+const ordering = (how: Order) => (store: CanvasStore) => void onPicked(store, ordersTo(how))
 const ACTS: readonly (readonly [string, (store: CanvasStore, view: KeyView) => unknown])[] = [
+  ['canvas.delete', removing],
+  ['canvas.delete.alt', removing],
   ['canvas.duplicate', (store) => run.duplicate(store)],
   ['canvas.write', (store) => run.write(store)],
   ['canvas.group', (store) => run.group(store)],
@@ -467,10 +380,10 @@ const ACTS: readonly (readonly [string, (store: CanvasStore, view: KeyView) => u
   ['canvas.upright', upright],
   ['canvas.frame', (store, view) => store.frame(view.width, view.height)],
   ['canvas.find', (_store, view) => view.onfind()],
-  ['canvas.front', (store) => run.order(store, 'front')],
-  ['canvas.forward', (store) => run.order(store, 'forward')],
-  ['canvas.back', (store) => run.order(store, 'back')],
-  ['canvas.backward', (store) => run.order(store, 'backward')],
+  ['canvas.front', ordering('front')],
+  ['canvas.forward', ordering('forward')],
+  ['canvas.back', ordering('back')],
+  ['canvas.backward', ordering('backward')],
 ]
 interface Pane {
   width: number
@@ -488,10 +401,7 @@ function zoomedBy(store: CanvasStore, { width, height }: Pane, by: number) {
 export function actualSize(store: CanvasStore, pane: Pane) {
   zoomedBy(store, pane, 1 / store.zoomGoal())
 }
-export interface KeyView extends Pane {
-  path: string | null
-  name: string
-  palette: Palette
+interface KeyView extends Pane {
   onfind: () => void
 }
 const PLACE_CARET = ['mousedown', 'dblclick'] as const
@@ -546,23 +456,18 @@ function placing<A extends unknown[]>(work: (store: CanvasStore, ...args: A) => 
 }
 const linkCard = (url: string, box: Box): CanvasNode => ({ ...box, id: freshId(), type: 'link', url })
 const fileCard = (file: string, box: Box): CanvasNode => ({ ...box, id: freshId(), type: 'file', file })
+const textCard = (box: Box, text = ''): TextNode => ({ ...box, id: freshId(), type: 'text', text })
 function putCard(store: CanvasStore, card: CanvasNode) {
-  store.edit((canvas) => withNode(canvas, card))
-  store.pick(card.id)
-}
-function putText(store: CanvasStore, text: string, box: Box, writing = false) {
-  if (store.readOnly) return
-  if (writing) begin(store, { ...box, id: freshId(), type: 'text', text })
-  else putCard(store, { ...box, id: freshId(), type: 'text', text })
+  if (store.edit((canvas) => withNode(canvas, card))) store.pick(card.id)
 }
 function begin(store: CanvasStore, node: TextNode) {
+  if (store.readOnly) return
   store.place(node)
   keepTheCaret()
 }
 export function putWords(store: CanvasStore, box: Box) {
   if (store.readOnly) return
-  const width = Math.max(LEAST_TEXT, box.width)
-  begin(store, { ...box, width, id: freshId(), type: 'text', text: '', bare: true })
+  begin(store, { ...textCard({ ...box, width: Math.max(LEAST_TEXT, box.width) }), bare: true })
   tools.choose('select')
 }
 export function writeText(store: CanvasStore, at: Point, screen: Point) {
@@ -573,11 +478,18 @@ export function writeText(store: CanvasStore, at: Point, screen: Point) {
     tools.choose('select')
   } else putWords(store, wordsAt(at))
 }
-type Spots = (width: number, height: number) => Box
-function stacked(at: Point): Spots {
+interface Size {
+  width: number
+  height: number
+}
+type Spots = (size: Size) => Box
+type Where = Point | Box | Spots
+function stacked(where: Where): Spots {
+  if (!('x' in where)) return where
+  if ('width' in where) return () => where
   let below: number | null = null
-  return (width, height) => {
-    const spot = placedAt(at, width, height)
+  return ({ width, height }) => {
+    const spot = placedAt(where, width, height)
     const box = below === null ? spot : { ...spot, y: snapped(below) }
     below = box.y + height + GRID
     return box
@@ -596,17 +508,13 @@ async function askLabel(store: CanvasStore, id: string) {
     return answer === null ? null : (canvas) => withLabel(canvas, id, answer)
   })
 }
-export async function pictureSize(file: Blob): Promise<{ width: number; height: number }> {
-  const own = ownSize('picture')
-  if (typeof createImageBitmap !== 'function') return own
-  const drawn = await createImageBitmap(file).catch(() => null)
-  if (!drawn) return own
-  const { width, height } = drawn
-  drawn.close()
-  if (!width || !height) return own
-  return ownShape(width, height)
+export async function pictureSize(file: Blob): Promise<Size> {
+  const drawn = typeof createImageBitmap === 'function' ? await createImageBitmap(file).catch(() => null) : null
+  const { width, height } = drawn ?? { width: 0, height: 0 }
+  drawn?.close()
+  return width && height ? ownShape(width, height) : ownSize('picture')
 }
-function ownShape(width: number, height: number): { width: number; height: number } {
+function ownShape(width: number, height: number): Size {
   const own = ownSize('picture')
   const longest = Math.max(width, height)
   const scale = Math.min(own.width / longest, Math.max(1, (GRID * 4) / longest))
@@ -615,10 +523,17 @@ function ownShape(width: number, height: number): { width: number; height: numbe
     height: Math.max(GRID, Math.round(height * scale)),
   }
 }
-async function paperSize(path: string): Promise<{ width: number; height: number }> {
-  const bytes = await fileBytes(path)
-  const library = await pdfjs()
-  const task = loading(library, bytes)
+function sizeOf(path: string, file: string): Promise<Size> {
+  const picture = isPicturePath(file)
+  const size = picture
+    ? fileBytes(path).then((bytes) => pictureSize(new Blob([bytes as Uint8Array<ArrayBuffer>])))
+    : /\.pdf$/i.test(file)
+      ? paperSize(path)
+      : Promise.resolve(ownSize('file'))
+  return size.catch(() => ownSize(picture ? 'picture' : 'file'))
+}
+async function paperSize(path: string): Promise<Size> {
+  const task = loading(await pdfjs(), await fileBytes(path))
   try {
     const page = await (await task.promise).getPage(1)
     const { width, height } = page.getViewport({ scale: 1 })
@@ -627,22 +542,18 @@ async function paperSize(path: string): Promise<{ width: number; height: number 
     await task.destroy().catch(() => undefined)
   }
 }
-function ownSize(tool: PutTool): { width: number; height: number } {
-  if (isShape(tool)) return { width: GRID * 6, height: GRID * 4 }
-  switch (tool) {
-    case 'text':
-      return { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT }
-    case 'words':
-      return { width: GRID * 12, height: GRID * 2 }
-    case 'file':
-      return { width: DEFAULT_WIDTH, height: GRID * 9 }
-    case 'picture':
-      return { width: GRID * 16, height: Math.round(GRID * 16 * 0.7) }
-    case 'link':
-      return { width: DEFAULT_WIDTH, height: GRID * 4 }
-    case 'group':
-      return { width: GRID * 20, height: GRID * 12 }
-  }
+const SIZES: Record<Exclude<PutTool, Shape>, Size> = {
+  text: { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT },
+  words: { width: GRID * 12, height: GRID * 2 },
+  file: { width: DEFAULT_WIDTH, height: GRID * 9 },
+  picture: { width: GRID * 16, height: Math.round(GRID * 16 * 0.7) },
+  link: { width: DEFAULT_WIDTH, height: GRID * 4 },
+  group: { width: GRID * 20, height: GRID * 12 },
+}
+const ownSize = (tool: PutTool): Size => (isShape(tool) ? { width: GRID * 6, height: GRID * 4 } : SIZES[tool])
+function ownBox(tool: PutTool, at: Point): Box {
+  const { width, height } = ownSize(tool)
+  return placedAt(at, width, height)
 }
 const canvasRoot = (store: CanvasStore): string | null => workspace.rootHolding(store.path)
 function storedFile(store: CanvasStore, notePath: string | null, stored: string): string | null {
@@ -655,16 +566,17 @@ function wordsAt(at: Point): Box {
 }
 export async function put(store: CanvasStore, tool: PutTool, from: Point, to?: Point) {
   if (store.readOnly) return
-  const own = ownSize(tool)
-  const box = to ? rectBetween(from, to) : placedAt(from, own.width, own.height)
+  const box = to ? rectBetween(from, to) : ownBox(tool, from)
   if (isShape(tool)) {
     const [corner, other] = to ? [from, to] : [box, { x: box.x + box.width, y: box.y + box.height }]
-    run.shape(store, tool, corner, other, tools.colour)
+    const colour = tools.colour === DEFAULT_INK ? undefined : tools.colour
+    const made = store.make((canvas) => withShape(canvas, tool, corner, other, colour))
+    if (made) store.pick(made.id)
     return
   }
   switch (tool) {
     case 'text':
-      putText(store, '', box, true)
+      begin(store, textCard(box))
       return
     case 'words':
       putWords(store, box)
@@ -709,7 +621,10 @@ export async function put(store: CanvasStore, tool: PutTool, from: Point, to?: P
     }
   }
 }
-export interface MenuView extends KeyView {
+interface MenuView extends KeyView {
+  path: string | null
+  name: string
+  palette: Palette
   narrowed: boolean
   onnarrow: () => void
   trusted: boolean
@@ -718,83 +633,104 @@ export interface MenuView extends KeyView {
   drawn: (id: string) => HTMLImageElement | null
   locked: string | null
 }
-export const sections = (...groups: readonly MenuEntry[][]): MenuEntry[] =>
-  groups.filter((one) => one.length).flatMap((one, index) => (index ? [DIVIDER, ...one] : one))
+type Maybe<T> = T | false | '' | null | undefined
+export const sections = (...groups: readonly Maybe<readonly Maybe<MenuItem>[]>[]): MenuEntry[] =>
+  groups
+    .map((rows) => (rows ? rows.flatMap((row): MenuEntry[] => (row ? [row] : [])) : []))
+    .filter((rows) => rows.length)
+    .flatMap((rows, index) => (index ? [DIVIDER, ...rows] : rows))
+type Row = readonly [label: string, icon: IconNode, how: Arranging]
+const editing = (store: CanvasStore, rows: readonly Row[]) =>
+  rows.map(([label, icon, how]) => ({ label, icon, run: () => void onPicked(store, how) }))
+const aligns =
+  (how: Alignment): Arranging =>
+  (canvas, ids) =>
+    aligned(canvas, ids, how)
+const spreads =
+  (axis: 'x' | 'y'): Arranging =>
+  (canvas, ids) =>
+    distributed(canvas, ids, axis)
+const arrows =
+  (from: boolean, to: boolean): Arranging =>
+  (canvas, ids) =>
+    withEnds(canvas, ids, from, to)
+const ORDERS: readonly Row[] = [
+  ['Bring to front', BringToFront, ordersTo('front')],
+  ['Bring forward', ArrowUp, ordersTo('forward')],
+  ['Send backward', ArrowDown, ordersTo('backward')],
+  ['Send to back', SendToBack, ordersTo('back')],
+]
+const ALIGNS: readonly Row[] = [
+  ['Align left', AlignStartVertical, aligns('left')],
+  ['Align centre', AlignCenterVertical, aligns('centre')],
+  ['Align right', AlignEndVertical, aligns('right')],
+  ['Align top', AlignStartHorizontal, aligns('top')],
+  ['Align middle', AlignCenterHorizontal, aligns('middle')],
+  ['Align bottom', AlignEndHorizontal, aligns('bottom')],
+]
+const SPREADS: readonly Row[] = [
+  ['Spread across', AlignHorizontalSpaceAround, spreads('x')],
+  ['Spread down', AlignVerticalSpaceAround, spreads('y')],
+]
+const ARROWS: readonly Row[] = [
+  ['Arrow at the end', MoveRight, arrows(false, true)],
+  ['Arrow at the start', MoveLeft, arrows(true, false)],
+  ['Arrows at both ends', MoveHorizontal, arrows(true, true)],
+  ['No arrows', Minus, arrows(false, false)],
+]
 export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuEntry[] {
-  const picked = store.picked.length > 0
-  const several = store.picked.length > 1
-  const many = store.picked.length > 2
-  const chosen = new Set(store.picked)
-  const onEdge = picked && store.canvas.edges.some((edge) => chosen.has(edge.id))
+  const { locked, narrowed } = view
+  const chosen = store.pickedSet
+  const picked = chosen.size > 0
   const cards = picked ? store.canvas.nodes.filter((node) => chosen.has(node.id)) : []
-  const alone = several ? undefined : cards[0]
-  const onCard = alone?.type === 'text'
+  const alone = store.picked.length > 1 ? undefined : cards[0]
   const onFrame = cards.some((node) => node.type === 'group')
-  const onNode = cards.length > 0
-  const locked = view.locked
-  const arranging = arrangeRows(store, several, many)
+  const arranging = sections(
+    editing(store, ORDERS),
+    store.picked.length > 1 && editing(store, ALIGNS),
+    store.picked.length > 2 && editing(store, SPREADS),
+  )
+  const putting = (tool: PutTool) => () => void put(store, tool, at)
+  const lock = (ids: readonly string[], on: boolean) => () => void store.edit((canvas) => locking(canvas, ids, on))
   return sections(
-    locked ? [{ label: 'Unlock', icon: LockOpen, run: () => run.unlock(store, locked) }] : [],
-    view.bare
-      ? [
-          { label: 'Card', icon: StickyNote, run: () => void put(store, 'text', at) },
-          { label: 'Note', icon: FileText, run: () => void put(store, 'file', at) },
-          { label: 'Picture', icon: Image, run: () => void put(store, 'picture', at) },
-          { label: 'Link', icon: Link, run: () => void put(store, 'link', at) },
-          { label: 'Frame', icon: Frame, run: () => void put(store, 'group', at) },
-        ]
-      : [],
-    picked
-      ? [
-          { label: 'Duplicate', icon: CopyPlus, run: () => run.duplicate(store) },
-          { label: 'Delete', icon: Trash2, danger: true, run: () => run.remove(store) },
-          ...(onCard
-            ? [{ label: 'Turn into a note', icon: FileDown, run: () => void run.toNote(store, view.path) }]
-            : []),
-          ...cropRows(store, alone, view),
-          { label: 'Group', icon: Group, run: () => run.group(store) },
-          ...(onFrame ? [{ label: 'Ungroup', icon: Ungroup, run: () => run.ungroup(store) }] : []),
-          ...(onNode ? [{ label: 'Lock', icon: LOCK_MARK, run: () => run.lock(store) }] : []),
-          {
-            label: 'Arrange',
-            icon: Layers,
-            more: () => Promise.resolve(arranging),
-            run: () => view.again(arranging, 'Arrange'),
-          },
-        ]
-      : [],
-    onEdge
-      ? [
-          { label: 'Arrow at the end', icon: MoveRight, run: () => run.ends(store, false, true) },
-          { label: 'Arrow at the start', icon: MoveLeft, run: () => run.ends(store, true, false) },
-          { label: 'Arrows at both ends', icon: MoveHorizontal, run: () => run.ends(store, true, true) },
-          { label: 'No arrows', icon: Minus, run: () => run.ends(store, false, false) },
-        ]
-      : [],
+    locked && [{ label: 'Unlock', icon: LockOpen, run: lock([locked], false) }],
+    view.bare && [
+      { label: 'Card', icon: StickyNote, run: putting('text') },
+      { label: 'Note', icon: FileText, run: putting('file') },
+      { label: 'Picture', icon: Image, run: putting('picture') },
+      { label: 'Link', icon: Link, run: putting('link') },
+      { label: 'Frame', icon: Frame, run: putting('group') },
+    ],
+    picked && [
+      { label: 'Duplicate', icon: CopyPlus, run: () => run.duplicate(store) },
+      { label: 'Delete', icon: Trash2, danger: true, run: () => run.remove(store) },
+      alone?.type === 'text' && {
+        label: 'Turn into a note',
+        icon: FileDown,
+        run: () => void run.toNote(store, view.path),
+      },
+      cropRow(store, alone, view),
+      { label: 'Group', icon: Group, run: () => run.group(store) },
+      onFrame && { label: 'Ungroup', icon: Ungroup, run: () => run.ungroup(store) },
+      cards.length > 0 && { label: 'Lock', icon: LOCK_MARK, run: lock(store.picked, true) },
+      {
+        label: 'Arrange',
+        icon: Layers,
+        more: () => Promise.resolve(arranging),
+        run: () => view.again(arranging, 'Arrange'),
+      },
+    ],
+    picked && store.canvas.edges.some((edge) => chosen.has(edge.id)) && editing(store, ARROWS),
     [
       { label: 'Find on the canvas', icon: Search, run: view.onfind },
       { label: 'Fit the canvas', icon: Maximize, run: () => store.fit(view.width, view.height) },
-      ...(turnOf(store.camera)
-        ? [{ label: 'Turn upright', icon: RotateCcw, run: () => void upright(store, view) }]
-        : []),
-      ...(picked
-        ? [
-            {
-              label: 'Zoom to what is picked',
-              icon: ZoomIn,
-              run: () => store.frame(view.width, view.height),
-            },
-          ]
-        : []),
-      ...(picked || view.narrowed
-        ? [
-            {
-              label: view.narrowed ? 'Show the whole canvas' : 'Narrow to what is picked',
-              icon: view.narrowed ? Expand : Focus,
-              run: view.onnarrow,
-            },
-          ]
-        : []),
+      turnOf(store.camera) !== 0 && { label: 'Turn upright', icon: RotateCcw, run: () => void upright(store, view) },
+      picked && { label: 'Zoom to what is picked', icon: ZoomIn, run: () => store.frame(view.width, view.height) },
+      (picked || narrowed) && {
+        label: narrowed ? 'Show the whole canvas' : 'Narrow to what is picked',
+        icon: narrowed ? Expand : Focus,
+        run: view.onnarrow,
+      },
     ],
     [
       { label: 'Export as PNG', icon: Download, run: () => exportAs(store, view, 'png') },
@@ -803,39 +739,14 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
     ],
   )
 }
-function cropRows(store: CanvasStore, card: CanvasNode | undefined, view: MenuView): MenuEntry[] {
+function cropRow(store: CanvasStore, card: CanvasNode | undefined, view: MenuView): MenuItem | false {
   const { path } = view
-  if (store.readOnly || !path || card?.type !== 'file') return []
+  if (store.readOnly || !path || card?.type !== 'file') return false
   const drawn = view.drawn(card.id)
-  return croppable(card.file, drawn)
-    ? [{ label: 'Crop', icon: Crop, run: () => void run.crop(store, card, drawn, path) }]
-    : []
-}
-const arrangeRows = (store: CanvasStore, several: boolean, many: boolean): MenuEntry[] =>
-  sections(
-    [
-      { label: 'Bring to front', icon: BringToFront, run: () => run.order(store, 'front') },
-      { label: 'Bring forward', icon: ArrowUp, run: () => run.order(store, 'forward') },
-      { label: 'Send backward', icon: ArrowDown, run: () => run.order(store, 'backward') },
-      { label: 'Send to back', icon: SendToBack, run: () => run.order(store, 'back') },
-    ],
-    several
-      ? [
-          { label: 'Align left', icon: AlignStartVertical, run: () => run.align(store, 'left') },
-          { label: 'Align centre', icon: AlignCenterVertical, run: () => run.align(store, 'centre') },
-          { label: 'Align right', icon: AlignEndVertical, run: () => run.align(store, 'right') },
-          { label: 'Align top', icon: AlignStartHorizontal, run: () => run.align(store, 'top') },
-          { label: 'Align middle', icon: AlignCenterHorizontal, run: () => run.align(store, 'middle') },
-          { label: 'Align bottom', icon: AlignEndHorizontal, run: () => run.align(store, 'bottom') },
-        ]
-      : [],
-    many
-      ? [
-          { label: 'Spread across', icon: AlignHorizontalSpaceAround, run: () => run.distribute(store, 'x') },
-          { label: 'Spread down', icon: AlignVerticalSpaceAround, run: () => run.distribute(store, 'y') },
-        ]
-      : [],
+  return (
+    croppable(card.file, drawn) && { label: 'Crop', icon: Crop, run: () => void run.crop(store, card, drawn, path) }
   )
+}
 const EXPORTS = { png: exportCanvasPng, svg: exportCanvasSvg, pdf: exportCanvasPdf }
 function exportAs(store: CanvasStore, view: MenuView, how: keyof typeof EXPORTS) {
   const drawing = () => ({

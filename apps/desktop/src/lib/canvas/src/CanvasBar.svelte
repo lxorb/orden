@@ -338,12 +338,19 @@
     align-items: center;
     gap: var(--space-2);
     animation: rise var(--dur-stage) var(--ease-out);
+    transition: translate var(--dur-slow) var(--ease-spring);
     pointer-events: none;
+    --pads: var(--space-1) var(--space-1) calc(var(--space-1) + var(--inset-bottom));
+    --edges: 1px 1px 0;
+    --corners: var(--radius-md) var(--radius-md) 0 0;
   }
   .cluster > :global(*) {
     pointer-events: auto;
   }
   .cluster.top {
+    --pads: calc(var(--space-1) + var(--inset-top)) var(--space-1) var(--space-1);
+    --edges: 0 1px 1px;
+    --corners: 0 0 var(--radius-md) var(--radius-md);
     bottom: auto;
     top: 0;
     inset-inline: var(--space-2) calc(var(--space-2) + var(--head-room));
@@ -360,15 +367,18 @@
     animation: none;
   }
   .cluster.left {
+    --pads: var(--space-1) var(--space-1) var(--space-1) calc(var(--space-1) + var(--inset-left, 0px));
+    --edges: 1px 1px 1px 0;
+    --corners: 0 var(--radius-md) var(--radius-md) 0;
     left: 0;
     flex-direction: row-reverse;
   }
   .cluster.right {
+    --pads: var(--space-1) calc(var(--space-1) + var(--inset-right, 0px)) var(--space-1) var(--space-1);
+    --edges: 1px 0 1px 1px;
+    --corners: var(--radius-md) 0 0 var(--radius-md);
     right: 0;
     flex-direction: row;
-  }
-  .cluster {
-    transition: translate var(--dur-slow) var(--ease-spring);
   }
   .cluster.carrying {
     transition: none;
@@ -392,30 +402,12 @@
     display: flex;
     align-items: stretch;
     gap: var(--space-1);
-    padding: var(--space-1) var(--space-1) calc(var(--space-1) + var(--inset-bottom));
+    padding: var(--pads);
     background: var(--surface-3);
-    border: 1px solid var(--line-strong);
-    border-bottom: none;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    border: solid var(--line-strong);
+    border-width: var(--edges);
+    border-radius: var(--corners);
     box-shadow: var(--shadow-sm);
-  }
-  .cluster.top .bar {
-    padding: calc(var(--space-1) + var(--inset-top)) var(--space-1) var(--space-1);
-    border: 1px solid var(--line-strong);
-    border-top: none;
-    border-radius: 0 0 var(--radius-md) var(--radius-md);
-  }
-  .cluster.left .bar {
-    padding: var(--space-1) var(--space-1) var(--space-1) calc(var(--space-1) + var(--inset-left, 0px));
-    border: 1px solid var(--line-strong);
-    border-left: none;
-    border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  }
-  .cluster.right .bar {
-    padding: var(--space-1) calc(var(--space-1) + var(--inset-right, 0px)) var(--space-1) var(--space-1);
-    border: 1px solid var(--line-strong);
-    border-right: none;
-    border-radius: var(--radius-md) 0 0 var(--radius-md);
   }
   .cluster.standing .bar {
     flex-direction: column;
@@ -511,17 +503,14 @@
     align-self: flex-start;
     margin-left: var(--space-5);
     padding-bottom: var(--inset-bottom);
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    border-radius: var(--corners);
     background: var(--surface-3);
-    border: 1px solid var(--line-strong);
-    border-bottom: none;
+    border: solid var(--line-strong);
+    border-width: var(--edges);
     box-shadow: var(--shadow-md);
   }
   .cluster.top > :global(.tab) {
     padding: var(--inset-top) 0 0;
-    border-radius: 0 0 var(--radius-md) var(--radius-md);
-    border-bottom: 1px solid var(--line-strong);
-    border-top: none;
   }
   .cluster.standing > :global(.tab) {
     margin-left: 0;
@@ -529,15 +518,6 @@
     padding: 0;
     min-width: 32px;
     min-height: 58px;
-    border: 1px solid var(--line-strong);
-  }
-  .cluster.left > :global(.tab) {
-    border-left: none;
-    border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  }
-  .cluster.right > :global(.tab) {
-    border-right: none;
-    border-radius: var(--radius-md) 0 0 var(--radius-md);
   }
   .panel {
     box-sizing: border-box;
