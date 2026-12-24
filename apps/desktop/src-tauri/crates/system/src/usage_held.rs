@@ -16,26 +16,22 @@ pub fn usage_held() -> bool {
 }
 #[cfg(test)]
 mod tests {
-    use super::held_by;
-    fn with(pairs: &[(&str, &str)]) -> bool {
-        held_by(|name| {
-            pairs.iter().find(|(key, _)| *key == name).map(|(_, value)| (*value).to_owned())
-        })
-    }
     #[test]
-    fn a_runner_or_the_switch_holds_usage_back() {
-        assert!(with(&[("CI", "true")]));
-        assert!(with(&[("CI", "1")]));
-        assert!(with(&[("GITHUB_ACTIONS", "true")]));
-        assert!(with(&[("ORDEN_USAGE", "off")]));
-        assert!(with(&[("ORDEN_USAGE", " OFF ")]));
-    }
-    #[test]
-    fn a_user_s_machine_sends() {
-        assert!(!with(&[]));
-        assert!(!with(&[("CI", "false")]));
-        assert!(!with(&[("CI", "0")]));
-        assert!(!with(&[("CI", "")]));
-        assert!(!with(&[("ORDEN_USAGE", "on")]));
+    fn a_runner_or_the_switch_holds_usage_back_and_a_user_s_machine_sends() {
+        for (name, value, held) in [
+            ("CI", "true", true),
+            ("CI", "1", true),
+            ("GITHUB_ACTIONS", "true", true),
+            ("ORDEN_USAGE", "off", true),
+            ("ORDEN_USAGE", " OFF ", true),
+            ("ORDEN_USAGE", "on", false),
+            ("CI", "false", false),
+            ("CI", "0", false),
+            ("CI", "", false),
+            ("HOME", "/home/a", false),
+        ] {
+            let read = |asked: &str| (asked == name).then(|| value.to_owned());
+            assert_eq!(super::held_by(read), held, "{name}={value}");
+        }
     }
 }

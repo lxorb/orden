@@ -408,33 +408,20 @@ mod tests {
     fn at(id: u32, x: f64, y: f64) -> Contact {
         Contact { id, x, y }
     }
-    fn tips(down: &[bool]) -> Vec<(bool, Contact)> {
-        down.iter()
-            .enumerate()
-            .map(|(at_, &tip)| (tip, at(u32::try_from(at_).unwrap_or(0), 0.0, 0.0)))
-            .collect()
-    }
-    fn count(said: Option<Vec<Contact>>) -> Option<usize> {
-        said.map(|down| down.len())
+    fn counts(reports: &[(u32, &[bool])]) -> Vec<Option<usize>> {
+        let mut frames = Frames::default();
+        let tips =
+            |down: &[bool]| down.iter().map(|&tip| (tip, at(0, 0.0, 0.0))).collect::<Vec<_>>();
+        let said = |(count, down): &(u32, &[bool])| frames.report(*count, &tips(down));
+        reports.iter().map(said).map(|one| one.map(|down| down.len())).collect()
     }
     #[test]
-    fn a_frame_in_one_report_is_its_fingers_touching() {
-        let mut frames = Frames::default();
-        assert_eq!(count(frames.report(2, &tips(&[true, true, false, false, false]))), Some(2));
-        assert_eq!(count(frames.report(2, &tips(&[false, false, false, false, false]))), Some(0));
-    }
-    #[test]
-    fn a_frame_over_several_reports_is_whole_only_at_its_last() {
-        let mut frames = Frames::default();
-        assert_eq!(count(frames.report(3, &tips(&[true]))), None);
-        assert_eq!(count(frames.report(0, &tips(&[true]))), None);
-        assert_eq!(count(frames.report(0, &tips(&[false]))), Some(2));
-        assert_eq!(count(frames.report(0, &tips(&[true]))), None);
-    }
-    #[test]
-    fn a_report_beyond_its_frame_s_count_is_not_read() {
-        let mut frames = Frames::default();
-        assert_eq!(count(frames.report(1, &tips(&[true, true, true]))), Some(1));
+    fn a_frame_is_whole_at_its_last_report_and_reads_nothing_beyond_its_count() {
+        let whole = counts(&[(2, &[true, true, false]), (2, &[false, false, false])]);
+        assert_eq!(whole, [Some(2), Some(0)]);
+        let parts = counts(&[(3, &[true]), (0, &[true]), (0, &[false]), (0, &[true])]);
+        assert_eq!(parts, [None, None, Some(2), None]);
+        assert_eq!(counts(&[(1, &[true, true, true])]), [Some(1)]);
     }
     #[test]
     fn a_frame_keeps_where_each_finger_touching_is() {
