@@ -43,7 +43,7 @@ describe('a setting', () => {
   })
   test('that is pressed or typed into as a whole row is the one of the kit', () => {
     const own = PANES.filter(({ path }) => !path.startsWith('ui-controls/')).filter(({ source }) =>
-      /<label\b[^>]*\borden-setting\b|class="orden-setting [^"]*\bpressable\b/.test(source),
+      /<label\b[^>]*\borden-setting\b|class="orden-setting [^"]*\bpressable\b|class:pressable\b/.test(source),
     )
     expect(own.map((one) => one.path)).toEqual([])
   })
