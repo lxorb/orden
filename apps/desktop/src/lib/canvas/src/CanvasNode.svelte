@@ -10,7 +10,6 @@
     setReadOnlyMode,
     type Text,
   } from '@orden/editor'
-  import type { EmbeddedNote } from '@orden/markdown'
   import type { CanvasNode } from '@orden/markdown/canvas'
   import {
     cardHtml,
@@ -32,6 +31,7 @@
   import { pickedLink } from '../../link-format/src/api'
   import { links } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
+  import { loadedFor } from '../../platform/src/api'
   import { followHref } from '../../workspace/src/api'
   import { views } from '../../panes/src/api'
 
@@ -78,20 +78,14 @@
   const GAP = 5
   const FRAME_ROUND = 12
   const colour = $derived(shownColour(node.color))
-  let source = $state.raw<EmbeddedNote | null>(null)
-  $effect(() => {
-    if (node.type !== 'file' || fileShown(node.file) !== 'words') return
-    const wanted = node.file
-    const subpath = node.subpath
-    links.locksSeen()
-    let mine = true
-    void fileSource(wanted, canvasPath, subpath).then((text) => {
-      if (mine) source = text
-    })
-    return () => {
-      mine = false
-    }
-  })
+  const read = loadedFor(
+    () => (node.type === 'file' && fileShown(node.file) === 'words' ? `${node.file}\n${node.subpath ?? ''}` : null),
+    () => {
+      links.locksSeen()
+      return node.type === 'file' ? fileSource(node.file, canvasPath, node.subpath) : Promise.resolve(null)
+    },
+  )
+  const source = $derived(read.now?.value)
   const words = $derived(node.type === 'text' ? node.text : node.type === 'shape' ? (node.text ?? '') : source?.text)
   const markup = $derived(trusted && !(node.type === 'file' && source?.escapeHtml !== false))
   const drawnFrom = $derived(node.type === 'file' ? (source?.path ?? canvasPath) : canvasPath)
