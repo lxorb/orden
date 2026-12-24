@@ -635,11 +635,7 @@
               {/if}
 
               {#if workspace.archive.any}
-                {#await archiveSection() then Archive}
-                  <Archive onshown={(one: boolean) => (archived = one)} />
-                {:catch}
-                  <Unloaded />
-                {/await}
+                {@render part(archiveSection, { onshown: (one: boolean) => (archived = one) })}
               {/if}
 
               {#if workspace.active?.note.shared}
@@ -672,17 +668,9 @@
               {/await}
             {/if}
           {:else if id === 'links'}
-            {#await linksPanel() then Links}
-              <Links {ongoto} graph={graphing.on} {depth} onlist={() => graphing.set(false)} />
-            {:catch}
-              <Unloaded />
-            {/await}
+            {@render part(linksPanel, { ongoto, graph: graphing.on, depth, onlist: () => graphing.set(false) })}
           {:else if id === 'scratchpad'}
-            {#await scratchpadCard() then Card}
-              <Card docked />
-            {:catch}
-              <Unloaded />
-            {/await}
+            {@render part(scratchpadCard, { docked: true })}
           {:else if id === 'search'}
             {@render part(searchPanel, { ongoto })}
           {:else if PARTS[id] && (id !== 'chats' || chatsOn())}
@@ -696,11 +684,7 @@
       <SidebarFoot />
     {/if}
     {#if phoneTabs}
-      {#await phoneTabsBar() then PhoneTabs}
-        <PhoneTabs {unread} />
-      {:catch}
-        <Unloaded />
-      {/await}
+      {@render part(phoneTabsBar, { unread })}
     {/if}
   </aside>
 </div>
