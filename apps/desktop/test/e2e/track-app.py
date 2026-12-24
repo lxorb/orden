@@ -21,11 +21,8 @@ window.ordenPhone = { states: [], asked: '[]', link: '' }
 window.__ORDEN_SYSTEM__ = {
     askForTheFrame: () => setTimeout(() => window.__ordenFrame?.('word'), 0),
     trackState: (said, json) => { if (said === 'word') window.ordenPhone.states.push(JSON.parse(json)) },
-    trackTaken: (said) => {
-      const asked = window.ordenPhone.asked
-      window.ordenPhone.asked = '[]'
-      return said === 'word' ? asked : '[]'
-    },
+    trackAsked: (said) => (said === 'word' ? window.ordenPhone.asked : '[]'),
+    trackTaken: (said) => { if (said === 'word') window.ordenPhone.asked = '[]' },
     handed: () => {
       const link = window.ordenPhone.link
       window.ordenPhone.link = ''
@@ -216,6 +213,7 @@ def the_home_screen_and_the_notification_reach_the_timer(browser: Any) -> None:
     last = "window.ordenPhone.states.at(-1)"
     page.locator("[data-track-tile=Walk]").tap()
     waited(page, f"{last}?.running?.name === 'Walk'", "the phone hearing what runs")
+    page.evaluate(f"{TIME}.changeSpan({TIME}.running[0].id, {{ start: Date.now() - 180000 }})")
     pressed = page.evaluate("Date.now() - 90000")
     asked = {"do": "start", "id": page.evaluate(f"{TIME}.activities.find((one) => one.name === 'Reading').id"), "at": pressed}
     page.evaluate("(asked) => { window.ordenPhone.asked = JSON.stringify([asked]); window.__ordenTrack() }", asked)

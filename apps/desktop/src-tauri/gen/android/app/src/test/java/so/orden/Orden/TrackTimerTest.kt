@@ -1,6 +1,5 @@
 package so.orden.Orden
 
-import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -74,16 +73,6 @@ class TrackTimerTest {
     assertNull(TrackTimer.pressed(running, "start:a1", 8000).second)
     assertNull(TrackTimer.pressed(running, "start:gone", 8000).second)
     assertNull(TrackTimer.pressed(running, "dance", 8000).second)
-  }
-
-  @Test
-  fun whatWasAskedWaitsInOrderForThePageAndOnlyTheLastThirtyTwo() {
-    var held = "not json"
-    for (at in 1..40) held = TrackTimer.asked(held, org.json.JSONObject().put("do", "stop").put("at", at))
-    val read = JSONArray(held)
-    assertEquals(32, read.length())
-    assertEquals(9L, read.getJSONObject(0).getLong("at"))
-    assertEquals(40L, read.getJSONObject(31).getLong("at"))
   }
 
   @Test
