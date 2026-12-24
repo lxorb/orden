@@ -287,7 +287,7 @@ describe('a plane written after it opens', () => {
     note.live.replace = (text, recorded, changes) => {
       const inserted = changes ? changes.reduce((sum, one) => sum + one.insert.length, 0) : text.length
       handed.push({ inserted, known: changes !== undefined })
-      replace(text, recorded, changes)
+      return replace(text, recorded, changes)
     }
     const drawn = (ink: InkStroke[]) => {
       draw(store, { ink })
