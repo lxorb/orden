@@ -169,37 +169,41 @@ class Trash {
   async purge(...items: TrashItem[]) {
     const one = items.length === 1 ? items[0] : undefined
     if (!items.length) return
-    const sure = await prompt.confirm({
-      title: one
-        ? `Delete ${rowName(one.name, one.kind !== 'note')} forever?`
-        : `Delete ${items.length} items forever?`,
-      detail: 'This cannot be undone.',
-      confirmLabel: 'Delete forever',
-      danger: true,
-    })
-    if (!sure) return
-    const { me } = account
-    await this.act(async () => {
-      await Promise.all([goneHere(items), me && goneFromAccount(items, me)])
-    })
+    const what = one ? rowName(one.name, one.kind !== 'note') : `${items.length} items`
+    const asks = { title: `Delete ${what} forever?`, detail: 'This cannot be undone.', confirmLabel: 'Delete forever' }
+    await this.forever(
+      asks,
+      () => items,
+      (me) => goneFromAccount(items, me),
+    )
   }
   async empty() {
-    const sure = await prompt.confirm({
+    const asks = {
       title: 'Delete everything forever?',
       detail: 'Everything in Recently deleted is gone for good. This cannot be undone.',
       confirmLabel: 'Delete all',
-      danger: true,
-    })
-    if (!sure) return
-    const { me } = account
-    await this.act(async () => {
-      await Promise.all([goneHere(this.items), me && whileMore(() => api.emptyTrash(me))])
-    })
+    }
+    await this.forever(
+      asks,
+      () => this.items,
+      (me) => whileMore(() => api.emptyTrash(me)),
+    )
   }
   async sweep() {
     await protection.finishLeft()
     await invoke('purge_trash_older_than', { age: KEEP_FOR }).catch(() => undefined)
     if (this.loaded) await this.load()
+  }
+  private async forever(
+    asks: { title: string; detail: string; confirmLabel: string },
+    items: () => readonly TrashItem[],
+    fromAccount: (me: SignIn) => Promise<void>,
+  ) {
+    if (!(await prompt.confirm({ ...asks, danger: true }))) return
+    const { me } = account
+    await this.act(async () => {
+      await Promise.all([goneHere(items()), me && fromAccount(me)])
+    })
   }
   private async act(work: () => Promise<void>) {
     this.busy = true
