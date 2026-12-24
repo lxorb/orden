@@ -3,12 +3,18 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import ContextMenu from '../../src/lib/context-menu/src/ContextMenu.svelte'
 import { fieldEntries, showFieldMenu } from '../../src/lib/context-menu/src/field-menu'
 import { menu, type MenuItem } from '../../src/lib/ui-kit/src/api'
+import { settle } from './settle'
 
+const written: unknown[] = []
 let field: HTMLInputElement
 let shown: ReturnType<typeof mount>
 beforeEach(() => {
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- standing in for the command the app calls
-  document.execCommand = () => false
+  document.execCommand = (_command, _ui, text) => {
+    written.push(text)
+    return false
+  }
+  written.length = 0
   field = document.body.appendChild(document.createElement('input'))
   field.value = 'hello world'
   field.focus()
@@ -41,6 +47,16 @@ test('paste writes the clipboard over the selection', async () => {
   vi.stubGlobal('navigator', { clipboard: { readText: () => Promise.resolve('bye') } })
   rows()[2]?.run()
   await vi.waitFor(() => expect(field.value).toBe('bye world'))
+  vi.unstubAllGlobals()
+})
+test('paste writes nowhere once its field is gone', async () => {
+  vi.stubGlobal('navigator', { clipboard: { readText: () => Promise.resolve('bye') } })
+  rows()[2]?.run()
+  field.remove()
+  document.body.appendChild(document.createElement('input')).focus()
+  await settle()
+  expect(written).toEqual([])
+  expect(field.value).toBe('hello world')
   vi.unstubAllGlobals()
 })
 test('the field keeps the keyboard under its menu, which takes its own keys and no letter', () => {
