@@ -241,6 +241,7 @@ export class View extends Listing {
         this.wrote(change.arrived)
         const placed = [...change.kept.map((one) => one.message.id), ...change.gone]
         this.step(placed.map((message) => ({ message, held: null })))
+        if (change.whole) void this.askScheduled()
       }
       if (change.t === 'outbox') this.step([])
       this.heard(change)
