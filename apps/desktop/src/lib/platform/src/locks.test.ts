@@ -1,7 +1,18 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { fakeLocks } from '../../../../test/fake-locks'
-import { ifFree, inTurn, next, TURN_HUNG_AFTER, type TurnEvent, type TurnState, Unanswered, WAITING } from './locks'
+import {
+  ifFree,
+  inTurn,
+  locksHere,
+  next,
+  TURN_HUNG_AFTER,
+  type TurnEvent,
+  type TurnState,
+  Unanswered,
+  WAITING,
+  whileWaiting,
+} from './locks'
 
 interface Holding {
   window: number
@@ -257,4 +268,19 @@ test('a window whose locks are slow waits for them', async () => {
   const asked = ifFree(slow, 'orden:lead', () => Promise.resolve())
   await vi.advanceTimersByTimeAsync(10_000)
   expect(await asked).toBe('taken')
+})
+test('while the locks do not answer the window shows that it waits, until they do', async () => {
+  const shown: string[] = []
+  whileWaiting((until) => {
+    shown.push('waits')
+    void until.then(() => shown.push('done'))
+  })
+  void locksHere(browser(5_000).as(3))
+  void locksHere(browser(30_000).as(4))
+  await vi.advanceTimersByTimeAsync(9_000)
+  expect(shown).toEqual([])
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(shown).toEqual(['waits'])
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(shown).toEqual(['waits', 'done'])
 })
