@@ -95,6 +95,9 @@ const tracking = ViewPlugin.define((view) => {
   showing.set(view, {})
   return {
     update(update) {
+      for (const table of live) {
+        if (table.editor === update.view) table.writes = table.writing()?.range?.map(update.changes)
+      }
       if (update.docChanged) {
         noteChanges(update.view, update.changes)
         for (const table of live) if (table.editor === update.view) table.track(update.changes, update.state.doc)
@@ -177,13 +180,16 @@ export class TableWidget extends OrdenWidget {
       const focus = table.focusState()
       const start = table.tracked
       const shown = drawnIn.get(table)
-      const { editor } = table
+      const { editor, writes } = table
       if (focus) {
+        if (writes) leftCell(editor, { range: writes, whole: () => null })
         queueMicrotask(() => {
           if (showing.get(editor) !== shown) return
           const drawn = start === null ? null : tableViewAt(editor, start)
           if (drawn) drawn.focusCell(focus.at, focus.offset, false)
           else if (editor.dom.isConnected && !editor.dom.contains(document.activeElement)) {
+            const place = cellPlace(editor)
+            if (place) editor.dispatch({ selection: place })
             editor.focus()
           }
         })
