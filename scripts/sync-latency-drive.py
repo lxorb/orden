@@ -188,13 +188,13 @@ def watch(native: Native, stop: threading.Event) -> None:
     last = None
     code = (
         "const s = window.ordenApp?.sync; const r = s?.engine;"
-        " return [s?.version, s?.status, r?.status, !!r?.engine, r?.passing, document.hidden, document.hasFocus()].join(' ')"
+        " return [s?.status, r?.status, !!r?.engine, r?.passing, document.hidden, document.hasFocus()].join(' ')"
     )
     while not stop.is_set():
         said = native.app.answer(code, 5)
         now = said.get("value") if said.get("ok") else "unanswered"
         if now != last:
-            note("native", "runner", f"version status runner engine passing hidden focus: {now}")
+            note("native", "runner", f"status runner engine passing hidden focus: {now}")
             last = now
         stop.wait(0.25)
 def web_page(browser: Any, token: str) -> Any:
@@ -283,12 +283,12 @@ OPENED = (
 MERGED = (
     "const app = window.ordenApp; const asked = app.prompt;"
     " if (asked.open && asked.mode === 'choose' && asked.options.some((one) => one.id === 'merge')) asked.pick('merge');"
-    " return app.sync.version === 2 && !!app.sync.engine?.engine"
+    " return !!app.sync.engine?.engine"
 )
 STATE = (
     "const app = window.ordenApp; const r = app?.sync?.engine;"
     " return { signed: app?.account.signedIn, settling: app?.account.settling, syncable: app?.account.syncable,"
-    " version: app?.account.user?.syncVersion, sync: app?.sync.version, status: app?.sync.status, runner: r?.status,"
+    " version: app?.account.user?.syncVersion, status: app?.sync.status, runner: r?.status,"
     " engine: !!r?.engine, prompt: app?.prompt.open ? app.prompt.title : null, spaces: app?.workspace.spaces.map((one) => one.name) }"
 )
 TYPE = "const view = window.orden; view.dispatch({ changes: { from: view.state.doc.length, insert: %s } }); return true"
