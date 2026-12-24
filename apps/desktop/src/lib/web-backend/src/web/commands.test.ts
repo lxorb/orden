@@ -681,6 +681,11 @@ describe('a note kept away', () => {
       await overRead(webInvoke, 'delete_note', { path: '/Notes/Plan.md' })
     }
   })
+  test('is deleted with nothing read, and with no line', async () => {
+    const line = away(false)
+    expect(await webInvoke('delete_note', { path: '/Notes/Plan.md', was: 'none' })).toBeNull()
+    expect(line.asked).toEqual([])
+  })
   test('is renamed with no row to move, and no name is given out over it', async () => {
     const line = away(false)
     await write('/Notes/Other.md', 'other')

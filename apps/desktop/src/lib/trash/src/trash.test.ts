@@ -44,6 +44,12 @@ async function answered(command: string, args?: Record<string, unknown>): Promis
     calls.push(command)
     const path = text(args?.path)
     switch (command) {
+      case 'file_there':
+        return unreadable.has(path)
+      case 'delete_note':
+        if (unreadable.has(path) && args?.was !== 'none') return 'changed'
+        notes.delete(path)
+        return null
       case 'read_note':
         if (unreadable.has(path)) throw new Error(`stream did not contain valid UTF-8: ${path}`)
         return notes.get(path) ?? ''
@@ -471,6 +477,7 @@ describe('signed in', () => {
     keptAway.clear()
     expect(calls).toContain('delete_note')
     expect(calls).not.toContain('trash_item')
+    expect(notes.has('/space/Idea.md')).toBe(false)
   })
   test('signing out leaves only the device’s, and a list asked before writes nothing back', async () => {
     remote.spaces = [oldSpace]

@@ -397,7 +397,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     written(args, { data: args.bytes instanceof Uint8Array ? toBase64(args.bytes) : args.base64 }, false),
   async delete_note({ path, was }) {
     const asked = read(path, askedOf(path, was))
-    if (asked === 'none') return (await held(path)) ? 'changed' : null
+    if (asked === 'none') return (await held(path, true)) ? 'changed' : null
     const seen = await readAs(path, asked.token)
     return seen && (await rowsAt(path).drop(normalise(path), besideOf(path), seen)) ? null : 'changed'
   },

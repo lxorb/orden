@@ -3,7 +3,7 @@ import { account } from '../../accounts/src/api'
 import { keptAway } from '../../away/src/api'
 import type { Binning, Kept } from '../../file-undo/src/api'
 import type { FileOps } from '../../file-ops/src/api'
-import type { Entry } from '@orden/contracts'
+import type { Entry, Read } from '@orden/contracts'
 import {
   binTaking,
   folderOf,
@@ -33,9 +33,10 @@ export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binnin
   const open = words ? ws.documentAt(path)?.text : undefined
   const content = open && open !== onDisk ? open : onDisk
   if (content) await versionKept(path, content)
-  const unread = words && content === null && !keptAway.at(path)
+  const away = content === null && !!keptAway.at(path)
+  const unread = words && content === null && !away
   const mayHold = account.signedIn && !madeHere && !unread && !(!isFolder && isPagesTarget(path))
-  const seen = read ?? (mayHold && !isFolder ? await look(path) : { kind: 'unread' as const })
+  const seen: Read = away ? { kind: 'gone' } : (read ?? { kind: 'unread' })
   const held = mayHold ? await accountHolds(ws, path, isFolder) : null
   const gone = {
     op: 'removed',

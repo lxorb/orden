@@ -16,7 +16,7 @@ use orden_base::paths::{
     drop_held, if_there, in_spaces, is_pdf, made, made_new, move_held, move_paper,
     named_for_every_machine, openable, opened_file, opened_to_pour, own_path, paper_in_the_way,
     picked_write, pour_into, replace_if, same_entry, slashed, spaces_dir, unless_missing,
-    write_in_place, Put,
+    within_reach, write_in_place, Put,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -329,14 +329,13 @@ pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Wrote, 
         .held_off(move || -> Result<Wrote, String> {
             let target = chosen(&app, &path)?;
             if let Some(top) = fresh {
+                let top = chosen(&app, &top)?;
                 let taken = taken.unwrap_or_default();
-                return fresh_unless_was(
-                    &target,
-                    &chosen(&app, &top)?,
-                    &bytes,
-                    taken,
-                    was.as_ref(),
-                );
+                let wrote = fresh_unless_was(&target, &top, &bytes, taken, was.as_ref())?;
+                if let Some(folder) = folder_begun(&top, &wrote) {
+                    within_reach(&app, &folder);
+                }
+                return Ok(wrote);
             }
             if let Some(was) = was {
                 return bytes_over(&target, &bytes, &was, held);
@@ -348,6 +347,10 @@ pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Wrote, 
             .map(|()| Wrote::Landed(None))
         })
         .await
+}
+fn folder_begun(top: &Path, wrote: &Wrote) -> Option<PathBuf> {
+    let Wrote::Landed(Some(made)) = wrote else { return None };
+    made.split_once('/').map(|(name, _)| top.with_file_name(name))
 }
 pub fn bytes_over(
     target: &Path,
@@ -1094,6 +1097,21 @@ mod tests {
         }
         let error = write_bytes("/").expect_err("a root that is not a file");
         assert!(error.contains("has no folder to write into"), "{error}");
+    }
+    #[test]
+    fn the_folder_made_for_an_export_beside_one_of_its_name_is_the_one_its_other_files_go_into() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let top = dir.path().join("Trip");
+        fs::create_dir(&top).expect("one of its name");
+        let begun = |target: &Path, top: &Path| {
+            let taken = super::Taken::Next;
+            super::folder_begun(
+                top,
+                &super::fresh_unless_was(target, top, PNG, taken, None).expect("made"),
+            )
+        };
+        assert_eq!(begun(&top.join("info.json"), &top), Some(dir.path().join("Trip 2")));
+        assert_eq!(begun(&top, &top), None);
     }
     #[test]
     fn leaves_no_temp_file_behind() {

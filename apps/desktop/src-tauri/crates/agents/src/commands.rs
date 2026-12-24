@@ -45,7 +45,7 @@ pub async fn agents_dialog_path(app: AppHandle, call: Call, path: String, write:
         let caller = By::Call(call).caller(&app);
         let path = caller.and_then(|caller| files::reachable(&app, &caller, &path, op));
         Answer::of(path.map(|path| {
-            orden_base::paths::picked_for_an_agent(&app, &files::pick_reach(&app, &path));
+            orden_base::paths::within_reach(&app, &files::pick_reach(&app, &path));
             Answer::ok(serde_json::json!({ "path": path.display().to_string() }))
         }))
     })

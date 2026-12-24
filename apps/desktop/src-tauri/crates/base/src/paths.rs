@@ -805,8 +805,7 @@ impl Picked {
 pub fn picked_write(app: &AppHandle, target: &Path, bytes: &[u8]) -> Result<(), String> {
     app.state::<Picked>().write(target, bytes)
 }
-#[cfg(desktop)]
-pub fn picked_for_an_agent(app: &AppHandle, reach: &Path) {
+pub fn within_reach(app: &AppHandle, reach: &Path) {
     if let Some(picked) = app.try_state::<Picked>() {
         picked.0.held().reach.insert(folded(reach));
     }
