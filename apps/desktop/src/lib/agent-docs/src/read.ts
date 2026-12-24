@@ -20,22 +20,6 @@ function readIncludes(value: unknown): readonly Include[] {
     return found
   })
 }
-interface OutlineRow {
-  anchor: Anchor
-  level: number
-  title: string
-  line: number
-}
-interface TaskRow {
-  anchor: Anchor
-  done: boolean
-  line: number
-}
-interface BlockRow {
-  anchor: Anchor
-  line: number
-  text: string
-}
 interface Where {
   from: number
   to: number
@@ -51,56 +35,43 @@ export interface NoteRead {
   open: boolean
   typing: boolean
   text?: string
-  outline?: OutlineRow[]
-  tasks?: TaskRow[]
-  blocks?: BlockRow[]
+  outline?: ReturnType<typeof outlineOf>
+  tasks?: ReturnType<typeof tasksOf>
+  blocks?: ReturnType<typeof blocksIn>
   properties?: Property[]
   meta?: Readonly<Record<string, string>>
   links?: unknown[]
   backlinks?: unknown[]
   selection?: Where | null
 }
-function numbered<T>(rows: readonly T[], nameOf: (row: T) => string): (number | undefined)[] {
-  const seen = new Map<string, number>()
-  const total = new Map<string, number>()
-  for (const row of rows) total.set(nameOf(row), (total.get(nameOf(row)) ?? 0) + 1)
-  return rows.map((row) => {
-    const name = nameOf(row)
-    const at = (seen.get(name) ?? 0) + 1
-    seen.set(name, at)
-    return (total.get(name) ?? 0) > 1 ? at : undefined
+function outlineOf(text: string) {
+  const headings = headingsIn(text)
+  return headings.map((one) => {
+    return { anchor: headingAnchor(headings, one), level: one.level, title: one.title, line: one.line }
   })
 }
-function outlineOf(text: string): OutlineRow[] {
-  const headings = headingsIn(text)
-  return headings.map((heading) => ({
-    anchor: headingAnchor(headings, heading),
-    level: heading.level,
-    title: heading.title,
-    line: heading.line,
-  }))
+interface TaskRow {
+  anchor: Extract<Anchor, { task: string }>
+  done: boolean
+  line: number
 }
 function tasksOf(text: string): TaskRow[] {
-  const found: { words: string; done: boolean; line: number }[] = []
-  for (const row of lines(text)) {
-    if (row.code) continue
-    const words = taskWords(row.text)
-    const task = taskAt(row.text)
-    if (words !== null && task) found.push({ words, done: task.done, line: row.line })
+  const named = new Map<string, TaskRow[]>()
+  for (const { code, text: words, line } of lines(text)) {
+    const task = code ? null : taskWords(words)
+    if (task === null) continue
+    const same = named.get(task) ?? []
+    same.push({ anchor: { task, nth: same.length + 1 }, done: taskAt(words)?.done ?? false, line })
+    named.set(task, same)
   }
-  const nth = numbered(found, (one) => one.words)
-  return found.map((one, index) => {
-    const which = nth[index]
-    return {
-      anchor: { task: one.words, ...(which ? { nth: which } : {}) },
-      done: one.done,
-      line: one.line,
-    }
-  })
+  const rows = [...named.values()].flatMap((same) =>
+    same.length > 1 ? same : same.map((one) => ({ ...one, anchor: { task: one.anchor.task } })),
+  )
+  return rows.sort((one, other) => one.line - other.line)
 }
-function blocksIn(text: string): BlockRow[] {
-  return blocksOf(text).flatMap((block) =>
-    block.id === null ? [] : [{ anchor: { block: block.id }, line: block.line, text: block.text }],
+function blocksIn(text: string) {
+  return blocksOf(text).flatMap(({ id, line, text: words }) =>
+    id === null ? [] : [{ anchor: { block: id }, line, text: words }],
   )
 }
 export function whereIn(view: EditorView, longest = Infinity): Where {

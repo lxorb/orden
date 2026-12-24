@@ -173,12 +173,7 @@ function answer(note: Located, after: string, planned: Planned, changes: ChangeS
     lines: planned.places.map(({ from }) => text.lineAt(changes?.mapPos(from, 1) ?? from).number - 1),
   }
 }
-function turnedBack(
-  desk: Desk,
-  agent: Agent,
-  note: Located,
-  turned: (track: Track) => Turn | null,
-): Promise<string[]> {
+function turnedBack(desk: Desk, agent: Agent, note: Located, turned: (track: Track) => Turn | null): Promise<string[]> {
   return inTurnOf(agent, note, async () => {
     const track = trackAt(agent.id, note.path)
     if (!track) return []
