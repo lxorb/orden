@@ -1526,6 +1526,24 @@ describe('chats', () => {
       expect(env.db.prepare('select id from chats where ended_at is not null').all()).toEqual([{ id: orphan }])
       expect((await listed('owner')).sort()).toEqual([named, fresh].sort())
     })
+    test('is not ended while a pointer to it stands in its space, a duplicate or the one it was moved away from and back to', async () => {
+      const [copied, carried] = [await newChat(), await newChat()]
+      const first = await pointer('Thesis', copied)
+      const copy = await pointer('Thesis copy', copied)
+      const stayed = await pointer('Talk', carried)
+      for (const space of [await newSpace('owner'), spaceId]) await patch('owner', carried, { space })
+      await deleteFile(first)
+      await ask('owner', `/v1/trash/notes/${first}`, undefined, 'DELETE')
+      const get = env.NOTES.get.bind(env.NOTES)
+      env.NOTES.get = () => Promise.reject(new Error('the bucket is not answering'))
+      await sweepChats(env, T0 + 8 * A_DAY)
+      for (const chat of [copied, carried]) expect(rowOf(chat)).toMatchObject({ ended_at: null })
+      env.NOTES.get = get
+      await sweepChats(env, T0 + 8 * A_DAY)
+      expect(rowOf(copied)).toEqual({ file_id: copy, ended_at: null })
+      expect(rowOf(carried)).toEqual({ file_id: stayed, ended_at: null })
+      expect((await listed('owner')).sort()).toEqual([copied, carried].sort())
+    })
   })
   describe('its pointer, on sync v1', () => {
     test('a v1 account makes a chat, writes its pointer, posts and lists it', async () => {
