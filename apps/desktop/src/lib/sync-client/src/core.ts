@@ -118,6 +118,7 @@ export class Core {
   private readonly sent = new Map<string, readonly string[]>()
   readonly wants = new Map<string, Wants>()
   readonly firsts = new Set<string>()
+  readonly filesHeard = new Set<string>()
   readonly by = new Map<string, string>()
   readonly mine = new Set<string>()
   readonly carried = new Set<string>()
@@ -190,6 +191,7 @@ export class Core {
       if (binned) core.binned.set(binned.id, binned.numbers)
       const first = firstOf(row)
       if (first !== null) core.firsts.add(first)
+      if (row.key.startsWith(FILES)) core.filesHeard.add(row.key.slice(FILES.length))
       if (row.key.startsWith(GEN)) {
         core.generations.set(row.key.slice(GEN.length), Number(row.value) || 0)
       }
@@ -340,6 +342,7 @@ export class Core {
     this.wants.delete(spaceId)
     for (const table of ['entries', 'outbox'] as const) this.owed(`${table} of ${spaceId}`, () => clear(table, spaceId))
     this.owe('spaces', spaceId)
+    if (this.filesHeard.delete(spaceId)) this.owe('meta', FILES + spaceId)
     for (const key of [orderKey, goneKey, unsureKey, keepKey, rootKey]) this.owe('meta', key(spaceId))
   }
   startOver(spaceId: string): void {
@@ -352,6 +355,11 @@ export class Core {
     this.firsts.add(spaceId)
     this.owe('meta', firstKey(spaceId), () => ({ key: firstKey(spaceId), value: 1 }))
     this.owe('meta', carriedKey(this.spaces.get(spaceId)?.row.root ?? ''))
+  }
+  heardFiles(spaceId: string): void {
+    if (this.filesHeard.has(spaceId)) return
+    this.filesHeard.add(spaceId)
+    this.owe('meta', FILES + spaceId, () => ({ key: FILES + spaceId, value: 1 }))
   }
   rootSeen(space: SpaceState, { rootId, left }: RootMark): void {
     Object.assign(space, { rootId, left })
@@ -615,4 +623,5 @@ export class Core {
   }
 }
 const GEN = 'gen:'
+const FILES = 'files:'
 const COUNTER = 'counter'

@@ -26,6 +26,7 @@ import {
 import { ancestry } from '../../sync-mirror/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
+import { isBaseTarget } from '@orden/markdown/links'
 import { holderOf } from '@orden/markdown/pages'
 import { scanSpace } from '../../crate/src/api'
 import { windowsPath } from './places'
@@ -258,6 +259,11 @@ export function appWorld(
       },
       async write(path, bytes, was) {
         await writeBytesOver(invoke, path, bytes, wasOf(was), { arrived: true, ...raw() })
+        if (isBaseTarget(path)) {
+          const text = new TextDecoder().decode(bytes)
+          telling.said?.(path, text)
+          links.noteSaved(path, text, true)
+        }
         telling.written(path, was.kind === 'gone')
       },
       hash: (bytes) => sha256(bytes),
