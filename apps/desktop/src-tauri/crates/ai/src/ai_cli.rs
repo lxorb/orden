@@ -172,9 +172,6 @@ pub fn end_all(app: &AppHandle) {
         asks.stop_where(|_, _| true);
     }
 }
-fn owner(webview: &Webview) -> Result<String, String> {
-    orden_base::labels::own_window(webview)
-}
 fn usable(id: &str) -> Result<(), String> {
     orden_base::words::is_id(id, 80).then_some(()).ok_or_else(|| "not a question's name".to_owned())
 }
@@ -229,7 +226,6 @@ pub async fn ai_cli_status(
     home: Option<String>,
 ) -> Result<Option<Status>, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Option<Status>, String> {
-        owner(&webview)?;
         offered(tool)?;
         let Some(program) = tool.find() else {
             return Ok(None);
@@ -262,7 +258,6 @@ pub fn ai_cli_home(
     tool: Tool,
     home: Option<String>,
 ) -> Result<Option<PathBuf>, String> {
-    owner(&webview)?;
     offered(tool)?;
     let home = home::of(webview.app_handle(), tool, home.as_deref())?;
     Ok(home.map(|one| one.dir().to_path_buf()))
@@ -272,18 +267,15 @@ pub fn keep_enrolled(app: &AppHandle) {
 }
 #[tauri::command(async)]
 pub fn ai_cli_enroll_read(webview: Webview) -> Result<enroll::Standing, String> {
-    owner(&webview)?;
     Ok(enroll::standing(webview.app_handle()))
 }
 #[tauri::command(async)]
 pub fn ai_cli_enroll_write(webview: Webview, on: bool) -> Result<(), String> {
-    owner(&webview)?;
     enroll::turned(webview.app_handle(), on)
 }
 #[tauri::command]
 pub async fn ai_cli_forget(webview: Webview, tool: Tool, home: String) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
-        owner(&webview)?;
         offered(tool)?;
         let root = orden_store::ai_accounts::root(webview.app_handle())?;
         let home = home::under(&root, tool, &home)?;
@@ -318,7 +310,7 @@ pub async fn ai_cli_ask(
     output: Channel<Value>,
 ) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
-        let owner = owner(&webview)?;
+        let owner = webview.label().to_owned();
         let load = webview.state::<Asks>().load_of(&owner);
         usable(&id)?;
         offered(tool)?;
@@ -388,14 +380,12 @@ pub async fn ai_cli_ask(
     .await
 }
 #[tauri::command(async)]
-pub fn ai_cli_stop(webview: Webview, id: String) -> Result<(), String> {
-    let owner = owner(&webview)?;
+pub fn ai_cli_stop(webview: Webview, id: String) {
     if let Some(held) = webview.state::<Asks>().running.held().get_mut(&id) {
-        if held.owner == owner {
+        if held.owner == webview.label() {
             held.stop();
         }
     }
-    Ok(())
 }
 fn next_opening() -> u64 {
     static OPENINGS: AtomicU64 = AtomicU64::new(1);
@@ -471,7 +461,7 @@ pub async fn ai_cli_open(
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
         let chat = opening.chat();
         let opening = opening.narrowed();
-        let owner = owner(&webview)?;
+        let owner = webview.label().to_owned();
         let load = webview.state::<Asks>().load_of(&owner);
         usable(&id)?;
         offered(opening.tool)?;
@@ -638,7 +628,7 @@ fn host_for(
 }
 #[tauri::command(async)]
 pub fn ai_cli_say(webview: Webview, id: String, say: Value) -> Result<(), String> {
-    let owner = owner(&webview)?;
+    let owner = webview.label().to_owned();
     let say = serde_json::from_value::<Say>(say).map_err(|error| error.to_string())?.checked()?;
     let asks = webview.state::<Asks>();
     let on = asks
@@ -655,10 +645,8 @@ pub fn ai_cli_say(webview: Webview, id: String, say: Value) -> Result<(), String
     }
 }
 #[tauri::command(async)]
-pub fn ai_cli_close(webview: Webview, id: String) -> Result<(), String> {
-    let owner = owner(&webview)?;
-    webview.state::<Asks>().closed(&owner, &id);
-    Ok(())
+pub fn ai_cli_close(webview: Webview, id: String) {
+    webview.state::<Asks>().closed(webview.label(), &id);
 }
 #[derive(Clone, Copy)]
 enum Asking {
@@ -688,7 +676,7 @@ async fn ask_program(
     asking: Asking,
 ) -> Result<Value, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Value, String> {
-        let owner = owner(&webview)?;
+        let owner = webview.label().to_owned();
         offered(tool)?;
         if tool == Tool::Gemini {
             return match asking {

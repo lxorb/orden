@@ -1,4 +1,4 @@
-use tauri::{Url, Webview};
+use tauri::Url;
 
 const HANDED: [&str; 4] = ["http", "https", "mailto", "tel"];
 fn handed(address: &str) -> Result<Url, String> {
@@ -10,8 +10,7 @@ fn handed(address: &str) -> Result<Url, String> {
     }
 }
 #[tauri::command]
-pub async fn open_address(webview: Webview, address: String) -> Result<(), String> {
-    orden_base::labels::own_window(&webview)?;
+pub async fn open_address(address: String) -> Result<(), String> {
     let url = handed(&address)?;
     orden_base::lane::off_the_runtime(move || orden_base::outside::open(url.as_str()))
         .await

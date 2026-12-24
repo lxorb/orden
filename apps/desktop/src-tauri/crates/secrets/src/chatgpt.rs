@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Webview};
+use tauri::{AppHandle, Manager};
 
 use crate::signing_in::{CameBack, SigningIn};
 use oauth::{Attempt, Tokens};
@@ -44,9 +44,6 @@ pub struct ChatGpt {
 #[derive(Serialize)]
 pub struct Account {
     email: Option<String>,
-}
-fn owner(webview: &Webview) -> Result<(), String> {
-    orden_base::labels::own_window(webview).map(drop)
 }
 fn installation_file(app: &AppHandle) -> Result<PathBuf, String> {
     let folder = orden_base::paths::data_dir(app)?;
@@ -153,9 +150,7 @@ async fn tokens(form: &[(&str, &str)]) -> Result<Tokens, String> {
     serde_json::from_slice(&body).map_err(|error| error.to_string())
 }
 #[tauri::command]
-pub async fn chatgpt_sign_in(webview: Webview, name: String) -> Result<Account, String> {
-    owner(&webview)?;
-    let app = webview.app_handle().clone();
+pub async fn chatgpt_sign_in(app: AppHandle, name: String) -> Result<Account, String> {
     let state = app.state::<ChatGpt>();
     let known = login(&app, &name)?.map(|found| found.client);
     let stop = Arc::new(AtomicBool::new(false));
@@ -203,9 +198,7 @@ pub async fn chatgpt_sign_in(webview: Webview, name: String) -> Result<Account, 
     Ok(Account { email })
 }
 #[tauri::command]
-pub async fn chatgpt_keep(webview: Webview, name: String) -> Result<(), String> {
-    owner(&webview)?;
-    let app = webview.app_handle().clone();
+pub async fn chatgpt_keep(app: AppHandle, name: String) -> Result<(), String> {
     let state = app.state::<ChatGpt>();
     let mut access = state.access.lock().await;
     let made = state.made.held().take_if(|(its, ..)| *its == name);
@@ -226,15 +219,12 @@ fn fresh(got: &Tokens) -> Access {
     (got.access_token.clone(), Instant::now() + lasts)
 }
 #[tauri::command(async)]
-pub fn chatgpt_account(webview: Webview, name: String) -> Result<Option<Account>, String> {
-    owner(&webview)?;
-    let found = login(webview.app_handle(), &name)?.filter(|found| found.refresh.is_some());
+pub fn chatgpt_account(app: AppHandle, name: String) -> Result<Option<Account>, String> {
+    let found = login(&app, &name)?.filter(|found| found.refresh.is_some());
     Ok(found.map(|found| Account { email: found.email }))
 }
 #[tauri::command]
-pub async fn chatgpt_token(webview: Webview, name: String) -> Result<String, String> {
-    owner(&webview)?;
-    let app = webview.app_handle().clone();
+pub async fn chatgpt_token(app: AppHandle, name: String) -> Result<String, String> {
     let state = app.state::<ChatGpt>();
     let mut access = state.access.lock().await;
     if let Some((token, until)) = access.get(&name) {
@@ -264,9 +254,7 @@ pub async fn chatgpt_token(webview: Webview, name: String) -> Result<String, Str
     Ok(token)
 }
 #[tauri::command]
-pub async fn chatgpt_sign_out(webview: Webview, name: String) -> Result<(), String> {
-    owner(&webview)?;
-    let app = webview.app_handle().clone();
+pub async fn chatgpt_sign_out(app: AppHandle, name: String) -> Result<(), String> {
     let state = app.state::<ChatGpt>();
     let mut access = state.access.lock().await;
     let found = login(&app, &name)?;

@@ -89,7 +89,6 @@ pub fn terminal_history_read(
     space: Option<String>,
     key: String,
 ) -> Result<Option<History>, String> {
-    super::owner(&webview)?;
     Ok(read(&file(&root(&webview)?, space.as_deref(), &key)?))
 }
 #[tauri::command(async)]
@@ -99,7 +98,6 @@ pub fn terminal_history_write(
     key: String,
     history: History,
 ) -> Result<(), String> {
-    super::owner(&webview)?;
     let root = root(&webview)?;
     let path = file(&root, space.as_deref(), &key)?;
     write(&path, &history)?;
@@ -112,7 +110,6 @@ pub fn terminal_history_forget(
     space: Option<String>,
     key: Option<String>,
 ) -> Result<(), String> {
-    super::owner(&webview)?;
     let root = root(&webview)?;
     let gone = match key {
         Some(key) => fs::remove_file(file(&root, space.as_deref(), &key)?),

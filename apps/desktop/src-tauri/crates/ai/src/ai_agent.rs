@@ -383,14 +383,8 @@ fn outside_call(
     Ok((rendered, answer))
 }
 #[tauri::command]
-pub async fn ai_agent_tools(
-    webview: tauri::Webview,
-    app: AppHandle,
-    agent: Builtin,
-    mode: Mode,
-) -> Result<Value, String> {
+pub async fn ai_agent_tools(app: AppHandle, agent: Builtin, mode: Mode) -> Result<Value, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Value, String> {
-        orden_base::labels::from_the_app(&webview)?;
         let grant = grant_for(&app, &agent)?;
         let window = window_verbs(&app);
         let mut tools = listed(&grant, window.as_ref(), mode);
@@ -414,7 +408,6 @@ fn ran(app: &AppHandle, grant: Grant, tool: &str, args: &Value) -> Value {
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn ai_agent_call(
-    webview: tauri::Webview,
     app: AppHandle,
     agent: Builtin,
     mode: Mode,
@@ -426,7 +419,6 @@ pub async fn ai_agent_call(
     space: Option<String>,
 ) -> Result<Value, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Value, String> {
-        orden_base::labels::from_the_app(&webview)?;
         let grant = grant_for(&app, &agent)?;
         let chat = Chat { mode, without: without.unwrap_or_default(), only, space, thread };
         if !chat.allows(&tool) {
@@ -455,13 +447,11 @@ pub async fn ai_agent_call(
 const CONTEXT: &str = "get_context";
 #[tauri::command]
 pub async fn ai_agent_context(
-    webview: tauri::Webview,
     app: AppHandle,
     agent: Builtin,
     thread: Option<String>,
 ) -> Result<Vec<Value>, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Vec<Value>, String> {
-        orden_base::labels::from_the_app(&webview)?;
         let mut grant = grant_for(&app, &agent)?;
         grant.set_thread(thread);
         let window = window_verbs(&app);

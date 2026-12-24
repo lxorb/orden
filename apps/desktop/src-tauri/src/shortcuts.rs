@@ -1,6 +1,4 @@
-#[cfg(target_os = "macos")]
-use tauri::Manager as _;
-use tauri::Webview;
+use tauri::AppHandle;
 
 #[tauri::command(async)]
 pub fn shortcuts_offered() -> bool {
@@ -32,42 +30,41 @@ pub async fn open_shortcuts() -> Result<(), String> {
     .await
 }
 #[tauri::command(async)]
-pub fn shortcuts_added(webview: Webview) -> Result<Vec<serde_json::Value>, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn shortcuts_added(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
     #[cfg(target_os = "macos")]
     {
-        crate::siri::added(webview.app_handle())?
+        crate::siri::added(&app)?
             .into_iter()
             .map(|one| serde_json::to_value(one).map_err(|error| error.to_string()))
             .collect()
     }
     #[cfg(not(target_os = "macos"))]
     {
-        Ok(Vec::new())
+        let _ = app;
+        Err("there is no Shortcuts app here".to_owned())
     }
 }
 #[tauri::command(async)]
-pub fn shortcuts_added_taken(webview: Webview, id: String) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn shortcuts_added_taken(app: AppHandle, id: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        crate::siri::taken(webview.app_handle(), &id)
+        crate::siri::taken(&app, &id)
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let _ = app;
         Err(format!("{id} is not a task Shortcuts added"))
     }
 }
 #[tauri::command(async)]
-pub fn shortcuts_left_inbox(webview: Webview) -> Result<Option<String>, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn shortcuts_left_inbox(app: AppHandle) -> Option<String> {
     #[cfg(target_os = "macos")]
     {
-        Ok(crate::siri::left_inbox(webview.app_handle())
-            .map(|path| path.to_string_lossy().into_owned()))
+        crate::siri::left_inbox(&app).map(|path| path.to_string_lossy().into_owned())
     }
     #[cfg(not(target_os = "macos"))]
     {
-        Ok(None)
+        let _ = app;
+        None
     }
 }
