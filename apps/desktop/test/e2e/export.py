@@ -1,7 +1,10 @@
 import base64
+import json
 import re
 import zipfile
+import zlib
 
+import canvas_kit as ck
 import kit
 from editor_kit import Note
 from harness import Drive
@@ -225,6 +228,18 @@ def drawings(page) -> None:
     stroke(page, 150, 60)
     drawn = len(body(page, "pdf"))
     check(drawn >= 800, f"a PDF asked for right after a stroke has {drawn} bytes, so not the stroke")
+    plane = ck.saved(page)
+    plane["nodes"].append(ck.card("tasks", "- [ ] open\n- [x] done\n\nlast", -300, 60, 300, 200))
+    page.evaluate(ck.WRITE, ["Tasks.pages", json.dumps(plane)])
+    ck.ready(DRIVE, page, "pages")
+    shown = page.locator(".pages:visible .node .tick path")
+    streams = re.findall(rb"stream\r?\n(.*?)\r?\nendstream", body(page, "pdf"), re.DOTALL)
+    written = b"".join(zlib.decompressobj().decompress(one) for one in streams if one[:1] == b"x").decode("latin-1")
+    for at in range(2):
+        point = re.findall(r"M([\d.]+) ([\d.]+)", shown.nth(at).get_attribute("d"))[-1]
+        check(written.count(f"{point[0]} {point[1]} m") == 1, f"box {at + 1} of a checklist is not in the PDF as on the screen")
+    lines = [float(one) for one in re.findall(r"1 0 0 1 \S+ (-\d[\d.]*) Tm", written)]
+    check(lines and min(lines) > -150, f"words after a list stand at {lines} in the PDF")
 
 
 raise SystemExit(DRIVE.play("a note, a canvas and a notebook come out in every format as they were asked for"))

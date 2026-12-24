@@ -139,3 +139,4 @@ export {
 } from './picture'
 export { cardHtml, fileShown, fileSource, fileUrl, isPicture, keptByAccount, pageOfFile } from './render'
 export { inkSvg } from './svg'
+export { tickPath } from './tick'

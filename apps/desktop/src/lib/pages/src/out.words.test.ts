@@ -2,7 +2,7 @@
 import { EVERYWHERE } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, type PDFRawStream, StandardFonts } from 'pdf-lib'
-import { added, emptyPages } from '@orden/markdown/pages'
+import { added, emptyPages, pagesOf } from '@orden/markdown/pages'
 import { type Canvas, type CanvasNode, type PageNode, writeCanvas } from '@orden/markdown/canvas'
 
 vi.mock('../../platform/src/bytes', () => ({ fileBytes: () => Promise.resolve(null) }))
@@ -16,16 +16,18 @@ const raster = vi.hoisted(() => ({
 }))
 const layout = vi.hoisted(() => ({
   runs: new Map<string, unknown[]>(),
+  ticks: [] as unknown[],
   asked: [] as string[],
 }))
 vi.mock('./laid', () => ({
   laidOut: (cards: { id: string; text: string; bare?: boolean }[]) => {
-    const laid = new Map<string, unknown[]>()
+    const laid = new Map<string, { runs: unknown[]; ticks: unknown[] }>()
     for (const card of cards) {
       layout.asked.push(card.id)
-      laid.set(
-        card.id,
-        layout.runs.get(card.id) ??
+      laid.set(card.id, {
+        ticks: layout.ticks,
+        runs:
+          layout.runs.get(card.id) ??
           card.text.split('\n').map((text, at) => ({
             text,
             x: 6,
@@ -38,7 +40,7 @@ vi.mock('./laid', () => ({
             mono: false,
             colour: 'rgb(26, 29, 35)',
           })),
-      )
+      })
     }
     return Promise.resolve(laid)
   },
@@ -157,6 +159,17 @@ describe('words typed on a page', () => {
     card.color = '#f00'
     const first = await contentOf((await pagesPdf(out(canvas)))!, 0)
     expect(first).toMatch(/^1 0 0 RG$/m)
+  })
+  test('with a ticked box keep the box as a path, and stay text beside it', async () => {
+    const canvas = note()
+    layout.ticks = [{ done: true, x: 9, y: 11, colour: 'rgb(255, 0, 0)' }]
+    const laid = await laidOf(out(canvas))
+    layout.ticks = []
+    const drawn = await contentOf((await pagesPdf(laid))!, 0)
+    expect(drawn).toMatch(/1 0 0 1 49 -51 cm[^T]*1 0 0 rg[^T]*2\.3 6\.9 m/)
+    expect(drawn).toContain(hex('Exam on Friday'))
+    const svg = pageSvg(laid, pagesOf(canvas)[0]!, 1, true)
+    expect(svg).toMatch(/<path transform="translate\([^)]+ 51\)" d="[^"]+M2\.3 6\.9L[^"]+" fill="rgb\(255, 0, 0\)"\/>/)
   })
   test('that the PDF font cannot spell go onto the sheet as a picture of the card', async () => {
     raster.drawn = []

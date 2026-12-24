@@ -7,6 +7,7 @@ import { isPicturePath, assetUrl, heldPicture, imageUrl, joinPath, picturesDrawn
 import { enginesArrived } from './engines.svelte'
 import { links } from '../../link-index/src/api'
 import { pointer, withPictures } from '../../reading/src/api'
+import { ticked } from './tick'
 
 const MOST = 600
 const cache = new Map<string, string>()
@@ -20,13 +21,15 @@ export function cardHtml(text: string, canvasPath: string | null, trusted: boole
   const held = cache.get(key)
   if (held !== undefined) return held
   const card = { text, path: canvasPath }
-  const html = withPictures(
-    renderMarkdown(text, {
-      footnotes: true,
-      escapeHtml: !trusted,
-      resolveLink: pointer(card),
-    }),
-    card,
+  const html = ticked(
+    withPictures(
+      renderMarkdown(text, {
+        footnotes: true,
+        escapeHtml: !trusted,
+        resolveLink: pointer(card),
+      }),
+      card,
+    ),
   )
   if (cache.size >= MOST) cache.clear()
   cache.set(key, html)
