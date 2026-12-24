@@ -9,8 +9,10 @@ const stays = (error: unknown) => log('warn', `chats: a file no longer needed st
 class HeldFiles {
   private list = $state.raw<readonly HeldFile[]>([])
   private posted = $state.raw<ReadonlySet<string>>(new Set())
+  private readonly known = new Set<string>()
   async read(who: string): Promise<void> {
-    const found = await kept.of(who).catch(() => [])
+    const found = await kept.of(who)
+    this.known.add(who)
     const here = new Set(this.list.map((one) => one.id))
     this.list = [...found.map((one) => one.value).filter((one) => !here.has(one.id)), ...this.list]
   }
@@ -34,8 +36,12 @@ class HeldFiles {
     const owing = files.flatMap((one) => (one.who === null ? [] : lettingGo(one.who, one.id)))
     if (owing.length) oweTogether(owing).catch(stays)
   }
-  forget(who: string): void {
+  close(who: string): void {
+    this.known.delete(who)
     this.list = this.list.filter((one) => one.who !== who)
+  }
+  forget(who: string): void {
+    this.close(who)
     dropFiles(who).catch(stays)
   }
   blobOf(hash: string): Blob | null {
@@ -51,8 +57,10 @@ class HeldFiles {
     keptOf: (hashes: readonly string[]) => Promise<ReadonlySet<string> | null>,
     put: (hash: string, bytes: Uint8Array) => Promise<boolean | null>,
   ): Promise<boolean | null> {
+    const files = postIn(event)?.files ?? []
+    if (files.length && !this.known.has(who)) return null
     const parts = new Map(
-      (postIn(event)?.files ?? []).flatMap(({ hash, preview }) => {
+      files.flatMap(({ hash, preview }) => {
         const file = this.list.find((one) => one.who === who && one.ref.hash === hash)
         const small = preview && file?.preview ? [[preview, file.preview] as const] : []
         return file ? [[hash, file.blob] as const, ...small] : []

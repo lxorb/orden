@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import type { Event } from '@orden/chats'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 const CHAT = `c_${'1'.repeat(32)}`
 const server = vi.hoisted((): { blobs: number; up: string[]; sent: Event[]; loses: boolean } => ({
@@ -73,6 +73,33 @@ test('a message never goes without its files: they wait with it, through a sign-
   expect(server.up).toEqual([ref.hash, ref.preview])
   expect(held(CHAT).list).toHaveLength(1)
 })
+test.each([
+  ['files', 'chat-file', `c_${'3'.repeat(32)}`],
+  ['words', 'chat', `c_${'4'.repeat(32)}`],
+])(
+  'a waiting message whose %s the device would not read at the start goes once it is read, whole, and no draft shows its files meanwhile (lxorb/orden-issues#3005)',
+  async (_, kind, other) => {
+    const { chats, photo, held } = await begun()
+    const ref = await photo(other, 'other photo')
+    server.blobs = 503
+    const message = await chats.post(other, { body: 'Look', files: held(other).files, account: 'ana' })
+    const sent = () => server.sent.filter((one) => one.kind === 'post' && one.message === message)
+    await chats.forget()
+    const bound = IDBKeyRange.bound.bind(IDBKeyRange)
+    const unread = vi.spyOn(IDBKeyRange, 'bound').mockImplementation((from: string[], to) => {
+      if (from[0] === kind) throw new Error('disk busy')
+      return bound(from, to)
+    })
+    onTestFinished(() => unread.mockRestore())
+    await chats.start('ana')
+    await chats.reconnected()
+    expect([sent(), held(other).list]).toEqual([[], []])
+    unread.mockRestore()
+    server.blobs = 200
+    await vi.waitFor(() => expect(sent()).toMatchObject([{ files: [ref] }]), 5000)
+    expect(server.up).toContain(ref?.hash)
+  },
+)
 test('a scheduled message takes the files of its draft, and changing it later leaves the same file in the draft alone', async () => {
   const { chats, photo, held } = await begun()
   const other = `c_${'2'.repeat(32)}`
