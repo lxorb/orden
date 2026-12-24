@@ -63,6 +63,7 @@ const owed = (owner: string) => ({
   [`orden-time${owner}/rows`]: ['owed'],
   [`orden-time${owner}/minutes`]: FULL.minutes,
 })
+const isIn = (account: string | null) => () => ({ account, owners: [account] })
 const version = (path: string) => invoke('snapshot_note', { path, content: `words of ${path}` })
 test('of an account that is not here only what it has not been told stays, and of a space that is not here nothing', async () => {
   for (const owner of [null, 'ann', 'ben']) await fills(owner)
@@ -82,7 +83,7 @@ test('of an account that is not here only what it has not been told stays, and o
   await invoke('delete_space', { path: '/Gone' })
   const VERSIONS = [...PATHS, ...LOCKED]
   const scans = { 'orden-scans/notes': ['/Here/a.md'] }
-  await keepOnlyOwed(() => 'ben')
+  await keepOnlyOwed(isIn('ben'))
   const index = { 'orden-index:ben/notes': ['note'] }
   expect(await held()).toEqual({
     ...all(''),
@@ -118,7 +119,7 @@ test('who signs in while what an account left goes keeps all that was opened for
     here = 'dan'
     return names
   })
-  await keepOnlyOwed(() => here)
+  await keepOnlyOwed(() => isIn(here)())
   open.mockRestore()
   expect(await held()).toMatchObject({ ...all(':dan'), 'orden-index:dan/notes': ['note'] })
 })
@@ -130,6 +131,12 @@ test('one account straight after another finds no name and no version of the one
   await account.arrive('first', person('eve'))
   for (const path of ['/Here/a.md', '/Left/b.md']) await version(path)
   keep('orden:recent', ['/Left/b.md', '/Here/a.md'])
+  keep('orden:outline-folds', { '/Left/b.md': ['Words'], tab: ['Words'] })
+  const scrolled = ['0:view:/Left/b.canvas|div.a:0', '0:view:/Here/a.canvas|div.a:0', '0:settings:|div.a:0']
+  keep(
+    'orden:kept-scroll',
+    scrolled.map((place) => [place, 9]),
+  )
   keep('orden:palette-picks', { 'note:/Left/b.md': [1, 1], 'command:new': [1, 1] })
   keep('orden:first-screen', { path: '/Left/b.md', words: 'words' })
   keep('orden:spaces-deleted', [{ root: '/Left' }])
@@ -137,9 +144,19 @@ test('one account straight after another finds no name and no version of the one
   keep('orden:site-icons', [{ site: 'example.org' }])
   await account.arrive('second', person('fay'))
   await vi.waitFor(() => expect(kept('orden:left-behind')).toBeNull())
-  const names = ['recent', 'palette-picks', 'first-screen', 'spaces-deleted', 'space-ids', 'site-icons']
+  const names = [
+    'recent',
+    'outline-folds',
+    'kept-scroll',
+    'palette-picks',
+    'first-screen',
+    'spaces-deleted',
+    'space-ids',
+    'site-icons',
+  ]
   const now = () => names.map((name) => kept(`orden:${name}`))
-  const lists = [['/Here/a.md'], { 'command:new': [1, 1] }, null, [], null]
+  const scrolls = scrolled.slice(1).map((place) => [place, 9])
+  const lists = [['/Here/a.md'], { tab: ['Words'] }, scrolls, { 'command:new': [1, 1] }, null, [], null]
   expect(now()).toEqual([...lists, [{ site: 'example.org' }]])
   const versions = (await held())['orden/snapshots']
   expect(versions).toContain('/Here/a.md')
@@ -147,14 +164,17 @@ test('one account straight after another finds no name and no version of the one
   await account.signOut()
   await vi.waitFor(() => expect(now()).toEqual([...lists, null]))
 })
-test('the sync store of a sign-out that was cut short goes, unless it holds what was never sent', async () => {
+test('the sync store of a sign-out that was cut short goes, unless it holds what was never sent or belongs to the guest here or the one who just became an account', async () => {
   const [none, bytes] = [new Uint8Array(), new Uint8Array([1])]
   const doc = { epoch: 0, client_id: 1, confirmed: none, confirmed_sv: none }
+  const told = put('docs', { ...doc, id: 'd', pending: null, pending_at: null })
   const left = {
-    told: put('docs', { ...doc, id: 'd', pending: null, pending_at: null }),
+    told,
     typed: put('docs', { ...doc, id: 'd', pending: bytes, pending_at: 1 }),
     moved: put('outbox', { op_id: 'o', space_id: 's', op: bytes, seen: 0, made_at: 1 }),
     apart: put('held', { id: 'd', remote: bytes, remote_sv: bytes, device: null, at: 1 }),
+    'guest:g': told,
+    'guest:h': told,
   }
   const space = put('spaces', { space_id: 's', root: '/Here', cursor: 1, role: 'owner', store: null })
   for (const [who, row] of Object.entries(left)) {
@@ -162,12 +182,21 @@ test('the sync store of a sign-out that was cut short goes, unless it holds what
     await store.write([space, row])
     await store.close()
   }
-  await keepOnlyOwed(() => 'someone')
-  const stays: string[] = []
-  for (const who of Object.keys(left)) {
-    const store = await openSyncStore(who)
-    if ((await store.read([scan('spaces')]))[0].length) stays.push(who)
-    await store.close()
+  const stay = async () => {
+    const stays: string[] = []
+    for (const who of Object.keys(left)) {
+      const store = await openSyncStore(who)
+      if ((await store.read([scan('spaces')]))[0].length) stays.push(who)
+      await store.close()
+    }
+    return stays
   }
-  expect(stays).toEqual(['typed', 'moved', 'apart'])
+  const owes = ['typed', 'moved', 'apart']
+  await account.arrive('guest', { guest: { id: 'g', name: 'Gus' } })
+  localStorage.setItem('orden:guest-was', 'h')
+  await account.restore()
+  await vi.waitFor(async () => expect(await stay()).toEqual([...owes, 'guest:g', 'guest:h']))
+  localStorage.removeItem('orden:guest-was')
+  await account.signOut()
+  await vi.waitFor(async () => expect(await stay()).toEqual(owes))
 })

@@ -1,5 +1,6 @@
 import { untrack } from 'svelte'
 import { portOf, unawaited } from '@orden/contracts'
+import type { Here } from '../../held-database/src/api'
 import { api, BASE, fromServer, SignIn } from './client'
 import type { Face, Presence } from './face'
 import type { Account, Guest } from './routes'
@@ -372,8 +373,13 @@ class Holder extends SpaceList {
   private keepOnlyOwed() {
     if (isNative) return
     void import('../../held-database/src/api')
-      .then((held) => held.keepOnlyOwed(() => this.whoIsIn()))
+      .then((held) => held.keepOnlyOwed(() => this.whoseStays()))
       .catch(() => undefined)
+  }
+  private whoseStays(): Here | undefined {
+    const account = this.whoIsIn()
+    const was = storedText(GUEST_WAS)
+    return account === undefined ? undefined : { account, owners: [this.who, was && GUEST + was] }
   }
   private nobody() {
     this.settling.stop()

@@ -14,7 +14,7 @@ import {
   storedKinds,
   storedText,
 } from '../../platform/src/api'
-import { goesFromDevice, LOCKED_VERSIONS, type Rule, whatGoes } from './databases'
+import { goesFromDevice, type Here, LOCKED_VERSIONS, type Rule, whatGoes } from './databases'
 import { whole } from './held-database'
 import { owed } from './owed'
 
@@ -46,11 +46,15 @@ async function placesHere(): Promise<(string | null)[]> {
   return [...here, ...kept, ...moving]
 }
 function sifted(value: unknown, goes: (path: string) => boolean): unknown {
-  const gone = (path: unknown) => isString(path) && goes(path)
-  if (Array.isArray(value)) return value.filter((one) => !gone(isRecord(one) ? (one.root ?? one.path) : one))
+  const gone = (name: unknown) => isString(name) && goes(name.replace(/^(?:note|\d+:\w+):|\|.*/gs, ''))
+  if (Array.isArray(value)) {
+    return value.filter(
+      (one: unknown) => !gone(isRecord(one) ? (one.root ?? one.path) : Array.isArray(one) ? one[0] : one),
+    )
+  }
   if (!isRecord(value)) return value
   if (gone(value.path)) return undefined
-  return Object.fromEntries(Object.entries(value).filter(([key]) => !gone(key.replace(/^note:/, ''))))
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !gone(key)))
 }
 const byPath = (rows: IDBObjectStore) => (rows.indexNames.contains('notePath') ? rows.index('notePath') : rows)
 function findPlaces(rows: IDBObjectStore, found: Set<string>) {
@@ -117,10 +121,10 @@ class Walk {
   private readonly last = new Map<string, IDBValidKey>()
   private gone: readonly string[] = []
   private readonly left = stored('orden:left-behind')
-  constructor(private readonly asks: () => string | null | undefined) {}
-  private here(): string | null | undefined {
+  constructor(private readonly asks: () => Here | undefined) {}
+  private here(): Here | undefined {
     const here = this.asks()
-    if (here === undefined) this.done = false
+    if (!here) this.done = false
     return here
   }
   private readonly now = (name: string) => () => whatGoes(name, this.here(), this.left)
@@ -131,7 +135,8 @@ class Walk {
     })
   }
   async find(names: readonly string[], keys: readonly string[]): Promise<void> {
-    if (!goesFromDevice(this.here(), this.left)) return
+    const now = this.here()
+    if (!now || !goesFromDevice(now, this.left)) return
     for (const name of names) {
       if (!Object.values(this.now(name)()).includes('spaceless')) continue
       await this.tried(name, () =>
@@ -185,15 +190,15 @@ class Walk {
   }
   letKeysGo({ KEYS }: Awaited<ReturnType<typeof storedKinds>>): void {
     const here = this.here()
-    if (here === undefined) return
-    const nobody = here === null && storedText('orden:session') === null
+    if (!here) return
+    const nobody = here.account === null && storedText('orden:session') === null
     const device = goesFromDevice(here, this.left)
     const goes = (path: string) => this.gone.includes(placeOf(path) ?? '')
     for (const key of Object.keys(KEYS) as (keyof typeof KEYS)[]) {
       if (storedText(key) === null) continue
       const rule = KEYS[key]
       if (rule === 'cleared' && nobody) forget(key)
-      else if (rule === 'whose' && recordOf(stored(key), isString).who !== here) forget(key)
+      else if (rule === 'whose' && !here.owners.includes(recordOf(stored(key), isString).who ?? '')) forget(key)
       else if (rule === 'spaceless' && device) amend(key, (was) => sifted(was(), goes))
     }
   }
@@ -201,7 +206,7 @@ class Walk {
     if (this.done) amend('orden:left-behind', (was) => (was() === this.left ? undefined : was()))
   }
 }
-export async function keepOnlyOwed(here: () => string | null | undefined): Promise<void> {
+export async function keepOnlyOwed(here: () => Here | undefined): Promise<void> {
   const walk = new Walk(here)
   const [listed, kinds] = await Promise.all([indexedDB.databases(), storedKinds()])
   const names = listed.map(({ name = '' }) => name)
@@ -209,7 +214,7 @@ export async function keepOnlyOwed(here: () => string | null | undefined): Promi
     names,
     Object.entries(kinds.KEYS).flatMap(([key, goes]) => (goes === 'spaceless' ? [key] : [])),
   )
-  for (const name of names) await walk.letGo(name)
   walk.letKeysGo(kinds)
+  for (const name of names) await walk.letGo(name)
   walk.over()
 }
