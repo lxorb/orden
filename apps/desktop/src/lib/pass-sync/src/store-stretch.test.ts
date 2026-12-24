@@ -5,7 +5,6 @@ import { describe, expect, test, vi } from 'vitest'
 const native = vi.hoisted(() => ({ asked: [] as string[] }))
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
-  isDesktop: true,
   invoke: (command: string) => {
     native.asked.push(command)
     return Promise.resolve(btoa(String.fromCharCode(...new Uint8Array(32).fill(7))))

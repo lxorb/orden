@@ -9,10 +9,6 @@ vi.mock('./apply', () => ({
     return []
   },
 }))
-vi.mock('./space', () => ({ searchSpace: async () => undefined }))
-vi.mock('../../scratchpad/src/api', () => ({
-  scratchpadHits: async () => [],
-}))
 const { workspace } = await import('../../workspace/src/api')
 const { search } = await import('./panel.svelte')
 const { parseQuery } = await import('@orden/scan/search/query')

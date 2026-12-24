@@ -37,9 +37,6 @@ vi.mock('./store', () => ({
 }))
 const worlds = vi.hoisted(() => ({ made: (): unknown => null }))
 vi.mock('./app-world', () => ({ appWorld: () => worlds.made() }))
-vi.mock('./index-store', () => ({
-  openIndex: () => Promise.reject(new Error('no index here')),
-}))
 const leaving = vi.hoisted(() => ({ asked: 0 }))
 vi.mock('./left', () => ({
   leaveUnsent: () => {

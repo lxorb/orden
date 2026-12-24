@@ -3,7 +3,6 @@ import { memoryStorage } from '../../../../test/storage'
 
 vi.mock('./tauri', () => ({
   isNative: true,
-  isMobile: true,
   platform: () => 'ios',
 }))
 const IPAD_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'

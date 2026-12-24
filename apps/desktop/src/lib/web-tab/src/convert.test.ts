@@ -3,16 +3,8 @@ import { disk as drive, machine } from '../../../../test/machine'
 
 const { files: disk, sent } = drive
 const told: string[] = []
-let signedIn = true
 const open = new Set<string>()
 vi.mock('../../platform/src/tauri', () => machine({ platform: () => 'linux' }))
-vi.mock('../../accounts/src/account.svelte', () => ({
-  account: {
-    get signedIn() {
-      return signedIn
-    },
-  },
-}))
 vi.mock('../../link-index/src/api', () => ({
   links: {
     noteSaved: (path: string) => void told.push(`saved ${path}`),
@@ -69,7 +61,6 @@ beforeEach(() => {
   sent.length = 0
   told.length = 0
   open.clear()
-  signedIn = true
 })
 afterEach(() => vi.restoreAllMocks())
 async function refusedFor(notes: Record<string, string>, path: string) {

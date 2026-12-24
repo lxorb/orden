@@ -57,9 +57,8 @@ vi.mock('../../../platform/src/windows', async (original) => {
   beside.other = new Windows(() => theirs)
   return { windows: new Windows(() => mine) }
 })
-await import('../../../platform/src/windows')
-const { other } = beside
 const { answerFreed, claimAnswer, unclaimAnswer } = await import('./claims')
+const { other } = beside
 const { headOf, threadIn } = await import('./thread-file')
 const {
   branchThread,

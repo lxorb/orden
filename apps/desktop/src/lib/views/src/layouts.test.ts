@@ -1,16 +1,7 @@
 import { answer, type Base, cellValue, readBase, type Row } from '@orden/bases'
 import { render } from 'svelte/server'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, following: null } }))
-vi.mock('../../rows/src/rows.svelte', () => ({
-  rows: {
-    get shown() {
-      return this.of
-    },
-    of: () => [],
-  },
-}))
 const { contextFor } = await import('./context')
 const { columnsOf, editorOf } = await import('./columns')
 const { noteRow, taskRow } = await import('./fixture')

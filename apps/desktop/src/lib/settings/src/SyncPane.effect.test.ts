@@ -6,16 +6,6 @@ const world = vi.hoisted(() => ({
   held: [] as { id: string; name: string; theirs: { at: number } }[],
   clashes: [] as { path: string; at: number }[],
 }))
-vi.mock('../../accounts/src/api', () => ({
-  account: {
-    me: 'token',
-    forgetWithSession: () => undefined,
-    holdsNoAccount: () => undefined,
-  },
-}))
-vi.mock('../../sync-store/src/api', () => ({
-  sync: { remoteIdFor: () => 'space-a', nudge: () => undefined },
-}))
 vi.mock('../../sync-client/src/api', () => ({
   asking: {
     get engine() {
@@ -25,21 +15,13 @@ vi.mock('../../sync-client/src/api', () => ({
       return world.held
     },
   },
-  scan: () => undefined,
-}))
-vi.mock('../../foreign/src/api', () => ({
-  syncedCopies: () => ({ count: 0, remove: () => Promise.resolve() }),
 }))
 vi.mock('../../sync-mirror/src/api', () => ({
   record: {
     get clashes() {
       return world.clashes
     },
-    settle: () => Promise.resolve(),
   },
-}))
-vi.mock('../../workspace/src/api', () => ({
-  workspace: { activeSpace: { root: '/space' }, spaces: [] },
 }))
 const SyncPane = (await import('./SyncPane.svelte')).default
 let target: HTMLElement

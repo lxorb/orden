@@ -4,15 +4,11 @@ import { callerOf } from '../../automation/src/api'
 import type { TrashItem } from '../../trash/src/api'
 const theirs = new SpaceRoles()
 
-const restored: string[] = []
 const items: TrashItem[] = []
 vi.mock('../../trash/src/api', () => ({
   trash: {
     items,
-    error: null,
     load: async () => undefined,
-    restorable: () => true,
-    restore: async (item: TrashItem) => void restored.push(item.id),
   },
 }))
 vi.mock('../../workspace/src/api', () => ({

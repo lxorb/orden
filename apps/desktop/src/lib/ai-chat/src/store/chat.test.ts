@@ -108,11 +108,7 @@ const place = vi.hoisted(() => ({
   ),
   open: vi.fn(() => Promise.resolve()),
 }))
-vi.mock('../../../workspace/src/api', () => ({ workspace: place, agentMarks: { open: null } }))
-vi.mock('../commands/found', () => ({
-  fromOthers: () => Promise.resolve(false),
-  fromOthersIn: () => Promise.resolve(false),
-}))
+vi.mock('../../../workspace/src/api', () => ({ workspace: place }))
 vi.mock('../../../ai-providers/src/store.svelte', () => {
   const provider = { id: 'p', kind: 'compatible', model: 'm', name: 'Fake' }
   return { ai: { providerFor: () => provider, provider: () => provider } }

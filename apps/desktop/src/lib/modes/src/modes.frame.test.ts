@@ -17,7 +17,6 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve(shell.worn)
   },
 }))
-vi.mock('../../spelling/src/api', () => ({ tellEngine: () => undefined, inForceNow: () => [] }))
 async function launched(os: string) {
   shell.os = os
   vi.resetModules()

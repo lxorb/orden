@@ -47,9 +47,6 @@ vi.mock('./commands', () => ({
       cut: false,
       entries: readdirSync(path).map((name) => described(join(path, name), name)),
     }),
-  watchFolder: () => Promise.resolve(),
-  unwatchFolder: () => Promise.resolve(),
-  listPlaces: () => Promise.resolve([]),
   peekAt: () => Promise.resolve({ bytes: new Uint8Array(), cut: false }),
   searchBelow: (job: string, root: string, query: string) => {
     const found = below(root, root, query)

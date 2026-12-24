@@ -35,7 +35,6 @@ vi.mock('../../ai-providers/src/api', () => ({
       const at = accounts.findIndex((held) => held.id === id)
       if (at !== -1) accounts.splice(at, 1)
     },
-    written: () => Promise.resolve(),
   },
   readSecret: (id: string) =>
     machine.readable ? Promise.resolve(secrets.get(id) ?? null) : Promise.reject(new Error('locked')),
@@ -50,7 +49,6 @@ vi.mock('../../ai-providers/src/api', () => ({
   listModels: (account: Held) =>
     secrets.get(account.id) === GOOD ? Promise.resolve([{ id: 'm' }]) : Promise.reject(new Error('401 bad key')),
   firstModel: () => 'm',
-  chatgptPlan: () => Promise.resolve({}),
   localCli: () =>
     Promise.resolve({
       plans: { check: () => Promise.resolve(machine.standing), watch: () => undefined },

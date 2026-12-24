@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('../../src/lib/sharing/src/api', () => ({
   roleOf: (root: string) => (root === '/spaces/Lab' ? 'read' : 'owner'),
-  isShared: (root: string) => root === '/spaces/Lab',
 }))
 const { default: SpacePicker } = await import('../../src/lib/spaces/src/SpacePicker.svelte')
 const { spacePicker } = await import('../../src/lib/spaces/src/space-picker.svelte')

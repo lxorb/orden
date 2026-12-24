@@ -110,7 +110,6 @@ vi.mock('../../save-place/src/api', () => ({
   askPlace: (tab?: string | null, saved?: () => void) => {
     placing.asked.push({ tab: tab ?? null, saved })
   },
-  saveFront: () => undefined,
 }))
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)

@@ -13,12 +13,10 @@ const tab = {
   note: { path: lockedTerm, home: 'a', shared: null, live: { readerAt: null }, kind: 'terminal', shown: 'Prod' },
 }
 vi.mock('../../../workspace/src/api', () => ({
-  agentMarks: { opened: {}, on: {} },
   workspace: {
     spaces: [spaceA],
     activeSpace: spaceA,
     tabs: [tab],
-    spaceOf: (note: { home: string }) => note.home,
   },
 }))
 const keys: unknown[] = []
@@ -27,22 +25,6 @@ vi.mock('../../../platform/src/api', () => ({
     keys.push(args?.key)
     return Promise.resolve({ status: 'error', code: 'denied', message: 'the reader said no' })
   },
-}))
-vi.mock('../../../online-terms/src/api', () => ({ isOnlineTab: () => true }))
-vi.mock('../running', () => ({ shellRunning: () => true }))
-const row = (text: string) => ({ isWrapped: false, translateToString: () => text })
-const screen = [row('$ cat ~/.aws/credentials'), row('aws_secret_access_key = AKIA-s3cret')]
-vi.mock('../sessions.svelte', () => ({
-  sessionOf: () => ({
-    host: { isConnected: true },
-    agentBlocked: () => null,
-    current: true,
-    term: {
-      buffer: {
-        active: { type: 'normal', length: screen.length, getLine: (at: number) => screen[at] },
-      },
-    },
-  }),
 }))
 const { protection } = await import('../../../protect/src/api')
 const may = vi.spyOn(protection, 'agentsMay').mockImplementation((path) => path !== lockedTerm)

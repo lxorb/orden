@@ -6,7 +6,6 @@ import { serveSyncStore } from '../../../../test/sync-store'
 const world = vi.hoisted(() => ({ asked: [] as string[] }))
 vi.mock('../../accounts/src/client', () => ({
   api: {
-    notePublished: () => Promise.resolve({ published: null }),
     publishPreview: () => {
       world.asked.push('preview')
       return Promise.resolve('<p>page</p>')
@@ -17,7 +16,6 @@ vi.mock('../../accounts/src/client', () => ({
     },
   },
 }))
-vi.mock('../../protect/src/synced', () => ({ pushWays: () => Promise.resolve() }))
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { protection } = await import('../../protect/src/api')

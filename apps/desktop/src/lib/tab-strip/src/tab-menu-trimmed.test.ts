@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const windowed = vi.hoisted(() => ({ calls: [] as boolean[] }))
 vi.mock('../../platform/src/api', () => ({
-  invoke: () => Promise.resolve(undefined),
   currentWindow: () =>
     Promise.resolve({
       setFullscreen: (on: boolean) => {

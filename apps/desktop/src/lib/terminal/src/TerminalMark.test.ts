@@ -4,7 +4,6 @@ import { render } from 'svelte/server'
 const chosen: Record<string, string | null> = {}
 vi.mock('../../marks/src/api', () => ({
   chosenIcon: (path: string) => chosen[path] ?? null,
-  chosenTint: () => null,
 }))
 const TerminalMark = (await import('./TerminalMark.svelte')).default
 const { writeSpec } = await import('./spec')

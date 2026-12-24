@@ -3,7 +3,6 @@ import { callerOf } from '../../automation/src/api'
 
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    tabs: [],
     spaces: [{ id: 'm', name: 'Mine', root: '/s/Mine' }],
     activeSpace: { id: 'm', name: 'Mine', root: '/s/Mine' },
     spaceOf: () => 'm',

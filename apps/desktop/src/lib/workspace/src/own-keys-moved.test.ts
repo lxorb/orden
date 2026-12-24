@@ -7,7 +7,6 @@ const held = vi.hoisted(() => ({
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    scanned: () => Promise.resolve(),
     rootOf: () => held.root,
     held: () =>
       [...held.texts.keys()].map((path) => {

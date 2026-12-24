@@ -26,8 +26,6 @@ vi.mock('../../accounts/src/api', () => ({
     get signIn() {
       return server.signIn
     },
-    spaces: [],
-    loadSpaces: () => Promise.resolve(),
   },
   api: {
     saveArranged: (_by: unknown, _id: string, arranged: unknown) => {

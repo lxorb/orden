@@ -14,7 +14,7 @@ vi.mock('../../ui-controls/src/choose-files', () => ({
   chooseFiles: () => Promise.resolve(fake.chosen.splice(0)),
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
-  prompt: { confirm: fake.confirm, choose: vi.fn(), ask: vi.fn() },
+  prompt: { confirm: fake.confirm },
 }))
 vi.mock('../../files-out/src/save', () => ({
   deliver: (name: string, extension: string, _label: string, payload: { bytes: Uint8Array }) => {

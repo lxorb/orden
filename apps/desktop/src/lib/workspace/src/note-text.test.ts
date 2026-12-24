@@ -25,7 +25,7 @@ vi.mock('../../link-index/src/api', () => ({
     noteSaved: (path: string) => void told.push(`saved ${path}`),
   },
 }))
-vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => void told.push('nudged'), wrote: () => undefined } }))
+vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => void told.push('nudged') } }))
 const { noteText, replaceInNotes, retagNotes, toggleTaskAt, writeNoteText } = await import('./note-text')
 const { FileActions } = await import('../../file-undo/src/api')
 const { undoLastFileAction } = await import('./undoing')

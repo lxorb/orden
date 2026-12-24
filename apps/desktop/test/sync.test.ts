@@ -231,7 +231,6 @@ vi.mock('../src/lib/collab/src/api', () => ({
   rooms: {
     carries: (noteId: string) => fake.rooms.has(noteId),
     letGoUnreached: (noteId: string) => fake.remote.lettingGo.push(noteId),
-    present: {},
   },
 }))
 vi.stubGlobal('BroadcastChannel', undefined)

@@ -3,9 +3,6 @@ import { expect, test, vi } from 'vitest'
 vi.mock('../../platform/src/tauri', () => ({
   isMobile: true,
 }))
-vi.mock('../../platform/src/mobile-bridge', () => ({
-  frameWord: () => Promise.resolve(''),
-}))
 const store = {
   secretRead: vi.fn(() => 'sk-kept'),
   secretWrite: vi.fn(),

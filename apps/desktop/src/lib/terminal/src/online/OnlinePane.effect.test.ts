@@ -31,12 +31,8 @@ vi.mock('../../../accounts/src/api', async (original) => {
   const { ApiError, ...rest } = await original<typeof import('../../../accounts/src/api')>()
   return {
     ...rest,
-    ApiError,
     account: {
       me: 'token',
-      user: null,
-      spaces: [],
-      forgetWithSession: () => undefined,
       askBeforeLeaving: () => undefined,
       holdsNoAccount: () => undefined,
     },

@@ -8,10 +8,6 @@ vi.mock('../../platform/src/api', () => ({
     if (answers) await new Promise<void>((go) => answers?.push(go))
     return is
   },
-  invoke: (command: string) =>
-    command === 'scan_links'
-      ? Promise.resolve({ notes: [], files: [] })
-      : Promise.reject(new Error(`no ${command} here`)),
 }))
 const { spaceLinks } = await import('./api')
 const { startup } = await import('../../launch/src/api')

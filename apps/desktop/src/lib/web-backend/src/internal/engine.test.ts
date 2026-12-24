@@ -22,7 +22,6 @@ vi.mock('../../../crate/src/api', () => ({
     return Promise.resolve([])
   },
 }))
-vi.mock('../../../notify/src/api', () => ({ notify: () => undefined }))
 const SPACE = 'sim'
 const undo: (() => void)[] = []
 afterEach(() => {

@@ -81,8 +81,6 @@ vi.mock('../../../workspace/src/api', () => ({
       return Promise.resolve()
     },
     activeSpace: { id: 's1', name: 'Space', root: '/space' },
-    active: null,
-    loadTree: () => Promise.resolve(),
     goto: null,
   },
 }))

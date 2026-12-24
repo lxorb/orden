@@ -7,7 +7,6 @@ const written = new Map<string, string>()
 const linked = new Set<string>()
 const agreed = (): unknown => ({ status: 'ok' })
 let answer = agreed
-vi.mock('./start.svelte', () => ({}))
 vi.mock('../../gates/src/api', () => ({
   timeOn: () => true,
 }))

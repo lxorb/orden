@@ -8,9 +8,6 @@ vi.mock('../../workspace/src/api', () => ({
   workspace: {
     spaces: [spaceA, spaceB],
     activeSpace: spaceA,
-    tabs: [],
-    documentAt: () => null,
-    loadTree: async () => undefined,
     spaceOf: () => 'a',
     webAddressOf: () => null,
     showing: () => null,

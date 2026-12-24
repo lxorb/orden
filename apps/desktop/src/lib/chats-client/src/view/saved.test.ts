@@ -5,9 +5,6 @@ import { memoryStorage } from '../../../../../test/storage'
 const KEY = 'orden:chats-saved'
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
-vi.mock('../../../accounts/src/client', () => ({
-  api: { signOut: () => Promise.resolve() },
-}))
 const one = (line: string, at: number) => ({ chat: 'c_1', message: `m${at}`, author: 'user:ana', line, at })
 const before = one('Before', 0)
 async function started() {

@@ -7,7 +7,6 @@ let alone = false
 let there = false
 let appears = false
 vi.mock('../../platform/src/tauri', () => ({
-  platform: () => 'linux',
   invoke: (command: string, args?: { taken?: string; fresh?: string }) => {
     order.push(command)
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })

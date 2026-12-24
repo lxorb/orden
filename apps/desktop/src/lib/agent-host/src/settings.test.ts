@@ -2,9 +2,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { READER } from '../../automation/src/api'
 
 const world = vi.hoisted(() => ({ style: 'default', loaded: true }))
-vi.mock('../../agent-verbs/src/api', () => ({
-  permitted: () => Promise.resolve(),
-}))
 vi.mock('../../settings/src/api', () => ({
   settingDeclarations: () =>
     Promise.resolve({

@@ -25,7 +25,6 @@ function held(path: string): () => void {
   }
 }
 vi.mock('./commands', () => ({
-  CHANGED: 'explorer://changed',
   listFolder: (path: string): Promise<Listing> => {
     listed.push(path)
     const names = DISK[path]
@@ -37,11 +36,10 @@ vi.mock('./commands', () => ({
     watched.push(path)
     return Promise.resolve()
   },
-  unwatchFolder: () => Promise.resolve(),
   listPlaces: () => Promise.resolve([{ kind: 'home', path: '/home/me', name: null }]),
 }))
 const scheduleSession = vi.fn()
-vi.mock('../../workspace/src/api', () => ({ workspace: { scheduleSession, tabs: [] } }))
+vi.mock('../../workspace/src/api', () => ({ workspace: { scheduleSession } }))
 const { LIST_WAIT, viewOf } = await import('./view.svelte')
 const { readSpec } = await import('./spec')
 function tabWith(doc: string) {

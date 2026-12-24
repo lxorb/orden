@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { draw, listed, model, panel, press, type, you } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
-vi.mock('./review/Branches.svelte', () => ({ default: () => undefined }))
-vi.mock('./review/ChangesCard.svelte', () => ({ default: () => undefined }))
 const drawnFor = vi.hoisted(() => [] as string[])
 vi.mock('./drawn', async (actual) => {
   const real = await actual<typeof import('./drawn')>()

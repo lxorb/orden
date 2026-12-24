@@ -2,8 +2,6 @@ import { expect, test, vi } from 'vitest'
 
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    activeSpace: { root: '/s/Home' },
-    fileOps: { follow: () => undefined },
     rootHolding: (path: string | null) => (path?.startsWith('/s/Work/') ? '/s/Work' : '/s/Home'),
   },
 }))

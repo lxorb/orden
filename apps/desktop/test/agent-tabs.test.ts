@@ -79,7 +79,7 @@ const workspace = {
   loadTree: vi.fn(() => Promise.resolve()),
   scheduleSession: vi.fn(),
 }
-vi.mock('../src/lib/workspace/src/api', () => ({ workspace, agentMarks: { on: {} } }))
+vi.mock('../src/lib/workspace/src/api', () => ({ workspace }))
 const OK = { status: 'ok', result: {} }
 const NEEDS = { status: 'needs_approval', approval: 'a1', summary: 'Ask' }
 let answer: Args = OK
@@ -118,11 +118,6 @@ vi.mock('../src/lib/agent-docs/src/api', () => ({
   agentDocs: () => Promise.resolve({ notes: docs }),
 }))
 providePort('web.pages', { ...webPages(), addressOf: () => null })
-vi.mock('../src/lib/panes/src/api', () => ({
-  views: { of: () => null },
-}))
-vi.mock('../src/lib/sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
-vi.mock('../src/lib/modes/src/api', () => ({ modes: { pagesPaper: 'a4' }, choices: { page: undefined } }))
 const openDocument = vi.fn((_path: string) => Promise.reject(new Error('no PDF here')))
 vi.mock('../src/lib/pdf/src/api', () => ({
   openDocument,

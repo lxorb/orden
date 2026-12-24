@@ -12,7 +12,6 @@ vi.mock('../commands/found', () => ({
     Promise.resolve(notes.find((one) => one.kind === kind && one.name === name) ?? null),
   fromOthers: (path: string) => Promise.resolve(path.startsWith('team/')),
   rootOfSpace: (space: string) => (space === 'space' ? '/space' : null),
-  wordsOf: (note: NoteCommand | null) => Promise.resolve(note?.body ?? ''),
 }))
 vi.mock('../../../ai-providers/src/api', () => ({
   complete: () => Promise.resolve('Hovering birds'),

@@ -9,11 +9,9 @@ const world = vi.hoisted(() => ({
   refuse: vi.fn(),
 }))
 vi.mock('../../ai-chat/src/quick.svelte', () => ({
-  side: { open: false, of: null },
   quick: {
     open: true,
     ready: true,
-    question: '',
     turns: [
       { role: 'you', text: 'Where do herons nest?' },
       {
@@ -21,7 +19,6 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
         text: 'In reeds, says [[Birds]], and [the list](Lists/Nests.md) and [a page](https://example.com).',
       },
     ],
-    running: false,
     asked: [] as unknown[],
     thread: null,
     trouble: null,

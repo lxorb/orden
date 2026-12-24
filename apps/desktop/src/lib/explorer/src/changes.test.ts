@@ -64,7 +64,6 @@ vi.mock('../../workspace/src/api', () => ({
   fileClipboard,
   fileAsking,
   notices: () => Promise.resolve({ gateNote }),
-  SHARED_TO_READ: 'This folder is shared with you to read',
 }))
 const asked: string[] = []
 let answer: string | null = 'keep'

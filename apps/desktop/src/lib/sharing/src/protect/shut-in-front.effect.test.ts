@@ -3,10 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { registerCommandRows } from '@orden/contracts'
 import { idle } from '../../../../../test/effects/settle'
 
-vi.mock('../../../history/src/versions', () => ({
-  versionsOf: () => Promise.resolve([{ at: 1, size: 20, path: null, by: '' }]),
-  versionText: () => Promise.resolve('what nobody may read'),
-}))
 const { workspace } = await import('../../../workspace/src/api')
 const { unlocks } = await import('../../../protect/src/unlocked.svelte')
 const { appCommands } = await import('../../../commands/src/api')

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 const saved = vi.hoisted(() => [] as Record<string, unknown>[])
 vi.mock('../../accounts/src/account.svelte', () => ({
-  account: { me: 'token', forgetWithSession: () => undefined, holdsNoAccount: () => undefined },
+  account: { me: 'token' },
 }))
 vi.mock('../../accounts/src/client', () => ({
   api: {

@@ -8,7 +8,6 @@ vi.mock('../../platform/src/api', () => ({
 }))
 vi.mock('./store', () => ({
   openSyncStore: async (id: string) => new (await import('./api')).MemoryStore(id).open(),
-  forgetSyncStore: () => Promise.resolve(),
 }))
 vi.mock('./app-world', async () => {
   const { testWorld } = await import('../test/test-world')

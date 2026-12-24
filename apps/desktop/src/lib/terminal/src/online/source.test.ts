@@ -34,7 +34,6 @@ vi.mock('../../../accounts/src/account.svelte', () => ({
   account: {
     me: 'token',
     forgetWithSession: (clear: () => void) => void seen.forgets.push(clear),
-    holdsNoAccount: () => undefined,
   },
 }))
 vi.mock('../../../sync-store/src/api', () => ({
@@ -47,12 +46,10 @@ vi.mock('../../../sync-store/src/api', () => ({
 vi.mock('../../../sync-client/src/runner.svelte', () => ({
   runner: {
     idAt: () => Promise.resolve({ id: 'file-1', own: true }),
-    kick: () => undefined,
     passNow: () => {
       seen.passes += 1
       return Promise.resolve(true)
     },
-    wrote: () => Promise.resolve(),
   },
 }))
 vi.mock('../../../platform/src/tauri', () => ({

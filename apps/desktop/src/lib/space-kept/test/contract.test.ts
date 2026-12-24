@@ -24,8 +24,6 @@ vi.mock('../../accounts/src/api', () => ({
     get signIn() {
       return server.signIn
     },
-    spaces: [],
-    loadSpaces: () => Promise.resolve(),
   },
   api: {
     saveFolderIcons: (_by: unknown, _id: string, icons: Record<string, string>, tints: Record<string, string>) => {

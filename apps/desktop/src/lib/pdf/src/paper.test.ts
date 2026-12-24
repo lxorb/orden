@@ -13,7 +13,6 @@ const held = vi.hoisted(() => ({
   bytes: null as Promise<Uint8Array> | null,
 }))
 vi.mock('./document', () => ({
-  openBytes: () => Promise.reject(new Error('no bytes here')),
   openDocument: () => {
     held.opened++
     return Promise.resolve({

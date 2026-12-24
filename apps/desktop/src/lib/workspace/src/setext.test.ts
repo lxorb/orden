@@ -4,9 +4,6 @@ import { disk as drive, machine } from '../../../../test/machine'
 const disk = drive.files
 const kept = new Map<string, unknown>()
 vi.mock('../../platform/src/tauri', () => machine({ platform: () => 'linux' }))
-vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
-vi.mock('../../protect/src/api', () => ({ protection: { locked: () => true } }))
 vi.mock('../../platform/src/stored', () => ({
   stored: (key: string) => kept.get(key) ?? null,
   amend: (key: string, make: (was: () => unknown) => unknown) => {

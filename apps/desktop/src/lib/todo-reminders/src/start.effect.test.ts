@@ -6,7 +6,6 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
-  heldForLife: (_name: string, run: () => Promise<unknown>) => void run(),
   invoke: (command: string, args?: Record<string, unknown>) => {
     world.calls.push({ command, args })
     if (command === 'reminders_taken') return Promise.resolve(world.presses.splice(0))
@@ -28,7 +27,6 @@ vi.mock('../../tasks-model/src/api', async (importOriginal) => {
   await todos.opened({ owner: null, server: null, device: 'here' })
   return {
     todos,
-    startTodos: () => undefined,
     tickTask: async (id: string, done: boolean, seen?: string | null) => (await todos.update(id, { done }, seen)).ok,
   }
 })

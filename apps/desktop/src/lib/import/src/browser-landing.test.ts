@@ -47,10 +47,8 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'read_note') return Promise.reject(new Error('not found'))
     return Promise.reject(new Error(`no ${command} here`))
   },
-  isDesktop: true,
 }))
 vi.mock('./apply', () => ({
-  UNWRITABLE: 'unwritable',
   applyImport: (plan: { files: Planned[] }, target: { root: string }) => {
     written.push({ root: target.root, files: plan.files })
     return Promise.resolve(
@@ -61,36 +59,23 @@ vi.mock('./apply', () => ({
 providePort('web.pages', {
   ...webPages(),
 })
-vi.mock('../../workspace/src/api', () => {
-  let active: string | null = null
-  return {
-    workspace: {
-      spaces,
-      get activeSpaceId() {
-        return active
-      },
-      addSpace: (name: string) => {
-        const space = { id: name, name, root: `/spaces/${name}` }
-        spaces.push(space)
-        active = space.id
-        return Promise.resolve(space)
-      },
-      selectSpace: (id: string) => {
-        active = id
-        return Promise.resolve()
-      },
-      arranged: { set: () => undefined },
-      sorting: { settle: () => undefined },
-      setIcon: () => undefined,
-      folderIcons: { iconOf: () => null },
-      setFolderIcon: () => undefined,
-      bookmarks: {
-        has: (mark: { path: string }) => marks.some((one) => one.path === mark.path),
-        toggleAll: (added: typeof marks) => void marks.push(...added),
-      },
+vi.mock('../../workspace/src/api', () => ({
+  workspace: {
+    spaces,
+    addSpace: (name: string) => {
+      const space = { id: name, name, root: `/spaces/${name}` }
+      spaces.push(space)
+      return Promise.resolve(space)
     },
-  }
-})
+    setIcon: () => undefined,
+    folderIcons: { iconOf: () => null },
+    setFolderIcon: () => undefined,
+    bookmarks: {
+      has: (mark: { path: string }) => marks.some((one) => one.path === mark.path),
+      toggleAll: (added: typeof marks) => void marks.push(...added),
+    },
+  },
+}))
 const { landBrowser } = await import('./browser-landing')
 const ENGINES = {
   version: 14,

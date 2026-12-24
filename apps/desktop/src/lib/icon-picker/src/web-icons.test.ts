@@ -14,7 +14,6 @@ const SPACE: Record<string, string> = {
 }
 const notes = disk.files
 vi.mock('../../platform/src/tauri', () => machine())
-vi.mock('../../sync-store/src/api', () => ({ sync: { pushIcon: () => Promise.resolve() } }))
 const { keepWebIcons } = await import('./web-icons')
 const { workspace } = await import('../../workspace/src/api')
 const { links } = await import('../../link-index/src/api')

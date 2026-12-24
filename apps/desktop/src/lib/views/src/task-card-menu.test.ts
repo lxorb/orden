@@ -9,8 +9,6 @@ const removed: string[] = []
 const copied: string[] = []
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    spaces: [{ name: 'Space', root: '/space' }],
-    undone: { last: null, stack: [] },
     remove: (path: string) => {
       removed.push(path)
       return Promise.resolve()
@@ -36,10 +34,6 @@ vi.mock('../../ui-controls/src/api', () => ({
     copied.push(text)
     return Promise.resolve()
   },
-}))
-vi.mock('../../rows/src/api', async () => ({
-  rows: {},
-  changed: (await import('../../rows/src/write')).changed,
 }))
 const { cardEntries } = await import('./board-menus')
 const PATH = '/space/Daily.md'

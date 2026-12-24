@@ -14,6 +14,7 @@ const late = async <T>(look: () => T): Promise<T> => {
 const listed = (root: string) =>
   [...io.disk].flatMap(([path, words]) => (path.startsWith(`${root}/`) ? [[path.slice(root.length + 1), words]] : []))
 vi.mock('../../platform/src/api', () => ({
+  isNative: true,
   keptShaped: () => false,
   onDisk: (path: string) => late(() => (io.disk.has(path) ? 'there' : 'gone')),
   staysInItsSpace: (path: string) => late(() => !io.out.has(path)),
@@ -33,6 +34,10 @@ vi.mock('../../platform/src/api', () => ({
       }
     })
   },
+}))
+vi.mock('../../crate/src/api', () => ({
+  scanSpace: () =>
+    late(() => listed('/w').map(([path, mark]) => ({ path: `/w/${path}`, dir: false, size: 1, mtime: 1, mark }))),
 }))
 const { spaceLinks } = await import('./api')
 const { Told } = await import('./told')

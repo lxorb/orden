@@ -17,10 +17,8 @@ const world = vi.hoisted(() => ({
   announced: null as string | null,
   byHand: null as { version: string } | null,
 }))
-vi.mock('./news', () => ({ newsSince: () => null, newsByHand: () => world.byHand }))
+vi.mock('./news', () => ({ newsByHand: () => world.byHand }))
 vi.mock('./updater', () => ({
-  asChannel: (value: unknown) => (value === 'unstable' ? 'unstable' : 'stable'),
-  hearHandedOn: () => () => undefined,
   stageUpdate: (channel: string) => {
     world.looks++
     world.channels.push(channel)
@@ -39,7 +37,6 @@ vi.mock('./updater', () => ({
   stagedVersion: () => world.staged,
   announcedVersion: () => world.announced,
   managedBy: () => Promise.resolve(world.managed),
-  updatedBySystem: (manager: string | null) => manager === 'apt' || manager === 'dnf',
   discard: () => {
     world.discards++
     world.staged = null

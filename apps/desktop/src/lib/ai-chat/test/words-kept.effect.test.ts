@@ -28,8 +28,7 @@ const engine = vi.hoisted(() => ({
   answer: () => Promise.resolve(new Response()),
 }))
 const { waitFor } = vi
-vi.mock('../../workspace/src/api', () => ({ workspace: place, agentMarks: { open: null } }))
-vi.mock('../../sharing/src/api', () => ({ reachedByOthers: () => false, reachedByOthersIn: () => false }))
+vi.mock('../../workspace/src/api', () => ({ workspace: place }))
 vi.mock('../../platform/src/api', () => ({
   isNative: true,
   isDesktop: true,

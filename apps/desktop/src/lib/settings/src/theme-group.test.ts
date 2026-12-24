@@ -1,10 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-vi.mock('../../platform/src/tauri', () => ({
-  isDesktop: true,
-}))
 const { places } = await import('./places')
 const PANEL = readFileSync(join(import.meta.dirname, 'SettingsPanel.svelte'), 'utf8')
 const snippet = (name: string) => {

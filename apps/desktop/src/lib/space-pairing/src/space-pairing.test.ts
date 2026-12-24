@@ -56,9 +56,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
   }
 })
 vi.mock('../../platform/src/tauri', () => ({
-  invoke: () => Promise.reject(new Error('no disk here')),
-  isNative: true,
-  isDesktop: true,
   platform: () => 'windows',
 }))
 vi.mock('../../seeded/src/api', () => ({

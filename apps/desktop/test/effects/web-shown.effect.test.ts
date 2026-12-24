@@ -16,7 +16,6 @@ const world = vi.hoisted(() => ({
 const { asked } = world
 vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
-  isNative: true,
   invoke: (command: string, args: Record<string, unknown>) => {
     asked.push({ command, args })
     if (command === 'web_open') {

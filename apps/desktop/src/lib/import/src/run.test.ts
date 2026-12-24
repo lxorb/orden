@@ -115,7 +115,6 @@ let inAccount: string | null = null
 const asked: string[] = []
 let garbled = ''
 vi.mock('../../platform/src/tauri', () => ({
-  platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown>) => {
     const path = String(args.path)
     if (command === 'look_note') return Promise.resolve({ kind: wrote.has(path) ? 'unread' : 'gone' })
@@ -148,20 +147,15 @@ vi.mock('../../platform/src/tauri', () => ({
     if (typeof args.fresh === 'string') return Promise.resolve(freshAnswer(args))
     return Promise.resolve()
   },
-  isDesktop: true,
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: ws,
-  firstVisiting: () => Promise.resolve({ firstVisit: { fresh: false, answered: () => undefined } }),
 }))
 vi.mock('../../sync-store/src/api', () => ({
-  sync: { nudge: () => undefined, remoteIdFor: () => inAccount, roleKept: () => 'owner' },
+  sync: { remoteIdFor: () => inAccount, roleKept: () => 'owner' },
 }))
 vi.mock('../../spaces/src/api', () => ({
   deleteSpace: async ({ id }: { id: string }) => void asked.push(id),
-}))
-vi.mock('../../ui-kit/src/api', () => ({
-  viewport: { drawer: false },
 }))
 const { ImportRun, runs, startImport } = await import('./run.svelte')
 const { busy } = await import('../../ui-kit/src/api')

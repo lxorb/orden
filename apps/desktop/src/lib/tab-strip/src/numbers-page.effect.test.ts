@@ -3,7 +3,6 @@ import { expect, test, vi } from 'vitest'
 const opened = vi.hoisted(() => [] as string[])
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
-  invoke: () => Promise.resolve(true),
 }))
 const focus = vi.hoisted(() => ({ changed: (_payload: boolean): void => undefined }))
 vi.mock('@tauri-apps/api/window', () => ({
@@ -13,9 +12,6 @@ vi.mock('@tauri-apps/api/window', () => ({
       return Promise.resolve(() => undefined)
     },
   }),
-}))
-vi.mock('../../ui-kit/src/api', () => ({
-  viewport: { touch: false },
 }))
 vi.mock('../../shortcuts/src/api', () => ({
   shortcuts: { keyFor: () => null, platform: 'win' },

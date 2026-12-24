@@ -39,7 +39,6 @@ vi.mock('../../documents/src/api', () => ({
 }))
 vi.mock('../../spelling/src/api', () => ({
   tellEngine: (languages: string[]) => said.told.push(`engine ${languages.join()}`),
-  inForceNow: (chosen: string[]) => chosen,
 }))
 const KEY = 'orden:modes'
 type Modes = typeof import('../src/api').modes

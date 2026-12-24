@@ -34,15 +34,11 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
-  accountAddress: () => null,
   storeImage: () => {
     if (world.full && world.stored >= world.full) return Promise.reject(new Error('The account is out of space'))
     world.stored += 1
     return Promise.resolve(`/space/assets/page-${String(world.stored)}.png`)
   },
-}))
-vi.mock('../../platform/src/bytes', () => ({
-  fileBytes: () => Promise.resolve(new Uint8Array([1])),
 }))
 vi.mock('../../pdf/src/api', () => ({
   loading: (library: { getDocument: (source: object) => unknown }, data: Uint8Array) => library.getDocument({ data }),

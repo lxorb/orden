@@ -8,11 +8,6 @@ const makes = vi.fn((_space: string, _category: string | null) => Promise.resolv
 vi.mock('../src/lib/chats-client/src/http', () => ({
   makeChat: makes,
 }))
-vi.mock('../src/lib/chats-client/src/store.svelte', async () => {
-  const { placesHere } = await import('../src/lib/chats-client/src/places-here.svelte')
-  const make = async (...asked: Parameters<typeof placesHere.make>) => (await placesHere.make(...asked))?.path ?? null
-  return { chats: { ready: true, make } }
-})
 const { files, folders } = disk
 registerTabKind('chat', async () => (await import('../src/lib/chats-client/src/api')).chatTabKind)
 const { workspace } = await import('../src/lib/workspace/src/api')
