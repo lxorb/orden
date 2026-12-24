@@ -1,4 +1,4 @@
-import { conversationUrl, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
+import { conversationUrl, jsonOf, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
 import { wireEffort } from './effort'
 import { learnt } from './learned'
 import { type Call, type Step, textOf } from './transcript'
@@ -55,7 +55,7 @@ function callItem(call: Call): Item {
     type: 'function_call',
     call_id: call.id,
     name: call.name,
-    arguments: JSON.stringify(record(call.args)),
+    arguments: jsonOf(record(call.args)),
   }
 }
 export function itemsOf(steps: readonly Step[]): unknown[] {
