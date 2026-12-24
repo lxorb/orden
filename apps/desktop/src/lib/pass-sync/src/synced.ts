@@ -80,15 +80,20 @@ export function itemBaseMeta(vault: string, id: string, base: ItemBase | 'delete
     [askedKey(vault, id), null],
   ]
 }
-export function metaOf({ dropVersions = [], meta = [] }: Change): Meta[] {
+export function metaOf({ vaults = [], items = [], dropVersions = [], meta = [] }: Change): Meta[] {
   const dropped = new Set(dropVersions.map(refOf))
-  return [...(dropped.size ? [replacedMeta((kept) => kept.filter((one) => !dropped.has(refOf(one))))] : []), ...meta]
+  return [
+    ...(dropped.size ? [replacedMeta((kept) => kept.filter((one) => !dropped.has(refOf(one))))] : []),
+    ...vaults.flatMap((one) => (one.pending ? [] : [vaultBaseMeta(one.id, one.deleted ? null : one)])),
+    ...items.flatMap((one) => (one.pending ? [] : itemBaseMeta(one.vault, one.id, one.deleted ? null : one))),
+    ...meta,
+  ]
 }
 export async function vaultBaseOf(rows: DeviceRows, id: string): Promise<VaultBase | null> {
   return vaultBase(await rows.read(vaultKey(id)))
 }
 export function vaultBaseMeta(id: string, base: VaultBase | null): Meta {
-  return [vaultKey(id), base]
+  return [vaultKey(id), base && { rev: base.rev, meta: base.meta }]
 }
 export async function keyringBaseOf(rows: DeviceRows): Promise<AccountKeyring | null> {
   return keyringRowIn(await rows.read(KEYRING))

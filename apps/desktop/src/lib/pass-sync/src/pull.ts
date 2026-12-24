@@ -106,8 +106,6 @@ async function goneRows(
   change.vaults.push(...vaults.map((one) => ({ ...one, pending: false, deleted: true })))
   change.items.push(...inside.map((one) => ({ ...tombstoneOf(one, at), rev: one.rev, pending: false })))
   change.dropVersions.push(...all)
-  change.meta.push(...vaults.map((one) => vaultBaseMeta(one.id, null)))
-  change.meta.push(...inside.flatMap((one) => itemBaseMeta(one.vault, one.id, null)))
   if (!held) return []
   const kept = await keptUnsent(world, held, gone, unsent)
   change.vaults.push(...(kept.change.vaults ?? []))
@@ -129,7 +127,7 @@ async function rekeyedInside(
       const key = await rekeyed(from, to, vault, one.id, version.key)
       if (key !== null) change.versions.push({ ...version, key })
     }
-    const base = await itemBaseOf(rows, vault, one.id)
+    const base = one.pending ? await itemBaseOf(rows, vault, one.id) : null
     const baseKey = base && (await rekeyed(from, to, vault, one.id, base.key))
     if (base && baseKey) change.meta.push(...itemBaseMeta(vault, one.id, { ...base, key: baseKey }))
     const renewed = !one.deleted && one.keyVersion < keyVersion && (await renewedItem(from, to, keyVersion, one))
@@ -171,7 +169,7 @@ async function appliedVault(doing: Applying, row: WireVault, local: VaultRow | u
       : null
   const mine = isClosing ? { ...next, pending: true, deleted: true } : next
   change.vaults.push(meta === null ? mine : { ...next, meta, rev: row.rev + 1, pending: true })
-  change.meta.push(vaultBaseMeta(row.id, { rev: row.rev, meta: row.meta }))
+  change.meta.push(vaultBaseMeta(row.id, row))
   if (local && before && key && row.keyVersion > local.keyVersion) {
     await rekeyedInside(doing, row.id, before.key, key, row.keyVersion)
   }
@@ -224,7 +222,7 @@ async function appliedItem(doing: Applying, row: WireItem): Promise<boolean> {
   const gone = known && row.deleted ? { ...tombstoneOf(known, Date.now()), rev: row.rev } : null
   change.items.push({ ...(gone ?? row), pending: false })
   if (known) await intoHistory(doing, known, row)
-  change.meta.push(...itemBaseMeta(row.vault, row.id, gone ? 'deleted' : row))
+  if (gone) change.meta.push(...itemBaseMeta(row.vault, row.id, 'deleted'))
   return true
 }
 function oldestOf(rows: readonly ItemRow[]): ItemRow[] {

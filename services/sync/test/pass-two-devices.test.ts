@@ -79,12 +79,13 @@ let k: Kit
 let token: string
 let account: string
 const EMAIL = 'ada@example.com'
-beforeEach(async () => {
+async function begun(): Promise<void> {
   env = testEnv()
   k = await kit()
   token = await signIn(env, EMAIL)
   account = (env.db.prepare('select id from users where email = ?').get(EMAIL) as { id: string }).id
-})
+}
+beforeEach(begun)
 afterEach(() => env.close())
 afterEach(() => vi.useRealTimers())
 function worker(request: Request): Promise<Response> {
@@ -312,6 +313,65 @@ describe('Pass on two devices of one account', () => {
     expect(placesOf(id)).toHaveLength(1)
     expect([a, b].map((one) => content(one, id).password)).toEqual(['two', 'two'])
   })
+  function cutSync(device: Device, at: number): Promise<string> {
+    let steps = 0
+    const step = () => {
+      if (steps++ === at) throw new Error('cut')
+    }
+    const fetcher = async (request: Request) => {
+      step()
+      const answer = await worker(request)
+      step()
+      return answer
+    }
+    const api = new k.PassApi(k.fetchCall(fetcher, 'https://orden.so', token))
+    const world = device.world(api, account, EMAIL) as Record<'exclusive' | 'whole', (run: Run) => Promise<unknown>>
+    type Run = (held: unknown) => Promise<unknown>
+    const cut = (run: Run) => async (held: unknown) => {
+      const done = await run(held)
+      step()
+      return done
+    }
+    const exclusive = (run: Run) => world.exclusive(cut(run))
+    const whole = (run: Run) => world.whole(cut(run))
+    return k.syncOnce({ ...world, exclusive, whole })
+  }
+  const before: [string, (b: Device, id: string) => Promise<void>, string, boolean][] = [
+    ['nothing', () => Promise.resolve(), 'one', true],
+    ['an edit', (b, id) => b.change(id, (one) => written(one, { password: 'two' })), 'two', true],
+    ['a deletion', (b, id) => b.remove(id), 'one', false],
+  ]
+  test.each(before)(
+    'ends a move whole wherever the exchange is cut, after %s elsewhere',
+    async (_, meanwhile, password, isMoved) => {
+      let said = 'cut'
+      let at = 0
+      for (; said === 'cut'; at++) {
+        env.close()
+        await begun()
+        const { a, b, id } = await twoDevices()
+        const home = a.vaultNamed('Personal').id
+        const work = await a.makeVault('Work')
+        await synced(a)
+        await meanwhile(b, id)
+        await synced(b)
+        await a.move(id, work)
+        said = await cutSync(a, at).catch((error: unknown) => (error as Error).message)
+        const rows = [home, work].map((vault) => a.rows.itemRows.get(`${vault}\n${id}`))
+        const isHalf = isMoved && placesOf(id).includes(work) && rows[0]?.pending !== rows[1]?.pending
+        expect(isHalf, String(at)).toBe(false)
+        for (const { pending, deleted, vault, ...row } of a.rows.itemRows.values()) {
+          const base = a.rows.meta.get(`base:item:${vault}:${row.id}`) as { body: string } | undefined
+          if (!pending) expect(base?.body ?? '', String(at)).toBe(deleted ? '' : (row as { body?: string }).body)
+        }
+        for (const device of [a, b, a]) expect(await synced(device), String(at)).toBe('synced')
+        expect([a, b].map((one) => one.pending())).toEqual([[], []])
+        const shown = (one: Device) => one.items.map((item) => [item.vault, (item.content as Login).password])
+        expect([a, b].map(shown), String(at)).toEqual(Array(2).fill([[work, password]]))
+      }
+      expect(at).toBeGreaterThan(8)
+    },
+  )
   test('keeps no words of a vault that went away while Pass was locked', async () => {
     const { a, b } = await twoDevices()
     const work = await a.makeVault('Work')

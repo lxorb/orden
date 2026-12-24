@@ -88,11 +88,10 @@ async function mergedVault(world: SyncWorld, sent: VaultRow, theirs: VaultBase):
   return await world.exclusive(async (held) => {
     const box = held?.vaults.get(sent.id)
     if (!box?.row.pending || box.row.meta !== sent.meta) return { answer: 'again' }
-    const base = { rev: theirs.rev, meta: theirs.meta }
     const meta = await mergedMeta(box, await vaultBaseOf(world.rows, sent.id), { key: box.key, meta: theirs.meta })
     if (meta === null) return { answer: 'again' }
     const vaults = [{ ...box.row, rev: theirs.rev + 1, meta }]
-    return { change: { vaults, meta: [vaultBaseMeta(sent.id, base)] }, answer: 'again' }
+    return { change: { vaults, meta: [vaultBaseMeta(sent.id, theirs)] }, answer: 'again' }
   })
 }
 async function pastSeenHere(world: SyncWorld, row: WireItem): Promise<number> {
@@ -127,8 +126,7 @@ async function itemGivenBack(world: Exchange, sent: ItemRow, moved?: ItemRow): P
       const { change, waiting } = await keptUnsent(world, held, new Set([sent.vault, last.vault]), [last])
       const items = [{ ...tombstoneOf(last, Date.now()), pending: false }, ...(change.items ?? [])]
       const files = await forgottenItemFiles(rows, [], waiting)
-      const meta = [...files.meta, ...itemBaseMeta(sent.vault, sent.id, null), readAgain(world)]
-      return { change: { ...change, items, meta }, answer: 'again' }
+      return { change: { ...change, items, meta: [...files.meta, readAgain(world)] }, answer: 'again' }
     }
     const theirs = { ...now, ...base, deleted: false, pending: false }
     const kept = await openedRow(box.key, theirs)
@@ -150,15 +148,9 @@ async function itemGivenBack(world: Exchange, sent: ItemRow, moved?: ItemRow): P
 }
 async function settledVaultGone(world: SyncWorld, sent: VaultRow): Promise<Sent> {
   return await world.exclusive(async () => {
-    const inside = (await world.rows.items()).filter((one) => one.vault === sent.id)
-    return {
-      change: {
-        vaults: [{ ...sent, pending: false }],
-        items: inside.filter((one) => one.pending).map((one) => ({ ...one, pending: false })),
-        meta: [vaultBaseMeta(sent.id, null), ...inside.flatMap((one) => itemBaseMeta(one.vault, one.id, null))],
-      },
-      answer: 'sent',
-    }
+    const inside = (await world.rows.items()).filter((one) => one.vault === sent.id && one.pending)
+    const items = inside.map((one) => ({ ...one, pending: false }))
+    return { change: { vaults: [{ ...sent, pending: false }], items }, answer: 'sent' }
   })
 }
 async function pushedVaultGone(world: SyncWorld, row: VaultRow): Promise<Sent> {
@@ -170,23 +162,26 @@ async function pushedVaultGone(world: SyncWorld, row: VaultRow): Promise<Sent> {
   if (!answer.ok && answer.status !== 404) return 'stuck'
   return await settledVaultGone(world, row)
 }
-async function settledItem(world: SyncWorld, sent: ItemRow, landed: Landed): Promise<Sent> {
+async function settledItem(world: SyncWorld, sent: ItemRow, landed: Landed, left?: Leaving): Promise<Sent> {
   return await world.exclusive(async () => {
     const meta = itemBaseMeta(sent.vault, sent.id, { ...baseOf(sent), rev: landed.rev })
     const now = await world.rows.item(sent.vault, sent.id)
     const settled = now?.pending && now.body === sent.body
     const items = settled ? [{ ...now, rev: landed.rev, at: landed.at, pending: false }] : []
-    return { change: { meta, items }, answer: 'sent' }
+    const from = left ? await endedItem(world, left.row, left.rev + 1) : { items: [], meta: [] }
+    return { change: { meta: [...from.meta, ...meta], items: [...from.items, ...items] }, answer: 'sent' }
   })
 }
+async function endedItem({ rows, account }: SyncWorld, { vault, id }: ItemRow, rev: number | null) {
+  const isKnown = await itemBaseOf(rows, vault, id)
+  const now = await rows.item(vault, id)
+  return {
+    items: now?.pending && now.deleted ? [{ ...now, rev: rev ?? now.rev, pending: false }] : [],
+    meta: [...itemBaseMeta(vault, id, 'deleted'), ...(isKnown ? [] : [cursorMeta({ account, seq: 0 })])],
+  }
+}
 async function settledTombstone(world: SyncWorld, sent: ItemRow, rev: number | null): Promise<Sent> {
-  return await world.exclusive(async () => {
-    const isKnown = await itemBaseOf(world.rows, sent.vault, sent.id)
-    const meta = [...itemBaseMeta(sent.vault, sent.id, 'deleted'), ...(isKnown ? [] : [readAgain(world)])]
-    const now = await world.rows.item(sent.vault, sent.id)
-    const items = now?.pending && now.deleted ? [{ ...now, rev: rev ?? now.rev, pending: false }] : []
-    return { change: { meta, items }, answer: 'sent' }
-  })
+  return await world.exclusive(async () => ({ change: await endedItem(world, sent, rev), answer: 'sent' }))
 }
 async function mergedItem(world: Exchange, sent: ItemRow, theirs: WireItem, at: ItemRef): Promise<Sent> {
   const { rows } = world
@@ -311,8 +306,7 @@ async function revived(world: SyncWorld, sent: ItemRow, current: WireItem): Prom
   return await world.exclusive(async () => {
     const now = await world.rows.item(sent.vault, sent.id)
     if (!now?.pending || !now.deleted) return { answer: 'sent' }
-    const meta = itemBaseMeta(sent.vault, sent.id, baseOf(current))
-    return { change: { items: [{ ...current, pending: false }], meta }, answer: 'sent' }
+    return { change: { items: [{ ...current, pending: false }] }, answer: 'sent' }
   })
 }
 async function pushedTombstone(world: Exchange, row: ItemRow): Promise<Sent> {
@@ -336,13 +330,11 @@ interface Leaving {
   rev: number
   isLast: boolean
 }
-async function pushedMove(world: Exchange, { row: from, rev, isLast }: Leaving, to: ItemRow): Promise<Sent> {
+async function pushedMove(world: Exchange, left: Leaving, to: ItemRow): Promise<Sent> {
+  const { row: from, rev, isLast } = left
   const write = await asking(world, to)
   const answer = await world.api.moveItem(from.vault, from.id, { ...write, to: to.vault, rev })
-  if (answer.ok) {
-    await settledTombstone(world, from, rev + 1)
-    return await settledItem(world, to, answer.value)
-  }
+  if (answer.ok) return await settledItem(world, to, answer.value, left)
   if (answer.error === ROTATED || answer.status === 404) return 'again'
   if (answer.error === NOT_YOUR_ROLE) {
     if (!isLast) return await itemGivenBack(world, from, to)
