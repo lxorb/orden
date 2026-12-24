@@ -1,4 +1,4 @@
-import type { Block, Doc, Item, Span } from './document'
+import { type Block, type Doc, type Item, type Span, titleMissing } from './document'
 import { pictureWords } from './picture-size'
 
 const STEP = '  '
@@ -53,20 +53,23 @@ function itemLines(item: Item, marker: string, indent: string): string[] {
 }
 function blockLines(blocks: readonly Block[], indent = ''): string[] {
   const out: string[] = []
+  const put = (lines: readonly string[]) => {
+    for (const line of lines) out.push(indent + line)
+  }
   for (const block of blocks) {
     if (out.length) out.push('')
     switch (block.kind) {
       case 'heading':
-        out.push(`${indent}${textOf(block.spans)}`)
+        put([textOf(block.spans)])
         break
       case 'paragraph':
-        pushAll(out, wrapped(textOf(block.spans), indent))
+        for (const line of textOf(block.spans).split('\n')) out.push(`${indent}${line}`.trimEnd())
         break
       case 'code':
-        for (const line of block.code.split('\n')) out.push(`${indent}${line}`)
+        put(block.code.split('\n'))
         break
       case 'maths':
-        for (const line of block.tex.split('\n')) out.push(`${indent}${line}`)
+        put(block.tex.split('\n'))
         break
       case 'quote': {
         const body = blockLines(block.blocks)
@@ -81,16 +84,13 @@ function blockLines(blocks: readonly Block[], indent = ''): string[] {
         })
         break
       case 'table':
-        for (const line of tableLines(block)) out.push(`${indent}${line}`)
+        put(tableLines(block))
         break
       case 'terms':
-        for (const entry of block.entries) {
-          out.push(`${indent}${textOf(entry.term)}`)
-          for (const detail of entry.details) out.push(`${indent}${STEP}${textOf(detail)}`)
-        }
+        for (const { term, details } of block.entries) put([textOf(term), ...details.map((one) => STEP + textOf(one))])
         break
       case 'rule':
-        out.push(`${indent}${'-'.repeat(32)}`)
+        put(['-'.repeat(32)])
         break
       case 'break':
         out.pop()
@@ -102,12 +102,9 @@ function blockLines(blocks: readonly Block[], indent = ''): string[] {
 function pushAll(out: string[], lines: readonly string[]) {
   for (const line of lines) out.push(line)
 }
-const wrapped = (text: string, indent: string): string[] => text.split('\n').map((line) => `${indent}${line}`.trimEnd())
 export function toPlainText(doc: Doc): string {
   const lines: string[] = []
-  const first = doc.blocks[0]
-  const heads = first?.kind === 'heading' && textOf(first.spans).trim() === doc.title.trim()
-  if (doc.named && !heads) lines.push(doc.title, '')
+  if (titleMissing(doc)) lines.push(doc.title, '')
   pushAll(lines, blockLines(doc.blocks))
   if (doc.notes.length) {
     lines.push('', '-'.repeat(32), '')

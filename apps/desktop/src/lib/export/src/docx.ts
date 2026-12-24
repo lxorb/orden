@@ -31,7 +31,7 @@ import {
 } from 'docx'
 import { fromBase64 } from '../../platform/src/api'
 import type { PaperTwips } from '../../files-out/src/api'
-import type { Align, Block, Doc, Entry, Item, Span } from './document'
+import { type Align, type Block, type Doc, type Entry, type Item, type Span, titleMissing } from './document'
 import { ommlFor } from './omml'
 import { columnOf, drawnPicture, pictureWords, TWIPS_PER_PIXEL } from './picture-size'
 import type { Picture } from './pictures'
@@ -209,7 +209,6 @@ function runsOf(spans: readonly Span[], writer: Writer): ParagraphChild[] {
     return textRuns(span)
   })
 }
-const wordsOf = (spans: readonly Span[]): string => spans.map((span) => span.text).join('')
 function alignmentOf(align: Align) {
   if (align === 'center') return AlignmentType.CENTER
   if (align === 'right') return AlignmentType.RIGHT
@@ -327,9 +326,7 @@ function blockChildren(block: Block, writer: Writer, nesting: Nesting): FileChil
 const childrenOf = (blocks: readonly Block[], writer: Writer, nesting: Nesting): FileChild[] =>
   blocks.flatMap((block) => blockChildren(block, writer, nesting))
 function titleChildren(doc: Doc): FileChild[] {
-  const first = doc.blocks[0]
-  const heads = first?.kind === 'heading' && wordsOf(first.spans).trim() === doc.title.trim()
-  if (heads || !doc.named) return []
+  if (!titleMissing(doc)) return []
   return [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({ text: doc.title })] })]
 }
 function footnotesOf(doc: Doc, writer: Writer): Record<string, { children: Paragraph[] }> {

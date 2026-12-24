@@ -89,34 +89,33 @@ const PAPER_INCHES: Record<Paper, [number, number]> = {
 }
 export const runningDate = (source: string, given?: string, now = new Date()): string =>
   given ?? frontMatterValue(source, 'date') ?? todayOf(now)
-export function paperInches(setup: PageSetup): PaperInches {
+function sheetSize(setup: PageSetup): PaperInches {
   const [width, height] = PAPER_INCHES[setup.paper]
   const margin = parseLength(setup.margin) ?? DEFAULT_MARGIN
   return {
     width,
     height,
-    margin: Math.round((Number(margin.amount) / PER_INCH[margin.unit]) * 1000) / 1000,
+    margin: Number(margin.amount) / PER_INCH[margin.unit],
     landscape: setup.orientation === 'landscape',
   }
 }
-export interface PaperTwips {
-  width: number
-  height: number
-  margin: number
-  landscape: boolean
+export function paperInches(setup: PageSetup): PaperInches {
+  const size = sheetSize(setup)
+  return { ...size, margin: Math.round(size.margin * 1000) / 1000 }
+}
+export interface PaperTwips extends PaperInches {
   header: string
   footer: string
 }
 export function paperTwips(setup: PageSetup, title: string, date: string): PaperTwips {
-  const [width, height] = PAPER_INCHES[setup.paper]
-  const margin = parseLength(setup.margin) ?? DEFAULT_MARGIN
-  const twips = (value: number) => Math.round(value * TWIPS_PER_INCH)
+  const { width, height, margin, landscape } = sheetSize(setup)
+  const twips = (inches: number) => Math.round(inches * TWIPS_PER_INCH)
   return {
     width: twips(width),
     height: twips(height),
-    margin: twips(Number(margin.amount) / PER_INCH[margin.unit]),
-    landscape: setup.orientation === 'landscape',
-    header: setup.header ? fill(setup.header, title, date) : '',
-    footer: setup.footer ? fill(setup.footer, title, date) : '',
+    margin: twips(margin),
+    landscape,
+    header: fill(setup.header, title, date),
+    footer: fill(setup.footer, title, date),
   }
 }
