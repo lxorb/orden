@@ -94,22 +94,6 @@ describe('an edit to an open note', () => {
     await edit([{ at: { end: true }, insert_after: ' two' }], agent)
     expect(kept).toEqual([{ path: '/space/plan.md', content: 'before' }])
   })
-  test('keeps the words it writes over, those typed while it waited or kept them included', async () => {
-    vi.useFakeTimers()
-    const { desk, pane, kept, edit } = onPlan('# Plan\n\nold\n\n# Next\n')
-    const keep = desk.snapshot.bind(desk)
-    desk.snapshot = (path, words) => new Promise((done) => setTimeout(() => done(keep(path, words)), 3000))
-    pane.type(11, ' one')
-    const editing = edit([{ at: { heading: 'Plan' }, replace: '# Plan\n\nnew' }])
-    await vi.advanceTimersByTimeAsync(1000)
-    pane.type(15, ' two')
-    await vi.advanceTimersByTimeAsync(3000)
-    pane.type(19, ' three')
-    await vi.advanceTimersByTimeAsync(12_000)
-    await editing
-    expect(pane.text).not.toContain('three')
-    expect(kept.at(-1)?.content).toBe('# Plan\n\nold one two three\n\n# Next\n')
-  })
   test('changes nothing where that version could not be kept', async () => {
     const { desk, panes } = deskWith({ 'plan.md': 'before' }, ['plan.md'])
     desk.snapshot = () => Promise.reject(new Error('no room'))
@@ -138,8 +122,13 @@ describe('the reader’s typing wins', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
-  test('an edit where they are writing waits for them to pause, then lands on what they wrote', async () => {
-    const { pane, edit } = onPlan('the plan is simple')
+  test('an edit where they are writing waits for them to pause, then lands on what they wrote, kept as a version with what they typed meanwhile', async () => {
+    const { desk, pane, kept, edit } = onPlan('the plan is simple')
+    const keep = desk.snapshot.bind(desk)
+    desk.snapshot = (path, words) => {
+      if (!pane.text.includes('big')) pane.type(4, 'big ')
+      return keep(path, words)
+    }
     pane.type(12, 'very ')
     let done = false
     const editing = edit([{ at: { quote: 'simple' }, replace: 'late' }]).then(() => (done = true))
@@ -148,7 +137,8 @@ describe('the reader’s typing wins', () => {
     expect(pane.text).toBe('the plan is very simple')
     await vi.advanceTimersByTimeAsync(1500)
     await editing
-    expect(pane.text).toBe('the plan is very late')
+    expect(pane.text).toBe('the big plan is very late')
+    expect(kept.at(-1)?.content).toBe('the big plan is very simple')
   })
   test('and says so when what it was for is gone once they pause', async () => {
     const { pane, edit } = onPlan('the plan is simple')
