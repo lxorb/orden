@@ -439,17 +439,17 @@ class Holder {
     this.settleBy = work
   }
   private letGo: (() => void) | null = null
-  private askingHere = false
+  private settlingHere: string | null = null
   private holdSettling(who: string) {
     this.letGoOfSettling()
-    this.askingHere = true
+    this.settlingHere = who
     keep(UNSETTLED, who)
     void locks()?.request(SETTLING, () =>
-      this.askingHere ? new Promise<void>((done) => (this.letGo = done)) : Promise.resolve(),
+      this.settlingHere ? new Promise<void>((done) => (this.letGo = done)) : Promise.resolve(),
     )
   }
   private letGoOfSettling() {
-    this.askingHere = false
+    this.settlingHere = null
     this.letGo?.()
     this.letGo = null
   }
@@ -508,7 +508,7 @@ class Holder {
     this.lockedSpaces = listed.locked ?? []
     this.listed = true
     const chats = listed.spaces.filter((one) => one.chats === true).map((one) => one.id)
-    this.chatsKept.change(() => chats)
+    if (this.holdsSession) this.chatsKept.change(() => chats)
     const sharing = portOf('sharing.spaces')
     if (sharing.ok) await sharing.value.listed(() => signIn.stands())
     if (!signIn.stands()) return
@@ -536,14 +536,14 @@ class Holder {
     else this.became.reread()
     clearTimeout(this.asking)
     arriving.reset()
-    if (storedText(STORAGE_KEY) === this.token) forget(STORAGE_KEY)
-    this.chatsKept.change(() => [])
-    forget(CHAT_SPACES)
-    if (this.askingHere) forget(UNSETTLED)
+    if (this.holdsSession) for (const key of [STORAGE_KEY, LAST_KNOWN, CHAT_SPACES, ...BEFORE_KNOWN]) forget(key)
+    this.chatsKept.reread()
+    if (storedText(UNSETTLED) === this.settlingHere) forget(UNSETTLED)
     this.letGoOfSettling()
     this.resend.stop()
     this.token = null
-    this.user = null
+    this.holder = null
+    this.held = null
     this.wishes = []
     this.lastChange = Promise.resolve()
     this.guest = null
