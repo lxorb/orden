@@ -7,7 +7,7 @@ import { whenQuiet } from '../../platform/src/api'
 import { workspace } from './ports'
 import { back } from './resurrected.svelte'
 import type { SyncStore } from './store'
-import { troubleToast } from './trouble.svelte'
+import { syncTrouble } from './trouble.svelte'
 import { unsynced } from './unsynced.svelte'
 
 export interface Side {
@@ -87,9 +87,9 @@ class Asking {
     window.addEventListener('keydown', typed, true)
     this.clear = overlays.depth === 0
     const watching = overlays.watch(() => (this.clear = overlays.depth === 0))
-    const heard = engine.on('resurrected', resurrected)
-    const unheard = engine.on('unsynced', (event) => unsyncedToast(event.name))
-    const troubled = engine.on('said', (event) => troubleToast(event.words))
+    const heard = engine.on('resurrected', (event) => back.say(event))
+    const unheard = engine.on('unsynced', (event) => unsynced.show(event.name))
+    const troubled = engine.on('said', (event) => syncTrouble.say(event.words))
     const watched = $effect.root(() => {
       $effect(() => {
         if (this.held.length) untrack(() => void Promise.all([sheet(), askSheet('sync-mark')]))
@@ -167,13 +167,5 @@ const mounted = door(() =>
 )
 function sheet(): Promise<void> {
   return untilLoaded(mounted)
-}
-function resurrected(event: Resurrected) {
-  back.show(event)
-  void askSheet('undo-toast')
-}
-export function unsyncedToast(name: string) {
-  unsynced.show(name)
-  void askSheet('undo-toast')
 }
 export const asking = new Asking()

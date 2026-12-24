@@ -25,10 +25,10 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ),
 }))
 const { workspace } = await import('./api')
-const { unread } = await import('./notices.svelte')
+const { notice } = await import('../../ui-kit/src/api')
 beforeEach(() => {
   handed.length = 0
-  unread.dismiss()
+  notice.only()
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
@@ -46,5 +46,5 @@ test('a web page with no address yet opens in Orden, where its bar can take one'
 test('a .webloc that says no address opens nothing, and says it could not be read', async () => {
   await workspace.openWeb(BINARY)
   expect(workspace.tabs).toEqual([])
-  expect(unread.shown).toBe(true)
+  expect(notice.now).toBe('That file could not be read')
 })

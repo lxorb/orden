@@ -104,7 +104,7 @@ import {
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
-import { carried, carriedRows, busy, message, readTint, viewport } from '../../ui-kit/src/api'
+import { carried, carriedRows, busy, message, notice, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
 import { GIVE_UP, keepsWords, surfacesToWords, wordsKept } from '../../parting/src/api'
@@ -194,6 +194,7 @@ import * as spaces from './spaces'
 import * as ahead from './ahead'
 import { firstScreen } from '../../first-screen/src/api'
 import * as text from './note-text'
+import { unread as saysUnread } from './notices.svelte'
 import { Saving } from './saving.svelte'
 import { TAB_KINDS, type TabKind } from '../../tab-kinds/src/api'
 import { type Binning, type FileAction, FileActions, type Kept, type Rewrote } from '../../file-undo/src/api'
@@ -294,15 +295,14 @@ interface Relocating {
 const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
 async function unread(path: string, stands: boolean | Promise<boolean> = true): Promise<() => null> {
-  const [notices, there] = await Promise.all([import('./notices.svelte'), stands])
+  const there = await stands
   return () => {
-    if (there) notices.unread.say(path)
+    if (there) saysUnread.say(path)
     return null
   }
 }
 const changes = () => import('./space-changes')
 const composing = () => import('./composing')
-const notice = async (words: string) => (await import('./notices.svelte')).gateNote.show(words)
 const essentials = () => import('./essentials.svelte')
 const paneStays = (strip: number, showing: Tab | null) => strip > 0 || (showing?.essential ?? null) !== null
 const sets = () => import('./sets.svelte').then((one) => one.sets)
@@ -914,7 +914,7 @@ class Workspace {
     const shared = this.sharedSpaces.value
     const state = read && shared.length ? sameIds(read, shared, read.spaces) : read
     if (isRecord(kept) && holdsRetiredTab(kept.layout))
-      unawaited(notice('Chats from other services are gone, so their tabs were closed'))
+      notice.say('Chats from other services are gone, so their tabs were closed')
     this.layouts.restore()
     this.arriving = state?.layout ?? null
     if (state) this.takeUp(state)
@@ -2847,7 +2847,7 @@ class Workspace {
     const [first] = stuck
     if (first !== undefined) {
       const name = shownName(nameOf(first))
-      await notice(within(first, intoFolder) !== null ? `${name} cannot go inside itself` : `${name} is already there`)
+      notice.say(within(first, intoFolder) !== null ? `${name} cannot go inside itself` : `${name} is already there`)
     }
     await this.nestFor(intoFolder, paths)
     const { each, tellLeft } = await import('./left')
@@ -2857,7 +2857,7 @@ class Workspace {
     )
     this.clearSelection()
     const again = (some: string[]) => this.moveMany(some, intoFolder, undoing, true)
-    const stayed = [...stuck, ...(await tellLeft(left, 'Not moved', again))]
+    const stayed = [...stuck, ...tellLeft(left, 'Not moved', again)]
     return { left: paths.filter((path) => stayed.some((one) => within(one, path) !== null)), copied: false }
   }
   private async nestFor(intoFolder: string, arriving: string[]) {
@@ -2900,11 +2900,11 @@ class Workspace {
     })
   }
   async duplicateMany(paths: string[], asked = false) {
-    const writable = await this.takesWritesOf(paths)
+    const writable = this.takesWritesOf(paths)
     if (!asked && !(await this.mayChange('Duplicate', writable))) return
     const { landed, left } = await (await import('./copying')).copyRows(this, outermost(writable), folderOf)
     await this.copied(landed, null)
-    await (await import('./left')).tellLeft(left, 'Not done', (again) => this.duplicateMany(again, true))
+    ;(await import('./left')).tellLeft(left, 'Not done', (again) => this.duplicateMany(again, true))
   }
   async bringIn(given: readonly PickedFile[], intoFolder: string, asked = false, whole = false): Promise<PickedFile[]> {
     if (!(await this.takesWritesAt(intoFolder))) return []
@@ -2919,7 +2919,7 @@ class Workspace {
     const { landed, wrote, failed } = await bringIn(this, files, intoFolder)
     await this.copied(landed, intoFolder)
     if (failed !== null) {
-      await notice(message(failed, 'Not everything could be brought in'))
+      notice.say(message(failed, 'Not everything could be brought in'))
     }
     return wrote
   }
@@ -2955,14 +2955,14 @@ class Workspace {
     const paths = ids.flatMap((id) => rowIds.pathOf(id) ?? [])
     const deletable = this.deletable(paths)
     if (deletable.length < outermost(paths).length) {
-      await notice('Nothing archived is deleted')
+      notice.say('Nothing archived is deleted')
     }
-    const writable = (await this.takesWritesOf(deletable)).filter((path) => ids.includes(rowIds.idOf(path)))
+    const writable = this.takesWritesOf(deletable).filter((path) => ids.includes(rowIds.idOf(path)))
     const refused = outermost(paths).filter((path) => !writable.includes(path))
     this.clearSelection()
     const { left } = await this.taking(widened(this, writable), async (path) => (await kindOnDisk(path)) === 'folder')
     const { tellLeft } = await import('./left')
-    await tellLeft(left, 'Not done', (again) => this.undone.step(() => this.removingMany(again.map(({ id }) => id))))
+    tellLeft(left, 'Not done', (again) => this.undone.step(() => this.removingMany(again.map(({ id }) => id))))
     return [...refused, ...left.map(({ path }) => path)]
   }
   private async taking(paths: readonly string[], isFolder: (path: string) => boolean | Promise<boolean>) {
@@ -2975,13 +2975,13 @@ class Workspace {
     for (const folder of new Set(going.map(({ path }) => folderOf(path)))) await this.unnest(folder)
     return { left, why }
   }
-  async takesWritesAt(...paths: string[]): Promise<boolean> {
-    return (await this.takesWritesOf(paths)).length === paths.length
+  takesWritesAt(...paths: string[]): Promise<boolean> {
+    return Promise.resolve(this.takesWritesOf(paths).length === paths.length)
   }
-  private async takesWritesOf(paths: readonly string[]): Promise<string[]> {
+  private takesWritesOf(paths: readonly string[]): string[] {
     const writable = paths.filter((path) => canWriteAt(path))
     if (writable.length < paths.length) {
-      await notice(SHARED_TO_READ)
+      notice.say(SHARED_TO_READ)
     }
     return writable
   }

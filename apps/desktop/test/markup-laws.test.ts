@@ -126,7 +126,7 @@ test.each(LAWS)('$law', ({ example, wrong }) => {
 
 const NO_PAGE_UNDER = [
   ...['phone-kit/src/PhoneBar', 'phone/src/TabGrid', 'surfaces/src/FormatBar', 'ui-kit/src/Toast'],
-  ...['phone-kit/src/PhoneFrame', 'undo-toast/src/OwnUndo', 'time/src/Blocks', 'pass-ui/src/web/PassWeb'],
+  ...['phone-kit/src/PhoneFrame', 'phone-app/src/OwnUndo', 'time/src/Blocks', 'pass-ui/src/web/PassWeb'],
 ].map((name) => `lib/${name}.svelte`)
 const PAGE_LEFT_ALONE = [
   ...['overview/src/Overview', 'overview/src/Offstage', 'frame/src/StatusBar', 'pages/src/PagesPage'],

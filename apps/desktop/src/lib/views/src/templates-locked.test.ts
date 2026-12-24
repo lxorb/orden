@@ -13,6 +13,8 @@ afterEach(() => {
   unlocks.lockAll()
   workspace.protection.set(ROOT, SHUT, null)
 })
+const said: string[] = []
+providePort('shell.notice', { say: (words: string) => said.push(words) })
 test('a protected template that is shut is not offered, and a new note asking for it is not made and says why', async () => {
   vi.spyOn(workspace, 'activeSpace', 'get').mockReturnValue({ id: 's', name: 'S', root: ROOT })
   vi.spyOn(workspace, 'notes', 'get').mockReturnValue([
@@ -23,10 +25,8 @@ test('a protected template that is shut is not offered, and a new note asking fo
   workspace.protection.set(ROOT, SHUT, 'password')
   unlocks.lockAll()
   expect((await templates()).map((one) => one.path)).toEqual([OPEN])
-  const said: string[] = []
-  const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
+  said.length = 0
   expect(await templateWords(SHUT, 'Today')).toBeNull()
-  told()
   expect(said).toEqual(['Diary is protected'])
   unlocks.unlock([LOCK])
   expect((await templates()).map((one) => one.path)).toEqual([SHUT, OPEN])

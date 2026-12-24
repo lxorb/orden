@@ -1,9 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { toastDoor } from '../../ui-kit/src/api'
+  import { notice, toastDoor } from '../../ui-kit/src/api'
   import { back, syncTrouble, unsynced } from '../../sync-client/src/api'
   import { UNDO_WORDS, undoToast } from '../../undo-toast/src/api'
-  import { failed, gateNote, unread } from './notices.svelte'
+  import { failed } from './notices.svelte'
   import { workspace } from './workspace.svelte'
 
   const Toast = $derived(toastDoor.one)
@@ -13,16 +13,19 @@
     untrack(() => undoToast.heard(stack))
   })
   $effect(() => {
-    if (undoToast.kind) untrack(() => failed.dismiss())
+    if (undoToast.kind) failed.pass()
   })
-  const turn = $derived(failed.now ? 'failed' : undoToast.kind ? 'undo' : unread.shown ? 'unread' : null)
+  $effect(() => {
+    if (failed.now) undoToast.pass()
+  })
+  const turn = $derived(failed.now ? 'failed' : undoToast.kind ? 'undo' : null)
   const up = {
     failed: () => turn === 'failed',
     undo: () => turn === 'undo',
-    back: () => !!back.said,
-    gate: () => !!gateNote.said,
-    unsynced: () => !!unsynced.said,
-    trouble: () => !!syncTrouble.said,
+    back: () => !!back.now,
+    notice: () => !!notice.now,
+    unsynced: () => !!unsynced.now,
+    trouble: () => !!syncTrouble.now,
   }
   let holding: { card: HTMLElement; name: keyof typeof up; from: HTMLElement | null } | null = null
   function handBack() {
@@ -38,39 +41,21 @@
       else holding = null
     })
   })
-  function kept(name: keyof typeof up, toast?: { hold(): void; linger(): void }) {
+  function kept(name: keyof typeof up) {
     return (card: HTMLElement) => {
-      let pointer = false
-      let keys = false
       let from: HTMLElement | null = null
-      const go = () => {
-        if (!pointer && !keys) toast?.linger()
-      }
       const on = {
-        pointerenter: () => {
-          pointer = true
-          toast?.hold()
-        },
-        pointerleave: () => {
-          pointer = false
-          go()
-        },
         focusin: (event: Event) => {
           const came = (event as FocusEvent).relatedTarget
           if (came instanceof HTMLElement && !card.contains(came)) from = came
-          keys = true
           holding = { card, name, from }
-          toast?.hold()
         },
         focusout: (event: Event) => {
           const to = (event as FocusEvent).relatedTarget
           if (to instanceof Node && card.contains(to)) return
-          keys = false
-          if (to instanceof Node) {
-            from = null
-            if (holding?.card === card) holding = null
-          }
-          if (up[name]()) go()
+          if (!(to instanceof Node)) return
+          from = null
+          if (holding?.card === card) holding = null
         },
       }
       for (const [type, run] of Object.entries(on)) card.addEventListener(type, run)
@@ -82,15 +67,6 @@
       }
     }
   }
-  $effect(() => () => {
-    undoToast.dismiss()
-    unread.dismiss()
-    failed.dismiss()
-    back.dismiss()
-    gateNote.dismiss()
-    unsynced.dismiss()
-    syncTrouble.dismiss()
-  })
 </script>
 
 {#if Toast}
@@ -105,6 +81,7 @@
       ]}
       ongone={() => failed.dismiss()}
       {@attach kept('failed')}
+      {@attach failed.card}
     />
   {:else if undoToast.kind}
     <Toast
@@ -112,26 +89,32 @@
       said={() => (undoToast.kind ? `${UNDO_WORDS[undoToast.kind]}. Undo` : '')}
       actions={[{ label: 'Undo', run: () => void undoToast.undo(workspace) }]}
       ongone={() => undoToast.dismiss()}
-      {@attach kept('undo', undoToast)}
+      {@attach kept('undo')}
+      {@attach undoToast.card}
     />
-  {:else if unread.shown}
-    <Toast words="That file could not be read" ongone={() => unread.dismiss()} />
-  {/if}{#if back.said}
+  {/if}{#if back.now}
     <Toast
-      words={`${back.said.name} is back: ${back.said.device || 'another device'} was writing in it`}
+      words={`${back.now.name} is back: ${back.now.device || 'another device'} was writing in it`}
       ongone={() => back.dismiss()}
-      {@attach kept('back', back)}
+      {@attach kept('back')}
+      {@attach back.card}
     />
-  {/if}{#if gateNote.said}
-    <Toast words={gateNote.said} ongone={() => gateNote.dismiss()} {@attach kept('gate', gateNote)} />
-  {/if}{#if unsynced.said}
-    {@const about = unsynced.many > 1 ? `${unsynced.many} files` : unsynced.said}
+  {/if}{#if notice.now}
+    <Toast words={notice.now} ongone={() => notice.dismiss()} {@attach kept('notice')} {@attach notice.card} />
+  {/if}{#if unsynced.now}
+    {@const about = unsynced.now.length > 1 ? `${unsynced.now.length} files` : unsynced.now[0]}
     <Toast
       words={`Changes to ${about} are not syncing`}
       ongone={() => unsynced.dismiss()}
-      {@attach kept('unsynced', unsynced)}
+      {@attach kept('unsynced')}
+      {@attach unsynced.card}
     />
-  {/if}{#if syncTrouble.said}
-    <Toast words={syncTrouble.said} ongone={() => syncTrouble.dismiss()} {@attach kept('trouble', syncTrouble)} />
+  {/if}{#if syncTrouble.now}
+    <Toast
+      words={syncTrouble.now}
+      ongone={() => syncTrouble.dismiss()}
+      {@attach kept('trouble')}
+      {@attach syncTrouble.card}
+    />
   {/if}
 {/if}

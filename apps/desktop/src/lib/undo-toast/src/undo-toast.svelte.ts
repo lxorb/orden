@@ -1,4 +1,5 @@
 import { type FileAction, headOf, type OutsideStep } from '../../file-undo/src/api'
+import { Standing } from '../../ui-kit/src/api'
 
 export type Said = 'done' | 'scheduled' | 'moved' | 'deleted'
 export const UNDO_WORDS = {
@@ -21,7 +22,6 @@ function toldOf(action: Offered): Told {
   return one.kind as Exclude<Told, Said>
 }
 const OUTSIDE_TOLD: Partial<Record<OutsideStep['op'], 'delete' | 'move'>> = { trashed: 'delete', moved: 'move' }
-export const UNDO_LINGER = 6_000
 function offered(action: FileAction): boolean {
   action = headOf(action)
   return (
@@ -56,48 +56,35 @@ interface Own {
   readonly undo: () => unknown
   readonly stands: () => boolean
 }
-class UndoToast {
-  notice = $state<string | null>(null)
-  batch = $state.raw<Offered[]>([])
-  private offered = $state.raw<Own | null>(null)
+const isOwn = (up: Own | readonly Offered[] | null): up is Own => up !== null && 'said' in up
+class UndoToast extends Standing<Own | readonly Offered[]> {
   private seen = new WeakSet<FileAction>()
-  private timer: ReturnType<typeof setTimeout> | undefined
   get own(): Own | null {
-    return this.offered?.stands() ? this.offered : null
+    return isOwn(this.now) ? this.now : null
+  }
+  get batch(): readonly Offered[] {
+    return this.now && !isOwn(this.now) ? this.now : []
   }
   get kind(): Told | null {
     if (this.own) return this.own.said
     const first = this.batch[0]
     return first ? toldOf(first) : null
   }
-  say(words: string) {
-    this.dismiss()
-    this.notice = words
-    this.linger()
-  }
   offer(said: Said, undo: () => unknown, stands: () => boolean = () => true) {
-    this.batch = []
-    this.notice = null
-    this.offered = { said, undo, stands }
-    this.linger()
+    this.only({ said, undo, stands })
   }
   tell(action: FileAction, said: Said, stack: readonly FileAction[]) {
-    this.offered = null
     told.set(action, said)
     if (stack.at(-1) !== action) return
     const first = this.batch[0]
     const along = first && toldOf(first) === said && stack.includes(first)
-    this.batch = along ? [...this.batch, action] : [action]
-    this.linger()
+    this.only(along ? [...this.batch, action] : [action])
   }
   heard(stack: readonly FileAction[]) {
     const fresh = stack.filter((action) => !this.seen.has(action))
     for (const action of fresh) this.seen.add(action)
-    if (this.own && !fresh.length) return
-    if (fresh.length) this.offered = null
-    this.batch = nextBatch(this.batch, fresh, stack)
-    if (fresh.length && this.batch.length) this.linger()
-    else if (!this.batch.length) this.stop()
+    const next = nextBatch(this.batch, fresh, stack)
+    if (fresh.length || next.length !== this.batch.length) this.only(...(next.length ? [next] : []))
   }
   async undo(from: Undoable) {
     const own = this.own
@@ -113,22 +100,5 @@ class UndoToast {
       await from.undoFileAction(action)
     }
   }
-  dismiss() {
-    this.notice = null
-    this.batch = []
-    this.offered = null
-    this.stop()
-  }
-  hold() {
-    this.stop()
-  }
-  linger() {
-    this.stop()
-    this.timer = setTimeout(() => this.dismiss(), UNDO_LINGER)
-  }
-  private stop() {
-    clearTimeout(this.timer)
-    this.timer = undefined
-  }
 }
-export const undoToast = new UndoToast()
+export const undoToast = new UndoToast({ stands: (up) => !isOwn(up) || up.stands() })

@@ -25,7 +25,7 @@ export async function redoLastFileAction(ws: DoesAgain, only?: FileAction): Prom
     ? await ws.undone.within(() => ws.undone.batch(redo))
     : stepsOf(action)
   if (action.kind === 'many') action.steps = [...left]
-  if (left.length) await stayed(ws.undone, 'next', (step) => ws.redoFileAction(step))
+  if (left.length) stayed(ws.undone, 'next', (step) => ws.redoFileAction(step))
   else ws.undone.giveUp(action)
   await ws.loadTree()
 }

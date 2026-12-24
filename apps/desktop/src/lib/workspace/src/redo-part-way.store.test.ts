@@ -12,9 +12,8 @@ providePort('backend.web', {
   },
 })
 vi.stubGlobal('localStorage', memoryStorage())
-const { acrossStarting, notices, workspace } = await import('./api')
+const { acrossStarting, failed, workspace } = await import('./api')
 await (await acrossStarting()).startAcross()
-const { failed } = await notices()
 const ROOT = '/spaces/One'
 const names = () => [...d.files.keys()].map((path) => path.slice(ROOT.length + 1)).sort()
 const settled = () => workspace.undone.turn(() => Promise.resolve())

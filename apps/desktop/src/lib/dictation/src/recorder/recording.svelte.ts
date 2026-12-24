@@ -28,7 +28,7 @@ class Recorder {
     if (this.now.at !== 'idle') return
     this.now = { at: 'opening', stopAsked: false }
     this.elapsed = 0
-    busy.clear()
+    busy.troubles.pass()
     try {
       const note = await noteToRecordInto()
       if (!note?.path) throw new Error('Open a space to record into.')

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { NoteDoc } from '../../../documents/src/api'
 import type { Thread, Turn } from '../../../ai-providers/src/chat/types'
 
+providePort('shell.notice', { say: () => undefined })
 const fake = vi.hoisted(() => ({
   desk: null as unknown as ReturnType<typeof import('../../../agent-docs/src/test-desk').deskWith>,
   documents: [] as NoteDoc[],
@@ -329,7 +330,7 @@ describe('a rewind', () => {
     ['may not be removed', () => fake.shared.add('/space/Made.md')],
   ])('says that a note stayed which %s, and offers it again', async (_, now) => {
     const thread = await madeNote()
-    busy.clear()
+    busy.troubles.only()
     now()
     try {
       await review.rewind(thread, 'make', 'notes', panelOf())
@@ -546,7 +547,7 @@ describe('a rewind over a thread that did things in any order', () => {
     fake.removed = []
     fake.undone.stack = []
     fake.unwritable.clear()
-    busy.clear()
+    busy.troubles.only()
   })
   test('moved aside and a new note made at the name: back as it was, and Redo again', async () => {
     const thread = aThread()

@@ -62,7 +62,7 @@ beforeEach(async () => {
   asked.answer = () => Promise.resolve(true)
   ownPointersOf('u-me').keep(CHAT, POINTER)
   vi.spyOn(prompt, 'choose').mockResolvedValue('chat')
-  failed.dismiss()
+  failed.only()
   await workspace.loadTree()
 })
 const there = (path: string) => disk.files.has(path)

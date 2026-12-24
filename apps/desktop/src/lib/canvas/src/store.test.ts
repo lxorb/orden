@@ -564,7 +564,7 @@ describe('something locked in place', () => {
       await vi.waitFor(() => expect(busy.trouble).toBe('Exporting: the disk is full'))
     } finally {
       exporting.fails = false
-      busy.clear()
+      busy.troubles.only()
     }
   })
 })

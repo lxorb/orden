@@ -221,7 +221,7 @@ const { modes } = await import('../../modes/src/api')
 modes.set('confirmCopy', false)
 await import('../../workspace-ports')
 const { sync } = await import('../../sync-store/src/api')
-const { gateNote, unread } = await import('../../workspace/src/notices.svelte')
+const { notice } = await import('../../ui-kit/src/api')
 const { account } = await import('../../accounts/src/account.svelte')
 const { isDraft } = await import('../../documents/src/api')
 type RemoteSpace = import('../../accounts/src/routes').RemoteSpace
@@ -252,7 +252,7 @@ beforeEach(async () => {
   folders.clear()
   locked.clear()
   late.clear()
-  unread.dismiss()
+  notice.only()
   sent.length = 0
   files.set('/space/Beta.md', '# Beta')
   folders.add('/space/Work')
@@ -373,19 +373,19 @@ describe('opening a row that is a folder', () => {
     locked.add('/space/Beta.md')
     await workspace.openRow('/space/Beta.md')
     expect(workspace.tabs).toEqual([])
-    expect(unread.shown).toBe(true)
+    expect(notice.now).toBe('That file could not be read')
   })
   test('but one that has gone is simply not there, and says nothing', async () => {
     files.delete('/space/Beta.md')
     await workspace.openRow('/space/Beta.md')
     expect(workspace.tabs).toEqual([])
-    expect(unread.shown).toBe(false)
+    expect(notice.now).toBeNull()
   })
   test('and a folder note the list has not seen, which will not read, is never an empty page', async () => {
     locked.add('/space/Work/Work.md')
     await workspace.openRow('/space/Work')
     expect(workspace.tabs).toEqual([])
-    expect(unread.shown).toBe(true)
+    expect(notice.now).toBe('That file could not be read')
     expect(sent.filter((one) => one.startsWith('write_note'))).toEqual([])
   })
 })
@@ -404,7 +404,7 @@ describe('opening a canvas whose file is not JSON', () => {
     files.set('/space/Board.canvas', words)
     await workspace.openCanvas('/space/Board.canvas')
     expect(workspace.tabs).toEqual([])
-    expect(unread.shown).toBe(true)
+    expect(notice.now).toBe('That file could not be read')
     expect(files.get('/space/Board.canvas')).toBe(words)
   })
   test('but a file with nothing in it, or only blank lines, is a new plane', async () => {
@@ -420,7 +420,7 @@ describe('opening a notebook whose file is not JSON', () => {
     files.set('/space/Lecture.pages', words)
     await workspace.openPages('/space/Lecture.pages')
     expect(workspace.tabs).toEqual([])
-    expect(unread.shown).toBe(true)
+    expect(notice.now).toBe('That file could not be read')
     expect(files.get('/space/Lecture.pages')).toBe(words)
   })
 })
@@ -666,8 +666,8 @@ describe('files dropped from outside', () => {
     const given = [dropped('Trip/a.md', 'a'), dropped('Trip/aux.c', 'c'), dropped('Trip/z.md', 'z')]
     expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual([])
     expect([...files.keys()].filter((path) => path.startsWith('/space/Work/Trip'))).toEqual([])
-    expect(gateNote.said).toContain('aux.c')
-    gateNote.dismiss()
+    expect(notice.now).toContain('aux.c')
+    notice.only()
   })
   test('and comes whole into a space Orden keeps, which holds a file by its name', async () => {
     const root = '/spaces/.orden/Notes/Notes'
@@ -682,8 +682,8 @@ describe('files dropped from outside', () => {
     const broken = { name: 'Big.md', arrayBuffer: () => Promise.reject(new Error('This file is too large')) }
     const given = [dropped('One.md', 'one'), broken, dropped('Two.md', 'two')]
     expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual([given[0]])
-    expect(gateNote.said).toBe('This file is too large')
-    gateNote.dismiss()
+    expect(notice.now).toBe('This file is too large')
+    notice.only()
   })
   test('moved in from the file explorer, a folder comes whole, as its original goes', async () => {
     await workspace.bringIn([dropped('Vault/.git/HEAD', 'ref')], '/space/Work', true, true)
@@ -748,15 +748,15 @@ describe('a move that cannot go', () => {
     await workspace.loadTree()
     const { left } = await workspace.moveLeaving(['/space/Work'], '/space/Work/Sub', false, true)
     expect(left).toEqual(['/space/Work'])
-    expect(gateNote.said).toBe('Work cannot go inside itself')
+    expect(notice.now).toBe('Work cannot go inside itself')
     expect(writing()).toEqual([])
-    gateNote.dismiss()
+    notice.only()
   })
   test('into the folder it is in stays, is left, and says it is already there', async () => {
     const { left } = await workspace.moveLeaving(['/space/Work/Plan.md'], '/space/Work', false, true)
     expect(left).toEqual(['/space/Work/Plan.md'])
-    expect(gateNote.said).toBe('Plan is already there')
-    gateNote.dismiss()
+    expect(notice.now).toBe('Plan is already there')
+    notice.only()
   })
   test('carried from a space not in front, when the person answers no, leaves the whole cut', async () => {
     workspace.changeSpaces(() => [
@@ -964,7 +964,7 @@ describe('a PDF becomes the notebook that holds it', () => {
     files.set('/space/Broken.pdf', 'not a pdf')
     await workspace.openPdf('/space/Broken.pdf')
     expect(workspace.tabs).toEqual([])
-    expect(unread.shown).toBe(true)
+    expect(notice.now).toBe('That file could not be read')
   })
   test('a notebook renamed takes its paper with it', async () => {
     await workspace.bringIn([dropped('Week 1.pdf', '%PDF week')], '/space')

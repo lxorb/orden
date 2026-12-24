@@ -13,6 +13,8 @@ import {
   shownName,
 } from '../../platform/src/api'
 import { folderOfNote } from '../../tree/src/api'
+import { notice } from '../../ui-kit/src/api'
+import { failed } from './notices.svelte'
 
 export interface Retitles {
   readonly spaces: readonly { readonly root: string }[]
@@ -54,7 +56,6 @@ async function renamed(
     return true
   } catch (error) {
     log('warn', `rename: ${path} not renamed to ${name} - ${String(error)}`)
-    const { failed } = await import('./notices.svelte')
     failed.tell('Not done', again)
     return false
   }
@@ -62,6 +63,6 @@ async function renamed(
 export async function renameRow(ws: Retitles, path: string, name: string): Promise<void> {
   if (folderOfNote(ws.spaces, path)) {
     const refused = await retitle(ws, path, name)
-    if (refused) (await import('./notices.svelte')).gateNote.show(refused)
+    if (refused) notice.say(refused)
   } else await renamed(ws, path, name)
 }

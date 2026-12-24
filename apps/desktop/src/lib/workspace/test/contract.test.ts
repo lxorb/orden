@@ -28,7 +28,7 @@ vi.mock('../src/services', async (original) => {
     }),
   }
 })
-const { firstVisiting, notices, spaceMoving, spaceSets, titleOf, workspace } = await import('../src/api')
+const { failed, firstVisiting, spaceMoving, spaceSets, titleOf, workspace } = await import('../src/api')
 const { movingOf, spacesFor } = await spaceMoving()
 const HERE = join(import.meta.dirname, '..')
 const LIB = join(HERE, '..')
@@ -62,18 +62,13 @@ describe('the workspace', () => {
   })
 })
 describe('its notices', () => {
-  test('open through a door, and a failure told lingers until it is retried or dismissed', async () => {
-    const { failed, gateNote } = await notices()
+  test('keep a failure until it is retried', () => {
     let retried = 0
     failed.tell('Not moved', () => retried++)
     expect(failed.now?.words).toBe('Not moved')
     failed.again()
     expect(retried).toBe(1)
     expect(failed.now).toBe(null)
-    gateNote.show('Turned off')
-    expect(gateNote.said).toBe('Turned off')
-    gateNote.dismiss()
-    expect(gateNote.said).toBe(null)
   })
   test('the first visit is fresh only once seeded and until it is answered', async () => {
     const { firstVisit } = await firstVisiting()

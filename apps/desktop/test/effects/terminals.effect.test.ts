@@ -158,7 +158,7 @@ beforeEach(() => {
   shells.setRestoring(true)
   shells.forgetWays()
   shells.setAsksFirst(true)
-  busy.clear()
+  busy.troubles.only()
 })
 afterEach(async () => {
   workspace.tabs = []

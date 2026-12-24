@@ -1,6 +1,6 @@
-import { whenLoaded } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { chatsOn, explorerOn, passOn, timeOn } from '../../gates/src/api'
+import { notice } from '../../ui-kit/src/api'
 import type { TabKind } from '../../tab-kinds/src/api'
 import { workspace } from './workspace.svelte'
 
@@ -33,11 +33,7 @@ export function whenOn(gate: Gate, run: () => void = () => undefined, off: () =>
           else workspace.close(tab.id, false)
         }
         if (left) off()
-        else if (open.length)
-          whenLoaded(
-            () => import('./notices.svelte'),
-            ({ gateNote }) => gateNote.show(`${gate.name()} is turned off, so its tabs were closed`),
-          )
+        else if (open.length) notice.say(`${gate.name()} is turned off, so its tabs were closed`)
       })
     })
   })

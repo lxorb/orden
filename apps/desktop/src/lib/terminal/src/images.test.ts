@@ -25,7 +25,7 @@ function machine(where: (at: number) => string | Error): Source & { sizes: numbe
   }
 }
 beforeEach(() => {
-  busy.clear()
+  busy.troubles.only()
 })
 describe('pictures carried to another machine', () => {
   test('are their paths there, a space apart, quoted where a shell would split one', async () => {

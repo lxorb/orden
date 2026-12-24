@@ -96,7 +96,7 @@ beforeEach(async () => {
   workspace.tabs = []
   await workspace.writesSettled()
   disk.reset()
-  busy.clear()
+  busy.troubles.only()
   disk.folders.add('/space')
   world.meanwhile = null
   world.stored = 0
@@ -262,7 +262,7 @@ test('files dropped together are laid one below another, none over the last, and
 })
 test('a picture that finds the space full says so instead of vanishing', async () => {
   const { busy } = await import('../../ui-kit/src/api')
-  busy.clear()
+  busy.troubles.only()
   world.full = 1
   world.stored = 1
   const store = board()

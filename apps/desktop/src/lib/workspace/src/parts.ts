@@ -18,7 +18,6 @@ export const fetched = () =>
     import('./list-landing.svelte'),
     import('./moving-space'),
     import('./note-cover'),
-    import('./notices.svelte'),
     import('./outside.svelte'),
     import('./own-keys-moved'),
     import('./pane-moves'),

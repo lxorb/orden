@@ -48,7 +48,7 @@ function lockScreen(path: string) {
 }
 beforeEach(() => {
   owner.can = false
-  busy.clear()
+  busy.troubles.only()
   unlocks.lockAll()
   shown.push(mount(PromptSheet, { target: place(), intro: false }))
   flushSync()

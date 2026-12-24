@@ -4,7 +4,7 @@ import { CanvasStore } from '../../canvas/src/api'
 import { paperOf } from '@orden/markdown/pages'
 import { pageSizes } from '../../pdf/src/api'
 import { type NoteDoc, type Tab, UNTITLED, isDraft } from '../../documents/src/api'
-import { notices } from '../../workspace/src/api'
+import { unread } from '../../workspace/src/api'
 import { asDraft, paperNamed, paperOutside } from './from-pdf'
 import { stemOf } from '@orden/markdown/shown'
 
@@ -30,7 +30,6 @@ export async function draftPdf(ws: Drafts, from: string): Promise<Tab | null> {
   const opened = draftOf(ws, from)
   if (opened) return opened
   if (text === null) {
-    const { unread } = await notices()
     await unread.there(from)
     return null
   }

@@ -14,8 +14,7 @@ providePort('backend.web', {
   },
 })
 const { Sidebar } = await import('./api')
-const { notices, workspace } = await import('../../workspace/src/api')
-const { failed } = await notices()
+const { failed, workspace } = await import('../../workspace/src/api')
 HTMLElement.prototype.scrollIntoView = () => undefined
 document.elementsFromPoint = () => []
 let drawn: ReturnType<typeof mount>

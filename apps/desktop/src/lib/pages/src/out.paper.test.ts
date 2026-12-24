@@ -131,7 +131,7 @@ afterEach(() => {
   held.zipped = []
   held.printed = 0
   held.desktop = false
-  busy.clear()
+  busy.troubles.only()
 })
 describe('a sheet made from a paper, as a picture', () => {
   test('carries the paper’s page under its ink in an SVG', async () => {
@@ -178,7 +178,7 @@ describe('a paper locked by its owner', () => {
     expect(String(held.zipped[0]?.body)).not.toContain('<image')
     expect(String(held.zipped[0]?.body)).toContain('<path')
     expect(busy.trouble).toBe(WORD)
-    busy.clear()
+    busy.troubles.only()
     await exportPagesPng(out(paperNote()), undefined)
     expect(held.drawn[0]).not.toContain('<image')
     expect(busy.trouble).toBe(WORD)

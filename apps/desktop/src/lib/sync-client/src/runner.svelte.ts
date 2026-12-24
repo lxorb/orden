@@ -42,7 +42,8 @@ import type { Watched } from './watching'
 import { rooms, whoHere } from '../../collab/src/api'
 import { theme } from '../../theme/src/api'
 import * as Y from 'yjs'
-import { asking, type Held, type HeldAnswer, unsyncedToast } from './asking.svelte'
+import { unsynced } from './unsynced.svelte'
+import { asking, type Held, type HeldAnswer } from './asking.svelte'
 import {
   attach,
   attachPlane,
@@ -1842,7 +1843,7 @@ class Runner {
     if (this.told.has(key)) return
     this.told.add(key)
     log('warn', `sync2: ${path} is open as another kind than it syncs as`)
-    unsyncedToast(path.split(/[\\/]/).pop() ?? path)
+    unsynced.show(path.split(/[\\/]/).pop() ?? path)
   }
   private readonly said = new Map<string, string>()
   private outside(key: string, path: string, why: string) {
