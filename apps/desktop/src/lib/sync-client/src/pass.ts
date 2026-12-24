@@ -537,16 +537,13 @@ async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<number>
     const asked = new Map<string, Doc | null>()
     const anew = new Map<string, number>()
     for (const entry of batch) {
-      const doc = await core.doc(entry.id)
-      const want = wanted.get(entry.id)?.epoch
-      if (doc && want !== undefined && want !== doc.epoch) anew.set(entry.id, want)
-      const epoch = anew.get(entry.id) ?? doc?.epoch ?? want ?? 1
-      asked.set(entry.id, doc)
-      asking.push({
-        id: entry.id,
-        epoch,
-        sv: doc && !anew.has(entry.id) ? doc.confirmedSv() : EMPTY_SV,
-      })
+      const { id } = entry
+      const doc = await core.doc(id)
+      const epoch = wanted.get(id)?.epoch ?? doc?.epoch ?? 1
+      const other = doc !== null && epoch !== doc.epoch
+      if (other) anew.set(id, epoch)
+      asked.set(id, doc)
+      asking.push({ id, epoch, sv: doc && !other ? doc.confirmedSv() : EMPTY_SV })
     }
     const answer = pullResponseOf(await turn.ask('pull', { docs: asking, part: true }))
     if (!answer) throw new Error('the account answered the pull with something else')
@@ -676,33 +673,24 @@ async function pushDocs(turn: Turn): Promise<number> {
   const { core, space } = turn
   const due = [...space.entries.values()].filter((entry) => pushable(core, space, entry))
   let pushed = 0
-  let at = 0
-  while (at < due.length) {
+  while (due.length) {
     const going: PushDoc[] = []
     const docs = new Map<string, Doc>()
     let bytes = 0
-    while (at < due.length && going.length < PUSH_BATCH) {
-      const entry = due[at]
-      const doc = entry ? await core.doc(entry.id) : null
-      if (!doc) {
-        at += 1
-        continue
+    for (let entry = due[0]; entry && going.length < PUSH_BATCH; entry = due[0]) {
+      const doc = await core.doc(entry.id)
+      doc?.flush()
+      const out = doc?.outgoing(() => core.nextId('p'))
+      const size = out?.update.byteLength ?? 0
+      const large = size > MOST_UPDATE_BYTES
+      if (!large && going.length && bytes + size > PUSH_BYTES) break
+      due.shift()
+      if (large) {
+        doc?.land()
+        refusedAgain(core, space, entry, 'large')
       }
-      doc.flush()
-      const out = doc.outgoing(() => core.nextId('p'))
-      if (!out) {
-        at += 1
-        continue
-      }
-      if (out.update.byteLength > MOST_UPDATE_BYTES) {
-        at += 1
-        doc.land()
-        if (entry) refusedAgain(core, space, entry, 'large')
-        continue
-      }
-      if (going.length && bytes + out.update.byteLength > PUSH_BYTES) break
-      at += 1
-      bytes += out.update.byteLength
+      if (!doc || !out || large) continue
+      bytes += size
       docs.set(doc.id, doc)
       going.push({
         id: doc.id,
@@ -749,7 +737,7 @@ async function pushDocs(turn: Turn): Promise<number> {
         }
       } else {
         doc.land()
-        await newEpoch(core, space, entry, doc, one.epoch)
+        await newEpoch(turn, entry, doc, one.epoch)
       }
     }
     await turn.commit()
@@ -772,11 +760,10 @@ export async function readOnly(core: Core, space: SpaceState, entry: EntryRow, d
   })
   await project(core, space, entry, doc)
 }
-async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, epoch: number): Promise<void> {
+async function newEpoch(turn: Turn, entry: EntryRow, doc: Doc, epoch: number): Promise<void> {
+  const { core, space } = turn
   const asked = { docs: [{ id: doc.id, epoch, sv: EMPTY_SV }], part: true }
-  const reply = await core.world.account.ask('pull', asked, space.id)
-  const answer = reply === null ? null : pullResponseOf(reply)
-  const whole = answer?.docs.find((one) => one.id === doc.id)
+  const whole = pullResponseOf(await turn.ask('pull', asked))?.docs.find((one) => one.id === doc.id)
   if (!whole || !('update' in whole)) return
   const remote = fileOfUpdates(doc.shape, whole.update)
   const base = doc.baseAgainst(remote)
