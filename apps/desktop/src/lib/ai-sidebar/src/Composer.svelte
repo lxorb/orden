@@ -8,7 +8,7 @@
   import { untrack } from 'svelte'
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
-  import { Cross, DIVIDER, enterSends, menu, layer } from '../../ui-kit/src/api'
+  import { Cross, DIVIDER, enterSends, type IconNode, menu, layer } from '../../ui-kit/src/api'
   import { region, fly, samePath, withinSpace } from '../../platform/src/api'
   import { chooseFiles, Facts, Glyph, Lit, longPaste } from '../../ui-controls/src/api'
   import { links } from '../../link-index/src/api'
@@ -40,6 +40,11 @@
   import { CARET } from './paths'
   import { MODES, FIRST_MODE, type Mode, modeWord } from '../../ai-providers/src/api'
 
+  type Tip = Parameters<typeof shortcuts.tip>
+  const NEXT_MODE: Tip = ['Next mode', 'ai.mode']
+  const FULL: Tip = [
+    'Full permissions: nothing is asked or handed back to you, not even signing in, paying, sending or deleting',
+  ]
   let field = $state<HTMLTextAreaElement>()
   let caret = $state(0)
   let hushed = $state('')
@@ -230,55 +235,43 @@
     chat.chips = sentChips()
     chat.submit(around())
   }
-  function onKey(event: KeyboardEvent) {
+  const KEYS: readonly (readonly [string, () => void])[] = [
+    ['ai.mode', nextMode],
+    ['ai.model', () => (chat.popover = chat.popover === 'model' ? null : 'model')],
+    ['ai.effort', () => chat.setEffort('next')],
+    ['ai.steer', () => (chat.canSteer ? chat.steer() : void submit())],
+    ['ai.unfold', () => chat.toggleFolded()],
+    ['ai.new', () => chat.newThread()],
+  ]
+  function meantBy(event: KeyboardEvent): (() => void) | undefined {
+    const { key } = event
     if (rows.length) {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault()
-        lit.step(event.key)
-        return
-      }
-      if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
-        event.preventDefault()
-        pick(lit.at, event.key === 'Tab')
-        return
-      }
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        hushed = chat.text
-        return
-      }
+      if (key === 'ArrowDown' || key === 'ArrowUp') return () => lit.step(key)
+      if (key === 'Tab' || (key === 'Enter' && !event.shiftKey)) return () => pick(lit.at, key === 'Tab')
+      if (key === 'Escape') return () => (hushed = chat.text)
     }
-    const run = (action: () => void) => {
-      event.preventDefault()
-      event.stopPropagation()
-      action()
+    const bound = KEYS.find(([id]) => shortcuts.pressed(id, event))
+    if (bound) return bound[1]
+    if (shortcuts.pressed('ai.stop', event)) {
+      if (chat.popover) return () => (chat.popover = null)
+      if (chat.stoppable) return () => chat.stop()
     }
-    if (shortcuts.pressed('ai.mode', event)) return run(nextMode)
-    if (shortcuts.pressed('ai.model', event))
-      return run(() => (chat.popover = chat.popover === 'model' ? null : 'model'))
-    if (shortcuts.pressed('ai.effort', event)) return run(() => chat.setEffort('next'))
-    if (shortcuts.pressed('ai.steer', event)) return run(() => (chat.canSteer ? chat.steer() : void submit()))
-    if (shortcuts.pressed('ai.unfold', event)) return run(() => chat.toggleFolded())
-    if (shortcuts.pressed('ai.new', event)) return run(() => chat.newThread())
-    if (shortcuts.pressed('ai.stop', event) && (chat.stoppable || chat.popover)) {
-      return run(() => {
-        if (chat.popover) chat.popover = null
-        else chat.stop()
-      })
-    }
-    if (enterSends(event)) return run(() => void submit())
-    const empty = !chat.text.trim()
-    if (event.key === 'ArrowUp' && empty && !event.altKey && !event.ctrlKey && !event.metaKey)
-      return run(() => chat.startEdit())
-    if (event.key === 'Escape' && empty && head?.kept) {
-      if (event.timeStamp - escaped < 500) {
-        escaped = -Infinity
-        return run(() => chat.rewind())
+    if (enterSends(event)) return () => void submit()
+    if (chat.text.trim()) return
+    if (key === 'ArrowUp' && !event.altKey && !event.ctrlKey && !event.metaKey) return () => chat.startEdit()
+    if (key === 'Escape' && head?.kept)
+      return () => {
+        const twice = event.timeStamp - escaped < 500
+        escaped = twice ? -Infinity : event.timeStamp
+        if (twice) chat.rewind()
       }
-      escaped = event.timeStamp
-      return run(() => undefined)
-    }
+  }
+  function onKey(event: KeyboardEvent) {
+    const act = meantBy(event)
+    if (!act) return
+    event.preventDefault()
+    event.stopPropagation()
+    act()
   }
   function onInput() {
     caret = field?.selectionStart ?? 0
@@ -368,8 +361,9 @@
       checked: agent === one.name,
       run: () => openCodeAgents.choose(id, one.name),
     })
-    const builtIn = openCodeAgents.rows.filter((one) => one.name === 'build' || one.name === 'plan').map(row)
-    const own = openCodeAgents.rows.filter((one) => one.name !== 'build' && one.name !== 'plan').map(row)
+    const isBuiltIn = (one: { name: string }) => one.name === 'build' || one.name === 'plan'
+    const builtIn = openCodeAgents.rows.filter(isBuiltIn).map(row)
+    const own = openCodeAgents.rows.filter((one) => !isBuiltIn(one)).map(row)
     menu.show(event, own.length ? [...builtIn, DIVIDER, ...own] : builtIn, { title: 'Agent' })
   }
   function nextMode() {
@@ -432,6 +426,21 @@
 
 {#snippet remove(run: () => void)}
   <button class="drop" aria-label="Remove" title="Remove" onclick={run}><Cross small /></button>
+{/snippet}
+
+{#snippet picks(kind: string, word: string, icon: IconNode, tip: Tip, open: (event: MouseEvent) => unknown)}
+  <button
+    class={kind}
+    {@attach shortcuts.tip(...tip)}
+    aria-label={word}
+    aria-haspopup="menu"
+    onclick={(event) => void open(event)}
+    disabled={!head}
+  >
+    <Glyph node={icon} />
+    <span>{word}</span>
+    <Mark path={CARET} />
+  </button>
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -543,35 +552,9 @@
           onpaste={onPaste}></textarea>
         <div class="controls">
           <Tool label="Add" path="M6.5 2.5v8M2.5 6.5h8" round menu disabled={!head} onpress={plusMenu} />
-          <button
-            class="mode"
-            {@attach mode === 'full'
-              ? shortcuts.tip(
-                  'Full permissions: nothing is asked or handed back to you, not even signing in, paying, sending or deleting',
-                )
-              : shortcuts.tip('Next mode', 'ai.mode')}
-            aria-label={modeWord(mode)}
-            aria-haspopup="menu"
-            onclick={modeMenu}
-            disabled={!head}
-          >
-            <Glyph node={MODE_ICONS[mode]} />
-            <span>{modeWord(mode)}</span>
-            <Mark path={CARET} />
-          </button>
+          {@render picks('mode', modeWord(mode), MODE_ICONS[mode], mode === 'full' ? FULL : NEXT_MODE, modeMenu)}
           {#if openCode}
-            <button
-              class="mode agent"
-              {@attach shortcuts.tip(agentAbout || 'Agent')}
-              aria-label={agentName(agent)}
-              aria-haspopup="menu"
-              onclick={(event) => void agentMenu(event)}
-              disabled={!head}
-            >
-              <Glyph node={agentIcon(agent)} />
-              <span>{agentName(agent)}</span>
-              <Mark path={CARET} />
-            </button>
+            {@render picks('mode agent', agentName(agent), agentIcon(agent), [agentAbout || 'Agent'], agentMenu)}
           {/if}
           <span class="gap"></span>
           <Ring {next} />

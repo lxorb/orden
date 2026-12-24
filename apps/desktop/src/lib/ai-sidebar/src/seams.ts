@@ -8,19 +8,12 @@ export async function commandsFor(panel: Panel): Promise<readonly PanelCommand[]
 const bare = (word: string) => word.toLowerCase().replace(/-/g, '')
 export function matching(rows: readonly PanelCommand[], typed: string): PanelCommand[] {
   const want = bare(typed.trim())
-  const byName = rows.filter((one) => bare(one.name).startsWith(want))
-  const bySynonym = rows.filter(
-    (one) => !byName.includes(one) && one.synonyms.some((word) => bare(word).startsWith(want)),
-  )
-  const byWords = want
-    ? rows.filter(
-        (one) =>
-          !byName.includes(one) &&
-          !bySynonym.includes(one) &&
-          (one.description ?? '').split(/\s+/).some((word) => bare(word).startsWith(want)),
-      )
-    : []
-  return [...byName, ...bySynonym, ...byWords]
+  const starts = (word: string) => bare(word).startsWith(want)
+  const rankOf = (one: PanelCommand) => {
+    const words = want ? (one.description ?? '').split(/\s+/) : []
+    return [[one.name], one.synonyms, words].findIndex((among) => among.some(starts))
+  }
+  return [0, 1, 2].flatMap((rank) => rows.filter((one) => rankOf(one) === rank))
 }
 export function commandIn(text: string): { name: string; args: string } | null {
   const found = /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
