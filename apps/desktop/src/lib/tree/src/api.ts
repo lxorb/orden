@@ -20,7 +20,6 @@ export {
   entryAt,
   filesIn,
   pathsIn,
-  withComing,
   withEntry,
   withMove,
   withoutEntry,

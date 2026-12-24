@@ -16,7 +16,7 @@
       <Sweep />
     </div>
 
-    <p class="said orden-quiet">{arriving.said}</p>
+    <p class="said orden-quiet">Syncing</p>
 
     {#if arriving.stuck}
       <button type="button" transition:fade={{ duration: dur(130) }} onclick={() => arriving.settled()}>

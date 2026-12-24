@@ -42,7 +42,6 @@
   import { landsIn, dropTarget } from '../../tree/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { HERE, searching, sidebarPart, pressLoaded } from '@orden/contracts'
-  import { arriving } from '../../accounts/src/api'
   import { chatsShownIn, chatsUnreadIn, loadSharedSection, newSpace } from '../../spaces/src/api'
   import { panels, type Panel, type PanelSide } from '../../session/src/api'
   import {
@@ -624,7 +623,7 @@
               {/if}
               <Tree tree={listing} />
 
-              {#if !workspace.files.length && !arriving.coming.size && writes}
+              {#if !workspace.files.length && writes}
                 {#if phoneTabs}
                   {#await quietly(mascot()) then { Mascot }}
                     <div class="bare"><Mascot mood="bored" size={40} /><span>No notes yet</span></div>

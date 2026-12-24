@@ -1,11 +1,6 @@
 import type { Entry } from '@orden/contracts'
 import { folderOf, nameOf, samePath, within } from '../../platform/src/api'
 
-function under(base: string, path: string): boolean {
-  if (!path.startsWith(base)) return false
-  const next = path[base.length]
-  return base.endsWith('/') ? path.length > base.length : next === '/' || next === '\\'
-}
 function inFolder(tree: Entry, path: string, change: (children: Entry[]) => Entry[]): Entry {
   if (tree.path === path) return { ...tree, children: change([...tree.children]) }
   if (!path.startsWith(tree.path)) return tree
@@ -52,28 +47,6 @@ function rebased(entry: Entry, from: string, to: string): Entry {
     children: entry.children.map((child) => rebased(child, from, to)),
   }
 }
-export function withComing(tree: Entry, paths: readonly string[]): Entry {
-  let out = tree
-  for (const path of [...paths].sort()) {
-    if (!under(tree.path, path)) continue
-    if (entryAt(out, path)) continue
-    out = withFolders(out, folderOf(path))
-    out = withEntry(out, blank(path, false))
-  }
-  return out
-}
-function withFolders(tree: Entry, path: string): Entry {
-  if (!path || path === tree.path || entryAt(tree, path)) return tree
-  return withEntry(withFolders(tree, folderOf(path)), blank(path, true))
-}
-const blank = (path: string, isFolder: boolean): Entry => ({
-  name: nameOf(path),
-  path,
-  is_dir: isFolder,
-  modified: 0,
-  created: 0,
-  children: [],
-})
 export function withMove(tree: Entry, from: string, to: string): Entry {
   const entry = entryAt(tree, from)
   if (!entry || from === to) return tree

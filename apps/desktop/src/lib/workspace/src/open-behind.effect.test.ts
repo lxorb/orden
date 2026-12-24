@@ -6,7 +6,6 @@ vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
 const { serveWorkspace } = await import('./services')
-const { arriving } = await import('../../accounts/src/api')
 const ROOT = '/spaces/Work'
 const at = (name: string) => `${ROOT}/${name}`
 const scratched: string[] = []
@@ -52,12 +51,10 @@ test('what an agent opens behind leaves the tab in front, the pane, the space an
   await workspace.openEntry(at('Board.canvas'), { activate: false, beside: true })
   workspace.openPage('https://example.com/', 'behind')
   workspace.openUnsaved('note', 'words', undefined, opener, false)
-  arriving.listing([at('Coming.md')])
-  await workspace.openEntry(at('Coming.md'), { activate: false, beside: true })
   await workspace.openEntry(at('Scratch.md'), { activate: false, beside: true })
   flushSync()
   expect(view()).toEqual(before)
   expect(scratched).toEqual([])
-  expect(workspace.tabs.length).toBe(count + 6)
+  expect(workspace.tabs.length).toBe(count + 5)
   input.remove()
 })

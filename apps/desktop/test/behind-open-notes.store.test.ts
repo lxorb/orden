@@ -14,7 +14,6 @@ const IDEA = `${ROOT}/Idea.md`
 const NOTE = `${ROOT}/sub/Note.md`
 const OTHER = `${ROOT}/Other.md`
 const SHUT = `${ROOT}/sub/Shut.md`
-const COMING = `${ROOT}/Coming.md`
 let meanwhile: { on: string; path?: string | undefined; run: () => unknown } | null = null
 const during = (on: string, path: string | undefined, run: () => unknown) => (meanwhile = { on, path, run })
 const versions: string[] = []
@@ -36,7 +35,6 @@ await (await acrossStarting()).startAcross()
 const { links } = await import('../src/lib/link-index/src/api')
 await import('../src/lib/features')
 const { startup } = await import('../src/lib/launch/src/api')
-const { arriving } = await import('../src/lib/accounts/src/api')
 const TYPED = 'typed meanwhile '
 const FIRST = 'first\n\nsecond\n'
 const SPLIT = 'first\n\n'.length
@@ -103,17 +101,6 @@ describe('what is typed into an open note while it is written to stays, in the n
     expect([meanwhile, text(now)]).toEqual([null, TYPED + words])
     await workspace.writesSettled()
     expect(files.get(now)).toBe(TYPED + words)
-  })
-  test('opening it while sync still brings it', async () => {
-    arriving.listing([COMING])
-    await workspace.open(COMING)
-    files.set(COMING, '# Coming\n')
-    expect(workspace.documentAt(COMING)).toBeNull()
-    await workspace.arrived(COMING)
-    expect(text(COMING)).toBe('# Coming\n')
-    type(COMING)
-    await workspace.writesSettled()
-    expect(files.get(COMING)).toBe(`${TYPED}# Coming\n`)
   })
 })
 describe('a note whose words could not be kept as a version', () => {

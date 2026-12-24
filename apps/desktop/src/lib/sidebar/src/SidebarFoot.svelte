@@ -41,9 +41,7 @@
   </button>
 
   {#if arriving.showing}
-    <span class="coming" transition:fade={{ duration: dur(160) }} role="status" aria-live="polite">
-      {arriving.said}
-    </span>
+    <span class="coming" transition:fade={{ duration: dur(160) }} role="status" aria-live="polite">Syncing</span>
   {:else if account.unreached && !account.restoring}
     <span class="coming" role="status">Offline</span>
   {/if}

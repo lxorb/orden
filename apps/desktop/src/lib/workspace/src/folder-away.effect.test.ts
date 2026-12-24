@@ -173,19 +173,6 @@ test('a note whose folder does not answer gives nobody empty words for its file'
   expect(workspace.openNotes).toHaveLength(1)
   expect(await exported()).toBe(FILES[A])
 })
-test('a note sync has yet to fetch gives nobody empty words either', async () => {
-  const { arriving } = await import('../../accounts/src/api')
-  disk.files.delete(A)
-  arriving.listing([A])
-  await workspace.open(A)
-  expect(workspace.documents).toEqual([])
-  await givesNothing()
-  await workspace.arrived()
-  expect(workspace.active).toMatchObject({ path: A, coming: true })
-  putBack()
-  await workspace.arrived(A)
-  expect((await inFront())?.text).toBe(FILES[A])
-})
 test('a drawing that does not read stays a waiting tab once the windows talk to each other', async () => {
   await workspace.openEntry(PLAN)
   const broken = '{"nodes":[{"id":"a","type":"text","text":"precious"}],"edges":[],}'

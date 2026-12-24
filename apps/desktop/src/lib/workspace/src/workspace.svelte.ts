@@ -224,7 +224,6 @@ import {
   standsOpen,
   entryAt,
   filesIn,
-  withComing,
   withEntry,
   withMove,
   withoutEntry,
@@ -533,7 +532,7 @@ class Workspace {
   }
   private readTree = $state.raw<Entry | null>(null)
   private readonly diskTree = $derived(this.readTree && !spaces.isAnothers(this.readTree.path) ? this.readTree : null)
-  private readonly listed = $derived(pathsIn(this.diskTree && withComing(this.diskTree, [...arriving.coming])))
+  private readonly listed = $derived(pathsIn(this.diskTree))
   private readonly listedTree = $derived.by((): Entry | null =>
     this.diskTree && !this.treeOptions.showHidden ? withoutPictureFolders(this.diskTree) : this.diskTree,
   )
@@ -856,12 +855,12 @@ class Workspace {
   }
   readonly spaceFiles = new SpaceFiles(this)
   readonly shownTree = $derived.by((): Entry | null => {
-    const coming = this.tree && withComing(this.tree, [...arriving.coming])
-    if (!coming) return null
-    const root = this.activeSpace?.root ?? coming.path
+    const { tree } = this
+    if (!tree) return null
+    const root = this.activeSpace?.root ?? tree.path
     const archived = this.archive.keysOf(root)
     const listed = withoutRows(
-      coming,
+      tree,
       ({ path, is_dir }) =>
         (archived.size > 0 && archived.has(relativeTo(root, path))) ||
         (!is_dir && (isChatTarget(path) || this.inEssentials(path))),
@@ -875,7 +874,7 @@ class Workspace {
     return this.keptNotes.some((one) => samePath(one.path, at))
   }
   private readonly keptNotes = $derived.by(() => this.bookmarks.list.filter((one) => one.kind === 'note'))
-  readonly nothingToShow = $derived(arriving.showing && !this.spaces.length && !this.tree && !arriving.coming.size)
+  readonly nothingToShow = $derived(arriving.showing && !this.spaces.length && !this.tree)
   restored = $state(false)
   private restoring = false
   private spacesHeard: () => void = () => undefined
@@ -2252,7 +2251,6 @@ class Workspace {
     this.picked.keepIn(root)
     this.keepOpenRows(root)
     this.keepNaming()
-    arriving.prune((path) => !!this.entryAt(path))
     if (!samePath(links.rootOf(), root)) {
       unawaited(links.build(root))
       unawaited(
@@ -2436,7 +2434,7 @@ class Workspace {
     options: OpenHow & { blank?: boolean },
   ): NoteDoc | null {
     const found = read.kind === 'text' ? read.text : null
-    if (found === null && (arriving.coming.has(path) || keptAway.at(path))) {
+    if (found === null && keptAway.at(path)) {
       const waiting = this.document({
         kind: 'note',
         path,
@@ -3115,9 +3113,8 @@ class Workspace {
   private keepOpenRows(root: string) {
     const tree = this.tree
     if (!tree || !samePath(tree.path, root)) return
-    const listed = withComing(tree, [...arriving.coming])
     this.device.keepOpen(root, (path) => {
-      const entry = entryAt(listed, path)
+      const entry = entryAt(tree, path)
       if (!entry) return path
       return standsOpen(entry, () => true) ? entry.path : null
     })

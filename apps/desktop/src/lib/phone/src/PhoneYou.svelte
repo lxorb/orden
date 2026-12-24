@@ -9,7 +9,7 @@
 
 {#if arriving.showing}
   <span class="coming orden-one-line" transition:fade={{ duration: dur(160) }} role="status" aria-live="polite">
-    {arriving.said}
+    Syncing
   </span>
 {/if}
 <button

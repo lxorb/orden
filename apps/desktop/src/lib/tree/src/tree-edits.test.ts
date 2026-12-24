@@ -1,6 +1,6 @@
 import type { Entry } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import { entryAt, withComing, withEntry, withMove, withoutEntry, withoutRows } from './tree-edits'
+import { entryAt, withEntry, withMove, withoutEntry, withoutRows } from './tree-edits'
 import { orderedTree } from './tree-order'
 import { file, folder } from './entries'
 
@@ -69,37 +69,6 @@ test('finding a row at the top, deep down, and not at all', () => {
   expect(entryAt(root(), '/N/Deep/inner.md')?.path).toBe('/N/Deep/inner.md')
   expect(entryAt(root(), '/N/nope.md')).toBeNull()
   expect(entryAt(null, '/N/a.md')).toBeNull()
-})
-describe('rows for notes the account has named and not sent yet', () => {
-  test('bring their folders with them, however deep', () => {
-    expect(shape(withComing(root(), ['/N/Work/Q3/plan.md']))).toEqual([
-      '/N/Deep',
-      '/N/Deep/inner.md',
-      '/N/a.md',
-      '/N/c.md',
-      '/N/Work',
-      '/N/Work/Q3',
-      '/N/Work/Q3/plan.md',
-    ])
-  })
-  test('a note that has landed already is left exactly as it is', () => {
-    expect(shape(withComing(root(), ['/N/a.md']))).toEqual(shape(root()))
-  })
-  test('land under a Windows folder too, named the way a row is named', () => {
-    const disk = folder('C:\\Notes\\N', [file('C:\\Notes\\N\\a.md')])
-    const listed = withComing(disk, ['C:\\Notes\\N\\Work\\plan.md'])
-    expect(shape(listed)).toEqual(['C:\\Notes\\N\\a.md', 'C:\\Notes\\N\\Work', 'C:\\Notes\\N\\Work\\plan.md'])
-    expect(entryAt(listed, 'C:\\Notes\\N\\Work\\plan.md')?.name).toBe('plan.md')
-    expect(entryAt(listed, 'C:\\Notes\\N\\Work')?.name).toBe('Work')
-  })
-  test('a folder whose name only starts the same way is not the space', () => {
-    expect(shape(withComing(root(), ['/Nine/a.md']))).toEqual(shape(root()))
-  })
-  test('the same listing lands the same way whatever order it arrives in', () => {
-    const one = withComing(root(), ['/N/z.md', '/N/Work/b.md', '/N/b.md'])
-    const other = withComing(root(), ['/N/b.md', '/N/Work/b.md', '/N/z.md'])
-    expect(shape(one)).toEqual(shape(other))
-  })
 })
 describe('the two halves together', () => {
   test('a row appended to its folder is drawn in name order where nobody arranged one', () => {

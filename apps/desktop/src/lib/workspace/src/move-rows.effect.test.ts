@@ -14,7 +14,6 @@ vi.mock('../../platform/src/tauri', () =>
     },
   }),
 )
-const { arriving } = await import('../../accounts/src/api')
 const { workspace } = await import('./workspace.svelte')
 const { flatRows } = await import('../../tree/src/api')
 const { seen } = await import('../test/seen.svelte')
@@ -167,13 +166,6 @@ test('a row an undo shows stays there and chosen when the folder it left is rena
   expect(disk.files.has(at('Alpha.md'))).toBe(true)
   expect(rows()).toContain(at('Alpha.md'))
   expect(workspace.selection).toEqual([at('Alpha.md')])
-})
-test('a row whose words are still on the way can be chosen while it is listed', () => {
-  arriving.listing([at('Echo.md')])
-  workspace.select(at('Echo.md'))
-  expect([workspace.isSelected(at('Echo.md')), workspace.selection]).toEqual([true, [at('Echo.md')]])
-  arriving.reset()
-  expect([workspace.isSelected(at('Echo.md')), workspace.selection]).toEqual([false, []])
 })
 test('a listing asked for before a row came and answered late neither takes the row away nor its choice', async () => {
   const slowly = async () => {
