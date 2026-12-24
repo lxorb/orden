@@ -86,12 +86,12 @@ pub fn start(
     timeout: Duration,
     heard: impl Fn(Heard) + Send + 'static,
 ) -> io::Result<Running> {
-    launch(command, Some(input), Limit::Total(timeout), heard)
+    launch(command, Some(input), Limit::Total(timeout), move |_, one| heard(one))
 }
 pub fn open(
     command: Command,
     idle: Duration,
-    heard: impl Fn(Heard) + Send + 'static,
+    heard: impl Fn(&Running, Heard) + Send + 'static,
 ) -> io::Result<Running> {
     launch(command, None, Limit::Idle(idle), heard)
 }
@@ -99,7 +99,7 @@ fn launch(
     mut command: Command,
     input: Option<Vec<u8>>,
     limit: Limit,
-    heard: impl Fn(Heard) + Send + 'static,
+    heard: impl Fn(&Running, Heard) + Send + 'static,
 ) -> io::Result<Running> {
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let (mut child, family) = family::spawn(&mut command)?;
@@ -132,28 +132,31 @@ fn launch(
     let (done, waiting) = mpsc::channel::<()>();
     let watched = Arc::clone(&shared);
     orden_base::lane::aside(move || watch(&watched, &waiting, limit));
-    let reading = Arc::clone(&shared);
+    let running = Running(shared);
+    let reading = running.clone();
     orden_base::lane::aside(move || {
+        let shared = &reading.0;
         if let Some(stdout) = stdout {
-            let ending = Arc::clone(&reading);
+            let ending = Arc::clone(shared);
             let stdout = orden_base::printed::lapsing(stdout, move || ending.gone());
             lines(stdout, &|one| {
-                reading.spoken.store(true, Ordering::SeqCst);
-                heard(one);
+                shared.spoken.store(true, Ordering::SeqCst);
+                heard(&reading, one);
             });
         }
-        reading.input().take();
-        let code = family::reaped(&reading.child);
+        shared.input().take();
+        let code = family::reaped(&shared.child);
         let _ = done.send(());
         let err = err.map(orden_base::lane::Beside::join).unwrap_or_default();
-        heard(Heard::End(Ended {
+        let ended = Ended {
             code,
-            timed_out: reading.timed_out.load(Ordering::SeqCst),
-            stopped: reading.stopped.load(Ordering::SeqCst),
+            timed_out: shared.timed_out.load(Ordering::SeqCst),
+            stopped: shared.stopped.load(Ordering::SeqCst),
             err,
-        }));
+        };
+        heard(&reading, Heard::End(ended));
     });
-    Ok(Running(shared))
+    Ok(running)
 }
 fn writer(mut stdin: ChildStdin) -> mpsc::Sender<Vec<u8>> {
     let (sent, lines) = mpsc::channel::<Vec<u8>>();
@@ -277,7 +280,7 @@ mod tests {
              [ -e \"$GATE\" ] || echo late; cat",
         ]);
         let (sent, heard) = mpsc::channel();
-        let running = open(command, Duration::from_secs(30), move |one| {
+        let running = open(command, Duration::from_secs(30), move |_, one| {
             let _ = sent.send(one);
         })
         .unwrap();

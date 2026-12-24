@@ -10,9 +10,8 @@ use serde_json::{json, Value};
 
 use super::args::{codex_thread, with_token, Effort, Mode, Tool};
 use super::run::{self, Ended, Heard, Running};
-use super::say::{Image, Message, Say};
+use super::say::{Image, Message, Output, Say};
 
-pub type Output = Arc<dyn Fn(Message) + Send + Sync>;
 struct Route {
     output: Output,
     thread: Option<String>,
@@ -64,21 +63,11 @@ impl Host {
     ) -> io::Result<Self> {
         let waiting = HashMap::from([(0, Waiter::Init)]);
         let state = Arc::new(Mutex::new(State { next: 1, waiting, ..State::default() }));
-        let writer: Arc<Mutex<Option<Running>>> = Arc::default();
-        let heard_state = Arc::clone(&state);
-        let heard_writer = Arc::clone(&writer);
-        let running = run::open(command, idle, move |heard| {
-            let writer = heard_writer.held().clone();
-            match heard {
-                Heard::Line(line) => {
-                    if let Some(writer) = writer {
-                        heard_line(&heard_state, &writer, &line);
-                    }
-                }
-                Heard::End(ended) => ending(&heard_state, &ended),
-            }
+        let held = Arc::clone(&state);
+        let running = run::open(command, idle, move |running, heard| match heard {
+            Heard::Line(line) => heard_line(&held, running, &line),
+            Heard::End(ended) => ending(&held, &ended),
         })?;
-        *writer.held() = Some(running.clone());
         let hello = json!({
             "clientInfo": {
                 "name": "orden",
@@ -412,7 +401,7 @@ mod tests {
     fn unready() -> Host {
         let mut command = Command::new(std::env::current_exe().expect("this test"));
         command.arg("--list");
-        let running = run::open(command, Duration::from_secs(30), |_| {}).expect("started");
+        let running = run::open(command, Duration::from_secs(30), |_, _| {}).expect("started");
         Host { running, state: Arc::default(), orden: PathBuf::new(), folder: PathBuf::new() }
     }
     #[test]

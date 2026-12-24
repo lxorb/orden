@@ -79,6 +79,7 @@ fn picture(image: &Image) -> Result<(), String> {
 pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
+pub type Output = std::sync::Arc<dyn Fn(Message) + Send + Sync>;
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Message {
