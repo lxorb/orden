@@ -6,9 +6,9 @@ import { moveTargets } from '../../tree/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
 import { macNotes, todoistAccount } from './api'
 import { importDocument } from './document'
-import { folderNameFor, nameOfFormat } from './folder-name'
+import { folderNameFor } from './folder-name'
 import { keepPictures } from './pandoc-pictures'
-import { counts, type Counts, type FormatId, type ImportPlan } from './plan'
+import { counts, type Counts, folderOfFormat, type FormatId, type ImportPlan, isUnnamed } from './plan'
 import { detect, readAs } from './read'
 import { insideFolder, sourcesFrom, type Source } from './sources'
 import { safeName } from './names'
@@ -25,7 +25,7 @@ interface Fault {
   noAccess?: boolean
 }
 const unreadable = (error: unknown): Fault => ({ said: message(error, 'That export could not be read.') })
-const named = (plan: ImportPlan): Read => ({ plan, folder: nameOfFormat(plan.format), sources: [] })
+const named = (plan: ImportPlan): Read => ({ plan, folder: folderOfFormat(plan.format), sources: [] })
 class Importing {
   open = $state(false)
   stage = $state<Stage>('waiting')
@@ -172,8 +172,8 @@ class Importing {
       this.error = 'That import could not be written.'
       return
     }
-    const app = plan.format === 'todoist' ? 'Todoist' : nameOfFormat(plan.format)
-    const own = app !== 'Imported'
+    const app = folderOfFormat(plan.format) || 'Todoist'
+    const own = !isUnnamed(plan.format)
     const label = plan.format === 'todoist' ? 'my Todoist account' : own ? `my ${app} export` : 'the files I picked'
     this.open = false
     this.forget()
