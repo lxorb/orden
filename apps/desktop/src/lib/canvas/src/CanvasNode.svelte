@@ -499,9 +499,6 @@
     overflow: visible;
     overflow-wrap: anywhere;
   }
-  .node.grows > .page :global(> *) {
-    content-visibility: visible;
-  }
   .node.grows .editor,
   .node.grows .editor :global(.cm-editor),
   .node.grows .editor :global(.cm-scroller) {
