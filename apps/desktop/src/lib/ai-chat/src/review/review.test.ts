@@ -746,20 +746,38 @@ describe('a call made in the space in front, not the thread’s', () => {
     expect(fake.removed).toEqual(['/other/Made.md'])
     expect(fake.desk.fileOf('Made.md')).toBe('the reader’s own words')
   })
-  test('Redo makes a note again where it was, though its space was renamed since', async () => {
+  async function redoneAfter(change: (spaces: { id: string; name: string; root: string }[]) => void) {
     fake.desk = deskWith({})
     fake.desk.disk.set('/other/Made.md', 'the agent’s words')
     const thread = aThread()
     const said = '{"path":"Made.md","created":true,"space":"Other"}'
     await message(thread, 'make', [], tool('create_note', { path: 'Made' }, said))
-    await review.rewind(thread, 'make', 'notes', panelOf())
+    await review.rewind(thread, 'make', 'both', panelOf())
     const { workspace } = await import('../../../workspace/src/api')
-    const other = workspace.spaces.find((one) => one.id === 's2')
-    Object.assign(other ?? {}, { name: 'Renamed' })
-    await review.putBack(thread, panelOf())
-    Object.assign(other ?? {}, { name: 'Other' })
-    expect(fake.desk.disk.get('/other/Made.md')).toBe('the agent’s words')
-    expect(fake.desk.disk.has('/space/Made.md')).toBe(false)
+    const spaces = workspace.spaces as { id: string; name: string; root: string }[]
+    const before = spaces.map((one) => ({ ...one }))
+    change(spaces)
+    try {
+      await review.putBack(thread, panelOf())
+    } finally {
+      spaces.splice(0, spaces.length, ...before)
+    }
+    return { turns: thread.turns.length, notes: [...fake.desk.disk.keys()].filter((one) => one.endsWith('Made.md')) }
+  }
+  test('Redo makes a note again in its space, though that was renamed since', async () => {
+    const { notes } = await redoneAfter((spaces) => {
+      spaces.splice(1, 1, { id: 's2', name: 'Renamed', root: '/renamed' })
+    })
+    expect(notes).toEqual(['/renamed/Made.md'])
+  })
+  test('Redo says that a note stayed away whose space is gone, and puts the messages back', async () => {
+    busy.troubles.only()
+    const { notes, turns } = await redoneAfter((spaces) => {
+      spaces.splice(1, 1)
+    })
+    expect(notes).toEqual([])
+    expect(turns).toBe(2)
+    expect(busy.trouble).toBeTruthy()
   })
   test('Undo moves a note back where it was moved', async () => {
     fake.desk = deskWith({ 'B.md': 'x' })

@@ -10,12 +10,13 @@ async function moved(root: string, from: string, to: string): Promise<void> {
   const { movedIn } = await (await import('../../../automation/src/api')).automationMoving()
   await movedIn(root, from, to, true)
 }
-function rootOf({ space }: FileStep, thread: Pick<Thread, 'space'>): string {
+function spaceOf({ space }: FileStep, thread: Pick<Thread, 'space'>): { id: string; root: string } {
   const named = space ? spaceNamed(workspace.spaces, space) : undefined
-  const root = (named ?? workspace.spaces.find((one) => one.id === thread.space))?.root
-  if (!root) throw new Error('its space is not here')
-  return root
+  const found = named ?? workspace.spaces.find((one) => one.id === thread.space)
+  if (!found) throw new Error('its space is not here')
+  return found
 }
+const noteIn = (root: string, { path }: FileStep): string => insideSpace(root, notePath(path) ?? path)
 const unmade = new WeakSet()
 function deletion(path: string): Extract<FileAction, { kind: 'delete' }> | null {
   for (const action of [...workspace.undone.stack].reverse()) {
@@ -25,14 +26,14 @@ function deletion(path: string): Extract<FileAction, { kind: 'delete' }> | null 
   return null
 }
 const cameBackAt = new WeakMap<FileStep, string>()
-const tookAway = new WeakMap<FileStep, { path: string; words: string }>()
-async function unmake(change: FileStep, root: string): Promise<boolean | null> {
-  const path = insideSpace(root, notePath(change.path) ?? change.path)
+const tookAway = new WeakMap<FileStep, { space: string; words: string }>()
+async function unmake(change: FileStep, { id, root }: ReturnType<typeof spaceOf>): Promise<boolean | null> {
+  const path = noteIn(root, change)
   const words = await workspace.noteText(path).catch(() => null)
   if (words !== null) await workspace.remove(path, false).catch(() => undefined)
   if (!(await missingFrom(root, path))) return false
   if (words === null) return null
-  tookAway.set(change, { path, words })
+  tookAway.set(change, { space: id, words })
   const step = deletion(path)
   if (step) unmade.add(step)
   return true
@@ -52,8 +53,9 @@ async function restore(change: FileStep, path: string): Promise<boolean> {
 }
 export async function undoFile(change: FileStep, thread: Pick<Thread, 'space'>): Promise<boolean | null> {
   try {
-    const root = rootOf(change, thread)
-    if (change.kind === 'made') return await unmake(change, root)
+    const space = spaceOf(change, thread)
+    if (change.kind === 'made') return await unmake(change, space)
+    const { root } = space
     if (change.kind === 'trashed') return await restore(change, insideSpace(root, change.path))
     await moved(root, change.path, change.from)
     return true
@@ -63,15 +65,18 @@ export async function undoFile(change: FileStep, thread: Pick<Thread, 'space'>):
 }
 async function makeAgain(change: FileStep): Promise<boolean> {
   const took = tookAway.get(change)
-  if (!took || (await workspace.noteText(took.path).catch(() => null)) !== null) return false
-  if (!(await asked(() => writeIfAbsent(took.path, took.words)))) return false
-  await workspace.fileCame(took.path, 'file', null)
+  const space = workspace.spaces.find((one) => one.id === took?.space)
+  if (!took || !space) return false
+  const path = noteIn(space.root, change)
+  if ((await workspace.noteText(path).catch(() => null)) !== null) return false
+  if (!(await asked(() => writeIfAbsent(path, took.words)))) return false
+  await workspace.fileCame(path, 'file', null)
   await workspace.loadTree()
   return true
 }
 export async function redoFile(change: FileStep, thread: Pick<Thread, 'space'>): Promise<boolean> {
   if (change.kind === 'made') return makeAgain(change)
-  const root = rootOf(change, thread)
+  const { root } = spaceOf(change, thread)
   if (change.kind === 'moved') await moved(root, change.from, change.path)
   else await workspace.remove(cameBackAt.get(change) ?? insideSpace(root, change.path), false)
   return true
