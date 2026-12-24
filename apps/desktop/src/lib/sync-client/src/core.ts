@@ -15,6 +15,7 @@ import {
   unsureOf,
   rootKey,
   rootOf,
+  rootRow,
   keepingOf,
   keepKey,
   numbersKey,
@@ -181,6 +182,7 @@ export class Core {
       if (unsure) unsures.set(unsure.space, unsure.ids)
       const root = rootOf(row)
       if (root) roots.set(...root)
+      if (row.key.startsWith('root:')) core.owe('meta', row.key)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
       const sent = sentOf(row)
@@ -195,7 +197,7 @@ export class Core {
       }
       if (row.key === CLIENTS) core.generation = Number(row.value) || 0
       if (row.key === COUNTER) core.counter = Number(row.value) || 0
-      const wanted = wantedOf(row)
+      const wanted = root ? null : wantedOf(row)
       if (wanted) {
         const wants = core.wanted(wanted.space)
         for (const [id, one] of wanted.wanted) wants.set(id, one)
@@ -361,8 +363,7 @@ export class Core {
   }
   rootSeen(space: SpaceState, { rootId, left }: RootMark): void {
     Object.assign(space, { rootId, left })
-    const key = rootKey(space.id)
-    this.owe('meta', key, () => ({ key, value: left ? `${rootId}\n${left}` : rootId }))
+    this.owe('meta', rootKey(space.id), () => rootRow(space.id, { rootId, left }))
   }
   private rootsChanged = (): void => undefined
   private readonly followsRoots = createSubscriber((update) => {

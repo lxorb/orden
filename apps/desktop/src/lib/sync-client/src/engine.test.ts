@@ -26,7 +26,7 @@ import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import { put, scan, StoreError, type Change } from './store'
 import { wroteNow } from './project'
-import { type Doing, doingKey, GONE_KEPT, rootKey, wantedRow } from './records'
+import { type Doing, doingKey, GONE_KEPT, rootKey, rootRow, wantedOf, wantedRow } from './records'
 import { ChangedSince } from './world'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
@@ -70,7 +70,7 @@ async function device(
 ): Promise<Device> {
   const store = await seededStore(id, [
     ...noteRows(SPACE, ROOT, seeded, (note) => hash32(id, note)),
-    put('meta', { key: rootKey(SPACE), value: 'disk' }),
+    put('meta', rootRow(SPACE, { rootId: 'disk' })),
   ])
   const disk = new MemoryDisk()
   for (const { name, text } of seeded) disk.files.set(`${ROOT}/${name}`, text)
@@ -1442,11 +1442,7 @@ describe('a move to another space', () => {
     const here = await device()
     here.engine.stop()
     const writing = here.store.open()
-    await writing.write([
-      put('spaces', spaceRow(WORK, WORK_ROOT)),
-      put('meta', wantedRow(WORK, new Map())),
-      put('meta', { key: rootKey(WORK), value: 'disk' }),
-    ])
+    await writing.write([put('spaces', spaceRow(WORK, WORK_ROOT)), put('meta', rootRow(WORK, { rootId: 'disk' }))])
     await writing.cleanExit(true)
     await here.launch()
     here.online = false
@@ -1812,6 +1808,11 @@ describe('the folder watcher', () => {
     await here.engine.pass(SPACE)
     stop()
     expect(await textOn(here.account, PLAN)).toBe('never read mk1z')
+  })
+  test('keeps what it saw of a folder in a row that v0.23.4 takes for its own and drops with its first commit (lxorb/orden-issues#2848)', () => {
+    const row = rootRow(SPACE, { rootId: 'drive', left: 'other' })
+    expect(row.key).toBe(`want:${SPACE}`)
+    expect(wantedOf(row)).toEqual({ space: SPACE, wanted: new Map() })
   })
   test('writes a file that v0.23.4 left behind its note (lxorb/orden-issues#2826)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -2783,15 +2784,10 @@ describe('the root a space was last seen in', () => {
       await made.launch()
       expect(space().rootId).toBe(rootId)
     }
-    made.engine.core.owe('meta', rootKey(SPACE), () => ({ key: rootKey(SPACE), value: '' }))
-    await made.engine.core.commit()
-    made.engine.stop()
-    await made.launch()
-    expect(space().rootId, 'as written by an earlier version').toBe(UNTOLD_ROOT)
     made.engine.core.forgetSpace(SPACE)
     await made.engine.core.commit()
     const [meta] = await made.engine.store.read([scan('meta')])
-    expect(meta.map((row) => row.key)).not.toContain(`root:${SPACE}`)
+    expect(meta.map((row) => row.key)).not.toContain(rootKey(SPACE))
   })
 })
 describe('changes from another device to a space whose folder is not there', () => {
@@ -3091,7 +3087,7 @@ describe('a change to the disk is written down before it is made (lxorb/orden-is
     const store = here.store.open()
     await store.write([
       put('spaces', { space_id: 'other', root: '/away', cursor: 0, role: 'owner', store: null }),
-      put('meta', { key: rootKey('other'), value: 'disk' }),
+      put('meta', rootRow('other', { rootId: 'disk' })),
       put('meta', { key: doingKey('other', ':New'), value: '{"t":"make","to":"New"}' }),
     ])
     const look = here.disk.look.bind(here.disk)

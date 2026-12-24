@@ -7,6 +7,7 @@ import type { RootDisk } from './root-disk'
 import { noteOf } from '../test/note-of'
 import { firstPass, freshDevice, mirrorsFrom, restarted, saidIn, type V1Space } from '../test/sim-device'
 import { watchFolders } from './api'
+import { rootKey } from './records'
 
 const LOCAL = 'local-1'
 
@@ -630,7 +631,7 @@ describe('a root that was never written down, as after the update,', () => {
     const one = await world(NAMES, device)
     expect(await firstPass(one.engine().core, one.space(), null)).toBe(true)
     await one.pass()
-    if (!recorded) one.engine().core.owe('meta', 'root:sim')
+    if (!recorded) one.engine().core.owe('meta', rootKey('sim'))
     await one.engine().core.commit()
     at.refuses = refuses
     await one.restart()
