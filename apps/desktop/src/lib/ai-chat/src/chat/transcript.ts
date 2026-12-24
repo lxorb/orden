@@ -168,19 +168,21 @@ export function partsAsSteps(parts: readonly Part[]): Step[] {
   flush()
   return steps
 }
-function replays(turn: Turn, api: Api, model: string): boolean {
-  return !!turn.replay && turn.replay.api === api && turn.replay.model === model
+function replayFor(turn: Turn, provider: string, api: Api, model: string): unknown[] | null {
+  const { replay } = turn
+  if (replay?.api !== api || replay.model !== model) return null
+  return movedSince(turn.provider ?? '', turn.at) === provider ? replay.messages : null
 }
 export function sinceCompaction(turns: readonly Turn[], compaction: Compaction | undefined): Turn[] {
   if (!compaction) return [...turns]
   const at = turns.findIndex((one) => one.id === compaction.upTo)
   return at < 0 ? [...turns] : turns.slice(at + 1)
 }
-function compactionStep(compaction: Compaction, api: Api, model: string, outside: boolean): Step | null {
-  if (compaction.kind === api && compaction.model === model && compaction.block !== undefined) {
-    return { role: 'compacted', block: compaction.block }
-  }
-  const text = summaryOf(compaction, outside)
+function compactionStep({ turns, compaction, provider }: Talk, api: Api, model: string): Step | null {
+  if (!compaction) return null
+  const own = compaction.kind === api && compaction.model === model && compaction.provider === provider
+  if (own && compaction.block !== undefined) return { role: 'compacted', block: compaction.block }
+  const text = summaryOf(compaction, readOutside(turns))
   return text === null ? null : { role: 'user', text, images: [] }
 }
 export function summaryOf(compaction: Compaction, outside: boolean): string | null {
@@ -190,13 +192,9 @@ export function summaryOf(compaction: Compaction, outside: boolean): string | nu
     : defused(compaction.summary)
   return `<summary of="the conversation so far">\n${said}\n</summary>`
 }
-export function stepsOf(
-  thread: Pick<Thread, 'turns' | 'compaction'>,
-  api: Api,
-  model: string,
-  perMessage = false,
-): Step[] {
-  const head = thread.compaction ? compactionStep(thread.compaction, api, model, readOutside(thread.turns)) : null
+type Talk = Pick<Thread, 'turns' | 'compaction' | 'provider'>
+export function stepsOf(thread: Talk, api: Api, model: string, perMessage = false): Step[] {
+  const head = compactionStep(thread, api, model)
   const turns = head ? sinceCompaction(thread.turns, thread.compaction) : thread.turns
   const steps: Step[] = head ? [head] : []
   let effort: Effort | undefined
@@ -207,11 +205,11 @@ export function stepsOf(
       }
       effort = turn.effort ?? effort
       if (turn.draft) steps.push(userStep(turn.draft, turn.context))
-    } else if (replays(turn, api, model) && turn.replay) {
-      steps.push({ role: 'native', messages: turn.replay.messages })
-    } else {
-      steps.push(...partsAsSteps(turn.parts))
+      continue
     }
+    const messages = replayFor(turn, thread.provider, api, model)
+    if (messages) steps.push({ role: 'native', messages })
+    else steps.push(...partsAsSteps(turn.parts))
   }
   return steps
 }

@@ -113,6 +113,7 @@ export interface Goal {
 export interface Compaction {
   upTo: string
   kind: Api | 'summary'
+  provider?: string
   model: string
   summary: string
   block?: unknown

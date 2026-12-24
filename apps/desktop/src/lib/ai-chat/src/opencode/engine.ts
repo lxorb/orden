@@ -6,6 +6,7 @@ import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approval
 import type { Setup } from '../chat/engine'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { errorText, halted, modelTurn, openTurn, penOf, userStep } from '../chat/transcript'
+import { spend } from '../chat/usage'
 import { agentOf as grantOf } from '../review/changes'
 import { openCodeSessions } from './sessions.svelte'
 

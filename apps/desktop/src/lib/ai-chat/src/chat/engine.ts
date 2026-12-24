@@ -42,6 +42,7 @@ import {
   penOf,
   stepsOf,
   type Step,
+  userStep,
   youTurn,
 } from './transcript'
 import { added, estimate, shouldCompact, spend } from './usage'
@@ -148,6 +149,7 @@ export function createApiEngine(setup: Setup): Engine {
     let steps: Step[] = stepsOf(
       {
         turns: thread.turns.slice(0, -1),
+        provider: provider.id,
         ...(thread.compaction ? { compaction: thread.compaction } : {}),
       },
       api,
@@ -224,7 +226,7 @@ export function createApiEngine(setup: Setup): Engine {
       thread.compaction = { ...made, upTo: upTo.id }
       if (spent) spend(thread, spent)
       steps = [
-        ...stepsOf({ turns: before, compaction: thread.compaction }, api, model.id, perMessage),
+        ...stepsOf({ ...thread, turns: before, provider: provider.id }, api, model.id, perMessage),
         { role: 'user', text: GO_ON, images: [] },
       ]
       addedNow = []
@@ -286,7 +288,7 @@ export function createApiEngine(setup: Setup): Engine {
           steps = [...steps, { role: 'native', messages: addedNow }]
           for (const text of steered) {
             const said = pen.begin(youTurn(thread, { text, attachments: [] }, { steered: true }))
-            steps = [...steps, ...stepsOf({ turns: [said] }, api, model.id)]
+            if (said.draft) steps = [...steps, userStep(said.draft)]
           }
           addedNow = []
           used = null
