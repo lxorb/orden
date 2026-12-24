@@ -4,6 +4,7 @@ import { oneWriteAt, Windows } from '../../platform/src/windows'
 import { NoteDoc } from '../../documents/src/api'
 import { Across, type Desk, relaySignOut } from './across'
 import type { FileOp } from '../../file-ops/src/api'
+import type { End } from '../../accounts/src/api'
 
 vi.mock('../../platform/src/log', () => ({ log: vi.fn() }))
 function fakeLocks(): LockManager {
@@ -1005,6 +1006,17 @@ describe('a space made in another window', () => {
   })
 })
 describe('leaving the account in one window (lxorb/orden-issues#2175)', () => {
+  test.each([
+    ['told', { kept: false, accountGone: false, pressed: true }],
+    ['deleted', { kept: true, accountGone: true, pressed: true }],
+    ['expired', { kept: false, accountGone: false, pressed: false }],
+  ] as const)('is said as %s in the words a tab of an older version reads', async (how, words) => {
+    const say = vi.fn()
+    const here = anAccount()
+    relaySignOut(here, { say, hear: () => () => undefined })
+    await here.signOut(how)
+    expect(say).toHaveBeenCalledWith('signed-out', words)
+  })
   function anAccount() {
     type Clear = Parameters<Parameters<typeof relaySignOut>[0]['forgetWithSession']>[0]
     const hooks: Clear[] = []
@@ -1012,9 +1024,9 @@ describe('leaving the account in one window (lxorb/orden-issues#2175)', () => {
     return {
       left,
       forgetWithSession: (clear: Clear) => void hooks.push(clear),
-      signOut: (how: 'told' | 'deleted' | 'expired') => {
+      signOut: (how: End) => {
         left.push(how)
-        for (const clear of hooks) clear(how === 'deleted', how === 'deleted', 'a', how !== 'expired')
+        for (const clear of hooks) clear(how)
         return Promise.resolve()
       },
     }

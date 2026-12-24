@@ -30,6 +30,7 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {
+    forgetWithSession: () => undefined,
     get signedIn() {
       return signedIn
     },

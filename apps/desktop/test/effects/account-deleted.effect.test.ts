@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import DeleteAccount from '../../src/lib/accounts-ui/src/DeleteAccount.svelte'
-import { leavingNow } from '../../src/lib/accounts-ui/src/leaving'
+import { leavingNow } from '../../src/lib/accounts/src/api'
 import { account } from '../../src/lib/accounts/src/account.svelte'
 import { warmCalls } from '../../src/lib/accounts/src/client'
 import type { RemoteSpace } from '../../src/lib/accounts/src/routes'

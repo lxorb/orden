@@ -116,31 +116,31 @@ describe('the places in a shared space', () => {
 describe('what a module keeps for an account', () => {
   test('is let go of when another account arrives in place, as on sign-out, and kept for the same account', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
-    const cleared: boolean[] = []
-    account.forgetWithSession((kept) => cleared.push(kept))
+    const cleared: string[] = []
+    account.forgetWithSession((how) => cleared.push(how))
     const ada = { id: 'ua', email: 'ada@example.org', name: 'Ada' }
     await account.arrive('first', { user: ada })
     await account.arrive('again', { user: ada })
     expect(cleared).toEqual([])
     await account.arrive('other', { user: { id: 'ub', email: 'bo@example.org', name: 'Bo' } })
-    expect(cleared).toEqual([false])
+    expect(cleared).toEqual(['expired'])
     await account.signOut()
-    expect(cleared).toEqual([false, false])
+    expect(cleared).toEqual(['expired', 'told'])
     expect(account.signedIn).toBe(false)
     vi.unstubAllGlobals()
   })
-  test('is told whether what is here is kept, whether the account itself is gone, which only deleting it says, and which account it was (lxorb/orden-issues#2158, #2175)', async () => {
+  test('is told how it ended, a deleted account only by deleting it, and which account it was (lxorb/orden-issues#2158, #2175)', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
-    const told: [boolean, boolean, string | null][] = []
-    account.forgetWithSession((kept, accountGone, user) => told.push([kept, accountGone, user]))
+    const told: [string, string | null][] = []
+    account.forgetWithSession((how, user) => told.push([how, user]))
     const ada = { id: 'ua', email: 'ada@example.org', name: 'Ada' }
     for (const how of ['told', 'deleted'] as const) {
       await account.arrive(how, { user: ada })
       await account.signOut(how)
     }
     expect(told).toEqual([
-      [false, false, 'ua'],
-      [true, true, 'ua'],
+      ['told', 'ua'],
+      ['deleted', 'ua'],
     ])
     vi.unstubAllGlobals()
   })
