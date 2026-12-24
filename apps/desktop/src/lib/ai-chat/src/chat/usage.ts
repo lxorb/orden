@@ -66,9 +66,10 @@ export function added(before: Usage, after: Usage): Usage {
   }
 }
 type Spent = Pick<Usage, 'input' | 'cached' | 'output' | 'cost'>
-export function spend(thread: Pick<Thread, 'spent' | 'goal'>, usage: Spent): void {
+export function spend(thread: Pick<Thread, 'spent' | 'goal'>, usage: Spent, on: 'answer' | 'compaction'): void {
   const { goal } = thread
-  if (goal?.state === 'pursuing') goal.tokens += usage.output + Math.max(0, usage.input - usage.cached)
+  if (on === 'answer' && goal?.state === 'pursuing')
+    goal.tokens += usage.output + Math.max(0, usage.input - usage.cached)
   const before = thread.spent ?? { input: 0, output: 0 }
   const cost = (before.cost ?? 0) + (usage.cost ?? 0)
   thread.spent = {
