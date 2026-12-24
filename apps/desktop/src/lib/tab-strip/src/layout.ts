@@ -184,13 +184,10 @@ export function keptWidths(
   tabs: readonly (Sized & { id: string })[],
   kept: ReadonlyMap<string, number>,
 ): number[] | null {
-  const widths: number[] = []
-  for (const tab of tabs) {
-    const width = kept.get(tab.id)
-    if (width === undefined) return null
-    widths.push(tab.active && !tab.icon ? Math.max(width, WIDTH.active) : width)
-  }
-  return widths
+  const ids = tabs.map((one) => one.id)
+  const left = [...kept].filter(([id]) => ids.includes(id))
+  if (left.map(([id]) => id).join() !== ids.join()) return null
+  return left.map(([, width], at) => (tabs[at]?.active && !tabs[at].icon ? Math.max(width, WIDTH.active) : width))
 }
 export function worthKeeping(tabs: readonly Sized[], room: number | null): boolean {
   if (room === null) return false

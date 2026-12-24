@@ -112,8 +112,7 @@
   let strip = $state<HTMLElement>()
   let whole = $state(0)
   let stripWidth = $state(0)
-  let live = $state(false)
-  let resizing = $state(false)
+  let still = $state(true)
   const flush = $derived(flushStart(paneId))
   const lead = $derived(flush ? 0 : LEAD)
   const linkable = $derived(twinned && besideFront(whole, lead, LINK))
@@ -197,8 +196,9 @@
     })
     return twins(looks)
   })
+  const kept = $derived(closing?.widths ? keptWidths(sized, closing.widths) : null)
   const widths = $derived.by(() => {
-    const shared = (closing?.widths ? keptWidths(sized, closing.widths) : null) ?? widthsFor(sized, room)
+    const shared = kept ?? widthsFor(sized, room)
     const at = opened === null ? -1 : sized.findIndex((one) => one.id === opened)
     return at < 0 ? shared : widened(shared, at, room, sized[at]?.fit)
   })
@@ -283,17 +283,10 @@
       top: () => (strip?.getBoundingClientRect().top ?? 0) + TOP,
     }),
   )
-  $effect(() => {
-    closing?.still(sized.map((one) => one.id))
-  })
   $effect.pre(() => {
     if (stripWidth <= 0) return
-    if (!untrack(() => live)) {
-      requestAnimationFrame(() => (live = true))
-      return
-    }
-    resizing = true
-    const frame = requestAnimationFrame(() => (resizing = false))
+    still = true
+    const frame = requestAnimationFrame(() => (still = false))
     return () => cancelAnimationFrame(frame)
   })
   let scrolled = 0
@@ -307,11 +300,11 @@
       const left = revealed(scrolled, stripWidth, span, box.x, box.x + box.width + lead + LEAD)
       if (Math.abs(left - scrolled) < 1) return
       scrolled = left
-      node.scrollTo({ left, behavior: stillness() || resizing ? 'instant' : 'smooth' })
+      node.scrollTo({ left, behavior: stillness() || still ? 'instant' : 'smooth' })
     })
   })
   function closeTab(tab: Tab, by: 'mouse' | 'touch' | null) {
-    if (by && worthKeeping(sized, room)) {
+    if (by && !kept && worthKeeping(sized, room)) {
       closing?.hold(
         new Map(sized.map((one, at) => [one.id, widths[at] ?? 0])),
         by,
@@ -616,7 +609,7 @@
       menu: (row, at) => row.dispatchEvent(at),
     }}
     class:quiet
-    class:live={live && !resizing}
+    class:live={!still}
     class:moving={drag.on}
     class:bare
     class:flush

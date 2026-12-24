@@ -5,7 +5,7 @@ export class ClosingWidths {
   widths = $state<ReadonlyMap<string, number> | null>(null)
   private letGoOfListeners: (() => void) | null = null
   hold(widths: ReadonlyMap<string, number>, by: 'mouse' | 'touch', rect: () => Rect | null) {
-    if (this.widths) return
+    this.letGo()
     this.widths = widths
     if (by === 'touch') {
       const timer = setTimeout(() => this.letGo(), TOUCH_HOLD)
@@ -23,10 +23,6 @@ export class ClosingWidths {
       window.removeEventListener('pointermove', moved)
       document.documentElement.removeEventListener('pointerleave', left)
     }
-  }
-  still(order: readonly string[]) {
-    const kept = [...(this.widths?.keys() ?? [])].filter((id) => order.includes(id))
-    if (this.widths && kept.join() !== order.join()) this.letGo()
   }
   letGo() {
     this.letGoOfListeners?.()

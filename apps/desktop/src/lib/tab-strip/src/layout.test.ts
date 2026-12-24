@@ -224,17 +224,18 @@ describe('closing tabs with the pointer', () => {
     const kept = new Map([['a', 20]])
     expect(keptWidths([{ id: 'a', icon: false, active: true }], kept)).toEqual([WIDTH.active])
   })
-  test('and a tab that was not there ends it', () => {
-    const kept = new Map([['a', 120]])
-    expect(
-      keptWidths(
-        [
-          { id: 'a', icon: false, active: false },
-          { id: 'new', icon: false, active: true },
-        ],
-        kept,
-      ),
-    ).toBeNull()
+  test('and a tab that was not there, or one that moved, ends it', () => {
+    const kept = new Map([
+      ['a', 120],
+      ['b', 120],
+    ])
+    for (const ids of [
+      ['a', 'new'],
+      ['b', 'a'],
+    ]) {
+      const now = ids.map((id) => ({ id, icon: false, active: id === 'a' }))
+      expect(keptWidths(now, kept)).toBeNull()
+    }
   })
   test('until the pointer is forty below the strip or sixty past its end', () => {
     expect(near(rect, 400, 38 + 40)).toBe(true)
