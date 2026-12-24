@@ -902,26 +902,26 @@ class Links {
       .filter((one) => one.length >= 2)
     if (!written.length) return []
     const linked = new Set(this.backlinks(path).map((reference) => `${reference.path}\0${reference.line}`))
-    const found = await Promise.all(written.map((one) => heldBy(root, one, MOST_MENTIONS)))
     const needles = written.map(sought)
-    const seen: string[] = []
-    return found
-      .flat()
-      .map((hit) => ({
-        path: within(root, hit.path) ?? hit.path,
-        name: hit.name,
-        line: hit.line,
-        text: hit.text,
-      }))
-      .filter((hit) => hit.path !== relative)
-      .filter((hit) => !linked.has(`${hit.path}\0${hit.line}`))
-      .filter((hit) => needles.some((needle) => standsAlone(sought(prose(hit.text)), needle)))
-      .filter((hit) => {
-        const key = `${hit.path}\0${hit.line}`
-        if (seen.includes(key)) return false
-        seen.push(key)
-        return true
+    const { shownWhole } = await import('@orden/scan/search/match')
+    const lineOf = async ({ path: at, line, text }: Reference) =>
+      (shownWhole(text) || !isMarkdownPath(at) ? null : (await this.readNote(at))?.split('\n')[line]) ?? text
+    for (let most = MOST_MENTIONS; ; most *= 4) {
+      const found = await Promise.all(written.map((one) => heldBy(root, one, most)))
+      const others = found.flat().flatMap(({ path: at, name, line, text }): [string, Reference][] => {
+        const place = within(root, at) ?? at
+        const key = `${place}\0${line}`
+        return place === relative || linked.has(key) ? [] : [[key, { path: place, name, line, text }]]
       })
+      const once = Object.values(Object.fromEntries(others))
+      const said = await Promise.all(once.map(async (one) => ({ one, words: await lineOf(one) })))
+      const rows = said.flatMap(({ one, words }) => {
+        const folded = sought(prose(words))
+        return needles.some((needle) => standsAlone(folded, needle)) ? [one] : []
+      })
+      if (rows.length >= MOST_MENTIONS || found.every((hits) => hits.length < most))
+        return rows.slice(0, MOST_MENTIONS * written.length)
+    }
   }
   async retarget(
     from: string,
