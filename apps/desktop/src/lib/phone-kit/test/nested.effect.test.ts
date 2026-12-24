@@ -13,12 +13,21 @@ function touched(kind: string, target: Element, x: number): void {
   Object.assign(event, { touches: kind === 'touchend' ? [] : [touch] })
   target.dispatchEvent(event)
 }
-function swiped(target: Element, from = 100): void {
+function dragged(target: Element, from = 100): void {
   document.elementFromPoint = () => target
   touched('touchstart', target, from)
   touched('touchmove', target, from + 40)
   touched('touchmove', target, from + 180)
+}
+function swiped(target: Element, from = 100): void {
+  dragged(target, from)
   touched('touchend', target, from + 180)
+}
+async function phoneBack(): Promise<void> {
+  const heard = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
+  history.back()
+  await heard
+  flushSync()
 }
 beforeEach(() => {
   closed = []
@@ -57,10 +66,7 @@ describe('a page pushed over a pushed page', () => {
   test("goes back on the phone's Back, the topmost first, and one that turned into another page goes back again", async () => {
     vi.useRealTimers()
     for (const count of [1, 2, 3, 4]) {
-      const heard = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
-      history.back()
-      await heard
-      flushSync()
+      await phoneBack()
       expect(closed).toEqual(['inner', 'outer', 'below', 'below'].slice(0, count))
     }
   })
@@ -79,6 +85,32 @@ describe('a page pushed over a pushed page', () => {
     swiped(first)
     await elapse(600)
     expect(closed).toEqual(['inner', 'outer'])
+  })
+  test("goes back once when the phone's Back comes while a swipe still settles, and the next page swipes too", async () => {
+    vi.useRealTimers()
+    await phoneBack()
+    await phoneBack()
+    const below = at('[data-pushed="below"] [data-phone-header]')
+    if (!below) throw new Error('the page below is not drawn')
+    swiped(below)
+    await phoneBack()
+    await new Promise((done) => setTimeout(done, 450))
+    expect(closed).toEqual(['inner', 'outer', 'below'])
+    swiped(below)
+    await vi.waitFor(() => expect(closed).toEqual(['inner', 'outer', 'below', 'below']))
+  })
+  test('stays when the phone takes the finger away, and settles when the row under the finger is gone', async () => {
+    const [second, own] = [at('[data-second]'), at('[data-own]')]
+    if (!second || !own) throw new Error('the inner page is not drawn')
+    dragged(second)
+    touched('touchcancel', second, 280)
+    await elapse(600)
+    expect(closed).toEqual([])
+    dragged(second)
+    second.remove()
+    touched('touchend', second, 280)
+    await elapse(600)
+    expect(closed).toEqual(['inner'])
   })
   test('leaves a swipe to a row that moves sideways itself, but not one from the edge', async () => {
     const own = at('[data-own]')
