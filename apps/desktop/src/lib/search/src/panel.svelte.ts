@@ -11,7 +11,7 @@ import { type Ended, endedAs, isEmpty, parseQuery, phrased } from '@orden/scan/s
 import { type SearchOrdering, type SearchSort, type SyncFileOp, whenPortProvided, pressLoaded } from '@orden/contracts'
 import { asWritten, selectedWords } from './seed'
 import { searchSpace } from './space'
-import { isMarkdownPath, isRecord, Kept, movedTo, whenQuiet, within } from '../../platform/src/api'
+import { isMarkdownPath, isRecord, Kept, movedTo, whenQuiet, within, quietly } from '../../platform/src/api'
 
 const WAIT = 140
 const MOST = 200
@@ -138,7 +138,7 @@ class Search {
     if (!this.asks || root === undefined) return
     if (this.anew) this.skipped.clear()
     this.anew = false
-    const ended = await this.walk(root, round).catch((): Ended => 'unread')
+    const ended = (await this.walk(root, round).catch(quietly)) ?? 'unread'
     if (round !== this.round) return
     this.ended = ended
     this.running = false

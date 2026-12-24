@@ -579,15 +579,15 @@ export async function webInvoke<T>(command: string, args: Record<string, unknown
   throw new Error(`${command} is not available in the browser`)
 }
 export async function seed(first?: () => void): Promise<boolean> {
-  if (await wasSeeded()) return false
+  if (wasSeeded()) return false
   const rows = rowsAt(WELCOME_PATH)
   if ((await rows.words.paths()).length) {
-    await markSeeded()
+    markSeeded()
     return false
   }
   first?.()
   markSeedSpace(`/${WELCOME_SPACE}`)
   await rows.write(WELCOME_PATH, { content: WELCOME })
-  await markSeeded()
+  markSeeded()
   return true
 }

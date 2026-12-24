@@ -6,7 +6,7 @@ export const hasTray = isDesktop && ['windows', 'macos'].includes(platform())
 function choiceOf(text: string | null): Choice {
   return text === 'on' || text === 'off' ? text : 'auto'
 }
-const hide = (): Promise<boolean> => invoke<boolean>('agents_hold', { hide: true }).catch(() => false)
+const hide = (): Promise<boolean> => invoke<boolean>('agents_hold', { hide: true })
 class Residency {
   readonly #kept = new KeptText('orden.tray', choiceOf)
   #chats = $state(false)
@@ -36,7 +36,7 @@ class Residency {
     this.#applied = on
     keptInTray(on ? hide : null)
     if (!hasTray) return
-    void invoke('tray_keep', { on }).catch(() => undefined)
+    void invoke('tray_keep', { on })
   }
 }
 export const residency = new Residency()

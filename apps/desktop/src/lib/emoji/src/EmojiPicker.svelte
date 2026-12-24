@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import { onMount } from 'svelte'
   import { windowFor } from '../../windows/src/api'
   import { Mascot } from '../../mascot/src/api'
@@ -24,7 +25,10 @@
     if (!viewport.touch) field?.focus()
     emojiData().then(
       (got) => (data = got),
-      () => (failed = true),
+      (error: unknown) => {
+        quietly(error)
+        failed = true
+      },
     )
   })
   type Row = { head: string } | { cells: string[] }

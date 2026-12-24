@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import { onMount, type Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { account, ownFace } from '../../accounts/src/api'
@@ -25,7 +26,7 @@
   function sync() {
     syncing = true
     void onrefresh?.()
-      .catch(() => undefined)
+      .catch(quietly)
       .then(() => (syncing = false))
   }
   const SCHEMES = [

@@ -9,14 +9,14 @@ describe('the module stands on its own', () => {
     for (const one of [CodeEntry, Ground, LogoTile, Mark, Screen, SignIn, loadSignIn])
       expect(typeof one).toBe('function')
   })
-  test('reaches nothing but the account and the kit, so an app with no workspace can open on it', () => {
+  test('reaches nothing but the account, the platform and the kit, so an app with no workspace can open on it', () => {
     const reached = new Set<string>()
     for (const name of readdirSync(SRC)) {
       for (const [, module] of readFileSync(join(SRC, name), 'utf8').matchAll(/from '\.\.\/\.\.\/([a-z-]+)\/src\//g)) {
         if (module) reached.add(module)
       }
     }
-    expect([...reached].sort()).toEqual(['accounts', 'ui-kit'])
+    expect([...reached].sort()).toEqual(['accounts', 'platform', 'ui-kit'])
   })
   test('draws every shared class it uses itself, so the screen looks the same outside the setup', () => {
     const ground = readFileSync(join(SRC, 'Ground.svelte'), 'utf8')

@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { portOf } from '@orden/contracts'
 import { readWebFile } from '@orden/scan/shortcut'
 import { account, api } from '../../accounts/src/api'
@@ -23,7 +24,7 @@ function state(path: string | null | undefined): PageState {
 function told(path: string, kind: 'locked' | 'unlocked') {
   const { me } = account
   const id = sync.tracked(path)?.id
-  if (me && id) void api.tellNoteActivity(me, id, kind).catch(() => undefined)
+  if (me && id) void api.tellNoteActivity(me, id, kind).catch(quietly)
 }
 async function unlock(path: string, how: { ask?: boolean } = {}): Promise<boolean> {
   const now = state(path)

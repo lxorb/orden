@@ -1,5 +1,5 @@
 import { unawaited, pressLoaded } from '@orden/contracts'
-import { every, KeptText, openExternal, isDesktop } from '../../platform/src/api'
+import { every, KeptText, openExternal, isDesktop, quietly } from '../../platform/src/api'
 import { asChannel, type Channel, look, managedBy, updatedBySystem } from './updater'
 import type { News } from './news'
 import { RELEASES_URL } from './links'
@@ -29,7 +29,7 @@ class Updates {
     void import('./news')
       .then((one) => one.newsSince())
       .then((found) => (this.news = found ?? this.news))
-      .catch(() => undefined)
+      .catch(quietly)
     const stopLooking = every(() => void this.lookIfDue(), TICK)
     const returned = () => void this.lookIfDue()
     const typed = () => (this.typedAt = Date.now())

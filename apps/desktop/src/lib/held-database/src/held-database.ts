@@ -1,4 +1,4 @@
-import { whenQuiet } from '../../platform/src/api'
+import { whenQuiet, quietly } from '../../platform/src/api'
 
 interface HeldDatabase {
   transaction(
@@ -20,7 +20,12 @@ export async function whole<Result>(tx: IDBTransaction, work: () => Result | Pro
     tx.onabort = () => failed(tx.error ?? new Error(`${tx.db.name} took the change back`))
   })
   const worked = (async () => work())()
-  worked.catch(() => tx.abort()).catch(() => undefined)
+  worked
+    .catch((error: unknown) => {
+      quietly(error)
+      tx.abort()
+    })
+    .catch(quietly)
   const [result] = await Promise.all([worked, over])
   return result
 }
@@ -47,7 +52,10 @@ export function heldDatabase(name: string, version: number, upgrade: Upgrade): H
       request.onerror = () => reject(request.error ?? new Error(`${name} did not open`))
     })
     open = opening
-    opening.catch(() => lost(opening))
+    opening.catch((error: unknown) => {
+      quietly(error)
+      lost(opening)
+    })
     return opening
   }
   const held: HeldDatabase = {
@@ -88,7 +96,7 @@ export function heldDatabase(name: string, version: number, upgrade: Upgrade): H
     close() {
       const was = open
       open = null
-      void was?.then((db) => db.close()).catch(() => undefined)
+      void was?.then((db) => db.close()).catch(quietly)
     },
   }
   return held

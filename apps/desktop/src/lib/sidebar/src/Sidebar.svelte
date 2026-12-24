@@ -60,7 +60,7 @@
   import { rowMenus } from '../../row-menu/src/api'
   import { DIALS } from '../../space-kept/src/api'
   import { holdPanes, letPanes, SidebarWidth } from './sidebar-width.svelte'
-  import { dur, fly, KeptSwitch, untilDragOver } from '../../platform/src/api'
+  import { dur, fly, KeptSwitch, untilDragOver, quietly as inTheLog } from '../../platform/src/api'
   import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import Bookmarks from './Bookmarks.svelte'
@@ -357,10 +357,7 @@
   const picking = $derived(!phoneTabs && mine.length > 1)
   let headingName = $state.raw((text: string) => text)
   onMount(() => {
-    import('@orden/markdown/escapes').then(
-      (one) => (headingName = one.headingWords),
-      () => undefined,
-    )
+    import('@orden/markdown/escapes').then((one) => (headingName = one.headingWords), inTheLog)
   })
   const place = $derived(workspace.shownSpaces.findIndex((one) => one.id === workspace.activeSpaceId))
   let stack = $state<HTMLElement>()

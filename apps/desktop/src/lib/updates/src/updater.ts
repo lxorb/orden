@@ -1,5 +1,5 @@
 import { door } from '@orden/markdown/door'
-import { invoke, isDesktop, isNative, isString, waited } from '../../platform/src/api'
+import { invoke, isDesktop, isNative, isString, waited, quietly } from '../../platform/src/api'
 import { GIVE_UP, settleUp, wordsKept, writeOwed, written } from '../../parting/src/api'
 
 const CHANNELS = ['stable', 'unstable'] as const
@@ -18,12 +18,12 @@ export async function switchWebChannel(to: Channel): Promise<void> {
   location.href = `?channel=${to}`
 }
 const keeper = door(async () => (await invoke<string | null>('install_manager')) ?? null)
-export const managedBy = (): Promise<string | null> => keeper().catch(() => null)
+export const managedBy = (): Promise<string | null> => keeper()
 const SYSTEM = new Set(['apt', 'dnf'])
 export const updatedBySystem = (manager: string | null) => manager !== null && SYSTEM.has(manager)
 export async function look(channel: Channel): Promise<string | null> {
   if (!isDesktop) return null
-  const version = await invoke<unknown>('update_look', { channel }).catch(() => null)
+  const version = await invoke<unknown>('update_look', { channel }).catch(quietly)
   return isString(version) ? version : null
 }
 export async function settled(): Promise<void> {
@@ -34,19 +34,15 @@ export async function settled(): Promise<void> {
 }
 export async function restart() {
   await settled()
-  try {
-    await invoke('restart')
-  } catch {
-    // Nothing sensible to do: what was asked for holds from the next launch on.
-  }
+  await invoke('restart').catch(quietly)
 }
 export async function restartToUpdate(channel: Channel) {
   await settled()
   if (await install(channel, false)) await restart()
 }
-export const install = (channel: Channel, closing: boolean): Promise<boolean> =>
-  invoke<boolean>('update_install', { channel, closing }).catch(() => false)
+export const install = async (channel: Channel, closing: boolean): Promise<boolean> =>
+  (await invoke<boolean>('update_install', { channel, closing }).catch(quietly)) ?? false
 export async function settledForInstaller(): Promise<void> {
   await settled()
-  await invoke('update_settled').catch(() => undefined)
+  await invoke('update_settled')
 }

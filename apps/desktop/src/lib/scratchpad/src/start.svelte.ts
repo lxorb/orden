@@ -1,7 +1,7 @@
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { links } from '../../link-index/src/api'
-import { every, RECONCILE_INTERVAL, inTurn, log, sentQuiet } from '../../platform/src/api'
+import { every, RECONCILE_INTERVAL, inTurn, log, sentQuiet, quietly } from '../../platform/src/api'
 import { padDisk } from './disk'
 import { isScratchpad, padTab, shown } from './is.svelte'
 import { takeLeftBehind } from './left-behind'
@@ -45,7 +45,7 @@ takeLeftBehind().catch((error: unknown) => {
 account.forgetWithSession(() => {
   const owner = signedInAs
   signedInAs = null
-  if (owner) void sync.left(owner).catch(() => undefined)
+  if (owner) void sync.left(owner).catch(quietly)
 })
 $effect.root(() => {
   $effect(() => {

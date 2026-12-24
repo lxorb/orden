@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import { untrack } from 'svelte'
   import { account, request } from '../../accounts/src/api'
   import { EditRow, EditSheet } from '../../ui-controls/src/api'
@@ -7,7 +8,7 @@
     email: string
     second: string | null
   }
-  let second = $state<string | null>(null)
+  let second = $state<string | null>()
   let adding = $state<'primary' | 'second' | null>(null)
   let address = $state('')
   let sent = $state(false)
@@ -23,10 +24,10 @@
   $effect(() => {
     if (!account.me) return
     untrack(() => {
-      second = null
+      second = undefined
       start(null)
     })
-    void asked<Held>('').then(took, () => undefined)
+    void asked<Held>('').then(took, quietly)
   })
   function start(as: typeof adding) {
     adding = as
@@ -46,7 +47,12 @@
 </script>
 
 <EditRow label="Email" value={account.user?.email ?? null} onedit={() => start('primary')} />
-<EditRow label="Second email" value={second} empty="None" onedit={() => start('second')} />
+<EditRow
+  label="Second email"
+  value={second ?? null}
+  empty={second === null ? 'None' : ''}
+  onedit={() => start('second')}
+/>
 
 <EditSheet
   open={adding !== null}

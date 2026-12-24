@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { isDemoPlay } from '../../showcase/src/api'
 import { frame, pause } from './kit'
 import { sceneOf } from './loops'
@@ -17,7 +18,8 @@ export async function loop(stage: Stage, site: string): Promise<void> {
     if (broken) return
     try {
       scene.tick(spent % scene.period, spent)
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       broken = true
     }
   }

@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { door } from '@orden/markdown/door'
 import { formerLeftDoor } from '../../launch/src/api'
 
@@ -12,7 +13,7 @@ class Left {
     this.said = formerLeft.said
   })
   ask(): Promise<void> {
-    return this.look().catch(() => undefined)
+    return this.look().catch(quietly)
   }
 }
 export const leftBehind = new Left()

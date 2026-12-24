@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../platform/src/api', () => ({ isDesktop: false, invoke: () => Promise.resolve(null) }))
+vi.mock('../../platform/src/api', () => ({
+  isDesktop: false,
+  invoke: () => Promise.resolve(null),
+  quietly: () => undefined,
+}))
 const world = vi.hoisted(() => ({
   refuses: false,
   made: [] as { title: string; options: NotificationOptions; onclick: (() => void) | null }[],

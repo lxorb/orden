@@ -1,3 +1,5 @@
+import { quietly } from '../../platform/src/api'
+
 export const MOST_PICTURES = 4
 export const MOST_PICTURE_BYTES = 1_000_000
 export const LONGEST_EDGE = 2400
@@ -35,7 +37,7 @@ function tries(type: PictureType): { edge: number; type: PictureType; quality: n
   ]
 }
 export async function redrawn(file: Blob, drawing: Drawing): Promise<{ blob: Blob; type: PictureType } | null> {
-  const size = await drawing.open(file).catch(() => null)
+  const size = await drawing.open(file).catch(quietly)
   if (!size) return null
   try {
     for (const one of tries(writtenAs(file.type))) {

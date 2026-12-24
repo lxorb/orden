@@ -1,7 +1,17 @@
 import { account, api, type SignIn } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { folderOf, joinPath, placed, readDisk, rowName, spaceHolding, within, invoke } from '../../platform/src/api'
+import {
+  folderOf,
+  joinPath,
+  placed,
+  readDisk,
+  rowName,
+  spaceHolding,
+  within,
+  invoke,
+  quietly,
+} from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
 
@@ -112,11 +122,11 @@ class Trash {
     const read = await readDisk('list_trash')
     const entries = read.kind === 'there' ? read.value : []
     const settled = entries.every((one) => placed(one.from))
-    const home = settled ? '' : await invoke<string>('spaces_root').catch(() => null)
-    if ((read.kind === 'unread' || home === null) && asked === this.asked) {
+    const home = settled ? '' : await invoke<string>('spaces_root').catch(quietly)
+    if ((read.kind === 'unread' || home === undefined) && asked === this.asked) {
       this.error = 'Recently deleted could not be read'
     }
-    if (home === null) return []
+    if (home === undefined) return []
     const whole = (from: string) => (placed(from) ? from : joinPath(home, from)).replace(/\\/g, '/')
     return entries.map((entry) => ({
       id: `device:${entry.id}`,
@@ -185,7 +195,7 @@ class Trash {
   }
   async sweep() {
     await protection.finishLeft()
-    await invoke('purge_trash_older_than', { age: KEEP_FOR }).catch(() => undefined)
+    await invoke('purge_trash_older_than', { age: KEEP_FOR }).catch(quietly)
     if (this.loaded) await this.load()
   }
   private async forever(

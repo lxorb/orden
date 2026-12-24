@@ -3,7 +3,7 @@ import { termOf } from '@orden/online/term'
 import { isChatTarget, isTermTarget } from '@orden/markdown/links'
 import { keptSitePicture } from '../../icons/src/api'
 import { links } from '../../link-index/src/api'
-import { insideSpace, samePath } from '../../platform/src/api'
+import { insideSpace, samePath, quietly } from '../../platform/src/api'
 import { ICON_KEY, siteOfIcon } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { IconTarget } from './icon-choice.svelte'
@@ -60,7 +60,9 @@ export async function keepWebIcons(root: string, keep: Keep = keptSitePicture): 
   for (const { target, site, read } of worn.values()) {
     let picture = pictures.get(site)
     if (!picture) {
-      picture = keep(site).catch(() => null)
+      picture = keep(site)
+        .catch(quietly)
+        .then((kept) => kept ?? null)
       pictures.set(site, picture)
     }
     const kept = await picture

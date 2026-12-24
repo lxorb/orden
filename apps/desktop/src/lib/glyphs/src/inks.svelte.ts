@@ -1,4 +1,4 @@
-import { isRecord, stored, wordsHash } from '../../platform/src/api'
+import { isRecord, stored, wordsHash, quietly } from '../../platform/src/api'
 import type { Ink } from './ink'
 import type { Told } from './measure'
 
@@ -12,6 +12,6 @@ export function inkOf(src: string | null | undefined, keeps = true): Ink | undef
   if (told === undefined)
     void inks()
       .then((one) => one.measure(src, id, seen, keeps))
-      .catch(() => undefined)
+      .catch(quietly)
   return told === 'own' ? undefined : told
 }

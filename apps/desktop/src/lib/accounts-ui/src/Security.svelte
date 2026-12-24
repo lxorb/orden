@@ -2,14 +2,17 @@
   import { account, api, type RemoteSession, type SignIn } from '../../accounts/src/api'
   import { Glyph } from '../../ui-controls/src/api'
   import MonitorX from 'lucide/dist/esm/icons/monitor-x.mjs'
-  import { localDate } from '../../platform/src/api'
+  import { localDate, quietly } from '../../platform/src/api'
 
   const { tried }: { tried: (run: () => Promise<unknown>) => Promise<void> } = $props()
   let sessions = $state.raw<RemoteSession[] | 'unread' | 'offline'>('unread')
   async function read(me: SignIn) {
     const said = await api.sessions(me).then(
       (one) => one.sessions,
-      () => 'offline' as const,
+      (error: unknown) => {
+        quietly(error)
+        return 'offline' as const
+      },
     )
     if (me.stands()) sessions = said
   }

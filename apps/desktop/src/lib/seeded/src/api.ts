@@ -1,9 +1,1 @@
-export {
-  forgetSeedSpace,
-  forgetSeedStore,
-  markSeeded,
-  markSeedSpace,
-  rememberSeedIn,
-  seedSpaceRoot,
-  wasSeeded,
-} from './seeded'
+export { forgetSeedSpace, markSeeded, markSeedSpace, seedSpaceRoot, wasSeeded } from './seeded'

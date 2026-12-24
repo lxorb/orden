@@ -2,7 +2,7 @@ import type { Ended, Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 import type { IndexedNote } from '@orden/scan/wire'
 import { SvelteSet } from 'svelte/reactivity'
-import { normalise, under } from '../../platform/src/api'
+import { normalise, under, quietly } from '../../platform/src/api'
 
 interface Away {
   id: string
@@ -107,7 +107,8 @@ class KeptAway {
       const brought = new Set(paths)
       if (here) this.files = new Map([...this.files].filter(([one]) => !brought.has(one)))
       return here
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       this.offline = true
       return false
     } finally {
@@ -123,7 +124,8 @@ class KeptAway {
       this.offline = !here
       if (here) this.files = new Map([...this.files].filter(([one]) => one !== at))
       return here
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       this.offline = true
       return false
     } finally {

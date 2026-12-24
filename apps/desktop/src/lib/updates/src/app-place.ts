@@ -2,7 +2,7 @@ import { door } from '@orden/markdown/door'
 import { invoke, isDesktop, platform } from '../../platform/src/api'
 
 const asked = door(async () => isDesktop && platform() === 'macos' && (await invoke<boolean>('app_stuck')))
-export const stuck = (): Promise<boolean> => asked().catch(() => false)
+export const stuck = (): Promise<boolean> => asked()
 export async function moveToApplications() {
   await invoke('move_to_applications')
 }

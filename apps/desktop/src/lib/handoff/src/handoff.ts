@@ -1,4 +1,4 @@
-import { carryKeys, keep, storedText } from '../../platform/src/api'
+import { carryKeys, keep, storedText, quietly } from '../../platform/src/api'
 import { whole } from '../../held-database/src/api'
 import { type DatabaseDump, dump, opened } from './database-dump'
 import { FORMER_DATABASE } from './former-database'
@@ -31,7 +31,7 @@ export function isEmpty(handoff: Handoff): boolean {
 }
 async function listed(): Promise<{ name: string; version: number }[]> {
   if (!('databases' in indexedDB)) return []
-  const listing = await indexedDB.databases().catch(() => null)
+  const listing = await indexedDB.databases().catch(quietly)
   if (!listing) return []
   return listing.flatMap((one) =>
     typeof one.name === 'string' && typeof one.version === 'number' ? [{ name: one.name, version: one.version }] : [],

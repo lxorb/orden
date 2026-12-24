@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import { NextRow, SwitchRow, WeekRow, YouPage } from '../../phone-kit/src/api'
 
   type Kept = () => Promise<string | null>
@@ -30,7 +31,10 @@
       .then((kept) => one.run(kept))
       .then(
         (said) => (told = said ?? ''),
-        () => (told = 'That did not work'),
+        (error: unknown) => {
+          quietly(error)
+          told = 'That did not work'
+        },
       )
   }
 </script>

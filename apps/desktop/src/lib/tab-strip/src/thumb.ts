@@ -1,3 +1,5 @@
+import { quietly } from '../../platform/src/api'
+
 const KEEP = 32
 const RATIO = 9 / 16
 interface Kept {
@@ -35,7 +37,8 @@ async function made(shot: string, width: number): Promise<string> {
     ready.src = still
     await ready.decode()
     return still
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return shot
   }
 }

@@ -5,7 +5,7 @@ import { documentOf, type EditorView } from '@orden/editor'
 import { account, type SignIn } from '../../accounts/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { busy } from '../../ui-kit/src/api'
-import { log, sha256, whenQuiet, without } from '../../platform/src/api'
+import { log, sha256, whenQuiet, without, quietly } from '../../platform/src/api'
 import { demoted as demotedFrom, TOO_LARGE_FOR_A_ROOM } from './demoted'
 import { roomKindOf } from './kind'
 import type {
@@ -108,7 +108,7 @@ class Rooms {
     for (const [key, place] of this.places) if (!this.stays(place, wanted.get(key))) this.letGo(key)
     if (!signIn) return
     if (!this.engine) {
-      void this.reach().catch(() => undefined)
+      void this.reach().catch(quietly)
       return
     }
     for (const [key, one] of wanted) {
@@ -199,7 +199,7 @@ class Rooms {
     const place: Place = { live, opened: null, joined: null }
     this.places.set(key, place)
     const stands = () => this.places.get(key) === place
-    await this.reach().catch(() => undefined)
+    await this.reach().catch(quietly)
     if (!stands()) return null
     if (!this.engine || !signIn.stands()) {
       this.letGo(key)

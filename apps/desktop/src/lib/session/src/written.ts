@@ -1,5 +1,5 @@
 import { heldDatabase } from '../../held-database/src/api'
-import { isNumber, isRecord, isString, amend, log, parsed, storedText } from '../../platform/src/api'
+import { isNumber, isRecord, isString, amend, log, parsed, storedText, quietly } from '../../platform/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 import type { Draft } from './session'
 import { FIRST_SESSION, sessionKeys, sessionOf, slotOf } from './slot'
@@ -238,11 +238,8 @@ export async function ownSession(key: string): Promise<unknown> {
     .catch((error: unknown) =>
       log('error', `session: unwritten words wait until their store can be used - ${String(error)}`),
     )
-  const later = await known.then(
-    (held) => held.later,
-    () => false,
-  )
-  return session.filled(landed, later)
+  const held = await known.catch(quietly)
+  return session.filled(landed, held?.later ?? false)
 }
 interface Left {
   session: unknown
@@ -263,9 +260,7 @@ export async function leftSession(key: string): Promise<Left> {
 }
 export async function keysLeft(mine: number): Promise<string[]> {
   await turn
-  const rows = await database
-    .landed(STORE, 'readonly', (store) => read(store.getAllKeys()))
-    .catch((): IDBValidKey[] => [])
-  const keys = rows.flatMap((one) => (Array.isArray(one) && isString(one[0]) ? [one[0]] : []))
+  const rows = await database.landed(STORE, 'readonly', (store) => read(store.getAllKeys())).catch(quietly)
+  const keys = (rows ?? []).flatMap((one) => (Array.isArray(one) && isString(one[0]) ? [one[0]] : []))
   return [...new Set([...sessionKeys(), ...keys])].filter((key) => slotOf(key) !== mine)
 }

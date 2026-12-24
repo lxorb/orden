@@ -1,6 +1,11 @@
 const DESKTOP = 'apps/desktop/src/**/*.{ts,svelte}'
 const LIB = 'apps/desktop/src/lib'
-export const HEARD = [`${LIB}/{downloads,export,files-out,import}/src/**/*.{ts,svelte}`]
+const UNHEARD =
+  'accounts,agent-host,agents,ai-chat,ai-providers,ai-sidebar,asking,canvas,chats-client,dictation,explorer,icons,overview,pages,parting,pass-links,pass-sync,pass-ui,pdf,platform,protect,quick-add,settings,sharing,showcase,space-pairing,sync-client,sync-mirror,sync-store,terminal,theme,theme-looks,todo-app,todo-reminders,ui-controls,ui-kit,views,web-backend,web-tab,workspace'
+export const HEARD = {
+  files: [`${LIB}/*/src/**/*.{ts,svelte}`],
+  ignores: ['**/*.test.ts', '**/test/**/*.ts', `${LIB}/{${UNHEARD}}/**`],
+}
 const TESTS = ['**/*.test.ts', '**/test/**/*.ts']
 const TEST = ['', '.object', '.callee.object', '.callee.object.object', '.callee.object.callee.object']
   .map((path) => `[callee${path}.name=/^(test|it)$/]`)
@@ -31,8 +36,7 @@ const LAWS = {
     },
   },
   swallowed: {
-    files: HEARD,
-    ignores: TESTS,
+    ...HEARD,
     message:
       'A failure goes to the one who asked or to quietly(), which logs it: name the error and use it. What only reads words that are already here is asked with tried(), and "not readable" is its answer.',
     broken: {

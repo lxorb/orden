@@ -1,4 +1,4 @@
-import { invoke } from '../../platform/src/api'
+import { invoke, quietly } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { hearThenTake } from '../../windows/src/api'
 import { type Permission, type Pick, type Secrets, type Server, type ServerView, said } from './mcp'
@@ -26,8 +26,8 @@ class McpServers {
       const stop = await hearThenTake('orden://mcp', () => void this.load())
       if (this.users > 0) this.unlisten = stop
       else stop()
-    } catch {
-      return
+    } catch (error: unknown) {
+      quietly(error)
     }
   }
   async load(): Promise<void> {

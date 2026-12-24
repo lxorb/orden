@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { locate, type Piece, type Words } from '@orden/scan/search/find'
 
 export function wordsOf(root: HTMLElement): Words {
@@ -34,9 +35,7 @@ export function paint(owner: object, name: string, ranges: readonly Range[]): vo
   try {
     if (all.length) CSS.highlights.set(name, new Highlight(...all))
     else CSS.highlights.delete(name)
-  } catch {
-    // An engine without a highlight registry. The types say there is always one;
-    // not every engine agrees yet, and this is the whole of what such a one
-    // loses - the find bar still counts and still scrolls.
+  } catch (error: unknown) {
+    quietly(error)
   }
 }

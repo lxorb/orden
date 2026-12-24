@@ -1,7 +1,7 @@
 import { untilLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { SvelteSet } from 'svelte/reactivity'
-import { isDesktop } from '../../platform/src/api'
+import { isDesktop, quietly } from '../../platform/src/api'
 
 interface Fetching {
   path: string
@@ -14,7 +14,7 @@ class ICloud {
     import('@tauri-apps/api/event').then(({ listen }) => listen<Fetching>(EVENT, (event) => this.heard(event.payload))),
   )
   listen() {
-    if (isDesktop) void this.hearing().catch(() => undefined)
+    if (isDesktop) void this.hearing().catch(quietly)
   }
   heard(one: Fetching) {
     if (!one.done) {

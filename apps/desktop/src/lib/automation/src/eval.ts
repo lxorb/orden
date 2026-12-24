@@ -1,5 +1,5 @@
 import { links } from '../../link-index/src/api'
-import { invoke } from '../../platform/src/api'
+import { invoke, tried } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { portOf, searching, settingsWindow } from '@orden/contracts'
 
@@ -15,20 +15,13 @@ export async function evaluate(code: string): Promise<unknown> {
 }
 type Script = (orden: Record<string, unknown>) => Promise<unknown>
 function compiled(code: string): Script {
-  try {
-    return made(`return (async () => (${code}))()`)
-  } catch {
-    return made(`return (async () => { ${code} })()`)
-  }
+  return tried(() => made(`return (async () => (${code}))()`)) ?? made(`return (async () => { ${code} })()`)
 }
 function made(body: string): Script {
   // eslint-disable-next-line @typescript-eslint/no-implied-eval -- turning a string into code is the whole verb
   return new Function('orden', body) as Script
 }
 function plain(value: unknown): unknown {
-  try {
-    return JSON.parse(JSON.stringify(value ?? null)) as unknown
-  } catch {
-    return String(value)
-  }
+  const said = tried(() => JSON.stringify(value ?? null))
+  return said ? (JSON.parse(said) as unknown) : String(value)
 }

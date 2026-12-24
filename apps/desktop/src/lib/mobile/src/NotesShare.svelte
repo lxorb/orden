@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Entry, Shared } from '@orden/contracts'
   import { FileMark, fileMark, SpaceMark } from '../../marks/src/api'
-  import { invoke, rowName, samePath } from '../../platform/src/api'
+  import { invoke, rowName, samePath, quietly } from '../../platform/src/api'
   import { type Asking, isNote, type SharePlace, type ShareSpace } from '../../share-sheet/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import { folderNote, withoutPictureFolders } from '../../tree/src/api'
@@ -18,7 +18,7 @@
   const TOP = 'Top of space'
   const spaces = workspace.shownSpaces.filter((one) => canWriteAt(one.root))
   const named = $derived(shared.items.length === 1 || !shared.items.every(isNote))
-  let trees = $state.raw<Record<string, Entry | null>>({})
+  let trees = $state.raw<Record<string, Entry>>({})
   const rootOf = (space: string | null) => spaces.find((one) => one.id === space)?.root
   function read(space: string) {
     const root = rootOf(space)
@@ -28,8 +28,8 @@
       return
     }
     void invoke<Entry>('read_tree', { root, options: workspace.treeOptions })
-      .catch(() => null)
-      .then((tree) => (trees = { ...trees, [space]: tree && withoutPictureFolders(tree) }))
+      .then((tree) => (trees = { ...trees, [space]: withoutPictureFolders(tree) }))
+      .catch(quietly)
   }
   function foldersOf(entry: Entry): SharePlace[] {
     return entry.children

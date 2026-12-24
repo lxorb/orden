@@ -631,7 +631,7 @@ export default tseslint.config(
   },
   ...syntaxBlocks,
   {
-    files: HEARD,
+    ...HEARD,
     rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'all' }] },
   },
   {

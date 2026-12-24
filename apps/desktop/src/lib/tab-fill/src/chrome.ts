@@ -1,4 +1,4 @@
-import { dur } from '../../platform/src/api'
+import { dur, quietly } from '../../platform/src/api'
 
 type Edge = 'start' | 'end' | 'top' | 'bottom'
 const AWAY: Record<Edge, [number, number]> = {
@@ -45,5 +45,5 @@ function move(one: HTMLElement, edge: Edge, going: boolean): Promise<unknown> {
       easing: easing(),
       fill: going ? 'forwards' : 'none',
     })
-    .finished.catch(() => undefined)
+    .finished.catch(quietly)
 }

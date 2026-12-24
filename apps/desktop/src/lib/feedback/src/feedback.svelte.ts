@@ -20,7 +20,7 @@ function platformLine(): string {
   return `${build}, ${system}`.slice(0, 120)
 }
 async function logTail(): Promise<string> {
-  const whole = isNative ? await invoke<string>('read_log').catch(() => '') : recentLog().join('\n')
+  const whole = isNative ? await invoke<string>('read_log') : recentLog().join('\n')
   const tail = scrubbedLog(whole.split('\n').slice(-LOG_LINES).join('\n'))
   return tail.length > LOG_BYTES ? tail.slice(tail.length - LOG_BYTES) : tail
 }

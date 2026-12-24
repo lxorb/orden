@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import { account } from '../../accounts/src/api'
   import CodeBoxes from './CodeBoxes.svelte'
 
@@ -11,7 +12,7 @@
   async function check(code: string) {
     const accepted = onaccepted
     checking = true
-    const right = await account.form.verify(code).catch(() => false)
+    const right = await account.form.verify(code).catch(quietly)
     checking = false
     if (right) {
       accepted()

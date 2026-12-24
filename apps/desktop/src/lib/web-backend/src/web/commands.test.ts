@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SpaceLinks } from '@orden/scan/note'
 import { indexed } from '@orden/scan/indexed'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
-import { forgetSeedStore, rememberSeedIn, seedSpaceRoot } from '../../../seeded/src/api'
+import { seedSpaceRoot } from '../../../seeded/src/api'
 import { openerFor } from '../../../workspace/src/openers'
 import { MOST_NOTE_BYTES, seed, TOO_LARGE, webInvoke } from './commands'
 import { SCANNED_AT_ONCE } from './listing'
@@ -76,7 +76,6 @@ async function older(store: string, change: (rows: IDBObjectStore) => void) {
 beforeEach(async () => {
   await new Promise((done) => (indexedDB.deleteDatabase('orden').onsuccess = done))
   localStorage.clear()
-  forgetSeedStore()
   keptAway.clear()
 })
 afterEach(() => {
@@ -434,15 +433,12 @@ describe('the welcome note', () => {
     expect(await held()).toEqual({})
     expect(first).toEqual([null])
   })
-  test('is not written to a device that already had notes, nor once that is empty, nor where a lasting store knows it was', async () => {
+  test('is not written to a device that already had notes, nor once that is empty', async () => {
     await write('/Notes/Mine.md', 'mine')
     await seed()
     await webInvoke('delete_note', { path: '/Notes/Mine.md' })
     await seed()
     expect(seedSpaceRoot()).toBeNull()
-    localStorage.clear()
-    rememberSeedIn({ read: () => Promise.resolve(true), write: () => Promise.resolve() })
-    await seed()
     expect(await held()).toEqual({})
   })
 })

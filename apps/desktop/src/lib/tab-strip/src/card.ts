@@ -1,4 +1,4 @@
-import { ownerOf, withinSpace } from '../../platform/src/api'
+import { ownerOf, withinSpace, tried } from '../../platform/src/api'
 
 export const REENTRY = 300
 const BELOW = 4
@@ -14,13 +14,8 @@ export function spot(anchor: Anchor, width: number, room: number): { x: number; 
 }
 export function siteOf(address: string | null | undefined): string {
   if (!address) return ''
-  try {
-    const url = new URL(address)
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return ''
-    return url.hostname.replace(/^www\./, '')
-  } catch {
-    return ''
-  }
+  const url = tried(() => new URL(address))
+  return url?.protocol === 'https:' || url?.protocol === 'http:' ? url.hostname.replace(/^www\./, '') : ''
 }
 export interface Place {
   name: string

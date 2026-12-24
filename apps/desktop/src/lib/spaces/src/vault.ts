@@ -12,7 +12,10 @@ export async function adoptVault(root: string, remote: RemoteSpace): Promise<voi
   if (remote.role !== 'read' && mine !== null && mine !== theirs && !theirs) {
     theirs = await api.saveSpacePart(token, remote.id, 'vault', { vault: mine }).then(
       ({ vault }) => (isString(vault) ? vault : mine),
-      () => mine,
+      (error: unknown) => {
+        quietly(error)
+        return mine
+      },
     )
   }
   if (!workspace.spaces.some((one) => samePath(one.root, root))) return

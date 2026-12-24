@@ -1,6 +1,6 @@
 import { protection } from '../../protect/src/api'
 import { keptAway } from '../../away/src/api'
-import { internal, invoke, isNative, waited } from '../../platform/src/api'
+import { internal, invoke, isNative, waited, quietly } from '../../platform/src/api'
 import { isChatTarget } from '@orden/markdown/links'
 import { searchInternal, searchInWorker } from '../../web-backend/src/api'
 import type { FuzzyHit } from '@orden/scan/search/fuzzy'
@@ -45,8 +45,8 @@ export async function searched(
   const hits: Hit[] = []
   const all = searchSpace({ root, query, terms: [], limit, excluded }, (found) => void hits.push(...found.hits))
   const late = within === undefined ? [] : [waited(within).then((): Ended => 'unread')]
-  const ended = await Promise.race([all.catch((): Ended => 'unread'), ...late])
-  return answerOf(ended, [...hits])
+  const ended = await Promise.race([all.catch(quietly), ...late])
+  return answerOf(ended ?? 'unread', [...hits])
 }
 async function inBrowser({ root, query, terms, limit, excluded }: Search, tell: Hear): Promise<Ended> {
   let found = 0

@@ -85,7 +85,7 @@ import {
   showPicture,
   turnBlocksInto,
 } from '@orden/editor/menu'
-import { type CommandPlace, commandRows } from '@orden/contracts'
+import { type CommandPlace, commandRows, sayNotice } from '@orden/contracts'
 import { copyPicture, copyText } from '../../ui-controls/src/api'
 import { countText } from '../../documents/src/api'
 import { linkTo } from '../../link-format/src/api'
@@ -94,7 +94,7 @@ import { clipboardRows } from '../../context-menu/src/api'
 import { DIVIDER, type MenuEntry, type MenuItem, menu, prompt, viewport } from '../../ui-kit/src/api'
 import { modes } from '../../modes/src/api'
 import { openOutside, webHref, workspace } from '../../workspace/src/api'
-import { isMarkdownPath, noteName, relativeTo } from '../../platform/src/api'
+import { isMarkdownPath, noteName, relativeTo, quietly } from '../../platform/src/api'
 import { unlocks } from '../../protect/src/api'
 import { croppable, cropPicture } from '../../picture-crop/src/api'
 
@@ -246,7 +246,7 @@ function pasteInto(view: EditorView, cell: HTMLElement | null): void {
     void navigator.clipboard
       .readText()
       .then((text) => pasteIntoCell(cell, text))
-      .catch(() => undefined)
+      .catch(quietly)
     return
   }
   pasteHere(view)
@@ -346,7 +346,11 @@ function pictureEntries(view: EditorView | undefined, event: MouseEvent, path: s
     {
       label: 'Copy picture',
       icon: Copy,
-      run: () => void copyPicture(pictureUrl(view.state, picture)).catch(() => undefined),
+      run: () =>
+        void copyPicture(pictureUrl(view.state, picture)).catch((error: unknown) => {
+          quietly(error)
+          sayNotice('That picture could not be read.')
+        }),
     },
     { label: 'Open picture', icon: SquareArrowOutUpRight, run: () => showPicture(view, picture) },
     ...(view.state.readOnly

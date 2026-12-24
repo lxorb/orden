@@ -78,7 +78,7 @@ function roll(): void {
 }
 const sendQueued = oneAtATime(() => flush((events) => request('/v1/usage', { body: { events } })))
 const inFront = (): Promise<boolean> =>
-  isDesktop ? invoke<boolean>('window_in_front').catch(() => false) : Promise.resolve(document.hasFocus())
+  isDesktop ? invoke<boolean>('window_in_front') : Promise.resolve(document.hasFocus())
 async function tick(): Promise<void> {
   if (document.visibilityState === 'visible' && (await inFront())) {
     const kind = workspace.active?.kind
@@ -92,12 +92,7 @@ function idle(work: () => void): void {
   else setTimeout(work, 0)
 }
 async function held(): Promise<boolean> {
-  if (!isNative || isMobile) return false
-  try {
-    return await invoke<boolean>('usage_held')
-  } catch {
-    return true
-  }
+  return isNative && !isMobile && (await invoke<boolean>('usage_held'))
 }
 export async function watchUsage(sending: boolean): Promise<() => void> {
   if (!sending || !sendable({ release: release(), held: await held() })) return () => undefined

@@ -1,5 +1,5 @@
 import type { Tab } from '../../documents/src/api'
-import { breathe } from '../../platform/src/api'
+import { breathe, quietly } from '../../platform/src/api'
 import { type DrawnAs, drawnAs, tabSurfaces } from '../../surfaces/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -11,10 +11,7 @@ function reachable(tab: Tab): (DrawnAs | null)[] {
 export function warmSurfaces(): () => void {
   const asked: Partial<Record<DrawnAs, true>> = {}
   let going = Promise.resolve()
-  const warm = (as: DrawnAs) => () =>
-    tabSurfaces[as]()
-      .catch(() => undefined)
-      .then(breathe)
+  const warm = (as: DrawnAs) => () => tabSurfaces[as]().catch(quietly).then(breathe)
   return $effect.root(() => {
     $effect(() => {
       for (const tab of workspace.tabs)

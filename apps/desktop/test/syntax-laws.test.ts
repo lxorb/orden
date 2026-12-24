@@ -40,8 +40,8 @@ test('every law is on for the files it names, whatever other laws the same files
     return Object.keys(syntaxRules).filter((name) => rules[`orden/${name}`]?.[0] === 2)
   }
   expect(await Promise.all(AT.map(on))).toEqual([
-    ['note-writes', 'account-token', 'ime-keys', 'typed-surfaces', 'top-await', 'sought-words'],
-    ['note-writes', 'account-token', 'ime-keys', 'typed-surfaces', 'top-await', 'sought-words'],
+    ['note-writes', 'swallowed', 'account-token', 'ime-keys', 'typed-surfaces', 'top-await', 'sought-words'],
+    ['note-writes', 'swallowed', 'account-token', 'ime-keys', 'typed-surfaces', 'top-await', 'sought-words'],
     ['stored-fetch', 'sought-words'],
     ['stand-ins', 'own-storage', 'read-by-path', 'empty-passes'],
     ['stand-ins', 'own-storage', 'read-by-path', 'fakes-api'],

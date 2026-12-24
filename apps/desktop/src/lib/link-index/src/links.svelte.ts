@@ -54,6 +54,7 @@ import {
   mark,
   isOwnFile,
   isNative,
+  quietly,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import type { Hit } from '@orden/scan/search/match'
@@ -205,7 +206,10 @@ const scanLinks = (root: string): Promise<SpaceLinks | null> =>
             files: found.files.filter((one) => !isChatTarget(one)),
           }
         : null,
-    () => null,
+    (error: unknown) => {
+      quietly(error)
+      return null
+    },
   )
 export const BREATHE_EVERY = 500
 const filled = (said: string | null | undefined): string | null => (said === '' ? null : (said ?? null))
@@ -1218,7 +1222,7 @@ async function missingOf(told: Told, root: string, found: readonly string[]) {
 }
 async function listedIn(root: string): Promise<OnDisk<Marked>[] | null> {
   const asked = isNative ? stampedIn(root) : invoke<OnDisk<Marked>[] | null>('list_stamps', { root })
-  const all = await asked.catch(() => null)
+  const all = await asked.catch(quietly)
   return (
     all?.flatMap((one) => {
       const relative = within(root, one.path)
@@ -1258,7 +1262,7 @@ function readAfter(told: Told, was: string, now: string): boolean {
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
 async function stampOf(path: string, content: string): Promise<Stamp | null> {
-  const read = await readDisk('file_stamp', { path }).catch(() => null)
+  const read = await readDisk('file_stamp', { path }).catch(quietly)
   if (read?.kind !== 'there') return null
   const { modified: mtime, created } = read.value
   return { size: bytesOf(content), mtime, ctime: created ?? mtime }

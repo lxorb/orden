@@ -1,4 +1,4 @@
-import { invoke, isRecord, keep, log } from '../../platform/src/api'
+import { invoke, isRecord, keep, log, quietly } from '../../platform/src/api'
 import { whole } from '../../held-database/src/api'
 import { type DatabaseDump, opened } from './database-dump'
 
@@ -25,8 +25,8 @@ export function revived(value: unknown): unknown {
   return out
 }
 async function versionOf(name: string): Promise<number | null> {
-  const listing = await indexedDB.databases().catch(() => [])
-  return listing.find((one) => one.name === name)?.version ?? null
+  const listing = await indexedDB.databases().catch(quietly)
+  return listing?.find((one) => one.name === name)?.version ?? null
 }
 export async function added(database: DatabaseDump): Promise<number> {
   const now = await versionOf(database.name)
@@ -49,7 +49,8 @@ export async function added(database: DatabaseDump): Promise<number> {
               event.preventDefault()
               event.stopPropagation()
             }
-          } catch {
+          } catch (error: unknown) {
+            quietly(error)
             refused++
           }
         })

@@ -2,7 +2,7 @@ import { mount } from 'svelte'
 import { untilLoaded, pressLoaded } from '@orden/contracts'
 import { shortcuts } from '../../shortcuts/src/api'
 import { essentials, tabOverview, workspace } from '../../workspace/src/api'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { invoke, isDesktop, quietly } from '../../platform/src/api'
 import { takenOf, type Taken, viewport } from '../../ui-kit/src/api'
 import { letterOf } from './letters'
 import { essentialLetters } from './letters.svelte'
@@ -50,7 +50,7 @@ class Numbers {
           const chords = [...letters, ...panes]
           void invoke<boolean>('web_keys_take', { chords })
             .then((tells) => (this.pageTells = tells))
-            .catch(() => undefined)
+            .catch(quietly)
         })
       }
     })

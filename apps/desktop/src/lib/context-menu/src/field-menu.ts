@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import SquareDashedText from 'lucide/dist/esm/icons/square-dashed-text.mjs'
 import { clipboardRows } from './clipboard-rows'
 import {
@@ -60,7 +61,7 @@ export function fieldEntries(field: TextField): MenuEntry[] {
   ]
 }
 async function pasteInto(field: TextField): Promise<void> {
-  const text = await navigator.clipboard.readText().catch(() => '')
+  const text = await navigator.clipboard.readText().catch(quietly)
   if (!text) return
   field.focus()
   if (!field.matches(':focus')) return
@@ -69,7 +70,8 @@ async function pasteInto(field: TextField): Promise<void> {
   const end = field.value.length
   try {
     field.setRangeText(text, field.selectionStart ?? end, field.selectionEnd ?? end, 'end')
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     field.value += text
   }
   field.dispatchEvent(new Event('input', { bubbles: true }))
