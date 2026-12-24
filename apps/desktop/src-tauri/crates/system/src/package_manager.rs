@@ -83,115 +83,60 @@ pub fn install_manager() -> Option<&'static str> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{kept_by, BundleType, Install};
+    use super::BundleType::{App, AppImage, Deb, Msi, Nsis, Rpm};
+    use super::{install_manager, kept_by, BundleType, Install};
 
     fn on(
-        os: &str,
-        exe: &str,
+        (os, exe): (&str, &str),
         bundle: Option<BundleType>,
-        vars: &[(&str, &str)],
-        paths: &[&str],
+        var: &str,
+        path: &str,
     ) -> Option<&'static str> {
-        let env = |name: &str| {
-            vars.iter().find(|(key, _)| *key == name).map(|(_, value)| (*value).to_owned())
-        };
-        let exists = |path: &str| paths.contains(&path);
+        let env = |name: &str| Some(var.strip_prefix(name)?.strip_prefix('=')?.to_owned());
+        let exists = |asked: &str| asked == path;
         kept_by(&Install { os, exe, bundle, env: &env, exists: &exists })
     }
-    const DEB_EXE: &str = "/usr/bin/orden";
     #[test]
-    fn an_appimage_updates_itself() {
-        let exe = "/tmp/.mount_OrdenX/usr/bin/orden";
-        let vars = [("APPIMAGE", "/home/a/Orden.AppImage")];
-        assert_eq!(on("linux", exe, Some(BundleType::AppImage), &vars, &[]), None);
+    fn a_linux_install_is_kept_by_its_sandbox_its_store_or_its_package() {
+        let usr = ("linux", "/usr/bin/orden");
+        assert_eq!(on(usr, Some(Deb), "", ""), Some("apt"));
+        assert_eq!(on(usr, Some(Deb), "", "/var/lib/pacman"), Some("aur"));
+        assert_eq!(on(usr, Some(Rpm), "", ""), Some("dnf"));
+        assert_eq!(on(usr, None, "", ""), None);
+        assert_eq!(on(("linux", "/app/bin/orden"), None, "", "/.flatpak-info"), Some("flatpak"));
+        let snap = ("linux", "/snap/orden/12/usr/bin/orden");
+        assert_eq!(on(snap, Some(Deb), "SNAP=/snap/orden/12", ""), Some("snap"));
+        let mounted = ("linux", "/tmp/.mount_x/usr/bin/orden");
+        assert_eq!(on(mounted, Some(AppImage), "SNAP=/snap/code/200", ""), None);
+        assert_eq!(on(mounted, Some(AppImage), "APPIMAGE=/a/Orden.AppImage", ""), None);
+        let nix = ("linux", "/nix/store/abc-orden-0.15.0-extracted/usr/bin/orden");
+        assert_eq!(on(nix, Some(AppImage), "APPIMAGE=/nix/store/a", ""), Some("nix"));
+        assert_eq!(on(("linux", "/nix/storefront/orden"), None, "", ""), None);
     }
     #[test]
-    fn a_deb_is_apts_and_on_arch_the_aurs() {
-        assert_eq!(on("linux", DEB_EXE, Some(BundleType::Deb), &[], &[]), Some("apt"));
-        assert_eq!(
-            on("linux", DEB_EXE, Some(BundleType::Deb), &[], &["/var/lib/pacman"]),
-            Some("aur")
-        );
+    fn a_windows_install_is_scoops_by_its_folder_and_chocolateys_by_its_record() {
+        let scoop = ("windows", r"C:\Users\A\scoop\apps\orden\current\orden.exe");
+        assert_eq!(on(scoop, Some(Nsis), "", ""), Some("scoop"));
+        let moved = ("windows", r"\\?\D:\Tools\Apps\orden\0.15.0\orden.exe");
+        assert_eq!(on(moved, Some(Nsis), r"SCOOP=D:\Tools\", ""), Some("scoop"));
+        let own = ("windows", r"C:\Program Files\Orden\orden.exe");
+        let choco = r"ChocolateyInstall=C:\choco";
+        assert_eq!(on(own, Some(Msi), choco, r"C:\choco\lib\nib"), Some("choco"));
+        let record = r"C:\Data\chocolatey\lib\orden";
+        assert_eq!(on(own, Some(Msi), r"ProgramData=C:\Data", record), Some("choco"));
+        assert_eq!(on(own, Some(Msi), choco, ""), None);
+        assert_eq!(on(own, Some(Nsis), choco, r"C:\choco\lib\nib"), None);
+        assert_eq!(on(own, Some(Nsis), "", ""), None);
     }
     #[test]
-    fn an_rpm_is_dnfs() {
-        assert_eq!(on("linux", DEB_EXE, Some(BundleType::Rpm), &[], &[]), Some("dnf"));
+    fn a_mac_install_is_homebrews_by_its_caskroom() {
+        let own = ("macos", "/Applications/Orden.app/Contents/MacOS/orden");
+        assert_eq!(on(own, Some(App), "", "/opt/homebrew/Caskroom/orden"), Some("brew"));
+        assert_eq!(on(own, Some(App), "", "/usr/local/Caskroom/nib"), Some("brew"));
+        assert_eq!(on(own, Some(App), "", ""), None);
     }
     #[test]
-    fn a_flatpak_is_known_by_its_sandbox_whatever_the_bundle() {
-        assert_eq!(on("linux", "/app/bin/orden", None, &[], &["/.flatpak-info"]), Some("flatpak"));
-    }
-    #[test]
-    fn a_snap_is_known_by_its_own_folder() {
-        let vars = [("SNAP", "/snap/orden/12")];
-        assert_eq!(
-            on("linux", "/snap/orden/12/usr/bin/orden", Some(BundleType::Deb), &vars, &[]),
-            Some("snap")
-        );
-        let vars = [("SNAP", "/snap/code/200")];
-        assert_eq!(
-            on("linux", "/tmp/.mount_x/usr/bin/orden", Some(BundleType::AppImage), &vars, &[]),
-            None
-        );
-    }
-    #[test]
-    fn the_nix_store_is_nixs_even_for_the_appimage_it_wraps() {
-        let exe = "/nix/store/abc-orden-0.15.0-extracted/usr/bin/orden";
-        let vars = [("APPIMAGE", "/nix/store/abc-orden.AppImage")];
-        assert_eq!(on("linux", exe, Some(BundleType::AppImage), &vars, &[]), Some("nix"));
-        assert_eq!(on("linux", "/nix/storefront/orden", None, &[], &[]), None);
-    }
-    #[test]
-    fn a_build_of_nobodys_updates_itself() {
-        assert_eq!(on("linux", "/home/a/orden/target/debug/orden", None, &[], &[]), None);
-    }
-    #[test]
-    fn scoop_is_known_by_where_it_unpacks() {
-        let exe = r"C:\Users\A\scoop\apps\orden\current\orden.exe";
-        assert_eq!(on("windows", exe, Some(BundleType::Nsis), &[], &[]), Some("scoop"));
-        let exe = r"\\?\D:\Tools\Apps\orden\0.15.0\orden.exe";
-        let vars = [("SCOOP", r"D:\Tools\")];
-        assert_eq!(on("windows", exe, Some(BundleType::Nsis), &vars, &[]), Some("scoop"));
-    }
-    #[test]
-    fn chocolatey_is_known_by_its_record_of_the_msi() {
-        let exe = r"C:\Program Files\Orden\orden.exe";
-        let vars = [("ChocolateyInstall", r"C:\ProgramData\chocolatey")];
-        let record = [r"C:\ProgramData\chocolatey\lib\nib"];
-        assert_eq!(on("windows", exe, Some(BundleType::Msi), &vars, &record), Some("choco"));
-        let vars = [("ProgramData", r"C:\ProgramData")];
-        assert_eq!(on("windows", exe, Some(BundleType::Msi), &vars, &record), Some("choco"));
-        let exe = r"C:\Users\A\AppData\Local\Orden\orden.exe";
-        assert_eq!(on("windows", exe, Some(BundleType::Nsis), &vars, &record), None);
-    }
-    #[test]
-    fn a_downloaded_installer_updates_itself() {
-        let vars = [("ChocolateyInstall", r"C:\ProgramData\chocolatey")];
-        assert_eq!(
-            on("windows", r"C:\Program Files\Orden\orden.exe", Some(BundleType::Msi), &vars, &[]),
-            None
-        );
-        assert_eq!(
-            on(
-                "windows",
-                r"C:\Users\A\AppData\Local\Orden\orden.exe",
-                Some(BundleType::Nsis),
-                &[],
-                &[]
-            ),
-            None
-        );
-    }
-    #[test]
-    fn homebrew_is_known_by_its_caskroom() {
-        let exe = "/Applications/Orden.app/Contents/MacOS/orden";
-        for room in ["/opt/homebrew/Caskroom/orden", "/usr/local/Caskroom/nib"] {
-            assert_eq!(
-                on("macos", exe, Some(BundleType::App), &[], &[room]),
-                Some("brew"),
-                "{room}"
-            );
-        }
-        assert_eq!(on("macos", exe, Some(BundleType::App), &[], &[]), None);
+    fn a_test_build_was_installed_by_no_package_manager() {
+        assert_eq!(install_manager(), None);
     }
 }
