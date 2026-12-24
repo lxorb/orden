@@ -1,3 +1,5 @@
+import { tick } from 'svelte'
+import { unawaited } from '@orden/contracts'
 import { successor } from './recency'
 import { identifier, untilDragOver } from '../../platform/src/api'
 import {
@@ -32,6 +34,11 @@ export class Panes {
   tall = $state(0)
   fills = $state<string | null>(null)
   swapping = false
+  swapped(run: () => void) {
+    this.swapping = true
+    run()
+    unawaited(tick().then(() => (this.swapping = false)))
+  }
   used: string[] = []
   sliding = $state<string | null>(null)
   steady = $state<number | null>(null)

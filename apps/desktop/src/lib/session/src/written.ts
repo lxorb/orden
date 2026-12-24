@@ -9,7 +9,7 @@ const SHORT = 100_000
 const EARLIER = 'words'
 const STORE = 'drafts'
 const OWED = ''
-type Words = Pick<Draft, 'kind' | 'name' | 'path' | 'dirty' | 'space' | 'lent' | 'doc' | 'base' | 'unsent'> & {
+type Words = Pick<Draft, 'kind' | 'name' | 'path' | 'dirty' | 'space' | 'of' | 'lent' | 'doc' | 'base' | 'unsent'> & {
   share: string
   at?: number
 }
@@ -67,8 +67,8 @@ let turn: Promise<unknown> = Promise.resolve()
 let refused = false
 const textsOf = ({ doc, base, unsent }: Words): (string | undefined)[] => [doc, base, ...Object.values(unsent ?? {})]
 const partsOf = (words: Words): unknown[] => {
-  const { kind, name, path, dirty, space, lent } = words
-  return [kind, name, path, dirty, space, lent?.id, lent?.to, ...textsOf(words)]
+  const { kind, name, path, dirty, space, of, lent } = words
+  return [kind, name, path, dirty, space, of, lent?.id, lent?.to, ...textsOf(words)]
 }
 function same(one: Words | null | undefined, other: Words): boolean {
   if (!one) return false
@@ -90,9 +90,9 @@ function rowOf(share: string): Words | null {
   const row = landed.get(share)
   return row && (row.at ?? 0) >= (saved.get(share) ?? 0) ? row : null
 }
-function copied({ kind, name, path, dirty, space, lent, doc, base, unsent, share }: Words, at: number): Words {
+function copied({ kind, name, path, dirty, space, of, lent, doc, base, unsent, share }: Words, at: number): Words {
   const apart = { lent: lent && { ...lent }, unsent: unsent && { ...unsent } }
-  return { kind, name, path, dirty, space, doc, base, share, at, ...apart }
+  return { kind, name, path, dirty, space, of, doc, base, share, at, ...apart }
 }
 function writeDown({ at, key, state, words, given }: Said, quiet: boolean) {
   let whole = true

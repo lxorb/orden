@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tick } from 'svelte'
 import { describe, expect, test } from 'vitest'
 import { closedAround, Panes, pane, panesIn, paneToward, successor } from '../src/api'
 
@@ -26,6 +27,15 @@ describe('the panes of a window', () => {
     expect(panesIn(panes.frame).map((one) => one.id)).toEqual([first])
     expect(panes.close(first)).toBe(false)
     expect(changed).toBe(2)
+  })
+  test('tabs put away together leave without their way out being shown', async () => {
+    const panes = new Panes(() => undefined)
+    let during = false
+    panes.swapped(() => (during = panes.swapping))
+    expect([during, panes.swapping]).toEqual([true, true])
+    await tick()
+    await Promise.resolve()
+    expect(panes.swapping).toBe(false)
   })
   test('folding every pane into one keeps the one kept as it was, its stacked tabs too', () => {
     const panes = new Panes(() => undefined)

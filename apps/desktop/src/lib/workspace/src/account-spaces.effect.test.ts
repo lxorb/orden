@@ -84,3 +84,70 @@ test('the next account sees nothing of the spaces, the files and the open and cl
   leftGone(ALICE.path)
   expect(workspace.tree).toBeNull()
 })
+test('a note written and closed before anyone signed in becomes the first account’s, and is not shown to the next', async () => {
+  account.user = null
+  flushSync()
+  const words = () => workspace.closed.stack.map((one) => one.draft.doc)
+  workspace.closed.restore([])
+  workspace.close(workspace.openUnsaved('note', 'plan of nobody').id)
+  account.user = as('alice')
+  flushSync()
+  expect(words()).toEqual(['plan of nobody'])
+  await account.signOut()
+  account.user = as('bob')
+  flushSync()
+  expect(words()).toEqual([])
+  await account.signOut()
+  account.user = as('alice')
+  flushSync()
+  await vi.waitFor(() => expect(words()).toEqual(['plan of nobody']))
+  workspace.closed.restore([])
+})
+test('a note nobody saved yet, open, closed or left on the disk, is only seen by the account that wrote it, and nothing here needs syncing to have started', async () => {
+  const disk = new Disk()
+  disk.folders.add(NOTES.path)
+  providePort('backend.web', {
+    invoke: async <T>(command: string, args?: Record<string, unknown>) =>
+      (command === 'list_spaces' ? [NOTES] : await disk.invoke(command, args)) as T,
+  })
+  const words = () =>
+    [...workspace.tabs.map((one) => one.doc), ...workspace.closed.stack.map((one) => one.draft.doc)].filter(Boolean)
+  account.user = as('alice')
+  flushSync()
+  await workspace.loadSpaces()
+  workspace.openUnsaved('note', 'open plan of alice')
+  workspace.close(workspace.openUnsaved('note', 'closed plan of alice').id)
+  const mine = ['open plan of alice', 'closed plan of alice']
+  expect(words()).toEqual(mine)
+  await account.signOut()
+  account.user = as('bob')
+  flushSync()
+  expect([words(), workspace.spaces]).toEqual([[], []])
+  await account.signOut()
+  account.user = as('alice')
+  flushSync()
+  await vi.waitFor(() => expect(words().sort()).toEqual([...mine].sort()))
+  expect(workspace.spaces.map((one) => one.root)).toEqual([NOTES.path])
+})
+test('a saved note left open is nobody’s, so what the next account writes in it stays in its sight when the file goes', async () => {
+  const disk = new Disk()
+  disk.folders.add(NOTES.path)
+  disk.files.set(`${NOTES.path}/plan.md`, 'plan')
+  providePort('backend.web', {
+    invoke: async <T>(command: string, args?: Record<string, unknown>) =>
+      (command === 'list_spaces' ? [NOTES] : await disk.invoke(command, args)) as T,
+  })
+  account.user = as('alice')
+  flushSync()
+  await workspace.loadSpaces()
+  await workspace.showSpace(workspace.spaces[0]?.id ?? '')
+  await workspace.open(`${NOTES.path}/plan.md`)
+  const note = workspace.tabs.find((one) => one.path !== null)?.note
+  await account.signOut()
+  leftGone(NOTES.path)
+  account.user = as('bob')
+  flushSync()
+  note?.edited([{ from: 4, to: 4, insert: ' of bob' }], 'plan of bob')
+  if (note) workspace.keepAsDraft(note)
+  expect(note?.of).toBe('bob')
+})

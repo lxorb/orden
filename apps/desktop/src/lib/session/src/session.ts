@@ -39,6 +39,7 @@ export interface Draft {
   apart?: string | undefined
   behind?: string | undefined
   space?: string | undefined
+  of?: string | undefined
   essential?: string | undefined
   seenIn?: RootId | undefined
   twin?: Draft | undefined
@@ -152,6 +153,7 @@ export function readDraft(value: unknown): Draft | null {
     ...(isNumber(zoom) && zoom > 0 ? { zoom } : {}),
     ...(isString(address) ? { address } : {}),
     ...(path === null && isString(space) ? { space } : {}),
+    ...(isString(value.of) ? { of: value.of } : {}),
     ...(lent ? { lent } : {}),
     ...(unsent ? { unsent } : {}),
     ...(path === null && isString(apart) ? { apart } : {}),

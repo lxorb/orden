@@ -22,7 +22,7 @@ import {
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
-import { forgetAccount, leaveSpaces } from '../../left-spaces/src/api'
+import { forgetAccount, leaveSpaces, leftBy } from '../../left-spaces/src/api'
 import { diskPathOf, seed } from '../../web-backend/src/api'
 import { basesOn, hiddenKinds, panelHere } from '../../gates/src/api'
 import { keptAway } from '../../away/src/api'
@@ -341,7 +341,14 @@ function papers() {
   return paperIndex
 }
 const unfetched = () => undefined
-const here = ({ lent }: { lent?: Lent | null | undefined }) => !lent || account.ownerNow(lent.to) === account.who
+interface Owned {
+  of?: string | null | undefined
+  lent?: Lent | null | undefined
+}
+const here = ({ of, lent }: Owned) =>
+  lent
+    ? account.ownerNow(lent.to) === account.who
+    : !of || account.accountId === null || account.isGone(of) || of === account.accountId
 const lentDraft = ({ dirty, live, unsent }: NoteDoc, lent: Lent) => ({
   doc: live.roomWords.toString(),
   lent,
@@ -1070,6 +1077,7 @@ class Workspace {
               text: draft.doc,
               dirty: draft.dirty,
               home: draft.space ?? null,
+              of: draft.of,
               lent: draft.lent,
               unsent: draft.unsent,
             }),
@@ -1118,9 +1126,9 @@ class Workspace {
     }
     return open
   }
-  private wordsAlone({ kind, path, name, doc }: Draft): NoteDoc {
+  private wordsAlone({ kind, path, name, doc, of }: Draft): NoteDoc {
     const home = path === null ? null : this.spaceIdAt(path)
-    return this.opened.make({ kind, path: null, name, text: unixLines(doc), dirty: true, home })
+    return this.opened.make({ kind, path: null, name, text: unixLines(doc), dirty: true, home, of })
   }
   private spaceIdAt(path: string): string | null {
     return spaceHolding(this.spaces, path)?.id ?? null
@@ -1345,6 +1353,7 @@ class Workspace {
       ...(tab.path === null && tab.apart !== null ? { apart: tab.apart } : {}),
       ...(tab.path === null && tab.behind !== null ? { behind: tab.behind } : {}),
       ...(tab.path === null && tab.note.home !== null ? { space: tab.note.home } : {}),
+      ...(tab.path === null || tab.dirty ? { of: this.whose(tab.note) } : {}),
       ...(tab.path === null && tab.note.lent !== null ? lentDraft(tab.note, tab.note.lent) : {}),
       ...(tab.essential !== null ? { essential: tab.essential } : {}),
       ...(tab.note.seenIn !== null ? { seenIn: tab.note.seenIn } : {}),
@@ -1352,6 +1361,20 @@ class Workspace {
   }
   private leaving(tab: Tab): ClosedTab {
     return { draft: this.draftOf(tab), paneId: tab.paneId, at: Math.max(this.tabsIn(tab.paneId).indexOf(tab), 0) }
+  }
+  private whose(note: NoteDoc): string | undefined {
+    const root = note.path === null ? null : spaceHolding(this.heldSpaces, note.path)?.root
+    return note.of ?? account.accountId ?? (root ? leftBy(root) : null) ?? undefined
+  }
+  leavesDrafts(user: string) {
+    for (const note of this.documents) if (note.path === null || note.dirty) note.of ??= user
+    this.closed.restore(
+      this.closed.stack.map((one) =>
+        one.draft.path === null || one.draft.dirty
+          ? { ...one, draft: { ...one.draft, of: one.draft.of ?? user } }
+          : one,
+      ),
+    )
   }
   private closedWith(stack: ClosedTabs['stack'], note: NoteDoc): ClosedTabs['stack'] {
     const paneId = this.panes.focusedId
@@ -1520,11 +1543,12 @@ class Workspace {
     return this.documents.find((one) => one.shared === id && here(one))
   }
   private putAway(one: ClosedTab) {
-    const { doc, dirty, lent } = one.draft
-    if (!lent) return
-    const to = account.ownerNow(lent.to)
+    const { doc, dirty, lent, of, share } = one.draft
+    if (!lent && !of) return
+    const to = lent && account.ownerNow(lent.to)
     const same = ({ shut, draft }: ClosedTab) =>
-      !shut === !one.shut && draft.lent?.id === lent.id && account.ownerNow(draft.lent.to) === to
+      !shut === !one.shut &&
+      (lent ? draft.lent?.id === lent.id && account.ownerNow(draft.lent.to) === to : draft.share === share)
     if (!dirty && this.away.some(same)) return
     const rest = this.away.filter((kept) => !same(kept) || (kept.draft.dirty && kept.draft.doc !== doc))
     this.away = [...rest, one]
@@ -1535,25 +1559,29 @@ class Workspace {
     const tabs = this.tabs.filter((tab) => tab.path === null && !here(tab.note))
     const { stack } = this.closed
     const mine = stack.filter(({ draft }) => here(draft) && !inLeft(draft))
-    this.closeEach(
-      this.tabs.filter(inLeft).map((tab) => tab.id),
-      false,
+    this.panes.swapped(() =>
+      this.closeEach(
+        this.tabs.filter(inLeft).map((tab) => tab.id),
+        false,
+      ),
     )
     if (!tabs.length && mine.length === stack.length) return
     this.saving.wordsNow()
     for (const one of stack) if (!mine.includes(one)) this.putAway({ ...one, shut: true })
     for (const tab of tabs) this.putAway(this.leaving(tab))
     this.closed.restore(mine)
-    this.closeEach(
-      tabs.map((tab) => tab.id),
-      false,
+    this.panes.swapped(() =>
+      this.closeEach(
+        tabs.map((tab) => tab.id),
+        false,
+      ),
     )
   }
   private readonly bringBack = oneAtATime(async () => {
     for (const one of this.away) {
       const { shut, ...closed } = one
       const { lent } = one.draft
-      if (!here(one.draft) && lent && account.comesBack(lent.to)) continue
+      if (!here(one.draft) && (!lent || account.comesBack(lent.to))) continue
       const draft = here(one.draft) ? one.draft : unlent(one.draft)
       if (draft && shut) this.closed.record({ ...closed, draft })
       else if (draft && !(await this.tabBack({ ...closed, draft }, {}))) continue
@@ -1604,6 +1632,7 @@ class Workspace {
     this.closeEach(this.tabs.filter((tab) => tab.note === note).map((tab) => tab.id))
   }
   keepAsDraft(note: NoteDoc) {
+    note.of = this.whose(note) ?? null
     note.home = this.spaceOf(note)
     note.path = null
     note.onDisk = null
@@ -3816,6 +3845,7 @@ account.forgetWithSession((how, user, here) => {
         workspace.heldSpaces.map((one) => one.root),
       )
   }
+  if (user) workspace.leavesDrafts(user)
   unawaited(workspace.sharedFor())
 })
 links.archivedIn = (root) => workspace.archive.keysOf(root)

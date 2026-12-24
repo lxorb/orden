@@ -43,6 +43,7 @@ export interface DocumentStart {
   lent?: Lent | null | undefined
   unsent?: Unsent | undefined
   home?: string | null
+  of?: string | null | undefined
   waits?: Waits | null
   seenIn?: RootId | null | undefined
 }
@@ -83,6 +84,7 @@ export class NoteDoc {
   restoredAt: number | null = null
   private quiet = false
   home = $state<string | null>(null)
+  of = $state<string | null>(null)
   private before: string | null
   get onDisk(): string | null {
     return this.knownOnDisk
@@ -103,6 +105,7 @@ export class NoteDoc {
     this.kind = this.waits === null ? start.kind : 'waiting'
     this.lent = start.lent ?? null
     this.home = start.home ?? null
+    this.of = start.of ?? null
     this.path = start.path
     this.seenIn = start.seenIn ?? null
     this.name = start.name
@@ -128,7 +131,9 @@ export class NoteDoc {
   }
   landedAt(revision: number) {
     this.landed = revision
-    if (this.landed === this.revision) this.own = false
+    if (this.landed !== this.revision) return
+    this.own = false
+    this.of = null
   }
   unlanded() {
     this.landed = null
