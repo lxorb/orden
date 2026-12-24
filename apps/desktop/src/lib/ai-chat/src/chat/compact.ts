@@ -93,7 +93,7 @@ async function anthropicCompaction(job: Compacting, signal: AbortSignal): Promis
     signal,
   )
   const answer = record(sseJson(await until(signal, response.text())))
-  spend(job.thread, compactionSpent(answer.usage))
+  spend(job.thread, compactionSpent(answer.usage), 'compaction')
   if (answer.stop_reason !== 'compaction') return null
   const content = Array.isArray(answer.content) ? answer.content.map(record) : []
   const block = content.find((one) => one.type === 'compaction')
@@ -115,7 +115,7 @@ async function responsesCompaction(job: Compacting, signal: AbortSignal): Promis
     signal,
   )
   const { output, usage } = record(sseJson(await until(signal, response.text())))
-  spend(job.thread, responsesUsage(usage, null))
+  spend(job.thread, responsesUsage(usage, null), 'compaction')
   if (!Array.isArray(output) || !output.length) return null
   return { kind: 'responses', provider: job.provider.id, model: job.model.id, summary: '', block: output }
 }
@@ -126,7 +126,7 @@ async function ownSummary(job: Compacting, signal: AbortSignal): Promise<Made> {
     askOf(job, steps),
     () => undefined,
     () => undefined,
-    (usage) => spend(job.thread, usage),
+    (usage) => spend(job.thread, usage, 'compaction'),
     signal,
   )
   const summary = textOf(result.parts)
