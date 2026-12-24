@@ -72,6 +72,38 @@ const noCopyAppend = rule(
     }
   },
 )
+const HALF_READ = new Map([
+  ['@codemirror/language', ['ensureSyntaxTree', 'foldable', 'forceParsing', 'syntaxTree', 'syntaxTreeAvailable']],
+  [
+    '@codemirror/lang-markdown',
+    ['deleteMarkupBackward', 'insertNewlineContinueMarkup', 'insertNewlineContinueMarkupCommand', 'markdownKeymap'],
+  ],
+  [
+    '@codemirror/commands',
+    [
+      'defaultKeymap',
+      'indentSelection',
+      'insertBlankLine',
+      'insertNewlineAndIndent',
+      'standardKeymap',
+      'toggleBlockComment',
+      'toggleComment',
+    ],
+  ],
+])
+const halfReadTree = rule(
+  'problem',
+  {
+    half: 'This tree may be half read, and only what draws may use it: take it from nodes.ts, which reads first.',
+  },
+  (context) => ({
+    ImportDeclaration({ source, specifiers }) {
+      const names = HALF_READ.get(source.value)
+      for (const one of names ? specifiers : [])
+        if (!one.imported || names.includes(one.imported.name)) context.report({ node: one, messageId: 'half' })
+    },
+  }),
+)
 const NATIVE_PICKS = new Set(['date', 'time', 'datetime-local', 'month', 'week'])
 function picksNatively(node, seen = new Set()) {
   if (!node || typeof node !== 'object' || seen.has(node)) return false
@@ -502,43 +534,7 @@ export default tseslint.config(
       'packages/editor/src/table/widget.ts',
       'packages/editor/src/wikilink/embed.ts',
     ],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: '@codemirror/language',
-              importNames: ['ensureSyntaxTree', 'foldable', 'forceParsing', 'syntaxTree', 'syntaxTreeAvailable'],
-              message: 'This tree may be half read. Only what draws may use it; ask nodes.ts, which reads first.',
-            },
-            {
-              name: '@codemirror/lang-markdown',
-              importNames: [
-                'deleteMarkupBackward',
-                'insertNewlineContinueMarkup',
-                'insertNewlineContinueMarkupCommand',
-                'markdownKeymap',
-              ],
-              message: 'These read a tree that may be half read. Take them from nodes.ts, which reads first.',
-            },
-            {
-              name: '@codemirror/commands',
-              importNames: [
-                'defaultKeymap',
-                'indentSelection',
-                'insertBlankLine',
-                'insertNewlineAndIndent',
-                'standardKeymap',
-                'toggleBlockComment',
-                'toggleComment',
-              ],
-              message: 'These read a tree that may be half read. Take them from nodes.ts, which reads first.',
-            },
-          ],
-        },
-      ],
-    },
+    rules: { 'orden/half-read-tree': 'error' },
   },
   {
     files: ['**/*.config.{js,ts,mjs}', 'scripts/**/*.{js,mjs,ts}', 'apps/cli/**/*.mjs'],
@@ -594,6 +590,7 @@ export default tseslint.config(
           'effect-imports': effectImports,
           'timed-waits': timedWaits,
           'clocked-limits': clockedLimits,
+          'half-read-tree': halfReadTree,
           'own-pickers': ownPickers,
           'caught-awaits': caughtAwaits,
           'turn-writes': turnWrites,
