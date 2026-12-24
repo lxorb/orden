@@ -52,7 +52,7 @@ import {
   keptShaped,
   log,
   mark,
-  staysInItsSpace,
+  isOwnFile,
   isNative,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
@@ -482,7 +482,7 @@ class Links {
     if (isNative && told.notes.get(relative)?.path !== relative) {
       unawaited(
         this.told.arrive(relative, async () =>
-          (await staysInItsSpace(path)) ? wordsOf(told, path, relative, content) : { away: [relative] },
+          (await isOwnFile(path)) === false ? { away: [relative] } : wordsOf(told, path, relative, content),
         ),
       )
       return
@@ -1131,7 +1131,7 @@ async function fileBack(
   relative: string,
   heard: (content: string) => void,
 ): Promise<Found | null> {
-  if (!(await staysInItsSpace(path))) return { away: [relative] }
+  if ((await isOwnFile(path)) === false) return { away: [relative] }
   if (!readsWords(relative)) return { files: [relative] }
   const content = await readText(path)
   if (content !== null) heard(content)
@@ -1191,22 +1191,26 @@ async function caughtUp(
     const got = reads.flatMap((one, at) =>
       one !== 'gone' && (one.read || (rows[at]?.stamp && !heldFor(one.note.path))) ? [one.note] : [],
     )
-    if (beside) gone.push(...(await goneOf(told, root, beside)))
+    const missing = beside ? await missingOf(told, root, beside) : []
+    gone.push(...missing.flatMap(({ path, left }) => (left === 'gone' ? [path] : [])))
+    const kept = [...lost, ...missing].filter(({ path }) => !gone.includes(path))
+    const owned = await Promise.all(kept.map(({ path }) => isOwnFile(insideSpace(root, path))))
+    const led = kept.flatMap(({ path }, at) => (owned[at] === false ? [path] : []))
     const notes = [...(all?.notes ?? []), ...got].map(back.note)
     const news = notes.flatMap((one) => {
       const was = told.notes.get(one.path)
       if (sameNote(was, one)) return []
       return [was ? { ...one, path: was.path, name: was.name } : one]
     })
-    return { notes: news, files: beside ?? [], gone }
+    const away = how.only ? undefined : [...(all?.away?.map(back.path) ?? told.awayBut(every ?? [])), ...led]
+    return { notes: news, files: beside ?? [], gone, ...(away && { away }) }
   })
   return all
 }
-async function goneOf(told: Told, root: string, found: readonly string[]): Promise<string[]> {
+async function missingOf(told: Told, root: string, found: readonly string[]) {
   const there = new Set(found.map((path) => told.keyOf(path)))
   const missing = told.files.list().filter((path) => !there.has(told.keyOf(path)))
-  const left = await Promise.all(missing.map((path) => onDisk(insideSpace(root, path))))
-  return missing.filter((_, at) => left[at] === 'gone')
+  return Promise.all(missing.map(async (path) => ({ path, left: await onDisk(insideSpace(root, path)) })))
 }
 async function listedIn(root: string): Promise<OnDisk[] | null> {
   if (keptShaped(root)) return null
