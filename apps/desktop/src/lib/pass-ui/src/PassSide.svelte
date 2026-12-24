@@ -31,8 +31,7 @@
   import SyncBadge from './SyncBadge.svelte'
   import VaultMark from './VaultMark.svelte'
 
-  const { ui, onchosen, corner }: { ui: PassUi; onchosen?: () => void; corner?: Snippet<[PassUi]> | undefined } =
-    $props()
+  const { ui, corner }: { ui: PassUi; corner?: Snippet<[PassUi]> | undefined } = $props()
   const view = $derived(ui.view)
   const live = $derived(pass.items.filter((one) => one.trashed === null))
   const trashed = $derived(pass.items.length - live.length)
@@ -55,7 +54,7 @@
     return true
   }
   function chosen(to: Scope | 'links' | 'monitor' | 'settings') {
-    void (typeof to === 'string' ? ui.goTo(to) : ui.choose(to)).then(() => onchosen?.())
+    void (typeof to === 'string' ? ui.goTo(to) : ui.choose(to))
   }
   function newItem(event: MouseEvent) {
     const box = (event.currentTarget as Element).getBoundingClientRect()
