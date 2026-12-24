@@ -10,7 +10,7 @@ const { startup } = await import('../../launch/src/api')
 void startup.shown()
 const FILES = {
   '/s/a.md': 'a [[b]]\n',
-  '/s/b.md': 'b [[a]] [[Trip/x]]\n',
+  '/s/b.md': 'b [[a]] [[Trip/x]] [[Nest/one]]\n',
   '/s/Trip/x.md': 'x [[y]] [[a]]\n',
   '/s/Trip/In/y.md': 'y\n',
   '/s/Work/w.md': 'w\n',
@@ -45,7 +45,7 @@ const both = Object.keys(changes).flatMap((name) => [
   [name, 'S'],
   [name, 'T'],
 ])
-test.each(both)('%s goes back whole and is done again whole, with space %s open', async (name, open) => {
+async function fresh() {
   await workspace.writesSettled()
   disk.reset()
   for (const [path, words] of Object.entries(FILES)) {
@@ -55,6 +55,9 @@ test.each(both)('%s goes back whole and is done again whole, with space %s open'
   workspace.changeSpaces(() => ['S', 'T'].map((id) => ({ id, name: id, root: `/${id.toLowerCase()}` })))
   await shows('S')
   await links.build('/s')
+}
+test.each(both)('%s goes back whole and is done again whole, with space %s open', async (name, open) => {
+  await fresh()
   const before = world()
   moves.length = 0
   await changes[name]?.()
@@ -68,4 +71,21 @@ test.each(both)('%s goes back whole and is done again whole, with space %s open'
   await workspace.redoFileAction()
   expect(world()).toBe(after)
   expect(moves).toEqual(went)
+})
+test('a note written in since keeps what was written, and every link in it leads to where the note is', async () => {
+  await fresh()
+  await workspace.move('/s/Nest/one.md', '/s/Work')
+  const since = `${disk.files.get('/s/b.md')}typed since, [[Work/one]]\n`
+  disk.files.set('/s/b.md', since)
+  await links.build('/s')
+  await workspace.undoFileAction()
+  expect(disk.files.get('/s/b.md')).toBe(`${FILES['/s/b.md']}typed since, [[Nest/one]]\n`)
+})
+test('a link leads to the note also where another device renamed the folder it goes back to', async () => {
+  await fresh()
+  await workspace.move('/s/Trip/x.md', '/s/Work')
+  await workspace.undone.moved('/s/Trip', '/s/Tour')
+  await workspace.undoFileAction()
+  expect([...disk.files.keys()]).toContain('/s/Tour/x.md')
+  expect(disk.files.get('/s/b.md')).toBe('b [[a]] [[Tour/x]] [[Nest/one]]\n')
 })

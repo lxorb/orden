@@ -196,7 +196,7 @@ import { firstScreen } from '../../first-screen/src/api'
 import * as text from './note-text'
 import { Saving } from './saving.svelte'
 import { TAB_KINDS, type TabKind } from '../../tab-kinds/src/api'
-import { type Binning, type FileAction, FileActions, type Kept } from '../../file-undo/src/api'
+import { type Binning, type FileAction, FileActions, type Kept, type Rewrote } from '../../file-undo/src/api'
 import {
   outermost,
   PickedRows,
@@ -289,7 +289,7 @@ type TreeChange = (tree: Entry) => Entry
 interface Relocating {
   hold?: boolean
   refused?: () => Promise<unknown> | undefined
-  record?: (rewrote: { rewrote?: true }) => unknown
+  record?: (relinks: Rewrote[]) => unknown
 }
 const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
@@ -2366,13 +2366,13 @@ class Workspace {
         : null
     await this.relocated(from, target, kind, {
       refused: () => away?.back(),
-      record: async (rewrote) =>
+      record: async (relinks) =>
         this.undone.record({
           kind: 'move',
           from,
           to: target,
           folder: kind === 'folder',
-          ...rewrote,
+          relinks,
           ...(await away?.carry()),
           ...(how ? { [how]: true } : {}),
         }),
@@ -2394,11 +2394,11 @@ class Workspace {
         await this.loadTree()
         throw error
       }
-      const rewrote = await this.retarget(from, to, { moved: true }).catch((error: unknown) => {
+      const relinks: Rewrote[] = []
+      await this.retarget(from, to, { moved: true, wrote: relinks }).catch((error: unknown) => {
         log('error', `links to ${from} not rewritten after its move to ${to} - ${String(error)}`)
-        return 0
       })
-      await record?.(rewrote > 0 ? { rewrote: true } : {})
+      await record?.(relinks)
       await this.fileMoved(from, to, kind)
     }
     this.showMove(from, to, kind)
@@ -3290,8 +3290,8 @@ class Workspace {
       if (sameSpelling(target, at) || !(await this.takesWritesAt(at))) return
       const kind = await this.saving.holding(at, () => kindOnDisk(at))
       await this.relocated(at, target, kind, {
-        record: (rewrote) =>
-          this.undone.record({ kind: 'rename', from: at, to: target, folder: kind === 'folder', ...rewrote }),
+        record: (relinks) =>
+          this.undone.record({ kind: 'rename', from: at, to: target, folder: kind === 'folder', relinks }),
       })
     })
   }
