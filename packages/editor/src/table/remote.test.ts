@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { createEditor } from '../editor'
 import { SharedDoc } from '../shared'
-import { selectIn } from './caret'
+import { selectIn, selectionIn } from './caret'
 import { flushTableEdits, tableMenuAt } from './widget'
 
 const TABLE = 'words\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nend'
@@ -162,6 +162,29 @@ describe('a cell being typed in, while the note is edited elsewhere', () => {
     expect(firstCell(view)?.textContent).toBe('1z')
     flushTableEdits()
     expect(view.state.doc.toString()).toBe(TYPED.replace('| 1x  |', '| 1z  |'))
+  })
+  test.each([
+    ['the words chosen', 0, 11, ''],
+    ['the caret', 3, 3, ''],
+    ['the caret, in a table drawn anew,', 3, 3, 'new '],
+  ])('keeps %s among the letters another pane writes into that very cell', async (_, from, to, heading) => {
+    const doc = TABLE.replace('| 1 |', '| candle iris |')
+    const shared = new SharedDoc(doc)
+    const view = createEditor({ parent: document.body, shared })
+    open.push(view)
+    forceParsing(view, doc.length, 10_000)
+    const cell = cellHolding(view, 'candle iris')
+    cell.focus()
+    selectIn(cell, from, to)
+    const at = doc.indexOf('andle')
+    shared.edit([
+      { from: doc.indexOf('a |'), to: doc.indexOf('a |'), insert: heading },
+      { from: at, to: at, insert: 'xyz' },
+    ])
+    await settled()
+    const now = document.activeElement as HTMLElement
+    expect(now.textContent).toBe('cxyzandle iris')
+    expect(selectionIn(now)).toEqual({ from: from && from + 3, to: to + 3 })
   })
   test('keeps its words and its caret when the note is changed above and below the table at once', async () => {
     const shared = new SharedDoc(TABLE)
