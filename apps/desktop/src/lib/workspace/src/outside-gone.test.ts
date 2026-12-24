@@ -56,7 +56,7 @@ test('a delete another window tells of is told here once and not said back', asy
   other.postMessage({ kind: 'file-op', from: 'other', op: removed })
   await bus.removed
   other.close()
-  expect(bus.ops).toEqual([{ ...removed, heard: true }])
+  expect(bus.ops).toEqual([{ ...removed, heard: true, arrived: true }])
   expect(said.mock.calls.filter(([kind]) => kind === 'file-op')).toEqual([])
 })
 test('a move the watch saw is said to every window as one seen outside, and here as one this window watched', async () => {

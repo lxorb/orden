@@ -20,6 +20,7 @@ import {
   windows as theWindows,
 } from '../../platform/src/api'
 import { meetAcross, type NoteDoc, unixLines } from '../../documents/src/api'
+import type { Saved } from '../../link-index/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { End } from '../../accounts/src/api'
 
@@ -40,7 +41,7 @@ export interface Desk {
   owed(note: NoteDoc): void
   draftOf(note: NoteDoc, by: Absent): void
   joined(note: NoteDoc): Joined | Apart | null
-  noteSaved(path: string, text: string, arrived?: boolean): void
+  noteSaved(path: string, text: string, by: Saved): void
   look(path: string): Promise<Read>
   gone(note: NoteDoc, path: string): Promise<Absent | null>
   keepVersion(path: string, text: string): Promise<boolean>
@@ -85,7 +86,7 @@ export class Across {
     windows.hear('spaces-again', () => this.inTurn(() => this.desk.loadSpaces()))
     windows.hear('file-op', ({ op }) => this.inTurn(() => this.heardOp(op as FileOp)))
     windows.hear('words', ({ path, text }) => {
-      if (isString(text)) this.desk.noteSaved(String(path), text, true)
+      if (isString(text)) this.desk.noteSaved(String(path), text, 'arrived')
       void this.wroteHere(String(path))
     })
     this.inTurn(() => this.caughtUp())
@@ -327,7 +328,7 @@ export class Across {
     if (note.dirty) this.desk.owed(note)
   }
   private async heardOp(op: FileOp) {
-    await this.desk.tell({ ...op, heard: true })
+    await this.desk.tell({ ...op, heard: true, arrived: true })
     if (op.op !== 'created' && op.kind === 'space') await this.desk.loadSpaces()
     this.listAgain()
   }
@@ -357,7 +358,7 @@ export async function startAcross(): Promise<Across> {
     owed: (note) => workspace.owedWords(note),
     draftOf: (note, by) => workspace.fileWentFrom(note, by),
     joined: (note) => sync.engine?.joinedOf(note) ?? null,
-    noteSaved: (path, text, arrived) => links.noteSaved(path, text, arrived),
+    noteSaved: (path, text, by) => links.noteSaved(path, text, by),
     look: (path) => look(path),
     gone: (note, path) => workspace.goneFrom(note.seenIn, path),
     keepVersion,

@@ -174,7 +174,7 @@ export class Saving {
     const left = this.steps.get(note)
     if (left?.owes === 'write') (untried(left) ? this.soon : this.retry)()
     if (said.kind === 'written') {
-      await this.wrote(note, said.at, said.words, made).catch((error: unknown) => {
+      await this.wrote(note, said.at, said.words, made, said.fresh).catch((error: unknown) => {
         log('error', `save: after ${said.at} was written - ${String(error)}`)
       })
     }
@@ -329,9 +329,10 @@ export class Saving {
     note.written(path, nameOf(path), landed.revision)
     return { kind: 'written', words: landed.words, at: path, fresh }
   }
-  private async wrote(note: NoteDoc, path: string, content: string, made: boolean) {
+  private async wrote(note: NoteDoc, path: string, content: string, made: boolean, fresh: boolean) {
     if (!note.dirty) this.ws.wroteAll(path, note.key, content)
-    links.noteSaved(path, content)
+    const before = note.live.withoutOwn()
+    links.noteSaved(path, content, fresh && !made ? 'here' : { before: made ? null : before, after: note.text })
     if (/\.css$|snippets\.json$/.test(path)) {
       const [{ choices }, { theme }] = await Promise.all([import('../../modes/src/api'), import('../../theme/src/api')])
       await Promise.all([choices.loadSnippets(), theme.reload()])

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { disk, machine } from './machine'
 import { memoryStorage } from './disk'
 
@@ -261,6 +261,17 @@ describe('a file renamed', () => {
     )
     expect(heard).toEqual([])
   })
+})
+test('a save tells what was typed here apart from what arrived in the same note meanwhile', async () => {
+  const { links } = await import('../src/lib/link-index/src/api')
+  const { note } = await opened('one\n')
+  const heard: unknown[] = []
+  onTestFinished(links.hearSaves((_path, content, by) => heard.push([content, by])))
+  typed('typed\n')
+  note.live.arrived([{ from: 0, to: 3, insert: 'ONE' }])
+  await workspace.writeNow()
+  await workspace.writesSettled()
+  expect(heard).toEqual([['ONE\ntyped\n', { before: 'ONE\n', after: 'ONE\ntyped\n' }]])
 })
 test('a PDF another program changed is drawn again by its notebooks, and its highlights by its pages', async () => {
   const [paper, beside] = ['/s/Paper.pdf', '/s/Paper.pdf.highlights.json']

@@ -3308,8 +3308,8 @@ class Workspace {
       answered([from], () => invoke('rename_note', { from, to, ...how })),
     )
   }
-  async fileMoved(from: string, to: string, kind: Kind) {
-    await this.fileOps.tell(this.moveOf(from, to, kind))
+  async fileMoved(from: string, to: string, kind: Kind, by: { arrived?: true } = {}) {
+    await this.fileOps.tell({ ...this.moveOf(from, to, kind), ...by })
   }
   private moveOf(from: string, to: string, kind: Kind) {
     const [root, into] = kind === 'space' ? [from, to] : [this.rootHolding(from), this.rootHolding(to)]

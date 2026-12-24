@@ -191,8 +191,10 @@ export class SharedDoc {
   }
   private readonly listeners = new Set<(heard: Heard) => void>()
   private readonly carets = new Set<(caret: Caret) => void>()
+  private told: Text
   constructor(doc: string | Text = '') {
     this.state = documentState(doc)
+    this.told = this.state.doc
   }
   get text(): Text {
     return this.state.doc
@@ -277,7 +279,7 @@ export class SharedDoc {
     this.state = made.state
     this.carry(made.changes, null)
     this.made(made.changes)
-    this.took(made, 'outside')
+    this.took(made, recorded ? 'outside' : 'room')
     return made.changes === asked && this.state === made.state
   }
   edit(changes: readonly Replacement[] | ChangeSet, stepped?: Stepped): ChangeSet {
@@ -360,6 +362,23 @@ export class SharedDoc {
       if (holds(step.before, before)) return carried
     }
     return null
+  }
+  withoutOwn(): string {
+    let words = this.state.doc
+    let past = ChangeSet.empty(words.length)
+    for (let at = this.recent.length - 1, doc = words; at >= 0 && doc !== this.told; at--) {
+      const step = this.recent[at]
+      if (!step) break
+      if (step.by === 'room') past = step.changes.compose(past)
+      else {
+        const back = step.changes.invert(step.before)
+        words = back.map(past).apply(words)
+        past = past.map(back, true)
+      }
+      doc = step.before
+    }
+    this.told = this.state.doc
+    return words.toString()
   }
   touchedWithin(ms: number, now = Date.now()): { from: number; to: number }[] {
     const touched: { from: number; to: number }[] = []

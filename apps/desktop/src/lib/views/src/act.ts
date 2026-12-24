@@ -33,24 +33,20 @@ export async function asOneUndo(steps: readonly (() => Promise<unknown>)[]): Pro
   }
 }
 type Pairs = readonly { row: Row; change: RowChange }[]
-function eachNote(pairs: Pairs, changes?: (row: Row) => void): Map<string, After> {
+function eachNote(pairs: Pairs): Map<string, After> {
   const notes = new Map<string, After>()
   for (const { row, change } of pairs) {
     const path = notePath(row)
     const before = notes.get(path) ?? ((now) => now)
     notes.set(path, (now) => {
       const next = before(now)
-      const made = next === null ? null : changed(next, row, change)
-      if (made === null || made === next) return next
-      changes?.(row)
-      return made
+      return (next === null ? null : changed(next, row, change)) ?? next
     })
   }
   return notes
 }
 export const writeEach = (pairs: Pairs): Promise<boolean> => rewrite(eachNote(pairs))
-export const writeEachUnasked = (pairs: Pairs, changes: (row: Row) => void) =>
-  writeUnasked(workspace, madeBy(eachNote(pairs, changes)), { undoable: true })
+export const writeEachUnasked = (pairs: Pairs) => writeUnasked(workspace, madeBy(eachNote(pairs)), { undoable: true })
 export const writeRow = (row: Row, change: RowChange): Promise<boolean> => writeEach([{ row, change }])
 async function rewriteTask(
   row: Row,

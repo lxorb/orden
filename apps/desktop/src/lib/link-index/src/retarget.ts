@@ -209,7 +209,7 @@ export async function retargetIn(
     const { after } = wrote
     const before = was ?? wrote.before
     if (after === before) continue
-    for (const hear of hearing) hear(target, after, false)
+    for (const hear of hearing) hear(target, after, 'here')
     told?.push(target)
     how.wrote?.push({ path: target, before, after })
     rewritten(read, after)

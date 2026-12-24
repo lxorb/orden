@@ -141,7 +141,7 @@ test('an edit taken away from under the person gives the rows back, in a browser
   edit(1)
   target.addEventListener('focusout', (event) => event.stopImmediatePropagation(), true)
   reads('views:\n  - type: table\n    order: [file.name]\n')
-  for (const told of saved) told(FILE, '', false)
+  for (const told of saved) told(FILE, '', 'here')
   await settle()
   rowsAre([priced('b.md', 2)])
   expect(words()).toEqual(['b.md'])

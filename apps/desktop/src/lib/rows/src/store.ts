@@ -3,6 +3,7 @@ import { type ScannedNote, type SpaceLinks, scanNote } from '@orden/scan/note'
 import { insideSpace, isMarkdownPath, pathKey, samePath, within } from '../../platform/src/api'
 import { scanRows } from '@orden/bases/scan'
 import { type FileOp } from '../../file-ops/src/api'
+import type { Saved } from '../../link-index/src/api'
 import { movedRows, type NoteRead, rowsOf, type SpaceAt } from '@orden/bases/rows'
 import { noteRowsOf, readOf } from '@orden/scan/rows'
 
@@ -12,8 +13,15 @@ export interface RowsChange {
   path: string | null
   removed: readonly Row[]
   added: readonly Row[]
-  from?: { root: string; path: string; rows: readonly Row[] }
-  firstRead?: true
+}
+export interface OwnChange extends RowsChange {
+  path: string
+  from?: { root: string; path: string; rows: readonly Row[] } | undefined
+}
+interface Own {
+  from?: OwnChange['from']
+  was?: readonly Row[]
+  now?: readonly Row[]
 }
 export type RowsListener = (change: RowsChange) => void
 export interface Host {
@@ -45,6 +53,7 @@ interface Held extends SpaceAt {
 export class RowsStore {
   private readonly spaces = new Map<string, Held>()
   private readonly listeners = new Set<RowsListener>()
+  private own: ((change: OwnChange) => void) | null = null
   private readonly queue: Held[] = []
   private draining: Promise<void> | null = null
   constructor(private readonly host: Host) {}
@@ -71,6 +80,9 @@ export class RowsStore {
   watch(listener: RowsListener): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+  watchOwn(listener: (change: OwnChange) => void) {
+    this.own = listener
   }
   settled(listener: () => void): () => void {
     let due = false
@@ -101,19 +113,29 @@ export class RowsStore {
       if (held.name !== space.name || held.root !== space.root) this.place(held, space)
     }
   }
-  saved(path: string, content: string, onDisk: OnDisk | null = null) {
+  saved(path: string, content: string, by: Saved = 'arrived', onDisk: OnDisk | null = null) {
     const held = this.holding(path)
     if (!held) return
     const relative = within(held.root, path, held.root)
     if (relative === null || !isMarkdownPath(relative)) return
     const key = pathKey(relative, held.root)
     const now = this.host.now()
-    this.edit(held, key, (before) => {
+    const rowsSaying = (words: string, before = held.files.get(key)) => {
       const known = onDisk && onDisk.ctime > 0 ? onDisk.ctime : (before?.[0]?.file.ctime ?? 0)
       const ctime = known > 0 ? known : now
-      const stamp = { size: bytesOf(content), mtime: onDisk && onDisk.mtime > 0 ? onDisk.mtime : now, ctime }
-      return this.rowsIn(held, readOf({ ...scanNote(relative, content), ...scanRows(content), stamp }))
-    })
+      const stamp = { size: bytesOf(words), mtime: onDisk && onDisk.mtime > 0 ? onDisk.mtime : now, ctime }
+      return this.rowsIn(held, readOf({ ...scanNote(relative, words), ...scanRows(words), stamp }))
+    }
+    const typed = typeof by === 'object' && {
+      was: by.before === null ? [] : rowsSaying(by.before),
+      now: rowsSaying(by.after),
+    }
+    this.edit(
+      held,
+      key,
+      (before) => rowsSaying(content, before),
+      typed || (by === 'here' && held.known ? {} : undefined),
+    )
   }
   indexed(root: string, scans: readonly ScannedNote[]) {
     const held = this.spaces.get(pathKey(root))
@@ -131,11 +153,14 @@ export class RowsStore {
     }
     if (op.op === 'moved') {
       if (op.kind === 'space') this.spaceMoved(op.from, op.to)
-      else if (this.moved(op.from, op.to)) return undefined
-      else return op.kind === 'folder' ? this.folderCame(op.to) : this.fileCame(op.to)
+      else if (this.moved(op.from, op.to, !op.arrived)) return undefined
+      else return this.came(op.to, op)
       return undefined
     }
-    return op.kind === 'folder' ? this.folderCame(op.path) : this.fileCame(op.path)
+    return this.came(op.path, op)
+  }
+  private came(path: string, { kind, arrived }: FileOp): Promise<void> {
+    return kind === 'folder' ? this.folderCame(path, !arrived) : this.fileCame(path, arrived ? 'arrived' : 'here')
   }
   private flat(held: Held): Row[] {
     held.flat ??= [...held.files.values()].flat()
@@ -160,7 +185,7 @@ export class RowsStore {
   private tell(change: RowsChange) {
     for (const listener of this.listeners) listener(change)
   }
-  private edit(held: Held, key: string, next: (before: Row[] | undefined) => Row[] | null, from?: RowsChange['from']) {
+  private edit(held: Held, key: string, next: (before: Row[] | undefined) => Row[] | null, own?: Own) {
     const change = (files: Map<string, Row[]>) => {
       const rows = next(files.get(key))
       if (!rows?.length) files.delete(key)
@@ -172,14 +197,8 @@ export class RowsStore {
     held.flat = null
     const after = held.files.get(key) ?? []
     const path = after[0]?.path ?? before[0]?.path ?? key
-    const told: RowsChange = {
-      root: held.root,
-      path,
-      removed: before,
-      added: after,
-      ...(held.known ? {} : { firstRead: true as const }),
-    }
-    this.tell(from ? { ...told, from } : told)
+    this.tell({ root: held.root, path, removed: before, added: after })
+    if (own) this.own?.({ root: held.root, path, removed: own.was ?? before, added: own.now ?? after, from: own.from })
   }
   private add({ root, name }: SpaceAt) {
     const held: Held = {
@@ -233,7 +252,7 @@ export class RowsStore {
     }
     for (const key of this.keysUnder(held, at)) this.edit(held, key, () => null)
   }
-  private moved(from: string, to: string): boolean {
+  private moved(from: string, to: string, own: boolean): boolean {
     const was = this.holding(from)
     const now = this.holding(to)
     if (!was) return !now
@@ -255,7 +274,7 @@ export class RowsStore {
         now,
         pathKey(moved, now.root),
         (saved) => (saved?.length ? bornWhen(saved, rows) : movedRows(rows, moved, now)),
-        { root: was.root, path, rows },
+        own ? { from: { root: was.root, path, rows } } : undefined,
       )
     }
     return true
@@ -278,16 +297,16 @@ export class RowsStore {
   described(path: string): void {
     void this.fileCame(path)
   }
-  private async fileCame(path: string) {
+  private async fileCame(path: string, by: Saved = 'arrived') {
     const held = this.holding(path)
     if (!held || !isMarkdownPath(path)) return
     const [content, onDisk] = await Promise.all([
       this.host.read(path),
       this.host.stamp?.(path).catch(() => null) ?? null,
     ])
-    if (content !== null) this.saved(path, content, onDisk)
+    if (content !== null) this.saved(path, content, by, onDisk)
   }
-  private async folderCame(path: string) {
+  private async folderCame(path: string, own: boolean) {
     const held = this.holding(path)
     if (!held) return
     const at = within(held.root, path, held.root)
@@ -296,7 +315,12 @@ export class RowsStore {
     for (const note of found.notes) {
       const relative = at ? `${at}/${note.path}` : note.path
       if (!isMarkdownPath(relative)) continue
-      this.edit(held, pathKey(relative, held.root), () => this.rowsIn(held, readOf({ ...note, path: relative })))
+      this.edit(
+        held,
+        pathKey(relative, held.root),
+        () => this.rowsIn(held, readOf({ ...note, path: relative })),
+        own && held.known ? {} : undefined,
+      )
     }
   }
   private drain() {

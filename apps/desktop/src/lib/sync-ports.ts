@@ -4,6 +4,7 @@ import { folderOf, listedSpaceAt, within } from './platform/src/api'
 import { outsideHearing, workspace, howFor } from './workspace/src/api'
 import { forgetRootsMoved, rootsMoved } from './workspace/src/roots-moved'
 import { hearWrites } from './file-writes/src/api'
+import { links } from './link-index/src/api'
 import { wroteHere } from './documents/src/api'
 import { isShared } from './sharing/src/api'
 
@@ -67,7 +68,8 @@ providePort('sync.workspace', {
       pdf.paperRewritten(path)
     })
   },
-  fileMoved: (from, to, kind) => workspace.fileMoved(from, to, kind),
+  wordsArrived: (path, words) => links.noteSaved(path, words, 'arrived'),
+  fileMoved: (from, to, kind) => workspace.fileMoved(from, to, kind, { arrived: true }),
   fileGone: (path, kind, back) => {
     workspace.keepUnsavedUnder(path)
     return workspace.fileGone(path, kind, back)

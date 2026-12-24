@@ -29,6 +29,7 @@ export async function writeDown(path: string, content: string, was: Read) {
       if (was.kind === 'text' && was.text !== content && was.text.trim()) await keepVersion(path, was.text)
       await turn.write(() => writeArrivedOver(path, content, wasOf(was)))
       saidElsewhere(path, content)
+      needPort('sync.workspace').wordsArrived(path, content)
     }),
   ).catch((error: unknown) => {
     throw error instanceof ChangedSince ? error : new NotWritten(path, error)

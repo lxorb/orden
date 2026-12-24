@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
   stored: [] as { name: string; note: string | null }[],
   written: [] as Change[],
   uploads: true,
-  heard: [] as ((path: string, content: string, arrived: boolean) => void)[],
+  heard: [] as ((path: string, content: string, by: 'arrived' | 'here') => void)[],
 }))
 vi.mock('../../link-index/src/api', async () => {
   const { findLinks } = await import('@orden/markdown/links')
@@ -22,7 +22,7 @@ vi.mock('../../link-index/src/api', async () => {
       reachedOf: (_from: string, link: { target: string }) =>
         [...state.inSpace].find((one) => one.endsWith(`/${link.target.split('/').pop() ?? ''}`)) ?? null,
       fileFor: () => null,
-      hearSaves: (hear: (path: string, content: string, arrived: boolean) => void) => {
+      hearSaves: (hear: (path: string, content: string, by: 'arrived' | 'here') => void) => {
         state.heard.push(hear)
         return () => undefined
       },
@@ -111,10 +111,10 @@ describe('a note whose pictures an agent saved but never uploaded', () => {
     mendWhenArrived(ws)
     state.notes.set('/s/Uni/Came.md', '![](assets/came.png)\n')
     state.work.set('assets/came.png', PNG)
-    for (const hear of state.heard) hear('/s/Uni/Came.md', '![](assets/came.png)\n', false)
+    for (const hear of state.heard) hear('/s/Uni/Came.md', '![](assets/came.png)\n', 'here')
     await vi.advanceTimersByTimeAsync(5_000)
     expect(state.stored).toEqual([])
-    for (const hear of state.heard) hear('/s/Uni/Came.md', '![](assets/came.png)\n', true)
+    for (const hear of state.heard) hear('/s/Uni/Came.md', '![](assets/came.png)\n', 'arrived')
     await vi.advanceTimersByTimeAsync(5_000)
     vi.useRealTimers()
     await vi.waitFor(() => expect(state.written.map((one) => one.path)).toEqual(['/s/Uni/Came.md']))

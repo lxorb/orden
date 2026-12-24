@@ -36,8 +36,8 @@ function exchange(): void {
     })
 }
 const soon = sentQuiet(exchange, AFTER_WRITING)
-links.hearSaves((path, _words, arrived) => {
-  if (!arrived && isScratchpad(path)) soon()
+links.hearSaves((path, _words, by) => {
+  if (by !== 'arrived' && isScratchpad(path)) soon()
 })
 takeLeftBehind().catch((error: unknown) => {
   log('warn', `scratchpad: what the last run left is not written yet: ${String(error)}`)

@@ -34,22 +34,22 @@ vi.mock('./automate', () => ({
       writes: writing.pairs,
       moves: plan.folder ? [{ row: { root: '/s/Shared', path: 'Inbox/a.md' }, folder: plan.folder }] : [],
       notices: [],
+      ran: [],
     }
   },
 }))
 vi.mock('./act', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./act')>()),
-  writeEachUnasked: async (pairs: { row: unknown; change: { note?: unknown } }[], changing: (row: unknown) => void) => {
+  writeEachUnasked: async (pairs: { change: { note?: unknown } }[]) => {
     writing.now++
     writing.most = Math.max(writing.most, writing.now)
     await writing.hold
     writing.now--
-    const changed = pairs.filter((one) => one.change.note)
-    for (const { row } of changed) changing(row)
-    return { written: changed.length, left: [] }
+    return { written: pairs.filter((one) => one.change.note).length, left: [] }
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
+  notWritten: String,
   workspace: {
     spaces: [{ id: 'shared', name: 'Shared', root: '/s/Shared' }],
     move: async (from: string, to: string) => void moved.push(`${from} -> ${to}`),
@@ -87,6 +87,7 @@ vi.mock('./templates', () => ({
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: async () => undefined,
+  fileThere: async () => true,
   readText: async (path: string) => (
     disk.reads++,
     { 'Round.base': 'round', 'Broken.base': 'broken' }[path.split('/').at(-1) ?? ''] ?? disk.read
@@ -105,7 +106,9 @@ vi.mock('../../protect/src/api', () => ({
   protection: { locked: (path: string) => [...shut].some((one) => path.startsWith(one)) },
 }))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
-const { basesAre, heard, heardChange, repeatTemplates } = await import('./running')
+const { basesAre, heardChange, repeatTemplates } = await import('./running')
+const heard = (root: string, path: string) =>
+  heardChange({ root, path, removed: [], added: [{ kind: 'note', root, path, note: {} }] as never })
 const { inFlight: moving } = await import('../../file-ops/src/api')
 const TEMPLATE = '/s/Shared/Templates/Daily.md'
 const names = (folder: string) => written.set(TEMPLATE, `---\nrepeat: daily\nfolder: ${folder}\n---\n`)
@@ -126,7 +129,7 @@ test('a base somebody else could have written runs under the guard any other rea
   theirs.share('/s/Shared')
   ran.length = 0
   try {
-    heard('/s/Shared', 'Inbox/a.md', [])
+    heard('/s/Shared', 'Inbox/a.md')
     await settle()
   } finally {
     theirs.clear()
@@ -143,7 +146,7 @@ test('a base that no guard or no filter can read stops no other base, neither th
     basesAre(['/s/Shared/Tasks.base'])
   })
   for (const path of ['Inbox/a.md', 'Inbox/b.md']) {
-    heard('/s/Shared', path, [])
+    heard('/s/Shared', path)
     await settle()
   }
   expect(ran.map((bases) => bases.length)).toEqual([1, 1])
@@ -152,7 +155,7 @@ test('a base runs by what its file holds then, whoever wrote it', async () => {
   plan.folder = ''
   for (const text of ['one', 'two']) {
     disk.read = text
-    heard('/s/Shared', 'Inbox/a.md', [])
+    heard('/s/Shared', 'Inbox/a.md')
     await settle()
     expect(ran.at(-1)?.map((one) => one.base.text)).toEqual([text])
   }
@@ -162,19 +165,19 @@ test('a protected base while it is shut runs nothing, and runs again once it is 
   ran.length = 0
   shut.add('/s/Shared/Tasks.base')
   try {
-    heard('/s/Shared', 'Inbox/a.md', [])
+    heard('/s/Shared', 'Inbox/a.md')
     await settle()
     expect(ran.at(-1) ?? []).toEqual([])
   } finally {
     shut.clear()
   }
-  heard('/s/Shared', 'Inbox/a.md', [])
+  heard('/s/Shared', 'Inbox/a.md')
   await settle()
   expect(ran.at(-1)).toHaveLength(1)
 })
 describe("a base's automation that moves a note", () => {
   async function changed() {
-    heard('/s/Shared', 'Inbox/a.md', [])
+    heard('/s/Shared', 'Inbox/a.md')
     await settle()
   }
   test('moves it into the folder the base names', async () => {
@@ -186,32 +189,6 @@ describe("a base's automation that moves a note", () => {
     plan.folder = '../Private'
     await changed()
     expect(moved).toEqual([])
-  })
-})
-describe("a base's automation that writes a note", () => {
-  async function changed(path: string, change: { note?: object }) {
-    writing.pairs = [
-      { row: { root: '/s/Shared', path }, change },
-      { row: { root: '/s/Shared', path: 'Inbox/other.md' }, change: { note: {} } },
-    ]
-    heard('/s/Shared', path, [])
-    await settle()
-    writing.pairs = []
-  }
-  test('takes the next change for its own, when its write changed the note', async () => {
-    plan.folder = ''
-    await changed('Inbox/one.md', { note: {} })
-    expect(before).toHaveLength(1)
-    await changed('Inbox/one.md', { note: {} })
-    expect(before).toHaveLength(1)
-    await changed('Inbox/one.md', { note: {} })
-    expect(before).toHaveLength(2)
-  })
-  test('and not when only another note was changed, since none is coming', async () => {
-    plan.folder = ''
-    await changed('Inbox/two.md', {})
-    await changed('Inbox/two.md', {})
-    expect(before).toHaveLength(2)
   })
 })
 describe("a repeating template's note", () => {
@@ -309,18 +286,6 @@ describe('a note renamed or moved', () => {
     expect(before).toEqual([[]])
   })
 })
-test('a note saved before its space is first read is not looked at as a note just made, since what it was is not known yet', async () => {
-  const row = { kind: 'note', root: '/s/Shared', path: 'Bugs/Old.md', note: { status: 'Done' } }
-  heardChange({
-    root: '/s/Shared',
-    path: 'Bugs/Old.md',
-    removed: [],
-    added: [row] as never,
-    firstRead: true,
-  })
-  await settle()
-  expect(before).toEqual([])
-})
 test('notes that reach a numbered base at about the same time are looked at one after the other, so each sees the id the one before it was given, and those waiting by then read the base once', async () => {
   plan.folder = ''
   writing.most = 0
@@ -328,8 +293,8 @@ test('notes that reach a numbered base at about the same time are looked at one 
   let release: () => void = () => undefined
   writing.hold = new Promise<void>((done) => (release = done))
   writing.pairs = [{ row: { root: '/s/Shared', path: 'Bugs/Written.md' }, change: {} }]
-  heard('/s/Shared', 'Bugs/A.md', [])
-  for (const path of ['Bugs/B.md', 'Bugs/C.md']) heard('/s/Shared', path, [])
+  heard('/s/Shared', 'Bugs/A.md')
+  for (const path of ['Bugs/B.md', 'Bugs/C.md']) heard('/s/Shared', path)
   await settle()
   expect(before).toHaveLength(1)
   release()

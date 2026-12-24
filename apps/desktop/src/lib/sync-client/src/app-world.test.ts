@@ -184,14 +184,14 @@ describe('a note another device wrote', () => {
     } as unknown as Parameters<typeof appWorld>[1]
     await appWorld(() => null, telling).disk.write('/s/Errands.md', '- [x] Post the letter\n', GONE)
     expect(notes.get('/s/Errands.md')).toBe('- [x] Post the letter\n')
-    expect(saved).toEqual([['/s/Errands.md', '- [x] Post the letter\n', true]])
+    expect(saved).toEqual([['/s/Errands.md', '- [x] Post the letter\n', 'arrived']])
   })
   test('and so is a base, whose words come as bytes, for the view that shows it', async () => {
     const telling = { written: () => undefined, holdingWrites: () => Promise.resolve() }
     const world = appWorld(() => null, telling as unknown as Parameters<typeof appWorld>[1])
     await world.blobs?.write('/s/All.base', new TextEncoder().encode('views: []\n'), GONE)
     await world.blobs?.write('/s/cat.png', new Uint8Array([1]), GONE)
-    expect(saved).toEqual([['/s/All.base', 'views: []\n', true]])
+    expect(saved).toEqual([['/s/All.base', 'views: []\n', 'arrived']])
   })
 })
 describe('a move the engine makes', () => {

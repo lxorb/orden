@@ -391,6 +391,29 @@ describe('an edit from outside, as a step of its own', () => {
     expect(heard).toEqual(['outside'])
   })
 })
+test('a document says what it would hold without what was made here, however the two are mixed', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    let state = seed
+    const below = (most: number) => (state = (state * 48271) % 2147483647) % most
+    const theirs = new Set('abcdefgh')
+    const note = new SharedDoc('abcdefgh')
+    let fresh = 0x4e00
+    for (let round = 0; round < 12; round++) {
+      const words = note.text.toString()
+      const from = below(words.length + 1)
+      const to = Math.min(words.length, from + below(4))
+      const insert = below(2) ? String.fromCharCode(fresh++) : ''
+      if (below(2)) note.edit([{ from, to, insert }])
+      else {
+        for (const gone of words.slice(from, to)) theirs.delete(gone)
+        if (insert) theirs.add(insert)
+        note.arrived([{ from, to, insert }])
+      }
+    }
+    expect(Array.from(note.withoutOwn()).sort(), String(seed)).toEqual(Array.from(theirs).sort())
+    expect(note.withoutOwn()).toBe(note.text.toString())
+  }
+})
 describe('where the reader typed lately', () => {
   test('is where their keystrokes are now, carried through what came after', () => {
     const note = new SharedDoc('one two')

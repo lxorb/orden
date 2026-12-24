@@ -3,7 +3,7 @@ import { settle } from '../../../../test/effects/settle'
 import type { Row } from '@orden/bases'
 import { scanNote, type ScannedNote, type SpaceLinks } from '@orden/scan/note'
 import { scanRows } from '@orden/bases/scan'
-import { type Host, type RowsChange, RowsStore } from './store'
+import { type Host, type OwnChange, type RowsChange, RowsStore } from './store'
 
 const WORK = '/spaces/Work'
 const HOME = '/spaces/Home'
@@ -220,7 +220,9 @@ describe('the rows of every space', () => {
     expect(tasks(store.of())).toEqual(['Work:Road.md:Read [[Road]]'])
   })
   test('a renamed or moved note says where it was, so it is not taken for a note just made', async () => {
-    const { store, heard, settled } = rig({ [`${WORK}/Projects/Launch.md`]: '---\nstatus: Doing\n---\n' }, WORK)
+    const { store, settled } = rig({ [`${WORK}/Projects/Launch.md`]: '---\nstatus: Doing\n---\n' }, WORK)
+    const heard: OwnChange[] = []
+    store.watchOwn((change) => heard.push(change))
     store.spacesAre([{ root: WORK, name: 'Work' }])
     await settled()
     heard.length = 0
@@ -233,7 +235,7 @@ describe('the rows of every space', () => {
     void store.follow(moved(`${WORK}/Projects`, `${WORK}/Archive/Projects`, 'folder'))
     const inside = heard.find((one) => one.path === 'Archive/Projects/Launch v2.md')
     expect(inside?.from?.path).toBe('Projects/Launch v2.md')
-    store.saved(`${WORK}/New.md`, 'x\n')
+    store.saved(`${WORK}/New.md`, 'x\n', 'here')
     expect(heard.at(-1)?.from).toBeUndefined()
   })
   test('a note made, moved into a folder and removed takes its rows each way', async () => {
@@ -302,22 +304,27 @@ describe('the rows of every space', () => {
     expect(tasks(store.of()).sort()).toEqual(['Home:Kept.md:Kept', 'Home:New/Moved.md:Moved'])
     expect(store.of().find((row) => row.path === 'Kept.md' && row.kind === 'task')?.task?.done).toBe(true)
   })
-  test('a note saved before its space is first read says its rows before it are not known yet', async () => {
-    const { store, heard, answer, settled } = rig({
-      [`${WORK}/Bugs/Old.md`]: '---\nstatus: Done\n---\nmore\n',
-    })
+  test('only a change made on this device is told as its own, with what the note was, and none before the space is read', async () => {
+    const at = (path: string) => `${WORK}/${path}`
+    const status = (words: string) => `---\nstatus: ${words}\n---\n`
+    const { store, disk, answer, settled } = rig({ [at('A.md')]: status('Doing') })
+    const own: string[] = []
+    const said = (rows: readonly Row[]) => JSON.stringify(rows[0]?.note.status)
+    store.watchOwn((one) => own.push(`${one.path} ${said(one.from?.rows ?? one.removed)} ${said(one.added)}`))
     store.spacesAre([{ root: WORK, name: 'Work' }])
     await settled()
-    store.saved(`${WORK}/Bugs/Old.md`, '---\nstatus: Done\n---\nmore and more\n')
-    expect(heard.filter((one) => one.path === 'Bugs/Old.md').map((one) => one.firstRead)).toEqual([true])
+    store.saved(at('A.md'), status('Early'), 'here')
     answer(WORK)
     await settled()
-    store.saved(`${WORK}/Bugs/Old.md`, '---\nstatus: Done\n---\nless\n')
-    store.again(WORK)
-    store.saved(`${WORK}/Bugs/Old.md`, '---\nstatus: Done\n---\nless again\n')
-    const told = heard.filter((one) => one.path === 'Bugs/Old.md').slice(1)
-    expect(told.map((one) => one.firstRead)).toEqual([undefined, undefined])
-    expect(told.every((one) => one.removed.length > 0)).toBe(true)
+    store.saved(at('A.md'), status('Theirs'), 'arrived')
+    void store.follow({ ...moved(at('A.md'), at('B.md')), arrived: true })
+    disk.set(at('C.md'), status('Theirs'))
+    await store.follow({ op: 'created', path: at('C.md'), kind: 'file', root: WORK, arrived: true })
+    expect(own).toEqual([])
+    store.saved(at('B.md'), status('Mine'), 'here')
+    store.saved(at('B.md'), status('Both'), { before: status('Mine'), after: status('Last') })
+    void store.follow(moved(at('B.md'), at('D.md')))
+    expect(own).toEqual(['B.md "Theirs" "Mine"', 'B.md "Mine" "Last"', 'D.md "Both" "Both"'])
   })
   test('a note saved or read here gives its size in bytes, as the scan of the disk does', async () => {
     const { store, answer, settled } = rig({ [`${WORK}/Notiz.md`]: 'Grüße\n' })

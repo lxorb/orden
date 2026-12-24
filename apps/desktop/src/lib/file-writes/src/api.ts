@@ -70,7 +70,7 @@ export async function writeNewNote(path: string, content: string): Promise<strin
   return made
 }
 async function told(made: string, content: string) {
-  links.noteSaved(made, content)
+  links.noteSaved(made, content, 'here')
   await heard()?.made(made)
   unawaited(wroteHere(made))
 }

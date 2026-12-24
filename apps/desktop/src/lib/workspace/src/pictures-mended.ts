@@ -67,8 +67,8 @@ export function mendWhenArrived(ws: HoldsNotes): void {
     waiting.clear()
     return root !== undefined && paths.length ? mendPictures(ws, root, paths) : undefined
   }, ARRIVALS_SETTLE)
-  links.hearSaves((path, content, arrived) => {
-    if (!arrived || !pictureLinks(content).some((link) => localPicture(link.target))) return
+  links.hearSaves((path, content, by) => {
+    if (by !== 'arrived' || !pictureLinks(content).some((link) => localPicture(link.target))) return
     waiting.add(path)
     mend()
   })

@@ -28,6 +28,7 @@ providePort('sync.workspace', {
   fileCame: done,
   revived: nothing,
   fileWritten: nothing,
+  wordsArrived: nothing,
   fileMoved: done,
   fileGone: done,
   showsMove: unheard,

@@ -93,8 +93,9 @@ export function namesOf(note: { path: string; aliases: readonly string[] }): Rea
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the call
   return new Set([comparable(nameOf(note.path)), ...folded])
 }
+export type Saved = 'arrived' | 'here' | { before: string | null; after: string }
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, never rendered
-export const hearing = new Set<(path: string, content: string, arrived: boolean) => void>()
+export const hearing = new Set<(path: string, content: string, by: Saved) => void>()
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, never rendered
 const indexing = new Set<(root: string, scans: readonly ScannedNote[]) => void>()
 export interface Rebasing {
@@ -417,8 +418,8 @@ class Links {
     this.filesFound.clear()
     this.version++
   }
-  noteSaved(path: string, content: string, arrived = false) {
-    this.heard(path, content, arrived)
+  noteSaved(path: string, content: string, by: Saved = 'arrived') {
+    this.heard(path, content, by)
     const relative = this.relative(path)
     if (!relative) {
       this.otherSaved(path, content)
@@ -443,8 +444,8 @@ class Links {
     this.say(words)
     if (isMarkdownPath(relative)) this.read.set(relative, content)
   }
-  private heard(path: string, content: string, arrived: boolean) {
-    if (this === links) for (const hear of hearing) hear(path, content, arrived)
+  private heard(path: string, content: string, by: Saved) {
+    if (this === links) for (const hear of hearing) hear(path, content, by)
   }
   private words(path: string, relative: string, content: string): Found | Promise<Found> {
     const files = [relative]
@@ -462,7 +463,7 @@ class Links {
         return { files }
     }
   }
-  hearSaves(hear: (path: string, content: string, arrived: boolean) => void): () => void {
+  hearSaves(hear: (path: string, content: string, by: Saved) => void): () => void {
     hearing.add(hear)
     return () => hearing.delete(hear)
   }
@@ -501,16 +502,16 @@ class Links {
     const relative = this.relative(path)
     if (relative) this.carry(relative, null)
   }
-  async cameBack(path: string, folder: boolean) {
+  async cameBack(path: string, folder: boolean, by: Saved = 'here') {
     const relative = this.relative(path)
     if (!relative || isHiddenPath(relative)) return
-    await this.arrive(relative, () => (folder ? this.folderBack(path, relative) : this.fileBack(path, relative)))
+    await this.arrive(relative, () => (folder ? this.folderBack(path, relative) : this.fileBack(path, relative, by)))
   }
-  private async fileBack(path: string, relative: string): Promise<Found | null> {
+  private async fileBack(path: string, relative: string, by: Saved): Promise<Found | null> {
     if (!(await staysInItsSpace(path))) return { away: [relative] }
     if (!readsWords(relative)) return { files: [relative] }
     const content = await readText(path)
-    if (content !== null) this.heard(path, content, false)
+    if (content !== null) this.heard(path, content, by)
     const words = content === null ? null : await this.words(path, relative, content)
     const paper = isPagesTarget(relative) && (await onDisk(paperOf(path))) === 'there'
     return { ...words, files: [...(words?.files ?? []), ...(paper ? [paperOf(relative)] : [])] }
@@ -526,13 +527,13 @@ class Links {
       }
     )
   }
-  notesMoved(from: string, to: string, folder: boolean): Promise<void> | undefined {
+  notesMoved(from: string, to: string, folder: boolean, by: Saved = 'here'): Promise<void> | undefined {
     const was = this.relative(from)
     const now = this.relative(to)
     if (!was || !now) return undefined
     const known = this.told.knows(was)
     this.carry(was, isHiddenPath(now) ? null : now)
-    return known ? undefined : this.cameBack(to, folder)
+    return known ? undefined : this.cameBack(to, folder, by)
   }
   private crossed(from: string, to: string): boolean {
     return (this.relative(from) === null) !== (this.relative(to) === null)
@@ -554,21 +555,22 @@ class Links {
     const into = op.op === 'moved' ? this.otherHolding(op.to) : null
     if (into !== null && this.others.delete(into)) this.changed()
     if (op.kind === 'space') return undefined
+    const by = op.arrived ? 'arrived' : 'here'
     if (op.op === 'moved' && this.crossed(op.from, op.to)) {
-      if (this.relative(op.to) !== null) return this.cameBack(op.to, op.kind === 'folder')
+      if (this.relative(op.to) !== null) return this.cameBack(op.to, op.kind === 'folder', by)
       this.noteGone(op.from)
       return undefined
     }
     if (op.op === 'moved' && this.cameOut(op.from, op.to)) {
-      return this.cameBack(op.to, op.kind === 'folder')
+      return this.cameBack(op.to, op.kind === 'folder', by)
     }
     if (op.op === 'moved' && op.kind === 'file' && heldAs(op.from) !== heldAs(op.to)) {
       this.noteGone(op.from)
-      return this.cameBack(op.to, false)
+      return this.cameBack(op.to, false, by)
     }
-    if (op.op === 'moved') return this.notesMoved(op.from, op.to, op.kind === 'folder')
+    if (op.op === 'moved') return this.notesMoved(op.from, op.to, op.kind === 'folder', by)
     if (op.op === 'removed') this.noteGone(op.path)
-    else return this.cameBack(op.path, op.kind === 'folder')
+    else return this.cameBack(op.path, op.kind === 'folder', by)
     return undefined
   }
   index(openPath: string | null, stranger: boolean | 'vault' = false): NoteIndex {

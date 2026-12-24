@@ -35,6 +35,7 @@ export type SyncFileOp = (
   heard?: true
   watched?: true
   outside?: true
+  arrived?: true
 }
 export type SyncFileDoer = (op: SyncFileOp, run: () => Promise<unknown>) => Promise<void>
 export interface SyncPositioned {
@@ -103,6 +104,7 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   arrived(path: string): Promise<unknown>
   fileCame(path: string, kind: Exclude<SyncFileKind, 'space'>, back: string | null): Promise<void>
   fileWritten(path: string): void
+  wordsArrived(path: string, words: string): void
   fileMoved(from: string, to: string, kind: SyncFileKind): Promise<unknown>
   fileGone(path: string, kind: SyncFileKind, back?: string): Promise<unknown>
   showsMove(from: string, to: string): () => void

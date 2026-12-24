@@ -90,7 +90,7 @@ function diskOf(telling: Telling): Disk {
             }),
           ),
         () => {
-          links.noteSaved(path, text, true)
+          links.noteSaved(path, text, 'arrived')
           telling.written(path, was.kind === 'gone')
         },
       )
@@ -269,7 +269,7 @@ export function appWorld(
         if (isBaseTarget(path)) {
           const text = new TextDecoder().decode(bytes)
           telling.said?.(path, text)
-          links.noteSaved(path, text, true)
+          links.noteSaved(path, text, 'arrived')
         }
         telling.written(path, was.kind === 'gone')
       },

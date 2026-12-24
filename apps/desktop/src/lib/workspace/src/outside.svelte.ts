@@ -7,6 +7,7 @@ import {
   samePath,
   fileThere,
   type Missing,
+  oneWriteAt,
   within,
   withinSpace,
   whenQuiet,
@@ -47,7 +48,7 @@ async function lookAt(path: string): Promise<void> {
       return
     }
     note.readFromDisk(disk)
-    links.noteSaved(path, disk)
+    links.noteSaved(path, disk, 'here')
     windows.say('words', { path, text: disk })
   }
   await workspace.holdingWrites(path, taken, taken)
@@ -55,7 +56,7 @@ async function lookAt(path: string): Promise<void> {
 async function reread(path: string): Promise<void> {
   const text = await readText(path)
   if (text === null) return
-  links.noteSaved(path, text)
+  links.noteSaved(path, text, 'here')
   windows.say('words', { path, text })
 }
 async function told(seen: FileOp) {
@@ -104,6 +105,7 @@ async function came(path: string, dir: boolean) {
   listAgain()
 }
 export async function heardChange(change: SpaceChange): Promise<void> {
+  if (!change.dir) await oneWriteAt(change.path, (turn) => turn.write(() => undefined))
   if (dotted(change.path)) {
     if (change.kind !== 'renamed' || dotted(change.from)) return
     if (!landing(change.path)) lockedAlike(change.from, change.path)

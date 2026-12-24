@@ -9,7 +9,7 @@ vi.mock('@orden/bases', async (importOriginal) => ({
 vi.mock('./automate', () => ({
   planned: () => {
     ran.push('planned')
-    return { writes: [], moves: [], notices: [] }
+    return { writes: [], moves: [], notices: [], ran: [] }
   },
 }))
 vi.mock('./act', async (importOriginal) => ({
@@ -23,10 +23,6 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 vi.mock('../../rows/src/rows.svelte', () => ({ rows: { ready: true, of: () => [] } }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  readText: async () => '',
-}))
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 function sharedLocks(): LockManager {
   const holders = new Set<string>()
@@ -70,26 +66,35 @@ vi.stubGlobal('navigator', { locks: sharedLocks() })
 afterAll(() => vi.unstubAllGlobals())
 async function aWindow() {
   vi.resetModules()
+  vi.doMock('../../platform/src/api', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../platform/src/api')>()),
+    readText: async () => '',
+    fileThere: async () => true,
+  }))
   return import('./running')
 }
+const made = (path: string) => ({
+  root: '/s/Shared',
+  path,
+  removed: [],
+  added: [{ kind: 'note', root: '/s/Shared', path, note: {} }] as never,
+})
 const settle = () => new Promise((done) => setTimeout(done, 150))
 describe("a base's automations, while two windows hold the base", () => {
-  test('run in one window, and in the other once the first lets the base go', async () => {
+  test('run in one window whichever of them the change was made in, and in the other once the first lets the base go', async () => {
     const first = await aWindow()
     const second = await aWindow()
     first.basesAre(['/s/Shared/Tasks.base'])
     await settle()
     second.basesAre(['/s/Shared/Tasks.base'])
     await settle()
-    first.heard('/s/Shared', 'Inbox/a.md', [])
-    second.heard('/s/Shared', 'Inbox/a.md', [])
+    second.heardChange(made('Inbox/a.md'))
     await settle()
     expect(ran).toEqual(['planned'])
     first.basesAre([])
     await settle()
     ran.length = 0
-    first.heard('/s/Shared', 'Inbox/b.md', [])
-    second.heard('/s/Shared', 'Inbox/b.md', [])
+    first.heardChange(made('Inbox/b.md'))
     await settle()
     expect(ran).toEqual(['planned'])
   })

@@ -71,7 +71,7 @@ export async function changeText(
         saidElsewhere(path, words)
         unawaited(Promise.resolve(hearing?.changed?.(path)))
       })
-      links.noteSaved(path, words)
+      links.noteSaved(path, words, 'here')
       unawaited(wroteHere(path))
       return made
     }).catch((error: unknown) => {
