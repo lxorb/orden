@@ -1,4 +1,4 @@
-import { overWhy, STOPPED } from '@orden/contracts'
+import { overWhy, revOf, STOPPED, unreadWords } from '@orden/contracts'
 import type { ChangeSet } from '@orden/editor'
 import { changeOf } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
@@ -8,7 +8,6 @@ import { type Desk, type Located, type NoteAt, openNote, reachable, TYPING, word
 import { type Planned, plan, readEdits, type Replacement } from './edits'
 import { type Agent, showAgent } from './presence'
 import { DocError } from './problem'
-import { revOf } from './rev'
 import { rewritten, ropeOf } from './steps'
 import type { Track, Turn } from './track'
 import { trackAt, trackFor } from './tracks'
@@ -102,12 +101,9 @@ function changed(asked: Asked): Promise<NoteEdited> {
   }
   return startsBefore(over, late, (go) => inTurnOf(agent, note, go), run)
 }
-function refuseStale(text: string, { ifRev, note }: Asked) {
-  if (ifRev !== undefined && revOf(text) !== ifRev) throw stale(note)
-}
-function stale({ relative }: Located): DocError {
-  const why = `${relative} holds words this call has not read: read_note with include ["text"], then send its rev as if_rev`
-  return new DocError('rev_changed', relative, why)
+function refuseStale(text: string, { ifRev, note: { relative } }: Asked) {
+  if (ifRev === undefined || revOf(text) === ifRev) return
+  throw new DocError('rev_changed', relative, unreadWords(relative, 'read_note with include ["text"]'))
 }
 function selectedIn(desk: Desk, open: NoteDoc): Selected | null {
   const { from, to } = desk.frontView(open)?.state.selection.main ?? {}

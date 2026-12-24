@@ -1,11 +1,10 @@
-import { providePort } from '@orden/contracts'
+import { providePort, revOf } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { changeNote, editNote, PATIENCE, writeNote } from './edit'
 import { readNote } from './read'
 import { SHOWN_FOR } from './presence'
 import { SCRATCHPAD_TAB } from './desk'
 import { DocError } from './problem'
-import { revOf } from './rev'
 import { deskOpen, deskWith, type Pane, undoAgent } from './test-desk'
 import { touchedBy } from './touched'
 

@@ -1,3 +1,4 @@
+import { revOf } from '@orden/contracts'
 import type { EditorView } from '@orden/editor'
 import { blocksOf, rowsOf } from '@orden/markdown/links'
 import { type Property, readProperties } from '@orden/markdown/properties'
@@ -6,7 +7,6 @@ import type { NoteDoc } from '../../documents/src/api'
 import { type Anchor, headingAnchor, headingsIn, taskWords } from './anchors'
 import { type Desk, type NoteAt, openNote, reachable, TYPING, wordsOf } from './desk'
 import { DocError } from './problem'
-import { revOf } from './rev'
 
 const INCLUDES = ['text', 'outline', 'properties', 'tasks', 'links', 'backlinks', 'blocks', 'selection'] as const
 type Include = (typeof INCLUDES)[number]
