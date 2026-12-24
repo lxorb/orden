@@ -252,6 +252,11 @@ impl<'a> Reader<'a> {
             'c' => {
                 char::from_u32(u32::from(self.letter().filter(char::is_ascii_alphabetic)?) % 32)?
             }
+            'p' | 'P' if self.eat("{") => {
+                let named = self.until('}')?;
+                let fits = named.bytes().all(|b| b.is_ascii_alphanumeric() || b"_=".contains(&b));
+                return fits.then(|| format!(r"[\{c}{{{named}}}]"));
+            }
             _ if !c.is_alphanumeric() => c,
             _ => return None,
         };
@@ -316,6 +321,7 @@ mod tests {
     fn a_pattern_means_what_it_means_in_the_browser() {
         let cases: &[(&str, &str, &[&str])] = &[
             ("a+", "b aa aaa", &["aa", "aaa"]),
+            (r"\p{L}+|[\p{Nd}-]+|\P{Script=Latin}", "aß12-3!", &["aß", "12-3", "!"]),
             ("a.", "aä a\n a\r a\u{2028}", &["aä"]),
             ("^b|a$", "a\nb", &[]),
             ("ab|a", "ab a", &["ab", "a"]),
@@ -386,7 +392,7 @@ mod tests {
     fn a_pattern_the_browser_refuses_does_not_compile() {
         let brackets = "( ) (a a) [ [a [a- [z-a] (?i)a (?>a) (?#a) (?<x>a)(?<x>b) (?<1x>a)";
         let counts = r"a{2,1} *a {2}a (*a) a|* a** a++ a*?? a{1}{2} ^* \b{2} (?=a)*";
-        let escapes = r"\1 (a)\2 [\1] \k<x> \p{L} \a \A \01 \x4 \u{110000} \uD83D a\";
+        let escapes = r"\1 (a)\2 [\1] \k<x> \p{L \a \A \01 \x4 \u{110000} \uD83D a\";
         for source in [brackets, counts, escapes].into_iter().flat_map(|all| all.split(' ')) {
             assert!(Pattern::compile(source, false).is_none(), "{source} should not compile");
         }
