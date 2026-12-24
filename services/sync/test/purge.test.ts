@@ -114,6 +114,8 @@ const KEPT = {
   versions: 'note_versions where note_id',
   answers: 'form_answers where note_id',
   paths: 'blog_paths where note_id',
+  published: 'published_notes where note_id',
+  activity: 'note_activity where note_id',
   members: 'space_members where item',
   links: 'space_links where item',
   requests: 'space_requests where item',
@@ -140,6 +142,8 @@ async function held(path = 'Held.md'): Promise<string> {
   await env.NOTES.put(versionOf(id), 'OLD WORDS')
   insert('form_answers', { ...own, id: `form-${id}`, at: 1, answers: '{}', bytes: 2 })
   insert('blog_paths', { ...own, slug: `old-${id}`, at: 1 })
+  insert('published_notes', { ...own, slug: `held-${id}`, published_at: 1, updated_at: 1 })
+  insert('note_activity', { ...own, id: `line-${id}`, kind: 'shared', at: 1, detail: '{"to":"m@example.com"}' })
   insert('space_members', { ...here, email: 'm@example.com', item: id, role: 'read' })
   insert('space_links', { ...here, item: id, token: `token-${id}`, role: 'read', mode: 'open' })
   insert('space_requests', { ...here, email: 'q@example.com', item: id, role: 'read' })

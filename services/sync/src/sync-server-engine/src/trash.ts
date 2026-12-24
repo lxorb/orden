@@ -168,6 +168,7 @@ async function usedBy(env: Env, note: Pick<Note, 'id' | 'space_id'>): Promise<Se
   return new Set([...used].filter(isHash))
 }
 const SHARING = ['space_members', 'space_links', 'space_requests']
+const TOLD = ['published_notes', 'note_activity']
 async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: string | null): Promise<boolean> {
   const used = await usedBy(env, note)
   const at = now()
@@ -196,8 +197,9 @@ async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: str
     ...noteUnused(env, note.space_id, used, at),
     leftover(`rooms/${note.id}`),
     env.DB.prepare('update chats set ended_at = ? where file_id = ? and ended_at is null').bind(at, note.id),
-    env.DB.prepare('delete from form_answers where note_id = ?').bind(note.id),
-    env.DB.prepare('delete from blog_paths where note_id = ?').bind(note.id),
+    ...['form_answers', 'blog_paths', ...TOLD].map((table) =>
+      env.DB.prepare(`delete from ${table} where note_id = ?`).bind(note.id),
+    ),
     terms,
     ...[...SHARING, 'once_shared'].map((table) =>
       env.DB.prepare(`delete from ${table} where space_id = ? and item = ?`).bind(note.space_id, note.id),
@@ -285,7 +287,7 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
     await env.DB.batch([
       ...noteUnused(env, space.id, theme ? [...listed, theme] : listed, at),
       noteChatFiles(env, 'c.space_id = ?2', at, space.id),
-      ...['folders', 'tree_ops', 'space_entries', ...SHARING].map((table) =>
+      ...['folders', 'tree_ops', 'space_entries', ...SHARING, ...TOLD].map((table) =>
         env.DB.prepare(`delete from ${table} where space_id = ?`).bind(space.id),
       ),
       ...seatsGone(env, 'space_id = ?1', space.id),
