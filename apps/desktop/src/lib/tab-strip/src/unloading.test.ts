@@ -211,14 +211,14 @@ describe('a page with something in it that would be lost', () => {
 describe('tabs picked together', () => {
   test('a picked tab unloaded on its own leaves the pick, the others staying picked', async () => {
     const [one, two, three_] = three()
-    chosen.hold(workspace.panes.focusedId, [one.id, two.id, three_.id])
+    chosen.hold([one.id, two.id, three_.id])
     await unload(one, 'tab')
     expect(one.unloaded).toBe(true)
     expect(chosen.of(workspace.panes.focusedId)).toEqual([two, three_])
   })
   test('picked tabs unloaded as the others of one leave the pick, and one alone is no pick', async () => {
     const [one, two, three_] = three()
-    chosen.hold(workspace.panes.focusedId, [one.id, two.id, three_.id])
+    chosen.hold([one.id, two.id, three_.id])
     await unload(three_, 'others')
     expect([one.unloaded, two.unloaded]).toEqual([true, true])
     expect(chosen.of(workspace.panes.focusedId)).toEqual([])
@@ -226,7 +226,7 @@ describe('tabs picked together', () => {
   })
   test('offer Unload tabs, and unloaded, hand the pane to a tab not among them and are picked no more', async () => {
     const [one, two, three_] = three()
-    chosen.hold(workspace.panes.focusedId, [two.id, three_.id])
+    chosen.hold([two.id, three_.id])
     expect(labels(three_)).toContain('Unload tabs')
     await unloadPicked([two, three_])
     expect(workspace.active).toBe(one)

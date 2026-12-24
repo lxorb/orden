@@ -31,7 +31,7 @@ import { askPlace } from '../../save-place/src/api'
 import { duplicateTab, moveToOtherPane, renameFromTab, renamesFromTab } from './ops'
 import { spaceEntry } from './to-space'
 import { pickedUnloadEntries, unloadEntries } from './unloading.svelte'
-import { chosen, duplicateMany, moveManyToOtherPane } from './picking.svelte'
+import { chosen, moveManyToOtherPane } from './picking.svelte'
 
 function movedToSpace(tabs: readonly Tab[]): MenuEntry[] {
   return viewport.touch ? spaceEntry(tabs) : []
@@ -153,7 +153,7 @@ function pickMenu(tabs: readonly Tab[], paneId: string): MenuEntry[] {
   return [
     ...when(
       tabs.every(duplicable),
-      keyed('Duplicate', CopyPlus, 'app.duplicate-tab', () => duplicateMany(ids)),
+      keyed('Duplicate', CopyPlus, 'app.duplicate-tab', () => ids.forEach(duplicateTab)),
     ),
     ...bookmarkAll(tabs.flatMap((one) => (one.path === null ? [] : [one.path]))),
     ...movedToSpace(tabs),

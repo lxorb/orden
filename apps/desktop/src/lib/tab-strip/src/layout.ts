@@ -49,7 +49,6 @@ export interface Bounds {
   width: number
 }
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high)
-const lerp = (from: number, to: number, at: number): number => from + (to - from) * at
 const sum = (values: readonly number[]): number => values.reduce((all, one) => all + one, 0)
 function limits(tab: Sized): { least: number; crossover: number; preferred: number } {
   if (tab.icon) return { least: WIDTH.icon, crossover: WIDTH.icon, preferred: WIDTH.icon }
@@ -65,28 +64,18 @@ function preferredOf(tab: Sized): number {
 export function widthsFor(tabs: readonly Sized[], room: number | null): number[] {
   const sizes = tabs.map(limits)
   if (room === null) return sizes.map((one) => one.preferred)
-  const least = sum(sizes.map((one) => one.least))
-  const crossover = sum(sizes.map((one) => one.crossover))
-  const preferred = sum(sizes.map((one) => one.preferred))
-  const roomy = room >= crossover
-  const share = roomy
-    ? preferred === crossover
-      ? 1
-      : clamp((room - crossover) / (preferred - crossover), 0, 1)
-    : crossover === least
-      ? 1
-      : clamp((room - least) / (crossover - least), 0, 1)
-  const widths = sizes.map((one) =>
-    Math.floor(roomy ? lerp(one.crossover, one.preferred, share) : lerp(one.least, one.crossover, share)),
+  const roomy = room >= sum(sizes.map((one) => one.crossover))
+  const spans = sizes.map((one) =>
+    roomy ? { low: one.crossover, high: one.preferred } : { low: one.least, high: one.crossover },
   )
-  if (share <= 0 || share >= 1) return widths
-  let spare = Math.floor(room - sum(widths))
+  const low = sum(spans.map((one) => one.low))
+  const grows = sum(spans.map((one) => one.high)) - low
+  const share = grows > 0 ? clamp((room - low) / grows, 0, 1) : 1
+  const widths = spans.map((one) => Math.floor(one.low + (one.high - one.low) * share))
+  let spare = share > 0 && share < 1 ? Math.floor(room - sum(widths)) : 0
   return widths.map((width, at) => {
-    const one = sizes[at]
-    const grows = !!one && (roomy ? one.crossover < one.preferred : one.least < one.crossover)
-    if (spare <= 0 || !grows) return width
-    spare -= 1
-    return width + 1
+    const one = spans[at]
+    return one && one.low < one.high && spare-- > 0 ? width + 1 : width
   })
 }
 export const OPENED_LEAST = 160
@@ -134,10 +123,6 @@ export function partsFor(width: number, tab: Sized, touch = false): Parts {
   if (!close && !mark) return { mark: true, close: false, title: false, centred: true }
   return { mark, close, title: left > 0, centred: false }
 }
-export const OPENING = 210
-export function crossTakes(id: string, opening: readonly string[], settled: ReadonlySet<string>): boolean {
-  return !opening.includes(id) || settled.has(id)
-}
 export function slotAt(bounds: readonly Bounds[], along: number): number {
   return bounds.filter((one) => one.x + one.width / 2 < along).length
 }
@@ -156,42 +141,22 @@ export function gathered(
   block: readonly string[],
   lead: string,
 ): { order: Named[]; widths: number[]; from: number; before: number } {
-  const kept: Named[] = []
-  const keptWidths: number[] = []
-  let before = 0
-  let wide = 0
-  let passed = false
-  for (const [at, one] of order.entries()) {
-    const width = widths[at] ?? 0
-    if (block.includes(one.id)) {
-      wide += width
-      if (one.id === lead) passed = true
-      else if (!passed) before += width
-      if (one.id !== lead) continue
-    }
-    kept.push(one)
-    keptWidths.push(width)
+  const all = order.map((one, at) => ({ one, width: widths[at] ?? 0 }))
+  const wide = (part: typeof all) => sum(part.map(({ width }) => width))
+  const kept = all.filter(({ one }) => one.id === lead || !block.includes(one.id))
+  const carried = all.filter(({ one }) => block.includes(one.id))
+  const leads = ({ one }: { one: Named }) => one.id === lead
+  const from = kept.findIndex(leads)
+  return {
+    order: kept.map(({ one }) => one),
+    widths: kept.map(({ width }, at) => (at === from ? wide(carried) : width)),
+    from,
+    before: wide(carried.slice(0, carried.findIndex(leads))),
   }
-  const from = kept.findIndex((one) => one.id === lead)
-  if (from >= 0) keptWidths[from] = wide
-  return { order: kept, widths: keptWidths, from, before }
-}
-function startIf(widths: readonly number[], from: number, to: number): number {
-  return sum(moved(widths, from, to).slice(0, to))
 }
 export function nearestSlot(widths: readonly number[], from: number, x: number, current = from): number {
-  const low = 0
-  const high = widths.length - 1
-  let best = clamp(current, low, high)
-  let nearest = Math.abs(x - startIf(widths, from, best))
-  for (let to = low; to <= high; to++) {
-    const away = Math.abs(x - startIf(widths, from, to))
-    if (away < nearest) {
-      nearest = away
-      best = to
-    }
-  }
-  return best
+  const away = (to: number) => Math.abs(x - sum(moved(widths, from, to).slice(0, to)))
+  return widths.reduce((best, _, to) => (away(to) < away(best) ? to : best), clamp(current, 0, widths.length - 1))
 }
 export function reorderSlack(width: number): number {
   return Math.round((16 * width) / WIDTH.standard)

@@ -1,16 +1,13 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import {
   besideFront,
   clampedStart,
-  crossTakes,
   endOf,
   fitted,
   holds,
   keptWidths,
   moved,
   near,
-  OPENING,
   nearestSlot,
   partsFor,
   placed,
@@ -254,25 +251,6 @@ describe('the hairlines between tabs', () => {
   })
   test('every plain pair has one', () => {
     expect([...separated(['a', 'b', 'c'], new Set())]).toEqual(['b', 'c'])
-  })
-})
-describe("a tab's cross as it opens out of its icon, under the pointer or chosen", () => {
-  test('takes no press until the tab has opened, and does then', () => {
-    expect(crossTakes('a', ['a'], new Set())).toBe(false)
-    expect(crossTakes('a', ['a'], new Set(['b']))).toBe(false)
-    expect(crossTakes('a', ['a'], new Set(['a']))).toBe(true)
-  })
-  test('the chosen tab and the one under the pointer each wait for their own opening', () => {
-    expect(crossTakes('a', ['a', 'b'], new Set(['b']))).toBe(false)
-    expect(crossTakes('b', ['a', 'b'], new Set(['b']))).toBe(true)
-  })
-  test('on every other tab is as it was', () => {
-    expect(crossTakes('b', ['a'], new Set())).toBe(true)
-    expect(crossTakes('b', [], new Set())).toBe(true)
-  })
-  test("waits as long as the strip's own width transition", () => {
-    const tokens = readFileSync(new URL('../../../../../../packages/themes/src/tokens.css', import.meta.url), 'utf8')
-    expect(tokens).toContain(`--dur-base: ${OPENING}ms;`)
   })
 })
 describe('tabs as wide as their contents', () => {
