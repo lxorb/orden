@@ -1,13 +1,12 @@
 <script lang="ts">
   import { CopyButton } from '../../ui-controls/src/api'
   import { bringing as bring } from './bring'
-  import { importPrompt, NOTES_APPS } from './catalog'
+  import { importPrompt, NOTES_APPS, type NotesApp } from './catalog'
   import { Picking } from './picking.svelte'
   import RequestRow from './RequestRow.svelte'
   import Screen from './Screen.svelte'
-  import SearchField from './SearchField.svelte'
   import { settleMarkdown, setup } from './setup-state.svelte'
-  import Tile from './Tile.svelte'
+  import Tiles from './Tiles.svelte'
 
   const TITLE = 'Bring your notes'
   const pick = new Picking(NOTES_APPS)
@@ -47,28 +46,7 @@
   }}
   quiet={{ label: 'Skip', disabled: bringing, onclick: () => setup.next('notes') }}
 >
-  {#if !pick.others}
-    <div class="o-grid rise" role="radiogroup" aria-label={TITLE}>
-      {#each pick.main as one (one.id)}
-        <Tile {...one} checked={pick.id === one.id} onpick={pick.take} />
-      {/each}
-      <Tile name="Other" glyph={more} onpick={() => pick.turn(true)} />
-    </div>
-  {:else}
-    <div class="o-pane pane-in">
-      <SearchField of={pick} label={TITLE} />
-      <div class="o-scroll">
-        <div class="o-grid" role="radiogroup" aria-label={TITLE}>
-          {#each pick.found as one (one.id)}
-            <Tile {...one} later={one.bring ? '' : 'Not yet'} checked={pick.id === one.id} onpick={pick.take} />
-          {/each}
-          {#if pick.asked}
-            <Tile {...pick.asked} later="Request" checked={pick.id === pick.asked.id} onpick={pick.take} />
-          {/if}
-        </div>
-      </div>
-    </div>
-  {/if}
+  <Tiles {pick} label={TITLE} other={more} known={(one: NotesApp) => one.bring !== null} />
 
   {#if pick.brand && !pick.known?.bring}
     <div class="ask pane-in">
