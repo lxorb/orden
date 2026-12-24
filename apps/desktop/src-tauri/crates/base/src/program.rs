@@ -1,4 +1,5 @@
 use std::ffi::{OsStr, OsString};
+use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,20 +90,38 @@ pub fn which(command: &str) -> Option<PathBuf> {
 pub fn needed(command: &str) -> PathBuf {
     which(command).unwrap_or_else(|| panic!("this test runs {command}: install it"))
 }
-#[cfg(all(any(test, feature = "testing"), unix))]
+#[cfg(any(test, feature = "testing"))]
 pub fn script(path: &Path, text: &str) {
-    use std::io::Write as _;
+    written(path, &mut text.as_bytes()).expect("the script");
+}
+#[cfg(not(unix))]
+pub fn written(path: &Path, from: &mut impl io::Read) -> io::Result<()> {
+    let mut file = crate::paths::draft_file(path)?;
+    io::copy(from, &mut file)?;
+    file.sync_all()
+}
+#[cfg(unix)]
+pub fn written(path: &Path, from: &mut impl io::Read) -> io::Result<()> {
+    use std::process::Stdio;
 
     let mut writer = crate::outside::command("/bin/sh")
         .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
         .arg(path)
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .expect("a shell to write it");
-    let mut input = writer.stdin.take().expect("its input");
-    input.write_all(text.as_bytes()).expect("the script");
-    drop(input);
-    assert!(writer.wait().expect("its end").success(), "{} is not written", path.display());
+        .env("LC_ALL", "C")
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let sent = writer.stdin.take().map(|mut input| io::copy(from, &mut input)).transpose();
+    let ended = writer.wait_with_output()?;
+    if !ended.status.success() {
+        let why = String::from_utf8_lossy(&ended.stderr).trim().to_owned();
+        let full = ["No space left on device", "uota exceeded"];
+        let full = full.iter().any(|one| why.contains(one));
+        let kind = if full { io::ErrorKind::StorageFull } else { io::ErrorKind::Other };
+        return Err(io::Error::new(kind, why));
+    }
+    sent?;
+    std::fs::File::open(path)?.sync_all()
 }
 fn on(command: &str, path: &OsStr) -> Option<PathBuf> {
     let home = dirs::home_dir();
@@ -176,6 +195,12 @@ mod tests {
         assert_eq!(found.as_deref(), Some(OsStr::new("/from/the/shell")));
         assert!(started.elapsed() < std::time::Duration::from_secs(5));
         let _ = crate::carry::delete(&dir);
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_that_finds_no_room_says_the_disk_is_full() {
+        let full = written(Path::new("/dev/full"), &mut "text".as_bytes());
+        assert_eq!(full.map_err(|error| error.kind()), Err(io::ErrorKind::StorageFull));
     }
     #[test]
     fn the_path_first_then_where_installers_put_it() {

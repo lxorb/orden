@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use flate2::read::GzDecoder;
-use orden_base::paths::{below, draft_file, with_mode, write_atomically};
+use orden_base::paths::{below, write_atomically};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 
@@ -164,9 +164,7 @@ pub fn unpacked(tgz: &Path, wanted: &str, out: &Path) -> io::Result<()> {
     for one in package.entries()? {
         let mut one = one?;
         if *one.path_bytes() == *wanted.as_bytes() {
-            let mut file = draft_file(out)?;
-            io::copy(&mut one, &mut file)?;
-            return file.sync_all();
+            return orden_base::program::written(out, &mut one);
         }
     }
     Err(io::Error::new(io::ErrorKind::NotFound, format!("{wanted} is not in the package")))
@@ -266,7 +264,6 @@ pub async fn download(
     fs::create_dir_all(&fresh)?;
     let binary = fresh.join(BINARY);
     unpacked(&part, &format!("package/bin/{BINARY}"), &binary)?;
-    with_mode(&binary, 0o755)?;
     let home = engines.folder.join(version);
     let _ = orden_base::carry::delete(&home);
     orden_base::carry::rename_new(&fresh, &home)?;
