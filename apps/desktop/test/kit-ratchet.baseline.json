@@ -849,7 +849,7 @@
   "apps/desktop/src/lib/settings/src/SettingsPanel.svelte radius": 1,
   "apps/desktop/src/lib/settings/src/SettingsPanel.svelte shadow": 3,
   "apps/desktop/src/lib/settings/src/SettingsPanel.svelte spacing": 9,
-  "apps/desktop/src/lib/settings/src/SyncPane.svelte kit-name": 2,
+  "apps/desktop/src/lib/settings/src/SyncPane.svelte kit-name": 1,
   "apps/desktop/src/lib/settings/src/SyncPane.svelte new-style": 1,
   "apps/desktop/src/lib/settings/src/ThemeStore.svelte hand-made": 2,
   "apps/desktop/src/lib/settings/src/ThemeStore.svelte icon": 2,
