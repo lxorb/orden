@@ -1,3 +1,4 @@
+import { fitted } from '@orden/markdown/paths'
 import {
   insideSpace,
   inTurn,
@@ -19,7 +20,7 @@ import {
 } from '../../platform/src/api'
 import { syncStore } from '@orden/contracts'
 import { landed, parted } from '../../file-ops/src/api'
-import { fitted, inSpace, protectedMap, SPACE, type Way, type Ways } from './ways'
+import { inSpace, protectedMap, SPACE, type Way, type Ways } from './ways'
 
 const MOST_BURIED = 1000
 const HISTORY_AWAY = '/.orden-locked-history'

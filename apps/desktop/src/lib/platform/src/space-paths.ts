@@ -1,5 +1,6 @@
 import { isRecord, stored } from './stored'
 import { endingOf } from '@orden/markdown/note-name'
+import { LONGEST_PATH, staysInside } from '@orden/markdown/paths'
 import { readDisk } from './on-disk'
 import { isNative, joinPath, platform } from './tauri'
 import { MARKDOWN } from './web-paths'
@@ -122,15 +123,7 @@ export function placesOf(file: string, notePath: string | null, root: string | n
   const found = new Set([...beside, ...(root ? [insideSpace(root, file)] : [])])
   return found.size ? [...found] : [file]
 }
-const LONGEST_PATH = 300
-export const insideItsSpace = (path: string): boolean =>
-  !!path &&
-  path.length <= LONGEST_PATH &&
-  !path.startsWith('/') &&
-  !path.includes('\\') &&
-  !/^[A-Za-z]:/.test(path) &&
-  !/\p{Cc}/u.test(path) &&
-  !path.split('/').includes('..')
+export const insideItsSpace = (path: string): boolean => !!path && path.length <= LONGEST_PATH && staysInside(path)
 const cut = (path: string) => Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
 export const placed = (path: string) => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path)
 export const folderOf = (path: string) => path.slice(0, Math.max(0, cut(path)))

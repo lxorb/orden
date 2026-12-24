@@ -107,6 +107,7 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
   protected readonly readers: boolean = false
   private readonly folding: Folding<Own>
   private readonly telling = new Map<string, Promise<void>>()
+  private readonly refused = new Map<string, string>()
   constructor(
     key: string,
     private readonly fields: Fields<Own>,
@@ -135,6 +136,12 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
   }
   protected body(own: Own, was: Said): Said {
     return { ...Object.fromEntries(fieldsOf(this.fields).map(([field, [said]]) => [said, partOf(own, field)])), was }
+  }
+  protected override alter(root: string, make: (held: Held<Own>) => Held<Own>): boolean {
+    return super.alter(root, (held) => {
+      const next = make(held)
+      return { ...next, ...this.bare(next) }
+    })
   }
   protected mine(root: string, make: (held: Own) => Partial<Own>): void {
     if (this.alter(root, (held) => ({ ...held, ...make(held) }))) this.soon(root)
@@ -176,29 +183,35 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
     return { ...held, ...this.heard(root, said) }
   }
   private async tell(root: string): Promise<void> {
-    const { fold, same } = this.folding
+    const { fold } = this.folding
     const now = () => untrack(() => this.held(root))
     try {
       const { answered, reached, refreshed } = await import('./pushing')
-      for (let more = true; more;) {
+      for (;;) {
         const { said: was, account } = now()
         const way = this.owes(root, now()) ? reached(root, this.readers) : null
         if (!way || !was || account === null) return
         const own = this.bare(now())
+        const question = (over: Said) => JSON.stringify([account, own, over])
+        if (this.refused.get(root) === question(was)) return
         this.alter(root, (held) => {
           const based = this.with(root, held, was)
           return { ...held, tried: this.bare(fold(held.tried ?? based, own, true, based)) }
         })
         const answer = await answered(way, this.body(own, was))
         if (!answer || now().account !== account) return
-        if (answer.landed) {
-          const { said } = answer
+        if (answer === 'refused') {
+          this.refused.set(root, question(was))
+          continue
+        }
+        const { said, landed } = answer
+        if (landed) {
           this.alter(root, (held) => ({ ...held, said, tried: undefined }))
+          this.refused.set(root, question(said))
           if (!this.owes(root, now())) await refreshed()
-          more = !same(now(), own)
         } else {
-          this.met(root, answer.said, account)
-          more = differ(answer.said, was)
+          this.met(root, said, account)
+          if (!differ(said, was)) return
         }
       }
     } finally {

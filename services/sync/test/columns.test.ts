@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { staysInside } from '../src/sync-server/src/api'
+import { staysInside } from '@orden/markdown/paths'
 import { call, joined, signIn } from './harness'
 import { type Field, spaceFields } from './space-field'
 

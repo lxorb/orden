@@ -1,3 +1,4 @@
+import { LONGEST_PATH, staysInside } from '@orden/markdown/paths'
 import { Hono } from 'hono'
 import {
   among,
@@ -5,12 +6,10 @@ import {
   type Env,
   isObject,
   listIn,
-  LONGEST_PATH,
   NOT_AN_OBJECT,
   now,
   objectBody,
   personOf,
-  staysInside,
   type Whoever,
 } from '../../../sync-server/src/api'
 import { CHANGED_SINCE, fits, isBasedOn } from './columns'

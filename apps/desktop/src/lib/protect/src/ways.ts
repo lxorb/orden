@@ -1,4 +1,5 @@
 import { unlike } from '@orden/contracts'
+import { fitted } from '@orden/markdown/paths'
 import { insideItsSpace, isRecord, isString, spacesOf } from '../../platform/src/api'
 
 export type Way = 'password' | 'device'
@@ -7,7 +8,6 @@ export const SPACE = ''
 const MOST_PROTECTED = 2000
 const isWay = (value: unknown): value is Way => value === 'password' || value === 'device'
 export const lockable = (key: string) => insideItsSpace(key.replace(/^[A-Za-z]:/, '_'))
-export const fitted = (key: string) => (key.length > 300 ? key.slice(0, 300).replace(/\/?[^/]*$/, '') : key)
 export const inSpace = (key: string) => key === SPACE || lockable(key)
 function keyed<T>(value: unknown, is: (one: unknown) => one is T): Record<string, T> {
   const all = Object.entries(isRecord(value) ? value : {}).map(([key, one]) => [fitted(key), one] as const)
