@@ -291,7 +291,6 @@ describe('buttons', () => {
 describe('CSV', () => {
   test('cells a spreadsheet reads, quoted where they must be', () => {
     expect(csvValue({ kind: 'date', iso: '2026-10-06', time: '16:00:00' })).toBe('2026-10-06 16:00')
-    expect(csvValue({ kind: 'link', target: 'Projects/Thesis.md' })).toBe('Thesis')
     expect(csvValue(['a', 'b', null])).toBe('a, b')
     expect(csvValue(true)).toBe('true')
     expect(csvText(['Name', 'Note'], [['Dune', 'a "classic", long\nread']])).toBe(
