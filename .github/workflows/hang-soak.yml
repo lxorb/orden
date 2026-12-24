@@ -12,13 +12,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
-          - runner: macos-latest
-            target: aarch64-apple-darwin
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+        round: [1, 2]
+        ref: [f57f08dcf102aeaa5995e8c7cc1efb43ff8e580b, 42a0d8009cfdbcb73041a2317286fd9f2fe23543]
+    runs-on: windows-latest
+    timeout-minutes: 170
     defaults:
       run:
         shell: bash
@@ -27,9 +24,11 @@ jobs:
       PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ matrix.ref }}
       - uses: ./.github/actions/desktop-setup
         with:
-          target: ${{ matrix.target }}
+          target: x86_64-pc-windows-msvc
       - if: runner.os == 'macOS'
         uses: ./.github/actions/mac-python
       - name: The probe
@@ -37,35 +36,42 @@ jobs:
           VITE_ORDEN_API: http://127.0.0.1:47290
         run: |
           printf '{"identifier":"%s","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}' "$IDENTIFIER" > soak.json
-          release=apps/desktop/src-tauri/target/${{ matrix.target }}/release
+          release=apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release
           if [ "$RUNNER_OS" = Windows ]; then
-            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle --ignore-version-mismatches --config ../../soak.json
+            bash scripts/linux-cef.sh tauri build --target x86_64-pc-windows-msvc --no-bundle --ignore-version-mismatches --config ../../soak.json
             bash scripts/cef-beside.sh $release
             echo "EXE=$(cygpath -w "$PWD/$release/orden.exe")" >>"$GITHUB_ENV"
           else
-            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --bundles app --ignore-version-mismatches --config ../../soak.json
+            bash scripts/linux-cef.sh tauri build --target x86_64-pc-windows-msvc --bundles app --ignore-version-mismatches --config ../../soak.json
             app=$(ls -d $release/bundle/macos/*.app | head -1)
             echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
           fi
-      - name: The day of work
-        if: runner.os == 'Windows'
+      - name: The drills
         run: |
           python -m pip install --quiet pillow mss numpy
-          python scripts/hang-soak-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out soak --minutes 25 --work day --seed 1
-      - name: Starts and quits
-        if: runner.os == 'macOS'
-        run: python3 scripts/start-soak.py --exe "$EXE" --identifier "$IDENTIFIER" --minutes 20 --seed 1
-      - name: What the window's thread took
-        if: always()
-        run: |
-          seen=0
-          for dir in soak "$HOME/Library/Logs/$IDENTIFIER" "$HOME/Library/Application Support/$IDENTIFIER" "${LOCALAPPDATA:-/none}/$IDENTIFIER" "${APPDATA:-/none}/$IDENTIFIER"; do
-            [ -d "$dir" ] || continue
-            logs=$(find "$dir" -name 'orden.log*' | wc -l)
-            seen=$((seen + logs))
-            echo "LOOKED $dir $logs logs"
-            find "$dir" -name 'orden.log*' -exec cat {} + | sed -n 's/.*\(stall: .*\)/\1/p' | sort | uniq -c | sort -rn | head -40
-            find "$dir" -path '*crash-reports*' -name '*.json' | head -20
-            find "$dir" -name running.json | while read -r one; do echo "MARKER $one"; cat "$one" | cut -c1-300; echo; done
+          for which in one:a4d54819216a0f255ff9e6db309fe5d3a080044c two:42a0d8009cfdbcb73041a2317286fd9f2fe23543; do
+            git fetch -q --depth 1 origin "${which#*:}"
+            git show "${which#*:}:scripts/hang-soak-drive.py" > "scripts/hang-soak-drive-${which%%:*}.py"
           done
-          [ "$seen" -gt 0 ]
+          python - <<'EOF'
+          for name in ("one", "two"):
+              p = f"scripts/hang-soak-drive-{name}.py"
+              t = open(p, encoding="utf-8").read()
+              was = '        if self.app.eval(TOLD) == "changed":\n'
+              assert t.count(was) == 1
+              look = "return JSON.stringify(Object.fromEntries(['orden:setup', 'orden:crash-reports-told', 'orden:crash-reports'].map((one) => [one, localStorage.getItem(one)])))"
+              t = t.replace(was, f'        print("STORED", self.starts, self.app.eval({look!r}), flush=True)\n' + was)
+              assert t.count("tell=False") == (name == "two")
+              open(p, "w", encoding="utf-8").write(t)
+          EOF
+          red=0
+          for round in 1 2 3 4 5 6; do
+            for hand in one two; do
+              echo "ROUND $round $hand"
+              code=0
+              timeout 900 python "scripts/hang-soak-drive-$hand.py" --exe "$EXE" --identifier "$IDENTIFIER" --out "soak-$hand-$round" --minutes 0 --work day --seed 1 || code=$?
+              echo "ENDED $round $hand $code"
+              if [ $hand = two ] && [ $code != 0 ]; then red=1; fi
+            done
+          done
+          exit $red
