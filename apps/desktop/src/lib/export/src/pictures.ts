@@ -1,6 +1,7 @@
+import { diskName } from '@orden/markdown/disk-names'
 import { decodeTarget } from '@orden/markdown/links'
 import { sourcesOf } from '@orden/markdown/sources'
-import { mimeOfPath, parseDataUri, isReserved } from '../../platform/src/api'
+import { mimeOfPath, parseDataUri } from '../../platform/src/api'
 import { claimName, readPicture, type Resolve } from '../../files-out/src/api'
 
 export interface Picture {
@@ -62,8 +63,7 @@ export async function readPictures(sources: readonly string[], resolve: Resolve 
     .filter((one): one is Omit<Picture, 'name'> => one !== null)
     .map((one) => {
       const named = baseName(one.src)
-      const usable = /\.[a-z0-9]+$/i.test(named) && !isReserved(named)
-      const wanted = usable ? named : `picture.${suffixFor(one.mime)}`
+      const wanted = /\.[a-z0-9]+$/i.test(named) ? diskName(named) : `picture.${suffixFor(one.mime)}`
       return { ...one, name: claimName(wanted, taken) }
     })
 }

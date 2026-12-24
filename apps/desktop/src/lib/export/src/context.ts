@@ -1,3 +1,4 @@
+import { diskName } from '@orden/markdown/disk-names'
 import { attributeText } from '@orden/markdown/html'
 import { protection } from '../../protect/src/api'
 import type { HtmlOptions } from './render'
@@ -74,7 +75,11 @@ export async function renderOptions(
       const found = await links.embedNote(name, target.path)
       return found?.path !== undefined && (await reachedAt(reach, found.path)) !== null ? found : null
     },
-    link: (link) => links.relativeTarget(link, target.path),
+    link: (link) => {
+      const found = links.relativeTarget(link, target.path)
+      const steps = found?.split('/').map((step) => (step === '..' ? step : diskName(step)))
+      return steps?.join('/') ?? null
+    },
     escapeHtml: !target.trusted,
     ...(await look(appearance)),
   }
