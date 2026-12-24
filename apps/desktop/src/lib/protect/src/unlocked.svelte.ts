@@ -1,71 +1,114 @@
 import { untilLoaded } from '@orden/contracts'
-import { isDesktop, isString, movedTo, relativeTo, samePath, whenQuiet, windows } from '../../platform/src/api'
+import {
+  forget,
+  heardElsewhere,
+  isDesktop,
+  keep,
+  type KeyFor,
+  movedTo,
+  relativeTo,
+  samePath,
+  storedKeys,
+  storedText,
+  whenQuiet,
+  windows,
+} from '../../platform/src/api'
 import type { Lock } from './protection.svelte'
 
 const MINUTE = 60_000
 const RELOCK_MINUTES = 5
 const keyOf = (lock: Pick<Lock, 'root' | 'key'>) => `${lock.root}\u0000${lock.key}`
 const SEEN_EVERY = 20_000
-const LOCKED = 'locked'
-const SHUT = 'protected-shut'
+const WHOLE = ''
+type Name = 'orden:pass-lock' | 'orden:protect-lock'
 export class Relock {
   private readonly soon = whenQuiet(
     () => this.look(this.here),
     () => this.untilLook(),
   )
-  private open = false
+  private marks = $state.raw<Readonly<Record<string, string | null>>>({})
   private here = true
   private seenAt = 0
   private watching = false
-  private readonly others: BroadcastChannel | null
   constructor(
-    name: string,
+    private readonly name: Name,
     private readonly minutes: () => number,
-    private readonly shut: () => void,
-  ) {
-    this.others = typeof BroadcastChannel === 'function' ? new BroadcastChannel(name) : null
-    this.others?.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
-      if (!this.open) return
-      if (data === LOCKED) this.close()
-      else if (typeof data === 'number') this.saw(data)
-    })
+    private readonly shut: (locks: readonly string[]) => void,
+    private readonly line: Pick<typeof windows, 'ring' | 'reads'> = windows,
+  ) {}
+  private at(lock: string): KeyFor<Name> {
+    return `${this.name}:${lock}`
   }
-  opened(): void {
+  get open(): string[] {
+    return Object.keys(this.marks).filter((lock) => this.stands(lock))
+  }
+  stands(lock = WHOLE): boolean {
+    const mark = this.marks[lock]
+    return mark !== undefined && (mark === null || mark === storedText(this.at(lock)))
+  }
+  opened(locks: readonly string[] = [WHOLE]): void {
     this.watch()
-    this.open = true
+    const marks = { ...this.marks }
+    for (const lock of locks) {
+      if (this.stands(lock)) continue
+      if (storedText(this.at(lock)) === null) keep(this.at(lock), crypto.randomUUID(), true)
+      marks[lock] = storedText(this.at(lock))
+    }
+    this.marks = marks
     this.seen()
   }
-  lock(): void {
-    if (this.open) this.others?.postMessage(LOCKED)
-    this.close()
+  lock(locks?: readonly string[]): void {
+    const marks = locks?.flatMap((lock) => [this.marks[lock], storedText(this.at(lock))])
+    for (const key of storedKeys()) {
+      if (key.startsWith(this.at('')) && (!marks || marks.includes(storedText(key)))) forget(key)
+    }
+    forget(this.seenKey)
+    this.seen()
+    this.line.ring('locks')
+    this.close(locks ?? Object.keys(this.marks))
+  }
+  renamed(to: (lock: string) => string): void {
+    const all = Object.entries(this.marks)
+    for (const [lock, mark] of all) {
+      if (mark !== null && to(lock) !== lock && this.stands(lock)) keep(this.at(to(lock)), mark, true)
+    }
+    this.marks = Object.fromEntries(all.map(([lock, mark]) => [to(lock), mark]))
   }
   moved(here: boolean): void {
     const was = this.here
     this.here = here
     this.look(was || here)
   }
-  private close(): void {
-    this.open = false
-    this.soon.cancel()
-    this.shut()
+  private readonly rung = (): void => {
+    const gone = Object.keys(this.marks).filter((lock) => this.marks[lock] === null || !this.stands(lock))
+    if (gone.length) this.close(gone)
+  }
+  private get any(): boolean {
+    return Object.keys(this.marks).length > 0
+  }
+  private close(locks: readonly string[]): void {
+    const held = locks.filter((lock) => lock in this.marks)
+    this.marks = Object.fromEntries(Object.entries(this.marks).filter(([lock]) => !held.includes(lock)))
+    if (!this.any) this.soon.cancel()
+    this.shut(held)
   }
   private look(here: boolean): void {
-    if (!this.open) return
+    if (!this.any) return
     if (this.left() <= 0) this.lock()
     else if (here) this.seen()
     else this.wait()
   }
+  private get seenKey() {
+    return `${this.name}-seen` as const
+  }
   private left(): number {
     const minutes = this.minutes()
-    return minutes > 0 ? this.seenAt + minutes * MINUTE - Date.now() : Number.POSITIVE_INFINITY
+    const seenAt = Math.max(this.seenAt, Number(storedText(this.seenKey)))
+    return minutes > 0 ? seenAt + minutes * MINUTE - Date.now() : Number.POSITIVE_INFINITY
   }
   private seen(): void {
-    const at = Date.now()
-    this.others?.postMessage(at)
-    this.saw(at)
-  }
-  private saw(at: number): void {
-    this.seenAt = at
+    this.seenAt = Date.now()
+    keep(this.seenKey, String(this.seenAt), true)
     this.wait()
   }
   private untilLook(): number {
@@ -76,8 +119,11 @@ export class Relock {
     if (Number.isFinite(this.untilLook())) this.soon()
   }
   watch(): void {
-    if (this.watching || typeof document === 'undefined') return
+    if (this.watching) return
     this.watching = true
+    this.line.reads('locks', this.rung)
+    heardElsewhere([this.seenKey], this.rung)
+    if (typeof document === 'undefined') return
     const seen = (here: boolean) => this.moved(here)
     if (!isDesktop) {
       document.addEventListener('visibilitychange', () => seen(document.visibilityState !== 'hidden'))
@@ -90,27 +136,29 @@ export class Relock {
       .catch(() => undefined)
   }
 }
+const PROOF = WHOLE
 class Unlocks {
-  private opened = $state<ReadonlySet<string>>(new Set())
   revision = $state(0)
-  private get open(): ReadonlySet<string> {
-    return this.opened
-  }
-  private set open(next: ReadonlySet<string>) {
-    this.opened = next
-    if ([...this.agents].some((one) => !next.has(one))) {
-      this.agents = new Set([...this.agents].filter((one) => next.has(one)))
-    }
-    this.revision++
-  }
   private agents = $state<ReadonlySet<string>>(new Set())
   private session = new AbortController()
+  private readonly relock = new Relock(
+    'orden:protect-lock',
+    () => RELOCK_MINUTES,
+    (locks) => this.shutThe(locks),
+  )
+  private provenUntil = 0
+  private watching = false
   get held(): AbortSignal {
     return this.session.signal
   }
-  private shutting(): void {
-    this.session.abort()
-    this.session = new AbortController()
+  get any(): boolean {
+    return this.relock.open.some((one) => one !== PROOF)
+  }
+  has(lock: Pick<Lock, 'root' | 'key'>): boolean {
+    return this.relock.stands(keyOf(lock))
+  }
+  shut(locks: readonly Lock[]): boolean {
+    return locks.some((one) => !this.has(one))
   }
   agentsMay(locks: readonly Lock[]): boolean {
     return locks.every((one) => this.has(one) && this.agents.has(keyOf(one)))
@@ -122,48 +170,31 @@ class Unlocks {
       : new Set([...this.agents].filter((one) => !keys.includes(one)))
     this.revision++
   }
-  private readonly relock = new Relock(
-    'orden:protect-lock',
-    () => RELOCK_MINUTES,
-    () => this.shutThe(this.open),
-  )
-  private provenUntil = 0
-  private watching = false
-  get any(): boolean {
-    return this.open.size > 0
-  }
-  has(lock: Pick<Lock, 'root' | 'key'>): boolean {
-    return this.open.has(keyOf(lock))
-  }
-  shut(locks: readonly Lock[]): boolean {
-    return locks.some((one) => !this.has(one))
-  }
   unlock(locks: readonly Lock[]): void {
     if (!locks.length) return
-    this.open = new Set([...this.open, ...locks.map(keyOf)])
     this.provenUntil = Date.now() + RELOCK_MINUTES * MINUTE
     this.watch()
-    this.relock.opened()
+    this.relock.opened([PROOF, ...locks.map(keyOf)])
+    this.revision++
   }
   stillProven(locks: readonly Lock[]): boolean {
-    if (Date.now() >= this.provenUntil || !locks.length) return false
-    this.open = new Set([...this.open, ...locks.map(keyOf)])
+    if (Date.now() >= this.provenUntil || !this.relock.stands(PROOF) || !locks.length) return false
+    this.relock.opened(locks.map(keyOf))
+    this.revision++
     return true
   }
   close(locks: readonly Lock[]): void {
-    const keys = locks.map(keyOf)
-    windows.say(SHUT, { keys })
-    this.shutThe(new Set(keys))
-  }
-  private shutThe(shut: ReadonlySet<string>): void {
-    this.provenUntil = 0
-    if ([...shut].some((one) => this.open.has(one))) {
-      this.open = new Set([...this.open].filter((one) => !shut.has(one)))
-      this.shutting()
-    }
+    this.relock.lock([PROOF, ...locks.map(keyOf)])
   }
   lockAll(): void {
     this.relock.lock()
+  }
+  private shutThe(locks: readonly string[]): void {
+    if (!locks.some((one) => one !== PROOF)) return
+    this.agents = new Set([...this.agents].filter((one) => !locks.includes(one)))
+    this.revision++
+    this.session.abort()
+    this.session = new AbortController()
   }
   private remapped(to: (root: string, key: string) => Pick<Lock, 'root' | 'key'> | null): void {
     const named = (one: string) => {
@@ -171,11 +202,12 @@ class Unlocks {
       const now = to(root, key)
       return now ? keyOf(now) : one
     }
+    this.relock.renamed(named)
     this.agents = new Set([...this.agents].map(named))
-    this.open = new Set([...this.open].map(named))
+    this.revision++
   }
   moved(from: string, to: string, root: string | null): void {
-    if (root === null || !this.open.size) return
+    if (root === null || !this.any) return
     const was = relativeTo(root, from)
     const now = relativeTo(root, to)
     this.remapped((at, key) => {
@@ -184,13 +216,12 @@ class Unlocks {
     })
   }
   spaceMoved(from: string, to: string): void {
-    if (!this.open.size) return
+    if (!this.any) return
     this.remapped((at, key) => (samePath(at, from) ? { root: to, key } : null))
   }
   private watch(): void {
     if (this.watching) return
     this.watching = true
-    windows.hear(SHUT, ({ keys }) => Array.isArray(keys) && this.shutThe(new Set(keys.filter(isString))))
     void untilLoaded(() => import('../../accounts/src/api')).then(({ account }) =>
       account.forgetWithSession(() => this.lockAll()),
     )

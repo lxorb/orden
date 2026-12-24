@@ -7,7 +7,7 @@ import { ITEM_TOO_LONG, MOST_ITEM_BYTES, MOST_VAULTS, TOO_MANY_VAULTS } from '@o
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { fake } from '../test/fake-device'
 import { deviceRows } from './device-rows'
-import { forgetLocal, inPassTurn } from './local'
+import { forgetLocal, inPassTurn, passVersion } from './local'
 import { newId, sealPuts } from './rows'
 import { configurePass, PassStore } from './store.svelte'
 import { newVaultRow } from './vault-made'
@@ -525,14 +525,27 @@ describe('two windows over one device', () => {
     first.lock()
     expect(await first.unlock({ password: 'a new password' })).toBe(true)
   })
-  test('locking one locks the other', async () => {
+  test('each change gives the device another version, by which the other sees it has to read', async () => {
+    const { store } = await fresh()
+    const versions = [await passVersion()]
+    for (const title of ['Mail', 'Bank']) {
+      await store.create(personal(store), login(title))
+      versions.push(await passVersion())
+    }
+    expect(new Set(versions).size).toBe(3)
+  })
+  test('locking one locks the other, before it hears of it and for the eye once it does', async () => {
     const { store: first } = await fresh()
     const second = await reopened()
     await first.create(personal(first), login('Mail'))
     first.lock()
+    expect(() => second.sealer()).toThrow(/locked/)
+    expect(await second.exclusive((held) => Promise.resolve({ answer: held }))).toBeNull()
+    const line = new BroadcastChannel('orden:windows')
+    line.postMessage({ kind: 'locks', from: 'another' })
     await vi.waitFor(() => expect(second.state).toBe('locked'))
     expect(second.items).toEqual([])
-    expect(await second.exclusive((held) => Promise.resolve({ answer: held }))).toBeNull()
+    line.close()
   })
 })
 describe('what this device keeps', () => {

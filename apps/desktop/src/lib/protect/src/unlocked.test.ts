@@ -41,33 +41,97 @@ describe('a lock', () => {
 })
 describe('locking the windows of a device', () => {
   let minutes = 5
+  let deaf = false
   let locked: string[] = []
-  const windows = new Set<EventTarget>()
-  class Between extends EventTarget {
-    constructor() {
-      super()
-      windows.add(this)
-    }
-    postMessage(data: unknown) {
-      for (const one of windows) if (one !== this) one.dispatchEvent(new MessageEvent('message', { data }))
-    }
-  }
+  const windows = new Map<object, () => unknown>()
   const windowOf = (name: string) => {
+    const line = {
+      ring: () => {
+        for (const [other, read] of deaf ? [] : windows) if (other !== line) read()
+      },
+      reads: (_bell: string, read: () => unknown) => {
+        windows.set(line, read)
+        return () => undefined
+      },
+    }
     const relock = new Relock(
-      'locks',
+      'orden:protect-lock',
       () => minutes,
       () => locked.push(name),
+      line,
     )
     relock.opened()
     return relock
   }
   beforeEach(() => {
     minutes = 5
+    deaf = false
     locked = []
     windows.clear()
-    vi.stubGlobal('BroadcastChannel', Between)
+    localStorage.clear()
   })
-  afterEach(() => vi.unstubAllGlobals())
+  test('holds whatever bells are lost: open in a window is only what was opened there after it was last locked anywhere', () => {
+    let state = 11
+    const below = (most: number) => (state = (state * 48_271) % 2_147_483_647) % most
+    const names = ['', 'Plan.md', 'Diary.md']
+    for (let round = 0; round < 100; round += 1) {
+      localStorage.clear()
+      windows.clear()
+      const all = ['one', 'two', 'three'].map(windowOf)
+      const open = all.map(() => new Set(['']))
+      for (let step = 0; step < 40; step += 1) {
+        const at = below(all.length)
+        const name = names[below(names.length)]!
+        deaf = below(2) > 0
+        const doing = below(5)
+        if (doing < 2) {
+          all[at]?.opened([name])
+          open[at]?.add(name)
+        } else if (doing < 4) {
+          all[at]?.lock([name])
+          for (const held of open) held.delete(name)
+        } else for (const read of windows.values()) read()
+        expect(all.map((one) => one.open.sort())).toEqual(open.map((held) => [...held].sort()))
+      }
+    }
+  })
+  test('is seen at the next look of a window that heard no bell', () => {
+    const one = windowOf('one')
+    windowOf('other')
+    deaf = true
+    one.lock()
+    expect(locked).toEqual(['one'])
+    for (const read of windows.values()) read()
+    expect(locked.sort()).toEqual(['one', 'other'])
+  })
+  test('comes from a window that has nothing open itself', () => {
+    const [one, other] = [windowOf('one'), windowOf('other')]
+    one.lock()
+    other.opened()
+    deaf = true
+    one.lock()
+    expect(other.stands()).toBe(false)
+  })
+  test('comes to a window that opened while the storage was full, by the bell alone', () => {
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    const [one, other] = [windowOf('one'), windowOf('other')]
+    expect([one.stands(), other.stands()]).toEqual([true, true])
+    one.lock()
+    expect(locked.sort()).toEqual(['one', 'other'])
+    full.mockRestore()
+  })
+  test('one lock is locked under the name it had and the one it has now', () => {
+    const [one, other] = [windowOf('one'), windowOf('other')]
+    for (const each of [one, other]) each.opened(['Plan.md', 'Diary.md'])
+    deaf = true
+    one.renamed((lock) => (lock === 'Plan.md' ? 'Goal.md' : lock))
+    expect([one.stands('Goal.md'), other.stands('Plan.md')]).toEqual([true, true])
+    one.lock(['Goal.md'])
+    other.renamed((lock) => (lock === 'Plan.md' ? 'Goal.md' : lock))
+    expect([other.stands('Goal.md'), other.stands('Diary.md'), one.stands('Diary.md')]).toEqual([false, true, true])
+  })
   test('comes to all of them once none was in front for the minutes chosen', () => {
     const one = windowOf('one')
     const other = windowOf('other')

@@ -129,11 +129,7 @@ export function startPassSync(): void {
     .catch(() => undefined)
   $effect.root(() => {
     $effect(() => {
-      const who = account.user?.id ?? null
-      untrack(() => {
-        if (who) now()
-        else passSync.signedOut()
-      })
+      if (account.user?.id) untrack(now)
     })
     $effect(() => {
       if (pass.state !== 'open') return

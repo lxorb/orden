@@ -626,7 +626,7 @@ export class PassStore {
     const keyring = (await readKeyring())?.keyring
     if (keyring) this.tookKeyring()
     this.superseded = await supersededOf(deviceRows)
-    const held = this.#open?.held
+    const held = this.opens()
     if (!held) return null
     if (keyring?.pub !== held.opened.pair.pub) {
       this.shut()
@@ -643,12 +643,16 @@ export class PassStore {
   private changed(): void {
     for (const run of this.listeners) run()
   }
+  private opens(): Held | null {
+    return this.#open && this.relock.stands() ? this.#open.held : null
+  }
   private held(): Held {
-    if (!this.#open) throw new Error('pass: Pass is locked')
-    return this.#open.held
+    const held = this.opens()
+    if (!held) throw new Error('pass: Pass is locked')
+    return held
   }
   private stillHolds(held: Held): boolean {
-    return this.#open?.held === held
+    return this.opens() === held
   }
   private show(held: Held, mustChangePassword: boolean): void {
     const vaults = [...held.vaults.values()].map((one) => one.vault)

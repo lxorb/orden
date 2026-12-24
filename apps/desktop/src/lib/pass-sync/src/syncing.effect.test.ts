@@ -60,3 +60,12 @@ test('a sync the network refused is tried again soon, not at the next five-minut
   expect(passSync.state).toBe('synced')
   comesBack()
 })
+test('a window that starts signed out leaves the passwords open in the others', async () => {
+  vi.resetModules()
+  fake.pass.lock.mockClear()
+  fake.account.user = null as never
+  const [{ flushSync }, { startPassSync }] = await Promise.all([import('svelte'), import('./syncing.svelte')])
+  startPassSync()
+  flushSync()
+  expect(fake.pass.lock).not.toHaveBeenCalled()
+})
