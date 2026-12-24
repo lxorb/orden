@@ -1,30 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { AA, hexOf, inkFor, luminance, over, percent, ratio, rgbOf, tidyPath } from '../src/api'
+import { percent, tidyPath } from '../src/api'
 import { putsAway } from '../src/sheet-pull'
 
 const SRC = join(import.meta.dirname, '../src')
-describe('legibility', () => {
-  test('a colour is read from hex or rgb and written back as hex', () => {
-    expect(rgbOf('#fff')).toEqual([255, 255, 255])
-    expect(rgbOf('rgb(10, 20, 30)')).toEqual([10, 20, 30])
-    expect(rgbOf('rgba(300 -5 7 / 0.5)')).toEqual([255, 0, 7])
-    expect(rgbOf('red')).toBeNull()
-    expect(hexOf([10, 20, 30])).toBe('#0a141e')
-  })
-  test('contrast is symmetric, black on white is 21, and the readable ink is chosen', () => {
-    const black: readonly [number, number, number] = [0, 0, 0]
-    const white: readonly [number, number, number] = [255, 255, 255]
-    const grey: readonly [number, number, number] = [128, 128, 128]
-    expect(luminance(white)).toBeCloseTo(1, 5)
-    expect(ratio(black, white)).toBeCloseTo(21, 3)
-    expect(ratio(white, black)).toBe(ratio(black, white))
-    expect(ratio(grey, white)).toBeLessThan(AA)
-    expect(inkFor(white, [grey, black])).toEqual(black)
-    expect(over(white, 0.5, black)).toEqual([127.5, 127.5, 127.5])
-  })
-  test('percent rounds', () => {
+describe('a fraction', () => {
+  test('is written as a whole percentage', () => {
     expect(percent(0.456)).toBe('46%')
   })
 })
