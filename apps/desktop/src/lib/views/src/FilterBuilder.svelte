@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fromTodoist } from '@orden/bases'
   import { region } from '../../platform/src/api'
+  import { Segmented } from '../../ui-controls/src/api'
   import ConditionRow from './ConditionRow.svelte'
   import { holdsOf, knownProperties } from './columns'
   import { edited, setFilter, setViewOrden } from './edit'
@@ -91,21 +92,17 @@
 {/if}
 
 {#if listed.length > 1}
-  <div class="orden-segmented join" role="tablist">
-    <button
-      type="button"
-      role="tab"
-      class:on={rows.join === 'and'}
-      aria-selected={rows.join === 'and'}
-      onclick={() => write((now) => ({ ...now, join: 'and' }))}>All</button
-    >
-    <button
-      type="button"
-      role="tab"
-      class:on={rows.join === 'or'}
-      aria-selected={rows.join === 'or'}
-      onclick={() => write((now) => ({ ...now, join: 'or' }))}>Any of them</button
-    >
+  <div class="join">
+    <Segmented
+      tabs
+      still
+      options={[
+        { value: 'and', label: 'All' },
+        { value: 'or', label: 'Any of them' },
+      ]}
+      value={rows.join}
+      onpick={(join: FilterRows['join']) => write((now) => ({ ...now, join }))}
+    />
   </div>
 {/if}
 
@@ -132,9 +129,6 @@
   }
   .join {
     align-self: flex-start;
-  }
-  .join button {
-    padding: 0 var(--space-3);
   }
   .row {
     display: grid;

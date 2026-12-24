@@ -1,5 +1,6 @@
 <script lang="ts">
   import { log } from '../../platform/src/api'
+  import { Segmented } from '../../ui-controls/src/api'
   import ExportTab from './ExportTab.svelte'
   import PublishTab from './PublishTab.svelte'
   import ShareTab from './ShareTab.svelte'
@@ -25,19 +26,15 @@
   role={sheet ? undefined : 'dialog'}
   aria-label={sheet ? undefined : 'Share'}
 >
-  <div class="orden-segmented tabs" role="tablist">
-    {#each Object.entries(TABS) as [id, label] (id)}
-      <button
-        type="button"
-        role="tab"
-        class:on={tab === id}
-        aria-selected={tab === id}
-        data-share-tab={id}
-        onclick={() => ontab(id as Tab)}
-      >
-        {label}
-      </button>
-    {/each}
+  <div class="tabs">
+    <Segmented
+      tabs
+      still
+      options={(Object.keys(TABS) as Tab[]).map((value) => ({ value, label: TABS[value] }))}
+      value={tab}
+      data="data-share-tab"
+      onpick={ontab}
+    />
   </div>
   {#key tab}
     <svelte:boundary onerror={logged}>

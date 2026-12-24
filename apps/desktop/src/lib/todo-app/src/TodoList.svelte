@@ -2,23 +2,23 @@
   import { Mascot } from '../../mascot/src/api'
   import { pickedTodos, sortedTodos, todos } from '../../tasks-model/src/api'
   import { previewed, rowKeys, type Shown, TodoRow, TodoRows } from '../../tasks-views/src/api'
-  import { dayWords } from '../../ui-controls/src/api'
-  import { pulls, segmented } from '../../ui-kit/src/api'
+  import { dayWords, Segmented } from '../../ui-controls/src/api'
+  import { pulls } from '../../ui-kit/src/api'
   import type { TodoNav, TodoView } from './nav.svelte'
   import { countsOf, groupsOf } from './views'
 
   const { nav, shown }: { nav: TodoNav; shown: Shown } = $props()
-  const TABS: readonly { id: TodoView; label: string; empty: string }[] = [
-    { id: 'today', label: 'Today', empty: 'Nothing left for today' },
-    { id: 'upcoming', label: 'Upcoming', empty: 'Nothing coming up' },
-    { id: 'all', label: 'All', empty: 'Nothing to do' },
+  const TABS: readonly { value: TodoView; label: string; empty: string }[] = [
+    { value: 'today', label: 'Today', empty: 'Nothing left for today' },
+    { value: 'upcoming', label: 'Upcoming', empty: 'Nothing coming up' },
+    { value: 'all', label: 'All', empty: 'Nothing to do' },
   ]
   const today = $derived(shown.today)
   const label = $derived(shown.filter.label)
   const picked = $derived(sortedTodos(pickedTodos(todos.todos, shown.filter), shown.sort, shown.lingering))
   const groups = $derived(groupsOf(picked, nav.view, shown.filter.now))
   const counts = $derived(countsOf(pickedTodos(todos.todos, { label }), today))
-  const tab = $derived(TABS.find((one) => one.id === nav.view) ?? TABS[0])
+  const tab = $derived(TABS.find((one) => one.value === nav.view) ?? TABS[0])
   const nameOf = (group: { key: string; day: string | null; late: boolean }) =>
     group.late ? 'Overdue' : group.day === null ? '' : dayWords(group.day, today, 'long')
   const rows = new TodoRows({
@@ -37,21 +37,17 @@
 </script>
 
 <section class="list" aria-label="Todos" data-todos-phone={nav.view}>
-  <div class="views orden-segmented" role="tablist" aria-label="Which todos" use:segmented>
-    {#each TABS as one (one.id)}
-      <button
-        type="button"
-        role="tab"
-        class:on={nav.view === one.id}
-        aria-selected={nav.view === one.id}
-        data-todos-view={one.id}
-        onclick={() => nav.see(one.id)}
-      >
-        <span>{one.label}</span>
-        <span class="count">{counts[one.id]}</span>
-      </button>
-    {/each}
-  </div>
+  <Segmented
+    tabs
+    tight
+    label="Which todos"
+    options={TABS}
+    value={nav.view}
+    data="data-todos-view"
+    onpick={(view: TodoView) => nav.see(view)}
+  >
+    {#snippet after(view: TodoView)}<span class="count">{counts[view]}</span>{/snippet}
+  </Segmented>
   <div class="lists" data-todos-scroll use:pulls={() => todos.exchange()} use:rowKeys={rows}>
     {#if !groups.length}
       <div class="empty" data-todos-empty>
@@ -90,12 +86,6 @@
     flex-direction: column;
     gap: var(--space-3);
     padding: var(--space-1) var(--space-4) 0;
-  }
-  .views {
-    flex: none;
-  }
-  .views button {
-    padding-inline: var(--space-1);
   }
   .count {
     color: var(--muted);

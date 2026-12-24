@@ -1,7 +1,7 @@
 <script lang="ts">
   import { groupName } from '@orden/bases'
   import { localNumber } from '../../platform/src/api'
-  import { Select } from '../../ui-controls/src/api'
+  import { Segmented, Select } from '../../ui-controls/src/api'
   import { CHART_KINDS, donutPaths, heights, linePath, MEASURES, seriesOf, settingsOf, totalOf } from './chart'
   import { toneColour } from './chips'
   import { knownProperties, optionAt } from './columns'
@@ -49,17 +49,13 @@
 
 <div class="chart">
   <div class="settings">
-    <div class="orden-segmented kinds" role="tablist">
-      {#each CHART_KINDS as kind (kind)}
-        <button
-          type="button"
-          role="tab"
-          class:on={settings?.kind === kind}
-          aria-selected={settings?.kind === kind}
-          onclick={() => set('chart', kind)}>{chartName(kind)}</button
-        >
-      {/each}
-    </div>
+    <Segmented
+      tabs
+      still
+      options={CHART_KINDS.map((value) => ({ value, label: chartName(value) }))}
+      value={settings?.kind ?? ''}
+      onpick={(kind: string) => set('chart', kind)}
+    />
     <span class="pick">
       <Select
         label="Measure"
@@ -162,9 +158,6 @@
   }
   .pick {
     width: 180px;
-  }
-  .kinds button {
-    padding: 0 var(--space-3);
   }
   .plot {
     width: 100%;
