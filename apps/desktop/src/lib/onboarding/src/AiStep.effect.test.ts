@@ -1,21 +1,30 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
+import type { invoke } from '../../platform/src/api'
 
 const answers: ((models: { id: string }[]) => void)[] = []
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   isDesktop: true,
+  invoke: ((command: string) =>
+    Promise.resolve(
+      command === 'ai_cli_status' ? { program: 'gemini', out: '', err: '', code: 1 } : null,
+    )) as typeof invoke,
 }))
 vi.mock('../../ai-providers/src/api', async (original) => ({
   ...(await original<typeof import('../../ai-providers/src/api')>()),
   writeKey: () => Promise.resolve(),
   listModels: () => new Promise((answer) => answers.push(answer)),
+  localCli: async () => ({
+    ...(await (await original<typeof import('../../ai-providers/src/api')>()).localCli()),
+    signIn: () => Promise.resolve(true),
+  }),
   chatgptPlan: () => Promise.resolve({ signInToPlan: () => Promise.reject(new Error('offline')) }),
 }))
 const { ai } = await import('../../ai-providers/src/api')
 const { loadSetup } = await import('./api')
-test('a key is connected once however often it is sent, and a sign-in that breaks off can be tried again', async () => {
+test('a key is connected once however often it is sent, and a sign-in that breaks off or is given up can be tried again', async () => {
   vi.useFakeTimers()
   localStorage.setItem('orden:setup', JSON.stringify({ step: 'ai', answers: { code: 'yes' }, trail: ['ai'] }))
   const Setup = (await loadSetup()).default
@@ -43,6 +52,13 @@ test('a key is connected once however often it is sent, and a sign-in that break
   await elapse(0)
   expect(target.querySelector('[role="alert"]')?.textContent).toBe('offline')
   expect(signIn?.disabled).toBe(false)
+  const inTerminal = [...target.querySelectorAll('button')].filter((one) => one.textContent.trim() === 'Sign in').at(-1)
+  inTerminal?.click()
+  await elapse(4000)
+  expect(inTerminal?.disabled).toBe(true)
+  vi.setSystemTime(Date.now() + 5 * 60_000)
+  await elapse(3000)
+  expect(inTerminal?.disabled).toBe(false)
   vi.useRealTimers()
   void unmount(shown)
   target.remove()
