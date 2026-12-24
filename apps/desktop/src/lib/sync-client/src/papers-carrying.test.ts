@@ -35,7 +35,7 @@ vi.mock('./ports', () => ({
   workspace: () => ({ loadTree: () => Promise.resolve(world.happened.push('list read')) }),
 }))
 const { ApiError } = await import('../../accounts/src/api')
-const { carryNow } = await import('./papers-carrying')
+const { carryNow, paperTaken } = await import('./papers-carrying')
 const NOTES = () => [{ path: '/s/Lecture.pages', id: 'n1', writes: true, space: 'Work' }]
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
 test('a new sign-in carries at once what the old session was refused or failed at', async () => {
@@ -49,8 +49,11 @@ test('a new sign-in carries at once what the old session was refused or failed a
   world.account.signIn = { stands: () => true }
   world.answer = () => Promise.resolve({})
   vi.setSystemTime(Date.now() + 3_001)
+  expect(await paperTaken('n1', new Uint8Array(3))).toBe(false)
   await carryNow(NOTES)
   expect(world.puts).toBe(2)
+  expect(await paperTaken('n1', new Uint8Array(3))).toBe(true)
+  expect(await paperTaken('n1', new Uint8Array(4))).toBe(false)
 })
 test('papers that came down are in the file list, which is read once for all of them', async () => {
   vi.setSystemTime(Date.now() + 60_000)

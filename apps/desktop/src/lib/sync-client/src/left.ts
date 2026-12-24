@@ -1,4 +1,5 @@
 import type { SpaceLook } from '@orden/contracts'
+import { holderOf } from '@orden/markdown/links'
 import { type HoldCheck, kindOfName, spend } from '@orden/sync-core'
 import { leftByAnother } from '../../left-spaces/src/api'
 import { amend, asRecord, log, samePath, windows, without } from '../../platform/src/api'
@@ -8,6 +9,7 @@ import { workspace } from './ports'
 import type { Core } from './core'
 import type { Engine } from './engine'
 import { holdsDocument, unixLines } from './kinds'
+import { paperTaken } from './papers-carrying'
 import type { SpaceState } from './places'
 import { kept } from './watching'
 
@@ -26,8 +28,14 @@ export function unsentSomewhere(engine: Engine): boolean {
 }
 export async function accountHolds(engine: Engine, path: string, how: HoldCheck = {}): Promise<boolean> {
   const { core } = engine
-  const entry = engine.entryAt(path)
   const disk = engine.placed(path)?.space.disk
+  const holder = holderOf(path)
+  if (holder !== null) {
+    const id = engine.entryAt(holder)?.id
+    const paper = id && (await disk?.readBytes(path))
+    return !!paper && spend(how, paper.byteLength) && (await paperTaken(id, paper))
+  }
+  const entry = engine.entryAt(path)
   if (!disk || entry?.seq == null || entry.deleted || !entry.written_hash || core.isHeld(entry.id)) return false
   if (holdsDocument(entry.kind)) {
     if (core.hasPending(entry.id)) return false

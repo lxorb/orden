@@ -1,11 +1,17 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { leaveSpaces } from '../../left-spaces/src/api'
 import { freshDevice } from '../test/sim-device'
+import { bytesOf } from '../test/test-world'
 import { dropLeft, ownRoots, sentRoots } from './left'
 import { firstPass } from './migrate'
 
+const papers = vi.hoisted(() => ({ taken: '' }))
+vi.mock('./papers-carrying', () => ({
+  paperTaken: (id: string, bytes: Uint8Array) =>
+    Promise.resolve(papers.taken === `${id} ${new TextDecoder().decode(bytes)}`),
+}))
 describe('a space signed out of (#2252)', () => {
   function shown(roots: readonly string[], dropped: string[] = [], rows: () => Iterable<string> = () => []) {
     return providePort('sync.workspace', {
@@ -58,6 +64,18 @@ describe('a space signed out of (#2252)', () => {
   ])('goes %s when this browser also keeps %s, which sync does not list', async (gone, path) => {
     const { hidden, goes } = await sentSpace([path])
     expect(await goes()).toBe(gone)
+    hidden()
+  })
+  test('goes with the PDF of a page note once the account has that very PDF', async () => {
+    const { engine, disk, root, hidden, goes } = await sentSpace(['Scan.pages.pdf'])
+    await disk.typed(`${root}/Scan.pages`, '{"nodes":[],"edges":[]}')
+    await disk.writeBytes(`${root}/Scan.pages.pdf`, new TextEncoder().encode('%PDF'))
+    engine.core.world.blobs = bytesOf(disk)
+    await engine.foreign(`${root}/Scan.pages`)
+    await engine.pass('sim')
+    expect(await goes()).toBe(false)
+    papers.taken = `${engine.entryAt(`${root}/Scan.pages`)?.id ?? ''} %PDF`
+    expect(await goes()).toBe(true)
     hidden()
   })
   test('takes along what was deleted in it only where the account took those very words', async () => {

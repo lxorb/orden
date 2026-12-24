@@ -33,6 +33,10 @@ function carriedFor(whose: string): Carrying['carried'] {
     set: (id, hash) => record.change((held) => ({ ...held, [id]: hash })),
   }
 }
+export async function paperTaken(id: string, bytes: Uint8Array): Promise<boolean> {
+  const hash = await sha256(bytes)
+  return Object.values(records).some((record) => record.now[id] === hash)
+}
 function how(by: SyncSignIn, whose: string): Carrying {
   return {
     exists: onDisk,
