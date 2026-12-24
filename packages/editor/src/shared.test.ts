@@ -188,6 +188,14 @@ describe('a document in two panes', () => {
     expect(right.text).toBe('restored')
     expect(note.text.toString()).toBe('restored')
   })
+  test('leaves an edit possible where the text around a selection was replaced', () => {
+    const note = new SharedDoc('one two three')
+    const pane = new Pane(note)
+    pane.dispatch({ selection: EditorSelection.range(5, 6) })
+    note.arrived([{ from: 4, to: 8, insert: 'other ' }])
+    pane.dispatch(pane.state.replaceSelection('x'))
+    expect(pane.text).toBe('one other xthree')
+  })
   test('takes an edit from outside as an edit, so no caret is swept away', () => {
     const note = new SharedDoc('alpha here\nalpha there\n')
     const only = new Pane(note, 22)
