@@ -18,6 +18,7 @@ const frames: Frame[] = []
 const shown = new Set<string>()
 let thawing = 160
 let held: Promise<void> | null = null
+let draws = true
 let queue = Promise.resolve()
 const heard = new Map<string, (said: unknown) => void>()
 
@@ -48,6 +49,9 @@ async function crate(command: string, args: Record<string, unknown>): Promise<un
   })
   queue = turn.catch(() => undefined)
   await turn
+  if (command === 'web_watch_drawing' && args.on === true && draws) {
+    void later(20).then(() => heard.get('orden://web-drew')?.({ tab: args.tab, picture: '' }))
+  }
   if (command === 'web_open') heard.get('orden://web-painted')?.({ tab: args.tab, url: args.url })
   return undefined
 }
@@ -65,6 +69,7 @@ vi.mock('../../windows/src/api', () => ({
   },
 }))
 const { pages } = await import('./pages.svelte')
+const { awayFrom } = await import('./placing')
 await Promise.all([
   import('./web-data.svelte').then((one) => one.merged()),
   import('./permissions.svelte'),
@@ -133,6 +138,7 @@ beforeEach(() => {
   shown.clear()
   thawing = 160
   held = null
+  draws = true
   queue = Promise.resolve()
 })
 afterEach(async () => {
@@ -190,6 +196,23 @@ describe('a switch that lands late', () => {
       .slice(left)
       .filter((one) => one.command === 'web_place' && one.args.tab === 'pm' && one.args.visible === true)
       .map((one) => one.args.pane)
-    expect(placed).toEqual([PANE])
+    expect(placed).toEqual([awayFrom(PANE).pane, PANE])
+  })
+})
+describe('a page that never says it drew', () => {
+  test('comes into its pane after three seconds, and only then is the tab closed before it let go of', async () => {
+    await opened()
+    draws = false
+    calls.length = 0
+    const closed = () => calls.filter((one) => one.command === 'web_close').map((one) => one.args.tab)
+    pages.hide('pm')
+    void pages.show('wa', SITE + 'wa', PANE)
+    pages.forget('pm')
+    await run(2900)
+    expect([...shown]).toEqual(['pm'])
+    expect(closed()).toEqual([])
+    await run(300)
+    expect(shown.has('wa')).toBe(true)
+    expect(closed()).toEqual(['pm'])
   })
 })

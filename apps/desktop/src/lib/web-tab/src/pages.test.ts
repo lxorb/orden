@@ -515,6 +515,28 @@ describe('a tab closed while its page is in front', () => {
     expect(commands()).toEqual(['web_look', 'web_close'])
     expect(last('web_close')).toMatchObject({ tab: 'a', keep: false })
   })
+  test('also when its pane is empty before the page said where it is, and takes it down once', async () => {
+    await reading()
+    holdingLooks = true
+    pages.forget('a')
+    pages.hide('a')
+    await settle()
+    expect(commands()).not.toContain('web_close')
+    holdingLooks = false
+    for (const go of heldLooks.splice(0)) go()
+    await settle()
+    expect(commands().filter((one) => one === 'web_close')).toHaveLength(1)
+  })
+  test('and leaves it be when the tab is shown again meanwhile', async () => {
+    await reading()
+    holdingLooks = true
+    pages.forget('a')
+    void pages.show('a', SITE, PANE)
+    holdingLooks = false
+    for (const go of heldLooks.splice(0)) go()
+    await settle()
+    expect(commands()).not.toContain('web_close')
+  })
   test('and closes the page anyway when it will not say where it is', async () => {
     await reading()
     looked = null
@@ -712,7 +734,7 @@ describe('a page out of sight', () => {
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
     calls.length = 0
     await pages.show('t0', SITE, PANE)
-    expect(commands()).toEqual(['web_pause', 'web_place'])
+    expect(commands()).toEqual(['web_pause', 'web_place', 'web_watch_drawing'])
     expect(last('web_pause')).toMatchObject({ tab: 't0', paused: false })
     expect(last('web_place')).toMatchObject({ tab: 't0', visible: true })
   })
@@ -805,7 +827,7 @@ describe('a page out of sight', () => {
     expect(pages.of('t0').resting).toBeDefined()
     calls.length = 0
     await pages.show('t0', SITE, PANE)
-    expect(commands()).toEqual(['web_place'])
+    expect(commands()).toEqual(['web_place', 'web_watch_drawing'])
   })
   test('a page switched away from while it wakes stays out of sight', async () => {
     await built('t0')
@@ -1396,9 +1418,12 @@ describe('a page its host had hidden comes back', () => {
       await settle()
     }
   })
-  test('at once to a tab pressed in the strip, where no picture of it stands', async () => {
+  test('to a tab pressed in the strip only once it drew too (lxorb/orden-issues#2994)', async () => {
     await pages.show('a', SITE, PANE)
-    expect(seenIn()).toEqual(['in'])
+    expect(seenIn()).toEqual(['away'])
+    drew()
+    await settle()
+    expect(seenIn()).toEqual(['away', 'in'])
   })
   test('and is hidden again when another tab is picked after it', async () => {
     void pages.holdStill()
@@ -1411,21 +1436,54 @@ describe('a page its host had hidden comes back', () => {
   })
 })
 describe('two web tabs switched in one pane', () => {
+  const drew = (tab: string) => heard.get('orden://web-drew')?.({ tab, picture: '' })
   const places = () =>
-    calls.filter((one) => one.command === 'web_place').map((one) => [one.args.tab, one.args.visible] as const)
-  test('the one coming in is placed before the one going is hidden, so the pane never stands empty', async () => {
-    await built('s0')
-    await built('s1')
-    pages.hide('s1')
+    calls
+      .filter((one) => one.command === 'web_place')
+      .map(({ args }) => [args.tab, !args.visible ? 'hidden' : (args.pane as typeof PANE).x < 0 ? 'away' : 'in'])
+  const switched = async (from: string, to: string) => {
+    await built(from)
+    await built(to)
+    pages.hide(to)
     await settle()
     calls.length = 0
-    pages.hide('s0')
-    void pages.show('s1', SITE, PANE)
+    pages.hide(from)
+    void pages.show(to, SITE, PANE)
+    await settle()
+  }
+  test('the one going stands in the pane until the one coming has drawn and is placed over it (lxorb/orden-issues#2994)', async () => {
+    await switched('s0', 's1')
+    expect(places()).toEqual([['s1', 'away']])
+    drew('s1')
     await settle()
     expect(places()).toEqual([
-      ['s1', true],
-      ['s0', false],
+      ['s1', 'away'],
+      ['s1', 'in'],
+      ['s0', 'hidden'],
     ])
+  })
+  test('the one going leaves at once when the one it waits for leaves too, or is closed', async () => {
+    for (const [from, to, ends] of [
+      ['v0', 'v1', (tab: string) => pages.hide(tab)],
+      ['v2', 'v3', (tab: string) => void pages.ended(tab)],
+    ] as const) {
+      await switched(from, to)
+      expect(places()).toEqual([[to, 'away']])
+      ends(to)
+      await settle()
+      expect(places()).toContainEqual([from, 'hidden'])
+    }
+  })
+  test('a tab that is closed goes only once the one beside it stands in its pane', async () => {
+    const closed = () => calls.filter((one) => one.command === 'web_close').map((one) => one.args.tab)
+    await switched('w0', 'w1')
+    pages.forget('w0')
+    await settle()
+    expect(closed()).toEqual([])
+    drew('w1')
+    await settle()
+    expect(places()).toContainEqual(['w1', 'in'])
+    expect(closed()).toEqual(['w0'])
   })
   test('a page going from a pane nothing comes into is hidden at once, whatever comes into another', async () => {
     const beside = { ...PANE, x: PANE.x + PANE.width + 10 }
@@ -1434,15 +1492,11 @@ describe('two web tabs switched in one pane', () => {
     pages.hide('u1')
     await settle()
     calls.length = 0
-    let arrived = (): void => undefined
-    const arriving = new Promise<void>((go) => (arrived = go))
-    const into = { pane: PANE, done: arriving }
-    pages.arriving.add(into)
+    void pages.show('u1', SITE, PANE)
     pages.hide('u0')
     await settle()
-    expect(places()).toEqual([['u0', false]])
-    arrived()
-    pages.arriving.delete(into)
+    expect(places().filter(([tab]) => tab === 'u0')).toEqual([['u0', 'hidden']])
+    expect(places().filter(([tab]) => tab === 'u1')).toEqual([['u1', 'away']])
   })
 })
 describe('where a page stands, in every state it can be in', () => {
@@ -1483,7 +1537,7 @@ describe('where a page stands, in every state it can be in', () => {
     ),
   )
   const states: Parameters<typeof placementOf>[0][] = lit.flatMap((one) =>
-    (['lit', 'waking', 'veiled', 'dark'] as const).map((light) => ({ ...one, light })),
+    (['lit', 'waking', 'dark'] as const).map((light) => ({ ...one, light })),
   )
   const waits = (one: (typeof states)[0]) => one.blank || one.stand === 'leaving'
   test('a page that has painted nothing, has no pane, or leaves as another comes in, stays where it is', () => {
@@ -1504,9 +1558,8 @@ describe('where a page stands, in every state it can be in', () => {
     for (const one of drawn.filter((each) => each.stand === 'in')) {
       const said = placementOf(one)
       const covered = { none: false, waits: one.veil !== 'asked', moves: true }[one.hold] || one.veil === 'stands'
-      const wakes = one.light === 'waking' || one.light === 'veiled'
       if (covered && one.dozing && !one.lent) expect(said?.visible).toBe(false)
-      else if (wakes) expect(said).toEqual(awayFrom(pane))
+      else if (one.light !== 'lit') expect(said).toEqual(awayFrom(pane))
       else if (covered && one.layering === 'hollows') expect(said).toEqual(awayFrom(pane))
       else {
         expect(said).toMatchObject({ pane, visible: true, away: false })
@@ -1521,14 +1574,13 @@ describe('where a page stands, in every state it can be in', () => {
       expect(watchOf(one)).toBe(one.light === 'waking' ? 'first' : covered)
     }
   })
-  test('a hidden page wakes only out of its place, and is lit by being put there', () => {
-    const [away, there] = [awayFrom(pane), { ...awayFrom(pane), pane, away: false }]
-    const after = (placed: typeof away) =>
-      (['dark', 'veiled', 'waking', 'lit'] as const).map((one) => lightOf(one, placed))
-    expect(after(away)).toEqual(['waking', 'waking', 'waking', 'lit'])
-    expect(after(there)).toEqual(['lit', 'lit', 'lit', 'lit'])
-    expect(after({ ...there, visible: false })).toEqual(['veiled', 'veiled', 'veiled', 'veiled'])
-    expect(after({ ...there, visible: false, cut: null })).toEqual(['dark', 'veiled', 'dark', 'dark'])
+  test('a page its host shows again wakes, and only its own drawing lights it', () => {
+    const after = (placed: ReturnType<typeof awayFrom>) =>
+      (['dark', 'waking', 'lit'] as const).map((one) => lightOf(one, placed))
+    for (const away of both) {
+      expect(after({ ...awayFrom(pane), away })).toEqual(['waking', 'waking', 'lit'])
+      expect(after({ ...awayFrom(pane), away, visible: false })).toEqual(['dark', 'dark', 'dark'])
+    }
   })
 })
 describe('a tab lent to an agent', () => {
