@@ -354,6 +354,8 @@ describe('a write that never answers', () => {
     const from = `${ROOT}/b.md`
     disk.files.set(from, 'more\n')
     await workspace.loadTree()
+    const { protection } = await import('../../protect/src/api')
+    protection.set(ROOT, from, 'device')
     workspace.undone.stack = []
     await workspace.mergeInto(from, PATH)
     workspace.tabs = []
@@ -363,6 +365,7 @@ describe('a write that never answers', () => {
     expect(now()).toEqual(['a\n\n---\n\nmore\n', 'more\n', 2, 1])
     await workspace.undoFileAction()
     expect(now()).toEqual(['a\n', 'more\n', 2, 0])
+    expect(protection.agentsMay(from)).toBe(false)
   })
 })
 describe('a disk that answers after 40 seconds', () => {
