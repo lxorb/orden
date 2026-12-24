@@ -5,15 +5,17 @@
   import { time } from './time.svelte'
 
   const { now, onmanage }: { now: number; onmanage: () => void } = $props()
-  const running = $derived(time.running[0] ?? null)
-  function picked(activity: string) {
-    if (running?.activity !== activity) time.start(activity)
-  }
+  const running = $derived(time.current)
 </script>
 
 <div class="now" class:running={running !== null} data-time-now>
   <div class="what">
-    <ActivityButton value={running?.activity ?? null} placeholder="Start" onpick={picked} {onmanage} />
+    <ActivityButton
+      value={running?.activity ?? null}
+      placeholder="Start"
+      onpick={(id: string) => time.turnTo(id)}
+      {onmanage}
+    />
     <span class="since">{running ? `Since ${clock(running.start)}` : 'Not tracking'}</span>
   </div>
   {#if running}

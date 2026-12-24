@@ -5,24 +5,24 @@
   import type { Minute } from './minutes'
 
   const { from, to, minutes }: { from: number; to: number; minutes: readonly Minute[] } = $props()
+  const NAMES = {
+    battery: 'Battery',
+    charging: 'Charging',
+    cpu: 'CPU',
+    memory: 'Memory',
+    asleep: 'Asleep',
+    off: 'Off',
+    screen: 'Screen off',
+    offline: 'Offline',
+  }
   const LINES = [
-    ['battery', 'Battery', (one: DeviceSlot) => one.battery?.now ?? null],
-    ['cpu', 'CPU', (one: DeviceSlot) => one.cpu],
-    ['memory', 'Memory', (one: DeviceSlot) => one.memory],
+    ['battery', (one: DeviceSlot) => one.battery?.now ?? null],
+    ['cpu', (one: DeviceSlot) => one.cpu],
+    ['memory', (one: DeviceSlot) => one.memory],
   ] as const
   const STATES = [
-    ['screen', 'Screen off', (one: DeviceSlot) => one.screenOff],
-    ['offline', 'Offline', (one: DeviceSlot) => one.offline],
-  ] as const
-  const LEGEND = [
-    ['battery', 'Battery'],
-    ['charging', 'Charging'],
-    ['cpu', 'CPU'],
-    ['memory', 'Memory'],
-    ['asleep', 'Asleep'],
-    ['off', 'Off'],
-    ['screen', 'Screen off'],
-    ['offline', 'Offline'],
+    ['screen', (one: DeviceSlot) => one.screenOff],
+    ['offline', (one: DeviceSlot) => one.offline],
   ] as const
   let width = $state(0)
   const whole = $derived(to - from)
@@ -49,15 +49,14 @@
     }
     return out
   }
-  const said = (name: string, one: { from: number; to: number }) => `${name}, ${clock(one.from)}–${clock(one.to)}`
+  const said = (kind: keyof typeof NAMES, one: { from: number; to: number }) =>
+    `${NAMES[kind]}, ${clock(one.from)}–${clock(one.to)}`
   const states = $derived([
     ...gapsIn(minutes, from, to).map((one) => ({
       ...one,
-      title: `${said(one.kind === 'off' ? 'Off' : 'Asleep', one)}, ${length(one.to - one.from)}`,
+      title: `${said(one.kind, one)}, ${length(one.to - one.from)}`,
     })),
-    ...STATES.flatMap(([kind, name, lasting]) =>
-      runs(lasting).map((one) => ({ ...one, kind, title: said(name, one) })),
-    ),
+    ...STATES.flatMap(([kind, lasting]) => runs(lasting).map((one) => ({ ...one, kind, title: said(kind, one) }))),
   ])
   function lastOf(read: (one: DeviceSlot) => number | null) {
     const last = slots
@@ -79,12 +78,12 @@
 
 <div class="device" dir="ltr" data-time-device>
   <div class="labels" aria-hidden="true">
-    {#each LINES as [key, label] (key)}<span class="line-label">{label}</span>{/each}
+    {#each LINES as [key] (key)}<span class="line-label">{NAMES[key]}</span>{/each}
     <span class="strip-label">State</span>
   </div>
   <div class="track" bind:clientWidth={width}>
-    {#each LINES as [key, label, read] (key)}
-      <div class="lane" data-device={key} title="{label}, last {lastOf(read)}">
+    {#each LINES as [key, read] (key)}
+      <div class="lane" data-device={key} title="{NAMES[key]}, last {lastOf(read)}">
         {#if key === 'battery'}
           {#each runs((one) => one.charging) as run (run.from)}{@render mark('charging', run)}{/each}
         {/if}
@@ -97,7 +96,7 @@
       {#each states as one (`${one.kind}-${one.from}`)}{@render mark(one.kind, one, one.title)}{/each}
     </div>
     <div class="legend" aria-hidden="true">
-      {#each LEGEND as [kind, label] (kind)}<span><i class="key {kind}"></i>{label}</span>{/each}
+      {#each Object.entries(NAMES) as [kind, label] (kind)}<span><i class="key {kind}"></i>{label}</span>{/each}
     </div>
   </div>
 </div>
