@@ -13,7 +13,7 @@ const isOwed = (one: unknown): one is Owed => isRecord(one) && isString(one.sess
 const owed = new Kept<readonly (Unnamed | Owed)[]>(
   'orden:sign-outs-owed',
   (saved) => (Array.isArray(saved) ? saved.filter((one) => unnamed(one) || isOwed(one)) : []),
-  { form: UNLESS_EMPTY },
+  { form: UNLESS_EMPTY, heard: () => saySignOuts() },
 )
 export function oweSignOut(token: string): void {
   owed.change((all) => [...all.filter((one) => !unnamed(one) || one.ends !== token), { ends: token }])
