@@ -298,7 +298,7 @@ test('what is saved while a link that became a file is still asked about is not 
   await back
   await vi.waitFor(() => expect(heldBy(index).notes).toEqual(['A.md second']))
 })
-test('only a change made on this device is told as its own, once, with what the note was and where, and none before the space is read', async () => {
+test('only a change made on this device is told as its own, once however late an answer is, with what the note was and where, and none before the space is read', async () => {
   const at = (path: string) => `/o/${path}`
   io.held = null
   io.later = false
@@ -351,4 +351,14 @@ test('only a change made on this device is told as its own, once, with what the 
     '/o/In/I.md Doing > /p/In/I.md Doing',
     ' > /p/New/N.md New',
   ])
+  own.length = 0
+  const waiting: (() => void)[] = (io.held = [])
+  save('X.md', 'Made', 'here')
+  const back = links.follow({ op: 'created', kind: 'file', path: at('X.md'), root: '/o' })
+  while (waiting.length) {
+    waiting.pop()?.()
+    await vi.dynamicImportSettled()
+  }
+  await back
+  expect(own).toEqual([' > /o/X.md Made'])
 })

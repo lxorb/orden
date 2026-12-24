@@ -103,6 +103,7 @@ export interface Found {
   files?: readonly string[]
   gone?: readonly string[]
   away?: readonly string[]
+  first?: () => void
 }
 function above(path: string): string[] {
   const out = [path, holderOf(path) ?? path, '']
@@ -206,6 +207,7 @@ export class Told {
         this.forgetAway(
           (path) => this.stands(path, at) && (path === about || (found.away !== undefined && covers(about, path))),
         )
+        if (this.stands(about, at)) found.first?.()
         if (about) this.touch([about], at)
         this.say(found, at)
       }
