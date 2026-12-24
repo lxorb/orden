@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { longPress } from '../../ui-kit/src/api'
   import RowMore from './RowMore.svelte'
   import SpaceRow from './SpaceRow.svelte'
   import type { SpaceTyping } from '../../space-pick/src/api'
@@ -15,7 +14,7 @@
     choose: (space: Space) => void
     about?: (event: MouseEvent, space: Space) => void
   } = $props()
-  const buttons = $state<Record<number, HTMLButtonElement | null>>({})
+  const buttons: Record<number, HTMLButtonElement> = {}
   const shown = $derived(
     typing.reading.shown.flatMap((at) => {
       const space = workspace.shownSpaces[at]
@@ -33,41 +32,16 @@
   {#if before && workspace.sharedRoot(before.space.root) !== workspace.sharedRoot(space.root)}
     <hr class="orden-rule" data-shared-line />
   {/if}
-  <div class="line" role="none">
-    <button
-      class="orden-row"
-      class:is-on={space.id === workspace.activeSpaceId}
-      data-space-drop={space.id}
-      data-lands={space.id === workspace.activeSpaceId ? '' : undefined}
-      role="menuitem"
-      bind:this={buttons[at]}
-      onclick={() => choose(space)}
-      oncontextmenu={(event) => about?.(event, space)}
-      use:longPress={(event) => about?.(event, space)}
-    >
-      <SpaceRow {space} place={at} typed={typing.typed} held={typing.held} on={space.id === workspace.activeSpaceId} />
-    </button>
-
-    {#if about}
-      <RowMore onclick={(event: MouseEvent) => about(event, space)} />
-    {/if}
-  </div>
+  {@const on = space.id === workspace.activeSpaceId}
+  <RowMore
+    {on}
+    space={space.id}
+    choose={() => choose(space)}
+    about={about && ((event: MouseEvent) => about(event, space))}
+    held={(button: HTMLButtonElement) => {
+      buttons[at] = button
+    }}
+  >
+    <SpaceRow {space} place={at} typed={typing.typed} held={typing.held} {on} />
+  </RowMore>
 {/each}
-
-<style>
-  .line {
-    display: flex;
-    align-items: center;
-  }
-  .line .orden-row {
-    flex: 1;
-    min-width: 0;
-  }
-  button:focus-visible {
-    outline-offset: -1px;
-  }
-  button:global(.is-drop) {
-    box-shadow: inset 0 0 0 1px var(--accent);
-    background: var(--accent-soft);
-  }
-</style>
