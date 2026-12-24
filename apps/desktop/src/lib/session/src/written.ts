@@ -56,6 +56,7 @@ const read = <Result>(request: IDBRequest<Result>): Promise<Result> =>
   })
 const rowsOf = (key: string) => IDBKeyRange.bound([key], [key, []])
 let landed = new Map<string, Words | null>()
+let landedAt = 0
 const saved = new Map<string, number>()
 let newest: Said | null = null
 const WRITES_OF_A_START = 2 ** 32
@@ -135,6 +136,7 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
       owe(store, key, new Set([...still, ...words.keys()]), said.at)
     })
     landed = new Map([...words].map(([share, one]) => [share, news.includes(one) ? one : (landed.get(share) ?? null)]))
+    landedAt = said.at
     refused = false
   } catch (error) {
     if (!refused) log('error', `session: the store of unwritten words refused - ${String(error)}`)
@@ -150,9 +152,10 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
 function comesBack({ key, words }: Said): boolean {
   const { drafts, done } = named(key)
   const said = new Map(drafts.map((one) => [one.share, one]))
-  const gone = refused ? done.settled : []
+  const later = landedAt > done.at
+  const gone = landedAt < done.at ? done.settled : []
   return [...words.values()].every(
-    (one) => !gone.includes(one.share) && same(wordsAt(done.at, said.get(one.share), rowOf(one.share)), one),
+    (one) => !gone.includes(one.share) && same(lastWords(later, said.get(one.share), rowOf(one.share)), one),
   )
 }
 export function writeSession(key: string, state: object): Promise<boolean> {
@@ -165,8 +168,8 @@ export function writeSession(key: string, state: object): Promise<boolean> {
   said.done = settled.then((own) => (newest && said !== newest ? newest.done : own))
   return sure ? Promise.resolve(true) : said.done
 }
-const wordsAt = (at: number, said: Words | undefined, row: Words | null | undefined): Words | undefined =>
-  row && (said?.doc === undefined || (row.at ?? 0) > at) ? row : said
+const lastWords = (storeIsLater: boolean, said: Words | undefined, row: Words | null | undefined) =>
+  storeIsLater || said?.doc === undefined ? row : said
 function named(key: string) {
   const names = new Map<string, number>()
   const drafts: Words[] = []
@@ -176,12 +179,12 @@ function named(key: string) {
     drafts.push(value as unknown as Words)
     return value
   })
-  const filled = (rows: ReadonlyMap<string, Words | null>) => {
+  const filled = (rows: ReadonlyMap<string, Words | null>, later: boolean) => {
     for (const one of drafts) {
-      const latest = wordsAt(done.at, one, rows.get(one.share)) ?? one
-      const { doc, base, unsent, at = 0 } = latest
-      if (at > done.at) Object.assign(one, latest)
-      else Object.assign(one, doc === undefined ? { doc: '', dirty: false, share: undefined } : { doc, base, unsent })
+      const words = lastWords(later, one, rows.get(one.share))
+      if (!words) Object.assign(one, { doc: '', dirty: false, base: undefined, unsent: undefined, share: undefined })
+      else if (later) Object.assign(one, words)
+      else Object.assign(one, { doc: words.doc, base: words.base, unsent: words.unsent })
     }
     return session
   }
@@ -195,16 +198,19 @@ async function heldOf(store: IDBObjectStore, key: string, { names, done }: Retur
   const { owed, at = 0 } = all.find((one) => 'owed' in one) ?? none
   const settled = done.at > at ? done.settled : []
   const rows = all.filter((one) => !('owed' in one)) as Words[]
-  const isNamed = ({ share, at = 0 }: Words) => at >= (names.get(share) ?? Infinity)
+  const later = at > done.at
+  const isNamed = ({ share, at = 0 }: Words) =>
+    later ? names.has(share) && owed.includes(share) : at >= (names.get(share) ?? Infinity)
   const unnamed = rows.filter((one) => !isNamed(one))
   return {
     rows: new Map(rows.filter(isNamed).map((one) => [one.share, one])),
     lost: unnamed.filter(({ share }) => owed.includes(share) && !settled.includes(share) && !names.has(share)),
     unnamed,
     at,
+    later,
   }
 }
-async function lostApart(key: string, { rows, lost, unnamed }: Awaited<ReturnType<typeof heldOf>>): Promise<void> {
+async function lostApart(key: string, { rows, lost, unnamed, at }: Awaited<ReturnType<typeof heldOf>>): Promise<void> {
   if (!rows.size && !unnamed.length) return
   const left = sessionOf(Date.now())
   await database.landed(STORE, 'readwrite', async (store) => {
@@ -212,7 +218,7 @@ async function lostApart(key: string, { rows, lost, unnamed }: Awaited<ReturnTyp
     for (const one of lost) store.put({ ...one, session: left })
     const shares = lost.map(({ share }) => share)
     if (shares.length) owe(store, left, shares)
-    await read(owe(store, key, rows.keys()))
+    await read(owe(store, key, rows.keys(), at))
   })
 }
 export async function ownSession(key: string): Promise<unknown> {
@@ -222,7 +228,8 @@ export async function ownSession(key: string): Promise<unknown> {
   const reading = database.landed(STORE, 'readonly', (store) => heldOf(store, key, session))
   const known = reading.then((held) => {
     landed = held.rows
-    count = nextStart(session.done.at, held.at, ...[...held.rows.values()].map(({ at = 0 }) => at))
+    landedAt = held.at
+    count = nextStart(session.done.at, held.at)
     return held
   })
   turn = known
@@ -230,8 +237,11 @@ export async function ownSession(key: string): Promise<unknown> {
     .catch((error: unknown) =>
       log('error', `session: unwritten words wait until their store can be used - ${String(error)}`),
     )
-  await known.catch(() => undefined)
-  return session.filled(landed)
+  const later = await known.then(
+    (held) => held.later,
+    () => false,
+  )
+  return session.filled(landed, later)
 }
 interface Left {
   session: unknown
@@ -242,12 +252,12 @@ export async function leftSession(key: string): Promise<Left> {
   const session = named(key)
   const { waits, filled } = session
   try {
-    const { rows, lost } = await database.landed(STORE, 'readonly', (store) => heldOf(store, key, session))
+    const { rows, lost, later } = await database.landed(STORE, 'readonly', (store) => heldOf(store, key, session))
     const taken = () => database.landed(STORE, 'readwrite', (store) => read(store.delete(rowsOf(key))))
-    return { session: filled(rows), lost, taken }
+    return { session: filled(rows, later), lost, taken }
   } catch (error) {
     if (waits) throw error
-    return { session: filled(new Map()), lost: [], taken: () => Promise.resolve() }
+    return { session: filled(new Map(), false), lost: [], taken: () => Promise.resolve() }
   }
 }
 export async function keysLeft(mine: number): Promise<string[]> {
