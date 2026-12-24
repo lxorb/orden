@@ -10,6 +10,7 @@ import { type Filter, overlay } from './overlay'
 import type { Seen } from '@orden/chats/hidden'
 import type { Heard, Live } from './socket'
 import { firstOf, lastOf, MOST_HELD, newestOf, oldestOf, type Span, taken, UNREAD, type Wrote } from './span'
+import { untilRead } from './until-read'
 
 const OPENING = 100
 const PAGE = 200
@@ -137,7 +138,10 @@ class Listing {
   }
   private rows(where: { before?: number; after?: number; around?: number; limit: number }) {
     const parent = this.scope === undefined ? {} : { parent: this.scope }
-    return () => this.host.cache.window({ chat: this.chat, ...parent, ...where })
+    return () => this.held(() => this.host.cache.window({ chat: this.chat, ...parent, ...where }))
+  }
+  protected async held(read: () => Promise<Kept[]>): Promise<Kept[]> {
+    return (await untilRead(read, () => !this.closed)) ?? []
   }
   private async paged(asked: () => Promise<(span: Span) => Span>): Promise<boolean> {
     const page = { since: [] as Wrote[] }
@@ -184,7 +188,7 @@ class Replies extends Listing {
     void this.drawParent()
   }
   private async drawParent(): Promise<void> {
-    const [kept] = await this.host.cache.messages(this.chat, [this.parentId])
+    const [kept] = await this.held(() => this.host.cache.messages(this.chat, [this.parentId]))
     const { messages } = overlay(
       kept ? [kept] : [],
       this.host.engine.pending(this.chat),
@@ -292,7 +296,7 @@ export class View extends Listing {
     })
   }
   async jump(message: string): Promise<Message | null> {
-    const found = () => this.host.cache.messages(this.chat, [message])
+    const found = () => this.held(() => this.host.cache.messages(this.chat, [message]))
     const [kept] = (await this.filled(found, (some) => some.length > 0)).rows
     if (!kept) return null
     if (isMain(kept.message)) await this.around(kept.message.seq)
