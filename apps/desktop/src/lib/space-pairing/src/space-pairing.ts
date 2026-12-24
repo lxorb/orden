@@ -6,6 +6,7 @@ import { seedsGone, untouchedSeedSpace } from './seed-space'
 import { planSpaces } from './space-plan'
 import { mendSharedCopies } from './shared-copies'
 import { log, nameOf, samePath, invoke, readText, quietly } from '../../platform/src/api'
+import { returning } from '../../sync-left/src/api'
 import { workspace } from '../../workspace/src/api'
 import { endsOwed, holder, iconSent, orderSent, settleEnds, settleNames } from '../../space-owed/src/api'
 
@@ -58,6 +59,22 @@ async function handedOver(root: string, spaceId: string): Promise<string> {
   if (!space || name === undefined || workspace.spaces.some((one) => one.name === name)) return root
   await workspace.renameSpace(space.id, name)
   return workspace.spaces.find((one) => one.id === space.id)?.root ?? root
+}
+export async function placedApart(root: string, spaceId: string): Promise<string | null> {
+  const remote = account.space(spaceId)
+  const stranger = workspace.spaces.find((one) => samePath(one.root, root))
+  if (!remote || !stranger) return null
+  forgetHome(root)
+  if (stranger.name === remote.name) {
+    const { apartName } = await returning()
+    const taken = new Set([...workspace.spaces, ...account.spaces].map((one) => one.name))
+    await workspace.renameSpace(stranger.id, apartName(remote.name, taken), (error) => {
+      throw error
+    })
+  }
+  const who = account.user?.id ?? null
+  const housed = workspace.spaces.some((one) => one.name === remote.name && homeOf(one.root, who) !== null)
+  return workspace.adoptSpace(remote.name, housed || remote.role !== 'owner', spaceId)
 }
 async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promise<void> {
   const { me } = account

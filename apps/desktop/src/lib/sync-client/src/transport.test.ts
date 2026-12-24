@@ -33,6 +33,7 @@ describe('the engine over the network', () => {
       pushed: 0,
       finished: false,
       full: false,
+      stranger: false,
       unanswered: new Map(),
     })
     expect(device.engine.waiting(SPACE)).toBe(true)

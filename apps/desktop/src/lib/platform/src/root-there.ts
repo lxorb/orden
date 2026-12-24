@@ -74,26 +74,43 @@ export interface RootMark extends SeenRoot {
   readonly absent: boolean
   readonly replaced: boolean
 }
+export type Proof = 'unasked' | 'bare' | 'known' | 'unread' | 'none'
+export type Unrooted = 'unread' | 'away' | 'stranger'
 export function judgeRoot(
-  root: string,
   { rootId: known, left }: SeenRoot,
   now: RootId | null,
   tracked: number,
   found: number,
   holding: boolean,
-): RootMark | null {
+  proof: Proof = 'unasked',
+): RootMark | Unrooted {
+  if (now === null) return 'unread'
   const same = known === now
   const back = now === left
-  const untold = now === UNTOLD_ROOT
-  if (untold) sayOnce(`${root} cannot be told from another folder, so no file missing from it is taken as deleted`)
-  if (now === null || !(same || back || ((!untold || !known) && (!tracked || found)))) {
-    sayOnce(awayLine(root))
-    return null
+  if (!same && !back) {
+    const seen = !tracked || found > 0
+    if (known && (!seen || now === UNTOLD_ROOT)) return 'away'
+    if (!known && !seen && proof === 'unread') return 'unread'
+    if (!known && !seen && proof !== 'bare' && proof !== 'known') return 'stranger'
   }
   const replaced = !!known && !same
   const leaves = same ? left : replaced && !holding && !back ? known : undefined
   const absent = stillThere(known, now, { lost: tracked - found, of: tracked })
   return { rootId: now, left: leaves, absent, replaced } as RootMark
+}
+export const isRoot = (said: RootMark | Unrooted): said is RootMark => typeof said === 'object'
+export function sayRoot<T extends RootMark | Unrooted>(root: string, said: T): T {
+  if (!isRoot(said)) sayOnce(awayLine(root))
+  else if (said.rootId === UNTOLD_ROOT)
+    sayOnce(`${root} cannot be told from another folder, so no file missing from it is taken as deleted`)
+  return said
+}
+export async function rootBy(
+  judge: (proof?: Proof) => RootMark | Unrooted,
+  prove: () => Promise<Proof>,
+): Promise<RootMark | Unrooted> {
+  const said = judge()
+  return said === 'stranger' ? judge(await prove()) : said
 }
 const PLAIN: RootId = '-'
 export const judgeDrive = (
@@ -102,7 +119,10 @@ export const judgeDrive = (
   now: RootId | undefined,
   tracked: number,
   found: number,
-): RootMark | null => judgeRoot(folder, { rootId: known ?? null }, now ?? PLAIN, tracked, found, false)
+): RootMark | null => {
+  const said = sayRoot(folder, judgeRoot({ rootId: known ?? null }, now ?? PLAIN, tracked, found, false))
+  return isRoot(said) ? said : null
+}
 export async function kindOnDisk(path: string): Promise<'file' | 'folder'> {
   if (await mustRead('file_stamp', { path })) return 'file'
   if (await invokeArriving('root_there', { path })) return 'folder'

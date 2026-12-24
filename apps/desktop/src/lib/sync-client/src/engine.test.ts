@@ -15,7 +15,7 @@ import {
 import { Clock, ReferenceAccount, SEEDED, type Seeded } from '@orden/sync-core/sim'
 import { Across } from '../../workspace/src/across'
 import { NoteDoc } from '../../documents/src/api'
-import { type Absent, judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
+import { type Absent, isRoot, judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
 import { Windows } from '../../platform/src/windows'
 import { attach, handed, handOf, meetWords } from './binding'
 import { inline } from './classify'
@@ -3073,8 +3073,8 @@ describe('the root a space was last seen in', () => {
     made.engine.core.addSpace('later', '/device/later', 'owner')
     expect(made.engine.core.spaces.get('later')?.rootId, 'not looked at yet').toBeNull()
     for (const rootId of ['drive', UNTOLD_ROOT]) {
-      const mark = judgeRoot(ROOT, {}, rootId, 0, 0, true)
-      if (!mark) throw new Error('no mark')
+      const mark = judgeRoot({}, rootId, 0, 0, true)
+      if (!isRoot(mark)) throw new Error('no mark')
       made.engine.core.rootSeen(space(), mark)
       await made.engine.core.commit()
       made.engine.stop()

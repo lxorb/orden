@@ -15,7 +15,7 @@ import {
   saidElsewhere,
   writeArrivedOver,
 } from '../../platform/src/api'
-import { asides, leftRecord, type LeftSpace } from '../../sync-left/src/api'
+import { asides, leftRecord } from '../../sync-left/src/api'
 import type { HoldCheck } from '@orden/sync-core'
 import { calledAlso, landing, revived } from './revived'
 import {
@@ -74,7 +74,7 @@ import { carryNow } from './papers-carrying'
 import { holdsDocument, joinsAs, shapeOf } from './kinds'
 import { wordsToKeep } from './world'
 import { hub } from './hub.svelte'
-import { firstPass, leftAsSent, leftFrom } from './migrate'
+import { firstPass, leftAsSent, leftFrom, type LeftKnown } from './migrate'
 import { carriedFor, carriedIds, carriedKept, isLocal, LOCAL_STORE, localFirst, localSpaceId } from './local'
 import { deviceOfSyncStore, forgetSyncStore, openSyncStore } from './store'
 import { eachDue } from './rounds'
@@ -99,12 +99,14 @@ const ASKS_AT_MOST = 30_000
 const ASK_ALIVE_EVERY = 10_000
 const ASK_LONGEST = 10 * 60_000
 const SIGN_OUT_WAITS = 10_000
-async function leftIn(accountId: string, spaceId: string, root: string): Promise<LeftSpace | null> {
+async function leftIn(accountId: string, spaceId: string, root: string): Promise<LeftKnown | null> {
   const { spacesLeft } = await leftRecord()
-  const left = Object.values(spacesLeft(accountId))
-    .filter((one) => one.spaceId === spaceId)
-    .at(-1)
-  return left ? (await asides()).asidesBack(root, left) : null
+  const all = Object.values(spacesLeft(accountId))
+  const left = all.filter((one) => one.spaceId === spaceId).at(-1)
+  if (!left) return null
+  const others = all.filter((one) => one.spaceId !== spaceId).flatMap((one) => Object.values(one.notes))
+  const elsewhere = new Set(others.map((one) => one.hash))
+  return { ...(await (await asides()).asidesBack(root, left)), elsewhere }
 }
 class Runner {
   status = $state<Light>('off')
@@ -751,10 +753,12 @@ class Runner {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
             const listed = () => workspace().listedSpaceAt(engine.core.spaces.get(id)?.row.root ?? '')
             const early = async () => earlyOf(await listed())
-            if (!(await engine.core.use(() => firstPass(engine.core, space, left, carried, early), space))) {
+            const first = await engine.core.use(() => firstPass(engine.core, space, left, carried, early), space)
+            if (first !== true) {
               offline = true
               engine.core.startOver(id)
               await engine.core.commit()
+              if (first === 'stranger') await this.placedApart(engine, id)
               return
             }
             await earlyOver([await listed()])
@@ -766,6 +770,7 @@ class Runner {
             log('warn', `sync: files left at a hidden name were not looked for - ${String(error)}`)
           })
           const passed = await engine.pass(id)
+          if (passed?.stranger) await this.placedApart(engine, id)
           await this.awayHeard(engine, true)
           if (passed?.finished) await this.indexHeard(engine)
           if (!this.local) {
@@ -819,6 +824,20 @@ class Runner {
     } finally {
       this.rebind()
     }
+  }
+  private async placedApart(engine: Engine, id: string): Promise<void> {
+    const from = engine.core.spaces.get(id)?.row.root
+    if (from === undefined) return
+    const own = `moved:${from}`
+    this.own.add(own)
+    const root = await spacePairing()
+      .placedApart(from, id)
+      .finally(() => this.own.delete(own))
+    if (root === null || this.current !== engine) return
+    log('warn', `sync: ${from} could not be known as the folder of its space, which goes on in ${root}`)
+    engine.core.rootMoved(id, root)
+    await engine.core.commit()
+    this.push()
   }
   private async describedHeard(root: string) {
     await workspace().metaFromEngine(root)

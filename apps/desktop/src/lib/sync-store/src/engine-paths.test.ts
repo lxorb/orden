@@ -38,7 +38,7 @@ vi.mock('../../sync-client/src/api', () => ({
 providePort('sync.workspace', {
   spaces: [{ id: 'uni', root: '/spaces/Uni', name: 'Uni' }],
 } as unknown as SyncWorkspacePort)
-providePort('sync.pairing', { pairSpaces: () => Promise.resolve() })
+providePort('sync.pairing', { pairSpaces: () => Promise.resolve(), placedApart: () => Promise.resolve(null) })
 const { account } = await import('../../accounts/src/api')
 const { sync } = await import('./sync.svelte')
 await import('../../sync-client/src/api')

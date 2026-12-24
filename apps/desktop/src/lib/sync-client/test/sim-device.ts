@@ -493,7 +493,7 @@ export class EngineDevice implements DeviceAdapter {
   }
   private async arrives({ core }: Engine): Promise<boolean> {
     const space = core.spaces.get(SPACE)
-    const passed = !!space && (await core.use(() => firstPass(core, space, this.left)))
+    const passed = !!space && (await core.use(() => firstPass(core, space, this.left))) === true
     if (this.engine?.core !== core) return false
     if (!passed) core.startOver(SPACE)
     await core.commit()

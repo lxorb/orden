@@ -63,6 +63,16 @@ function spaceOf(here: Here) {
   return space
 }
 describe('a space used signed out', () => {
+  test('is taken up where nothing in it is known, as there is no account it could reach', async () => {
+    const here = await signedOut({ 'Plan.md': 'ship it' })
+    Object.assign(here.engine.core.world, { drives: true, rootIdentity: () => Promise.resolve('disk') })
+    Object.assign(spaceOf(here), { rootId: null })
+    await here.disk.remove(`${ROOT}/Plan.md`)
+    await here.disk.typed(`${ROOT}/Now.md`, 'other words')
+    expect(await here.engine.pass(here.space)).toMatchObject({ stranger: false })
+    expect(spaceOf(here).rootId).toBe('disk')
+    expect(here.disk.files.get(`${ROOT}/Now.md`)).toBe('other words')
+  })
   test('is named as no account names one', () => {
     expect(isLocal(localSpaceId(Math.random))).toBe(true)
     expect(isLocal('5f0c1d7e-2b8a-4c1e-9d3f-0a1b2c3d4e5f')).toBe(false)

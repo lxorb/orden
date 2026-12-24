@@ -20,6 +20,7 @@ providePort('hub.device', {
 })
 providePort('sync.pairing', {
   pairSpaces: async (by, pairing) => (await import('./space-pairing/src/api')).pairSpaces(by, pairing),
+  placedApart: async (root, spaceId) => (await import('./space-pairing/src/api')).placedApart(root, spaceId),
 })
 providePort('sync.workspace', {
   get spaces() {

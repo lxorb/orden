@@ -3,6 +3,7 @@ export type { LeftNote, LeftSpace } from './left-record'
 export const leftRecord = () => import('./left-record')
 export const asides = () => import('./asides')
 export const ancestry = () => import('./ancestry')
+export const returning = () => import('./returning')
 export const settling = () => import('./settling')
 if ('settling' in account) account.settling.doneBy(async () => (await settling()).settleLocalNotes())
 export const parts = () =>

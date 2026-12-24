@@ -212,12 +212,10 @@ describe('a root that is not the one its files were last seen in', () => {
   test('is any root where none is known yet, as after an update: what is missing comes back once', async () => {
     const { here, disk, driveOf, mount, pass, names, drive, root } = await started(NAMES.slice(0, 8))
     Object.assign(here.space(), { rootId: null })
-    for (const held of [[], ['Their.md']]) {
-      mount(driveOf('mount point', held, ['Work']))
-      await pass()
-      expect(disk.files.size).toBe(held.length)
-      expect(here.space().rootId).toBe(null)
-    }
+    mount(driveOf('mount point', ['Their.md'], ['Work']))
+    await pass()
+    expect(disk.files.size).toBe(1)
+    expect(here.space().rootId).toBe(null)
     mount(drive)
     for (const name of NAMES.slice(1, 8)) await disk.remove(`${root}/${name}`)
     await pass()
@@ -249,13 +247,14 @@ describe('a first pass over what v1 knew', () => {
     const run = () => firstPass(core, made.here.space(), known, new Map(), keptOf(made.here))
     return { ...made, notes, run }
   }
-  test('reads no feed while the root is not the one v1 saw, empty or with a folder in it', async () => {
+  test('reads no feed while the root is not the one v1 saw, empty only where v1 told which it saw', async () => {
     for (const rootId of ['drive', undefined]) {
       const { here, driveOf, mount, run, names, pass } = await moving(NAMES, rootId ? { rootId } : {})
-      for (const other of [driveOf('mount point'), driveOf('mount point', ['Their.md'], ['Work']), driveOf('')]) {
+      const empty = rootId ? [driveOf('mount point'), driveOf('')] : []
+      for (const other of [driveOf('mount point', ['Their.md'], ['Work']), ...empty]) {
         mount(other)
         here.routes.length = 0
-        expect(await run()).toBe(false)
+        expect(await run()).toBe(rootId ? false : 'stranger')
         expect(here.routes).toEqual([])
         expect(here.space().rootId).toBe(null)
       }

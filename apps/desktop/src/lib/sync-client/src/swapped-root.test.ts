@@ -599,7 +599,7 @@ describe('a root that is swapped at any moment of a first pass', () => {
           await one.disk.typed(`${one.root}/Mine.md`, words('Mine.md'))
           const first = () =>
             firstPass(one.engine().core, one.space(), { cursor: 100, notes, rootId: 'drive' }).catch(() => false)
-          let done = false
+          let done: Awaited<ReturnType<typeof first>> = false
           const back = await swappedAt(after, one, made(one.root, NAMES), async () => (done = await first()))
           const taken = one.space().rootId === 'copy'
           const said = `${kind} at ${String(after)}`

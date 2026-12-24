@@ -61,7 +61,7 @@ export async function addSpace(ws: HoldsSpaces, name: string) {
   await showSpace(ws, space.id)
   return space
 }
-export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
+export async function renameSpace(ws: HoldsSpaces, id: string, name: string, refuse = refused) {
   const space = ws.spaces.find((entry) => entry.id === id)
   if (!space || !name.trim()) return
   const done = { moved: false }
@@ -69,7 +69,7 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
     const renamed = await invoke('rename_space', {
       from: space.root,
       name: name.trim(),
-    }).catch(refused)
+    }).catch(refuse)
     if (!renamed) return
     const from = space.root
     ws.changeSpaces((all) =>

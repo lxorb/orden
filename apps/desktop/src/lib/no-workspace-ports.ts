@@ -3,7 +3,7 @@ import { providePort } from '@orden/contracts'
 const nothing = () => undefined
 const done = () => Promise.resolve()
 const unheard = () => nothing
-providePort('sync.pairing', { pairSpaces: done })
+providePort('sync.pairing', { pairSpaces: done, placedApart: () => Promise.resolve(null) })
 providePort('sync.workspace', {
   spaces: [],
   shownSpaces: [],

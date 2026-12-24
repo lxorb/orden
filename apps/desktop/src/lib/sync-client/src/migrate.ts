@@ -1,7 +1,7 @@
 import { isUntouchedWelcome } from '@orden/contracts'
 import { holderOf } from '@orden/markdown/pages'
 import type { LeftNote, LeftSpace } from '../../sync-left/src/api'
-import { holdsDocuments, UNPROVEN } from './arrived'
+import { hashesOf, holdsDocuments, proofIn, UNPROVEN } from './arrived'
 import type { Core } from './core'
 import { deleted, kindOfName, made, moved } from './create'
 import { doneEarly, type Early, type EarlyOf, placesAfter, pullWhole, told } from './early'
@@ -10,7 +10,7 @@ import { readFeed } from './pass'
 import { fileOfUpdates, readable, seedOf, shapeOf, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
 import { merges } from './rejoin'
-import { absentFrom, judgeRoot, missedBy } from '../../platform/src/api'
+import { absentFrom, isRoot, judgeRoot, missedBy, rootBy, sayRoot } from '../../platform/src/api'
 import { wrote } from './project'
 import type { EntryRow } from './store'
 import type { FeedItem } from '@orden/sync-core'
@@ -18,7 +18,10 @@ import type { Looks } from './root-disk'
 import { Turn, unlessOver } from './turn'
 import { type InList, wordsToKeep } from './world'
 
-export type LeftKnown = Omit<LeftSpace, 'spaceId' | 'root' | 'shared'>
+export type LeftKnown = Omit<LeftSpace, 'spaceId' | 'root' | 'shared'> & {
+  readonly elsewhere?: ReadonlySet<string>
+}
+export type First = boolean | 'stranger'
 interface Matched {
   entry: EntryRow
   item: FeedItem
@@ -31,7 +34,7 @@ export async function firstPass(
   record: LeftKnown | null,
   carried: ReadonlyMap<string, string> = new Map(),
   earlyOf: EarlyOf = () => Promise.resolve(null),
-): Promise<boolean> {
+): Promise<First> {
   const { life } = core
   const ids = new Map(carried)
   for (;;) {
@@ -40,7 +43,8 @@ export async function firstPass(
     const row = await earlyOf()
     const stands = async () => (await earlyOf())?.at === row?.at
     const passed = await unlessOver(attempt(core, space, record, ids, row?.value ?? {}, stands), false)
-    if (core.life !== life || (passed !== 'again' && (passed || (await stands())))) return passed === true
+    if (core.life !== life) return passed === true
+    if (passed !== 'again' && (passed === true || (await stands()))) return passed
   }
 }
 async function attempt(
@@ -50,7 +54,7 @@ async function attempt(
   carried: Map<string, string>,
   early: Early,
   stands: () => Promise<boolean>,
-): Promise<boolean | 'again'> {
+): Promise<First | 'again'> {
   const { world } = core
   const standing = async () => (await stands()) && core.spaces.get(space.id) === space
   let turn = new Turn(core, space, standing)
@@ -75,16 +79,28 @@ async function attempt(
     return { everything, shown }
   }
   const lookNow = async () => {
-    const look = await space.disk.lookedAt(listing)
+    const look = await space.disk.lookedAt(async (disk, now) => {
+      const seen = await listing(disk)
+      if (!seen) return null
+      const tracked = Object.entries(record?.notes ?? {}).filter(([path]) => !touched(path))
+      const ids = new Set([...carried].flatMap(([key, id]) => (seen.shown.has(key) ? [id] : [])))
+      const found = tracked.filter(([path, { id }]) => seen.shown.has(space.key(path)) || ids.has(id))
+      const holding = holdsDocuments(seen.everything.flatMap((one) => (one.dir ? [] : [one.path])))
+      const hashes = new Set(tracked.flatMap(([, { hash }]) => (record?.elsewhere?.has(hash) ? [] : [hash])))
+      const said = await rootBy(
+        (proof) => judgeRoot(record ?? {}, now, tracked.length, found.length, holding, proof),
+        () => proofIn(core, space, disk, hashes),
+      )
+      return { ...seen, said }
+    })
     if (!look) return null
     await turn.stillStands()
-    const tracked = Object.keys(record?.notes ?? {}).filter((path) => !touched(path))
-    const found = tracked.filter((path) => look.seen.shown.has(space.key(path)))
-    const holding = holdsDocuments(look.seen.everything.flatMap((one) => (one.dir ? [] : [one.path])))
-    const mark = judgeRoot(space.row.root, record ?? {}, look.now, tracked.length, found.length, holding)
-    return mark && { ...look.seen, mark }
+    const mark = sayRoot(space.row.root, look.seen.said)
+    return isRoot(mark) ? { ...look.seen, mark } : mark
   }
-  if (!(await lookNow())) return false
+  const first = await lookNow()
+  if (first === 'stranger') return first
+  if (first === null || typeof first === 'string') return false
   await turn.ask('prepare', {}, () => true)
   for (const { id, seq, kind, local_path } of space.entries.values()) {
     if (seq === null && kind !== 'folder' && local_path) carried.set(space.key(local_path), id)
@@ -97,7 +113,7 @@ async function attempt(
   const heard = (item: FeedItem) => items.set(item.id, item)
   await readFeed(turn, heard)
   const look = await lookNow()
-  if (!look) return false
+  if (look === null || typeof look === 'string') return false
   const { everything, mark } = look
   const { replaced } = mark
   core.rootSeen(space, mark)
@@ -328,12 +344,6 @@ async function renamedHere(
     }
   }
   return out
-}
-async function hashesOf(core: Core, text: string): Promise<string[]> {
-  const plain = unixLines(text)
-  const hashes = [await core.world.digest(text)]
-  if (plain !== text) hashes.push(await core.world.digest(plain))
-  return hashes
 }
 function seed(core: Core, space: SpaceState, one: Matched) {
   const shape = shapeOf(one.entry.kind) ?? 'words'

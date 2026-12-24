@@ -1,1 +1,1 @@
-export { pairSpaces } from './space-pairing'
+export { pairSpaces, placedApart } from './space-pairing'

@@ -25,6 +25,7 @@ vi.mock('../../accounts/src/api', () => ({
     get spaces() {
       return world.remote
     },
+    space: (id: string) => world.remote.find((one) => one.id === id),
     get deletedSpaces() {
       return world.deleted
     },
@@ -85,6 +86,14 @@ vi.mock('../../workspace/src/api', () => ({
       world.local = world.local.filter((one) => one.id !== id)
       return Promise.resolve()
     },
+    renameSpace: async (id: string, name: string, refuse: (error: unknown) => null) => {
+      if (world.stuck) await Promise.reject(new Error('in use')).catch(refuse)
+      const one = world.local.find((space) => space.id === id)
+      const home = one && world.homes.get(one.root)
+      if (home) world.homes.delete(one.root)
+      if (home) world.homes.set(`/${name}`, home)
+      if (one) Object.assign(one, { name, root: `/${name}` })
+    },
     adoptSpace: (name: string) => {
       world.local.push({ id: name, name, root: `/${name}` })
       return Promise.resolve(`/${name}`)
@@ -101,7 +110,7 @@ vi.mock('../../workspace/src/api', () => ({
     },
   },
 }))
-const { pairSpaces } = await import('../src/api')
+const { pairSpaces, placedApart } = await import('../src/api')
 function engine() {
   const pairs = new Map<string, { spaceId: string; shared: boolean }>()
   const pairing: SyncPairing = {
@@ -165,6 +174,55 @@ describe('pairing the spaces on this device with the account s', () => {
     await Promise.all([pairSpaces('t', pairing), pairSpaces('t', pairing)])
     expect(world.made).toEqual(['Notes'])
     expect(world.remembered).toBe(1)
+  })
+})
+describe('a folder that is not the one its space was in', () => {
+  test('takes a name of its own and goes up as its own space, while the space keeps its name and gets a folder', async () => {
+    world.local = [
+      { id: 'n', name: 'Notes', root: '/Notes' },
+      { id: 'o', name: 'Notes 2', root: '/Notes 2' },
+    ]
+    world.remote = [
+      { id: 'r1', name: 'Notes', role: 'owner' },
+      { id: 'r2', name: 'Notes 2', role: 'owner' },
+    ]
+    world.homes.set('/Notes', 'r1')
+    const { pairing, pairs } = engine()
+    pairing.pair('/Notes', 'r1', false)
+    pairing.pair('/Notes 2', 'r2', false)
+    expect(await placedApart('/Notes', 'r1')).toBe('/Notes')
+    expect(world.local.map((one) => [one.id, one.root])).toEqual([
+      ['n', '/Notes 3'],
+      ['o', '/Notes 2'],
+      ['Notes', '/Notes'],
+    ])
+    await pairSpaces('t', pairing)
+    expect(world.made).toEqual(['Notes 3'])
+    expect(Object.fromEntries([...pairs].map(([root, one]) => [root, one.spaceId]))).toEqual({
+      '/Notes': 'r1',
+      '/Notes 2': 'r2',
+      '/Notes 3': 'r-Notes 3',
+    })
+  })
+  test('is left as it is while it cannot be renamed', async () => {
+    world.local = [{ id: 'n', name: 'Notes', root: '/Notes' }]
+    world.remote = [{ id: 'r1', name: 'Notes', role: 'owner' }]
+    world.stuck = true
+    await expect(placedApart('/Notes', 'r1')).rejects.toThrow('in use')
+    expect(world.local).toEqual([{ id: 'n', name: 'Notes', root: '/Notes' }])
+  })
+  test('stays when the space it is not of is deleted before it went up', async () => {
+    world.local = [{ id: 'n', name: 'Notes', root: '/Notes' }]
+    world.remote = [{ id: 'r1', name: 'Notes', role: 'owner' }]
+    world.homes.set('/Notes', 'r1')
+    const { pairing } = engine()
+    pairing.pair('/Notes', 'r1', false)
+    await placedApart('/Notes', 'r1')
+    world.remote = []
+    world.deleted = ['r1']
+    await pairSpaces('t', pairing)
+    expect(world.binned).toEqual(['Notes'])
+    expect(world.made).toEqual(['Notes 2'])
   })
 })
 describe('two engines pairing at once', () => {

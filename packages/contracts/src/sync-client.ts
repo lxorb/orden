@@ -151,6 +151,7 @@ export interface SyncPairing {
 }
 interface SyncPairingPort {
   pairSpaces(by: SyncSignIn, pairing: SyncPairing): Promise<void>
+  placedApart(root: string, spaceId: string): Promise<string | null>
 }
 interface HubDevicePort {
   deviceOf(account: string): Promise<string | null>

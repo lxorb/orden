@@ -19,6 +19,7 @@ providePort('sync.pairing', {
     paired.push(signIn.lend((token) => token))
     return Promise.resolve()
   },
+  placedApart: () => Promise.resolve(null),
 })
 const { account } = await import('../../accounts/src/api')
 const { sync } = await import('./sync.svelte')

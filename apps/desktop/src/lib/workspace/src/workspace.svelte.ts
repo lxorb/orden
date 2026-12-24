@@ -2190,8 +2190,8 @@ class Workspace {
   async addSpace(name: string) {
     return (await changes()).addSpace(this, name)
   }
-  async renameSpace(id: string, name: string) {
-    await (await changes()).renameSpace(this, id, name)
+  async renameSpace(id: string, name: string, refuse?: (error: unknown) => null) {
+    await (await changes()).renameSpace(this, id, name, refuse)
   }
   moveSpace(id: string, beforeId: string | null): boolean {
     return spaces.moveSpace(this, id, beforeId)

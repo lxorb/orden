@@ -2,6 +2,7 @@
   "name": "sync-client",
   "layer": "foundation",
   "dependsOn": [
+    "agents-seed",
     "asking",
     "contracts",
     "sync-core",

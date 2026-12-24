@@ -19,7 +19,8 @@ import {
   restored,
   unsynced,
 } from './create'
-import { arrived, holdsDocuments, standingIn, UNPROVEN } from './arrived'
+import { arrived, holdsDocuments, proofIn, standingIn, UNPROVEN } from './arrived'
+import type { First } from './migrate'
 import type { Doc } from './docs'
 import { HeldList, type Names } from './held'
 import { holdsDocument } from './kinds'
@@ -28,7 +29,7 @@ import { claimed, restNoLonger, waitsForBytes, waitsForRight } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
 import { away, awayUnder, type LettingGo, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
-import { hiddenPath, norm, type SpaceState } from './places'
+import { hiddenPath, nameOf, norm, type SpaceState } from './places'
 import { handing, pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
@@ -36,9 +37,12 @@ import {
   type Absent,
   isPictureCopy,
   judgeDrive,
+  isRoot,
   judgeRoot,
   missedBy,
+  rootBy,
   rootIdOf,
+  sayRoot,
   tooMany,
   UNTOLD_ROOT,
 } from '../../platform/src/api'
@@ -107,13 +111,14 @@ export class Engine implements AskedEngine {
     const listening: Set<(event: EngineEvents[T]) => void> = this.listeners[type]
     for (const listener of [...listening]) listener(event)
   }
-  async pass(spaceId: string): Promise<Passed | null> {
+  async pass(spaceId: string): Promise<(Passed & { stranger: boolean }) | null> {
     const space = this.core.spaces.get(spaceId)
     if (!space) return null
     try {
       return await this.core.use(async () => {
-        await this.takenUp(space)
-        return await (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space))
+        const stranger = (await this.takenUp(space)) === 'stranger'
+        const passed = await (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space))
+        return { ...passed, stranger }
       }, space)
     } finally {
       if (this.core.held.size || this.held.notes.length) await this.held.refresh()
@@ -687,9 +692,14 @@ export class Engine implements AskedEngine {
     await this.settle(space)
   }
   rooted(space: SpaceState): Promise<boolean> {
-    return this.core.use(() => this.takenUp(space, true), space)
+    return this.core.use(async () => (await this.takenUp(space, true)) === true, space)
   }
-  private async takenUp(space: SpaceState, scanning = false): Promise<boolean> {
+  private onlyIn(space: SpaceState, files: readonly EntryRow[]): Set<string | null> {
+    const others = [...this.core.spaces.values()].filter((one) => one !== space)
+    const elsewhere = new Set(others.flatMap((one) => [...one.entries.values()].map((of) => of.written_hash)))
+    return new Set(files.map((entry) => entry.written_hash).filter((hash) => !elsewhere.has(hash)))
+  }
+  private async takenUp(space: SpaceState, scanning = false): Promise<First> {
     const again = scanning && space.rootId === UNTOLD_ROOT
     if (!again && (await space.disk.here())) return true
     if (!this.core.firsts.has(space.id)) return false
@@ -713,22 +723,29 @@ export class Engine implements AskedEngine {
             : (await disk.look(full(entry))).kind === 'text'
         if (there) found.add(entry)
       }
-      const mark = judgeRoot(root, space, now, files.length, found.size, !listed || holdsDocuments(listed))
+      const holding = !listed || holdsDocuments(listed)
+      const mark = await rootBy(
+        (proof) => judgeRoot(space, now, files.length, found.size, holding, proof),
+        () => proofIn(this.core, space, disk, this.onlyIn(space, files)),
+      )
       const missing = new Set<EntryRow>()
-      if (!mark || mark.absent) return { mark, missing, standing: [] }
+      if (!isRoot(mark) || mark.absent) return { mark, missing, standing: [] }
       for (const entry of known) {
         if (found.has(entry) || this.ownWork(full(entry)) || (await disk.exists(full(entry)))) continue
         missing.add(entry)
       }
       const paths = listed ?? [...found].map((entry) => entry.local_path)
-      const standing = mark.replaced ? await standingIn(this.core, space, disk, paths, missing) : []
-      return { mark, missing, standing }
+      if (mark.replaced) return { mark, missing, standing: await standingIn(this.core, space, disk, paths, missing) }
+      const loose = missing.size ? paths.filter((path) => !space.knownAt(path)) : []
+      const seen = await standingIn(this.core, space, disk, loose, missing)
+      return { mark, missing, standing: seen.filter(({ entry, same }) => same && missing.has(entry)) }
     })
-    if (!look) judgeRoot(root, space, null, 0, 0, true)
-    if (!look?.seen.mark) return false
-    const { mark, missing, standing } = look.seen
+    const mark = sayRoot(root, look?.seen.mark ?? 'unread')
+    if (!look || !isRoot(mark)) return mark === 'stranger' ? mark : false
+    const { missing, standing } = look.seen
     if (mark.absent) return true
     for (const entry of missing) space.put(entry, { local_path: '' })
+    if (!mark.replaced) for (const { entry, path } of standing) intended(this.core, space, entry, path, nameOf(path))
     if (space.rootId === null) for (const entry of files) space.put(entry, { mtime: null })
     const here = mark.replaced ? files.filter((entry) => !missing.has(entry)) : []
     for (const entry of here) space.put(entry, { written_hash: UNPROVEN })

@@ -1,6 +1,6 @@
 import { applyOp, type Op } from '@orden/sync-core'
 import { holderOf } from '@orden/markdown/pages'
-import { judgeRoot } from '../../platform/src/api'
+import { isRoot, judgeRoot, sayRoot } from '../../platform/src/api'
 import { Core } from './core'
 import { freshId, kindOfName, made, type Ready } from './create'
 import { holdsDocument, unixLines } from './kinds'
@@ -26,8 +26,8 @@ export async function localFirst(
 ): Promise<boolean> {
   const life = core.life
   const look = await space.disk.lookedAt((disk) => disk.list())
-  const mark = look && judgeRoot(space.row.root, {}, look.now, 0, 0, true)
-  if (!mark) return false
+  const mark = sayRoot(space.row.root, judgeRoot({}, look?.now ?? null, 0, 0, true))
+  if (!look || !isRoot(mark)) return false
   core.rootSeen(space, mark)
   const everything = look.seen
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))

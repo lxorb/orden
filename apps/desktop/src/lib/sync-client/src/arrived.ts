@@ -1,4 +1,7 @@
+import { isUntouchedWelcome, WELCOME_NAME } from '@orden/contracts'
 import { kindOfName } from '@orden/sync-core'
+import { isUntouchedAgents } from '../../agents-seed/src/api'
+import type { Proof } from '../../platform/src/api'
 import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
 import { isLocal } from './local'
@@ -10,6 +13,40 @@ import type { EntryRow } from './store'
 export const UNPROVEN = ''
 export const holdsDocuments = (paths: readonly string[]): boolean =>
   paths.some((path) => !hiddenPath(path) && holdsDocument(kindOfName(path)))
+export async function hashesOf(core: Core, text: string): Promise<string[]> {
+  const plain = unixLines(text)
+  const hashes = [await core.world.digest(text)]
+  if (plain !== text) hashes.push(await core.world.digest(plain))
+  return hashes
+}
+const ownWords = (text: string) => isUntouchedWelcome(WELCOME_NAME, text) || isUntouchedAgents('AGENTS.md', text)
+export async function proofIn(
+  core: Core,
+  space: SpaceState,
+  disk: Looks,
+  hashes: ReadonlySet<string | null>,
+): Promise<Proof> {
+  if (isLocal(space.id)) return 'known'
+  const files = (await disk.list())?.filter(
+    (one) => (!one.dir || one.unlisted) && !hiddenPath(one.path) && !space.leavesOut(one.path),
+  )
+  if (!files?.length) return files ? 'bare' : 'unread'
+  let proof: Proof = 'none'
+  for (const { path, unlisted } of files) {
+    const full = space.full(path)
+    if (!unlisted && !holdsDocument(kindOfName(path))) {
+      const hash = (await disk.sizeOf(full)) ? await disk.hashOf(full) : null
+      if (hash && hashes.has(hash)) return 'known'
+      continue
+    }
+    const seen = unlisted ? null : await disk.look(full)
+    if (seen?.kind !== 'text') proof = 'unread'
+    else if (seen.text.trim() && !ownWords(seen.text)) {
+      if ((await hashesOf(core, seen.text)).some((hash) => hashes.has(hash))) return 'known'
+    }
+  }
+  return proof
+}
 interface Standing {
   entry: EntryRow
   path: string
