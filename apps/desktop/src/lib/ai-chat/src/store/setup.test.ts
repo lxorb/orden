@@ -1,8 +1,14 @@
 import { expect, test, vi } from 'vitest'
 import { newThread } from '../chat/threads'
 
-const { instructionsOf, instructionsSent } = await import('./setup')
+const { engineOf, instructionsOf, instructionsSent } = await import('./setup')
 const { instructionsKept } = await import('./standing.svelte')
+test.each(['claude-code', 'codex', 'gemini-cli'] as const)(
+  'a chat with an account of %s has its engine',
+  async (kind) => {
+    expect(await engineOf(kind)).toHaveProperty('send')
+  },
+)
 test("sends nothing of a space's AGENTS.md or CLAUDE.md, the reader's own or a shared one", async () => {
   expect(await instructionsOf(newThread('own', 'p', 'm'))).toBe('')
   expect(await instructionsOf(newThread('team', 'p', 'm'))).toBe('')

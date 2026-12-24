@@ -1,4 +1,4 @@
-import { type ProviderKind, ai, type Engine, isLocal, type Thread } from '../../../ai-providers/src/api'
+import { type ProviderKind, ai, type Engine, isLocal, type LocalKind, type Thread } from '../../../ai-providers/src/api'
 import { opencodeOn } from '../../../gates/src/api'
 import { createApiEngine } from '../chat/engine'
 import { watching } from '../chat/sends'
@@ -27,11 +27,9 @@ const setup: Setup = {
 export function instructionsSent(thread: string): string {
   return told.get(thread) ?? ''
 }
-async function made(name: string): Promise<Engine> {
+async function made(name: LocalKind | 'opencode' | 'api'): Promise<Engine> {
   if (name === 'api') return createApiEngine(setup)
-  if (name === 'claude-code' || name === 'codex')
-    return (await import('../local/engine')).createLocalEngine(name, setup)
-  if (name !== 'opencode') throw new Error('That provider is not set up yet.')
+  if (name !== 'opencode') return (await import('../local/engine')).createLocalEngine(name, setup)
   const [{ createOpenCodeEngine }, { openCodeWiring }, { openCodeAgents }] = await Promise.all([
     import('../opencode/engine'),
     import('../opencode/wiring'),
