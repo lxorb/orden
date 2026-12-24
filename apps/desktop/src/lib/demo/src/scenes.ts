@@ -1,5 +1,4 @@
 import type { CanvasEdge, CanvasNode } from '@orden/markdown/canvas'
-import type { Point } from './pointer'
 import { BASE, PAGE, PLAN, PRESS } from './space'
 
 export const TEAM = [
@@ -7,11 +6,6 @@ export const TEAM = [
   { name: 'Jonas Weber', dark: '#53dfdd', light: '#00b3b0' },
   { name: 'Aiko Tan', dark: '#a882ff', light: '#7852ee' },
 ] as const
-export const HOME: readonly [Point, Point, Point] = [
-  { x: -250, y: 230 },
-  { x: -150, y: 150 },
-  { x: 60, y: 135 },
-]
 export const cardsOf = (origin: string): CanvasNode[] => [
   { id: 'week', type: 'group', label: 'Launch week', x: -560, y: -300, width: 400, height: 470 },
   { id: 'plan', type: 'file', file: PLAN, x: -530, y: -260, width: 340, height: 250, color: '5' },

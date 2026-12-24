@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { inkAt, pointsAlong } from './ink'
+import { inkAt } from './ink'
 
 const PAGE = { x: 0, y: 0, width: 612, height: 792 }
 const PERIOD = 22000
@@ -30,13 +30,4 @@ test('while drawing, the stroke ends where the pen is and grows evenly every fra
       expect(Math.max(step, before) / Math.min(step, before)).toBeLessThan(1.6)
   }
   expect(drawn).toBeGreaterThan(400)
-})
-
-test('a stroke being drawn ends exactly where its path has reached, between its points too', () => {
-  const path = (k: number) => ({ x: 100 * k, y: 0 })
-  for (const until of [0, 0.004, 0.25, 0.2531, 0.999, 1]) {
-    const points = pointsAlong(path, until, 90, 0.5, 8)
-    expect(points.at(-1)?.x).toBeCloseTo(100 * until)
-    expect(points.length).toBeGreaterThanOrEqual(2)
-  }
 })

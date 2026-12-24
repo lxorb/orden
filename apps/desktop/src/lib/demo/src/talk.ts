@@ -1,18 +1,33 @@
 import { type ChatsDemo, portOf } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
-import { samePath } from '../../platform/src/api'
 import { type Tab, workspace } from '../../workspace/src/api'
-import { BEFORE, CHAT_NAME, chatAt, CREW, CREW_NAME, duringOf, PEOPLE, reactionsOf, REPLY, TIMES } from './chat'
-import { phone, rest, shown, tabButton, until, type LoopScene } from './kit'
+import { box, front, phone, rest, shown, tabAt, tabButton, type LoopScene } from './kit'
 import { keysOf, type Move, PAUSE, typedAt } from './motion'
-import { boxOf, type Pointer } from './pointer'
+import type { Pointer } from './pointer'
 import { BASE, LAUNCH, ROOT } from './space'
 
+type Line = readonly [from: string, body: string]
 interface Room {
   path: string
   tab: Tab
-  ids: (string | null)[]
 }
+const ME = { id: 'mara', name: 'Mara Lind' }
+const OTHERS = [
+  { id: 'jonas', name: 'Jonas Weber' },
+  { id: 'aiko', name: 'Aiko Tan' },
+]
+const REPLY = 'Framing this one for the office.'
+const CREW: readonly Line[] = [
+  ['jonas', 'Shop window is up. Three bikes, one per colour.'],
+  ['aiko', 'The orange one stops people. Two asked inside already.'],
+  ['mara', 'Opening is Friday 18:00, music at 19:00.'],
+  ['jonas', 'I will bring the speakers.'],
+]
+const RIDE: readonly Line[] = [
+  ['jonas', 'Ride test went great. 48 minutes on the river loop.'],
+  ['mara', 'And now: launch LAN at mine.'],
+]
+const T = { open: 1700, composer: 13600, typing: 14100, back: 25600, end: 28400 }
 const compose = (text: string) => {
   const field = [...document.querySelectorAll<HTMLElement>('.cm-editor')].find(
     (one) => one.offsetParent && one.closest('form, .composer, footer'),
@@ -21,88 +36,93 @@ const compose = (text: string) => {
   if (!view || view.state.doc.toString() === text) return
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })
 }
-export function talkScene(you: () => Pointer): LoopScene {
+export function talkScene(you: Pointer): LoopScene {
   const reply = keysOf(REPLY, 63)
-  const sent = TIMES.typing + reply.took + 700
-  const during = duringOf(`${location.origin}${BASE}demo/peeps/boys.svg`, sent)
-  const reactions = reactionsOf(sent)
+  const sent = T.typing + reply.took + 700
+  const picture = `me and the boys\n\n![Five friends standing together](${location.origin}${BASE}demo/peeps/boys.svg)`
   let chats: ChatsDemo | null = null
   let crew: Room | null = null
   let ride: Room | null = null
-  let talked = { said: 0, typing: null as string | null, reacted: 0 }
-  let fresh = true
+  let ids: (string | null | undefined)[] = []
+  let told = 0
   let staging = false
-  const [me, ...others] = PEOPLE
-  const tabOf = (path: string) => until(() => workspace.tabs.find((one) => samePath(one.path, path)))
-  const room = async (name: string, lines: typeof BEFORE, activate: boolean): Promise<Room | null> => {
+  const typing = (at: number, who: string) => ({ at, run: (path: string) => chats?.typing(path, who) })
+  const say = (at: number, who: string, body: string) => ({
+    at,
+    run: (path: string) => void ids.push(chats?.say(path, who, body)),
+  })
+  const react = (at: number, line: number, who: string, emoji: string) => ({
+    at,
+    run: (path: string) => {
+      const id = ids[line]
+      if (id) chats?.react(path, id, who, emoji)
+    },
+  })
+  const events = [
+    typing(3000, 'aiko'),
+    say(5000, 'aiko', picture),
+    react(6200, 0, 'jonas', '😂'),
+    react(7400, 0, 'mara', '🍕'),
+    react(9300, 0, 'jonas', '🔥'),
+    typing(10000, 'jonas'),
+    say(12000, 'jonas', 'The pizza is load-bearing.'),
+    say(sent, 'mara', REPLY),
+    react(sent + 1800, 1, 'aiko', '🙌'),
+  ]
+  const room = async (name: string, lines: readonly Line[], activate: boolean): Promise<Room | null> => {
     if (!chats) return null
-    const path = chats.add(`${ROOT}/${LAUNCH}`, name, others)
-    for (const one of lines) chats.say(path, one.from, one.body)
+    const path = chats.add(`${ROOT}/${LAUNCH}`, name, OTHERS)
+    for (const [from, body] of lines) chats.say(path, from, body)
     chats.open(path, { activate })
-    return { path, tab: await tabOf(path), ids: [] }
+    return { path, tab: await tabAt(path) }
   }
   const restage = async () => {
-    if (staging) return
     staging = true
+    told = 0
+    ids = []
     try {
       const old = ride
-      ride = await room(CHAT_NAME, BEFORE, false)
-      talked = { said: 0, typing: null, reacted: 0 }
+      ride = await room('Ride test', RIDE, false)
       if (old) workspace.closeEach([old.tab.id])
-      if (crew) workspace.activate(crew.tab.id)
+      front(crew?.tab)
     } finally {
       staging = false
     }
   }
+  const composer = box('.cm-editor .cm-content')
+  const moves: readonly Move[] = [
+    { at: 0, to: rest },
+    ...(phone() ? [] : [{ at: T.open - PAUSE, to: tabButton(() => ride?.tab ?? null), press: true }]),
+    { at: T.open + 1400, to: rest },
+    { at: T.composer - 1200, to: rest },
+    { at: T.composer - PAUSE, to: composer, press: true },
+    { at: sent - 1300, to: composer },
+    { at: sent - PAUSE, to: box('button[aria-label="Send"]'), press: true },
+    { at: sent + 1400, to: rest },
+    { at: T.back - 1500, to: rest },
+    ...(phone() ? [] : [{ at: T.back - PAUSE, to: tabButton(() => crew?.tab ?? null), press: true }]),
+    { at: T.back + 1300, to: rest },
+  ]
   return {
-    period: TIMES.end,
-    still: 0,
+    period: T.end,
     ready: async () => {
       const port = portOf('chats.demo')
       if (!port.ok) return
-      chats = await port.value.stage(me)
-      crew = await room(CREW_NAME, CREW, true)
+      chats = await port.value.stage(ME)
+      crew = await room('Shop crew', CREW, true)
       await restage()
     },
-    tick: (phase) => {
-      const ms = phase * TIMES.end
-      const inside = ms >= TIMES.open && ms < TIMES.back
-      const showing = inside ? ride : crew
-      if (showing && !staging && workspace.activeTabId !== showing.tab.id) workspace.activate(showing.tab.id)
-      if (!inside && ms >= TIMES.back + 900 && !fresh) {
-        fresh = true
-        void restage()
+    tick: (ms) => {
+      const inside = ms >= T.open && ms < T.back
+      if (!staging) front((inside ? ride : crew)?.tab)
+      if (ms >= T.back + 900 && told > 0 && !staging) void restage()
+      shown(you, ms, moves)
+      if (!inside || !ride || staging) return
+      compose(ms < T.typing || ms >= sent ? '' : typedAt(reply, ms - T.typing))
+      for (let next = events[told]; next && next.at <= ms; next = events[told]) {
+        told += 1
+        next.run(ride.path)
       }
-      if (inside) fresh = false
-      const composer = () => boxOf('.cm-editor .cm-content')
-      const moves: Move[] = [
-        { at: 0, to: rest },
-        ...(phone() ? [] : [{ at: TIMES.open - PAUSE, to: tabButton(() => ride?.tab ?? null), press: true }]),
-        { at: TIMES.open + 1400, to: rest },
-        { at: TIMES.composer - 1200, to: rest },
-        { at: TIMES.composer - PAUSE, to: composer, press: true },
-        { at: sent - 1300, to: composer },
-        { at: sent - PAUSE, to: () => boxOf('button[aria-label="Send"]'), press: true },
-        { at: sent + 1400, to: rest },
-        { at: TIMES.back - 1500, to: rest },
-        ...(phone() ? [] : [{ at: TIMES.back - PAUSE, to: tabButton(() => crew?.tab ?? null), press: true }]),
-        { at: TIMES.back + 1300, to: rest },
-      ]
-      shown(you(), ms, moves)
-      if (!inside || !ride || !chats || staging) return
-      compose(ms < TIMES.typing || ms >= sent ? '' : typedAt(reply, ms - TIMES.typing))
-      const now = chatAt(ms, during, reactions)
-      if (now.typing && now.typing !== talked.typing) chats.typing(ride.path, now.typing)
-      for (let at = talked.said; at < now.said; at++) {
-        const line = during[at]
-        if (line) ride.ids[at] = chats.say(ride.path, line.from, line.body)
-      }
-      for (let at = talked.reacted; at < now.reacted; at++) {
-        const one = reactions[at]
-        const id = one ? ride.ids[one.line] : null
-        if (one && id) chats.react(ride.path, id, one.from, one.emoji)
-      }
-      talked = now
     },
   }
 }
