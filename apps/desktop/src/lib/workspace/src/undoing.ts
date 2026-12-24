@@ -1,5 +1,6 @@
 import { oneEdit } from '@orden/markdown/edits'
 import { pairOf } from '@orden/markdown/pages'
+import { mergedOn } from '@orden/sync-core'
 import { freePath } from '@orden/markdown/paths'
 import {
   movedTo,
@@ -171,8 +172,7 @@ async function undoOne(ws: PutsBack, action: Inside): Promise<FileStep | null> {
       case 'rename':
         return await putName(ws, action)
       case 'replace':
-        await putWordsBack(ws, action)
-        break
+        return await putWordsBack(ws, action)
       case 'import':
         await unimport(ws, action)
         break
@@ -360,39 +360,31 @@ async function unarchive(ws: PutsBack, action: Extract<FileAction, { kind: 'arch
   ws.archive.change(action.root, action.restored, action.archived)
   await ws.tabsBack(action.closed)
 }
-export async function putWordsBack(ws: HoldsOpen, action: Extract<FileAction, { kind: 'replace' }>) {
-  for (const note of action.notes) {
-    if (note.down || ws.documentAt(note.path)) continue
-    const now = await readText(note.path)
-    if (now === null) throw new Error(`${note.path} will not read, so nothing is written over it`)
-  }
-  const { mergedOn } = await import('@orden/sync-core')
-  const met: string[] = []
-  for (const note of action.notes) {
-    if (note.down) continue
+type Replaced = Extract<FileAction, { kind: 'replace' }>
+export async function putWordsBack(ws: HoldsOpen, step: Replaced): Promise<Replaced | null> {
+  const left: Replaced['notes'] = []
+  for (const note of step.notes) {
     const key = ws.documentAt(note.path)?.key
-    const wrote = await changeText(ws, note.path, (now, past) => {
-      if (note.taken === undefined) return past(note.after, note.edits)
-      return note.taken === key ? now : mergedOn(unixLines(note.after), now, unixLines(note.content))
-    }).catch((error: unknown) => {
+    try {
+      const wrote = await changeText(ws, note.path, (now, past) => {
+        if (note.taken === undefined) return past(note.after, note.edits)
+        return note.taken === key ? now : mergedOn(unixLines(note.after), now, unixLines(note.content))
+      })
+      if (wrote.kind === 'left') throw new Error('it says something else now where it was changed')
+    } catch (error) {
       if (key && error instanceof Unwritten) note.taken = key
-      throw error
-    })
-    if (wrote.kind === 'left') met.push(note.path)
-    else note.down = true
+      log('warn', `undo: the words in ${note.path} are not put back - ${String(error)}`)
+      left.push(note)
+    }
   }
-  if (met.length) throw new Error(`${met.join(', ')} says something else now where it was changed`)
-  for (const note of action.notes) {
-    delete note.taken
-    delete note.down
-  }
+  if (left.length === step.notes.length) return left.length ? step : null
+  return left.length ? { ...step, notes: left } : null
 }
 async function saysAgain(ws: PutsBack, path: string, after: string, before: string) {
   const [was, words] = [unixLines(after), unixLines(before)]
   const { kind } = await changeText(ws, path, (now) => (now === was || now === words ? words : null))
   if (kind === 'left') throw new Error(`${path} has been written in since`)
 }
-type Replaced = Extract<FileAction, { kind: 'replace' }>
 export function undoOf(changes: readonly Rewrote[]): Replaced {
   const notes: { path: string; content: string; after: string }[] = []
   for (const one of changes) {
@@ -405,16 +397,6 @@ export function undoOf(changes: readonly Rewrote[]): Replaced {
     return edit ? [{ ...note, edits: [edit] }] : []
   })
   return { kind: 'replace', notes: edits }
-}
-async function linksBack(ws: PutsBack, changes: readonly Rewrote[]) {
-  const left: Replaced = { kind: 'replace', notes: [] }
-  for (const note of undoOf(changes).notes) {
-    await putWordsBack(ws, { kind: 'replace', notes: [note] }).catch((error: unknown) => {
-      log('warn', `undo: the links in ${note.path} are not taken back - ${String(error)}`)
-      left.notes.push(note)
-    })
-  }
-  return left.notes.length ? left : null
 }
 async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' | 'rename' }>) {
   if (action.kind === 'move' && action.carries) {
@@ -440,7 +422,7 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
     ...one,
     path: movedTo(one.path, action.to, action.from) ?? one.path,
   }))
-  const left = await linksBack(ws, wrote)
+  const left = await putWordsBack(ws, undoOf(wrote))
   if (action.nests) {
     await invoke('remove_empty_folder', { path: folderOf(action.to) }).catch(quietly)
   }
@@ -455,7 +437,7 @@ async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge'
   const from = await putBack(ws, { kind: 'delete', path: action.from, content, back })
   const others = (path: string) => !samePath(path, action.into) && !samePath(path, action.from)
   const relinks = samePath(from, action.from) ? action.relinks.filter((one) => others(one.path)) : []
-  const left = await linksBack(ws, relinks)
+  const left = await putWordsBack(ws, undoOf(relinks))
   const restored = relinks.filter((one) => !left?.notes.some((note) => samePath(note.path, one.path)))
   const only = action.relinked.filter(others).filter((path) => !restored.some((one) => samePath(one.path, path)))
   if (only.length) await ws.retarget(action.into, from, { only })
@@ -469,5 +451,5 @@ async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split'
   }
   const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)
   const relinks = action.relinks.filter((one) => others(one.path))
-  return linksBack(ws, relinks)
+  return putWordsBack(ws, undoOf(relinks))
 }

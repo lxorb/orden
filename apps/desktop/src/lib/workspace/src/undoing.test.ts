@@ -161,14 +161,15 @@ describe('a deletion taken back', () => {
     expect(ws.undone.stack).toEqual([])
   })
 })
-test('a replacement puts the old words back in every note, or in none while one will not read', async () => {
+test('a replacement puts the old words back in every note it can, and keeps only the one that will not read', async () => {
   const one = { content: 'alpha beta', after: 'gamma beta', edits: [{ from: 0, to: 5, insert: 'alpha' }] }
   const notes = ['/s/a.md', '/s/b.md'].map((path) => ({ path, ...one }))
   for (const { path, after } of notes) disk.set(path, after)
   refused.add('read_note /s/b.md')
   const ws = store({ kind: 'replace', notes })
   await undoLastFileAction(ws)
-  expect([...disk.values()]).toEqual([one.after, one.after])
+  expect([...disk.values()]).toEqual([one.content, one.after])
+  expect(ws.undone.stack).toEqual([{ kind: 'replace', notes: [notes[1]] }])
   refused.clear()
   await undoLastFileAction(ws)
   expect([...disk.values()]).toEqual([one.content, one.content])
