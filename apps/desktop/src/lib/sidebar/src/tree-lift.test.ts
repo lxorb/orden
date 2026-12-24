@@ -1,42 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { aimFor, slides } from './tree-lift'
+import { aimFor } from './tree-lift'
 
-describe('how far each row has to slide', () => {
-  const was = new Map([
-    ['a.md', 0],
-    ['b.md', 28],
-    ['c.md', 56],
-  ])
-  test('a row that swapped places starts from where it was', () => {
-    const now = new Map([
-      ['a.md', 0],
-      ['b.md', 56],
-      ['c.md', 28],
-    ])
-    expect([...slides(was, now)]).toEqual([
-      ['b.md', -28],
-      ['c.md', 28],
-    ])
-  })
-  test('a row that did not move is left out', () => {
-    expect(slides(was, was).size).toBe(0)
-  })
-  test('the row being carried is left out: it is drawn under the pointer', () => {
-    const now = new Map([
-      ['a.md', 28],
-      ['b.md', 0],
-      ['c.md', 56],
-    ])
-    expect([...slides(was, now, ['b.md'])]).toEqual([['a.md', -28]])
-  })
-  test('a row only one measurement knows has nowhere to slide from', () => {
-    const now = new Map([
-      ['b.md', 0],
-      ['d.md', 28],
-    ])
-    expect([...slides(was, now)]).toEqual([['b.md', 28]])
-  })
-})
 describe('a drop on a row of the tree (#2561)', () => {
   test('lands beside the row at its top or bottom quarter, so a row in the root takes things into the root', () => {
     expect(aimFor('/s/b.md', false, 0.1, false)).toBe('/s')

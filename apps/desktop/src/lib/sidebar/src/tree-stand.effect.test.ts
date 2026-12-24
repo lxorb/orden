@@ -59,3 +59,27 @@ test('the picked row deleted hands the pick and the keyboard to the row after it
   expect(workspace.selection).toEqual([at('Cedar')])
   expect(document.activeElement).toBe(row('Cedar'))
 })
+test('the row a drag holds stays in the page however far the list rolls, so the end of the drag is always heard', async () => {
+  await unmount(drawn)
+  const box = document.createElement('div')
+  box.style.overflowY = 'auto'
+  Object.defineProperty(box, 'clientHeight', { value: 280 })
+  document.body.append(box)
+  workspace.tree = holding(...Array.from({ length: 400 }, (_, index) => `Note ${index}`))
+  drawn = mount(Tree, { target: box, props: { tree: workspace.tree } })
+  await settle()
+  const list = box.querySelector('ul')
+  if (!list) throw new Error('the list is not drawn')
+  const rolledTo = async (top: number) => {
+    list.getBoundingClientRect = () => new DOMRect(0, -top, 200, 11200)
+    box.dispatchEvent(new Event('scroll'))
+    await settle()
+  }
+  row('Note 0')?.dispatchEvent(new Event('dragstart', { bubbles: true }))
+  await rolledTo(8000)
+  expect(row('Note 1')).toBeNull()
+  row('Note 0')?.dispatchEvent(new Event('dragend', { bubbles: true }))
+  await settle()
+  expect(row('Note 0')).toBeNull()
+  expect(workspace.panes.dragging).toBeNull()
+})

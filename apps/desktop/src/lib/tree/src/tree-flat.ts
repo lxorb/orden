@@ -4,6 +4,8 @@ import { folderNote, nestedIn } from './folder-notes'
 export interface FlatRow {
   entry: Entry
   depth: number
+  position: number
+  size: number
 }
 export const standsOpen = (entry: Entry, isOpen: (path: string) => boolean): boolean =>
   entry.is_dir && isOpen(entry.path) && nestedIn(entry).length > 0
@@ -14,9 +16,9 @@ export function flatRows(tree: Entry | null, isOpen: (path: string) => boolean):
   if (!tree) return out
   const walk = (entry: Entry, depth: number) => {
     const own = depth > 0 ? folderNote(entry) : null
-    for (const child of entry.children) {
-      if (own?.path === child.path) continue
-      out.push({ entry: child, depth })
+    const children = own ? entry.children.filter((child) => child.path !== own.path) : entry.children
+    for (const [index, child] of children.entries()) {
+      out.push({ entry: child, depth, position: index + 1, size: children.length })
       if (standsOpen(child, isOpen)) walk(child, depth + 1)
     }
   }

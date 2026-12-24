@@ -79,7 +79,7 @@ test('a row lifted by a finger lands only in what is under the finger, never in 
   if (!plan || !trip) throw new Error('the rows are not drawn')
   const touch = (type: string, over: Element | null) => {
     document.elementFromPoint = () => over
-    const touches = over ? [{ clientX: 0, clientY: 0 }] : []
+    const touches = over ? [{ clientX: 0, clientY: 20 }] : []
     window.dispatchEvent(Object.assign(new Event(type), { touches }))
   }
   const carriedOver = async (...rows: Element[]) => {
