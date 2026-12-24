@@ -1,34 +1,22 @@
-name: hang-soak
+name: hang soak
 on:
   push:
     branches: ['tmp/hang-soak-*']
 permissions:
   contents: read
 jobs:
-  names:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
+  rwlock:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [reads, writers, suspend, signal]
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
       - run: |
-          mkdir sym && cd sym
-          curl -fsS --retry 3 "https://cef-builds.spotifycdn.com/cef_binary_154.0.34%2Bg14c5a08%2Bchromium-154.0.8037.98_macosarm64_release_symbols.tar.bz2" -o s.tar.bz2
-          tar xjf s.tar.bz2 && rm s.tar.bz2
-          dwarf="$(find . -path '*Chromium Embedded Framework.dSYM/Contents/Resources/DWARF/*' -type f | head -1)"
-          ls -la "$dwarf"; ls /usr/bin/llvm-symbolizer* /usr/lib/llvm-*/bin/llvm-symbolizer || true
-          tool="$(ls /usr/lib/llvm-*/bin/llvm-symbolizer | tail -1)"
-          grep '^C ' ../scripts/frames.txt | cut -d' ' -f2 | sort -u > one
-          while IFS= read -r a; do echo "$a"; done < one | python3 -c "
-          import sys
-          for l in sys.stdin: print(hex(int(l,16)-0x116f74000-1))" > off
-          "$tool" --obj="$dwarf" --inlines --functions=linkage --demangle --output-style=JSON < off > out.json
-          python3 - <<'P'
-          import json
-          one=[l.strip() for l in open('one')]
-          for a,l in zip(one,open('out.json')):
-              d=json.loads(l)
-              print('NAME',a,'~'.join(f"{s['FunctionName'][:160]} ({s['FileName'].split('/src/')[-1][-70:]}:{s['Line']})" for s in d.get('Symbol',[]))[:1500])
-          P
+          sw_vers; sysctl -n hw.ncpu
+          clang -O1 -o rwlock scripts/rwlock.c
+          for i in $(seq 8); do ./rwlock ${{ matrix.mode }} 200 || true; done
