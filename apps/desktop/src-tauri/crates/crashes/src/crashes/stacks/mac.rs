@@ -1,7 +1,6 @@
 #![allow(unsafe_code)]
-use orden_base::Held as _;
 use std::ffi::c_int;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 pub use super::unix::{place_of, trace};
@@ -50,7 +49,7 @@ mod cpu {
     }
 }
 static MAIN: OnceLock<libc::pthread_t> = OnceLock::new();
-static ASKING: Mutex<()> = Mutex::new(());
+static ASKING: orden_base::Slow<()> = orden_base::Slow::new(());
 pub struct Walking;
 pub fn walking() -> Walking {
     Walking
@@ -118,7 +117,7 @@ fn code_only(ips: &[usize]) -> Vec<usize> {
         .collect()
 }
 pub fn every_thread(_within: Duration) -> Vec<Raw> {
-    let _one_at_a_time = ASKING.held();
+    let _one_at_a_time = ASKING.slowly();
     let me = unsafe { libc::pthread_self() };
     let task = unsafe { mach_task_self_ };
     let mut list: libc::thread_act_array_t = std::ptr::null_mut();

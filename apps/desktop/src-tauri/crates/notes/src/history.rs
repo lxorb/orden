@@ -3,7 +3,6 @@ use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use tauri::{AppHandle, Manager as _};
 
 use orden_base::carry::{entries_of, rename_new};
@@ -13,10 +12,10 @@ use orden_base::paths::{
     self, cannot, config_dir, data_dir, folded, kept_folder, lies, made, made_private, space_root,
     spaces_dir, write_atomically, Place, HIGHLIGHTS, ORIGIN,
 };
-use orden_base::{logs, pours, Held as _};
+use orden_base::{logs, pours};
 
 const KEEP: usize = 40;
-static KEEPING: Mutex<()> = Mutex::new(());
+static KEEPING: orden_base::Slow<()> = orden_base::Slow::new(());
 #[derive(Serialize)]
 pub struct Snapshot {
     taken_at: u64,
@@ -65,7 +64,7 @@ pub(crate) fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), Strin
     if content.trim().is_empty() {
         return Ok(());
     }
-    let _one = KEEPING.held();
+    let _one = KEEPING.slowly();
     let mut existing = snapshot_files(dir)?;
     let last = existing.last();
     if last.is_some_and(|one| fs::read_to_string(one).is_ok_and(|body| body == content)) {
@@ -129,7 +128,7 @@ fn stale(histories: &[Vec<u64>], days: u64) -> Vec<Vec<u64>> {
 #[tauri::command(async)]
 pub fn purge_snapshots(app: AppHandle, days: u64) -> Result<usize, String> {
     let root = history_dir(&app)?;
-    let _one = KEEPING.held();
+    let _one = KEEPING.slowly();
     let notes: Vec<PathBuf> =
         fs::read_dir(&root).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
     let taken = |note: &PathBuf| {

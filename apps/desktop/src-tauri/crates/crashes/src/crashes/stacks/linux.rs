@@ -1,7 +1,6 @@
-use orden_base::Held as _;
 use std::ffi::c_int;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, Once};
+use std::sync::Once;
 use std::time::{Duration, Instant};
 
 pub use super::unix::place_of;
@@ -19,7 +18,7 @@ static TARGET: AtomicUsize = AtomicUsize::new(0);
 static ANSWERED: AtomicUsize = AtomicUsize::new(0);
 static ANSWER_LEN: AtomicUsize = AtomicUsize::new(0);
 static ANSWER: [AtomicUsize; MOST_FRAMES] = [const { AtomicUsize::new(0) }; MOST_FRAMES];
-static ASKING: Mutex<()> = Mutex::new(());
+static ASKING: orden_base::Slow<()> = orden_base::Slow::new(());
 const MOST_WALKING: usize = 32;
 static WALKING: [AtomicUsize; MOST_WALKING] = [const { AtomicUsize::new(0) }; MOST_WALKING];
 pub struct Walking(Option<usize>);
@@ -118,7 +117,7 @@ fn asking(
 #[allow(unsafe_code)]
 pub fn every_thread(within: Duration) -> Vec<Raw> {
     start();
-    let _one_at_a_time = ASKING.held();
+    let _one_at_a_time = ASKING.slowly();
     let started = Instant::now();
     let pid = std::process::id();
     let me = unsafe { libc::gettid() };
@@ -156,7 +155,7 @@ pub fn every_thread(within: Duration) -> Vec<Raw> {
 #[allow(unsafe_code)]
 fn one_thread(target: usize, within: Duration) -> Vec<usize> {
     start();
-    let _one_at_a_time = ASKING.held();
+    let _one_at_a_time = ASKING.slowly();
     let mut silent = 0;
     asking(target, &mut silent, within, |signal| {
         i32::try_from(target)

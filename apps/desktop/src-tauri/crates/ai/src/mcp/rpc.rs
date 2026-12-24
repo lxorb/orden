@@ -1,6 +1,5 @@
-use orden_base::Held as _;
+use orden_base::Slow;
 use std::io::{BufRead, Write};
-use std::sync::Mutex;
 
 use serde_json::{json, Value};
 
@@ -55,15 +54,15 @@ pub fn failure(id: &Value, code: i64, message: &str) -> Value {
 pub fn notification(method: &str, params: Value) -> Value {
     json!({ "jsonrpc": "2.0", "method": method, "params": params })
 }
-pub struct Out<W: Write + Send>(Mutex<W>);
+pub struct Out<W: Write + Send>(Slow<W>);
 impl<W: Write + Send> Out<W> {
     pub fn new(to: W) -> Self {
-        Out(Mutex::new(to))
+        Out(Slow::new(to))
     }
     pub fn send(&self, message: &Value) {
         let mut line = message.to_string();
         line.push('\n');
-        let mut to = self.0.held();
+        let mut to = self.0.slowly();
         let _ = to.write_all(line.as_bytes()).and_then(|()| to.flush());
     }
 }
@@ -107,7 +106,7 @@ mod tests {
         let out = Out::new(Vec::new());
         out.send(&answer(&json!(1), json!({ "text": "two\nlines" })));
         out.send(&notification("notifications/tools/list_changed", json!({})));
-        let written = String::from_utf8(out.0.into_inner().expect("lock")).expect("utf-8");
+        let written = String::from_utf8(out.0.slowly().clone()).expect("utf-8");
         let lines: Vec<&str> = written.lines().collect();
         assert_eq!(lines.len(), 2);
         for line in lines {
