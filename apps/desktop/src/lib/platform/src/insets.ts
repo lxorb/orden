@@ -1,17 +1,14 @@
 import { answer, method } from './mobile-bridge'
-import { isNumber, isRecord, parsed } from './stored'
+import { asRecord, isNumber, parsed } from './stored'
 
 export type Edges = Record<'top' | 'right' | 'bottom' | 'left', number>
-const saidIn = (text: string): Record<string, unknown> => {
-  const said = parsed(text)
-  return isRecord(said) ? said : {}
-}
+const saidIn = (text: string) => asRecord(parsed(text))
 const isSize = (value: unknown): value is number => isNumber(value) && value >= 0
 export function edgesOf(text: string): Edges | null {
   const { top, right, bottom, left } = saidIn(text)
   return isSize(top) && isSize(right) && isSize(bottom) && isSize(left) ? { top, right, bottom, left } : null
 }
-export function writeEdges(root: HTMLElement, edges: Edges): void {
+function writeEdges(root: HTMLElement, edges: Edges): void {
   for (const [edge, size] of Object.entries(edges)) root.style.setProperty(`--inset-${edge}`, `${size}px`)
 }
 export interface Keys {

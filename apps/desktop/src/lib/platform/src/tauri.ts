@@ -1,12 +1,18 @@
 import { needPort } from '@orden/contracts'
 import { assetRoute, assetStorePath } from './asset-route'
 
-const PHONES = new Set<string>(['android', 'ios'])
-export const isNative = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+interface Host {
+  __TAURI_INTERNALS__?: {
+    metadata?: { currentWindow?: { label?: string } }
+    convertFileSrc?: (path: string) => string
+  }
+  __TAURI_OS_PLUGIN_INTERNALS__?: Partial<Record<string, string>>
+}
+const host = (): Host => (typeof window === 'undefined' ? {} : (window as Host))
+export const isNative = '__TAURI_INTERNALS__' in host()
+export const systemFacts = (): Partial<Record<string, string>> => host().__TAURI_OS_PLUGIN_INTERNALS__ ?? {}
 export function platform(): string {
-  if (typeof window === 'undefined') return ''
-  const os = (window as { __TAURI_OS_PLUGIN_INTERNALS__?: { platform?: string } }).__TAURI_OS_PLUGIN_INTERNALS__
-  const found = os?.platform ?? ''
+  const found = systemFacts().platform ?? ''
   if (!found && isNative) {
     console.error(
       'Orden cannot tell which operating system it is on: window.__TAURI_OS_PLUGIN_INTERNALS__.platform is not there, and the os plugin registered in src-tauri/src/lib.rs is what writes it.',
@@ -14,7 +20,7 @@ export function platform(): string {
   }
   return found
 }
-export const isMobile = isNative && PHONES.has(platform())
+export const isMobile = isNative && ['android', 'ios'].includes(platform())
 export const isDesktop = isNative && !isMobile
 if (isNative) void import('../../crate/src/api')
 export const asking = new Map<number, { command: string; at: number }>()
@@ -94,9 +100,6 @@ export async function currentWindow(): Promise<WindowLike> {
     isFullscreen: () => invoke<boolean>('window_is_fullscreen'),
   })
 }
-interface Internals {
-  metadata?: { currentWindow?: { label?: string } }
-}
 function numbered(label: string | undefined): number | null {
   if (label === 'main') return 0
   const number = /^orden-(\d+)$/.exec(label ?? '')?.[1]
@@ -108,10 +111,7 @@ export async function livingWindows(): Promise<number[]> {
   return (await getAllWindows()).map((one) => numbered(one.label)).filter((one) => one !== null)
 }
 export function windowNumber(): number {
-  const internals = isNative
-    ? (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__
-    : undefined
-  return numbered(internals?.metadata?.currentWindow?.label) ?? 0
+  return numbered(host().__TAURI_INTERNALS__?.metadata?.currentWindow?.label) ?? 0
 }
 export const isThisWindow = (label: string) => numbered(label) === windowNumber()
 export async function closeWindow(): Promise<void> {
@@ -127,10 +127,8 @@ export function showAssetsFrom(one: AssetHolder): void {
 }
 export function assetUrl(path: string): string {
   if (!isNative) return holder?.url(path) ?? assetRoute(path)
-  const internals = (window as unknown as { __TAURI_INTERNALS__?: { convertFileSrc?: (p: string) => string } })
-    .__TAURI_INTERNALS__
   const file = internal.file?.(path) ?? path
-  return internals?.convertFileSrc?.(file) ?? file
+  return host().__TAURI_INTERNALS__?.convertFileSrc?.(file) ?? file
 }
 const ASSET_PROTOCOL = /^(?:asset:\/\/localhost\/|https?:\/\/asset\.localhost\/)/i
 export function assetPath(url: string): string | null {
@@ -162,19 +160,16 @@ export function openableAddress(written: string): string | null {
     return null
   }
 }
+async function handedOver(address: string): Promise<true> {
+  if (isNative) await (await import('@tauri-apps/plugin-opener')).openUrl(address)
+  else window.open(address, '_blank', 'noopener')
+  return true
+}
 export async function openExternal(url: string): Promise<boolean> {
   const address = openableAddress(url)
   if (address === null) return false
-  if (!isNative) {
-    window.open(address, '_blank', 'noopener')
-    return true
-  }
-  if (isDesktop) {
-    await invoke('open_address', { address })
-    return true
-  }
-  const { openUrl } = await import('@tauri-apps/plugin-opener')
-  await openUrl(address)
+  if (!isDesktop) return handedOver(address)
+  await invoke('open_address', { address })
   return true
 }
 export const OWN_SCHEMES = ['orden', 'orden-todo', 'orden-chat', 'orden-track'] as const
@@ -182,15 +177,5 @@ const OWN = new RegExp(`^(?:${OWN_SCHEMES.join('|')})://`)
 export const isOwnLink = (url: string): boolean => OWN.test(url)
 export async function openOwn(url: string): Promise<boolean> {
   if (!isOwnLink(url)) return false
-  if (!isNative) {
-    window.open(url, '_blank', 'noopener')
-    return true
-  }
-  try {
-    const { openUrl } = await import('@tauri-apps/plugin-opener')
-    await openUrl(url)
-    return true
-  } catch {
-    return false
-  }
+  return handedOver(url).catch(() => false)
 }

@@ -77,14 +77,9 @@ function refusal(command: string, args: Args | undefined): WriteRefused | null |
   }
   return asked instanceof Promise ? asked.then(judge) : judge(asked)
 }
-export const invoke: Invoke = <T>(command: string, args?: Args): Promise<T> => {
-  let refused: WriteRefused | null | Promise<WriteRefused | null>
-  try {
-    refused = refusal(command, args)
-  } catch (error: unknown) {
-    return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-  }
-  if (refused instanceof Promise)
-    return refused.then((one) => (one ? Promise.reject(one) : invokeArriving<T>(command, args)))
-  return refused ? Promise.reject(refused) : invokeArriving<T>(command, args)
+export const invoke: Invoke = async <T>(command: string, args?: Args): Promise<T> => {
+  const asked = refusal(command, args)
+  const refused = asked instanceof Promise ? await asked : asked
+  if (refused) throw refused
+  return invokeArriving<T>(command, args)
 }

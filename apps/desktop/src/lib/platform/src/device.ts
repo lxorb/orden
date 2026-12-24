@@ -3,36 +3,35 @@ import { isMobile, isNative, platform } from './tauri'
 
 const STORAGE_KEY = 'orden:device'
 const LONGEST = 40
-let held: string | null = null
-export function appleHandheld(): 'iPhone' | 'iPad' {
-  const narrow = typeof screen === 'undefined' ? 0 : Math.min(screen.width, screen.height)
-  return narrow > 500 ? 'iPad' : 'iPhone'
+const SYSTEMS: Readonly<Record<string, string>> = {
+  windows: 'Windows',
+  macos: 'Mac',
+  linux: 'Linux',
+  android: 'Android',
+}
+const AGENTS: readonly (readonly [RegExp, string])[] = [
+  [/Windows/i, 'Windows'],
+  [/Android/i, 'Android'],
+  [/iPhone|iPad/i, 'iOS'],
+  [/Mac OS X|Macintosh/i, 'Mac'],
+  [/Linux/i, 'Linux'],
+]
+export function systemName(): string | undefined {
+  if (platform() !== 'ios') return SYSTEMS[platform()]
+  return Math.min(screen.width, screen.height) > 500 ? 'iPad' : 'iPhone'
 }
 function worked(): string {
-  if (isNative && platform() === 'ios') return appleHandheld()
-  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent
-  const system = /Windows/i.test(agent)
-    ? 'Windows'
-    : /Android/i.test(agent)
-      ? 'Android'
-      : /iPhone|iPad/i.test(agent)
-        ? 'iOS'
-        : /Mac OS X|Macintosh/i.test(agent)
-          ? 'Mac'
-          : /Linux/i.test(agent)
-            ? 'Linux'
-            : ''
+  if (platform() === 'ios') return systemName() ?? ''
   const shape = isNative ? (isMobile ? 'phone' : 'desktop') : 'browser'
-  return [system, shape].filter(Boolean).join(' ').slice(0, LONGEST)
+  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent
+  const system = systemName() ?? AGENTS.find(([said]) => said.test(agent))?.[1]
+  return system ? `${system} ${shape}` : shape
 }
+let held: string | null = null
 export function deviceName(): string {
   if (held !== null) return held
   const saved = storedText(STORAGE_KEY)
-  if (saved) {
-    held = saved.slice(0, LONGEST)
-    return held
-  }
-  held = worked() || 'a device'
-  keep(STORAGE_KEY, held)
+  held = (saved ?? worked()).slice(0, LONGEST)
+  if (saved === null) keep(STORAGE_KEY, held)
   return held
 }

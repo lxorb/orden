@@ -1,12 +1,8 @@
 import {
   fade as fading,
-  type FadeParams,
   fly as flying,
-  type FlyParams,
   scale as scaling,
-  type ScaleParams,
   slide as sliding,
-  type SlideParams,
   type TransitionConfig,
 } from 'svelte/transition'
 
@@ -32,7 +28,7 @@ function moving<Params extends { delay?: number; duration?: number }>(
     return duration === 0 ? { delay, duration } : move(node, params)
   }
 }
-export const fade = moving<FadeParams>(fading)
-export const fly = moving<FlyParams>(flying)
-export const scale = moving<ScaleParams>(scaling)
-export const slide = moving<SlideParams>(sliding)
+export const fade = moving(fading)
+export const fly = moving(flying)
+export const scale = moving(scaling)
+export const slide = moving(sliding)

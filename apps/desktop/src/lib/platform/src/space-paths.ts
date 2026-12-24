@@ -114,17 +114,10 @@ export const insideSpace = (root: string, relative: string) => joinPath(root, re
 export function placesOf(file: string, notePath: string | null, root: string | null): string[] {
   if (!file) return []
   if (/^[/\\]/.test(file) || /^[A-Za-z]:/.test(file)) return [file]
-  const out: string[] = []
-  const add = (path: string) => {
-    if (!out.includes(path)) out.push(path)
-  }
-  if (notePath) {
-    const folder = folderOf(notePath)
-    add(folder ? joinPath(folder, file) : file)
-  }
-  if (root) add(insideSpace(root, file))
-  if (!out.length) add(file)
-  return out
+  const folder = folderOf(notePath ?? '')
+  const beside = notePath ? [folder ? joinPath(folder, file) : file] : []
+  const found = new Set([...beside, ...(root ? [insideSpace(root, file)] : [])])
+  return found.size ? [...found] : [file]
 }
 const LONGEST_PATH = 300
 export const insideItsSpace = (path: string): boolean =>

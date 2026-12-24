@@ -1,20 +1,13 @@
 import { account } from '../../accounts/src/api'
 import { ACCENTS, accentIdFor } from '../../theme/src/api'
-import { keep, storedText, isNative, platform, appleHandheld } from '../../platform/src/api'
+import { keep, storedText, isNative, systemName } from '../../platform/src/api'
 import type { Who } from '../../collab-rooms/src/api'
 import { browserName } from './browser'
 
 const KEY = 'orden:device-colour'
-const NAMES: Record<string, string> = {
-  windows: 'Windows',
-  macos: 'Mac',
-  linux: 'Linux',
-  android: 'Android',
-}
 export function deviceName(browser: string): string {
   if (!isNative) return browserName(navigator) ?? browser
-  if (platform() === 'ios') return appleHandheld()
-  return NAMES[platform()] ?? browser
+  return systemName() ?? browser
 }
 function personName(): string | undefined {
   return account.name ?? undefined

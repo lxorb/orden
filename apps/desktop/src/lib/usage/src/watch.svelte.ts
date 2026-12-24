@@ -2,6 +2,7 @@ import type { Entry } from '@orden/contracts'
 import { dayOf, sizeOf, startupOfMs, usageEventOf, type UsageEvent } from '@orden/sync-core'
 import { account, request } from '../../accounts/src/api'
 import {
+  systemFacts,
   systemLocale,
   log,
   amend,
@@ -27,15 +28,12 @@ function metered(): boolean {
   return !navigator.onLine || connection?.saveData === true || connection?.type === 'cellular'
 }
 function common() {
-  const native = isNative
-    ? ((window as { __TAURI_OS_PLUGIN_INTERNALS__?: Record<string, string> }).__TAURI_OS_PLUGIN_INTERNALS__ ?? {})
-    : null
   return {
     v: 1 as const,
     ...commonOf({
       version: __APP_VERSION__,
       channel: release() ?? 'unstable',
-      native,
+      native: isNative ? systemFacts() : null,
       mobile: isMobile,
       agent: navigator.userAgent,
       language: systemLocale(),

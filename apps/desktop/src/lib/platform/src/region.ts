@@ -1,7 +1,16 @@
 import { todayOf } from '@orden/bases/dates'
 
-const dates = new Map<string, Intl.DateTimeFormat>()
-const numbers = new Map<string, Intl.NumberFormat>()
+function memo<Options, Format>(make: (region: string, options: Options) => Format) {
+  const held = new Map<string, Format>()
+  return (options: Options): Format => {
+    const asked = `${region()} ${JSON.stringify(options)}`
+    const known = held.get(asked) ?? make(region(), options)
+    held.set(asked, known)
+    return known
+  }
+}
+const dates = memo((region, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(region, options))
+const numbers = memo((region, options: Intl.NumberFormatOptions) => new Intl.NumberFormat(region, options))
 let read: { system: string; region: string } | null = null
 const NEAREST: Readonly<Record<string, string>> = { gsw: 'de', no: 'nb' }
 const engineLocale = (): string => new Intl.DateTimeFormat().resolvedOptions().locale
@@ -35,23 +44,11 @@ export function region(): string {
   return read.region
 }
 export function localDate(at: Date | number, options: Intl.DateTimeFormatOptions): string {
-  const asked = `${region()} ${JSON.stringify(options)}`
-  let made = dates.get(asked)
-  if (!made) {
-    made = new Intl.DateTimeFormat(region(), { ...options, timeZone: options.timeZone ?? 'UTC' })
-    dates.set(asked, made)
-  }
+  const made = dates({ ...options, timeZone: options.timeZone ?? 'UTC' })
   return made.format(options.timeZone ? at : +at - new Date(at).getTimezoneOffset() * 60_000)
 }
-export function localNumber(value: number, options: Intl.NumberFormatOptions = {}): string {
-  const asked = `${region()} ${JSON.stringify(options)}`
-  let made = numbers.get(asked)
-  if (!made) {
-    made = new Intl.NumberFormat(region(), options)
-    numbers.set(asked, made)
-  }
-  return made.format(value)
-}
+export const localNumber = (value: number, options: Intl.NumberFormatOptions = {}): string =>
+  numbers(options).format(value)
 export const dayOf = (at: number | Date = new Date()): string => todayOf(new Date(at))
 export function clockOf(at: number | Date = new Date()): string {
   const date = new Date(at)
