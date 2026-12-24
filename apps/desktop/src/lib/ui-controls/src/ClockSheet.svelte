@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { pad } from '@orden/markdown/days'
   import BottomSheet from './BottomSheet.svelte'
-  import { hourWords } from './calendar'
+  import { clockOf, hourWords } from './calendar'
   import Wheel from './Wheel.svelte'
 
   const {
@@ -22,30 +22,29 @@
   } = $props()
   const HOURS = Array.from({ length: 24 }, (_, hour) => hourWords(hour))
   const MINUTES = Array.from({ length: 60 }, (_, minute) => pad(minute))
-  let hour = $state(9)
-  let minute = $state(0)
+  let picked = $state({ hour: 9, minute: 0 })
   $effect.pre(() => {
-    if (!open) return
-    const parts = /^(\d{2}):(\d{2})/.exec(untrack(() => value))
-    hour = parts ? Number(parts[1]) : 9
-    minute = parts ? Number(parts[2]) : 0
+    if (open) picked = clockOf(untrack(() => value)) ?? { hour: 9, minute: 0 }
   })
 </script>
 
 <BottomSheet {open} {label} {onclose} lands>
   <div class="clock" data-clock-sheet>
-    <h2 class="title">{label}</h2>
+    <h2 class="orden-title">{label}</h2>
     <div class="wheels">
-      <Wheel label="Hour" words={HOURS} at={hour} onpick={(at: number) => (hour = at)} />
+      <Wheel label="Hour" words={HOURS} at={picked.hour} onpick={(at: number) => (picked.hour = at)} />
       <span class="colon" aria-hidden="true">:</span>
-      <Wheel label="Minute" words={MINUTES} at={minute} onpick={(at: number) => (minute = at)} />
+      <Wheel label="Minute" words={MINUTES} at={picked.minute} onpick={(at: number) => (picked.minute = at)} />
     </div>
     <div class="acts orden-acts">
       {#if clearable && value}
         <button type="button" class="orden-button is-quiet" onclick={() => onpick('')}>Clear</button>
       {/if}
-      <button type="button" class="orden-button" data-clock-done onclick={() => onpick(`${pad(hour)}:${pad(minute)}`)}
-        >Done</button
+      <button
+        type="button"
+        class="orden-button"
+        data-clock-done
+        onclick={() => onpick(`${pad(picked.hour)}:${pad(picked.minute)}`)}>Done</button
       >
     </div>
   </div>
@@ -56,12 +55,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-  }
-  .title {
-    margin: 0;
-    color: var(--text-strong);
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
   }
   .wheels {
     display: flex;

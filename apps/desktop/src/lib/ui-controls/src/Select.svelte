@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { cubicOut } from 'svelte/easing'
-  import { chorded, hang, layer, opensAt, viewport, type Walk, walk } from '../../ui-kit/src/api'
-  import { dur, fade, fly } from '../../platform/src/api'
+  import { chorded, focusWhen, opensAt, viewport, type Walk, walk } from '../../ui-kit/src/api'
   import type { IconNode } from 'lucide'
   import Glyph from './Glyph.svelte'
+  import Popup from './Popup.svelte'
 
   interface Option {
     value: string
@@ -56,9 +55,7 @@
     }
     open = true
   }
-  function close() {
-    open = false
-  }
+  const close = () => (open = false)
   function choose(next: string) {
     close()
     if (next !== value) onchange(next)
@@ -80,36 +77,18 @@
     )
     if (step.took) event.preventDefault()
     walking = step.walk
-    if (step.chose !== undefined) {
-      const chosen = options[step.chose]
-      if (chosen) choose(chosen.value)
-      return
-    }
-    if (step.shut) {
-      close()
-      return
-    }
-    hovered = null
-    if (walking.cursor !== null) {
-      list?.children[walking.cursor]?.scrollIntoView({ block: 'nearest' })
+    const chosen = options[step.chose ?? -1]
+    if (chosen) choose(chosen.value)
+    if (step.shut) close()
+    else {
+      hovered = null
+      if (walking.cursor !== null) list?.children[walking.cursor]?.scrollIntoView({ block: 'nearest' })
     }
   }
-  function focusOnMount(node: HTMLElement) {
-    if (autofocus) node.focus()
-  }
-  $effect(() => layer(open, close, () => [host, list]))
 </script>
 
 {#snippet mark(option: Option | undefined)}
   {#if option?.icon}<span class="glyph" style:color={option.tint}><Glyph node={option.icon} /></span>{/if}
-{/snippet}
-
-{#snippet named(option: Option)}
-  {@render mark(option)}
-  <span class="text"
-    >{option.label}{#if option.note}<span class="mark" title={option.note} aria-hidden="true">*</span>{/if}</span
-  >
-  {#if option.note}<span class="orden-said">{option.note}</span>{/if}
 {/snippet}
 
 <div class="select" class:plain class:open bind:this={host}>
@@ -123,54 +102,32 @@
     aria-label={label}
     aria-controls={open ? id : undefined}
     aria-activedescendant={open && walking.cursor !== null ? `${id}-${walking.cursor}` : undefined}
-    use:focusOnMount
+    use:focusWhen={autofocus}
     onclick={() => (open ? close() : show())}
     onkeydown={onKey}
   >
     {@render mark(current)}
-    <span class="text">{current?.label ?? placeholder}</span>
-    <svg class="chevron" viewBox="0 0 10 10"><path d="M2 4l3 3 3-3" /></svg>
+    <span class="text orden-one-line">{current?.label ?? placeholder}</span>
+    <svg class="chevron orden-stroked" viewBox="0 0 10 10"><path d="M2 4l3 3 3-3" /></svg>
   </button>
 
-  {#if open && viewport.touch}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="orden-scrim scrim" transition:fade={{ duration: dur(130) }} onclick={close}></div>
-
-    <div class="sheet" data-covers transition:fly={{ y: 32, duration: dur(220), easing: cubicOut }}>
-      {#if label}<p class="heading orden-quiet">{label}</p>{/if}
-
-      <ul {id} role="listbox" aria-label={label}>
-        {#each options as option, index (option.value)}
-          <li
-            id="{id}-{index}"
-            role="option"
-            aria-selected={option.value === value}
-            class:chosen={option.value === value}
-            class:divided={option.divided}
-          >
-            <button type="button" class:danger={option.danger} onclick={() => choose(option.value)}>
-              {@render named(option)}
-              {#if option.value === value}
-                <svg class="tick" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5" /></svg>
-              {/if}
-            </button>
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {:else if open}
+  <Popup
+    {open}
+    title={label}
+    from={host}
+    {above}
+    rows
+    onclose={close}
+    style={viewport.touch || !host ? undefined : `min-width: ${host.offsetWidth}px`}
+  >
     <ul
       {id}
-      class="orden-layer list"
-      class:above
+      class="list"
       role="listbox"
       aria-label={label}
       bind:this={list}
-      style:min-width={host ? `${host.offsetWidth}px` : undefined}
-      use:hang={{ side: above ? 'above' : 'below', gap: 4, from: host ?? null }}
       onmouseleave={() => (hovered = null)}
       onmousedown={(event) => event.preventDefault()}
-      transition:fly={{ y: above ? 4 : -4, duration: dur(120), easing: cubicOut }}
     >
       {#each options as option, index (option.value)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -178,21 +135,26 @@
           id="{id}-{index}"
           role="option"
           aria-selected={option.value === value}
-          class:cursor={index === lit}
+          class:cursor={index === lit && !viewport.touch}
           class:chosen={option.value === value}
           class:danger={option.danger}
           class:divided={option.divided}
           onmousemove={() => (hovered = index)}
           onclick={() => choose(option.value)}
         >
-          {@render named(option)}
+          {@render mark(option)}
+          <span class="text"
+            >{option.label}{#if option.note}<span class="mark" title={option.note} aria-hidden="true">*</span
+              >{/if}</span
+          >
+          {#if option.note}<span class="orden-said">{option.note}</span>{/if}
           {#if option.value === value}
-            <svg class="tick" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5" /></svg>
+            <svg class="tick orden-stroked" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5" /></svg>
           {/if}
         </li>
       {/each}
     </ul>
-  {/if}
+  </Popup>
 </div>
 
 <style>
@@ -213,17 +175,12 @@
     border-color: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-soft);
   }
-  .trigger .text,
-  .list li .text,
-  .sheet li button .text {
+  .text {
     unicode-bidi: isolate;
   }
   .trigger .text {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .mark {
     margin-inline-start: 1px;
@@ -241,11 +198,7 @@
     flex: none;
     width: var(--icon-sm);
     height: var(--icon-sm);
-    fill: none;
     stroke: var(--muted);
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     transition: transform var(--dur-fast) var(--ease-out);
   }
   .open .chevron {
@@ -269,14 +222,11 @@
     color: var(--text-strong);
   }
   .list {
-    max-height: 280px;
     margin: 0;
     padding: var(--space-1);
     list-style: none;
-    overflow-y: auto;
-    z-index: var(--z-menu);
   }
-  .list li {
+  li {
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -288,9 +238,6 @@
     font-size: var(--text-sm);
     white-space: nowrap;
     cursor: default;
-  }
-  .list li,
-  .sheet li {
     content-visibility: auto;
     contain-intrinsic-size: auto 30px;
   }
@@ -306,104 +253,57 @@
     top: calc(-1 * var(--space-1) - 1px);
     border-top: 1px solid var(--line);
   }
-  .list li .text {
+  li .text {
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .list li.cursor {
+  li.cursor {
     background: var(--accent-soft);
+  }
+  li.cursor,
+  li.chosen {
     color: var(--text-strong);
   }
-  .list li.chosen {
-    color: var(--text-strong);
-  }
-  .list li.danger,
-  .sheet li button.danger {
+  li.danger {
     color: var(--danger);
   }
-  .list li.danger.cursor {
+  li.danger.cursor {
     background: var(--danger-soft);
   }
   .tick {
     flex: none;
     width: 14px;
     height: 14px;
-    fill: none;
     stroke: var(--accent);
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
-  .scrim {
-    --scrim-z: var(--z-menu);
-    --scrim-ink: 55%;
-    --scrim-blur: 2px;
-  }
-  .sheet {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--keyboard);
-    z-index: var(--z-menu);
-    max-height: min(70dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));
-    display: flex;
-    flex-direction: column;
-    padding-bottom: var(--touch-bottom);
-    background: var(--surface);
-    border-top: 1px solid var(--line-strong);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    box-shadow: var(--shadow-lg);
-  }
-  .heading {
-    flex: none;
-    padding: 14px 20px 8px;
-    font-family: var(--font-ui);
-    font-weight: var(--weight-strong);
-  }
-  .sheet ul {
+  :global([data-touch]) .list {
     flex: 1;
     min-height: 0;
-    margin: 0;
-    padding: var(--space-1) var(--space-2) var(--space-2);
-    list-style: none;
+    padding-inline: var(--space-2);
+    padding-bottom: var(--space-2);
     overflow-y: auto;
   }
-  .sheet li button {
-    width: 100%;
-    display: flex;
-    align-items: center;
+  :global([data-touch]) li {
     gap: var(--touch-gap);
     min-height: var(--touch-row);
     padding: 0 var(--touch-pad);
-    border: none;
     border-radius: var(--radius-md);
-    background: none;
-    color: var(--text);
-    font-family: var(--font-ui);
     font-size: var(--touch-text);
-    text-align: start;
-    cursor: default;
+    white-space: normal;
   }
-  .sheet li button:active {
+  :global([data-touch]) li:active {
     background: var(--surface-2);
   }
-  .sheet li.chosen button {
-    color: var(--text-strong);
-  }
-  .sheet li button .text {
-    flex: 1;
+  :global([data-touch]) li .text {
     min-width: 0;
+    overflow: visible;
   }
-  .sheet .tick {
+  :global([data-touch]) .tick {
     width: 18px;
     height: 18px;
   }
   :global([data-touch]) .trigger {
-    min-height: var(--touch-target);
-    font-size: var(--touch-text);
-  }
-  :global([data-touch]) .plain .trigger {
     min-height: var(--touch-target);
     font-size: var(--touch-text);
   }

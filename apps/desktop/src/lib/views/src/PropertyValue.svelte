@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Property } from '@orden/markdown/properties'
-  import { Cross } from '../../ui-kit/src/api'
+  import { Cross, focusWhen } from '../../ui-kit/src/api'
   import { DateField, Select, TimeField } from '../../ui-controls/src/api'
   import { wordChoices } from './words'
 
@@ -36,9 +36,6 @@
     field.value = ''
     if (said && !property.items.includes(said)) onadd(said)
   }
-  function focusOnMount(node: HTMLElement) {
-    if (autofocus) node.focus()
-  }
 </script>
 
 <span class="value">
@@ -59,7 +56,7 @@
         placeholder="Add"
         aria-label="Add"
         list={offered.length ? `${uid}-offered` : undefined}
-        use:focusOnMount
+        use:focusWhen={autofocus}
         onkeydown={(event) => {
           if (event.key === 'Escape') event.currentTarget.value = ''
           if (event.key !== 'Enter') return
@@ -81,7 +78,7 @@
       checked={property.value.toLowerCase() === 'true'}
       disabled={!writable}
       aria-label={property.key}
-      use:focusOnMount
+      use:focusWhen={autofocus}
       onchange={(event) => onwrite(event.currentTarget.checked ? 'true' : 'false')}
     />
   {:else if choices && writable}
@@ -115,7 +112,7 @@
       value={property.value}
       readonly={!writable}
       aria-label={property.key}
-      use:focusOnMount
+      use:focusWhen={autofocus}
       onkeydown={onFieldKey}
       onchange={(event) => onwrite(event.currentTarget.value || null)}
     />

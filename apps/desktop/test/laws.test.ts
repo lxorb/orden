@@ -37,7 +37,7 @@ const ONLY_IN: Law[] = [
   },
   {
     law: 'a dialog is a layer, but for a page that fills the screen and a popover its composer opens as one',
-    pattern: /^(?![\s\S]*\blayer\()[\s\S]*(?<!\[)role="(?:alert)?dialog"/,
+    pattern: /^(?![\s\S]*(?:\blayer\(|<Popup\b))[\s\S]*(?<!\[)role="(?:alert)?dialog"/,
     only: [
       'lib/ai-sidebar/src/ModelPicker.svelte',
       'lib/ai-sidebar/src/Ring.svelte',
@@ -121,7 +121,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'colours are picked with ColourPicker, never the picker of the system',
     pattern: /type=["']color["']|\.type\s*=\s*["']color["']|EyeDropper/,
-    only: ['lib/ui-controls/src/adrift.ts'],
+    wrong: ['<input type="color" />'],
   },
   {
     law: 'a list walked by keys moves its cursor when the pointer moves, not when a row slides under it',
@@ -367,8 +367,8 @@ const ALWAYS_WITH: Pair[] = [
   },
   {
     law: 'a list of choices lays out only the rows in sight, so it loads no font of a language out of sight',
-    using: /\.list li,\s*\.sheet li \{/,
-    needs: /\.list li,\s*\.sheet li \{\s*content-visibility:\s*auto;\s*contain-intrinsic-size:\s*auto \d+px/,
+    using: /<Popup\b[^]*role="option"/,
+    needs: /\n {2}li \{[^}]*content-visibility:\s*auto;\s*contain-intrinsic-size:\s*auto \d+px/,
   },
   {
     law: 'a field is sized to its words by grow where WebKit cannot',

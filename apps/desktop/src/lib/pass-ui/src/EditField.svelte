@@ -75,7 +75,7 @@
     {:else if kind === 'date'}
       <div class="value">
         <DateField
-          bare
+          form="bare"
           {label}
           {value}
           {placeholder}

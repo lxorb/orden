@@ -6,6 +6,10 @@ interface CalendarDay {
   day: number
   inMonth: boolean
 }
+export function clockOf(clock: string): { hour: number; minute: number } | null {
+  const parts = /^(\d{2}):(\d{2})/.exec(clock)
+  return parts && { hour: Number(parts[1]), minute: Number(parts[2]) }
+}
 export function dateOf(iso: string): Date | null {
   return civil(iso) && new Date(instantAt(iso, '12:00'))
 }
@@ -40,24 +44,17 @@ export const dateWords = (iso: string): string => {
 }
 function fieldOrder(): ('day' | 'month' | 'year')[] {
   const parts = new Intl.DateTimeFormat(region(), NUMERIC).formatToParts(new Date(2023, 0, 31, 12))
-  return parts.flatMap((part) =>
-    part.type === 'day' || part.type === 'month' || part.type === 'year' ? [part.type] : [],
-  )
+  return parts.map((part) => part.type).filter((one) => one === 'day' || one === 'month' || one === 'year')
 }
 export function readDate(typed: string, today = dayOf()): string | null {
   const words = typed.trim()
   if (dateOf(words)) return words
-  const numbers = words
-    .split(/[^\d]+/)
-    .filter(Boolean)
-    .map(Number)
+  const numbers = (words.match(/\d+/g) ?? []).map(Number)
   if (numbers.length < 2 || numbers.length > 3) return null
   const order = fieldOrder().filter((one) => numbers.length === 3 || one !== 'year')
-  const said: Partial<Record<'day' | 'month' | 'year', number>> = {}
-  order.forEach((one, at) => {
-    const value = numbers[at]
-    if (value !== undefined) said[one] = value
-  })
+  const said: Partial<Record<'day' | 'month' | 'year', number>> = Object.fromEntries(
+    order.map((one, at) => [one, numbers[at]]),
+  )
   const thisYear = Number(today.slice(0, 4))
   const year = said.year === undefined ? thisYear : said.year < 100 ? 2000 + said.year : said.year
   const iso = isoOf(year, said.month ?? 0, said.day ?? 0)
@@ -81,9 +78,8 @@ export function readClock(typed: string): string | null {
   return `${pad(hours)}:${pad(minutes)}`
 }
 export function clockWords(clock: string): string {
-  const parts = /^(\d{2}):(\d{2})/.exec(clock)
-  if (!parts) return clock
-  return localDate(new Date(2023, 0, 1, Number(parts[1]), Number(parts[2])), { hour: 'numeric', minute: '2-digit' })
+  const at = clockOf(clock)
+  return at ? localDate(new Date(2023, 0, 1, at.hour, at.minute), { hour: 'numeric', minute: '2-digit' }) : clock
 }
 export function hourWords(hour: number): string {
   const parts = new Intl.DateTimeFormat(region(), { hour: 'numeric' }).formatToParts(new Date(2023, 0, 1, hour))
@@ -102,9 +98,8 @@ export function readMoment(typed: string): { iso: string; clock: string } | null
   return iso === null || clock === null ? null : { iso, clock }
 }
 export function clockAfter(clock: string, minutes: number): string {
-  const parts = /^(\d{2}):(\d{2})/.exec(clock)
-  const now = parts ? Number(parts[1]) * 60 + Number(parts[2]) : 0
-  const next = (((now + minutes) % 1440) + 1440) % 1440
+  const { hour, minute } = clockOf(clock) ?? { hour: 0, minute: 0 }
+  const next = (hour * 60 + minute + minutes + 1440) % 1440
   return `${pad(Math.floor(next / 60))}:${pad(next % 60)}`
 }
 export function dayWords(iso: string, today = dayOf(), long: 'long' | 'short' = 'long'): string {
@@ -116,10 +111,7 @@ export function dayWords(iso: string, today = dayOf(), long: 'long' | 'short' = 
   if (away === -1) return 'Yesterday'
   if (away > 1 && away < 7) return localDate(date, { weekday: long })
   const sameYear = iso.slice(0, 4) === today.slice(0, 4)
-  return localDate(
-    date,
-    sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' },
-  )
+  return localDate(date, { day: 'numeric', month: 'short', year: sameYear ? undefined : 'numeric' })
 }
 export function momentWords(
   iso: string,
