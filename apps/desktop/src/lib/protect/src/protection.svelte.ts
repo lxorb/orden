@@ -249,10 +249,13 @@ export class Protection {
     return owed
   }
   sending(root: string, space: string, accountId: string): { protected: Ways; base: Ways } | null {
-    const held = this.keptSpaces.now[root]
-    const going = held ? sending(held, space, accountId) : null
-    if (going) this.keptSpaces.change((spaces) => ({ ...spaces, [root]: going.held }))
-    return going?.body ?? null
+    let body: { protected: Ways; base: Ways } | null = null
+    this.keptSpaces.change((spaces) => {
+      const going = spaces[root] ? sending(spaces[root], space, accountId) : null
+      body = going?.body ?? null
+      return going ? { ...spaces, [root]: going.held } : spaces
+    })
+    return body
   }
   heldThere(root: string, space: string): readonly string[] {
     const known = knownThere(this.keptSpaces.now[root], space, this.me)
