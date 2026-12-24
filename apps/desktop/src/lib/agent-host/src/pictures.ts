@@ -6,7 +6,7 @@ import { signedBy } from '../../automation/src/api'
 import { decoded, fromBase64, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
 import { type FoundPicture, keepPicture, picturesFound, uploadsPictures } from '../../workspace/src/api'
 import { askCrate, permitted, type Call, flag, maybe, needScope, Refused, type Place } from '../../agent-verbs/src/api'
-import { indexOf } from './links'
+import { links } from '../../link-index/src/api'
 
 export interface Carried {
   moved: Map<string, string>
@@ -14,7 +14,7 @@ export interface Carried {
 }
 export const nothingCarried = (): Carried => ({ moved: new Map(), waiting: [] })
 async function foundPicture(place: Place, note: string | null, target: string): Promise<FoundPicture | null> {
-  const index = await indexOf(place).catch(() => null)
+  const index = await links.readOf(place.space.root).catch(() => null)
   const { findPicture } = await picturesFound()
   const found = await findPicture(place.space.root, note, target, (name, from) => index?.fileFor(name, from) ?? null)
   const inPlace = (path: string) => withinSpace(place.space.root, path) !== null

@@ -2,33 +2,20 @@ import { protection } from '../../protect/src/api'
 import type { Row } from '@orden/bases'
 import { untrack } from 'svelte'
 import { links } from '../../link-index/src/api'
-import type { SpaceLinks } from '@orden/scan/note'
-import { invoke, inTime, isVault, breathe, readDisk, readText } from '../../platform/src/api'
+import { inTime, breathe } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type OwnChange, RowsStore } from './store'
 
 const store = new RowsStore({
-  scan: (root) => invoke<SpaceLinks>('scan_links', { root }).catch(() => null),
-  read: readText,
-  open: () => ({
-    root: links.rootOf(),
-    scanned: () => links.scanned(),
-    notes: () => links.held(),
-  }),
+  read: (root) => links.readOf(root),
+  notes: (root) => links.notesIn(root),
   breathe,
-  now: () => Date.now(),
-  stamp: async (path) => {
-    const read = await readDisk('file_stamp', { path })
-    return read.kind === 'there' ? { mtime: read.value.modified, ctime: read.value.created ?? 0 } : null
-  },
-  vault: isVault,
   meta: (root, path) => workspace.itemMeta.itemsOf(root)[path] ?? null,
-  list: () => false,
 })
-links.hearSaves((path, content, by) => store.saved(path, content, by))
+links.hearShown((root) => store.shown(root))
+links.hearOwn((root, note, was) => store.changedHere(root, note, was))
+links.hearMoves((from, to, own) => store.moving(from, to, own))
 workspace.itemMeta.hear((path) => store.described(path))
-links.hearIndexed((root, scans) => store.indexed(root, scans))
-workspace.fileOps.follow((op) => store.follow(op))
 $effect.root(() => {
   $effect(() => {
     const spaces = workspace.shownSpaces.map(({ root, name }) => ({ root, name }))

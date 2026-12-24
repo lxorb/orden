@@ -1,420 +1,349 @@
-import { describe, expect, test } from 'vitest'
-import { settle } from '../../../../test/effects/settle'
+import { describe, expect, test, vi } from 'vitest'
 import type { Row } from '@orden/bases'
-import { scanNote, type ScannedNote, type SpaceLinks } from '@orden/scan/note'
-import { scanRows } from '@orden/bases/scan'
-import { type Host, type OwnChange, type RowsChange, RowsStore } from './store'
+import { frontOf } from '@orden/markdown/front-matter'
+import { scanNote, type ScannedNote } from '@orden/scan/note'
+import { type RowsChange, RowsStore } from './store'
 
+const io = vi.hoisted(() => ({
+  disk: new Map<string, string>(),
+  out: new Set<string>(),
+  held: null as (() => void)[] | null,
+  later: false,
+}))
+const late = async <T>(look: () => T): Promise<T> => {
+  const said = io.later ? null : { now: look() }
+  await new Promise<void>((go) => (io.held ? io.held.push(go) : go()))
+  return said ? said.now : look()
+}
+const under = (root: string, all: Iterable<string>) =>
+  [...all].flatMap((path) => (path.startsWith(`${root}/`) ? [path.slice(root.length + 1)] : []))
+vi.mock('../../platform/src/api', async (original) => ({
+  ...(await original<typeof import('../../platform/src/api')>()),
+  isNative: true,
+  isVault: () => Promise.resolve(false),
+  keptShaped: () => false,
+  onDisk: (path: string) => late(() => (io.disk.has(path) ? 'there' : 'gone')),
+  staysInItsSpace: (path: string) => late(() => !io.out.has(path)),
+  readText: (path: string) => late(() => io.disk.get(path) ?? null),
+  look: (path: string) =>
+    late(() => (io.disk.has(path) ? { kind: 'text', text: io.disk.get(path) } : { kind: 'gone' })),
+  invoke: async (command: string, { root }: { root: string }) => {
+    if (command !== 'scan_links') return null
+    const { indexed } = await import('@orden/scan/indexed')
+    return late(() => {
+      const all = under(root, io.disk.keys())
+      const words = (path: string) => io.disk.get(`${root}/${path}`) ?? ''
+      return {
+        notes: all.flatMap((path) => indexed(path, words(path), { size: 1, mtime: 1, ctime: 1 }) ?? []),
+        files: all.filter((path) => !path.endsWith('.md')),
+        away: under(root, io.out),
+      }
+    })
+  },
+}))
+vi.mock('../../crate/src/api', () => ({
+  scanSpace: (root: string) =>
+    late(() =>
+      under(root, io.disk.keys()).map((rest) => {
+        const path = `${root}/${rest}`
+        return { path, dir: false, size: 1, mtime: 1, mark: io.disk.get(path) }
+      }),
+    ),
+}))
+const { links, spaceLinks } = await import('../../link-index/src/api')
+const { startup } = await import('../../launch/src/api')
+void startup.shown()
+let store = new RowsStore({ read: () => Promise.resolve(), notes: () => null, breathe: () => Promise.resolve() })
+let roots: string[] = []
+links.hearShown((root) => store.shown(root))
+links.hearOwn((root, note, was) => store.changedHere(root, note, was))
+links.hearMoves((from, to, own) => store.moving(from, to, own))
+links.spaceOf = (path) => roots.find((root) => path === root || path.startsWith(`${root}/`)) ?? null
+const placed = () => store.spacesAre(roots.map((root) => ({ root, name: root.slice(1) })))
+const PLACES = ['', 'Sub/', 'Sub/In/']
+const NAMES = ['A.md', 'B.md', 'P.canvas', 'pic.png']
+const wordsOf = (path: string, tag: string) =>
+  path.endsWith('.md')
+    ? `---\nstatus: ${tag}\n---\n#${tag}`
+    : JSON.stringify({ nodes: [], edges: [], orden: { version: 1, icon: tag } })
+function dice(seed: number) {
+  let state = seed + 77
+  for (let i = 0; i < 4; i++) state = (state * 48271) % 2147483647
+  return (most: number): number => {
+    state = (state * 48271) % 2147483647
+    return state % most
+  }
+}
+function goes(from: string, to: string): boolean {
+  const moved = (held: string) => (held === from || held.startsWith(`${from}/`) ? to + held.slice(from.length) : null)
+  const all = [...io.disk.keys(), ...io.out]
+  const taken = all.some((held) => held === to || held.startsWith(`${to}/`))
+  if (taken || `${to}/`.startsWith(`${from}/`) || !all.some((held) => io.disk.has(held) && moved(held))) return false
+  for (const held of [...io.out]) if (moved(held)) io.out.add(moved(held)!).delete(held)
+  for (const [held, said] of [...io.disk]) if (moved(held)) io.disk.set(moved(held)!, said).delete(held)
+  return true
+}
+function step(roll: (most: number) => number, tag: string): unknown {
+  const one = (all: readonly string[]) => all[roll(all.length)]!
+  const path = `${one(roots)}/${one(PLACES)}${one(NAMES)}`
+  const kind = roll(9)
+  if (kind === 0) {
+    const to = one(roots)
+    return to === links.rootOf() ? undefined : links.build(to)
+  }
+  if (kind === 1) return Promise.all(roots.map((root) => links.catchUp(root)))
+  if (kind === 2) {
+    io.disk.delete(path)
+    return roll(2)
+      ? links.follow({ op: 'removed', kind: 'file', path, root: links.spaceOf(path)! })
+      : links.catchUp(links.spaceOf(path)!)
+  }
+  if (kind === 3) {
+    io.disk.delete(path)
+    io.out.add(path)
+    return links.cameBack(path, false)
+  }
+  if (kind < 6) {
+    io.disk.set(path, wordsOf(path, tag))
+    if (io.out.delete(path) || roll(2)) return links.cameBack(path, false)
+    links.noteSaved(path, io.disk.get(path)!)
+    return undefined
+  }
+  if (kind === 6 && roll(3) === 0) {
+    const from = one(roots)
+    const to = `${from}n`
+    if (!goes(from, to)) return undefined
+    const open = links.rootOf() === from
+    roots = roots.map((root) => (root === from ? to : root))
+    void links.follow({ op: 'moved', kind: 'space', from, to, root: null })
+    placed()
+    return open ? links.build(to) : undefined
+  }
+  const folder = roll(3) === 0
+  const from = folder ? `${one(roots)}/${one(['Sub', 'Sub/In', 'Sup'])}` : path
+  const to = `${one(roots)}/${folder ? one(['Sub', 'Sup', 'New']) : `${one(PLACES)}${roll(9)}${path.replace(/.*\//, '')}`}`
+  if (!goes(from, to)) return undefined
+  return links.follow({ op: 'moved', kind: folder ? 'folder' : 'file', from, to, root: links.spaceOf(from)! })
+}
+const heldBy = (index: ReturnType<typeof spaceLinks>) => ({
+  notes: index
+    .held()
+    .map((note) => `${note.path} ${note.icon ?? note.tags.join()}`)
+    .sort(),
+  files: [...index.index(null).files].sort(),
+})
 const WORK = '/spaces/Work'
 const HOME = '/spaces/Home'
-const moved = (from: string, to: string, kind: 'file' | 'folder' = 'file') => ({
-  op: 'moved' as const,
-  from,
-  to,
-  kind,
-  root: WORK,
-})
-const scanned = (path: string, content: string): ScannedNote => ({
-  ...scanNote(path, content),
-  ...scanRows(content),
-  stamp: { size: content.length, mtime: 1, ctime: 1 },
-})
-interface Rig {
-  store: RowsStore
-  disk: Map<string, string>
-  heard: RowsChange[]
-  answer: (root: string) => void
-  settled: () => Promise<void>
+const note = (path: string, status: string): ScannedNote => {
+  const text = `---\nstatus: ${status}\n---\n`
+  return { ...scanNote(path, text), front: frontOf(text), stamp: { size: text.length, mtime: 1, ctime: 1 } }
 }
-function rig(
-  disk: Record<string, string>,
-  open: string | null = null,
-  vaults: readonly string[] = [],
-  more: Partial<Host> = {},
-): Rig {
-  const files = new Map(Object.entries(disk))
-  const waiting = new Map<string, () => void>()
-  const notesOf = (root: string) =>
-    [...files]
-      .filter(([path]) => path.startsWith(`${root}/`))
-      .map(([path, text]) => scanned(path.slice(root.length + 1), text))
-  const host: Host = {
-    scan: (root) =>
-      new Promise<SpaceLinks>((go) => {
-        const answer = () => go({ notes: notesOf(root), files: [] })
-        if ([WORK, HOME].includes(root)) waiting.set(root, answer)
-        else answer()
-      }),
-    read: (path) => Promise.resolve(files.get(path) ?? null),
-    open: () => ({
-      root: open,
-      scanned: () => Promise.resolve(),
-      notes: () => (open ? notesOf(open) : []),
-    }),
+function rig(spaces: Record<string, ScannedNote[]>, refused: readonly string[] = []) {
+  const read = new Set<string>()
+  const meta: Record<string, Record<string, string>> = {}
+  const store = new RowsStore({
+    read: (root) => (refused.includes(root) ? Promise.reject(new Error('gone')) : Promise.resolve(read.add(root))),
+    notes: (root) => (read.has(root) ? (spaces[root] ?? []) : null),
     breathe: () => Promise.resolve(),
-    now: () => 42,
-    vault: (root) => Promise.resolve(vaults.includes(root)),
-    ...more,
-  }
-  const store = new RowsStore(host)
+    meta: (_, path) => meta[path] ?? null,
+  })
   const heard: RowsChange[] = []
   store.watch((change) => heard.push(change))
-  return {
-    store,
-    disk: files,
-    heard,
-    answer: (root) => {
-      waiting.get(root)?.()
-      waiting.delete(root)
-    },
-    settled: settle,
+  const shows = (root: string, notes: ScannedNote[]) => {
+    spaces[root] = notes
+    store.shown(root)
   }
+  return { store, heard, meta, shows }
 }
-const tasks = (rows: readonly Row[]) =>
-  rows.filter((row) => row.kind === 'task').map((row) => `${row.file.space}:${row.path}:${row.task?.text}`)
+async function opened(spaces: Record<string, ScannedNote[]>) {
+  const made = rig(spaces)
+  made.store.spacesAre(Object.keys(spaces).map((root) => ({ root, name: root.slice(8) })))
+  await made.store.whenRead()
+  made.heard.length = 0
+  return made
+}
+const said = (rows: readonly Row[]) => rows.map((row) => `${row.file.space}:${row.path}:${row.note.status as string}`)
 describe('the rows of every space', () => {
-  test('take what the account says of a note kept away', async () => {
-    const { store, answer, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] Ship it\n' })
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    answer(WORK)
-    await settled()
-    store.indexed(WORK, [scanned('Away.md', '- [ ] Call the bank\n'), scanNote('Bare.md', '- [ ] Not a row\n')])
-    expect(tasks(store.of())).toEqual(['Work:Plan.md:Ship it', 'Work:Away.md:Call the bank'])
-    store.indexed(HOME, [scanned('Elsewhere.md', "- [ ] Nobody's\n")])
-    expect(tasks(store.of())).toHaveLength(2)
-  })
-  test('a thousand notes the account indexes at once tell a settled listener once', async () => {
-    const { store, answer, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] Ship it\n' })
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    answer(WORK)
-    await settled()
-    let told = 0
-    let seen = 0
-    const stop = store.settled(() => {
-      told += 1
-      seen = store.of().length
-    })
-    store.indexed(
-      WORK,
-      Array.from({ length: 1000 }, (_, at) => scanned(`Away ${at}.md`, `- [ ] Task ${at}\n`)),
-    )
-    expect(told).toBe(0)
-    await Promise.resolve()
-    expect(told).toBe(1)
-    expect(seen).toBe(store.of().length)
-    stop()
-    store.indexed(WORK, [scanned('Late.md', '- [ ] Late\n')])
-    await settled()
-    expect(told).toBe(1)
-  })
-  test("an Obsidian vault's tasks say their 📅 is a deadline", async () => {
-    const { store, answer, settled } = rig(
-      {
-        [`${WORK}/Plan.md`]: '- [ ] Ship it 📅 2026-10-06\n',
-        [`${HOME}/Errands.md`]: '- [ ] Descale 📅 2026-10-06\n',
-      },
-      null,
-      [HOME],
-    )
-    store.spacesAre([
-      { root: WORK, name: 'Work' },
-      { root: HOME, name: 'Home' },
-    ])
-    await settled()
-    answer(WORK)
-    await settled()
-    answer(HOME)
-    await settled()
-    const reads = () =>
-      store
-        .of()
-        .filter((row) => row.task)
-        .map((row) => [row.task?.text, row.task?.dueReads])
-    expect(reads()).toEqual([
-      ['Ship it', undefined],
-      ['Descale', 'deadline'],
-    ])
-    store.saved(`${HOME}/Errands.md`, '- [ ] Descale 📅 2026-10-07\n- [ ] Oil 📅 2026-10-08\n')
-    expect(reads()).toEqual([
-      ['Ship it', undefined],
-      ['Descale', 'deadline'],
-      ['Oil', 'deadline'],
-    ])
-  })
-  test("the open space's rows are the link index's scan, and the others are read after", async () => {
-    const { store, answer, settled } = rig(
-      {
-        [`${WORK}/Plan.md`]: '- [ ] Ship it 📅 2026-10-06\n',
-        [`${HOME}/Errands.md`]: '# Kitchen\n- [ ] Descale\n',
-      },
-      WORK,
-    )
-    store.spacesAre([
-      { root: WORK, name: 'Work' },
-      { root: HOME, name: 'Home' },
-    ])
-    await settled()
-    expect(tasks(store.of())).toEqual(['Work:Plan.md:Ship it'])
-    expect(store.ready).toBe(false)
-    answer(HOME)
-    await settled()
-    expect(tasks(store.of())).toEqual(['Work:Plan.md:Ship it', 'Home:Errands.md:Descale'])
-    expect(store.of(HOME)[1]?.task?.section).toEqual(['Kitchen'])
-    expect(store.of(HOME)).toBe(store.of(HOME))
-    expect(store.ready).toBe(true)
-  })
-  test('the rows are read once every space was asked, one that would not be read too', async () => {
-    const { store } = rig({}, WORK, [], {
-      open: () => ({ root: WORK, scanned: () => Promise.reject(new Error('the disk went')), notes: () => [] }),
-    })
-    store.spacesAre([{ root: WORK, name: 'Work' }])
+  test('are ready once every space was asked, one that would not be read too', async () => {
+    const { store, heard, shows } = rig({ [WORK]: [note('A.md', 'open')] }, [HOME])
+    store.spacesAre([WORK, HOME].map((root) => ({ root, name: 'Same' })))
+    shows(WORK, [note('A.md', 'done')])
+    expect([store.ready, store.of(), heard]).toEqual([false, [], []])
     await store.whenRead()
-    expect(store.ready).toBe(true)
-  })
-  test('a note saved is read again from what was written, and said once', async () => {
-    const { store, heard, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] One\n' }, WORK)
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    heard.length = 0
-    store.saved(`${WORK}/Plan.md`, '---\nstatus: open\n---\n- [x] One\n- [ ] Two\n')
-    expect(tasks(store.of())).toEqual(['Work:Plan.md:One', 'Work:Plan.md:Two'])
-    expect(store.of()[0]?.note).toEqual({ status: 'open' })
-    expect(store.of()[1]?.task?.done).toBe(true)
-    expect(store.of()[1]?.anchor?.line).toBe(3)
-    expect(heard).toHaveLength(1)
-    expect(heard[0]?.path).toBe('Plan.md')
-    expect(heard[0]?.removed).toHaveLength(2)
-    expect(heard[0]?.added).toHaveLength(3)
-    expect(store.of()[0]?.file.ctime).toBe(1)
-    expect(store.of()[0]?.file.mtime).toBe(42)
-  })
-  test('a note written where it is going before its move is told keeps those rows', async () => {
-    const { store, disk, settled } = rig({ [`${WORK}/A/Plan.md`]: '- [ ] Read [s](Spec.md)\n' }, WORK)
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    const after = '- [ ] Read [s](../A/Spec.md)\n'
-    disk.delete(`${WORK}/A/Plan.md`)
-    disk.set(`${WORK}/B/Plan.md`, after)
-    store.saved(`${WORK}/B/Plan.md`, after)
-    void store.follow(moved(`${WORK}/A/Plan.md`, `${WORK}/B/Plan.md`))
-    expect(tasks(store.of())).toEqual(['Work:B/Plan.md:Read [s](../A/Spec.md)'])
-    expect(store.of().map((row) => row.file.ctime)).toEqual([1, 1])
-  })
-  test('a note that links to itself shows the new link once it is renamed', async () => {
-    const { store, disk, settled } = rig(
-      { [`${WORK}/Plan.md`]: '---\nsee: "[[Plan]]"\n---\n- [ ] Read [[Plan]]\n' },
-      WORK,
-    )
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    const after = '---\nsee: "[[Road]]"\n---\n- [ ] Read [[Road]]\n'
-    disk.delete(`${WORK}/Plan.md`)
-    disk.set(`${WORK}/Road.md`, after)
-    store.saved(`${WORK}/Road.md`, after)
-    void store.follow(moved(`${WORK}/Plan.md`, `${WORK}/Road.md`))
-    expect(store.of().map((row) => row.path)).toEqual(['Road.md', 'Road.md'])
-    const link = { kind: 'link', target: 'Road' }
-    expect(store.of().map((row) => row.note.see)).toEqual([link, link])
-    expect(tasks(store.of())).toEqual(['Work:Road.md:Read [[Road]]'])
-  })
-  test('a renamed or moved note says where it was, so it is not taken for a note just made', async () => {
-    const { store, settled } = rig({ [`${WORK}/Projects/Launch.md`]: '---\nstatus: Doing\n---\n' }, WORK)
-    const heard: OwnChange[] = []
-    store.watchOwn((change) => heard.push(change))
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    heard.length = 0
-    void store.follow(moved(`${WORK}/Projects/Launch.md`, `${WORK}/Projects/Launch v2.md`))
-    const there = heard.find((one) => one.path === 'Projects/Launch v2.md')
-    expect(there?.added).toHaveLength(1)
-    expect(there?.from).toMatchObject({ root: WORK, path: 'Projects/Launch.md' })
-    expect(there?.from?.rows[0]?.note).toEqual({ status: 'Doing' })
-    heard.length = 0
-    void store.follow(moved(`${WORK}/Projects`, `${WORK}/Archive/Projects`, 'folder'))
-    const inside = heard.find((one) => one.path === 'Archive/Projects/Launch v2.md')
-    expect(inside?.from?.path).toBe('Projects/Launch v2.md')
-    store.saved(`${WORK}/New.md`, 'x\n', 'here')
-    expect(heard.at(-1)?.from).toBeUndefined()
-  })
-  test('a note made, moved into a folder and removed takes its rows each way', async () => {
-    const { store, disk, settled } = rig({}, WORK)
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    disk.set(`${WORK}/New.md`, '- [ ] Fresh\n')
-    await store.follow({ op: 'created', path: `${WORK}/New.md`, kind: 'file', root: WORK })
-    expect(tasks(store.of())).toEqual(['Work:New.md:Fresh'])
-    void store.follow(moved(`${WORK}/New.md`, `${WORK}/Done/Old.md`))
-    expect(tasks(store.of())).toEqual(['Work:Done/Old.md:Fresh'])
-    expect(store.of()[0]?.file).toMatchObject({ name: 'Old.md', basename: 'Old', folder: 'Done' })
-    void store.follow(moved(`${WORK}/Done`, `${WORK}/Archive`, 'folder'))
-    expect(tasks(store.of())).toEqual(['Work:Archive/Old.md:Fresh'])
-    void store.follow({ op: 'removed', path: `${WORK}/Archive`, kind: 'folder', root: WORK })
-    expect(store.of()).toEqual([])
-  })
-  test('a note that came from elsewhere is as old as the disk says, and one saved here is new', async () => {
-    const stamp = () => Promise.resolve({ mtime: 1_600_000_000_000, ctime: 1_500_000_000_000 })
-    const { store, disk, settled } = rig({}, WORK, [], { stamp })
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    disk.set(`${WORK}/Old.md`, '# Old\n')
-    await store.follow({ op: 'created', path: `${WORK}/Old.md`, kind: 'file', root: WORK })
-    expect(store.at(`${WORK}/Old.md`)[0]?.file).toMatchObject({ mtime: 1_600_000_000_000, ctime: 1_500_000_000_000 })
-    store.saved(`${WORK}/Old.md`, '# Old, edited\n')
-    expect(store.at(`${WORK}/Old.md`)[0]?.file).toMatchObject({ mtime: 42, ctime: 1_500_000_000_000 })
-  })
-  test("a note moved to another space is that space's now", async () => {
-    const { store, answer, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] Go\n' }, WORK)
-    store.spacesAre([
-      { root: WORK, name: 'Work' },
-      { root: HOME, name: 'Home' },
+    expect([store.ready, said(store.of())]).toEqual([true, ['Same:A.md:done']])
+    expect(heard.map((one) => [one.path, one.added.length])).toEqual([
+      [null, 1],
+      [null, 0],
     ])
-    await settled()
-    answer(HOME)
-    await settled()
-    void store.follow(moved(`${WORK}/Plan.md`, `${HOME}/Plan.md`))
-    expect(tasks(store.of())).toEqual(['Home:Plan.md:Go'])
-    expect(store.of()[1]?.root).toBe(HOME)
   })
-  test('what happens while a space is being read is done again over what it brings back', async () => {
-    const { store, disk, answer, settled } = rig({
-      [`${HOME}/Kept.md`]: '- [ ] Kept\n',
-      [`${HOME}/Gone.md`]: '- [ ] Gone\n',
-      [`${HOME}/Old/Moved.md`]: '- [ ] Moved\n',
+  test('miss no note that is shown the moment they were first read', async () => {
+    const notes = [note('0.md', 'open')]
+    const store: RowsStore = new RowsStore({
+      read: () => Promise.resolve(),
+      notes: () => {
+        queueMicrotask(() => {
+          if (notes.length === 9) return
+          notes.push(note(`${notes.length}.md`, 'open'))
+          store.shown(WORK)
+        })
+        return [...notes]
+      },
+      breathe: () => Promise.resolve(),
     })
-    store.spacesAre([{ root: HOME, name: 'Home' }])
-    await settled()
-    store.saved(`${HOME}/Kept.md`, '- [x] Kept\n')
-    void store.follow({ op: 'removed', path: `${HOME}/Gone.md`, kind: 'file', root: HOME })
-    disk.delete(`${HOME}/Old/Moved.md`)
-    disk.set(`${HOME}/New/Moved.md`, '- [ ] Moved\n')
-    await store.follow({
-      op: 'moved',
-      from: `${HOME}/Old`,
-      to: `${HOME}/New`,
-      kind: 'folder',
-      root: HOME,
-    })
-    disk.set(`${HOME}/Gone.md`, '- [ ] Gone\n')
-    disk.set(`${HOME}/Old/Moved.md`, '- [ ] Moved\n')
-    disk.delete(`${HOME}/New/Moved.md`)
-    answer(HOME)
-    await settled()
-    expect(tasks(store.of()).sort()).toEqual(['Home:Kept.md:Kept', 'Home:New/Moved.md:Moved'])
-    expect(store.of().find((row) => row.path === 'Kept.md' && row.kind === 'task')?.task?.done).toBe(true)
-  })
-  test('only a change made on this device is told as its own, with what the note was, and none before the space is read', async () => {
-    const at = (path: string) => `${WORK}/${path}`
-    const status = (words: string) => `---\nstatus: ${words}\n---\n`
-    const { store, disk, answer, settled } = rig({ [at('A.md')]: status('Doing') })
-    const own: string[] = []
-    const said = (rows: readonly Row[]) => JSON.stringify(rows[0]?.note.status)
-    store.watchOwn((one) => own.push(`${one.path} ${said(one.from?.rows ?? one.removed)} ${said(one.added)}`))
     store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    store.saved(at('A.md'), status('Early'), 'here')
-    answer(WORK)
-    await settled()
-    store.saved(at('A.md'), status('Theirs'), 'arrived')
-    void store.follow({ ...moved(at('A.md'), at('B.md')), arrived: true })
-    disk.set(at('C.md'), status('Theirs'))
-    await store.follow({ op: 'created', path: at('C.md'), kind: 'file', root: WORK, arrived: true })
-    expect(own).toEqual([])
-    store.saved(at('B.md'), status('Mine'), 'here')
-    store.saved(at('B.md'), status('Both'), { before: status('Mine'), after: status('Last') })
-    void store.follow(moved(at('B.md'), at('D.md')))
-    expect(own).toEqual(['B.md "Theirs" "Mine"', 'B.md "Mine" "Last"', 'D.md "Both" "Both"'])
+    await vi.waitFor(() => expect(store.of()).toHaveLength(9))
   })
-  test('a note saved or read here gives its size in bytes, as the scan of the disk does', async () => {
-    const { store, answer, settled } = rig({ [`${WORK}/Notiz.md`]: 'Grüße\n' })
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    answer(WORK)
-    await settled()
-    store.saved(`${WORK}/Notiz.md`, 'Grüße 😀\n')
-    const row = store.of().find((one) => one.path === 'Notiz.md')
-    expect(row?.file.size).toBe(new TextEncoder().encode('Grüße 😀\n').length)
-  })
-  test('two spaces of one name keep their notes apart, each row saying the root of its own', async () => {
-    const { store, answer, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] Mine\n', [`${HOME}/Plan.md`]: '' }, WORK)
-    store.spacesAre([
-      { root: WORK, name: 'Home' },
-      { root: HOME, name: 'Home' },
+  test('are those of the notes their index shows, told note by note, and made again for none other', async () => {
+    const [kept, was] = [note('Kept.md', 'open'), note('Plan.md', 'open')]
+    const { store, heard, shows } = await opened({ [WORK]: [kept, was, note('Gone.md', 'open')] })
+    const [same] = store.at(`${WORK}/Kept.md`)
+    let settled = 0
+    store.settled(() => settled++)
+    shows(WORK, [kept, note('Plan.md', 'done'), note('New.md', 'open'), { ...kept, path: 'Board.canvas' }])
+    expect(said(store.of(WORK))).toEqual(['Work:Kept.md:open', 'Work:Plan.md:done', 'Work:New.md:open'])
+    expect(store.at(`${WORK}/Kept.md`)[0]).toBe(same)
+    expect(heard.map((one) => [one.path, said(one.removed), said(one.added)])).toEqual([
+      ['Gone.md', ['Work:Gone.md:open'], []],
+      ['Plan.md', ['Work:Plan.md:open'], ['Work:Plan.md:done']],
+      ['New.md', [], ['Work:New.md:open']],
     ])
-    await settled()
-    answer(HOME)
-    await settled()
-    expect(store.of().map((row) => row.root)).toEqual([WORK, WORK, HOME])
-    expect(store.of(HOME).map((row) => [row.root, row.file.space, row.path])).toEqual([[HOME, 'Home', 'Plan.md']])
+    await Promise.resolve()
+    expect(settled).toBe(1)
   })
-  test('a space renamed keeps its rows under its new name and root, and one gone takes them', async () => {
-    const { store, heard, settled } = rig({ [`${WORK}/Plan.md`]: '- [ ] Go\n' }, WORK)
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
+  test('follow a space that is renamed or goes', async () => {
+    const notes = [note('Plan.md', 'open')]
+    const { store, heard, shows } = await opened({ [WORK]: notes })
     store.spacesAre([{ root: WORK, name: 'Job' }])
-    expect(tasks(store.of())).toEqual(['Job:Plan.md:Go'])
-    expect(heard.at(-1)?.path).toBeNull()
-    void store.follow({ op: 'moved', from: WORK, to: '/spaces/Job', kind: 'space', root: null })
-    expect(store.at('/spaces/Job/Plan.md').map((row) => row.root)).toEqual(['/spaces/Job', '/spaces/Job'])
+    store.moving(WORK, '/spaces/Job', true)
+    shows('/spaces/Job', [...notes])
+    expect(heard.map((one) => one.path)).toEqual([null, null])
+    expect(said(store.at('/spaces/Job/Plan.md'))).toEqual(['Job:Plan.md:open'])
+    expect(store.of()[0]?.root).toBe('/spaces/Job')
     store.spacesAre([])
-    expect(store.of()).toEqual([])
-    expect(heard.at(-1)?.removed).toHaveLength(2)
+    expect([store.of(), heard.at(-1)?.path, heard.at(-1)?.removed.length]).toEqual([[], null, 1])
   })
-  test('a sub-task knows its parent, and a heading ends the run', async () => {
-    const { store, settled } = rig(
-      { [`${WORK}/Plan.md`]: '- [ ] A\n  - [ ] B\n    - [ ] C\n  - [ ] D\n## Next\n  - [ ] E\n' },
-      WORK,
-    )
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    const parents = store
-      .of()
-      .filter((row) => row.task)
-      .map((row) => [row.task?.text, row.task?.parent])
-    expect(parents).toEqual([
-      ['A', undefined],
-      ['B', 0],
-      ['C', 1],
-      ['D', 0],
-      ['E', undefined],
-    ])
+  test('carry what is kept beside a note, and leave out what is locked', async () => {
+    const { store, meta } = await opened({ [WORK]: [note('A.md', 'open'), note('B.md', 'open')] })
+    meta['A.md'] = { icon: 'rocket' }
+    store.described(`${WORK}/A.md`)
+    expect(store.at(`${WORK}/A.md`)[0]?.note).toEqual({ status: 'open', icon: 'rocket' })
+    expect(said(store.openOf(undefined, (path) => path.endsWith('/A.md')))).toEqual(['Work:B.md:open'])
   })
-  test('a note the index read again without its rows is read once more', async () => {
-    const files = { [`${WORK}/Plan.md`]: '- [ ] Saved since\n' }
-    const { store, settled } = rig(files, WORK, [], {
-      open: () => ({
-        root: WORK,
-        scanned: () => Promise.resolve(),
-        notes: () => [scanNote('Plan.md', '- [ ] Saved since\n')],
-      }),
+})
+test('whatever is saved, moved, deleted or switched to while answers are on their way, the index and the rows of every space end as the disk', async () => {
+  for (let seed = 1; seed <= 250; seed++) {
+    const roll = dice(seed)
+    io.held = null
+    io.later = roll(2) === 0
+    io.disk.clear()
+    io.out.clear()
+    links.clear()
+    roots = [`/w${seed}`, `/v${seed}`]
+    for (const path of roots.flatMap((root) =>
+      PLACES.flatMap((place) => NAMES.map((name) => `${root}/${place}${name}`)),
+    ))
+      if (roll(2)) io.disk.set(path, wordsOf(path, 'first'))
+    store = new RowsStore({
+      read: (root) => links.readOf(root),
+      notes: (root) => links.notesIn(root),
+      breathe: () => late(() => undefined),
     })
-    store.spacesAre([{ root: WORK, name: 'Work' }])
-    await settled()
-    expect(tasks(store.of())).toEqual(['Work:Plan.md:Saved since'])
-  })
+    const waiting: (() => void)[] = (io.held = [])
+    const asked: unknown[] = [links.build(roots[0]!)]
+    placed()
+    for (let left = 1 + roll(12); left || waiting.length;) {
+      if (left && (roll(2) || !waiting.length)) asked.push(step(roll, `t${left--}`))
+      else waiting.splice(roll(waiting.length), 1)[0]?.()
+      if (roll(3)) await (roll(2) ? vi.dynamicImportSettled() : null)
+    }
+    io.held = null
+    for (const answer of waiting) answer()
+    await Promise.all(asked)
+    await store.whenRead()
+    await vi.dynamicImportSettled()
+    for (const root of roots) {
+      const index = heldBy(await links.readOf(root))
+      const fresh = spaceLinks()
+      await fresh.build(root)
+      expect(index, `index of ${root}`).toEqual(heldBy(fresh))
+      const rows = store.of(root).map((row) => `${row.path} ${row.note.status as string}`)
+      expect(rows.sort(), `rows of ${root}`).toEqual(index.notes.filter((note) => note.includes('.md ')))
+    }
+  }
+}, 60_000)
+test('what is saved while a link that became a file is still asked about is not lost', async () => {
+  const path = '/w/A.md'
+  io.held = null
+  io.later = false
+  io.disk.clear()
+  io.out.clear()
+  io.out.add(path)
+  const index = spaceLinks()
+  await index.build('/w')
+  io.out.delete(path)
+  io.disk.set(path, '#first')
+  const waiting: (() => void)[] = (io.held = [])
+  const back = index.cameBack(path, false)
+  waiting.shift()?.()
+  await vi.waitFor(() => expect(waiting).toHaveLength(1))
+  io.disk.set(path, '#second')
+  index.noteSaved(path, '#second')
+  io.held = null
+  for (const answer of waiting) answer()
+  await back
+  await vi.waitFor(() => expect(heldBy(index).notes).toEqual(['A.md second']))
 })
-test('a space’s AGENTS.md makes its rows like any note, at the top and in a folder', async () => {
-  const { store, answer, settled } = rig({
-    [`${WORK}/AGENTS.md`]: '- [ ] Top\n',
-    [`${WORK}/sub/AGENTS.md`]: '- [ ] Nested\n',
+test('only a change made on this device is told as its own, once, with what the note was and where, and none before the space is read', async () => {
+  const at = (path: string) => `/o/${path}`
+  io.held = null
+  io.later = false
+  io.disk.clear()
+  io.out.clear()
+  links.clear()
+  roots = ['/o', '/p']
+  for (const path of ['A.md', 'In/I.md']) io.disk.set(at(path), wordsOf('.md', 'Doing'))
+  const reading: (() => void)[] = []
+  store = new RowsStore({
+    read: (root) => new Promise<void>((go) => reading.push(go)).then(() => links.readOf(root)),
+    notes: (root) => links.notesIn(root),
+    breathe: () => Promise.resolve(),
   })
-  store.spacesAre([{ root: WORK, name: 'Work' }])
-  await settled()
-  answer(WORK)
-  await settled()
-  const said = [...new Set(store.of(WORK).map((row) => row.file.path))].sort()
-  expect(said).toEqual(['AGENTS.md', 'sub/AGENTS.md'])
-})
-test('the rows a view shows leave out every note that is protected and shut, and only those', async () => {
-  const { store, answer, settled } = rig({
-    [`${WORK}/Plan.md`]: '- [ ] Ship it\n',
-    [`${WORK}/Diary/Mine.md`]: '- [ ] Call her\n',
-  })
-  store.spacesAre([{ root: WORK, name: 'Work' }])
-  await settled()
-  answer(WORK)
-  await settled()
-  const shut = (path: string) => path.startsWith(`${WORK}/Diary/`)
-  expect(tasks(store.openOf(undefined, shut))).toEqual(['Work:Plan.md:Ship it'])
-  expect(tasks(store.openOf(WORK, () => false))).toHaveLength(2)
+  const own: string[] = []
+  const said = (rows: readonly Row[]) =>
+    rows.map((row) => `${row.root}/${row.path} ${row.note.status as string}`).join()
+  store.watchOwn((one) => own.push(`${said(one.from?.rows ?? one.removed)} > ${said(one.added)}`))
+  const save = (path: string, status: string, by: Parameters<typeof links.noteSaved>[2]) => {
+    io.disk.set(at(path), wordsOf('.md', status))
+    links.noteSaved(at(path), wordsOf('.md', status), by)
+  }
+  const moves = (kind: 'file' | 'folder', from: string, to: string, arrived?: true) => {
+    goes(from, to)
+    return links.follow({ op: 'moved', kind, from, to, root: '/o', ...(arrived && { arrived }) })
+  }
+  await links.build('/o')
+  placed()
+  save('A.md', 'Early', 'here')
+  for (let read = 0; read < 2; read++) {
+    await vi.waitFor(() => expect(reading.length).toBeGreaterThan(read))
+    reading[read]?.()
+  }
+  await store.whenRead()
+  save('A.md', 'Theirs', 'arrived')
+  await moves('file', at('A.md'), at('B.md'), true)
+  io.disk.set(at('C.md'), wordsOf('.md', 'Theirs'))
+  await links.follow({ op: 'created', kind: 'file', path: at('C.md'), root: '/o', arrived: true })
+  expect(own).toEqual([])
+  save('B.md', 'Mine', 'here')
+  save('B.md', 'Both', { before: wordsOf('.md', 'Mine'), after: wordsOf('.md', 'Last') })
+  await moves('file', at('B.md'), at('D.md'))
+  await moves('folder', at('In'), '/p/In')
+  io.disk.set('/p/New/N.md', wordsOf('.md', 'New'))
+  await links.follow({ op: 'created', kind: 'folder', path: '/p/New', root: '/p' })
+  expect(own).toEqual([
+    '/o/B.md Theirs > /o/B.md Mine',
+    '/o/B.md Mine > /o/B.md Last',
+    '/o/B.md Both > /o/D.md Both',
+    '/o/In/I.md Doing > /p/In/I.md Doing',
+    ' > /p/New/N.md New',
+  ])
 })

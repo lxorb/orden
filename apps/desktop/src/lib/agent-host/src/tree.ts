@@ -23,7 +23,7 @@ import {
   sharedSource,
   writableAt,
 } from '../../agent-verbs/src/api'
-import { indexOf } from './links'
+import { links } from '../../link-index/src/api'
 import { readable, unlocked, unlockedAll, wordsAt } from '../../reader-verbs/src/api'
 import { inFlight as moving } from '../../file-ops/src/api'
 import { readersView } from './reader-view'
@@ -109,7 +109,7 @@ export async function moveFile(call: Call): Promise<AgentAnswer> {
   return done({ from, to, space: place.space.id })
 }
 async function movedAway(place: Place, from: string, to: string, folder: boolean): Promise<void> {
-  const index = await indexOf(place)
+  const index = await links.readOf(place.space.root)
   await moving(to, () =>
     workspace.holdingUnder(from, async () => {
       await workspace.renameOnDisk(from, to, folder ? 'folder' : 'file')
