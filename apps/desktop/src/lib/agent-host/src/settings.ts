@@ -1,6 +1,6 @@
-import type { AgentAnswer } from '../../automation/src/api'
 import { type Field, settingDeclarations, settingSchema } from '../../settings/src/api'
-import { permitted, type Call, done, need, Refused } from '../../agent-verbs/src/api'
+import { type Call, done, need, permitted } from '../../agent-verbs/src/api'
+import { Refused } from '../../reader-verbs/src/api'
 
 interface Setting {
   about: string
@@ -19,10 +19,7 @@ const SHORT = new Map([
   ['width', 'editor.lineWidth'],
   ['line_height', 'editor.lineSpacing'],
 ])
-async function rows(): Promise<Field[]> {
-  const { declarations } = await settingDeclarations()
-  return declarations()
-}
+const rows = async (): Promise<Field[]> => (await settingDeclarations()).declarations()
 async function declaredSetting(key: string, all: Field[]): Promise<Setting | null> {
   const { refusal, schemaOf } = await settingSchema()
   const named = all.filter((one) => one.key === key)
@@ -48,9 +45,8 @@ async function declaredSetting(key: string, all: Field[]): Promise<Setting | nul
       }
       const why =
         refusal(schema, value) ??
-        named.map((one) => (typeof value === 'string' ? (one.check?.(value) ?? null) : null)).find(Boolean) ??
-        null
-      if (why !== null) throw new Refused('bad_arguments', `${key} ${why}`)
+        (typeof value === 'string' ? named.map((one) => one.check?.(value)).find(Boolean) : undefined)
+      if (why) throw new Refused('bad_arguments', `${key} ${why}`)
       return () => {
         if (schema.type === 'list') {
           const listed = value as string[]
@@ -81,19 +77,18 @@ async function settingOf(call: Call): Promise<{ key: string; setting: Setting }>
 function shown(key: string, { read, about, choices }: Setting) {
   return { key, value: read(), about, ...(choices ? { choices } : {}) }
 }
-async function paneOf(prefix: string): Promise<AgentAnswer | null> {
+async function paneOf(prefix: string) {
   const all = await rows()
   const keys = [...new Set(all.map((one) => one.key ?? '').filter((one) => one.startsWith(`${prefix}.`)))]
   if (!keys.length) return null
   const listed = []
   for (const key of keys.sort()) {
     const setting = await declaredSetting(key, all)
-    if (!setting) continue
-    listed.push(shown(key, setting))
+    if (setting) listed.push(shown(key, setting))
   }
   return done({ pane: prefix, settings: listed })
 }
-export async function readSetting(call: Call): Promise<AgentAnswer> {
+export async function readSetting(call: Call) {
   const named = need(call, 'key')
   if (!named.includes('.') && !SHORT.has(named)) {
     const pane = await paneOf(named)
@@ -102,7 +97,7 @@ export async function readSetting(call: Call): Promise<AgentAnswer> {
   const { key, setting } = await settingOf(call)
   return done(shown(key, setting))
 }
-export async function writeSetting(call: Call): Promise<AgentAnswer> {
+export async function writeSetting(call: Call) {
   const { key, setting } = await settingOf(call)
   if (!('value' in call.args)) throw new Refused('bad_arguments', 'say the value')
   const value = call.args.value

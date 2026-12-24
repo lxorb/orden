@@ -1,10 +1,10 @@
-import type { AgentAnswer } from '../../automation/src/api'
 import { copyText } from '../../ui-controls/src/api'
 import { isPassSecret } from '../../pass-sync/src/api'
-import { permitted, type Call, done, need, text, Refused } from '../../agent-verbs/src/api'
+import { type Call, done, need, permitted, text } from '../../agent-verbs/src/api'
+import { Refused } from '../../reader-verbs/src/api'
 
 const MOST = 1_000_000
-export async function clipboard(call: Call): Promise<AgentAnswer> {
+export async function clipboard(call: Call) {
   const op = need(call, 'op')
   if (op === 'read') {
     const words = await navigator.clipboard.readText().catch(() => null)

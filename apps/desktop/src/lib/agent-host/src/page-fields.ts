@@ -1,9 +1,5 @@
-export interface Box {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+import { bounds, type Box, union } from '../../plane/src/api'
+
 export interface Words {
   text: string
   box: Box
@@ -53,11 +49,6 @@ function overlap(one: Box, other: Box): number {
   const height = Math.min(bottom(one), bottom(other)) - Math.max(one.y, other.y)
   return width > 0 && height > 0 ? width * height : 0
 }
-function union(one: Box, other: Box): Box {
-  const x = Math.min(one.x, other.x)
-  const y = Math.min(one.y, other.y)
-  return { x, y, width: Math.max(right(one), right(other)) - x, height: Math.max(bottom(one), bottom(other)) - y }
-}
 const inside = (box: Box, x: number, y: number) => x > box.x && x < right(box) && y > box.y && y < bottom(box)
 const centred = (words: Words, box: Box) =>
   inside(box, words.box.x + words.box.width / 2, words.box.y + words.box.height / 2)
@@ -90,7 +81,7 @@ function linesOf(words: readonly Words[], size: number): Line[] {
     else rows.push([one])
   }
   return rows
-    .map((row) => {
+    .flatMap((row) => {
       const ordered = row.sort((one, other) => one.box.x - other.box.x)
       let text = ''
       let end: number | null = null
@@ -99,9 +90,10 @@ function linesOf(words: readonly Words[], size: number): Line[] {
         text += (apart ? ' ' : '') + one.text
         end = right(one.box)
       }
-      return { text: text.replace(/\s+/g, ' ').trim(), box: ordered.map((one) => one.box).reduce(union) }
+      const line = text.replace(/\s+/g, ' ').trim()
+      const box = bounds(ordered.map((one) => one.box))
+      return line && box ? [{ text: line, box }] : []
     })
-    .filter((line) => line.text)
     .sort((one, other) => one.box.y - other.box.y || one.box.x - other.box.x)
 }
 function questionFor(lines: readonly Line[], box: Box, size: number): string {
@@ -147,11 +139,9 @@ function inset(box: Box, by: number): Box {
   return { x: box.x + x, y: box.y + y, width: box.width - 2 * x, height: box.height - 2 * y }
 }
 function gapsOf(sheet: Sheet, lines: readonly Line[], size: number, taken: readonly Box[]): Box[] {
-  const first = lines[0]
-  if (!first) return []
-  const left = lines.reduce((low, line) => Math.min(low, line.box.x), Infinity)
-  const width = lines.reduce((high, line) => Math.max(high, right(line.box)), -Infinity) - left
-  const margin = Math.min(sheet.height * 0.12, Math.max(sheet.height * 0.04, first.box.y))
+  const print = bounds(lines.map((line) => line.box))
+  if (!print) return []
+  const margin = Math.min(sheet.height * 0.12, Math.max(sheet.height * 0.04, print.y))
   const ends = [...lines.map((line) => line.box.y).slice(1), sheet.height - margin]
   const largest = sheet.width * sheet.height * LARGEST_SHARE
   const things = sheet.marks
@@ -163,7 +153,7 @@ function gapsOf(sheet: Sheet, lines: readonly Line[], size: number, taken: reado
     reach = Math.max(reach, bottom(line.box))
     const end = ends[at] ?? reach
     if (end - reach < size * LEAST_GAP) continue
-    const gap = { x: left, y: reach + size / 4, width, height: end - reach - size / 2 }
+    const gap = { x: print.x, y: reach + size / 4, width: print.width, height: end - reach - size / 2 }
     if (taken.some((box) => overlap(box, gap) > area(box) / 2)) continue
     const covered = things.reduce((sum, box) => sum + overlap(box, gap), 0)
     if (covered > area(gap) * COVERED) continue
@@ -209,8 +199,8 @@ function stacked(boxes: readonly Box[], size: number): Box[] {
       Math.abs(last.x - box.x) < size &&
       Math.abs(last.width - box.width) < size * 2 &&
       box.y - bottom(last) < size * 1.5
-    if (last && under) out[out.length - 1] = union(last, box)
-    else out.push(box)
+    if (under) out.pop()
+    out.push(under ? (union(last, box) ?? box) : box)
   }
   return out
 }

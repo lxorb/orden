@@ -1,8 +1,6 @@
 import { shownPath } from '@orden/markdown/shown'
 import { isPdfTarget } from '@orden/markdown/links'
 import type { Reached } from '../../platform/src/api'
-import { readable } from '../../reader-verbs/src/api'
-import type { AgentAnswer } from '../../automation/src/api'
 import {
   COLOURS,
   frozen,
@@ -17,20 +15,18 @@ import {
 import { canWriteAt } from '../../sharing/src/api'
 import {
   byPath,
-  permitted,
   type Call,
   done,
   maybe,
+  namedTab,
   need,
   needScope,
-  oneOf,
-  Refused,
-  judged,
   onDisk,
-  type Place,
+  oneOf,
+  permitted,
   placeOf,
-  namedTab,
 } from '../../agent-verbs/src/api'
+import { judged, type Place, readable, Refused } from '../../reader-verbs/src/api'
 import { pagesAsked, quadsOver, quoteIn, type Run, runsOf } from './pdf-text'
 
 const MOST_CHARACTERS = 200_000
@@ -56,7 +52,7 @@ async function runsOn(doc: Awaited<ReturnType<typeof opened>>['doc'], number: nu
   page.cleanup()
   return runs
 }
-export async function readPdf(call: Call): Promise<AgentAnswer> {
+export async function readPdf(call: Call) {
   const { relative, path } = await pdfOf(call)
   const held = await opened(path)
   try {
@@ -84,7 +80,7 @@ const HELD: Record<Held, string> = {
   unreadable: 'the highlights beside that PDF could not be read, so they were left as they are',
   damaged: 'the highlights file beside that PDF is damaged, so it was left as it is',
 }
-export async function pdfHighlights(call: Call): Promise<AgentAnswer> {
+export async function pdfHighlights(call: Call) {
   const { relative, path } = await pdfOf(call)
   const sheet = await loadHighlights(path)
   switch (oneOf('op', need(call, 'op'), ['list', 'add'])) {

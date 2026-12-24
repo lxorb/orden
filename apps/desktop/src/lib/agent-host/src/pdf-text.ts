@@ -1,5 +1,5 @@
 import type { Quad } from '../../pdf/src/api'
-import { Refused } from '../../agent-verbs/src/api'
+import { Refused } from '../../reader-verbs/src/api'
 
 const MOST_RANGES = 100
 export function pagesAsked(said: string | null, count: number): number[] {
@@ -27,20 +27,7 @@ export interface Run {
   hasEOL?: boolean
 }
 export function runsOf(items: readonly unknown[]): Run[] {
-  return items.flatMap((item) => {
-    const run = item as Partial<Run>
-    return typeof run.str === 'string' && Array.isArray(run.transform)
-      ? [
-          {
-            str: run.str,
-            transform: run.transform,
-            width: run.width ?? 0,
-            height: run.height ?? 0,
-            hasEOL: run.hasEOL === true,
-          },
-        ]
-      : []
-  })
+  return items.filter((item): item is Run => 'str' in (item as Partial<Run>))
 }
 export function laidOut(runs: readonly Run[]): { text: string; starts: number[] } {
   const parts: string[] = []
@@ -56,7 +43,7 @@ export function laidOut(runs: readonly Run[]): { text: string; starts: number[] 
     starts.push(length)
     if (run.str) parts.push(run.str)
     length += run.str.length
-    if (run.hasEOL === true) {
+    if (run.hasEOL) {
       parts.push('\n')
       length += 1
     }
@@ -108,21 +95,14 @@ export function quadsOver(runs: readonly Run[], from: number, to: number): Quad[
     const left = x + run.width * share(Math.max(from, start))
     const right = x + run.width * share(Math.min(to, end))
     const size = run.height || Math.abs(run.transform[3] ?? 0)
-    const key = Math.round(y)
-    const line = lines.get(key)
-    const top = y + size * 0.8
-    const bottom = y - size * 0.2
-    lines.set(
-      key,
-      line
-        ? {
-            left: Math.min(line.left, left),
-            right: Math.max(line.right, right),
-            top: Math.max(line.top, top),
-            bottom: Math.min(line.bottom, bottom),
-          }
-        : { left, right, top, bottom },
-    )
+    const box = { left, right, top: y + size * 0.8, bottom: y - size * 0.2 }
+    const line = lines.get(Math.round(y)) ?? box
+    lines.set(Math.round(y), {
+      left: Math.min(line.left, box.left),
+      right: Math.max(line.right, box.right),
+      top: Math.max(line.top, box.top),
+      bottom: Math.min(line.bottom, box.bottom),
+    })
   }
   return [...lines.values()].map(({ left, right, top, bottom }) => [left, top, right, top, right, bottom, left, bottom])
 }

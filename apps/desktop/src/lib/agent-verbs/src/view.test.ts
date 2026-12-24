@@ -2,7 +2,7 @@ import { NEVER_OVER } from '@orden/contracts'
 import { expect, test } from 'vitest'
 import { tabOverview, workspace } from '../../workspace/src/api'
 import { done } from './call'
-import { Refused } from './problem'
+import { Refused } from '../../reader-verbs/src/api'
 import { verbsOf } from './table'
 import { onViewSlip } from './view'
 

@@ -1,7 +1,8 @@
 import { type AgentAnswer, type AgentVerb, aliasedArgs } from '@orden/contracts'
 import { agentArguments, type WindowVerb } from '../../agent-protocol/src/api'
 import type { Call } from './call'
-import { answerOf, Refused } from './problem'
+import { Refused } from '../../reader-verbs/src/api'
+import { answerOf } from './problem'
 import { keepingView } from './view'
 
 export type Verb = (call: Call) => AgentAnswer | Promise<AgentAnswer>

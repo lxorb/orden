@@ -1,19 +1,17 @@
 import { shownPath } from '@orden/markdown/shown'
-import type { AgentAnswer } from '../../automation/src/api'
 import { invoke, isRecord } from '../../platform/src/api'
 import {
-  permitted,
   type Call,
   done,
+  markdownNote,
   maybe,
   need,
-  Refused,
-  judgedForWriting,
-  markdownNote,
   onDisk,
+  permitted,
   placeOf,
   writableAt,
 } from '../../agent-verbs/src/api'
+import { judgedForWriting, Refused } from '../../reader-verbs/src/api'
 import { madeOrAdded } from './notes'
 
 interface Line {
@@ -50,7 +48,7 @@ function lineOf(line: Line): string {
   const how = line.status === 'ok' ? '' : ` - ${line.status}${code}`
   return `- ${when} \`${line.verb}\`${about ? ` ${about}` : ''}${how}`
 }
-export async function attachAgentLog(call: Call): Promise<AgentAnswer> {
+export async function attachAgentLog(call: Call) {
   const agent = call.caller.agent?.id ?? 'cli'
   const day = maybe(call, 'session') ?? new Date().toISOString().slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
