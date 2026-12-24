@@ -22,6 +22,7 @@ pub const FIRST_OFFER: Duration = Duration::from_secs(10);
 pub const RESTARTING: Duration = Duration::from_secs(15);
 const MOST_CRASHES: u32 = 5;
 const STEADY: Duration = Duration::from_secs(60);
+const UNLISTED: &str = "that MCP server is not in the list";
 pub trait Host: Send + Sync + 'static {
     fn folder(&self) -> Result<PathBuf, String>;
     fn secret(&self, name: &str) -> Result<Option<String>, String>;
@@ -60,7 +61,7 @@ fn own_header(transport: &Transport) -> bool {
 }
 #[derive(Default)]
 struct Run {
-    state: Option<State>,
+    state: State,
     error: Option<String>,
     tools: Vec<Value>,
     client: Option<Arc<Client>>,
@@ -71,11 +72,6 @@ struct Run {
     sign_in: bool,
     challenge: Option<String>,
 }
-impl Run {
-    fn now(&self) -> State {
-        self.state.unwrap_or(State::Off)
-    }
-}
 #[derive(Default)]
 struct Live {
     run: Mutex<Run>,
@@ -85,7 +81,7 @@ impl Live {
     fn settled_within(&self, patience: Duration) -> MutexGuard<'_, Run> {
         let run = self.run.held();
         self.settled
-            .wait_timeout_while(run, patience, |run| run.now() == State::Starting)
+            .wait_timeout_while(run, patience, |run| run.state == State::Starting)
             .map_or_else(|error| error.into_inner().0, |(run, _)| run)
     }
 }
@@ -130,10 +126,7 @@ impl Hub {
         Ok(kept::SERVERS.read(&self.host.folder()?)?.servers)
     }
     fn server(&self, id: &str) -> Result<Server, String> {
-        self.servers()?
-            .into_iter()
-            .find(|server| server.id == id)
-            .ok_or_else(|| "that MCP server is not in the list".to_owned())
+        Ok(self.servers()?.into_iter().find(|server| server.id == id).ok_or(UNLISTED)?)
     }
     fn edit<T>(
         &self,
@@ -141,6 +134,13 @@ impl Hub {
     ) -> Result<T, String> {
         let _held = self.editing.slowly();
         kept::SERVERS.update(&self.host.folder()?, |kept| change(&mut kept.servers))
+    }
+    fn edit_one(&self, id: &str, change: impl FnOnce(&mut Server)) -> Result<Server, String> {
+        self.edit(|servers| {
+            let server = servers.iter_mut().find(|one| one.id == id).ok_or(UNLISTED)?;
+            change(server);
+            Ok(server.clone())
+        })
     }
     fn stored(&self, id: &str) -> Result<Stored, String> {
         let Some(text) = self.host.secret(&account(id))? else {
@@ -182,12 +182,11 @@ impl Hub {
             .filter(|name| held.contains_key(*name))
             .cloned()
             .collect();
-        let live = self.live.held().get(&server.id).cloned();
-        let (state, error, tools, needed) =
-            live.map_or((State::Off, None, Vec::new(), false), |live| {
-                let run = live.run.held();
-                (run.now(), run.error.clone(), run.tools.clone(), run.sign_in)
-            });
+        let live = self.live.held().get(&server.id).cloned().unwrap_or_default();
+        let (state, error, tools, needed) = {
+            let run = live.run.held();
+            (run.state, run.error.clone(), run.tools.clone(), run.sign_in)
+        };
         let listed = tools.iter().filter_map(|tool| ToolInfo::of(tool, &server.tools)).collect();
         let sign_in = if needed {
             SignIn::Needed
@@ -247,12 +246,10 @@ impl Hub {
             Ok((server, old, changed))
         })?;
         let moved = changed || old.is_none_or(|old| old.transport != server.transport);
-        if !server.on {
+        if moved || !server.on {
             self.stop(&server.id);
-        } else if moved {
-            self.stop(&server.id);
-            self.start(&server.id, true);
-        } else {
+        }
+        if server.on {
             self.start(&server.id, true);
         }
         Ok(self.view(server))
@@ -268,14 +265,7 @@ impl Hub {
         self.host.forget_copies()
     }
     pub fn switch(&self, id: &str, on: bool) -> Result<ServerView, String> {
-        let server = self.edit(|servers| {
-            let server = servers
-                .iter_mut()
-                .find(|one| one.id == id)
-                .ok_or("that MCP server is not in the list")?;
-            server.on = on;
-            Ok(server.clone())
-        })?;
+        let server = self.edit_one(id, |server| server.on = on)?;
         if on {
             self.start(id, true);
         } else {
@@ -289,13 +279,8 @@ impl Hub {
         tool: &str,
         permission: Permission,
     ) -> Result<ServerView, String> {
-        let server = self.edit(|servers| {
-            let server = servers
-                .iter_mut()
-                .find(|one| one.id == id)
-                .ok_or("that MCP server is not in the list")?;
+        let server = self.edit_one(id, |server| {
             server.tools.insert(tool.to_owned(), permission);
-            Ok(server.clone())
         })?;
         Ok(self.view(server))
     }
@@ -342,7 +327,7 @@ impl Hub {
         Ok(self.view(server))
     }
     pub fn wait(&self, id: &str, patience: Duration) -> State {
-        self.live(id).settled_within(patience).now()
+        self.live(id).settled_within(patience).state
     }
     pub fn offered(&self) -> Vec<Offered> {
         let servers: Vec<Server> =
@@ -360,7 +345,7 @@ impl Hub {
                 run = live.settled_within(until.saturating_duration_since(Instant::now()));
                 run.offered = true;
             }
-            if run.now() != State::Ready {
+            if run.state != State::Ready {
                 continue;
             }
             for tool in run.tools.iter().filter_map(|tool| ToolInfo::of(tool, &server.tools)) {
@@ -389,7 +374,7 @@ impl Hub {
         let live = self.live(id);
         let client = {
             let run = live.settled_within(FIRST_OFFER);
-            match (run.now(), &run.client) {
+            match (run.state, &run.client) {
                 (State::Ready, Some(client)) => Arc::clone(client),
                 _ => {
                     return Err(run
@@ -408,7 +393,7 @@ impl Hub {
             let client = {
                 let mut run = live.run.held();
                 run.round += 1;
-                run.state = Some(State::Off);
+                run.state = State::Off;
                 run.client.take()
             };
             drop(client);
@@ -461,13 +446,13 @@ impl Hub {
         let live = self.live(id);
         let round = {
             let mut run = live.run.held();
-            match run.now() {
+            match run.state {
                 State::Starting | State::Ready => return,
                 State::Failed if !again => return,
                 _ => {}
             }
             run.round += 1;
-            run.state = Some(State::Starting);
+            run.state = State::Starting;
             run.error = None;
             run.round
         };
@@ -482,7 +467,7 @@ impl Hub {
         let client = {
             let mut run = live.run.held();
             run.round += 1;
-            run.state = Some(State::Off);
+            run.state = State::Off;
             run.error = None;
             run.crashes = 0;
             run.offered = false;
@@ -537,7 +522,7 @@ impl Hub {
         }
         match reached {
             Ok((client, tools)) => {
-                run.state = Some(State::Ready);
+                run.state = State::Ready;
                 run.tools = tools;
                 run.client = Some(Arc::new(client));
                 run.ready_at = Some(Instant::now());
@@ -545,13 +530,13 @@ impl Hub {
                 run.sign_in = false;
             }
             Err(why) => {
-                run.state = Some(State::Failed);
+                run.state = State::Failed;
                 run.sign_in = needed;
                 run.challenge = auth.challenge().filter(|said| !said.is_empty());
                 run.error = Some(if needed { SIGN_IN.to_owned() } else { stored.hide(&why) });
             }
         }
-        let state = run.now();
+        let state = run.state;
         drop(run);
         live.settled.notify_all();
         self.host.said(id, state);
@@ -584,7 +569,7 @@ impl Hub {
     fn relist(&self, id: &str, live: &Live, round: u64) {
         let client = {
             let run = live.run.held();
-            if run.round != round || run.now() != State::Ready {
+            if run.round != round || run.state != State::Ready {
                 return;
             }
             run.client.clone()
@@ -605,7 +590,7 @@ impl Hub {
         let secrets = self.stored(id);
         let (client, next) = {
             let mut run = live.run.held();
-            if run.round != round || run.now() != State::Ready {
+            if run.round != round || run.state != State::Ready {
                 return;
             }
             if run.ready_at.is_some_and(|at| at.elapsed() >= STEADY) {
@@ -614,12 +599,12 @@ impl Hub {
             run.crashes += 1;
             let client = run.client.take();
             if run.crashes > MOST_CRASHES {
-                run.state = Some(State::Failed);
+                run.state = State::Failed;
                 run.error = Some(secrets.map_or_else(|why| why, |secrets| secrets.hide(why)));
                 (client, None)
             } else {
                 run.round += 1;
-                run.state = Some(State::Starting);
+                run.state = State::Starting;
                 run.error = None;
                 (client, Some((run.round, backoff(run.crashes))))
             }

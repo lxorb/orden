@@ -62,13 +62,14 @@ fn sha256_of(path: &Path) -> Result<String, String> {
         .map_err(|error| error.to_string())?;
     Ok(hex(&hash.finalize()))
 }
+fn unpacked(libraries: &Path, runtime: &Runtime) -> bool {
+    [runtime.onnxruntime, runtime.api].iter().all(|pin| present(&libraries.join(pin.name), pin))
+}
 fn installed(root: &Path) -> bool {
     let Some(runtime) = catalog::this_runtime() else {
         return false;
     };
-    let libraries = runtime_folder(root, runtime);
-    present(&libraries.join(runtime.onnxruntime.name), &runtime.onnxruntime)
-        && present(&libraries.join(runtime.api.name), &runtime.api)
+    unpacked(&runtime_folder(root, runtime), runtime)
         && model().files.iter().all(|one| present(&root.join(model().id).join(one.name), one))
 }
 #[tauri::command]
@@ -105,11 +106,11 @@ async fn fetch_all(root: &Path, progress: &mut impl FnMut(Fetched)) -> Result<()
     let runtime = catalog::this_runtime().ok_or("This device has no speech runtime.")?;
     let model = model();
     let libraries = runtime_folder(root, runtime);
-    let runtime_here = present(&libraries.join(runtime.onnxruntime.name), &runtime.onnxruntime)
-        && present(&libraries.join(runtime.api.name), &runtime.api);
+    let runtime_here = unpacked(&libraries, runtime);
+    let zip = root.join(format!("{}.zip", runtime.rid));
     let mut wanted: Vec<(String, Pinned, PathBuf)> = Vec::new();
     if !runtime_here {
-        wanted.push((runtime.url(), runtime.package, root.join(format!("{}.zip", runtime.rid))));
+        wanted.push((runtime.url(), runtime.package, zip.clone()));
     }
     let models = root.join(model.id);
     for file in model.files {
@@ -130,10 +131,9 @@ async fn fetch_all(root: &Path, progress: &mut impl FnMut(Fetched)) -> Result<()
         .await?;
     }
     if !runtime_here {
-        let zip = root.join(format!("{}.zip", runtime.rid));
-        let unpacked = unpack(&zip, runtime, &libraries);
+        let done = unpack(&zip, runtime, &libraries);
         let _ = fs::remove_file(&zip);
-        unpacked?;
+        done?;
     }
     Ok(())
 }
