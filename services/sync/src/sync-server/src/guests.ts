@@ -149,27 +149,25 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
     await askHub(env, user.id, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' })
   }
 }
+const guestsEnded = (ids: string): [table: string, sql: string][] => [
+  ['space_bookmarks', `delete from space_bookmarks where holder in (select 'guest:' || guest_id from (${ids}))`],
+  ['guests', `delete from guests where id in (${ids})`],
+]
+export const seatsEnded = (which: string): [table: string, sql: string][] => [
+  ...guestsEnded(`select guest_id from guest_members seat where ${which}
+    and not exists (select 1 from guest_members where guest_id = seat.guest_id and not (${which}))`),
+  ['guest_members', `delete from guest_members where ${which}`],
+]
 export function seatsGone(env: Env, which: string, ...values: readonly string[]): D1PreparedStatement[] {
-  const emptied = `select guest_id from guest_members seat where ${which}
-    and not exists (select 1 from guest_members where guest_id = seat.guest_id and not (${which}))`
-  return [
-    `delete from space_bookmarks where holder in (select 'guest:' || guest_id from (${emptied}))`,
-    `delete from guests where id in (${emptied})`,
-    `delete from guest_members where ${which}`,
-  ].map((sql) => env.DB.prepare(sql).bind(...values))
+  return seatsEnded(which).map(([, sql]) => env.DB.prepare(sql).bind(...values))
 }
 const WAITED_FOR = 30 * 24 * 60 * 60 * 1000
 export async function expireGuests(env: Env, at: number): Promise<number> {
-  const cutoff = at - WAITED_FOR
-  const waiting = await env.DB.prepare('delete from guest_members where joined_at is null and created_at < ?')
-    .bind(cutoff)
-    .run()
-  const nobody = await env.DB.prepare(
-    `delete from guests
-      where created_at < ?
-        and not exists (select 1 from guest_members where guest_id = guests.id)`,
-  )
-    .bind(cutoff)
-    .run()
-  return waiting.meta.changes + nobody.meta.changes
+  const ended = [
+    ...seatsEnded('joined_at is null and created_at < ?1'),
+    ...guestsEnded(`select id as guest_id from guests
+      where created_at < ?1 and not exists (select 1 from guest_members where guest_id = guests.id)`),
+  ]
+  const done = await env.DB.batch(ended.map(([, sql]) => env.DB.prepare(sql).bind(at - WAITED_FOR)))
+  return done.reduce((sum, one) => sum + one.meta.changes, 0)
 }

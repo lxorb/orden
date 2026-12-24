@@ -65,6 +65,7 @@ export {
   newGuest,
   presentGuest,
   renameGuest,
+  seatsEnded,
   seatsGone,
 } from './guests'
 export { type Camera, cameraIn, cameraOf } from './camera'

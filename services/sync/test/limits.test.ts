@@ -314,14 +314,20 @@ describe('how many people may be waiting on one space', () => {
   })
   test('lets the next person in once the waiting has run out', async () => {
     waiting(200, Date.now() - MONTH - 1000)
-    expect(await expireGuests(env, Date.now())).toBe(400)
+    expect(await expireGuests(env, Date.now())).toBe(200)
     expect((await knock('One more')).json.waiting).toBe(true)
   })
   test('and the guests nobody answered are nobody again', async () => {
     waiting(3, Date.now() - MONTH - 1000)
+    env.db.prepare("insert into guests (id, name, created_at) values ('placeless', 'Placeless', 1)").run()
+    env.db
+      .prepare(
+        "insert into space_bookmarks (space_id, holder, updated_at) values (?1, 'guest:guest-0', 1), (?1, 'guest:placeless', 1)",
+      )
+      .run(space)
     await expireGuests(env, Date.now())
-    const left = env.db.prepare('select count(*) as held from guests').get() as { held: number }
-    expect(left.held).toBe(0)
+    const left = env.db.prepare('select id from guests union all select holder from space_bookmarks').all()
+    expect(left).toEqual([])
   })
   test('keeps a guest who is in the space, however long ago they arrived', async () => {
     const long = Date.now() - 10 * MONTH

@@ -140,6 +140,13 @@ function seed(database: DatabaseSync, who: Person): void {
     who.guest,
   )
   run(
+    `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
+     values (?, ?, ?, 'read', 1, 1)`,
+    who.space,
+    who.guest,
+    who.note,
+  )
+  run(
     `insert into limits (scope, key, count, until) values
        ('ask', ?1, 1, 9e15), ('mail-to', ?2, 1, 9e15), ('waiting', ?3, 1, 9e15),
        ('guess-from', ?3 || ':203.0.113.9', 1, 9e15)`,
@@ -340,6 +347,11 @@ describe('deleting one of two accounts', () => {
     await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
     expect(theirs()).toEqual(before)
     expect(before.length).toBeGreaterThan(20)
+  })
+  test('takes along the guests who have a place nowhere else', async () => {
+    env.db.prepare('delete from guest_members where space_id = ?').run(STAYING.space)
+    await eraseAccount(env, { id: LEAVING.id, email: LEAVING.email, name: null, created_at: 1 })
+    expect(env.db.prepare('select id from guests').all()).toEqual([])
   })
   test('leaves its words in the other’s chat, and the last word in it nobody’s', async () => {
     env.db.prepare("update chats set last_by = 'user:' || ? where id = 'chat-' || ?").run(LEAVING.id, STAYING.id)
