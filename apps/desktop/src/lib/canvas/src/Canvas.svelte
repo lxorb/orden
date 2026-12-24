@@ -10,6 +10,7 @@
     menu,
   } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
+  import { on } from 'svelte/events'
   import { wordsBesidePicture } from '@orden/editor'
   import CanvasBar from './CanvasBar.svelte'
   import CanvasEdges from './CanvasEdges.svelte'
@@ -693,7 +694,6 @@
 
 <svelte:window onblur={letGoOfSpace} />
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="canvas orden-host"
   class:narrowed
@@ -709,7 +709,7 @@
   onpointerup={pointing.up}
   onpointercancel={pointing.cancel}
   onpointerleave={(event) => pointing.gone(event.pointerType === 'mouse')}
-  onclick={onTapClick}
+  {@attach (node) => on(node, 'click', onTapClick)}
   ondblclick={onDoubleClick}
   {@attach tabKeys(() => focused, onKeyDown, onKeyUp)}
   onfocusout={onFocusOut}

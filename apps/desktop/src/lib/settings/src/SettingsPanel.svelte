@@ -497,6 +497,7 @@
     {@const press = pressOf(field)}
     <svelte:element
       this={field.kind === 'text' && !field.font ? 'label' : 'div'}
+      role={field.kind === 'text' && !field.font ? undefined : 'presentation'}
       class="orden-setting setting"
       class:pressable={press}
       class:sliding={field.kind === 'slider'}
