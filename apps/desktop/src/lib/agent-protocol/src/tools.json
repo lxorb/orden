@@ -607,7 +607,7 @@
   },
   "write_note": {
     "scope": "notes.write",
-    "description": "Create a note, or replace its whole text. Over words a note already has it needs `if_rev`, the `rev` read_note gave, and lands as the smallest edit, one undo step; for part of a note use edit_note, for a picture add_picture. A picture linked by name is stored too; one not found refuses the write.",
+    "description": "Create a note, or replace its whole text. Over words a note already has it needs `if_rev`, the `rev` read_note gives with `include`, and lands as the smallest edit, one undo step; for part of a note use edit_note, for a picture add_picture. A picture linked by name is stored too; one not found refuses the write.",
     "inputSchema": {
       "type": "object",
       "properties": {

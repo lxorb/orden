@@ -14,8 +14,8 @@ use crate::verbs::{
 use crate::Caller;
 use orden_base::clock;
 use orden_base::paths::{
-    at_most, below, made, own_folders, placed, real, real_entry, relative_to, unnamed, Place,
-    Rooted, MOST_PICTURE,
+    at_most, below, made, opened_to_pour, own_folders, placed, real, real_entry, relative_to,
+    unnamed, Place, Rooted, MOST_PICTURE,
 };
 use orden_base::trees::trees_of;
 use orden_notes::notes::{bytes_over, held, read_at, removed_if, Nothing, Was, Wrote};
@@ -24,6 +24,7 @@ const MOST_READ: usize = 1_000_000;
 const MOST_LISTED: usize = 500;
 const MOST_WALKED: usize = 20_000;
 const MOST_SEARCHED: u64 = 2_000_000;
+const READ_FIRST: &str = "read it, then send the rev that gave as if_rev";
 const SKIPPED: [&str; 2] = [".git", "node_modules"];
 pub fn answer(app: &AppHandle, caller: &Caller, asked: &Files) -> Answer {
     Answer::of(allowed(app, caller, asked).and_then(|(path, to)| {
@@ -340,14 +341,14 @@ fn done(
     let mut out = FilesDone { path: path.display().to_string(), ..FilesDone::default() };
     match asked.op {
         FilesOp::Read => read(path, asked.base64, &mut out)?,
-        FilesOp::Write => written(path, &content(asked)?, asked.if_rev.clone())?,
+        FilesOp::Write => written(path, &content(asked)?, asked.if_rev.clone(), READ_FIRST)?,
         FilesOp::Append => {
             let (old, rev) = match read_at(path, held) {
                 Ok(((old, rev), _)) => (old.ok_or("it is too large to add to")?, Some(rev)),
                 Err(why) if why.kind() == ErrorKind::NotFound => (Vec::new(), None),
                 Err(why) => return Err(format!("{}: {why}", path.display())),
             };
-            written(path, &[old, content(asked)?].concat(), rev)?;
+            written(path, &[old, content(asked)?].concat(), rev, "add to it again")?;
         }
         FilesOp::List => list(path, &mut out)?,
         FilesOp::Stat => out.entries.push(entry(path)?),
@@ -391,16 +392,16 @@ fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<(), String> {
     }
     let failing = |why| format!("{}: {why}", path.display());
     let ((whole, rev), _) = read_at(path, held).map_err(failing)?;
-    let whole = whole.filter(|bytes| bytes.len() <= MOST_READ);
-    (out.truncated, out.rev) = (whole.is_none(), whole.is_some().then_some(rev));
-    let bytes = whole.map_or_else(|| start_of(path), Ok).map_err(failing)?;
+    let mut bytes = whole.map_or_else(|| start_of(path), Ok).map_err(failing)?;
+    (out.truncated, out.rev) = (bytes.len() > MOST_READ, Some(rev));
+    bytes.truncate(MOST_READ);
     let text = std::str::from_utf8(&bytes).ok().filter(|_| !base64);
     out.base64 = text.is_none();
     out.content = Some(text.map_or_else(|| STANDARD.encode(&bytes), str::to_owned));
     Ok(())
 }
 fn start_of(path: &Path) -> std::io::Result<Vec<u8>> {
-    let mut bytes = vec![0; MOST_READ];
+    let mut bytes = vec![0; MOST_READ + 1];
     fs::File::open(path)?.read_exact(&mut bytes)?;
     Ok(bytes)
 }
@@ -435,25 +436,26 @@ fn room_at(to: &Path) -> Result<(), String> {
 fn read_as(rev: Option<String>) -> Was {
     rev.map_or(Was::Nothing(Nothing::None), |rev| Was::Read { token: Some(rev) })
 }
-fn landed<T>(path: &Path, wrote: &Wrote<T>) -> Result<(), String> {
+fn landed<T>(path: &Path, wrote: &Wrote<T>, then: &str) -> Result<(), String> {
     if matches!(wrote, Wrote::Landed(_)) {
         return Ok(());
     }
-    let now = read_at(path, held)
-        .map_or_else(|why| why.to_string(), |((_, rev), _)| format!("rev {rev}"));
     Err(format!(
-        "{} is not what this call has read, so it was left as it is: read it, then send its rev as if_rev. It is now: {now}",
+        "{} is not what this call has read, so it was left as it is: {then}",
         path.display()
     ))
 }
-fn written(path: &Path, bytes: &[u8], rev: Option<String>) -> Result<(), String> {
+fn written(path: &Path, bytes: &[u8], rev: Option<String>, then: &str) -> Result<(), String> {
     path.parent().map_or(Ok(()), made)?;
     let shown = path.display().to_string();
-    landed(path, &bytes_over(path, &shown, bytes, Some(&read_as(rev)), held)?)
+    if path.exists() && opened_to_pour(path).is_none() {
+        return Err(format!("{shown} may not be written to"));
+    }
+    landed(path, &bytes_over(path, &shown, bytes, Some(&read_as(rev)), held)?, then)
 }
 fn deleted(path: &Path, rev: Option<String>) -> Result<(), String> {
     if path.is_file() {
-        return landed(path, &removed_if(path, &read_as(rev), held)?);
+        return landed(path, &removed_if(path, &read_as(rev), held)?, READ_FIRST);
     }
     orden_base::carry::delete(path).map_err(|why| format!("{}: {why}", path.display()))
 }
@@ -742,7 +744,7 @@ mod tests {
         for op in [FilesOp::Write, FilesOp::Delete] {
             for rev in [None, old.clone()] {
                 let why = run(op, "mine", rev).expect_err("not read");
-                assert!(why.contains(&read().expect("a rev")), "{why}");
+                assert!(!why.contains(&read().expect("a rev")), "{why}");
                 holds("first and theirs");
             }
         }
@@ -752,10 +754,21 @@ mod tests {
         holds("mine");
         orden_base::paths::put(&path, "a".repeat(MOST_READ + 1)).expect("large");
         let part = run(FilesOp::Read, "", None).expect("read");
-        assert!(part.truncated && part.rev.is_none());
-        orden_base::paths::put(&path, "small").expect("small");
-        run(FilesOp::Delete, "", read()).expect("deleted");
+        assert_eq!(
+            (part.truncated, part.content.map(|words| words.len())),
+            (true, Some(MOST_READ))
+        );
+        run(FilesOp::Delete, "", part.rev).expect("deleted");
         assert!(!path.exists());
+        orden_base::paths::put(&path, "kept").expect("kept");
+        let mut only_read = fs::metadata(&path).expect("there").permissions();
+        only_read.set_readonly(true);
+        fs::set_permissions(&path, only_read).expect("read-only");
+        assert!(
+            run(FilesOp::Append, " no", None).is_err()
+                && run(FilesOp::Write, "no", read()).is_err()
+        );
+        holds("kept");
     }
     #[test]
     fn a_search_finds_by_name_and_by_words_and_a_watch_what_changed() {

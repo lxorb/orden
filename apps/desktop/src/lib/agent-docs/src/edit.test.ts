@@ -270,9 +270,9 @@ describe('an edit to a closed note', () => {
     await writeNote(desk, anAgent(), LOG, 'one', revOf(''))
     disk.set('/space/log.md', 'one and theirs')
     const over = (rev: string) => writeNote(desk, anAgent(), LOG, 'mine', rev)
-    const now = expect.stringContaining(revOf('one and theirs')) as string
+    const unsaid = expect.not.stringContaining(revOf('one and theirs')) as string
     for (const rev of [revOf(''), revOf('one')]) {
-      await expect(over(rev)).rejects.toMatchObject({ code: 'rev_changed', message: now })
+      await expect(over(rev)).rejects.toMatchObject({ code: 'rev_changed', message: unsaid })
     }
     expect(fileOf('log.md')).toBe('one and theirs')
     await over(revOf('one and theirs'))
