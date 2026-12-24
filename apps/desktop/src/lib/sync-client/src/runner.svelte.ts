@@ -38,7 +38,7 @@ import { isDesktop, isNative, joinPath, amend, spacePairing, stored, waited, wor
 import { appWorld, lettingGo, readingFor, type Telling } from './app-world'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import type { Watched } from './watching'
-import { rooms } from '../../collab/src/api'
+import { rooms, whoHere } from '../../collab/src/api'
 import { theme } from '../../theme/src/api'
 import * as Y from 'yjs'
 import { asking, type Held, type HeldAnswer, unsyncedToast } from './asking.svelte'
@@ -52,7 +52,6 @@ import {
   meetWords,
   type PlaneJoin,
 } from './binding'
-import { carry, uncarry, whoHere } from './carry'
 import { type Apart, type Joined, Mirrors } from './mirrors'
 import { LiveRelay } from './relay'
 import { kindOfName } from './create'
@@ -483,8 +482,7 @@ class Runner {
   }
   private async letGo(keepLead = false, overtaken: () => boolean = () => false): Promise<void> {
     for (const stop of this.stops.splice(0)) stop()
-    for (const key of this.carried) uncarry(key)
-    this.carried.clear()
+    for (const key of this.bound.keys()) rooms.letGo(key)
     this.full.clear()
     usage.syncFull(false)
     for (const one of this.bound.values()) one.part()
@@ -1742,20 +1740,19 @@ class Runner {
     }
     for (const [key, one] of this.bound) {
       if (wanted.get(key)?.id === one.id && stands(engine, one)) continue
-      uncarry(key)
-      this.carried.delete(key)
+      rooms.letGo(key)
       one.part()
       this.bound.delete(key)
     }
     for (const [key, one] of wanted) {
       if (this.bound.has(key)) {
-        if (!this.carried.has(key)) this.enter(engine, key, one.id, one.on)
+        if (!rooms.has(key)) this.enter(engine, key, one.id, one.on)
         continue
       }
       const holds = () => this.current === engine
       const again = () => {
-        uncarry(key)
-        this.carried.delete(key)
+        if (!this.bound.has(key)) return
+        rooms.letGo(key)
         this.enter(engine, key, one.id, one.on)
         this.relay.follow((id) => this.liveOf(engine, id))
       }
@@ -1764,7 +1761,7 @@ class Runner {
           ? this.relayHold(engine, one.id, holds, again)
           : 'note' in one.on
             ? attach(engine, one.id, one.on.note, holds, again, () => {
-                rooms.carried.get(key)?.shown?.()
+                rooms.shown(key)
                 this.mirrors.free(one.id)
               })
             : attachPlane(engine, one.id, one.on.surface, holds, again)
@@ -1789,7 +1786,7 @@ class Runner {
       })
       this.enter(engine, key, one.id, one.on)
     }
-    this.relay.roomsHeld(new Set([...this.bound].flatMap(([key, one]) => (this.carried.has(key) ? [one.id] : []))))
+    this.relay.roomsHeld(new Set([...this.bound].flatMap(([key, one]) => (rooms.has(key) ? [one.id] : []))))
     this.relay.follow((id) => this.liveOf(engine, id))
   }
   private readonly told = new Set<string>()
@@ -1805,7 +1802,6 @@ class Runner {
     this.said.set(key, why)
     log('info', `live: ${path.split(/[\\/]/).pop() ?? path} stays out of its room - ${why} (${path})`)
   }
-  private readonly carried = new Set<string>()
   private enter(engine: Engine, key: string, id: string, on: On) {
     const core = engine.core
     const doc = core.docs.get(id)
@@ -1827,16 +1823,11 @@ class Runner {
       return
     }
     this.said.delete(key)
-    this.carried.add(key)
-    const room = carry(key, {
+    const room = rooms.carry(key, {
       noteId: id,
       on,
       holds: () => this.bound.get(key)?.bound() ?? true,
-      gone: () => {
-        this.carried.delete(key)
-        this.kick(space.id)
-      },
-      held: () => this.carried.delete(key),
+      gone: () => this.kick(space.id),
       carrying: {
         doc: doc.live,
         device: core.device,
@@ -1857,13 +1848,13 @@ class Runner {
     void room.then(
       (entered) => {
         const plane = this.bound.get(key)?.plane
-        if (plane && entered?.hand) plane.hand = entered.hand.bind(entered)
+        if (plane && entered?.hand) plane.hand = entered.hand
         if (entered?.awareness && this.current === engine) {
           this.relay.roomCame(id, entered.awareness)
           this.relay.follow((one) => this.liveOf(engine, one))
         }
       },
-      () => this.carried.delete(key),
+      () => undefined,
     )
   }
 }

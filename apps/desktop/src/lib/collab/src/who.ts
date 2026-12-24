@@ -1,6 +1,7 @@
 import { account } from '../../accounts/src/api'
 import { ACCENTS, accentIdFor } from '../../theme/src/api'
 import { keep, storedText, isNative, platform, appleHandheld } from '../../platform/src/api'
+import type { Who } from '../../collab-rooms/src/api'
 import { browserName } from './browser'
 
 const KEY = 'orden:device-colour'
@@ -15,7 +16,7 @@ export function deviceName(browser: string): string {
   if (platform() === 'ios') return appleHandheld()
   return NAMES[platform()] ?? browser
 }
-export function personName(): string | undefined {
+function personName(): string | undefined {
   return account.name ?? undefined
 }
 export function personFace(): {
@@ -35,4 +36,7 @@ export function deviceAccent(): string {
   const picked = ACCENTS[Math.floor(Math.random() * ACCENTS.length)]?.id ?? ACCENTS[0]?.id ?? ''
   keep(KEY, picked)
   return picked
+}
+export function whoHere(accent = deviceAccent()): Who {
+  return { name: deviceName('Browser'), accent, person: personName(), ...personFace() }
 }

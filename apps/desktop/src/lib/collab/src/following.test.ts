@@ -15,11 +15,8 @@ vi.mock('../../collab-rooms/src/socket', async () => ({
   RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
 }))
 vi.mock('./who', () => ({
-  deviceName: () => 'Windows',
-  deviceAccent: () => 'blue',
   ownAccent: () => 'blue',
-  personName: () => undefined,
-  personFace: () => ({}),
+  whoHere: (accent: string) => ({ name: 'Windows', accent }),
 }))
 let ended = false
 const session = vi.hoisted(() => ({ signIn: null as SyncSignIn | null, name: null, rechecked: 0, listed: 0 }))

@@ -365,16 +365,16 @@ describe('a note open in the engine’s window', () => {
       Object.assign(account, { token: null })
     })
     Object.assign(account, { token: 'first' })
-    const looked = vi.spyOn(rooms.carried, 'has').mockImplementationOnce(() => {
+    const reached = vi.spyOn(rooms, 'reach').mockImplementationOnce(() => {
       Object.assign(account, { token: 'renewed' })
-      return false
+      return Promise.resolve()
     })
     await runner.passNow()
-    await vi.waitFor(() => expect(looked.mock.calls.length).toBeGreaterThan(1))
-    looked.mockRestore()
-    expect(rooms.carried.has('k')).toBe(false)
+    await vi.waitFor(() => expect(reached).toHaveBeenCalled())
+    await vi.waitFor(() => expect(rooms.has('k')).toBe(false))
+    reached.mockRestore()
     await runner.passNow()
-    await vi.waitFor(() => expect(rooms.carried.has('k')).toBe(true))
+    await vi.waitFor(() => expect(rooms.has('k')).toBe(true))
   })
   test('is attached by the engine that follows one stopped while its attach ran', async () => {
     let release: () => void = () => undefined
