@@ -1,4 +1,3 @@
-import { sharedEnd, sharedStart } from '@orden/markdown/edits'
 import { metMatter } from '@orden/markdown/matter'
 import { coder, inCommon, linesOf, type Pair } from '@orden/rooms/diff'
 import { HELD_WHOLE } from './merge3'
@@ -206,11 +205,9 @@ function movedOnce(base: Pieces, one: Side, other: Side): void {
     }
   }
 }
-const OPENING = /^\s*(?:(?:>|#+|[-*+]|\d+[.)]|\[.\])\s+)*(?=\S)/
-function says(was: string, now: string): boolean {
-  const [had, has] = [was, now.replace(OPENING, '')].map((line) => read(tokens(line)).pieces) as [Pieces, Pieces]
-  return alike(had, has).length < has.length
-}
+const OPENING = /^\s*(?:(?:>|#+|[-*+]|\d+[.)]|\[.\])(?:\s+|$))*/
+const content = (line: string) => line.replace(OPENING, '').replace(/\s+/g, '')
+const says = (was: string, now: string) => (content(now) ? content(now) !== content(was) : !was.includes(now.trim()))
 function merged(level: Level, base: string, local: string, remote: string): string {
   const [was, near, far] = [base, local, remote].map((text) => read(level.split(text))) as [Read, Read, Read]
   const [one, other] = [sideOf(was.pieces, level, near, far), sideOf(was.pieces, level, far, near)]
@@ -222,6 +219,31 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     said += (said && level.between(last, piece)) + piece.text
     last = piece.text
   }
+  const joined = (at: number, left: string, right: string): string => {
+    const gone = (place: number) => place in was.pieces && !one.held.has(place) && !other.held.has(place)
+    let [from, to] = [at, at]
+    while (level.rows && gone(from - 1)) from--
+    while (level.rows && gone(to + 1)) to++
+    const [mine, theirs] = [new Set(tokens(left)), new Set(tokens(right))]
+    const both = (token: string) => lettersIn(token) && mine.has(token) && theirs.has(token)
+    const taken = was.pieces.slice(from, to + 1).map(({ text }, index) => {
+      return from + index === at ? text : tokens(text).filter(both).join(' ')
+    })
+    return taken.filter(Boolean).join(' ')
+  }
+  const carried = (at: number, { text }: Piece, { held, added }: Side): string => {
+    let [from, to] = [at - 1, at + 1]
+    while (from >= 0 && !held.has(from)) from--
+    while (to < was.pieces.length && !held.has(to)) to++
+    const wrote = [from, to].map((place) => level.both(was.pieces[place]?.text ?? '', held.get(place)?.text ?? '', ''))
+    const beside = [wrote[0], ...added.flatMap((one) => (one.after === from ? [one.text] : [])), wrote[1]].join(' ')
+    const [old, now] = [text, beside].map((line) => read(tokens(line)).pieces) as [Pieces, Pieces]
+    const met = new Set(alike(old, now).map(([place]) => place))
+    const own = [...old.keys()].filter((place) => lettersIn(old[place]?.text ?? ''))
+    const cut = own.map((place) => met.has(place))
+    const [first, last] = [cut.indexOf(false), cut.lastIndexOf(false)]
+    return own.flatMap((place, at) => (at < first || at > last ? [old[place]?.text] : [])).join(' ')
+  }
   let [mine, theirs]: [Added[], Added[]] = [[], []]
   let [here, there] = [0, 0]
   for (let at = 0; at <= was.pieces.length; at++) {
@@ -230,7 +252,8 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     const [piece, left, right] = [was.pieces[at], one.held.get(at), other.held.get(at)]
     if (piece && !(left && right)) {
       const edited = left ?? right
-      const text = edited && says(piece.text, edited.text) && edited.text
+      const text =
+        edited && says(piece.text, edited.text) && level.both(carried(at, piece, left ? other : one), edited.text, '')
       if (text) (left ? mine : theirs).push({ gap: edited.gap, text, after: at - 1, before: at, sticks: 0 })
       else blank += more(piece.gap, edited?.gap)
       continue
@@ -248,7 +271,7 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     else
       say({
         gap,
-        text: right.text === text ? left.text : level.both(text, left.text, right.text),
+        text: right.text === text ? left.text : level.both(joined(at, left.text, right.text), left.text, right.text),
       })
   }
   const around = (which: 'lead' | 'tail') =>
@@ -320,13 +343,9 @@ function heldIn(some: string, other: string): boolean {
   }
   return false
 }
-function mended(one: string, other: string): boolean {
-  const front = sharedStart(one, other)
-  return 2 * (front + sharedEnd(one, other, front)) >= Math.max(one.length, other.length)
-}
 function goesOn(was: string, now: string): boolean {
   const [before, after] = [was, now].map((line) => tokens(line).filter(lettersIn)) as [string[], string[]]
-  return !before.length || !after.length || after.some((token) => before.some((was) => mended(was, token)))
+  return !before.length || !after.length || after.some((token) => before.includes(token))
 }
 const lines: Level = {
   split: linesOf,
@@ -351,132 +370,9 @@ const lines: Level = {
   both: (...sides) => merged(words, ...sides),
   between: (_, { gap }) => `\n${gap ?? ''}`,
 }
-const FOLD = '\v'
-const FOLDED = /\v([\u2028\u2029]*)/g
-const numbered = (at: number) => FOLD + at.toString(2).replace(/0/g, '\u2028').replace(/1/g, '\u2029')
-interface Share {
-  row: number
-  own: number
-  from: number
-  letters: number
-}
-function shares(rows: readonly string[], others: readonly string[]): readonly Share[] {
-  const written = (lines: readonly string[]) =>
-    lines.flatMap((line, row) => (lettersOf(tokens(line)) ? [{ gap: null, text: line.trimEnd(), row }] : []))
-  const [mine, theirs] = [written(rows), written(others)]
-  const [known, seen] = [new Set(theirs.map(({ text }) => text)), new Set(mine.map(({ text }) => text))]
-  const words = (lines: typeof mine, there: ReadonlySet<string>) =>
-    lines.flatMap(({ text, row }) =>
-      there.has(text)
-        ? []
-        : tokens(text).flatMap((one, at) => (lettersIn(one) ? [{ gap: null, text: one, row, at }] : [])),
-    )
-  const out: Share[] = []
-  let [at, there] = [0, 0]
-  for (const [to, until] of [...alike(mine, theirs), [mine.length, theirs.length] as const]) {
-    const [left, right] = [words(mine.slice(at, to), known), words(theirs.slice(there, until), seen)]
-    const held = new Map<string, Share>()
-    for (const [one, other] of alike(left, right)) {
-      const [row, own] = [left[one]?.row ?? 0, right[other]?.row ?? 0]
-      const { from, letters } = held.get(`${row} ${own}`) ?? { from: right[other]?.at ?? 0, letters: 0 }
-      held.set(`${row} ${own}`, { row, own, from, letters: letters + (left[one]?.text.length ?? 0) })
-    }
-    for (const share of held.values()) {
-      const least = Math.min(lettersOf(tokens(rows[share.row] ?? '')), lettersOf(tokens(others[share.own] ?? '')))
-      if (share.letters * 3 >= least) out.push(share)
-    }
-    const [one, other] = [mine[to], theirs[until]]
-    if (one && other) out.push({ row: one.row, own: other.row, from: 0, letters: lettersOf(tokens(one.text)) })
-    ;[at, there] = [to + 1, until + 1]
-  }
-  return out
-}
-function folded(rows: readonly string[], owners: ReadonlyMap<number, number>, breaks: string[]): string {
-  const next = rows.map((_, row) => owners.get(row) ?? -1)
-  for (let row = rows.length - 2; row >= 0; row--) if (next[row] === -1) next[row] = next[row + 1] ?? -1
-  let [out, gap, last] = ['', '', -1]
-  for (const [row, line] of rows.entries()) {
-    const body = line.trimEnd()
-    if (body) {
-      const owner = next[row] === last ? last : (owners.get(row) ?? -1)
-      const start = owner >= 0 && owner === last ? (OPENING.exec(body)?.[0].length ?? 0) : -1
-      const by = gap + body.slice(0, Math.max(start, 0))
-      if (start >= 0 && !breaks.includes(by)) breaks.push(by)
-      out += start < 0 ? gap + body : numbered(breaks.indexOf(by)) + body.slice(start)
-      gap = ''
-      last = owner
-    }
-    gap += line.slice(body.length)
-  }
-  return out + gap
-}
-function partedAt(line: string, places: ReadonlyMap<number, string> = new Map()): string {
-  return tokens(line).reduce((out, token, at, all) => {
-    const opening = places.get(at)
-    if (opening === undefined) return out + token
-    const has = all.slice(at).join('').startsWith(opening)
-    return `${out.trimEnd()}\n${has ? '' : opening}${token}`
-  }, '')
-}
 export function mergedOn(base: string, local: string, remote: string): string {
   if (local === base || local === remote) return remote
   if (remote === base) return local
-  if (!(base + local + remote).includes(FOLD)) {
-    const [rows, ...sides] = [linesOf(base), linesOf(local), linesOf(remote)]
-    const kept = sides.map((side) => shares(rows, side))
-    const upTo = rows.map((_, row) => row)
-    for (const [one, pairs] of kept.entries()) {
-      const there = sides[1 - one] ?? []
-      const across = (kept[1 - one] ?? []).map(({ row, own }) => [row, own] as const)
-      const [ends, starts] = [new Map(across), new Map([...across].reverse())]
-      const wroteBetween = (from: number, to: number) => {
-        const [start, end] = [ends.get(from), starts.get(to)]
-        if (start === undefined || end === undefined) return false
-        const middle = new Set(rows.slice(from + 1, to))
-        return there.slice(start + 1, end).some((line) => !middle.has(line) && lettersOf(tokens(line)))
-      }
-      const before = new Map<number, number>()
-      const known = new Map<number, number>()
-      for (const { own, letters } of pairs) known.set(own, (known.get(own) ?? 0) + letters)
-      const wroteIn = (row: number) => there[ends.get(row) ?? -1]?.trimEnd() !== rows[row]?.trimEnd()
-      const joined = new Map<number, Map<number, string>>()
-      for (const { row, own, from: at } of pairs) {
-        const from = before.get(own) ?? row
-        before.set(own, row)
-        if (from === row) continue
-        if (!wroteBetween(from, row)) for (let on = from; on < row; on++) upTo[on] = Math.max(upTo[on] ?? on, row)
-        else if (
-          wroteIn(from) &&
-          !/^\s*\|/.test(rows[row] ?? '') &&
-          known.get(own) === lettersOf(tokens(sides[one]?.[own] ?? ''))
-        )
-          joined.set(
-            own,
-            (joined.get(own) ?? new Map<number, string>()).set(at, OPENING.exec(rows[row] ?? '')?.[0] ?? ''),
-          )
-      }
-      if (joined.size) {
-        const text = (sides[one] ?? []).map((line, own) => partedAt(line, joined.get(own))).join('')
-        return one ? mergedOn(base, local, text) : mergedOn(base, text, remote)
-      }
-    }
-    const group: number[] = []
-    let [end, start] = [-1, -1]
-    for (const [row, last] of upTo.entries()) {
-      if (row > end) start = row
-      group.push(start)
-      end = Math.max(end, last)
-    }
-    const breaks: string[] = []
-    const was = folded(rows, new Map(group.entries()), breaks)
-    const [mine = '', theirs = ''] = sides.map((side, one) => {
-      const owners = new Map((kept[one] ?? []).map(({ row, own }) => [own, group[row] ?? -1]))
-      return folded(side, owners, breaks)
-    })
-    const whole = (_: string, at: string) =>
-      breaks[parseInt(at.replaceAll('\u2028', '0').replaceAll('\u2029', '1'), 2)] ?? ''
-    if (breaks.length) return mergedOn(was, mine, theirs).replace(FOLDED, whole)
-  }
   const both = (...cells: [string, string, string]) => merged(words, ...cells)
   const { text, ends } = metMatter(base, remote, local) ?? { text: '', ends: { base: 0, older: 0, newer: 0 } }
   const body = [base.slice(ends.base), local.slice(ends.newer), remote.slice(ends.older)] as const
