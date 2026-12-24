@@ -9,7 +9,7 @@ import { accountHolds, mergedRow } from './one-place'
 import { keptAnew, keptUnsent } from './own-vault'
 import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
-import { historyUnder, holdsAll, keptUnder, openedRow, openedVault, tombstoneOf, versionsOf } from './rows'
+import { historyUnder, holdsAll, keptUnder, openedRow, openedVault, replacedIn, tombstoneOf, versionsOf } from './rows'
 import type { Landed } from './sync'
 import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, saidOf, STALE, TAKEN } from './sync'
 import type { Exchange, SyncWorld } from './sync-world'
@@ -202,7 +202,9 @@ async function mergedItem(world: Exchange, sent: ItemRow, theirs: WireItem, at: 
     const other = { ...yours, at: current.at, body: current.body }
     const rev = (isMoved ? now.rev : current.rev) + 1
     const row = await mergedRow(box, sent.id, rev, envelope, isMoved ? [mine, other] : [other, mine])
-    const versions = await versionsOf(rows, box.key, sent, lost ? [lost === 'mine' ? mine : other] : [])
+    const kept = replacedIn(envelope, mine)
+    if (lost === 'theirs') kept.push(other)
+    const versions = await versionsOf(rows, box.key, sent, kept)
     const meta = itemBaseMeta(at.vault, at.id, baseOf(current))
     return { change: { items: [row], versions, meta }, answer: 'again' }
   })

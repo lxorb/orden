@@ -133,6 +133,9 @@ export async function versionsOf(
     }),
   )
 }
+export function replacedIn<T extends { envelope: Envelope }>(next: Envelope, was: T): T[] {
+  return same(was.envelope.content, next.content) ? [] : [was]
+}
 export async function replacedVersion(
   rows: DeviceRows,
   { key }: HeldVault,
@@ -142,8 +145,9 @@ export async function replacedVersion(
 ): Promise<VersionRow[]> {
   const old = (await openedRow(key, was)) ?? (await openedRow(before, was))
   const next = await openedRow(key, now)
-  if (!old || (next && same(old.envelope.content, next.envelope.content))) return []
-  return await versionsOf(rows, key, was, [{ ...old, at: was.at }])
+  if (!old) return []
+  const kept = { ...old, at: was.at }
+  return await versionsOf(rows, key, was, next ? replacedIn(next.envelope, kept) : [kept])
 }
 export async function replacedKept(rows: DeviceRows, held: Held): Promise<Change> {
   const versions: VersionRow[] = []

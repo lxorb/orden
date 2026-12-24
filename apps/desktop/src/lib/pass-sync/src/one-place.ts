@@ -6,7 +6,7 @@ import { mergedEnvelope, same } from './merge'
 import { keptAsOwn } from './own-vault'
 import type { Held, HeldItem, HeldVault } from './rows'
 import { envelopeOf, heldVault, historyUnder, holdsAll, nextRevOf, openedRow } from './rows'
-import { pendingRow, tombstoneOf, versionsOf } from './rows'
+import { pendingRow, replacedIn, tombstoneOf, versionsOf } from './rows'
 import { isOwn } from './share-rules'
 import type { Exchange } from './sync-world'
 import { itemBaseOf, type ItemBase } from './synced'
@@ -52,7 +52,7 @@ async function met(world: Exchange, held: Held, into: HeldItem, from: HeldItem):
   const isWhole = same(envelope, mine.envelope)
   const ends = isWhole || unsent
   const kept = ends ? await historyUnder(rows, old.key, from.row, into.key) : []
-  if (lost === 'mine') kept.push(mine)
+  kept.push(...replacedIn(envelope, mine))
   if (lost === 'theirs' && ends) kept.push(theirs)
   const merged = isWhole ? [] : [await mergedRow(box, into.row.id, into.row.rev + 1, envelope, [mine, theirs])]
   return {

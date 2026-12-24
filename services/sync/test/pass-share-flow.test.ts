@@ -198,6 +198,20 @@ describe('sharing a vault', () => {
     await synced(b, bob)
     expect(b.item(id).attachments.map((one) => one.id)).toEqual([file.id])
   })
+  test('a password others replace while this device has something unsent stays in its history', async () => {
+    const { a, id, vault } = await family()
+    const again = new k.TestDevice(FAST)
+    await synced(again, ada)
+    expect(await again.unlock(PASSWORD)).toBe(true)
+    await synced(again, ada)
+    const next = { password: 'two' } as Login
+    await a.change(id, (one) => ({ ...one, content: { ...one.content, ...next }, modified: one.modified + 1 }))
+    await synced(a, ada)
+    await again.change(id, (one) => ({ ...one, pinned: true }))
+    expect(await synced(again, ada)).toBe('synced')
+    expect(again.item(id)).toMatchObject({ pinned: true, content: { password: 'two' } })
+    expect(again.rows.versionRows.filter((one) => one.vault === vault && one.id === id)).toHaveLength(1)
+  })
   test('an item moved, changed and moved back while the account does not answer is the same on all devices', async () => {
     const { a, id, vault } = await family()
     const own = a.vaults.find((one) => one.name === 'Personal')!.id
