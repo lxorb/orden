@@ -45,7 +45,3 @@ export function renamedIn(listed: readonly string[], from: string, to: string): 
   }
   return out
 }
-export function withoutName(listed: readonly string[], name: string): string[] | null {
-  if (!listed.includes(name)) return null
-  return listed.filter((one) => one !== name)
-}

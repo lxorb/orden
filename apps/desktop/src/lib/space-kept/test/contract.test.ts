@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   Archive,
   ArchivedSpaces,
-  Bookmarks,
   DEEPEST,
   Excluded,
   FolderIcons,
@@ -62,7 +61,7 @@ describe('what a space keeps beside its files', () => {
     archive.change('/s', ['Work'], [])
     expect(archive.has('/s/Work/Plan.md')).toBe(true)
     expect(archive.has('/s/Workshop.md')).toBe(false)
-    archive.moved('/s/Work', '/s/Old/Work')
+    archive.moved('/s/Work', '/s/Old/Work', '/s')
     await vi.waitFor(() => expect([...archive.keysOf('/s')]).toEqual(['Old/Work']))
     archive.forget('/s')
     expect(archive.of('/s')).toEqual({})
@@ -138,12 +137,6 @@ describe('what another window keeps', () => {
       'Mine.md': { icon: 'rocket' },
       'Theirs.md': { icon: 'star' },
     })
-  })
-  test('the bookmarks of a space stay when the space goes, for when it comes back', () => {
-    const bookmarks = new Bookmarks(() => '/s')
-    bookmarks.toggle(bookmarks.forSearch('plan'))
-    bookmarks.forget()
-    expect(new Bookmarks(() => '/s').list).toHaveLength(1)
   })
 })
 describe('a map the account is still to be told', () => {

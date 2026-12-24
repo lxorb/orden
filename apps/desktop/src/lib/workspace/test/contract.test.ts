@@ -695,7 +695,7 @@ describe('the spaces every window shares', () => {
       workspace.changeSpaces(() => [{ ...NOTES }])
       workspace.changeSpaces(() => [{ ...NOTES }, { ...AGAIN }])
       listed = [NOTES, AGAIN, BACK]
-      await workspace.spaceCameBack(FRESH.root, BACK.root)
+      await workspace.spaceCameBack(FRESH.root, BACK.root, 'trashed')
       expect(workspace.spaces.map((one) => [one.id, one.root])).toEqual([
         [NOTES.id, NOTES.root],
         [AGAIN.id, AGAIN.root],

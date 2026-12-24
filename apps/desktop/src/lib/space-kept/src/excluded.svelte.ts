@@ -1,5 +1,5 @@
-import { insideItsSpace, isString, listTurned, movedTo, relativeTo, samePath, within } from '../../platform/src/api'
-import { carried, moving } from '../../file-ops/src/api'
+import { insideItsSpace, isString, listTurned, relativeTo, samePath, stringList, within } from '../../platform/src/api'
+import { landed } from '../../file-ops/src/api'
 import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
@@ -20,16 +20,7 @@ interface Paths {
 function under(path: string, excluded: string, root?: string): boolean {
   return !!excluded && within(excluded, path, root) !== null
 }
-function leftOut(paths: string[], more: readonly string[], root: string): string[] {
-  let held = paths
-  for (const at of more) {
-    if (held.length >= MOST_EXCLUDED) break
-    if (held.some((one) => under(at, one, root))) continue
-    held = [...held.filter((one) => !under(one, at, root)), at]
-  }
-  return held
-}
-export class Excluded extends SharedBySpace<Paths> {
+export class Excluded extends SharedBySpace<Paths, string[]> {
   constructor(private readonly root: () => string | null) {
     super(
       STORAGE_KEY,
@@ -41,6 +32,16 @@ export class Excluded extends SharedBySpace<Paths> {
         }),
         same: (one, other) =>
           one.paths.length === other.paths.length && one.paths.every((path, at) => path === other.paths[at]),
+      },
+      {
+        read: stringList,
+        cut: ({ paths }, at, root) => {
+          const went = paths.flatMap((path) => within(at, path, root) ?? [])
+          return went.length ? { left: { paths: paths.filter((path) => !under(path, at, root)) }, went } : null
+        },
+        lay: ({ paths }, at, went) => ({
+          paths: excludedPaths([...paths, ...went.map((rest) => landed(at, rest))]),
+        }),
       },
     )
   }
@@ -71,36 +72,11 @@ export class Excluded extends SharedBySpace<Paths> {
     const at = relativeTo(root, path)
     if (!insideItsSpace(at)) return
     const back = this.names(path)
-    this.mine(root, ({ paths }) => ({
-      paths: back ? paths.filter((one) => !samePath(one, at, root)) : leftOut(paths, [at], root),
-    }))
-  }
-  moved(from: string, to: string, root = this.root(), into: string | null = root) {
-    if (root === null || from === to) return
-    const move = moving(from, to, root, into)
-    const { was, now } = move
-    if (!was) return
-    if (!move.across) {
-      this.mine(root, ({ paths }) => ({ paths: paths.map((one) => movedTo(one, was, now ?? '', root) ?? one) }))
-      return
-    }
-    let gone: string[] = []
     this.mine(root, ({ paths }) => {
-      const { left, went } = carried(
-        paths,
-        move,
-        (one) => one,
-        (_, path) => path,
-      )
-      gone = went
-      return { paths: left }
+      if (back) return { paths: paths.filter((one) => !samePath(one, at, root)) }
+      if (paths.length >= MOST_EXCLUDED || paths.some((one) => under(at, one, root))) return {}
+      return { paths: [...paths.filter((one) => !under(one, at, root)), at] }
     })
-    this.mine(move.there, ({ paths }) => ({ paths: leftOut(paths, gone, move.there) }))
-  }
-  gone(path: string, root = this.root()) {
-    if (root === null) return
-    const at = relativeTo(root, path)
-    this.mine(root, ({ paths }) => ({ paths: paths.filter((one) => !under(one, at, root)) }))
   }
   adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
     void this.meets(root, { excluded: theirs }, accountId, readOnly)

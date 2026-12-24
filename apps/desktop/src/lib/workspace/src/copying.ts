@@ -107,8 +107,9 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> 
       return true
     }).catch(() => false))
   if (own && renamed) {
-    ws.itemMeta.moved(own.from, own.to)
-    ws.protection.moved(own.from, own.to, ws.rootHolding(own.to))
+    const root = ws.rootHolding(own.to)
+    ws.itemMeta.moved(own.from, own.to, root)
+    ws.protection.moved(own.from, own.to, root)
   }
   await ws.fileCame(path, entry.is_dir ? 'folder' : 'file', null)
 }

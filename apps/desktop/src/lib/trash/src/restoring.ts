@@ -34,8 +34,7 @@ export async function restored(item: TrashItem, me: SignIn | null): Promise<void
     const back = await outOfTrash(item)
     if (back === null) return
     const at = await spaceRoot(back)
-    if (item.from === undefined) await workspace.loadSpaces()
-    else await workspace.spaceCameBack(await spaceRoot(item.from), at)
+    await workspace.spaceCameBack(item.from === undefined ? at : await spaceRoot(item.from), at, item.ref)
     await workspace.loadTree()
     await protection.unbury(item.ref, at, '')
     return

@@ -1,5 +1,5 @@
 import type { SyncFileKind, SyncFileOp } from '@orden/contracts'
-import { log, movedTo, relativeTo, samePath, within } from '../../platform/src/api'
+import { log, relativeTo, samePath, within } from '../../platform/src/api'
 
 export { inFlight, landing, onLanded } from './landing'
 export type Kind = SyncFileKind
@@ -82,32 +82,14 @@ export function moving(from: string, to: string, root: string, into?: string | n
     across: now === null || !samePath(there, root),
   }
 }
-export const rekeyed = <T>(held: Record<string, T>, { was, now, root }: Moving): Record<string, T> =>
-  Object.fromEntries(Object.entries(held).map(([path, one]) => [movedTo(path, was, now ?? '', root) ?? path, one]))
-export const keysOutside = <T>(at: string, held: Record<string, T>, root: string): Record<string, T> =>
-  Object.fromEntries(Object.entries(held).filter(([path]) => within(at, path, root) === null))
-export function carriedKeys<T>(held: Record<string, T>, move: Moving) {
-  const { left, went } = carried(
-    Object.entries(held),
-    move,
-    ([path]) => path,
-    ([, one], path): [string, T] => [path, one],
-  )
-  return { left: Object.fromEntries(left), went: Object.fromEntries(went) }
-}
-export function carried<T>(
-  held: Iterable<T>,
-  move: Moving,
-  pathOf: (one: T) => string | null,
-  at: (one: T, path: string) => T,
-): { left: T[]; went: T[] } {
-  const left: T[] = []
-  const went: T[] = []
-  for (const one of held) {
-    const path = pathOf(one)
-    const landed = path === null || !move.was ? null : movedTo(path, move.was, move.now ?? '', move.root)
-    if (landed === null) left.push(one)
-    else if (move.now !== null) went.push(at(one, landed))
+export const landed = (at: string, rest: string): string => (at && rest ? `${at}/${rest}` : at || rest)
+export function parted<T>(held: Readonly<Record<string, T>>, at: string, root: string) {
+  const left: [string, T][] = []
+  const went: [string, T][] = []
+  for (const [path, one] of Object.entries(held)) {
+    const rest = within(at, path, root)
+    if (rest === null) left.push([path, one])
+    else went.push([rest, one])
   }
-  return { left, went }
+  return { left: Object.fromEntries(left), went: Object.fromEntries(went) }
 }

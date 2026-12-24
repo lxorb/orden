@@ -1,3 +1,4 @@
+export { NOWHERE } from './by-path'
 export { Archive, ArchivedSpaces } from './archive.svelte'
 export { Bookmarks, isTile, MOST_BOOKMARKS, sameBookmark } from './bookmarks.svelte'
 export { Excluded } from './excluded.svelte'

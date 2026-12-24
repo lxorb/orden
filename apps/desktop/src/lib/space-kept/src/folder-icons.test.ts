@@ -39,31 +39,16 @@ describe('the icon a folder wears', () => {
     expect(icons.of(ROOT)).toEqual({})
   })
 })
-describe('a folder that moves', () => {
-  test('takes its icon with it', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.moved('/space/Work', '/space/Archive/Work')
-    expect(icons.iconOf('/space/Archive/Work')).toBe('rocket')
-    expect(icons.iconOf('/space/Work')).toBeNull()
-  })
-  test('and the icons of everything under it', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.set('/space/Work/Deep', 'anchor')
-    icons.set('/space/Working', 'compass')
-    icons.moved('/space/Work', '/space/Archive/Work')
-    expect(icons.of(ROOT)).toEqual({
-      'Archive/Work': 'rocket',
-      'Archive/Work/Deep': 'anchor',
-      Working: 'compass',
-    })
-  })
-  test('a folder that goes takes its icons with it', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.set('/space/Work/Deep', 'anchor')
-    icons.set('/space/Notes', 'compass')
-    icons.gone('/space/Work')
-    expect(icons.of(ROOT)).toEqual({ Notes: 'compass' })
-  })
+test('a folder deleted or moved keeps its colour, and what it wears since is not put over', () => {
+  icons.set('/space/Work', 'rocket', 'red')
+  icons.gone('/space/Work', ROOT, 'back')
+  icons.cameBack('/space/Job', ROOT, 'back')
+  icons.moved('/space/Job', '/space/Old/Job', ROOT)
+  expect([icons.iconOf('/space/Old/Job'), icons.tintOf('/space/Old/Job')]).toEqual(['rocket', 'red'])
+  icons.gone('/space/Old', ROOT, 'again')
+  icons.set('/space/Old/Job', 'anchor')
+  icons.cameBack('/space/Old', ROOT, 'again')
+  expect([icons.iconOf('/space/Old/Job'), icons.tintOf('/space/Old/Job')]).toEqual(['anchor', null])
 })
 describe('what the account says the folders wear', () => {
   test('is taken on, with what this machine had folded in the first time', () => {
