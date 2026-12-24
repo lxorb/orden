@@ -1,5 +1,5 @@
 import { carving, type Split } from '../../link-format/src/api'
-import { links, type Retargeting } from '../../link-index/src/api'
+import { links } from '../../link-index/src/api'
 import { oneEdit } from '@orden/markdown/edits'
 import { bodyFor } from '@orden/markdown/note-name'
 import {
@@ -17,7 +17,7 @@ import {
   wordsHash,
 } from '../../platform/src/api'
 import { UNTITLED, unixLines } from '../../documents/src/api'
-import { changeText, type HoldsOpen, turned, unwritten, writeNewNote } from '../../file-writes/src/api'
+import { changeText, turned, unwritten, writeNewNote } from '../../file-writes/src/api'
 import type { FileActions, Rewrote } from '../../file-undo/src/api'
 import { asOne, type Finishes, keptLike, noted, saidBesideLinks } from './halves'
 import { carvable, mergeable } from './note-text'
