@@ -613,6 +613,11 @@ describe('a share link', () => {
     await admit(STRANGER)
     expect(await shared()).toMatchObject({ requests: [], members: [memberView(STRANGER, 'write', false)] })
   })
+  test('who asked and then came in by an open link is no longer asking', async () => {
+    await follow(await shareLink('read', 'approval'), stranger)
+    await follow(await shareLink('read', 'open'), stranger)
+    expect(await shared()).toMatchObject({ requests: [], members: [memberView(STRANGER, 'read', false)] })
+  })
   test('leaves them outside when the owner declines', async () => {
     await follow(await shareLink('read', 'approval'), stranger)
     await ask(owner, 'DELETE', `/share/requests/${STRANGER}`)

@@ -45,7 +45,7 @@ import {
 } from './seats'
 import { EMAIL_LIMIT, itemName, type Mode, MOST_GUESTS, ownerOf, personName } from './share'
 import { presentItem } from './shared'
-import { type Given, onceShared, presentSpace } from './space'
+import { type Given, presentSpace } from './space'
 
 const EXPIRED = 'that link has expired'
 const SIGN_IN_FIRST = 'sign in to join this space'
@@ -120,9 +120,7 @@ async function takeInvitation(env: Env, found: Invite): Promise<Given | null> {
   )
     .bind(now(), found.hash, found.email)
     .first<{ role: Given }>()
-  if (!taken) return null
-  await onceShared(env, found.space.id, found.item)
-  return taken.role
+  return taken?.role ?? null
 }
 const waitingIn = `((select count(*) from space_requests where space_id = ?1 and item = ?2)
   + (select count(*) from guest_members where space_id = ?1 and item = ?2 and ${WAITING}))`
@@ -162,7 +160,6 @@ async function writeGuestMember(env: Env, place: Place, role: Given, waiting: bo
   ).bind(...place, role, waiting ? null : now(), now(), waiting ? MOST_WAITING : MOST_GUESTS)
   const [seated] = waiting ? [await seat.run()] : await startsSharing(env, place[0], place[1], [seat])
   if (!seated?.meta.changes && !(await seatAt(env, 'guest_members', place))) return false
-  if (!waiting) await onceShared(env, place[0], place[1])
   return true
 }
 async function tellTheOwner(context: Reply, found: Leads, who: string): Promise<void> {

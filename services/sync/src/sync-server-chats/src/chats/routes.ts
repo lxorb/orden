@@ -26,7 +26,6 @@ import {
   TOO_MANY_ITEMS,
   allows,
   MOST_ITEMS,
-  onceShared,
   reachedSpace,
   refusal,
   fileAnswer,
@@ -372,7 +371,6 @@ const shareNote = inChat(async (context, reached) => {
   if (!shared && results.length && !(await roomForAnItem(env, dropped.space, dropped.note))) {
     return context.json({ error: TOO_MANY_ITEMS }, 409)
   }
-  if (shared) await onceShared(env, dropped.space, dropped.note)
   return context.json({ shared })
 })
 chats.post('/:chat/note', shareNote)

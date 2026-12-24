@@ -135,11 +135,13 @@ export async function sharedAmong(env: Env, spaceIds: readonly string[]): Promis
   )
   return new Set(found.map((row) => row.space_id))
 }
-export async function onceShared(env: Env, spaceId: string, item = ''): Promise<void> {
-  await env.DB.prepare('insert or ignore into once_shared (space_id, item, at) values (?, ?, ?)')
-    .bind(spaceId, item, now())
-    .run()
-}
+const somebodyIn = (item: string) =>
+  `(exists (select 1 from space_members m where m.space_id = ?1 and m.item = ${item})
+    or exists (select 1 from guest_members g where g.space_id = ?1 and g.item = ${item} and g.joined_at is not null))`
+export const marked = (env: Env, spaceId: string, item: string): D1PreparedStatement =>
+  env.DB.prepare(
+    `insert or ignore into once_shared (space_id, item, at) select ?1, ?2, ?3 where ${somebodyIn('?2')}`,
+  ).bind(spaceId, item, now())
 const SHARED_OR_ONCE = `select item from space_members where space_id = ?1 and item <> ''
   union select item from guest_members where space_id = ?1 and item <> '' and joined_at is not null
   union select item from space_links where space_id = ?1 and item <> '' and mode = 'open'
@@ -183,15 +185,7 @@ export async function onceSharedAmong(
   return { spaces, items }
 }
 export async function trustAgain(env: Env, spaceId: string): Promise<void> {
-  await env.DB.prepare(
-    `delete from once_shared
-      where space_id = ?1
-        and not exists (select 1 from space_members m
-                         where m.space_id = ?1 and m.item = once_shared.item)
-        and not exists (select 1 from guest_members g
-                         where g.space_id = ?1 and g.item = once_shared.item
-                           and g.joined_at is not null)`,
-  )
+  await env.DB.prepare(`delete from once_shared where space_id = ?1 and not ${somebodyIn('once_shared.item')}`)
     .bind(spaceId)
     .run()
 }
