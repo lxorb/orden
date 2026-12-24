@@ -33,5 +33,5 @@ export function bundleFiles(source: string, pictures: readonly Picture[], option
   return [{ path: 'info.json', body: info() }, ...noteFiles('text.md', source, pictures, { link })]
 }
 function addressOf(name: string): string {
-  return name.replace(/[%#?]/g, (one) => `%${one.charCodeAt(0).toString(16).toUpperCase()}`)
+  return name.replace(/[%#?$]/g, (one) => `%${one.charCodeAt(0).toString(16).toUpperCase()}`)
 }
