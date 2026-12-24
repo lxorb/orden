@@ -170,6 +170,7 @@ const shown = (entry: Entry | null): string[] =>
   !entry ? [] : entry.children.flatMap((child) => [child.path, ...shown(child.is_dir ? child : null)])
 type Draft = import('../../session/src/api').Draft
 type Tab = import('../../documents/src/api').Tab
+type NoteDoc = import('../../documents/src/api').NoteDoc
 const draft = (path: string, more: Partial<Draft> = {}): Draft => ({
   kind: 'note',
   path,
@@ -180,7 +181,7 @@ const draft = (path: string, more: Partial<Draft> = {}): Draft => ({
   scroll: 0,
   ...more,
 })
-const seen = (tab: { note: { seenIn: string | null } }) => vi.waitFor(() => expect(tab.note.seenIn).toBe('disk'))
+const seen = async (tab: { note: NoteDoc }) => expect(await tab.note.lastSeenIn()).toBe('disk')
 const laidOut = (tabs: Draft[], active = 0, panel: 'tree' | null = null) => ({
   frame: { kind: 'pane' as const, pane: { id: 'p1', active, linked: false, tabs } },
   focused: 'p1',

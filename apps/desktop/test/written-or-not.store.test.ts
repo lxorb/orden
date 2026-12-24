@@ -54,7 +54,7 @@ beforeEach(async () => {
 })
 const AFTER = 'see [[Idea]] soon\n'
 const note = () => workspace.documentAt(PLAN)
-const seen = () => vi.waitFor(() => expect(note()?.seenIn).toBe('disk'))
+const seen = () => vi.waitFor(() => expect(note()?.seenSoFar).toEqual({ seenIn: 'disk' }))
 test('a change whose write meets a full disk is kept, can be undone, and lands with the saver', async () => {
   await workspace.open(PLAN)
   refusing.times = 1

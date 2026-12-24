@@ -1199,17 +1199,17 @@ class Workspace {
     const root = spaceHolding(this.spaces, path)?.root
     return root === undefined ? null : missingFrom(root, path)
   }
-  private async seeFolder(note: NoteDoc) {
+  private async seeFolder(note: NoteDoc): Promise<RootId | null> {
     const { path } = note
     const root = path === null || note.waits !== null ? undefined : spaceHolding(this.spaces, path)?.root
-    if (path === null || root === undefined) return
+    if (path === null || root === undefined) return null
     const look = await lookedAt(
       () => rootIdentity(root),
       async () => ((await onDisk(path)) === 'there' ? {} : null),
     )
-    if (!look || !samePath(note.path, path)) return
-    note.seenIn = look.now
+    if (!look || !samePath(note.path, path)) return null
     this.scheduleSession()
+    return look.now
   }
   private viewOf(note: NoteDoc, paneId: string, draft: Draft): Tab {
     const tab = new Tab(note, paneId)
@@ -1360,7 +1360,7 @@ class Workspace {
       ...(tab.path === null || tab.dirty ? { of: this.whose(tab.note) } : {}),
       ...(tab.path === null && tab.note.lent !== null ? lentDraft(tab.note, tab.note.lent) : {}),
       ...(tab.essential !== null ? { essential: tab.essential } : {}),
-      ...(tab.note.seenIn !== null ? { seenIn: tab.note.seenIn } : {}),
+      ...tab.note.seenSoFar,
     }
   }
   private leaving(tab: Tab): ClosedTab {

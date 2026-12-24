@@ -54,11 +54,19 @@ export class NoteDoc {
   share = this.key
   readonly kind: TabKind
   private at = $state<string | null>(null)
-  seenIn: RootId | null = null
+  private seenIn: RootId | null = null
   private seeing: Promise<void> = Promise.resolve()
+  private see() {
+    this.seeing = this.look(this).then((now) => {
+      if (now !== null) this.seenIn = now
+    })
+  }
   async lastSeenIn(): Promise<RootId | null> {
     await this.seeing
     return this.seenIn
+  }
+  get seenSoFar(): { seenIn?: RootId } {
+    return this.seenIn === null ? {} : { seenIn: this.seenIn }
   }
   get path(): string | null {
     return this.at
@@ -66,7 +74,7 @@ export class NoteDoc {
   set path(to: string | null) {
     this.at = to
     if (to === null) this.seenIn = null
-    else this.seeing = this.placed(this)
+    else this.see()
   }
   name = $state('')
   reads = $state(false)
@@ -99,7 +107,7 @@ export class NoteDoc {
   constructor(
     start: DocumentStart,
     edited: (doc: NoteDoc) => void,
-    private readonly placed: (doc: NoteDoc) => Promise<void> = () => Promise.resolve(),
+    private readonly look: (doc: NoteDoc) => Promise<RootId | null> = () => Promise.resolve(null),
   ) {
     this.waits = start.waits ?? null
     this.wants = start.kind
@@ -253,7 +261,7 @@ export class NoteDoc {
     if (!samePath(this.path, path)) return
     this.name = name
     this.landedAt(revision)
-    if (this.seenIn === null) this.seeing = this.placed(this)
+    if (this.seenIn === null) this.see()
   }
 }
 export class Tab {

@@ -20,7 +20,7 @@ import { landedElsewhere, type SpaceChange, type SpaceNews, watchSpaces } from '
 import { sync } from '../../sync-store/src/api'
 import { type FileOp, landing } from '../../file-ops/src/api'
 import { workspace } from './workspace.svelte'
-import { type NoteDoc, unixLines } from '../../documents/src/api'
+import { unixLines } from '../../documents/src/api'
 import { services } from './services'
 
 const LOCK = 'orden:space-watch'
@@ -73,11 +73,10 @@ function vanished(path: string, dir: boolean, { root }: Missing) {
   void links.follow(op)
 }
 async function gone(path: string, dir: boolean, heard = false) {
+  const under = workspace.opened.all.filter((one) => one.path !== null && within(path, one.path) !== null)
+  const seen = await Promise.all(under.map((one) => one.lastSeenIn()))
   const missing = await workspace.missing(path)
-  if (!missing) return
-  const inAnother = ({ path: at, seenIn }: NoteDoc) =>
-    at !== null && within(path, at) !== null && seenIn !== null && seenIn !== missing.now
-  if (workspace.opened.all.some(inAnother)) return
+  if (!missing || seen.some((one) => one !== null && one !== missing.now)) return
   vanished(path, dir, missing)
   if (!heard) windows.say('vanished', { path, dir })
   listAgain()

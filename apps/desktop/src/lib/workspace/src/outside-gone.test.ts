@@ -21,7 +21,7 @@ afterEach(() => vi.restoreAllMocks())
 const ROOT = '/s'
 const PATH = '/s/Diary.md'
 const removed = { op: 'removed', path: PATH, kind: 'file', root: ROOT } as const
-async function opened(typed?: string): Promise<NoteDoc> {
+async function opened(typed?: string, looked = true): Promise<NoteDoc> {
   d.reset()
   d.folders.add(ROOT)
   d.files.set(PATH, 'diary\n')
@@ -30,7 +30,7 @@ async function opened(typed?: string): Promise<NoteDoc> {
   await workspace.loadTree()
   await workspace.open(PATH)
   const note = workspace.active!.note
-  await note.lastSeenIn()
+  if (looked) await note.lastSeenIn()
   if (typed) note.replace(typed)
   return note
 }
@@ -188,24 +188,38 @@ test.each([
   expect(kept(note)).toEqual(draft)
   expect(d.files.has(PATH)).toBe(false)
 })
-test('a write that finds the file gone while its folder is still being looked at waits for that look', async () => {
-  const note = await opened('diary, typed\n')
+async function openedLooking(typed?: string) {
   const asked = d.invoke.bind(d)
   let looks = 0
   let answer: () => void = () => undefined
   const held = new Promise<void>((go) => (answer = go))
-  vi.spyOn(d, 'invoke').mockImplementation((command, args) =>
-    command === 'root_identity' && ++looks === 2 ? held.then(() => asked(command, args)) : asked(command, args),
-  )
-  note.seenIn = null
-  note.path = PATH
+  vi.spyOn(d, 'invoke').mockImplementation(async (command, args) => {
+    const said = await asked(command, args)
+    if (command === 'root_identity' && ++looks === 2) await held
+    return said
+  })
+  const note = await opened(typed, false)
   await vi.waitFor(() => expect(looks).toBe(2))
+  return { note, answer }
+}
+test('a write that finds the file gone while its folder is still being looked at waits for that look', async () => {
+  const { note, answer } = await openedLooking('diary, typed\n')
   d.files.delete(PATH)
   const saving = workspace.savingSettled()
   await Promise.race([saving, settle()])
   answer()
   await saving
   expect(kept(note)).toEqual(draft)
+})
+test('a drive taken out while the folder of a note is still being looked at closes no tab', async () => {
+  const { note, answer } = await openedLooking()
+  d.files.delete(PATH)
+  d.drive = 'another'
+  const told = watchSaw()
+  await Promise.race([told, settle()])
+  answer()
+  await told
+  expect(kept(note)).toMatchObject({ path: PATH, open: true })
 })
 test('a merge cut short before its note went is finished at the start, links and all', async () => {
   await opened()

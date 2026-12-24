@@ -93,8 +93,8 @@ async function start() {
   ;({ acrossStarting, outsideHearing, workspace } = await import('./api'))
   await (await acrossStarting()).startAcross()
 }
-const seen = (path: string) =>
-  vi.waitFor(() => expect(workspace.opened.at(path)?.seenIn).toBe(disk.drive || UNTOLD_ROOT))
+const seen = async (path: string) =>
+  expect(await workspace.opened.at(path)?.lastSeenIn()).toBe(disk.drive || UNTOLD_ROOT)
 async function startAgain(meanwhile: () => unknown = () => undefined) {
   workspace.persist()
   await endLife(workspace)
@@ -486,7 +486,7 @@ test('a note moved or saved into another space is known by the folder it is in n
   await seen(B)
   await workspace.move(A, TWO)
   const moved = workspace.opened.at(`${TWO}/a.md`)!
-  await vi.waitFor(() => expect(moved.seenIn).toBe('two'))
+  expect(await moved.lastSeenIn()).toBe('two')
   const tab = workspace.tabs.find((one) => one.path === B)!
   let answer: (value?: unknown) => void = () => undefined
   held.asking = new Promise((go) => (answer = go))
@@ -494,22 +494,22 @@ test('a note moved or saved into another space is known by the folder it is in n
   workspace.keepAsDraft(tab.note)
   answer()
   held.asking = null
-  await vi.dynamicImportSettled()
-  expect(tab.note.seenIn).toBeNull()
+  expect(await tab.note.lastSeenIn()).toBeNull()
   await workspace.save(tab, TWO, 'new.md')
   expect(tab.path).toBe(`${TWO}/new.md`)
-  await vi.waitFor(() => expect(tab.note.seenIn).toBe('two'))
+  expect(await tab.note.lastSeenIn()).toBe('two')
   expect(await workspace.goneFrom('two', tab.path!)).toBeNull()
   disk.files.delete(tab.path!)
   expect(await workspace.goneFrom('disk', tab.path!)).toBeNull()
-  expect(await workspace.goneFrom(tab.note.seenIn, tab.path!)).not.toBeNull()
+  expect(await workspace.goneFrom(await tab.note.lastSeenIn(), tab.path!)).not.toBeNull()
 })
 test('a space renamed in another window leaves its notes known by their folder', async () => {
   await workspace.open(A)
   await seen(A)
   const to = '/spaces/New'
   workspace.opened.follow({ op: 'moved', from: ROOT, to, kind: 'space', root: ROOT, into: to }, () => undefined)
-  expect(workspace.active?.note).toMatchObject({ path: `${to}/a.md`, seenIn: 'disk' })
+  expect(workspace.active?.path).toBe(`${to}/a.md`)
+  expect(await workspace.active?.note.lastSeenIn()).toBe('disk')
 })
 test('stepping back to a note whose folder does not answer keeps the way back', async () => {
   await workspace.open(A, { preview: true })
