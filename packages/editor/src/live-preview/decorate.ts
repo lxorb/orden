@@ -461,7 +461,7 @@ class Decorator {
     const listMark = node.parent?.parent?.getChild('ListMark')
     if (listMark) this.conceal(listMark.from, this.eatSpace(listMark.to), false)
     const box = Decoration.replace({ widget: new CheckboxWidget(checked) })
-    this.hidden.push(box.range(node.from, this.eatSpace(node.to)))
+    this.hidden.push(box.range(node.from, Math.min(node.to + 1, this.eatSpace(node.to))))
     if (checked) this.addLineClass(this.state.doc.lineAt(node.from).from, 'orden-task-done')
     this.taskFields(this.state.doc.lineAt(node.from))
   }
