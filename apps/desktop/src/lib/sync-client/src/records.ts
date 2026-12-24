@@ -10,7 +10,7 @@ import {
   type ItemMeta,
 } from '@orden/sync-core'
 import type { MetaRow } from './store'
-import { isRecord, rootIdOf, type SeenRoot } from '../../platform/src/api'
+import { isRecord, type SeenRoot } from '../../platform/src/api'
 
 export interface Flight {
   push: string
@@ -384,13 +384,16 @@ export function emptiedRow(space: string, emptied: ReadonlySet<string>): MetaRow
   return { key: emptiedKey(space), value: JSON.stringify([...emptied]) }
 }
 export const unsureKey = (space: string) => `${UNSURE}${space}`
-const ROOT = 'root:'
-export const rootKey = (space: string) => `${ROOT}${space}`
+export const rootKey = wantKey
 export function rootOf(row: MetaRow): [string, SeenRoot] | null {
-  if (!row.key.startsWith(ROOT)) return null
-  const [rootId = '', left] = String(row.value).split('\n')
-  return [row.key.slice(ROOT.length), { rootId: rootIdOf(rootId), left }]
+  if (!row.key.startsWith(WANT)) return null
+  const { root, left } = JSON.parse(String(row.value)) as { root?: unknown; left?: string }
+  return typeof root === 'string' ? [row.key.slice(WANT.length), { rootId: root, left }] : null
 }
+export const rootRow = (space: string, { rootId, left }: SeenRoot): MetaRow => ({
+  key: rootKey(space),
+  value: JSON.stringify({ root: rootId, left }),
+})
 export function unsureOf(row: MetaRow): { space: string; ids: string[] } | null {
   const read = listOf(UNSURE, row)
   return read && { space: read.space, ids: read.list }

@@ -3,6 +3,7 @@ import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { crate, crateStore } from './memory-crate'
+import { rootKey, rootOf, rootRow } from './records'
 const folder = vi.hoisted((): { listed: [] | null } => ({ listed: [] }))
 vi.mock('./store', (original) => crateStore(original as never))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -139,7 +140,6 @@ describe('the engine kept signed out', () => {
   })
   test('keeps a space whose folder is away, its ids, what it knows of its notes and its mount, has it back as itself, and forgets it only when the person removes it (lxorb/orden-issues#2203)', async () => {
     crate.log.length = 0
-    const mountKey = (space: string) => `root:${space}`
     const local = new MemoryStore('local')
     crate.mems.set('local', local)
     const id = '4e'.repeat(16)
@@ -148,7 +148,7 @@ describe('the engine kept signed out', () => {
       .write([
         put('spaces', spaceRow('local-4', '/Drive/Notes', 1)),
         put('entries', entryRow({ id, space_id: 'local-4', name: 'Plan.md' })),
-        put('meta', { key: mountKey('local-4'), value: 'drive' }),
+        put('meta', rootRow('local-4', { rootId: 'drive' })),
         put('meta', { key: 'first:local-4', value: 1 }),
       ])
     const { workspace } = await import('../../workspace/src/api')
@@ -157,8 +157,8 @@ describe('the engine kept signed out', () => {
       const store = local.open()
       const [space] = await store.read([get('spaces', 'local-4')])
       const [entry] = await store.read([get('entries', id)])
-      const [mount] = await store.read([get('meta', mountKey('local-4'))])
-      return { space: space?.root, entry: entry?.id, mount: mount?.value }
+      const [mount] = await store.read([get('meta', rootKey('local-4'))])
+      return { space: space?.root, entry: entry?.id, mount: mount ? rootOf(mount)?.[1].rootId : undefined }
     }
     try {
       await runner.startLocal()
