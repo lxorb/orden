@@ -28,7 +28,7 @@ function answered(input: unknown, answers: unknown, output: string): string {
     .map((one, at) => [one.question, ...((answers[at] as string[] | undefined) ?? [])].join('\n'))
     .join('\n\n')
 }
-export function partOf(part: OcPart, asked?: Request): Part | null {
+function partOf(part: OcPart, asked?: Request): Part | null {
   if (part.type === 'text') return part.synthetic ? null : { kind: 'text', text: part.text }
   if (part.type === 'reasoning') {
     return { kind: 'thinking', text: part.text, ms: part.time.end ? part.time.end - part.time.start : 0 }
@@ -46,7 +46,7 @@ export function partOf(part: OcPart, asked?: Request): Part | null {
   }
   return { ...base, state: 'running' }
 }
-export function usageOf(info: AssistantInfo): Usage {
+function usageOf(info: AssistantInfo): Usage {
   return {
     input: info.tokens.input,
     cached: info.tokens.cache.read,
@@ -60,7 +60,7 @@ function words(parts: readonly OcPart[]): string {
   return parts.flatMap((one) => (one.type === 'text' && !one.synthetic ? [one.text] : [])).join('\n')
 }
 export const wasAborted = (error: AssistantInfo['error']): boolean => error?.name === 'MessageAbortedError'
-export function turnOf(message: Message, asked: ReadonlyMap<string, Request> = new Map()): Turn {
+function turnOf(message: Message, asked: ReadonlyMap<string, Request> = new Map()): Turn {
   const { info, parts } = message
   if (info.role === 'user') {
     return {
