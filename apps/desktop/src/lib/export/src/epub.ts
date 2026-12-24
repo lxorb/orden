@@ -1,4 +1,4 @@
-import { attributeText, escapeAll } from '@orden/markdown/html'
+import { attributeText, escapeAll, fragment } from '@orden/markdown/html'
 import { claimName, type ZipEntry as Entry, zipOf } from '../../files-out/src/api'
 import { type Picture, suffixFor } from './pictures'
 import { legalXml, wellFormed, written } from './xhtml'
@@ -31,7 +31,8 @@ function sectionsOf(body: HTMLElement): HTMLElement[] {
 function crossLinked(sections: readonly HTMLElement[]): void {
   const places = new Map<string, number>()
   sections.forEach((section, index) => {
-    for (const { id } of section.querySelectorAll('[id]')) if (!places.has(id)) places.set(id, index)
+    for (const { id } of section.querySelectorAll('[id]'))
+      for (const one of [id, fragment(id)]) if (!places.has(one)) places.set(one, index)
   })
   sections.forEach((section, index) => {
     for (const link of section.querySelectorAll('a[href^="#"]')) {
