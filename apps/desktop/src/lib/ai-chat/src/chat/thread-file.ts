@@ -40,8 +40,11 @@ function placeIn(value: { readonly [Name in keyof Place]?: unknown }): Place {
   const names = Object.keys(PLACE) as (keyof Place)[]
   return Object.fromEntries(names.filter((name) => PLACE[name](value[name])).map((name) => [name, value[name]]))
 }
+export type Chosen = Pick<Thread, 'provider' | 'model' | 'effort' | 'fast'>
+export const chosenIn = (thread: Thread): Chosen => ({ ...thread, ...thread.own })
 export function headOf(thread: Thread, words = wordsOf(thread)): ThreadHead {
-  const { id, title, provider, model, updated, archived } = thread
+  const { id, title, updated, archived } = thread
+  const { provider, model } = chosenIn(thread)
   return { id, title, provider, model, updated, words, ...placeIn(thread), ...(archived ? { archived } : {}) }
 }
 function usageIn(value: unknown): Usage {
