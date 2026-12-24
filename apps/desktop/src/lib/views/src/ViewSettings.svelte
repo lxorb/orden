@@ -88,15 +88,13 @@
     />
   {/if}
 
-  {#if kit.spec.builtin === undefined}
-    <p class="orden-section">Rows</p>
-    <Segmented
-      label="Rows"
-      options={KINDS}
-      value={live.kinds}
-      onpick={(rows: RowKinds) => kit.change(setViewOrden, { rows: rows === 'notes' ? undefined : rows })}
-    />
-  {/if}
+  <p class="orden-section">Rows</p>
+  <Segmented
+    label="Rows"
+    options={KINDS}
+    value={live.kinds}
+    onpick={(rows: RowKinds) => kit.change(setViewOrden, { rows: rows === 'notes' ? undefined : rows })}
+  />
 
   <p class="orden-section">{board ? 'Shown on cards' : 'Properties'}</p>
   <div class="shown">
