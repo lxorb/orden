@@ -117,7 +117,6 @@
   "apps/desktop/src/lib/quick-add/src/Window.effect.test.ts": 1,
   "apps/desktop/src/lib/quick-add/src/channel.test.ts": 1,
   "apps/desktop/src/lib/repaints/test/contract.test.ts": 2,
-  "apps/desktop/src/lib/rows/src/rows.perf.test.ts": 1,
   "apps/desktop/src/lib/search/src/archived-rounds.test.ts": 1,
   "apps/desktop/src/lib/settings/src/defaults.effect.test.ts": 1,
   "apps/desktop/src/lib/settings/src/version.test.ts": 1,
