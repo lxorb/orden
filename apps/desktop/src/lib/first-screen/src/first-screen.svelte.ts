@@ -1,5 +1,6 @@
 import type { EditorView } from '@orden/editor'
-import { samePath, stored, mark, wordsHash } from '../../platform/src/api'
+import { forget, samePath, stored, mark, wordsHash } from '../../platform/src/api'
+import { protection } from '../../protect/src/api'
 import type { Draft, Session } from '../../session/src/api'
 
 export const KEY = 'orden:first-screen'
@@ -54,6 +55,10 @@ class FirstScreen {
   async arm(state: Session, words: (front: Draft) => Promise<string | null>): Promise<void> {
     const front = frontOf(state)
     if (!front) return
+    if (protection.locked(front.path)) {
+      forget(KEY)
+      return
+    }
     const kept = stored(KEY) as Kept | null
     if (kept?.build !== __ORDEN_BUILD__ || !sameNote(kept.path, front.path)) return
     const text = front.dirty ? front.doc : await words(front)

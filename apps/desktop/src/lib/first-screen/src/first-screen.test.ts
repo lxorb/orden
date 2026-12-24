@@ -4,6 +4,7 @@ import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
 const { firstScreen, frontOf, KEY } = await import('./first-screen.svelte')
+const { protection } = await import('../../protect/src/api')
 const { wordsHash } = await import('../../platform/src/api')
 const PATH = 'C:\\Orden\\Work\\Plan.md'
 const WORDS = '# Plan\n\nWhat we are doing.\n'
@@ -111,6 +112,15 @@ describe('the first frame', () => {
     expect(firstScreen.showing).toBeNull()
     await firstScreen.arm(lone(draft()), words(null))
     expect(firstScreen.showing).toBeNull()
+  })
+  test('draws and keeps nothing of a note that is locked', async () => {
+    protection.set('C:\\Orden\\Work', PATH, 'password')
+    for (const tab of [draft(), draft({ dirty: true, doc: WORDS })]) {
+      localStorage.setItem(KEY, JSON.stringify(KEPT))
+      await firstScreen.arm(lone(tab), words(WORDS))
+      expect([firstScreen.showing, localStorage.getItem(KEY)]).toEqual([null, null])
+    }
+    protection.set('C:\\Orden\\Work', PATH, null)
   })
   test('reads a note with unwritten words by the draft the sitting kept', async () => {
     localStorage.setItem(KEY, JSON.stringify(KEPT))
