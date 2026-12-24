@@ -106,7 +106,10 @@ pub struct Shown {
     cannot_run: Option<String>,
 }
 pub fn shown(kept: Kept, folder: &Path) -> Shown {
-    let about = manifest::read(folder).unwrap_or_default();
+    let mut about = manifest::read(folder).unwrap_or_default();
+    if about.name.is_empty() {
+        about.name.clone_from(&kept.id);
+    }
     let picture = about.icon.as_deref().and_then(|icon| picture(folder, icon));
     let problem = problem_of(&kept.id);
     let cannot_run = manifest::runs(folder).err();
