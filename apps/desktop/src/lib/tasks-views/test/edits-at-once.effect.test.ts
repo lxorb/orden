@@ -66,3 +66,51 @@ describe('the todo editor writes one label or subtask at a time', () => {
     await vi.waitFor(() => expect(todos.todo(id)?.subtasks.map((one) => one.title)).toEqual(['map']))
   })
 })
+describe('what is typed into the todo editor', () => {
+  const typing = (target: HTMLElement, name: string) => {
+    const field = target.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)
+    if (!field) throw new Error(`no ${name}`)
+    field.focus()
+    return {
+      field,
+      type: (words: string) => {
+        field.value = words
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+        flushSync()
+      },
+    }
+  }
+  test('is in the store letter by letter, before the field is left (lxorb/orden-issues#3029)', async () => {
+    const { id, target } = await opened([], ['bag'])
+    const title = typing(target, 'Title')
+    for (const words of ['T', 'Te', 'Ten', 'Te', 'Ten', 'Tent ']) title.type(words)
+    expect(title.field.value).toBe('Tent ')
+    typing(target, 'Description').type('two\npoles ')
+    const subtask = typing(target, 'Add subtask')
+    for (const words of ['m', 'ma', 'map']) subtask.type(words)
+    await vi.waitFor(() => {
+      const now = todos.todo(id)
+      expect([now?.title, now?.description]).toEqual(['Tent', 'two\npoles '])
+      expect(now?.subtasks.map((one) => one.title)).toEqual(['bag', 'map'])
+    })
+    flushSync()
+    expect([title.field.value, subtask.field.value]).toEqual(['Tent', 'map'])
+    expect([...target.querySelectorAll('.words')].map((one) => one.textContent)).toEqual(['bag'])
+    subtask.field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    flushSync()
+    expect(subtask.field.value).toBe('')
+    expect([...target.querySelectorAll('.words')].map((one) => one.textContent)).toEqual(['bag', 'map'])
+  })
+  test('gives back the title it had when the field is left empty', async () => {
+    const { id, target } = await opened([], [])
+    const was = todos.todo(id)?.title
+    const { field, type } = typing(target, 'Title')
+    type('P')
+    await vi.waitFor(() => expect(todos.todo(id)?.title).toBe('P'))
+    type('')
+    field.blur()
+    await vi.waitFor(() => expect(todos.todo(id)?.title).toBe(was))
+    flushSync()
+    expect(field.value).toBe(was)
+  })
+})
