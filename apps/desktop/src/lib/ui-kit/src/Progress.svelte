@@ -59,6 +59,7 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     text-align: center;
+    overflow-wrap: anywhere;
   }
   .told {
     display: flex;

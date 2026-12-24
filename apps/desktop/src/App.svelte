@@ -718,8 +718,10 @@
             bind:clientWidth={workspace.panes.wide}
             bind:clientHeight={workspace.panes.tall}
           >
-            {#if !noticesOver}
+            {#if !viewport.drawer}
               <Progress />
+            {/if}
+            {#if !noticesOver}
               {@render notices()}
             {/if}
             <Region name="panes">
@@ -788,8 +790,10 @@
     {@render middleArea()}
   {/if}
 
-  {#if noticesOver}
+  {#if viewport.drawer}
     <Progress over />
+  {/if}
+  {#if noticesOver}
     {@render notices()}
   {/if}
 </main>
