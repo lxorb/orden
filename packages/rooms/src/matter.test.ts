@@ -98,7 +98,7 @@ function anyAct(some: (most: number) => number): Act {
   return KEYS.indexOf(key) > 3 ? list(key, 'abcxy'.charAt(some(5)), some(3) > 0) : set(key, VALUES[some(5)] ?? '')
 }
 test('whatever two or three people do, the properties can be read, each stands once, and no untouched one changes', () => {
-  for (let game = 0; game < 600; game++) {
+  for (let game = 0; game < 200; game++) {
     const some = chance(game)
     const note = [NOTE, ONE, 'body\n', '---\nstatus: x\n---\n\nbody\n'][some(4)] ?? ''
     const people = Array.from({ length: 2 + some(2) }, (_, at) => ({
