@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { type Camera, turnOf } from '../../camera/src/api'
-  import type { InkPoint, InkStroke } from '@orden/markdown/canvas'
-  import type { Palette, View } from '../../plane/src/api'
+  import type { CanvasNode, InkPoint, InkStroke } from '@orden/markdown/canvas'
+  import { inkOnPaper, liveOnPaper, type Palette, paperInk, type View } from '../../plane/src/api'
   import { InkTiles, wantedBy } from './tiles'
   import { LiveTiles } from './live-tiles'
   import { TileShelf } from './shelf'
@@ -11,9 +11,10 @@
   import { atRest, eachFrame } from './each-frame'
 
   const {
-    ink,
-    live = null,
-    ahead = [],
+    ink: strokes,
+    live: line,
+    papers,
+    ahead,
     camera,
     width,
     height,
@@ -21,14 +22,18 @@
     palette,
   }: {
     ink: readonly InkStroke[]
-    live?: InkStroke | null
-    ahead?: readonly InkPoint[]
+    live: InkStroke | null
+    papers: readonly CanvasNode[]
+    ahead: readonly InkPoint[]
     camera: Camera
     width: number
     height: number
     picked: ReadonlySet<string>
     palette: Palette
   } = $props()
+  const inkOfPaper = $derived(paperInk(papers))
+  const ink = $derived(inkOnPaper(strokes, papers, inkOfPaper))
+  const live = $derived(line && liveOnPaper(line, papers, inkOfPaper))
   const MARGIN = 240
   const STILL = 120
   const MOVING_TIME = 3

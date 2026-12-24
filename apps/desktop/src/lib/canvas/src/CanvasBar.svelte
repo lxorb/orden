@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { IconNode } from 'lucide'
   import type { Snippet } from 'svelte'
+  import { run } from './actions'
+  import type { CanvasStore } from './store.svelte'
   import CanvasCatch from './CanvasCatch.svelte'
   import { CanvasColours, CanvasKey, Glyph, tick } from '../../ui-controls/src/api'
   import CanvasPen from './CanvasPen.svelte'
@@ -16,22 +18,14 @@
   import { tools } from './tools.svelte'
 
   const {
-    canundo,
-    canredo,
-    onundo,
-    onredo,
-    onerase,
+    store,
     places = true,
     scale,
     onactual,
     onroom,
     sheet,
   }: {
-    canundo: boolean
-    canredo: boolean
-    onundo: () => void
-    onredo: () => void
-    onerase: () => void
+    store: CanvasStore
     places?: boolean
     scale?: number
     onactual?: () => void
@@ -220,7 +214,7 @@
         {#if open === 'pen'}
           <CanvasPen {nib} />
         {:else if open === 'rub'}
-          <CanvasRub {onerase} />
+          <CanvasRub onerase={() => run.eraseAll(store)} />
         {:else if open === 'catch'}
           <CanvasCatch />
         {:else if open === 'put'}
@@ -250,8 +244,22 @@
 
       <div class="scroller" {@attach fades(standing)}>
         {#snippet arrows()}
-          <CanvasKey kind="bar" name="Undo" icon={MARKS.undo} hint={undoTip} disabled={!canundo} onpress={onundo} />
-          <CanvasKey kind="bar" name="Redo" icon={MARKS.redo} hint={redoTip} disabled={!canredo} onpress={onredo} />
+          <CanvasKey
+            kind="bar"
+            name="Undo"
+            icon={MARKS.undo}
+            hint={undoTip}
+            disabled={!store.canUndo}
+            onpress={() => store.undo()}
+          />
+          <CanvasKey
+            kind="bar"
+            name="Redo"
+            icon={MARKS.redo}
+            hint={redoTip}
+            disabled={!store.canRedo}
+            onpress={() => store.redo()}
+          />
         {/snippet}
 
         {#if early}
