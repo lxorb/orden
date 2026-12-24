@@ -3,7 +3,7 @@
   import { untrack } from 'svelte'
   import { DEFAULT_PAGE_SETUP, EVERYWHERE, type PageSetup, PAPER_SIZES } from '@orden/contracts'
   import { choices } from '../../modes/src/api'
-  import { Hint, Segmented, Select, Sheet } from '../../ui-controls/src/api'
+  import { FieldSetting, Segmented, Select, Setting, Sheet } from '../../ui-controls/src/api'
   import { viewport } from '../../ui-kit/src/api'
   import { renderOptions } from './context'
   import { pdfAsk } from './pdf-ask.svelte'
@@ -85,8 +85,7 @@
     </div>
 
     <div class="fields">
-      <div class="orden-setting">
-        <span class="name">Paper</span>
+      <Setting label="Paper">
         <div class="orden-setting-value">
           <Select
             value={choices.page.paper}
@@ -96,9 +95,8 @@
             onchange={choosePaper}
           />
         </div>
-      </div>
-      <div class="orden-setting">
-        <span class="name">Orientation</span>
+      </Setting>
+      <Setting label="Orientation">
         <div class="orden-setting-value">
           <Segmented
             label="Orientation"
@@ -107,26 +105,16 @@
             onpick={(orientation: PageSetup['orientation']) => choices.setPage({ orientation })}
           />
         </div>
-      </div>
+      </Setting>
       {#each FIELDS as { key, label, placeholder, filled } (key)}
-        <label class="orden-setting">
-          <span class="name">
-            {#if filled}<span class="what">{label}<Hint text={FILLED} /></span>{:else}{label}{/if}
-          </span>
-          <input
-            class="orden-field is-value"
-            type="text"
-            value={choices.page[key]}
-            {placeholder}
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            oninput={(event) => choices.setPage({ [key]: event.currentTarget.value })}
-          />
-        </label>
+        <FieldSetting
+          {label}
+          hint={filled ? FILLED : undefined}
+          {placeholder}
+          bind:value={() => choices.page[key], (typed) => choices.setPage({ [key]: typed })}
+        />
       {/each}
-      <div class="orden-setting">
-        <span class="name">Appearance</span>
+      <Setting label="Appearance">
         <div class="orden-setting-value">
           <Select
             value={choices.exportAppearance}
@@ -136,7 +124,7 @@
             onchange={chooseAppearance}
           />
         </div>
-      </div>
+      </Setting>
     </div>
   </div>
 

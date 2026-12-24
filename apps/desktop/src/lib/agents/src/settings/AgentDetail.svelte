@@ -3,7 +3,7 @@
   import { localDate } from '../../../platform/src/api'
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
   import { Cross, prompt } from '../../../ui-kit/src/api'
-  import { DetailHead, Facts, Select, Switch } from '../../../ui-controls/src/api'
+  import { DetailHead, Facts, Select, Setting, SwitchSetting } from '../../../ui-controls/src/api'
   import { workspace } from '../../../workspace/src/api'
   import type { Grant } from '../../../agent-protocol/src/api'
   import AgentLog from './AgentLog.svelte'
@@ -69,14 +69,6 @@
     ((limitOf(limit) - LIMITS[limit].min) / (LIMITS[limit].max - LIMITS[limit].min)) * 100
 </script>
 
-{#snippet toggle(label: string, on: boolean, flip: () => void)}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="orden-setting pressable" onclick={flip}>
-    <span class="name">{label}</span>
-    <Switch {on} {label} onchange={flip} />
-  </div>
-{/snippet}
-
 <DetailHead {onback}>
   <AgentMark name={grant.name} />
   <span class="called">
@@ -128,9 +120,11 @@
   <h3>{group.name}</h3>
   <div class="card">
     {#each group.scopes as scope (scope)}
-      {@render toggle(SCOPE_WORDS[scope], grant.scopes.includes(scope), () => {
-        change((one) => withScope(one, scope, !one.scopes.includes(scope)))
-      })}
+      <SwitchSetting
+        label={SCOPE_WORDS[scope]}
+        on={grant.scopes.includes(scope)}
+        onchange={() => change((one) => withScope(one, scope, !one.scopes.includes(scope)))}
+      />
     {/each}
     {#if group.scopes.includes('browser.script') && grant.scopes.includes('browser.script')}
       <Words
@@ -156,14 +150,18 @@
 
 <h3>Spaces</h3>
 <div class="card">
-  {@render toggle('Every space', grant.spaces === 'all', () => {
-    change((one) => withEverySpace(one, one.spaces !== 'all', spaceNames))
-  })}
+  <SwitchSetting
+    label="Every space"
+    on={grant.spaces === 'all'}
+    onchange={() => change((one) => withEverySpace(one, one.spaces !== 'all', spaceNames))}
+  />
   {#if grant.spaces !== 'all'}
     {#each listedSpaces as space (space)}
-      {@render toggle(space, reaches(grant, space), () => {
-        change((one) => withSpace(one, space, !reaches(one, space)))
-      })}
+      <SwitchSetting
+        label={space}
+        on={reaches(grant, space)}
+        onchange={() => change((one) => withSpace(one, space, !reaches(one, space)))}
+      />
     {/each}
   {/if}
 </div>
@@ -225,8 +223,7 @@
 <h3>Limits</h3>
 <div class="card">
   {#each LIMIT_NAMES as limit (limit)}
-    <div class="orden-setting sliding">
-      <span class="name">{LIMIT_WORDS[limit]}</span>
+    <Setting label={LIMIT_WORDS[limit]}>
       <span class="value">{limitValue(limit, limitOf(limit))}</span>
       <input
         class="slider orden-slider"
@@ -246,7 +243,7 @@
           change((one) => withLimit(one, limit, value))
         }}
       />
-    </div>
+    </Setting>
   {/each}
 </div>
 
