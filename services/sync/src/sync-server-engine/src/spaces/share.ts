@@ -38,7 +38,6 @@ import {
   dropSeat,
   MOST_IN_A_SPACE,
   MOST_MEMBERS,
-  narrowed,
   noRoom,
   PERSON,
   type Place,
@@ -47,6 +46,7 @@ import {
   roomForMember,
   roomForPerson,
   seatAt,
+  seatChanged,
   type Seats,
   seatsOf,
   seatsUsed,
@@ -321,7 +321,7 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
   await onceShared(env, space.id, scope.id)
   await dropSeat(env, 'space_requests', place)
   if (before?.role !== role) await told(context, 'shared', email, role)
-  await narrowed(env, 'space_members', place, before?.role, role)
+  if (before) await seatChanged(env, 'space_members', place, role)
   if (may.ok) {
     const message = inviteMessage({
       space: space.name,
@@ -345,7 +345,7 @@ share.patch('/:id/share/members/:email', manages(), about(true), async (context)
   await context.env.DB.prepare(`update space_members set role = ?4, admin = ?5 where ${atPlace('space_members')}`)
     .bind(...place, granted.role, granted.admin ? 1 : 0)
     .run()
-  await narrowed(context.env, 'space_members', place, held.role, granted.role)
+  await seatChanged(context.env, 'space_members', place, granted.role)
   return await sheet(context)
 })
 share.delete('/:id/share/members/:email', manages(), about(), async (context) => {
@@ -418,7 +418,7 @@ share.post('/:id/share/requests/:email', manages(), about(true), async (context)
   if (!(await admit(env, place, waiting.role, true))) return context.json({ error: await whyFull(env, place) }, 409)
   await dropSeat(env, 'space_requests', place)
   if (before?.role !== waiting.role) await told(context, 'shared', place[2], waiting.role)
-  await narrowed(env, 'space_members', place, before?.role, waiting.role)
+  if (before) await seatChanged(env, 'space_members', place, waiting.role)
   return await sheet(context)
 })
 share.delete('/:id/share/requests/:email', manages(), about(), async (context) => {
@@ -459,7 +459,7 @@ share.patch('/:id/share/guests/:guest', manages(), about(true), async (context) 
   await context.env.DB.prepare(`update guest_members set role = ?4 where ${atPlace('guest_members')}`)
     .bind(...place, role)
     .run()
-  await narrowed(context.env, 'guest_members', place, held.role, role)
+  await seatChanged(context.env, 'guest_members', place, role)
   return await sheet(context)
 })
 share.delete('/:id/share/guests/:guest', manages(), about(), async (context) => {

@@ -917,7 +917,6 @@ export class ChatLog implements DurableObject {
     return this.ctx.getWebSockets(who).every((one) => closed.has(one))
   }
   private async revoke(id: string, role: string | null): Promise<Response> {
-    const toRead = role === 'read'
     const chat = this.chatId()
     const theirs = this.ctx.getWebSockets().filter((one) => attachedTo(one)?.id === id)
     const at = Date.now()
@@ -934,7 +933,7 @@ export class ChatLog implements DurableObject {
       const them = attachedTo(socket)
       if (!them) continue
       const answer = asked?.[index]
-      const may = standing(answer, toRead)
+      const may = standing(answer, role)
       if (may === 'ended') {
         socket.close(SIGNED_OUT, 'signed out')
         continue
@@ -943,7 +942,7 @@ export class ChatLog implements DurableObject {
         socket.close(1008, 'no longer in this space')
         continue
       }
-      if (may === 'read') amend(socket, { role: 'read' })
+      if (may === 'read' || may === 'write') amend(socket, { role: may })
       kept = true
     }
     if (!kept) {
@@ -1010,8 +1009,8 @@ function resultOf(answer: Answer) {
     ? { id: answer.id, seq: answer.seq, at: answer.at }
     : { id: answer.id ?? '', refused: answer.error }
 }
-function standing(answer: Awaited<ReturnType<typeof reachByToken>> | null | undefined, toRead: boolean): string {
-  if (!answer) return toRead ? 'read' : 'none'
+function standing(answer: Awaited<ReturnType<typeof reachByToken>> | null | undefined, role: string | null): string {
+  if (!answer) return role ?? 'none'
   if (!answer.live) return 'ended'
   return answer.reached?.role ?? 'none'
 }

@@ -135,7 +135,7 @@ export async function roomsRevoked(
   env: Env,
   spaceId: string,
   people: People,
-  role: 'none' | 'read',
+  role: 'none' | 'read' | 'write',
   item = '',
 ): Promise<void> {
   if (!people.length) return
@@ -168,7 +168,11 @@ interface Open {
   note_id: string
   who: string
 }
-export async function closeRooms(env: Env, open: readonly Open[], role: 'none' | 'read' = 'none'): Promise<void> {
+export async function closeRooms(
+  env: Env,
+  open: readonly Open[],
+  role: 'none' | 'read' | 'write' = 'none',
+): Promise<void> {
   await inRounds(open, (one) => tellRoom(env, one.note_id, { 'x-orden-revoked': one.who, 'x-orden-role': role }))
 }
 export async function eraseRooms(env: Env, noteIds: readonly string[]): Promise<string[]> {

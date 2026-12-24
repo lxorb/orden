@@ -297,7 +297,7 @@ class Rooms {
         if (signedOut) void account.recheck()
       },
       demoted: () => {
-        log('info', `live: ${noteId} may only be read now`)
+        log('info', `live: ${noteId} may do something else here now`)
         void demotedFrom(note, leave, again)
       },
     }
