@@ -17,7 +17,7 @@ import {
   under,
 } from '../../../platform/src/api'
 import { holderOf, paperOf, PDF_SIDECAR } from '@orden/markdown/links'
-import { freePath } from '@orden/markdown/paths'
+import { freePath, numbered } from '@orden/markdown/paths'
 import {
   type Read,
   type Token,
@@ -103,13 +103,7 @@ async function seenAt(path: string, asked: Asked): Promise<Held | 'changed'> {
   if (await held(path)) return 'changed'
   throw new Error(`nothing is at ${path}`)
 }
-interface Over {
-  next: Held
-  aside: boolean
-  arrived: boolean
-  raw: unknown
-}
-async function writtenOver(path: string, asked: Asked, { next, aside, arrived, raw }: Over): Promise<WroteOver> {
+async function writtenOver({ path, raw, arrived }: Args, asked: Asked, next: Held, aside: boolean): Promise<WroteOver> {
   const at = normalise(path)
   const rows = rowsAt(at)
   if (asked === 'none') {
@@ -121,7 +115,7 @@ async function writtenOver(path: string, asked: Asked, { next, aside, arrived, r
   const seen = await readAs(at, asked.token, raw)
   if (!seen) return 'changed'
   if (!aside || isNote(seen)) return (await rows.swap(at, seen, next)) ? null : 'changed'
-  if ((await trashItem(at, 'note', true, arrived, seen)) === 'changed') return 'changed'
+  if ((await trashItem(at, 'note', true, arrived === true, seen)) === 'changed') return 'changed'
   return (await rows.swap(at, null, next, true)) ? null : 'changed'
 }
 async function renameNote(from: string, to: string, hold: boolean, alone: boolean, raw: boolean) {
@@ -155,14 +149,8 @@ async function copyPath(from: string, to: string) {
   if (!(await rowsOf(source, target).copy(source, target, besideOf(source)))) throw new Error('nothing to copy')
 }
 async function firstSpot(path: string, isFile: boolean, fits: (one: string) => Promise<boolean>): Promise<string> {
-  if (await fits(path)) return path
-  const folder = parent(path)
-  const file = basename(path)
-  const dot = file.lastIndexOf('.')
-  const stem = isFile && dot > 0 ? file.slice(0, dot) : file
-  const extension = isFile && dot > 0 ? file.slice(dot) : ''
-  for (let counter = 2; ; counter++) {
-    const candidate = join(folder, `${stem} ${counter}${extension}`)
+  for (let counter = 1; ; counter++) {
+    const candidate = isFile ? numbered(path, counter) : counter === 1 ? path : `${path} ${counter}`
     if (await fits(candidate)) return candidate
   }
 }
@@ -294,16 +282,8 @@ async function writePaperText(path: string, content: string): Promise<void> {
 const SCRATCHPAD = '/.orden/Scratchpad.md'
 const FORMER_SCRATCHPAD = '/.nib/Scratchpad.md'
 const UNSUPPORTED: Record<string, unknown> = {
-  has_pandoc: false,
   web_pass_fill: false,
-  mcp_config: null,
   owner_can: false,
-  write_log: null,
-  read_log: '',
-  log_dir: '',
-  theme_dir: '',
-  custom_css_path: '/custom.css',
-  snippets_path: '/snippets.json',
 }
 interface Args {
   [key: string]: unknown
@@ -357,6 +337,20 @@ async function madeFresh(
     name = freePath(basename(asked), (one) => tried.has(one))
   }
 }
+async function written(args: Args, next: Held, aside: boolean): Promise<string | null> {
+  const { path, fresh, arrived, raw } = args
+  const asked = askedOf(path, args.was)
+  if (typeof fresh === 'string') {
+    if (asked) throw new Error(`${path} is new, so nothing was there to be read`)
+    return madeFresh(path, fresh, args.taken, (at) => madeAt(at, next))
+  }
+  if (aside && arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
+  if (asked) return writtenOver(args, asked, next, aside)
+  const row = aside ? await rowAt(path, true) : undefined
+  if (row && !isNote(row)) await trashItem(path, 'note', true, arrived === true)
+  await rowsAt(path).write(normalise(path), next)
+  return null
+}
 const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_note({ path, raw }) {
     const row = await rowAt(path, raw)
@@ -376,19 +370,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     if ('data' in row) return pieceOf(row.data, start, most).buffer
     return new TextEncoder().encode(row.content).slice(start, start + most).buffer
   },
-  async write_note({ path, content, arrived, raw, fresh, taken, was }) {
-    const asked = askedOf(path, was)
-    if (typeof fresh === 'string') {
-      if (asked) throw new Error(`${path} is new, so nothing was there to be read`)
-      return madeFresh(path, fresh, taken, (at) => madeAt(at, { content }))
-    }
-    if (arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
-    if (asked) return writtenOver(path, asked, { next: { content }, aside: true, arrived: arrived === true, raw })
-    const row = await rowAt(path, true)
-    if (row && !isNote(row)) await trashItem(path, 'note', true, arrived === true)
-    await rowsAt(path).write(normalise(path), { content })
-    return null
-  },
+  write_note: (args) => written(args, { content: args.content }, true),
   async file_stamp({ path }) {
     const row = await rowAt(path, true)
     if (!row) return null
@@ -398,17 +380,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return { modified: row.modified, created: row.created, len: sizeOf(row.content) }
   },
   set_file_times: ({ path, modified, created }) => rowsAt(path).stamp(normalise(path), modified, created),
-  async write_bytes({ path, bytes, base64, raw, fresh, taken, was }) {
-    const asked = askedOf(path, was)
-    const data = bytes instanceof Uint8Array ? toBase64(bytes) : base64
-    if (typeof fresh === 'string') {
-      if (asked) throw new Error(`${path} is new, so nothing was there to be read`)
-      return madeFresh(path, fresh, taken, (at) => madeAt(at, { data }))
-    }
-    if (asked) return writtenOver(path, asked, { next: { data }, aside: false, arrived: false, raw })
-    await rowsAt(path).write(normalise(path), { data })
-    return null
-  },
+  write_bytes: (args) =>
+    written(args, { data: args.bytes instanceof Uint8Array ? toBase64(args.bytes) : args.base64 }, false),
   async delete_note({ path, was }) {
     const asked = askedOf(path, was)
     const seen = asked && (await seenAt(path, asked))
@@ -571,7 +544,6 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     await meta.remove(themeKey(id))
   },
   read_custom_css: async () => (await meta.get('custom.css')) ?? '',
-  read_snippets: async () => (await meta.get('snippets.json')) ?? '{}',
   async scratchpad_path() {
     const rows = rowsAt(SCRATCHPAD)
     if (await rows.holds(SCRATCHPAD)) return SCRATCHPAD

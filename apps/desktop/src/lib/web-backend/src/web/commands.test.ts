@@ -404,7 +404,7 @@ describe('a pasted picture', () => {
   })
 })
 test('a command the browser lacks hides its feature, and one nobody stood in for says so', async () => {
-  expect(await webInvoke('has_pandoc')).toBe(false)
+  expect(await webInvoke('owner_can')).toBe(false)
   await expect(webInvoke('open_the_pod_bay_doors')).rejects.toThrow()
 })
 describe('the welcome note', () => {

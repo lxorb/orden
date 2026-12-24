@@ -1,16 +1,8 @@
 import type { Read, Was } from '@orden/contracts'
 import { shaped, unmarked } from '../web/store'
-import { nameOf } from '../../../platform/src/api'
+import { nameOf, utf8Of as words } from '../../../platform/src/api'
 import { type InternalBytes, type InternalFolder, type InternalWorld, parentsOf, type Piece } from './folder'
 
-const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-function words(bytes: Uint8Array): string | null {
-  try {
-    return strict.decode(bytes)
-  } catch {
-    return null
-  }
-}
 export class MemoryBytes implements InternalBytes {
   readonly blobs = new Map<string, Uint8Array>()
   readonly slots: (string | null)[] = [null, null]

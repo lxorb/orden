@@ -1,3 +1,4 @@
+import type { Entry } from '@orden/contracts'
 import { freeName as freeWhole } from '@orden/markdown/paths'
 import { invoke as crate } from '../../../crate/src/api'
 import {
@@ -15,13 +16,6 @@ import { type Mounted, rootAt } from './roots'
 interface Space {
   name: string
   path: string
-}
-interface Listed {
-  name: string
-  path: string
-  is_dir: boolean
-  children?: Listed[]
-  unlisted?: boolean
 }
 export const foldsCase = () => ['windows', 'macos', 'ios', ''].includes(platform())
 const spelled = (name: string) => (foldsCase() ? name.normalize('NFC').toLowerCase() : name.normalize('NFC'))
@@ -54,9 +48,9 @@ async function addLine(name: string, line: string): Promise<void> {
     content: `${[...had, line].join('\n')}\n`,
   })
 }
-export async function keptFolders(): Promise<Listed[]> {
+export async function keptFolders(): Promise<Entry[]> {
   const path = await home()
-  const tree = await crate<Listed>('read_tree', { root: path, options: { every: true } }).catch(
+  const tree = await crate<Entry>('read_tree', { root: path, options: { every: true } }).catch(
     async (error: unknown) => {
       if (await crate<boolean>('file_there', { path })) throw error
       return null
@@ -73,7 +67,7 @@ async function find(): Promise<Space[]> {
     const converting = joinPath(one.path, CONVERTING)
     if ((await readDisk('file_stamp', { path: converting }, crate)).kind !== 'gone') continue
     const root = joinPath(one.path, one.name)
-    if (!one.children?.some((child) => !child.is_dir && child.name === one.name)) {
+    if (!one.children.some((child) => !child.is_dir && child.name === one.name)) {
       await crate('write_note', { path: root, content: '' }).catch(() => undefined)
     }
     await mounted(root, one.path)
@@ -97,13 +91,8 @@ export async function keptCameFrom(): Promise<{ root: string; from: string }[]> 
   await keptSpaces()
   return [...fromOf].map(([root, from]) => ({ root, from }))
 }
-export function keptFolder(root: string): {
-  name: string
-  readText(path: string): Promise<string | null>
-  read(path: string): Promise<Uint8Array | null>
-} | null {
-  return rootAt(root)?.folder ?? null
-}
+export const keptFolder = (root: string): Pick<Mounted['folder'], 'name' | 'readText' | 'read'> | null =>
+  rootAt(root)?.folder ?? null
 export async function listedWith(folders: readonly Space[]): Promise<Space[]> {
   const kept = await keptSpaces()
   const gone = new Set(keptOnes((await lines(RETIRED)) ?? []))

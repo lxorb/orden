@@ -1,7 +1,7 @@
 import { untilLoaded } from '@orden/contracts'
 import type { Listed, SpaceChange } from '../../../crate/src/api'
 import { joinPath, keptShaped, log } from '../../../platform/src/api'
-import { idOf } from './folder'
+import { idOf, movedChange } from './folder'
 import { mountOf, rootAt } from './roots'
 
 export async function mountedFor(root: string): Promise<boolean> {
@@ -21,14 +21,7 @@ export function hearInternal(
   if (!mount) return null
   const at = (path: string) => joinPath(root, path)
   const unhear = mount.folder.heard((changes) => {
-    heard({
-      changes: changes.map((change) => ({
-        ...change,
-        ...(change.kind === 'renamed' ? { from: at(change.from) } : {}),
-        path: at(change.path),
-      })),
-      scan: false,
-    })
+    heard({ changes: changes.map((one) => movedChange(one, at)), scan: false })
   })
   const unread = mount.folder.readable(() => {
     heard({ changes: [], scan: true })

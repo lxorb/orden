@@ -17,12 +17,17 @@ export function mountRoot(one: Mounted): () => void {
     if (mounted.get(key) === one) mounted.delete(key)
   }
 }
-export function mountOf(path: string): { mount: Mounted; inside: string } | null {
+export interface At {
+  mount: Mounted
+  inside: string
+  web: string
+}
+export function mountOf(path: string): At | null {
   if (!mounted.size) return null
   const at = spelled(path)
   for (const [root, mount] of mounted) {
-    if (at === root) return { mount, inside: '' }
-    if (at.startsWith(`${root}/`)) return { mount, inside: at.slice(root.length + 1) }
+    if (at !== root && !at.startsWith(`${root}/`)) continue
+    return { mount, inside: at.slice(root.length + 1), web: mount.web + at.slice(root.length) }
   }
   return null
 }

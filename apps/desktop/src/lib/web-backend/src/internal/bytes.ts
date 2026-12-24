@@ -1,36 +1,21 @@
-import { type Read, sentWas, type WroteOver } from '@orden/contracts'
+import { type Entry, type Read, sentWas, type WroteOver } from '@orden/contracts'
 import { HOUSEKEEPING_FOLDERS, isHousekeeping } from '@orden/markdown/housekeeping'
 import { invoke } from '../../../crate/src/api'
-import { asRead, joinPath, mustRead } from '../../../platform/src/api'
+import { asRead, joinPath, mustRead, utf8Of } from '../../../platform/src/api'
 import { MOST_NOTE_BYTES } from '../web/commands'
 import { readsAsText } from '../web/store'
 import type { Arriving, InternalBytes, Piece } from './folder'
 
-const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-function isWords(bytes: Uint8Array): boolean {
-  try {
-    strict.decode(bytes)
-    return bytes.byteLength <= MOST_NOTE_BYTES
-  } catch {
-    return false
-  }
-}
 export async function fromDisk(path: string): Promise<Uint8Array> {
   const bytes = new Uint8Array(await invoke<ArrayBuffer>('read_file', { path }))
-  if (!readsAsText(path) || !isWords(bytes)) return bytes
-  const filed = strict.decode(bytes)
+  const filed = readsAsText(path) && bytes.byteLength <= MOST_NOTE_BYTES ? utf8Of(bytes) : null
+  if (filed === null) return bytes
   const read = asRead(path, filed)
   return read === filed ? bytes : new TextEncoder().encode(read)
 }
 export async function arrivingFrom(path: string): Promise<Arriving> {
   const stamp = await mustRead('file_stamp', { path }, invoke)
   return { bytes: await fromDisk(path), modified: stamp?.modified, made: stamp?.created }
-}
-interface Listed {
-  path: string
-  is_dir: boolean
-  unlisted?: boolean
-  children?: Listed[]
 }
 export interface Found {
   path: string
@@ -43,14 +28,14 @@ export async function below(root: string, showHidden: boolean, onlyTheirs = fals
   const options = { every: true, papers: true, showHidden, without }
   const unread: string[] = []
   const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
-  const walk = (node: Listed): Found[] => {
+  const walk = (node: Entry): Found[] => {
     if (node.unlisted) unread.push(node.path)
-    return (node.children ?? []).flatMap((child) => {
+    return node.children.flatMap((child) => {
       const one = { path: child.path.replace(/\\/g, '/').slice(base.length + 1), dir: child.is_dir }
       return onlyTheirs && !isTheirs(one) ? [] : [one, ...walk(child)]
     })
   }
-  const found = walk(await invoke<Listed>('read_tree', { root, options }))
+  const found = walk(await invoke<Entry>('read_tree', { root, options }))
   return unread.length ? { some: found, unread } : { all: found }
 }
 export const notRead = (paths: readonly string[]) => new Error(`${paths.join(', ')} could not be read`)
