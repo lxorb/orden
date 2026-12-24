@@ -46,6 +46,7 @@ interface Held {
   token: string
   who: string
   known: Known | null
+  chats: readonly string[]
 }
 interface SignedIn {
   user?: Account | null | undefined
@@ -63,9 +64,9 @@ function knownIn(saved: unknown): Known | null {
 }
 function heldIn(saved: unknown, token: string): Held | null {
   const before = saved === null ? BEFORE_KNOWN.map(storedText).find(isString) : null
-  if (before) return { token, who: before, known: null }
+  if (before) return { token, who: before, known: null, chats: [] }
   if (!isRecord(saved) || saved.token !== token || !isString(saved.who)) return null
-  return { token, who: saved.who, known: knownIn(saved.known) }
+  return { token, who: saved.who, known: knownIn(saved.known), chats: idsIn(saved.chats ?? stored(CHAT_SPACES)) }
 }
 export type Step = 'email' | 'code'
 export type End = 'told' | 'deleted' | 'expired'
@@ -152,9 +153,12 @@ class Holder {
     const { token, holder: user } = this
     const who = user?.id ?? (this.guest && guestId(this.guest))
     const known = user && { id: user.id, email: user.email, name: user.name }
-    this.held = token && who ? { token, who, known } : null
-    amend(LAST_KNOWN, () => this.held ?? undefined)
-    for (const key of BEFORE_KNOWN) forget(key)
+    this.keepHeld(token && who ? { token, who, known, chats: this.held?.chats ?? [] } : null)
+  }
+  private keepHeld(held: Held | null) {
+    this.held = held
+    amend(LAST_KNOWN, () => held ?? undefined)
+    for (const key of [CHAT_SPACES, ...BEFORE_KNOWN]) forget(key)
   }
   private signedInAs(token: string, { user = null, guest = null }: SignedIn) {
     this.token = token
@@ -175,7 +179,6 @@ class Holder {
   private chatsWished = $state.raw<Record<string, { on: boolean; stored: boolean }>>({})
   deletedSpaces = $state<string[]>([])
   lockedSpaces = $state<string[]>([])
-  private chatsKept = new Kept<readonly string[]>(CHAT_SPACES, idsIn)
   private chats(one: RemoteSpace): boolean {
     return this.chatsWished[one.id]?.on ?? one.chats === true
   }
@@ -186,7 +189,7 @@ class Holder {
     if (this.token && !this.listed) void this.loadSpaces().catch(() => undefined)
   }
   get chatSpaces(): readonly string[] {
-    if (!this.listed) return this.token ? this.chatsKept.value : []
+    if (!this.listed) return this.held?.chats ?? []
     return this.spaces.filter((one) => this.chats(one)).map((one) => one.id)
   }
   async turnChats(space: string, on: boolean): Promise<void> {
@@ -514,7 +517,7 @@ class Holder {
     this.lockedSpaces = listed.locked ?? []
     this.listed = true
     const chats = listed.spaces.filter((one) => one.chats === true).map((one) => one.id)
-    if (this.holdsSession) this.chatsKept.change(() => chats)
+    if (this.held && this.holdsSession) this.keepHeld({ ...this.held, chats })
     const sharing = portOf('sharing.spaces')
     if (sharing.ok) await sharing.value.listed(() => signIn.stands())
     if (!signIn.stands()) return
@@ -543,7 +546,6 @@ class Holder {
     clearTimeout(this.asking)
     arriving.reset()
     if (this.holdsSession) for (const key of [STORAGE_KEY, LAST_KNOWN, CHAT_SPACES, ...BEFORE_KNOWN]) forget(key)
-    this.chatsKept.reread()
     if (storedText(UNSETTLED) === this.settlingHere) forget(UNSETTLED)
     this.letGoOfSettling()
     this.resend.stop()
