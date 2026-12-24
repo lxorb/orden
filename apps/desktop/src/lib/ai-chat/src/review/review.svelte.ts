@@ -19,6 +19,7 @@ import {
   byNote,
   changesOf,
   type Edit,
+  inNotes,
   type NoteChanges,
   providerOf,
   providersOf,
@@ -26,8 +27,8 @@ import {
   reviewedAt,
   reviewedTurns,
 } from './changes'
-import { markUnmade, redoFile, undoFile } from './file-ops'
-import { type FileChange, fileChangesOf, spaceNamed } from './files'
+import { markUnmade, redoFile, rootOf, undoFile } from './file-ops'
+import { type FileChange, fileChangesOf } from './files'
 import { type Choice, type Made, planFor, type Plan, type Step } from './plan'
 import { summarized } from './summary'
 import { engineOf } from '../store/setup'
@@ -79,17 +80,15 @@ class Review {
   redo = $state.raw<Redo | null>(null)
   said = $state<string | null>(null)
   readonly following = new SvelteSet<string>()
-  private readonly landed = new Map<string, { id: string; at: number }>()
   private marked = new WeakSet<NoteDoc>()
   private readonly draw = onceAFrame(() => this.pushMarks())
   private saidTimer: ReturnType<typeof setTimeout> | undefined
   constructor() {
     onTracks((agent, path, was) => {
-      this.judge(agent, path)
+      const by = this.judge(agent, path)
       this.version++
       this.draw()
-      if (was === undefined) this.follow(agent, path)
-      else this.landedMoved(agent, was, path)
+      if (by && was === undefined) this.follow(by, path)
     })
     onSend((thread) => {
       if (this.redo?.thread === thread) this.forgetRedo()
@@ -167,8 +166,11 @@ class Review {
   private async take(changes: readonly Edit[], token?: string): Promise<Went> {
     let more = 0
     let short = false
-    for (const [key, group] of this.grouped(changes)) {
-      const [agent = '', path = ''] = key.split('\n')
+    const where = changes.map((change) => {
+      const now = [...tracksOf(change.agent)].find(([, track]) => track.ids.includes(change.id))
+      return { ...change, path: now?.[0] ?? change.path }
+    })
+    for (const { agent, path, changes: group } of inNotes(where)) {
       const asked = new Set(group.map((one) => one.id))
       const went = await undoSomeIn({ id: agent, name: agent }, path, asked, token).catch(
         (error: unknown): string[] => {
@@ -183,11 +185,11 @@ class Review {
   }
   async undoAll(thread: Reviewed & Thread, files: readonly FileChange[]): Promise<void> {
     const back = await this.filesBack(thread, files)
-    const went = await this.take(this.shown(thread))
-    this.told({ ...went, short: went.short || back.short })
+    const { more, short } = await this.take(this.shown(thread))
+    this.told({ more, short: short || !back })
   }
   async undoFiles(thread: Thread, files: readonly FileChange[]): Promise<void> {
-    this.told({ more: 0, short: (await this.filesBack(thread, files)).short })
+    if (!(await this.filesBack(thread, files))) saidShort()
   }
   keepAll(thread: Reviewed, files: readonly FileChange[]): void {
     this.keep(this.shown(thread, true))
@@ -196,34 +198,28 @@ class Review {
   keepFiles(files: readonly FileChange[]): void {
     for (const one of files) this.filesDone.add(one.id)
   }
-  private async filesBack(thread: Thread, files: readonly FileChange[]): Promise<{ short: boolean }> {
-    let short = false
+  private async filesBack(thread: Thread, files: readonly FileChange[]): Promise<boolean> {
+    let whole = true
     for (const one of [...files].reverse()) {
       if (await undoFile(one, thread)) this.filesDone.add(one.id)
-      else short = true
+      else whole = false
     }
-    return { short }
+    return whole
   }
-  private grouped(changes: readonly Edit[]): [string, Edit[]][] {
-    const groups: Record<string, Edit[]> = {}
-    for (const change of changes) {
-      const now = [...tracksOf(change.agent)].find(([, track]) => track.ids.includes(change.id))
-      ;(groups[`${change.agent}\n${now?.[0] ?? change.path}`] ??= []).push(change)
-    }
-    return Object.entries(groups)
-  }
-  private judge(agent: string, path: string): void {
+  private judge(agent: string, path: string): string | null {
     const provider = providerOf(agent)
     const track = tracksOf(agent).get(path)
-    if (!track || provider === null) return
+    if (!track || provider === null) return null
+    let by: string | null = null
     for (const id of track.ids) {
-      if (this.judged.has(id)) continue
+      const known = this.judged.has(id)
       this.judged.add(id)
       const at = track.madeAt(id)
-      const by = track.threadOf(id) ?? answeringAt(provider, at)
-      const thread = by ? heldThread(by) : null
+      by = known ? null : (track.threadOf(id) ?? answeringAt(provider, at))
+      const thread = by && heldThread(by)
       if (thread && !reviewedAt(thread, at)) this.direct.add(id)
     }
+    return by
   }
   private heard(): number {
     return this.version
@@ -248,25 +244,9 @@ class Review {
     if (this.following.has(thread.id)) this.following.delete(thread.id)
     else this.following.add(thread.id)
   }
-  private landedMoved(agent: string, was: string, path: string): void {
-    const seen = this.landed.get(`${agent}\n${was}`)
-    if (!seen) return
-    this.landed.delete(`${agent}\n${was}`)
-    this.landed.set(`${agent}\n${path}`, seen)
-  }
-  private follow(agent: string, path: string): void {
-    const provider = providerOf(agent)
-    const track = tracksOf(agent).get(path)
-    const last = track?.ids.at(-1)
-    const key = `${agent}\n${path}`
-    const seen = this.landed.get(key)
-    const at = last && track ? track.madeAt(last) : 0
-    const landing = !!last && last !== seen?.id && at >= (seen?.at ?? 0)
-    if (landing) this.landed.set(key, { id: last, at })
-    if (!landing || !this.following.size || provider === null || path.startsWith('unsaved:')) return
-    const thread = track?.threadOf(last) ?? answeringAt(provider, Date.now())
+  private follow(thread: string, path: string): void {
     const root = workspace.activeSpace?.root
-    if (!thread || !this.following.has(thread) || !root || withinSpace(root, path) === null) return
+    if (!this.following.has(thread) || path.startsWith('unsaved:') || !root || withinSpace(root, path) === null) return
     if (workspace.active?.path !== path) void workspace.open(path)
   }
   private marksOf(path: string): ReviewMark[] {
@@ -322,16 +302,13 @@ class Review {
     if (!plan) return
     this.forgetRedo()
     const redo: Redo = { thread: thread.id, taken: [], turns: null }
-    if (choice === 'both' || choice === 'notes') {
-      const { taken, short } = await this.stepsBack(thread, plan.steps)
-      redo.taken = taken
-      if (short) saidShort()
-    }
+    if (choice === 'both' || choice === 'notes') redo.taken = await this.stepsBack(thread, plan.steps)
     const place = thread.turns.findIndex((one) => one.id === turn)
     if (choice === 'both' || choice === 'conversation') {
       redo.turns = thread.turns.splice(place)
-      const compaction = thread.compaction
-      this.cut(thread, panel, plan.turn)
+      const { compaction } = thread
+      panel.fill(thread, wordsOf(plan.turn))
+      void this.cut(thread, panel)
       if (compaction && !thread.compaction) redo.compaction = compaction
     } else if (choice === 'summarize-from') {
       const gone = thread.turns.slice(place)
@@ -339,7 +316,8 @@ class Review {
       const outside = readOutside(gone) ? SUMMED_OUTSIDE : ''
       const told = toldTurn({ kind: 'notice', code: 'compacted', text: outside }, { kind: 'text', text: summary })
       thread.turns.splice(place, gone.length, told)
-      this.cut(thread, panel, plan.turn)
+      panel.fill(thread, wordsOf(plan.turn))
+      void this.cut(thread, panel)
     } else if (choice === 'summarize-to') {
       const summary = await summarized(thread, thread.turns.slice(0, place), signal)
       const marker = toldTurn({ kind: 'notice', code: 'compacted', text: '' })
@@ -349,14 +327,13 @@ class Review {
     }
     if (redo.taken.length || redo.turns) this.redo = redo
   }
-  private cut(thread: Thread, panel: ReviewPanel, turn: Turn): void {
+  private cut(thread: Thread, panel: ReviewPanel): Promise<void> {
     forgetCutCompaction(thread)
     thread.updated = Date.now()
-    void rewound(thread)
-    panel.fill(thread, wordsOf(turn))
     panel.touched(thread)
+    return rewound(thread)
   }
-  private async stepsBack(thread: Thread, steps: readonly Step[]): Promise<{ taken: Taken[]; short: boolean }> {
+  private async stepsBack(thread: Thread, steps: readonly Step[]): Promise<Taken[]> {
     const taken: Taken[] = []
     let short = false
     for (const step of steps) {
@@ -364,15 +341,10 @@ class Review {
         const token = crypto.randomUUID()
         const went = await this.take(step.changes, token)
         short ||= went.short
-        taken.push({
-          kind: 'edits',
-          token,
-          agents: [...new Set(step.changes.map((one) => one.agent))],
-        })
+        taken.push({ kind: 'edits', token, agents: [...new Set(step.changes.map((one) => one.agent))] })
       } else if (step.kind === 'file') {
-        const back = await this.filesBack(thread, [step.file])
-        if (back.short) short = true
-        else taken.push({ kind: 'file', file: step.file })
+        if (await this.filesBack(thread, [step.file])) taken.push(step)
+        else short = true
       } else {
         const gone = await this.unmake(thread, step.made)
         if (gone === 'stayed') short = true
@@ -382,18 +354,16 @@ class Review {
         }
       }
     }
-    return { taken, short }
+    if (short) saidShort()
+    return taken
   }
   private async unmake(thread: Thread, one: Made): Promise<{ path: string; words: string } | 'stayed' | null> {
-    const space =
-      (one.space ? spaceNamed(workspace.spaces, one.space) : undefined) ??
-      workspace.spaces.find((each) => each.id === thread.space)
-    if (!space) return 'stayed'
-    const relative = notePath(one.path) ?? one.path
-    const path = insideSpace(space.root, relative)
+    const root = rootOf(one, thread)
+    if (!root) return 'stayed'
+    const path = insideSpace(root, notePath(one.path) ?? one.path)
     const words = await workspace.noteText(path).catch(() => null)
     if (words !== null) await workspace.remove(path, false).catch(() => undefined)
-    if (!(await missingFrom(space.root, path))) return 'stayed'
+    if (!(await missingFrom(root, path))) return 'stayed'
     if (words === null) return null
     markUnmade(path)
     return { path, words }
@@ -461,24 +431,17 @@ class Review {
     const redo = this.redo
     if (!redo) return
     this.redo = null
-    for (const one of redo.taken) {
-      if (one.kind !== 'edits') continue
-      for (const agent of one.agents) {
-        for (const track of tracksOf(agent).values()) track.forgetTaken(one.token)
-      }
-    }
+    for (const one of redo.taken)
+      if (one.kind === 'edits')
+        for (const agent of one.agents) for (const track of tracksOf(agent).values()) track.forgetTaken(one.token)
   }
   async edit(thread: Thread, turn: string, text: string, panel: ReviewPanel): Promise<void> {
     const done = await alone(thread, panel, async () => {
       const plan = this.plan(thread, turn)
       if (!plan) return
       this.forgetRedo()
-      const { short } = await this.stepsBack(thread, plan.steps)
-      if (short) saidShort()
-      if (!cutForEdit(thread, turn)) return
-      forgetCutCompaction(thread)
-      panel.touched(thread)
-      await rewound(thread)
+      await this.stepsBack(thread, plan.steps)
+      if (cutForEdit(thread, turn)) await this.cut(thread, panel)
     }).catch((error: unknown) => {
       panel.fill(thread, text)
       throw error
