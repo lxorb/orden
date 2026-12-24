@@ -1,5 +1,7 @@
 import type { PressedKey } from '@orden/contracts'
 import { imeTook } from '@orden/editor/ime'
+import { hear, together } from './hear'
+
 export type Platform = 'mac' | 'win' | 'linux'
 export function currentPlatform(): Platform {
   const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent
@@ -7,33 +9,32 @@ export function currentPlatform(): Platform {
   if (agent.includes('Windows')) return 'win'
   return 'linux'
 }
-export interface Combination {
+interface Held {
   ctrl: boolean
   meta: boolean
   alt: boolean
   shift: boolean
+}
+export interface Combination extends Held {
   key: string
 }
+const MODIFIERS: readonly (readonly [RegExp, keyof Held])[] = [
+  [/^(cmd|meta|m)$/, 'meta'],
+  [/^(ctrl|control|c)$/, 'ctrl'],
+  [/^(alt|option|a)$/, 'alt'],
+  [/^(shift|s)$/, 'shift'],
+]
 const primary = (platform: Platform) => (platform === 'mac' ? 'meta' : 'ctrl')
 export function parseCombination(text: string, platform: Platform): Combination | null {
   if (!text) return null
   const parts = text.split(/-(?!$)/)
-  const combination: Combination = {
-    ctrl: false,
-    meta: false,
-    alt: false,
-    shift: false,
-    key: normalizeKey(parts.at(-1) ?? ''),
-  }
+  const combination = { ctrl: false, meta: false, alt: false, shift: false, key: normalizeKey(parts.at(-1) ?? '') }
   if (!combination.key) return null
   for (const modifier of parts.slice(0, -1)) {
     const name = modifier.toLowerCase()
-    if (name === 'mod') combination[primary(platform)] = true
-    else if (name === 'cmd' || name === 'meta' || name === 'm') combination.meta = true
-    else if (name === 'ctrl' || name === 'control' || name === 'c') combination.ctrl = true
-    else if (name === 'alt' || name === 'a' || name === 'option') combination.alt = true
-    else if (name === 'shift' || name === 's') combination.shift = true
-    else return null
+    const held = name === 'mod' ? primary(platform) : MODIFIERS.find(([named]) => named.test(name))?.[1]
+    if (!held) return null
+    combination[held] = true
   }
   return combination
 }
@@ -43,21 +44,15 @@ function normalizeKey(key: string): string {
   return key
 }
 function writeCombination(combination: Combination, platform: Platform): string {
-  const parts: string[] = []
-  const mod = primary(platform)
-  if (combination[mod]) parts.push('Mod')
-  if (mod !== 'ctrl' && combination.ctrl) parts.push('Ctrl')
-  if (mod !== 'meta' && combination.meta) parts.push('Meta')
-  if (combination.alt) parts.push('Alt')
-  if (combination.shift) parts.push('Shift')
-  parts.push(combination.key === ' ' ? 'Space' : combination.key)
-  return parts.join('-')
+  const { ctrl, meta, alt, shift, key } = combination
+  const mac = platform === 'mac'
+  const mods = [(mac ? meta : ctrl) && 'Mod', mac && ctrl && 'Ctrl', !mac && meta && 'Meta', alt && 'Alt']
+  return [...mods, shift && 'Shift', key === ' ' ? 'Space' : key].filter(Boolean).join('-')
 }
 export function sameCombination(left: string, right: string, platform: Platform): boolean {
   const a = parseCombination(left, platform)
   const b = parseCombination(right, platform)
-  if (!a || !b) return false
-  return a.ctrl === b.ctrl && a.meta === b.meta && a.alt === b.alt && a.shift === b.shift && a.key === b.key
+  return !!a && !!b && writeCombination(a, platform) === writeCombination(b, platform)
 }
 export const PHYSICAL: Record<string, string> = {
   Minus: '-',
@@ -76,6 +71,10 @@ for (let digit = 0; digit <= 9; digit++) PHYSICAL[`Digit${digit}`] = String(digi
 for (let letter = 0; letter < 26; letter++) {
   PHYSICAL[`Key${String.fromCharCode(65 + letter)}`] = String.fromCharCode(97 + letter)
 }
+export const CODES: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(Object.entries(PHYSICAL).map(([code, key]) => [key, code])),
+  ' ': 'Space',
+}
 const MODIFIER_KEYS = new Set(['Control', 'Meta', 'Alt', 'Shift', 'CapsLock', 'OS', 'Dead'])
 export interface Keystroke {
   key: string
@@ -86,7 +85,7 @@ export interface Keystroke {
   shiftKey?: boolean | undefined
   keyCode?: number | undefined
 }
-function held(event: Keystroke) {
+function held(event: Keystroke): Held {
   return {
     ctrl: event.ctrlKey ?? false,
     meta: event.metaKey ?? false,
@@ -116,13 +115,10 @@ function relaid(event: KeyboardEvent) {
 }
 export function watchLayout(within: Window = window): () => void {
   void readLayout()
-  const again = () => void readLayout()
-  within.addEventListener('focus', again)
-  within.addEventListener('keydown', relaid, true)
-  return () => {
-    within.removeEventListener('focus', again)
-    within.removeEventListener('keydown', relaid, true)
-  }
+  return together(
+    hear(within, { focus: () => void readLayout() }),
+    hear(within, { keydown: relaid }, { capture: true }),
+  )
 }
 export function keyOf(event: Keystroke, platform: Platform): string {
   const typed = normalizeKey(event.key)
@@ -163,21 +159,14 @@ export function chorded(event: Keystroke): boolean {
 }
 export const isFunctionKey = (key: string): boolean => /^F(?:[1-9]|1\d|2[0-4])$/.test(key)
 export const mayBeCommand = (event: Keystroke): boolean => chorded(event) || isFunctionKey(event.key)
-function isDigit(key: string): boolean {
-  return key.length === 1 && key >= '0' && key <= '9'
-}
 export function matchesCombination(text: string, event: Keystroke, platform: Platform): boolean {
   if (imeTook(event)) return false
   const wanted = parseCombination(text, platform)
   if (!wanted) return false
-  const down = held(event)
-  if (wanted.ctrl !== down.ctrl) return false
-  if (wanted.meta !== down.meta) return false
-  if (wanted.alt !== down.alt) return false
-  if (wanted.shift !== down.shift && (wanted.shift || !isDigit(wanted.key))) return false
-  return wanted.key === keyOf(event, platform)
+  const down = { ...held(event), key: keyOf(event, platform) }
+  const shift = /^\d$/.test(wanted.key) ? wanted.shift || down.shift : wanted.shift
+  return writeCombination({ ...wanted, shift }, platform) === writeCombination(down, platform)
 }
-const SIGNS = { ctrl: '⌃', alt: '⌥', shift: '⇧', meta: '⌘' }
 const SHOWN: Record<string, string> = {
   ArrowUp: '↑',
   ArrowDown: '↓',
@@ -211,22 +200,10 @@ export function showCombination(text: string, platform: Platform): string {
     (platform === 'mac' ? SHOWN_MAC[combination.key] : undefined) ??
     SHOWN[combination.key] ??
     (combination.key.length === 1 ? combination.key.toUpperCase() : combination.key)
-  if (platform === 'mac') {
-    return (
-      (combination.ctrl ? SIGNS.ctrl : '') +
-      (combination.alt ? SIGNS.alt : '') +
-      (combination.shift ? SIGNS.shift : '') +
-      (combination.meta ? SIGNS.meta : '') +
-      key
-    )
-  }
-  const parts: string[] = []
-  if (combination.ctrl) parts.push('Ctrl')
-  if (combination.meta) parts.push(platform === 'win' ? 'Win' : 'Super')
-  if (combination.alt) parts.push('Alt')
-  if (combination.shift) parts.push('Shift')
-  parts.push(key)
-  return parts.join('+')
+  const { ctrl, meta, alt, shift } = combination
+  if (platform === 'mac') return [ctrl && '⌃', alt && '⌥', shift && '⇧', meta && '⌘', key].filter(Boolean).join('')
+  const system = platform === 'win' ? 'Win' : 'Super'
+  return [ctrl && 'Ctrl', meta && system, alt && 'Alt', shift && 'Shift', key].filter(Boolean).join('+')
 }
 export { imeTook }
 function plainField(target: EventTarget | null): boolean {
@@ -265,9 +242,8 @@ export interface Taken {
 export function takenOf(key: string | null, platform: Platform): Taken | null {
   const combination = key === null ? null : parseCombination(key, platform)
   if (!combination || combination.meta || combination.ctrl === combination.alt) return null
-  const letter = /^[a-z]$/.test(combination.key)
-  if (!letter && !/^[0-9]$/.test(combination.key)) return null
-  const { ctrl, shift, alt } = combination
-  const code = letter ? `Key${combination.key.toUpperCase()}` : `Digit${combination.key}`
+  const { ctrl, shift, alt, key: letter } = combination
+  const code = /^[a-z\d]$/.test(letter) && CODES[letter]
+  if (!code) return null
   return { code, ctrl, shift, alt }
 }
