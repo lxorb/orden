@@ -16,6 +16,7 @@ import {
   sha256,
   type View,
 } from '@orden/sync-core/sim'
+import { freePath } from '@orden/markdown/paths'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { HERE } from '../src/docs'
@@ -99,16 +100,7 @@ function withoutWords(text: string, fraction: number, length: number): string {
   const to = spot(text, Math.min(1, (from + length) / Math.max(1, text.length)))
   return text.slice(0, from) + text.slice(Math.max(from, to))
 }
-function freeIn(taken: (path: string) => boolean, folder: string, name: string): string {
-  const dot = name.lastIndexOf('.')
-  const stem = dot > 0 ? name.slice(0, dot) : name
-  const extension = dot > 0 ? name.slice(dot) : ''
-  for (let counter = 1; ; counter += 1) {
-    const candidate = counter === 1 ? name : `${stem} ${String(counter)}${extension}`
-    const path = joined(folder, candidate)
-    if (!taken(path)) return path
-  }
-}
+const freeIn = (taken: (path: string) => boolean, folder: string, name: string) => freePath(joined(folder, name), taken)
 const PLATFORMS: World['platform'][] = ['mac', 'windows', 'other']
 const SKEWS = [0, 310, -450]
 export const engineDevice: Options['device'] = (id, clock, random, seeded) =>
@@ -424,7 +416,7 @@ export class EngineDevice implements DeviceAdapter {
         return
     }
   }
-  private binned = 0
+  private bins = 0
   private trash: {
     back: string
     path: string
@@ -434,6 +426,9 @@ export class EngineDevice implements DeviceAdapter {
     files: [string, string][]
     accountHeld: boolean
   }[] = []
+  binnedWith(id: string): readonly string[] {
+    return this.trash.filter((one) => one.ids.includes(id)).at(-1)?.ids ?? []
+  }
   private async accountHolds(engine: Engine, id: string): Promise<boolean> {
     const entry = engine.core.entry(id)
     if (!entry || !holdsDocument(entry.kind)) return false
@@ -457,8 +452,8 @@ export class EngineDevice implements DeviceAdapter {
     const files = [...this.disk.files]
       .map(([one, text]): [string | null, string] => [this.relativeOf(one), text])
       .filter((one): one is [string, string] => one[0] !== null && inside(one[0]))
-    this.binned += 1
-    const back = `trash-${String(this.binned)}`
+    this.bins += 1
+    const back = `trash-${String(this.bins)}`
     this.trash.push({ back, path, id, ids, folders, files, accountHeld })
     return back
   }
