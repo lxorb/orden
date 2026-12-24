@@ -46,7 +46,7 @@ export function openTerm(path: string, how: OpenHow = {}, text = ''): Tab | null
 }
 async function refused(why: Refused): Promise<void> {
   if (why === 'signed-out') {
-    account.ask()
+    account.form.ask()
     return
   }
   const title = refusalWords(why)

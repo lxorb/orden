@@ -35,7 +35,7 @@
   }
   function signIn() {
     shut()
-    account.open = true
+    account.form.open = true
   }
 </script>
 

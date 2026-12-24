@@ -39,7 +39,8 @@ beforeEach(() => {
 afterEach(() => {
   void unmount(shown)
   host.remove()
-  Object.assign(account, { token: null, user: null, staying: false, open: false, error: null, spaces: [] })
+  Object.assign(account, { token: null, user: null, spaces: [] })
+  account.form.close()
   localStorage.removeItem('orden:leaving')
   vi.unstubAllGlobals()
 })
@@ -119,7 +120,7 @@ test.each([
     await press('Delete in 30 days')
     expect(asked.find((one) => one.route === LEFT)).toEqual({ route: LEFT, body: { ticket: 'earned' }, token: null })
     expect(account.user).toBeNull()
-    expect(account.error).toBe(said)
+    expect(account.form.error).toBe(said)
     expect(leavingNow() !== null).toBe(gone)
     expect(ended).toBe(1)
   },

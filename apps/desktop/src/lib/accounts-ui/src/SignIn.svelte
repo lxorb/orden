@@ -9,41 +9,38 @@
   import { CodeEntry } from '../../sign-in/src/api'
   import Leaving from './Leaving.svelte'
 
+  const { form } = account
   let emailField = $state<HTMLInputElement>()
   let codeEntry = $state<{ focus: () => void }>()
   $effect(() => {
-    if (account.open) (account.step === 'email' ? emailField : codeEntry)?.focus()
+    if (form.open) (form.step === 'email' ? emailField : codeEntry)?.focus()
   })
   const accepted = () =>
     void settling()
       .then((one) => one.settleLocalNotes())
       .then(() => joining.walkThrough())
   const heading = $derived(joining.invitation?.signIn ? `Sign in to join ${joining.invitation.space}` : 'Sign in')
-  function close() {
-    account.open = false
-    account.changeEmail()
-  }
-  $effect(() => layer(account.open, close))
+  $effect(() => layer(form.open, () => form.close()))
   const Toast = $derived(toastDoor.one)
   $effect(() => {
-    if (account.staying) void toastDoor.ask()
+    if (form.staying) void toastDoor.ask()
   })
 </script>
 
-{#if account.staying && Toast}
+{#if form.staying && Toast}
   <div class="staying" data-notices>
     <Toast
       words="You signed in, so your account will not be deleted."
       stacked
-      actions={[{ label: 'Dismiss', look: 'quiet', run: () => (account.staying = false) }]}
-      ongone={() => (account.staying = false)}
+      actions={[{ label: 'Dismiss', look: 'quiet', run: () => form.heardStaying() }]}
+      ongone={() => form.heardStaying()}
     />
   </div>
 {/if}
 
-{#if account.open}
+{#if form.open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={close}></div>
+  <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={() => form.close()}></div>
 
   <div
     class="orden-screen panel"
@@ -57,20 +54,20 @@
       <p class="shared">{whatIsShared(joining.invitation)}</p>
     {/if}
 
-    {#if account.step === 'email'}
+    {#if form.step === 'email'}
       <h2 class="heading">{heading}</h2>
       <form
         class="orden-ask"
         in:fly={{ x: -14, duration: dur(200), easing: cubicOut }}
         onsubmit={(event) => {
           event.preventDefault()
-          void account.requestCode()
+          void form.requestCode()
         }}
       >
         <input
           class="orden-ask-field"
           bind:this={emailField}
-          bind:value={account.email}
+          bind:value={form.email}
           type="email"
           autocomplete="email"
           placeholder="you@example.com"
@@ -78,30 +75,30 @@
           spellcheck="false"
           required
         />
-        <button class="orden-button" type="submit" disabled={account.busy}>
-          {account.busy ? 'Sending' : 'Continue'}
+        <button class="orden-button" type="submit" disabled={form.busy}>
+          {form.busy ? 'Sending' : 'Continue'}
         </button>
       </form>
       <Leaving />
     {:else}
       <div class="code" in:fly={{ x: 14, duration: dur(200), easing: cubicOut }}>
-        <p class="sent">Code sent to <strong>{account.email}</strong></p>
+        <p class="sent">Code sent to <strong>{form.email}</strong></p>
 
         <div class="boxes"><CodeEntry bind:this={codeEntry} onaccepted={accepted} /></div>
 
         <button
           class="link"
           type="button"
-          disabled={account.resendIn > 0 || account.busy}
-          onclick={() => account.requestCode()}
+          disabled={form.resend.left > 0 || form.busy}
+          onclick={() => form.requestCode()}
         >
-          {account.resendIn > 0 ? `Resend in ${account.resendIn}s` : 'Send a new code'}
+          {form.resend.words}
         </button>
       </div>
     {/if}
 
-    {#if account.error}
-      <p class="error" transition:fly={{ y: -6, duration: dur(160) }}>{account.error}</p>
+    {#if form.error}
+      <p class="error" transition:fly={{ y: -6, duration: dur(160) }}>{form.error}</p>
     {/if}
   </div>
 {/if}

@@ -20,13 +20,14 @@
     ondone: () => void
     onalone?: (() => void) | null
   } = $props()
+  const { form } = account
   const WORDS = 'Log in or sign up'
   const IN = 'You are logged in'
   let field = $state<HTMLInputElement>()
   let codeEntry = $state<{ focus: () => void }>()
   let signed = $state(false)
-  const asking = $derived(account.step === 'code')
-  const typed = $derived(/.+@.+\..+/.test(account.email.trim()))
+  const asking = $derived(form.step === 'code')
+  const typed = $derived(/.+@.+\..+/.test(form.email.trim()))
   $effect(() => {
     if (!asking) setTimeout(() => field?.focus({ preventScroll: true }), 300)
     else codeEntry?.focus()
@@ -38,9 +39,9 @@
     onaccepted()
     moving = setTimeout(ondone, 900)
   }
-  const changeEmail = () => account.changeEmail()
+  const changeEmail = () => form.changeEmail()
   function send() {
-    if (typed && !account.busy) void account.requestCode()
+    if (typed && !form.busy) void form.requestCode()
   }
 </script>
 
@@ -56,9 +57,9 @@
   primary={asking || signed
     ? null
     : {
-        label: account.busy ? 'Sending' : 'Continue',
+        label: form.busy ? 'Sending' : 'Continue',
         disabled: !typed,
-        busy: account.busy,
+        busy: form.busy,
         onclick: send,
       }}
   quiet={signed || !alone || !onalone ? null : { label: 'Use without an account', onclick: onalone }}
@@ -70,15 +71,15 @@
     </svg>
   {:else if asking}
     <div class="stack">
-      <p class="muted">Code sent to <strong>{account.email}</strong></p>
+      <p class="muted">Code sent to <strong>{form.email}</strong></p>
       <CodeEntry bind:this={codeEntry} onaccepted={accepted} />
       <button
         class="link"
         type="button"
-        disabled={account.resendIn > 0 || account.busy}
-        onclick={() => account.requestCode()}
+        disabled={form.resend.left > 0 || form.busy}
+        onclick={() => form.requestCode()}
       >
-        {account.resendIn > 0 ? `Resend in ${account.resendIn}s` : 'Send a new code'}
+        {form.resend.words}
       </button>
     </div>
   {:else}
@@ -91,7 +92,7 @@
     >
       <input
         bind:this={field}
-        bind:value={account.email}
+        bind:value={form.email}
         class="o-field"
         type="email"
         autocomplete="email"
@@ -101,8 +102,8 @@
       />
     </form>
   {/if}
-  {#if account.error && !signed}
-    <p class="o-error" role="alert">{account.error}</p>
+  {#if form.error && !signed}
+    <p class="o-error" role="alert">{form.error}</p>
   {/if}
 </Screen>
 

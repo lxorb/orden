@@ -204,15 +204,15 @@ describe('a mailed invitation', () => {
     expect(world.path).toBe(`/join/${TOKEN}`)
     expect(joining.step).toBeNull()
     expect(account.signedIn).toBe(false)
-    expect(account.open).toBe(true)
-    expect(account.step).toBe('code')
-    expect(account.email).toBe('ada@example.com')
+    expect(account.form.open).toBe(true)
+    expect(account.form.step).toBe('code')
+    expect(account.form.email).toBe('ada@example.com')
     expect(world.shown).toBeNull()
   })
   test('opens the space in one pass once the code is typed, as the account, after the notes here are settled', async () => {
     await joining.start()
     world.through = { space }
-    expect(await account.verify('123456')).toBe(true)
+    expect(await account.form.verify('123456')).toBe(true)
     const { settleLocalNotes } = await import('../../sync-mirror/src/settling')
     await settleLocalNotes()
     expect(account.syncable).toBe(true)
@@ -249,8 +249,8 @@ describe('a link to a whole space, followed with no account (lxorb/orden-issues#
   })
   test('asks for the address first, and walks no link', async () => {
     await joining.start()
-    expect(account.open).toBe(true)
-    expect(account.step).toBe('email')
+    expect(account.form.open).toBe(true)
+    expect(account.form.step).toBe('email')
     expect(world.asked).toEqual([])
     expect(joining.step).toBeNull()
     expect(joining.covering).toBe(false)
@@ -258,8 +258,8 @@ describe('a link to a whole space, followed with no account (lxorb/orden-issues#
   })
   test('opens the space once signed in, walking the link as the account', async () => {
     await joining.start()
-    account.email = 'ada@example.com'
-    await account.verify('123456')
+    account.form.email = 'ada@example.com'
+    await account.form.verify('123456')
     await joining.walkThrough()
     expect(world.asked).toEqual([{ key: TOKEN, options: expect.objectContaining({ token: 'session' }) as unknown }])
     expect(world.shown).toBe('here')
@@ -270,7 +270,7 @@ describe('a link to a whole space, followed with no account (lxorb/orden-issues#
     await account.restore()
     expect(account.guest).not.toBeNull()
     await joining.start()
-    expect(account.open).toBe(true)
+    expect(account.form.open).toBe(true)
     expect(world.asked).toEqual([])
   })
   test('stops a guest still waiting to be let in, and asks them to sign in', async () => {
@@ -279,7 +279,7 @@ describe('a link to a whole space, followed with no account (lxorb/orden-issues#
     world.path = '/'
     await account.restore()
     await joining.start()
-    expect(account.open).toBe(true)
+    expect(account.form.open).toBe(true)
     expect(joining.step).toBeNull()
     expect(world.asked).toEqual([])
     expect(localStorage.getItem('orden:waiting')).toBeNull()
@@ -287,8 +287,8 @@ describe('a link to a whole space, followed with no account (lxorb/orden-issues#
   test('names who is waited on once the account has asked', async () => {
     world.through = { waiting: true, from: 'Emil' }
     await joining.start()
-    account.email = 'ada@example.com'
-    await account.verify('123456')
+    account.form.email = 'ada@example.com'
+    await account.form.verify('123456')
     await joining.walkThrough()
     expect(joining.step).toBe('waiting')
     expect(joining.invitation?.from).toBe('Emil')

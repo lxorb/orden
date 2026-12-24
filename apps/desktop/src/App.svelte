@@ -186,7 +186,7 @@
     if (settings.historyOpen) void historySheet.ask()
     if (iconChoice.target) void iconPicker.ask()
     if (menu.open) void contextMenu.ask()
-    if (account.open || account.staying) void signInSheet.ask()
+    if (account.form.open || account.form.staying) void signInSheet.ask()
     if (joining.step) void joinSheet.ask()
     if (joining.aside) void joinPending.ask()
     if (viewport.touch && viewport.typing) void formatBarDoor.ask()

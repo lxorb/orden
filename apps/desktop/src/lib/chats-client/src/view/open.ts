@@ -33,7 +33,7 @@ export async function openChatLink(href: string, how: OpenHow = {}): Promise<voi
 function takesChats(folder: string | null): folder is string {
   if (!chatsAreOn()) return false
   if (!account.me) {
-    account.ask()
+    account.form.ask()
     return false
   }
   if (!folder || !host().canWrite(folder)) return false

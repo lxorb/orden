@@ -73,8 +73,8 @@ async function walk(device: Device, dice: Dice) {
     signIn: (life) => {
       const letter = dice.pick(['a', 'b'])
       say(life, `signs in as ${letter}`)
-      life.account.email = letter
-      quiet(life.account.verify('123456').then((ok) => (ok ? life.settle() : undefined)))
+      life.account.form.email = letter
+      quiet(life.account.form.verify('123456').then((ok) => (ok ? life.settle() : undefined)))
     },
     guest: (life) => {
       if (life.account.token) return
@@ -194,8 +194,8 @@ async function walk(device: Device, dice: Dice) {
   for (const [id, preset] of typed) {
     if (!last || !server.people.has(id)) continue
     device.in(last, () => {
-      last.account.email = id.charAt(1)
-      quiet(last.account.verify('123456').then(() => last.settle()))
+      last.account.form.email = id.charAt(1)
+      quiet(last.account.form.verify('123456').then(() => last.settle()))
     })
     await pass(5_000)
     device.in(last, () => last.account.me && quiet(last.owed.settle(last.account.me)))
@@ -224,8 +224,8 @@ test('the same account signed in anew in one window goes on in the other, though
   const one = await device.start()
   const signIn = () => {
     device.in(one, () => {
-      one.account.email = 'a'
-      void one.account.verify('123456').then(() => one.settle())
+      one.account.form.email = 'a'
+      void one.account.form.verify('123456').then(() => one.settle())
     })
   }
   signIn()
@@ -248,8 +248,8 @@ test('signed out offline is signed out here at once, and on the server when the 
   const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
   const signIn = (life: Life, email: string) => {
     device.in(life, () => {
-      life.account.email = email
-      void life.account.verify('123456').then(() => life.settle())
+      life.account.form.email = email
+      void life.account.form.verify('123456').then(() => life.settle())
     })
   }
   const one = await device.start()
