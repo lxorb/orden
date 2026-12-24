@@ -110,9 +110,6 @@ mod store {
 #[cfg(target_os = "macos")]
 mod store {
     pub use super::file::{delete, get, set};
-    pub fn carry(_account: &str) -> Result<(), String> {
-        Ok(())
-    }
 }
 mod file {
     use std::path::Path;
@@ -217,7 +214,11 @@ pub fn secret_forget(app: AppHandle, name: String) -> Result<(), String> {
 }
 #[tauri::command(async)]
 pub fn secrets_carry(app: AppHandle, names: Vec<String>) -> Result<(), String> {
-    each_carried(&names, &app.config().identifier, store::carry)
+    #[cfg(not(target_os = "macos"))]
+    let carry = store::carry;
+    #[cfg(target_os = "macos")]
+    let carry = |_: &str| Ok(());
+    each_carried(&names, &app.config().identifier, carry)
 }
 fn each_carried(
     names: &[String],
