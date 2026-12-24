@@ -115,10 +115,7 @@
           aria-hidden="true"
           use:reorderDrag={{ id: on ? one : '', among: 'shown', touch: true, place }}>⠿</span
         >
-        <button type="button" class="orden-setting" role="switch" aria-checked={on} onclick={() => shows(one, !on)}>
-          <span class="name">{propertyName(one, live.base)}</span>
-          <span class="orden-switch" class:on aria-hidden="true"></span>
-        </button>
+        {@render setting(propertyName(one, live.base), on, (on) => shows(one, on))}
       </div>
     {/each}
   </div>
