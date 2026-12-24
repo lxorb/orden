@@ -116,7 +116,10 @@ export async function wholeSheet({ html, pictures }: Sheet, type = 'text/html'):
   for (const [src, picture] of pictures) data.set(src, picture ? await dataOf(picture) : '')
   return new Blob(placed(html, data), { type })
 }
-export async function printSheet(sheet: Sheet): Promise<void> {
+const TO_A_FILE = /<a\b[^>]*?\shref="(?!#|\/\/|[a-z][a-z\d+.-]*:)[^"]*"[^>]*>([\s\S]*?)<\/a>/gi
+const onPaper = <One extends Sheet>(sheet: One): One => ({ ...sheet, html: sheet.html.replace(TO_A_FILE, '$1') })
+export async function printSheet(given: Sheet): Promise<void> {
+  const sheet = onPaper(given)
   if (isMobile || printsOut()) {
     await printOnPhone(await wholeSheet(sheet), sheet.page)
     return
@@ -136,7 +139,7 @@ export async function pdfOut(
   const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
   const target = native ? await chooseTarget(name, 'pdf', 'PDF', answer) : null
   if (native && !target) return null
-  const sheet = await made()
+  const sheet = onPaper(await made())
   if (target) {
     const bytes = new Uint8Array(await (await wholeSheet(sheet)).arrayBuffer())
     const write = () => invoke('print_pdf', { bytes, output: target, page: sheet.page }).then(() => target)
