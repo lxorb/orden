@@ -405,6 +405,12 @@ describe('a name that is already taken', () => {
     const stamped = restamped(planOf([note('A.md', 'one'), note('A.md', 'two')]), taken, '')
     expect(stamped.map((one) => one.path)).toEqual(['A 3.md', 'A 4.md'])
   })
+  test('a folder that takes the case of its folder note is named in that case by the links into it', () => {
+    const plan = planOf([note('plan.md', 'x'), note('Home.md', '![p](Plan/a.png)'), file('Plan/a.png')])
+    const [, home, picture] = restamped(plan, new Set(), '')
+    expect(picture?.path).toBe('plan/a.png')
+    expect(home).toMatchObject({ text: '![p](plan/a.png)' })
+  })
   test('counts as taken whatever the case of the name', () => {
     const stamped = restamped(planOf([note('Plan.md', 'x')]), new Set(['PLAN.MD']), '')
     expect(stamped[0]?.path).toBe('Plan 2.md')
