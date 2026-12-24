@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
 import { NO_LIST, addTask, type Board, type Todo, todos } from '../../tasks-model/src/api'
-import { linkNotes, removeTodo } from '../src/acts'
+import { linkNotes, removeTodos } from '../src/acts'
 import { Carrying, columnPreview } from '../src/carrying.svelte'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
 import { previewed } from '../src/todo-drag.svelte'
@@ -259,7 +259,7 @@ describe('a carried todo', () => {
       shown.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
     )
     carrying.started(a, 'work')
-    await removeTodo(a.id)
+    await removeTodos([a.id])
     carrying.aim('home', null, true)
     await carrying.land()
     expect(todos.todo(a.id)).toBeNull()

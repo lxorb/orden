@@ -54,9 +54,6 @@ export async function tickTodos(shown: Shown, seen: readonly Todo[], done: boole
 export async function patchTodos(shown: Shown, ids: readonly string[], patch: TodoChange): Promise<void> {
   await together(ids, (id) => todos.change(shown, id, patch))
 }
-export async function removeTodo(id: string): Promise<void> {
-  await removeTodos([id])
-}
 export async function removeTodos(ids: readonly string[]): Promise<boolean> {
   if (!ids.length) return false
   if (ids.length > 1) {

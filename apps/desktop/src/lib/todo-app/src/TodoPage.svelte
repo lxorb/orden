@@ -1,7 +1,7 @@
 <script lang="ts">
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { occurrenceOf, type Todo, todos } from '../../tasks-model/src/api'
-  import { removeTodo, type Shown, TodoEditor } from '../../tasks-views/src/api'
+  import { removeTodos, type Shown, TodoEditor } from '../../tasks-views/src/api'
   import { PhonePage, TICK_MARK } from '../../phone-kit/src/api'
   import { menu, wayBack } from '../../ui-kit/src/api'
 
@@ -9,7 +9,7 @@
   const back = wayBack()
   function remove() {
     back?.()
-    void removeTodo(todo.id)
+    void removeTodos([todo.id])
   }
   function more(from: HTMLElement) {
     const box = from.getBoundingClientRect()
