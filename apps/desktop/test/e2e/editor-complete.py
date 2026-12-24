@@ -5,7 +5,7 @@ from harness import Drive
 
 DRIVE = Drive(__file__)
 check, wait_for = DRIVE.check, DRIVE.wait_for
-ROWS = "[...document.querySelectorAll('.cm-tooltip-autocomplete li')].map((one) => one.textContent.replace(/\\s+/g, ' ').trim())"
+ROWS = "[...document.querySelectorAll('.cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled) li')].map((one) => one.textContent.replace(/\\s+/g, ' ').trim())"
 TODAY = "---\ntags: [work/orden]\n---\n\n# Today\n\nThe first thing.\n\n## The plan for Monday\n\nA line with a name ^a1b2c3\n"
 SPARKS = "# Sparks\n\nA spark about the deepest kind of idea. #reading\n\n## Later\n\nFor later. #work\n"
 PLAN = "---\naliases:\n  - Roadmap\n  - The way\ntags: work\n---\n\n# Plan\n\nWhat we are doing.\n"
@@ -22,12 +22,12 @@ def nothing(page, what: str) -> None:
     check(not rows, f"{what} offers {rows[:4]}")
 def pick(note: Note, words: str) -> None:
     offered(note.page, words)
+    note.page.wait_for_timeout(120)
     on = f"document.querySelector('.cm-tooltip-autocomplete li[aria-selected=true]')?.textContent.includes({json.dumps(words)})"
     for _ in range(12):
         if note.page.evaluate(on):
             break
         note.keys("ArrowDown")
-    note.page.wait_for_timeout(120)
     note.keys("Enter")
 @DRIVE.part(**kit.DESK)
 def blocks(page) -> None:
