@@ -102,13 +102,14 @@
   }
   const stands = () => () => onstop()
   function stopOnKeys(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      const cell = (event.currentTarget as HTMLElement).closest<HTMLElement>('[role="gridcell"]')
-      onstop()
-      void tick().then(() => cell?.focus())
-    }
+    const host = event.currentTarget as HTMLElement
+    const left = event.key === 'Enter' && !holds(host, document.activeElement ?? document.body)
+    if (event.key !== 'Escape' && !left) return
+    event.preventDefault()
+    event.stopPropagation()
+    const cell = host.closest<HTMLElement>('[role="gridcell"]')
+    onstop()
+    void tick().then(() => cell?.focus())
   }
 </script>
 
