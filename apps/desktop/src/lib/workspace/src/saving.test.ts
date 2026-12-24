@@ -254,6 +254,16 @@ describe('what the pause after the typing writes', () => {
     expect(versions()).toEqual([{ command: 'snapshot_note', path: `${SPACE}/a.md`, content: '# this morning' }])
     expect(written()).toHaveLength(2)
   })
+  test('and asks for that version again with the next save where the first one did not land', async () => {
+    const PATH = `${SPACE}/full.md`
+    const { note, saving } = open(PATH, { text: '# this morning' })
+    refusing.set(PATH, 1)
+    note.replace('# a')
+    await saving.write(note)
+    await saving.write(note)
+    expect(versions().map((one) => one.content)).toEqual(['# this morning', '# this morning'])
+    expect(note.dirty).toBe(false)
+  })
 })
 describe('a draft', () => {
   test('stays a tab however much is written in it, blank or not, and closed leaves nothing on the disk', async () => {
