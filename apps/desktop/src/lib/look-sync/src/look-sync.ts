@@ -1,5 +1,6 @@
 import { lookIn, type Look } from '@orden/sync-core'
 import type { AccountOwed, SignIn } from '../../accounts/src/api'
+import { isRecord, stored } from '../../platform/src/api'
 
 export interface LookWorld {
   owed(taken: (remote: { look?: unknown }) => void): AccountOwed<'look'>
@@ -28,6 +29,8 @@ export class LookSync {
     const { holder } = this.world
     const who = this.world.who()
     const wearer = holder.read()
+    const bareMark = stored(owed.key)
+    if (isRecord(bareMark) && (bareMark.who === null || bareMark.who === who)) this.picked()
     if (who && wearer !== who) {
       if (wearer !== null) await this.world.wearFirst()
       if (!me.stands()) return
