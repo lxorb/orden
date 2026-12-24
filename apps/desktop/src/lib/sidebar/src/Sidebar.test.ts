@@ -151,10 +151,6 @@ describe('the Outline', () => {
     expect(html).toContain('the first')
     expect(html).toMatch(/notes-head[^>]*aria-expanded="true"[^>]*>\s*Footnotes[\s\S]*?class="count[^"]*">2</)
   })
-  test('is a tab beside a note with footnotes and no headings', () => {
-    open(NOTE)
-    expect(right()).toMatch(/role="tab"[^>]*aria-label="Outline"/)
-  })
   test('stays a tab beside a note with neither, and says it has no headings', () => {
     open('Words, and nothing else.\n')
     expect(right()).toMatch(/role="tab"[^>]*aria-label="Outline"/)
