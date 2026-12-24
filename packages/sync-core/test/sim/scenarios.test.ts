@@ -16,8 +16,8 @@ describe('a folder made apart and folded into one of its name (#2386)', () => {
     ])
     await send('a', after)
     const book = ledger(['here', 'away'])
-    book.deleted.set('away', 1)
-    book.restored.set('away', 2)
+    book.deleted.add('away')
+    book.restored.add('away')
     return { view: await account.view(), book }
   }
   test('the account names the folder an id was folded into', async () => {
@@ -30,12 +30,13 @@ describe('a folder made apart and folded into one of its name (#2386)', () => {
     expect(judge(book, view, [], [])).toEqual([])
     expect(judge(book, { ...view, aliases: {} }, [], [])).toContain('away was restored and is not there')
   })
-  test('the folder it was folded into, deleted after the restore, is not owed', async () => {
+  test('the folder it was folded into, deleted by another device, is not owed', async () => {
     const { view, book } = await folded([{ op: 'a2', t: 'delete', id: 'here', seen: 99 }])
-    book.deleted.set('here', 3)
+    book.deleted.add('here')
+    book.deletedBy.set('here', new Set([0]))
     expect(view.entries).toEqual([])
     expect(judge(book, view, [], [])).toEqual([])
-    book.deleted.set('here', 0)
+    book.deletedBy.clear()
     expect(judge(book, view, [], [])).toContain('here was restored and is not there')
   })
 })
