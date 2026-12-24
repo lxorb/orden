@@ -305,11 +305,7 @@ export class TableView {
     if (focused && textAt(model, focused) !== textAt(before, focused)) return false
     for (const cell of this.cells()) {
       const at = addressOf(cell)
-      if (sameCell(at, focused)) continue
-      const text = this.shownText(at, textAt(model, at))
-      if (cell.dataset.source === text) continue
-      cell.dataset.source = text
-      this.drawCell(cell)
+      if (!sameCell(at, focused) && textAt(model, at) !== textAt(before, at)) this.drawCell(cell)
     }
     return true
   }
@@ -341,7 +337,7 @@ export class TableView {
   }
   private redraw(asked: (source: string) => boolean) {
     const now = this.range ? null : document.activeElement
-    const cells = this.cells().filter((cell) => cell !== now && asked(cell.dataset.source ?? ''))
+    const cells = this.cells().filter((cell) => cell !== now && asked(this.textOf(cell)))
     if (cells.length) this.drawnAnew(() => cells.forEach((cell) => this.drawCell(cell)))
   }
   private readonly pointing = (event: MouseEvent) => {
@@ -364,7 +360,7 @@ export class TableView {
     const link = anchor && this.drawing.linkOf(anchor)
     if (!cell || !link) return null
     const { state } = this.editor
-    const source = cell.dataset.source ?? ''
+    const source = this.textOf(cell)
     const parts = state.readOnly || link.from === link.to ? null : linkPartsAt(cellState(source), link.from)
     return {
       jump: anchor.hasAttribute('data-note') ? jumpFor(state.facet(noteIndex), link, link.kind) : null,
@@ -372,7 +368,7 @@ export class TableView {
       run: (command) => {
         const at = addressOf(cell)
         const result = runInCell(command, source, link.from, link.from)
-        if (!result || !attached(cell) || cell.dataset.source !== source || !this.focusCell(at, 'start')) return
+        if (!result || !attached(cell) || this.textOf(cell) !== source || !this.focusCell(at, 'start')) return
         cell.textContent = result.text
         selectIn(cell, result.from, result.to)
         if (result.text !== source) this.edited(cell, at)
@@ -509,9 +505,10 @@ export class TableView {
     this.pending = null
     if (edited.table === this) edited.table = null
   }
-  private shownText(at: CellAddress, text: string): string {
+  private textOf(cell: HTMLElement): string {
     const { pending } = this
-    return pending && sameCell(at, pending.at) ? pending.value : text
+    const at = addressOf(cell)
+    return pending && sameCell(at, pending.at) ? pending.value : textAt(this.model, at)
   }
   private render(followed: Focus | null = null) {
     const { model } = this
@@ -524,9 +521,9 @@ export class TableView {
     const headRow = element('tr')
     head.append(headRow)
     if (this.fitted?.length !== model.header.length) this.fitted = null
-    model.header.forEach((text, column) => {
+    for (const column of model.header.keys()) {
       const at = { row: -1, column }
-      const th = this.cell(this.shownText(at, text), at, 'th', !this.range && sameCell(at, focus?.at))
+      const th = this.cell(at, 'th', !this.range && sameCell(at, focus?.at))
       const said = 'Drag to resize, double click to fit'
       const grip = element('span', 'orden-table-resize', { contenteditable: 'false', title: said })
       grip.addEventListener('mousedown', (event) => this.startResize(event, th, column))
@@ -538,7 +535,7 @@ export class TableView {
       const width = this.pixels(column) ?? (windowed ? this.fitted?.[column] : undefined)
       if (width != null) th.style.width = `${width}px`
       headRow.append(th)
-    })
+    }
     const rows = model.rows.length
     if (rows !== this.drawnFor) this.heights.clear()
     this.drawnFor = rows
@@ -591,9 +588,9 @@ export class TableView {
   private row(index: number, editing?: CellAddress): HTMLTableRowElement {
     const held = this.drawn.get(index)
     if (held) return held
-    const cells = (this.model.rows[index] ?? []).map((text, column) => {
+    const cells = [...(this.model.rows[index] ?? []).keys()].map((column) => {
       const at = { row: index, column }
-      return this.cell(this.shownText(at, text), at, 'td', !this.range && sameCell(at, editing))
+      return this.cell(at, 'td', !this.range && sameCell(at, editing))
     })
     const tr = element('tr', '', { 'data-row': index }, ...cells)
     this.drawn.set(index, tr)
@@ -746,15 +743,14 @@ export class TableView {
     else return false
     return true
   }
-  private cell(text: string, at: CellAddress, tag: 'th' | 'td', editing: boolean) {
+  private cell(at: CellAddress, tag: 'th' | 'td', editing: boolean) {
     const cell = element(tag, '', {
       contenteditable: String(this.editable),
       spellcheck: 'true',
       'data-row': at.row,
       'data-column': at.column,
-      'data-source': text,
     })
-    if (editing) showSource(cell)
+    if (editing) this.showSource(cell)
     else this.drawCell(cell)
     const align = this.model.align[at.column]
     if (align) cell.style.textAlign = align
@@ -785,7 +781,7 @@ export class TableView {
       if (this.range) this.pick(null)
       let pressed: number | null = null
       if (document.activeElement !== cell) {
-        const source = cell.dataset.source ?? ''
+        const source = this.textOf(cell)
         const shown = offsetAtPoint(cell, event.clientX, event.clientY)
         const drawn = cell.textContent !== source
         const caret = shown !== null && drawn ? shownInSource(cell, source, shown) : shown
@@ -798,13 +794,13 @@ export class TableView {
       this.trackPress(cell, at, pressed)
     })
     cell.addEventListener('focus', () => {
-      if (!this.range) showSource(cell)
+      this.composing = false
+      if (!this.range) this.showSource(cell)
     })
     cell.addEventListener('blur', () => {
-      this.composing = false
       if (attached(cell)) leftCell(this.editor, this.placeIn(cell))
       queueMicrotask(() => {
-        this.left(cell, at)
+        this.left(cell)
         documentOf(this.editor)?.settle()
         const now = document.activeElement
         if (this.range && now && !this.dom.contains(now) && this.editor.dom.contains(now)) this.pick(null)
@@ -817,7 +813,7 @@ export class TableView {
     })
     own('compositionstart', () => {
       this.composing = true
-      composedBy(this.editor, () => this.composing && attached(cell))
+      composedBy(this.editor, () => this.composing && document.activeElement === cell)
     })
     own('compositionend', () => this.composed(cell, at))
     own('keydown', (event) => this.keyInCell(event, cell, at))
@@ -840,7 +836,7 @@ export class TableView {
   private drawCell(cell: HTMLElement) {
     cell.style.minWidth = ''
     cell.style.height = ''
-    this.drawing.draw(cell)
+    this.drawing.draw(cell, this.textOf(cell))
     const grip = this.grips.get(cell)
     if (grip) cell.append(grip)
   }
@@ -859,12 +855,19 @@ export class TableView {
     edited.table = this
     this.write(this.current(), 'input.type')
   }
-  private left(cell: HTMLElement, at: CellAddress) {
+  private showSource(cell: HTMLElement) {
+    if (cell.querySelector('.orden-cell-picture, .embed-web, .embed-media')) {
+      const { width, height } = cell.getBoundingClientRect()
+      cell.style.minWidth = `${width}px`
+      cell.style.height = `${height}px`
+    }
+    silence(cell)
+    cell.replaceChildren(document.createTextNode(this.textOf(cell)))
+  }
+  private left(cell: HTMLElement) {
     if (!attached(cell)) return
     this.flush()
-    if (!attached(cell)) return
-    cell.dataset.source = textAt(this.model, at)
-    this.drawCell(cell)
+    if (attached(cell)) this.drawCell(cell)
   }
   private keyInCell(event: KeyboardEvent, cell: HTMLElement, at: CellAddress) {
     if (imeTook(event)) return
@@ -1170,14 +1173,13 @@ export class TableView {
       const cell = this.cellAt(head)
       if (cell) {
         if (document.activeElement !== cell) cell.focus({ preventScroll: true })
-        cell.dataset.source = textAt(this.model, head)
         this.drawCell(cell)
         selectIn(cell, 0)
       }
     } else if (was) {
       const focused = document.activeElement
       if (focused instanceof HTMLElement && this.table.contains(focused) && focused.dataset.row !== undefined) {
-        showSource(focused)
+        this.showSource(focused)
       }
     }
     this.paint()
@@ -1353,13 +1355,4 @@ function tableChanges(from: number, before: string, after: string, [split, ...fi
     at += part.length
     return changes
   })
-}
-function showSource(cell: HTMLElement) {
-  if (cell.querySelector('.orden-cell-picture, .embed-web, .embed-media')) {
-    const { width, height } = cell.getBoundingClientRect()
-    cell.style.minWidth = `${width}px`
-    cell.style.height = `${height}px`
-  }
-  silence(cell)
-  cell.replaceChildren(document.createTextNode(cell.dataset.source ?? ''))
 }

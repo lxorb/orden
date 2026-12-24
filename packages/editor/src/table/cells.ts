@@ -24,8 +24,7 @@ export const AROUND = 40
 export const GUESSED_ROW = 32
 export function drawStill(wrap: HTMLElement, model: TableModel) {
   const cell = (tag: 'th' | 'td', text: string, row: number, column: number) => {
-    const attributes = { 'data-row': row, 'data-column': column, 'data-source': text }
-    const one = element(tag, '', attributes, headingWords(text))
+    const one = element(tag, '', { 'data-row': row, 'data-column': column }, headingWords(text))
     const align = model.align[column]
     if (align) one.style.textAlign = align
     return one
