@@ -29,7 +29,24 @@ export interface AccountAdapter {
   hiddenFrom?(device: string, id: string): boolean
 }
 export type Link = (route: Route, body: Uint8Array) => Promise<Uint8Array | null>
-export type Pick = number
+export type Pick = number | string
+export function picked<T>(
+  list: readonly T[],
+  pick: Pick,
+  pathOf: (one: T) => string | null | undefined,
+): T | undefined {
+  if (typeof pick === 'string') return list.find((one) => pathOf(one) === pick)
+  return list[Math.min(list.length - 1, Math.floor(pick * list.length))]
+}
+export function pathsIn(entries: readonly EntryView[]): (id: string) => string {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]))
+  const pathOf = (id: string, below: readonly string[] = []): string => {
+    const entry = byId.get(id)
+    if (!entry || below.includes(id)) return '?'
+    return entry.parent === null ? entry.name : `${pathOf(entry.parent, [...below, id])}/${entry.name}`
+  }
+  return (id) => pathOf(id)
+}
 export type Action =
   | { t: 'type'; note: Pick; at: number; words: string }
   | { t: 'cut'; note: Pick; at: number; length: number }
@@ -75,4 +92,7 @@ export interface DeviceAdapter {
   binnedWith(id: string): readonly string[]
   classified(): Classification[]
   filed?(): Promise<{ missing: string[]; stray: string[] }>
+  signOut?(): Promise<void>
+  files?(): Record<string, string | null>
+  owes?(): Promise<readonly string[]>
 }

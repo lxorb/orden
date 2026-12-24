@@ -9,7 +9,7 @@ export default defineConfig({
     fakeTimers,
     include: ['src/lib/**/*.long.ts'],
     environment: 'node',
-    setupFiles: ['test/hashes.ts', 'test/invariants.ts', 'src/lib/backend-ports.ts', 'test/writes-open.ts'],
+    setupFiles: ['test/hashes.ts', 'test/quick-random.ts', 'test/invariants.ts', 'src/lib/backend-ports.ts', 'test/writes-open.ts'],
     testTimeout: 0,
   },
 })

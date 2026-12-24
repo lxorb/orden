@@ -9,7 +9,9 @@ import {
   type Held,
   type Link,
   type Options,
+  pathsIn,
   type Pick,
+  picked,
   type Random,
   type ReferenceAccount,
   type Seeded,
@@ -27,12 +29,14 @@ import { holdsDocument } from '../src/kinds'
 import { MemoryDisk } from '../src/memory-disk'
 import { MemoryStore } from '../src/memory-store'
 import { Refused } from '../src/transport'
-import { folderOf, hiddenPath, joined, nameOf, type SpaceState } from '../src/places'
+import { firstPass, mirrorsFrom, type V1Space } from '../src/migrate'
+import { folderOf, hiddenPath, joined, nameOf, type Outboxed, type SpaceState } from '../src/places'
 import { firstKey, numbersRow, rootKey, rootOf, rootRow, wantedRow } from '../src/records'
 import { type Change, put } from '../src/store'
 import type { EntryRow, SpaceRow, World } from '../src/api'
+import { filesUnder } from './stepped-device'
 import { type Answers, listing, testWorld, through } from './test-world'
-export { firstPass, mirrorsFrom, type V1Space } from '../src/migrate'
+export { firstPass, mirrorsFrom, type V1Space }
 export { rootKey, rootOf, rootRow }
 
 const SPACE = 'sim'
@@ -102,7 +106,16 @@ function withoutWords(text: string, fraction: number, length: number): string {
   const to = spot(text, Math.min(1, (from + length) / Math.max(1, text.length)))
   return text.slice(0, from) + text.slice(Math.max(from, to))
 }
+type Typed = Extract<Action, { t: 'type' | 'cut' | 'drop-paragraph' }>
+export function typedOver(text: string, action: Typed): string {
+  if (action.t === 'type') return withWords(text, action.at, action.words)
+  if (action.t === 'cut') return withoutWords(text, action.at, action.length)
+  const blocks = text.split('\n\n')
+  const at = Math.min(blocks.length - 1, Math.floor(action.at * blocks.length))
+  return blocks.filter((_, index) => index !== at).join('\n\n')
+}
 const freeIn = (taken: (path: string) => boolean, folder: string, name: string) => freePath(joined(folder, name), taken)
+const idsOf = ({ record }: Outboxed) => (record.t === 'op' ? [record.op.id] : [])
 const PLATFORMS: World['platform'][] = ['mac', 'windows', 'other']
 const SKEWS = [0, 310, -450]
 export const form = { few: false }
@@ -115,12 +128,14 @@ export const skewedBrowser: Options['device'] = (id, clock, random, seeded) =>
   new EngineDevice(id, clock, random, seeded, SKEWS[Number(id.slice(1)) % SKEWS.length], keepsFew(id))
 export class EngineDevice implements DeviceAdapter {
   readonly disk: MemoryDisk
-  readonly store: MemoryStore
+  store: MemoryStore
   private engine: Engine | null = null
   private link: Link | null = null
   private heldNow: Held[] = []
   private met: Classification[] = []
   running = true
+  private left: V1Space | null = null
+  private arrived = true
   private life = 0
   protected readonly root: string
   private starting: Promise<void>
@@ -145,6 +160,7 @@ export class EngineDevice implements DeviceAdapter {
   }
   protected world(): World {
     return testWorld(this.disk, {
+      ...(this.left ? { rootIdentity: () => Promise.resolve('disk'), list: listing(this.disk) } : {}),
       account: {
         ask: async (route, body) => {
           const link = this.link
@@ -169,6 +185,8 @@ export class EngineDevice implements DeviceAdapter {
   }
   private async launchNow() {
     const engine = await Engine.start(this.world(), this.store.open())
+    if (!engine.core.spaces.has(SPACE)) engine.core.addSpace(SPACE, this.root, 'owner')
+    this.arrived ||= engine.core.firsts.has(SPACE)
     const met: Classification[] = []
     engine.core.events.met = (one) => met.push(one)
     this.met = met
@@ -217,8 +235,9 @@ export class EngineDevice implements DeviceAdapter {
     if (!space) return []
     return [...space.shown().entries.values()].filter((entry) => !entry.deleted).sort((a, b) => (a.id < b.id ? -1 : 1))
   }
-  private chosen<T>(list: readonly T[], pick: Pick): T | undefined {
-    return list[Math.min(list.length - 1, Math.floor(pick * list.length))]
+  private chosen<T extends { id: string }>(engine: Engine, list: readonly T[], pick: Pick): T | undefined {
+    const pathOf = pathsIn(this.live(engine))
+    return picked(list, pick, ({ id }) => pathOf(id))
   }
   private writable(engine: Engine, pick: Pick): string | null {
     const notes = this.live(engine).filter(
@@ -228,7 +247,7 @@ export class EngineDevice implements DeviceAdapter {
         !engine.core.isHeld(entry.id) &&
         this.pathOf(engine, entry.id) !== null,
     )
-    return this.chosen(notes, pick)?.id ?? null
+    return this.chosen(engine, notes, pick)?.id ?? null
   }
   private pathOf(engine: Engine, id: string | null): string | null {
     if (id === null) return ''
@@ -251,7 +270,7 @@ export class EngineDevice implements DeviceAdapter {
   }
   async act(action: Action): Promise<void> {
     const engine = await this.engineNow()
-    if (!engine) return
+    if (!engine || !this.arrived) return
     const life = this.life
     await engine.core.use(() => this.perform(engine, action))
     if (this.life === life) await this.refreshHeld()
@@ -270,30 +289,17 @@ export class EngineDevice implements DeviceAdapter {
   }
   private async perform(engine: Engine, action: Action) {
     switch (action.t) {
-      case 'type': {
-        const id = this.writable(engine, action.note)
-        if (id) await this.type(engine, id, (text) => withWords(text, action.at, action.words))
-        return
-      }
-      case 'cut': {
-        const id = this.writable(engine, action.note)
-        if (id) await this.type(engine, id, (text) => withoutWords(text, action.at, action.length))
-        return
-      }
+      case 'type':
+      case 'cut':
       case 'drop-paragraph': {
         const id = this.writable(engine, action.note)
-        if (!id) return
-        await this.type(engine, id, (text) => {
-          const blocks = text.split('\n\n')
-          const at = Math.min(blocks.length - 1, Math.floor(action.at * blocks.length))
-          return blocks.filter((_, index) => index !== at).join('\n\n')
-        })
+        if (id) await this.type(engine, id, (text) => typedOver(text, action))
         return
       }
       case 'create':
       case 'mkdir': {
         const folders = this.live(engine).filter((entry) => entry.kind === 'folder')
-        const folder = action.folder === null ? null : (this.chosen(folders, action.folder)?.id ?? null)
+        const folder = action.folder === null ? null : (this.chosen(engine, folders, action.folder)?.id ?? null)
         const at = this.pathOf(engine, folder)
         if (at === null) return
         const path = freeIn(this.taken(engine), at, action.name)
@@ -307,7 +313,7 @@ export class EngineDevice implements DeviceAdapter {
         return
       }
       case 'rename': {
-        const target = this.chosen(this.live(engine), action.target)
+        const target = this.chosen(engine, this.live(engine), action.target)
         const from = target ? this.pathOf(engine, target.id) : null
         if (!target || !from) return
         const taken = this.taken(engine, target.id)
@@ -321,9 +327,9 @@ export class EngineDevice implements DeviceAdapter {
       }
       case 'move': {
         const entries = this.live(engine)
-        const target = this.chosen(entries, action.target)
+        const target = this.chosen(engine, entries, action.target)
         const folders = entries.filter((entry) => entry.kind === 'folder')
-        const parent = action.folder === null ? null : (this.chosen(folders, action.folder)?.id ?? null)
+        const parent = action.folder === null ? null : (this.chosen(engine, folders, action.folder)?.id ?? null)
         const from = target ? this.pathOf(engine, target.id) : null
         const into = this.pathOf(engine, parent)
         if (!target || !from || into === null || parent === target.id) return
@@ -336,7 +342,7 @@ export class EngineDevice implements DeviceAdapter {
         return
       }
       case 'delete': {
-        const target = this.chosen(this.live(engine), action.target)
+        const target = this.chosen(engine, this.live(engine), action.target)
         const path = target ? this.pathOf(engine, target.id) : null
         if (!target || !path) return
         await engine
@@ -352,7 +358,7 @@ export class EngineDevice implements DeviceAdapter {
         return
       }
       case 'restore': {
-        const item = this.trash.filter((one) => one.ids.includes(action.id)).at(-1)
+        const item = this.thrown(action.id)
         if (!item) return
         this.trash = this.trash.filter((one) => one !== item)
         const back = this.pathOf(engine, item.id)
@@ -377,7 +383,7 @@ export class EngineDevice implements DeviceAdapter {
       }
       case 'place': {
         const entries = this.live(engine)
-        const target = this.chosen(entries, action.target)
+        const target = this.chosen(engine, entries, action.target)
         const folder = target ? this.pathOf(engine, target.parent) : null
         const paths = engine.core.spaces.get(SPACE)?.paths()
         if (!target || folder === null || !paths) return
@@ -433,7 +439,10 @@ export class EngineDevice implements DeviceAdapter {
     accountHeld: boolean
   }[] = []
   binnedWith(id: string): readonly string[] {
-    return this.trash.filter((one) => one.ids.includes(id)).at(-1)?.ids ?? []
+    return this.thrown(id)?.ids ?? []
+  }
+  private thrown(what: string) {
+    return this.trash.filter((one) => one.path === what || one.ids.includes(what)).at(-1)
   }
   private async accountHolds(engine: Engine, id: string): Promise<boolean> {
     const entry = engine.core.entry(id)
@@ -473,13 +482,46 @@ export class EngineDevice implements DeviceAdapter {
     this.link = link
     try {
       await this.saved(engine)
-      await engine.pass(SPACE)
+      if (this.arrived || (await this.arrives(engine))) await engine.pass(SPACE)
     } finally {
       if (this.life === life) {
         this.link = null
         await this.refreshHeld()
       }
     }
+  }
+  private async arrives({ core }: Engine): Promise<boolean> {
+    const space = core.spaces.get(SPACE)
+    const passed = !!space && (await core.use(() => firstPass(core, space, this.left)))
+    if (this.engine?.core !== core) return false
+    if (!passed) core.startOver(SPACE)
+    await core.commit()
+    this.arrived = passed
+    return passed
+  }
+  async signOut(): Promise<void> {
+    const engine = await this.engineNow()
+    if (!engine) return
+    if (this.arrived) {
+      await this.saved(engine)
+      this.left = (await mirrorsFrom(engine.core, null))[this.root] ?? null
+    }
+    await this.quit()
+    this.arrived = false
+    this.store = new MemoryStore(`device-${this.id}-${String(this.life)}`)
+  }
+  files(): Record<string, string | null> {
+    return filesUnder(this.disk, this.root)
+  }
+  async owes(): Promise<readonly string[]> {
+    const engine = await this.engineNow()
+    const space = engine?.core.spaces.get(SPACE)
+    if (!engine || !space) return []
+    const pathOf = pathsIn(this.live(engine))
+    const asked = new Set(space.outbox.flatMap((one) => idsOf(one)))
+    return this.live(engine)
+      .filter(({ id }) => asked.has(id) || engine.core.hasPending(id) || engine.core.isHeld(id))
+      .map(({ id }) => pathOf(id))
   }
   held(): readonly Held[] {
     return this.heldNow

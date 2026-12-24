@@ -1,20 +1,23 @@
 import { type Plant, ReferenceAccount, type Seeded } from './account'
-import type {
-  AccountAdapter,
-  AccountView,
-  Action,
-  Answer,
-  Classification,
-  DeviceAdapter,
-  EntryView,
-  Link,
-  Pick,
-  Route,
-  View,
+import {
+  type AccountAdapter,
+  type AccountView,
+  type Action,
+  type Answer,
+  type Classification,
+  type DeviceAdapter,
+  type EntryView,
+  type Link,
+  pathsIn,
+  picked,
+  type Pick,
+  type Route,
+  type View,
 } from './adapters'
 import { judge, type Ledger, ledger, markersIn } from './checks'
 import { CALM, Clock, type Faults, Network } from './network'
 import { Random } from './random'
+import { hash32 } from '../../src/seed'
 import { opsRequestOf, opsResponseOf, pushRequestOf, unframe } from '../../src/wire'
 
 export type Step =
@@ -28,6 +31,8 @@ export type Step =
   | { t: 'answer'; device: number; choice: Answer }
   | { t: 'wait'; ticks: number }
   | { t: 'lose'; device: number }
+  | { t: 'sign-out'; device: number }
+  | { t: 'rest' }
 export interface Options {
   seed: number
   devices?: number
@@ -40,6 +45,8 @@ export interface Options {
   device: (id: string, clock: Clock, random: Random, seeded: readonly Seeded[]) => DeviceAdapter
   watch?: string
   mix?: 'words' | Crowd
+  keyed?: boolean
+  acts?: readonly Action['t'][]
 }
 export type Walk = Omit<Options, 'device'>
 export type Crowd = 'tree' | 'order' | 'web' | 'bin'
@@ -89,8 +96,9 @@ function person(device: string): string {
 async function drain() {
   for (let turn = 0; turn < 64; turn++) await Promise.resolve()
 }
+const allDone = () => new Promise<void>((resolve) => setImmediate(resolve))
 function asked(live: readonly EntryView[], pick: Pick): string[] {
-  const target = live[Math.min(live.length - 1, Math.floor(pick * live.length))]
+  const target = picked(live, pick, ({ id }) => pathsIn(live)(id))
   if (!target) return []
   const parents = new Map(live.map((entry) => [entry.id, entry.parent]))
   const inside = (id: string): boolean => {
@@ -103,7 +111,7 @@ function asked(live: readonly EntryView[], pick: Pick): string[] {
   }
   return live.filter((entry) => inside(entry.id)).map((entry) => entry.id)
 }
-class Run {
+export class Run {
   readonly clock = new Clock()
   readonly random: Random
   readonly network: Network
@@ -117,10 +125,11 @@ class Run {
   private counter = 0
   private creates = 0
   private sent = 0
+  private turn = 0
   private readonly losing = new Set<string>()
   constructor(private readonly options: Options) {
     this.random = new Random(options.seed)
-    this.network = new Network(this.random, this.clock, options.faults ?? ROUGH)
+    this.network = new Network(this.random, this.clock, options.faults ?? ROUGH, options.keyed)
     const seeded = options.seeded ?? SEEDED
     this.account = options.account
       ? options.account(this.clock, seeded)
@@ -135,7 +144,10 @@ class Run {
     for (const note of seeded) for (const marker of markersIn(note.text)) this.book.typed.add(marker)
   }
   private link(device: DeviceAdapter): Link {
+    const key = [this.options.seed, this.turn, device.id]
+    let asked = 0
     return (route, body) => {
+      const random = this.options.keyed ? new Random(hash32(...key, route, ++asked)) : undefined
       const carried = carries(route, body)
       if (carried) this.sent += 1
       const lose = carried && route === 'ops' && this.losing.delete(device.id)
@@ -151,6 +163,7 @@ class Run {
           return reply
         },
         lose,
+        random,
       )
     }
   }
@@ -163,6 +176,10 @@ class Run {
   }
   private readonly trash = new Map<number, string[]>()
   private kinds(): [Action['t'], number][] {
+    const { acts } = this.options
+    return this.mixed().filter(([kind]) => !acts || acts.includes(kind))
+  }
+  private mixed(): [Action['t'], number][] {
     if (this.options.mix === 'order') {
       return [
         ['type', 8],
@@ -258,7 +275,7 @@ class Run {
         return { t: 'save' }
     }
   }
-  private drawn(): Step {
+  drawn(): Step {
     const r = this.random
     const device = r.int(this.devices.length)
     const one = this.devices[device]
@@ -286,7 +303,8 @@ class Run {
     const pass = device.pass(this.link(device)).finally(() => this.passes.delete(pass))
     this.passes.add(pass)
   }
-  private async step(step: Step) {
+  async step(step: Step, turn = 0) {
+    this.turn = turn
     const device = 'device' in step ? this.devices[step.device] : undefined
     this.trace.push(`${String(this.clock.now)} ${JSON.stringify(step)}`)
     switch (step.t) {
@@ -352,6 +370,16 @@ class Run {
       case 'lose':
         if (device) this.losing.add(device.id)
         break
+      case 'sign-out':
+        if (device?.running) await device.signOut?.()
+        break
+      case 'rest': {
+        const { faults } = this.network
+        this.network.faults = CALM
+        await this.still()
+        this.network.faults = faults
+        break
+      }
       case 'wait':
         for (let tick = 0; tick < step.ticks; tick++) await this.tick()
         break
@@ -372,7 +400,7 @@ class Run {
     const words = (id: string) => `${String(device)} ${id}`
     if (action.t === 'rename') {
       const was = new Map(before.map((entry) => [entry.id, entry.name]))
-      const target = before[Math.min(before.length - 1, Math.floor(action.target * before.length))]?.id
+      const target = picked(before, action.target, ({ id }) => pathsIn(before)(id))?.id
       for (const { id, name } of shownAfter) {
         if (was.get(id) === undefined || (was.get(id) === name && id !== target)) continue
         this.book.renamed.set(id, new Set([...(this.book.renamed.get(id) ?? []), name]))
@@ -407,7 +435,7 @@ class Run {
   private async tick() {
     this.clock.advance(1)
     await this.network.deliver()
-    await drain()
+    await (this.options.keyed ? allDone() : drain())
     if (this.options.watch) await this.follow(this.options.watch)
   }
   private followed = ''
@@ -439,17 +467,22 @@ class Run {
       this.network.setOffline(device.id, false)
       if (!device.running) await this.step({ t: 'launch', device: index })
     }
-    let still = 0
-    let last = ''
-    for (let round = 0; round < 60; round++) {
+    return this.still(async () => {
       for (const [index, device] of this.devices.entries()) {
         for (let left = device.held().length; left > 0; left--) {
           const choice = this.random.pick(['mine', 'theirs', 'both'] as const) ?? 'mine'
           await this.step({ t: 'answer', device: index, choice })
         }
       }
+    })
+  }
+  private async still(before = () => Promise.resolve()): Promise<boolean> {
+    let still = 0
+    let last = ''
+    for (let round = 0; round < 60; round++) {
+      await before()
       const sent = this.sent
-      for (const device of this.devices) this.startPass(device)
+      for (const device of this.devices) if (device.running) this.startPass(device)
       for (let guard = 0; guard < 10_000 && (this.passes.size || !this.network.quiet()); guard++) {
         await this.tick()
       }
