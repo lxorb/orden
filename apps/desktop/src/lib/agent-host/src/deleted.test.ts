@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 import type { TrashItem } from '../../trash/src/api'
@@ -53,6 +54,7 @@ function putBack(id: string) {
     verb: 'recently_deleted',
     args: { op: 'restore', id },
     caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['tree'], mode: 'unsupervised' }),
+    over: NEVER_OVER,
   })
 }
 const bury = (buried: Record<string, Record<string, string>>) =>

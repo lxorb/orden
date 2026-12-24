@@ -23,24 +23,24 @@ export function waitedUntil(ms: number, until: AbortSignal | undefined): Promise
   })
 }
 export function startsBefore<T>(
-  deadline: AbortSignal | undefined,
-  late: () => Error,
+  over: AbortSignal | undefined,
+  late: (over: AbortSignal) => Error,
   queue: (run: () => Promise<T>) => Promise<T>,
   run: () => Promise<T>,
 ): Promise<T> {
-  if (!deadline) return queue(run)
-  if (deadline.aborted) return Promise.reject(late())
+  if (!over) return queue(run)
+  if (over.aborted) return Promise.reject(late(over))
   let begun = false
   const turn = queue(() => {
-    if (deadline.aborted) return Promise.reject(late())
+    if (over.aborted) return Promise.reject(late(over))
     begun = true
     return run()
   })
   return new Promise<T>((resolve, reject) => {
     const passed = () => {
-      if (!begun) reject(late())
+      if (!begun) reject(late(over))
     }
-    deadline.addEventListener('abort', passed, { once: true })
-    void turn.then(resolve, reject).finally(() => deadline.removeEventListener('abort', passed))
+    over.addEventListener('abort', passed, { once: true })
+    void turn.then(resolve, reject).finally(() => over.removeEventListener('abort', passed))
   })
 }

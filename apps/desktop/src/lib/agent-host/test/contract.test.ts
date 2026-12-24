@@ -1,10 +1,11 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
 import { answerTheCrate, hostVerbs } from '../src/api'
 
 const READER = { agent: null }
 describe('the host', () => {
   test('a verb told too little answers a refusal and never throws', async () => {
-    expect(await hostVerbs.workspace_tabs('workspace_tabs', {}, READER)).toMatchObject({
+    expect(await hostVerbs.workspace_tabs('workspace_tabs', {}, READER, NEVER_OVER)).toMatchObject({
       ok: false,
       code: 'bad_arguments',
     })

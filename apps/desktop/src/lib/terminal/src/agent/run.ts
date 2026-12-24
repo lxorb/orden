@@ -11,10 +11,9 @@ import {
   maybe,
   need,
   onDisk,
+  overAfter,
   placeOf,
   Refused,
-  stopRefused,
-  untilStopped,
 } from '../../../agent-verbs/src/api'
 import { MOST_LINE, onTheList, osOf, plainOf, programOf, startsOnlyOne, Tail } from './shell-text'
 import { shutNothingFor } from './free'
@@ -48,11 +47,8 @@ export async function runTerminal(call: Call): Promise<AgentAnswer> {
     (await shutNothingFor(programOf(command, os), folder, os))
   await permitted(call, allowed ? null : 'terminal', command)
   const patience = count(call, 'timeout_ms', WAIT, MOST_WAIT)
-  const ran = await untilStopped(call, async (stopped) => {
-    const ended = await session(shell.id, folder, command, patience, stopped)
-    if (stopped.aborted) throw stopRefused(`${command} was ended`)
-    return ended
-  })
+  const ran = await session(shell.id, folder, command, patience, call.over)
+  if (call.over.aborted) throw overAfter(call, `${command} was ended`)
   const output = plainOf(ran.printed)
   const cut = ran.dropped || output.length > MOST_OUTPUT
   return done(

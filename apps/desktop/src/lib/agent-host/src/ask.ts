@@ -1,18 +1,8 @@
-import type { AgentReaderPort } from '@orden/contracts'
+import { type AgentReaderPort, portOf, STOPPED } from '@orden/contracts'
 import type { AgentAnswer } from '../../automation/src/api'
 import { show } from '../../notify/src/api'
 import { openAgentSession } from '../../workspace/src/api'
-import {
-  type Call,
-  count,
-  done,
-  maybe,
-  need,
-  Refused,
-  readerPort,
-  stopRefused,
-  untilStopped,
-} from '../../agent-verbs/src/api'
+import { type Call, count, done, inTime, maybe, need, overAfter, Refused } from '../../agent-verbs/src/api'
 
 const WAIT = 60_000
 const MOST_WAIT = 120_000
@@ -20,6 +10,11 @@ const MOST_CHOICES = 12
 const MOST_MESSAGE = 2000
 const LONGEST_CHOICE = 200
 const MOST_OPEN = 5
+function readerPort(): AgentReaderPort {
+  const port = portOf('agents.reader')
+  if (!port.ok) throw new Refused('failed', 'the agents are not running')
+  return port.value
+}
 export async function askReader(call: Call): Promise<AgentAnswer> {
   const agent = call.caller.agent
   if (agent === null) throw new Refused('by_hand', 'the command line asks the reader nothing')
@@ -29,7 +24,7 @@ export async function askReader(call: Call): Promise<AgentAnswer> {
   const id = maybe(call, 'id')
   if (id !== null) {
     if (!(await reader.knows(agent.id, id, thread))) throw new Refused('bad_arguments', `there is no question ${id}`)
-    return untilStopped(call, (stopped) => heard(reader, id, patience, stopped))
+    return heard(call, reader, id, patience)
   }
   const kind = need(call, 'kind')
   const message = need(call, 'message')
@@ -59,43 +54,37 @@ export async function askReader(call: Call): Promise<AgentAnswer> {
       `the reader has ${MOST_OPEN} of your questions open: ask about one by its id first`,
     )
   }
-  return untilStopped(call, async (stopped) => {
-    const asked = await reader.ask({
-      agent: agent.id,
-      ...(thread ? { thread } : {}),
-      kind,
-      message,
-      choices: kind === 'choice' ? choices : [],
-      placeholder,
-    })
-    show({
-      title: agent.name,
-      body: message,
-      tag: `ask-${asked}`,
-      opened: () => openAgentSession(agent.id),
-      ...(kind === 'text'
-        ? {
-            reply: {
-              placeholder: placeholder ?? '',
-              send: 'Send',
-              replied: (words: string) => reader.answer(asked, words),
-            },
-          }
-        : {}),
-    })
-    return heard(reader, asked, patience, stopped)
+  inTime(call, 'it was asked')
+  const asked = await reader.ask({
+    agent: agent.id,
+    ...(thread ? { thread } : {}),
+    kind,
+    message,
+    choices: kind === 'choice' ? choices : [],
+    placeholder,
   })
+  show({
+    title: agent.name,
+    body: message,
+    tag: `ask-${asked}`,
+    opened: () => openAgentSession(agent.id),
+    ...(kind === 'text'
+      ? {
+          reply: {
+            placeholder: placeholder ?? '',
+            send: 'Send',
+            replied: (words: string) => reader.answer(asked, words),
+          },
+        }
+      : {}),
+  })
+  return heard(call, reader, asked, patience)
 }
-async function heard(
-  reader: AgentReaderPort,
-  id: string,
-  patience: number,
-  stopped: AbortSignal,
-): Promise<AgentAnswer> {
-  const said = await reader.heard(id, patience, stopped)
-  if (said === null && stopped.aborted) {
+async function heard(call: Call, reader: AgentReaderPort, id: string, patience: number): Promise<AgentAnswer> {
+  const said = await reader.heard(id, patience, call.over)
+  if (said === null && call.over.reason === STOPPED) {
     reader.answer(id, null)
-    throw stopRefused(`question ${id} was put away`)
+    throw overAfter(call, `question ${id} was put away`)
   }
   if (said === null) return done({ id, waiting: true })
   return said.answer === null ? done({ id, dismissed: true }) : done({ id, answer: said.answer })

@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import '../../theme-ports'
@@ -16,6 +17,6 @@ test.each([
   ['width', expect.any(Number)],
   ['line_height', expect.any(Number)],
 ])('the short name %s is a setting that Settings declares', async (key, value) => {
-  const read = await readSetting({ verb: 'read_setting', args: { key }, caller: READER })
+  const read = await readSetting({ verb: 'read_setting', args: { key }, caller: READER, over: NEVER_OVER })
   expect(read).toMatchObject({ status: 'ok', result: { key, value } })
 })

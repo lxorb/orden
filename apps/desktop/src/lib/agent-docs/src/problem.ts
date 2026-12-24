@@ -10,6 +10,7 @@ export type Problem =
   | 'reader_edited_here'
   | 'reader_typing'
   | 'timeout'
+  | 'stopped'
   | 'no_such_note'
   | 'not_a_note'
   | 'no_such_space'

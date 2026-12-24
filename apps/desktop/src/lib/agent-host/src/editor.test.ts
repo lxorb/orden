@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { SpaceRoles } from '../../../../test/roles'
 import { memoryStorage } from '../../../../test/disk'
 // @vitest-environment jsdom
@@ -85,9 +86,15 @@ function call(args: Record<string, unknown>, scopes = ['editor']) {
     verb: 'note_editor',
     args,
     caller: callerOf({ id: 'claude', name: 'Claude', scopes, mode: 'unsupervised', spaces: 'all' }),
+    over: NEVER_OVER,
   }
 }
-const asReader = (args: Record<string, unknown>) => ({ verb: 'note_editor', args, caller: { agent: null } })
+const asReader = (args: Record<string, unknown>) => ({
+  verb: 'note_editor',
+  args,
+  caller: { agent: null },
+  over: NEVER_OVER,
+})
 beforeEach(() => {
   showing.p1 = 'n1'
   editorFor('p1', 'teh plan\nsecond line\n')

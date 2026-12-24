@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
 const asked = vi.hoisted(() => [] as Record<string, unknown>[])
@@ -38,7 +39,7 @@ const grant = {
   built_in: true,
 }
 const ask = (told: Record<string, unknown>) =>
-  runAgent({ verb: 'run_agent', caller: callerOf(told), args: { prompt: 'Find the herons.' } })
+  runAgent({ verb: 'run_agent', caller: callerOf(told), args: { prompt: 'Find the herons.' }, over: NEVER_OVER })
 describe("a helper asked for by the app's own agent", () => {
   test("works in the mode, tools and space of the chat that asked, not the grant's", async () => {
     asked.length = 0

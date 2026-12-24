@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AGENT_WINDOW_VERBS } from '../src/lib/agent-protocol/src/api'
 import TOOL_TABLE from '../src/lib/agent-protocol/src/tools.json'
 import { answerThreadSpaces, type Caller, callerOf, READER } from '../src/lib/automation/src/api'
+import { answeredWithin } from '../src/lib/automation/src/life'
 import { tellAgents } from '../src/lib/automation/test/fakes'
 import { type FileOp, FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
 import { freshAnswer, memoryStorage } from './disk'
@@ -503,7 +504,8 @@ const lacking = (scope: string) => agent({ scopes: EVERY.filter((one) => one !==
 const onlyWork = (change: Args = {}) => agent({ spaces: ['Work'], ...change })
 const inThread = (change: Args = {}) =>
   callerOf({ ...GRANT, spaces: 'all', mode: 'unsupervised', built_in: true, ...change }, 'thread-1')
-const call = (verb: string, args: Args, caller: Caller = agent()) => runAgentVerb(verb, args, caller)
+const call = (verb: string, args: Args, caller: Caller = agent()) =>
+  answeredWithin(caller, null, (over) => runAgentVerb(verb, args, caller, over))
 const resultOf = async <T = Args>(verb: string, args: Args, caller?: Caller) =>
   ((await call(verb, args, caller)) as { result: T }).result
 async function code(verb: string, args: Args, caller?: Caller): Promise<string> {
@@ -1336,8 +1338,7 @@ describe('a note', () => {
     const added = docs.editNote.mock.calls.map((one) => (one[2] as { insert_after: string }[])[0]?.insert_after)
     expect([files.get('/s/Work/Day.md'), ...added]).toEqual(['One.', 'Two.', 'Three.'])
   })
-  test('a second addition behind one that waits for the reader answers by its own deadline and never runs', async () => {
-    const { dueWithin } = await import('../src/lib/automation/src/due')
+  test('a second addition behind one that waits for the reader answers in its own time and never runs', async () => {
     await inSoup('append_note', { content: 'Zero.' })
     docs.editNote.mockClear()
     vi.useFakeTimers()
@@ -1345,9 +1346,9 @@ describe('a note', () => {
       docs.editNote.mockImplementationOnce(() => new Promise((done) => setTimeout(() => done({}), 40_000)))
       const started = Date.now()
       const [first, second] = ['One.', 'Two.'].map((content) => {
-        const { deadline } = dueWithin(25_000)
         const args = { space: 'Home', path: 'Soup', content }
-        return runAgentVerb('append_note', args, agent(), deadline).then((said) => ({
+        const ran = answeredWithin(agent(), 25_000, (over) => runAgentVerb('append_note', args, agent(), over))
+        return ran.then((said) => ({
           said,
           after: Date.now() - started,
         }))
@@ -1818,7 +1819,7 @@ describe('a picture an agent puts into a note', () => {
       expect(await add({ clipboard: true }, wide())).toMatchObject({ code: 'failed' })
       expect(pictures.kept).toHaveLength(1)
     })
-    test('on a canvas is a card where at says or in free space; none on a page that is not there, or after the deadline', async () => {
+    test('on a canvas is a card where at says or in free space; none on a page that is not there, or once the call is over', async () => {
       const to = { path: 'board.canvas', data: base64(PNG) }
       const was = held()
       expect(await add({ ...to, at: { page: 3 } })).toMatchObject({ code: 'bad_arguments' })

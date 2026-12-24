@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
@@ -77,7 +78,8 @@ const caller = () =>
     spaces: ['A'],
     mode: 'unsupervised',
   })
-const run = (args: Record<string, unknown>) => workspaceTabs({ verb: 'workspace_tabs', caller: caller(), args })
+const run = (args: Record<string, unknown>) =>
+  workspaceTabs({ verb: 'workspace_tabs', caller: caller(), args, over: NEVER_OVER })
 describe('an agent given space A only', () => {
   test('list shows its own space’s tabs alone', async () => {
     const listed = (await run({ op: 'list' })) as { result: { id: string }[] }

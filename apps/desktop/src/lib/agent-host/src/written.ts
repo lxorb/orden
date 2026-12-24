@@ -40,11 +40,11 @@ export class Writing {
 export const writing = (call: Call, note: Named) => Writing.of(call, note)
 export const judgedNote = (note: Writing): Judged => note.judged
 export const noteWritten = (call: Call, note: Writing, text: string, ifRev?: string) =>
-  notes.writeNote(writerOf(call), at(note.judged), text, ifRev, call.deadline)
+  notes.writeNote(writerOf(call), at(note.judged), text, ifRev, call.over)
 export const noteEdited = (call: Call, note: Writing, edits: unknown, ifRev?: string) =>
-  notes.editNote(writerOf(call), at(note.judged), edits, ifRev, call.deadline)
+  notes.editNote(writerOf(call), at(note.judged), edits, ifRev, call.over)
 export const noteChanged = (call: Call, note: Writing, make: (text: string) => string) =>
-  notes.changeNote(writerOf(call), at(note.judged), make, call.deadline)
+  notes.changeNote(writerOf(call), at(note.judged), make, call.over)
 export async function fileChanged(note: Writing, make: Make, keep = false): Promise<Changed> {
   const { place, relative } = note.judged
   const wrote = await changeText(workspace, onDisk(place, relative), make, { keep })

@@ -1,4 +1,4 @@
-import type { AgentAnswer, AgentCaller as Caller, AgentScope as Scope } from '@orden/contracts'
+import { type AgentAnswer, type AgentCaller as Caller, type AgentScope as Scope, overWhy } from '@orden/contracts'
 import { holds, said, type Said, words, yes } from '../../automation/src/api'
 import type { Agent as Writer } from '../../agent-docs/src/api'
 import { Refused } from './problem'
@@ -7,7 +7,7 @@ export interface Call {
   verb: string
   args: Said
   caller: Caller
-  deadline?: AbortSignal
+  over: AbortSignal
 }
 export function need(call: Call, name: string): string {
   const value = said(call.args, name)
@@ -44,11 +44,19 @@ export function count(call: Call, name: string, fallback: number, most: number):
 export function done(result: unknown, untrusted?: string | null): AgentAnswer {
   return untrusted ? { ok: true, status: 'ok', result, untrusted } : { ok: true, status: 'ok', result }
 }
-export function ranOut(before: string): Refused {
-  return new Refused('timeout', `the time to answer ran out before ${before}, so nothing was done`)
+export function overBefore({ over }: Call, before: string): Refused {
+  const { code, why } = overWhy(over)
+  return new Refused(code, `${why} before ${before}, so nothing was done`)
 }
 export function inTime(call: Call, before: string): void {
-  if (call.deadline?.aborted) throw ranOut(before)
+  if (call.over.aborted) throw overBefore(call, before)
+}
+export function overAfter({ over }: Call, done: string): Refused {
+  const { code, why } = overWhy(over)
+  return new Refused(code, `${why}: ${done}`)
+}
+export function threadOf({ caller }: Call): string | null {
+  return caller.agent === null ? null : (caller.thread ?? null)
 }
 export function writerOf(call: Call): Writer {
   const caller = call.caller

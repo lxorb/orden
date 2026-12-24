@@ -1,4 +1,4 @@
-import { providePort } from '@orden/contracts'
+import { NEVER_OVER, providePort } from '@orden/contracts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Provider, Thread, ToolOutput } from '../src/lib/ai-providers/src/api'
 import { callerOf } from '../src/lib/automation/src/api'
@@ -49,6 +49,7 @@ const callOf = (args: Args, thread: string, agent = 'orden-p1', builtIn = true) 
   verb: 'ask_reader',
   args,
   caller: callerOf({ id: agent, name: 'Fake', scopes: ['ask'], mode: 'unsupervised', built_in: builtIn }, thread),
+  over: NEVER_OVER,
 })
 async function tool(args: Args, thread: string): Promise<ToolOutput> {
   called.push(args)

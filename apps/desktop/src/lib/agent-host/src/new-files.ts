@@ -69,7 +69,7 @@ export async function createFile(
   call: Call,
   place: Place,
   kind: Exclude<FileKind, 'note'>,
-  make: (place: Place, relative: string, words: string, open: Call | null) => Promise<object>,
+  make: (call: Call, place: Place, relative: string, words: string, open: boolean) => Promise<object>,
 ): Promise<AgentAnswer> {
   const relative = fileNamed(judgedForWriting(need(call, 'path')), kind)
   const path = onDisk(place, relative)
@@ -82,7 +82,7 @@ export async function createFile(
   const words = await firstWords(call, kind, nameOf(relative))
   await permitted(call, null, `Make ${shownPath(relative)} in ${place.space.name}`)
   return done({
-    ...(await make(place, relative, words, flag(call, 'open') ? call : null)),
+    ...(await make(call, place, relative, words, flag(call, 'open'))),
     space: place.space.id,
   })
 }

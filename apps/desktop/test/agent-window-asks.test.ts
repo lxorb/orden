@@ -1,6 +1,7 @@
-import { providePort } from '@orden/contracts'
+import { NEVER_OVER, providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../src/lib/automation/src/api'
+import { answeredWithin } from '../src/lib/automation/src/life'
 import { tellAgents } from '../src/lib/automation/test/fakes'
 
 type Args = Record<string, unknown>
@@ -47,12 +48,14 @@ providePort('agents.reader', {
   asked: (on) => Promise.resolve(asking.onAsked(on)),
   gone: (id, signal) => asking.gone(id, signal),
 })
-const call = (verb: string, args: Args, mode = 'unsupervised') => ({
+const call = (verb: string, args: Args, mode = 'unsupervised', over = NEVER_OVER) => ({
   verb,
   args,
   caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['clipboard', 'ask'], mode }, undefined, 'this call'),
+  over,
 })
-const ask = (args: Args) => askReader(call('ask_reader', args))
+const ask = (args: Args) =>
+  answeredWithin(callerOf({ id: 'claude' }), null, (over) => askReader(call('ask_reader', args, undefined, over)))
 const NAME = { kind: 'text', message: 'Name?' }
 const DEPLOY = { kind: 'choice', message: 'Deploy?', choices: ['Yes', 'No'] }
 const refused = { code: 'bad_arguments' }
@@ -137,7 +140,12 @@ describe('a question put to the reader', () => {
     expect(asking.of('claude')).toEqual([])
   })
   test('is not the command line’s to put', async () => {
-    const byHand = askReader({ verb: 'ask_reader', args: { kind: 'notice', message: 'x' }, caller: callerOf(null) })
+    const byHand = askReader({
+      verb: 'ask_reader',
+      args: { kind: 'notice', message: 'x' },
+      caller: callerOf(null),
+      over: NEVER_OVER,
+    })
     await expect(byHand).rejects.toMatchObject({ code: 'by_hand' })
   })
 })

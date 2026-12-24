@@ -1,9 +1,10 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
 import { READER } from '../../automation/src/api'
 import { count } from './call'
 
 function asked(args: Record<string, unknown>) {
-  return { verb: 'list_tasks', args, caller: READER }
+  return { verb: 'list_tasks', args, caller: READER, over: NEVER_OVER }
 }
 describe('a count an agent sends', () => {
   test('left out or null is the fallback', () => {

@@ -12,7 +12,7 @@ const world = vi.hoisted(() => ({
   links: [] as string[],
   claims: true,
   hangs: false,
-  deadlines: [] as (AbortSignal | undefined)[],
+  ends: [] as AbortSignal[],
   results: [] as { id: number; result: unknown }[],
   steps: [] as string[],
 }))
@@ -54,18 +54,10 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('../../ui-kit/src/busy.svelte', () => ({ busy: { failed: () => undefined } }))
 vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
-vi.mock('./caller', () => ({ callerOf: () => undefined }))
 vi.mock('./verbs', () => ({
-  dispatch: (
-    verb: string,
-    _args: unknown,
-    _rest: unknown,
-    _road: unknown,
-    _caller: unknown,
-    deadline?: AbortSignal,
-  ) => {
+  dispatch: (verb: string, _args: unknown, _rest: unknown, _road: unknown, _caller: unknown, over: AbortSignal) => {
     world.ran.push(verb)
-    world.deadlines.push(deadline)
+    world.ends.push(over)
     if (world.hangs) return new Promise(() => undefined)
     return Promise.resolve({ ok: true, value: {} })
   },
@@ -82,7 +74,7 @@ async function openWindow(label: string) {
 describe('with two windows open', () => {
   beforeEach(async () => {
     Object.assign(world, { listeners: [], ran: [], claims: true, hangs: false })
-    Object.assign(world, { deadlines: [], results: [], steps: [] })
+    Object.assign(world, { ends: [], results: [], steps: [] })
     await openWindow('main')
     await openWindow('orden-2')
   })
@@ -94,7 +86,7 @@ describe('with two windows open', () => {
     world.claims = false
     sendTo('main', 'orden://automation', { id: 1, verb: 'run_terminal' })
     await new Promise((settled) => setTimeout(settled, 0))
-    expect(world.ran).toEqual([])
+    expect([world.ran, world.results]).toEqual([[], []])
   })
   describe('with a verb that hangs', () => {
     beforeEach(() => {
@@ -105,10 +97,10 @@ describe('with two windows open', () => {
     test('it is told when to stop working, a moment before the endpoint stops waiting', async () => {
       sendTo('main', 'orden://automation', { id: 1, verb: 'append_note', within_ms: 25_000 })
       await vi.advanceTimersByTimeAsync(23_900)
-      const deadline = world.deadlines[0]
-      expect(deadline?.aborted).toBe(false)
+      const over = world.ends[0]
+      expect(over?.aborted).toBe(false)
       await vi.advanceTimersByTimeAsync(200)
-      expect(deadline?.aborted).toBe(true)
+      expect(over?.aborted).toBe(true)
     })
     test('it is answered for, in words, when the time is up', async () => {
       sendTo('main', 'orden://automation', { id: 7, verb: 'sync.now', within_ms: 25_000 })
@@ -118,10 +110,24 @@ describe('with two windows open', () => {
       expect(world.results).toEqual([{ id: 7, result: expect.objectContaining({ ok: false, code: 'timeout' }) }])
     })
   })
-  test('a request with no time given has no deadline to stop by', async () => {
-    sendTo('main', 'orden://automation', { id: 1, verb: 'run_terminal' })
-    await vi.waitFor(() => expect(world.deadlines).toHaveLength(1))
-    expect(world.deadlines[0]).toBeUndefined()
+  test('a stop ends the calls it concerns from the moment they came, and never the reader’s own', async () => {
+    const of = (agent: string | null, thread?: string) => ({
+      verb: 'run_terminal',
+      thread,
+      agent: agent && { id: agent, name: agent, scopes: [] },
+    })
+    const sent = [of('claude', 'one'), of('claude', 'two'), of('codex'), of(null)]
+    const ended = async (event: Record<string, unknown>) => {
+      world.ends = []
+      sent.forEach((one, id) => sendTo('main', 'orden://automation', { id, ...one }))
+      sendTo('main', 'orden://agent', event)
+      await vi.waitFor(() => expect(world.ends).toHaveLength(sent.length))
+      return world.ends.map((over) => over.aborted)
+    }
+    world.hangs = true
+    expect(await ended({ kind: 'ended', thread: 'one' })).toEqual([true, false, false, false])
+    expect(await ended({ kind: 'paused', agent: 'claude' })).toEqual([true, true, false, false])
+    expect(await ended({ kind: 'stopped', closed: false })).toEqual([true, true, true, false])
   })
   test('a window hears links, says it listens, and only then takes the links that waited', async () => {
     world.steps = []

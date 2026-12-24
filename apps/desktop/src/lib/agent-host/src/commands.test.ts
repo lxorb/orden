@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Reach } from '@orden/contracts'
 import { callerOf } from '../../automation/src/api'
@@ -76,6 +77,7 @@ function call(id: string, path: string | null = '/tmp/out') {
       spaces: 'all',
       mode: 'unsupervised',
     }),
+    over: NEVER_OVER,
   }
 }
 beforeEach(() => {

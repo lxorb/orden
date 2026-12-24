@@ -110,7 +110,7 @@ export async function dispatch(
   rest: readonly string[],
   road: Road,
   caller: Caller,
-  deadline?: AbortSignal,
+  over?: AbortSignal,
 ): Promise<Answered>
 export async function dispatch(
   verb: string,
@@ -118,11 +118,11 @@ export async function dispatch(
   rest: readonly string[] = [],
   road: Road = 'here',
   caller: Caller = READER,
-  deadline?: AbortSignal,
+  over?: AbortSignal,
 ): Promise<Answered> {
   const [name, words] = twoWords(verb, rest)
   const found = VERBS[name]
-  if (AGENT_VERBS.has(name) && (caller.agent !== null || !found)) return agentVerb(name, args, caller, deadline)
+  if (AGENT_VERBS.has(name) && (caller.agent !== null || !found)) return agentVerb(name, args, caller, over)
   if (!found) return { ok: false, error: `there is no verb called ${name}` }
   if (caller.agent !== null) return refusal('not_granted', `${name} is not a verb an agent may call`)
   const takes = found.takes ?? []
@@ -142,17 +142,12 @@ export async function dispatch(
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
 }
-async function agentVerb(
-  name: string,
-  args: Said,
-  caller: Caller,
-  deadline: AbortSignal | undefined,
-): Promise<Answered> {
+async function agentVerb(name: string, args: Said, caller: Caller, over: AbortSignal | undefined): Promise<Answered> {
   const scope = AGENT_VERBS.get(name)
   if (scope && !holds(caller, scope)) {
     return refusal('not_granted', `${name} needs ${scope}, which this agent was not granted`)
   }
-  const answer = await runAgentVerb(name, args, caller, deadline)
+  const answer = await runAgentVerb(name, args, caller, over)
   if (caller.agent !== null) return answer
   if (answer.status === 'ok') return { ok: true, value: answer.result }
   return { ok: false, error: answer.status === 'error' ? answer.message : answer.summary }

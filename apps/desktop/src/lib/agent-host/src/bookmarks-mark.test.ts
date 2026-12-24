@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { SpaceRoles } from '../../../../test/roles'
 import { memoryStorage } from '../../../../test/disk'
 import { expect, test, vi } from 'vitest'
@@ -29,7 +30,7 @@ const caller = callerOf({
   spaces: 'all',
 })
 test('the bookmarks of a shared space reach an agent marked, as a member may have written them', async () => {
-  expect(await bookmarks({ verb: 'bookmarks', args: { op: 'list' }, caller })).toHaveProperty(
+  expect(await bookmarks({ verb: 'bookmarks', args: { op: 'list' }, caller, over: NEVER_OVER })).toHaveProperty(
     'untrusted',
     'shared space Work',
   )
@@ -38,6 +39,7 @@ test('the bookmarks of a shared space reach an agent marked, as a member may hav
       verb: 'bookmarks',
       args: { op: 'remove', query: held[0]?.text ?? '' },
       caller,
+      over: NEVER_OVER,
     }),
   ).toMatchObject({ untrusted: 'shared space Work', result: { removed: true } })
 })

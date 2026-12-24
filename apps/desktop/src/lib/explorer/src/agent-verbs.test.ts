@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { linearly } from '../../../../../../scripts/growth'
 import { posix } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -116,6 +117,7 @@ const call = (args: Record<string, unknown>, mode = 'confirm') =>
     verb: 'explorer_tabs',
     args,
     caller: callerOf({ id: 'claude', name: 'Claude', scopes: ['files'], mode }),
+    over: NEVER_OVER,
   }).catch((error: unknown) => error)
 beforeEach(() => {
   view = fakeView()

@@ -20,14 +20,15 @@ import {
   need,
   text,
   Refused,
-  ranOut,
   namedTab,
   tabsOwnSpace,
   judged,
   homeOfTab,
+  inTime,
   judgedForWriting,
   markdownNote,
   onDisk,
+  overBefore,
   type Place,
   placeFor,
   placeOf,
@@ -179,7 +180,7 @@ async function putIn(call: Call, note: Writing, words: string, change: Change) {
   const { place, relative, tab } = judgedNote(note)
   const changed = () => change(note, words)
   if (tab) return changed()
-  return madeOrChanged(place, relative, () => made(place, relative, words, null), changed, call.deadline)
+  return madeOrChanged(place, relative, () => made(call, place, relative, words), changed, call)
 }
 async function sent(call: Call, doing: string, change: Change): Promise<AgentAnswer> {
   const note = await noteWriting(call)
@@ -275,55 +276,48 @@ export async function createNote(call: Call): Promise<AgentAnswer> {
   await permitted(call, null, `Make ${shownPath(relative)} in ${place.space.name}`)
   const said = text(call, 'content') ?? ''
   const carried = await carryPictures(place, onDisk(place, relative), [said], '')
-  const answer = await made(place, relative, moved(said, carried), flag(call, 'open') ? call : null)
+  const answer = await made(call, place, relative, moved(said, carried), flag(call, 'open'))
   return done({ ...answer, space: place.space.id, ...pictureNotes(carried) })
 }
 export async function madeOrAdded(call: Call, named: Named, whole: string, added: object): Promise<boolean> {
   const { place, relative } = named
   const change = async () => noteEdited(call, await writing(call, named), [added])
-  return (
-    'created' in (await madeOrChanged(place, relative, () => made(place, relative, whole, null), change, call.deadline))
-  )
+  return 'created' in (await madeOrChanged(place, relative, () => made(call, place, relative, whole), change, call))
 }
 function madeOrChanged<Made, Changed>(
   place: Place,
   relative: string,
   make: () => Promise<Made>,
   change: () => Promise<Changed>,
-  deadline?: AbortSignal,
+  call: Call,
 ): Promise<Made | Changed> {
   const path = onDisk(place, relative)
-  const late = () => ranOut(`${relative} was reached`)
-  const inTime = () => {
-    if (deadline?.aborted) throw late()
-  }
+  const late = () => overBefore(call, `${relative} was reached`)
   return startsBefore(
-    deadline,
+    call.over,
     late,
     (go) => inTurn(path, go),
     async () => {
-      const there = await taken(path)
-      inTime()
-      if (there) return change()
+      if (await taken(path)) return change()
       return make().catch(async (error: unknown) => {
         const came = error instanceof Refused && error.code === 'exists'
         if (!came || !(await taken(path))) throw error
-        inTime()
         return change()
       })
     },
   )
 }
-export async function made(place: Place, relative: string, sent: string, open: Call | null) {
+export async function made(call: Call, place: Place, relative: string, sent: string, open = false) {
   const path = onDisk(place, relative)
   const words = isMarkdownPath(path) ? bodyFor(shownName(nameOf(path)), sent) : sent
   writableAt(place, path)
+  inTime(call, `${relative} was made`)
   if (!(await writeIfAbsent(path, words))) {
     throw new Refused('exists', `${relative} is there and would not read, and nothing is written over it`)
   }
   if (place.open) {
     await workspace.loadTree()
-    if (open) await openFile(open, path)
+    if (open) await openFile(call, path)
   } else {
     heldIndex(place)?.noteSaved(path, words)
   }

@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
@@ -79,6 +80,7 @@ describe('a web page behind a lock shut to agents', () => {
       verb: 'workspace_tabs',
       caller,
       args: { op: 'list' },
+      over: NEVER_OVER,
     })) as {
       result: unknown
     }
@@ -93,7 +95,7 @@ describe('a web page behind a lock shut to agents', () => {
       mode: 'unsupervised',
     })
     await expect(
-      captureToNote({ verb: 'capture_to_note', caller, args: { tab: 'tw', as: 'link' } }),
+      captureToNote({ verb: 'capture_to_note', caller, args: { tab: 'tw', as: 'link' }, over: NEVER_OVER }),
     ).rejects.toMatchObject({ code: 'protected' })
   })
 })

@@ -6,14 +6,14 @@ import { keepingView } from './view'
 
 export type Verb = (call: Call) => AgentAnswer | Promise<AgentAnswer>
 function ran(verb: Verb): AgentVerb {
-  return (name, sent, caller, deadline) =>
+  return (name, sent, caller, over) =>
     keepingView(name, async () => {
       try {
         const aliased = aliasedArgs(name, sent)
         const checked = caller.agent ? agentArguments(name, aliased) : { args: aliased }
         if ('refused' in checked) throw new Refused(checked.code, checked.refused)
         const { args } = checked
-        return await verb(deadline ? { verb: name, args, caller, deadline } : { verb: name, args, caller })
+        return await verb({ verb: name, args, caller, over })
       } catch (error) {
         return answerOf(error)
       }

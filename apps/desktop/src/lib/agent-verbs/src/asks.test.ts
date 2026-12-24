@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Call } from './call'
 
@@ -22,7 +23,7 @@ const GRANT = {
   sites: {},
 }
 function call(caller: Call['caller']): Call {
-  return { verb: 'write_note', args: { path: 'Plan.md' }, caller }
+  return { verb: 'write_note', args: { path: 'Plan.md' }, caller, over: NEVER_OVER }
 }
 beforeEach(() => {
   sent.length = 0
@@ -50,7 +51,11 @@ describe('a question names the call that raised it', () => {
   })
   test('a command is named with its question, so an Always for one is none for another', async () => {
     for (const id of ['theme:dark', 'archive']) {
-      await permitted({ verb: 'run_command', args: { id }, caller: { agent: GRANT, thread: 'thread-a' } }, null, id)
+      await permitted(
+        { verb: 'run_command', args: { id }, caller: { agent: GRANT, thread: 'thread-a' }, over: NEVER_OVER },
+        null,
+        id,
+      )
     }
     expect(sent.map((one) => one.args.verb)).toEqual(['run_command@theme:dark', 'run_command@archive'])
   })

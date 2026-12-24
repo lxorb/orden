@@ -28,9 +28,9 @@ workspace.fileOps.follow((op) => {
 })
 export interface NoteDocs {
   readNote(at: NoteAt, reached: Reached | null, include?: unknown): Promise<NoteRead>
-  editNote(agent: Agent, at: NoteAt, edits: unknown, ifRev?: string, deadline?: AbortSignal): Promise<NoteEdited>
-  writeNote(agent: Agent, at: NoteAt, text: string, ifRev?: string, deadline?: AbortSignal): Promise<NoteEdited>
-  changeNote(agent: Agent, at: NoteAt, make: (text: string) => string, deadline?: AbortSignal): Promise<NoteEdited>
+  editNote(agent: Agent, at: NoteAt, edits: unknown, ifRev?: string, over?: AbortSignal): Promise<NoteEdited>
+  writeNote(agent: Agent, at: NoteAt, text: string, ifRev?: string, over?: AbortSignal): Promise<NoteEdited>
+  changeNote(agent: Agent, at: NoteAt, make: (text: string) => string, over?: AbortSignal): Promise<NoteEdited>
 }
 const desk: Desk = {
   get spaces() {
@@ -70,11 +70,9 @@ export const notes: NoteDocs = {
     }
     return readNote(desk, await padded(at), include)
   },
-  editNote: async (agent, at, edits, ifRev, deadline) =>
-    editNote(desk, agent, await padded(at), edits, ifRev, deadline),
-  writeNote: async (agent, at, text, ifRev, deadline) =>
-    writeNote(desk, agent, await padded(at), text, ifRev, deadline),
-  changeNote: async (agent, at, make, deadline) => changeNote(desk, agent, await padded(at), make, deadline),
+  editNote: async (agent, at, edits, ifRev, over) => editNote(desk, agent, await padded(at), edits, ifRev, over),
+  writeNote: async (agent, at, text, ifRev, over) => writeNote(desk, agent, await padded(at), text, ifRev, over),
+  changeNote: async (agent, at, make, over) => changeNote(desk, agent, await padded(at), make, over),
 }
 function locatedAt(path: string) {
   if (isScratchpad(path)) return located(desk, { path: '', tab: SCRATCHPAD_TAB, pad: path })

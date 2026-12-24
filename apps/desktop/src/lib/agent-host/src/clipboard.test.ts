@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { READER } from '../../automation/src/api'
 import { copySecret } from '../../pass-sync/src/api'
@@ -10,7 +11,7 @@ vi.mock('../../agent-verbs/src/api', async (original) => ({
 function holding(held: string) {
   vi.stubGlobal('navigator', { clipboard: { readText: () => Promise.resolve(held) } })
 }
-const read = { verb: 'clipboard', args: { op: 'read' }, caller: READER }
+const read = { verb: 'clipboard', args: { op: 'read' }, caller: READER, over: NEVER_OVER }
 afterEach(() => {
   vi.unstubAllGlobals()
 })

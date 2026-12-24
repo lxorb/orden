@@ -15,9 +15,8 @@ import {
 import type { AgentAnswer } from '../../automation/src/api'
 import { folderOf, isRecord, nameOf } from '../../platform/src/api'
 import {
+  overAfter,
   permitted,
-  stopRefused,
-  untilStopped,
   type Call,
   done,
   maybe,
@@ -98,7 +97,7 @@ export async function addRow(call: Call): Promise<AgentAnswer> {
   writableAt(place, onDisk(place, path))
   await permitted(call, null, `Make ${shownPath(path)} in ${place.space.name}`)
   const filled = filledTemplate(template, stemOf(nameOf(path)), clockOf(new Date()))
-  return done(await made(place, path, rowWords(filled, where.properties, properties), null))
+  return done(await made(call, place, path, rowWords(filled, where.properties, properties)))
 }
 export async function editRows(call: Call): Promise<AgentAnswer> {
   const paths = call.args.paths
@@ -109,13 +108,11 @@ export async function editRows(call: Call): Promise<AgentAnswer> {
   const named = await Promise.all(paths.map((path) => writableNote(call, path)))
   await permitted(call, null, `Set properties on ${named.length} notes`)
   const changed: string[] = []
-  await untilStopped(call, async (stopped) => {
-    for (const note of named) {
-      if (stopped.aborted) throw stopRefused(`changed ${changed.length ? changed.join(', ') : 'none'}`)
-      const wrote = await noteChanged(call, note, (text) => withProperties(text, properties))
-      if (wrote.edits) changed.push(wrote.path)
-    }
-  })
+  for (const note of named) {
+    if (call.over.aborted) throw overAfter(call, `changed ${changed.length ? changed.join(', ') : 'none'}`)
+    const wrote = await noteChanged(call, note, (text) => withProperties(text, properties))
+    if (wrote.edits) changed.push(wrote.path)
+  }
   return done({ changed })
 }
 export async function editBase(call: Call): Promise<AgentAnswer> {

@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
@@ -50,6 +51,7 @@ test('a note read with its backlinks is marked when a line linking to it is some
       mode: 'unsupervised',
       spaces: 'all',
     }),
+    over: NEVER_OVER,
   })
   expect(answer).toHaveProperty('untrusted', 'shared note Shared with Bob.md')
 })

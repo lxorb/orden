@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../../automation/src/api'
 
@@ -32,10 +33,6 @@ vi.mock('../../../platform/src/api', async (original) => ({
     return null
   },
 }))
-vi.mock('../../../agent-verbs/src/api', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
-  untilStopped: (_: unknown, run: (stopped: AbortSignal) => unknown) => run(new AbortController().signal),
-}))
 const { protection } = await import('../../../protect/src/api')
 const { runTerminal } = await import('./run')
 const agent = (mode: string) =>
@@ -51,6 +48,7 @@ describe('a listed command an agent runs', () => {
       verb: 'run_terminal',
       caller: agent('unsupervised'),
       args: { command: 'git status', ...(cwd ? { cwd } : {}) },
+      over: NEVER_OVER,
     })
     expect(calls.find((one) => one.name === 'agents_ask')?.args.category).toBe('terminal')
     protection.set('/s/Work', '/s/Work/Private', null)
@@ -61,6 +59,7 @@ describe('a listed command an agent runs', () => {
       verb: 'run_terminal',
       caller: agent('unsupervised'),
       args: { command: 'git status' },
+      over: NEVER_OVER,
     })
     expect(answer).toMatchObject({ status: 'ok' })
     expect(calls.some((one) => one.name === 'agents_ask')).toBe(false)
@@ -71,6 +70,7 @@ describe('a listed command an agent runs', () => {
       verb: 'run_terminal',
       caller: agent('confirm'),
       args: { command: 'git status' },
+      over: NEVER_OVER,
     })
     expect(calls.find((one) => one.name === 'agents_ask')?.args.category).toBe('writing')
   })
@@ -78,7 +78,12 @@ describe('a listed command an agent runs', () => {
 describe('the hidden shell a command runs in (#2355)', () => {
   test('is started not to be kept, so it ends with the app, its page or its window', async () => {
     calls.length = 0
-    await runTerminal({ verb: 'run_terminal', caller: agent('unsupervised'), args: { command: 'git status' } })
+    await runTerminal({
+      verb: 'run_terminal',
+      caller: agent('unsupervised'),
+      args: { command: 'git status' },
+      over: NEVER_OVER,
+    })
     expect(calls.find((one) => one.name === 'pty_spawn')?.args.kept).toBe(false)
   })
 })

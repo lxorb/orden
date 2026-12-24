@@ -227,7 +227,7 @@ async function newTab(call: Call): Promise<AgentAnswer> {
     case 'online': {
       const open = (await agentTabKindLoaded(kind)).open
       if (!open) throw new Refused('unsupported_on_this_engine', `there are no ${kind} tabs here`)
-      const id = await open(call.args, call.caller)
+      const id = await open(call.args, call.caller, call.over)
       return answered(workspace.tabs.find((one) => one.id === id))
     }
     case 'canvas': {
@@ -295,7 +295,7 @@ export async function workspaceTabs(call: Call): Promise<AgentAnswer> {
       if (kind !== 'online' && kind !== 'terminal') return tabsAnswer(call)
       const list = (await agentTabKindLoaded(kind)).list
       if (!list) throw new Refused('unsupported_on_this_engine', `there are no ${kind} tabs here`)
-      return list(call.args, call.caller)
+      return list(call.args, call.caller, call.over)
     }
     case 'open':
       return openSomething(call)

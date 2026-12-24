@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { expect, test } from 'vitest'
 import { tabOverview, workspace } from '../../workspace/src/api'
 import { done } from './call'
@@ -24,11 +25,11 @@ test('a verb never moves what the reader sees: what it moved is put back and hea
       throw new Refused('failed', 'broke halfway')
     },
   })
-  expect(await verbs.list_spaces('list_spaces', {}, READER)).toEqual(done(null))
-  expect(await verbs.run_command('run_command', {}, READER)).toEqual(done(null))
+  expect(await verbs.list_spaces('list_spaces', {}, READER, NEVER_OVER)).toEqual(done(null))
+  expect(await verbs.run_command('run_command', {}, READER, NEVER_OVER)).toEqual(done(null))
   expect(tabOverview.open).toBe(false)
   expect(shown()).toBe(before)
-  expect(await verbs.react('react', {}, READER)).toMatchObject({ code: 'failed' })
+  expect(await verbs.react('react', {}, READER, NEVER_OVER)).toMatchObject({ code: 'failed' })
   expect(tabOverview.open).toBe(false)
   expect(slips).toEqual(['run_command', 'react'])
   unhear()

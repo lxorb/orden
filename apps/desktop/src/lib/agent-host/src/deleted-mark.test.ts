@@ -1,3 +1,4 @@
+import { NEVER_OVER } from '@orden/contracts'
 import { SpaceRoles } from '../../../../test/roles'
 import { memoryStorage } from '../../../../test/disk'
 import { expect, test, vi } from 'vitest'
@@ -50,6 +51,7 @@ test('Recently deleted of a shared space is listed marked, as its names may be s
       mode: 'unsupervised',
       spaces: 'all',
     }),
+    over: NEVER_OVER,
   })
   expect(answer).toHaveProperty('untrusted')
 })
