@@ -30,13 +30,13 @@ describe('a folder made apart and folded into one of its name (#2386)', () => {
     expect(judge(book, view, [], [])).toEqual([])
     expect(judge(book, { ...view, aliases: {} }, [], [])).toContain('away was restored and is not there')
   })
-  test('the folder it was folded into, deleted by another device, is not owed', async () => {
+  test('the folder it was folded into, deleted after the restore, is not owed', async () => {
     const { view, book } = await folded([{ op: 'a2', t: 'delete', id: 'here', seen: 99 }])
     book.deleted.add('here')
-    book.deletedBy.set('here', new Set([0]))
+    book.deletedLast.add('here')
     expect(view.entries).toEqual([])
     expect(judge(book, view, [], [])).toEqual([])
-    book.deletedBy.clear()
+    book.deletedLast.clear()
     expect(judge(book, view, [], [])).toContain('here was restored and is not there')
   })
 })
