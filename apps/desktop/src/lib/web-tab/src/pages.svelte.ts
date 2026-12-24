@@ -36,12 +36,6 @@ const stores = door(() => untilLoaded(() => import('./web-data.svelte')))
 function dropped(): Promise<typeof import('./dropped')> {
   return import('./dropped')
 }
-function pagePermissions(): Promise<typeof import('./permissions.svelte')> {
-  return import('./permissions.svelte')
-}
-function leftPrivate(privateLeft: boolean): void {
-  if (!privateLeft) void untilLoaded(pagePermissions).then(({ grants }) => grants.leftPrivate())
-}
 const still = door(() => untilLoaded(() => import('./still')))
 const sleeping = door(() => untilLoaded(() => import('./sleeping')))
 const listeners = door(() =>
@@ -85,39 +79,10 @@ interface Clipped {
 }
 export type Step = 'back' | 'forward' | 'reload' | 'fresh' | 'stop'
 export type Framing = 'card' | 'frame'
-interface Moved {
-  tab: string
-  url: string
-  title: string
-  back: boolean
-  forward: boolean
-  loading: boolean
-}
-function readMoved(said: unknown): Moved | null {
-  if (!isRecord(said) || !isString(said.tab) || !isString(said.url)) return null
-  return {
-    tab: said.tab,
-    url: said.url,
-    title: isString(said.title) ? said.title : '',
-    back: said.back === true,
-    forward: said.forward === true,
-    loading: said.loading === true,
-  }
-}
-interface Iconed {
-  tab: string
-  icon: string
-}
-function readIconed(said: unknown): Iconed | null {
-  return isRecord(said) && isString(said.tab) && isString(said.icon) ? { tab: said.tab, icon: said.icon } : null
-}
 interface Opening {
   tab: string
   url: string
   behind: boolean
-}
-export function readChosen(value: unknown): string | null {
-  return isRecord(value) && isString(value.tab) ? value.tab : null
 }
 export async function chooseTab(tab: string): Promise<void> {
   const { workspace } = await untilLoaded(() => import('../../workspace/src/api'))
@@ -548,12 +513,11 @@ class Pages {
     })
   }
   private async whereIs(tabId: string): Promise<Looked | null> {
-    const page = this.held.get(tabId)
-    if (!isDesktop || !page?.live || page.frozen) return null
+    if (this.held.get(tabId)?.frozen) return null
     return Promise.race([
-      invoke<Looked>('web_look', { tab: tabId }),
+      this.ask<Looked>(tabId, 'web_look'),
       new Promise<null>((go) => setTimeout(() => go(null), LOOK_WAITS)),
-    ]).catch(() => null)
+    ])
   }
   async stepAddress(tabId: string, by: -1 | 1): Promise<string | null> {
     const said = await this.whereIs(tabId)
@@ -594,6 +558,10 @@ class Pages {
   private async bound(): Promise<void> {
     ;(await sleeping()).bound(this)
   }
+  private async ask<T>(tabId: string, command: string, more: Record<string, unknown> = {}): Promise<T | null> {
+    if (!isDesktop || !this.held.get(tabId)?.live) return null
+    return invoke<T>(command, { tab: tabId, ...more }).catch(() => null)
+  }
   typing(tabId: string, on: boolean) {
     const page = this.held.get(tabId)
     if (!page) return
@@ -614,8 +582,7 @@ class Pages {
       unawaited(this.saw(tabId, url, ''))
       return
     }
-    if (!page.live) return
-    await invoke('web_navigate', { tab: tabId, url }).catch(() => undefined)
+    await this.ask(tabId, 'web_navigate', { url })
   }
   async step(tabId: string, step: Step, by = 1): Promise<void> {
     const page = this.held.get(tabId)
@@ -623,28 +590,21 @@ class Pages {
       page.become({ to: 'again' })
       return
     }
-    if (!isDesktop || !page?.live) return
-    page.upgrade = null
-    await invoke('web_step', { tab: tabId, step, by }).catch(() => undefined)
+    if (page?.live) page.upgrade = null
+    await this.ask(tabId, 'web_step', { step, by })
   }
   async trail(tabId: string): Promise<{ urls: string[]; at: number }> {
-    const none = { urls: [], at: 0 }
-    if (!isDesktop || !this.held.get(tabId)?.live) return none
-    return invoke<[string[], number]>('web_trail', { tab: tabId })
-      .then(([urls, at]) => ({ urls, at }))
-      .catch(() => none)
+    const [urls, at] = (await this.ask<[string[], number]>(tabId, 'web_trail')) ?? [[], 0]
+    return { urls, at }
   }
   async zoom(tabId: string, factor: number): Promise<void> {
-    if (!isDesktop || !this.held.get(tabId)?.live) return
-    await invoke('web_zoom', { tab: tabId, factor }).catch(() => undefined)
+    await this.ask(tabId, 'web_zoom', { factor })
   }
   async print(tabId: string): Promise<void> {
-    if (!isDesktop || !this.held.get(tabId)?.live) return
-    await invoke('web_print', { tab: tabId }).catch(() => undefined)
+    await this.ask(tabId, 'web_print')
   }
-  async read(tabId: string, selection: boolean): Promise<Clipped | null> {
-    if (!isDesktop || !this.held.get(tabId)?.live) return null
-    return invoke<Clipped>('web_clip', { tab: tabId, selection }).catch(() => null)
+  read(tabId: string, selection: boolean): Promise<Clipped | null> {
+    return this.ask<Clipped>(tabId, 'web_clip', { selection })
   }
   private async saw(tabId: string, url: string, title: string): Promise<void> {
     if (this.held.get(tabId)?.inPrivate) return
@@ -684,9 +644,6 @@ class Pages {
     if (wanted && this.held.get(tabId) === page) await this.build(tabId, page)
     return true
   }
-  private anyPrivate(): boolean {
-    return [...this.held.values()].some((page) => page.inPrivate)
-  }
   forget(tabId: string) {
     this.gone.add(tabId)
     const page = this.held.get(tabId)
@@ -700,7 +657,9 @@ class Pages {
   }
   private drop(tabId: string): void {
     this.held.delete(tabId)
-    leftPrivate(this.anyPrivate())
+    if (!this.each().some(([, page]) => page.inPrivate)) {
+      void untilLoaded(() => import('./permissions.svelte')).then(({ grants }) => grants.leftPrivate())
+    }
     if (isDesktop) void this.shut(tabId, false)
   }
   keepOnly(ids: readonly string[]) {
@@ -733,29 +692,25 @@ class Pages {
     this.listening ??= (async () => {
       unawaited(untilLoaded(dropped).then((one) => one.sweep()))
       const { hearHere: listen } = windows
-      await listen('orden://web-open', (event) => {
-        const said = readOpening(event.payload)
-        if (said && this.held.has(said.tab)) void this.openAsked(said)
+      const hear = (name: string, take: (page: Page, said: Record<string, unknown>, tab: string) => void) =>
+        listen(name, ({ payload }) => {
+          if (!isRecord(payload) || !isString(payload.tab)) return
+          const page = this.held.get(payload.tab)
+          if (page) take(page, payload, payload.tab)
+        })
+      await hear('orden://web-open', (_, payload) => {
+        const said = readOpening(payload)
+        if (said) void this.openAsked(said)
       })
-      await listen('orden://web-chosen', (event) => {
-        const tab = readChosen(event.payload)
-        if (tab !== null && this.held.has(tab)) void chooseTab(tab)
+      await hear('orden://web-chosen', (_, __, tab) => void chooseTab(tab))
+      await hear('orden://web-blocked', (page, payload) => {
+        page.blocked = readOpening(payload)?.url ?? page.blocked
       })
-      await listen('orden://web-blocked', (event) => {
-        const said = readOpening(event.payload)
-        const page = said && this.held.get(said.tab)
-        if (said && page) page.blocked = said.url
+      await hear('orden://web-drew', (_, { picture }, tab) => {
+        if (isString(picture)) void stills.drew(this, tab, picture)
       })
-      await listen('orden://web-drew', (event) => {
-        const said = event.payload
-        if (isRecord(said) && isString(said.tab) && isString(said.picture)) {
-          void stills.drew(this, said.tab, said.picture)
-        }
-      })
-      await listen('orden://web-painted', (event) => {
-        const tab = isRecord(event.payload) && isString(event.payload.tab) ? event.payload.tab : null
-        const page = tab === null ? undefined : this.held.get(tab)
-        if (tab !== null && page) this.painted(tab, page)
+      await hear('orden://web-painted', (page, _, tab) => {
+        this.painted(tab, page)
       })
       stills.watchGround()
       await asks.hearAsks(listen)
@@ -779,23 +734,21 @@ class Pages {
         if (said && downloads.heard(said)) void this.downloaded(said.tab)
       })
       unawaited(downloads.load())
-      await listen('orden://web-icon', (event) => {
-        const said = readIconed(event.payload)
-        const page = said ? this.held.get(said.tab) : undefined
-        if (!said || !page) return
-        page.marked(said.icon)
+      await hear('orden://web-icon', (page, { icon }) => {
+        if (!isString(icon)) return
+        page.marked(icon)
+        if (!icon) return
+        const { path, title } = page
         const at = page.at ?? page.url
-        if (said.icon && !page.inPrivate) {
-          void untilLoaded(() => import('./favicons')).then((one) => one.saw(at, said.icon))
-          const title = page.title
+        if (!page.inPrivate) {
+          void untilLoaded(() => import('./favicons')).then((one) => one.saw(at, icon))
           void untilLoaded(() => import('../../icons/src/api').then((one) => one.siteIconSet())).then((one) =>
-            one.siteIcons.saw(at, title, said.icon),
+            one.siteIcons.saw(at, title, icon),
           )
         }
-        const path = page.path
-        if (said.icon && path) {
+        if (path) {
           void untilLoaded(() => Promise.all([import('./favicons'), import('../../marks/src/api')])).then(
-            ([one, files]) => one.saw(files.addressOf(path), said.icon),
+            ([one, files]) => one.saw(files.addressOf(path), icon),
           )
         }
       })
@@ -806,42 +759,43 @@ class Pages {
         (tab) => void this.ended(tab),
         (tab, not) => void this.failed(tab, not),
       )
-      await listen('orden://web-tab', (event) => {
-        const said = readMoved(event.payload)
-        if (!said) return
-        const page = this.held.get(said.tab)
-        if (!page) return
+      await hear('orden://web-tab', (page, { url, title, back, forward, loading }, tab) => {
+        if (!isString(url)) return
         page.stirred = true
         const was = page.loading
-        const moved = said.url !== '' && said.url !== page.at
-        if (moved || (said.loading && !was)) {
+        const on = loading === true
+        const moved = url !== '' && url !== page.at
+        if (moved || (on && !was)) {
           page.unplayable = false
           page.blocked = null
         }
-        page.become({ to: 'loading', on: said.loading })
-        if (said.loading !== was) page.loaded(said.loading)
-        page.back = said.back
-        page.forward = said.forward
-        if (said.url) page.at = said.url
-        if (said.url && page.standing) {
-          if (page.typing === 'no') page.url = said.url
-          else if (said.url !== page.url) page.typing = 'moved'
-        }
-        if (said.title) {
-          page.title = said.title
+        page.become({ to: 'loading', on })
+        if (on !== was) page.loaded(on)
+        page.back = back === true
+        page.forward = forward === true
+        const named = isString(title) ? title : ''
+        if (named) {
+          page.title = named
           page.titled = true
         }
-        if (said.url) void this.saw(said.tab, said.url, said.title)
-        if (was && !said.loading) {
-          page.landed ??= page.url
-          this.painted(said.tab, page)
-          page.shot = null
-          void this.shoot(said.tab)
+        if (url) {
+          page.at = url
+          if (page.standing) {
+            if (page.typing === 'no') page.url = url
+            else if (url !== page.url) page.typing = 'moved'
+          }
+          void this.saw(tab, url, named)
         }
-        void this.settle(said.tab, page)
-        if (said.loading || !(was || moved)) return
-        landed(said.tab)
-        void this.rehouse(said.tab, page.own)
+        if (was && !on) {
+          page.landed ??= page.url
+          this.painted(tab, page)
+          page.shot = null
+          void this.shoot(tab)
+        }
+        void this.settle(tab, page)
+        if (on || !(was || moved)) return
+        landed(tab)
+        void this.rehouse(tab, page.own)
       })
     })()
     return this.listening
