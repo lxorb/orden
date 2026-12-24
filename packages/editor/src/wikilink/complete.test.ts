@@ -139,9 +139,9 @@ describe('the rows offered', () => {
     },
   )
   test.each([
-    ['[[a‸', 150],
-    ['[[##e‸', 500],
-    ['[[^^s‸', 150],
+    ['[[a‸', 30],
+    ['[[##e‸', 50],
+    ['[[^^s‸', 30],
   ])(
     '%s looks at each of 3,000 notes a few times',
     async (marked, most) => {

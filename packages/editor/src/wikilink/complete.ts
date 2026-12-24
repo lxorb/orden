@@ -32,7 +32,8 @@ const MARKER = 2
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 const typing = (context: CompletionContext) => context.matchBefore(/\[\[[^[\]\n]*/)
 const REST_OF_LINK = /^([^[\]\n]*)\]\]/
-const insert = (target: LinkWrite) => (view: EditorView, _completion: Completion, from: number, to: number) => {
+const insert = (linkTo: () => LinkWrite) => (view: EditorView, _completion: Completion, from: number, to: number) => {
+  const target = linkTo()
   const start = opened(view, from)
   const line = view.state.doc.lineAt(to)
   const rest = REST_OF_LINK.exec(view.state.doc.sliceString(to, line.to))?.[1] ?? null
@@ -91,53 +92,50 @@ function folderOf(path: string): string | undefined {
 export interface NoteRow extends Completion {
   path: string
 }
-function rowsFor(index: NoteIndex, note: NoteRef, needle: string): NoteRow[] {
-  const rows: NoteRow[] = []
-  const folder = folderOf(note.path)
-  const archived = note.archived === true
-  const detail = archived ? 'Archived' : folder
-  if (archived ? foldName(note.name) === needle : !needle || matches(note, needle)) {
-    const label = note.name.normalize('NFC')
-    const shown = shownNote(note)
-    rows.push({
-      label,
-      path: note.path,
-      ...(shown === label ? {} : { displayLabel: shown }),
-      ...(detail === undefined ? {} : { detail }),
-      apply: insert(about(index, note)),
-      type: 'text',
-    })
+interface Fit {
+  label: string
+  note: NoteRef
+  alias?: boolean
+}
+function fitting(index: NoteIndex, needle: string, fits: (note: NoteRef) => Fit[]): Fit[] {
+  const found: Fit[] = []
+  for (const note of index.notes) {
+    found.push(...fits(note))
+    if (!needle && found.length > MOST_SHOWN) break
   }
-  for (const alias of note.aliases) {
-    if (!alias.trim()) continue
-    if (archived ? foldName(alias) !== needle : needle && !foldName(alias).includes(needle)) continue
-    rows.push({
-      label: alias,
-      path: note.path,
-      detail: shownNote(note),
-      apply: insert(
-        resolveNote(index, alias)?.path === note.path
-          ? { ...about(index, note), name: alias, file: nameFor(index, note) }
-          : { ...about(index, note), shown: alias },
-      ),
-      type: 'text',
-    })
+  return bestShown(found, needle, MOST_SHOWN)
+}
+function namesOf(note: NoteRef, needle: string): Fit[] {
+  const fits = (name: string) => (note.archived ? foldName(name) === needle : foldName(name).includes(needle))
+  const aliases = note.aliases.filter((alias) => alias.trim() && fits(alias))
+  const named = fits(note.name) || (!note.archived && (aliases.length > 0 || foldName(note.path).includes(needle)))
+  return [
+    ...(named ? [{ label: note.name.normalize('NFC'), note }] : []),
+    ...aliases.map((label) => ({ label, note, alias: true })),
+  ]
+}
+function noteRow(index: NoteIndex, { label, note, alias }: Fit): NoteRow {
+  const shown = shownNote(note)
+  const row = { label, path: note.path, type: 'text' }
+  if (alias) {
+    const target = () =>
+      resolveNote(index, label)?.path === note.path
+        ? { ...about(index, note), name: label, file: nameFor(index, note) }
+        : { ...about(index, note), shown: label }
+    return { ...row, detail: shown, apply: insert(target) }
   }
-  return rows
+  const detail = note.archived ? 'Archived' : folderOf(note.path)
+  return {
+    ...row,
+    ...(shown === label ? {} : { displayLabel: shown }),
+    ...(detail === undefined ? {} : { detail }),
+    apply: insert(() => about(index, note)),
+  }
 }
 function noteOptions(index: NoteIndex, typed: string): NoteRow[] {
   const needle = foldName(typed.trim())
-  const rows: NoteRow[] = []
-  for (const note of index.notes) {
-    rows.push(...rowsFor(index, note, needle))
-    if (!needle && rows.length > MOST_SHOWN) break
-  }
-  return bestShown(rows, needle, MOST_SHOWN)
+  return fitting(index, needle, (note) => namesOf(note, needle)).map((one) => noteRow(index, one))
 }
-const matches = (note: NoteRef, needle: string): boolean =>
-  foldName(note.name).includes(needle) ||
-  foldName(note.path).includes(needle) ||
-  note.aliases.some((alias) => foldName(alias).includes(needle))
 function headingLabel(heading: string): { label: string; displayLabel?: string } {
   const words = headingWords(heading)
   return words === heading ? { label: heading } : { label: heading, displayLabel: words }
@@ -149,7 +147,7 @@ function headingOptions(target: LinkWrite, note: NoteRef, typed: string): Comple
     .slice(0, MOST_SHOWN)
     .map((heading) => ({
       ...headingLabel(heading),
-      apply: insert({ ...target, fragment: heading }),
+      apply: insert(() => ({ ...target, fragment: heading })),
       type: 'keyword',
     }))
 }
@@ -170,8 +168,8 @@ async function blockOptions(index: NoteIndex, target: LinkWrite, note: NoteRef, 
 const headingRow = (row: Pick<Row, 'text' | 'code' | 'matter'> | undefined): string | null =>
   row && !row.code && !row.matter && isHeading(row.text) ? headingText(row.text) : null
 function linked(path: string, line: number, heading: string | null, id: string | null, target: LinkWrite) {
-  if (id) return insert({ ...target, fragment: `^${id}` })
-  if (heading !== null) return insert({ ...target, fragment: heading })
+  if (id) return insert(() => ({ ...target, fragment: `^${id}` }))
+  if (heading !== null) return insert(() => ({ ...target, fragment: heading }))
   return name(path, line, target)
 }
 interface Held {
@@ -223,48 +221,36 @@ const name =
         const now = released(view, key)
         if (!id || !now || view.state.doc.sliceString(now.from, now.to) !== typed) return
         const shift = now.from - start
-        insert({ ...target, fragment: `^${id}` })(view, completion, from + shift, to + shift)
+        insert(() => ({ ...target, fragment: `^${id}` }))(view, completion, from + shift, to + shift)
       })
       .catch(() => undefined)
   }
-function spaceHeadings(index: NoteIndex, typed: string): NoteRow[] {
-  const needle = foldName(typed.trim())
-  const rows: NoteRow[] = []
-  for (const note of index.notes) {
-    if (note.archived) continue
-    for (const heading of note.headings) {
-      if (!fuzzy(heading, needle)) continue
-      rows.push({
-        ...headingLabel(heading),
-        path: note.path,
-        detail: shownNote(note),
-        apply: insert({ ...about(index, note), fragment: heading }),
-        type: 'keyword',
-      })
-      if (!needle && rows.length > MOST_SHOWN) return bestShown(rows, needle, MOST_SHOWN)
-    }
-  }
-  return bestShown(rows, needle, MOST_SHOWN)
+function fragments(index: NoteIndex, needle: string, of: (note: NoteRef) => readonly string[]): NoteRow[] {
+  const fits = (note: NoteRef) =>
+    note.archived
+      ? []
+      : of(note)
+          .filter((fragment) => fuzzy(fragment, needle))
+          .map((label) => ({ label, note }))
+  return fitting(index, needle, fits).map(({ label, note }) => ({
+    label,
+    path: note.path,
+    detail: shownNote(note),
+    apply: insert(() => ({ ...about(index, note), fragment: label })),
+  }))
 }
-function namedBlocks(index: NoteIndex, needle: string): NoteRow[] {
-  const rows: NoteRow[] = []
-  for (const note of index.notes) {
-    if (note.archived) continue
-    for (const id of note.blocks) {
-      if (!fuzzy(id, needle)) continue
-      rows.push({
-        label: `^${id}`,
-        path: note.path,
-        detail: shownNote(note),
-        apply: insert({ ...about(index, note), fragment: `^${id}` }),
-        type: 'property',
-        boost: 1,
-      })
-      if (!needle && rows.length > MOST_SHOWN) return rows
-    }
-  }
-  return rows
-}
+const spaceHeadings = (index: NoteIndex, typed: string): NoteRow[] =>
+  fragments(index, foldName(typed.trim()), (note) => note.headings).map((row) => ({
+    ...row,
+    ...headingLabel(row.label),
+    type: 'keyword',
+  }))
+const namedBlocks = (index: NoteIndex, needle: string): NoteRow[] =>
+  fragments(index, needle, (note) => note.blocks.map((id) => `^${id}`)).map((row) => ({
+    ...row,
+    type: 'property',
+    boost: 1,
+  }))
 async function foundHeading(index: NoteIndex, block: SpaceBlock): Promise<string | null> {
   if (!isHeading(block.text)) return null
   const source = await index.read(block.path).catch(() => null)
@@ -314,7 +300,7 @@ export function wikilinkCompletions(
   if (inner.startsWith('##')) return offer(across, spaceHeadings(index, inner.slice(MARKER)))
   if (inner.startsWith('^^')) {
     const needle = foldName(inner.slice(MARKER).trim())
-    const ids = bestShown(namedBlocks(index, needle), needle, MOST_SHOWN)
+    const ids = namedBlocks(index, needle)
     if (!index.searchBlocks || needle.length < LEAST_SEARCHED) return offer(across, ids)
     return index
       .searchBlocks(needle, MOST_SHOWN)
