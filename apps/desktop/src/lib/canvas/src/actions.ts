@@ -244,24 +244,17 @@ export const run = {
             : Promise.resolve(ownSize('file')),
       ),
     )
-    let below: number | null = null
+    const spot = stacked(at)
     return inside.map(({ file }, index) => {
       const size = sizes[index] ?? ownSize('file')
-      const spot = placedAt(at, size.width, size.height)
-      const box: Box = below === null ? spot : { ...spot, y: snapped(below) }
-      below = box.y + box.height + GRID
-      return fileCard(file, box)
+      return fileCard(file, spot(size.width, size.height))
     })
   }),
   dropFiles(store: CanvasStore, files: readonly File[], at: Point): Promise<void> {
     return workspace.whileHeld(store.note, async () => {
       const all: CanvasNode[] = []
+      const spot = stacked(at)
       for (const file of files) {
-        const last = bounds(all.slice(-1))
-        const spot = (width: number, height: number): Box => {
-          const box = placedAt(at, width, height)
-          return last ? { ...box, y: snapped(last.y + last.height + GRID) } : box
-        }
         const made = await (isPdfFile(file) ? run.dropPdf(store, file, spot) : run.dropImage(store, file, spot)).catch(
           (error: unknown) => {
             busy.failed(`${file.name}: ${error instanceof Error ? error.message : String(error)}`)
@@ -273,7 +266,7 @@ export const run = {
       pickOn(store.note, all)
     })
   },
-  dropImage: placing(async (store, file: File, where: Spot) => {
+  dropImage: placing(async (store, file: File, where: Point | Box | Spots) => {
     if (store.readOnly) return []
     const label = 'Storing the image'
     const notePath = store.path ?? (await workspace.savedFirst(store.tab))
@@ -287,7 +280,8 @@ export const run = {
     const relative = storedFile(store, notePath, stored)
     if (!relative) return []
     const size = await pictureSize(file)
-    return [fileCard(relative, spotted(where, size.width, size.height))]
+    if ('width' in where) return [fileCard(relative, where)]
+    return [fileCard(relative, ('x' in where ? stacked(where) : where)(size.width, size.height))]
   }),
   crop(store: CanvasStore, card: { id: string; file: string }, drawn: HTMLImageElement, path: string) {
     return cropPicture(drawn, path, (stored, size) => {
@@ -295,7 +289,7 @@ export const run = {
       return file !== null && takes(store.note) && change(store.note, (canvas) => withCropped(canvas, card, file, size))
     })
   },
-  dropPdf: placing(async (store, file: File, where: Spot) => {
+  dropPdf: placing(async (store, file: File, where: Point | Spots) => {
     if (store.readOnly) return []
     const bytes = new Uint8Array(await file.arrayBuffer())
     const library = await pdfjs()
@@ -315,29 +309,18 @@ export const run = {
         ],
       })
       if (!mode) return []
-      let pages: number[]
-      if (mode === 'single') {
-        const selected =
-          doc.numPages === 1
-            ? '1'
-            : await prompt.find({
-                title: 'Choose a page',
-                placeholder: 'Search',
-                options: Array.from({ length: doc.numPages }, (_, index) => ({
-                  id: String(index + 1),
-                  label: `Page ${index + 1}`,
-                })),
-              })
+      let pages = Array.from({ length: doc.numPages }, (_, index) => index + 1)
+      if (mode === 'single' && pages.length > 1) {
+        const options = pages.map((number) => ({ id: String(number), label: `Page ${number}` }))
+        const selected = await prompt.find({ title: 'Choose a page', placeholder: 'Search', options })
         if (!selected) return []
         pages = [Number(selected)]
-      } else {
-        pages = Array.from({ length: doc.numPages }, (_, index) => index + 1)
       }
       const notePath = store.path ?? (await workspace.savedFirst(store.tab))
       const root = canvasRoot(store)
       if (!root) return []
       const made: CanvasNode[] = []
-      let below: number | null = null
+      const spot = 'x' in where ? stacked(where) : where
       const label = 'Import PDF'
       try {
         await busy.run(label, async () => {
@@ -365,12 +348,7 @@ export const run = {
             if (!stored) continue
             const relative = accountAddress(stored) ?? (notePath && spaceRelative(root, notePath, stored))
             if (!relative) continue
-            const width = Math.round(natural.width)
-            const height = Math.round(natural.height)
-            const spot = spotted(where, width, height)
-            const box = below === null ? spot : { ...spot, y: snapped(below) }
-            made.push(fileCard(relative, box))
-            below = box.y + height + GRID
+            made.push(fileCard(relative, spot(Math.round(natural.width), Math.round(natural.height))))
           }
         })
       } catch (error) {
@@ -393,9 +371,8 @@ export const run = {
     }
     switch (node.type) {
       case 'text':
-        if (store.readOnly) break
-        store.pick(node.id)
-        store.editing = node.id
+      case 'shape':
+        if (!store.readOnly) run.write(store, node.id)
         break
       case 'group':
         await askLabel(store, node.id)
@@ -412,11 +389,6 @@ export const run = {
         if (root) await workspace.openEntry(insideSpace(root, node.file))
         break
       }
-      case 'shape':
-        if (store.readOnly) break
-        store.pick(node.id)
-        store.editing = node.id
-        break
       case 'page':
         break
     }
@@ -520,8 +492,8 @@ const ACTS: readonly (readonly [string, (store: CanvasStore, view: KeyView) => u
   ['canvas.fit', (store, view) => store.fit(view.width, view.height)],
   ['canvas.zoom.in', (store, view) => zoomedBy(store, view, NOTCH)],
   ['canvas.zoom.out', (store, view) => zoomedBy(store, view, 1 / NOTCH)],
-  ['canvas.zoom.actual', (store, view) => actualSize(store, view)],
-  ['canvas.upright', (store, view) => upright(store, view)],
+  ['canvas.zoom.actual', actualSize],
+  ['canvas.upright', upright],
   ['canvas.frame', (store, view) => store.frame(view.width, view.height)],
   ['canvas.find', (_store, view) => view.onfind()],
   ['canvas.front', (store) => run.order(store, 'front')],
@@ -529,24 +501,23 @@ const ACTS: readonly (readonly [string, (store: CanvasStore, view: KeyView) => u
   ['canvas.back', (store) => run.order(store, 'back')],
   ['canvas.backward', (store) => run.order(store, 'backward')],
 ]
-function upright(store: CanvasStore, view: { width: number; height: number }): boolean {
+interface Pane {
+  width: number
+  height: number
+}
+function upright(store: CanvasStore, { width, height }: Pane): boolean {
   const turn = turnOf(store.camera)
   if (!turn) return false
-  const { width, height } = view
   store.camera = turned(store.camera, width, height, width / 2, height / 2, -turn)
   return true
 }
-export function actualSize(store: CanvasStore, view: { width: number; height: number }) {
-  const { width, height } = view
-  store.zoomToward({ x: width / 2, y: height / 2, width, height }, 1 / store.zoomGoal())
-}
-function zoomedBy(store: CanvasStore, view: KeyView, by: number) {
-  const { width, height } = view
+function zoomedBy(store: CanvasStore, { width, height }: Pane, by: number) {
   store.zoomToward({ x: width / 2, y: height / 2, width, height }, by)
 }
-export interface KeyView {
-  width: number
-  height: number
+export function actualSize(store: CanvasStore, pane: Pane) {
+  zoomedBy(store, pane, 1 / store.zoomGoal())
+}
+export interface KeyView extends Pane {
   path: string | null
   name: string
   palette: Palette
@@ -625,10 +596,15 @@ export function writeText(store: CanvasStore, at: Point, screen: Point) {
     tools.choose('select')
   } else putWords(store, wordsAt(at))
 }
-type Spot = Point | Box | ((width: number, height: number) => Box)
-function spotted(where: Spot, width: number, height: number): Box {
-  if (typeof where === 'function') return where(width, height)
-  return 'width' in where ? where : placedAt(where, width, height)
+type Spots = (width: number, height: number) => Box
+function stacked(at: Point): Spots {
+  let below: number | null = null
+  return (width, height) => {
+    const spot = placedAt(at, width, height)
+    const box = below === null ? spot : { ...spot, y: snapped(below) }
+    below = box.y + height + GRID
+    return box
+  }
 }
 export function isPdfFile(file: File): boolean {
   return file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
