@@ -19,7 +19,8 @@
         "minWidth": 520,
         "minHeight": 400,
         "decorations": false,
-        "visible": false
+        "visible": false,
+        "disableInputAccessoryView": true
       }
     ],
     "security": {
