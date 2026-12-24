@@ -23,7 +23,7 @@ import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
 import { unlisted } from '../chat/catalogue'
 import { nextEffort, within } from '../chat/effort'
-import { answerFreed, claimAnswer, unclaimAnswer } from '../chat/claims'
+import { answerFreed, claimAnswer, isPursued, unclaimAnswer } from '../chat/claims'
 import { noticeWords } from '../chat/notices'
 import { headOf as listedHeadOf, wordsOf } from '../chat/thread-file'
 import {
@@ -347,9 +347,6 @@ class Chat implements Panel {
   private settledRead(thread: Thread): Thread {
     const { state } = this.settled(thread)
     if (state !== undefined) thread.state = state
-    const { goal } = thread
-    if (goal?.state === 'pursuing' && !thread.elsewhere && !tasks.of(thread.id).some((one) => one.kind === 'goal'))
-      goal.state = 'paused'
     return thread
   }
   move(thread: Thread, event: SessionEvent): void {
@@ -1413,6 +1410,9 @@ class Chat implements Panel {
     if (!this.live.has(id)) {
       const read = await this.read(id, () => latestThread(this.spaceOf(id), id))
       if (!read || isDeleted(id)) return null
+      const { goal } = read
+      const alone = goal?.state === 'pursuing' && !(await isPursued(id))
+      if (alone && !tasks.of(id).some((one) => one.kind === 'goal')) goal.state = 'paused'
       if (!this.live.has(id)) this.live.set(id, this.settledRead(read))
     }
     return this.live.get(id) ?? null

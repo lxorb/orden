@@ -57,11 +57,21 @@ export async function stillAnswering(id: string): Promise<boolean> {
   return false
 }
 export type Answering = 'there' | 'nowhere' | 'unknown'
-export async function whoAnswers(): Promise<(id: string) => Answering> {
+async function locksHeld(): Promise<(string | undefined)[] | undefined> {
   const locks = await locksHere()
-  const held = (await locks?.query().catch(() => undefined))?.held?.map((one) => one.name)
+  return (await locks?.query().catch(() => undefined))?.held?.map((one) => one.name)
+}
+export async function whoAnswers(): Promise<(id: string) => Answering> {
+  const held = await locksHeld()
   return (id) => (claims.has(id) ? 'nowhere' : !held ? 'unknown' : held.includes(answerKey(id)) ? 'there' : 'nowhere')
 }
+const goalKey = (id: string) => `orden-ai-goal:${id}`
+export async function whilePursuing(id: string, work: () => Promise<void>): Promise<void> {
+  const locks = await locksHere()
+  if (locks) await locks.request(goalKey(id), { mode: 'shared' }, work)
+  else await work()
+}
+export const isPursued = async (id: string): Promise<boolean> => !!(await locksHeld())?.includes(goalKey(id))
 export const answerFreed = (id: string): Promise<boolean> =>
   freed(answerKey(id)).then(
     () => true,

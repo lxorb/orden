@@ -1,3 +1,4 @@
+import { whilePursuing } from '../chat/claims'
 import { readOutside } from '../chat/transcript'
 import type { Goal, GoalState, Thread } from '../../../ai-providers/src/api'
 import { tokens } from './account'
@@ -44,7 +45,9 @@ function start(host: Host, thread: Thread, { condition }: Goal, first?: string):
       thread.goal.state = 'paused'
       host.touched(thread)
     })
-    return pursue(thread, road(host, thread, signal), signal, first)
+    return whilePursuing(thread.id, async () => {
+      if (!signal.aborted) await pursue(thread, road(host, thread, signal), signal, first)
+    })
   })
 }
 export function goal(host: Host, thread: Thread, args: string): void {
