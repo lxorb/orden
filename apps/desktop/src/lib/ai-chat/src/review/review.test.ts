@@ -746,6 +746,21 @@ describe('a call made in the space in front, not the thread’s', () => {
     expect(fake.removed).toEqual(['/other/Made.md'])
     expect(fake.desk.fileOf('Made.md')).toBe('the reader’s own words')
   })
+  test('Redo makes a note again where it was, though its space was renamed since', async () => {
+    fake.desk = deskWith({})
+    fake.desk.disk.set('/other/Made.md', 'the agent’s words')
+    const thread = aThread()
+    const said = '{"path":"Made.md","created":true,"space":"Other"}'
+    await message(thread, 'make', [], tool('create_note', { path: 'Made' }, said))
+    await review.rewind(thread, 'make', 'notes', panelOf())
+    const { workspace } = await import('../../../workspace/src/api')
+    const other = workspace.spaces.find((one) => one.id === 's2')
+    Object.assign(other ?? {}, { name: 'Renamed' })
+    await review.putBack(thread, panelOf())
+    Object.assign(other ?? {}, { name: 'Other' })
+    expect(fake.desk.disk.get('/other/Made.md')).toBe('the agent’s words')
+    expect(fake.desk.disk.has('/space/Made.md')).toBe(false)
+  })
   test('Undo moves a note back where it was moved', async () => {
     fake.desk = deskWith({ 'B.md': 'x' })
     fake.documents = []
