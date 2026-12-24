@@ -159,6 +159,21 @@ describe('the scratchpad on every device of the account', () => {
     expect(desk.pad.words).toBe('desk: start from the phone')
     expect(phone.pad.words).toBe(desk.pad.words)
   })
+  test('writes nothing twice when the device stops right after writing and the next word comes before the account', async () => {
+    const account = new Account()
+    const desk = device('milk\neggs\n')
+    await desk.sync.exchange('me', account)
+    const kept = disk()
+    const phone = device('', {
+      ...kept,
+      keep: (key, value) => (key === 'last' ? Promise.reject(new Error('the device stopped')) : kept.keep(key, value)),
+    })
+    await expect(phone.sync.exchange('me', account)).rejects.toThrow('the device stopped')
+    expect(phone.pad.words).toBe('milk\neggs\n')
+    const again = device('milk\neggs\nbutter\n', kept)
+    await again.sync.exchange('me', account)
+    expect(again.pad.words).toBe('milk\neggs\nbutter\n')
+  })
   test('never carries one account’s scratchpad into another', async () => {
     const mine = new Account()
     const theirs = new Account()
