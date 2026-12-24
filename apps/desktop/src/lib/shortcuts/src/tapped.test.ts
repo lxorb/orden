@@ -25,7 +25,7 @@ function fakeWindow() {
     },
   }
   const fire = (type: string, event: object = {}) => {
-    for (const listener of listeners.get(type) ?? []) listener({ target, ...event })
+    for (const listener of listeners.get(type) ?? []) listener({ target, timeStamp: performance.now(), ...event })
   }
   return { window: target as unknown as Window, fire, target, listeners }
 }
@@ -43,6 +43,21 @@ describe('who hears a double tap', () => {
   })
 })
 describe('the window', () => {
+  test('hears two quick taps that it gets to late, by when they were made', () => {
+    const { window, fire } = fakeWindow()
+    const got: Modifier[] = []
+    const unhear = hearTaps((key) => got.push(key))
+    const unlisten = listenForTaps(window)
+    const late = vi.spyOn(performance, 'now')
+    for (const [at, type] of ['keydown', 'keyup', 'keydown', 'keyup'].entries()) {
+      late.mockReturnValue(at * 2000)
+      fire(type, { key: 'Shift', shiftKey: type === 'keydown', timeStamp: at * 40 })
+    }
+    late.mockRestore()
+    expect(got).toEqual(['Shift'])
+    unlisten()
+    unhear()
+  })
   test('hears two taps of Shift, and nothing once it has stopped listening', () => {
     const got: Modifier[] = []
     const stop = hearTaps((key) => got.push(key))

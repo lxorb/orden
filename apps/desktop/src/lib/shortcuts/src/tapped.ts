@@ -18,13 +18,12 @@ export function heard(key: Modifier): void {
 }
 export function listenForTaps(target: Window = window): () => void {
   const taps = new DoubleTap()
-  const now = () => performance.now()
   const down = (event: KeyboardEvent) => {
-    if (!fromPage(event)) taps.pressed(event, now())
+    if (!fromPage(event)) taps.pressed(event, event.timeStamp)
   }
   const up = (event: KeyboardEvent) => {
     if (fromPage(event)) return
-    const key = taps.released(event, now())
+    const key = taps.released(event, event.timeStamp)
     if (key) heard(key)
   }
   const broken = () => taps.broken()
