@@ -107,7 +107,10 @@ export function tryLater(sql: SqlStorage, id: string, now: number): void {
   )
 }
 export function settle(sql: SqlStorage, row: HeldRow, now: number, refused: Refusal | null): void {
-  if (refused === 'rate' || refused === 'slow') return tryLater(sql, row.id, now)
+  if (refused === 'rate' || refused === 'slow') {
+    tryLater(sql, row.id, now)
+    return
+  }
   drop(sql, row.id)
   if (refused) keep(sql, { ...row, send_at: now, refused })
 }
