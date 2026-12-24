@@ -4,6 +4,15 @@ import { afterEach, expect, test, vi } from 'vitest'
 vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, seen: {}, following: null } }))
 const { workspace } = await import('../../workspace/src/api')
 const Tabs = (await import('./Tabs.svelte')).default
+Object.defineProperty(HTMLElement.prototype, 'inert', {
+  configurable: true,
+  get(this: HTMLElement) {
+    return this.hasAttribute('inert')
+  },
+  set(this: HTMLElement, on: boolean) {
+    this.toggleAttribute('inert', on)
+  },
+})
 let shown: ReturnType<typeof mount> | undefined
 let host: HTMLElement | undefined
 afterEach(() => {
@@ -57,8 +66,10 @@ test('a tab closed while it is dragged ends the drag, and nothing stays marked a
   expect(space.classList.contains('is-drop')).toBe(true)
   workspace.close(first)
   flushSync()
+  await Promise.resolve()
   expect(workspace.panes.dragging).toBe(null)
   expect(space.classList.contains('is-drop')).toBe(false)
+  point('pointerup', window, 40, 400)
   point('pointerdown', pickOf(second), 10, 10)
   point('pointermove', pickOf(second), 40, 400)
   flushSync()
