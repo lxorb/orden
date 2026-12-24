@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb19a10ac97 100644
+index 1021312cb249ef4c52559c82500ce061e9d66b17..8e9a69b27a4f4f9efd8a577648094718010bf6a9 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1662,9 +1662,18 @@ class ViewUpdate {
@@ -109,6 +109,24 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
          this.domChanged = null;
          if (this.hasComposition) {
              let { from, to } = this.hasComposition;
+@@ -3632,7 +3656,7 @@ function groupAt(state, pos, bias = 1) {
+     return EditorSelection.undirectionalRange(from + line.from, to + line.from);
+ }
+ function posAtCoordsImprecise(view, contentRect, block, x, y) {
+-    let into = Math.round((x - contentRect.left) * view.defaultCharacterWidth);
++    let into = Math.round((x - contentRect.left - view.viewState.paddingLeft) * view.defaultCharacterWidth);
+     if (view.lineWrapping && block.height > view.defaultLineHeight * 1.5) {
+         let textHeight = view.viewState.heightOracle.textHeight;
+         let line = Math.floor((y - block.top - (view.defaultLineHeight - textHeight) * 0.5) / textHeight);
+@@ -3723,7 +3747,7 @@ function moveVertically(view, start, forward, distance) {
+     else {
+         let line = view.viewState.lineBlockAt(startPos);
+         if (goal == null)
+-            goal = Math.min(rect.right - rect.left, view.defaultCharacterWidth * (startPos - line.from));
++            goal = Math.min(rect.right - rect.left, view.viewState.paddingLeft + view.defaultCharacterWidth * (startPos - line.from));
+         startY = (dir < 0 ? line.top : line.bottom) + docTop;
+     }
+     let resolvedGoal = rect.left + goal;
 @@ -4024,7 +4048,29 @@ class DOMReader {
      readRange(start, end) {
          if (!start)
@@ -302,9 +320,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
 +        if (event.type == "compositionstart")
 +            return true;
 +        if (event.type != "beforeinput")
-             return false;
--        // This looks like an autocorrection before Enter
--        if (key.key == "Enter" && change && change.from < change.to && /^\S+$/.test(change.insert.toString()))
++            return false;
 +        let key = this.waitingKey, own = PendingKeys.find(key => key.inputType == event.inputType);
 +        if (own)
 +            return !browser.ios && (own.key != key.key || key.signalled);
@@ -332,7 +348,9 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
 +                return true;
 +        }
 +        else if (!(key.key == "Enter" ? change.insert.lines > 1 : change.from < change.to)) {
-+            return false;
+             return false;
+-        // This looks like an autocorrection before Enter
+-        if (key.key == "Enter" && change && change.from < change.to && /^\S+$/.test(change.insert.toString()))
 +        }
 +        this.dropKey();
 +        // applyDOMChangeInner goes on to run the key that such a change stands for.
@@ -404,7 +422,45 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
          if (pending.key == "Backspace" || pending.key == "Delete") {
              let startViewHeight = ((_b = window.visualViewport) === null || _b === void 0 ? void 0 : _b.height) || 0;
              setTimeout(() => {
-@@ -7110,8 +7251,6 @@ class DOMObserver {
+@@ -6201,7 +6342,10 @@ class ViewState {
+         this.inView = true;
+         this.paddingTop = 0; // Padding above the document, scaled
+         this.paddingBottom = 0; // Padding below the document, scaled
+-        this.contentDOMWidth = 0; // contentDOM.getBoundingClientRect().width
++        // Patched (pnpm patch): the room beside the text may be padding of the content element.
++        this.paddingLeft = 0; // Padding left of the document, scaled
++        this.paddingRight = 0; // Padding right of the document, scaled
++        this.contentDOMWidth = 0; // contentDOM.getBoundingClientRect().width without its padding
+         this.contentDOMHeight = 0; // contentDOM.getBoundingClientRect().height
+         this.editorHeight = 0; // scrollDOM.clientHeight, unscaled
+         this.editorWidth = 0; // scrollDOM.clientWidth, unscaled
+@@ -6345,6 +6489,13 @@ class ViewState {
+             this.paddingBottom = paddingBottom;
+             result |= 16 /* UpdateFlag.Geometry */ | 2 /* UpdateFlag.Height */;
+         }
++        let paddingLeft = (parseFloat(style.paddingLeft) || 0) * this.scaleX;
++        let paddingRight = (parseFloat(style.paddingRight) || 0) * this.scaleX;
++        if (this.paddingLeft != paddingLeft || this.paddingRight != paddingRight) {
++            this.paddingLeft = paddingLeft;
++            this.paddingRight = paddingRight;
++            result |= 16 /* UpdateFlag.Geometry */;
++        }
+         if (this.editorWidth != view.scrollDOM.clientWidth) {
+             if (oracle.lineWrapping)
+                 measureContent = true;
+@@ -6375,9 +6526,9 @@ class ViewState {
+         }
+         if (!this.inView && !this.scrollTarget && !inWindow(view.dom))
+             return 0;
+-        let contentWidth = domRect.width;
++        let contentWidth = domRect.width - paddingLeft - paddingRight;
+         if (this.contentDOMWidth != contentWidth || this.editorHeight != view.scrollDOM.clientHeight) {
+-            this.contentDOMWidth = domRect.width;
++            this.contentDOMWidth = contentWidth;
+             this.editorHeight = view.scrollDOM.clientHeight;
+             result |= 16 /* UpdateFlag.Geometry */;
+         }
+@@ -7110,8 +7261,6 @@ class DOMObserver {
          this.delayedFlush = -1;
          this.resizeTimeout = -1;
          this.queue = [];
@@ -413,7 +469,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
          this.lastChange = 0;
          this.scrollTargets = [];
          this.intersection = null;
-@@ -7352,57 +7491,20 @@ class DOMObserver {
+@@ -7352,57 +7501,20 @@ class DOMObserver {
          this.queue.length = 0;
          this.selectionChanged = false;
      }
@@ -476,7 +532,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
      }
      pendingRecords() {
          for (let mut of this.observer.takeRecords())
-@@ -7444,11 +7546,11 @@ class DOMObserver {
+@@ -7444,11 +7556,11 @@ class DOMObserver {
          return change;
      }
      // Apply pending changes, if any
@@ -490,7 +546,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
              return false;
          if (readSelection)
              this.readSelectionRange();
-@@ -7535,7 +7637,7 @@ class DOMObserver {
+@@ -7535,7 +7647,7 @@ class DOMObserver {
          clearTimeout(this.parentCheck);
          clearTimeout(this.resizeTimeout);
          this.win.cancelAnimationFrame(this.delayedFlush);
@@ -499,7 +555,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
          if (this.editContext) {
              this.view.contentDOM.editContext = null;
              this.editContext.destroy();
-@@ -7676,6 +7778,7 @@ class EditContextManager {
+@@ -7676,6 +7788,7 @@ class EditContextManager {
              view.dispatch({ effects: setEditContextFormatting.of(Decoration.set(deco)) });
          };
          this.handlers.compositionstart = () => {
@@ -507,7 +563,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
              if (view.inputState.composing < 0) {
                  view.inputState.composing = 0;
                  view.inputState.compositionFirstChange = true;
-@@ -7976,12 +8079,20 @@ class EditorView {
+@@ -7976,12 +8089,20 @@ class EditorView {
          // apply it after the given transactions.
          let pendingKey = this.observer.delayedAndroidKey, domChange = null;
          if (pendingKey) {
@@ -534,7 +590,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
          }
          else {
              this.observer.clear();
-@@ -8042,8 +8153,15 @@ class EditorView {
+@@ -8042,8 +8163,15 @@ class EditorView {
                  if (dispatchFocus && this.state == dispatchFocus.startState)
                      this.dispatch(dispatchFocus);
                  if (domChange) {
@@ -552,7 +608,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
                  }
              });
      }
-@@ -8061,6 +8179,8 @@ class EditorView {
+@@ -8061,6 +8189,8 @@ class EditorView {
              this.viewState.state = newState;
              return;
          }
@@ -561,7 +617,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
          this.updateState = 2 /* UpdateState.Updating */;
          let hadFocus = this.hasFocus;
          try {
-@@ -9163,7 +9283,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
+@@ -9163,7 +9293,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
  let currentKeyEvent = null;
  function runHandlers(map, event, view, scope) {
      currentKeyEvent = event;
@@ -572,7 +628,19 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
      let charCode = codePointAt(name, 0), isChar = codePointSize(charCode) == name.length && name != " ";
      let prefix = "", handled = false, prevented = false, stopPropagation = false;
      if (storedPrefix && storedPrefix.view == view && storedPrefix.scope == scope) {
-@@ -9552,9 +9674,13 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9326,9 +9458,9 @@ function rectanglesForRange(view, className, range) {
+     let ltr = view.textDirection == Direction.LTR;
+     let content = view.contentDOM, contentRect = content.getBoundingClientRect(), base = getBase(view);
+     let lineElt = content.querySelector(".cm-line"), lineStyle = lineElt && window.getComputedStyle(lineElt);
+-    let leftSide = contentRect.left +
++    let leftSide = contentRect.left + view.viewState.paddingLeft +
+         (lineStyle ? parseInt(lineStyle.paddingLeft) + Math.min(0, parseInt(lineStyle.textIndent)) : 0);
+-    let rightSide = contentRect.right - (lineStyle ? parseInt(lineStyle.paddingRight) : 0);
++    let rightSide = contentRect.right - view.viewState.paddingRight - (lineStyle ? parseInt(lineStyle.paddingRight) : 0);
+     let startBlock = blockAt(view, from, 1), endBlock = blockAt(view, to, -1);
+     let visualStart = startBlock.type == BlockType.Text ? startBlock : null;
+     let visualEnd = endBlock.type == BlockType.Text ? endBlock : null;
+@@ -9552,9 +9684,13 @@ const cursorLayer = /*@__PURE__*/layer({
      above: true,
      markers(view) {
          let { state } = view, conf = state.facet(selectionConfig);
@@ -587,7 +655,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
              if (r.empty || conf.drawRangeCursor && !(prim && browser.ios && conf.iosSelectionHandles)) {
                  let className = prim ? "cm-cursor cm-cursor-primary" : "cm-cursor cm-cursor-secondary";
                  let cursor = r.empty ? r : EditorSelection.cursor(r.head, r.assoc);
-@@ -9570,7 +9696,8 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9570,7 +9706,8 @@ const cursorLayer = /*@__PURE__*/layer({
          let confChange = configChanged(update);
          if (confChange)
              setBlinkRate(update.state, dom);
@@ -597,7 +665,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
      },
      mount(dom, view) {
          setBlinkRate(view.state, dom);
-@@ -9583,9 +9710,9 @@ function setBlinkRate(state, dom) {
+@@ -9583,9 +9720,9 @@ function setBlinkRate(state, dom) {
  const selectionLayer = /*@__PURE__*/layer({
      above: false,
      markers(view) {
@@ -609,7 +677,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
                  for (let marker of RectangleMarker.forRange(view, "cm-selectionBackground", r))
                      markers.push(marker);
              }
-@@ -10294,13 +10421,15 @@ const tooltipConfig = /*@__PURE__*/Facet.define({
+@@ -10294,13 +10431,15 @@ const tooltipConfig = /*@__PURE__*/Facet.define({
      combine: values => {
          var _a, _b, _c;
          return ({
@@ -627,7 +695,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
  const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
      constructor(view) {
          this.view = view;
-@@ -10425,8 +10554,10 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10425,8 +10564,10 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
                  // Safari always sets offsetParent to null, even if a fixed
                  // element is positioned relative to a transformed parent. So
                  // we use this kludge to try and detect this.
@@ -639,7 +707,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
              }
              else {
                  // More conforming browsers will set offsetParent to the
-@@ -10463,7 +10594,6 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10463,7 +10604,6 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
          };
      }
      writeMeasure(measured) {
@@ -647,7 +715,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
          if (measured.makeAbsolute) {
              this.madeAbsolute = true;
              this.position = "absolute";
-@@ -10485,7 +10615,7 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10485,7 +10625,7 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
              }
              let arrow = tooltip.arrow ? tView.dom.querySelector(".cm-tooltip-arrow") : null;
              let arrowHeight = arrow ? 7 /* Arrow.Size */ : 0;
@@ -656,7 +724,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..a32192e4546e0e3338ea9f0bcea9edb1
              let offset = tView.offset || noOffset, ltr = this.view.textDirection == Direction.LTR;
              let left = size.width > space.right - space.left
                  ? (ltr ? space.left : space.right - size.width)
-@@ -10498,16 +10628,22 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10498,16 +10638,22 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
                  above == (space.bottom - pos.bottom > pos.top - space.top))
                  above = this.above[i] = !above;
              let spaceVert = (above ? pos.top - space.top : space.bottom - pos.bottom) - arrowHeight;

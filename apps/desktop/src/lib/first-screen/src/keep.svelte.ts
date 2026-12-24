@@ -121,7 +121,6 @@ function screenOf(view: EditorView): Kept | null {
   const top = first.getBoundingClientRect().top - parseFloat(getComputedStyle(first).marginTop)
   const atTop = view.lineBlockAtHeight(scroller.top - view.documentTop)
   const look: Look = Object.fromEntries(LOOKED_AT.map((name) => [name, style.getPropertyValue(name)]))
-  look.left = `${String(Math.round(content.left - outer.left))}px`
   return {
     build: __ORDEN_BUILD__,
     path: tab.path,
