@@ -13,9 +13,9 @@ export async function exportUnprotected(
     return null
   }
   let left = 0
-  const leftOut = (path: string) => {
+  const leftOut = (path: string, dir: boolean) => {
     const kept = protection.covering(joinPath(space.root, path)).length > 0
-    if (kept) left++
+    if (kept && !dir) left++
     return kept
   }
   try {

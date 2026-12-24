@@ -1,5 +1,6 @@
 const FOLDERS: ReadonlySet<string> = new Set([
   '.obsidian',
+  '.orden',
   '.trash',
   '.git',
   '.svn',
@@ -29,7 +30,7 @@ const FILES: ReadonlySet<string> = new Set([
   'desktop.ini',
   'icon\r',
 ])
-const MADE = /^(?:\._|~\$|\.trash-\d|\.(?:trashed|pending)-\d+-)/
+const MADE = /^(?:\._|~\$|\.trash-\d|\.(?:trashed|pending)-\d+-)|\.orden\.tmp$/
 export function isHousekeeping(path: string): boolean {
   const parts = path.toLowerCase().split('/')
   const name = parts.pop() ?? ''

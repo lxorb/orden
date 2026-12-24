@@ -49,7 +49,7 @@ function diskSide(path: string): Side {
     async all() {
       if (await mustRead('file_stamp', { path }, crate)) return [{ rest: '', dir: false }]
       if (!(await holds(''))) return []
-      const inside = whole(await below(path, true))
+      const inside = whole(await below(path))
       return [{ rest: '', dir: true }, ...inside.map((one) => ({ rest: `/${one.path}`, dir: one.dir }))]
     },
     async take(rest) {

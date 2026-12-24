@@ -567,7 +567,7 @@ pub async fn create_folder(
 ) -> Result<(), String> {
     trees_of(&app, &[&path])
         .held_off(move || -> Result<(), String> {
-            let target = in_spaces(&app, &path)?;
+            let target = chosen(&app, &path)?;
             if may_arrive(arrived) {
                 return made(&target);
             }
