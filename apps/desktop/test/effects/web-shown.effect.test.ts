@@ -68,6 +68,7 @@ const { OUT_OF_THE_WAY } = await import('../../src/lib/web-tab/src/placing')
 const { default: WebTab } = await import('../../src/lib/web-tab/src/WebTab.svelte')
 const { stepRegionFocus, workspace } = await import('../../src/lib/workspace/src/api')
 const { IN_A_PAGE } = await import('../../src/lib/ui-controls/src/api')
+const { layer: open, overlays, replay } = await import('../../src/lib/ui-kit/src/api')
 await Promise.all([
   import('../../src/lib/web-tab/src/visited'),
   import('../../src/lib/web-tab/src/web-data.svelte'),
@@ -191,6 +192,17 @@ test('F6 steps through the bar of a tab whose page is not there', async () => {
   const walked = [1, 1].map((way) => (stepRegionFocus(way), at()))
   expect(walked).toEqual(['editor', 'right'])
   expect(commands()).not.toContain('keyboard_back')
+})
+test("a page's F6 goes to the address under a tab's card, and stays with a menu that is open", async () => {
+  const { field } = await opened()
+  const f6 = { key: 'F6', code: 'F6', ctrl: false, shift: false, alt: false, repeat: false, down: true }
+  const shut = open(true, () => undefined)
+  replay(f6)
+  expect(document.activeElement).not.toBe(field)
+  shut()
+  onTestFinished(overlays.peek(() => undefined))
+  replay(f6)
+  expect(document.activeElement).toBe(field)
 })
 test('a page that arrives after its pane has gone is never shown', async () => {
   let land!: () => void

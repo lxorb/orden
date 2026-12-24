@@ -108,7 +108,7 @@
   onMount(() => {
     if (shown) arrive()
     const key = (event: KeyboardEvent) => {
-      if (!focused || !shown || overlays.depth > 0) return
+      if (!focused || !shown || overlays.layers > 0) return
       const said = barKey(event, shortcuts)
       if (!said || (said.to === 'zoom' && !page.live)) return
       event.preventDefault()
