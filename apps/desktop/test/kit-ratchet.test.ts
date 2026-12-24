@@ -34,6 +34,7 @@ const DRAWN: [Rule, string, string][] = [
   ],
   ['hand-made', '<button class="go">Go</button>', '<button class="orden-button is-quiet">Go</button>'],
   ['hand-made', '<div role="listbox"></div>', '<div role="listbox" class="orden-layer"></div>'],
+  ['hand-made', '<label class="orden-field"></label><input />', '<label class="orden-field"><svg /><input /></label>'],
   ['hand-made', '<div role="radio"></div>', '<div role="radiogroup"></div>'],
   ['kit-restyle', styled('.list :global(.orden-row) { height: 40px; }'), styled('.list { height: 40px; }')],
   ['kit-name', styled('.card { background: var(--surface); }'), styled('.card { flex: 1; }')],
