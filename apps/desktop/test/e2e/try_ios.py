@@ -659,6 +659,52 @@ def held():
         say(f"   {name}: selected {ev('window.orden.state.sliceDoc(window.orden.state.selection.main.from, window.orden.state.selection.main.to)')!r}", [one for one in ("Copy", "Paste", "Select All", "Look Up", "Cut") if f'"{one}"' in tree], ev("[!!document.querySelector('.menu'), document.activeElement?.className]"))
 
 
+SEEN = """(() => {
+  const read = (what) => [Math.round(performance.now()), what, innerHeight, document.documentElement.clientHeight, +visualViewport.offsetTop.toFixed(2), +visualViewport.height.toFixed(2), +visualViewport.pageTop.toFixed(2), scrollY, document.documentElement.scrollHeight, document.body.scrollHeight, document.documentElement.scrollTop, document.body.scrollTop, getComputedStyle(document.documentElement).getPropertyValue('--keyboard'), Math.round(document.querySelector('.app')?.getBoundingClientRect().top ?? -1), Math.round(document.querySelector('.app')?.getBoundingClientRect().bottom ?? -1)]
+  window.readSeen = read
+  window.seenLog = []
+  const note = (what) => () => window.seenLog.push(read(what))
+  visualViewport.addEventListener('resize', note('vv size'))
+  visualViewport.addEventListener('scroll', note('vv scroll'))
+  addEventListener('resize', note('size'))
+  addEventListener('scroll', note('scroll'))
+  const to = window.scrollTo.bind(window)
+  window.scrollTo = (...at) => { window.seenLog.push(read('scrollTo ' + JSON.stringify(at))); to(...at); window.seenLog.push(read('after scrollTo')) }
+})()"""
+
+
+def spun():
+    made("Turned", "\n".join(f"line {at}" for at in range(30)))
+    into()
+    typed("osprey")
+    ev(SEEN)
+    off = 0
+    for at in range(24):
+        way = ("LANDSCAPE", "PORTRAIT")[at % 2]
+        ev("void (window.seenLog.length = 0)")
+        s("POST", "/orientation", {"orientation": way})
+        time.sleep(2.5)
+        now = ev("readSeen('now')")
+        bad = now[4] != 0 or now[7] != 0 or now[2] not in (402, 874)
+        say(f"   {at} {way} {'OFF' if bad else 'well'} {now}")
+        if bad or at < 2:
+            for one in ev("window.seenLog"):
+                say("       ", one)
+        if not bad:
+            continue
+        off += 1
+        shot(f"off-{at}")
+        time.sleep(3)
+        say("      later", ev("readSeen('later')"))
+        ev("void window.scrollTo(0, 0)")
+        time.sleep(0.5)
+        say("      scrolled back", ev("readSeen('back')"))
+        typed("t")
+        time.sleep(0.5)
+        say("      after a letter", ev("readSeen('letter')"))
+    say(f"   off {off} of 24")
+
+
 def relaunch():
     simctl("terminate", DEVICE, BUNDLE, check=False)
     with TURN:
@@ -680,7 +726,7 @@ if not until(90, lambda: ev("!!window.ordenApp", 5)):
     shot("dead")
     say("the page never answered")
     sys.exit(1)
-for step in (starts, menus_when_held, marks):
+for step in (starts, spun):
     say(f"== {step.__name__}")
     try:
         step()
