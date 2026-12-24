@@ -1,5 +1,5 @@
 import { type OverWhy, overWhy } from '@orden/contracts'
-import { covers, fullPermissions, siteNamed, siteRule } from '../../../automation/src/api'
+import { covers, fullPermissions, siteNamed, siteRule, strictnessOf } from '../../../automation/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
 import { isEffort, type Mode, text as textIn, type Thread, usable, ai } from '../../../ai-providers/src/api'
@@ -38,12 +38,7 @@ async function grants(): Promise<Held[] | null> {
 }
 const grantOf = (all: readonly Held[], provider: string) => all.find((one) => one.id === agentOf(provider)) ?? null
 const SUPERVISION: Readonly<Record<string, number>> = { autonomous: 0, unsupervised: 1, confirm: 2 }
-const UNRULED = 1
-const STRICTNESS: Readonly<Record<string, number>> = { allow: 0, 'agent-store': 2, deny: 3 }
-function strictnessAt(sites: Reach['sites'], host: string): number {
-  const ruled = siteRule(sites, host)
-  return ruled ? (STRICTNESS[ruled[1]] ?? 3) : UNRULED
-}
+const strictnessAt = (sites: Reach['sites'], host: string) => strictnessOf(siteRule(sites, host)?.rule ?? null)
 const supervision = (grant: Reach) => SUPERVISION[grant.mode ?? 'unsupervised'] ?? 0
 const asksAbout = (grant: Reach, category: string) => !fullPermissions(grant) && grant.asks?.[category] !== false
 function sitesWithin(helper: Reach, parent: Reach): boolean {

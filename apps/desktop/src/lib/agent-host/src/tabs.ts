@@ -154,8 +154,9 @@ function sourceOfTab(tab: Tab): string | null {
 }
 function webOf(call: Call, url: string): string {
   if (!isWebAddress(url)) throw new Refused('bad_arguments', `${url} is not a web address`)
-  const [site, rule] = siteRule(call.caller.agent?.sites ?? {}, siteNamed(hostOf(url) ?? '')) ?? ['', 'allow']
-  if (rule !== 'allow') throw new Refused('site_denied', `${siteNamed(site)} is a site this agent may not open here`)
+  const kept = siteRule(call.caller.agent?.sites ?? {}, siteNamed(hostOf(url) ?? ''))
+  if (kept && kept.rule !== 'allow')
+    throw new Refused('site_denied', `${kept.site} is a site this agent may not open here`)
   return url
 }
 const SECTIONS: readonly SettingsSectionId[] = [

@@ -17,5 +17,5 @@ export { answeredWithin, stopHeard } from './life'
 export const automationStart = () => import('./start')
 export const automationActs = () => import('./acts')
 export const automationMoving = () => import('./moving')
-export { covers, siteNamed, siteRule } from './sites'
+export { covers, siteNamed, siteRule, strictnessOf } from './sites'
 export { isExport, keptFromAgents, touchedBy } from './front'
