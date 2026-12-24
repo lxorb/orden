@@ -36,9 +36,16 @@ const completions = lazyPart(
   (module) => module.completing(pairs),
 )
 export const loadCompletion = completions.load
+const askedOnceLoaded = EditorView.updateListener.of(({ view, state, docChanged, transactions }) => {
+  if (completions.loaded() || !docChanged || !transactions.some((one) => one.isUserEvent('input.type'))) return
+  void loadCompletion().then(() => {
+    const { doc, selection } = view.state
+    if (doc === state.doc && selection === state.selection) view.dispatch({ userEvent: 'input.type' })
+  })
+})
 export function completionExtensions(): Extension {
   void loadCompletion()
-  return completions.extension()
+  return [completions.extension(), askedOnceLoaded]
 }
 function completionEffect(closeBrackets: boolean): StateEffect<unknown> {
   pairs = closeBrackets

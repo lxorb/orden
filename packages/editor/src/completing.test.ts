@@ -31,6 +31,15 @@ test('Escape right after a word is typed goes on to what is around the editor', 
   expect(press(view, 'Escape')).toBe(false)
   view.destroy()
 })
+const list = (view: EditorView) => view.dom.querySelector('.cm-tooltip-autocomplete')
+test('a slash typed before the lists have loaded opens its menu, unless the caret has moved on', async () => {
+  setBlocks(() => Promise.resolve(() => [{ label: 'Table', run: () => undefined }]))
+  const [stays, moves] = [noteView('‸'), noteView('‸')]
+  for (const view of [stays, moves]) typed(view, '/')
+  moves.dispatch({ selection: { anchor: 0 } })
+  await vi.waitFor(() => expect(list(stays)).not.toBeNull())
+  expect(list(moves)).toBeNull()
+})
 describe('a list that is open while more is typed', () => {
   const upTo = Array.from({ length: 80 }, (_, at) => at)
   const notes: NoteIndex = {
@@ -47,7 +56,6 @@ describe('a list that is open while more is typed', () => {
     read: () => Promise.resolve(null),
     searchBlocks: () => Promise.resolve([{ path: 'Plan.md', line: 0, text: 'the second half', id: 'half' }]),
   }
-  const list = (view: EditorView) => view.dom.querySelector('.cm-tooltip-autocomplete')
   async function open(marked: string, words: string) {
     const view = noteView(marked, { notes })
     typed(view, words)
