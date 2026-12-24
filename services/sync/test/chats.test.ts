@@ -1564,7 +1564,7 @@ describe('chats', () => {
       expect(await list('owner')).toEqual([])
       expect(await sweepChats(env, purged + 29 * A_DAY)).toBe(0)
       expect(await sweepChats(env, purged + 31 * A_DAY)).toBe(1)
-      await sweepLeftovers(env)
+      await sweepLeftovers(env, purged + 31 * A_DAY)
       expect(env.db.prepare('select id from chats').all()).toEqual([])
       expect(env.db.prepare('select what from leftovers').all()).toEqual([])
       expect(logs.of(chat).state.db.prepare("select name from sqlite_master where type = 'table'").all()).toEqual([])

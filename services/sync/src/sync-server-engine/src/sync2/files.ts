@@ -16,6 +16,7 @@ import {
   now,
   objectBody,
   OUT_OF_SPACE,
+  putOwed,
   type Reached,
   pokeSpace,
   sha256,
@@ -51,18 +52,18 @@ async function hashOf(object: R2ObjectBody): Promise<string> {
   return hexOf(new Uint8Array(await stream.digest))
 }
 async function keepBlob(env: Env, user: string, hash: string, size: number, type: string): Promise<boolean> {
-  const written = await env.DB.prepare(
-    `insert into blobs (hash, user_id, size, type, created_at)
-     select ?1, ?2, ?3, ?4, ?5 where ${fitsSql('?2', '?3')}
-     on conflict(hash, user_id) do nothing`,
-  )
-    .bind(hash, user, size, type, now())
-    .run()
-  if (written.meta.changes) return true
-  const { mine, there } = await held(env, user, hash)
-  if (mine) return true
-  if (!there) await env.NOTES.delete(blobKey(hash))
-  return false
+  const [written] = await env.DB.batch([
+    env.DB.prepare(
+      `insert into blobs (hash, user_id, size, type, created_at)
+       select ?1, ?2, ?3, ?4, ?5 where ${fitsSql('?2', '?3')}
+       on conflict(hash, user_id) do nothing`,
+    ).bind(hash, user, size, type, now()),
+    env.DB.prepare('delete from leftovers where what = ?2 and exists (select 1 from blobs where hash = ?1)').bind(
+      hash,
+      blobKey(hash),
+    ),
+  ])
+  return !!written?.meta.changes || (await held(env, user, hash)).mine
 }
 export async function homePicture(
   env: Env,
@@ -106,7 +107,7 @@ export async function storeBlob(
   const { mine, there } = await held(env, user, hash)
   if (!mine) {
     if (!(await fits(env, user, bytes.byteLength))) return false
-    if (!there || !(await holdsItsName(env, hash, bytes.byteLength, type))) await put()
+    if (!there || !(await holdsItsName(env, hash, bytes.byteLength, type))) await putOwed(env, [blobKey(hash)], put)
     if (!(await keepBlob(env, user, hash, bytes.byteLength, type))) return false
   }
   if ((await env.NOTES.head(blobKey(hash))) === null) await put()

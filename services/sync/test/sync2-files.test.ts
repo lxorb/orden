@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { OpsResponse } from '@orden/sync-core'
+import { sweepLeftovers } from '../src/sync-server-engine/src/api'
 import { QUOTA } from '../src/sync-server/src/storage'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { invited, live } from './sync2'
@@ -324,6 +325,7 @@ describe('the quota', () => {
     const data = bytes(1200, 23)
     env.justBefore(/insert into blobs/, () => shortBy(1500))
     expect((await upload(data)).status).toBe(507)
+    await sweepLeftovers(env, Date.now() + 2 * 60 * 60 * 1000)
     expect(await env.NOTES.get(`blobs/${await hashOf(data)}`)).toBeNull()
   })
 })

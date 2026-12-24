@@ -15,7 +15,7 @@ export {
   textAtMost,
 } from './body'
 export { cachedValue, cacheRow } from './cached'
-export { forgetBodies, storedFirst, versionKey } from './bodies'
+export { forgetBodies, putOwed, storedFirst, versionKey } from './bodies'
 export { among, chunks, isOneOf, named, type People } from './bound'
 export { serveApp, servePage, servePass, switchChannel } from './channel'
 export {

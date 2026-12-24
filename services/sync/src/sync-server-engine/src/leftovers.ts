@@ -65,23 +65,31 @@ async function sweepWords(env: Env): Promise<number> {
   }
   return names.length
 }
-async function oldest(env: Env, like: 'exists' | 'not exists', prefixes: string[], most: number): Promise<string[]> {
+async function oldest(
+  env: Env,
+  at: number,
+  like: 'exists' | 'not exists',
+  prefixes: string[],
+  most: number,
+): Promise<string[]> {
   const rows = await among<{ what: string }>(
     env,
     prefixes,
-    `select what from leftovers where ${like} (select 1 from json_each(?1) where what like value || '%')
+    `select what from leftovers
+      where since <= ?3 and ${like} (select 1 from json_each(?1) where what like value || '%')
       order by since, what limit ?2`,
     most,
+    at,
   )
   return rows.map((one) => one.what)
 }
-export async function sweepLeftovers(env: Env): Promise<number> {
+export async function sweepLeftovers(env: Env, at = now()): Promise<number> {
   const words = await sweepWords(env)
   const erasers = farErasers()
   const far = Object.keys(erasers)
   const names = [
-    ...(await oldest(env, 'not exists', [...far, WORDS, ERASING], OBJECTS_AT_ONCE)),
-    ...(await oldest(env, 'exists', far, ROOMS_AT_ONCE)),
+    ...(await oldest(env, at, 'not exists', [...far, WORDS, ERASING], OBJECTS_AT_ONCE)),
+    ...(await oldest(env, at, 'exists', far, ROOMS_AT_ONCE)),
   ]
   if (!names.length) return words
   const settled = await stillNamed(env, names)

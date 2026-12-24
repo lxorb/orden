@@ -1,5 +1,5 @@
 import { diagramKey } from '@orden/markdown/diagrams'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { call, file, joined, type Reply, signIn, stored, type TestEnv, testEnv } from './harness'
 import { eraseAccount } from '../src/sync-server-engine/src/erase'
@@ -47,6 +47,12 @@ const kept = async (hash: string) => {
   const found = await env.NOTES.get(`blobs/${hash}`)
   return found && { bytes: new Uint8Array(await found.arrayBuffer()), type: found.httpMetadata?.contentType }
 }
+async function afterTheNight(): Promise<string[]> {
+  vi.useFakeTimers({ now: Date.now() + 24 * 60 * 60 * 1000, toFake: ['Date'] })
+  await sweepLeftovers(env)
+  vi.useRealTimers()
+  return env.keys()
+}
 function upload(
   { hash, bytes }: Contents,
   {
@@ -69,6 +75,28 @@ beforeEach(async () => {
   start = await used()
 })
 afterEach(() => env.close())
+describe('bytes whose upload stops before they are written down', () => {
+  const key = `blobs/${sized(4096).hash}`
+  const stops = async () => {
+    env.justBefore(/insert into blobs/, () => {
+      throw new Error('the server stopped')
+    })
+    expect((await upload(sized(4096))).status).toBe(500)
+    expect(env.keys()).toContain(key)
+  }
+  test('are gone after the night', async () => {
+    await stops()
+    await sweepLeftovers(env)
+    expect(env.keys()).toContain(key)
+    expect(await afterTheNight()).not.toContain(key)
+  })
+  test('stay once they are sent again', async () => {
+    await stops()
+    expect((await upload(sized(4096))).status).toBe(201)
+    expect(env.db.prepare("select what from leftovers where what like 'blobs/%'").all()).toEqual([])
+    expect(await afterTheNight()).toContain(key)
+  })
+})
 describe('storing an image', () => {
   test('keeps it and says so, and the second time is free, because the hash is the same picture', async () => {
     const first = await upload(sized(4096))
@@ -348,7 +376,7 @@ describe('the quota', () => {
     env.justBefore(/insert into blobs/, () => holdRow(file(size, 2).hash, size))
     expect((await upload(first)).status).toBe(507)
     expect(rowsOf(first.hash)).toEqual([])
-    expect(env.keys()).not.toContain(`blobs/${first.hash}`)
+    expect(await afterTheNight()).not.toContain(`blobs/${first.hash}`)
     expect(await used()).toBeLessThanOrEqual(QUOTA)
   })
 })
@@ -370,7 +398,7 @@ describe('an account with a storage limit of its own', () => {
     limitTo(ME, start + 5000)
     env.justBefore(/insert into blobs/, () => fill(4000))
     expect((await upload(sized(1001))).status).toBe(507)
-    expect(env.keys()).not.toContain(`blobs/${sized(1001).hash}`)
+    expect(await afterTheNight()).not.toContain(`blobs/${sized(1001).hash}`)
   })
   test('leaves every other account at the default', async () => {
     const other = await signIn(env, 'other@b.dev')

@@ -10,6 +10,7 @@ import {
   newId,
   now,
   oneLine,
+  putOwed,
   randomToken,
   readBody,
   sendLetter,
@@ -54,9 +55,12 @@ feedback.post('/', async (context) => {
   const at = now()
   const key = randomToken()
   const names = pictures.map(() => randomToken())
-  for (const [index, picture] of pictures.entries()) {
-    await env.NOTES.put(pictureKey(id, names[index] ?? ''), picture.bytes, {
-      httpMetadata: { contentType: picture.type },
+  const keys = names.map((name) => pictureKey(id, name))
+  if (pictures.length) {
+    await putOwed(env, keys, async () => {
+      for (const [index, { bytes, type }] of pictures.entries()) {
+        await env.NOTES.put(keys[index] ?? '', bytes, { httpMetadata: { contentType: type } })
+      }
     })
   }
   const from = user ? user.email : 'somebody signed out'
@@ -73,6 +77,7 @@ feedback.post('/', async (context) => {
        values (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(id, user?.id ?? null, text, version, platform, log, at, await sha256(key))
   await env.DB.batch([
+    env.DB.prepare('delete from leftovers where what in (select value from json_each(?))').bind(JSON.stringify(keys)),
     ...withLetter(env, kept, letter),
     ...pictures.map((picture, index) =>
       env.DB.prepare(

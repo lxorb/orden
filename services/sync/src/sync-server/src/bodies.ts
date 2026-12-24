@@ -24,6 +24,16 @@ async function storeBody(env: Env, hash: string, body: string | ArrayBuffer): Pr
     await put()
   }
 }
+const WHILE_STORING = 60 * 60 * 1000
+export async function putOwed(env: Env, keys: readonly string[], put: () => Promise<unknown>): Promise<void> {
+  await env.DB.prepare(
+    `insert into leftovers (what, since) select value, ?2 from json_each(?1) where true
+     on conflict(what) do update set since = excluded.since`,
+  )
+    .bind(JSON.stringify(keys), now() + WHILE_STORING)
+    .run()
+  await put()
+}
 export async function storedFirst<T>(
   env: Env,
   hash: string,
