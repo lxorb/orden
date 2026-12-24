@@ -1486,6 +1486,26 @@ describe('chats', () => {
         await sweep()
         expect(holders(hash)).toEqual([])
       })
+      test('and a post whose file is told while the sweep asks its chat keeps it (lxorb/orden-issues#3018)', async () => {
+        const chat = await newChat()
+        const other = await newChat()
+        const hash = await picture('writer')
+        await postedAndDeleted(other, hash)
+        env.justBefore(/insert into chat_files/, () => {
+          throw new Error('the database is away')
+        })
+        await posted(chat, hash)
+        const { log } = logs.of(chat)
+        const answer = log.fetch.bind(log)
+        const asked = vi.spyOn(log, 'fetch').mockImplementationOnce(async (request) => {
+          expect(await fireAt(202_000, chat)).toBe(true)
+          return await answer(request)
+        })
+        await sweep()
+        expect(asked).toHaveBeenCalled()
+        expect(holders(hash)).toEqual([ids.writer])
+        expect(await fetched('reader', chat, hash)).toBe(200)
+      })
       test('and a chat that cannot be asked leaves it for later', async () => {
         const chat = await newChat()
         const hash = await picture('writer')

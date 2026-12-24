@@ -82,6 +82,8 @@ async function ownOtherwise(
     .bind(userId, hash)
     .first()
   if (held) return 'used'
+  const posts = await heldFiles(env, userId, done)
+  if (posts?.has(hash)) return 'used'
   const named = await env.DB.prepare(
     `select 1 as one from chat_files f join chats c on c.id = f.chat_id
        join spaces sp on sp.id = c.space_id
@@ -90,9 +92,7 @@ async function ownOtherwise(
     .bind(hash)
     .first()
   if (named) return 'used'
-  const posts = await heldFiles(env, userId, done)
   if (posts === null) return 'unknown'
-  if (posts.has(hash)) return 'used'
   if (!picture) return null
   const shown = await versionShows(env, userId, hash, done)
   if (shown === 'used') done.versioned.add(`${userId} ${hash}`)
