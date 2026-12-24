@@ -180,7 +180,9 @@ export function sinceCompaction(turns: readonly Turn[], compaction: Compaction |
 }
 function compactionStep({ turns, compaction, provider }: Talk, api: Api, model: string): Step | null {
   if (!compaction) return null
-  const own = compaction.kind === api && compaction.model === model && compaction.provider === provider
+  const since = turns.find((one) => one.id === compaction.upTo)?.at ?? 0
+  const by = movedSince(compaction.provider ?? '', since)
+  const own = compaction.kind === api && compaction.model === model && by === provider
   if (own && compaction.block !== undefined) return { role: 'compacted', block: compaction.block }
   const text = summaryOf(compaction, readOutside(turns))
   return text === null ? null : { role: 'user', text, images: [] }
