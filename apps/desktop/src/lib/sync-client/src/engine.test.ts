@@ -1929,7 +1929,10 @@ describe('the folder watcher', () => {
     expect(rootOf(row)).toEqual([SPACE, { rootId: 'drive', left: 'other' }])
     for (const value of [null, '', '{', 'null', '[]', '{}']) expect(rootOf({ ...row, value })).toBeNull()
   })
-  test('writes a file that v0.23.4 left behind its note (lxorb/orden-issues#2826)', async () => {
+  test.each([
+    ['its own hash (lxorb/orden-issues#2826)', (older: string) => older],
+    ['the hash of other words (lxorb/orden-issues#2913)', () => 'other words'],
+  ])('writes a file that v0.23.4 left behind its note, with %s', async (_, hashed) => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
     const there = await device(account, 'd1')
@@ -1943,7 +1946,7 @@ describe('the folder watcher', () => {
     const [space, entry] = [core.spaces.get(SPACE), here.engine.entryAt(plan)]
     if (!space || !entry) throw new Error('no note')
     here.disk.files.set(plan, older)
-    wroteNow(core, space, entry, older, await core.world.digest(older))
+    wroteNow(core, space, entry, older, await core.world.digest(hashed(older)))
     core.owe('meta', rootKey(SPACE))
     await core.commit()
     here.engine.stop()
