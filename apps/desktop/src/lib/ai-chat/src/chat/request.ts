@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import {
   keyFor,
   headersFor,
@@ -11,6 +12,7 @@ import {
   text,
   wasStopped,
 } from '../../../ai-providers/src/api'
+import { until } from './stopping'
 
 export class Refused extends Error {
   constructor(
@@ -23,11 +25,15 @@ export class Refused extends Error {
     this.name = 'Refused'
   }
 }
-async function headers(provider: SignedIn, extra: Record<string, string> = {}): Promise<Record<string, string>> {
+async function headers(
+  provider: SignedIn,
+  extra: Record<string, string> | undefined,
+  signal: AbortSignal,
+): Promise<Record<string, string>> {
   if (!usable({ ...provider, model: provider.model || '-' })) {
     throw new Error('That provider is not set up yet.')
   }
-  const apiKey = await keyFor(provider)
+  const apiKey = await until(signal, keyFor(provider))
   if (!reachable(provider, !!apiKey)) throw new Error('That provider is not set up yet.')
   return { ...headersFor(provider, apiKey), ...extra }
 }
@@ -36,27 +42,10 @@ export const TRIES = 4
 const FIRST_WAIT = 500
 const LONGEST_STEP = 8_000
 const LONGEST_WAIT = 60_000
-function stopped(): DOMException {
-  return new DOMException('stopped', 'AbortError')
+export const pacing = {
+  sleep: (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms)),
+  random: Math.random,
 }
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((done, failed) => {
-    if (signal?.aborted) {
-      failed(stopped())
-      return
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', gone)
-      done()
-    }, ms)
-    const gone = () => {
-      clearTimeout(timer)
-      failed(stopped())
-    }
-    signal?.addEventListener('abort', gone, { once: true })
-  })
-}
-export const pacing = { sleep, random: Math.random }
 function waitOf(response: Response | null, tries: number, now = Date.now()): number {
   const ms = Number(response?.headers.get('retry-after-ms') ?? NaN)
   if (Number.isFinite(ms) && ms >= 0) return ms
@@ -74,35 +63,48 @@ export async function request(
   provider: SignedIn,
   url: string,
   init: { method?: 'GET' | 'POST'; body?: string; headers?: Record<string, string> },
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<Response> {
-  const sent = await headers(provider, init.headers)
+  const sent = await headers(provider, init.headers, signal)
   for (let tries = 0; ; tries++) {
-    if (signal?.aborted) throw stopped()
-    const answered = await providerFetch(url, {
-      method: init.method ?? 'POST',
-      headers: sent,
-      ...(init.body === undefined ? {} : { body: init.body }),
-      ...(signal ? { signal } : {}),
-    }).catch((error: unknown) => {
-      if (wasStopped(error)) throw error
-      return new Error(`Could not reach ${url}`)
-    })
+    const answered = await until(
+      signal,
+      providerFetch(url, {
+        method: init.method ?? 'POST',
+        headers: sent,
+        ...(init.body === undefined ? {} : { body: init.body }),
+        signal,
+      }).catch((error: unknown) => {
+        if (wasStopped(error)) throw error
+        return new Error(`Could not reach ${url}`)
+      }),
+    )
     const response = answered instanceof Error ? null : answered
     if (response?.ok) return response
     const last = tries + 1 >= TRIES
-    if (response && (last || !goesAgain(response.status))) throw await refusalOf(response, provider)
+    if (response && (last || !goesAgain(response.status))) throw await refusalOf(response, provider, signal)
     const wait = waitOf(response, tries)
-    if (last || wait > LONGEST_WAIT) throw answered instanceof Error ? answered : await refusalOf(answered, provider)
-    await response?.body?.cancel().catch(() => undefined)
-    await pacing.sleep(wait, signal)
+    if (last || wait > LONGEST_WAIT) {
+      throw answered instanceof Error ? answered : await refusalOf(answered, provider, signal)
+    }
+    if (response?.body) unawaited(response.body.cancel().catch(() => undefined))
+    await until(signal, pacing.sleep(wait))
   }
 }
-async function refusalOf(response: Response, provider: SignedIn): Promise<Refused> {
-  return refusalIn(sseJson(await response.text().catch(() => '')), response.status, provider)
+async function refusalOf(response: Response, provider: SignedIn, signal: AbortSignal): Promise<Refused> {
+  const said = await until(
+    signal,
+    response.text().catch(() => ''),
+  )
+  return await refusalIn(sseJson(said), response.status, provider, signal)
 }
-export async function refusalIn(body: unknown, status: number, provider: SignedIn): Promise<Refused> {
+export async function refusalIn(
+  body: unknown,
+  status: number,
+  provider: SignedIn,
+  signal: AbortSignal,
+): Promise<Refused> {
   const error = record(record(body).error)
   const code = typeof error.code === 'string' ? error.code : text(error.type)
-  return new Refused(await refusal(body, status, provider), status, text(error.param), code)
+  return new Refused(await until(signal, refusal(body, status, provider)), status, text(error.param), code)
 }

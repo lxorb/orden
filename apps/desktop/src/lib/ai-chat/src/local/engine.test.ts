@@ -868,6 +868,28 @@ describe('a long chat whose program session ended, seeded again', () => {
   })
 })
 describe('a session let go', () => {
+  test('Stop before the program was told anything ends at once, and the next message still tells it the chat', async () => {
+    const halt = new AbortController()
+    const given = [
+      () => {
+        setTimeout(() => halt.abort())
+        return new Promise<string>(() => undefined)
+      },
+      () => Promise.resolve('Be brief.'),
+    ]
+    const built = createLocalEngine('claude-code', {
+      provider: () => CLAUDE,
+      answers: QUIET,
+      instructions: () => given.shift()?.() ?? Promise.resolve(''),
+    })
+    const on = thread(CLAUDE)
+    expect((await send(CLAUDE, on, 'one', built, halt.signal)).at(-1)).toEqual({ type: 'done', stop: 'stopped' })
+    answer = () => claudeTurn('ok')
+    await send(CLAUDE, on, 'two', built)
+    expect(opened).toHaveLength(1)
+    expect(opened[0]?.said).toHaveLength(1)
+    expect(opened[0]?.said[0]?.text).toMatch(/Be brief\.[^]*one[^]*two/)
+  })
   test('a stopped /compact ends at once, and the next message goes on in a fresh session that knows the chat (lxorb/orden-issues#2031)', async () => {
     const built = engine(CLAUDE)
     const on = thread(CLAUDE)

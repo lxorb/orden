@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import {
   KINDS,
   onMoves,
@@ -29,6 +30,7 @@ import { learn, learnt } from './learned'
 import { Refused } from './request'
 import { responses } from './responses'
 import { type Adjusted, round } from './round'
+import { until } from './stopping'
 import { crateTools, type Tools } from './tools'
 import {
   answeredBy,
@@ -72,11 +74,14 @@ function lastModel(thread: Thread): string {
   const last = answeredBy(thread)
   return last ? `${last.provider}/${last.model}` : ''
 }
-function given<T extends { tools: ToolDef[] }>(thread: Thread, listing: T): T {
-  return { ...listing, tools: listing.tools.filter((one) => allows(thread, one.name)) }
-}
+const NO_TOOLS = { instructions: '', tools: [] as ToolDef[] }
+const apiOf = ({ kind }: Provider): Api => KINDS[kind].api ?? 'completions'
 function failRunning(turn: Turn): void {
-  for (const part of turn.parts) if (part.kind === 'tool' && part.state === 'running') part.state = 'error'
+  for (const part of turn.parts) {
+    if (part.kind !== 'tool' || (part.state !== 'running' && part.state !== 'asking')) continue
+    part.state = 'error'
+    delete part.result
+  }
 }
 function keptOut(name: string): ToolOutput {
   return { text: `${name} is not available in this chat.`, images: [], error: true }
@@ -91,23 +96,63 @@ export function createApiEngine(setup: Setup): Engine {
     moves++
     for (const one of moved) listed.delete(one.from)
   })
-  async function providerOf(thread: Thread): Promise<SignedIn> {
+  async function providerOf(thread: Thread, signal: AbortSignal): Promise<SignedIn> {
     const provider = setup.provider(thread.provider)
     if (!provider || !KINDS[provider.kind].api) throw new Error('That provider is not set up yet.')
-    return await signedIn(provider)
+    return await until(signal, signedIn(provider))
   }
-  async function modelOf(provider: SignedIn, id: string): Promise<ModelInfo> {
-    let models = listed.get(provider.id)
-    if (!models) {
-      const before = moves
-      models = await catalogue(provider).catch(() => [])
-      if (models.length && before === moves) listed.set(provider.id, models)
-    }
+  async function modelOf(provider: SignedIn, id: string, signal: AbortSignal): Promise<ModelInfo> {
+    const before = moves
+    const known = listed.get(provider.id)
+    const models =
+      known ??
+      (await until(
+        signal,
+        catalogue(provider).then(
+          (found) => {
+            if (found.length && before === moves) listed.set(provider.id, found)
+            return found
+          },
+          () => [],
+        ),
+      ))
     return models.find((one) => one.id === id) ?? unlisted(provider, id)
   }
-  async function systemFor(thread: Thread, instructions: string): Promise<string> {
-    const own = (await setup.instructions?.(thread).catch(() => '')) ?? ''
+  async function listingFor(thread: Thread, provider: SignedIn, signal: AbortSignal) {
+    const listing = await until(
+      signal,
+      tools.list(provider, thread.mode).catch(() => NO_TOOLS),
+    )
+    return { ...listing, tools: listing.tools.filter((one) => allows(thread, one.name)) }
+  }
+  async function systemFor(thread: Thread, instructions: string, signal: AbortSignal): Promise<string> {
+    const own = setup.instructions
+      ? await until(
+          signal,
+          setup.instructions(thread).catch(() => ''),
+        )
+      : ''
     return [SYSTEM[thread.mode], instructions, own].filter(Boolean).join('\n\n')
+  }
+  async function prepared(thread: Thread, message: Draft, signal: AbortSignal) {
+    const provider = await providerOf(thread, signal)
+    const model = await modelOf(provider, thread.model, signal)
+    thread.effort = within(thread.effort, model.efforts)
+    if (shouldCompact(thread.usage, estimate(message), thread.autocompact)) {
+      await until(
+        signal,
+        compactBy(provider, thread, undefined, signal).catch(() => undefined),
+      )
+    }
+    const context = allows(thread, 'get_context')
+      ? await until(
+          signal,
+          tools.context(provider, thread.id).catch(() => ''),
+        )
+      : ''
+    const known = learnt(provider.id, model.id).tools
+    const listing = known === false ? NO_TOOLS : await listingFor(thread, provider, signal)
+    return { provider, model, context, listing, system: await systemFor(thread, listing.instructions, signal) }
   }
   async function send(
     thread: Thread,
@@ -115,24 +160,27 @@ export function createApiEngine(setup: Setup): Engine {
     on: (event: EngineEvent) => void,
     signal: AbortSignal,
   ): Promise<void> {
-    let provider: SignedIn
-    let api: Api
+    const pen = penOf(thread, on)
+    const stopped = (error: unknown) => wasStopped(error) || signal.aborted || leaving
+    const sayStopped = (turn: Turn) => {
+      pen.say(turn, { kind: 'notice', code: 'stopped', text: '' })
+      on({ type: 'done', stop: 'stopped' })
+    }
+    let ready: Awaited<ReturnType<typeof prepared>>
     try {
-      provider = await providerOf(thread)
-      api = KINDS[provider.kind].api ?? 'completions'
+      ready = await prepared(thread, message, signal)
     } catch (error) {
-      on({ type: 'done', stop: 'error', error: errorText(error) })
+      if (stopped(error)) {
+        openTurn(thread, message, on)
+        sayStopped(pen.begin(modelTurn(thread)))
+      } else on({ type: 'done', stop: 'error', error: errorText(error) })
       return
     }
+    const { provider, context, system } = ready
+    let { model, listing } = ready
+    const api = apiOf(provider)
     const wire = WIRES[api]
-    let model = await modelOf(provider, thread.model)
-    thread.effort = within(thread.effort, model.efforts)
-    if (shouldCompact(thread.usage, estimate(message), thread.autocompact)) {
-      await compactBy(provider, thread, undefined, signal).catch(() => undefined)
-    }
     const switched = lastModel(thread)
-    const context = allows(thread, 'get_context') ? await tools.context(provider, thread.id).catch(() => '') : ''
-    const pen = penOf(thread, on)
     openTurn(thread, message, on, context ? { context } : {})
     let turn = pen.begin(modelTurn(thread))
     const say = (part: Part) => pen.say(turn, part)
@@ -140,11 +188,6 @@ export function createApiEngine(setup: Setup): Engine {
     if (moved) say(moved)
     else if (switched && switched !== `${thread.provider}/${thread.model}`)
       say({ kind: 'notice', code: 'model', text: model.name })
-    let listing = { instructions: '', tools: [] as ToolDef[] }
-    if (learnt(provider.id, model.id).tools !== false) {
-      listing = given(thread, await tools.list(provider, thread.mode).catch(() => listing))
-    }
-    const system = await systemFor(thread, listing.instructions)
     const perMessage = api === 'anthropic' && learnt(provider.id, model.id).perMessage !== false
     let steps: Step[] = stepsOf(
       {
@@ -205,22 +248,22 @@ export function createApiEngine(setup: Setup): Engine {
       const before = thread.turns.slice(0, -1)
       const upTo = before.at(-1)
       if (!upTo) return
-      const compacted = await compactionOf(
-        {
-          thread,
-          provider,
-          api,
-          wire,
-          model,
-          system,
-          tools: listing.tools,
-          steps: [...steps, ...(addedNow.length ? [{ role: 'native' as const, messages: addedNow }] : [])],
-        },
+      const compacted = await until(
         signal,
-      ).catch((error: unknown) => {
-        if (wasStopped(error) || signal.aborted) throw error
-        return null
-      })
+        compactionOf(
+          {
+            thread,
+            provider,
+            api,
+            wire,
+            model,
+            system,
+            tools: listing.tools,
+            steps: [...steps, ...(addedNow.length ? [{ role: 'native' as const, messages: addedNow }] : [])],
+          },
+          signal,
+        ).catch(() => null),
+      )
       if (!compacted) return
       thread.compaction = { ...compacted, upTo: upTo.id }
       steps = [
@@ -273,7 +316,6 @@ export function createApiEngine(setup: Setup): Engine {
           const now = tokensIn(wire.request(askNow()).body)
           const outputs = fitOutputs(ran, roomFor(window(), limitOf(window(), thread.autocompact), now))
           addedNow = [...addedNow, ...wire.results(outputs)]
-          if (signal.aborted) throw new DOMException('stopped', 'AbortError')
         } else if (ending !== 'end') {
           stop = ending
           failRunning(turn)
@@ -300,10 +342,8 @@ export function createApiEngine(setup: Setup): Engine {
     } catch (error) {
       close(false)
       failRunning(turn)
-      if (wasStopped(error) || signal.aborted || leaving) {
-        say({ kind: 'notice', code: 'stopped', text: '' })
-        on({ type: 'done', stop: 'stopped' })
-      } else {
+      if (stopped(error)) sayStopped(turn)
+      else {
         const words = errorText(error)
         if (error instanceof Refused) {
           const window = windowIn(words)
@@ -339,72 +379,73 @@ export function createApiEngine(setup: Setup): Engine {
         result: output,
         at: Date.now(),
       })
-    const over = new AbortController()
-    const end = () => over.abort()
-    signal.addEventListener('abort', end, { once: true })
-    const unhear = await answers
-      .asked({ agent: agentOf(provider.id), thread: thread.id }, (asked) => {
-        if (!asked.questions) return
-        const part = turn.parts[askedAt(turn.parts, asked)]
-        const call = part?.kind === 'tool' ? calls.find((one) => one.id === part.id) : undefined
-        if (!call) return
-        replaced(call, { state: 'asking', result: askedResult(asked) })
-        void answers.answered(asked.id, over.signal).then(() => {
-          if (over.signal.aborted) return answers.answer(asked.id, false)
-          const shown = turn.parts.some((one) => one.kind === 'tool' && one.result?.approval === asked.id)
-          if (shown) replaced(call, { state: 'running' })
-        })
-      })
-      .catch(() => null)
-    const ran = Promise.all(
-      calls.map(async (call) => {
-        const ask = async (args = call.args): Promise<ToolOutput> => {
-          if (!isRecord(args)) return { text: 'These arguments are not a JSON object.', images: [], error: true }
-          return allows(thread, call.name)
-            ? await tools.call(provider, thread.mode, call.name, args, thread)
-            : keptOut(call.name)
+    const refuse = (id: string | undefined) => {
+      if (id) unawaited(answers.answer(id, false))
+    }
+    const runCall = async (call: Call): Promise<{ call: Call; output: ToolOutput }> => {
+      const ask = async (args = call.args): Promise<ToolOutput> => {
+        if (!isRecord(args)) return { text: 'These arguments are not a JSON object.', images: [], error: true }
+        if (!allows(thread, call.name)) return keptOut(call.name)
+        const work = tools.call(provider, thread.mode, call.name, args, thread)
+        return await until(signal, work, ({ approval, waits }) => refuse(approval ?? waits))
+      }
+      const allowed = async (approval: string): Promise<boolean> => {
+        try {
+          return await until(signal, answers.answered(approval, signal))
+        } catch (error) {
+          refuse(approval)
+          throw error
         }
-        let output = await ask()
-        for (let asked = 0; output.approval && asked < MOST_ASKS; asked++) {
-          const approval = output.approval
-          written(call, output)
-          const allowed = await answers.answered(approval, signal).catch(async (error: unknown) => {
-            await answers.answer(approval, false)
-            throw error
-          })
-          if (!allowed) {
-            if (signal.aborted) await answers.answer(approval, false)
-            output = { text: 'The reader said no.', images: [], error: true }
-            break
-          }
-          replaced(call, { state: 'running' })
-          output = await ask()
-        }
-        while (call.name === ASKS && output.waits) {
-          const id = output.waits
-          await answers.answered(id, over.signal)
-          output = over.signal.aborted
-            ? { text: 'The reader pressed Stop.', images: [], error: true }
-            : await ask({ id })
-        }
+      }
+      let output = await ask()
+      for (let asked = 0; output.approval && asked < MOST_ASKS; asked++) {
         written(call, output)
-        return { call, output }
-      }),
+        if (!(await allowed(output.approval))) {
+          output = { text: 'The reader said no.', images: [], error: true }
+          break
+        }
+        replaced(call, { state: 'running' })
+        output = await ask()
+      }
+      while (call.name === ASKS && output.waits) {
+        const id = output.waits
+        await until(signal, answers.answered(id, signal))
+        output = await ask({ id })
+      }
+      written(call, output)
+      return { call, output }
+    }
+    const over = new AbortController()
+    const unhear = await until(
+      signal,
+      answers
+        .asked({ agent: agentOf(provider.id), thread: thread.id }, (asked) => {
+          if (!asked.questions) return
+          const part = turn.parts[askedAt(turn.parts, asked)]
+          const call = part?.kind === 'tool' ? calls.find((one) => one.id === part.id) : undefined
+          if (!call) return
+          replaced(call, { state: 'asking', result: askedResult(asked) })
+          void answers.answered(asked.id, over.signal).then(() => {
+            if (over.signal.aborted) return answers.answer(asked.id, false)
+            const shown = turn.parts.some((one) => one.kind === 'tool' && one.result?.approval === asked.id)
+            if (shown) replaced(call, { state: 'running' })
+          })
+        })
+        .catch(() => null),
+      (hearing) => hearing?.(),
     )
-    return await ran.finally(() => {
-      end()
-      signal.removeEventListener('abort', end)
+    try {
+      return await until(signal, Promise.all(calls.map(runCall)))
+    } finally {
+      over.abort()
       unhear?.()
-    })
+    }
   }
   async function compactBy(provider: SignedIn, thread: Thread, focus: string | undefined, signal: AbortSignal) {
-    const api = KINDS[provider.kind].api ?? 'completions'
-    const model = await modelOf(provider, thread.model)
-    const listing = given(
-      thread,
-      await tools.list(provider, thread.mode).catch(() => ({ instructions: '', tools: [] })),
-    )
-    const system = await systemFor(thread, listing.instructions)
+    const api = apiOf(provider)
+    const model = await modelOf(provider, thread.model, signal)
+    const listing = await listingFor(thread, provider, signal)
+    const system = await systemFor(thread, listing.instructions, signal)
     await compactThread({ thread, provider, api, wire: WIRES[api], model, system, tools: listing.tools, focus }, signal)
   }
   return {
@@ -420,7 +461,7 @@ export function createApiEngine(setup: Setup): Engine {
       return Promise.resolve(!!list)
     },
     async compact(thread, focus, signal) {
-      await compactBy(await providerOf(thread), thread, focus, signal)
+      await compactBy(await providerOf(thread, signal), thread, focus, signal)
     },
   }
 }

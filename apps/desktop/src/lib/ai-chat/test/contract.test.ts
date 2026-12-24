@@ -355,9 +355,9 @@ describe('a turn and the failures it survives', () => {
     const { pacing } = await import('../src/chat/request')
     const waits: number[] = []
     const sleep = pacing.sleep
-    pacing.sleep = (ms, until) => {
+    pacing.sleep = (ms) => {
       waits.push(ms)
-      return ms > 10_000 ? sleep(ms, until) : Promise.resolve()
+      return ms > 10_000 ? sleep(ms) : Promise.resolve()
     }
     const asked: string[] = []
     vi.stubGlobal('fetch', (url: string) => {
@@ -466,7 +466,7 @@ describe('a request to an AI provider', () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('{}')))
     try {
       const signed = LOCAL as Parameters<typeof request>[0]
-      await request(signed, 'http://x/v1/chat/completions', { body: '{}' })
+      await request(signed, 'http://x/v1/chat/completions', { body: '{}' }, new AbortController().signal)
     } finally {
       vi.unstubAllGlobals()
     }

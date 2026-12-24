@@ -2,6 +2,7 @@ import { jsonOf, sseEvents, type Effort, type Part, type Usage } from '../../../
 import { nearest, ordered, refusesEffort, refusesReasoning, SCALE, supportedIn, takesNoEffort } from './effort'
 import { learn } from './learned'
 import { Refused, refusalIn, request } from './request'
+import { each } from './stopping'
 import { type Answer, type Ask, record, type Wire } from './wire'
 
 export interface Round {
@@ -81,11 +82,11 @@ export async function round(
     saidDone = true
   }
   try {
-    for await (const event of sseEvents(response.body, done)) {
+    for await (const event of each(signal, sseEvents(response.body, done))) {
       const said = reader.heard(event)
       if (said.usage) usage = said.usage
       if (said.trouble) {
-        throw await refusalIn(record(said.trouble).response ?? said.trouble, 0, ask.provider)
+        throw await refusalIn(record(said.trouble).response ?? said.trouble, 0, ask.provider, signal)
       }
       if (said.model) model = said.model
       if (said.changed.length) heard(reader.parts, said.changed, model)
