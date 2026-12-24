@@ -13,7 +13,7 @@ import {
 import { linkNotes, patchTodos, placeTodos } from './acts'
 import { type Shown } from './shown.svelte'
 import { shownName, untilDragOver } from '../../platform/src/api'
-import { shifted } from './glide'
+import { shifted } from './glide.svelte'
 import { listening } from './listening'
 import { type Spot, TodoDrag } from './todo-drag.svelte'
 

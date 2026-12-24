@@ -390,6 +390,12 @@ export class TimeStore {
   changeSpan(id: string, change: SpanFields): void {
     this.written(this.changed(id, change), true)
   }
+  get current(): Span | null {
+    return this.running[0] ?? null
+  }
+  turnTo(activity: string): void {
+    if (this.current?.activity !== activity) this.start(activity)
+  }
   start(activity: string, at = Date.now()): Span | null {
     const found = this.activity(activity)
     if (!found) return null

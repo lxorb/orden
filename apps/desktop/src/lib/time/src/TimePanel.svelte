@@ -24,7 +24,7 @@
   $effect(() => {
     void time.exchange()
   })
-  const running = $derived(time.running[0] ?? null)
+  const running = $derived(time.current)
   const total = $derived(rangeTotals(time.spans, minutes.list, today, tomorrow, now, { untracked: false }).ms)
   const manage = () => managing.open(me)
   let switching = $state<HTMLElement | null>(null)
@@ -95,9 +95,7 @@
   <ActivityLayer
     from={switching}
     chosen={running.activity}
-    onpick={(id: string) => {
-      if (id !== running.activity) time.start(id)
-    }}
+    onpick={(id: string) => time.turnTo(id)}
     onmanage={manage}
     onclose={() => (switching = null)}
   />
