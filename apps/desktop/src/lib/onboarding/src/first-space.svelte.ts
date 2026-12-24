@@ -1,7 +1,8 @@
-import { markSeedSpace, markSeeded, wasSeeded } from '../../seeded/src/api'
+import { account } from '../../accounts/src/api'
+import { markSeedSpace, markSeeded, seedSpaceRoot, wasSeeded } from '../../seeded/src/api'
 import { madeSpace } from '../../spaces/src/api'
 import { gate } from './gate.svelte'
-import { joinPath } from '../../platform/src/api'
+import { joinPath, samePath } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
 import { WELCOME, WELCOME_NAME, WELCOME_SPACE } from '@orden/contracts'
 import { writeIfAbsent } from '../../file-writes/src/api'
@@ -14,7 +15,7 @@ class FirstSpace {
     this.working = true
     try {
       if (workspace.spaces.length && !gate.owed) return
-      const space = workspace.spaces.length ? this.leftOver() : await this.made()
+      const space = workspace.spaces.length ? this.begun() : await this.made()
       if (space) await this.arrive(space, gate.owed ? await this.welcome(space) : null)
       if (workspace.spaces.length) gate.open()
     } finally {
@@ -26,10 +27,9 @@ class FirstSpace {
     if (!(await wasSeeded())) gate.owe()
     return madeSpace(WELCOME_SPACE, (made) => markSeedSpace(made.root))
   }
-  private leftOver(): Space | undefined {
-    const space = workspace.spaces.find((one) => one.name === WELCOME_SPACE)
-    if (space) markSeedSpace(space.root)
-    return space
+  private begun(): Space | undefined {
+    const root = account.signedIn ? null : seedSpaceRoot()
+    return root === null ? undefined : workspace.spaces.find((one) => samePath(one.root, root))
   }
   private async welcome(space: Space): Promise<string> {
     const path = joinPath(space.root, WELCOME_NAME)

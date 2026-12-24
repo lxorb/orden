@@ -139,7 +139,7 @@ describe('a fresh start', () => {
     expect(notes.has(welcome)).toBe(false)
     expect(gate.showing).toBe(false)
   })
-  test('cut off at any command is finished by the next launch, with one space, the welcome note and the setup', async () => {
+  test('cut off at any command is finished by the next launch, with one space, the setup and, in a space known as made here, the welcome note', async () => {
     async function startedWith(commands: number): Promise<number> {
       notes.clear()
       made.length = 0
@@ -155,22 +155,34 @@ describe('a fresh start', () => {
     expect(all).toBeGreaterThan(2)
     for (let cut = 0; cut < all; cut++) {
       await startedWith(cut)
+      const known = !made.length || localStorage.getItem('orden:seed-space') !== null
+      expect(known, String(cut)).toBe(cut > 0)
       const next = await launched()
       expect(next.gate.ahead, String(cut)).toBe('setup')
       next.firstStart()
       await vi.waitFor(() => expect(next.gate.showing, String(cut)).toBe(true))
       expect(made, String(cut)).toHaveLength(1)
-      expect(notes.get(welcome), String(cut)).toBe(WELCOME)
+      expect(notes.get(welcome), String(cut)).toBe(known ? WELCOME : undefined)
     }
   })
-  test('that may not make a folder shows the app, and the setup once there is a space', async () => {
+  test('that may not make a folder shows the app, and the setup once there is a space, with nothing written in it whatever its name', async () => {
     const { workspace, gate, firstStart, firstSpace } = await launched()
     disk.asked = (command) => {
       if (command === 'create_space') throw new Error('Permission denied')
     }
     await firstSpace.start()
     expect([gate.showing, gate.ahead]).toEqual([false, null])
-    workspace.changeSpaces(() => [{ id: 'mine', name: 'Mine', root: '/spaces/Mine' }])
+    workspace.changeSpaces(() => [{ id: 'theirs', name: WELCOME_SPACE, root: `/spaces/${WELCOME_SPACE}` }])
+    firstStart()
+    await vi.waitFor(() => expect(gate.showing).toBe(true))
+    expect([notes.size, localStorage.getItem('orden:seed-space')]).toEqual([0, null])
+  })
+  test('left part way writes nothing once somebody is signed in, whose space may have taken the place of the one made here', async () => {
+    localStorage.setItem('orden:setup', '"waiting"')
+    localStorage.setItem('orden:seed-space', `/spaces/${WELCOME_SPACE}`)
+    made.push({ name: WELCOME_SPACE, path: `/spaces/${WELCOME_SPACE}` })
+    const { account, gate, firstStart } = await launched()
+    Object.assign(account, { token: 'token', user: { id: 'one', email: 'one@example.com' } })
     firstStart()
     await vi.waitFor(() => expect(gate.showing).toBe(true))
     expect(notes.size).toBe(0)
