@@ -489,7 +489,7 @@ MODEL.pause = 20
 FILES: Files | None = None
 def fresh(browser: Any) -> Page:
     page: Page = DRIVE.page(browser, viewport=VIEW)
-    page.context.add_init_script(CALM)
+    page.add_init_script(CALM)
     DRIVE.open(page)
     write(page, SEED)
     page.locator(row("Work")).wait_for(timeout=10_000)
