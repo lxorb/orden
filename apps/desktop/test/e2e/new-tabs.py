@@ -16,7 +16,7 @@ def new_tab(page: Page) -> None:
     DRIVE.wait_for(page, f"{WS}.isNewTab({WS}.active) && ({KINDS}).length", "a new tab with its kinds")
     DRIVE.wait_for(page, ADDRESS, "the new tab's address to have the keyboard")
 def files(page: Page) -> list[str]:
-    return page.locator("aside .row[data-path] .orden-row-label").all_inner_texts()
+    return list(page.evaluate(f"() => {WS}.files.map((one) => one.path)"))
 @DRIVE.part(**DESK)
 def every_kind_in_place(page: Page) -> None:
     tree(page)
@@ -119,6 +119,7 @@ def offered(page: Page) -> list[str]:
 def switched(page: Page, *names: str) -> None:
     page.evaluate("() => window.ordenApp.settings.show('kinds')")
     for name in names:
+        page.get_by_role("switch", name=name, exact=True).hover()
         page.get_by_role("switch", name=name, exact=True).click(force=True)
 def a_kind_switched_off(page: Page) -> None:
     DRIVE.check("canvas" in offered(page), "a new tab offers no canvas to begin with")

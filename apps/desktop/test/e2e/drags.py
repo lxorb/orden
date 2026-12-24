@@ -246,7 +246,7 @@ def middle(page: Page, selector: str, fx: float = 0.5, fy: float = 0.5, nth: int
     one = page.locator(selector).nth(nth)
     one.wait_for(state="visible", timeout=8000)
     step(f"waiting for {selector} to stand still")
-    page.wait_for_function(STILL, arg=[one.element_handle(timeout=8000), str(time.monotonic())], polling=200, timeout=8000)
+    page.wait_for_function(STILL, arg=[one.element_handle(timeout=8000), str(time.monotonic())], polling=100, timeout=8000)
     box = one.bounding_box()
     assert box
     return box["x"] + box["width"] * fx, box["y"] + box["height"] * fy
@@ -267,15 +267,12 @@ def canvas(page: Page) -> None:
     write(page, {"Board.canvas": CANVAS})
     page.locator(row("Board.canvas")).click()
     page.locator(".canvas:visible .node[data-id='aa']").wait_for(timeout=8000)
-    page.wait_for_timeout(500)
 def new_canvas(page: Page) -> None:
     page.evaluate("() => window.ordenApp.workspace.newCanvas()")
     page.locator(".canvas:visible").wait_for(timeout=8000)
-    page.wait_for_timeout(500)
 def new_note(page: Page) -> None:
     page.evaluate("() => window.ordenApp.workspace.openBlank()")
     page.locator("[data-pane] .cm-content").wait_for(timeout=8000)
-    page.wait_for_timeout(500)
 SAVED = f"!!{WS}.active?.path"
 PASTE = """([selector, data]) => {
   const bytes = Uint8Array.from(atob(data), (one) => one.charCodeAt(0))
@@ -296,18 +293,16 @@ def pasted(selector: str, check: str, ready: Callable[[Page], None]) -> Callable
 def tabs(page: Page) -> list[str]:
     for name in ("Alpha", "Beta", "Gamma"):
         page.evaluate("(name) => window.ordenApp.workspace.openEntry(window.ordenApp.workspace.activeSpace.root + `/${name}.md`, { newTab: true })", name)
-    page.wait_for_timeout(600)
+    page.locator("[data-strip] [data-tab]", has_text="Gamma").wait_for(timeout=8000)
     return list(page.evaluate("() => [...document.querySelectorAll('[data-strip] [data-tab]')].map((one) => one.dataset.tab)"))
 def essentials(page: Page) -> None:
     page.evaluate(f"() => {{ for (const path of ['Alpha.md', 'Beta.md']) {WS}.bookmarks.toggle({{ kind: 'note', path, text: '' }}) }}")
     page.locator(".tiles .tile").nth(1).wait_for(timeout=8000)
-    page.wait_for_timeout(700)
 def chat(page: Page) -> None:
     MODEL.ready(page)
     page.evaluate("async () => { window.__chat = await window.ordenApp.aiChats(); window.__chat.newThread() }")
     page.keyboard.press("Meta+Shift+A" if page.evaluate("/Mac/.test(navigator.userAgent)") else "Control+Shift+A")
     page.locator(".ask textarea").wait_for(timeout=8000)
-    page.wait_for_timeout(400)
 def pane_split(page: Page, hand: Hand, start: Spot) -> bool:
     box = page.locator("[data-pane]").first.bounding_box()
     assert box
@@ -498,7 +493,6 @@ def fresh(browser: Any) -> Page:
     DRIVE.open(page)
     write(page, SEED)
     page.locator(row("Work")).wait_for(timeout=10_000)
-    page.wait_for_timeout(500)
     return page
 def engine(play: Any, kind: str, screen: Screen | None) -> None:
     headed = screen is not None
