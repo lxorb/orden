@@ -8,6 +8,7 @@ import {
   judgeRoot,
   lookedAt,
   type Missed,
+  missedBy,
   ONE,
   type RootId,
   rootIdentity,
@@ -196,7 +197,7 @@ function unseenIn(mirror: Mirror, names: ReadonlySet<string>): [string, Tracked 
     return !names.has(path) && (to === undefined || !names.has(to))
   })
 }
-async function missedIn(there: Root, mirror: Mirror, { names, unread, drives }: Listed): Promise<Missed> {
+async function missedIn(there: Root, mirror: Mirror, { names, unread, drives }: Listed): Promise<Missed | null> {
   const { root } = mirror
   const stays = ([, one]: [string, Tracked | TrackedFile]) => !one.removed && !one.away
   const held = heldBy(mirror).filter(stays)
@@ -213,17 +214,19 @@ async function missedIn(there: Root, mirror: Mirror, { names, unread, drives }: 
     if (mark) await adopted(mirror, gone)
     lost = lost.filter((one) => !inside(one))
   }
-  const words = new Set<string | null>()
-  for (const path of lost.length > 1 ? names : []) {
+  const words = new Set<string>()
+  const unknown = [...unread]
+  for (const path of lost.length ? names : []) {
     if (mirror.notes[path] ?? mirror.files[path]) continue
     const full = joinPath(root, path)
     const text = NOTE_PATH.test(path) ? await readText(full) : null
-    if (!NOTE_PATH.test(path)) words.add(await hashFile(full))
-    else if (text !== null) words.add(await sha256(text))
+    const hash = NOTE_PATH.test(path) ? text !== null && (await sha256(text)) : await hashFile(full)
+    if (hash) words.add(hash)
+    else unknown.push(path)
   }
   const nowhere = lost.filter(([, { hash }]) => !words.has(hash))
-  const missed = { lost: nowhere.length, of: held.length }
-  if (tooMany(missed)) await adopted(mirror, nowhere)
+  const missed = missedBy(nowhere.length, held.length, unknown)
+  if (missed && tooMany(missed)) await adopted(mirror, nowhere)
   return missed
 }
 async function rootOf(mirror: Mirror, pulling: boolean): Promise<Root | null> {
@@ -1002,7 +1005,7 @@ async function pushed(there: Root, mirror: Mirror, token: By, joined: Joined, se
   let full: ApiError | null = null
   const names = new Set(listed.map((one) => one.at))
   try {
-    if (sending.papers !== false && (await pushFiles(there, mirror, listed, token, unread, sending))) moved = true
+    if (sending.papers !== false && (await pushFiles(there, mirror, listed, token, missed, sending))) moved = true
   } catch (error) {
     if (!isFull(error)) throw error
     full = error
@@ -1134,7 +1137,7 @@ async function pushFiles(
   mirror: Mirror,
   listed: readonly Placed[],
   token: By,
-  unread: readonly string[],
+  missed: Missed | null,
   sending: Sending,
 ): Promise<boolean> {
   const root = mirror.root
@@ -1144,7 +1147,7 @@ async function pushFiles(
   const names = new Set(listed.map((one) => one.at))
   for (const [path, tracked] of Object.entries(mirror.files)) {
     if (names.has(path) || tracked.removed) continue
-    const kept = tracked.away === true || there.id === UNTOLD_ROOT || underUnread(path, unread)
+    const kept = tracked.away === true || there.id === UNTOLD_ROOT || !missed
     if (!kept && !(await there.present(joinPath(root, path)))) continue
     held[path] = tracked
     manifest.push({ path, hash: tracked.hash })

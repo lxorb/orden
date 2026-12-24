@@ -11,12 +11,12 @@ import { readFeed } from './pass'
 import { fileOfUpdates, judge, readable, seedOf, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
 import { keepLosers } from './rejoin'
-import { absentFrom, judgeRoot, type SeenRoot } from '../../platform/src/api'
+import { absentFrom, judgeRoot, missedBy, type SeenRoot } from '../../platform/src/api'
 import { wrote } from './project'
 import type { EntryRow } from './store'
 import type { FeedItem } from '@orden/sync-core'
 import type { Looks } from './root-disk'
-import { wordsToKeep } from './world'
+import { type InList, wordsToKeep } from './world'
 
 export interface V1Space extends SeenRoot {
   cursor: number
@@ -155,7 +155,7 @@ async function attempt(
     const bytes = await space.disk.readBytes(full(path))
     return bytes !== null && (await world.blobs.hash(bytes)) !== entry.file_key
   }
-  const strays: { path: string; dir: boolean }[] = []
+  const strays: InList[] = []
   const apart: { entry: EntryRow; path: string }[] = []
   for (const listed of mine) {
     const gone = listed.dir ? null : await deletedUnseen(listed.path)
@@ -192,7 +192,8 @@ async function attempt(
     await made(core, space, { path: stray.path, folder: true })
   }
   const vacated = new Set<string>()
-  const renamed = await renamedHere(core, space, v1, strays, claimed)
+  const unknown = [...mine.filter((one) => one.dir), ...strays].flatMap((one) => (one.unlisted ? [one.path] : []))
+  const renamed = await renamedHere(core, space, v1, strays, claimed, unknown)
   for (const { entry, from, path, file, tracked } of renamed) {
     claimed.add(entry.id)
     if (entry.parent !== null) vacated.add(entry.parent)
@@ -204,10 +205,11 @@ async function attempt(
     const entry = space.entries.get(id)
     return entry && !entry.deleted && !claimed.has(id) ? [{ path, entry }] : []
   })
-  const missed = {
-    lost: missing.filter(({ path }) => !touched(path)).length,
-    of: Object.keys(v1?.notes ?? {}).filter((path) => !touched(path)).length,
-  }
+  const missed = missedBy(
+    missing.filter(({ path }) => !touched(path)).length,
+    Object.keys(v1?.notes ?? {}).filter((path) => !touched(path)).length,
+    unknown,
+  )
   const absent = Object.keys(v1?.drives ?? {}).length ? null : absentFrom(v1?.rootId, mark.rootId, missed)
   const needs: Matched[] = []
   const copies: { id: string; hash: string }[] = []
@@ -223,8 +225,8 @@ async function attempt(
   }
   const older = replaced && copies.length ? await world.said?.(copies) : undefined
   if (older === null) return false
-  const unknown = needs.filter((one) => !older?.has(one.entry.id))
-  const reconciled = await pullWhole(core, space, unknown, alive, async (one, update, seq) => {
+  const newer = needs.filter((one) => !older?.has(one.entry.id))
+  const reconciled = await pullWhole(core, space, newer, alive, async (one, update, seq) => {
     if (replaced && one.tracked) one.tracked = { ...one.tracked, hash: '' }
     await reconcile(core, space, one, update, seq)
   })
@@ -245,7 +247,8 @@ async function attempt(
     if (folder.parent !== null) vacated.add(folder.parent)
   }
   for (const stray of strays) {
-    if (stray.dir || space.heldAt(stray.path) || renamed.some((one) => one.path === stray.path)) continue
+    if (stray.dir || stray.unlisted || space.heldAt(stray.path)) continue
+    if (renamed.some((one) => one.path === stray.path)) continue
     const own = idOf(stray.path)
     if (!own.id && space.leavesOut(stray.path)) continue
     const document = !!shapeOf(kindOfName(stray.path))
@@ -282,8 +285,9 @@ async function renamedHere(
   core: Core,
   space: SpaceState,
   v1: V1Space | null,
-  strays: readonly { path: string; dir: boolean }[],
+  strays: readonly InList[],
   claimed: ReadonlySet<string>,
+  unknown: string[],
 ): Promise<Renamed[]> {
   const left = new Map<string, Tracked[]>()
   for (const tracked of Object.values(v1?.notes ?? {})) {
@@ -298,7 +302,10 @@ async function renamedHere(
   for (const stray of strays) {
     if (stray.dir || !shapeOf(kindOfName(stray.path))) continue
     const seen = await space.disk.look(core.world.join(space.row.root, stray.path))
-    if (seen.kind !== 'text') continue
+    if (seen.kind !== 'text') {
+      unknown.push(stray.path)
+      continue
+    }
     loose.push({ path: stray.path, file: unixLines(seen.text), hashes: await hashesOf(core, seen.text) })
   }
   const out: Renamed[] = []

@@ -5,7 +5,7 @@ import { holdsDocument, unixLines } from './kinds'
 import { folderOf, nameOf, type SpaceState } from './places'
 import type { EntryRow } from './store'
 
-interface Went {
+export interface Went {
   from: string
   to: string
 }
@@ -29,7 +29,7 @@ export async function wentAway(
   space: SpaceState,
   unseen: readonly EntryRow[],
   strangers: ReadonlyMap<string, Listed>,
-): Promise<Went[]> {
+): Promise<Went[] | null> {
   const gone = unseen.filter((one) => one.kind !== 'folder')
   const kinds = new Set(gone.map((one) => one.kind))
   const sizes = new Set(gone.map((one) => one.size))
@@ -39,12 +39,15 @@ export async function wentAway(
     if (dir || !kinds.has(kind)) continue
     const full = space.full(path)
     if (!holdsDocument(kind)) {
-      const hash = size && (sizes.has(size) || sizes.has(null)) ? await space.disk.hashOf(full) : null
-      if (hash) found.push({ path, hash: `${kind} ${hash}` })
+      if (!size || !(sizes.has(size) || sizes.has(null))) continue
+      const hash = await space.disk.hashOf(full)
+      if (!hash) return null
+      found.push({ path, hash: `${kind} ${hash}` })
       continue
     }
     const seen = await space.disk.look(full)
-    if (seen.kind !== 'text' || !seen.text.trim()) continue
+    if (seen.kind !== 'text') return null
+    if (!seen.text.trim()) continue
     found.push({ path, hash: `${kind} ${await core.world.digest(unixLines(seen.text))}` })
   }
   const lost = gone.flatMap(({ kind, local_path: path, written_hash: hash }) =>

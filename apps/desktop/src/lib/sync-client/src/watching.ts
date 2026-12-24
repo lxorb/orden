@@ -1,11 +1,10 @@
 import { askSheet, type Listed, untilLoaded } from '@orden/contracts'
 import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '../../crate/src/api'
 import { keptMounts } from '../../web-backend/src/api'
-import { isPictureCopy, keptShaped, ONE, samePath } from '../../platform/src/api'
+import { isPictureCopy, keptShaped, log, ONE, retrying, samePath } from '../../platform/src/api'
 import type { Engine as WholeEngine } from './engine'
 import { hiddenPath, type SpaceState } from './places'
-import type { EntryRow } from './store'
-import { wentAway } from './went'
+import { type Went, wentAway } from './went'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
 import { relative } from './engine'
@@ -13,6 +12,7 @@ import { madeTwice } from './twins'
 import { workspace } from './ports'
 
 const BATCH = 100
+const LOOKS_AGAIN = { first: 2_000, most: 300_000 }
 type Engine = Omit<WholeEngine, 'removed' | 'removing'>
 function carries(engine: Engine, path: string, dir: boolean): boolean {
   if (hiddenPath(engine.placed(path)?.path ?? path) || (!dir && isPictureCopy(path))) return false
@@ -55,9 +55,21 @@ function spaceAt(engine: Engine, root: string) {
 const anew = (root: string): SpaceNews => ({ root, changes: [], scan: true, gone: false })
 export async function watchFolders(how: Watching): Promise<Watched> {
   const mounts = await keptMounts()
-  const queue: { run: () => Promise<void>; tree: boolean }[] = []
+  const queue: { root: string; run: () => Promise<void>; tree: boolean }[] = []
   let draining = false
   let stopped = false
+  const owed = new Set<string>()
+  const looks = retrying(
+    () => {
+      for (const root of owed) looksAt(root)
+    },
+    { waits: LOOKS_AGAIN },
+  )
+  const owes = (root: string, error: unknown) => {
+    log('warn', `sync: ${root} has to be looked at again - ${String(error)}`)
+    owed.add(root)
+    if (!stopped) looks.again()
+  }
   const drain = async () => {
     if (draining) return
     draining = true
@@ -66,10 +78,12 @@ export async function watchFolders(how: Watching): Promise<Watched> {
         const heard = Math.min(queue.length, BATCH)
         await how.told?.()
         const batch = queue.splice(0, heard)
-        for (const one of batch) await one.run().catch(() => undefined)
+        for (const { root, run } of batch) await run().catch((error: unknown) => owes(root, error))
         how.changed(batch.some((one) => one.tree))
         await new Promise((resolve) => setTimeout(resolve, 0))
       }
+    } catch (error) {
+      for (const root of new Set(queue.map((one) => one.root))) owes(root, error)
     } finally {
       draining = false
     }
@@ -79,7 +93,19 @@ export async function watchFolders(how: Watching): Promise<Watched> {
   const behind = (id: string | undefined) => {
     if (id !== undefined && !how.ready(id)) missed.add(id)
   }
-  const scan = (news: SpaceNews) => scanned(how, news.root).finally(() => how.tell({ ...news, changes: [] }))
+  const scan = async (news: SpaceNews) => {
+    await scanned(how, news.root).finally(() => how.tell({ ...news, changes: [] }))
+    owed.delete(news.root)
+    if (!owed.size) looks.rest()
+  }
+  const looksAt = (root: string) => {
+    const run = () => {
+      behind(spaceAt(how.engine, root)?.id)
+      return scan(anew(root))
+    }
+    queue.push({ root, run, tree: true })
+    void drain()
+  }
   const heard = (news: SpaceNews) => {
     if (news.unwatched === 'limit') void limitReached()
     if (news.gone) return
@@ -91,6 +117,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
       const again = started.has(news.root)
       started.add(news.root)
       queue.push({
+        root: news.root,
         run: () => {
           if (again) behind(spaceAt(how.engine, news.root)?.id)
           return scan(news)
@@ -102,6 +129,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     for (const change of news.changes) {
       const to = change.kind === 'removed' ? landed.get(change.path) : undefined
       queue.push({
+        root: news.root,
         run: () => {
           if (to !== undefined) lockedAlike(change.path, to)
           behind(how.engine.placed(change.path)?.space.id)
@@ -144,12 +172,11 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     follow,
     caughtUp: (spaceId) => {
       const root = how.engine.core.spaces.get(spaceId)?.row.root
-      if (!missed.delete(spaceId) || root === undefined) return
-      queue.push({ run: () => scan(anew(root)), tree: true })
-      void drain()
+      if (missed.delete(spaceId) && root !== undefined) looksAt(root)
     },
     stop: () => {
       stopped = true
+      looks.rest()
       for (const stop of inside.values()) stop()
       inside.clear()
       stopHearing()
@@ -229,14 +256,16 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     const inside = relative(root, one.path, engine.core.world.foldsCase)
     return inside === null ? [] : [{ one, inside }]
   })
-  const ours = listed.filter(({ one }) => carries(engine, one.path, one.dir))
+  const ours = listed.filter(({ one }) => carries(engine, one.path, one.dir || !!one.unlisted))
   const seen = new Set(listed.map(({ inside }) => space.key(inside)))
-  const unread = listed.filter(({ one }) => one.unlisted).map(({ inside }) => `${space.key(inside)}/`)
+  const unread = ours
+    .filter(({ one, inside }) => one.unlisted && (space.knownAt(inside)?.kind ?? 'folder') === 'folder')
+    .map(({ inside }) => `${space.key(inside)}/`)
   const known = [...space.entries.values()].filter(
     (entry) => entry.local_path && !entry.deleted && !hiddenPath(entry.local_path),
   )
   const isUnread = (path: string) => unread.some((folder) => space.key(path).startsWith(folder))
-  const away = () => known.filter(({ local_path }) => !seen.has(space.key(local_path)) && !isUnread(local_path))
+  const away = known.filter(({ local_path }) => !seen.has(space.key(local_path)))
   const take = async ({ one, inside }: Found) => {
     if (isUnread(inside)) return
     const entry = space.knownAt(inside)
@@ -255,10 +284,13 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     if (space.knownAt(one.inside)) await take(one)
     else strangers.push(one)
   }
-  const found = strangers.filter(({ one, inside }) => (one.dir || !one.unlisted) && !isUnread(inside))
-  await followed(how, space, away(), new Map(found.map(({ one, inside }) => [inside, one])))
+  const found = new Map(strangers.map(({ one, inside }) => [inside, one]))
+  const lost = await engine.lostOf(space, away)
+  const went = unread.length ? null : await wentAway(engine.core, space, [...lost], found)
+  if (lost.size && !went) throw new Error(`${String(lost.size)} missing here may be in what could not be read`)
+  await followed(how, space, went ?? [], found)
   for (const stranger of strangers) if (kept(engine, stranger.one.path, stranger.one.dir)) await take(stranger)
-  await engine.missed(space, known, away())
+  await engine.missed(space, known, away, unread)
   const { disk } = space
   for (const twin of madeTwice(space)) {
     const from = engine.core.world.join(root, twin.from)
@@ -270,13 +302,9 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
 async function followed(
   how: Omit<Watching, 'hear' | 'tell'>,
   space: SpaceState,
-  away: readonly EntryRow[],
+  went: readonly Went[],
   strangers: ReadonlyMap<string, Listed>,
 ): Promise<void> {
-  if (!strangers.size) return
-  const lost = await how.engine.lostOf(space, away)
-  if (!lost.size) return
-  const went = await wentAway(how.engine.core, space, [...lost], strangers)
   const moves = went.map((one) => ({ ...one, entry: space.knownAt(one.from) }))
   for (const { entry, to } of moves) {
     const one = strangers.get(to)

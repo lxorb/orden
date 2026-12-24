@@ -36,6 +36,7 @@ import {
   isPictureCopy,
   judgeDrive,
   judgeRoot,
+  missedBy,
   rootIdOf,
   tooMany,
   UNTOLD_ROOT,
@@ -579,14 +580,21 @@ export class Engine implements AskedEngine {
   missing(path: string, by: Absent): Promise<void> {
     return this.at(path, () => this.remove(path, by))
   }
-  missed(space: SpaceState, known: readonly EntryRow[], unseen: readonly EntryRow[]): Promise<void> {
+  missed(
+    space: SpaceState,
+    known: readonly EntryRow[],
+    unseen: readonly EntryRow[],
+    unknown: readonly string[],
+  ): Promise<void> {
     const file = (one: EntryRow) => one.kind !== 'folder'
     return this.core.use(async () => {
       const lost = await this.lostOf(space, unseen)
+      if (!lost.size) return
       const held = [...space.entries.values()].filter((one) => one.local_path && !lost.has(one))
       const words = new Set(held.map((one) => one.written_hash))
       const nowhere = [...lost].filter((one) => file(one) && !(one.written_hash && words.has(one.written_hash)))
-      const missed = { lost: nowhere.length, of: known.filter(file).length }
+      const missed = missedBy(nowhere.length, known.filter(file).length, unknown)
+      if (!missed) throw new Error(`${String(lost.size)} missing here may be in what could not be read`)
       if (tooMany(missed)) await this.comeBack(space, lost)
       for (const one of lost) {
         const path = this.core.world.join(space.row.root, one.local_path)
