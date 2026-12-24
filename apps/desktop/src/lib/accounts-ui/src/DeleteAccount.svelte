@@ -160,12 +160,6 @@
   }
   .hint {
     margin: var(--space-1) 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: 1.5;
-  }
-  .hint.bad {
-    color: var(--danger);
   }
   :global(.sheet.phone) .hint {
     padding: 0 var(--touch-pad);
