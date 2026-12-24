@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
-use orden_base::paths::{at_most, data_dir, lies, Place, MOST_PICTURE};
+use orden_base::paths::{at_most, data_dir, lies_in, MOST_PICTURE};
 use orden_base::real::{real_inside, real_spelling};
 
 const WORK_FOLDERS: [&str; 2] = ["opencode", "ai"];
@@ -37,12 +37,8 @@ pub fn work_picture(roots: &[PathBuf], target: &str) -> Option<PathBuf> {
         } else {
             vec![root.join(asked), root.join("assets").join(name), root.join(name)]
         };
-        let named_inside = |one: &PathBuf| {
-            [root, &within].into_iter().any(|root| match lies(root, one) {
-                Place::In => true,
-                Place::Out | Place::Unsure => false,
-            })
-        };
+        let named_inside =
+            |one: &PathBuf| [root, &within].into_iter().any(|root| lies_in(root, one));
         let found = candidates
             .into_iter()
             .filter(named_inside)

@@ -1,6 +1,6 @@
 use orden_base::Held as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
@@ -10,11 +10,8 @@ use orden_base::paths::{folded, is_pdf, same_path};
 const READABLE: Duration = Duration::from_secs(15 * 60);
 const MOST_READABLE: usize = 256;
 static READ: Mutex<Vec<(Instant, PathBuf)>> = Mutex::new(Vec::new());
-fn guarded<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
-    lock.held()
-}
 fn let_dropped_be_read(paths: &[PathBuf], now: Instant) {
-    let mut read = guarded(&READ);
+    let mut read = READ.held();
     read.retain(|(at, one)| {
         now.saturating_duration_since(*at) < READABLE
             && !paths.iter().any(|new| same_path(one, new))
@@ -25,7 +22,7 @@ fn let_dropped_be_read(paths: &[PathBuf], now: Instant) {
 }
 fn readable_dropped_at(path: &str, now: Instant) -> Option<PathBuf> {
     let path = folded(Path::new(path));
-    guarded(&READ)
+    READ.held()
         .iter()
         .any(|(at, one)| now.saturating_duration_since(*at) < READABLE && same_path(one, &path))
         .then_some(path)
