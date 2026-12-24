@@ -136,6 +136,23 @@ describe('a message in a thread of another space than the one in front', () => {
     expect(draft.attachments.map((one) => one.label)).toContain('Team/Ana.md')
   })
 })
+test('a file and a folder too long to go whole say how much is left out (lxorb/orden-issues#2930)', async () => {
+  const { workspace } = await import('../../../workspace/src/api')
+  const few = [...workspace.notes]
+  const many = Array.from({ length: 250 }, (_, at) => ({ path: `/notes/Work/Log/${at}.md`, name: `${at}.md` }))
+  Object.assign(workspace, { notes: many })
+  const chips = [
+    { kind: 'words' as const, id: 'w', label: 'a.txt', text: 'x'.repeat(900_000) },
+    { kind: 'folder' as const, id: '/notes/Work/Log', label: 'Log' },
+  ]
+  const { attachments } = await draftOf('what does it end with', chips, 'auto', null, '', WORK)
+  Object.assign(workspace, { notes: few })
+  const ends = attachments.map((one) => one.text?.split('\n').at(-1))
+  expect(ends).toEqual([
+    '(Cut off here: this is the first 48000 of 900000 characters.)',
+    '(Cut off here: the first 200 of 250 notes.)',
+  ])
+})
 test('a chat of another space goes along from the space it is kept in', async () => {
   const draft = await draftOf(
     'what did I say there?',
