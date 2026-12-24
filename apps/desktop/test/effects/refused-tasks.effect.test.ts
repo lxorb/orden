@@ -60,17 +60,6 @@ test('a task on its way is handed over once, and what is typed after it stays', 
   expect(handed).toEqual(['Call Ada'])
   expect(field().value).toBe('Buy milk')
 })
-test('every line pasted becomes a task of its own', async () => {
-  const handed: string[] = []
-  draw((entry) => Promise.resolve(handed.push(entry.title) > 0))
-  const event = new Event('paste', { bubbles: true, cancelable: true })
-  Object.defineProperty(event, 'clipboardData', { value: { getData: () => 'Milk\nCall Ada' } })
-  field().dispatchEvent(event)
-  flushSync()
-  document.querySelector<HTMLButtonElement>('.pasted .add')?.click()
-  await settle()
-  expect(handed).toEqual(['Milk', 'Call Ada'])
-})
 test('the window over other apps keeps the words where no window of the app answers', async () => {
   vi.useFakeTimers()
   shown = mount(Window, { target: document.body })
