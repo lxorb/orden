@@ -7,6 +7,7 @@ export interface Lifting {
   over: (x: number, y: number, under: Element | null) => void
   land: () => void
   cancel: () => void
+  upright?: boolean
 }
 export function touchLift(node: HTMLElement, host: Lifting) {
   let holding: ReturnType<typeof setTimeout> | null = null
@@ -26,6 +27,7 @@ export function touchLift(node: HTMLElement, host: Lifting) {
     window.removeEventListener('touchmove', move)
     window.removeEventListener('touchend', up)
     window.removeEventListener('touchcancel', away)
+    window.removeEventListener('keydown', keyed)
     tell(last, null)
     last = null
     ghost?.remove()
@@ -47,7 +49,7 @@ export function touchLift(node: HTMLElement, host: Lifting) {
       moved = true
       node.dispatchEvent(new CustomEvent('orden-took-over'))
     }
-    ghost.style.transform = `translate(${touch.clientX - from.x}px, ${touch.clientY - from.y}px) scale(1.03)`
+    ghost.style.transform = `translate(${host.upright ? 0 : touch.clientX - from.x}px, ${touch.clientY - from.y}px) scale(1.03)`
     const under = document.elementFromPoint(touch.clientX, touch.clientY)
     if (under !== last) tell(last, null)
     last = under
@@ -59,6 +61,11 @@ export function touchLift(node: HTMLElement, host: Lifting) {
     end(moved)
   }
   const away = () => end(false)
+  const keyed = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    end(false)
+  }
   const lift = () => {
     holding = null
     if (!host.start()) return
@@ -85,6 +92,7 @@ export function touchLift(node: HTMLElement, host: Lifting) {
     window.addEventListener('touchmove', move, { passive: false })
     window.addEventListener('touchend', up)
     window.addEventListener('touchcancel', away)
+    window.addEventListener('keydown', keyed)
   }
   const down = (event: TouchEvent) => {
     const touch = event.touches.length === 1 ? event.touches[0] : undefined

@@ -74,7 +74,7 @@ export { type Followed, followed, Lit } from './lit.svelte'
 export { longPress } from './longpress'
 export { penDown, withoutPalms } from './palm'
 export { Reorder, slotOf } from './reorder'
-export { touchLift } from './touch-lift'
+export { type Lifting, touchLift } from './touch-lift'
 export {
   ARCHIVE_MARK,
   ASK_MARK,

@@ -27,39 +27,30 @@ export function inSight(index: number, rows: Rows): boolean {
   const at = offsetOf(index, rows)
   return rows.room > 0 && at >= rows.top && at + heightOf(index, rows) <= rows.top + rows.room
 }
-export function indexed(ids: readonly string[]): Map<string, number> {
-  const out = new Map<string, number>()
-  ids.forEach((id, index) => out.set(id, index))
-  return out
-}
+export const indexed = (ids: readonly string[]) => new Map(ids.map((id, index) => [id, index]))
 export interface Settling {
   list: HTMLElement
   box: HTMLElement
+  held: readonly string[] | null
   row: number
   top: number
   refresh: () => void
 }
-function rowsIn(list: HTMLElement): [string, HTMLElement][] {
-  const out: [string, HTMLElement][] = []
-  for (const line of list.querySelectorAll<HTMLElement>('li[data-id]')) {
-    const id = line.dataset.id
-    if (id === undefined) continue
-    out.push([id, line.querySelector<HTMLElement>('.row') ?? line])
-  }
-  return out
-}
+const rowsIn = (list: HTMLElement) =>
+  [...list.querySelectorAll<HTMLElement>('li[data-id]')].map(
+    (line) => [line.dataset.id ?? '', line.querySelector<HTMLElement>('.row') ?? line] as const,
+  )
 export function settle(was: readonly string[], now: readonly string[], at: Settling): void {
-  const { list, box, row } = at
+  const { list, box, held, row } = at
   if (!was.length || row <= 0) return
-  const nowAt = indexed(now)
   const wasAt = indexed(was)
   const first = Math.floor(Math.max(0, at.top) / row)
   const last = Math.floor((Math.max(0, at.top) + box.clientHeight) / row)
-  const shift = at.top > 0 ? anchorShift(was, nowAt, first, last) : 0
-  const moving = dur(SETTLING) > 0 && typeof list.animate === 'function'
+  const shift = at.top > 0 && !held ? anchorShift(was, indexed(now), first, last) : 0
+  const how = { duration: dur(SETTLING), easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)' }
+  const moving = how.duration > 0 && typeof list.animate === 'function'
   const listTop = list.getBoundingClientRect().top
-  const placed = new Map<string, number>()
-  if (moving) for (const [id, one] of rowsIn(list)) placed.set(id, one.getBoundingClientRect().top)
+  const placed = new Map(moving ? rowsIn(list).map(([id, one]) => [id, one.getBoundingClientRect().top]) : [])
   void tick().then(async () => {
     if (shift !== 0) {
       box.scrollTop += shift * row
@@ -69,25 +60,17 @@ export function settle(was: readonly string[], now: readonly string[], at: Settl
     if (!moving) return
     const room = box.clientHeight
     for (const [id, one] of rowsIn(list)) {
-      const top = one.getBoundingClientRect().top
+      if (held?.includes(one.dataset.path ?? '')) continue
       const index = wasAt.get(id)
       const before = placed.get(id) ?? (index === undefined ? undefined : listTop + index * row)
       if (before === undefined) {
-        one.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: dur(SETTLING),
-          easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
-        })
+        one.animate([{ opacity: 0 }, { opacity: 1 }], how)
         continue
       }
-      const from = Math.max(-room, Math.min(room, before - top))
+      const from = Math.max(-room, Math.min(room, before - one.getBoundingClientRect().top))
       if (Math.abs(from) < 0.5) continue
-      if (typeof one.getAnimations === 'function') {
-        for (const running of one.getAnimations()) running.cancel()
-      }
-      one.animate([{ transform: `translateY(${String(from)}px)` }, { transform: 'none' }], {
-        duration: dur(SETTLING),
-        easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
-      })
+      if (typeof one.getAnimations === 'function') for (const running of one.getAnimations()) running.cancel()
+      one.animate([{ transform: `translateY(${String(from)}px)` }, { transform: 'none' }], how)
     }
   })
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { protection } from '../../protect/src/api'
-  import { webPages, type Entry } from '@orden/contracts'
+  import { unawaited, webPages, type Entry, type OpenHow } from '@orden/contracts'
   import {
     keyElsewhere,
     staysOn,
@@ -10,26 +10,27 @@
     dropOver,
     isBookmarkDrag,
     landing,
+    type Lifting,
     listenOver,
     longPress,
     overlays,
     retried,
     roving,
     SharedMark,
+    touchLift,
     Twist,
     viewport,
     quietly,
   } from '../../ui-kit/src/api'
   import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
+  import { on } from 'svelte/events'
   import { door } from '@orden/markdown/door'
   import { fileMark, FileMark } from '../../marks/src/api'
   import type { FileMark as Mark } from '@orden/contracts'
   import { hiddenKinds } from '../../gates/src/api'
   import {
-    landsIn,
     dropTarget,
-    targetFor,
     folderFor,
     folderNote,
     folderNotePath,
@@ -83,6 +84,10 @@
   const { tree, host = ownTree }: { tree: Entry; host?: TreeHost } = $props()
   const OVERSCAN = 6
   const FOLDING = 190
+  interface Laid {
+    rows: FlatRow[]
+    ids: string[]
+  }
   let wrong = $state(false)
   const isOpen = (path: string) => host.isExpanded(path)
   const live = $derived(flatRows(tree, isOpen))
@@ -92,18 +97,8 @@
   const at = $derived(rowIndex(flat))
   const ids = $derived(flat.map((row) => rowIds.idOf(row.entry.path)))
   const atId = $derived(indexed(ids))
-  const among = $derived.by(() => {
-    const groups: Record<string, number[]> = {}
-    flat.forEach((row, index) => {
-      const parent = row.entry.path.slice(0, row.entry.path.lastIndexOf('/'))
-      ;(groups[parent] ??= []).push(index)
-    })
-    const out: { position: number; size: number }[] = []
-    for (const group of Object.values(groups)) {
-      group.forEach((index, place) => (out[index] = { position: place + 1, size: group.length }))
-    }
-    return out
-  })
+  let load = $state.raw<{ path: string; paths: readonly string[] } | null>(null)
+  const carrying = $derived(load?.paths ?? [])
   let list = $state<HTMLUListElement>()
   const where = new ListView()
   const rowOf = () => tokenRow(viewport.touch)
@@ -113,34 +108,29 @@
   })
   let standing = $state<string | null>(null)
   let reaching = $state<string | null>(null)
-  let standingAt = -1
-  let standingPath = ''
   let keyedOn = false
+  let shown: Laid = { rows: [], ids: [] }
   $effect(() => {
-    const gone = standing !== null && !atId.has(standing)
-    if (!gone) {
-      if (standing !== null) {
-        standingAt = atId.get(standing) ?? standingAt
-        standingPath = flat[standingAt]?.entry.path ?? standingPath
-      }
-      return
-    }
+    const was = shown
+    shown = { rows: flat, ids }
+    if (standing === null || atId.has(standing)) return
     untrack(() => {
-      const was = standingPath
+      const stoodAt = was.ids.indexOf(standing ?? '')
+      const stood = was.rows[stoodAt]?.entry.path ?? ''
       standing = null
-      const index = at.get(was) ?? Math.min(standingAt, flat.length - 1)
-      const next = flat[index]
+      const next = flat[at.get(stood) ?? Math.min(stoodAt, flat.length - 1)]
       const nowhere = keyedOn || document.activeElement === null || document.activeElement === document.body
       keyedOn = false
-      if (next && nowhere && host.rootHolding(next.entry.path) === host.rootHolding(was)) {
-        stand(next.entry.path, true)
-      } else if (!next && nowhere) {
-        void tick().then(standOnList)
-      }
+      if (!nowhere) return
+      if (!next) void tick().then(standOnList)
+      else if (host.rootHolding(next.entry.path) === host.rootHolding(stood)) stand(next.entry.path, true)
     })
   })
+  const naming = $derived(workspace.naming?.path)
   const pinned = $derived(
-    [pathAt(workspace.naming?.path), idAt(standing), idAt(reaching)].filter((one): one is number => one !== null),
+    [at.get(naming ?? ''), at.get(load?.path ?? ''), atId.get(standing ?? ''), atId.get(reaching ?? '')].filter(
+      (one) => one !== undefined,
+    ),
   )
   const rows = $derived<Rows>({
     count: flat.length,
@@ -159,18 +149,15 @@
     id: string
   }
   const drawn = $derived.by(() => {
-    const out: Drawn[] = []
-    const skip = view.skip
-    for (let index = view.first; index <= view.last; index++) {
-      if (skip && index >= skip.from && index <= skip.to) continue
-      const row = flat[index]
-      if (row) out.push({ row, index, away: false, id: ids[index] ?? row.entry.path })
-    }
-    for (const index of view.pinned) {
-      const row = flat[index]
-      if (row) out.push({ row, index, away: true, id: ids[index] ?? row.entry.path })
-    }
-    return out.sort((one, other) => one.index - other.index)
+    const { first, last, skip, pinned } = view
+    const near = Array.from({ length: last - first + 1 }, (_, i) => first + i)
+    const inView = skip ? near.filter((index) => index < skip.from || index > skip.to) : near
+    return [...inView, ...pinned]
+      .sort((one, other) => one - other)
+      .flatMap((index): Drawn[] => {
+        const row = flat[index]
+        return row ? [{ row, index, away: pinned.includes(index), id: ids[index] ?? row.entry.path }] : []
+      })
   })
   const lastSlots = { held: new Map<string, number>() }
   const slots = $derived.by(
@@ -180,45 +167,27 @@
         drawn.map((one) => one.id),
       )),
   )
-  function pathAt(path: string | null | undefined): number | null {
-    if (path === null || path === undefined) return null
-    return at.get(path) ?? null
-  }
-  function idAt(id: string | null): number | null {
-    return id === null ? null : (atId.get(id) ?? null)
-  }
-  function pick(event: MouseEvent, entry: Entry): boolean {
+  function pick(event: MouseEvent, { path }: Entry) {
     const ask = tabAsk(event)
-    if (ask !== 'plain') {
-      void host.openRow(entry.path, howFor(ask))
-      return true
+    if (ask !== 'plain') void host.openRow(path, howFor(ask))
+    else if (event.altKey) host.toggleSelect(path)
+    else if (event.shiftKey) host.selectRange(path)
+    else {
+      host.select(path)
+      void host.openRow(path, { preview: true })
     }
-    if (event.altKey) {
-      host.toggleSelect(entry.path)
-      return true
-    }
-    if (event.shiftKey) {
-      host.selectRange(entry.path)
-      return true
-    }
-    host.select(entry.path)
-    return false
   }
-  function rowPath(event: KeyboardEvent): string | null {
-    const from = event.target instanceof Element ? event.target.closest('.row') : null
-    return from instanceof HTMLElement ? (from.dataset.path ?? null) : null
-  }
+  const rowOn = ({ target }: Event) =>
+    (target instanceof Element ? target.closest<HTMLElement>('.row')?.dataset.path : null) ?? null
   async function reach(index: number): Promise<HTMLElement | null> {
     const row = flat[index]
     if (!row) return null
     reaching = ids[index] ?? null
     await tick()
     const line = list?.querySelector(`li[data-row="${index}"]`)
-    if (!(line instanceof HTMLElement)) return null
-    line.scrollIntoView({ block: 'nearest' })
+    line?.scrollIntoView({ block: 'nearest' })
     where.refresh()
-    const found = line.querySelector('.row[data-path]')
-    return found instanceof HTMLElement ? found : null
+    return line?.querySelector<HTMLElement>('.row[data-path]') ?? null
   }
   function standOnList() {
     if (!focusList() && list) {
@@ -236,112 +205,75 @@
       if (row && stays) staysOn(row)
     })
   }
-  function walkKey(event: KeyboardEvent): string | null {
-    for (const [id, key] of TREE_MOVES) {
-      if (shortcuts.pressed(id, event)) return key
-    }
-    return null
+  const walkKey = (event: KeyboardEvent) => TREE_MOVES.find(([id]) => shortcuts.pressed(id, event))?.[1] ?? null
+  interface Keyed {
+    on: string[]
+    needs?: 'row' | 'writing' | 'both'
+    run: (at: { here: string; rows: string[]; into: string }) => unknown
   }
+  const KEYS: Keyed[] = [
+    { on: ['tree.select-all'], run: () => workspace.selectAll() },
+    { on: ['tree.delete', 'tree.delete.alt'], run: () => removePicked(workspace.selection) },
+    { on: ['fixed.copy'], run: ({ rows }) => fileClipboard.hold(rows, false) },
+    { on: ['fixed.cut'], needs: 'writing', run: ({ rows }) => fileClipboard.hold(rows, true) },
+    { on: ['fixed.paste'], needs: 'writing', run: ({ into }) => fileClipboard.paste(into) },
+    { on: ['edit.undo'], run: () => workspace.undoFileAction() },
+    { on: ['edit.redo', 'edit.redo.alt'], run: () => workspace.redoFileAction() },
+    { on: ['tree.duplicate'], needs: 'writing', run: ({ rows }) => workspace.duplicateMany(rows) },
+    {
+      on: ['app.new'],
+      needs: 'writing',
+      run: ({ into }) => (hiddenKinds.offers('note') ? workspace.createNote(into) : null),
+    },
+    { on: ['tree.extend-down'], needs: 'row', run: ({ here }) => stretch(here, 1) },
+    { on: ['tree.extend-up'], needs: 'row', run: ({ here }) => stretch(here, -1) },
+    { on: ['tree.toggle'], needs: 'row', run: ({ here }) => workspace.toggleSelect(here) },
+    { on: ['tree.rename'], needs: 'both', run: ({ here }) => workspace.startRenaming(here) },
+    { on: ['tree.move-up'], needs: 'row', run: ({ here }) => liftCode().then((code) => code.moveInOrder(here, -1)) },
+    { on: ['tree.move-down'], needs: 'row', run: ({ here }) => liftCode().then((code) => code.moveInOrder(here, 1)) },
+  ]
   function onKey(event: KeyboardEvent & { currentTarget: HTMLElement }) {
     if (event.target instanceof HTMLInputElement || keyElsewhere(event, event.currentTarget) || !host.own) return
-    if (shortcuts.pressed('tree.select-all', event)) {
-      event.preventDefault()
-      workspace.selectAll()
-      return
-    }
-    const deleting = shortcuts.pressed('tree.delete', event) || shortcuts.pressed('tree.delete.alt', event)
-    if (deleting && workspace.selection.length) {
-      event.preventDefault()
-      if (!workspace.selection.every((path) => canWriteAt(path))) return
-      keyedOn = true
-      const kept = workspace.selection.filter((path) => workspace.keepsArchived(path))
-      const going = workspace.selection
-      void rowMenus().then((one) => {
-        void one.removeAsking(going)
-        if (kept.length) void one.refuseDeleting(kept)
-      })
-      return
-    }
-    const here = rowPath(event)
-    if (fileKey(event, here) || here === null) return
-    const step = shortcuts.pressed('tree.extend-down', event) ? 1 : shortcuts.pressed('tree.extend-up', event) ? -1 : 0
-    if (step !== 0) {
-      event.preventDefault()
-      stretch(here, step)
-      return
-    }
-    if (shortcuts.pressed('tree.toggle', event)) {
-      event.preventDefault()
-      workspace.toggleSelect(here)
-      return
-    }
-    if (shortcuts.pressed('tree.rename', event) && canWriteAt(here)) {
-      event.preventDefault()
-      workspace.startRenaming(here)
-      return
-    }
-    const moving = shortcuts.pressed('tree.move-up', event) ? -1 : shortcuts.pressed('tree.move-down', event) ? 1 : 0
-    if (moving !== 0) {
-      event.preventDefault()
-      const code = lift
-      if (!code) {
-        void liftCode().then((then) => then.moveInOrder(here, moving))
-        return
-      }
-      const was = held.places()
-      if (code.moveInOrder(here, moving)) void code.slideInto(held, was)
-    }
-  }
-  const FILE_KEYS: [string[], (rows: string[], into: string) => unknown, boolean][] = [
-    [['fixed.copy'], (rows) => fileClipboard.hold(rows, false), false],
-    [['fixed.cut'], (rows) => fileClipboard.hold(rows, true), true],
-    [['fixed.paste'], (_, into) => fileClipboard.paste(into), true],
-    [['edit.undo'], () => workspace.undoFileAction(), false],
-    [['edit.redo', 'edit.redo.alt'], () => workspace.redoFileAction(), false],
-    [['tree.duplicate'], (rows) => workspace.duplicateMany(rows), true],
-    [['app.new'], (_, into) => (hiddenKinds.offers('note') ? workspace.createNote(into) : null), true],
-  ]
-  function fileKey(event: KeyboardEvent, here: string | null): boolean {
-    const found = FILE_KEYS.find(([ids]) => ids.some((id) => shortcuts.pressed(id, event)))
+    const key = KEYS.find(({ on }) => on.some((id) => shortcuts.pressed(id, event)))
+    const here = rowOn(event)
     const entry = here === null ? null : entryFor(here)
     const into = entry?.is_dir === false ? folderOf(entry.path) : (entry?.path ?? workspace.activeSpace?.root)
-    if (!found || into === undefined) return false
+    const onRow = key?.needs === 'row' || key?.needs === 'both'
+    if (!key || into === undefined || (onRow && here === null)) return
     event.preventDefault()
-    const [, run, writes] = found
-    if (writes && !canWriteAt(into)) return true
+    if (key.needs === 'both' ? !canWriteAt(here ?? '') : key.needs === 'writing' && !canWriteAt(into)) return
     const rows = workspace.selection.length ? workspace.selection : here === null ? [] : [here]
-    void run(rows, into)
-    return true
+    void key.run({ here: here ?? '', rows, into })
+  }
+  async function removePicked(going: string[]) {
+    if (!going.length || !going.every((path) => canWriteAt(path))) return
+    keyedOn = true
+    const kept = going.filter((path) => workspace.keepsArchived(path))
+    const one = await rowMenus()
+    unawaited(one.removeAsking(going))
+    if (kept.length) unawaited(one.refuseDeleting(kept))
   }
   function stretch(here: string, step: number) {
-    const index = at.get(here)
-    const next = index === undefined ? undefined : flat[index + step]
-    if (index === undefined || !next) return
+    const index = (at.get(here) ?? NaN) + step
+    const next = flat[index]
+    if (!next) return
     host.extendSelection(here, next.entry.path)
-    void reach(index + step).then((row) => row?.focus())
+    void reach(index).then((row) => row?.focus())
   }
-  function sideways(key: string, row: HTMLElement): boolean {
-    const here = row.dataset.path
-    if (here === undefined) return false
-    if (key !== 'ArrowRight' && key !== 'ArrowLeft') return false
-    const step = treeStep(key, visible(), here)
-    if (!step) return false
-    if (step.do === 'stand') stand(step.path)
-    else host.toggleFolder(step.path)
-    return true
+  function sideways(key: string, { dataset: { path } }: HTMLElement): boolean {
+    if (path === undefined || (key !== 'ArrowRight' && key !== 'ArrowLeft')) return false
+    const rows = live.map(({ entry }) => ({
+      path: entry.path,
+      folder: entry.is_dir,
+      open: standsOpen(entry, isOpen),
+    }))
+    const step = treeStep(key, rows, path)
+    if (step?.do === 'stand') stand(step.path)
+    else if (step) host.toggleFolder(step.path)
+    return !!step
   }
-  function visible() {
-    return live.map(({ entry }) => ({ path: entry.path, folder: entry.is_dir, open: standsOpen(entry, isOpen) }))
-  }
-  function openRow(row: HTMLElement) {
-    const here = row.dataset.path
-    if (here !== undefined) void host.openRow(here)
-  }
-  function peekRow(row: HTMLElement) {
-    const here = row.dataset.path
-    if (here === undefined) return
-    void host.openRow(here, { preview: true })
-    row.focus()
+  function openByKey({ dataset: { path } }: HTMLElement, how?: OpenHow) {
+    if (path !== undefined) void host.openRow(path, how)
   }
   function leaveList(): boolean {
     if (!host.selection.length) return false
@@ -361,17 +293,13 @@
     if (mark !== 'note' || !host.look?.(markPath(entry, own))?.bare) return mark
     return own && nestedIn(entry).length ? 'folder' : 'file'
   }
-  function labelOf(entry: Entry): string {
-    return rowName(entry.name, entry.is_dir)
-  }
-  function markPath(entry: Entry, own: Entry | null): string {
-    return own?.path ?? entry.path
-  }
+  const labelOf = (entry: Entry) => rowName(entry.name, entry.is_dir)
+  const markPath = (entry: Entry, own: Entry | null) => own?.path ?? entry.path
   function startDrag(event: DragEvent, path: string) {
     if (!host.own) return
     const paths = workspace.dragPayload(path)
     carry(event.dataTransfer, paths)
-    carrying = paths
+    load = { path, paths }
     void liftCode()
     workspace.panes.dragged({ tabId: null }, endDrag)
     void spaceDropping().then((drop) => drop.followTreeDrag(paths))
@@ -382,68 +310,43 @@
     webPages().carriedIn()
     carriedNothing()
     letGo()
-    stopRolling()
   }
-  let carrying = $state<string[]>([])
+  function letGo() {
+    lift?.letGo()
+    load = null
+    rollAt(null)
+  }
   const cloudMark = retried(() => import('./CloudMark.svelte'))
   let lift = $state.raw<typeof import('./tree-lift') | null>(null)
   const liftCode = door(() => import('./tree-lift').then((code) => (lift = code)))
   $effect(() => {
     if (host.own) void liftCode()
   })
-  const entryFor = (path: string): Entry | null => {
-    const index = at.get(path)
-    return index === undefined ? null : (flat[index]?.entry ?? null)
-  }
+  const entryFor = (path: string): Entry | null => flat[at.get(path) ?? -1]?.entry ?? null
   const held = {
     rows: () => list?.querySelectorAll<HTMLElement>('.row[data-path]') ?? [],
-    places: () => new Map([...held.rows()].map((row) => [row.dataset.path ?? '', row.getBoundingClientRect().top])),
     entryFor,
     carrying: () => carrying,
-    carry: (paths: readonly string[]) => {
-      carrying = [...paths]
-    },
-    edge: (at: number | null) => {
-      if (at === null) {
-        stopRolling()
-        return
-      }
-      edgeAt = at
-      rolling ??= requestAnimationFrame(rollOn)
-    },
+    edge: rollAt,
     box: () => where.box,
-    takes: (entry: Entry, into: string) => takes(entry, carrying, 'move', into),
   }
-  let pressing = 0
-  function onRowTouchStart(event: TouchEvent, entry: Entry) {
-    const touch = event.touches.length === 1 ? event.touches[0] : undefined
-    const row = event.currentTarget
-    if (!touch || !(row instanceof HTMLElement) || !host.own) {
-      endPress()
-      return
-    }
-    const mine = ++pressing
-    const at = { x: touch.clientX, y: touch.clientY }
-    void liftCode().then((code) => {
-      if (pressing === mine) code.touchHeld(held, at, row, entry)
-    })
-  }
-  function endPress() {
-    pressing += 1
-    lift?.cancelHold()
-  }
-  function letGo() {
-    if (lift) {
-      lift.letGo(held)
-      return
-    }
-    workspace.arranged.unshow()
-    carrying = []
-  }
-  $effect(() => () => lift?.dropLift(held))
+  const lifting = ({ path }: Entry): Lifting => ({
+    upright: true,
+    start: () => {
+      if (host.own && lift) load = { path, paths: workspace.dragPayload(path) }
+      return load !== null
+    },
+    over: (x, y, under) => lift?.liftedOver(held, x, y, under),
+    land: () => {
+      lift?.liftLanded(held)
+      letGo()
+    },
+    cancel: letGo,
+  })
+  $effect(() => letGo)
   $effect(() => {
     if (!host.own) return
-    listMotion.before = held.places
+    listMotion.before = () => new Set([...held.rows()].map((row) => row.dataset.path ?? ''))
     listMotion.after = (was) => {
       if (was) void liftCode().then((code) => code.arrive(held, was))
     }
@@ -452,64 +355,36 @@
       listMotion.after = () => undefined
     }
   })
-  function takes(entry: Entry, paths: readonly string[], how: 'move' | 'copy', into: string): boolean {
-    if (paths.includes(entry.path)) return false
-    return paths.length === 0 || landsIn(paths, into, how)
-  }
   function nesting(entry: Entry): boolean {
     return dropTarget.lit(entry.is_dir ? entry.path : folderFor(entry.path))
   }
-  function aimed({ currentTarget: row, clientY }: DragEvent, entry: Entry): string {
-    return lift && row instanceof HTMLElement ? lift.aimed(row, clientY, entry) : targetFor(entry.path, entry.is_dir)
-  }
-  function overRow(event: DragEvent, entry: Entry) {
+  function overRow(event: DragEvent & { currentTarget: HTMLElement }, entry: Entry) {
     const how = landing(event, shortcuts.platform)
     if (!how || !host.own) return
-    const row = event.currentTarget
-    const ordering = how === 'move' && row instanceof HTMLElement && !isBookmarkDrag(event.dataTransfer)
-    if (lift && ordering && lift.aimAt(held, row, event.clientY, entry)) {
-      event.preventDefault()
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-      dropTarget.clear()
-      lift.dwellOver(null, false)
-      return
-    }
-    const into = aimed(event, entry)
-    if (!takes(entry, carried(), how, into)) return
+    const ordering = how === 'move' && !isBookmarkDrag(event.dataTransfer)
+    if (!lift?.aimOver(held, event.currentTarget, event.clientY, entry, { how, paths: carried(), ordering })) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = how
-    lift?.slideBack(held)
-    dropTarget.over(into)
-    lift?.dwellOver(entry.path, entry.is_dir)
   }
   function stillInside(event: DragEvent): boolean {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
     return inside(box, event.clientX, event.clientY)
   }
-  function drop(event: DragEvent, entry: Entry) {
-    if (!host.own) return
+  function drop(event: DragEvent & { currentTarget: HTMLElement }, entry: Entry) {
+    if (!host.own || !lift) return
     event.preventDefault()
-    dropTarget.clear()
-    lift?.dwellOver(null, false)
+    lift.aimNowhere()
     if (workspace.arranged.dragging) {
       workspace.arranged.drop()
-      carrying = []
+      load = null
       return
     }
-    dropOnList(event, aimed(event, entry))
+    dropOnList(event, lift.aimed(event.currentTarget, event.clientY, entry))
   }
   function showRowMenu(event: MouseEvent, entry: Entry, title: string) {
     event.preventDefault()
     event.stopPropagation()
     host.showMenu(event, entry, title)
-  }
-  function openRowAt(event: MouseEvent, entry: Entry) {
-    if (onTwist(event)) {
-      host.toggleFolder(entry.path)
-      return
-    }
-    if (pick(event, entry)) return
-    void host.openRow(entry.path, { preview: true })
   }
   $effect(() => {
     const ul = list
@@ -525,100 +400,70 @@
       box.scrollTop = at
       where.refresh()
     }
-    const unheard = listenOver(box, onDragOver)
-    box.addEventListener('dragleave', offList)
-    box.addEventListener('drop', stopRolling)
-    box.addEventListener('dragend', stopRolling)
+    const heard = [
+      listenOver(box, onDragOver),
+      on(box, 'dragleave', offList),
+      on(box, 'drop', () => rollAt(null)),
+      on(box, 'dragend', () => rollAt(null)),
+    ]
     return () => {
       stop?.()
-      unheard()
-      box.removeEventListener('dragleave', offList)
-      box.removeEventListener('drop', stopRolling)
-      box.removeEventListener('dragend', stopRolling)
-      stopRolling()
+      for (const unheard of heard) unheard()
+      rollAt(null)
     }
   })
   let edgeAt: number | null = null
-  let rolling: number | null = null
-  function rollOn() {
+  let rolling = 0
+  function rollAt(at: number | null) {
+    edgeAt = at
+    cancelAnimationFrame(rolling)
+    if (at !== null) rolling = requestAnimationFrame(roll)
+  }
+  function roll() {
     const box = where.box
-    if (!box || edgeAt === null) {
-      rolling = null
-      return
-    }
+    if (!box || edgeAt === null) return
     const step = autoScrollBy(edgeAt, box.clientHeight, rowHeight, rowHeight / 2)
     if (step !== 0) box.scrollTop += step
-    rolling = requestAnimationFrame(rollOn)
+    rolling = requestAnimationFrame(roll)
   }
   function onDragOver(event: DragEvent) {
     const box = where.box
-    if (!box || !landing(event, shortcuts.platform)) return
-    edgeAt = event.clientY - box.getBoundingClientRect().top
-    rolling ??= requestAnimationFrame(rollOn)
+    if (box && landing(event, shortcuts.platform)) rollAt(event.clientY - box.getBoundingClientRect().top)
   }
   function offList(event: DragEvent) {
     const box = where.box
-    if (box && inside(box.getBoundingClientRect(), event.clientX, event.clientY)) return
-    stopRolling()
+    if (!box || !inside(box.getBoundingClientRect(), event.clientX, event.clientY)) rollAt(null)
   }
-  function stopRolling() {
-    edgeAt = null
-    if (rolling !== null) cancelAnimationFrame(rolling)
-    rolling = null
-  }
-  function blockMoved(was: string[], now: string[]): { at: number; rows: number } | null {
-    const grew = now.length - was.length
-    if (grew === 0) return null
-    const [fewer, more] = grew > 0 ? [was, now] : [now, was]
-    const many = Math.abs(grew)
-    let head = 0
-    while (head < fewer.length && fewer[head] === more[head]) head += 1
-    for (let rest = head; rest < fewer.length; rest++) {
-      if (fewer[rest] !== more[rest + many]) return null
-    }
-    return { at: head, rows: many }
-  }
-  let laid: { rows: FlatRow[]; ids: string[] } = { rows: [], ids: [] }
-  let sliding: number | null = null
-  function slide(twist: number, many: number, shutting: boolean, keep: FlatRow[]) {
-    if (sliding !== null) cancelAnimationFrame(sliding)
-    const ms = dur(FOLDING)
-    if (ms === 0) {
-      folding = null
-      return
-    }
-    const grow = (grown: number) => (folding = { fold: { at: twist, rows: many, grown }, keep: shutting ? keep : null })
-    const started = performance.now()
-    const step = (now: number) => {
-      const along = Math.min(1, (now - started) / ms)
-      if (along >= 1) {
-        sliding = null
-        folding = null
-        return
-      }
-      const eased = cubicOut(along)
-      grow(many * (shutting ? 1 - eased : eased))
-      sliding = requestAnimationFrame(step)
-    }
-    grow(shutting ? many : 0)
-    sliding = requestAnimationFrame(step)
-  }
+  let laid: Laid = { rows: [], ids: [] }
   $effect.pre(() => {
     const was = laid
     const now = { rows: live, ids: live.map((one) => rowIds.idOf(one.entry.path)) }
     laid = now
-    untrack(keepFocus)
-    if (twisted(blockMoved(was.ids, now.ids), was.rows, now.rows)) return
-    untrack(() => settleRows(was.ids, now.ids))
+    untrack(() => {
+      keepFocus()
+      if (!twisted(was, now)) settleRows(was.ids, now.ids)
+    })
   })
-  function twisted(moved: { at: number; rows: number } | null, before: FlatRow[], now: FlatRow[]): boolean {
-    if (!moved || moved.at < 1) return false
-    const opening = now.length > before.length
-    const twist = (opening ? now : before)[moved.at - 1]
-    if (!twist?.entry.is_dir) return false
-    if (host.isExpanded(twist.entry.path) !== opening) return false
-    if (heldRows(twist.entry, isOpen) !== moved.rows) return false
-    slide(moved.at - 1, moved.rows, !opening, before)
+  let sliding = 0
+  $effect(() => () => cancelAnimationFrame(sliding))
+  function twisted(was: Laid, now: Laid): boolean {
+    const opening = now.ids.length > was.ids.length
+    const [fewer, more] = opening ? [was, now] : [now, was]
+    const many = more.ids.length - fewer.ids.length
+    const from = many ? more.ids.findIndex((id, index) => id !== fewer.ids[index]) : 0
+    const twist = more.rows[from - 1]?.entry
+    if (!twist?.is_dir || host.isExpanded(twist.path) !== opening || heldRows(twist, isOpen) !== many) return false
+    if (fewer.ids.slice(from).some((id, index) => id !== more.ids[from + many + index])) return false
+    const keep = opening ? null : was.rows
+    const began = performance.now()
+    const step = () => {
+      const along = (performance.now() - began) / dur(FOLDING)
+      const grown = many * (opening ? cubicOut(along) : 1 - cubicOut(along))
+      folding = along < 1 ? { fold: { at: from - 1, rows: many, grown }, keep } : null
+      if (folding) sliding = requestAnimationFrame(step)
+    }
+    cancelAnimationFrame(sliding)
+    step()
     return true
   }
   function keepFocus() {
@@ -632,19 +477,11 @@
   }
   function settleRows(was: string[], now: string[]) {
     const box = where.box
-    if (!list || !box || folding !== null) return
-    if (carrying.length || workspace.arranged.dragging) return
-    if (!samePath(host.root, listed)) return
-    settle(was, now, { list, box, row: rowHeight, top: where.top, refresh: () => where.refresh() })
+    if (!list || !box || folding !== null || !samePath(host.root, listed)) return
+    const held = carrying.length || workspace.arranged.dragging ? carrying : null
+    settle(was, now, { list, box, held, row: rowHeight, top: where.top, refresh: () => where.refresh() })
   }
-  $effect(() => () => {
-    if (sliding !== null) cancelAnimationFrame(sliding)
-  })
-  function rowOfNote(note: string): number | null {
-    const own = at.get(note)
-    if (own !== undefined) return own
-    return at.get(folderOfNote([{ root: host.root ?? '' }], note) ?? '') ?? null
-  }
+  const rowOfNote = (note: string) => at.get(note) ?? at.get(folderOfNote([{ root: host.root ?? '' }], note) ?? '')
   const seenAs = (path: string | null) => ({ path, id: path === null ? undefined : rowIds.peek(path) })
   let seen: ReturnType<typeof seenAs> | null = null
   let listed = untrack(() => host.root)
@@ -663,38 +500,27 @@
     const was = seen
     seen = seenAs(note)
     if (!was || (was.id !== undefined && seen.id === was.id)) return
-    const index = note === null ? null : rowOfNote(note)
-    const row = index === null ? undefined : flat[index]
+    const index = note === null ? undefined : rowOfNote(note)
+    const row = flat[index ?? -1]
     if (!row || !host.isSelected(row.entry.path)) host.clearSelection()
-    if (index === null || untrack(() => inSight(index, rows))) return
+    if (index === undefined || untrack(() => inSight(index, rows))) return
     requestAnimationFrame(() => void reach(index))
   })
   $effect(() => {
     const asked = workspace.revealing
     if (asked === null) return
     const index = rowOfNote(asked)
-    if (index === null) return
+    if (index === undefined) return
     workspace.revealing = null
     void reach(index)
   })
-  let naming: string | null = null
   $effect(() => {
-    const path = workspace.naming?.path ?? null
-    if (path === naming) return
-    naming = path
-    if (path === null) return
-    const index = at.get(path)
-    if (index === undefined) return
-    void reach(index)
+    const index = naming === undefined ? undefined : untrack(() => at.get(naming))
+    if (index !== undefined) untrack(() => void reach(index))
   })
   function onFocus(event: FocusEvent) {
-    const from = event.target instanceof Element ? event.target.closest('.row') : null
-    const path = from instanceof HTMLElement ? (from.dataset.path ?? null) : null
-    const index = path === null ? undefined : at.get(path)
-    standing = index === undefined ? null : (ids[index] ?? null)
+    standing = ids[at.get(rowOn(event) ?? '') ?? -1] ?? null
     keyedOn = false
-    standingAt = index ?? -1
-    standingPath = path ?? ''
   }
   function movedOn() {
     if (!keyedOn || overlays.depth > 0) return
@@ -732,8 +558,11 @@
     rows: '.row',
     keyOf: walkKey,
     sideways,
-    open: openRow,
-    peek: peekRow,
+    open: (row) => openByKey(row),
+    peek: (row) => {
+      openByKey(row, { preview: true })
+      row.focus()
+    },
     menu: (row, to) => {
       keyedOn = true
       row.dispatchEvent(to)
@@ -741,7 +570,7 @@
     leave: leaveList,
     long: {
       count: () => flat.length,
-      indexOf: (row) => (row.dataset.path === undefined ? -1 : (pathAt(row.dataset.path) ?? -1)),
+      indexOf: (row) => at.get(row.dataset.path ?? '') ?? -1,
       labels: () => flat.map((one) => labelOf(one.entry)),
       reach,
     },
@@ -767,13 +596,12 @@
     style:height={cut < rowHeight ? `${cut}px` : undefined}
     role="none"
   >
-    {@render inner(one.row, one.index)}
+    {@render inner(one.row)}
   </li>
 {/snippet}
 
-{#snippet inner(one: FlatRow, index: number)}
-  {@const entry = one.entry}
-  {@const depth = one.depth}
+{#snippet inner(one: FlatRow)}
+  {@const { entry, depth } = one}
   {@const own = folderNote(entry)}
   {@const nested = own ? nestedIn(entry) : entry.children}
   {@const unwritten = entry.is_dir && !own}
@@ -816,20 +644,17 @@
       style:--level={depth}
       role="treeitem"
       aria-level={depth + 1}
-      aria-setsize={among[index]?.size}
-      aria-posinset={among[index]?.position}
+      aria-setsize={one.size}
+      aria-posinset={one.position}
       aria-selected={host.isSelected(entry.path)}
       aria-expanded={entry.is_dir ? standsOpen(entry, isOpen) : undefined}
       draggable={host.own}
-      onclick={(event) => openRowAt(event, entry)}
+      onclick={(event) => (onTwist(event) ? host.toggleFolder(entry.path) : pick(event, entry))}
       ondblclick={(event) => !onTwist(event) && tabAsk(event) === 'plain' && host.openRow(entry.path)}
       use:middleOpens={(event) => onTwist(event) || void host.openRow(entry.path, howFor(tabAsk(event)))}
       oncontextmenu={(event) => showRowMenu(event, entry, name)}
       use:longPress={(event) => showRowMenu(event, entry, name)}
-      ontouchstart={(event) => onRowTouchStart(event, entry)}
-      ontouchmove={(event) => lift?.touchMoved(event)}
-      ontouchend={endPress}
-      ontouchcancel={endPress}
+      use:touchLift={lifting(entry)}
       ondragstart={(event) => startDrag(event, entry.path)}
       ondragend={endDrag}
       use:dropOver={(event) => overRow(event, entry)}
@@ -886,17 +711,12 @@
     opacity: 0.35;
   }
   :global(.row.carried) {
-    position: fixed;
-    z-index: var(--z-carried);
-    pointer-events: none;
     border-radius: var(--radius-sm);
     background: var(--surface);
     box-shadow: var(--shadow-md, 0 6px 16px rgb(0 0 0 / 0.22));
     opacity: 0.95;
   }
-  .row.is-left-out {
-    opacity: 0.5;
-  }
+  .row.is-left-out,
   .row.is-cut {
     opacity: 0.5;
   }

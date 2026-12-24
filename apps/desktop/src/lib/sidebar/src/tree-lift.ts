@@ -1,29 +1,23 @@
 import type { Entry } from '@orden/contracts'
 import { tick } from 'svelte'
-import { dropTarget, entryAt, shownNames, targetFor } from '../../tree/src/api'
+import { dropTarget, entryAt, landsIn, shownNames, targetFor } from '../../tree/src/api'
 import { dur, folderOf, nameOf } from '../../platform/src/api'
 import { spaceDropping } from '../../tab-strip/src/api'
-import { carryThumb } from '../../ui-kit/src/api'
 import { placedBeside, stepped, trimmed } from './tree-arranging'
 import { workspace } from '../../workspace/src/api'
 
 type Band = 'before' | 'on' | 'after'
 const EDGE = 0.25
-const SLIDING = 180
-const HOLD_TO_LIFT = 250
-const LIFT_SLOP = 8
+const ARRIVING = 180
 const DWELL = 400
 let drop: Awaited<ReturnType<typeof spaceDropping>> | null = null
 void spaceDropping().then((one) => (drop = one))
 export interface Held {
   rows: () => Iterable<HTMLElement>
-  places: () => Map<string, number>
   entryFor: (path: string) => Entry | null
   carrying: () => readonly string[]
-  carry: (paths: readonly string[]) => void
   edge: (at: number | null) => void
   box: () => HTMLElement | null
-  takes: (entry: Entry, into: string) => boolean
 }
 function bandOf(along: number): Band {
   if (along < EDGE) return 'before'
@@ -39,32 +33,9 @@ function alongIn(row: Element, y: number): number {
 }
 export const aimed = (row: Element, y: number, entry: Entry): string =>
   aimFor(entry.path, entry.is_dir, alongIn(row, y), entry.is_dir && workspace.isExpanded(entry.path))
-export function slides(
-  was: ReadonlyMap<string, number>,
-  now: ReadonlyMap<string, number>,
-  carried: readonly string[] = [],
-): Map<string, number> {
-  return new Map(
-    [...now].flatMap(([path, here]) => {
-      const before = was.get(path)
-      return carried.includes(path) || before === undefined || before === here ? [] : [[path, before - here] as const]
-    }),
-  )
-}
-const sliding = () => ({ duration: dur(SLIDING), easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)' })
-export async function slideInto(held: Held, was: Map<string, number>): Promise<void> {
-  if (dur(SLIDING) === 0) return
+export async function arrive(held: Held, was: ReadonlySet<string>): Promise<void> {
+  if (dur(ARRIVING) === 0) return
   await tick()
-  const moving = slides(was, held.places(), held.carrying())
-  for (const row of held.rows()) {
-    const from = moving.get(row.dataset.path ?? '')
-    if (from === undefined) continue
-    row.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], sliding())
-  }
-}
-export async function arrive(held: Held, was: Map<string, number>): Promise<void> {
-  if (dur(SLIDING) === 0) return
-  await slideInto(held, was)
   for (const row of held.rows()) {
     if (was.has(row.dataset.path ?? '')) continue
     row.animate(
@@ -72,7 +43,7 @@ export async function arrive(held: Held, was: Map<string, number>): Promise<void
         { opacity: 0, transform: 'translateX(-6px)' },
         { opacity: 1, transform: 'none' },
       ],
-      sliding(),
+      { duration: dur(ARRIVING), easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)' },
     )
   }
 }
@@ -112,24 +83,37 @@ export function moveInOrder(path: string, by: number): boolean {
   workspace.arranged.set(folder, trimmed(children, moved))
   return true
 }
-let ghost: HTMLElement | null = null
-let ghostFrom = 0
-let holding: ReturnType<typeof setTimeout> | null = null
-let heldAt = { x: 0, y: 0 }
 let dwelling: ReturnType<typeof setTimeout> | null = null
 let dwellOn: string | null = null
-export function aimAt(held: Held, row: HTMLElement, y: number, entry: Entry): boolean {
+function besideOf(held: Held, row: HTMLElement, y: number, entry: Entry): boolean {
   const carrying = held.carrying()
   if (!carrying.length) return false
   if (workspace.arranged.dragging && carrying.includes(entry.path)) return true
   const band = bandOf(alongIn(row, y))
-  if (band === 'on') return false
-  const was = held.places()
-  if (!showArrange(carrying, entry.path, band === 'after')) return false
-  void slideInto(held, was)
+  return band !== 'on' && showArrange(carrying, entry.path, band === 'after')
+}
+export interface Over {
+  how: 'move' | 'copy'
+  paths: readonly string[]
+  ordering: boolean
+}
+export function aimOver(held: Held, row: HTMLElement, y: number, entry: Entry, over: Over): boolean {
+  if (over.ordering && besideOf(held, row, y, entry)) {
+    aimNowhere()
+    return true
+  }
+  const into = aimed(row, y, entry)
+  if (over.paths.includes(entry.path) || (over.paths.length && !landsIn(over.paths, into, over.how))) return false
+  workspace.arranged.unshow()
+  dropTarget.over(into)
+  dwellOver(entry.path, entry.is_dir)
   return true
 }
-export function dwellOver(path: string | null, folder: boolean): void {
+export function aimNowhere(): void {
+  dropTarget.clear()
+  dwellOver(null, false)
+}
+function dwellOver(path: string | null, folder: boolean): void {
   if (path === dwellOn) return
   dwellOn = path
   if (dwelling !== null) clearTimeout(dwelling)
@@ -140,110 +124,29 @@ export function dwellOver(path: string | null, folder: boolean): void {
     if (dwellOn === path) workspace.device.expand(path)
   }, DWELL)
 }
-export function slideBack(held: Held): void {
-  if (!workspace.arranged.dragging) return
-  const was = held.places()
+export function letGo(): void {
+  drop?.leftSpaces()
+  aimNowhere()
   workspace.arranged.unshow()
-  void slideInto(held, was)
 }
-export function letGo(held: Held): void {
-  slideBack(held)
-  dwellOver(null, false)
-  held.carry([])
-}
-function lift(held: Held, row: HTMLElement, entry: Entry) {
-  holding = null
-  carryThumb(true)
-  held.carry(workspace.dragPayload(entry.path))
-  const box = row.getBoundingClientRect()
-  const copy = row.cloneNode(true)
-  if (!(copy instanceof HTMLElement)) return
-  copy.classList.add('carried')
-  copy.dataset.covers = ''
-  Object.assign(copy.style, { width: `${box.width}px`, left: `${box.left}px`, top: `${box.top}px` })
-  copy.setAttribute('aria-hidden', 'true')
-  document.body.append(copy)
-  ghost = copy
-  ghostFrom = heldAt.y
-  const heard: [string, (event: Event) => void, AddEventListenerOptions?][] = [
-    ['touchmove', (event) => onLiftMove(held, event as TouchEvent), { passive: false }],
-    ['touchend', (event) => onLiftEnd(held, event as TouchEvent)],
-    ['touchcancel', () => dropLift(held)],
-    ['keydown', (event) => onLiftKey(held, event as KeyboardEvent)],
-  ]
-  for (const [type, run, how] of heard) window.addEventListener(type, run, how)
-  stopping = () => {
-    for (const [type, run] of heard) window.removeEventListener(type, run)
-  }
-}
-let stopping: (() => void) | null = null
-export function touchHeld(held: Held, at: { x: number; y: number }, row: HTMLElement, entry: Entry): void {
-  if (ghost) return
-  heldAt = at
-  holding = setTimeout(() => lift(held, row, entry), HOLD_TO_LIFT)
-}
-export function touchMoved(event: TouchEvent): void {
-  const touch = event.touches[0]
-  if (!touch || holding === null) return
-  const strayed = Math.abs(touch.clientX - heldAt.x) > LIFT_SLOP || Math.abs(touch.clientY - heldAt.y) > LIFT_SLOP
-  if (strayed) cancelHold()
-}
-export function cancelHold(): void {
-  if (holding !== null) clearTimeout(holding)
-  holding = null
-}
-function onLiftMove(held: Held, event: TouchEvent) {
-  const touch = event.touches[0]
-  if (!ghost || !touch) return
-  if (event.cancelable) event.preventDefault()
-  ghost.style.transform = `translateY(${touch.clientY - ghostFrom}px) scale(1.03)`
-  if (drop?.overSpaces({ paths: held.carrying() }, { x: touch.clientX, y: touch.clientY })) {
-    slideBack(held)
-    dropTarget.clear()
-    dwellOver(null, false)
+export function liftedOver(held: Held, x: number, y: number, under: Element | null): void {
+  const paths = held.carrying()
+  if (drop?.overSpaces({ paths }, { x, y })) {
+    workspace.arranged.unshow()
+    aimNowhere()
     return
   }
   const box = held.box()
-  if (box) held.edge(touch.clientY - box.getBoundingClientRect().top)
-  const row = document.elementFromPoint(touch.clientX, touch.clientY)?.closest<HTMLElement>('.row[data-path]')
+  if (box) held.edge(y - box.getBoundingClientRect().top)
+  const row = under?.closest<HTMLElement>('.row[data-path]')
   const entry = held.entryFor(row?.dataset.path ?? '')
-  const into = row && entry && !aimAt(held, row, touch.clientY, entry) ? aimed(row, touch.clientY, entry) : null
-  if (!entry || into === null || !held.takes(entry, into)) {
-    dropTarget.clear()
-    dwellOver(null, false)
-    return
-  }
-  slideBack(held)
-  dropTarget.over(into)
-  dwellOver(entry.path, entry.is_dir)
+  if (!row || !entry || !aimOver(held, row, y, entry, { how: 'move', paths, ordering: true })) aimNowhere()
 }
-function onLiftEnd(held: Held, event: TouchEvent) {
-  if (event.cancelable) event.preventDefault()
+export function liftLanded(held: Held): void {
   const landed = workspace.arranged.dragging
   const folder = dropTarget.folder
   const paths = [...held.carrying()]
   if (landed) workspace.arranged.drop()
-  if (!landed && drop?.droppedOnSpace({ paths })) {
-    dropLift(held)
-    return
-  }
-  dropLift(held)
-  if (!landed && folder && paths.length) void workspace.moveMany(paths, folder)
-}
-function onLiftKey(held: Held, event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
-  event.preventDefault()
-  dropLift(held)
-}
-export function dropLift(held: Held): void {
-  if (ghost) carryThumb(false)
-  ghost?.remove()
-  ghost = null
-  cancelHold()
-  drop?.leftSpaces()
-  dropTarget.clear()
-  letGo(held)
-  held.edge(null)
-  stopping?.()
-  stopping = null
+  const onSpace = !landed && (drop?.droppedOnSpace({ paths }) ?? false)
+  if (!landed && !onSpace && folder && paths.length) void workspace.moveMany(paths, folder)
 }
