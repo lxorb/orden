@@ -1,49 +1,35 @@
-import { COS, N, restingOf, SIN } from './bubble'
 import type { Box } from './layout'
 
 export type Outline = Float64Array
-const at = (o: Outline, i: number) => o[((i % N) + N) % N] ?? 0
-export function boxOutline(box: Box): Outline {
+export const N = 120
+export const TAU = 2 * Math.PI
+export const WAYS = Array.from({ length: N }, (_, i) => [Math.cos((i / N) * TAU), Math.sin((i / N) * TAU)] as const)
+export const at = (o: Outline, i: number): number => o[((i % N) + N) % N] ?? 0
+export function outlined(far: (x: number, y: number, i: number) => number): Outline {
   const out = new Float64Array(N)
-  for (let i = 0; i < N; i++) {
-    const c = COS[i] ?? 0
-    const s = SIN[i] ?? 0
-    out[i] = Math.max(box.x * c, (box.x + box.w) * c) + Math.max(box.y * s, (box.y + box.h) * s)
-  }
+  WAYS.forEach(([x, y], i) => (out[i] = far(x, y, i)))
   return out
 }
-function joined(...all: readonly (Outline | null)[]): Outline | null {
-  const some = all.filter((one): one is Outline => one !== null)
-  if (!some.length) return null
-  return Float64Array.from({ length: N }, (_, i) =>
-    some.map((one) => at(one, i)).reduce((high, one) => Math.max(high, one), -Infinity),
-  )
+export const boxOutline = (box: Box): Outline =>
+  outlined((x, y) => Math.max(box.x * x, (box.x + box.w) * x) + Math.max(box.y * y, (box.y + box.h) * y))
+export function joined(all: readonly Outline[]): Outline {
+  const out = new Float64Array(N).fill(-Infinity)
+  for (const one of all) one.forEach((far, i) => (out[i] = Math.max(at(out, i), far)))
+  return out
 }
-export function outlineOf(boxes: readonly Box[], above = 0, wide = 0): Outline | null {
-  const bubble = restingOf(boxes)
-  if (!bubble || above <= 0) return bubble
-  const top = -at(bubble, (3 * N) / 4)
-  const middle = (at(bubble, 0) - at(bubble, N / 2)) / 2
-  const name = { x: middle - wide / 2, y: top - above, w: wide, h: above }
-  return joined(bubble, boxOutline(name))
-}
-export const moved = (o: Outline, x: number, y: number): Outline =>
-  Float64Array.from(o, (one, i) => one + x * (COS[i] ?? 0) + y * (SIN[i] ?? 0))
+export const moved = (o: Outline, dx: number, dy: number): Outline => outlined((x, y, i) => at(o, i) + dx * x + dy * y)
 export function gapOf(a: Outline, b: Outline): number {
-  let widest = Number.NEGATIVE_INFINITY
+  let widest = -Infinity
   for (let i = 0; i < N; i++) widest = Math.max(widest, -at(b, i + N / 2) - at(a, i))
   return widest
 }
 export function boundsOf(o: Outline): Box {
-  const left = -at(o, N / 2)
-  const top = -at(o, (3 * N) / 4)
+  const [left, top] = [-at(o, N / 2), -at(o, (3 * N) / 4)]
   return { x: left, y: top, w: at(o, 0) - left, h: at(o, N / 4) - top }
 }
 export function middleOf(o: Outline): { x: number; y: number } {
   const box = boundsOf(o)
   return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
 }
-export function holds(o: Outline, x: number, y: number): boolean {
-  for (let i = 0; i < N; i++) if (x * (COS[i] ?? 0) + y * (SIN[i] ?? 0) > at(o, i)) return false
-  return true
-}
+export const holds = (o: Outline, px: number, py: number): boolean =>
+  WAYS.every(([x, y], i) => px * x + py * y <= at(o, i))

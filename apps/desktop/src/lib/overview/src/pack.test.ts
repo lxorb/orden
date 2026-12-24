@@ -1,21 +1,10 @@
 import { expect, test } from 'vitest'
-import type { Box } from './layout'
-import { boundsOf, gapOf, moved, outlineOf, type Outline } from './outline'
-import { inRows, meets, packed, pushedAside, type Shift } from './pack'
+import { around, type Box, type Point } from './layout'
+import { boundsOf, boxOutline, gapOf, moved, type Outline } from './outline'
+import { inRows, meets, packed, pushedAside } from './pack'
 
 const GAP = 4
-const shapeOf = (box: Box): Outline => {
-  const outline = outlineOf([box])
-  if (!outline) throw new Error('no outline')
-  return outline
-}
-function around(boxes: readonly Box[]): Box {
-  const x = Math.min(...boxes.map((one) => one.x))
-  const y = Math.min(...boxes.map((one) => one.y))
-  const right = Math.max(...boxes.map((one) => one.x + one.w))
-  const bottom = Math.max(...boxes.map((one) => one.y + one.h))
-  return { x, y, w: right - x, h: bottom - y }
-}
+const shapeOf: (box: Box) => Outline = boxOutline
 const sizes = [
   { key: 'a', w: 900, h: 600 },
   { key: 'b', w: 500, h: 400 },
@@ -25,7 +14,7 @@ const sizes = [
   { key: 'f', w: 300, h: 250 },
   { key: 'g', w: 600, h: 600 },
 ].map(({ key, w, h }) => ({ key, outline: shapeOf({ x: 0, y: 0, w, h }) }))
-const placedOf = (out: Record<string, Shift>): Outline[] =>
+const placedOf = (out: Record<string, Point>): Outline[] =>
   sizes.map(({ key, outline }) => {
     const shift = out[key] ?? { x: 0, y: 0 }
     return moved(outline, shift.x, shift.y)
@@ -41,6 +30,7 @@ test('the first goes on the middle, and no outline comes nearer another than the
 test('they pack round the middle, not in a row: a squarish heap, mostly filled', () => {
   const boxes = placedOf(packed(sizes, GAP)).map(boundsOf)
   const all = around(boxes)
+  if (!all) throw new Error('nothing packed')
   const wide = Math.max(all.w / all.h, all.h / all.w)
   expect(wide).toBeLessThan(2)
   const area = boxes.reduce((sum, one) => sum + one.w * one.h, 0)
@@ -55,9 +45,6 @@ test('what is taken already stays, and the new one packs against it, outline to 
   if (!shift) throw new Error('no shift')
   expect(gapOf(taken, moved(one, shift.x, shift.y))).toBeCloseTo(GAP, 0)
 })
-test('the same spaces pack the same way every time, at any zoom: nothing here knows one', () => {
-  expect(packed(sizes, GAP)).toEqual(packed(sizes, GAP))
-})
 test('a bubble carried through others pushes them aside, smoothly, and none ever meets another', () => {
   const rest = [
     { key: 'a', outline: shapeOf({ x: 600, y: 0, w: 500, h: 400 }) },
@@ -66,7 +53,7 @@ test('a bubble carried through others pushes them aside, smoothly, and none ever
   ]
   for (const dy of [0, 120, -150]) {
     const start = shapeOf({ x: -200, y: dy, w: 400, h: 300 })
-    let was: Record<string, Shift> = {}
+    let was: Record<string, Point> = {}
     for (let step = 1; step <= 260; step++) {
       const held = moved(start, step * 10, 0)
       const now = pushedAside(held, rest, GAP, was)

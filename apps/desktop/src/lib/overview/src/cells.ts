@@ -1,5 +1,6 @@
-import { grownOf } from './bubble'
+import { restingOf } from './bubble'
 import type { Box } from './layout'
+import { boundsOf } from './outline'
 
 export interface Cell {
   key: string
@@ -10,20 +11,17 @@ const HOLD = 24
 function from(box: Box, x: number, y: number): number {
   const dx = Math.max(box.x - x, x - (box.x + box.w))
   const dy = Math.max(box.y - y, y - (box.y + box.h))
-  if (dx <= 0 && dy <= 0) return Math.max(dx, dy)
-  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0))
+  return dx <= 0 && dy <= 0 ? Math.max(dx, dy) : Math.hypot(Math.max(dx, 0), Math.max(dy, 0))
 }
 export function cellAt(cells: readonly Cell[], now: string, x: number, y: number, zoom = 1): string {
-  const reach = REACH / zoom
-  const hold = HOLD / zoom
   let best = now
-  let nearest = Number.POSITIVE_INFINITY
-  for (const cell of cells) {
-    if (from(grownOf(cell.box), x, y) > reach) continue
-    const far = from(cell.box, x, y)
-    const counted = far <= 0 ? (cell.key === now ? -Infinity : far - 1e9) : far - (cell.key === now ? hold : 0)
+  let nearest = Infinity
+  for (const { key, box } of cells) {
+    if (from(boundsOf(restingOf([box])), x, y) > REACH / zoom) continue
+    const far = from(box, x, y)
+    const counted = far <= 0 ? (key === now ? -Infinity : far - 1e9) : far - (key === now ? HOLD / zoom : 0)
     if (counted < nearest) {
-      best = cell.key
+      best = key
       nearest = counted
     }
   }

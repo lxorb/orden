@@ -266,7 +266,7 @@ export const notchedWheel = (turn: { deltaY: number; deltaMode?: number }): bool
   (turn.deltaMode ?? 0) !== 0 || (Math.abs(turn.deltaY) >= 50 && Number.isInteger(turn.deltaY))
 export const wheelEase = (turn: { deltaY: number; deltaMode?: number }): number =>
   notchedWheel(turn) ? ZOOM_EASE : ZOOM_FOLLOW
-export function glidedScale(from: number, to: number, seconds: number, ease = ZOOM_EASE): number {
+function glidedScale(from: number, to: number, seconds: number, ease = ZOOM_EASE): number {
   const gap = Math.log(to / from)
   if (Math.abs(gap) < THERE) return to
   return from * Math.exp(gap * (1 - Math.exp(-Math.max(0, seconds) / ease)))

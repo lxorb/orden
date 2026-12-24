@@ -49,44 +49,28 @@ const held = heldDatabase(NAME, 2, (request, oldVersion) => {
   if (oldVersion < 1) request.result.createObjectStore(STORE)
   else request.transaction?.objectStore(STORE).delete(IDBKeyRange.bound('web:', 'web:\uffff'))
 })
-const asked = <T>(mode: IDBTransactionMode, ask: (store: IDBObjectStore) => IDBRequest<T>) =>
-  within(held, STORE, mode, (tx) => ask(tx.objectStore(STORE)))
+const change = (ask: (store: IDBObjectStore) => IDBRequest): Promise<void> =>
+  within(held, STORE, 'readwrite', (tx) => ask(tx.objectStore(STORE))).then(
+    () => undefined,
+    () => undefined,
+  )
 export async function upgradeFaces(): Promise<void> {
   await held.transaction(STORE).catch(() => undefined)
 }
-export async function readFaces(): Promise<[string, Face][]> {
-  try {
-    const [keys, values] = await within(held, STORE, 'readonly', (tx) => {
-      const store = tx.objectStore(STORE)
-      const [names, faces] = [store.getAllKeys(), store.getAll()]
-      return {
-        get result(): [IDBValidKey[], unknown[]] {
-          return [names.result, faces.result]
-        },
-      }
-    })
-    const out: [string, Face][] = []
-    keys.forEach((key, index) => {
-      const value = values[index]
-      if (typeof key === 'string' && isFace(value)) out.push([key, value])
-    })
-    return out
-  } catch {
-    return []
-  }
-}
-export async function writeFace(key: string, face: Face): Promise<void> {
-  try {
-    await asked('readwrite', (store) => store.put(face, key))
-  } catch {
-    // Not kept: the window shows what it would have without it.
-  }
-}
-export async function forgetFaces(keys: readonly string[]): Promise<void> {
-  if (!keys.length) return
-  try {
-    await Promise.all(keys.map((key) => asked('readwrite', (store) => store.delete(key))))
-  } catch {
-    // Nothing kept is what was asked for.
-  }
-}
+export const readFaces = (): Promise<[string, Face][]> =>
+  within(held, STORE, 'readonly', (tx) => {
+    const store = tx.objectStore(STORE)
+    const [names, faces] = [store.getAllKeys(), store.getAll()]
+    return {
+      get result(): [string, Face][] {
+        const values: unknown[] = faces.result
+        return names.result.flatMap((name, at) => {
+          const face = values[at]
+          return typeof name === 'string' && isFace(face) ? [[name, face]] : []
+        })
+      },
+    }
+  }).catch(() => [])
+export const writeFace = (key: string, face: Face): Promise<void> => change((store) => store.put(face, key))
+export const forgetFaces = (keys: readonly string[]): Promise<unknown> =>
+  Promise.all(keys.map((key) => change((store) => store.delete(key))))
