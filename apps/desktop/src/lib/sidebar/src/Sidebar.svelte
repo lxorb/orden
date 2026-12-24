@@ -36,6 +36,7 @@
   import { alone, swipeOpens, dropOnList, workspace, agentMarks, pullable } from '../../workspace/src/api'
   import { type Component, onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
+  import { on } from 'svelte/events'
   import { landsIn, dropTarget } from '../../tree/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { searching, sidebarPart } from '@orden/contracts'
@@ -88,12 +89,9 @@
     outlineCode = kit
     return [Outline, kit] as const
   })
-  const rootDrop = $derived.by(() => {
-    const root = workspace.activeSpace?.root
-    return root !== undefined && dropTarget.lit(root)
-  })
+  const root = $derived(workspace.activeSpace?.root)
+  const writes = $derived(hiddenKinds.offers('note') && canWriteAt(root ?? ''))
   function overRoot(event: DragEvent) {
-    const root = workspace.activeSpace?.root
     const how = landing(event, shortcuts.platform)
     if (!how || !root) return
     const paths = carried()
@@ -105,7 +103,6 @@
   function dropOnRoot(event: DragEvent) {
     event.preventDefault()
     dropTarget.clear()
-    const root = workspace.activeSpace?.root
     if (root) dropOnList(event, root)
   }
   const HOLD_MARK = 'M4.6 2h4M6.6 2v3.2M4 5.2h5.2M6.6 5.2v5.6'
@@ -121,8 +118,9 @@
   const offered = (id: Panel) =>
     workspace.fills(id) && (id !== 'chats' || chatsShownIn()) && (id !== 'time' || timeOn())
   const open = $derived(padHere ? workspace.rightShows !== null : workspace.openOn(side) !== null)
-  const showing = $derived.by((): Panel | 'scratchpad' => {
-    if (side === 'right' && padHere && pad?.open?.()) return 'scratchpad'
+  type Shown = Panel | 'scratchpad'
+  const showing = $derived.by((): Shown => {
+    if (padHere && pad?.open?.()) return 'scratchpad'
     const open = workspace.openOn(side)
     const chosen = open ?? (side === 'right' ? workspace.nextRight : workspace.lastLeft) ?? 'tree'
     const twin = !open && workspace.openOn(side === 'left' ? 'right' : 'left') === chosen
@@ -139,12 +137,8 @@
   const peek = $derived(side === 'left' && shut && edgePeek.out)
   let floating = $state(false)
   $effect(() => {
-    if (peek) {
-      floating = true
-      return
-    }
-    if (!shut) {
-      floating = false
+    if (peek || !shut) {
+      floating = peek
       return
     }
     if (!untrack(() => floating)) return
@@ -178,23 +172,18 @@
         return carrying || typing || overlays.depth > 1
       },
     })
-    const moved = (event: PointerEvent) => edgePeek.moved(event)
-    const out = (event: MouseEvent) => {
-      if (event.relatedTarget === null) edgePeek.away()
-    }
-    const carried = (event: DragEvent) => {
+    const dragged = (event: DragEvent) => {
       carrying = event.type === 'dragstart' && !!aside?.contains(event.target as Node)
     }
-    window.addEventListener('pointermove', moved, { passive: true })
-    document.addEventListener('mouseout', out)
-    window.addEventListener('dragstart', carried, true)
-    window.addEventListener('dragend', carried, true)
+    const heard = [
+      stop,
+      on(window, 'pointermove', (event) => edgePeek.moved(event), { passive: true }),
+      on(document, 'mouseout', (event) => event.relatedTarget === null && edgePeek.away()),
+      on(window, 'dragstart', dragged, { capture: true }),
+      on(window, 'dragend', dragged, { capture: true }),
+    ]
     return () => {
-      stop()
-      window.removeEventListener('pointermove', moved)
-      document.removeEventListener('mouseout', out)
-      window.removeEventListener('dragstart', carried, true)
-      window.removeEventListener('dragend', carried, true)
+      for (const unheard of heard) unheard()
     }
   })
   $effect(() =>
@@ -225,7 +214,12 @@
     moving = false
     if (event.type === 'transitionend') letPanes(workspace.panes, side)
   }
-  const PANELS: { id: Panel; label: string; path: string }[] = [
+  interface Tab {
+    id: Shown
+    label: string
+    path: string
+  }
+  const PANELS: (Tab & { id: Panel })[] = [
     { id: 'tree', label: 'Files', path: FILES_MARK },
     { id: 'outline', label: 'Outline', path: OUTLINE_MARK },
     { id: 'tasks', label: 'Todos', path: TASKS_MARK },
@@ -234,26 +228,23 @@
     { id: 'links', label: 'Links', path: LINKS_MARK },
     { id: 'ask', label: 'Ask', path: ASK_MARK },
   ]
+  const PARTS: Partial<Record<Shown, typeof tasksPanel>> = {
+    tasks: tasksPanel,
+    chats: chatsPanel,
+    time: timePanel,
+    ask: askPanel,
+  }
   $effect(() => {
     ask?.spaces?.(workspace.spaces.map((one) => one.id))
   })
-  const mine = $derived.by(() => {
-    const held = workspace.panelsOn(
-      side,
-      PANELS.map((one) => one.id),
-    )
-    const pads: { id: Panel | 'scratchpad'; label: string; path: string }[] = padHere
-      ? [{ id: 'scratchpad', label: 'Scratchpad', path: SCRATCHPAD_MARK }]
-      : []
-    const panelsHere: { id: Panel | 'scratchpad'; label: string; path: string }[] = held.flatMap((id) =>
-      PANELS.filter((one) => one.id === id && offered(id)),
-    )
-    return [...panelsHere, ...pads]
+  const mine = $derived.by((): Tab[] => {
+    const ids = PANELS.map((one) => one.id)
+    const here = workspace.panelsOn(side, ids).flatMap((id) => PANELS.filter((one) => one.id === id && offered(id)))
+    return padHere ? [...here, { id: 'scratchpad', label: 'Scratchpad', path: SCRATCHPAD_MARK }] : here
   })
-  const commandOf = (id: Panel | 'scratchpad') => `app.${id === 'tree' ? 'files' : id}`
-  let firstPress: Panel | 'scratchpad' | null = null
-  const choose = (id: Panel | 'scratchpad') =>
-    id === 'scratchpad' ? workspace.showRight('scratchpad') : workspace.showPanel(id)
+  const commandOf = (id: Shown) => `app.${id === 'tree' ? 'files' : id}`
+  let firstPress: Shown | null = null
+  const choose = (id: Shown) => (id === 'scratchpad' ? workspace.showRight('scratchpad') : workspace.showPanel(id))
   let rowWidth = $state(0)
   let toolsWidth = $state(0)
   let tabLeast = $state(0)
@@ -293,7 +284,7 @@
   const listing = $derived(workspace.shownTree)
   let marksListed = $state(false)
   let archived = $state(false)
-  function showTabMenu(event: MouseEvent, id: Panel | 'scratchpad', label: string) {
+  function showTabMenu(event: MouseEvent, id: Shown, label: string) {
     if (id === 'scratchpad') return
     event.preventDefault()
     const making = id === 'tree' ? rowMenus().then((one) => one.newFileRows()) : sidebarPart(id)?.menu?.()
@@ -357,14 +348,13 @@
     return all.filter((one) => !!one)
   })
   const picking = $derived(!phoneTabs && mine.length > 1)
-  let headingWords = $state<(text: string) => string>()
+  let headingName = $state.raw((text: string) => text)
   onMount(() => {
     import('@orden/markdown/escapes').then(
-      (one) => (headingWords = one.headingWords),
+      (one) => (headingName = one.headingWords),
       () => undefined,
     )
   })
-  const headingName = (text: string): string => headingWords?.(text) ?? text
   const place = $derived(workspace.shownSpaces.findIndex((one) => one.id === workspace.activeSpaceId))
   let stack = $state<HTMLElement>()
   let stood = untrack(() => ({ space: workspace.activeSpaceId, place }))
@@ -385,7 +375,7 @@
       ],
       { duration: dur(220), easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)' },
     )
-  let kept: (Panel | 'scratchpad')[] = []
+  let kept: Shown[] = []
   const opened = $derived.by(() => (kept = kept.includes(showing) ? kept : [...kept, showing]))
   function keeps(node: HTMLElement, on: boolean) {
     let top = 0
@@ -614,7 +604,7 @@
               {#if marksListed || (workspace.archive.any && archived)}
                 <div class="orden-section">
                   Workspace
-                  {#if !phoneTabs && hiddenKinds.offers('note') && canWriteAt(workspace.activeSpace?.root ?? '')}
+                  {#if !phoneTabs && writes}
                     <button
                       class="orden-glyph is-add"
                       aria-label="New note"
@@ -629,7 +619,7 @@
               {/if}
               <Tree tree={listing} />
 
-              {#if !workspace.files.length && !arriving.coming.size && hiddenKinds.offers('note') && canWriteAt(workspace.activeSpace?.root ?? '')}
+              {#if !workspace.files.length && !arriving.coming.size && writes}
                 {#if phoneTabs}
                   {#await quietly(mascot()) then { Mascot }}
                     <div class="bare"><Mascot mood="bored" size={40} /><span>No notes yet</span></div>
@@ -655,7 +645,7 @@
               <div
                 class="rest"
                 data-space-rest
-                class:dropping={rootDrop}
+                class:dropping={root !== undefined && dropTarget.lit(root)}
                 oncontextmenu={showSpaceMenu}
                 use:longPress={showSpaceMenu}
                 onclick={() => workspace.leaveNaming()}
@@ -676,14 +666,6 @@
                 <Unloaded />
               {/await}
             {/if}
-          {:else if id === 'tasks'}
-            {@render part(tasksPanel, {})}
-          {:else if id === 'chats' && chatsOn()}
-            {@render part(chatsPanel, {})}
-          {:else if id === 'time'}
-            {@render part(timePanel, {})}
-          {:else if id === 'ask'}
-            {@render part(askPanel, {})}
           {:else if id === 'links'}
             {#await linksPanel() then Links}
               <Links {ongoto} graph={graphing.on} {depth} onlist={() => graphing.set(false)} />
@@ -698,6 +680,8 @@
             {/await}
           {:else if id === 'search'}
             {@render part(searchPanel, { ongoto })}
+          {:else if PARTS[id] && (id !== 'chats' || chatsOn())}
+            {@render part(PARTS[id], {})}
           {/if}
         </div>
       {/each}
@@ -896,10 +880,6 @@
   .switch .orden-segmented button svg {
     flex: none;
   }
-  .tools {
-    flex: none;
-    margin-inline-start: auto;
-  }
   .head .tools:has(button) ~ :global(.coming) {
     display: none;
   }
@@ -916,6 +896,8 @@
     white-space: nowrap;
   }
   .tools {
+    flex: none;
+    margin-inline-start: auto;
     display: flex;
     align-items: stretch;
     gap: 2px;
@@ -987,14 +969,12 @@
       border-color var(--dur-base) var(--ease-out),
       color var(--dur-base) var(--ease-out);
   }
-  .empty:hover {
+  .empty:is(:hover, :active) {
     border-color: var(--accent);
     color: var(--accent);
   }
   .empty:active {
-    border-color: var(--accent);
     background: var(--accent-soft);
-    color: var(--accent);
   }
   svg {
     fill: none;

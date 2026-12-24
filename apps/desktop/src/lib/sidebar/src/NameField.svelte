@@ -1,10 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { hang } from '../../ui-kit/src/api'
-  import { dur, fly } from '../../platform/src/api'
-  import { faultSaid, nameFault, nameToCommit } from '../../platform/src/api'
-  import { caretAtEnd, selectAll, selectStem } from '../../ui-kit/src/api'
+  import { caretAtEnd, hang, selectAll, selectStem } from '../../ui-kit/src/api'
+  import { dur, faultSaid, fly, nameFault, nameToCommit } from '../../platform/src/api'
   import { type Naming, workspace } from '../../workspace/src/api'
 
   interface Props {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
-  import type { Bookmark, Entry, OpenHow } from '@orden/contracts'
+  import type { Bookmark, Entry, FileMark as Mark, OpenHow } from '@orden/contracts'
   import {
     carried,
     carriedNothing,
@@ -13,24 +13,21 @@
     longPress,
     menu,
     type MenuEntry,
+    readIcon,
     roving,
     SEARCH_MARK,
   } from '../../ui-kit/src/api'
   import { onMount } from 'svelte'
   import { flip } from 'svelte/animate'
   import { cubicOut } from 'svelte/easing'
+  import { on } from 'svelte/events'
   import { door } from '@orden/markdown/door'
   import { isBaseTarget } from '@orden/markdown/links'
-  import BookmarkTile from './BookmarkTile.svelte'
-  import { fileMark } from '../../marks/src/api'
-  import type { FileMark as Mark } from '@orden/contracts'
-  import { FileMark } from '../../marks/src/api'
+  import { chosenIcon, faceOf, FileMark, fileMark, initialOf } from '../../marks/src/api'
   import { folderNote } from '../../tree/src/api'
   import { bookmarkEntry, iconEntries } from '../../row-menu/src/api'
-  import { dur, scale } from '../../platform/src/api'
-  import { rowName } from '../../platform/src/api'
+  import { dur, insideSpace, rowName, samePath, scale } from '../../platform/src/api'
   import { basesOn } from '../../gates/src/api'
-  import { insideSpace, samePath } from '../../platform/src/api'
   import { isTile } from '../../space-kept/src/api'
   import { essentials, workspace, howFor, middleOpens, type TabAsk, tabAsk } from '../../workspace/src/api'
   import { tabLetters, tabUnloading } from '../../tab-strip/src/api'
@@ -49,18 +46,8 @@
     at: number
     label: string
     note: string | null
-    path: string | null
-    face: string | null
-    folder: boolean
-    kind: Mark | null
-    active: boolean
-    front: boolean
-    unloaded: boolean
-  }
-  function essentialOf(path: string | null) {
-    return path === null
-      ? undefined
-      : workspace.tabs.find((one) => one.essential !== null && samePath(one.essential, path))
+    entry: Entry | null
+    own: Entry | null
   }
   const byPath = $derived.by(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
@@ -75,47 +62,28 @@
     return found
   })
   function rowFor(mark: Bookmark, at: number, root: string): Row | null {
-    const shared = { mark, at }
     if (mark.kind === 'search' || mark.kind === 'graph') {
-      return {
-        ...shared,
-        label: mark.text,
-        note: null,
-        path: null,
-        face: null,
-        folder: false,
-        kind: null,
-        active: false,
-        front: false,
-        unloaded: false,
-      }
+      return { mark, at, label: mark.text, note: null, entry: null, own: null }
     }
     const inside = mark.kind === 'block' ? (mark.path.split('#')[0] ?? '') : mark.path
     const entry = byPath.get(insideSpace(root, inside))
     if (!entry || (!basesOn() && isBaseTarget(entry.path))) return null
+    const name = rowName(entry.name, entry.is_dir)
     const named = mark.kind === 'heading' || mark.kind === 'block'
-    const own = entry.is_dir ? folderNote(entry) : null
     return {
-      ...shared,
-      label: mark.kind === 'heading' ? nameOf(mark.text) : named ? mark.text : rowName(entry.name, entry.is_dir),
-      note: named ? rowName(entry.name, entry.is_dir) : null,
-      path: entry.path,
-      face: own?.path ?? entry.path,
-      folder: entry.is_dir && !own,
-      kind: own ? fileMark(own.name) : entry.is_dir ? 'file' : fileMark(entry.name),
-      active:
-        !entry.is_dir &&
-        (mark.kind === 'note'
-          ? samePath(workspace.active?.essential ?? null, entry.path)
-          : workspace.active?.path === entry.path),
-      front:
-        !entry.is_dir &&
-        mark.kind === 'note' &&
-        !workspace.active?.essential &&
-        samePath(workspace.active?.path ?? null, entry.path),
-      unloaded: mark.kind === 'note' && !!essentialOf(entry.path)?.unloaded,
+      mark,
+      at,
+      label: mark.kind === 'heading' ? nameOf(mark.text) : named ? mark.text : name,
+      note: named ? name : null,
+      entry,
+      own: entry.is_dir ? folderNote(entry) : null,
     }
   }
+  const pathOf = (row: Row) => row.entry?.path ?? ''
+  const markOf = ({ entry, own }: Row): Mark =>
+    own ? fileMark(own.name) : entry && !entry.is_dir ? fileMark(entry.name) : 'file'
+  const slotOf = (row: Row) => (landing?.at === row.at ? (landing.after ? 'after' : 'before') : undefined)
+  const isFront = (row: Row) => row.entry?.is_dir === false && samePath(workspace.active?.path ?? null, row.entry.path)
   const drawn = $derived.by((): Row[] => {
     const root = workspace.activeSpace?.root
     if (root === undefined) return []
@@ -124,6 +92,10 @@
   const tiles = $derived(drawn.filter((row) => isTile(row.mark)))
   const rows = $derived(drawn.filter((row) => !isTile(row.mark)))
   $effect(() => onlisted(rows.length > 0))
+  function essentialOf({ mark, entry }: Row) {
+    if (!isTile(mark) || !entry) return undefined
+    return workspace.tabs.find((one) => one.essential !== null && samePath(one.essential, entry.path))
+  }
   const reckoning = door(essentials)
   let hands = $state.raw<Awaited<ReturnType<typeof essentials>> | null>(null)
   const reach = () => {
@@ -170,20 +142,25 @@
       if (event.clientY < box.top) raised = true
       else if (event.clientY > box.bottom && event.clientX >= box.left && event.clientX <= box.right) raised = false
     }
-    const moves = ['dragenter', 'dragover', 'pointermove'] as const
-    for (const one of moves) window.addEventListener(one, watch, true)
+    const heard = ['dragenter', 'dragover', 'pointermove'].map((one) =>
+      on(window, one, (event) => watch(event as MouseEvent), { capture: true }),
+    )
     return () => {
-      for (const one of moves) window.removeEventListener(one, watch, true)
+      for (const unheard of heard) unheard()
     }
   })
-  function open(row: Row, how: OpenHow) {
-    const mark = row.mark
+  function pressed({ mark, entry }: Row, ask: TabAsk, how: OpenHow = howFor(ask, { preview: true })) {
     switch (mark.kind) {
       case 'note':
-        if (row.path) void workspace.openEntry(row.path, how)
+        if (entry) {
+          const { path } = entry
+          void reckoning().then((one) =>
+            ask === 'plain' ? one.openEssential(path) : one.openInStrip(path, howFor(ask)),
+          )
+        }
         break
       case 'folder':
-        if (row.path) workspace.revealFolder(row.path)
+        if (entry) workspace.revealFolder(entry.path)
         break
       case 'heading':
         void workspace.openAtHeading(mark.path, mark.text, how)
@@ -200,25 +177,17 @@
         break
     }
   }
-  function pressed(row: Row, ask: TabAsk) {
-    if (row.mark.kind === 'note' && row.path) {
-      const path = row.path
-      void reckoning().then((one) => (ask === 'plain' ? one.openEssential(path) : one.openInStrip(path, howFor(ask))))
-      return
-    }
-    open(row, howFor(ask, { preview: true }))
-  }
-  function keepAsTab(row: Row) {
-    const path = row.path
-    if (path) void reckoning().then((one) => one.keepAsTab(path))
+  function pressedTwice(event: MouseEvent, row: Row) {
+    if (tabAsk(event) !== 'plain') return
+    if (isTile(row.mark)) void reckoning().then((one) => one.keepAsTab(pathOf(row)))
+    else pressed(row, 'plain', {})
   }
   let letters = $state.raw<Awaited<ReturnType<typeof tabLetters>> | null>(null)
   onMount(() => {
     void tabLetters().then((one) => (letters = one))
   })
   function letterOf(row: Row): { 'data-essential-letter'?: string; 'aria-keyshortcuts'?: string } {
-    const given = letters?.essentialLetters.given
-    const letter = given && row.path && isTile(row.mark) ? given[row.path] : undefined
+    const letter = letters?.essentialLetters.given[pathOf(row)]
     return letter ? { 'data-essential-letter': letter, 'aria-keyshortcuts': `Alt+${letter}` } : {}
   }
   function startDrag(event: DragEvent, row: Row) {
@@ -244,39 +213,71 @@
     }
     const from = workspace.bookmarks.indexOf(draggedBookmark(event.dataTransfer))
     endDrag()
-    if (from === null) return
-    const moving = workspace.bookmarks.list[from]
-    if (!moving) return
-    workspace.bookmarks.move(from, row.at)
+    if (from !== null && workspace.bookmarks.list[from]) workspace.bookmarks.move(from, row.at)
   }
-  const titleOf = (row: Row) => (row.mark.kind === 'search' ? 'Search' : row.label)
-  function rowMenu(row: Row, unloading: MenuEntry[] = []): MenuEntry[] {
-    const icons = row.mark.kind === 'note' || row.mark.kind === 'folder' ? iconEntries(row.face, row.folder) : []
-    return [
-      ...(row.mark.kind === 'note' && row.path
-        ? [{ label: 'Open in new tab', icon: AppWindow, run: () => pressed(row, 'front') }]
-        : []),
+  async function showMenu(event: MouseEvent, row: Row) {
+    const { mark, entry, own } = row
+    const tab = essentialOf(row)
+    const title = { title: mark.kind === 'search' ? 'Search' : row.label }
+    const icons =
+      mark.kind === 'note' || mark.kind === 'folder'
+        ? iconEntries((own ?? entry)?.path ?? null, !!entry?.is_dir && !own)
+        : []
+    const entries = (unloading: MenuEntry[]): MenuEntry[] => [
+      ...(isTile(mark) ? [{ label: 'Open in new tab', icon: AppWindow, run: () => pressed(row, 'front') }] : []),
       ...unloading,
       ...icons,
-      ...bookmarkEntry(row.mark),
+      ...bookmarkEntry(mark),
     ]
-  }
-  function showMenu(event: MouseEvent, row: Row) {
-    const own = row.mark.kind === 'note' ? essentialOf(row.path) : undefined
-    if (!own) {
-      menu.show(event, rowMenu(row), { title: titleOf(row) })
+    if (!tab) {
+      menu.show(event, entries([]), title)
       return
     }
     event.preventDefault()
     event.stopPropagation()
-    void tabUnloading().then(({ unloadEntries }) =>
-      menu.show(event, rowMenu(row, unloadEntries(own)), { title: titleOf(row) }),
-    )
+    const { unloadEntries } = await tabUnloading()
+    menu.show(event, entries(unloadEntries(tab)), title)
   }
+  const acts = (row: Row) => ({
+    draggable: true,
+    'data-at': row.at,
+    onclick: (event: MouseEvent) => pressed(row, tabAsk(event)),
+    ondblclick: (event: MouseEvent) => pressedTwice(event, row),
+    oncontextmenu: (event: MouseEvent) => showMenu(event, row),
+    ondragstart: (event: DragEvent) => startDrag(event, row),
+    ondragend: endDrag,
+  })
   const rowAt = (element: HTMLElement) => drawn.find((one) => one.at === Number(element.dataset.at))
 </script>
 
 {#snippet label(text: string)}<span class="orden-row-label" dir="auto">{text}</span>{/snippet}
+
+{#snippet tile(row: Row)}
+  {@const path = pathOf(row)}
+  {@const mark = markOf(row)}
+  {@const lettered = faceOf(mark, readIcon(chosenIcon(path)) !== null) === 'letter'}
+  <button
+    type="button"
+    class="orden-tile tile"
+    class:is-on={samePath(workspace.active?.essential ?? null, path)}
+    class:is-front={!workspace.active?.essential && isFront(row)}
+    class:is-unloaded={essentialOf(row)?.unloaded}
+    class:is-before={slotOf(row) === 'before'}
+    class:is-after={slotOf(row) === 'after'}
+    title={row.label}
+    aria-label={row.label}
+    use:middleOpens={(event) => pressed(row, tabAsk(event))}
+    use:longPress={(event) => showMenu(event, row)}
+    {...acts(row)}
+    {...letterOf(row)}
+  >
+    {#if lettered}
+      <span class="orden-tile-letter" aria-hidden="true">{initialOf(row.label)}</span>
+    {:else}
+      <span class="orden-tile-face" aria-hidden="true"><FileMark {mark} {path} /></span>
+    {/if}
+  </button>
+{/snippet}
 
 {#if drawn.length || offered}
   <div
@@ -317,28 +318,13 @@
         ondragleave={(event) => hands?.leaving(event)}
         ondrop={(event) => (hands ? hands.dropOnGrid(event, (path) => byPath.get(path)) : late(event))}
       >
-        {#each tiles as tile (`${tile.mark.kind}:${tile.mark.path}`)}
+        {#each tiles as row (`${row.mark.kind}:${row.mark.path}`)}
           <li
             animate:flip={{ duration: dur(150), easing: cubicOut }}
             in:scale={{ start: 0.9, duration: dur(150), easing: cubicOut }}
             out:scale={{ start: 0.9, duration: dur(150), easing: cubicOut }}
           >
-            <BookmarkTile
-              path={tile.path ?? ''}
-              name={tile.label}
-              mark={tile.kind ?? 'note'}
-              active={tile.active}
-              front={tile.front}
-              unloaded={tile.unloaded}
-              slot={landing?.at === tile.at ? (landing.after ? 'after' : 'before') : null}
-              data-at={tile.at}
-              {...letterOf(tile)}
-              onopen={(ask: TabAsk) => pressed(tile, ask)}
-              ondblclick={(event: MouseEvent) => tabAsk(event) === 'plain' && keepAsTab(tile)}
-              onmenu={(event: MouseEvent) => showMenu(event, tile)}
-              ondragstart={(event: DragEvent) => startDrag(event, tile)}
-              ondragend={endDrag}
-            />
+            {@render tile(row)}
           </li>
         {:else}
           <li class="is-empty" aria-hidden="true"></li>
@@ -351,40 +337,28 @@
 
       <ul class="list">
         {#each rows as row (`${row.mark.kind}:${row.mark.path}:${row.mark.text}`)}
-          {@const text = row.label}
           <li>
             <button
               class="orden-row row"
               class:is-quiet={row.mark.kind === 'folder'}
-              class:is-on={row.active}
-              class:is-unloaded={row.unloaded}
+              class:is-on={isFront(row)}
               data-reorder={row.at}
-              data-drop={landing?.at === row.at ? (landing.after ? 'after' : 'before') : undefined}
-              data-at={row.at}
-              {...letterOf(row)}
-              draggable="true"
-              onclick={(event) => pressed(row, tabAsk(event))}
-              ondblclick={(event) =>
-                tabAsk(event) === 'plain' && (row.mark.kind === 'note' ? keepAsTab(row) : open(row, {}))}
+              data-drop={slotOf(row)}
               use:middleOpens={(event) => pressed(row, tabAsk(event))}
-              oncontextmenu={(event) => showMenu(event, row)}
               use:longPress={(event) => showMenu(event, row)}
-              ondragstart={(event) => startDrag(event, row)}
               use:dropOver={(event) => over(event, row)}
               ondragleave={(event) => hands?.leaving(event)}
-              ondragend={endDrag}
               ondrop={(event) => drop(event, row)}
+              {...acts(row)}
             >
-              {#if row.kind && row.face}
-                <FileMark mark={row.kind} path={row.face} />
-              {:else if row.kind}
-                <FileMark mark={row.kind} />
-              {:else if row.mark.kind === 'graph'}
-                <svg class="orden-row-mark" viewBox="0 0 13 13"><path d={GRAPH_MARK} /></svg>
+              {#if row.entry}
+                <FileMark mark={markOf(row)} path={(row.own ?? row.entry).path} />
               {:else}
-                <svg class="orden-row-mark" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
+                <svg class="orden-row-mark" viewBox="0 0 13 13"
+                  ><path d={row.mark.kind === 'graph' ? GRAPH_MARK : SEARCH_MARK} /></svg
+                >
               {/if}
-              {@render label(text)}
+              {@render label(row.label)}
               {#if row.note}<span class="orden-row-meta">{row.note}</span>{/if}
             </button>
           </li>
@@ -425,7 +399,7 @@
     position: relative;
     padding-inline-start: calc(var(--icon-md) + var(--space-1));
   }
-  .row.is-unloaded > :global(.mark) {
+  .tile.is-unloaded > span {
     opacity: 0.45;
   }
   svg {
