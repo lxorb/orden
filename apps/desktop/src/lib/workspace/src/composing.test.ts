@@ -503,7 +503,9 @@ describe('a step cut short by a quit', () => {
     await cutAt(3, (await start(NOTES))['a merge'])
     expect(disk.get(B)).toContain('second')
     disk.set(A, `${TEXT}new\n`)
+    kept.length = 0
     await (await start()).finish()
     expect(disk.get(A)).toBe(`${TEXT}new\n`)
+    expect(kept).toEqual([`${A} -> ${B} in ${SPACE} -> ${SPACE}`])
   })
 })
