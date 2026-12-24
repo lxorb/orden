@@ -134,7 +134,7 @@ class Drive:
             self.process = None
     def logged(self) -> None:
         try:
-            log = pathlib.Path(str(self.eval("return await window.__TAURI_INTERNALS__.invoke('log_dir')", 20)))
+            log = pathlib.Path(str(self.eval("return await window.__TAURI_INTERNALS__.invoke('own_place', { which: 'log' })", 20)))
             lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
             shutil.copy(log, self.out / "orden.log")
         except (Stop, OSError, ConnectionError, ValueError, TypeError) as error:

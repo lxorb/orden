@@ -6,7 +6,7 @@ vi.mock('../../src/lib/platform/src/tauri', () =>
   machine({
     isDesktop: false,
     invoke: (command: string, args?: Record<string, unknown>) => {
-      if (command === 'scratchpad_path') return Promise.resolve(PAD)
+      if (command === 'own_place' && args?.which === 'scratchpad') return Promise.resolve(PAD)
       if (command === 'list_spaces') return Promise.resolve([])
       return disk.invoke(command, args)
     },

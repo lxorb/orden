@@ -509,7 +509,7 @@ class Driven(App):
             raise SystemExit(f"the app showed no space: {root}")
         return root
     def log(self) -> tuple[pathlib.Path, int]:
-        folder = self.eval("return await window.__TAURI_INTERNALS__.invoke('log_dir')", 20)
+        folder = self.eval("return await window.__TAURI_INTERNALS__.invoke('own_place', { which: 'log' })", 20)
         if not isinstance(folder, str):
             raise SystemExit(f"the app named no log: {folder}")
         return pathlib.Path(folder), pathlib.Path(folder).stat().st_size if pathlib.Path(folder).is_file() else 0

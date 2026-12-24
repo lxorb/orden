@@ -1,10 +1,11 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
+use orden_base::logs::log_file;
 use orden_base::paths::{
     cannot, config_dir, folded, made, same_path, unless_missing, write_atomically, CUSTOM_CSS_FILE,
     SCRATCHPAD_FILE, SNIPPETS_FILE,
@@ -26,9 +27,25 @@ pub struct ThemeFile {
     name: String,
     path: String,
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OwnPlace {
+    Themes,
+    CustomCss,
+    Snippets,
+    Scratchpad,
+    Log,
+}
 #[tauri::command(async)]
-pub fn theme_dir(app: AppHandle) -> Result<String, String> {
-    Ok(themes_root(&app)?.to_string_lossy().to_string())
+pub fn own_place(app: AppHandle, which: OwnPlace) -> Result<String, String> {
+    let place = match which {
+        OwnPlace::Themes => themes_root(&app),
+        OwnPlace::CustomCss => started(&app, CUSTOM_CSS_FILE, CUSTOM_CSS),
+        OwnPlace::Snippets => started(&app, SNIPPETS_FILE, SNIPPETS),
+        OwnPlace::Scratchpad => started(&app, SCRATCHPAD_FILE, ""),
+        OwnPlace::Log => log_file(&app),
+    }?;
+    Ok(place.to_string_lossy().to_string())
 }
 #[tauri::command(async)]
 pub fn list_themes(app: AppHandle) -> Result<Vec<ThemeFile>, String> {
@@ -86,22 +103,10 @@ pub(crate) fn removed(dir: &Path, id: &str) -> Result<(), String> {
     let path = file_of(dir, id)?;
     unless_missing(fs::remove_file(&path)).map_err(|error| cannot("remove", &path, &error))
 }
-#[tauri::command(async)]
-pub fn custom_css_path(app: AppHandle) -> Result<String, String> {
-    started(&app, CUSTOM_CSS_FILE, CUSTOM_CSS)
-}
-#[tauri::command(async)]
-pub fn snippets_path(app: AppHandle) -> Result<String, String> {
-    started(&app, SNIPPETS_FILE, SNIPPETS)
-}
-#[tauri::command(async)]
-pub fn scratchpad_path(app: AppHandle) -> Result<String, String> {
-    started(&app, SCRATCHPAD_FILE, "")
-}
-fn started(app: &AppHandle, name: &str, content: &str) -> Result<String, String> {
+fn started(app: &AppHandle, name: &str, content: &str) -> Result<PathBuf, String> {
     let path = settings_dir(app)?.join(name);
     seed(&path, content)?;
-    Ok(path.to_string_lossy().to_string())
+    Ok(path)
 }
 #[tauri::command(async)]
 pub fn read_custom_css(app: AppHandle) -> String {

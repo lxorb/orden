@@ -14,10 +14,6 @@ const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_MESSAGE: usize = 2000;
 const MAX_FIELD: usize = 40;
 pub const FILE: &str = "orden.log";
-#[tauri::command(async)]
-pub fn log_dir(app: AppHandle) -> Result<String, String> {
-    Ok(log_file(&app)?.to_string_lossy().to_string())
-}
 #[tauri::command]
 pub fn write_log(app: AppHandle, level: String, message: String, at: String) -> Result<(), String> {
     let dir = app
@@ -93,7 +89,7 @@ fn append(path: &Path, line: &str) -> Result<(), String> {
 pub fn read_log(app: AppHandle) -> String {
     log_file(&app).ok().and_then(|path| fs::read_to_string(path).ok()).unwrap_or_default()
 }
-fn log_file(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn log_file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(paths::log_dir(app)?.join(FILE))
 }
 fn one_line(message: &str, limit: usize) -> String {

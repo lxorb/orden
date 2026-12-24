@@ -6,7 +6,7 @@ const WRITING = 'orden:scratchpad-writing'
 vi.mock('../../platform/src/tauri', () =>
   machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
-      if (command === 'scratchpad_path') return Promise.resolve(PAD)
+      if (command === 'own_place' && args?.which === 'scratchpad') return Promise.resolve(PAD)
       return disk.invoke(command, args)
     },
   }),

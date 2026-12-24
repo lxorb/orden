@@ -542,7 +542,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     await meta.remove(themeKey(id))
   },
   read_custom_css: async () => (await meta.get('custom.css')) ?? '',
-  async scratchpad_path() {
+  async own_place({ which }) {
+    if (which !== 'scratchpad') throw new Error(`the browser has no ${String(which)}`)
     const rows = rowsAt(SCRATCHPAD)
     if (await rows.holds(SCRATCHPAD)) return SCRATCHPAD
     await rows.move(FORMER_SCRATCHPAD, SCRATCHPAD, []).catch(async (error: unknown) => {
@@ -573,7 +574,7 @@ export async function webInvoke<T>(command: string, args: Record<string, unknown
   throw new Error(`${command} is not available in the browser`)
 }
 export async function carryScratchpad(): Promise<void> {
-  if (await rowsAt(FORMER_SCRATCHPAD).holds(FORMER_SCRATCHPAD)) await webInvoke('scratchpad_path')
+  if (await rowsAt(FORMER_SCRATCHPAD).holds(FORMER_SCRATCHPAD)) await webInvoke('own_place', { which: 'scratchpad' })
 }
 export async function seed(first?: () => void): Promise<boolean> {
   if (await wasSeeded()) return false

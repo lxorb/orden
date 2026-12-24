@@ -116,9 +116,9 @@ export function accountCommands(): Command[] {
     act(READER, 'signout', email ? `Sign out ${email}` : 'Sign out', () => void account.leave(), { byHand: true }),
   ]
 }
-const opened = async (path: 'custom_css_path' | 'snippets_path') => workspace.open(await invoke<string>(path))
-async function revealed(dir: 'log_dir' | 'theme_dir') {
-  const path = await invoke<string>(dir)
+const opened = async (which: 'customCss' | 'snippets') => workspace.open(await invoke<string>('own_place', { which }))
+async function revealed(which: 'log' | 'themes') {
+  const path = await invoke<string>('own_place', { which })
   const { reveal } = await pressLoaded(() => import('../../files-out/src/api'))
   await reveal(path)
 }
@@ -383,12 +383,12 @@ function lookCommands(view?: EditorView): Command[] {
     ),
     ...when(
       isDesktop,
-      act(READER, 'themes-folder', 'Open themes folder', () => void revealed('theme_dir').then(() => theme.reload())),
+      act(READER, 'themes-folder', 'Open themes folder', () => void revealed('themes').then(() => theme.reload())),
     ),
     ...when(
       isNative,
-      act(SETTINGS, 'custom-css', 'Edit custom CSS', () => void opened('custom_css_path')),
-      act(SETTINGS, 'snippets', 'Edit snippets', () => void opened('snippets_path')),
+      act(SETTINGS, 'custom-css', 'Edit custom CSS', () => void opened('customCss')),
+      act(SETTINGS, 'snippets', 'Edit snippets', () => void opened('snippets')),
     ),
   ]
 }
@@ -480,7 +480,7 @@ export function appCommands(view?: EditorView): Command[] {
     ...blockCommands(view),
     ...written(LINES, view),
     ...lookCommands(view),
-    ...(isDesktop ? [act(READER, 'logs', 'Open the log file', () => void revealed('log_dir'))] : []),
+    ...(isDesktop ? [act(READER, 'logs', 'Open the log file', () => void revealed('log'))] : []),
     plain.update(),
     plain.news(),
     plain.report(),

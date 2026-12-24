@@ -10,7 +10,7 @@ class Scratchpad {
   private asked: Promise<string> | null = null
   line: number | null = null
   where(): Promise<string> {
-    this.asked ??= invoke<string>('scratchpad_path').catch((error: unknown) => {
+    this.asked ??= invoke<string>('own_place', { which: 'scratchpad' }).catch((error: unknown) => {
       this.asked = null
       throw error
     })

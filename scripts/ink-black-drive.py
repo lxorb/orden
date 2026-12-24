@@ -272,7 +272,7 @@ def main() -> int:
         time.sleep(2)
         drive = Drive(app, process.pid, hand, pointer, args.out)
         drive.all()
-        log = pathlib.Path(app.eval("return await window.__TAURI_INTERNALS__.invoke('log_dir')"))
+        log = pathlib.Path(app.eval("return await window.__TAURI_INTERNALS__.invoke('own_place', { which: 'log' })"))
         said = [line for line in log.read_text(encoding="utf-8", errors="replace").splitlines() if GPU_BACK in line]
         print("\n".join(said), flush=True)
         if drive.killed and not said:
