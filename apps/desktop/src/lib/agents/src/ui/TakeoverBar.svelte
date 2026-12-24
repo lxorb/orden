@@ -16,7 +16,7 @@
   {#if approval}
     <Spark colour={activity.colourOf(approval.agent)} paused />
   {/if}
-  <span class="reason">{reason}</span>
+  <span class="reason orden-one-line">{reason}</span>
   <button class="orden-button" onclick={done}>Done</button>
 </div>
 
@@ -34,10 +34,6 @@
   }
   .reason {
     flex: 1;
-    min-width: 0;
     color: var(--text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

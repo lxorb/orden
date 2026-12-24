@@ -115,7 +115,7 @@
 
 {#if recent.length}
   <h2 class="orden-section">Latest</h2>
-  <ul class="recent" aria-label="Latest blocks">
+  <ul class="recent orden-plain-list" aria-label="Latest blocks">
     {#each recent as piece (piece.span.id)}
       <li>
         <button
@@ -311,9 +311,6 @@
   }
   .recent {
     flex: none;
-    margin: 0;
-    padding: 0;
-    list-style: none;
     display: flex;
     flex-direction: column;
     border-radius: var(--card-radius);

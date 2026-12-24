@@ -153,7 +153,7 @@
   <section class="view" data-covers aria-label="Version history" transition:fade={{ duration: LAYER.fade }}>
     <header>
       <h2>Version history</h2>
-      <span class="name">{workspace.active?.shown ?? ''}</span>
+      <span class="name orden-one-line">{workspace.active?.shown ?? ''}</span>
       {#if restorable}
         <button class="orden-button" onclick={() => void restore()}>Restore this version</button>
       {/if}
@@ -248,12 +248,8 @@
   }
   .name {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
     color: var(--muted);
     font-size: var(--text-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .shut :global(.orden-cross) {
     width: var(--icon-sm);

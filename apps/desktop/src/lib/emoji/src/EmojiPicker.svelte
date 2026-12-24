@@ -145,7 +145,7 @@
     {:else if !data}
       <p class="empty">Loading…</p>
     {:else if !cells.length}
-      <div class="empty found">
+      <div class="empty orden-nothing">
         <Mascot mood="shrug" size={24} />
         <p>Nothing found</p>
       </div>
@@ -261,14 +261,5 @@
     color: var(--muted);
     text-align: center;
     font-size: var(--text-sm);
-  }
-  .found {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .found p {
-    margin: 0;
   }
 </style>

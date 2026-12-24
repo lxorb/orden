@@ -292,7 +292,7 @@
       {:else if !held}
         <p class="empty">Loading…</p>
       {:else if !cells.length}
-        <div class="empty found">
+        <div class="empty orden-nothing">
           <Mascot mood="shrug" size={24} />
           <p>Nothing found</p>
         </div>
@@ -486,14 +486,5 @@
   }
   :global([data-touch]) .sheet {
     padding-bottom: var(--touch-bottom);
-  }
-  .found {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .found p {
-    margin: 0;
   }
 </style>

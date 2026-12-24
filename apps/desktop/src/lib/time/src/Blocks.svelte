@@ -273,7 +273,7 @@
                 <Chip activity={row.span.activity} onclick={(event: MouseEvent) => changeOf(id, event.currentTarget)} />
                 <button
                   type="button"
-                  class="body"
+                  class="body orden-acts"
                   aria-pressed={picking.has(id)}
                   aria-expanded={only === id && open}
                   onclick={(event) => clicked(event, id)}
@@ -534,12 +534,9 @@
     min-height: var(--touch-row);
   }
   .body {
-    display: flex;
     flex: 1;
     align-self: stretch;
     align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-2);
     min-width: 0;
     padding: 0;
     border: none;

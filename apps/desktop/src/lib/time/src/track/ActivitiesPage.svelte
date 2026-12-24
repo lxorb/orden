@@ -32,7 +32,7 @@
       <span class="name" dir="auto">{activity.name}</span>
       {#if goalsOf(activity.id)}<span class="goals">{goalsOf(activity.id)}</span>{/if}
     </span>
-    <svg class="next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
+    <svg class="orden-next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
   </button>
 {/snippet}
 
@@ -99,16 +99,6 @@
   .goals {
     color: var(--muted);
     font-size: var(--text-sm);
-  }
-  .next {
-    flex: none;
-    width: var(--touch-mark);
-    height: var(--touch-mark);
-    fill: none;
-    stroke: var(--muted);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .hint {
     margin: var(--space-2) var(--space-1) 0;

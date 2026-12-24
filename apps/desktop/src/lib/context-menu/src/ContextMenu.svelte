@@ -310,7 +310,7 @@
   >
     {#if sheet}
       <div class="grip" aria-hidden="true"></div>
-      {#if menu.title}<p class="title">{menu.title}</p>{/if}
+      {#if menu.title}<p class="title orden-one-line orden-title">{menu.title}</p>{/if}
     {/if}
 
     <div class="rows" data-level="0">
@@ -338,7 +338,7 @@
   {@const marked = items.some((item) => item?.icon)}
   {#each items as item, index (index)}
     {#if item === null}
-      <hr />
+      <hr class="orden-rule" />
     {:else}
       {@const opened = !!item.more && sides[level]?.from === index}
       <button
@@ -513,11 +513,6 @@
     font-size: var(--text-sm);
     color: var(--accent);
   }
-  hr {
-    margin: var(--space-1);
-    border: none;
-    border-top: 1px solid var(--line);
-  }
   .scrim {
     --scrim-z: var(--z-menu);
     --scrim-ink: 55%;
@@ -569,15 +564,8 @@
   }
   .title {
     flex: none;
-    margin: 0;
     padding: var(--space-2) var(--row-pad) var(--space-1);
     font-family: var(--font-ui);
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .sheet .rows {
     flex: 1;

@@ -548,6 +548,7 @@
 <svelte:window onkeydowncapture={movedOn} onpointerdowncapture={movedOn} />
 
 <ul
+  class="orden-plain-list"
   bind:this={list}
   role="tree"
   aria-label="Files"
@@ -691,9 +692,6 @@
 
 <style>
   ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
     position: relative;
     overflow-anchor: none;
   }

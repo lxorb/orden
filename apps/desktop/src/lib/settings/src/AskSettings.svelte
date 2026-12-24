@@ -70,15 +70,15 @@
   </button>
 
   {#if busy}
-    <p class="note" transition:slide={{ duration: dur(140) }}>Looking</p>
+    <p class="note orden-quiet" transition:slide={{ duration: dur(140) }}>Looking</p>
   {:else if unready}
-    <p class="note" transition:slide={{ duration: dur(140) }}>
+    <p class="note orden-quiet" transition:slide={{ duration: dur(140) }}>
       Add an AI provider first.
       <button class="link" onclick={() => ongo('ai', '')}>Settings › AI</button>
     </p>
   {/if}
   {#if trouble}
-    <p class="note bad">{trouble}</p>
+    <p class="note bad orden-quiet">{trouble}</p>
   {/if}
 
   {#if answer}
@@ -126,10 +126,7 @@
     stroke: none;
   }
   .note {
-    margin: 0;
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
   .note.bad {
     color: var(--danger);

@@ -6,7 +6,7 @@
 </script>
 
 <svg
-  class="private"
+  class="private orden-stroked"
   class:large
   viewBox="0 0 24 24"
   role="img"
@@ -24,11 +24,7 @@
     width: var(--icon-sm);
     height: var(--icon-sm);
     flex: none;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     opacity: 0.8;
   }
   .large {

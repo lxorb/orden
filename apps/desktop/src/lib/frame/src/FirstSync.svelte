@@ -16,7 +16,7 @@
       <Sweep />
     </div>
 
-    <p class="said">{arriving.said}</p>
+    <p class="said orden-quiet">{arriving.said}</p>
 
     {#if arriving.stuck}
       <button type="button" transition:fade={{ duration: dur(130) }} onclick={() => arriving.settled()}>
@@ -57,10 +57,7 @@
     background: var(--surface-3);
   }
   .said {
-    margin: 0;
-    color: var(--muted);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
   button {

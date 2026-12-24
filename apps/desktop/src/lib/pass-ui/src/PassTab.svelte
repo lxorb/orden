@@ -296,16 +296,6 @@
     display: flex;
     flex-direction: column;
   }
-  :global(.pass-wrong) {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--danger);
-  }
-  :global(.pass-quiet) {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   :global(.pass-label) {
     font-size: var(--text-xs);
     color: var(--muted);
@@ -325,16 +315,5 @@
   :global(.pass-pick > .pass-label + :last-child) {
     flex: none;
     width: var(--pick);
-  }
-  :global(.pass-buttons) {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
-  :global(.pass-title) {
-    margin: 0;
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
   }
 </style>

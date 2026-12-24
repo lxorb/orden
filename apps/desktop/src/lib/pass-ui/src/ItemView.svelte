@@ -165,7 +165,7 @@
     {/if}
     <ItemMark {content} big />
     <div class="named">
-      <h2 class="title pass-title">
+      <h2 class="title orden-title">
         <span class="words" dir="auto">{content.title || 'Untitled'}</span>
         {#if item.pinned}<span class="pinned" title="Pinned"><Glyph icon={Pin} /></span>{/if}
       </h2>
@@ -254,7 +254,7 @@
         <h3 class="orden-section">Websites</h3>
         {#each content.websites as website, index (index)}
           <button class="line is-pressable site" type="button" onclick={() => openSite(website.url)}>
-            <span class="address">{hostOf(website.url) ?? website.url}</span>
+            <span class="address orden-one-line">{hostOf(website.url) ?? website.url}</span>
             <Glyph icon={ExternalLink} />
           </button>
         {/each}
@@ -404,10 +404,6 @@
   }
   .address {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .qr {
     display: grid;

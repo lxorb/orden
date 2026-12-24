@@ -140,7 +140,7 @@
     </span>
   </button>
   {#if !notesShut}
-    <ul>
+    <ul class="orden-plain-list">
       {#each workspace.footnotes as one (one.id)}
         <li>
           <button class="orden-row is-short row note" class:is-quiet={!one.used} onclick={() => jump(one.line)}>
@@ -158,11 +158,6 @@
 {/if}
 
 <style>
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
   .note-id {
     align-self: start;
     margin-top: 0.3em;

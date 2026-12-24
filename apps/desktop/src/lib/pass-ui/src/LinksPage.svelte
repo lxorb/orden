@@ -55,15 +55,15 @@
 {:else}
   <section class="links" aria-label="Secure links" data-scrolls>
     <header class="head">
-      <h2 class="pass-title">Secure links</h2>
+      <h2 class="orden-title">Secure links</h2>
       <button class="orden-chip" type="button" disabled={doing.busy || expired === 0} onclick={sweep}
         >Remove all expired links</button
       >
     </header>
-    <p class="pass-quiet">A link’s key is never kept, so a link cannot be copied again. Make a new one instead.</p>
-    {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
+    <p class="orden-quiet">A link’s key is never kept, so a link cannot be copied again. Make a new one instead.</p>
+    {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
     {#if rows === null}
-      <p class="pass-quiet">Reading…</p>
+      <p class="orden-quiet">Reading…</p>
     {:else}
       <div class="pass-card" role="list">
         {#each rows as link (link.id)}

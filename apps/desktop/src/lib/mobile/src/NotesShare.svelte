@@ -85,22 +85,10 @@
   {#snippet placeMark(one: SharePlace)}
     {@const top = spaceAt(one)}
     {#if top}
-      <span class="space">{@render badge(top)}</span>
+      <span class="orden-initial">{@render badge(top)}</span>
     {:else}
       {@const own = marked(one)}
       <FileMark mark={own ? fileMark(own) : 'file'} path={one.mark ?? one.id} />
     {/if}
   {/snippet}
 </Sheet>
-
-<style>
-  .space {
-    display: grid;
-    place-items: center;
-    width: var(--icon-md);
-    height: var(--icon-md);
-    flex: none;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
-  }
-</style>

@@ -353,7 +353,7 @@
   {/if}
 
   {#if !bare}
-    <div class="foot">
+    <div class="foot orden-acts">
       {#if __AI__ && __ORDEN_APP__ === 'orden' && !todo.done}
         <button
           type="button"
@@ -594,10 +594,7 @@
     font-size: var(--text-sm);
   }
   .foot {
-    display: flex;
-    gap: var(--space-2);
     align-items: center;
-    justify-content: flex-end;
   }
   .ai {
     margin-inline-end: auto;

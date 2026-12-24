@@ -98,7 +98,7 @@
 
 <section class="monitor" aria-label="Monitor" data-scrolls>
   <header class="head">
-    <h2 class="pass-title">Monitor</h2>
+    <h2 class="orden-title">Monitor</h2>
   </header>
 
   <div class="cards">
@@ -198,9 +198,9 @@
             {/if}
           </div>
         {:else}
-          <p class="pass-quiet">No email addresses in your logins</p>
+          <p class="orden-quiet">No email addresses in your logins</p>
         {/each}
-        <div class="buttons pass-buttons">
+        <div class="buttons orden-acts">
           <button class="orden-button is-quiet" type="button" onclick={() => keepKey('')}>Remove key</button>
           <button class="orden-button" type="button" disabled={!emails.length} onclick={() => void lookUp()}
             >Check</button

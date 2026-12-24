@@ -88,7 +88,7 @@
             {#if value}
               <div class="prop">
                 <span class="key">{propertyName(one, live.base)}</span>
-                <span class="said">{value}</span>
+                <span class="said orden-one-line">{value}</span>
               </div>
             {/if}
           {/each}
@@ -179,11 +179,7 @@
     color: var(--muted);
   }
   .said {
-    min-width: 0;
-    overflow: hidden;
     color: var(--muted-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .grid:global(.is-taking) {
     border-radius: var(--radius-md);

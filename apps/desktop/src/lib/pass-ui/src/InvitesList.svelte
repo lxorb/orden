@@ -72,7 +72,7 @@
         </div>
       </div>
     {/each}
-    {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
+    {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
   </section>
 {/if}
 

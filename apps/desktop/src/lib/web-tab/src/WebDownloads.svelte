@@ -30,7 +30,7 @@
   {#if rows.length === 0}
     <p class="empty">No downloads yet</p>
   {/if}
-  <ul>
+  <ul class="orden-plain-list">
     {#each rows as one (one.id)}
       {@const share = fraction(one)}
       {@const opens = opensFromOutside(one.path)}
@@ -100,9 +100,6 @@
     color: var(--text-muted);
   }
   ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
     display: flex;
     flex-direction: column;
   }

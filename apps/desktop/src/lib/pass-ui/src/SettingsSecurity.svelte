@@ -110,7 +110,7 @@
     />
   </div>
 </div>
-{#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
+{#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
 
 <h3 class="orden-section">Pass password</h3>
 <div class="pass-stack padded">
@@ -131,7 +131,7 @@
 <div class="pass-stack padded">
   {#if recovery}
     <output class="code" dir="ltr">{recovery}</output>
-    <div class="buttons pass-buttons">
+    <div class="buttons orden-acts">
       <button class="orden-chip" type="button" onclick={() => recovery && void copyField('Recovery key', recovery)}
         >Copy</button
       >

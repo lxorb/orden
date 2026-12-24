@@ -100,7 +100,7 @@
   </div>
 {/if}
 {#if preview}
-  <p class="preview">= {preview}</p>
+  <p class="preview orden-one-line">= {preview}</p>
 {/if}
 
 <style>
@@ -123,10 +123,7 @@
   }
   .preview {
     margin: 0;
-    overflow: hidden;
     color: var(--muted-strong);
     font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

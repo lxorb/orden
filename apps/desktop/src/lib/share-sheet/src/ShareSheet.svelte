@@ -158,7 +158,7 @@
             data-share-space={one.id}
             onclick={() => (picked = one.id)}
           >
-            <span class="space"
+            <span class="orden-initial"
               >{#if spaceMark}{@render spaceMark(one)}{:else}{initial(one.name)}{/if}</span
             >
             <span class="name">{one.name}</span>
@@ -198,7 +198,7 @@
     </ul>
 
     {#if trouble}<p class="trouble" role="alert" data-share-trouble>{trouble}</p>{/if}
-    <div class="acts">
+    <div class="acts orden-acts">
       <button type="button" class="orden-button is-quiet" onclick={cancelled} data-share-cancel>Cancel</button>
       <button type="submit" class="orden-button" disabled={busy || !place} aria-busy={busy} data-share-save
         >{action}</button
@@ -282,15 +282,6 @@
     gap: var(--space-2);
     max-width: 14rem;
   }
-  .space {
-    display: grid;
-    place-items: center;
-    width: var(--icon-md);
-    height: var(--icon-md);
-    flex: none;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
-  }
   .name {
     min-width: 0;
     overflow: hidden;
@@ -334,9 +325,6 @@
   .acts {
     position: sticky;
     bottom: 0;
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
     padding-top: var(--space-2);
     background: var(--surface);
   }

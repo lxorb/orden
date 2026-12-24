@@ -93,6 +93,7 @@
 </script>
 
 <ul
+  class="orden-plain-list"
   bind:this={list}
   onfocusin={onFocus}
   onfocusout={onBlur}
@@ -176,9 +177,6 @@
     font-size: var(--text-sm);
   }
   ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
     position: relative;
   }
   .gap {

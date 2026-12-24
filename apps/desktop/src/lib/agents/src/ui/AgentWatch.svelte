@@ -30,7 +30,7 @@
 
 <Sheet open={!!held} {title} width="min(1120px, 94vw)" {onclose}>
   <div class="watch">
-    <span class="address" dir="ltr">{held?.url ?? ''}</span>
+    <span class="address orden-one-line" dir="ltr">{held?.url ?? ''}</span>
     {#if held?.parked}
       <p class="quiet">Asleep</p>
     {:else if watching.picture}
@@ -60,12 +60,9 @@
     min-width: 0;
   }
   .address {
-    overflow: hidden;
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .page {
     display: block;

@@ -33,7 +33,7 @@
     {#each gone as item (item.id)}
       <div class="one" data-gone={item.id}>
         <ItemMark content={item.content} />
-        <span class="name">{item.content.title || 'Untitled'}</span>
+        <span class="name orden-one-line">{item.content.title || 'Untitled'}</span>
         <button class="orden-button is-soft" type="button" disabled={doing.busy} onclick={() => restored(item)}
           >Restore</button
         >
@@ -62,10 +62,6 @@
   }
   .name {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .quiet {
     margin: 0;

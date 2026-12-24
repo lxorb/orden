@@ -59,7 +59,7 @@
     {#each item.attachments as file (file.id)}
       <div class="line" data-file={file.name}>
         <Glyph icon={Paperclip} />
-        <span class="name">{file.name}</span>
+        <span class="name orden-one-line">{file.name}</span>
         <span class="meta">{readableSize(file.size)}</span>
         <button
           class="orden-glyph"
@@ -85,9 +85,9 @@
         {/if}
       </div>
       {@const reason = refused.get(file.id)}
-      {#if reason}<p class="wrong pass-wrong" role="alert">{refusedWord(reason)}</p>{/if}
+      {#if reason}<p class="wrong orden-wrong" role="alert">{refusedWord(reason)}</p>{/if}
     {/each}
-    {#if wrong}<p class="wrong pass-wrong" role="alert">{wrong}</p>{/if}
+    {#if wrong}<p class="wrong orden-wrong" role="alert">{wrong}</p>{/if}
   </section>
 {/if}
 
@@ -110,10 +110,6 @@
   }
   .name {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .meta {
     color: var(--muted);

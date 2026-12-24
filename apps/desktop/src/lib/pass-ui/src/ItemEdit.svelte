@@ -131,7 +131,7 @@
     <button type="button" class="orden-glyph" aria-label="Cancel" title="Cancel" onclick={cancel}>
       <Cross />
     </button>
-    <h2 class="heading pass-title">{isNew ? 'New item' : 'Edit item'}</h2>
+    <h2 class="heading orden-title orden-one-line">{isNew ? 'New item' : 'Edit item'}</h2>
     <div class="place">
       <Select
         value={vault}
@@ -159,7 +159,7 @@
   </div>
 
   <div class="body" data-scrolls>
-    {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
+    {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
 
     <EditCard>
       <EditField
@@ -230,10 +230,6 @@
   }
   .heading {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .place {
     flex: none;

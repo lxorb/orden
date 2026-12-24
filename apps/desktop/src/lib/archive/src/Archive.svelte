@@ -176,7 +176,7 @@
               aria-label="Unarchive"
               onclick={() => void unarchive(row.entry.path)}
             >
-              <svg viewBox="0 0 13 13"><path d={UNARCHIVE_MARK} /></svg>
+              <svg class="orden-stroked" viewBox="0 0 13 13"><path d={UNARCHIVE_MARK} /></svg>
             </button>
 
             {#if row.holds}
@@ -255,10 +255,6 @@
   svg {
     width: var(--icon-sm);
     height: var(--icon-sm);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 </style>

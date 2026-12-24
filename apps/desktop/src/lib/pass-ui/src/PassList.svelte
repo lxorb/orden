@@ -196,7 +196,7 @@
         <button class="orden-chip is-quiet is-shrinkable" type="button" onclick={showFilters}>
           <span class="chip-words">
             <Glyph icon={ListFilter} />
-            <span class="chip-name">{filterName(view.filter)}</span>
+            <span class="chip-name orden-one-line">{filterName(view.filter)}</span>
             <span class="number">{shown.counts[view.filter]}</span>
           </span>
         </button>
@@ -204,7 +204,7 @@
       <button class="orden-chip is-quiet is-shrinkable" type="button" onclick={showSorts}>
         <span class="chip-words">
           <Glyph icon={ArrowUpDown} />
-          <span class="chip-name">{sortName(view.sort)}</span>
+          <span class="chip-name orden-one-line">{sortName(view.sort)}</span>
         </span>
       </button>
       <span class="gap"></span>
@@ -242,7 +242,7 @@
           onclick={() => void ui.openItem(item.id)}
         >
           <ItemMark content={item.content} />
-          <span class="pin-name">{item.content.title || 'Untitled'}</span>
+          <span class="pin-name orden-one-line">{item.content.title || 'Untitled'}</span>
         </button>
       {/each}
     </div>
@@ -266,8 +266,8 @@
         {/if}
         <ItemMark content={item.content} />
         <span class="orden-row-label">
-          <span class="name" dir="auto">{item.content.title || 'Untitled'}</span>
-          <span class="sub" dir="auto">{subtitleOf(item)}</span>
+          <span class="name orden-one-line" dir="auto">{item.content.title || 'Untitled'}</span>
+          <span class="sub orden-one-line" dir="auto">{subtitleOf(item)}</span>
         </span>
       </button>
     {:else}
@@ -330,12 +330,6 @@
     gap: var(--space-1);
     max-width: 100%;
   }
-  .chip-name {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
   .chip-words :global(.glyph) {
     width: var(--icon-sm);
     height: var(--icon-sm);
@@ -394,11 +388,6 @@
   .pin:hover {
     background: var(--surface-hover);
   }
-  .pin-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .rows {
     flex: 1;
     min-height: 0;
@@ -421,12 +410,6 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-  }
-  .name,
-  .sub {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .name {
     color: var(--text-strong);

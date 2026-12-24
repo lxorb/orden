@@ -140,7 +140,7 @@
   </div>
   {#each jobs.list.filter((one) => one.shown) as job (job.id)}
     <div class="job" role="status">
-      <span class="what">{job.label}</span>
+      <span class="what orden-one-line">{job.label}</span>
       <div class="orden-meter">
         <div
           class="orden-meter-fill"
@@ -207,10 +207,7 @@
     font-size: var(--text-xs);
   }
   .what {
-    overflow: hidden;
     color: var(--text);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .far {
     color: var(--muted);

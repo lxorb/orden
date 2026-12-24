@@ -29,7 +29,7 @@
 {#if rows.length}
   <section class="card device" data-time-device-card>
     <p class="orden-section">This device</p>
-    <ul>
+    <ul class="orden-plain-list">
       {#each rows as [name, value] (name)}
         <li class="orden-row is-short" data-device-row={name}>
           <span class="orden-row-label">{name}</span>
@@ -53,11 +53,6 @@
   .orden-section {
     margin: 0 0 var(--space-1);
     padding: 0 var(--row-pad);
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .orden-row-meta {
     font-variant-numeric: tabular-nums;

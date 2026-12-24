@@ -106,7 +106,7 @@
         >
           <h2 use:carrying.head={column.key} title="Drag to move this column">
             <span
-              class="name"
+              class="name orden-one-line"
               style:color={shown.grouping === 'priority' ? priorityTone(Number(column.key)) : undefined}
             >
               {column.name}
@@ -153,7 +153,7 @@
               />
             </form>
           {/if}
-          <ul use:edgeScroll>
+          <ul class="orden-plain-list" use:edgeScroll>
             {#each list as todo (todo.id)}
               <li out:away>
                 <TodoRow {todo} column={column.key} {rows} />
@@ -162,7 +162,7 @@
           </ul>
         </section>
       {:else}
-        <div class="empty found">
+        <div class="empty orden-nothing">
           <Mascot mood="proud" size={32} />
           <p>Nothing to do</p>
         </div>
@@ -253,11 +253,6 @@
     font-weight: var(--weight-strong);
     cursor: grab;
   }
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .count {
     min-width: 18px;
     padding: 0 5px;
@@ -298,10 +293,7 @@
     flex-direction: column;
     gap: var(--space-1);
     min-height: var(--space-6);
-    margin: 0;
-    padding: 0;
     overflow: auto;
-    list-style: none;
   }
   .empty {
     margin: 0;
@@ -325,14 +317,5 @@
       border-inline-start: none;
       border-top: 1px solid var(--line);
     }
-  }
-  .found {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .found p {
-    margin: 0;
   }
 </style>

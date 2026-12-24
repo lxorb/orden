@@ -88,10 +88,12 @@
       {#each crumbs as crumb, index (index)}
         {#if index > 0}<span class="step" aria-hidden="true">›</span>{/if}
         {#if crumb.id === null}
-          <span class="crumb" class:is-here={index === crumbs.length - 1}>{crumb.name}</span>
+          <span class="crumb orden-one-line" class:is-here={index === crumbs.length - 1}>{crumb.name}</span>
         {:else}
           {@const id = crumb.id}
-          <button type="button" class="crumb" onclick={() => void sharedWithYou.openIn(id)}>{crumb.name}</button>
+          <button type="button" class="crumb orden-one-line" onclick={() => void sharedWithYou.openIn(id)}
+            >{crumb.name}</button
+          >
         {/if}
       {/each}
     </nav>
@@ -157,15 +159,12 @@
   .crumb {
     max-width: 16rem;
     padding: var(--space-1) var(--space-2);
-    overflow: hidden;
     border: none;
     border-radius: var(--radius-row);
     background: none;
     color: var(--muted-strong);
     font: inherit;
     font-size: var(--text-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
     unicode-bidi: isolate;
   }
   @media (hover: hover) {

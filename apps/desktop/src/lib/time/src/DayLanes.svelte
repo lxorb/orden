@@ -73,7 +73,7 @@
           >
             {#if pixels(piece.to - piece.from) > 22}
               <ActivityMark activity={piece.span.activity} size={12} />
-              {#if pixels(piece.to - piece.from) > 64}<span class="what" dir="auto"
+              {#if pixels(piece.to - piece.from) > 64}<span class="what orden-one-line" dir="auto"
                   >{nameOf(piece.span.activity, 'Not set')}</span
                 >{/if}
             {/if}
@@ -86,7 +86,7 @@
           <div class="lane" data-lane={row.lane}>
             {#each row.bars as bar (bar.from)}
               <span
-                class="bar"
+                class="bar orden-one-line"
                 style:left={at(bar.from)}
                 style:width={wide(bar.to - bar.from)}
                 style:--tint={placeTint(bar.key)}
@@ -241,12 +241,6 @@
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
   }
-  .what {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .lane {
     position: relative;
     height: var(--lane);
@@ -259,13 +253,10 @@
     top: 0;
     bottom: 0;
     padding: 0 var(--space-1);
-    overflow: hidden;
     background: color-mix(in srgb, var(--tint) 55%, var(--surface));
     color: var(--text-strong);
     font-size: var(--text-xs);
     line-height: var(--lane);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .active {
     height: var(--active);

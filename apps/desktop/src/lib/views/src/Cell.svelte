@@ -164,12 +164,12 @@
     }}>{bare(property).replace(/^button\./, '')}</button
   >
 {:else if chips}
-  <span class="shown chips">
+  <span class="shown chips orden-one-line">
     {#each chips as chip, at (at)}<span class="chip" style:--tone={chip.colour}>{chip.words}</span>{/each}
   </span>
 {:else if styled?.href}
   <a
-    class="shown link"
+    class="shown link orden-one-line"
     href={styled.href}
     onclick={(event) => {
       event.preventDefault()
@@ -178,12 +178,12 @@
     }}>{styled.text}</a
   >
 {:else if styled?.share !== undefined}
-  <span class="shown progress">
+  <span class="shown progress orden-one-line">
     <span class="bar"><span class="fill" style:inline-size="{styled.share * 100}%"></span></span>
     {styled.text}
   </span>
 {:else}
-  <span class="shown" class:empty={!(styled?.text ?? shown)}>{styled?.text ?? shown}</span>
+  <span class="shown orden-one-line" class:empty={!(styled?.text ?? shown)}>{styled?.text ?? shown}</span>
 {/if}
 
 <style>
@@ -233,12 +233,6 @@
     height: 100%;
     background: var(--accent);
     transition: inline-size var(--dur-base) var(--ease-out);
-  }
-  .shown {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .editing {
     display: flex;

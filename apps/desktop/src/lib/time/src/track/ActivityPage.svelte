@@ -84,7 +84,7 @@
         >
           <span class="key">{goal.label}</span>
           <span class="orden-row-meta">{goalWords(shown.id, goal.per) || 'None'}</span>
-          <svg class="next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
+          <svg class="orden-next" viewBox="0 0 13 13" aria-hidden="true"><path d={NEXT_MARK} /></svg>
         </button>
       {/each}
     </div>
@@ -115,16 +115,6 @@
   }
   .naming:focus {
     text-align: start;
-  }
-  .next {
-    flex: none;
-    width: var(--touch-mark);
-    height: var(--touch-mark);
-    fill: none;
-    stroke: var(--muted);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .swatches {
     padding: var(--space-3) var(--touch-pad);

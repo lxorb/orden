@@ -52,7 +52,7 @@
   bind:clientHeight={height}
   onscroll={() => (scrollTop = scroller?.scrollTop ?? 0)}
 >
-  <ul class="room" style:height="{rows.length * rowHeight}px">
+  <ul class="room orden-plain-list" style:height="{rows.length * rowHeight}px">
     {#each drawn as index (rows[index]?.name ?? index)}
       {@const entry = rows[index]}
       {#if entry}
@@ -84,9 +84,6 @@
   }
   .room {
     position: relative;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .room > li {
     position: absolute;

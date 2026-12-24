@@ -123,10 +123,10 @@
       <button class="orden-button" type="submit" disabled={!key.trim() || doing.busy}>Connect</button>
     </div>
   </form>
-  <p class="pass-quiet">Aliases hide your email address: mail sent to an alias is forwarded to your mailbox.</p>
+  <p class="orden-quiet">Aliases hide your email address: mail sent to an alias is forwarded to your mailbox.</p>
 {/if}
-{#if said}<p class="pass-quiet" role="status">{said}</p>{/if}
-{#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
+{#if said}<p class="orden-quiet" role="status">{said}</p>{/if}
+{#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
 
 <style>
   .card {

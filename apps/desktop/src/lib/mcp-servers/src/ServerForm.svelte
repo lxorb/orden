@@ -152,7 +152,7 @@
   <p class="hint bad">{problem}</p>
 {/if}
 
-<div class="actions">
+<div class="actions orden-acts">
   <button class="orden-button is-quiet" onclick={onback}>Cancel</button>
   <button class="orden-button" disabled={saving} onclick={() => void save()}>{view ? 'Save' : 'Add'}</button>
 </div>
@@ -187,10 +187,5 @@
     .add:hover {
       color: var(--text-strong);
     }
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
 </style>

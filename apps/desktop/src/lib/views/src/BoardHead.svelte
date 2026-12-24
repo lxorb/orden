@@ -30,10 +30,10 @@
 <div class="head" class:circled={circle} oncontextmenu={onmenu}>
   {#if circle}
     <span class="circle" style:--pill={tone} aria-hidden="true"></span>
-    <span class="name plain">{name}</span>
+    <span class="name plain orden-one-line">{name}</span>
   {:else}
     <span class="tag" class:toned={tone !== null} class:muted style:--pill={tone}>
-      <span class="name">{name}</span>
+      <span class="name orden-one-line">{name}</span>
     </span>
   {/if}
   <button type="button" class="count" class:badge={circle} aria-label="Calculate" title="Calculate" onclick={oncount}
@@ -82,12 +82,6 @@
     box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--muted-strong);
     font-weight: var(--weight-row);
-  }
-  .name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .circle {
     flex: none;

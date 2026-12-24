@@ -31,7 +31,7 @@
     ></span
   >
   <span class="end">
-    <span class="text" class:empty={!value?.trim()}>{value?.trim() ? value : empty}</span>
+    <span class="text orden-one-line" class:empty={!value?.trim()}>{value?.trim() ? value : empty}</span>
     {#if onedit}
       <button class="orden-chip" aria-label="{word} {label.toLowerCase()}" {disabled} onclick={onedit}>{word}</button>
     {/if}
@@ -55,10 +55,6 @@
     flex: none;
   }
   .text {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--muted-strong);
   }
   .empty {

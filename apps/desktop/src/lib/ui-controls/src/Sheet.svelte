@@ -42,7 +42,7 @@
       {#if mark}
         <span class="orden-badge" aria-hidden="true">{@render mark()}</span>
       {/if}
-      <h2 class="title">{title}</h2>
+      <h2 class="title orden-one-line">{title}</h2>
       <button class="orden-glyph shut" aria-label="Close" title="Close" onclick={onclose}>
         <Cross />
       </button>
@@ -75,11 +75,7 @@
   }
   .title {
     flex: 1;
-    min-width: 0;
     margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: var(--text-base);
     font-weight: var(--weight-strong);
     color: var(--text-strong);

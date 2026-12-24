@@ -82,16 +82,16 @@
   {#if phone}<span class="grip" aria-hidden="true"></span>{/if}
   <SpaceList {typing} {choose} {about} />
 
-  <hr />
+  <hr class="orden-rule" />
 
   {@render adds('New space', newSpace, false)}
 
   {#if sharedWithYou.items.length}
-    <hr />
+    <hr class="orden-rule" />
 
     {#each sharedWithYou.byOwner as group (group.owner)}
       <div class="held" role="group" aria-label={group.owner}>
-        <p class="from" aria-hidden="true">{group.owner}</p>
+        <p class="from orden-one-line" aria-hidden="true">{group.owner}</p>
 
         {#each group.items as item (item.id)}
           <div class="line" role="none">
@@ -175,11 +175,6 @@
     flex: 1;
     min-width: 0;
   }
-  hr {
-    margin: var(--space-1);
-    border: none;
-    border-top: 1px solid var(--line);
-  }
   .held {
     display: contents;
   }
@@ -189,9 +184,6 @@
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   button:focus-visible {
     outline-offset: -1px;

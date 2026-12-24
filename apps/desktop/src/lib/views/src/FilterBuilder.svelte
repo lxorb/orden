@@ -95,7 +95,7 @@
 {#each rows.rows as row, at (at)}
   <div class="row">
     {#if 'kept' in row}
-      <code class="kept">{describe(row.kept)}</code>
+      <code class="kept orden-one-line">{describe(row.kept)}</code>
     {:else}
       <ConditionRow base={live.base} {properties} {row} onchange={(next: FilterRow) => changeRow(at, next)} />
     {/if}
@@ -127,11 +127,8 @@
   }
   .kept {
     grid-column: 1 / 4;
-    overflow: hidden;
     color: var(--muted-strong);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

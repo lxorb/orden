@@ -11,7 +11,7 @@
   aria-label="Leave fullscreen"
   onclick={() => void fullscreen.leave()}
 >
-  <svg viewBox="0 0 16 16">
+  <svg class="orden-stroked" viewBox="0 0 16 16">
     <path d="M6.5 2.5v4h-4M9.5 2.5v4h4M6.5 13.5v-4h-4M9.5 13.5v-4h4" />
   </svg>
 </button>
@@ -66,11 +66,7 @@
   .leave svg {
     width: 16px;
     height: 16px;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   :global([data-touch]) .leave svg {
     width: var(--touch-icon);
