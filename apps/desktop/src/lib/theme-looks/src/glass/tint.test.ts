@@ -8,9 +8,7 @@ import { barFor, frameFor, GRAIN, MARK_TONE, PAGE_WASH, pairFor, type Sides } fr
 
 const names = { scrim: '--glass-chrome', layer: '--glass-layer' }
 const dark = paletteOf(glassCss, 'dark', names)
-const light = paletteOf(glassCss, 'light', names)
-if (!dark || !light) throw new Error('glass.css no longer states both sides')
-const sides: Sides = { dark, light }
+const sides: Sides = { dark, light: paletteOf(glassCss, 'light', names) }
 const PAPER: Record<Scheme, Rgb> = { dark: [14, 16, 19], light: [251, 252, 253] }
 const SCHEMES: Scheme[] = ['dark', 'light']
 function rgb(hex: string): Rgb {
@@ -80,7 +78,7 @@ describe('the frame', () => {
     for (const [name, page] of Object.entries(SITES)) {
       for (const app of SCHEMES) {
         for (const strength of [0, 1]) {
-          const frame = frameFor({ colour: page, page: true }, app, sides, PAPER[app], { strength })
+          const frame = frameFor({ colour: page, page: true }, app, sides, PAPER[app], strength)
           const ground = over(rgb(frame.tint), frame.wash, PAPER[app])
           expect(reads(frame.scheme, ground), `${name}, ${app}, ${strength}`).toBe(true)
         }
@@ -124,7 +122,7 @@ describe('the frame', () => {
   })
   test('with no Tint is the chrome’s colour', () => {
     const page = { colour: SITES['Twitter blue']!, page: true }
-    const plain = frameFor(page, 'dark', sides, PAPER.dark, { strength: 0 })
+    const plain = frameFor(page, 'dark', sides, PAPER.dark, 0)
     const scheme = barFor(SITES['Twitter blue']!, 'dark', sides).scheme
     expect(rgb(plain.tint)).toEqual(sides[scheme].scrim.map(Math.round))
   })
@@ -173,7 +171,7 @@ describe("glass's own pair", () => {
     for (const [name, stopsFor] of Object.entries(pairs)) {
       for (const app of SCHEMES) {
         for (const strength of [0, 0.5, 1]) {
-          const frame = pairFor(stopsFor(app), app, sides, { strength })
+          const frame = pairFor(stopsFor(app), app, sides, strength)
           for (const colour of along([rgb(frame.tint), rgb(frame.second)])) {
             expect(readsGrained(app, colour, AA), `${name}, ${app}, ${strength}`).toBe(true)
           }
@@ -182,7 +180,7 @@ describe("glass's own pair", () => {
     }
   })
   test('with no Tint is the chrome alone, and in the reader’s own scheme whatever its colours', () => {
-    const plain = pairFor(own['white to black']!, 'light', sides, { strength: 0 })
+    const plain = pairFor(own['white to black']!, 'light', sides, 0)
     expect(plain.tint).toBe(plain.second)
     expect(rgb(plain.tint)).toEqual(sides.light.scrim.map(Math.round))
     for (const app of SCHEMES) {

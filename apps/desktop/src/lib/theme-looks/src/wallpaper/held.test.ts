@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { DARK_KEY, heldDark, heldFor, heldWallpaper, WALLPAPER_KEY } from './held'
+import { heldWallpaper, WALLPAPER_KEY } from './held'
 
 const entries = new Map<string, string>()
 beforeEach(() => {
@@ -71,15 +71,5 @@ describe('what was written down', () => {
     expect(heldWallpaper()?.blur).toBe(28)
     write({ ...GOOD, blur: 40 })
     expect(heldWallpaper()?.blur).toBe(40)
-  })
-})
-describe('the dark side', () => {
-  test('wears the picture until it has its own', () => {
-    write(GOOD)
-    expect(heldDark()).toBeNull()
-    expect(heldFor('dark')).toEqual(heldWallpaper())
-    entries.set(DARK_KEY, JSON.stringify({ ...GOOD, blur: 12 }))
-    expect(heldFor('dark')?.blur).toBe(12)
-    expect(heldFor('light')?.blur).toBe(28)
   })
 })

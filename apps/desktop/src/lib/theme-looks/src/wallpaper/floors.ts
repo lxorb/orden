@@ -1,3 +1,4 @@
+import type { Scheme } from '@orden/contracts'
 import { AA, type Lift, over, type Rgb, rgbOf, scrimFloor, type Span } from '../../../theme/src/api'
 
 export interface Palette {
@@ -15,36 +16,30 @@ function stacks(palette: Palette): Lift[][] {
   }
   return [[], [hover], [palette.layer], [palette.layer, hover]]
 }
-function blockOf(css: string, scheme: 'dark' | 'light'): string {
-  const head = new RegExp(String.raw`\[data-theme=['"]?${scheme}['"]?\]\s*\{`).exec(css)
-  if (!head) return ''
-  const from = head.index + head[0].length
-  return css.slice(from, css.indexOf('}', from))
+export function tokenOf(css: string, scheme: Scheme, name: string): string {
+  const from = css.search(new RegExp(String.raw`\[data-theme='${scheme}'\]\s*\{`))
+  const block = css.slice(from, css.indexOf('}', from))
+  const said = new RegExp(String.raw`${name}\s*:\s*([^;]+);`).exec(block)?.[1]
+  if (from < 0 || !said) throw new Error(`the sheet states no ${name} for the ${scheme} side`)
+  return said.trim()
 }
-function tokenIn(block: string, name: string): string {
-  return new RegExp(String.raw`${name}\s*:\s*([^;]+);`).exec(block)?.[1]?.trim() ?? ''
+export function colourOf(css: string, scheme: Scheme, name: string): Rgb {
+  const colour = rgbOf(tokenOf(css, scheme, name))
+  if (!colour) throw new Error(`${name} is not a colour`)
+  return colour
 }
-export function sheetColour(css: string, scheme: 'dark' | 'light', name: string): Rgb | null {
-  return rgbOf(tokenIn(blockOf(css, scheme), name))
-}
-export interface Names {
-  scrim: string
-  layer: string
-}
-const WALLPAPER: Names = { scrim: '--wallpaper-scrim', layer: '--wallpaper-layer' }
-export function paletteOf(css: string, scheme: 'dark' | 'light', names: Names = WALLPAPER): Palette | null {
-  const block = blockOf(css, scheme)
-  const ink = rgbOf(tokenIn(block, '--muted'))
-  const text = rgbOf(tokenIn(block, '--text'))
-  const scrim = rgbOf(tokenIn(block, names.scrim))
-  const layerSaid = tokenIn(block, names.layer)
-  const layer = rgbOf(layerSaid)
-  const alpha = Number(/\/\s*([\d.]+)\s*\)$/.exec(layerSaid)?.[1] ?? 1)
-  if (!ink || !text || !scrim || !layer || !Number.isFinite(alpha)) return null
-  return { ink, text, scrim, layer: { colour: layer, alpha } }
+const WALLPAPER = { scrim: '--wallpaper-scrim', layer: '--wallpaper-layer' }
+export function paletteOf(css: string, scheme: Scheme, names = WALLPAPER): Palette {
+  const alpha = Number(/\/\s*([\d.]+)\s*\)$/.exec(tokenOf(css, scheme, names.layer))?.[1] ?? 1)
+  return {
+    ink: colourOf(css, scheme, '--muted'),
+    text: colourOf(css, scheme, '--text'),
+    scrim: colourOf(css, scheme, names.scrim),
+    layer: { colour: colourOf(css, scheme, names.layer), alpha },
+  }
 }
 export function floorFor(palette: Palette, span: Span, aim = AA): number {
   return stacks(palette)
     .map((lifts) => scrimFloor(palette.ink, palette.scrim, span, lifts, aim))
-    .reduce((high, one) => Math.max(high, one), -Infinity)
+    .reduce((high, one) => Math.max(high, one))
 }

@@ -58,35 +58,30 @@ function blobOf(canvas: HTMLCanvasElement, type: string, quality?: number): Prom
     )
   })
 }
-export interface Tone {
-  saturation: number
-}
-export function toneKey(tone: Tone): string {
-  return tone.saturation.toFixed(2)
-}
+export const toneKey = (saturation: number): string => saturation.toFixed(2)
 function heldColours(pixels: Uint8ClampedArray): { span: Span; mean: string } {
   const { least, most, mean } = measured(pixels)
   return { span: { least, most }, mean: hexOf(mean) }
 }
-export function made(source: Drawable, blur: number, tone: Tone, screen: number): Omit<Held, 'focus'> {
+export function made(source: Drawable, blur: number, saturation: number, screen: number): Omit<Held, 'focus'> {
   const side = sideFor(blur, screen)
   const [width, height] = fitted(source.width, source.height, side)
   const { canvas, context } = drawn(source, width, height)
   const sigma = (blur * Math.max(width, height)) / Math.max(1, screen)
   const pixels = blurred(context.getImageData(0, 0, width, height).data, width, height, sigma)
-  toned(pixels, tone.saturation)
+  toned(pixels, saturation)
   context.putImageData(new ImageData(pixels, width, height), 0, 0)
   return {
     picture: canvas.toDataURL('image/png'),
     blur,
-    tone: toneKey(tone),
+    tone: toneKey(saturation),
     ...heldColours(pixels),
   }
 }
 export async function sharp(
   source: Drawable,
   blur: number,
-  tone: Tone,
+  saturation: number,
   screen: number,
   longest: number,
 ): Promise<{ picture: Blob; span: Span; mean: string }> {
@@ -94,7 +89,7 @@ export async function sharp(
   const sigma = (blur * Math.max(width, height)) / Math.max(1, screen)
   const { canvas, context } = drawn(source, width, height, sigma)
   const image = context.getImageData(0, 0, width, height)
-  toned(image.data, tone.saturation)
+  toned(image.data, saturation)
   context.putImageData(image, 0, 0)
   return { picture: await blobOf(canvas, 'image/jpeg', 0.92), ...heldColours(image.data) }
 }

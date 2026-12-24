@@ -6,7 +6,7 @@ vi.mock('../../../theme/src/api', async (real) => ({
   theme: { keptFor: (owner: string, id: string) => (owner === 'wallpaper' ? kept.get(id) : undefined) },
 }))
 const { TINT_INITIAL } = await import('./look')
-const { dialsOf, tintCarried, toneOf, wallpaperSettings } = await import('./settings')
+const { tintCarried, wallpaperDials, wallpaperSettings } = await import('./settings')
 const tintOf = () => wallpaperSettings().find((one) => one.id === 'ground')
 
 describe('the Wallpaper theme’s settings', () => {
@@ -23,11 +23,11 @@ describe('the Wallpaper theme’s settings', () => {
     kept.clear()
     expect(tintOf()).toMatchObject({ initial: TINT_INITIAL })
   })
-  test('lay the Tint as asked, and bake no colour into the picture', () => {
-    expect(dialsOf({}).tint).toBe(TINT_INITIAL)
-    expect(dialsOf({ ground: 0 }).tint).toBe(0)
-    expect(dialsOf({ ground: 100, tint: 30, content: 'clear', fit: 'tile' }).tint).toBe(100)
-    expect(dialsOf({}).empty).toBe(true)
-    expect(toneOf({ saturation: 150, tint: 80 })).toEqual({ saturation: 1.5 })
+  test('are worn as kept, inside their range, and as first given where nothing is', () => {
+    expect(wallpaperDials()).toEqual({ blur: 28, dim: 10, grain: 0, empty: true, tint: TINT_INITIAL, saturation: 1 })
+    for (const [id, value] of Object.entries({ ground: 140, saturation: 150, empty: false, dim: 'dark' }))
+      kept.set(id, value)
+    expect(wallpaperDials()).toMatchObject({ tint: 100, saturation: 1.5, empty: false, dim: 10 })
+    kept.clear()
   })
 })

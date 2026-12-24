@@ -75,16 +75,9 @@ export function readIndex(value: unknown): StoreTheme[] {
 }
 export const indexUrl = () => `${ROOT}/index.json`
 export const styleUrl = (id: string) => `${ROOT}/${id}/theme.css`
-function parts(version: string): [number, number, number] {
-  const [major = '', minor = '', patch = ''] = version.split('.')
-  const number = (text: string) => Number.parseInt(text, 10) || 0
-  return [number(major), number(minor), number(patch)]
-}
+const parts = (version: string) => [0, 1, 2].map((at) => Number.parseInt(version.split('.')[at] ?? '', 10) || 0)
 export function isNewer(offered: string, held: string): boolean {
-  const a = parts(offered)
-  const b = parts(held)
-  for (let at = 0; at < 3; at++) {
-    if ((a[at] ?? 0) !== (b[at] ?? 0)) return (a[at] ?? 0) > (b[at] ?? 0)
-  }
-  return false
+  const old = parts(held)
+  const apart = parts(offered).map((one, at) => one - (old[at] ?? 0))
+  return (apart.find((one) => one !== 0) ?? 0) > 0
 }

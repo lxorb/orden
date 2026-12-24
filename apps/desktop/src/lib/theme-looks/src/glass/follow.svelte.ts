@@ -9,19 +9,14 @@ import { dominant } from './colours'
 import { grounds } from './grounds.svelte'
 import { pixelsOf } from './pictures'
 import { groundOf } from './reading'
-import { dialsOf, glassValues } from './settings'
+import { glassValues } from './settings'
 import { type Stops, stopsOf } from './pairs'
 import { barFor, frameFor, pairFor, type Sides, type Source } from './tint'
 
 const SETTLES = 250
 const LATER = 1500
 const MARK = { width: 24, height: 24 }
-const SIDES: Sides | null = (() => {
-  const names = { scrim: '--glass-chrome', layer: '--glass-layer' }
-  const dark = paletteOf(glassCss, 'dark', names)
-  const light = paletteOf(glassCss, 'light', names)
-  return dark && light ? { dark, light } : null
-})()
+const NAMES = { scrim: '--glass-chrome', layer: '--glass-layer' }
 const marks = $state<Record<string, string | null>>({})
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping nothing draws
 const asking = new Set<string>()
@@ -62,7 +57,7 @@ function sourceOf(sides: Sides): Source | Stops {
   const tab = workspace.active
   const values = glassValues()
   const pair = () => stopsOf(values.pair, chrome.app, theme.accent, sides.dark.scrim)
-  if (values.follow === false) return pair()
+  if (!values.follow) return pair()
   if (tab?.kind === 'web') {
     const address = addressOf(tab.id, tab.address)
     const page = webPages().of(tab.id)
@@ -76,7 +71,7 @@ function sourceOf(sides: Sides): Source | Stops {
 }
 function barsOf(sides: Sides): Record<string, Ground> {
   const bars: Record<string, Ground> = {}
-  if (glassValues().tab === false) return bars
+  if (!glassValues().tab) return bars
   for (const tab of workspace.tabs) {
     if (tab.kind !== 'web') continue
     const ground = groundNow(tab.id, addressOf(tab.id, tab.address))
@@ -86,8 +81,8 @@ function barsOf(sides: Sides): Record<string, Ground> {
 }
 let stop: (() => void) | null = null
 export function follow(): void {
-  if (stop || !SIDES) return
-  const sides = SIDES
+  if (stop) return
+  const sides = { dark: paletteOf(glassCss, 'dark', NAMES), light: paletteOf(glassCss, 'light', NAMES) }
   for (const tab of webPages().tabs()) landed(tab)
   chrome.turned(() => {
     for (const tab of webPages().tabs()) landed(tab)
@@ -96,11 +91,11 @@ export function follow(): void {
     $effect(() => {
       if (!chrome.on) return
       const source = sourceOf(sides)
-      const dials = dialsOf(glassValues())
+      const { strength } = glassValues()
       const frame =
         'page' in source
-          ? frameFor(source, chrome.app, sides, paper(), dials)
-          : pairFor(source, chrome.app, sides, dials)
+          ? frameFor(source, chrome.app, sides, paper(), strength)
+          : pairFor(source, chrome.app, sides, strength)
       const bars = barsOf(sides)
       const tab = workspace.active?.id ?? null
       untrack(() => chrome.wear(frame, bars, tab))
