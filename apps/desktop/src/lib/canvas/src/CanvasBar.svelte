@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { IconNode } from 'lucide'
   import type { Snippet } from 'svelte'
+  import { on } from 'svelte/events'
   import { run } from './actions'
   import type { CanvasStore } from './store.svelte'
   import CanvasCatch from './CanvasCatch.svelte'
@@ -12,7 +13,7 @@
   import { DEFAULT_INK, shownInk, type Tool } from '../../plane/src/api'
   import { type BarRoom, carriedMiddle, type Dock, nearestDock, pens, upright } from './pens.svelte'
   import { holdBottom } from './bottom-room'
-  import { fades, frameOf, layer, viewport } from '../../ui-kit/src/api'
+  import { drags, fades, frameOf, type Grip, layer, viewport } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { tools } from './tools.svelte'
 
@@ -86,72 +87,46 @@
     open = null
     tools.pickPen(index)
   }
-  interface Grab {
-    id: number
-    x: number
-    y: number
-    middle: { x: number; y: number }
-    long: number
-    byGrip: boolean
-    carried: { x: number; y: number; landing: Dock } | null
-  }
-  let grab = $state.raw<Grab | null>(null)
-  const carried = $derived(grab?.carried)
-  function onDown(event: PointerEvent) {
-    event.stopPropagation()
-    const on = event.target
-    if (grab || !cluster || !bar || !(on instanceof Element) || !bar.contains(on) || on.closest('button')) return
-    const box = bar.getBoundingClientRect()
-    grab = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      middle: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
-      long: longOf(bar),
-      byGrip: on.closest('.grip') !== null,
-      carried: null,
-    }
-    cluster.setPointerCapture(event.pointerId)
+  let carried = $state.raw<{ x: number; y: number; landing: Dock; long: number } | null>(null)
+  const carries: Grip = {
+    slop: A_TWITCH,
+    takes: ({ target }) => target instanceof Element && !target.closest('button'),
+    lift: ({ clientX: x, clientY: y }, node) => {
+      const box = node.getBoundingClientRect()
+      const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+      const long = longOf(node)
+      const over = () => (carried = null)
+      open = null
+      return {
+        move: ({ clientX, clientY }) => {
+          const { left, top, width, height } = frameOf(cluster)
+          const at = {
+            x: carriedMiddle(clientX - left, x - left, middle.x - left, width),
+            y: carriedMiddle(clientY - top, y - top, middle.y - top, height),
+          }
+          carried = { x: clientX - x, y: clientY - y, landing: nearestDock(at, width, height), long }
+        },
+        drop: () => {
+          tick()
+          if (carried) pens.keep({ dock: carried.landing })
+          over()
+        },
+        undone: over,
+      }
+    },
   }
   function longOf(shown: HTMLElement): number {
     const row = shown.querySelector('.scroller')
     if (standing) return shown.offsetHeight + (row ? row.scrollHeight - row.clientHeight : 0)
     return shown.offsetWidth + (row ? row.scrollWidth - row.clientWidth : 0)
   }
-  function onMove(event: PointerEvent) {
-    event.stopPropagation()
-    if (grab?.id !== event.pointerId) return
-    if (event.buttons === 0) {
-      if (cluster?.hasPointerCapture(event.pointerId)) cluster.releasePointerCapture(event.pointerId)
-      letGo()
-      return
-    }
-    const by = { x: event.clientX - grab.x, y: event.clientY - grab.y }
-    if (!grab.carried && Math.hypot(by.x, by.y) < A_TWITCH) return
-    open = null
-    const { left, top, width, height } = frameOf(cluster)
-    const at = {
-      x: carriedMiddle(event.clientX - left, grab.x - left, grab.middle.x - left, width),
-      y: carriedMiddle(event.clientY - top, grab.y - top, grab.middle.y - top, height),
-    }
-    grab = { ...grab, carried: { ...by, landing: nearestDock(at, width, height) } }
-  }
-  function onUp(event: PointerEvent) {
-    event.stopPropagation()
-    if (grab?.id !== event.pointerId) return
-    if (grab.carried) {
-      tick()
-      pens.keep({ dock: grab.carried.landing })
-    } else if (grab.byGrip) {
+  const folds = (grip: HTMLElement) =>
+    on(grip, 'click', () => {
       tick()
       open = null
       pens.keep({ shut: true })
-    }
-    letGo()
-  }
-  function letGo() {
-    grab = null
-  }
+    })
+  const mine = (event: Event) => event.stopPropagation()
   const standing = $derived(upright(pens.held.dock))
   let bar = $state<HTMLElement>()
   $effect(() => {
@@ -179,9 +154,9 @@
   const redoTip = shortcuts.tip('Redo', 'edit.redo')
 </script>
 
-{#if grab && carried}
+{#if carried}
   <div class="cluster {carried.landing}" class:standing={upright(carried.landing)} aria-hidden="true">
-    <div class="bar landing" style:--long="{grab.long}px"></div>
+    <div class="bar landing" style:--long="{carried.long}px"></div>
   </div>
 {/if}
 
@@ -192,12 +167,11 @@
   class:carrying={carried}
   style:translate={carried ? `${carried.x}px ${carried.y}px` : undefined}
   bind:this={cluster}
-  onpointerdown={onDown}
-  onpointermove={onMove}
-  onpointerup={onUp}
-  onpointercancel={letGo}
-  ondblclick={(event) => event.stopPropagation()}
-  oncontextmenu={(event) => event.stopPropagation()}
+  onpointerdown={mine}
+  onpointermove={mine}
+  onpointerup={mine}
+  ondblclick={mine}
+  oncontextmenu={mine}
 >
   {#if pens.held.shut}
     <CanvasKey
@@ -236,8 +210,8 @@
       </div>
     {/if}
 
-    <div class="bar" bind:this={bar}>
-      <span class="grip" class:grabbed={grab !== null} role="separator" aria-label="Move the bar" title="Move the bar">
+    <div class="bar" bind:this={bar} use:drags={carries}>
+      <span class="grip" role="separator" aria-label="Move the bar" title="Move the bar" {@attach folds}>
         <Glyph node={MARKS.grip} />
       </span>
 
@@ -528,7 +502,8 @@
     touch-action: none;
     transition: background-color var(--dur-instant) var(--ease-out);
   }
-  .grip.grabbed {
+  .carrying .grip,
+  .bar:active:not(:has(:global(button:active))) .grip {
     background-color: var(--accent-soft);
     color: var(--accent);
   }

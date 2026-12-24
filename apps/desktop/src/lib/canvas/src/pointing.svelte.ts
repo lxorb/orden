@@ -21,7 +21,7 @@ import {
   samplesOf,
   Stylus,
 } from '../../plane/src/api'
-import { menu, withoutPalms } from '../../ui-kit/src/api'
+import { menu, spendClick, withoutPalms } from '../../ui-kit/src/api'
 import { run } from './actions'
 import { hand, kindOf } from './hand.svelte'
 import { InkIndex } from './ink-grid'
@@ -55,14 +55,6 @@ export interface Surface {
   apply: (effect: Asked, event?: PointerEvent) => void
   menu: (point: Point, buttons: number) => void
   drop: () => void
-}
-function swallowTheNextClick() {
-  const stop = (event: MouseEvent) => {
-    event.stopPropagation()
-    event.preventDefault()
-  }
-  window.addEventListener('click', stop, { capture: true, once: true })
-  window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 900)
 }
 export class Pointing {
   readonly on: Surface
@@ -234,7 +226,7 @@ export class Pointing {
         pan(effect.dx, effect.dy)
         break
       case 'menu':
-        swallowTheNextClick()
+        spendClick({ pointerType: 'touch' })
         show(effect.at, 0)
         break
       case 'connect':

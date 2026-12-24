@@ -89,9 +89,18 @@ describe('carrying the pen bar', () => {
   test('a tap folds it by the grip and does nothing on an empty spot', () => {
     send(part('.split'), 'pointerdown', [400, 690])
     send(part('.split'), 'pointerup', [400, 690])
+    send(part('.split'), 'click', [400, 690])
     expect(pens.held.shut).toBe(false)
     send(part('.grip'), 'pointerdown', [400, 690])
     send(part('.grip'), 'pointerup', [403, 690])
+    send(part('.grip'), 'click', [403, 690])
     expect(pens.held.shut).toBe(true)
+  })
+  test('the click that ends a carry over the grip does not fold it', () => {
+    send(part('.grip'), 'pointerdown', [400, 690])
+    send(part('.grip'), 'pointermove', NEAR.top)
+    send(part('.grip'), 'pointerup', NEAR.top)
+    send(part('.grip'), 'click', NEAR.top)
+    expect(pens.held).toMatchObject({ dock: 'top', shut: false })
   })
 })
