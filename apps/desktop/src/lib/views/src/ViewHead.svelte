@@ -338,7 +338,6 @@
     font: inherit;
     font-size: var(--text-head);
     font-weight: var(--weight-strong);
-    flex-shrink: 1;
   }
   .compact .name {
     font-size: var(--text-row);
