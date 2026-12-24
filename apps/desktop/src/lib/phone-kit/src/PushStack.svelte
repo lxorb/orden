@@ -1,8 +1,8 @@
 <script lang="ts" generics="T extends string | number | boolean | object">
   import type { Snippet } from 'svelte'
-  import { dur } from '../../platform/src/api'
   import { atBackEdge, BackLayer } from '../../ui-kit/src/api'
-  import { claims, goesBack, keepsTouch, PUSH_MS, pushed, settleMs, UNDER_SHIFT } from './push'
+  import { keepsTouch, PUSH_MS, pushed, UNDER_SHIFT } from './push'
+  import { SideSwipe } from './side-swipe.svelte'
 
   const {
     shown,
@@ -20,75 +20,30 @@
   let held = $state<T | null>(null)
   let host = $state<HTMLElement | null>(null)
   let wide = $state(0)
-  let finger: { startX: number; startY: number; lastX: number; lastAt: number; speed: number } | null = null
-  let drag = $state.raw<{ across: number; settles?: { back: boolean; ms: number } } | null>(null)
   let swiped = false
-  function letGo() {
-    finger = null
-    drag = null
-  }
+  const side = $derived(host && getComputedStyle(host).direction === 'rtl' ? -1 : 1)
+  const swipe = new SideSwipe<true>(
+    () => ({ wide, side }),
+    (across, begun) => (begun || across > 0 ? { across: Math.max(0, Math.min(wide, across)), beside: true } : null),
+    () => {
+      swiped = true
+      onback()
+    },
+  )
   $effect.pre(() => {
     if (shown !== null) {
       held = shown
       swiped = false
     }
-    letGo()
+    swipe.stop()
   })
-  $effect(() => {
-    const settles = drag?.settles
-    if (!settles) return
-    const settled = setTimeout(() => {
-      letGo()
-      if (!settles.back) return
-      swiped = true
-      onback()
-    }, settles.ms)
-    return () => clearTimeout(settled)
-  })
+  const drag = $derived(swipe.at)
   const settle = $derived(drag?.settles?.ms ?? 0)
-  const side = $derived(host && getComputedStyle(host).direction === 'rtl' ? -1 : 1)
   const covered = $derived(drag ? 1 - drag.across / Math.max(1, wide) : shown === null ? 0 : 1)
-  function follows(node: HTMLElement) {
-    node.addEventListener('touchstart', (event) => start(node, event), { passive: true })
-    node.addEventListener('touchmove', move, { passive: false })
-  }
-  function start(node: HTMLElement, event: TouchEvent) {
-    if (event.touches.length !== 1 || drag?.settles) return
-    letGo()
-    const from = event.target instanceof Element ? event.target : null
-    if (from?.closest('[data-push-over]') !== node || node.contains(from.closest('[data-covers]'))) return
-    const touch = event.touches[0]
-    if (!touch) return
-    const under = document.elementFromPoint(touch.clientX, touch.clientY)
-    if (keepsTouch(under, node, atBackEdge(touch.clientX, side))) return
-    finger = { startX: touch.clientX, startY: touch.clientY, lastX: touch.clientX, lastAt: event.timeStamp, speed: 0 }
-    from.addEventListener('touchend', end)
-    from.addEventListener('touchcancel', end)
-  }
-  function move(event: TouchEvent) {
-    const touch = event.touches[0]
-    if (!finger || !touch) return
-    const across = (touch.clientX - finger.startX) * side
-    if (!drag) {
-      const said = claims(across, touch.clientY - finger.startY)
-      if (said !== 'swipe') {
-        if (said === 'scroll') finger = null
-        return
-      }
-    }
-    const elapsed = event.timeStamp - finger.lastAt
-    if (elapsed > 0) finger.speed = ((touch.clientX - finger.lastX) / elapsed) * side
-    finger.lastX = touch.clientX
-    finger.lastAt = event.timeStamp
-    drag = { across: Math.max(0, Math.min(wide, across)) }
-    event.preventDefault()
-  }
-  function end(event: Event) {
-    if (finger && drag) {
-      const back = event.type === 'touchend' && goesBack(drag.across, wide, finger.speed)
-      drag = { across: back ? wide : 0, settles: { back, ms: dur(settleMs(drag.across, wide, back)) } }
-    }
-    finger = null
+  function takes(node: HTMLElement, from: Element, { clientX, clientY }: Touch): boolean {
+    if (drag?.settles || from.closest('[data-push-over]') !== node) return false
+    if (node.contains(from.closest('[data-covers]'))) return false
+    return !keepsTouch(document.elementFromPoint(clientX, clientY), node, atBackEdge(clientX, side))
   }
 </script>
 
@@ -114,7 +69,7 @@
         style:transform={drag ? `translateX(${drag.across * side}px)` : undefined}
         style:transition-duration={settle ? `${settle}ms` : undefined}
         transition:pushed={{ ms: swiped ? 0 : PUSH_MS }}
-        use:follows
+        use:swipe.follows={takes}
         data-push-over
         data-pushed={name || undefined}
       >
