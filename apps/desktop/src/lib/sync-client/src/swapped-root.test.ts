@@ -884,7 +884,7 @@ describe.each([
       expect(refused).toHaveBeenCalledTimes(1)
       one.disk.keep = keep
       await one.pass()
-      expect(one.disk.kept.map(({ text }) => text)).toEqual(['eggs\nand milk\n'])
+      expect(one.disk.kept.map(({ text }) => text)).toEqual(['eggs\n', 'eggs\nand milk\n'])
       expect(one.space().outbox).toEqual([])
     }
   })

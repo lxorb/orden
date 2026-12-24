@@ -106,7 +106,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const seen = await space.disk.look(full)
   if (seen === LEFT) core.readsAgain(entry.id)
   else if (seen.kind === 'unread') readRefused(core, entry)
-  else core.unread.delete(entry.id)
+  else if (seen.kind === 'gone') core.unread.delete(entry.id)
   if (seen.kind !== 'text') return false
   const read = seen.text
   const file = unixLines(read)
@@ -117,7 +117,19 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
     core.readsAgain(entry.id)
     return false
   }
-  const known = [written, ...core.sentTo(entry.id)]
+  const answer = core.answers.get(entry.id)
+  const asked = answer && !answer.landed ? answer.asked : null
+  const known = [written, ...core.sentTo(entry.id), ...(asked === null ? [] : [asked])]
+  if (![...known, doc.text()].includes(file)) {
+    if (!readable(doc.shape, file)) {
+      await unsynced(core, space, entry, full, read)
+      return false
+    }
+    if (!(await space.disk.keep(full, doc.text()))) {
+      readRefused(core, entry)
+      return false
+    }
+  }
   const digest = await core.world.digest(file)
   if (!core.current(doc) || entry.local_path !== path || entry.written_hash !== before || core.isHeld(entry.id)) {
     core.readsAgain(entry.id)
@@ -129,13 +141,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
     return true
   }
   const ours = doc.text()
-  const answer = core.answers.get(entry.id)
-  const asked = answer && !answer.landed ? answer.asked : null
-  const ancestor = nearest(asked === null ? known : [...known, asked], file)
-  if (file !== ancestor && file !== ours && !readable(doc.shape, file)) {
-    await unsynced(core, space, entry, full, read)
-    return false
-  }
+  const ancestor = nearest(known, file)
   readFine(core, entry.id)
   if (file === written) {
     if (digest !== before) space.put(entry, { written_hash: digest })
