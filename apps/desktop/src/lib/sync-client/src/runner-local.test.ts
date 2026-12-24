@@ -57,6 +57,17 @@ describe('the engine kept signed out', () => {
     await runner.stop()
     Object.assign(account, { user: null })
   })
+  test('an account signed in while the one before is still leaving starts once that one is gone', async () => {
+    Object.assign(account, { user: { id: 'u1', syncVersion: 2 } })
+    await runner.start()
+    const leaving = runner.signedOut('u1')
+    Object.assign(account, { user: { id: 'u2', syncVersion: 2 } })
+    await Promise.all([leaving, runner.start()])
+    expect(crate.log.indexOf('forget u1')).toBeLessThan(crate.log.indexOf('open u2'))
+    expect(runner.engine).not.toBeNull()
+    await runner.stop()
+    Object.assign(account, { user: null })
+  })
   test('does not start while somebody is signed in', async () => {
     crate.log.length = 0
     Object.assign(account, { user: { id: 'u1', syncVersion: 2 } })

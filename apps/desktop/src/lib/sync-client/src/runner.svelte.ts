@@ -154,6 +154,7 @@ class Runner {
     return next
   }
   async start(guest?: string): Promise<void> {
+    if (this.leaving) await this.leaving.catch(() => undefined)
     if (this.local) await this.inLane(() => this.carryLocal())
     if (this.current && this.attempt !== this.leadOf) await this.inLane(() => Promise.resolve())
     this.guest = account.user || !guest ? null : `guest:${guest}`
