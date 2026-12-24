@@ -14,7 +14,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 const DAY = 86_400_000
 const MOST = Number(process.env.ORDEN_WEB_KEEP_MOST) || 40_000
-const AT_ONCE = 32
+const AT_ONCE = 128
 const NAME = /^[\w@+~-][\w@+~.-]*(?:\/[\w@+~-][\w@+~.-]*)*$/
 const [dist, origin, days = '7', main = ''] = process.argv.slice(2)
 if (!dist || !origin) {
