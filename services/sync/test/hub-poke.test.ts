@@ -75,17 +75,22 @@ describe('a poke', () => {
     await call(env, path, { method: 'DELETE', token: laptop.token })
     await vi.waitFor(() => expect(heard()).toEqual([false, true]))
   })
-  test('reaches a member whose right in the space changes, narrower or wider, and the list with it', async () => {
+  test('reaches a member whose right in the space changes, narrower or wider, with the list, and the owner', async () => {
     const member = await computer(env, running, 'one@example.com', 'One')
+    desktop.socket.take()
     await joined(env, laptop.token, space, 'one@example.com', 'write')
+    const asked = { t: 'poke', space, seq: 0 }
+    expect(desktop.socket.take(), 'invited, then in').toEqual([asked, asked])
     for (const role of ['read', 'write', 'admin']) {
       member.socket.take()
+      desktop.socket.take()
       const path = `/v1/spaces/${space}/share/members/one@example.com`
       await call(env, path, { method: 'PATCH', token: laptop.token, body: { role } })
       expect(member.socket.take(), role).toEqual([
         { t: 'poke', space, seq: 0 },
         { t: 'chats', space },
       ])
+      expect(desktop.socket.take(), role).toEqual([{ t: 'poke', space, seq: 0 }])
     }
   })
   test('reaches somebody who asked to join, once they are let in', async () => {

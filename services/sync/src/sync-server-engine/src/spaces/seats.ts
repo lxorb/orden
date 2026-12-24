@@ -8,6 +8,7 @@ import {
   namesItsFolder,
   now,
   SPACE_IS_FULL,
+  tellHubs,
   type Whoever,
 } from '../../../sync-server/src/api'
 import { roomsRevoked } from '../rooms'
@@ -20,6 +21,7 @@ type Held = Exclude<Seats, 'space_requests'>
 export type Place = readonly [space: string, item: string, person: string]
 interface Seat {
   role: Given
+  admin?: number
   joined_at?: number | null
   declined_at?: number | null
 }
@@ -32,60 +34,106 @@ export function seatAt(env: Env, seats: Seats, place: Place): Promise<Seat | nul
     .bind(...place)
     .first<Seat>()
 }
-export async function dropSeat(env: Env, seats: Seats, place: Place): Promise<boolean> {
-  const { meta } = await env.DB.prepare(`delete from ${seats} where ${atPlace(seats)}`)
+export async function dropRequest(env: Env, place: Place): Promise<void> {
+  await env.DB.prepare(`delete from space_requests where ${atPlace('space_requests')}`)
     .bind(...place)
     .run()
-  return meta.changes > 0
 }
 async function accountAt(env: Env, email: string): Promise<string | null> {
   const row = await env.DB.prepare('select id from users where email = ?').bind(email).first<{ id: string }>()
   return row?.id ?? null
 }
-export async function seatChanged(
-  env: Env,
-  seats: Held,
-  [space, item, person]: Place,
-  role: Given | 'none',
-): Promise<void> {
+async function tellSeated(env: Env, seats: Held, [space, item, person]: Place, role: Given | 'none'): Promise<void> {
   const who = seats === 'guest_members' ? person : await accountAt(env, person)
   if (!who) return
+  const owner = await env.DB.prepare('select user_id from spaces where id = ?').bind(space).first<{ user_id: string }>()
   await Promise.all([
     roomsRevoked(env, space, [who], role, item),
-    askHub(env, who, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' }),
+    tellHubs(env, owner ? [who, owner.user_id] : [who], 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' }),
     askHub(env, who, 'chats', { 'x-orden-space': space }),
   ])
 }
-export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
-  const gone = await dropSeat(env, seats, place)
-  if (seats === 'guest_members') await forgetEmptyGuest(env, place[2])
-  await seatChanged(env, seats, place, 'none')
-  return gone
+const heldBy = (seats: Held, seat: Seat | null): Given | 'none' =>
+  seat && (seats === 'space_members' || seat.joined_at) ? seat.role : 'none'
+interface Reseated {
+  wrote: boolean
+  before: Seat | null
+  after: Seat | null
 }
-export async function admit(env: Env, place: Place, role: Given, changesRole = false): Promise<boolean> {
-  const seat = env.DB.prepare(
+async function written(
+  env: Env,
+  seats: Held,
+  place: Place,
+  write: D1PreparedStatement,
+  width: readonly D1PreparedStatement[] = [],
+): Promise<Reseated> {
+  const [space, item] = place
+  const seat = env.DB.prepare(`select * from ${seats} where ${atPlace(seats)}`).bind(...place)
+  const settled = [marked(env, space, item), answered(env, 'space_id = ? and item = ?', space, item)]
+  const done = await env.DB.batch<Seat>([seat, ...width, write, ...settled, seat])
+  const before = done[0]?.results[0] ?? null
+  const after = done.at(-1)?.results[0] ?? null
+  const role = heldBy(seats, after)
+  const same = role === heldBy(seats, before) && after?.admin === before?.admin
+  if (!same || !after?.joined_at !== !before?.joined_at) await tellSeated(env, seats, place, role)
+  return { wrote: !!done[width.length + 1]?.meta.changes, before, after }
+}
+export async function reseat(
+  env: Env,
+  seats: Held,
+  place: Place,
+  write: D1PreparedStatement,
+  shown?: string,
+): Promise<Reseated> {
+  return await written(env, seats, place, write, await widthFor(env, place[0], place[1], shown))
+}
+export async function amend(
+  env: Env,
+  seats: Held,
+  place: Place,
+  set: string,
+  given: readonly (string | number)[],
+  only = 'true',
+): Promise<Reseated> {
+  const update = env.DB.prepare(`update ${seats} set ${set} where ${atPlace(seats)} and ${only}`)
+  return await written(env, seats, place, update.bind(...place, ...given))
+}
+export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
+  const drop = env.DB.prepare(`delete from ${seats} where ${atPlace(seats)}`).bind(...place)
+  const { before } = await written(env, seats, place, drop)
+  if (!before) await tellSeated(env, seats, place, 'none')
+  if (seats === 'guest_members') await forgetEmptyGuest(env, place[2])
+  return before !== null
+}
+export async function admit(env: Env, place: Place, role: Given, changesRole = false): Promise<Reseated | null> {
+  const write = env.DB.prepare(
     `insert into space_members (space_id, item, email, role, joined_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?5
       where ${roomForMember('?1', '?3', '?2', '?6')} and ${roomForPerson('?1', '?2', '?5', '?3')}
      on conflict(space_id, email, item) do update set
        ${changesRole ? 'role = excluded.role, ' : ''}${arrived('excluded.joined_at')}`,
   ).bind(...place, role, now(), MOST_MEMBERS)
-  const [seated] = await startsSharing(env, place[0], place[1], [seat])
-  return !!seated?.meta.changes
+  const seated = await reseat(env, 'space_members', place, write)
+  return seated.wrote ? seated : null
 }
-export async function startsSharing(
+export async function putLink(
   env: Env,
   space: string,
   item: string,
-  shares: readonly D1PreparedStatement[],
+  link: D1PreparedStatement,
   shown?: string,
-): Promise<D1Result[]> {
-  if (item) await placed(env, space, item)
-  const width = env.DB.prepare(
-    `update notes set shares_folder = ${widthOf('notes', '?1', '?3')} where id = ?2 and space_id = ?1`,
-  ).bind(space, item, shown ?? null)
-  const settled = [marked(env, space, item), answered(env, 'space_id = ? and item = ?', space, item)]
-  return (await env.DB.batch([width, ...shares, ...settled])).slice(1, 1 + shares.length)
+): Promise<boolean> {
+  const done = await env.DB.batch([...(await widthFor(env, space, item, shown)), link])
+  return !!done.at(-1)?.meta.changes
+}
+async function widthFor(env: Env, space: string, item: string, shown?: string): Promise<D1PreparedStatement[]> {
+  if (!item) return []
+  await placed(env, space, item)
+  return [
+    env.DB.prepare(
+      `update notes set shares_folder = ${widthOf('notes', '?1', '?3')} where id = ?2 and space_id = ?1`,
+    ).bind(space, item, shown ?? null),
+  ]
 }
 export async function placed(env: Env, space: string, item: string): Promise<void> {
   const unplaced = await env.DB.prepare(
