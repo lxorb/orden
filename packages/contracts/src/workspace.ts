@@ -1,6 +1,8 @@
 import type { Entry } from './item'
 import type { SyncFileOp } from './sync-client'
 
+export const HERE = Symbol('the space in front')
+export type Into = string | typeof HERE
 interface TextChange {
   readonly from: number
   readonly to: number

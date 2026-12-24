@@ -1,3 +1,4 @@
+import { HERE } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
@@ -31,7 +32,7 @@ afterEach(() => stop())
 describe('where no folder watcher hears what the app writes', () => {
   test('a new note says it was made, once', async () => {
     await workspace.createNote(`${ROOT}/Work`, 'Fresh.md')
-    await workspace.noteFrom('# From words\n\nhello\n')
+    await workspace.noteFrom('# From words\n\nhello\n', HERE)
     await workspace.createCanvas(ROOT, 'Board.canvas')
     expect(made).toEqual([`${ROOT}/Work/Fresh.md`, `${ROOT}/From words.md`, `${ROOT}/Board.canvas`])
     expect(wrote).toEqual([])

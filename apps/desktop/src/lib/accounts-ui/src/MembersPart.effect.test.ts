@@ -1,3 +1,4 @@
+import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -16,7 +17,7 @@ vi.mock('../../sharing/src/api', () => ({
   members: store,
   managesSpace: () => store.manages,
 }))
-vi.mock('./shell-parts', () => ({ membersRoot: () => '/space' }))
+providePort('settings.window', { open: true, at: null, historyOpen: false, space: '/space', show: () => undefined })
 const MembersPart = (await import('./MembersPart.svelte')).default
 let target: HTMLElement
 let close: (() => void) | undefined

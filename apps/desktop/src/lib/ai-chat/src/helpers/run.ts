@@ -127,6 +127,10 @@ async function offered(over: AbortSignal | undefined): Promise<Offered[]> {
   inTime(over)
   return listed
 }
+function startingIn(told: string | undefined): string | undefined {
+  if (told !== undefined) return told
+  return workspace.activeSpace?.id
+}
 export async function runAgent(args: Record<string, unknown>, asker: Asker, over?: AbortSignal): Promise<Answered> {
   const prompt = word(args, 'prompt')
   if (!prompt) return { refused: 'say prompt: the whole task, as the helper should read it' }
@@ -136,7 +140,7 @@ export async function runAgent(args: Record<string, unknown>, asker: Asker, over
   if (told !== undefined && !workspace.spaces.some((one) => one.id === told)) {
     return { refused: `there is no space "${told}" in this window` }
   }
-  const space = parent?.space ?? told ?? workspace.activeSpace?.id ?? ''
+  const space = parent ? parent.space : startingIn(told)
   if (!space) return { refused: 'open a space first' }
   const type = word(args, 'subagent_type')
   const notes = await import('../commands/found')

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { providePort } from '@orden/contracts'
+import { HERE, providePort } from '@orden/contracts'
 import { bookmarkAll, iconEntries, rowMenus, shareEntry, webDataEntry } from '../src/api'
 
 vi.mock('../../gates/src/api', () => ({ hiddenKinds: { shown: ['note', 'chat'] } }))
@@ -17,12 +17,12 @@ describe('the row menus', () => {
   })
   test('never offer to make a chat, even where chats are on', async () => {
     const { newFileRows } = await rowMenus()
-    expect(newFileRows().map((one) => one?.label)).toEqual(['New note'])
+    expect(newFileRows(HERE).map((one) => one?.label)).toEqual(['New note'])
     expect(newFileRows('/s/Projects').map((one) => one?.label)).toEqual(['New note'])
   })
   test('never offer to make a database, even where databases are on', async () => {
     const { newFileRows } = await rowMenus()
-    const labels = [...newFileRows(), ...newFileRows('/s/Projects')].map((one) => one?.label)
+    const labels = [...newFileRows(HERE), ...newFileRows('/s/Projects')].map((one) => one?.label)
     expect(labels).not.toContain('New database')
   })
   test('offer nothing for no path', () => {

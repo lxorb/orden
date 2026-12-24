@@ -15,6 +15,7 @@ import { planPrompt, showTasks } from './todos'
 import type { CommandContext, Panel, PanelCommand, Way } from './types'
 import { explainPrompt, reviewPrompt, rewrite, summarizePrompt } from './words'
 import { message } from '../../../ui-kit/src/api'
+import { workspace } from '../../../workspace/src/api'
 
 interface Asked extends CommandContext {
   here: () => Thread
@@ -201,6 +202,6 @@ export function commands(panel: Panel): readonly PanelCommand[] {
       }
     },
   }))
-  const own = foundNow().filter((one) => one.kind === 'command' && !TAKEN.has(one.name))
+  const own = foundNow(workspace.activeSpace?.root).filter((one) => one.kind === 'command' && !TAKEN.has(one.name))
   return [...builtIn, ...own.map((one) => noteRow(one, panel))]
 }

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { settingsWindow } from '@orden/contracts'
   import { iconChoice } from '../../icon-picker/src/api'
   import { canWriteAt, managesSpace } from '../../sharing/src/api'
   import { settingsSpace } from './api'
@@ -9,7 +8,7 @@
   import { workspace } from '../../workspace/src/api'
   import { chatsShown, turnChats, turnsChats } from './space-chats.svelte'
 
-  const space = $derived(settingsSpace(settingsWindow().space))
+  const space = $derived(settingsSpace())
   const names = $derived(space !== null && managesSpace(space.root))
   const icons = $derived(space !== null && canWriteAt(space.root))
   const chatting = $derived(space !== null && chatsShown(space.root))

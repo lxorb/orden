@@ -16,8 +16,7 @@ function awayIn(path: string): string | null {
     if (withinSpace(space.root, path) === null) continue
     if (home === null || space.root.length > home.length) home = space.root
   }
-  const open = links.rootOf() ?? workspace.activeSpace?.root ?? null
-  return home === null || samePath(home, open) ? null : home
+  return samePath(home, links.rootOf()) || samePath(home, workspace.activeSpace?.root) ? null : home
 }
 function keptMeta(path: string): ItemMeta | null {
   if (!isMarkdownPath(path)) return null

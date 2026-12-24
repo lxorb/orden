@@ -30,7 +30,7 @@ export async function openTerminal(shellId?: string, where: Where = {}): Promise
   const text = writeSpec({ shell: shell.id, folder, key: identifier(), name: null })
   return workspace.openUnsaved('terminal', text, shellName(shell), where.beside ?? null, where.activate ?? true)
 }
-function hereFolder(): string | null {
+export function hereFolder(): string | null {
   const roots = workspace.spaces.map((space) => space.root)
   return startingFolder(workspace.active?.path ?? null, workspace.activeSpace?.root ?? null, roots)
 }

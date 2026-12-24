@@ -10,6 +10,7 @@ const SKIPS = 'CallExpression[callee.property.name=/^(skipIf|runIf)$/]'
 const API = '/^(\\.\\.\\/)+src\\/api(\\.ts)?$/'
 const FROM_API = `ImportDeclaration[source.value=${API}]`
 const MOCKING = ['apps/desktop/**/*.test.ts', 'apps/desktop/**/test/**/*.ts']
+const FRONT = 'MemberExpression[property.name=/^active(Space|SpaceId|Root)$/]'
 const LAWS = {
   'note-writes': {
     files: [DESKTOP],
@@ -100,6 +101,32 @@ const LAWS = {
         "registry.load('web') as Web",
       "CallExpression[callee.name='registerSurfaces'] TSAsExpression": 'registerSurfaces({ web: web as never })',
       "TSAsExpression CallExpression[callee.name='from'][arguments.0.type='Literal']": "held(from('web') as Web)",
+    },
+  },
+  'front-fallback': {
+    files: [DESKTOP, 'packages/contracts/src/**/*.ts'],
+    ignores: TESTS,
+    message:
+      'What was asked for by its id or its path is found, or it is not: the space in front never stands in for it. Who starts from there says HERE of @orden/contracts, or asks before it looks.',
+    broken: {
+      [`LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/] > ${FRONT}.right`]:
+        'const one = space ?? workspace.activeSpace',
+      [`LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/] > ChainExpression.right > ${FRONT}`]:
+        'const root = found?.root ?? view?.activeRoot',
+      [`LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/] > ChainExpression.right > MemberExpression > ${FRONT}`]:
+        'const root = found?.root ?? workspace.activeSpace?.root',
+      [`LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/] > MemberExpression.right > ${FRONT}`]:
+        'const root = found?.root ?? workspace.activeSpace.root',
+      [`LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/] > MemberExpression.right > TSNonNullExpression > ${FRONT}`]:
+        'const root = found?.root ?? workspace.activeSpace!.root',
+      'LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/] > Identifier.right[name=/^(HERE|active(Space|SpaceId|Root))$/]':
+        'const space = found ?? activeSpace',
+      [`AssignmentExpression[operator=/^(\\?\\?|\\|\\|)=$/] > ${FRONT}.right`]: 'space ??= workspace.activeSpace',
+      [`AssignmentExpression[operator=/^(\\?\\?|\\|\\|)=$/] > ChainExpression.right > MemberExpression > ${FRONT}`]:
+        'root ??= workspace.activeSpace?.root',
+      [`AssignmentPattern > ${FRONT}.right`]: 'function f(space = workspace.activeSpace) {}',
+      [`AssignmentPattern > ChainExpression.right > MemberExpression > ${FRONT}`]:
+        'function f(root = workspace.activeSpace?.root) {}',
     },
   },
   'top-await': {

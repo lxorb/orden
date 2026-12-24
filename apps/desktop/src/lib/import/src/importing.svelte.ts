@@ -117,7 +117,7 @@ class Importing {
     if (root === null && imported.pictures.length) busy.failed('That picture could not be read.')
     const markdown =
       root === null ? imported.markdown : await this.withPictures(imported, joinPath(root, imported.name))
-    workspace.openBlank(imported.name, markdown, home)
+    workspace.openWords(imported.name, markdown, home)
     this.open = false
     this.forget()
   }

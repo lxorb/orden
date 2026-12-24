@@ -28,7 +28,7 @@ import { askPlace } from '../../save-place/src/api'
 import { tabOps, tabToSpace } from '../../tab-strip/src/api'
 import { randomChoices } from './random-note'
 import { showFeedback } from '../../surfaces/src/api'
-import { commandRows, commandRowsLoaded, runCommand, settingsWindow, pressLoaded } from '@orden/contracts'
+import { HERE, commandRows, commandRowsLoaded, runCommand, settingsWindow, pressLoaded } from '@orden/contracts'
 import { formerNames } from '../../new-here/src/api'
 import type { AgentsMay, DialogAnswer, Reach, Reaches, Touches } from '@orden/contracts'
 
@@ -299,9 +299,9 @@ function makeCommands(view?: EditorView): Command[] {
     ...apps(VIEW, 'new'),
     ...when(todosOn(), ...apps(READER, 'quick-add')),
     ...commandRows('send', view),
-    act(NEW_NOTE, 'new-unique', 'New unique note', () => void workspace.createUniqueNote(), more),
-    act(NEW_NOTE, 'new-canvas', 'New canvas', () => void workspace.createCanvas(), more),
-    act(NEW_NOTE, 'new-pages', 'New notebook', () => void workspace.createPages(), {
+    act(NEW_NOTE, 'new-unique', 'New unique note', () => void workspace.createUniqueNote(HERE), more),
+    act(NEW_NOTE, 'new-canvas', 'New canvas', () => void workspace.createCanvas(HERE), more),
+    act(NEW_NOTE, 'new-pages', 'New notebook', () => void workspace.createPages(HERE), {
       ...more,
       also: formerNames('pages'),
     }),
@@ -309,7 +309,7 @@ function makeCommands(view?: EditorView): Command[] {
     tells(NEW_NOTE, 'new-from-template', 'New note from template', 'views.pick-template', more),
     ...when(
       !viewport.touch,
-      act(NEW_NOTE, 'new-web-note', 'New web page', () => void workspace.createWebsite(), {
+      act(NEW_NOTE, 'new-web-note', 'New web page', () => void workspace.createWebsite(HERE), {
         ...more,
         also: formerNames('web'),
       }),

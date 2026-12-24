@@ -20,6 +20,8 @@ import {
   type SpaceLook,
   unawaited,
   untilLoaded,
+  HERE,
+  type Into,
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
@@ -64,9 +66,9 @@ import {
   samePath,
   sameSpelling,
   within,
+  ownerOf,
   spaceHolding,
   withinSpace,
-  ownerOf,
   nameFromContent,
   shownName,
   afterQuiet,
@@ -1443,12 +1445,18 @@ class Workspace {
     tab.reading = !tab.reading
     this.scheduleSession()
   }
-  openBlank(name = UNTITLED, doc = '', home: string | null = this.activeSpaceId): boolean {
+  openBlank(name = UNTITLED, doc = ''): boolean {
     if (!doc && !this.takesBlanks()) return false
+    this.openWords(name, doc, this.activeSpaceId)
+    return true
+  }
+  openWords(name: string, doc: string, home: string | null) {
     const note = this.document({ kind: 'note', path: null, name, text: doc, dirty: !!doc, home })
     this.add(new Tab(note, this.panes.focusedId))
     if (doc) void this.placeAtHome(note)
-    return true
+  }
+  private rootAt(into: Into): string | null {
+    return into === HERE ? (this.activeSpace?.root ?? null) : into
   }
   private takesBlanks(): boolean {
     const root = this.activeSpace?.root
@@ -1998,9 +2006,9 @@ class Workspace {
     this.arrive(tab, howFor(ask), from?.id)
     return tab.id
   }
-  async createWebsite(folder?: string, named?: string) {
+  async createWebsite(into: Into, named?: string) {
     if (viewport.touch) return
-    const dir = folder ?? this.activeSpace?.root
+    const dir = this.rootAt(into)
     if (!dir || !(await this.takesWritesAt(dir))) return
     if (named === undefined && this.startNaming('web', dir)) return
     const path = await services().sites.newSite(this, dir, named)
@@ -2041,16 +2049,16 @@ class Workspace {
     this.keeping.add(tab.id)
     try {
       const dir = folder ?? (await this.draftHome(tab.note.home))
+      if (dir === null) {
+        if (!unasked) services().askPlace(tab.id, () => undefined)
+        return null
+      }
       if (!(unasked ? canWriteAt(dir) : await this.takesWritesAt(dir))) return null
       await this.nestFor(dir, [])
       const claim = (path: string, run: () => Promise<NoteDoc | null>) => this.opened.claim(path, run)
       const saved =
         tab.kind === 'web'
           ? await import('./placing').then((one) => one.keepWeb(this, claim, tab, dir, file))
-      if (dir === null) {
-        if (!unasked) services().askPlace(tab.id, () => undefined)
-        return null
-      }
           : tab.kind === 'terminal'
             ? await import('./placing').then((one) => one.keepTerm(this, claim, tab, dir, file))
             : await this.saving.place(tab.note, dir, file ?? draftFile(tab.note))
@@ -2082,17 +2090,17 @@ class Workspace {
         log('warn', `notebook beside its PDF: ${path} - ${String(error)}`)
       })
   }
-  createNote(folder?: string, named?: string) {
-    return this.create('note', folder, named)
+  createNote(into: Into, named?: string) {
+    return this.create('note', into, named)
   }
-  createCanvas(folder?: string, named?: string) {
-    return this.create('canvas', folder, named)
+  createCanvas(into: Into, named?: string) {
+    return this.create('canvas', into, named)
   }
-  createPages(folder?: string, named?: string) {
-    return this.create('pages', folder, named)
+  createPages(into: Into, named?: string) {
+    return this.create('pages', into, named)
   }
-  private async create(kind: keyof typeof BLANK, folder?: string, named?: string) {
-    const dir = folder ?? this.activeSpace?.root
+  private async create(kind: keyof typeof BLANK, into: Into, named?: string) {
+    const dir = this.rootAt(into)
     if (!dir || !(await this.takesWritesAt(dir))) return
     if (named === undefined && this.startNaming(kind, dir)) return
     const text = await BLANK[kind]()
@@ -3157,8 +3165,8 @@ class Workspace {
   writeNoteText(path: string, before: string, after: string): Promise<boolean> {
     return text.writeNoteText(this, path, before, after)
   }
-  async noteFrom(text: string, folder?: string): Promise<string | null> {
-    const dir = folder ?? this.activeSpace?.root
+  async noteFrom(text: string, into: Into): Promise<string | null> {
+    const dir = this.rootAt(into)
     if (!dir) return null
     const stem = nameFromContent(text) ?? UNTITLED
     const name = await this.freeNameOnDisk(dir, `${stem}.md`)
@@ -3536,8 +3544,8 @@ class Workspace {
     const whole = this.wholeNow()
     if (whole) await (await composing()).extractSelection(this, whole, from, to)
   }
-  async createUniqueNote(folder?: string) {
-    const dir = folder ?? this.activeSpace?.root
+  async createUniqueNote(into: Into) {
+    const dir = this.rootAt(into)
     if (!dir || !(await this.takesWritesAt(dir))) return
     const name = await this.freeNameOnDisk(dir, `${noteId()}.md`)
     await this.made(dir, 'note', name, '', true)

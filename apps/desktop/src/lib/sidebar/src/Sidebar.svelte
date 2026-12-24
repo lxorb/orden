@@ -40,7 +40,7 @@
   import { on } from 'svelte/events'
   import { landsIn, dropTarget } from '../../tree/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { searching, sidebarPart, pressLoaded } from '@orden/contracts'
+  import { HERE, searching, sidebarPart, pressLoaded } from '@orden/contracts'
   import { arriving } from '../../accounts/src/api'
   import { chatsShownIn, chatsUnreadIn, loadSharedSection, newSpace } from '../../spaces/src/api'
   import { panels, type Panel, type PanelSide } from '../../session/src/api'
@@ -117,7 +117,7 @@
   const phoneTabs = $derived(side === 'left' && viewport.device === 'phone')
   const padHere = $derived(side === 'right' && !viewport.touch)
   const offered = (id: Panel) =>
-    workspace.fills(id) && (id !== 'chats' || chatsShownIn()) && (id !== 'time' || timeOn())
+    workspace.fills(id) && (id !== 'chats' || chatsShownIn(root)) && (id !== 'time' || timeOn())
   const open = $derived(padHere ? workspace.rightShows !== null : workspace.openOn(side) !== null)
   type Shown = Panel | 'scratchpad'
   const showing = $derived.by((): Shown => {
@@ -294,7 +294,7 @@
   function showTabMenu(event: MouseEvent, id: Shown, label: string) {
     if (id === 'scratchpad') return
     event.preventDefault()
-    const making = () => (id === 'tree' ? rowMenus().then((one) => one.newFileRows()) : sidebarPart(id)?.menu?.())
+    const making = () => (id === 'tree' ? rowMenus().then((one) => one.newFileRows(HERE)) : sidebarPart(id)?.menu?.())
     void pressLoaded(() => Promise.all([import('./panel-menu'), making()])).then(([{ panelMenu }, rows = []]) =>
       menu.show(event, panelMenu(id, side, [...rows]), { title: label }),
     )
@@ -303,7 +303,9 @@
     event.preventDefault()
     event.stopPropagation()
     const name = workspace.activeSpace?.name
-    void pressLoaded(rowMenus).then(({ newFileRows }) => menu.show(event, newFileRows(), name ? { title: name } : {}))
+    void pressLoaded(rowMenus).then(({ newFileRows }) =>
+      menu.show(event, newFileRows(HERE), name ? { title: name } : {}),
+    )
   }
   const folds = $derived(
     showing === 'outline' && !outlined?.covers?.() && workspace.panelFilling?.markdown && outlineCode
@@ -556,7 +558,7 @@
               {#if item.id === 'ask'}
                 <CountBadge count={agentMarks.waiting} corner />
               {/if}
-              {#if (item.id === 'ask' && unread) || (item.id === 'chats' && chatsUnreadIn())}
+              {#if (item.id === 'ask' && unread) || (item.id === 'chats' && chatsUnreadIn(root))}
                 <UnreadDot corner />
               {/if}
             </button>
@@ -614,7 +616,7 @@
                     <button
                       class="orden-glyph is-add"
                       aria-label="New note"
-                      onclick={() => workspace.createNote()}
+                      onclick={() => workspace.createNote(HERE)}
                       oncontextmenu={showSpaceMenu}
                       use:longPress={showSpaceMenu}
                     >
@@ -631,7 +633,7 @@
                     <div class="bare"><Mascot mood="bored" size={40} /><span>No notes yet</span></div>
                   {/await}
                 {:else}
-                  <button class="empty" onclick={() => workspace.createNote()}>New note</button>
+                  <button class="empty" onclick={() => workspace.createNote(HERE)}>New note</button>
                 {/if}
               {/if}
 

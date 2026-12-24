@@ -36,7 +36,7 @@ async function notesIn(root: string): Promise<{ path: string; relative: string; 
     .map((row) => ({ path: insideSpace(root, row.path), relative: row.path, name: row.file.name }))
 }
 const unended = (name: string): string => name.replace(/\.md$/i, '')
-export async function templates(home: Home = workspace.activeSpace) {
+export async function templates(home: Home) {
   if (!home) return []
   const folder = joinPath(home.root, await templatesFolder(home.root))
   return (await notesIn(home.root))
@@ -71,7 +71,7 @@ export async function templateWords(path: string | null, title: string): Promise
 export async function pickTemplate(): Promise<void> {
   const space = workspace.activeSpace
   if (!space) return
-  const found = await templates()
+  const found = await templates(space)
   if (!found.length) return
   const active = workspace.active?.path ?? null
   const dir = active && within(space.root, active, space.root) !== null ? folderOf(active) : space.root

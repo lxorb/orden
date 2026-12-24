@@ -238,7 +238,7 @@
     const key = KEYS.find(({ on }) => on.some((id) => shortcuts.pressed(id, event)))
     const here = rowOn(event)
     const entry = here === null ? null : entryFor(here)
-    const into = entry?.is_dir === false ? folderOf(entry.path) : (entry?.path ?? workspace.activeSpace?.root)
+    const into = entry === null ? workspace.activeSpace?.root : entry.is_dir ? entry.path : folderOf(entry.path)
     const onRow = key?.needs === 'row' || key?.needs === 'both'
     if (!key || into === undefined || (onRow && here === null)) return
     event.preventDefault()

@@ -87,6 +87,7 @@ export {
   providePort,
   sayNotice,
   searching,
+  settingsRoot,
   settingsWindow,
   showQuickAdd,
   showTime,
@@ -184,7 +185,7 @@ export type {
 } from './sync-client'
 export type { Listed, SpaceChange, SpaceNews } from './space-news'
 export { BOOKMARK_KINDS, type Bookmark, type BookmarkKind } from './bookmark'
-export type { OpenNote, Saved, SharedNote, WorkspaceSpace } from './workspace'
+export { HERE, type Into, type OpenNote, type Saved, type SharedNote, type WorkspaceSpace } from './workspace'
 export { NO_TIME_PLACES, type TimeRange, type TimeSpecSeen, type TimeSpaceSeen, type TimeTabHeld } from './time'
 export { isUntouchedWelcome, WELCOME, WELCOME_NAME, WELCOME_PATH, WELCOME_SPACE } from './welcome'
 export {

@@ -311,7 +311,7 @@ export const run = {
     const root = canvasRoot(store)
     const folder = canvasPath === null ? root : folderOf(canvasPath)
     await later(store, async () => {
-      const path = await workspace.noteFrom(node.text, folder ?? undefined)
+      const path = folder === null || !root ? null : await workspace.noteFrom(node.text, folder)
       if (!path || !root) return null
       return (canvas) => ({
         ...canvas,

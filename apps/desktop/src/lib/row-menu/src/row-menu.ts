@@ -8,7 +8,7 @@ import GitCompare from 'lucide/dist/esm/icons/git-compare.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
 import Wallpaper from 'lucide/dist/esm/icons/wallpaper.mjs'
-import { type Entry, portOf, pressLoaded } from '@orden/contracts'
+import { type Entry, HERE, type Into, portOf, pressLoaded } from '@orden/contracts'
 import { foreignCopy } from '@orden/sync-core'
 import { isChatTarget } from '@orden/markdown/links'
 import { moveTargets, type MoveTarget, movesInto, folderNote, nestedIn, entryAt } from '../../tree/src/api'
@@ -187,20 +187,20 @@ export async function refuseDeleting(paths: readonly string[]) {
   const archiving = portOf('archive')
   if (show && archiving.ok) await archiving.value.show(null)
 }
-const MAKERS: Partial<Record<KindName, (folder?: string) => unknown>> = {
-  note: (folder) => workspace.createNote(folder),
-  canvas: (folder) => workspace.createCanvas(folder),
-  pages: (folder) => workspace.createPages(folder),
-  web: (folder) => workspace.createWebsite(folder),
+const MAKERS: Partial<Record<KindName, (into: Into) => unknown>> = {
+  note: (into) => workspace.createNote(into),
+  canvas: (into) => workspace.createCanvas(into),
+  pages: (into) => workspace.createPages(into),
+  web: (into) => workspace.createWebsite(into),
 }
-export function newFileRows(inside?: string): MenuEntry[] {
-  const into = inside ?? workspace.activeSpace?.root
-  if (into !== undefined && !canWriteAt(into)) return []
+export function newFileRows(into: Into): MenuEntry[] {
+  const root = into === HERE ? workspace.activeSpace?.root : into
+  if (root !== undefined && !canWriteAt(root)) return []
   const kinds = new Map(newKinds().map((one) => [one.kind, one]))
   return hiddenKinds.shown.flatMap((kind) => {
     const make = MAKERS[kind]
     if (!make) return []
-    const run = inside ? () => void workspace.createInside(inside, make) : () => void make()
+    const run = into === HERE ? () => void make(into) : () => void workspace.createInside(into, make)
     const row = kinds.get(kind)
     return [{ label: kindLabel(kind), icon: row ? (row.icon ?? MARKS[row.mark]) : FilePlus, run }]
   })

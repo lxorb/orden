@@ -25,8 +25,8 @@ function ordered(value: unknown): unknown {
 function meant(call: Call, summary: string, site?: string): string {
   const id = maybe(call, 'tab')
   const tab = id === null ? undefined : workspace.tabs.find((one) => one.id === id)
-  const space = maybe(call, 'space') ?? threadSpaceOf(call.caller) ?? workspace.activeSpace?.id
-  return JSON.stringify([summary, site, space, tab?.path])
+  const space = maybe(call, 'space') ?? threadSpaceOf(call.caller)
+  return JSON.stringify([summary, site, space ?? [workspace.activeSpace?.id], tab?.path])
 }
 export async function askCrate(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   const said = await invoke<unknown>(command, args).catch((error: unknown) => {

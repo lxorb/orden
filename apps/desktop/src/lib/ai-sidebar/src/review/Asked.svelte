@@ -14,7 +14,7 @@
       part.verb,
       part.args,
       workspace.spaces,
-      thread?.space ?? workspace.activeSpaceId ?? undefined,
+      (thread ? thread.space : workspace.activeSpaceId) ?? undefined,
       (path) => workspace.noteText(path).catch(() => null),
     ).then((made) => {
       if (current) shown = made

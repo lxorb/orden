@@ -1,14 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { workspaceView } from '@orden/contracts'
+  import { settingsRoot, workspaceView } from '@orden/contracts'
   import { samePath } from '../../platform/src/api'
   import { managesSpace, members } from '../../sharing/src/api'
   import MemberRows from './MemberRows.svelte'
   import LinkAccess from './LinkAccess.svelte'
   import InviteForm from './SpaceInvite.svelte'
-  import { membersRoot } from './shell-parts'
 
-  const root = $derived(membersRoot())
+  const root = $derived(settingsRoot())
   const manages = $derived(root !== null && managesSpace(root))
   $effect(() => {
     const at = root

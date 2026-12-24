@@ -1,3 +1,4 @@
+import { HERE } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freePath } from '@orden/markdown/paths'
 import { withLook } from '../../../../test/look'
@@ -259,7 +260,7 @@ beforeEach(async () => {
 })
 describe('making a note', () => {
   test('puts a row in the list, in its sorted place, and writes nothing yet', async () => {
-    await workspace.createNote()
+    await workspace.createNote(HERE)
     expect(workspace.naming).toEqual({
       path: '/space/Untitled.md',
       appending: false,
@@ -271,7 +272,7 @@ describe('making a note', () => {
     expect([...files.keys()]).not.toContain('/space/Untitled.md')
   })
   test('and the name that is typed is what makes it, and opens it', async () => {
-    await workspace.createNote()
+    await workspace.createNote(HERE)
     await named('Second quarter.md')
     expect(files.get('/space/Second quarter.md')).toBe('')
     expect(workspace.naming).toBeNull()
@@ -280,7 +281,7 @@ describe('making a note', () => {
     expect(rows()).toContain('/space/Second quarter.md')
   })
   test('while cancelling takes the row away again and makes nothing', async () => {
-    await workspace.createNote()
+    await workspace.createNote(HERE)
     leave()
     expect(workspace.naming).toBeNull()
     expect(rows()).not.toContain('/space/Untitled.md')
@@ -289,7 +290,7 @@ describe('making a note', () => {
   })
   test('and with no list on screen it is made straight away, its title ready to be typed', async () => {
     workspace.panel = null
-    await workspace.createNote()
+    await workspace.createNote(HERE)
     expect(workspace.naming).toBeNull()
     expect(files.get('/space/Untitled.md')).toBe('')
     expect(workspace.titling).toBe('/space/Untitled.md')
@@ -297,7 +298,7 @@ describe('making a note', () => {
   test('and the name is stepped until it is free', async () => {
     files.set('/space/Untitled.md', '# Untitled')
     await workspace.loadTree()
-    await workspace.createNote()
+    await workspace.createNote(HERE)
     expect(workspace.naming?.path).toBe('/space/Untitled 2.md')
   })
 })
@@ -383,7 +384,7 @@ describe('opening a row that is a folder', () => {
 })
 describe('making a canvas', () => {
   test('is the same gesture, and the file is written once it has a name', async () => {
-    await workspace.createCanvas()
+    await workspace.createCanvas(HERE)
     expect(workspace.naming).toMatchObject({ path: '/space/Untitled.canvas', making: 'canvas' })
     await named('Board.canvas')
     expect(files.has('/space/Board.canvas')).toBe(true)
@@ -496,14 +497,14 @@ describe('the names beside a row', () => {
 })
 describe('making a website', () => {
   test('writes the name once, ending and all', async () => {
-    await workspace.createWebsite()
+    await workspace.createWebsite(HERE)
     expect(workspace.naming?.path).toBe('/space/Untitled.url')
     await named('Blog.url')
     expect([...files.keys()]).toContain('/space/Blog.url')
     expect([...files.keys()]).not.toContain('/space/Blog.url.url')
   })
   test('and the title inside it is the name, not the file name', async () => {
-    await workspace.createWebsite()
+    await workspace.createWebsite(HERE)
     await named('Blog.url')
     expect(files.get('/space/Blog.url')).toContain('Blog')
     expect(files.get('/space/Blog.url')).not.toContain('Blog.url')

@@ -43,6 +43,7 @@
     type TerminalKeyRow,
     type TerminalKeys,
     untilLoaded,
+    settingsRoot,
   } from '@orden/contracts'
   import { Icon } from '../../glyphs/src/api'
   import { Addresses, Leaving, NameRow, Security } from '../../accounts-ui/src/api'
@@ -85,7 +86,7 @@
     const one = SECTIONS.find((item) => item.id === id)
     return one?.title ?? one?.label ?? ''
   }
-  const spaceName = $derived(rootedAt(workspace.spaces, settings.space ?? workspace.activeSpace?.root ?? null)?.name)
+  const spaceName = $derived(rootedAt(workspace.spaces, settingsRoot())?.name)
   const headOf = (id: SettingsSectionId) => (id === 'space' && spaceName ? spaceName : titleOf(id))
   const SIDE_BY_SIDE = 560
   let width = $state(0)

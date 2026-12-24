@@ -1,3 +1,4 @@
+import { HERE } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const saved = vi.hoisted(() => [] as [string, unknown][])
@@ -56,7 +57,7 @@ describe('turning a kind off', () => {
   test('takes it out of the chooser and the file list, and nothing else', () => {
     setKind('canvas', false)
     expect(offeredKinds().map((one) => one.kind)).toEqual(['note', 'pages', 'online', 'web'])
-    expect(newFileRows().map((one) => one?.label)).toEqual(['New note', 'New notebook', 'New web page'])
+    expect(newFileRows(HERE).map((one) => one?.label)).toEqual(['New note', 'New notebook', 'New web page'])
     expect(newKinds().map((one) => one.kind)).toContain('canvas')
   })
   test('is undone by turning it on, and the default is stored as nothing', () => {

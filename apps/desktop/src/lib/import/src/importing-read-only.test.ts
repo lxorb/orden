@@ -19,7 +19,7 @@ vi.mock('../../workspace/src/api', () => ({
       if (!held.spaces.length) held.spaces.push(NOTES)
       return Promise.resolve(held.spaces[0]!.root)
     },
-    openBlank: (name: string, doc: string, home: string | null) => {
+    openWords: (name: string, doc: string, home: string | null) => {
       opened.push([name, doc, home])
     },
     get activeSpace() {

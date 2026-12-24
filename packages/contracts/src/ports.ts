@@ -86,6 +86,11 @@ export const webPages = () => provided['web.pages'] ?? NO_WEB_PAGES
 export const workspaceNotes = () => provided['workspace.notes'] ?? NO_WORKSPACE_NOTES
 export const workspaceView = () => provided['workspace.view'] ?? NO_WORKSPACE_VIEW
 export const settingsWindow = () => provided['settings.window'] ?? NO_SETTINGS_WINDOW
+export function settingsRoot(): string | null {
+  const { space } = settingsWindow()
+  if (space !== null) return space
+  return workspaceView().activeRoot
+}
 export const askSheet = async (id: SheetId): Promise<void> => provided['shell.sheets']?.ask(id)
 export const showQuickAdd = (prefill?: QuickAddPrefill): void => provided['quick-add.show']?.show(prefill)
 export const iconChoosing = () => provided['icons.choice'] ?? null

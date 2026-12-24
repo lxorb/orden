@@ -15,6 +15,7 @@ import {
   unawaited,
   untilLoaded,
   pressLoaded,
+  settingsRoot,
 } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'
@@ -22,15 +23,15 @@ import { samePath } from '../../platform/src/api'
 
 export const spaceArchiving = () => import('./space-archive')
 export const spaceKept = () => import('./kept')
-export function settingsSpace(asked: string | null): Space | null {
-  const root = asked ?? workspace.activeSpace?.root ?? null
+export function settingsSpace(): Space | null {
+  const root = settingsRoot()
   return root === null ? null : (workspace.spaces.find((one) => samePath(one.root, root)) ?? null)
 }
 registerSettingsPart({
   section: 'space',
   card: true,
   order: 0,
-  shown: () => settingsSpace(settingsWindow().space) !== null,
+  shown: () => settingsSpace() !== null,
   places: () => [
     { label: 'Name', text: ['Rename', 'Space name'] },
     { label: 'Icon', text: ['Choose an icon', 'Space icon'] },
@@ -162,12 +163,12 @@ const kept = createSubscriber((update) => {
     update()
   })
 })
-export function chatsShownIn(root = workspace.activeSpace?.root): boolean {
+export function chatsShownIn(root: string | undefined): boolean {
   heard()
   kept()
   return !!chats?.chatsHere(root)
 }
-export function chatsUnreadIn(root = workspace.activeSpace?.root): number {
+export function chatsUnreadIn(root: string | undefined): number {
   heard()
   kept()
   return chats?.unreadHere(root) ?? 0

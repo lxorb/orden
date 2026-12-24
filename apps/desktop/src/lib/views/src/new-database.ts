@@ -2,6 +2,7 @@ import { folderNotePath } from '../../tree/src/api'
 import { basesOn } from '../../gates/src/api'
 import { asked, invoke, samePath, joinPath, shownName } from '../../platform/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
+import { HERE, type Into } from '@orden/contracts'
 import { workspace } from '../../workspace/src/api'
 
 export const DATABASE_NOTE = `\`\`\`base
@@ -48,8 +49,8 @@ export function databaseName(named: string | undefined): string {
   const wanted = typed.replace(/[\\/:*?"<>|]/g, '-').trim()
   return /^\.*$/.test(wanted) ? 'Board' : wanted
 }
-export async function createDatabase(folder?: string, named?: string): Promise<void> {
-  const dir = folder ?? workspace.activeSpace?.root
+export async function createDatabase(into: Into, named?: string): Promise<void> {
+  const dir = into === HERE ? workspace.activeSpace?.root : into
   if (!dir || !basesOn() || !(await workspace.takesWritesAt(dir))) return
   if (named === undefined && workspace.startNaming('database', dir)) return
   const wanted = joinPath(dir, await freeFolder(dir, databaseName(named)))

@@ -2,6 +2,7 @@ import { type EditorState, type EditorView, typedOver } from '@orden/editor'
 import { canWriteAt } from '../../../sharing/src/api'
 import { isMarkdownPath } from '../../../platform/src/api'
 import { views } from '../../../panes/src/api'
+import { HERE } from '@orden/contracts'
 import { type NoteDoc, workspace } from '../../../workspace/src/api'
 import { recordingNoteName } from './transcript'
 
@@ -39,6 +40,6 @@ export async function noteToRecordInto(): Promise<NoteDoc | null> {
   const open = notePathOpen()
   if (open) return mayRecordInto(open) ? (workspace.active?.note ?? null) : null
   if (!workspace.activeSpace || !canWriteAt(workspace.activeSpace.root)) return null
-  await workspace.createNote(undefined, `${recordingNoteName(new Date())}.md`)
+  await workspace.createNote(HERE, `${recordingNoteName(new Date())}.md`)
   return workspace.active?.note ?? null
 }

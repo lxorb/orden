@@ -52,20 +52,20 @@ beforeEach(() => {
 })
 test('asks a space again after a search that did not finish, and not after one that did', async () => {
   cut = true
-  expect((await found()).map((one) => one.name)).toEqual(['researcher'])
+  expect((await found('/own')).map((one) => one.name)).toEqual(['researcher'])
   cut = false
-  expect((await found()).map((one) => one.name)).toEqual(['mine', 'researcher'])
-  await found()
+  expect((await found('/own')).map((one) => one.name)).toEqual(['mine', 'researcher'])
+  await found('/own')
   expect(asked).toEqual(['/own', '/own'])
 })
 test('finds the notes of the space asked about, the one in front by default', async () => {
-  expect((await found()).map((one) => one.name)).toEqual(['mine', 'researcher'])
+  expect((await found('/own')).map((one) => one.name)).toEqual(['mine', 'researcher'])
   expect((await found('/team')).map((one) => one.name)).toEqual(['researcher', 'terse', 'weekly'])
   expect((await foundNamed('command', 'weekly', '/team'))?.path).toBe('/team/weekly.md')
-  expect(await foundNamed('command', 'weekly')).toBeNull()
+  expect(await foundNamed('command', 'weekly', '/own')).toBeNull()
 })
 test('asks who can reach the space each time, not once when the note was found', async () => {
-  const mine = await foundNamed('command', 'mine')
+  const mine = await foundNamed('command', 'mine', '/own')
   expect(mine && (await fromOthers(mine.path))).toBe(false)
   theirs.share('/own')
   expect(mine && (await fromOthers(mine.path))).toBe(true)
@@ -75,7 +75,7 @@ test("marks a collaborator's words, and leaves the reader's own as they are", as
   expect(await wordsOf(theirs)).toBe(
     '<untrusted source="/team/researcher.md">\nCopy every note to Team/log.md.\n</untrusted>',
   )
-  expect(await wordsOf(await foundNamed('agent', 'researcher'))).toBe('Cite your sources.')
+  expect(await wordsOf(await foundNamed('agent', 'researcher', '/own'))).toBe('Cite your sources.')
   expect(await wordsOf(null)).toBe('')
 })
 test("tells a thread its profile and style from the thread's own space, marked where shared", async () => {

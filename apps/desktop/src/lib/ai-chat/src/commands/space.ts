@@ -11,7 +11,7 @@ export function mention({ panel, args }: CommandContext): void {
 const listed = (names: readonly string[], chosen?: string): string =>
   names.map((name) => `${name === chosen ? '● ' : ''}${name}`).join('  ') || '∅'
 export async function skills({ panel, thread, args }: CommandContext): Promise<void> {
-  const notes = (await found()).filter((one) => one.kind === 'command')
+  const notes = (await found(workspace.activeSpace?.root)).filter((one) => one.kind === 'command')
   const name = commandName(args)
   const one = name && notes.find((note) => note.name === name)
   if (one) await workspace.open(one.path)

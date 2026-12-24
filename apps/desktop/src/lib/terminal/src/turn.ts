@@ -2,6 +2,7 @@ import { explorerOn } from '../../gates/src/api'
 import { isOnlineTab } from '../../online-terms/src/api'
 import { nameOf } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
+import { hereFolder } from './open'
 import { workspace } from '../../workspace/src/api'
 import { hostIdOf, readSpec } from './spec'
 
@@ -19,7 +20,7 @@ export function turnTerminal(tab: Tab): void {
     workspace.turn(tab.id)
     return
   }
-  const folder = readSpec(tab.doc)?.folder ?? workspace.activeSpace?.root ?? null
+  const folder = readSpec(tab.doc)?.folder ?? hereFolder()
   if (!folder) return
   const words = JSON.stringify({ folder, back: [], ahead: [] })
   workspace.turn(tab.id, { words, title: nameOf(folder) })
