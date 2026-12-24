@@ -103,8 +103,7 @@ const ONLY_IN: Law[] = [
     pattern: /throughLocks: true/,
     only: [
       'lib/dictation/src/recorder/finish.ts',
-      'lib/workspace/src/own-keys-moved.ts',
-      'lib/workspace/src/setext.ts',
+      'lib/workspace/src/unasked.ts',
     ],
   },
   {

@@ -100,14 +100,16 @@ test('Escape answers nothing, and the note asks again when it is next in front',
   expect(asking.asked?.id).toBe('Plan')
 })
 test('a key already on its way as the question comes up answers nothing', async () => {
-  const now = vi.spyOn(performance, 'now').mockReturnValue(10_000)
+  vi.spyOn(performance, 'now').mockReturnValue(10_000)
   inFront('Plan')
-  const enter = () =>
-    document.activeElement?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }))
-  enter()
+  const enter = (at: number) => {
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })
+    Object.defineProperty(click, 'timeStamp', { value: at })
+    document.activeElement?.dispatchEvent(click)
+  }
+  enter(10_000)
   flushSync()
   expect(fake.engine.held.answered).toEqual([])
-  now.mockReturnValue(10_500)
-  enter()
+  enter(10_500)
   await vi.waitFor(() => expect(fake.engine.held.answered).toEqual([['Plan', 'theirs']]))
 })
