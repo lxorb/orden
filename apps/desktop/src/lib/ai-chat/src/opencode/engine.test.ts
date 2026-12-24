@@ -401,15 +401,34 @@ describe('an answer always ends (lxorb/orden-issues#1743)', () => {
     await vi.advanceTimersByTimeAsync(11_000)
     expect(events.at(-1)).toMatchObject({ type: 'done', stop: 'error' })
   })
-  test.each([
-    ['is dead', 0, () => Promise.reject(new Error('gone'))],
-    ['never says it stopped', 10_000, () => Promise.resolve(true)],
-  ])('Stop ends it when OpenCode %s', async (_, within, abort) => {
+  test('Stop ends it as stopped once OpenCode took it, though it never says so', async () => {
     const halt = new AbortController()
+    const { events } = await lasting({}, halt)
+    halt.abort()
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(events.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
+  })
+  test('a Stop OpenCode did not take is asked again, and the answer goes on until then (lxorb/orden-issues#2978)', async () => {
+    const halt = new AbortController()
+    let refused = 0
+    const abort = vi.fn(() => (refused++ < 8 ? Promise.reject(new Error('503')) : Promise.resolve(true)))
     const { events } = await lasting({ abort }, halt)
     halt.abort()
-    await vi.advanceTimersByTimeAsync(within)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(events.some((one) => one.type === 'done')).toBe(false)
+    await vi.advanceTimersByTimeAsync(40_000)
     expect(events.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
+    const asked = abort.mock.calls.length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(abort).toHaveBeenCalledTimes(asked)
+  })
+  test('a Stop that OpenCode never answers ends as failed, not as stopped (lxorb/orden-issues#2978)', async () => {
+    const halt = new AbortController()
+    const gone = () => Promise.reject(new Error('gone'))
+    const { events } = await lasting({ abort: gone, busy: gone }, halt)
+    halt.abort()
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(events.at(-1)).toEqual({ type: 'done', stop: 'error', error: 'OpenCode failed' })
   })
   test('an OpenCode slow to begin is given a minute, then it ends as failed', async () => {
     const { engine } = wired(() => undefined, { busy: () => Promise.resolve(false) })

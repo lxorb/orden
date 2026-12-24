@@ -8,6 +8,10 @@ export const refused = (error: unknown): Ended => ({
   ...endedBy('error'),
   error: message(error, 'The model did not answer.'),
 })
+export const fell =
+  (signal: AbortSignal) =>
+  (error: unknown): Ended =>
+    signal.aborted ? endedBy('stopped') : refused(error)
 export function endedAfter(ended: Ended, event: EngineEvent): Ended {
   if (event.type === 'turn') return event.turn.role === 'model' ? { ...ended, turn: event.turn } : ended
   if (event.type === 'limit') return { ...ended, limit: event.limit }
