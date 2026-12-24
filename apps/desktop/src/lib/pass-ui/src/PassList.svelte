@@ -232,15 +232,9 @@
   {/if}
 
   {#if pinned.length}
-    <div class="pinned" role="list" aria-label="Pinned">
+    <div class="pinned" role="group" aria-label="Pinned">
       {#each pinned as item (item.id)}
-        <button
-          class="pin"
-          class:is-on={view.item === item.id}
-          type="button"
-          role="listitem"
-          onclick={() => void ui.openItem(item.id)}
-        >
+        <button class="pin" class:is-on={view.item === item.id} type="button" onclick={() => void ui.openItem(item.id)}>
           <ItemMark content={item.content} />
           <span class="orden-one-line">{item.content.title || 'Untitled'}</span>
         </button>
@@ -249,14 +243,13 @@
   {/if}
 
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class="rows" role="list" bind:this={list} onkeydown={stepTo} data-scrolls>
+  <div class="rows" role="group" bind:this={list} onkeydown={stepTo} data-scrolls>
     {#each rows as item (item.id)}
       <button
         class="orden-row item"
         class:is-on={view.item === item.id && picked === null}
         class:is-picked={pickedSet.has(item.id)}
         type="button"
-        role="listitem"
         data-item={item.id}
         aria-current={view.item === item.id ? 'true' : undefined}
         onclick={() => pressed(item)}

@@ -283,6 +283,7 @@
   <div
     class="bookmarks"
     class:is-floating={!drawn.length}
+    role="presentation"
     onpointerenter={reach}
     onfocusin={reach}
     ondragenter={reach}

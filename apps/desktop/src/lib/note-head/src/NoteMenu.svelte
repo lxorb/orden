@@ -85,7 +85,7 @@
   }
 </script>
 
-<div class="orden-layer menu" role="menu" bind:this={element} onpointerleave={() => opened.leave()}>
+<div class="orden-layer menu" role="menu" tabindex="-1" bind:this={element} onpointerleave={() => opened.leave()}>
   {#each rows.slice(0, 1) as row (row.id)}
     {@render item(row)}
   {/each}

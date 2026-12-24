@@ -676,6 +676,7 @@
   {:else if isDesktop && page.life.at !== 'refused'}
     <div
       class="hole"
+      role="presentation"
       data-web-tab={tab.id}
       class:acted={worn !== null}
       class:resting={worn?.stopped}
