@@ -371,38 +371,33 @@ class Holder {
   async requestCode() {
     const address = this.email.trim()
     if (!address || this.busy) return
+    const sent = await this.tried(() => api.requestCode(address))
+    if (sent) this.codeSent(address, sent.resendIn)
+  }
+  private async tried<T>(work: () => Promise<T>): Promise<T | null> {
     this.busy = true
     this.error = null
     try {
-      const { resendIn } = await api.requestCode(address)
-      this.step = 'code'
-      this.resend.from(resendIn)
+      return await work()
     } catch (error) {
       this.error = error instanceof ApiError ? error.message : 'could not reach the server'
+      return null
     } finally {
       this.busy = false
     }
   }
   async verify(code: string): Promise<boolean> {
-    this.busy = true
-    this.error = null
     const email = this.email.trim()
     const turn = () => this.verified(email, code)
+    this.busy = true
     const joining = (await locksWork()) ? locks() : null
     return joining ? await joining.request(JOINING, turn) : await turn()
   }
   private async verified(email: string, code: string): Promise<boolean> {
     const { token: held, who } = this
     const was = who?.startsWith(GUEST) ? who : undefined
-    let session
-    try {
-      session = await api.verifyCode(email, code, was && held ? held : undefined)
-    } catch (error) {
-      this.error = error instanceof ApiError ? error.message : 'could not reach the server'
-      return false
-    } finally {
-      this.busy = false
-    }
+    const session = await this.tried(() => api.verifyCode(email, code, was && held ? held : undefined))
+    if (!session) return false
     const { token, user } = session
     if (!token || !user) {
       this.error = 'that code is not right'
@@ -415,11 +410,18 @@ class Holder {
     return true
   }
   askForCode(email: string, resendIn: number) {
+    this.codeSent(email, resendIn)
+    this.open = true
+  }
+  private codeSent(email: string, resendIn: number) {
     this.email = email
     this.error = null
     this.step = 'code'
-    this.open = true
     this.resend.from(resendIn)
+  }
+  changeEmail() {
+    this.step = 'email'
+    this.error = null
   }
   private async whole(token: string, user: Account): Promise<Account> {
     if (user.syncVersion !== undefined) return user
