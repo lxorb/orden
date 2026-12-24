@@ -51,7 +51,7 @@ class Page {
     pages.push(this)
     this.lands = (words, was) => disk.write(PATH, words, was === 'none' ? { kind: 'gone' } : was)
     const [later, now] = [() => Promise.resolve(), () => undefined]
-    const kept = () => Promise.resolve(true)
+    const kept = () => Promise.resolve(true as const)
     const asks = { tell: later, loadTree: later, loadSpaces: later, keepVersion: kept, pause: later, follow: now }
     const knows = { joined, gone: () => Promise.resolve(null), owed: owes, draftOf: now, noteSaved: now }
     this.across = new Across({ ...asks, ...knows, look: disk.look.bind(disk), documents: this.shown }, line)

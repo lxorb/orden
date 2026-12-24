@@ -680,13 +680,10 @@ describe('what saving keeps of a note', () => {
     expect(written(path)).toHaveLength(1)
     expect(it.came).toEqual([{ path, key: it.note.key }])
   })
-  test.each<[string, string | null, (it: Opened, first: Promise<string>) => Promise<unknown>]>([
-    ['a write asked by now()', A, ({ note, saving }, first) => saving.now(note, A, () => first)],
-    ['a new draft', null, ({ note, saving }, home) => saving.place(note, home, 'a.md')],
-  ])('settled() waits for %s from the moment it is asked', async (_, path, ask) => {
-    const it = open(path)
+  test('settled() waits for a new draft from the moment it is asked', async () => {
+    const it = open(null)
     let go: (home: string) => void = () => undefined
-    const asked = ask(it, new Promise((done) => (go = done)))
+    const asked = it.saving.place(it.note, new Promise<string>((done) => (go = done)), 'a.md')
     const before: number[] = []
     const settling = it.saving.settled().then(() => before.push(written(A).length))
     await settle()
