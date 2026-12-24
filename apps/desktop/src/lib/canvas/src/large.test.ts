@@ -98,6 +98,7 @@ describe('a plane of thousands of cards, all picked, in groups', () => {
             ports: true,
             coarse: false,
             lassoed: false,
+            near: () => [],
           },
           { x: -5000, y: -5000 },
         ),

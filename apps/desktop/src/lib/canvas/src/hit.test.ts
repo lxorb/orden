@@ -24,6 +24,7 @@ const where = (over: Partial<Where> = {}): Where => ({
   ports: true,
   coarse: false,
   lassoed: false,
+  near: () => [],
   ...over,
 })
 describe('what a point is on', () => {

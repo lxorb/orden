@@ -100,9 +100,10 @@
     middle: { x: number; y: number }
     long: number
     byGrip: boolean
+    carried: { x: number; y: number; landing: Dock } | null
   }
   let grab = $state.raw<Grab | null>(null)
-  let carried = $state.raw<{ x: number; y: number; landing: Dock } | null>(null)
+  const carried = $derived(grab?.carried)
   function onDown(event: PointerEvent) {
     event.stopPropagation()
     const on = event.target
@@ -115,6 +116,7 @@
       middle: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
       long: longOf(bar),
       byGrip: on.closest('.grip') !== null,
+      carried: null,
     }
     cluster.setPointerCapture(event.pointerId)
   }
@@ -132,21 +134,21 @@
       return
     }
     const by = { x: event.clientX - grab.x, y: event.clientY - grab.y }
-    if (!carried && Math.hypot(by.x, by.y) < A_TWITCH) return
+    if (!grab.carried && Math.hypot(by.x, by.y) < A_TWITCH) return
     open = null
     const { left, top, width, height } = frameOf(cluster)
     const at = {
       x: carriedMiddle(event.clientX - left, grab.x - left, grab.middle.x - left, width),
       y: carriedMiddle(event.clientY - top, grab.y - top, grab.middle.y - top, height),
     }
-    carried = { ...by, landing: nearestDock(at, width, height) }
+    grab = { ...grab, carried: { ...by, landing: nearestDock(at, width, height) } }
   }
   function onUp(event: PointerEvent) {
     event.stopPropagation()
     if (grab?.id !== event.pointerId) return
-    if (carried) {
+    if (grab.carried) {
       tick()
-      pens.keep({ dock: carried.landing })
+      pens.keep({ dock: grab.carried.landing })
     } else if (grab.byGrip) {
       tick()
       open = null
@@ -156,7 +158,6 @@
   }
   function letGo() {
     grab = null
-    carried = null
   }
   const standing = $derived(upright(pens.held.dock))
   let bar = $state<HTMLElement>()
@@ -195,7 +196,7 @@
 <div
   class="cluster {pens.held.dock}"
   class:standing
-  class:carrying={carried !== null}
+  class:carrying={carried}
   style:translate={carried ? `${carried.x}px ${carried.y}px` : undefined}
   bind:this={cluster}
   onpointerdown={onDown}
