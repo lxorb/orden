@@ -52,6 +52,10 @@ function spelled(text: string): string {
   }
   return said
 }
+function sure<T>(one: T | undefined): T {
+  if (one === undefined) throw new Error('a part that has to be there is missing')
+  return one
+}
 function closing(text: string, from: number): number {
   const pairs: Record<string, string> = { '(': ')', '[': ']', '{': '}', '<': '>' }
   const open = text[from] ?? ''
@@ -125,7 +129,7 @@ function shapesIn(name: string, text: string): Shape[] {
       text,
       kind: kind as Shape['kind'],
       attrs,
-      params: params.map((each) => each[0]!),
+      params: params.map((each) => sure(each[0])),
       given: params.flatMap((each) => each.slice(1)),
     }
     if (kind === 'type')
@@ -160,8 +164,8 @@ function imported(text: string): Map<string, string[]> {
       const path = [...before, ...(open < 0 ? one : one.slice(0, open)).split('::').filter(Boolean)]
       if (open >= 0) walk(one.slice(open + 1, closing(one, open)), path)
       else {
-        const [last = '', alias] = path.at(-1)!.split(' as ')
-        const called = alias ?? (last === 'self' ? path.at(-2)! : last)
+        const [last = '', alias] = sure(path.at(-1)).split(' as ')
+        const called = alias ?? (last === 'self' ? sure(path.at(-2)) : last)
         if (!all.has(called)) all.set(called, last === 'self' ? path.slice(0, -1) : [...path.slice(0, -1), last])
       }
     }
@@ -177,7 +181,7 @@ function closest<T>(all: T[], how: (one: T) => number): T[] {
 function found(name: string, path: string[], file: string, text: string): Shape {
   const all = shapes.get(name) ?? []
   const here = all.filter((one) => one.file === file)
-  if (!path.length && here.length === 1) return here[0]!
+  if (!path.length && here.length === 1) return sure(here[0])
   const home = (one: string) =>
     one
       .replace(/^crates\//, '')
@@ -200,11 +204,11 @@ function found(name: string, path: string[], file: string, text: string): Shape 
           all.filter((one) => last !== undefined && home(one.file).includes(last)),
           (one) => shared(home(file), home(one.file)),
         )
-  if (near.length === 1) return near[0]!
+  if (near.length === 1) return sure(near[0])
   const through = files.filter(
     (one) => last !== undefined && home(one.name).at(-1) === last && imported(one.text).has(name),
   )
-  if (!near.length && through.length === 1) return found(name, [], through[0]!.name, through[0]!.text)
+  if (!near.length && through.length === 1) return found(name, [], sure(through[0]).name, sure(through[0]).text)
   throw new Error(
     `${file}: ${[...path, name].join('::')} names ${near.length} of ${all.length} types: ${all.map((one) => one.file).join(', ')}`,
   )
@@ -219,26 +223,29 @@ function typed(said: string, file: string, text: string, way: Way, params: strin
   const go = (one: string) => typed(one, file, text, way, params)
   if (type === '()' || type === '') return 'null'
   if (type.startsWith('(')) return `${way === 'in' ? 'readonly ' : ''}[${parts(type.slice(1, -1)).map(go).join(', ')}]`
-  if (type.startsWith('[')) return list(go(type.slice(1, -1).split(';')[0]!), way)
-  const { groups } = /^(?<path>(?:\w+::)*)(?<name>\w+)(?:<(?<inner>.*)>)?$/s.exec(type) ?? {}
-  if (!groups?.name) throw new Error(`${file}: ${type} is not read here`)
-  const { name, path = '', inner = '' } = groups
+  if (type.startsWith('[')) return list(go(type.slice(1, -1).split(';')[0] ?? ''), way)
+  const {
+    path = '',
+    name = '',
+    inner = '',
+  } = /^(?<path>(?:\w+::)*)(?<name>\w+)(?:<(?<inner>.*)>)?$/s.exec(type)?.groups ?? {}
+  if (!name) throw new Error(`${file}: ${type} is not read here`)
   const given = parts(inner).filter((one) => !one.startsWith("'"))
-  if (params.includes(name!)) return name!
+  if (params.includes(name)) return name
   if (name === 'bool') return 'boolean'
-  if (WORDS.test(name!)) return 'string'
-  if (NUMBERS.test(name!)) return 'number'
-  if (name === 'Option') return `${go(given[0]!)} | null`
+  if (WORDS.test(name)) return 'string'
+  if (NUMBERS.test(name)) return 'number'
+  if (name === 'Option') return `${go(sure(given[0]))} | null`
   if (name === 'Value' || name === 'RawValue' || name === 'InvokeResponseBody') return 'unknown'
   if (name === 'Response') return 'ArrayBuffer'
-  if (name === 'Channel') return `Channel<${typed(given[0]!, file, text, 'out', params)}>`
-  if (LISTS.test(name!)) return list(go(given[0]!), way)
-  if (TABLES.test(name!)) return `Record<string, ${given[1] ? go(given[1]) : 'unknown'}>`
-  if (SAME.test(name!)) return go(given.at(-1)!)
-  const true_ = path ? undefined : imported(text).get(name!)?.at(-1)
+  if (name === 'Channel') return `Channel<${typed(sure(given[0]), file, text, 'out', params)}>`
+  if (LISTS.test(name)) return list(go(sure(given[0])), way)
+  if (TABLES.test(name)) return `Record<string, ${given[1] ? go(given[1]) : 'unknown'}>`
+  if (SAME.test(name)) return go(sure(given.at(-1)))
+  const true_ = path ? undefined : imported(text).get(name)?.at(-1)
   if (true_ && true_ !== name && true_ !== '*')
-    return typed(type.replace(name!, true_), file, text.replace(/ as \w+/g, ''), way, params)
-  const shape = found(name!, path.split('::').filter(Boolean), file, text)
+    return typed(type.replace(name, true_), file, text.replace(/ as \w+/g, ''), way, params)
+  const shape = found(name, path.split('::').filter(Boolean), file, text)
   if (shape.kind === 'type') return typed(shape.body, shape.file, shape.text, way, shape.params)
   const called = define(shape, way)
   const filled = given.length ? given.map(go) : shape.given.map((one) => typed(one, shape.file, shape.text, way))
@@ -253,14 +260,14 @@ function handled(type: string, file: string, text: string): boolean {
   return shape.kind === 'type' && handled(shape.body, shape.file, shape.text)
 }
 const together = (all: string[]) =>
-  all.length === 0 ? 'null' : all.length === 1 ? all[0]! : `readonly [${all.join(', ')}]`
+  all.length === 0 ? 'null' : all.length === 1 ? sure(all[0]) : `readonly [${all.join(', ')}]`
 const list = (of: string, way: Way) =>
   `${way === 'in' ? 'readonly ' : ''}${/ [|&] |^readonly /.test(of) ? `(${of})` : of}[]`
 function define(shape: Shape, way: Way): string {
   const key = `${shape.file} ${shape.name} ${way}`
   const before = names.get(key)
   if (before) return before
-  const module = shape.file.split('/').at(-1)!.replace(/\.rs$/, '')
+  const module = sure(shape.file.split('/').at(-1)).replace(/\.rs$/, '')
   const alone = (shapes.get(shape.name) ?? []).length === 1
   const called = `${alone ? '' : pascal(module)}${shape.name}${way === 'in' ? 'In' : ''}`
   names.set(key, called)
@@ -370,7 +377,7 @@ for (const { name: file, text } of files) {
   for (const one of text.matchAll(
     /#\[tauri::command(?:\(async\))?\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))? )?(?:async )?fn (\w+)/g,
   )) {
-    const called = one[1]!
+    const called = sure(one[1])
     read += 1
     try {
       let at = one.index + one[0].length
@@ -387,7 +394,7 @@ for (const { name: file, text } of files) {
       if (raw === undefined && body.includes('raw_sent(')) throw new Error('what its raw request carries is not named')
       const result = text
         .slice(end + 1, text.indexOf('{', end))
-        .split(/\bwhere\b/)[0]!
+        .replace(/\bwhere\b.*/s, '')
         .replace('->', '')
         .trim()
       const good = /^Result<(.*)>$/s.exec(result)?.[1]
@@ -398,7 +405,7 @@ for (const { name: file, text } of files) {
             : raw
               ? `${typed(raw, file, text, 'in')} & { bytes: Uint8Array }`
               : `{ ${taken.join('; ')} }`,
-        gives: typed(good ? parts(good)[0]! : result, file, text, 'out').replace(/^null$/, 'undefined'),
+        gives: typed(good ? sure(parts(good)[0]) : result, file, text, 'out').replace(/^null$/, 'undefined'),
       }
       const before = commands.get(called)
       if (before && JSON.stringify(before) !== JSON.stringify(command))
