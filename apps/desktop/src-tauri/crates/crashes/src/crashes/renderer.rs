@@ -13,8 +13,21 @@ struct Page {
     heard: Instant,
     visible: bool,
     whose: String,
-    hung: Option<(Instant, Report)>,
-    written: Option<Instant>,
+    hung: Option<Hang>,
+}
+struct Hang {
+    since: Instant,
+    written: Instant,
+    report: Report,
+}
+impl Hang {
+    fn held(&mut self, whose: &str, at: Instant) -> Report {
+        let held = millis(at.saturating_duration_since(self.since) + HUNG);
+        self.written = at;
+        self.report.held = Some(held);
+        self.report.summary = format!("{whose} page did not answer for {} s", held / 1000);
+        self.report.clone()
+    }
 }
 #[derive(Default)]
 pub struct Pages {
@@ -33,80 +46,50 @@ impl Pages {
             visible,
             whose: whose.to_owned(),
             hung: None,
-            written: None,
         });
         page.heard = at;
         page.visible = visible;
-        let (since, mut report) = page.hung.take()?;
-        report.held = Some(millis(at.saturating_duration_since(since) + HUNG));
-        report.summary = summary(&page.whose, report.held.unwrap_or(0));
-        Some(Seen::Answered(report))
+        Some(Seen::Answered(page.hung.take()?.held(&page.whose, at)))
     }
-    pub fn gone(&mut self, label: &str) -> Option<Seen> {
+    pub fn gone(&mut self, label: &str, at: Instant) -> Option<Seen> {
         let page = self.pages.remove(label)?;
-        let (since, mut report) = page.hung?;
-        let held = millis(since.elapsed() + HUNG);
-        report.held = Some(held);
-        report.summary = summary(&page.whose, held);
+        let mut report = page.hung?.held(&page.whose, at);
         report.reason = Some("closed while unresponsive".to_owned());
         Some(Seen::Answered(report))
     }
     pub fn look(&mut self, at: Instant, window_answers: bool) -> Vec<Seen> {
-        let late =
-            self.looked.is_some_and(|before| at.saturating_duration_since(before) > LATE_TICK);
-        self.looked = Some(at);
+        let since = |before: Instant| at.saturating_duration_since(before);
+        let late = self.looked.replace(at).is_some_and(|before| since(before) > LATE_TICK);
         let mut seen = Vec::new();
         for (label, page) in &mut self.pages {
             if late || !window_answers {
                 page.heard = at;
-                continue;
-            }
-            if let Some((since, report)) = &mut page.hung {
-                if page
-                    .written
-                    .is_some_and(|written| at.saturating_duration_since(written) >= REWRITTEN)
-                {
-                    let held = at.saturating_duration_since(*since) + HUNG;
-                    report.held = Some(millis(held));
-                    report.summary = summary(&page.whose, millis(held));
-                    page.written = Some(at);
-                    seen.push(Seen::Still(report.clone()));
+            } else if let Some(hang) = &mut page.hung {
+                if since(hang.written) >= REWRITTEN {
+                    seen.push(Seen::Still(hang.held(&page.whose, at)));
                 }
-                continue;
+            } else if page.visible && since(page.heard) >= HUNG {
+                let mut report = report::fresh("engine", "");
+                report.process = Some("renderer".to_owned());
+                report.reason = Some("unresponsive".to_owned());
+                let hang = page.hung.insert(Hang { since: at, written: at, report });
+                seen.push(Seen::Hung(label.clone(), hang.held(&page.whose, at)));
             }
-            if !page.visible || at.saturating_duration_since(page.heard) < HUNG {
-                continue;
-            }
-            let mut report = report::fresh("engine", &summary(&page.whose, millis(HUNG)));
-            report.process = Some("renderer".to_owned());
-            report.reason = Some("unresponsive".to_owned());
-            report.held = Some(millis(HUNG));
-            page.hung = Some((at, report.clone()));
-            page.written = Some(at);
-            seen.push(Seen::Hung(label.clone(), report));
         }
         seen
     }
-}
-fn summary(whose: &str, held: u64) -> String {
-    format!("{whose} page did not answer for {} s", held / 1000)
-}
-static PAGES: Mutex<Pages> = Mutex::new(Pages { pages: BTreeMap::new(), looked: None });
-fn with<T>(work: impl FnOnce(&mut Pages) -> T) -> T {
-    work(&mut PAGES.held())
-}
-impl Pages {
     pub fn shown(&self, label: &str) -> bool {
         self.pages.get(label).is_none_or(|page| page.visible)
     }
     fn stacked(&mut self, label: &str, id: &str, stack: String) -> Option<Report> {
-        let (_, report) = self.pages.get_mut(label)?.hung.as_mut()?;
-        if report.id != id {
-            return None;
-        }
-        report.stack = Some(stack);
-        Some(report.clone())
+        let hang = self.pages.get_mut(label)?.hung.as_mut().filter(|one| one.report.id == id)?;
+        hang.report.stack = Some(stack);
+        Some(hang.report.clone())
     }
+}
+static PAGES: Mutex<Pages> = Mutex::new(Pages { pages: BTreeMap::new(), looked: None });
+fn with<T>(work: impl FnOnce(&mut Pages) -> T) -> T {
+    work(&mut PAGES.held())
 }
 fn kept(seen: Seen) {
     match seen {
@@ -130,25 +113,19 @@ pub fn heard(label: &str, whose: &str, visible: bool) -> bool {
         (before, seen, pages.pages.len())
     });
     report::windows(count);
-    if let Some(seen) = seen {
-        kept(seen);
-    }
+    seen.into_iter().for_each(kept);
     count > before
 }
 pub fn shown(label: &str) -> bool {
     with(|pages| pages.shown(label))
 }
 pub fn gone(label: &str) {
-    let (seen, count) = with(|pages| (pages.gone(label), pages.pages.len()));
-    if let Some(seen) = seen {
-        kept(seen);
-    }
+    let (seen, count) = with(|pages| (pages.gone(label, Instant::now()), pages.pages.len()));
+    seen.into_iter().for_each(kept);
     report::windows(count);
 }
 pub fn look(window_answers: bool) {
-    for seen in with(|pages| pages.look(Instant::now(), window_answers)) {
-        kept(seen);
-    }
+    with(|pages| pages.look(Instant::now(), window_answers)).into_iter().for_each(kept);
 }
 #[cfg(test)]
 mod tests {
@@ -166,8 +143,7 @@ mod tests {
             at += Duration::from_millis(500);
             for seen in pages.look(at, true) {
                 if let Seen::Hung(_, report) = seen {
-                    assert!(hung.is_none(), "one hang, one report");
-                    hung = Some(report);
+                    assert!(hung.replace(report).is_none(), "one hang, one report");
                 }
             }
         }
@@ -179,6 +155,7 @@ mod tests {
             panic!("the page answered again");
         };
         assert_eq!(done.id, hung.id);
+        assert_eq!(done.summary, "The window’s page did not answer for 14 s");
         assert!(done.held.is_some_and(|held| held >= 13_000));
     }
     #[test]
