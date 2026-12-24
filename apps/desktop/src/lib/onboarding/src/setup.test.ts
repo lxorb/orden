@@ -74,6 +74,16 @@ describe('the first-launch setup', () => {
     expect(localStorage.getItem(KEY)).toBe(JSON.stringify('done'))
   })
 })
+test('another browser chosen on a way back leaves nothing of the first one behind', async () => {
+  vi.resetModules()
+  const { applyPreset, currentSettings } = await import('./setup-state.svelte')
+  const was = currentSettings()
+  applyPreset({ iconTabs: !was.iconTabs, byUse: !was.byUse })
+  applyPreset({ fitTabs: !was.fitTabs })
+  expect(currentSettings()).toEqual({ ...was, fitTabs: !was.fitTabs })
+  applyPreset(null)
+  expect(currentSettings()).toEqual(was)
+})
 describe('the answer to whether one writes code', () => {
   const OFF = ['terminal', 'remote', 'online']
   async function answering() {

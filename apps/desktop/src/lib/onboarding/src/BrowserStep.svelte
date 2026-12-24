@@ -4,24 +4,16 @@
   import RequestRow from './RequestRow.svelte'
   import Screen from './Screen.svelte'
   import SearchField from './SearchField.svelte'
-  import { applyPreset, currentSettings, settingsIn, setup } from './setup-state.svelte'
+  import { applyPreset, currentSettings, settingsBefore, settingsIn, setup } from './setup-state.svelte'
   import Tile from './Tile.svelte'
 
   const TITLE = 'Which browser do you use now?'
   const CUSTOM = 'custom'
   const pick = new Picking(BROWSERS, setup.answers.browser)
-  let custom = $state.raw(currentSettings())
-  let changed: Preset = {}
+  let custom = $state.raw(pick.id === CUSTOM ? currentSettings() : settingsBefore())
   const preset = $derived(pick.known?.preset ?? null)
-  function change(to: Preset) {
-    changed = { ...changed, ...to }
-    custom = { ...custom, ...to }
-  }
-  function done() {
-    applyPreset(pick.id === CUSTOM ? changed : preset)
-    leave(pick.choice)
-  }
-  function leave(browser: string | null) {
+  function leave(browser: string | null, settings: Preset | null) {
+    applyPreset(settings)
     setup.answer({ browser })
     setup.next('browser')
   }
@@ -44,8 +36,12 @@
 <Screen
   title={TITLE}
   onback={pick.others ? () => pick.turn(false) : null}
-  primary={{ label: 'Continue', disabled: pick.brand === null && pick.id !== CUSTOM, onclick: done }}
-  quiet={{ label: 'Skip', onclick: () => leave(null) }}
+  primary={{
+    label: 'Continue',
+    disabled: pick.brand === null && pick.id !== CUSTOM,
+    onclick: () => leave(pick.choice, pick.id === CUSTOM ? custom : preset),
+  }}
+  quiet={{ label: 'Skip', onclick: () => leave(null, null) }}
 >
   {#if !pick.others}
     <div class="o-grid rise" role="radiogroup" aria-label={TITLE}>
@@ -79,7 +75,7 @@
           type="button"
           role="switch"
           aria-checked={on}
-          onclick={() => change({ [setting]: !on })}
+          onclick={() => (custom = { ...custom, [setting]: !on })}
         >
           <span>{SETTING_NAMES[setting]}</span>
           <span class="o-toggle" aria-hidden="true"></span>
