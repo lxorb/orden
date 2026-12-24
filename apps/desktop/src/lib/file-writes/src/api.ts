@@ -1,4 +1,5 @@
 import { unawaited } from '@orden/contracts'
+import { underWay } from '../../parting/src/api'
 import { links } from '../../link-index/src/api'
 import {
   foldedPath,
@@ -25,7 +26,9 @@ export {
   Unwritten,
   unwritten,
 } from './change-text'
-export async function writeBy(path: string, content: string | null, write: () => Promise<unknown>): Promise<void> {
+export const writeBy = (path: string, content: string | null, write: () => Promise<unknown>): Promise<void> =>
+  underWay(writtenBy(path, content, write))
+async function writtenBy(path: string, content: string | null, write: () => Promise<unknown>): Promise<void> {
   const ear = heard()
   const was = await ear?.there(path)
   await write()
