@@ -255,8 +255,8 @@ export function appWorld(
     rootIdentity,
     drives: isDesktop(),
     blobs: {
-      async read(path) {
-        return await fileBytes(path).catch(() => null)
+      async read(path, most) {
+        return await fileBytes(path, most).catch(() => null)
       },
       async size(path) {
         const read = await readDisk('file_stamp', { path }, invoke)

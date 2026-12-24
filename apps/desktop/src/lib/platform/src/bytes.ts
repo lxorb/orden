@@ -47,8 +47,8 @@ const unescaped = (text: string): string =>
   text
     .replace(/[^\0-\x7f]+/g, encodeURIComponent)
     .replace(/%([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-export async function fileBytes(path: string): Promise<Uint8Array> {
-  if (isNative) return new Uint8Array(await invoke<ArrayBuffer>('read_file', { path }))
+export async function fileBytes(path: string, most?: number): Promise<Uint8Array> {
+  if (isNative) return new Uint8Array(await invoke<ArrayBuffer>('read_file', { path, ...(most && { most }) }))
   return await decoded(await invoke<string>('read_asset', { path }))
 }
 const PIECE = 4 * 1024 * 1024

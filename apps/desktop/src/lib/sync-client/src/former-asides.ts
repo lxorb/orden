@@ -5,19 +5,28 @@ import { log } from '../../platform/src/api'
 import { type Engine, relative } from './engine'
 import { folderOf, FORMER_ASIDE, joined, movingMark, nameOf, type SpaceState } from './places'
 
+const STARTS: readonly (readonly [RegExp, string])[] = [
+  [/^%PDF-/, '.pdf'],
+  [/^.PNG\r\n/, '.png'],
+  [/^\xff\xd8\xff/, '.jpg'],
+  [/^GIF8/, '.gif'],
+  [/^RIFF[^]{4}WEBP/, '.webp'],
+  [/^\[InternetShortcut\]/, '.url'],
+]
 async function endingOf({ disk }: SpaceState, path: string): Promise<string> {
   const seen = await disk.look(path)
   const text = seen.kind === 'text' ? seen.text : null
-  const bytes = text === null ? await disk.readBytes(path) : null
+  const bytes = text === null ? await disk.readBytes(path, 12) : null
   if (text === null && !bytes) throw new Error('it did not read')
-  if ((text ?? new TextDecoder('latin1').decode(bytes?.subarray(0, 5))).startsWith('%PDF-')) return '.pdf'
+  const head = text ?? new TextDecoder('latin1').decode(bytes ?? undefined)
+  const known = STARTS.find(([start]) => start.test(head))
+  if (known) return known[1]
   if (text === null) return ''
-  if (text.startsWith('[InternetShortcut]')) return '.url'
   return holdsCanvas(text) ? '.canvas' : '.md'
 }
 async function shownAgain(space: SpaceState, from: string, taken: Set<string>): Promise<string> {
   const [, hash = '', left = ''] = FORMER_ASIDE.exec(nameOf(from)) ?? []
-  if (space.heldAt(from)) throw new Error('its entry has not moved it yet')
+  if (space.heldAt(from) || space.inside(from).length) throw new Error('its entry has not moved it yet')
   const entry = [...space.entries.values()].find((one) => hash32(one.id).toString(36) === hash)
   const folder = await space.disk.folder(space.full(from))
   const name =

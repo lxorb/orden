@@ -36,6 +36,7 @@ export { firstPass, mirrorsFrom, type V1Space } from '../src/migrate'
 export { rootKey, rootOf, rootRow }
 
 const SPACE = 'sim'
+export const movingName = (id: string) => `.orden-moving-${hash32(id).toString(36)}`
 export const spaceRow = (space_id: string, root: string, cursor = 0, role = 'owner'): SpaceRow => ({
   space_id,
   root,

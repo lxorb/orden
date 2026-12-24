@@ -24,7 +24,6 @@ import {
   type Step,
 } from '@orden/sync-core/sim'
 import { MemoryDisk, MemoryStore, type World } from '../src/api'
-import { hash32 } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { firstPass, type V1Space } from '../src/migrate'
 import { madeTwice } from '../src/twins'
@@ -39,9 +38,11 @@ import {
   freshDevice,
   restarted,
   spaceRow,
+  movingName,
 } from './sim-device'
 import { keptOf, moves, noneKept, removes } from './early-acts'
 import { memoryStorage } from '../../../../test/storage'
+import { bytesOf } from './test-world'
 import { noteOf } from './note-of'
 
 const settle: Step = { t: 'wait', ticks: 40 }
@@ -1769,21 +1770,26 @@ describe('what a live session brings and an editor types while a hold stands (lx
 })
 const FRESH = '/fresh/here'
 const CANVAS = '{\n\t"nodes": [],\n\t"edges": []\n}\n'
-const hidden = (id: string) => `.orden-moving-${hash32(id).toString(36)}`
 test('a file an earlier version left at a hidden name is seen again, once, and none is lost', async () => {
   const account = new ReferenceAccount(new Clock(), [])
-  const device = await freshDevice(account, 'here', { 'Work/Plan.md': 'plan', 'Trip.md': 'trip' })
+  const files = { 'Work/Plan.md': 'plan', 'Trip.md': 'trip' }
+  const tooLarge = (disk: MemoryDisk) => ({
+    ...bytesOf(disk),
+    read: async (path: string, most?: number) =>
+      most ? ((await disk.readBytes(path))?.subarray(0, most) ?? null) : null,
+  })
+  const device = await freshDevice(account, 'here', files, () => undefined, tooLarge)
   const { disk } = device
   expect(await firstPass(device.engine.core, device.space(), null)).toBe(true)
   await device.engine.pass('sim')
   const entry = device.space().knownAt('Work/Plan.md')
   if (!entry) throw new Error('the note has no entry')
-  await disk.move(`${FRESH}/Work/Plan.md`, `${FRESH}/Work/${hidden(entry.id)}`)
+  await disk.move(`${FRESH}/Work/Plan.md`, `${FRESH}/Work/${movingName(entry.id)}`)
   device.space().put(entry, { local_path: '' })
   disk.files.set(`${FRESH}/.orden-moving-1abc`, '# Words')
   disk.files.set(`${FRESH}/.orden-moving-2abc`, CANVAS)
   disk.files.set(`${FRESH}/.nib-moving-3abc-Trip.md`, 'another trip')
-  disk.bytes.set(`${FRESH}/.orden-moving-4abc`, new TextEncoder().encode('%PDF-1.7'))
+  disk.bytes.set(`${FRESH}/.orden-moving-4abc`, Uint8Array.of(0x25, 0x50, 0x44, 0x46, 0x2d, 0xff))
   disk.folders.add(`${FRESH}/.orden-moving-5abc`)
   disk.files.set(`${FRESH}/.orden-moving-5abc/.orden-moving-6abc`, 'inside')
   const engine = await restarted(device, device.engine)

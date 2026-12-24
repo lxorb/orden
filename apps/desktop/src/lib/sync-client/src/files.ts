@@ -20,7 +20,7 @@ export type Replaced =
   | { lost: true }
   | { refused: 'role' }
 export interface Blobs {
-  read(path: string): Promise<Uint8Array | null>
+  read(path: string, most?: number): Promise<Uint8Array | null>
   write(path: string, bytes: Uint8Array, was: Read): Promise<void>
   size?(path: string): Promise<number | null>
   hashOf?(path: string): Promise<string | null>

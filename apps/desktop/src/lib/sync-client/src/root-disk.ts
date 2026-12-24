@@ -110,8 +110,8 @@ export class RootDisk implements Required<Omit<Disk, 'keep'>> {
   folder(path: string): Promise<boolean> {
     return this.told(path, async () => (await this.bare.disk.folder?.(path)) ?? false, false)
   }
-  readBytes(path: string): Promise<Uint8Array | null> {
-    return this.told(path, async () => (await this.bare.blobs?.read(path)) ?? null, null)
+  readBytes(path: string, most?: number): Promise<Uint8Array | null> {
+    return this.told(path, async () => (await this.bare.blobs?.read(path, most)) ?? null, null)
   }
   hashOf(path: string): Promise<string | null> {
     return this.told(path, async () => (await this.bare.blobs?.hashOf?.(path)) ?? null, null)
