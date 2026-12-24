@@ -1,11 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-const machine = vi.hoisted(() => ({ os: 'macos', keys: new Set<string>(), signedIn: false }))
+const machine = vi.hoisted(() => ({ os: 'macos', keys: new Set<string>(), signedIn: false, locked: false }))
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   platform: () => machine.os,
   invoke: (command: string, args: { name?: string }) => {
+    if (machine.locked && command !== 'write_log') return Promise.reject(new Error('the keychain is locked'))
     if (command === 'secret_read') return Promise.resolve(machine.keys.has(args.name ?? '') ? 'k' : null)
     if (command === 'chatgpt_account') return Promise.resolve(machine.signedIn ? {} : null)
     return Promise.resolve(null)
@@ -42,4 +43,13 @@ test('a Mac with its keys typed again is told nothing', async () => {
 test('another machine kept its keys where they were, and is told nothing', async () => {
   machine.os = 'linux'
   expect(await checked()).toBe(false)
+})
+test('a keychain that is locked is not one without keys: nothing is told, no account is signed out, and it is asked again', async () => {
+  const { plans } = await import('./local/status.svelte')
+  machine.locked = true
+  expect(await checked()).toBe(false)
+  expect((await plans.check({ id: 'chatgpt', kind: 'chatgpt' })).state).toBe('unknown')
+  machine.locked = false
+  expect((await plans.check({ id: 'chatgpt', kind: 'chatgpt' })).state).toBe('out')
+  expect(await checked()).toBe(true)
 })

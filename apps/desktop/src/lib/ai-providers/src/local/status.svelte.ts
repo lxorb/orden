@@ -1,6 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity'
 import { unawaited } from '@orden/contracts'
-import { found, invoke } from '../../../platform/src/api'
+import { found, invoke, quietly } from '../../../platform/src/api'
 import type { LocalKind } from '../kinds'
 import { ai } from '../store.svelte'
 import { nameIn, ownName } from '../vault/shelf'
@@ -32,13 +32,15 @@ class Plans {
     return plan
   }
   async check({ id, kind }: LocalAccount): Promise<Plan> {
-    const login = await ai.login(id).catch(() => null)
-    if (login === null) return UNASKED
+    const login = await ai.login(id).catch(quietly)
+    if (!login) return UNASKED
     if (kind !== 'chatgpt') {
-      const said = await invoke('ai_cli_status', { tool: kind, home: nameIn(login) }).catch(() => null)
+      const said = await invoke('ai_cli_status', { tool: kind, home: nameIn(login) }).catch(quietly)
+      if (said === undefined) return this.at(login)
       return this.now(login, standingOf(kind, said))
     }
-    const said = await invoke('chatgpt_account', { name: ownName(login) }).catch(() => null)
+    const said = await invoke('chatgpt_account', { name: ownName(login) }).catch(quietly)
+    if (said === undefined) return this.at(login)
     if (!said) return this.signedOut(login)
     return this.now(login, { state: 'in', account: said.email })
   }

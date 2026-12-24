@@ -1,4 +1,4 @@
-import { isDesktop, platform, amend, stored } from '../../platform/src/api'
+import { isDesktop, platform, amend, stored, quietly } from '../../platform/src/api'
 import { hasKey } from './keys'
 import { ai } from './store.svelte'
 
@@ -10,15 +10,20 @@ class KeysMoved {
     if (!isDesktop || platform() !== 'macos' || stored(KEY) === true) return false
     const keyed = ai.providers.filter((one) => KEYED.has(one.kind))
     let missing = false
+    let read = true
     for (const one of keyed) {
       if (one.kind === 'chatgpt') {
         const { plans } = await import('./local/status.svelte')
-        missing ||= (await plans.check({ id: one.id, kind: one.kind })).state === 'out'
+        const { state } = await plans.check({ id: one.id, kind: one.kind })
+        missing ||= state === 'out'
+        read &&= state !== 'unknown'
       } else {
-        missing ||= !(await hasKey(one.id).catch(() => true))
+        const has = await hasKey(one.id).catch(quietly)
+        missing ||= has === false
+        read &&= has !== undefined
       }
     }
-    amend(KEY, () => true)
+    if (read || missing) amend(KEY, () => true)
     this.showing = missing
     return missing
   }
