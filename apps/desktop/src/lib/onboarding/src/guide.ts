@@ -78,7 +78,8 @@ export interface Walk {
 }
 export const PATIENCE = 8000
 export function walked({ at, to, since }: Walk, now: Window, drawn: (stop: Stop) => boolean, time: number): Walk {
-  if (STOPS[at]?.does === 'press') to = STOPS[at + 1]?.of(now) ? at + 1 : null
+  if (to !== null && STOPS[to]?.of(now) === false) to = null
+  if (to === null && STOPS[at]?.does === 'press' && STOPS[at + 1]?.of(now)) to = at + 1
   if (to === null) return { at, to, since: time }
   const stop = STOPS[to]
   if (!stop || drawn(stop)) return { at: to, to: null, since: time }
