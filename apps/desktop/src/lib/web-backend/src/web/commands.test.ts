@@ -446,16 +446,17 @@ describe('reading a whole space for the link index', () => {
     between.mockRestore()
     return rows
   }
-  test('answers every note in order, in chunks of about one length, and a plane by its marks without reading it', async () => {
+  test('answers every note in order, in chunks of about one length, a longer plane on its own', async () => {
     for (let at = 0; at < 150; at++) await write(numbered(at), `see [[note-000]]\n${page}`)
     await write('/Notes/note-050.canvas', drawn)
     await write('/Notes/note-060.pages', drawn)
     let found: SpaceLinks = { notes: [], files: [] }
     const read = await chunks(async () => (found = await scan()))
-    for (const rows of read) {
+    for (const rows of read.filter((one) => one.length > 1)) {
       expect(rows.reduce((sum, row) => sum + row.content.length, 0)).toBeLessThanOrEqual(SCANNED_AT_ONCE)
     }
-    expect(read.flat().map((row) => row.path)).toEqual(Array.from({ length: 150 }, (_, at) => numbered(at)))
+    const notes = read.flat().filter((row) => row.path.endsWith('.md'))
+    expect(notes.map((row) => row.path)).toEqual(Array.from({ length: 150 }, (_, at) => numbered(at)))
     const plane = found.notes.find((one) => one.path === 'note-050.canvas')
     expect([plane?.icon, plane?.links.map((link) => link.target)]).toEqual(['rocket', ['/note-001.md']])
     expect(found.files).toEqual(['note-050.canvas', 'note-060.pages'])
@@ -479,19 +480,19 @@ describe('reading a whole space for the link index', () => {
   test('keeps nothing it read of a note that was written over, or whose space is gone', async () => {
     for (const name of ['Locked', 'Plan']) await write(`/Notes/${name}.md`, `# ${name}`)
     await scan()
-    const kept = async () => (await rowsAt('/').scans?.below('/Notes'))?.map((one) => one.path)
+    const kept = async () => (await rowsAt('/').scans.below('/Notes')).map((one) => one.path)
     expect(await kept()).toEqual(['/Notes/Locked.md', '/Notes/Plan.md'])
     await write('/Notes/Locked.md', 'sealed')
     expect(await kept()).toEqual(['/Notes/Plan.md'])
     await webInvoke('delete_space', { path: '/Notes' })
     expect(await kept()).toEqual([])
   })
-  test('learns what an older listing did not know, and reads by it from then on', async () => {
+  test('learns what an older listing did not know, takes its word on no plane, and reads by it from then on', async () => {
     for (let at = 0; at < 200; at++) await write(numbered(at), page)
     await write('/Notes/Board.canvas', drawn)
     await older('stats', (rows) => {
       for (let at = 0; at < 200; at++) rows.put({ path: numbered(at), modified: 1, created: 1 })
-      rows.put({ path: '/Notes/Board.canvas', modified: 1, created: 1 })
+      rows.put({ path: '/Notes/Board.canvas', modified: 1, created: 1, plane: { icon: 'flag', links: [] } })
     })
     await older('files', (rows) => {
       for (let at = 0; at < 200; at++) rows.put({ path: numbered(at), content: page, modified: 1, created: 1 })
@@ -499,8 +500,10 @@ describe('reading a whole space for the link index', () => {
     })
     const first = await chunks(scan)
     expect(first.map((rows) => rows.length)).toEqual([1, 128, 72])
-    const second = await chunks(scan)
-    expect(second.flat()).toHaveLength(200)
+    let said: SpaceLinks | undefined
+    const second = await chunks(async () => (said = await scan()))
+    expect(said?.notes[0]?.icon).toBe('rocket')
+    expect(second.flat()).toHaveLength(201)
     expect(Math.max(...second.map((rows) => rows.length))).toBeLessThan(128)
     expect(await chunks(scan)).toEqual([])
   })

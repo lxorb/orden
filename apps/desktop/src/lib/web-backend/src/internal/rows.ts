@@ -1,6 +1,6 @@
 import { assetType, fromBase64, normalise, parent, toBase64 } from '../../../platform/src/api'
-import type { PlaneMarks } from '@orden/scan/canvas'
 import { type FileRow, type Held, KEEP, readsAsText, type Row, type Rows, stillAs, type Trashed } from '../web/store'
+import type { KeptScan } from '../web/scans'
 import type { Check, InternalEntry, InternalFolder, InternalTrashed } from './folder'
 
 export function internalRows(folder: InternalFolder, root: string): Rows {
@@ -12,7 +12,7 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     return at.slice(base.length + 1)
   }
   const address = (path: string) => (path ? `${base}/${path}` : base)
-  const planes = new Map<string, { modified: number; plane: PlaneMarks }>()
+  let kept = new Map<string, KeptScan>()
   const rowOf = async (path: string, { key, modified, made }: InternalEntry): Promise<Row | undefined> => {
     if (!key) return undefined
     const content = readsAsText(path) ? await folder.bytes.readText(key) : null
@@ -63,13 +63,24 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     remove: (path, empty = false) => folder.removeFolder(inSpace(path), empty),
     holds: (path) => folder.holds(inSpace(path)),
     stats: async (from) =>
-      (await listing(from)).map(({ path, entry: { modified, made, size } }) => {
-        const drawn = planes.get(path)
-        return { path, modified, created: made, size, ...(drawn?.modified === modified ? { plane: drawn.plane } : {}) }
-      }),
-    learn(found) {
-      for (const { path, modified, plane } of found) if (plane) planes.set(path, { modified, plane })
-      return Promise.resolve()
+      (await listing(from)).map(({ path, entry: { key, modified, made, size } }) => ({
+        path,
+        modified,
+        created: made,
+        size,
+        turn: `${key} ${modified}`,
+      })),
+    learn: () => Promise.resolve(),
+    scans: {
+      below: () => Promise.resolve([...kept.values()]),
+      keep(found) {
+        for (const one of found) kept.set(one.path, one)
+        return Promise.resolve()
+      },
+      only(there) {
+        kept = new Map([...kept].filter(([path]) => there.has(path)))
+        return Promise.resolve()
+      },
     },
     words: {
       paths: async (from) =>
