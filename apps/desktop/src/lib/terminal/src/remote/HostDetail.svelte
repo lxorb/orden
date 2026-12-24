@@ -91,12 +91,7 @@
 
 <div class="card">
   {#if host.own}
-    <FieldSetting
-      label="Address"
-      mono
-      value={address}
-      onchange={(event) => placed(event.currentTarget.value, event.currentTarget)}
-    />
+    <FieldSetting label="Address" mono value={address} onset={placed} />
   {:else}
     <Setting label="Address"><span class="value">{host.detail ?? host.name}</span></Setting>
   {/if}
@@ -106,7 +101,7 @@
     mono
     value={host.command ?? ''}
     placeholder="tmux new -A -s main"
-    onchange={(event) => about({ command: event.currentTarget.value.trim() || undefined })}
+    onset={(typed: string) => about({ command: typed.trim() || undefined })}
   />
 
   <Setting label="Colour">

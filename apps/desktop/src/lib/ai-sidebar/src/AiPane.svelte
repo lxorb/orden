@@ -165,7 +165,7 @@
           label="Name"
           value={provider.name}
           placeholder={provider.kind === 'compatible' ? 'OpenAI-compatible' : accountName({ ...provider, name: '' })}
-          onchange={(event) => ai.update(provider.id, { name: event.currentTarget.value })}
+          onset={(name: string) => ai.update(provider.id, { name })}
         />
       {/if}
       {#if provider.kind === 'compatible'}
@@ -174,9 +174,9 @@
           value={provider.baseUrl ?? ''}
           placeholder={EXAMPLE_URL}
           autocorrect="off"
-          onchange={(event) => {
-            ai.update(provider.id, { baseUrl: event.currentTarget.value })
-            void refresh({ ...provider, baseUrl: event.currentTarget.value })
+          onset={(baseUrl: string) => {
+            ai.update(provider.id, { baseUrl })
+            void refresh({ ...provider, baseUrl })
           }}
         />
       {/if}
@@ -198,9 +198,8 @@
           label="API key"
           type="password"
           placeholder={provider.kind === 'compatible' ? 'Optional' : provider.kind === 'gemini' ? 'AIza' : 'sk-'}
-          onchange={(event) => {
-            const typed = event.currentTarget.value
-            event.currentTarget.value = ''
+          onset={(typed: string, field: HTMLInputElement) => {
+            field.value = ''
             void take(provider, typed)
           }}
         />

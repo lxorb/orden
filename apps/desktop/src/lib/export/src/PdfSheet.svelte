@@ -111,7 +111,8 @@
           {label}
           hint={filled ? FILLED : undefined}
           {placeholder}
-          bind:value={() => choices.page[key], (typed) => choices.setPage({ [key]: typed })}
+          value={choices.page[key]}
+          ontext={(text: string) => choices.setPage({ [key]: text })}
         />
       {/each}
       <Setting label="Appearance">

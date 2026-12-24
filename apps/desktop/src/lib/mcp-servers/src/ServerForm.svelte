@@ -43,7 +43,7 @@
 <DetailHead {onback} title={view ? `Edit ${view.name}` : 'Add server'} />
 
 <div class="card">
-  <FieldSetting label="Name" bind:value={draft.name} placeholder="Files" />
+  <FieldSetting label="Name" value={draft.name} ontext={(text: string) => (draft.name = text)} placeholder="Files" />
   <Setting label="Runs">
     <Segmented
       label="Runs"
@@ -53,16 +53,35 @@
     />
   </Setting>
   {#if stdio}
-    <FieldSetting label="Command" mono bind:value={draft.command} placeholder="npx" />
+    <FieldSetting
+      label="Command"
+      mono
+      value={draft.command}
+      ontext={(text: string) => (draft.command = text)}
+      placeholder="npx"
+    />
     <FieldSetting
       label="Arguments"
       mono
-      bind:value={draft.args}
+      value={draft.args}
+      ontext={(text: string) => (draft.args = text)}
       placeholder="-y @modelcontextprotocol/server-everything"
     />
-    <FieldSetting label="Working folder" mono bind:value={draft.cwd} placeholder="Optional" />
+    <FieldSetting
+      label="Working folder"
+      mono
+      value={draft.cwd}
+      ontext={(text: string) => (draft.cwd = text)}
+      placeholder="Optional"
+    />
   {:else}
-    <FieldSetting label="URL" mono bind:value={draft.url} placeholder="https://example.com/mcp" />
+    <FieldSetting
+      label="URL"
+      mono
+      value={draft.url}
+      ontext={(text: string) => (draft.url = text)}
+      placeholder="https://example.com/mcp"
+    />
   {/if}
 </div>
 

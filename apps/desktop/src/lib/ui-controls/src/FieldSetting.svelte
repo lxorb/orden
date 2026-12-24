@@ -2,17 +2,19 @@
   import type { HTMLInputAttributes } from 'svelte/elements'
   import Setting from './Setting.svelte'
 
-  let {
+  const {
     label,
     hint,
     mono = false,
-    value = $bindable(''),
+    ontext,
+    onset,
     ...field
-  }: Omit<HTMLInputAttributes, 'class'> & {
+  }: Omit<HTMLInputAttributes, 'class' | 'oninput' | 'onchange'> & {
     label: string
     hint?: string | undefined
     mono?: boolean
-    value?: string
+    ontext?: (text: string) => void
+    onset?: (text: string, field: HTMLInputElement) => void
   } = $props()
 </script>
 
@@ -25,7 +27,8 @@
     autocomplete="off"
     autocapitalize="off"
     {...field}
-    bind:value
+    oninput={({ currentTarget }) => ontext?.(currentTarget.value)}
+    onchange={({ currentTarget }) => onset?.(currentTarget.value, currentTarget)}
   />
 </Setting>
 

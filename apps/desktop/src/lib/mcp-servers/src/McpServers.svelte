@@ -53,7 +53,7 @@
               tabindex={0}
               aria-label={one.name}
               onpress={() => (page = { at: 'server', id: one.id })}
-              onkeydown={(event) => {
+              onkeydown={(event: KeyboardEvent) => {
                 if (event.key !== 'Enter' && event.key !== ' ') return
                 event.preventDefault()
                 page = { at: 'server', id: one.id }

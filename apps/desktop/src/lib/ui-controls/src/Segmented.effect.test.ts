@@ -18,7 +18,7 @@ function drawn(props: { label: string } | { tabs: true }) {
 const onpick = vi.fn()
 test.each([
   [{ label: 'Range' }, 'radiogroup', 'radio', 'aria-checked', 1],
-  [{ tabs: true, still: true, data: 'data-range' }, 'tablist', 'tab', 'aria-selected', 0],
+  [{ tabs: true as const, still: true, data: 'data-range' }, 'tablist', 'tab', 'aria-selected', 0],
 ])('a row of choices says which one is on: %o', (props, role, each, state, thumbs) => {
   const row = drawn(props)
   expect(row.getAttribute('role')).toBe(role)
