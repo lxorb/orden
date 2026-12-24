@@ -393,7 +393,7 @@
               hash = "sha256-yOi7wQw/tu+4JdxHUIQnJ4aFDG6U39JQvFWAunLg/Vw=";
             };
 
-            buildInputs = runtimeInputsFor pkgs;
+            buildInputs = runtimeInputsFor pkgs ++ [ pkgs.sqlite ];
 
             preBuild = ''
               pnpm --filter @orden/desktop build
@@ -402,7 +402,7 @@
             postInstall = ''
               install -Dm755 $out/bin/orden $out/libexec/${pname}/orden
               rm $out/bin/orden
-              rm -f $out/bin/chrome-sandbox
+              rm -f $out/bin/chrome-sandbox $out/bin/orden-shell
               rm -rf $out/lib
               for one in ${cef}/*; do
                 case "$(basename "$one")" in
