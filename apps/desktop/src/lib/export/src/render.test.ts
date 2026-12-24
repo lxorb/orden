@@ -279,6 +279,10 @@ describe('rendering a whole note', () => {
     expect(html).not.toContain('<figure class="embed">')
     expect(html).toContain('Nowhere')
   })
+  test('a link to a place in the note itself leads there', async () => {
+    const html = await renderNote('see [[#Far away]] and [[#^one]]\n\n## Far away\n\nWords ^one\n', 'n.md')
+    expect(html).toMatch(/href="#far-away"[\s\S]*href="#%5Eone"[\s\S]*id="far-away"[\s\S]*id="\^one"/)
+  })
   test('a wikilink in a document has nowhere to point, so it reads as words', async () => {
     const html = await renderNote('see [[Other|the other one]]\n', 'n.md')
     expect(html).toContain('the other one')
