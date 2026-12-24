@@ -2,8 +2,9 @@ import type { Completion, CompletionContext, CompletionResult } from '@codemirro
 import { MapMode, StateEffect, StateField } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { headingWords } from '@orden/markdown/escapes'
-import { blocksOf, commentedLines, foldName, headingText, isHeading, type Row, rowsOf } from '@orden/markdown/links'
+import { blocksOf, commentedLines, headingText, isHeading, type Row, rowsOf } from '@orden/markdown/links'
 import { matterEdits } from '@orden/markdown/matter-edits'
+import { sought } from '@orden/markdown/sought'
 import { inCode } from '../code'
 import { bestShown } from './best-shown'
 import { blockNamer } from './block-namer'
@@ -93,7 +94,7 @@ function rowsFor(index: NoteIndex, note: NoteRef, needle: string): Completion[] 
   const folder = folderOf(note.path)
   const archived = note.archived === true
   const detail = archived ? 'Archived' : folder
-  if (archived ? foldName(note.name) === needle : !needle || matches(note, needle)) {
+  if (archived ? sought(note.name) === needle : !needle || matches(note, needle)) {
     const label = note.name.normalize('NFC')
     const shown = shownNote(note)
     rows.push({
@@ -106,7 +107,7 @@ function rowsFor(index: NoteIndex, note: NoteRef, needle: string): Completion[] 
   }
   for (const alias of note.aliases) {
     if (!alias.trim()) continue
-    if (archived ? foldName(alias) !== needle : needle && !foldName(alias).includes(needle)) continue
+    if (archived ? sought(alias) !== needle : needle && !sought(alias).includes(needle)) continue
     rows.push({
       label: alias,
       detail: shownNote(note),
@@ -121,7 +122,7 @@ function rowsFor(index: NoteIndex, note: NoteRef, needle: string): Completion[] 
   return rows
 }
 function noteOptions(index: NoteIndex, typed: string): { rows: Completion[]; all: boolean } {
-  const needle = foldName(typed.trim())
+  const needle = sought(typed.trim())
   const rows: Completion[] = []
   for (const note of index.notes) {
     rows.push(...rowsFor(index, note, needle))
@@ -130,17 +131,17 @@ function noteOptions(index: NoteIndex, typed: string): { rows: Completion[]; all
   return bestShown(rows, needle, MOST_SHOWN)
 }
 const matches = (note: NoteRef, needle: string): boolean =>
-  foldName(note.name).includes(needle) ||
-  foldName(note.path).includes(needle) ||
-  note.aliases.some((alias) => foldName(alias).includes(needle))
+  sought(note.name).includes(needle) ||
+  sought(note.path).includes(needle) ||
+  note.aliases.some((alias) => sought(alias).includes(needle))
 function headingLabel(heading: string): { label: string; displayLabel?: string } {
   const words = headingWords(heading)
   return words === heading ? { label: heading } : { label: heading, displayLabel: words }
 }
 function headingOptions(target: LinkWrite, note: NoteRef, typed: string): Completion[] {
-  const needle = foldName(typed.trim())
+  const needle = sought(typed.trim())
   return note.headings
-    .filter((heading) => !needle || foldName(heading).includes(needle))
+    .filter((heading) => !needle || sought(heading).includes(needle))
     .slice(0, MOST_SHOWN)
     .map((heading) => ({
       ...headingLabel(heading),
@@ -151,10 +152,10 @@ function headingOptions(target: LinkWrite, note: NoteRef, typed: string): Comple
 async function blockOptions(index: NoteIndex, target: LinkWrite, note: NoteRef, typed: string): Promise<Completion[]> {
   const source = await index.read(note.path)
   if (source === null) return []
-  const needle = foldName(typed.trim())
+  const needle = sought(typed.trim())
   const rows = rowsOf(source)
   return offeredBlocks(source)
-    .filter((block) => !needle || foldName(block.text).includes(needle))
+    .filter((block) => !needle || sought(block.text).includes(needle))
     .slice(0, MOST_SHOWN)
     .map((block) => ({
       label: block.text,
@@ -223,7 +224,7 @@ const name =
       .catch(() => undefined)
   }
 function spaceHeadings(index: NoteIndex, typed: string): { rows: Completion[]; all: boolean } {
-  const needle = foldName(typed.trim())
+  const needle = sought(typed.trim())
   const rows: Completion[] = []
   for (const note of index.notes) {
     if (note.archived) continue
@@ -278,7 +279,7 @@ function foundBlock(index: NoteIndex, block: SpaceBlock, heading: string | null)
   }
 }
 async function spaceBlocks(index: NoteIndex, typed: string): Promise<{ rows: Completion[]; all: boolean }> {
-  const needle = foldName(typed.trim())
+  const needle = sought(typed.trim())
   const ids = bestShown(namedBlocks(index, needle), needle, MOST_SHOWN)
   const rows = ids.rows
   const named = new Set(rows.map((row) => row.label))

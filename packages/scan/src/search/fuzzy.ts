@@ -1,5 +1,6 @@
+import { fold, sought } from '@orden/markdown/sought'
 import { composed, type Range } from './composed'
-import { blanked, fold, type SearchNote } from './match'
+import { blanked, type SearchNote } from './match'
 import type { Query } from './query'
 
 const LETTER = 16
@@ -149,7 +150,7 @@ export function fit(term: string, written: string): { score: number; ranges: Ran
   const found = fitAt(letters, text, folded, text.length, first, kept, [])
   return found ? { score: found.score, ranges: ranges(text, kept) } : null
 }
-const lettersOf = (term: string): string[] => Array.from(fold(composed(term)))
+const lettersOf = (term: string): string[] => Array.from(sought(term))
 function ranges(text: string, at: readonly number[]): Range[] {
   const out: Range[] = []
   for (const position of at) {

@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/sought'
 import { door } from '@orden/markdown/door'
 import { invoke, isDesktop } from '../../platform/src/api'
 
@@ -21,8 +22,8 @@ async function listed(): Promise<Family[]> {
   return names.sort((a, b) => a.localeCompare(b)).map((name) => ({ name, mono: monospaced(name) }))
 }
 export function offered(families: readonly Family[], typed: string, mono: boolean): Family[] {
-  const wanted = typed.trim().toLowerCase()
-  const matching = families.filter((one) => !wanted || one.name.toLowerCase().includes(wanted))
+  const wanted = sought(typed.trim())
+  const matching = families.filter((one) => !wanted || sought(one.name).includes(wanted))
   if (!mono) return matching
   return [...matching.filter((one) => one.mono), ...matching.filter((one) => !one.mono)]
 }

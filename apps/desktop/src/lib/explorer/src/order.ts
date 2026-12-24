@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/sought'
 import { folderOf, nameOf } from '../../platform/src/api'
 import { byName } from '../../tree/src/api'
 import type { Entry } from './commands'
@@ -46,7 +47,7 @@ export function ordered(entries: readonly Entry[], sort: Sort, hidden: boolean):
     })
 }
 export function filtered(entries: readonly Entry[], typed: string): Entry[] {
-  const wanted = typed.trim().toLowerCase()
+  const wanted = sought(typed.trim())
   if (!wanted) return [...entries]
-  return entries.filter((one) => one.name.toLowerCase().includes(wanted))
+  return entries.filter((one) => sought(one.name).includes(wanted))
 }

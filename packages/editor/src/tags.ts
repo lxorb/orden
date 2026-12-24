@@ -1,4 +1,5 @@
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
+import { sought } from '@orden/markdown/sought'
 import { TAG_NAME } from '@orden/markdown/tags'
 import { NOT_PROSE } from './code'
 import { enclosingNamed, nodeAt, treeTo } from './nodes'
@@ -46,7 +47,7 @@ export function tagCompletions(context: CompletionContext): CompletionResult | n
   const from = context.pos - name.length
   const line = context.state.doc.lineAt(context.pos)
   if (!front && !name && line.text.slice(0, from - 1 - line.from).trim() === '') return null
-  const { rows, all } = rowsFor(tags, name.toLowerCase())
+  const { rows, all } = rowsFor(tags, sought(name))
   if (!rows.length) return null
   return { from, options: rows, ...(all ? { validFor: STILL_A_NAME } : {}) }
 }

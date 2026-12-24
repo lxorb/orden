@@ -1,5 +1,6 @@
 import { frontMatterBlock, frontMatterKeys, frontMatterList } from '@orden/markdown/front-matter'
 import { searchBacktracksWildly } from '@orden/markdown/pattern-cost'
+import { fold } from '@orden/markdown/sought'
 import { taskAt } from '@orden/markdown/tasks'
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { isHeading } from '@orden/markdown/lead'
@@ -94,17 +95,6 @@ export function workDone(): Work {
   const done = { ...work }
   Object.assign(work, nothing())
   return done
-}
-export function fold(written: string): string {
-  const text = written.includes('Σ') ? written.replaceAll('Σ', 'σ') : written
-  const lowered = text.toLowerCase()
-  if (lowered.length === text.length) return lowered
-  let out = ''
-  for (const letter of text) {
-    const lower = letter.toLowerCase()
-    out += lower.length === letter.length ? lower : letter
-  }
-  return out
 }
 const A_TASK: Partial<Record<Unit, 'any' | 'todo' | 'done'>> = {
   task: 'any',
@@ -214,7 +204,7 @@ function alike(value: string, asked: string): boolean {
   const one = value.trim()
   const other = asked.trim()
   const measured = (A_NUMBER.test(one) && A_NUMBER.test(other)) || (A_DATE.test(one) && A_DATE.test(other))
-  return measured ? order(one, other) === 0 : one.toLowerCase() === other.toLowerCase()
+  return measured ? order(one, other) === 0 : fold(one) === fold(other)
 }
 const NULLS = new Set(['', '~', 'null', 'Null', 'NULL'])
 const heldValue = (value: string): boolean => !NULLS.has(value.trim())
@@ -248,7 +238,7 @@ function pastFrontMatter(body: string, starts: readonly number[]): number {
   return past === -1 ? starts.length : past
 }
 const contains = (hay: string, needle: string, folded: boolean): boolean =>
-  folded ? hay.toLowerCase().includes(needle.toLowerCase()) : hay.includes(needle)
+  folded ? fold(hay).includes(fold(needle)) : hay.includes(needle)
 function placesIn(facts: Facts, hay: string, needle: string, folded: boolean): number[] {
   const key = `${folded ? 'i' : ' '}${needle}`
   const held = facts.places.get(key)

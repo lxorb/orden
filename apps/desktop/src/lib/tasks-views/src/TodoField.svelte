@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/sought'
   import { parseTodo } from '@orden/bases/language'
   import type { Snippet } from 'svelte'
   import { region } from '../../platform/src/api'
@@ -31,7 +32,7 @@
   const read = $derived(readOf(text))
   const offers = (token: Token) =>
     shown.labels
-      .filter((one) => one.toLowerCase().startsWith(token.query.toLowerCase()))
+      .filter((one) => sought(one).startsWith(sought(token.query)))
       .map((one) => ({ value: one, label: one, kind: 'tag' }))
   let refusal = $state.raw<{ text: string; why: string } | null>(null)
   const hand = handing(

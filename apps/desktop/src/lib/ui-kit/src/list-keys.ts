@@ -1,3 +1,5 @@
+import { sought } from '@orden/markdown/sought'
+
 export interface Spelling {
   typed: string
   typedAt: number
@@ -18,8 +20,8 @@ export function spelled(
   at: number,
   labels: readonly string[],
 ): Spelling & { found: number } {
-  const typed = (at - from.typedAt > SPELLING ? '' : from.typed) + key.toLowerCase()
-  const found = labels.findIndex((one) => one.trim().toLowerCase().startsWith(typed))
+  const typed = (at - from.typedAt > SPELLING ? '' : from.typed) + sought(key)
+  const found = labels.findIndex((one) => sought(one.trim()).startsWith(typed))
   return { typed, typedAt: at, found }
 }
 export function opensAt(index: number): Walk {

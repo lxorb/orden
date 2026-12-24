@@ -1,4 +1,5 @@
-import { foldName, isChatTarget } from '@orden/markdown/links'
+import { isChatTarget } from '@orden/markdown/links'
+import { sought } from '@orden/markdown/sought'
 import { headingWords } from '@orden/markdown/escapes'
 import { frecency as visitWeight, shownAddress, type Visit } from '@orden/scan/visits'
 import type { Bookmark, Entry, FileMark, PaletteDestination, PaletteHost, PaletteSetting } from '@orden/contracts'
@@ -71,7 +72,7 @@ const noteKey = (path: string) => `note:${path}`
 const pageKey = (url: string) => `page:${url}`
 const tabKey = (tab: OpenTab) => (tab.path ? noteKey(tab.path) : tab.url ? pageKey(tab.url) : `tab:${tab.id}`)
 const hostOf = (address: string) => address.split('/')[0] ?? address
-const folded = (list: readonly (string | null)[]) => list.flatMap((one) => (one ? [foldName(one)] : []))
+const folded = (list: readonly (string | null)[]) => list.flatMap((one) => (one ? [sought(one)] : []))
 function addressOf(url: string): string {
   try {
     return shownAddress(url)
@@ -105,7 +106,7 @@ function readingOf(entry: Entry, root: string): Reading {
     key: noteKey(entry.path),
     label,
     folder: folderOf(relative) || null,
-    name: foldName(label),
+    name: sought(label),
     also: folded([shownName(relative)]),
   }
   readings.set(entry, reading)
@@ -122,7 +123,7 @@ export function candidates(world: World): Candidate<Row>[] {
     out.set(item.name, {
       key: item.key,
       kind,
-      name: foldName(item.label),
+      name: sought(item.label),
       names: folded(more.names ?? []),
       also: folded(more.also ?? []),
       lift: more.lift ?? 0,
@@ -167,7 +168,7 @@ export function candidates(world: World): Candidate<Row>[] {
         kind: 'tab',
         label: tab.shown,
         where: relative ? folderOf(relative) : null,
-        shared: shared(foldName(shownName(tab.shown))),
+        shared: shared(sought(shownName(tab.shown))),
         tab,
       },
       {
@@ -182,7 +183,7 @@ export function candidates(world: World): Candidate<Row>[] {
       const { key, label, folder, name, also } = readingOf(entry, root)
       if (open.has(key) || out.has(key)) continue
       const url = world.addressOf(entry.path)
-      const address = url ? foldName(addressOf(url)) : null
+      const address = url ? sought(addressOf(url)) : null
       out.set(key, {
         key,
         kind: 'note',
@@ -260,10 +261,10 @@ export function candidates(world: World): Candidate<Row>[] {
       { also: hosts.map((host) => host.name) },
     )
   }
-  const commanded = new Set(world.commands.map((one) => foldName(one.label)))
+  const commanded = new Set(world.commands.map((one) => sought(one.label)))
   for (const setting of world.settings) {
     const { section, label, where, names, words } = setting
-    if (commanded.has(foldName(label))) continue
+    if (commanded.has(sought(label))) continue
     add(
       'setting',
       { ...keyed(`setting:${section}/${label}`), kind: 'setting', label, where, setting },
@@ -283,7 +284,7 @@ export function headingCandidates(
     return {
       key: null,
       kind: 'heading',
-      name: foldName(label),
+      name: sought(label),
       names: [],
       also: [],
       lift: 0,

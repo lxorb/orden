@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { Fuzzy, fuzzyTerms, workDone } from './fuzzy'
-import { fold, Matcher, type SearchNote } from './match'
+import { fold } from '@orden/markdown/sought'
+import { Matcher, type SearchNote } from './match'
 import { parseQuery } from './query'
 
 const CLOCKED = process.env.ORDEN_PERF === '1'

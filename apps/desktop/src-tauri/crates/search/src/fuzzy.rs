@@ -1,6 +1,7 @@
+use orden_base::sought::sought;
 use serde::Serialize;
 
-use crate::matcher::{composed, fold, utf16_at, Folded, Note, Range};
+use crate::matcher::{utf16_at, Folded, Note, Range};
 use crate::query::Query;
 
 const LETTER: i32 = 16;
@@ -29,7 +30,7 @@ struct Fit {
     next: Option<usize>,
 }
 fn letters_of(term: &str) -> Vec<char> {
-    fold(&composed(term)).chars().collect()
+    sought(term).chars().collect()
 }
 fn letter_at(body: &str, at: usize) -> Option<char> {
     body.get(at..).and_then(|rest| rest.chars().next())

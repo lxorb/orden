@@ -1,5 +1,6 @@
 import { lineStarts } from '@orden/scan/search/lines'
-import { fold, type SearchNote } from '@orden/scan/search/match'
+import { fold } from '@orden/markdown/sought'
+import type { SearchNote } from '@orden/scan/search/match'
 import type { Warmth } from '@orden/scan/search/warmth'
 import { hiddenUnder, isMarkdown, normalise, under, breathe } from '../../../platform/src/api'
 import { type FileRow, rowsAt, unmarked } from './store'

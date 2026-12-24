@@ -1,5 +1,5 @@
+import { fold, sought } from '@orden/markdown/sought'
 import { composed, inWritten, type Range } from './composed'
-import { fold } from './match'
 
 export interface Piece {
   node: Text
@@ -19,7 +19,7 @@ function readOf(text: string): Read {
   return { folded: fold(said), inWritten: inWritten(text, said) }
 }
 function scan(read: Read, query: string): Range[] {
-  const needle = fold(composed(query))
+  const needle = sought(query)
   const found: Range[] = []
   for (let at = read.folded.indexOf(needle); at !== -1; at = read.folded.indexOf(needle, at + 1)) {
     found.push(read.inWritten({ from: at, to: at + needle.length }))

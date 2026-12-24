@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/sought'
 import { oneEdit } from '@orden/markdown/edits'
 
 export interface Spot {
@@ -55,11 +56,11 @@ export function tokenAt(text: string, caret: number, signs: readonly string[]): 
   return { sign, query: word.slice(sign.length), from, to: caret }
 }
 export function suggestions(query: string, among: readonly string[], most = 6): string[] {
-  const said = query.toLowerCase()
+  const said = sought(query)
   const starts: string[] = []
   const holds: string[] = []
   for (const one of new Set(among)) {
-    const name = one.toLowerCase()
+    const name = sought(one)
     if (name === said) continue
     if (name.startsWith(said)) starts.push(one)
     else if (said && name.includes(said)) holds.push(one)

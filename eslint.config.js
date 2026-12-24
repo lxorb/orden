@@ -498,6 +498,14 @@ export default tseslint.config(
       'prefer-const': 'error',
       'no-var': 'error',
       'object-shorthand': 'error',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression[callee.property.name=/^(includes|indexOf)$/][callee.object.callee.property.name=/^to(Locale)?LowerCase$/][arguments.0.type!=/Literal$/]',
+          message: 'Seek words with sought() of @orden/markdown/sought: it reads curly quotes and long dashes as well.',
+        },
+      ],
     },
   },
   {
@@ -579,6 +587,7 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-argument': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
       'no-console': 'off',
+      'no-restricted-syntax': 'off',
     },
   },
   {

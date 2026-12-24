@@ -1,5 +1,5 @@
+import { sought } from '@orden/markdown/sought'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
-import { composed } from '@orden/scan/search/composed'
 import type { Hit } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
 import { searched } from '../../search/src/api'
@@ -41,8 +41,7 @@ const STOP = new Set(
   ).split(' '),
 )
 export function searchWords(question: string, most = 8): string[] {
-  const words = composed(question)
-    .toLowerCase()
+  const words = sought(question)
     .split(/[^\p{L}\p{N}_#-]+/u)
     .map((one) => one.replace(/^-+|-+$/g, ''))
     .filter((one) => !/^.?$/su.test(one) && !STOP.has(one))
@@ -67,8 +66,8 @@ export function ranked(hits: readonly Hit[], words: readonly string[]): Ranked[]
     if (hit.page !== undefined) continue
     const held = notes.get(hit.path) ?? { name: hit.name, lines: new Set(), said: new Map() }
     if (hit.ranges.length) held.lines.add(hit.line)
-    const line = hit.text.toLowerCase()
-    const name = hit.name.toLowerCase()
+    const line = sought(hit.text)
+    const name = sought(hit.name)
     for (const word of words) {
       const worth = name.includes(word) ? 2 : line.includes(word) ? 1 : 0
       if (worth > (held.said.get(word) ?? 0)) held.said.set(word, worth)
@@ -98,12 +97,10 @@ export function ranked(hits: readonly Hit[], words: readonly string[]): Ranked[]
 export function linesSaying(text: string, words: readonly string[]): number[] {
   if (!words.length) return []
   const out: number[] = []
-  composed(text)
-    .split('\n')
-    .forEach((line, at) => {
-      const folded = line.toLowerCase()
-      if (words.some((word) => folded.includes(word))) out.push(at)
-    })
+  text.split('\n').forEach((line, at) => {
+    const folded = sought(line)
+    if (words.some((word) => folded.includes(word))) out.push(at)
+  })
   return out
 }
 function firstLine(text: string): number {

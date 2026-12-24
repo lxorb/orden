@@ -3,7 +3,7 @@ use std::cell::{Cell, OnceCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use icu_normalizer::ComposingNormalizerBorrowed;
+use orden_base::sought::{composed, fold, fold_char, sought};
 use serde::Serialize;
 
 use crate::code_blocks::{heading, CodeBlocks, CodeLine};
@@ -79,9 +79,6 @@ impl<'a> Note<'a> {
             touches && (span.from > one.from || span.to < one.to)
         })
     }
-}
-pub(crate) fn composed(text: &str) -> Cow<'_, str> {
-    ComposingNormalizerBorrowed::new_nfc().normalize(text)
 }
 fn blanked(body: &str) -> (Option<String>, Vec<Region>) {
     static PICTURE: Written =
@@ -173,45 +170,32 @@ fn slot(unit: Unit) -> usize {
     }
 }
 const UNITS: usize = 6;
-fn fold_char(one: char) -> char {
-    if one.is_ascii() {
-        return one.to_ascii_lowercase();
-    }
-    let mut lower = one.to_lowercase();
-    match (lower.next(), lower.next()) {
-        (Some(only), None) => only,
-        _ => one,
-    }
-}
-pub(crate) fn fold(text: &str) -> String {
-    text.chars().map(fold_char).collect()
-}
 pub(crate) struct Folded {
     pub(crate) text: String,
-    capitals: bool,
+    left: String,
 }
 impl Folded {
     pub(crate) fn of(seen: &str) -> Self {
         if seen.is_ascii() {
-            return Self { text: seen.to_ascii_lowercase(), capitals: false };
+            return Self { text: seen.to_ascii_lowercase(), left: String::new() };
         }
-        let mut capitals = false;
+        let mut left = String::new();
         let in_place = |one: char| {
-            let lower = fold_char(one);
-            let fits = lower.len_utf8() == one.len_utf8();
-            capitals |= !fits;
-            if fits {
-                lower
-            } else {
-                one
+            let read = fold_char(one);
+            if read.len_utf8() == one.len_utf8() {
+                return read;
             }
+            if !left.contains(read) {
+                left.push(read);
+            }
+            one
         };
         let text = seen.chars().map(in_place).collect();
-        Self { text, capitals }
+        Self { text, left }
     }
     pub(crate) fn find(&self, letter: char, from: usize, to: usize) -> Option<usize> {
         let region = self.text.get(from..to)?;
-        let found = if self.capitals {
+        let found = if self.left.contains(letter) {
             region.find(|one| fold_char(one) == letter)
         } else {
             region.find(letter)
@@ -219,7 +203,7 @@ impl Folded {
         found.map(|at| from + at)
     }
     fn literals(&self, needle: &str, region: Region) -> Vec<Span> {
-        if !self.capitals {
+        if !needle.chars().any(|one| self.left.contains(one)) {
             return literals(&self.text, needle, region);
         }
         spans_of(&self.text, region, |rest| {
@@ -623,7 +607,7 @@ fn alike(value: &str, asked: &str) -> bool {
     if measured {
         order(one, other) == Ordering::Equal
     } else {
-        one.to_lowercase() == other.to_lowercase()
+        fold(one) == fold(other)
     }
 }
 fn held_against(value: &str, asked: &str, compare: Compare, upto: Option<&str>) -> bool {
@@ -632,7 +616,7 @@ fn held_against(value: &str, asked: &str, compare: Compare, upto: Option<&str>) 
         return false;
     }
     match compare {
-        Compare::Has => holds(value, &asked.to_lowercase(), true),
+        Compare::Has => holds(value, &fold(asked), true),
         Compare::Is => alike(value, asked),
         Compare::Lt => order(value, asked) == Ordering::Less,
         Compare::Lte => order(value, asked) != Ordering::Greater,
@@ -647,7 +631,7 @@ fn held_against(value: &str, asked: &str, compare: Compare, upto: Option<&str>) 
 }
 fn holds(hay: &str, needle: &str, folded: bool) -> bool {
     if folded {
-        hay.to_lowercase().contains(needle)
+        fold(hay).contains(needle)
     } else {
         hay.contains(needle)
     }
@@ -680,12 +664,11 @@ fn row(note: &Note, starts: &[usize], line: usize, spans: &[Span]) -> Hit {
         bare: !spans.iter().any(|span| span.from < span.to),
     }
 }
-fn needle(text: &str, folded: bool, fold: fn(&str) -> String) -> String {
-    let text = composed(text);
+fn needle(text: &str, folded: bool) -> String {
     if folded {
-        fold(&text)
+        sought(text)
     } else {
-        text.into_owned()
+        composed(text).into_owned()
     }
 }
 fn compile(query: Query, needs: &mut Needs) -> Term {
@@ -694,22 +677,18 @@ fn compile(query: Query, needs: &mut Needs) -> Term {
         Query::Any { of } => Term::Any(of.into_iter().map(|one| compile(one, needs)).collect()),
         Query::Not { of } => Term::Not(Box::new(compile(*of, needs))),
         Query::Text { text, fold: folded } => {
-            Term::Text { needle: needle(&text, folded, fold), folded, body: false }
+            Term::Text { needle: needle(&text, folded), folded, body: false }
         }
         Query::Content { text, fold: folded } => {
-            Term::Text { needle: needle(&text, folded, fold), folded, body: true }
+            Term::Text { needle: needle(&text, folded), folded, body: true }
         }
         Query::Regex { source, fold, refused } => {
             let made = if refused { None } else { Pattern::compile(&composed(&source), fold) };
             needs.refused |= made.is_none();
             Term::Regex(made)
         }
-        Query::Path { text, fold: folded } => {
-            Term::Path { needle: needle(&text, folded, str::to_lowercase), folded }
-        }
-        Query::File { text, fold: folded } => {
-            Term::File { needle: needle(&text, folded, str::to_lowercase), folded }
-        }
+        Query::Path { text, fold: folded } => Term::Path { needle: needle(&text, folded), folded },
+        Query::File { text, fold: folded } => Term::File { needle: needle(&text, folded), folded },
         Query::Tag { tag } => {
             needs.tags = true;
             Term::Tag(tag_path(&composed(&tag)))

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/sought'
   import { countedRule, writtenRule } from '@orden/bases'
   import { untrack } from 'svelte'
   import {
@@ -63,7 +64,7 @@
   let labeling = $state(false)
   const suggestions = $derived(
     shown.labels
-      .filter((one) => !todo.labels.includes(one) && one.toLowerCase().includes(newLabel.trim().toLowerCase()))
+      .filter((one) => !todo.labels.includes(one) && sought(one).includes(sought(newLabel.trim())))
       .slice(0, 8),
   )
   const subtasksDone = $derived(todo.subtasks.filter((one) => one.done).length)

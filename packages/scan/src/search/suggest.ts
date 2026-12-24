@@ -1,4 +1,4 @@
-import { composed } from './composed'
+import { sought } from '@orden/markdown/sought'
 import { fit } from './fuzzy'
 import { OPERATORS } from './query'
 
@@ -35,12 +35,12 @@ export function naming(source: string, caret: number): Completing | null {
 }
 const MOST = 12
 export function offered(typed: string, values: readonly string[]): string[] {
-  const needle = composed(typed.trim()).toLowerCase()
+  const needle = sought(typed.trim())
   if (!needle) return values.slice(0, MOST)
   const starts: string[] = []
   const holds: string[] = []
   for (const value of values) {
-    const folded = composed(value).toLowerCase()
+    const folded = sought(value)
     if (folded.startsWith(needle)) starts.push(value)
     else if (folded.includes(needle)) holds.push(value)
   }

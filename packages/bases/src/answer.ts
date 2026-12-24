@@ -1,4 +1,5 @@
 import { shownName } from '@orden/markdown/note-name'
+import { sought } from '@orden/markdown/sought'
 import { compile, formulaReader } from './expr/compile'
 import { refusing, underGuard } from './expr/pattern'
 import { fieldOf, type Scope, settled, sortCompare, text, type Val } from './expr/runtime'
@@ -150,7 +151,9 @@ export function compileView(base: Base, which?: string | number): CompiledView {
       locals: null,
       formula: (name, row) => read(name, row, scope),
     }
-    const words = (context.search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const words = sought(context.search ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
     const factsOf = (row: Row): RowFacts => {
       const known = facts.get(row)
       if (known) return known
@@ -171,9 +174,9 @@ export function compileView(base: Base, which?: string | number): CompiledView {
     const wordsOf = (row: Row, one: RowFacts): string => {
       if (one.words === null) {
         scope.row = row
-        one.words = [row.file.basename, row.task?.text ?? '', ...shown.map((get) => text(get.run(scope)))]
-          .join('\n')
-          .toLowerCase()
+        one.words = sought(
+          [row.file.basename, row.task?.text ?? '', ...shown.map((get) => text(get.run(scope)))].join('\n'),
+        )
       }
       return one.words
     }

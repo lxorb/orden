@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/sought'
 import { fit } from '@orden/scan/search/fuzzy'
 import { shownName } from '../../../platform/src/api'
 
@@ -29,7 +30,7 @@ function scoreOf(mention: Mention, query: string): number | null {
     .map((text) => {
       const found = fit(query, text)
       if (!found) return null
-      const starts = text.toLowerCase().startsWith(query.toLowerCase()) ? 1_000 : 0
+      const starts = sought(text).startsWith(sought(query)) ? 1_000 : 0
       return found.score + starts
     })
     .filter((one): one is number => one !== null)

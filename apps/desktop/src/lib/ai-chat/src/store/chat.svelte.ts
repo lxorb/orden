@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/sought'
 import { untrack } from 'svelte'
 import { answerThreadSpaces } from '../../../automation/src/api'
 import {
@@ -1304,10 +1305,10 @@ class Chat implements Panel {
   modelNamed(name: string, thread = this.open): boolean {
     const provider = this.providerOf(thread)
     const list = provider ? (this.models[provider.id] ?? []) : []
-    const want = name.toLowerCase()
+    const want = sought(name)
     const found =
-      list.find((one) => one.id.toLowerCase() === want || one.name.toLowerCase() === want) ??
-      list.find((one) => one.id.toLowerCase().includes(want) || one.name.toLowerCase().includes(want))
+      list.find((one) => sought(one.id) === want || sought(one.name) === want) ??
+      list.find((one) => sought(one.id).includes(want) || sought(one.name).includes(want))
     if (!found || !provider) return false
     void this.chooseModel(provider.id, found.id, thread)
     return true

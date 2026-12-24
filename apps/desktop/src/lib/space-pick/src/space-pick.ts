@@ -1,4 +1,4 @@
-import { foldName } from '@orden/markdown/links'
+import { sought } from '@orden/markdown/sought'
 import { fuzzyFolded } from '../../matching/src/api'
 
 export const WAIT = 600
@@ -17,9 +17,9 @@ function numbered(typed: string, count: number): number[] {
   return out
 }
 function named(typed: string, names: readonly string[]): { at: number; score: number }[] {
-  const needle = foldName(typed.trim())
+  const needle = sought(typed.trim())
   return names.flatMap((name, at) => {
-    const score = fuzzyFolded(needle, foldName(name))
+    const score = fuzzyFolded(needle, sought(name))
     return score === null ? [] : [{ at, score }]
   })
 }

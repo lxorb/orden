@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/sought'
   import FileText from 'lucide/dist/esm/icons/file-text.mjs'
   import Folder from 'lucide/dist/esm/icons/folder.mjs'
   import Box from 'lucide/dist/esm/icons/box.mjs'
@@ -30,11 +31,10 @@
   let chosen = $state<string[]>([])
   const kinds = $derived(KINDS.filter((one) => trash.items.some((item) => item.kind === one.kind)))
   const shown = $derived.by(() => {
-    const words = query.trim().toLowerCase()
+    const words = sought(query.trim())
     return trash.items.filter(
       (item) =>
-        (only === null || item.kind === only) &&
-        (!words || `${item.name} ${item.detail}`.toLowerCase().includes(words)),
+        (only === null || item.kind === only) && (!words || sought(`${item.name} ${item.detail}`).includes(words)),
     )
   })
   const groups = $derived.by(() => {

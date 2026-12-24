@@ -53,6 +53,11 @@ describe('one list of everything', () => {
     expect(top('text size', {}, 1)).toEqual(['setting Text size'])
     expect(ranked('font', everything()).map(named)).toContain('setting Text size')
   })
+  test('finds a name whichever quotes and dashes it was written with', () => {
+    const written = { files: [file('Bob’s trip.md'), file('Mon – Fri.md')] }
+    expect(top("bob's", written)).toEqual(['Bob’s trip'])
+    expect(top('mon -', written)).toEqual(['Mon – Fri'])
+  })
   test('finds words in any order', () => {
     expect(top('spelling check', {}, 1)).toEqual(['setting Check spelling'])
     expect(top('tab closed', {}, 1)).toEqual(['> Reopen closed tab'])

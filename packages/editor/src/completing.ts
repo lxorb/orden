@@ -10,6 +10,7 @@ import {
 } from '@codemirror/autocomplete'
 import { EditorState, type Extension, Prec } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { plain } from '@orden/markdown/sought'
 import { emojiCompletions } from './emoji'
 import { svgOf } from './icon'
 import { once } from './once'
@@ -88,6 +89,7 @@ export const completing = once((pairs: boolean): Extension => [
   autocompletion({
     override: [slashCompletions, emojiCompletions, snippetCompletions, wikilinkCompletions, tagCompletions],
     icons: false,
+    fold: plain,
     defaultKeymap: false,
     addToOptions: [{ render: iconOf, position: 20 }],
     optionClass: (completion) => (isSlash(completion) ? 'orden-slash-row' : ''),

@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/sought'
 import { type AddressParts, addressParts, frecency, type Visit } from '@orden/scan/visits'
 
 const OFFERED = 5
@@ -12,7 +13,7 @@ function partsOf(visit: Visit): Parts {
   const shown = said.bareShown === said.bare ? '' : ` ${said.bareShown}`
   const parts = {
     ...said,
-    words: `${said.bare}${said.path}${shown} ${visit.title}`.toLowerCase().normalize('NFC'),
+    words: sought(`${said.bare}${said.path}${shown} ${visit.title}`),
   }
   taken.set(visit, parts)
   return parts
@@ -73,7 +74,7 @@ function found(parts: Parts, term: string): number {
   return anywhere && term.length > 2 ? 1 : 0
 }
 export function suggested(list: readonly Visit[], typed: string, now: number, count = OFFERED): Visit[] {
-  const terms = typed.trim().replace(SCHEME, '').toLowerCase().normalize('NFC').split(/\s+/).filter(Boolean)
+  const terms = sought(typed.trim().replace(SCHEME, '')).split(/\s+/).filter(Boolean)
   if (!terms.length) return []
   const scored: { visit: Visit; site: boolean; score: number }[] = []
   for (const visit of list) {

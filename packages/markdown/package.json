@@ -53,6 +53,7 @@
     "./property-edits": "./src/property-edits.ts",
     "./providers": "./src/providers.ts",
     "./snapshot": "./src/snapshot.ts",
+    "./sought": "./src/sought.ts",
     "./sources": "./src/sources.ts",
     "./streamed": "./src/streamed.ts",
     "./table-row": "./src/table-row.ts",
