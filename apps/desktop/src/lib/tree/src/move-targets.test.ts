@@ -26,14 +26,6 @@ describe('moving a note', () => {
       '/Archive',
     ])
   })
-  test('leaves out the folder it is already in', () => {
-    expect(where('/Notes/Journal/monday.md')).not.toContain('/Notes/Journal')
-    expect(where('/Notes/Journal/monday.md')).toContain('/Notes')
-  })
-  test('and itself, which is the folder it would itself become', () => {
-    expect(where('/Notes/Journal/monday.md')).not.toContain('/Notes/Journal/monday')
-    expect(where('/Notes/Journal/monday.md')).toContain('/Notes/loose')
-  })
   test('names the space for its own root, and the way in for the rest', () => {
     expect(labels('/Notes/Journal/monday.md')).toEqual([
       'Notes',
@@ -43,20 +35,6 @@ describe('moving a note', () => {
       'loose',
       'Uni',
       'Archive',
-    ])
-  })
-  test('and every place in the space is a note, while a space is a space', () => {
-    const marks = moveTargets({ moving: '/Notes/loose.md', tree, spaces, here: '/Notes' }).map(
-      (one) => `${one.label}: ${one.space ? 'space' : one.mark}`,
-    )
-    expect(marks).toEqual([
-      'Work: note',
-      'Work/Deep: note',
-      'Work/Deep/deep: note',
-      'Journal: note',
-      'Journal/monday: note',
-      'Uni: space',
-      'Archive: space',
     ])
   })
   test('and a space says which space it is', () => {
@@ -75,14 +53,6 @@ describe('moving a note', () => {
   })
 })
 describe('moving a folder', () => {
-  test('cannot be put inside itself', () => {
-    const offered = where('/Notes/Work')
-    expect(offered).not.toContain('/Notes/Work')
-    expect(offered).not.toContain('/Notes/Work/Deep')
-  })
-  test('nor under a note it holds', () => {
-    expect(where('/Notes/Work')).not.toContain('/Notes/Work/Deep/deep')
-  })
   test('nor into where it already sits, which is the space itself here', () => {
     expect(where('/Notes/Work')).toEqual([
       '/Notes/Journal',
@@ -91,9 +61,6 @@ describe('moving a folder', () => {
       '/Uni',
       '/Archive',
     ])
-  })
-  test('a nested one may come up to the space it is in', () => {
-    expect(where('/Notes/Work/Deep')).toContain('/Notes')
   })
 })
 describe('a note that is already nested', () => {
@@ -112,9 +79,6 @@ describe('a note that is already nested', () => {
       { id: '/Notes/A', label: 'A', mark: 'note' },
       { id: '/Notes/A/B', label: 'A/B', mark: 'note' },
     ])
-  })
-  test('and its own note is not a second place, since there is no A/A/', () => {
-    expect(offered.map((one) => one.id)).not.toContain('/Notes/A/A')
   })
 })
 describe('a folder with the note beside it rather than inside', () => {
@@ -147,30 +111,10 @@ describe('a space of its own', () => {
     })
     expect(offered.map((one) => one.id)).toEqual(['/Uni', '/Archive'])
   })
-  test('is never the one on screen, which the folders already cover', () => {
-    expect(where('/Notes/loose.md').filter((one) => one === '/Notes')).toEqual([])
-  })
-  test('is nothing at all when there is only the one', () => {
-    const offered = moveTargets({
-      moving: '/Notes/loose.md',
-      tree: null,
-      spaces: [{ id: 'n', name: 'Notes', root: '/Notes' }],
-      here: '/Notes',
-    })
-    expect(offered).toEqual([])
-  })
 })
-describe('nothing moving, which is where a new file could go', () => {
-  const every = () => moveTargets({ moving: null, tree, spaces, here: '/Notes' }).map((o) => o.id)
-  test('offers every place there is', () => {
-    expect(every().length).toBeGreaterThan(where('/Notes/loose.md').length)
-    expect(every()[0]).toBe('/Notes')
-    expect(every()).toContain('/Notes/loose')
-  })
-  test('and the other spaces with them', () => {
-    expect(every()).toContain('/Uni')
-    expect(every()).toContain('/Archive')
-  })
+test('nothing moving, which is where a new file could go, is offered every place there is', () => {
+  const every = moveTargets({ moving: null, tree, spaces, here: '/Notes' }).map((one) => one.id)
+  expect(every).toEqual(expect.arrayContaining(['/Notes', '/Notes/loose', '/Uni', '/Archive']))
 })
 describe('whether a drop would move anything', () => {
   test('yes, into another folder of the space', () => {

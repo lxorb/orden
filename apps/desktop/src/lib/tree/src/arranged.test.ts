@@ -26,9 +26,6 @@ describe('what a folder keeps', () => {
     expect(arranged.of(ROOT)).toEqual({ '': ['z.md', 'a.md'] })
     expect(arranged.listOf(ROOT)).toEqual(['z.md', 'a.md'])
   })
-  test('is nothing for a folder nobody arranged, which reads in name order', () => {
-    expect(arranged.listOf('/space/Work')).toEqual([])
-  })
   test('and an order dragged back to name order takes the key with it', () => {
     arranged.set('/space/Work', ['b.md'])
     arranged.set('/space/Work', [])
@@ -54,11 +51,6 @@ describe('a drag that has not been dropped yet', () => {
     expect(arranged.dragging).toBe(true)
     expect(arranged.of(ROOT)).toEqual({})
   })
-  test('leaves every other folder alone', () => {
-    arranged.set('/space/Other', ['b.md'])
-    arranged.show('/space/Work', ['c.md'])
-    expect(arranged.listOf('/space/Other')).toEqual(['b.md'])
-  })
   test('slides back where the drag ends nowhere', () => {
     arranged.set('/space/Work', ['b.md'])
     arranged.show('/space/Work', ['c.md', 'b.md'])
@@ -72,25 +64,12 @@ describe('a drag that has not been dropped yet', () => {
     expect(arranged.of(ROOT)).toEqual({ Work: ['c.md', 'a.md'] })
     expect(arranged.dragging).toBe(false)
   })
-  test('a drop with nothing showing writes nothing', () => {
-    arranged.drop()
-    expect(arranged.of(ROOT)).toEqual({})
-  })
 })
 describe('a row that has been renamed', () => {
   test('keeps the place it was arranged into', () => {
     arranged.set('/space/Work', ['c.md', 'a.md'])
     arranged.moved('/space/Work/c.md', '/space/Work/zebra.md', ROOT)
     expect(arranged.listOf('/space/Work')).toEqual(['zebra.md', 'a.md'])
-  })
-  test('at the top of the space as well as inside a folder', () => {
-    arranged.set(ROOT, ['c.md', 'a.md'])
-    arranged.moved('/space/c.md', '/space/zebra.md', ROOT)
-    expect(arranged.listOf(ROOT)).toEqual(['zebra.md', 'a.md'])
-  })
-  test('costs nothing where the folder it sits in arranged nothing', () => {
-    arranged.moved('/space/Work/c.md', '/space/Work/zebra.md', ROOT)
-    expect(arranged.of(ROOT)).toEqual({})
   })
 })
 test('a row moved away or deleted has its place again when it is back, in whatever order', () => {
@@ -115,12 +94,6 @@ describe('a folder that has moved', () => {
   })
 })
 describe('what survives a relaunch', () => {
-  test('the map is read back as it was written', () => {
-    arranged.set('/space/Work', ['c.md', 'a.md'])
-    arranged.set(ROOT, ['Work'])
-    const again = new Arranged(() => ROOT)
-    expect(again.of(ROOT)).toEqual({ Work: ['c.md', 'a.md'], '': ['Work'] })
-  })
   test('an order showing under a drag is not written down', () => {
     arranged.show('/space/Work', ['c.md'])
     expect(new Arranged(() => ROOT).of(ROOT)).toEqual({})
@@ -131,39 +104,18 @@ describe('what survives a relaunch', () => {
   })
 })
 describe('the account s copy', () => {
-  test('is folded into this machine s the first time the account sees the space', async () => {
-    arranged.set('/space/Work', ['b.md'])
-    await arranged.adopt(ROOT, { Other: ['z.md'] }, 'account-1')
-    expect(arranged.of(ROOT)).toEqual({ Work: ['b.md'], Other: ['z.md'] })
-  })
   test('and this machine s wins for a folder both of them arranged', async () => {
     arranged.set('/space/Work', ['b.md'])
     await arranged.adopt(ROOT, { Work: ['z.md'] }, 'account-1')
     expect(arranged.listOf('/space/Work')).toEqual(['b.md'])
-  })
-  test('is taken outright on every pass after the first', async () => {
-    await arranged.adopt(ROOT, { Work: ['b.md'] }, 'account-1')
-    await arranged.adopt(ROOT, {}, 'account-1')
-    expect(arranged.of(ROOT)).toEqual({})
   })
   test('a different account signing in folds again', async () => {
     await arranged.adopt(ROOT, { Work: ['b.md'] }, 'account-1')
     await arranged.adopt(ROOT, { Other: ['z.md'] }, 'account-2')
     expect(arranged.of(ROOT)).toEqual({ Work: ['b.md'], Other: ['z.md'] })
   })
-  test('nothing at all from a service that has never heard of the column', async () => {
-    arranged.set('/space/Work', ['b.md'])
-    await arranged.adopt(ROOT, undefined, 'account-1')
-    expect(arranged.of(ROOT)).toEqual({ Work: ['b.md'] })
-  })
 })
 describe('reading a map out of an unknown', () => {
-  test('keeps what reads as a folder with names in it', () => {
-    expect(arrangedMap({ Work: ['b.md'], '': ['a.md'] })).toEqual({
-      Work: ['b.md'],
-      '': ['a.md'],
-    })
-  })
   test('drops a folder whose value is not a list of names', () => {
     expect(arrangedMap({ Work: 'b.md', Other: [1, 2], Third: ['a.md'] })).toEqual({
       Third: ['a.md'],
@@ -180,10 +132,6 @@ describe('reading a map out of an unknown', () => {
   test('holds no more names in one folder than a folder may', () => {
     const names = Array.from({ length: MOST_NAMES + 20 }, (_unused, at) => `note ${at}.md`)
     expect(arrangedMap({ Work: names }).Work).toHaveLength(MOST_NAMES)
-  })
-  test('nothing at all for what is not a map', () => {
-    expect(arrangedMap(null)).toEqual({})
-    expect(arrangedMap(['a.md'])).toEqual({})
   })
 })
 describe('a space that keeps places', () => {

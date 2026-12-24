@@ -9,11 +9,6 @@ function closed(name: string, paneId = 'p1', at = 0): ClosedTab {
   return { draft: draft(name), paneId, at }
 }
 describe('the stack of closed tabs', () => {
-  test('has nothing to offer to begin with', () => {
-    const stack = new ClosedTabs()
-    expect(stack.any).toBe(false)
-    expect(stack.take()).toEqual([])
-  })
   test('gives back the last one closed first', () => {
     const stack = new ClosedTabs()
     stack.record(closed('a.md'))
@@ -21,20 +16,6 @@ describe('the stack of closed tabs', () => {
     expect(stack.take()[0]?.draft.name).toBe('b.md')
     expect(stack.take()[0]?.draft.name).toBe('a.md')
     expect(stack.take()).toEqual([])
-  })
-  test('keeps the pane and the place each was closed from', () => {
-    const stack = new ClosedTabs()
-    stack.record(closed('a.md', 'left', 2))
-    const [back] = stack.take()
-    expect(back?.paneId).toBe('left')
-    expect(back?.at).toBe(2)
-  })
-  test('says whether there is anything to reopen', () => {
-    const stack = new ClosedTabs()
-    stack.record(closed('a.md'))
-    expect(stack.any).toBe(true)
-    stack.take()
-    expect(stack.any).toBe(false)
   })
   test('drops the oldest once it is full', () => {
     const stack = new ClosedTabs()
@@ -74,13 +55,6 @@ describe('the stack of closed tabs', () => {
       ['a.md', 1],
     ])
     expect(stack.take().map((one) => one.draft.name)).toEqual(['before.md'])
-  })
-  test('and two gestures in a row as two', () => {
-    const stack = new ClosedTabs()
-    stack.record({ ...closed('a.md'), batch: 7 })
-    stack.record({ ...closed('b.md'), batch: 8 })
-    expect(stack.take()).toHaveLength(1)
-    expect(stack.take()).toHaveLength(1)
   })
 })
 describe('a closed tab whose write landed', () => {

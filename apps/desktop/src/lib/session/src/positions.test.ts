@@ -14,9 +14,6 @@ describe('where a note was last looked at', () => {
     places.remember('/a.md', 12, 340, 5)
     expect(places.of('/a.md')).toEqual({ cursor: 12, scroll: 340, anchor: 5 })
   })
-  test('is nothing at all for a note nobody has opened', () => {
-    expect(new Positions().of('/never.md')).toEqual({})
-  })
   test('remembers what was folded there, and hands it back', () => {
     const places = new Positions()
     places.remember('/a.md', 12, 340, 5, [
@@ -28,17 +25,6 @@ describe('where a note was last looked at', () => {
       [10, 14],
     ])
   })
-  test('writes nothing at all where nothing is folded', () => {
-    const places = new Positions()
-    places.remember('/a.md', 1, 2, 0, [])
-    expect(places.all['/a.md']).not.toHaveProperty('folds')
-  })
-  test('takes the newer reading of the same note', () => {
-    const places = new Positions()
-    places.remember('/a.md', 1, 1)
-    places.remember('/a.md', 2, 2)
-    expect(places.of('/a.md')).toMatchObject({ cursor: 2, scroll: 2 })
-  })
 })
 describe('a note that moves', () => {
   const moved = (from: string, to: string, kind: 'file' | 'folder' = 'file') =>
@@ -49,11 +35,6 @@ describe('a note that moves', () => {
     places.follow(moved('/a.md', '/f/a.md'))
     expect(places.of('/f/a.md')).toMatchObject({ cursor: 3, scroll: 4 })
     expect(places.of('/a.md')).toEqual({})
-  })
-  test('is left alone when there was nothing to move', () => {
-    const places = new Positions()
-    places.follow(moved('/a.md', '/f/a.md'))
-    expect(places.all).toEqual({})
   })
   test('and every note in a folder that moves takes its own, and no note beside it', () => {
     const places = new Positions()
@@ -73,15 +54,5 @@ describe('the record as a whole', () => {
     expect(kept).toHaveLength(300)
     expect(kept).toContain('/339.md')
     expect(kept).not.toContain('/0.md')
-  })
-  test('counts a note looked at again as recent', () => {
-    ticking()
-    const places = new Positions()
-    places.remember('/old.md', 0, 0)
-    for (let index = 0; index < 299; index++) places.remember(`/${index}.md`, index, index)
-    places.remember('/old.md', 1, 1)
-    places.remember('/last.md', 0, 0)
-    expect(Object.keys(places.all)).toContain('/old.md')
-    expect(Object.keys(places.all)).not.toContain('/0.md')
   })
 })

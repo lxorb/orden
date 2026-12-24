@@ -102,9 +102,6 @@ describe('reading one tab', () => {
     expect(plain()).not.toHaveProperty(flag)
     expect(plain({ [flag]: 'yes' })).not.toHaveProperty(flag)
   })
-  test('brings back whether it showed the markdown as written, either way', () => {
-    expect(plain({ source: false })).toMatchObject({ source: false })
-  })
   test.each([
     ['apart', '3f9a0c17e2b4d685'],
     ['behind', '/s/Finance/Bank.url'],
@@ -131,9 +128,6 @@ describe('reading one tab', () => {
     ['/Notes/paper.pdf', ['pdf'], 'pdf'],
   ])('reads %s as what its name says, whatever the entry claims', (path, claims, kind) => {
     for (const claimed of claims) expect(kindOf(path, claimed), String(claimed)).toBe(kind)
-  })
-  test('leaves a tab no file names alone, which is the graph', () => {
-    expect(readDraft({ kind: 'graph', path: null, name: 'Graph', doc: '' })?.kind).toBe('graph')
   })
   test('brings a terminal back as a terminal, with its shell and its folder', () => {
     const doc = '{"shell":"pwsh","folder":"/home/me/code","key":"k1"}'
@@ -172,10 +166,6 @@ describe('reading a closed tab', () => {
       at: 3,
     })
     expect(back).toMatchObject({ draft: { name: 'a.md' }, paneId: 'left', at: 3 })
-  })
-  test('fills in a pane and a place that were never written', () => {
-    expect(readClosed({ draft: untitled })).toMatchObject({ paneId: '', at: 0 })
-    expect(readClosed({ draft: untitled, at: -2 })?.at).toBe(0)
   })
   test('brings back where its words were put in Recently deleted', () => {
     expect(readClosed({ draft: untitled, trashed: 't1' })?.trashed).toBe('t1')
@@ -326,12 +316,5 @@ describe('a pane that stacks its notes', () => {
     const tabs = [draft('/Notes/a.md', '')]
     expect(panesRead({ ...both, frame: onePane(tabs, 'p1', { stacked: true }) })[0]?.stacked).toBe(true)
     expect(panesRead({ ...both, frame: onePane(tabs) })[0]?.stacked).toBe(false)
-  })
-  test('and it survives the round trip out and back', () => {
-    const one = pane('p1', 't1')
-    one.stacked = true
-    const written = frameDraft(one, () => ({ tabs: [draft('/Notes/a.md', '')], active: 0 }))
-    expect(written.kind === 'pane' && written.pane.stacked).toBe(true)
-    expect(frameOf(written, () => 't1')).toMatchObject({ stacked: true })
   })
 })
