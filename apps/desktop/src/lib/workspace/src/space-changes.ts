@@ -180,5 +180,5 @@ async function accountHoldsSpace(root: string, deleted: boolean): Promise<boolea
     : account.spaces.find((one) => one.id === id)?.role === 'owner'
   if (!held) return false
   const { accountHoldsAll } = await import('./undoing')
-  return accountHoldsAll(root, (one, how) => sync.holds(one, how))
+  return accountHoldsAll(root)
 }

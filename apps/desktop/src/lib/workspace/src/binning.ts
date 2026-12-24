@@ -70,7 +70,7 @@ async function accountHolds(ws: Bins, path: string, isFolder: boolean): Promise<
   if (account.spaces.find((one) => one.id === id)?.role !== 'owner') return false
   if (!isFolder) return sync.holds(path)
   const { accountHoldsAll } = await import('./undoing')
-  return accountHoldsAll(path, (one, how) => sync.holds(one, how))
+  return accountHoldsAll(path)
 }
 interface Widens {
   readonly spaces: readonly { root: string }[]

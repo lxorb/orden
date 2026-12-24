@@ -268,7 +268,6 @@ describe('a note split at the caret', () => {
     expect(disk.get(ALPHA)).toBe('[[Later#Later]] and [[Later#^blk]] and [[Beta#Beta]]\n')
     expect(ws.undone.stack[0]).toMatchObject({
       kind: 'split',
-      relinked: [ALPHA],
       relinks: [{ path: ALPHA, before: alpha, after: disk.get(ALPHA) }],
     })
   })
@@ -322,7 +321,7 @@ describe('a selection made into a note of its own', () => {
     const ws = space({ [BETA]: beta, [ALPHA]: '[[Beta#Later]] and [[Beta#Beta]]\n' }, BETA)
     await extractSelection(ws, beta.indexOf('## Later'), beta.length)
     expect(disk.get(ALPHA)).toBe('[[Later#Later]] and [[Beta#Beta]]\n')
-    expect(ws.undone.stack[0]).toMatchObject({ kind: 'extract', relinked: [ALPHA] })
+    expect(ws.undone.stack[0]).toMatchObject({ kind: 'extract', relinks: [{ path: ALPHA }] })
   })
   test('and nothing happens where nothing is selected', async () => {
     const ws = space({ [NOTE]: DOC }, NOTE)

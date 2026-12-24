@@ -11,6 +11,7 @@ export {
   type Outside,
   type OutsideStep,
   type OutsideTicket,
+  type Rewrote,
   runsBy,
   sidebarKey,
   used,

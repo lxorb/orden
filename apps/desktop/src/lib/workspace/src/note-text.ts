@@ -20,12 +20,9 @@ export interface HoldsNotes extends HoldsOpen {
   readonly undone: FileActions
   loadTree(): Promise<void>
 }
-export function mergeable(root: string | null, path: string, writable: (path: string) => boolean): boolean {
-  return root !== null && isMarkdownPath(path) && withinSpace(root, path) !== null && writable(path)
-}
-export function carvable(path: string, writable: (path: string) => boolean): boolean {
-  return isMarkdownPath(path) && writable(path)
-}
+export const carvable = (path: string): boolean => isMarkdownPath(path) && canWriteAt(path)
+export const mergeable = (root: string | null, path: string): boolean =>
+  root !== null && withinSpace(root, path) !== null && carvable(path)
 export async function retagNotes(ws: HoldsNotes, from: string, to: string | null): Promise<number> {
   if (to !== null && !isTagName(to)) return 0
   const { tagChanges } = await import('./tag-edits')
@@ -64,16 +61,10 @@ function inFence(text: string, line: number): boolean {
   for (const row of rows.slice(0, line)) code.line(row)
   return code.line(rows[line] ?? '') !== WORDS
 }
-export async function writeNoteText(
-  ws: HoldsNotes,
-  path: string,
-  before: string,
-  after: string,
-  keeping: Keeping = {},
-): Promise<boolean> {
+export async function writeNoteText(ws: HoldsNotes, path: string, before: string, after: string): Promise<boolean> {
   const edit = oneEdit(before, after)
   if (!edit) return true
-  return (await replaceInNotes(ws, [changeOf(path, before, [edit])], { ...keeping, anyFile: true })) > 0
+  return (await replaceInNotes(ws, [changeOf(path, before, [edit])], { anyFile: true })) > 0
 }
 type Undone = Extract<FileAction, { kind: 'replace' }>['notes'][number]
 export interface Keeping {
