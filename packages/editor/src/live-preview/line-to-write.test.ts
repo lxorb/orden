@@ -15,6 +15,11 @@ test.each([
   view.contentDOM.dispatchEvent(press())
   expect(shown(view.state)).toBe(after)
 })
+test('an input method over a selection that starts at a table finds a line inside the selection', () => {
+  const view = noteView(`one\n\n«${TABLE}\n\nt»wo`)
+  view.contentDOM.dispatchEvent(inputMethod())
+  expect(shown(view.state)).toBe(`one\n\n«\n${TABLE}\n\nt»wo`)
+})
 test('a letter typed after a press beside a table is written at the caret of the note', () => {
   const view = noteView(`on‸e\n\n${TABLE}`)
   view.focus()
