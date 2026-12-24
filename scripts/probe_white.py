@@ -57,7 +57,7 @@ def runs(seen, since):
 def walk(app: Driven, _):
     site = app.site(page)
     app.start()
-    app.eval("localStorage.setItem('orden:icon-tabs', 'no'); return true")
+    app.eval("localStorage.setItem('orden:icon-tabs', 'no'); localStorage.setItem('orden:theme-scheme', 'dark'); return true")
     app.reload()
     app.eval("orden.workspace.openBlank('Beside', '# Beside'); return true")
     note = app.until("return orden.workspace.tabs.find((one) => one.kind !== 'web')?.id ?? null", 20)
@@ -67,6 +67,7 @@ def walk(app: Driven, _):
     at = to_screen(app)(*middle(pane))
     app.eval(HEAR)
     time.sleep(3)
+    print("== theme", app.eval("return [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue('--bg')]"), flush=True)
     ids = {tab: name for name, tab in tabs.items()} | {note: "note"}
     def go(name):
         app.eval(f"orden.workspace.activate({json.dumps(note if name == 'note' else tabs[name])}); return true")

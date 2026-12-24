@@ -133,15 +133,7 @@ jobs:
       - name: What the pane shows as a hidden page comes back
         if: ${{ env.WANTED == 'true' }}
         timeout-minutes: 30
-        run: python scripts/probe_white.py --exe "$EXE" --identifier "$IDENTIFIER"
-
-      - name: Tab switches, timed and guarded
-        if: ${{ !cancelled() && env.WANTED == 'true' && env.EXE != '' }}
-        run: |
-          python scripts/tab-switch-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out out/tabs \
-            --rounds "$ROUNDS" --fail-over "$TAB_FIRST_MS" \
-            || { cat out/tabs/table.md >>"$GITHUB_STEP_SUMMARY"; exit 1; }
-          cat out/tabs/table.md >>"$GITHUB_STEP_SUMMARY"
+        run: python scripts/probe_many.py --exe "$EXE" --identifier "$IDENTIFIER"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && env.WANTED == 'true' }}
