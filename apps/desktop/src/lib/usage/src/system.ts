@@ -1,4 +1,6 @@
 import { USAGE_ARCH, USAGE_OS, type UsageApp, type UsageSystem, type DailyPing } from '@orden/sync-core'
+import { browserEngine } from '../../platform/src/api'
+
 type Common = Omit<DailyPing, 'v' | 'kind' | 'day'>
 export interface Seen {
   version: string
@@ -27,10 +29,7 @@ function engineOf(os: UsageSystem['os'], native: boolean, agent: string): UsageS
     if (os === 'android') return 'chromium'
     return os === 'other' ? 'other' : 'webkit'
   }
-  if (agent.includes('Firefox/')) return 'gecko'
-  if (/Chrom(e|ium)\//.test(agent)) return 'chromium'
-  if (agent.includes('Safari/')) return 'webkit'
-  return 'other'
+  return browserEngine(agent)
 }
 function screenOf(width: number): Common['screen'] {
   if (width < 600) return 'small'
