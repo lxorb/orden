@@ -460,6 +460,14 @@ describe('a guest of the whole space, from before it asked for an account (lxorb
     expect(await namesOf(account)).not.toContain(SHARED)
     expect(guests()).toBe(0)
   })
+  test('that was let in is no longer asking as the account it signs in to', async () => {
+    const account = await signIn(env, GUEST)
+    await follow(await shareLink('read', 'approval'), account)
+    expect((await noteView()).requests).toHaveLength(1)
+    const { token } = await walked('write')
+    await signIn(env, GUEST, token)
+    expect(await noteView()).toMatchObject({ requests: [], members: [{ email: GUEST }] })
+  })
   test('keeps the note it was given on its own', async () => {
     const { token, guest } = await walked('write')
     guestRow(guest.id, '', 'write')

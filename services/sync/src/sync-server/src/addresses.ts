@@ -1,4 +1,4 @@
-import { arrived } from './arrived'
+import { answered, arrived } from './arrived'
 import type { Env } from './types'
 
 export async function accountAddress(env: Env, email: string): Promise<string> {
@@ -27,7 +27,7 @@ export function movedAddress(env: Env, from: string, to: string): D1PreparedStat
     `update space_members set ${arrived(EITHER_JOINED)}
       where email in (?1, ?2) and joined_at is null and ${EITHER_JOINED} is not null`,
   ).bind(from, to)
-  return [carried, ...moved(env, from, to)]
+  return [carried, ...moved(env, from, to), answered(env, 'email = ?', to)]
 }
 function moved(env: Env, from: string, to: string): D1PreparedStatement[] {
   return (['space_members', 'space_requests', 'pass_members'] as const).flatMap((table) => [

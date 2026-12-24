@@ -36,15 +36,7 @@ export { type ListedSpace, spacesFor } from './spaces/listed'
 export { MOST_MEMBERS, roomForAnItem, roomForItem, roomForMember, startsSharing, TOO_MANY_ITEMS } from './spaces/seats'
 export { expireRequests } from './spaces/share'
 export { sharedWithMe } from './spaces/shared'
-export {
-  allows,
-  MOST_ITEMS,
-  onceShared,
-  ONLY_THOSE_WHO_MANAGE,
-  reachedItem,
-  reachedSpace,
-  refusal,
-} from './spaces/space'
+export { allows, MOST_ITEMS, ONLY_THOSE_WHO_MANAGE, reachedItem, reachedSpace, refusal } from './spaces/space'
 export { deviceOf, programDevice } from './sync2/device'
 export { blobKey, BYTES, fileAnswer } from './sync2/file-answer'
 export {

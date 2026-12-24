@@ -62,17 +62,7 @@ import {
   widthOf,
 } from './seats'
 import { placeText } from './seen'
-import {
-  atLeast,
-  type Given,
-  isGiven,
-  manages,
-  MOST_ITEMS,
-  onceShared,
-  ONLY_THOSE_WHO_MANAGE,
-  spaceOf,
-  trustAgain,
-} from './space'
+import { atLeast, type Given, isGiven, manages, MOST_ITEMS, ONLY_THOSE_WHO_MANAGE, spaceOf, trustAgain } from './space'
 
 const SAY_WHICH_ROLE = 'say whether they may write or read'
 const NOBODY_THERE = 'nobody by that address'
@@ -327,8 +317,6 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
   )
   const [invited] = await startsSharing(env, space.id, scope.id, [invite], shown)
   if (!invited?.meta.changes) return context.json({ error: (await noRoom(env, place)) ?? WIDTH_CHANGED }, 409)
-  await onceShared(env, space.id, scope.id)
-  await dropSeat(env, 'space_requests', place)
   if (before?.role !== role) await told(context, 'shared', email, role)
   if (before) await seatChanged(env, 'space_members', place, role)
   if (may.ok) {
@@ -431,7 +419,6 @@ share.post('/:id/share/requests/:email', manages(), about(true), async (context)
   if (!waiting) return context.json({ error: NOBODY_THERE }, 404)
   const before = await seatAt(env, 'space_members', place)
   if (!(await admit(env, place, waiting.role, true))) return context.json({ error: await whyFull(env, place) }, 409)
-  await dropSeat(env, 'space_requests', place)
   if (before?.role !== waiting.role) await told(context, 'shared', place[2], waiting.role)
   await seatChanged(env, 'space_members', place, waiting.role)
   return await sheet(context)
@@ -458,7 +445,6 @@ share.post('/:id/share/guests/:guest', manages(), about(true), async (context) =
       ? context.json({ error: await whyFull(env, place) }, 409)
       : context.json({ error: 'nobody is waiting by that name' }, 404)
   }
-  await onceShared(env, place[0], place[1])
   await told(context, 'shared', await guestName(env, place[2]), seat?.role)
   if (seat) await seatChanged(env, 'guest_members', place, seat.role)
   return await sheet(context)

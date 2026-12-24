@@ -181,6 +181,20 @@ describe('two addresses that were each let in to the same place', () => {
       { vault_id: 'v2', email: 'ann@example.com', role: 'editor', state: 'active', key: 'own' },
     ])
   })
+  test('ask for nothing the other one was given', async () => {
+    const bob = await signIn(env, 'bob@example.com')
+    const space = (await call(env, '/v1/spaces', { token: bob, body: { name: 'Team' } })).json.space.id
+    const body = { email: 'ann@example.com', role: 'read' }
+    await mail(() => call(env, `/v1/spaces/${space}/share/invite`, { token: bob, body }))
+    env.db
+      .prepare(
+        "insert into space_requests (space_id, email, role, created_at) values (?, 'ann@work.example', 'read', ?)",
+      )
+      .run(space, Date.now())
+    await confirmed('ann@work.example', 'second')
+    expect(env.db.prepare('select email from space_requests').all()).toEqual([])
+    expect(memberRows()).toEqual([{ email: 'ann@example.com' }])
+  })
 })
 describe('changing the address (#2029)', () => {
   test('takes the new one once confirmed, moves what was shared, and tells the old one how to undo', async () => {

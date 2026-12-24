@@ -1,4 +1,5 @@
 import {
+  answered,
   arrived,
   askHub,
   type Env,
@@ -11,7 +12,7 @@ import {
 } from '../../../sync-server/src/api'
 import { roomsRevoked } from '../rooms'
 import { prepareSpace } from '../sync2/prepare'
-import { type Given, MOST_ITEMS, onceShared } from './space'
+import { type Given, marked, MOST_ITEMS } from './space'
 
 export const PERSON = { space_members: 'email', space_requests: 'email', guest_members: 'guest_id' } as const
 export type Seats = keyof typeof PERSON
@@ -70,9 +71,7 @@ export async function admit(env: Env, place: Place, role: Given, changesRole = f
        ${changesRole ? 'role = excluded.role, ' : ''}${arrived('excluded.joined_at')}`,
   ).bind(...place, role, now(), MOST_MEMBERS)
   const [seated] = await startsSharing(env, place[0], place[1], [seat])
-  if (!seated?.meta.changes) return false
-  await onceShared(env, place[0], place[1])
-  return true
+  return !!seated?.meta.changes
 }
 export async function startsSharing(
   env: Env,
@@ -81,12 +80,12 @@ export async function startsSharing(
   shares: readonly D1PreparedStatement[],
   shown?: string,
 ): Promise<D1Result[]> {
-  if (!item) return await env.DB.batch([...shares])
-  await placed(env, space, item)
+  if (item) await placed(env, space, item)
   const width = env.DB.prepare(
     `update notes set shares_folder = ${widthOf('notes', '?1', '?3')} where id = ?2 and space_id = ?1`,
   ).bind(space, item, shown ?? null)
-  return (await env.DB.batch([width, ...shares])).slice(1)
+  const settled = [marked(env, space, item), answered(env, 'space_id = ? and item = ?', space, item)]
+  return (await env.DB.batch([width, ...shares, ...settled])).slice(1, 1 + shares.length)
 }
 export async function placed(env: Env, space: string, item: string): Promise<void> {
   const unplaced = await env.DB.prepare(

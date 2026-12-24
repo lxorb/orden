@@ -73,6 +73,16 @@ describe('a space somebody has left', () => {
     expect((await listed()).shared).toBe(false)
     expect(await tool('read_note', { space: 'Home', path: 'Finances.md' })).toMatch(/^<untrusted /)
   })
+  test('is marked in the step that lets somebody in, or nobody is let in', async () => {
+    const seats = () => env.db.prepare('select email from space_members').all().length
+    env.db.exec("create trigger cut before insert on once_shared begin select raise(abort, 'cut'); end")
+    await invite().catch(() => undefined)
+    expect(seats()).toBe(0)
+    env.db.exec('drop trigger cut')
+    await invite()
+    expect(seats()).toBe(1)
+    expect((await listed()).onceShared).toBe(true)
+  })
   test('says so in the listing, apart from the mark the rail draws', async () => {
     await invite()
     await call(env, `/v1/spaces/${home}/share/me`, { token: friend, method: 'DELETE' })
