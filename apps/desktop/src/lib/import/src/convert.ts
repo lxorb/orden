@@ -1,3 +1,5 @@
+import { rowsOf } from '@orden/markdown/links'
+import { codeAndWords } from '@orden/markdown/tags'
 import { pageLink } from './names'
 import { roamText } from './roam'
 
@@ -29,34 +31,14 @@ export function convertTags(text: string): Converted {
   )
   return { text: said, changes }
 }
-const FENCE_OPENS = /^\s*(`{3,}|~{3,})/
-const CODE_SPAN = /(`+)(?:[^`]|`(?!\1))*?\1(?!`)/g
-export function outsideCode(text: string, change: (words: string) => string): string {
-  let fence: string | null = null
-  return text
-    .split('\n')
-    .map((line) => {
-      const mark = FENCE_OPENS.exec(line)?.[1]
-      if (fence !== null) {
-        const closes =
-          mark !== undefined && mark.startsWith(fence.charAt(0)) && mark.length >= fence.length && line.trim() === mark
-        if (closes) fence = null
-        return line
-      }
-      if (mark !== undefined) {
-        fence = mark
-        return line
-      }
-      let out = ''
-      let at = 0
-      for (const span of line.matchAll(CODE_SPAN)) {
-        out += change(line.slice(at, span.index)) + span[0]
-        at = span.index + span[0].length
-      }
-      return out + change(line.slice(at))
-    })
+export const wordsOnly = (text: string, change: (words: string) => string): string =>
+  codeAndWords(text)
+    .map((one) => (one.code ? one.text : change(one.text)))
+    .join('')
+export const outsideCode = (text: string, change: (words: string) => string): string =>
+  rowsOf(text)
+    .map((row) => (row.code ? row.text : wordsOnly(row.text, change)))
     .join('\n')
-}
 function tagFrom(inside: string): string {
   return inside
     .trim()
@@ -83,15 +65,9 @@ const ROAM_MARKS = /\{\{\[\[(?:TODO|DONE)\]\]\}\}|\^\^[^^\n]+\^\^|\{\{\[\[[^\]\n
 const LIST_MARKER = /^\s*(?:[-*+]|\d{1,9}[.)])\s/
 const BARE_BOX = /^(\s*)(\[[ x]\]\s)/
 export function convertRoam(text: string): Converted {
-  let fenced = false
   let changes = 0
-  const lines = text.split('\n').map((line) => {
-    if (/^\s*(```|~~~)/.test(line)) {
-      fenced = !fenced
-      return line
-    }
-    if (fenced) return line
-    const marks = line.match(ROAM_MARKS)?.length ?? 0
+  const lines = rowsOf(text).map(({ text: line, code }) => {
+    const marks = code ? 0 : (line.match(ROAM_MARKS)?.length ?? 0)
     if (!marks) return line
     changes += marks
     const said = roamText(line)
