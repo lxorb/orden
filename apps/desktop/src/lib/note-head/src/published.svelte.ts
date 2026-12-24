@@ -30,30 +30,41 @@ class Publishing {
   forget() {
     this.notes = {}
   }
-  async look({ space, note }: Synced) {
-    if (!account.me || this.of(note).published !== undefined) return
-    const found = await api.notePublished(account.me, space, note).catch(() => null)
-    if (found && this.of(note).published === undefined) this.set(note, { published: found.published })
+  async look(synced: Synced) {
+    if (this.of(synced.note).published === undefined) await this.lookAgain(synced)
   }
-  private async work(note: string, run: (me: SignIn) => Promise<{ published: Published | null }>) {
+  async lookAgain({ space, note }: Synced) {
     const { me } = account
+    const asked = this.of(note)
+    if (!me || asked.working) return
+    const found = await api.notePublished(me, space, note).catch(() => null)
+    if (!found || !me.stands() || this.of(note) !== asked) return
+    const held = asked.published ?? null
+    const stayed = JSON.stringify(found.published) === JSON.stringify(held)
+    this.set(note, stayed ? { published: held } : { published: found.published, error: null })
+  }
+  private async work(synced: Synced, run: (me: SignIn) => Promise<{ published: Published | null }>) {
+    const { me } = account
+    const { note } = synced
     if (!me || this.of(note).working) return
     this.set(note, { working: true, error: null })
     try {
       const { published } = await run(me)
       this.set(note, { published })
       await account.loadSpaces().catch(() => undefined)
+      if (me.stands()) this.set(note, { working: false })
     } catch (error) {
-      if (me.stands()) this.set(note, { error: message(error, 'could not reach the server') })
+      if (!me.stands()) return
+      this.set(note, { working: false, error: message(error, 'could not reach the server') })
+      await this.lookAgain(synced)
     }
-    if (me.stands()) this.set(note, { working: false })
   }
-  publish({ space, note }: Synced, options?: Partial<PublishOptions>, camera?: PublishedView) {
-    return this.work(note, (me) => api.publishNote(me, space, note, options, camera))
+  publish(synced: Synced, options?: Partial<PublishOptions>, camera?: PublishedView) {
+    return this.work(synced, (me) => api.publishNote(me, synced.space, synced.note, options, camera))
   }
-  unpublish({ space, note }: Synced) {
-    return this.work(note, async (me) => {
-      await api.unpublishNote(me, space, note)
+  unpublish(synced: Synced) {
+    return this.work(synced, async (me) => {
+      await api.unpublishNote(me, synced.space, synced.note)
       return { published: null }
     })
   }
