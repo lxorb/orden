@@ -129,6 +129,13 @@ describe('a folder of markdown', () => {
     expect(noteAt(plan, 'Note.md')).toBe('Costs $x$\n\n<u>under</u>\n')
   })
 })
+test('the cover of a note names its picture where that landed', async () => {
+  const plan = await readPlain([
+    file('Trip.md', '---\ncover: my%20%20pics/a.png\n---\nx\n'),
+    file('my  pics/a.png', 'PNG'),
+  ])
+  expect(noteAt(plan, 'Trip.md')).toContain('cover: my%20pics/a.png\n')
+})
 test('a TextBundle becomes the note it holds, named after the bundle, with its assets', async () => {
   const plan = await readPlain([
     file('Trips/Iceland.textbundle/info.json', '{"version":2}'),
