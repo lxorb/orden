@@ -15,10 +15,12 @@ import {
   described,
   intended,
   kindOfName,
-  made,
+  makes,
   mergeableAfter,
   moved,
   placed as placedRows,
+  type Ready,
+  readied,
   removed,
   restored,
   unsynced,
@@ -121,7 +123,7 @@ export class Engine implements AskedEngine {
       if (this.core.held.size || this.held.notes.length) await this.held.refresh()
       for (const [path, folder] of [...this.unheard]) {
         this.unheard.delete(path)
-        await this.hears(path, folder, true).catch(() => this.unheard.set(path, folder))
+        await this.hears(path, folder, true).catch(() => undefined)
       }
     }
   }
@@ -357,7 +359,13 @@ export class Engine implements AskedEngine {
   created(path: string, folder: boolean, text?: string, mergeable?: string): Promise<string | null> {
     return this.at(path, () => this.core.oneAt(path, () => this.make(path, folder, text, mergeable)))
   }
-  private async make(path: string, folder: boolean, text?: string, mergeable?: string): Promise<string | null> {
+  private async make(
+    path: string,
+    folder: boolean,
+    text?: string,
+    mergeable?: string,
+    fits: (ready: Ready | null) => boolean = () => true,
+  ): Promise<string | null> {
     const placed = this.placed(path)
     if (!placed || placed.space.unjudged(placed.path)) return null
     if (placed.space.rootId === null) await this.takenUp(placed.space)
@@ -371,12 +379,13 @@ export class Engine implements AskedEngine {
     const awaited = folder ? null : placed.space.awaitedAt(placed.path)
     if (awaited && (await claimed(this.core, placed.space, awaited, placed.path, text))) return null
     if (!folder && (await this.heldPaper(path))) return null
-    const id = await made(this.core, placed.space, {
+    const ready = await readied(this.core, placed.space, {
       path: placed.path,
       folder,
       ...(text === undefined ? {} : { text }),
       ...(mergeable === undefined ? {} : { mergeable }),
     })
+    const id = fits(ready) && ready ? makes(this.core, placed.space, ready) : null
     await this.core.commit()
     await this.settle(placed.space)
     return id
@@ -759,10 +768,16 @@ export class Engine implements AskedEngine {
   private hears(path: string, folder: boolean, settled: boolean): Promise<void> {
     return this.at(path, async () => {
       while (!(await this.known(path, folder, settled)));
+    }).catch((error: unknown) => {
+      this.unheard.set(path, folder)
+      throw error
     })
   }
   private async known(path: string, folder: boolean, settled: boolean): Promise<boolean> {
-    await Promise.all(this.core.hands.keys())
+    if (this.core.hands.size) {
+      await Promise.all(this.core.hands.keys())
+      return false
+    }
     const placed = this.placed(path)
     if (!placed) return true
     const { space } = placed
@@ -777,7 +792,8 @@ export class Engine implements AskedEngine {
     return this.entryAt(path) === entry
   }
   private async met({ space, path }: Placed, full: string, folder: boolean, settled: boolean): Promise<boolean> {
-    if (space.knownAt(path)) return inForeignCopy(path)
+    if (inForeignCopy(path)) return true
+    if (space.knownAt(path)) return false
     if (!this.core.firsts.has(space.id)) return true
     const awaited = space.wantedAt(path).flatMap((id) => space.entries.get(id) ?? [])
     const unread = awaited.some((one) => !one.local_path && Core.isDocument(one) && !this.core.hasDoc(one.id))
@@ -788,8 +804,15 @@ export class Engine implements AskedEngine {
     const document = !folder && holdsDocument(kindOfName(path))
     if (!folder && (isPictureCopy(path) || (!document && !this.core.world.blobs))) return true
     const words = document ? await wordsToKeep(space.disk, full) : (await space.disk.exists(full)) && {}
-    if (words) await this.make(full, folder, words.text)
-    return true
+    if (!words) return true
+    const free = () => !this.core.hands.size && !space.changing(path) && !space.knownAt(path) && !space.unjudged(path)
+    const held = { same: true }
+    const id = await this.make(full, folder, words.text, undefined, (ready) => {
+      held.same = free()
+      if (held.same && !ready) this.unheard.set(full, folder)
+      return held.same
+    })
+    return id !== null || (held.same && free())
   }
   stamped(path: string, mtime: number, size: number): Promise<void> {
     return this.at(path, async () => {

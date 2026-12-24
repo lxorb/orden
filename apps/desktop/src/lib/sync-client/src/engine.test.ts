@@ -31,7 +31,7 @@ import { ChangedSince } from './world'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
 import { noteRows, seededStore, spaceRow } from '../test/sim-device'
-import { testWorld, through } from '../test/test-world'
+import { bytesOf, testWorld, through } from '../test/test-world'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
 
 const onDisk = vi.hoisted(() => vi.fn<() => Promise<unknown[]>>(() => Promise.resolve([])))
@@ -1858,6 +1858,77 @@ describe('the folder watcher', () => {
       const words = ['New.md', 'New 2.md'].map((name) => one.disk.files.get(`${ROOT}/${name}`))
       expect(words.sort()).toEqual(['mine', 'theirs'])
     }
+  })
+  test.each(['while another change is open', 'while its words are read'])(
+    'knows a note that is put back %s, with the name heard of, as the note it was (lxorb/orden-issues#2771)',
+    async (when) => {
+      const here = await device()
+      const { say, stop } = await listening(here.engine)
+      const path = `${ROOT}/Plan.md`
+      const words = (await here.disk.read(path)) ?? ''
+      await here.disk.remove(path)
+      await here.engine.removed(path, 'trash-1')
+      let end: () => void = () => undefined
+      const other = when.includes('another')
+        ? here.engine.making(`${ROOT}/Other.md`, () => new Promise<void>((resolve) => (end = resolve)))
+        : null
+      const look = here.disk.look.bind(here.disk)
+      here.disk.look = async (one) => {
+        const seen = await look(one)
+        if (one === path) await settled()
+        return seen
+      }
+      if (!other) await here.disk.typed(path, words)
+      const heard = other ? say(created(path)) : here.engine.foreign(path)
+      await Promise.resolve()
+      await here.engine.making(path, async () => {
+        await here.disk.typed(path, words)
+        end()
+        await settled()
+        await here.engine.restored(path, 'trash-1')
+      })
+      await Promise.all([other, heard])
+      await settled()
+      stop()
+      expect(here.engine.entryAt(path)?.id).toBe(PLAN)
+    },
+  )
+  test('keeps a file it heard of until the words of the account for that name are here (lxorb/orden-issues#2771)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const [here, there] = [await device(account, 'd0'), await device(account, 'd1')]
+    const path = `${ROOT}/New.md`
+    await there.disk.typed(path, 'theirs')
+    await there.engine.created(path, false, 'theirs')
+    await there.engine.pass(SPACE)
+    const { say, stop } = await listening(here.engine)
+    here.unanswered.add('pull')
+    await here.disk.typed(path, 'mine')
+    await here.engine.pass(SPACE).catch(() => null)
+    await say(created(path))
+    await here.engine.pass(SPACE).catch(() => null)
+    expect(await here.disk.read(path)).toBe('mine')
+    here.unanswered.clear()
+    for (const one of [here, here, there, there]) await one.engine.pass(SPACE)
+    stop()
+    for (const one of [here, there]) {
+      const words = ['New.md', 'New 2.md'].map((name) => one.disk.files.get(`${ROOT}/${name}`))
+      expect(words.sort()).toEqual(['mine', 'theirs'])
+    }
+  })
+  test.each(['New.md', 'Pic.png'])('takes in %s at the next pass if it did not read when heard of', async (name) => {
+    const here = await device()
+    Object.assign(here.engine.core.world, { blobs: bytesOf(here.disk) })
+    const { say, stop } = await listening(here.engine)
+    const path = `${ROOT}/${name}`
+    const [look, readBytes] = [here.disk.look.bind(here.disk), here.disk.readBytes.bind(here.disk)]
+    here.disk.look = () => Promise.reject(new Error('busy'))
+    here.disk.readBytes = () => Promise.resolve(null)
+    here.disk.bytes.set(path, new Uint8Array([65, 66]))
+    await say(created(path))
+    Object.assign(here.disk, { look, readBytes })
+    await here.engine.pass(SPACE)
+    stop()
+    expect(here.engine.entryAt(path)).toBeTruthy()
   })
   test('takes in a note that does not read without words, to wait for them', async () => {
     const here = await device()
