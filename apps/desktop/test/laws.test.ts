@@ -134,6 +134,9 @@ const ONLY_IN: Law[] = [
     pattern: /duration:(?!\s*(?:[A-Z][a-z]|dur\(|calm\(|LAYER\.(?:fade|rise)\b))/,
     only: [
       'packages/bases/src/agent/tasks.ts',
+      'packages/bases/src/expr/globals.ts',
+      'packages/bases/src/expr/members.ts',
+      'packages/bases/src/expr/runtime.ts',
       'packages/editor/src/fold-motion.ts',
       'packages/markdown/src/task-edits.ts',
       'packages/markdown/src/task-line.ts',
