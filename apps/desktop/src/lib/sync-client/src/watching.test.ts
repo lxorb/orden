@@ -276,6 +276,23 @@ describe('what is heard while a first pass runs', () => {
     await vi.waitFor(() => expect(foreign).toHaveBeenCalledTimes(1))
     watched.stop()
   })
+  test('a look that failed is owed, and made again without news (lxorb/orden-issues#2975)', async () => {
+    const { foreign, watched, hear, passed } = await started()
+    passed()
+    listing.answer = () => Promise.reject(new Error('would not list'))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const heard = hear({ scan: true })
+      await vi.advanceTimersByTimeAsync(100)
+      await heard
+      listing.answer = () => Promise.resolve([file])
+      await vi.advanceTimersByTimeAsync(10_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(foreign).toHaveBeenCalledWith(file.path, false)
+    watched.stop()
+  })
   test('nothing heard but the start of the watch: the pass read all of that', async () => {
     const { foreign, watched, hear, passed } = await started()
     await hear({ changes: [] })

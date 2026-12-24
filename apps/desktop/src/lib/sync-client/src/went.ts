@@ -29,21 +29,25 @@ export async function wentAway(
   space: SpaceState,
   unseen: readonly EntryRow[],
   strangers: ReadonlyMap<string, Listed>,
-): Promise<Went[]> {
+): Promise<{ went: Went[]; unsure: string[] }> {
   const gone = unseen.filter((one) => one.kind !== 'folder')
   const kinds = new Set(gone.map((one) => one.kind))
   const sizes = new Set(gone.map((one) => one.size))
   const found: Stood[] = []
+  const unread: { path: string; kind: string; size: number }[] = []
   for (const [path, { dir, size }] of strangers) {
     const kind = kindOfName(path)
     if (dir || !kinds.has(kind)) continue
     const full = space.full(path)
     if (!holdsDocument(kind)) {
-      const hash = size && (sizes.has(size) || sizes.has(null)) ? await space.disk.hashOf(full) : null
+      if (!size || !(sizes.has(size) || sizes.has(null))) continue
+      const hash = await space.disk.hashOf(full)
       if (hash) found.push({ path, hash: `${kind} ${hash}` })
+      else unread.push({ path, kind, size })
       continue
     }
     const seen = await space.disk.look(full)
+    if (seen.kind === 'unread') unread.push({ path, kind, size })
     if (seen.kind !== 'text' || !seen.text.trim()) continue
     found.push({ path, hash: `${kind} ${await core.world.digest(unixLines(seen.text))}` })
   }
@@ -78,8 +82,14 @@ export async function wentAway(
   }
   const whole = [...folders.values()].filter(wholeFolder)
   const alone = once([...once(whole, (one) => one.from).values()], (one) => one.to)
-  return [
+  const went = [
     ...[...alone.values()].sort((a, b) => a.from.length - b.from.length),
     ...[...files].map(([from, to]) => ({ from, to })),
   ]
+  const left = gone.filter((one) => !files.has(one.local_path))
+  const unsure = unread.flatMap(({ path, kind, size }) => {
+    const maybe = left.filter((one) => one.kind === kind && (one.size ?? size) === size)
+    return maybe.length ? [path, ...maybe.map((one) => one.local_path)] : []
+  })
+  return { went, unsure }
 }

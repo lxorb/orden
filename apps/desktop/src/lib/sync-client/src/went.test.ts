@@ -106,3 +106,25 @@ test.each([
     expect(await closed(files, change)).toEqual(now)
   },
 )
+test('a file that does not read stops no other, and is no proof that a note is gone (lxorb/orden-issues#2975)', async () => {
+  const device = await freshDevice(new ReferenceAccount(new Clock(), []), 'here', { 'a.md': 'first' })
+  const { disk, engine } = device
+  at.list = () => [...disk.files].map(([path, text]) => ({ path, dir: false, mtime: hash32(text), size: text.length }))
+  const look = () => scanned({ engine, ready: () => true, changed: () => undefined }, ROOT)
+  expect(await firstPass(engine.core, device.space(), null)).toBe(true)
+  await engine.pass('sim')
+  await look()
+  const [id = ''] = Object.keys(places(engine))
+  await disk.move(`${ROOT}/a.md`, `${ROOT}/x.md`)
+  await disk.typed(`${ROOT}/y.md`, 'other')
+  const read = disk.look.bind(disk)
+  const locked = vi
+    .spyOn(disk, 'look')
+    .mockImplementation((path) => (path.endsWith('/x.md') ? Promise.resolve({ kind: 'unread' }) : read(path)))
+  await look().catch(() => undefined)
+  expect(places(engine)[id]).toBe('a.md')
+  expect(Object.values(places(engine)).sort()).toEqual(['a.md', 'y.md'])
+  locked.mockRestore()
+  await look()
+  expect(places(engine)[id]).toBe('x.md')
+})

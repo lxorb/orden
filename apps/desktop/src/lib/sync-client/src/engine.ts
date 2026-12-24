@@ -7,6 +7,7 @@ import {
   type MetaPatch,
   type TreeEntry,
 } from '@orden/sync-core'
+import { Alone } from './alone'
 import type { EngineEvents, Engine as AskedEngine } from './asking.svelte'
 import { type Answer, Core } from './core'
 import {
@@ -584,11 +585,14 @@ export class Engine implements AskedEngine {
       const nowhere = [...lost].filter((one) => file(one) && !(one.written_hash && words.has(one.written_hash)))
       const missed = { lost: nowhere.length, of: known.filter(file).length }
       if (tooMany(missed)) await this.comeBack(space, lost)
-      for (const one of lost) {
-        const path = this.core.world.join(space.row.root, one.local_path)
-        const absent = one.local_path ? await space.disk.absent(path, missed) : null
-        if (absent) await this.remove(path, absent)
-      }
+      const alone = new Alone()
+      for (const one of lost)
+        await alone.judge(async () => {
+          const path = this.core.world.join(space.row.root, one.local_path)
+          const absent = one.local_path ? await space.disk.absent(path, missed) : null
+          if (absent) await this.remove(path, absent)
+        })
+      alone.end()
     }, space)
   }
   drive(space: SpaceState, path: string, drive: string | undefined, seen: ReadonlySet<string>): Promise<boolean> {
