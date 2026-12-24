@@ -1,5 +1,15 @@
 {
   "name": "protect",
   "layer": "foundation",
-  "dependsOn": ["asking", "contracts", "accounts", "platform", "sync-core", "file-ops", "markdown", "pass"]
+  "dependsOn": [
+    "asking",
+    "contracts",
+    "accounts",
+    "platform",
+    "sync-core",
+    "file-ops",
+    "held-database",
+    "markdown",
+    "pass"
+  ]
 }

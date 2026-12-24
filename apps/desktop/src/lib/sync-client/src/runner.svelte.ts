@@ -715,7 +715,6 @@ class Runner {
       } finally {
         this.letGoLead()
       }
-      if (!isNative()) await forgetIndex(accountId)
       return
     }
     const giving = new AbortController()
@@ -726,7 +725,6 @@ class Runner {
     await forgetSyncStore(accountId)
       .catch(() => undefined)
       .finally(() => lead?.release())
-    if (!isNative()) await forgetIndex(accountId)
   }
   get passing(): boolean {
     return this.cadence.running !== null
@@ -2027,7 +2025,7 @@ function signInOf(id: string): () => SyncSignIn | null {
 }
 account.forgetWithSession((how) => {
   const id = runner.accountNow
-  if (id) void runner.signedOut(id, how === 'deleted')
+  return id ? runner.signedOut(id, how === 'deleted') : undefined
 })
 account.askBeforeLeaving(() => runner.sentBeforeLeaving())
 function pageNotes(engine: Engine): Carried[] {

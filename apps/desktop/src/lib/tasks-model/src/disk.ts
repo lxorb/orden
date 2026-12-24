@@ -1,10 +1,10 @@
-import { heldDatabase, within } from '../../held-database/src/api'
+import { type DatabaseName, heldDatabase, within } from '../../held-database/src/api'
 import { alike, joined, type Kept, type TodoDisk } from './records'
 
 const ITEMS = 'items'
 const META = 'meta'
 const CURSOR = 'cursor'
-const nameFor = (owner: string | null): string => (owner === null ? 'orden-todos' : `orden-todos:${owner}`)
+const nameFor = (owner: string | null): DatabaseName => (owner === null ? 'orden-todos' : `orden-todos:${owner}`)
 const keptOf = (value: unknown): Kept | null => {
   if (typeof value !== 'object' || value === null) return null
   const { id, fields, stamps, dirty } = value as Record<string, unknown>

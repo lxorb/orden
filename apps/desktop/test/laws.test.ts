@@ -319,6 +319,20 @@ const ONLY_IN: Law[] = [
       'packages/editor/src/table/view.ts',
     ],
   },
+  {
+    law: 'a database of this browser is opened by the one list that says what of it goes with an account',
+    pattern: /\bindexedDB\s*\.open\(/,
+    only: [
+      'lib/accounts/src/retired.ts',
+      'lib/chats-client/src/old-shares.ts',
+      'lib/handoff/src/database-dump.ts',
+      'lib/held-database/src/held-database.ts',
+      'lib/held-database/src/keep-only-owed.ts',
+      'lib/sync-client/src/browser-store.ts',
+      'lib/sync-client/src/index-store.ts',
+      'lib/web-backend/src/web/store.ts',
+    ],
+  },
 ]
 test.each(ONLY_IN)('$law', ({ pattern, ...proof }) => {
   if ('wrong' in proof) expect(proof.wrong.filter((one) => !pattern.test(one))).toEqual([])

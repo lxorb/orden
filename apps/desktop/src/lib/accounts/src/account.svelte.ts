@@ -9,6 +9,7 @@ import {
   found,
   heardElsewhere,
   InOrder,
+  isNative,
   isRecord,
   isString,
   Kept,
@@ -68,7 +69,7 @@ function heldIn(saved: unknown, token: string): Held | null {
   return { token, who: saved.who, known: knownIn(saved.known), chats: idsIn(saved.chats ?? stored(CHAT_SPACES)) }
 }
 export type End = 'told' | 'deleted' | 'expired'
-export type Ended = (how: End, user: string | null, here: boolean) => void
+export type Ended = (how: End, user: string | null, here: boolean) => unknown
 const FIRST_ASKS = { waits: { first: 400, most: 2_500 }, tries: 4 }
 const LATER_ASKS = { waits: { first: 20_000, most: 120_000 } }
 function rejected(error: unknown): boolean {
@@ -224,6 +225,7 @@ class Holder extends SpaceList {
     } finally {
       this.restoring = false
       this.lookedFor()
+      this.keepOnlyOwed()
     }
   }
   private async lookForSession() {
@@ -363,7 +365,13 @@ class Holder extends SpaceList {
     this.nobody()
     this.forgetSpaces()
     prompt.dismissAll()
-    for (const clear of this.alsoForget) clear(how, user, here)
+    const cleared = [...this.alsoForget].map((clear) => clear(how, user, here))
+    void Promise.allSettled(cleared).then(() => this.keepOnlyOwed())
+  }
+  private keepOnlyOwed() {
+    const who = this.whoIsIn()
+    if (who === undefined || isNative) return
+    void import('../../held-database/src/api').then((held) => held.keepOnlyOwed(who)).catch(() => undefined)
   }
   private nobody() {
     this.settling.stop()

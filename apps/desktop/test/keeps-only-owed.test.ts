@@ -1,0 +1,110 @@
+import 'fake-indexeddb/auto'
+import { expect, test, vi } from 'vitest'
+
+await import('../src/lib/backend-ports')
+const { invoke } = await import('../src/lib/platform/src/api')
+const { account } = await import('../src/lib/accounts/src/api')
+const { keepOnlyOwed } = await import('../src/lib/held-database/src/api')
+const { openTodoDisk } = await import('../src/lib/tasks-model/src/disk')
+const { openTimeDisk } = await import('../src/lib/time/src/disk')
+const { openIndex } = await import('../src/lib/sync-client/src/index-store')
+
+const stamp = '2026-12-24T00:00:00.000Z:device'
+const todo = (id: string, dirty: string[]) => ({ id, fields: { title: id }, stamps: { title: stamp }, dirty })
+const entry = (id: string, own: null | undefined[]) => ({ kind: 'entry', id, value: { note: id }, seq: 1, own, at: 1 })
+async function fills(owner: string | null) {
+  const todos = await openTodoDisk(owner)
+  await todos.put([todo('told', []), todo('owed', ['title'])] as never, 7)
+  const time = await openTimeDisk(owner)
+  const rows = [entry('told', null), entry('owed', [undefined])]
+  await time.put(rows, (_was, one) => one, { since: 0, cursor: 7 })
+  await time.keepMinutes([{ at: 60_000, active: 1, samples: 1 }] as never, 0)
+  if (owner) {
+    const index = await openIndex(owner)
+    await index.put([{ id: 'note', space: 's', docSeq: 1, scan: {} as never }])
+    index.close()
+  }
+  todos.close()
+  time.close()
+}
+async function held() {
+  const out: Record<string, unknown> = {}
+  for (const { name = '' } of await indexedDB.databases()) {
+    const db = await new Promise<IDBDatabase>((done) => {
+      const asked = indexedDB.open(name)
+      asked.onsuccess = () => done(asked.result)
+    })
+    for (const store of db.objectStoreNames) {
+      const asked = db.transaction(store).objectStore(store).getAll()
+      const rows = await new Promise<unknown[]>((done) => (asked.onsuccess = () => done(asked.result)))
+      const said = rows.map((row) => {
+        const { id, at, path, notePath = path } = row as Record<string, unknown>
+        return name.startsWith('orden-t') ? (id ?? at ?? row) : (notePath ?? id ?? row)
+      })
+      if (said.length && name !== 'orden-owed' && !/files|stats|meta/.test(name === 'orden' ? store : '')) {
+        out[`${name}/${store}`] = said
+      }
+    }
+    db.close()
+  }
+  return out
+}
+const FULL = { items: ['owed', 'told'], meta: [7], rows: ['owed', 'told'], minutes: [60_000] }
+const all = (owner: string) => ({
+  [`orden-todos${owner}/items`]: FULL.items,
+  [`orden-todos${owner}/meta`]: FULL.meta,
+  [`orden-time${owner}/rows`]: FULL.rows,
+  [`orden-time${owner}/meta`]: FULL.meta,
+  [`orden-time${owner}/minutes`]: FULL.minutes,
+})
+const owed = (owner: string) => ({
+  [`orden-todos${owner}/items`]: ['owed'],
+  [`orden-time${owner}/rows`]: ['owed'],
+  [`orden-time${owner}/minutes`]: FULL.minutes,
+})
+const version = (path: string) => invoke('snapshot_note', { path, content: `words of ${path}` })
+test('of an account that is not here only what it has not been told stays, and of a space that is not here nothing', async () => {
+  for (const owner of [null, 'ann', 'ben']) await fills(owner)
+  const PATHS = ['/Here/a.md', '/Gone/b.md', '/Binned/c.md', '/.orden/Scratchpad.md']
+  for (const path of PATHS) {
+    await invoke('write_note', { path, content: '# Heading' })
+    await version(path)
+  }
+  for (const root of ['/Here', '/Gone', '/Binned']) await invoke('scan_links', { root })
+  const LOCKED = ['here', 'gone', 'moving'].map((id) => `/.orden-locked-history/${id}/d.md`)
+  const named = { '/Here\nd.md\n1': '/.orden-locked-history/here', '/Gone\n\n2': '/.orden-locked-history/gone' }
+  localStorage.setItem('orden:protected-buried-history', JSON.stringify(named))
+  const versions = { '/.orden-locked-history/moving': '/Later/d.md' }
+  localStorage.setItem('orden:protected-crossing', JSON.stringify({ 1: { root: '/Later', at: 'd.md', versions } }))
+  for (const path of LOCKED) await version(path)
+  await invoke('trash_item', { path: '/Binned', kind: 'space' })
+  await invoke('delete_space', { path: '/Gone' })
+  const VERSIONS = [...PATHS, ...LOCKED]
+  const scans = { 'orden-scans/notes': ['/Here/a.md'] }
+  await keepOnlyOwed('ben')
+  const index = { 'orden-index:ben/notes': ['note'] }
+  expect(await held()).toEqual({
+    ...all(''),
+    ...owed(':ann'),
+    ...all(':ben'),
+    ...index,
+    'orden/snapshots': VERSIONS,
+    ...scans,
+  })
+  await account.restore()
+  const left = VERSIONS.filter((path) => !/gone/i.test(path))
+  await vi.waitFor(async () =>
+    expect(await held()).toEqual({ ...all(''), ...owed(':ann'), ...owed(':ben'), 'orden/snapshots': left, ...scans }),
+  )
+})
+test('signing out lets go once every part of the app is done with the account', async () => {
+  await account.restore()
+  account.forgetWithSession(async () => {
+    await new Promise((done) => setTimeout(done, 50))
+    await fills('cara')
+  })
+  await account.signOut()
+  await vi.waitFor(async () => expect(Object.keys(await held())).toContain('orden-todos:cara/items'))
+  await vi.waitFor(async () => expect(await held()).toMatchObject(owed(':cara')))
+  expect(Object.keys(await held())).not.toContain('orden-index:cara/notes')
+})

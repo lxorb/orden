@@ -1,4 +1,5 @@
 import { whenQuiet } from '../../platform/src/api'
+import type { DatabaseName } from './databases'
 
 interface HeldDatabase {
   transaction(
@@ -25,7 +26,7 @@ export async function whole<Result>(tx: IDBTransaction, work: () => Result | Pro
   return result
 }
 type Upgrade = (request: IDBOpenDBRequest, oldVersion: number) => void
-export function heldDatabase(name: string, version: number, upgrade: Upgrade): HeldDatabase {
+export function heldDatabase(name: DatabaseName, version: number, upgrade: Upgrade): HeldDatabase {
   let open: Promise<IDBDatabase> | null = null
   const lost = (was: Promise<IDBDatabase>) => {
     if (open === was) open = null

@@ -1,5 +1,5 @@
 {
   "name": "accounts",
   "layer": "foundation",
-  "dependsOn": ["contracts", "markdown", "platform", "ui-kit", "kept-for-good"]
+  "dependsOn": ["contracts", "held-database", "markdown", "platform", "ui-kit", "kept-for-good"]
 }

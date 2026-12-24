@@ -21,16 +21,16 @@ import {
 } from '../../platform/src/api'
 import { syncStore } from '@orden/contracts'
 import { landed, parted } from '../../file-ops/src/api'
+import { LOCKED_VERSIONS } from '../../held-database/src/api'
 import { inSpace, protectedMap, SPACE, type Way, type Ways } from './ways'
 
 const MOST_BURIED = 1000
-const HISTORY_AWAY = '/.orden-locked-history'
 function waysIn(saved: unknown): Ways | null {
   const ways = protectedMap(saved)
   return Object.keys(ways).length ? ways : null
 }
 const buried = new Kept('orden:protected-buried', (saved) => readEach(saved, waysIn))
-const histories = new Kept('orden:protected-buried-history', (saved) => recordOf(saved, isString))
+const histories = new Kept(LOCKED_VERSIONS.named, (saved) => recordOf(saved, isString))
 interface Crossing {
   root: string
   at: string
@@ -52,7 +52,7 @@ function crossingIn(saved: unknown): Crossing | null {
     ...(isString(saved.unless) ? { unless: saved.unless } : {}),
   }
 }
-const crossings = new Kept('orden:protected-crossing', (saved) => readEach(saved, crossingIn))
+const crossings = new Kept(LOCKED_VERSIONS.crossing, (saved) => readEach(saved, crossingIn))
 export interface Locks {
   held: (root: string) => Ways
   lay: (root: string, ways: Ways) => void
@@ -78,7 +78,7 @@ function rehome(from: string, to: string): Promise<boolean> {
     )
   return last
 }
-const oneWindow = <T>(run: () => Promise<T>) => inTurn(() => 'orden:protected-crossing', run)
+const oneWindow = <T>(run: () => Promise<T>) => inTurn(() => LOCKED_VERSIONS.crossing, run)
 const aliases = new Map<string, string>()
 export function alsoCalled(back: string, id: string): void {
   aliases.set(back, id)
@@ -96,7 +96,7 @@ export async function bury(
     return
   }
   const id = crypto.randomUUID()
-  const away = `${HISTORY_AWAY}/${id}`
+  const away = `${LOCKED_VERSIONS.folder}/${id}`
   const sync = syncStore()
   const account = (back && aliases.get(back)) ?? (at ? sync?.idOf(pathOf(root, at)) : sync?.remoteIdFor(root))
   if (back) aliases.delete(back)

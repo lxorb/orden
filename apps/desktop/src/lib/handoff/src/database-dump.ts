@@ -1,3 +1,5 @@
+import { existing } from '../../held-database/src/api'
+
 interface IndexShape {
   name: string
   keyPath: string | string[]
@@ -33,14 +35,6 @@ export function opened(name: string, version: number, shape: DatabaseDump): Prom
       reject(new Error(`another tab holds ${name} open`))
       request.onsuccess = () => request.result.close()
     }
-  })
-}
-export function existing(name: string): Promise<IDBDatabase | null> {
-  return new Promise((resolve) => {
-    const request = indexedDB.open(name)
-    request.onupgradeneeded = () => request.transaction?.abort()
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => resolve(null)
   })
 }
 export async function dump(name: string): Promise<DatabaseDump | null> {

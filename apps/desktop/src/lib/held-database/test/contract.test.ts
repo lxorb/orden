@@ -16,14 +16,14 @@ function deletedElsewhere(name: string): Promise<'gone' | 'stuck'> {
 }
 describe('a store of the browser that another tab deletes', () => {
   test('lets it go at once and opens again for what is asked next', async () => {
-    const held = heldDatabase('held-one', 1, (request) => request.result.createObjectStore('s'))
+    const held = heldDatabase('orden-pad', 1, (request) => request.result.createObjectStore('s'))
     const put = async (key: string) => {
       const tx = await held.transaction('s', 'readwrite')
       tx.objectStore('s').put(1, key)
       await new Promise((resolve) => (tx.oncomplete = resolve))
     }
     await put('a')
-    expect(await deletedElsewhere('held-one')).toBe('gone')
+    expect(await deletedElsewhere('orden-pad')).toBe('gone')
     await put('b')
     const tx = await held.transaction('s')
     const keys = tx.objectStore('s').getAllKeys()
@@ -44,7 +44,9 @@ describe('a change that fails halfway', () => {
       (held: Held) => held.landed('s', 'readwrite', (store) => answered(store.get('old')).then(() => half(store))),
     ],
   ])('%s leaves the store as it was and says why (lxorb/orden-issues#2662)', async (when, change) => {
-    const held = heldDatabase(`held-half ${when}`, 1, (request) => request.result.createObjectStore('s'))
+    const held = heldDatabase(when === 'at once' ? 'orden-owed' : 'orden-pass', 1, (request) =>
+      request.result.createObjectStore('s'),
+    )
     await within(held, 's', 'readwrite', (tx) => tx.objectStore('s').put(1, 'old'))
     await expect(change(held)).rejects.toThrow('could not be cloned')
     expect(await within(held, 's', 'readonly', (tx) => tx.objectStore('s').getAllKeys())).toEqual(['old'])

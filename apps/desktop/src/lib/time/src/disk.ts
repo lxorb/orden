@@ -1,4 +1,4 @@
-import { heldDatabase, within } from '../../held-database/src/api'
+import { type DatabaseName, heldDatabase, within } from '../../held-database/src/api'
 import { isRecord } from '../../platform/src/api'
 import { alike, type Key, keyOf, type Next, type Reached, type Row, type Value } from './ledger'
 import { type Minute, minuteValue } from './minutes'
@@ -17,7 +17,7 @@ const ROWS = 'rows'
 const META = 'meta'
 const MINUTES = 'minutes'
 const CURSOR = 'cursor'
-const nameFor = (owner: string | null): string => (owner === null ? 'orden-time' : `orden-time:${owner}`)
+const nameFor = (owner: string | null): DatabaseName => (owner === null ? 'orden-time' : `orden-time:${owner}`)
 const cursorOf = (value: unknown): number => (typeof value === 'number' ? value : 0)
 const valueOf = (held: unknown): Value => (isRecord(held) ? held : null)
 const beforeOf = (held: unknown): Value | undefined => (held === undefined ? undefined : valueOf(held))
