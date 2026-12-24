@@ -19,7 +19,14 @@ let gone: string[]
 function bar(more: Record<string, unknown> = {}) {
   if (app) void unmount(app)
   document.body.replaceChildren()
-  const props = { resting: '', address: '', book: 'orden:web-visits' as const, held, ontyping: () => undefined, ...more }
+  const props = {
+    resting: '',
+    address: '',
+    book: 'orden:web-visits' as const,
+    held,
+    ontyping: () => undefined,
+    ...more,
+  }
   app = mount(AddressField, { target: document.body, props: { ...props, onenter: (to: string) => gone.push(to) } })
   flushSync()
 }
