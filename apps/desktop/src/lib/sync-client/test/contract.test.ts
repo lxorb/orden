@@ -1290,7 +1290,7 @@ describe('what is done in Orden before the first pass of its space is done (lxor
     await here.engine.created(path, false)
     await here.engine.stamped(path, 5, 3)
     for (let round = 0; round < 3; round += 1) await here.engine.pass('sim')
-    const entry = here.space().at('t.pdf')
+    const entry = here.space().heldAt('t.pdf')
     expect([entry?.seq, entry?.size, entry?.mtime]).toEqual([expect.any(Number), 3, 5])
   })
   test('made again at its place on the disk before the pass, keeps the new words and is the same here and on the account', async () => {
