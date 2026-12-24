@@ -1,5 +1,6 @@
 import { CODE, CodeBlocks, type CodeLine, closingTicks, OPENS } from './fences'
 import { frontMatterBlock } from './front-matter'
+import { holdersEnd } from './lead'
 
 const COMMENTS = [
   { open: '<!--', close: '-->' },
@@ -33,6 +34,7 @@ export function stripLine(
   inside: string | null,
   keepsWidths = false,
   cut?: (shown: number, length: number) => void,
+  closedBelow = () => false,
 ): { text: string; inside: string | null } {
   let out = ''
   let at = 0
@@ -77,6 +79,11 @@ export function stripLine(
       at = kept
       continue
     }
+    if (found.close === '%%' && found.from > holdersEnd(line) && !line.includes('%%', found.to) && !closedBelow()) {
+      out += line.slice(at, found.to)
+      at = found.to
+      continue
+    }
     out += line.slice(at, found.from)
     opened = found.from
     at = found.to
@@ -98,19 +105,29 @@ export class NoteLines {
   private code = new CodeBlocks()
   private within: CodeBlocks | null = null
   private quoted = ''
+  private at: number
+  private leaned: { on: number; closed: boolean } | null = null
   inside: string | null = null
   block = false
   hidden = false
   shown = ''
-  constructor(private readonly keepsWidths = false) {}
-  copy(): NoteLines {
-    const copy = new NoteLines(this.keepsWidths)
-    copy.code = this.code.copy()
-    copy.within = this.within?.copy() ?? null
-    copy.quoted = this.quoted
-    copy.inside = this.inside
-    copy.block = this.block
-    return copy
+  constructor(
+    private readonly lastPercent: () => number,
+    at = 0,
+    private readonly keepsWidths = false,
+  ) {
+    this.at = at
+  }
+  goingOn(lastPercent: () => number): NoteLines | null {
+    if (this.leaned && lastPercent() >= this.leaned.on !== this.leaned.closed) return null
+    const twin = new NoteLines(lastPercent, this.at, this.keepsWidths)
+    twin.code = this.code.copy()
+    twin.within = this.within?.copy() ?? null
+    twin.quoted = this.quoted
+    twin.leaned = this.leaned
+    twin.inside = this.inside
+    twin.block = this.block
+    return twin
   }
   get standing(): string {
     return `${this.inside ?? ''} ${this.inside ? this.quoted : ''} ${this.code.standing}`
@@ -122,11 +139,12 @@ export class NoteLines {
     return this.block || this.reader.holds
   }
   line(line: string): CodeLine {
+    this.at += line.length + 1
     this.shown = line
     this.hidden = this.within !== null
     if (this.within) {
       const kind = this.within.line(line)
-      const { text, inside } = stripLine(line, this.inside, this.keepsWidths)
+      const { text, inside } = this.stripped(line)
       this.shown = keptInQuote(line, text, this.quoted)
       this.code.line(this.shown)
       this.inside = inside
@@ -144,7 +162,7 @@ export class NoteLines {
       this.shown = line.slice(0, opens) + stripLine(line.slice(opens), null).text
       return kind
     }
-    const { text, inside } = stripLine(line, this.inside, this.keepsWidths)
+    const { text, inside } = this.stripped(line)
     if (text === line) return kind
     this.shown = text
     this.hidden = text.trim() === ''
@@ -158,9 +176,20 @@ export class NoteLines {
     const drawn = this.code.line(text)
     return inside === null ? drawn : kind
   }
+  private stripped(line: string) {
+    return stripLine(line, this.inside, this.keepsWidths, undefined, () => {
+      const closed = this.lastPercent() >= this.at
+      this.leaned = { on: this.at, closed }
+      return closed
+    })
+  }
+}
+export function lastPercentOf(text: string): () => number {
+  let at: number | null = null
+  return () => (at ??= text.lastIndexOf('%%'))
 }
 function strippedLines(source: string, keepsWidths = false): string[] {
-  const reader = new NoteLines(keepsWidths)
+  const reader = new NoteLines(lastPercentOf(source), 0, keepsWidths)
   return source.split('\n').map((line) => {
     reader.line(line)
     return reader.shown

@@ -1,4 +1,4 @@
-import { NoteLines, stripLine } from './comments'
+import { lastPercentOf, NoteLines, stripLine } from './comments'
 import { CODE, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { columnOf, indentOf, isHeading, offsetAt } from './lead'
@@ -426,41 +426,42 @@ export function rowsOf(text: string): Row[] {
   const matter = frontMatterBlock(text)
   const wordsAt = matter ? matter.close + 1 : 0
   const rows: Row[] = []
-  const reader = new NoteLines()
+  let reader: NoteLines | null = null
   let run: CodeRun | null = null
   let holding = -1
   let from = 0
   for (const [line, words] of text.split('\n').entries()) {
     const matters = from < wordsAt
-    const { fence } = reader.reader
-    const kind = matters ? WORDS : reader.line(words)
-    const code = reader.reader
+    if (!matters) reader ??= new NoteLines(lastPercentOf(text), from)
+    const fence = reader?.reader.fence ?? null
+    const kind = reader?.line(words) ?? WORDS
+    const code = reader?.reader
     if (kind === WORDS) run = null
     else if (kind === OPENS || !run || run.ended)
       run = { first: line, fenced: kind === OPENS, ended: false, closed: false }
-    if (run && kind === CODE && fence !== null && code.fence === null) {
+    if (run && kind === CODE && fence !== null && code?.fence === null) {
       run.ended = true
       run.closed = code.closedFence
     }
     rows.push({
       text: words,
-      shown: matters ? words : reader.shown,
+      shown: reader?.shown ?? words,
       from,
       line,
       matter: matters,
       code: run,
       goesOn: run !== null && words.trim() !== '',
-      fenceName: run && code.closedName,
+      fenceName: run && (code?.closedName ?? null),
       held: null,
-      hidden: reader.hidden,
-      quoted: code.quoted,
-      listWidth: code.listWidth,
+      hidden: reader?.hidden ?? false,
+      quoted: code?.quoted ?? false,
+      listWidth: code?.listWidth ?? 0,
     })
     for (let up = line - 1; rows[line]?.goesOn && rows[up]?.code === run && !rows[up]?.goesOn; up--) {
       const above = rows[up]
       if (above) above.goesOn = true
     }
-    if (reader.holds) {
+    if (reader?.holds) {
       if (holding === -1) holding = line
     } else if (holding !== -1) {
       const held = { first: holding, last: line }

@@ -347,7 +347,7 @@
   ],
   [
     "Odd.md",
-    "%%\n```\n%%\n\n# Head\n\nSee [[Below]] #below\n\n#\n\n<pre>\n~~~\n</pre>\n- [ ] do\n\n# Last\n",
+    "%%\n```\n%%\n\n# Head\n\nSee [[Below]] #below\n\n#\n\n<pre>\n~~~\n</pre>\n- [ ] do\n\nUp 50%% now\n\n# Last\n",
     {
       "name": "Odd",
       "headings": ["Head", "Last"],

@@ -188,12 +188,12 @@ impl NoteLines {
     fn reader(&self) -> &CodeBlocks {
         self.within.as_ref().unwrap_or(&self.code)
     }
-    fn line<'a>(&mut self, line: &'a str) -> (CodeLine, Cow<'a, str>) {
+    fn line<'a>(&mut self, line: &'a str, closed_below: bool) -> (CodeLine, Cow<'a, str>) {
         static LEAD: Written = Written::new(|| written(r"^(?:[ \t]*>)+"));
         let lead = || LEAD.find(line).map_or("", |one| one.as_str());
         if let Some(within) = self.within.as_mut() {
             let kind = within.line(line);
-            let mut shown = without_comments(line, &mut self.inside);
+            let mut shown = without_comments(line, &mut self.inside, closed_below);
             let marks = |one: &str| one.replace([' ', '\t'], "");
             if !self.quoted.is_empty()
                 && !shown.starts_with(&self.quoted)
@@ -216,7 +216,7 @@ impl NoteLines {
         if kind != CodeLine::Words {
             return (kind, Cow::Borrowed(line));
         }
-        let shown = without_comments(line, &mut self.inside);
+        let shown = without_comments(line, &mut self.inside, closed_below);
         let raw = std::mem::replace(&mut self.code, before);
         let drawn = self.code.line(&shown);
         if self.inside.is_none() {
@@ -228,8 +228,18 @@ impl NoteLines {
         (kind, Cow::Owned(shown))
     }
 }
-pub(crate) fn without_comments(line: &str, inside: &mut Option<&'static str>) -> String {
+pub(crate) fn without_comments(
+    line: &str,
+    inside: &mut Option<&'static str>,
+    closed_below: bool,
+) -> String {
     static NEXT: Written = Written::new(|| written(r"\\.|`+|<!--|%%"));
+    static HOLDERS: Written = Written::new(|| {
+        written(concat!(
+            r"^(?:[ \t]*(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]+|$)",
+            r"(?:\[[ xX]\][ \t]+)?))*[ \t]*",
+        ))
+    });
     let mut shown = String::new();
     let mut rest = line;
     loop {
@@ -245,11 +255,18 @@ pub(crate) fn without_comments(line: &str, inside: &mut Option<&'static str>) ->
         };
         let mark = next.as_str();
         let (before, after) = rest.split_once(mark).unwrap_or_default();
+        let at = line.len() - rest.len() + before.len();
         shown.push_str(before);
         rest = after;
         match mark {
             "<!--" => *inside = Some("-->"),
-            "%%" => *inside = Some("%%"),
+            "%%" if closed_below
+                || after.contains("%%")
+                || HOLDERS.find(line).is_some_and(|one| one.end() == at) =>
+            {
+                *inside = Some("%%");
+            }
+            "%%" => shown.push_str(mark),
             _ => {
                 let (code, words) =
                     after.split_at_checked(code_end(mark, after)).unwrap_or_default();
@@ -290,6 +307,7 @@ impl Row<'_> {
 }
 pub(crate) fn rows(body: &str) -> Vec<Row<'_>> {
     let words_at = block(body).map_or(0, |one| one.close + 1);
+    let last_percent = body.rfind("%%");
     let mut reader = NoteLines::default();
     let mut rows: Vec<Row> = Vec::new();
     let mut holding: Option<usize> = None;
@@ -306,7 +324,7 @@ pub(crate) fn rows(body: &str) -> Vec<Row<'_>> {
             continue;
         }
         let within = reader.within.is_some();
-        let (kind, shown) = reader.line(text);
+        let (kind, shown) = reader.line(text, last_percent.is_some_and(|at| at >= next));
         let empty = |one: &str| one.trim_matches(blank).is_empty();
         rows.push(Row {
             from,
@@ -442,7 +460,7 @@ mod tests {
     fn walk(note: &str) -> String {
         let mut code = NoteLines::default();
         note.split('\n')
-            .map(|line| match code.line(line.strip_suffix('\r').unwrap_or(line)).0 {
+            .map(|line| match code.line(line.strip_suffix('\r').unwrap_or(line), false).0 {
                 CodeLine::Words => 'w',
                 CodeLine::Code => 'c',
                 CodeLine::Opens => 'o',

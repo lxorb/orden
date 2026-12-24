@@ -2,7 +2,7 @@ import { OrdenWidget } from './widget'
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { withoutBlockIds } from '@orden/markdown/links'
+import { rowsOf, withoutBlockIds } from '@orden/markdown/links'
 import { element } from '../element'
 import { headingLevel, headingText } from '../headings'
 
@@ -22,11 +22,13 @@ const NO_HEADINGS_INSIDE = new Set([
 ])
 export function headings(state: EditorState): Heading[] {
   const found: Heading[] = []
+  const rows = rowsOf(state.doc.toString())
   syntaxTree(state).iterate({
     enter: (node) => {
       const level = headingLevel(node.name)
       if (level === null) return !NO_HEADINGS_INSIDE.has(node.name)
-      const own = withoutBlockIds(state.doc.sliceString(node.from, node.to))
+      const line = state.doc.lineAt(node.from)
+      const own = withoutBlockIds(rows[line.number - 1]?.shown.slice(node.from - line.from) ?? '')
       found.push({ level, text: headingText(own), from: node.from })
       return false
     },

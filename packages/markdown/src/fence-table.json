@@ -30,6 +30,7 @@
   ["<pre>\n```\n</pre>\nwords", "wocw", []],
   ["a <!-- b\n```\nc --> d\nwords", "wocw", []],
   ["> %%\n> ```\n> %%\n> words\n\n```\ncode\n```", "wocwwocc", []],
+  ["50%% off\n```\ncode\n```\nwords", "woccw", []],
   ["```\n%%\n<!--\n$$\n```\nwords", "occccw", []],
   ["%%\n```\ncode\n``` ^a\n%%\n```\ncode\n``` ^b", "woccwocc", ["a", "b"]]
 ]
