@@ -1,5 +1,6 @@
-import { nameOf, shownName } from '../../platform/src/api'
-import { verbOf as ownName } from './chat-parts'
+import { isString, nameOf, shownName } from '../../platform/src/api'
+import { list, record } from '../../ai-providers/src/api'
+import { verbOf as bareName } from './chat-parts'
 
 const VERBS: Record<string, string> = Object.fromEntries(
   Object.entries({
@@ -24,12 +25,8 @@ const VERBS: Record<string, string> = Object.fromEntries(
     Asked: 'question ask_reader',
   }).flatMap(([verb, names]) => names.split(' ').map((name) => [name, verb])),
 )
-export const bareName: (verb: string) => string = ownName
 export function verbOf(verb: string): string | null {
   return VERBS[bareName(verb)] ?? null
-}
-export function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
 function host(url: string): string {
   try {
@@ -40,28 +37,23 @@ function host(url: string): string {
 }
 export function objectOf(args: unknown): string {
   const said = record(args)
-  for (const field of ['path', 'to', 'from', 'note', 'file']) {
-    const value = said[field]
-    if (typeof value === 'string' && value) return shownName(nameOf(value))
-  }
-  if (typeof said.url === 'string' && said.url) return host(said.url)
-  if (typeof said.query === 'string' && said.query) return `“${said.query.slice(0, 60)}”`
-  for (const field of ['title', 'name', 'description', 'text', 'command', 'message']) {
-    const value = said[field]
-    if (typeof value === 'string' && value) return value.slice(0, 60)
-  }
-  if (Array.isArray(said.questions)) {
-    const headers = said.questions.map((one) => record(one).header).filter((one) => typeof one === 'string')
-    return headers.join(', ').slice(0, 60)
-  }
-  return ''
+  const first = (fields: string[]) =>
+    fields.map((one) => said[one]).find((one): one is string => !!one && isString(one))
+  const file = first(['path', 'to', 'from', 'note', 'file'])
+  if (file) return shownName(nameOf(file))
+  if (isString(said.url) && said.url) return host(said.url)
+  if (isString(said.query) && said.query) return `“${said.query.slice(0, 60)}”`
+  const headers = list(said.questions).map((one) => record(one).header)
+  const words =
+    first(['title', 'name', 'description', 'text', 'command', 'message']) ?? headers.filter(isString).join(', ')
+  return words.slice(0, 60)
 }
 export function answerIn(args: unknown, said: string): string {
   const { message } = record(args)
-  if (typeof message !== 'string') return said
+  if (!isString(message)) return said
   try {
     const { answer, dismissed } = record(JSON.parse(said))
-    if (typeof answer === 'string') return `${message}\n${answer}`
+    if (isString(answer)) return `${message}\n${answer}`
     return dismissed === true ? `${message}\nDismissed` : message
   } catch {
     return `${message}\n${said}`

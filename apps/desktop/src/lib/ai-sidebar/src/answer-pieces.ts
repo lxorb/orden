@@ -1,3 +1,5 @@
+import { scrollerOf } from '../../windows/src/api'
+
 const AT_ONCE = 40_000
 const PIECE = 6_000
 const AT_A_STEP = 2
@@ -9,12 +11,6 @@ interface Drawing {
 }
 const drawings = new Set<Drawing>()
 let going = false
-function scrollerOf(node: Element): Element | null {
-  for (let at = node.parentElement; at; at = at.parentElement) {
-    if (/(auto|scroll)/.test(getComputedStyle(at).overflowY)) return at
-  }
-  return null
-}
 function piecesOf(nodes: readonly Node[], most = PIECE): Node[][] {
   const pieces: Node[][] = []
   let piece: Node[] = []

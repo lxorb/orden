@@ -41,14 +41,11 @@
   const showWork = $derived(working || chat.unfolded)
   const worked = $derived(turn.took ? `Worked for ${lasted(turn.took, region())}` : 'Worked')
   const pictures = new SvelteSet<string>()
-  const cited = $derived.by(() => {
-    const out: Source[] = []
-    for (const n of citedIn(words, sources.length)) {
-      const one = sources[n - 1]
-      if (one && !out.some((other) => other.path === one.path)) out.push(one)
-    }
-    return out
-  })
+  const cited = $derived(
+    citedIn(words, sources.length)
+      .flatMap((n) => sources[n - 1] ?? [])
+      .filter((one, at, all) => all.findIndex((other) => other.path === one.path) === at),
+  )
   async function openAt(source: Source, press: MouseEvent) {
     const root = chat.root
     if (!root) return
@@ -75,7 +72,6 @@
     if (!view || view.state.readOnly) return
     later(view, undefined, true)((state) => typedOver(state, inserted(), 'input.paste'))
   }
-  const saveAsNote = () => chat.noteFrom(asNote)
   const copied = new Copied()
   function againMenu(event: MouseEvent) {
     const provider = chat.provider
@@ -93,7 +89,7 @@
   }
   function moreMenu(event: MouseEvent) {
     menu.show(event, [
-      ...(answered ? [{ label: 'Save as a note', icon: FileDown, run: () => void saveAsNote() }] : []),
+      ...(answered ? [{ label: 'Save as a note', icon: FileDown, run: () => void chat.noteFrom(asNote) }] : []),
       { label: 'Branch', icon: GitBranch, run: () => chat.branch(undefined, turn.id) },
     ])
   }

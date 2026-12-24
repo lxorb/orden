@@ -1,6 +1,6 @@
 import type { Effort } from '../../ai-providers/src/api'
 
-const EFFORTS: Record<Effort, string> = {
+export const EFFORT_WORDS: Record<Effort, string> = {
   auto: 'Auto',
   off: 'Off',
   minimal: 'Minimal',
@@ -9,7 +9,4 @@ const EFFORTS: Record<Effort, string> = {
   high: 'High',
   xhigh: 'Extra',
   max: 'Max',
-}
-export function effortWord(effort: Effort): string {
-  return EFFORTS[effort]
 }

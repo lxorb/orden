@@ -5,7 +5,7 @@ import { applied } from '@orden/scan/search/replace'
 import { insideSpace, notePath } from '../../../platform/src/api'
 import { protection } from '../../../protect/src/api'
 import { spaceNamed, verbOf } from '../chat-parts'
-import { record } from '../verbs'
+import { record } from '../../../ai-providers/src/api'
 
 export type Words = (path: string) => Promise<string | null>
 export interface Preview {

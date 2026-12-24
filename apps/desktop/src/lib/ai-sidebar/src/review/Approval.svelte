@@ -1,10 +1,10 @@
 <script lang="ts">
   import { AskCard } from '../../../chat-kit/src/api'
-  import { alwaysOffered, crateAnswers } from '../chat-parts'
+  import { alwaysOffered, crateAnswers, verbOf } from '../chat-parts'
   import type { Part, Thread } from '../../../ai-providers/src/api'
   import { workspace } from '../../../workspace/src/api'
   import Asked from './Asked.svelte'
-  import { bareName, objectOf } from '../verbs'
+  import { objectOf } from '../verbs'
   import { shortcuts } from '../../../shortcuts/src/api'
 
   const {
@@ -18,7 +18,7 @@
   const root = $derived(workspace.spaces.find((one) => one.id === thread?.space)?.root ?? null)
   const asks = $derived.by(() => {
     const said = part.result?.asks?.trim()
-    if (!said) return `${bareName(part.verb)} ${objectOf(part.args)}`.trim()
+    if (!said) return `${verbOf(part.verb)} ${objectOf(part.args)}`.trim()
     return root ? said.split(`${root.replace(/[\\/]+$/, '')}/`).join('') : said
   })
   async function answer(allow: boolean, always = false) {

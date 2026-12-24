@@ -4,11 +4,11 @@
   import type { Part } from '../../ai-providers/src/api'
   import Waiting from './review/Waiting.svelte'
   import { latestAsked } from './review/asked-keys'
-  import { chat, outsideTool, seconds } from './chat-parts'
+  import { chat, outsideTool, seconds, verbOf as bareName } from './chat-parts'
   import { eased } from './motion'
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
-  import { answerIn, bareName, helperOf, objectOf, verbOf } from './verbs'
+  import { answerIn, helperOf, objectOf, verbOf } from './verbs'
   import { Attached } from '../../chat-kit/src/api'
   import { enlarge, pictureSrc } from './enlarge'
 
@@ -16,15 +16,13 @@
   const { part, live = false }: { part: Row; live?: boolean } = $props()
   let opened = $state(false)
   const open = $derived(opened || chat.unfolded)
-  const outside = $derived(part.kind === 'tool' ? outsideTool(part.verb) : null)
-  const verb = $derived.by(() => {
-    if (part.kind === 'thinking') return 'Thought'
-    return outside?.tool ?? verbOf(part.verb) ?? bareName(part.verb)
-  })
-  const object = $derived(part.kind === 'thinking' ? (part.ms ? seconds(part.ms, region()) : '') : objectOf(part.args))
-  const going = $derived(live && (part.kind === 'thinking' ? !part.ms : part.state === 'running'))
-  const helper = $derived(part.kind === 'tool' ? helperOf(part) : null)
-  const command = $derived(part.kind === 'tool' && verbOf(part.verb) === 'Ran')
+  const tool = $derived(part.kind === 'tool' ? part : null)
+  const outside = $derived(tool && outsideTool(tool.verb))
+  const verb = $derived(tool ? (outside?.tool ?? verbOf(tool.verb) ?? bareName(tool.verb)) : 'Thought')
+  const object = $derived(part.kind === 'tool' ? objectOf(part.args) : part.ms ? seconds(part.ms, region()) : '')
+  const going = $derived(live && (part.kind === 'tool' ? part.state === 'running' : !part.ms))
+  const helper = $derived(tool && helperOf(tool))
+  const command = $derived(!!tool && verbOf(tool.verb) === 'Ran')
   const detail = $derived.by(() => {
     if (part.kind === 'thinking') return part.text.trim()
     const said = part.result?.text.trim() ?? ''
@@ -33,11 +31,9 @@
     const args = JSON.stringify(part.args ?? {}, null, 2)
     return said ? `${args}\n\n${said}` : args
   })
-  const shots = $derived(
-    part.kind === 'tool' ? (part.result?.images ?? []).map((one) => ({ label: 'Picture', src: pictureSrc(one) })) : [],
-  )
+  const shots = $derived((tool?.result?.images ?? []).map((one) => ({ label: 'Picture', src: pictureSrc(one) })))
   async function press() {
-    const change = part.kind === 'tool' ? part.change : undefined
+    const change = tool?.change
     const root = chat.root
     if (change && root) await workspace.open(insideSpace(root, change.path))
     else opened = !opened
@@ -51,14 +47,14 @@
     server={outside?.server}
     {open}
     {going}
-    failed={part.kind === 'tool' && part.state === 'error'}
+    failed={tool?.state === 'error'}
     code={command}
-    change={part.kind === 'tool' ? part.change : undefined}
+    change={tool?.change}
     onpress={() => void press()}
   />
-  {#if part.kind === 'tool' && part.state === 'asking' && part.result?.approval}
+  {#if tool?.state === 'asking' && tool.result?.approval}
     <div class="approval">
-      <Waiting {part} thread={chat.thread} keyed={part.result.approval === latestAsked(chat.turns)} />
+      <Waiting part={tool} thread={chat.thread} keyed={tool.result.approval === latestAsked(chat.turns)} />
     </div>
   {/if}
   {#if helper && (open || going)}

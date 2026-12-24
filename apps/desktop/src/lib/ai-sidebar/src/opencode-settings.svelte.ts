@@ -1,5 +1,5 @@
 import { type OpenCodeGroup, type SettingField, type SettingOption, unawaited } from '@orden/contracts'
-import { modes, type OpenCodeConfig } from '../../modes/src/api'
+import { modes } from '../../modes/src/api'
 import {
   type Agent,
   type AuthMethod,
@@ -183,7 +183,7 @@ class Settings {
     const last = parts.at(-1) ?? path
     if (value === undefined || value === '') Reflect.deleteProperty(at, last)
     else at[last] = value
-    modes.set('opencode', next as OpenCodeConfig)
+    modes.set('opencode', next)
     void reconfigureOpenCode(modes.opencode).catch(() => undefined)
   }
   private field(path: string, schema: Schema): SettingField | null {

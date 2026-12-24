@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { answerIn, bareName, helperOf, objectOf, verbOf } from './verbs'
+import { verbOf as bareName } from './chat-parts'
+import { answerIn, helperOf, objectOf, verbOf } from './verbs'
 
 describe('a tool row', () => {
   test('says Orden’s tools with a verb, whichever road called them', () => {

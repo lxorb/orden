@@ -13,7 +13,7 @@
   import Mark from './Mark.svelte'
   import { rise } from './motion'
   import { CARET } from './paths'
-  import { effortWord } from './words'
+  import { EFFORT_WORDS } from './words'
   import { opencodeOn } from '../../gates/src/api'
 
   const here = hostHere()
@@ -62,7 +62,7 @@
   const label = $derived.by((): string[] => {
     if (!head) return []
     const name = [model?.name, head.model, provider?.name].find(Boolean) ?? ''
-    return head.effort === 'auto' ? [name] : [name, effortWord(head.effort)]
+    return head.effort === 'auto' ? [name] : [name, EFFORT_WORDS[head.effort]]
   })
   $effect(() => {
     if (!open) return
@@ -205,7 +205,7 @@
                 role="radio"
                 class:on={level === head.effort}
                 aria-checked={level === head.effort}
-                onclick={() => chat.setEffort(level)}>{effortWord(level)}</button
+                onclick={() => chat.setEffort(level)}>{EFFORT_WORDS[level]}</button
               >
             {/each}
           </div>

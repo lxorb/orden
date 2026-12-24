@@ -20,8 +20,10 @@
   }
   const { html, live = false, onfollow, onmenu, onpicture }: Props = $props()
   const waiting = $derived(mathsWaiting(html))
+  const under = (event: MouseEvent, what: string) =>
+    (event.target as Element | null)?.closest<HTMLElement>(what) ?? null
   function copied(event: MouseEvent): boolean {
-    const button = (event.target as Element | null)?.closest<HTMLElement>('[data-copy]')
+    const button = under(event, '[data-copy]')
     const code = button?.closest('.code')?.querySelector('pre')?.textContent
     if (!button || code === undefined) return false
     void copyText(code)
@@ -30,11 +32,9 @@
     return true
   }
   function picture(event: MouseEvent): boolean {
-    const button = (event.target as Element | null)?.closest<HTMLElement>('[data-picture]')
-    const src = button?.dataset.picture
-    if (!button || !src) return false
-    onpicture?.(src)
-    return true
+    const src = under(event, '[data-picture]')?.dataset.picture
+    if (src) onpicture?.(src)
+    return !!src
   }
   function enlarged(event: MouseEvent): boolean {
     if (!enlargedFrom(event.target)) return false
@@ -42,15 +42,19 @@
     return true
   }
   function footnote(event: MouseEvent): boolean {
-    const anchor = (event.target as Element | null)?.closest('a')
+    const anchor = under(event, 'a')
     const href = anchor?.getAttribute('href') ?? ''
     if (!anchor || !/^#fn(?:ref)?-/.test(href)) return false
     event.preventDefault()
-    const words = anchor.closest('.words')
     const id = decodeURIComponent(href.slice(1))
-    const there = [...(words?.querySelectorAll('[id]') ?? [])].find((one) => one.id === id)
+    const there = [...(anchor.closest('.words')?.querySelectorAll('[id]') ?? [])].find((one) => one.id === id)
     there?.scrollIntoView({ block: 'nearest' })
     return true
+  }
+  function draw(node: HTMLElement) {
+    if (!live) return drawInPieces(node, html)
+    patchHtml(node, html, dur(FADE))
+    return undefined
   }
   function press(event: MouseEvent) {
     if (copied(event) || picture(event) || enlarged(event) || footnote(event)) return
@@ -58,29 +62,17 @@
   }
 </script>
 
-{#if live}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div
-    class="words orden-write orden-answer live"
-    dir="auto"
-    class:waiting
-    onclick={press}
-    onauxclick={(event) => onfollow?.(event)}
-    oncontextmenu={onmenu}
-    {@attach (node: HTMLDivElement) => patchHtml(node, html, dur(FADE))}
-  ></div>
-{:else}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div
-    class="words orden-write orden-answer"
-    dir="auto"
-    class:waiting
-    onclick={press}
-    onauxclick={(event) => onfollow?.(event)}
-    oncontextmenu={onmenu}
-    {@attach (node: HTMLDivElement) => drawInPieces(node, html)}
-  ></div>
-{/if}
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div
+  class="words orden-write orden-answer"
+  dir="auto"
+  class:live
+  class:waiting
+  onclick={press}
+  onauxclick={(event) => onfollow?.(event)}
+  oncontextmenu={onmenu}
+  {@attach draw}
+></div>
 
 <style>
   .live :global(.fresh-words) {
@@ -89,11 +81,6 @@
   @keyframes -global-fresh-words {
     from {
       opacity: 0;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .live :global(.fresh-words) {
-      animation: none;
     }
   }
   .words:global(:is(#write, .orden-write)) {
@@ -253,6 +240,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .live :global(.fresh-words),
     .live > :global(:last-child)::after {
       animation: none;
     }
