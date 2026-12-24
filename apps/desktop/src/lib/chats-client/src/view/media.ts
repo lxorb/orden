@@ -4,7 +4,7 @@ import { WAVE_BARS } from '@orden/chats/limits'
 const GALLERY_MOST = 6
 export const PICTURE_TALLEST = 400
 export const PICTURE_WIDEST = 480
-export function isPicture(file: FileRef): boolean {
+function isPicture(file: FileRef): boolean {
   return file.type.startsWith('image/')
 }
 export function isVideo(file: FileRef): boolean {

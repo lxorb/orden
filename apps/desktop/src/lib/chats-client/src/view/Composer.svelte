@@ -19,28 +19,17 @@
   import { laterTime, scheduledRows, whenRows } from './later-menu'
   import MentionMenu from './MentionMenu.svelte'
   import NoteReach from './NoteReach.svelte'
-  import { faceOf, nameOf } from './people'
   import Recorder from './Recorder.svelte'
-  import { tip } from './tips.svelte'
+  import { boxOf, tip } from './tips.svelte'
   import { fileUrl } from './urls.svelte'
 
   const {
     page,
-    space,
     path,
     parent,
     onrows,
     onescape,
-    onpicker,
-  }: {
-    page: ChatPage
-    space: string | null
-    path: string | null
-    parent?: string
-    onrows?: () => void
-    onescape?: () => void
-    onpicker: (from: HTMLElement, insert: (emoji: string) => void) => void
-  } = $props()
+  }: { page: ChatPage; path: string | null; parent?: string; onrows?: () => void; onescape?: () => void } = $props()
   const draftKey = $derived(draftKeyOf(page.id, parent))
   const doing = $derived(parent ? null : page.doing)
   const quoted = $derived(doing?.t === 'quote' ? doing.message : null)
@@ -164,7 +153,7 @@
     if (kit && editor && index) kit.setNoteIndex(editor, index)
   })
   $effect(() => {
-    if (quoted) untrack(focus)
+    if (doing?.t === 'quote') untrack(focus)
   })
   function text(): string {
     return editor ? editor.state.doc.toString() : firstWords.replace(/\n$/, '')
@@ -378,7 +367,7 @@
 
 <div class="composer" onkeydowncapture={onKey} onpastecapture={onPaste}>
   {#if mention && choices.length}
-    <MentionMenu {choices} lit={lit.at} members={page.members} {space} onpick={pick} />
+    <MentionMenu {page} {choices} lit={lit.at} onpick={pick} />
   {/if}
 
   {#snippet about(glyph: 'quote' | 'clock', title: string, words: string, cancel: () => void)}
@@ -389,19 +378,14 @@
     </div>
   {/snippet}
   {#if quoted}
-    {@render about(
-      'quote',
-      nameOf(quoted.author, page.members, space),
-      quoted.body.split('\n')[0] ?? '',
-      () => (page.doing = null),
-    )}
+    {@render about('quote', page.nameOf(quoted.author), quoted.body.split('\n')[0] ?? '', () => (page.doing = null))}
   {:else if rewriting}
     {@const { held } = rewriting}
     {@render about('clock', 'Editing scheduled message', laterTime(held.sendAt), () => page.stopRewriting(held))}
   {/if}
 
   {#if dropped && !parent}
-    <NoteReach chat={page.id} path={dropped} members={page.members} {space} />
+    <NoteReach {page} path={dropped} />
   {/if}
 
   {#if attachments.list.length}
@@ -473,7 +457,8 @@
         class="tool orden-glyph"
         aria-label="Emoji"
         use:tip={() => 'Emoji'}
-        onclick={(event) => onpicker(event.currentTarget, insert)}><Glyph name="smile" /></button
+        onclick={(event) => (page.picking = { at: boxOf(event.currentTarget), pick: insert })}
+        ><Glyph name="smile" /></button
       >
       {#if empty && !attachments.list.length && !quoted && !rewriting}
         <button
@@ -531,9 +516,9 @@
       </button>
     {/if}
     {#if typing.length}
-      <span class="typing" aria-label={typing.map((one) => nameOf(one.who, page.members, space)).join(', ')}>
+      <span class="typing" aria-label={typing.map((one) => page.nameOf(one.who)).join(', ')}>
         {#each typing.slice(0, 3) as one (one.who)}
-          <Avatar face={faceOf(one.who, page.members, space)} size={16} />
+          <Avatar face={page.faceOf(one.who)} size={16} />
         {/each}
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </span>

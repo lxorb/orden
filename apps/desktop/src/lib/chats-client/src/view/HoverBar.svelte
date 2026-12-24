@@ -2,28 +2,17 @@
   import type { Message } from '@orden/chats'
   import { dur, fade } from '../../../platform/src/api'
   import { Glyph } from '../../../chat-kit/src/api'
+  import type { ChatPage } from './chat.svelte'
+  import { forward } from './forward'
   import { quickReactions } from './quick-reactions.svelte'
-  import { tip } from './tips.svelte'
+  import { boxOf, tip } from './tips.svelte'
 
   const {
+    page,
     message,
     top,
-    canPost,
-    onreact,
-    onpicker,
-    onreply,
-    onforward,
     onmenu,
-  }: {
-    message: Message
-    top: number
-    canPost: boolean
-    onreact: (emoji: string) => void
-    onpicker: (from: HTMLElement) => void
-    onreply: () => void
-    onforward: () => void
-    onmenu: (event: MouseEvent) => void
-  } = $props()
+  }: { page: ChatPage; message: Message; top: number; onmenu: (event: MouseEvent, message: Message) => void } = $props()
   const quick = $derived(quickReactions.first(3))
 </script>
 
@@ -34,14 +23,14 @@
   aria-label={message.body.slice(0, 40)}
   transition:fade={{ duration: dur(100) }}
 >
-  {#if canPost}
+  {#if page.canPost}
     {#each quick as emoji (emoji)}
       <button
         type="button"
         class="one emoji"
         aria-label={`React with ${emoji}`}
         use:tip={() => `React with ${emoji}`}
-        onclick={() => onreact(emoji)}>{emoji}</button
+        onclick={() => page.react(message, emoji)}>{emoji}</button
       >
     {/each}
     <button
@@ -49,16 +38,20 @@
       class="one"
       aria-label="Add reaction"
       use:tip={() => 'Add reaction'}
-      onclick={(event) => onpicker(event.currentTarget)}><Glyph name="react" /></button
+      onclick={(event) => page.pickReaction(message, boxOf(event.currentTarget))}><Glyph name="react" /></button
     >
-    <button type="button" class="one" aria-label="Reply" use:tip={() => 'Reply'} onclick={onreply}
+    <button type="button" class="one" aria-label="Reply" use:tip={() => 'Reply'} onclick={() => page.reply(message.id)}
       ><Glyph name="reply" /></button
     >
   {/if}
-  <button type="button" class="one" aria-label="Forward" use:tip={() => 'Forward'} onclick={onforward}
-    ><Glyph name="forward" /></button
+  <button
+    type="button"
+    class="one"
+    aria-label="Forward"
+    use:tip={() => 'Forward'}
+    onclick={() => void forward(page, message)}><Glyph name="forward" /></button
   >
-  <button type="button" class="one" aria-label="More" use:tip={() => 'More'} onclick={(event) => onmenu(event)}
+  <button type="button" class="one" aria-label="More" use:tip={() => 'More'} onclick={(event) => onmenu(event, message)}
     ><Glyph name="more" /></button
   >
 </div>

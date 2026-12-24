@@ -4,19 +4,17 @@
   import { cubicOut } from 'svelte/easing'
   import { dur, fly } from '../../../platform/src/api'
   import { Avatar } from '../../../faces/src/api'
-  import { faceOf, nameOf } from './people'
+  import type { ChatPage } from './chat.svelte'
 
   const {
+    page,
     choices,
     lit,
-    members,
-    space,
     onpick,
   }: {
+    page: ChatPage
     choices: (Member | Special)[]
     lit: number
-    members: readonly Member[]
-    space: string | null
     onpick: (choice: Member | Special) => void
   } = $props()
   const rows = $derived(
@@ -45,8 +43,8 @@
       }}
     >
       {#if row.member}
-        <span class="orden-row-mark"><Avatar face={faceOf(row.member.who, members, space)} size={20} /></span>
-        <span class="orden-row-label">{nameOf(row.member.who, members, space)}</span>
+        <span class="orden-row-mark"><Avatar face={page.faceOf(row.member.who)} size={20} /></span>
+        <span class="orden-row-label">{page.nameOf(row.member.who)}</span>
         {#if row.member.nick && row.member.nick !== row.member.name}
           <span class="orden-row-meta">{row.member.name}</span>
         {/if}

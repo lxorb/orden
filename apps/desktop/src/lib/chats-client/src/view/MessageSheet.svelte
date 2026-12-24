@@ -1,29 +1,28 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
   import { emojiRecent } from '../../../emoji/src/api'
+  import type { Box } from '../../../chat-kit/src/api'
   import { BottomSheet, SheetRows } from '../../../ui-controls/src/api'
-  import { DIVIDER, menu, type MenuEntry, type MenuItem, trim } from '../../../ui-kit/src/api'
+  import { DIVIDER, menu, type MenuItem, trim, viewport } from '../../../ui-kit/src/api'
   import { firstLine } from './body'
   import type { ChatPage } from './chat.svelte'
-  import { TILED } from './message-menu'
-  import { nameOf } from './people'
+  import { messageMenu, TILED } from './message-menu'
   import { quickReactions } from './quick-reactions.svelte'
+  import { boxOf } from './tips.svelte'
 
-  const {
-    page,
-    message,
-    rows,
-    canReact,
-    onmore,
-    onclose,
-  }: {
-    page: ChatPage
-    message: Message | null
-    rows: MenuEntry[]
-    canReact: boolean
-    onmore: () => void
-    onclose: () => void
-  } = $props()
+  const { page, answer }: { page: ChatPage; answer?: () => void } = $props()
+  let held = $state.raw<{ message: Message; at: Box } | null>(null)
+  const message = $derived(held?.message ?? null)
+  const rows = $derived(message ? messageMenu(page, message, { answer, touch: true }) : [])
+  export function show(event: MouseEvent, message: Message): void {
+    if (!viewport.touch) {
+      menu.show(event, messageMenu(page, message, { answer }))
+      return
+    }
+    event.preventDefault()
+    if (!message.deleted) held = { message, at: boxOf(event.currentTarget as Element) }
+  }
+  const close = () => (held = null)
   const QUICK_SHOWN = 5
   let across = $state(0)
   const fits = $derived(across ? Math.max(3, Math.floor((across + 8) / 56) - 1) : QUICK_SHOWN)
@@ -31,7 +30,7 @@
   const tiles = $derived(rows.filter((row): row is MenuItem => row !== DIVIDER && TILED.includes(row.label)))
   const shown = $derived(trim(rows.filter((row) => row === DIVIDER || !TILED.includes(row.label))))
   function picked(row: MenuItem) {
-    onclose()
+    close()
     if (row.more) void row.more().then((next) => menu.show(new MouseEvent('contextmenu'), next, { title: row.label }))
     else row.run()
   }
@@ -40,17 +39,21 @@
     if (!message) return
     emojiRecent.add(emoji)
     page.react(message, emoji)
-    onclose()
+    close()
+  }
+  function more() {
+    if (held) page.pickReaction(held.message, held.at)
+    close()
   }
 </script>
 
-<BottomSheet open={message !== null} label="Message" {onclose}>
+<BottomSheet open={message !== null} label="Message" onclose={close}>
   {#if message}
     <p class="said">
-      <strong>{nameOf(message.author, page.members, page.entry?.space ?? null)}</strong>
+      <strong>{page.nameOf(message.author)}</strong>
       <span>{firstLine(message.body)}</span>
     </p>
-    {#if canReact}
+    {#if page.canPost}
       <div class="quick" role="group" aria-label="React" data-message-reactions bind:clientWidth={across}>
         {#each quick as emoji (emoji)}
           <button
@@ -62,9 +65,7 @@
             onclick={() => react(emoji)}>{emoji}</button
           >
         {/each}
-        <button type="button" class="emoji more" aria-label="More reactions" data-message-more onclick={onmore}
-          >+</button
-        >
+        <button type="button" class="emoji more" aria-label="More reactions" data-message-more onclick={more}>+</button>
       </div>
     {/if}
     <div data-message-sheet>

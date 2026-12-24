@@ -24,7 +24,7 @@ test('sending puts the reader at the end, with the newest messages, wherever the
   expect(page.place).toBe('end')
   expect(latest).toHaveBeenCalledOnce()
   await vi.waitFor(() => expect(page.messages.at(-1)?.body).toBe('at the end'))
-  expect(page.after).toBe(false)
+  expect(page.view.atEnd).toBe(true)
   page.close()
 })
 test('a jump to a message of the chat takes away replies that cover it, and leaves replies beside it (lxorb/orden-issues#2560)', async () => {

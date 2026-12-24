@@ -4,21 +4,20 @@
   import { localDate, localNumber } from '../../../platform/src/api'
   import type { ChatPage } from './chat.svelte'
   import { Glyph } from '../../../chat-kit/src/api'
-  import { nameOf } from './people'
   import { tip } from './tips.svelte'
 
-  const { message, page, space, canVote }: { message: Shown; page: ChatPage; space: string | null; canVote: boolean } =
-    $props()
+  const { message, page }: { message: Shown; page: ChatPage } = $props()
   const poll = $derived(message.poll)
   const ended = $derived(poll?.ends !== undefined && poll.ends <= Date.now())
-  const closable = $derived(!ended && canVote && message.author === page.me && !message.sending)
+  const open = $derived(!ended && page.canPost)
+  const closable = $derived(open && message.author === page.me && !message.sending)
   const voters = $derived(Object.entries(poll?.votes ?? {}) as [Who, number[]][])
   const mine = $derived(page.me ? (poll?.votes[page.me] ?? []) : [])
   const counts = $derived((poll?.answers ?? []).map((_, index) => voters.filter(([, chose]) => chose.includes(index))))
   const tally = $derived(counts.map((one) => one.length))
   const most = $derived(tally.reduce((high, one) => Math.max(high, one), 1))
   function choose(index: number) {
-    if (!poll || ended || !canVote) return
+    if (!poll || !open) return
     const has = mine.includes(index)
     const next = poll.several
       ? has
@@ -40,9 +39,9 @@
         type="button"
         class="answer orden-row"
         class:is-on={mine.includes(index)}
-        disabled={ended || !canVote}
+        disabled={!open}
         aria-pressed={mine.includes(index)}
-        use:tip={() => who.map(([one]) => nameOf(one, page.members, space)).join(', ')}
+        use:tip={() => who.map(([one]) => page.nameOf(one)).join(', ')}
         onclick={() => choose(index)}
       >
         <span class="fill" style:width="{((tally[index] ?? 0) / most) * 100}%"></span>

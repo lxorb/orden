@@ -4,7 +4,6 @@ import { quoteOf } from '../sent-words'
 import type { ChatEntry } from '../shapes'
 import type { ChatPage } from './chat.svelte'
 import { host } from './host'
-import { nameOf } from './people'
 import { store } from './source.svelte'
 
 function forwardTargets(list: readonly ChatEntry[]): ChatEntry[] {
@@ -23,7 +22,6 @@ export async function forward(page: ChatPage, message: Message): Promise<void> {
     options: targets.map((one) => ({ id: one.id, label: `#${one.name ?? 'Chat'}` })),
   })
   if (!chosen) return
-  const space = page.entry?.space ?? null
-  const body = forwarded(message, nameOf(message.author, page.members, space), page.entry?.name ?? 'chat')
+  const body = forwarded(message, page.nameOf(message.author), page.entry?.name ?? 'chat')
   if (await store().write(chosen, { kind: 'post', body }, account)) said.say('Forwarded')
 }
