@@ -8,15 +8,8 @@
   import AvatarSheet from './AvatarSheet.svelte'
   import BioRow from './BioRow.svelte'
   import StatusRow from './StatusRow.svelte'
-  import {
-    account,
-    AVAILABILITIES,
-    AVAILABILITY_LOOKS,
-    availabilityOf,
-    chooseAvailability,
-    readAvailability,
-    removeFace,
-  } from '../../accounts/src/api'
+  import { account, AVAILABILITIES, AVAILABILITY_LOOKS, availabilityOf, readAvailability } from '../../accounts/src/api'
+  import { chooseAvailability, removeFace } from '../../profiles/src/api'
   import { chooseFiles, Glyph as Mark, Hint, PICTURES, Select } from '../../ui-controls/src/api'
   import type { Snippet } from 'svelte'
 

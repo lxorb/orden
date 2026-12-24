@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { account, changeProfile, stands } from '../../accounts/src/api'
+  import { account, stands } from '../../accounts/src/api'
+  import { changeProfile } from '../../profiles/src/api'
   import { type Box, Glyph } from '../../chat-kit/src/api'
   import { EditRow, EditSheet, Portal, Select } from '../../ui-controls/src/api'
   import { retried, Unloaded } from '../../ui-kit/src/api'

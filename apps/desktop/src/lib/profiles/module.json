@@ -1,0 +1,5 @@
+{
+  "name": "profiles",
+  "layer": "foundation",
+  "dependsOn": ["accounts", "platform"]
+}

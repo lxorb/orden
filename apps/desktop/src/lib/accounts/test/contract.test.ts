@@ -1,17 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import {
-  account,
-  AccountOwed,
-  api,
-  ApiError,
-  called,
-  faceUrl,
-  fromServer,
-  heardSettings,
-  readSeats,
-  turnedDown,
-} from '../src/api'
-import { readPerson } from '../src/calls'
+import { account, AccountOwed, api, ApiError, called, faceUrl, fromServer, heardSettings, turnedDown } from '../src/api'
 import { elapse, memoryStorage } from './fakes'
 
 const HELD = [
@@ -30,29 +18,6 @@ describe('a person', () => {
     expect(called({ name: ' Ada ', email: 'ada@example.org' })).toBe('Ada')
     expect(called({ name: null, email: 'ada@example.org' })).toBe('ada')
     expect(called({ name: '', email: 'nobody' })).toBe('nobody')
-  })
-  test('is read from the server with only the fields that are shaped right', () => {
-    const hash = 'a'.repeat(64)
-    const read = readPerson({
-      id: 'u1',
-      name: 'Ada',
-      avatar: { s: hash, l: hash },
-      pronouns: 7,
-      status: { emoji: 'x', text: 'away', until: 'soon' },
-      presence: 'busy',
-    })
-    expect(read).toEqual({
-      id: 'u1',
-      name: 'Ada',
-      avatar: { s: hash, l: hash },
-      bio: null,
-      status: { emoji: 'x', text: 'away', until: null, quiet: false },
-      zone: null,
-      presence: 'offline',
-    })
-    expect(read).not.toHaveProperty('pronouns')
-    expect(readPerson({ id: 'u1' })).toBeNull()
-    expect(readPerson({ id: 'u2', name: 'B', avatar: { s: 'short', l: hash } })?.avatar).toBeNull()
   })
   test('has a face address only for a real hash', () => {
     expect(faceUrl('b'.repeat(64))).toMatch(/\/i\/b{64}\.webp$/)
@@ -82,18 +47,6 @@ describe('a call to the account service', () => {
   ])('a %i ends a change only in the words of the account: %s', (status, ends) => {
     expect(turnedDown(new ApiError(status, 'no', { error: 'no' }))).toBe(ends)
     expect(turnedDown(new ApiError(status, 'no', '<html>'))).toBe(false)
-  })
-})
-describe('the places in a shared space', () => {
-  test('are read as a whole count used out of the most it holds, and nothing else', () => {
-    expect(readSeats({ used: 3, most: 10 })).toEqual({ used: 3, most: 10 })
-    expect(readSeats({ used: 12, most: 10 })).toEqual({ used: 12, most: 10 })
-    expect(readSeats(null)).toBeNull()
-    expect(readSeats(undefined)).toBeNull()
-    expect(readSeats({ used: 3 })).toBeNull()
-    expect(readSeats({ used: -1, most: 10 })).toBeNull()
-    expect(readSeats({ used: 1.5, most: 10 })).toBeNull()
-    expect(readSeats({ used: 0, most: 0 })).toBeNull()
   })
 })
 describe('what a module keeps for an account', () => {

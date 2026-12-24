@@ -3,7 +3,7 @@ import Flag from 'lucide/dist/esm/icons/flag.mjs'
 import type { Message, Who } from '@orden/chats'
 import { DIVIDER, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import type { ChatPage } from './chat.svelte'
-import { people } from '../../../accounts/src/api'
+import { people } from '../../../profiles/src/api'
 import { accountOf } from './people'
 import { store } from './source.svelte'
 

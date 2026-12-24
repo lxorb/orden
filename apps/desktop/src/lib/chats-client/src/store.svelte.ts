@@ -317,7 +317,7 @@ class Store {
       scheduled: (chat) => this.scheduled(chat),
       profile: (chat, who) => {
         if (!who.startsWith('user:')) return
-        void import('../../accounts/src/api').then(({ people }) =>
+        void import('../../profiles/src/api').then(({ people }) =>
           people.refresh(who.slice(5), this.entry(chat)?.space),
         )
         this.people.forget()

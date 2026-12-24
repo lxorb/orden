@@ -1,5 +1,6 @@
 import type { Member, Who } from '@orden/chats'
-import { type Face, people } from '../../../accounts/src/api'
+import type { Face } from '../../../accounts/src/api'
+import { people } from '../../../profiles/src/api'
 
 export function accountOf(who: Who): string | null {
   return who.startsWith('user:') ? who.slice(5) : null

@@ -190,7 +190,7 @@ test('a wished availability shows at once, goes when it failed, and is never lai
   const asked = (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count))
   server.me = () => OFFLINE
   server.profile = () => new Promise<Said>((done) => answers.push(done))
-  const { chooseAvailability } = await import('./mine')
+  const { chooseAvailability } = await import('../../profiles/src/api')
   const choose = (one: 'away' | 'dnd') => chooseAvailability(one).catch(() => undefined)
   const choices = [choose('away'), choose('dnd')]
   expect(account.user.availability).toBe('dnd')
@@ -214,7 +214,7 @@ test('an answer about a person never puts an older one back', async () => {
   const answers: ((said: Said) => void)[] = []
   server.people = () => new Promise<Said>((done) => answers.push(done))
   const called = (name: string): Said => [200, { people: [{ id: 'u2', name }] }]
-  const { people } = await import('./people.svelte')
+  const { people } = await import('../../profiles/src/api')
   people.of('u2')
   await vi.waitFor(() => expect(answers).toHaveLength(1))
   people.refresh('u2')
@@ -269,7 +269,7 @@ test('of two choices for the chats of a space the later one shows, whichever is 
 test('a nickname taken back is gone from my own messages at once', async () => {
   await account.form.verify('123456')
   account.user = { ...US.user, name: 'Me' }
-  const { people } = await import('./people.svelte')
+  const { people } = await import('../../profiles/src/api')
   people.nicknames = { s: { u1: 'Ada' } }
   expect(people.called('u1', 's')).toBe('Me')
 })

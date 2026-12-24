@@ -1,4 +1,5 @@
-import { account, nameIn } from '../../accounts/src/api'
+import { account } from '../../accounts/src/api'
+import { nameIn } from '../../profiles/src/api'
 import { busy, message, prompt } from '../../ui-kit/src/api'
 import { sync } from '../../sync-store/src/api'
 import type { Space } from '../../workspace/src/api'

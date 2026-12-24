@@ -3,19 +3,22 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
 const server = vi.hoisted(() => ({ removed: 0, ended: 0, away: false, changed: [] as unknown[] }))
+vi.mock('../../profiles/src/api', async (original) => ({
+  ...(await original<object>()),
+  changeProfile: (change: unknown) => {
+    server.changed.push(change)
+    return Promise.resolve()
+  },
+  removeFace: () => {
+    server.removed++
+    return Promise.resolve()
+  },
+}))
 vi.mock('../../accounts/src/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/api')>()
   const answer = <T>(said: T) => (server.away ? Promise.reject(new TypeError('offline')) : Promise.resolve(said))
   return {
     ...original,
-    changeProfile: (change: unknown) => {
-      server.changed.push(change)
-      return Promise.resolve()
-    },
-    removeFace: () => {
-      server.removed++
-      return Promise.resolve()
-    },
     api: {
       ...original.api,
       sessions: () =>

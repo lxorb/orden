@@ -1,32 +1,34 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { Left } from '../../ui-kit/src/api'
-import type { AccountDouble, Me } from '../test/fakes'
+import type { AccountDouble, Me } from '../../accounts/test/fakes'
 
-vi.mock('./account.svelte', async () => ({
-  account: (await import('../test/fakes')).accountDouble(),
-}))
-const server = vi.hoisted(() => ({ held: null as Promise<void> | null }))
-vi.mock('./calls', () => ({
-  saveProfile: (me: Me, changes: Record<string, unknown>) =>
-    me.ask(async () => {
+const server = vi.hoisted(() => ({ held: null as Promise<void> | null, pictures: 0 }))
+vi.mock('../../accounts/src/api', async (actual) => ({
+  ...(await actual<object>()),
+  account: (await import('../../accounts/test/fakes')).accountDouble(),
+  request: (path: string, { method, token, body }: { method: string; token: Me; body: Record<string, unknown> }) =>
+    token.ask(async () => {
+      if (path === '/v2/me/avatar') return { profile: { avatar: method === 'PUT' ? body : null } }
       await server.held
-      return changes
+      return path === '/v2/me/profile' ? { profile: body } : body
     }),
-  saveNick: (me: Me, _space: string, nick: string) =>
-    me.ask(async () => {
-      await server.held
-      return nick
-    }),
-  sendPicture: async (_me: Me, one: string) => {
-    await server.held
-    return one
+  api: {
+    putBlob: () => {
+      server.pictures++
+      return server.held
+    },
   },
-  saveAvatar: (_me: Me, avatar: unknown) => Promise.resolve({ avatar }),
-  dropAvatar: () => Promise.resolve({ avatar: null }),
+  faceMaking: () =>
+    Promise.resolve({
+      faceFrom: (one: string) => {
+        const encoded = { type: 'image/webp', bytes: new TextEncoder().encode(one).buffer }
+        return Promise.resolve({ s: encoded, l: encoded })
+      },
+    }),
 }))
-vi.mock('./encode', () => ({ faceFrom: (one: unknown) => Promise.resolve({ s: one, l: one }) }))
-const { changeProfile, nameIn, removeFace, wearFace } = await import('./mine')
-const account = (await import('./account.svelte')).account as unknown as AccountDouble
+const { changeProfile, nameIn, removeFace, wearFace } = await import('./api')
+const { sha256 } = await import('../../platform/src/api')
+const account = (await import('../../accounts/src/api')).account as unknown as AccountDouble
 function hold(): () => void {
   let free: () => void = () => undefined
   server.held = new Promise((resolve) => (free = resolve))
@@ -62,15 +64,17 @@ describe('what this account says of itself', () => {
     const wear = (one: string) => wearFace(one as never, { left: 0, top: 0, side: 1 })
     const slow = async (one: string) => {
       const free = hold()
+      const sent = server.pictures
       const wearing = wear(one)
-      await new Promise((done) => setTimeout(done))
+      await vi.waitFor(() => expect(server.pictures).toBe(sent + 2))
       server.held = null
       return () => (free(), wearing)
     }
     const first = await slow('first')
     await wear('second')
     await first()
-    expect(account.user?.avatar).toEqual({ s: 'second', l: 'second' })
+    const second = await sha256('second')
+    expect(account.user?.avatar).toEqual({ s: second, l: second })
     const third = await slow('third')
     await removeFace()
     await third()

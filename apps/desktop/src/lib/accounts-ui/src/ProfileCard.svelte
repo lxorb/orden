@@ -6,8 +6,8 @@
   import { Avatar } from '../../faces/src/api'
   import { card } from './card.svelte'
   import { clearsOn } from './clears'
-  import { people, shownAvailability } from '../../accounts/src/api'
-  import { stands } from '../../accounts/src/api'
+  import { shownAvailability, stands } from '../../accounts/src/api'
+  import { people } from '../../profiles/src/api'
   import { farApart } from './zone'
 
   const shown = $derived(card.shown)

@@ -138,12 +138,12 @@ export interface Life {
   readonly name: string
   dead: boolean
   account: typeof import('../src/api').account
-  people: typeof import('../src/api').people
+  people: typeof import('../../profiles/src/api').people
   connectors: typeof import('../src/api').connectors
   usage: typeof import('../src/api').usage
   owed: InstanceType<typeof import('../src/api').AccountOwed>
-  wish: typeof import('../src/api').chooseAvailability
-  wear: typeof import('../src/api').wearFace
+  wish: typeof import('../../profiles/src/api').chooseAvailability
+  wear: typeof import('../../profiles/src/api').wearFace
   settle: () => Promise<void>
 }
 interface Realm {
@@ -266,13 +266,14 @@ export class Device {
     await this.here.run(realm, async () => {
       vi.resetModules()
       const one = await import('../src/api')
+      const profiles = await import('../../profiles/src/api')
       await one.warmCalls()
       life.account = one.account
-      life.people = one.people
+      life.people = profiles.people
       life.connectors = one.connectors
       life.usage = one.usage
-      life.wish = one.chooseAvailability
-      life.wear = one.wearFace
+      life.wish = profiles.chooseAvailability
+      life.wear = profiles.wearFace
       life.owed = new one.AccountOwed('orden:test-owed', ['preset'], () => undefined)
       life.settle = async () => {
         const { me } = one.account

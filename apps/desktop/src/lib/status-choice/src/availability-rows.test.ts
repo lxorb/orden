@@ -8,6 +8,8 @@ vi.mock('../../accounts/src/api', async (actual) => ({
       return held.user
     },
   },
+}))
+vi.mock('../../profiles/src/api', () => ({
   chooseAvailability: (one: string) => {
     held.chosen.push(one)
     return Promise.resolve()

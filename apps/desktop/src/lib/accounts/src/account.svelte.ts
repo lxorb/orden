@@ -1,7 +1,7 @@
 import { untrack } from 'svelte'
 import { portOf, unawaited } from '@orden/contracts'
 import { api, BASE, fromServer, SignIn } from './client'
-import type { Presence } from './face'
+import type { Face, Presence } from './face'
 import type { Account, Guest } from './routes'
 import { arriving, Settling } from './arriving.svelte'
 import {
@@ -392,6 +392,11 @@ class Holder extends SpaceList {
   }
 }
 export const account = new Holder()
+export function ownFace(): Face | null {
+  const { name, known, user } = account
+  if (!name) return null
+  return { name, avatar: user?.avatar ?? null, ...(known ? { key: known.id } : {}) }
+}
 export function whenSignedIn(run: () => void): void {
   $effect.root(() => {
     $effect(() => {

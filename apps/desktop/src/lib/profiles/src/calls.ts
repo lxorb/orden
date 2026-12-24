@@ -1,8 +1,13 @@
-import { api, type By, request } from './client'
+import {
+  api,
+  type Availability,
+  type Avatar,
+  type By,
+  type Presence,
+  request,
+  type Status,
+} from '../../accounts/src/api'
 import { isBoolean, isNumber, isRecord, isString, sha256 } from '../../platform/src/api'
-import type { Availability } from './availability'
-import type { Avatar, Presence, Status } from './face'
-import type { Seats } from './routes'
 
 export interface Person {
   id: string
@@ -34,7 +39,7 @@ function readStatus(value: unknown): Status | null {
 function readPresence(value: unknown): Presence {
   return value === 'active' || value === 'away' ? value : 'offline'
 }
-export function readPerson(value: unknown): Person | null {
+function readPerson(value: unknown): Person | null {
   if (!isRecord(value) || !isString(value.id) || !isString(value.name)) return null
   return {
     id: value.id,
@@ -45,12 +50,6 @@ export function readPerson(value: unknown): Person | null {
     zone: textOrNull(value.zone),
     presence: readPresence(value.presence),
   }
-}
-const count = (value: unknown): value is number => isNumber(value) && Number.isInteger(value) && value >= 0
-export function readSeats(value: unknown): Seats | null {
-  if (!isRecord(value)) return null
-  const { used, most } = value
-  return count(used) && count(most) && most > 0 ? { used, most } : null
 }
 export interface ProfileChanges {
   bio?: string | null

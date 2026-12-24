@@ -3,7 +3,8 @@
   import { onMount } from 'svelte'
   import { type CropBox, Cropper, middleBox, MOST_ZOOM, Sheet, zoomedBox, zoomOf } from '../../ui-controls/src/api'
   import { InOrder } from '../../platform/src/api'
-  import { faceMaking, wearFace } from '../../accounts/src/api'
+  import { faceMaking } from '../../accounts/src/api'
+  import { wearFace } from '../../profiles/src/api'
 
   const {
     source,
