@@ -203,15 +203,20 @@ export class NoteDoc {
   readFromDisk(text: string) {
     this.replace(text, false)
   }
-  edited(changes: readonly { from: number; to: number; insert: string }[], text: string, wrote?: string) {
+  edited(
+    changes: readonly { from: number; to: number; insert: string }[],
+    text: string,
+    wrote?: string,
+    undoable = true,
+  ) {
     const from = text.includes('\r') ? this.asFile() : this.text
-    this.applyLive(inEditorCount(from, changes).edits, text, wrote)
+    this.applyLive(inEditorCount(from, changes).edits, text, wrote, undoable)
   }
   private asFile(): string {
     return this.before?.includes('\r') && unixLines(this.before) === this.text ? this.before : this.text
   }
-  private applyLive(changes: readonly Edit[], text: string, wrote?: string) {
-    this.quietly(() => this.live.edit(changes))
+  private applyLive(changes: readonly Edit[], text: string, wrote: string | undefined, undoable: boolean) {
+    this.quietly(() => this.live.replace(text, undoable, changes))
     this.draw()
     if (this.before !== null) this.before = text
     if (wrote === undefined) return

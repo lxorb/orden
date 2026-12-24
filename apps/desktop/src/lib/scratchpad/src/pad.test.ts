@@ -65,3 +65,13 @@ test('words the card had not written when the app went are in the file after the
   await takeLeftBehind()
   expect(file()).toBe('base\nnewer\n')
 })
+test('undo in the open card takes back what was typed there, never the words that came from another device', async () => {
+  disk.files.set(PAD, 'base\n')
+  const card = await workspace.glance(PAD)
+  const live = card?.note.live
+  live?.edit([{ from: 0, to: 0, insert: 'mine ' }], { userEvent: 'input.type' })
+  expect(await scratchpad.arrived('mine base\n', [{ from: 9, to: 9, insert: ' theirs' }])).toBe('mine base theirs\n')
+  live?.undo({} as never)
+  expect(card?.note.text).toBe('base theirs\n')
+  card?.release()
+})

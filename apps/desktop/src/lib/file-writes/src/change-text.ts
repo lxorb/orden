@@ -45,7 +45,7 @@ export async function changeText(
   ws: HoldsOpen,
   path: string,
   make: Make,
-  how: { keep?: boolean; at?: string } = {},
+  how: { keep?: boolean; at?: string; arrived?: boolean } = {},
 ): Promise<Changed> {
   const opened = () => ws.documentAt(how.at ?? path)
   const keep = (words: string) => (how.keep ? keepVersion(path, words) : Promise.resolve())
@@ -53,7 +53,7 @@ export async function changeText(
     const open = opened()
     if (open) {
       const { edits, ...made } = madeOf(open.text, make, (before) => open.live.since(before))
-      if (edits.length) open.edited(edits, made.after)
+      if (edits.length) open.edited(edits, made.after, undefined, !how.arrived)
       else if (made.kind === 'left' || !open.dirty) return made
       const saved = await ws.saveNow(open, path, () => keep(made.before))
       if ('why' in saved) throw new Unwritten({ ...made, kind: saved.kind, why: saved.why }, path)

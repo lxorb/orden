@@ -42,7 +42,9 @@ class Scratchpad {
     return unixLines(read.text)
   }
   async arrived(over: string, edits: readonly Edit[]): Promise<string | null> {
-    const { kind, after } = await changeText(workspace, await this.where(), (_now, past) => past(over, edits))
+    const { kind, after } = await changeText(workspace, await this.where(), (_now, past) => past(over, edits), {
+      arrived: true,
+    })
     return kind === 'written' ? after : null
   }
 }
