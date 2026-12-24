@@ -21,7 +21,7 @@ vi.mock('../../workspace/src/api', () => ({
     },
   },
 }))
-const { default: Links } = await import('../src/Links.svelte')
+const { default: Links } = await (await import('../src/api')).loadLinksPanel()
 const names = () => [...document.querySelectorAll('.hit .orden-row-label')].map((one) => one.textContent)
 test('the mentions of one note are never shown under another', async () => {
   const answers = new Map<string, (rows: Reference[]) => void>()
