@@ -380,12 +380,13 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
       return 'done'
     }
     if (heldByAnother(space, at, entry) || !(await space.disk.exists(full(at)))) return 'nowhere'
+    const kept = entry.seq === null && holdsDocument(entry.kind) ? await wordsToKeep(space.disk, full(at)) : {}
+    const found = unixLines(kept?.text ?? '')
+    const digest = await core.world.digest(found)
     const never = entry.seq === null && !making(space, entry.id)
-    const kept = never && holdsDocument(entry.kind) ? await wordsToKeep(space.disk, full(at)) : {}
-    if (kept === null) return 'done'
-    const words = core.binned.has(entry.id) && kept.text !== undefined
-    if (never && !words) {
-      const text = kept.text
+    if (never && kept === null) return 'done'
+    const text = kept?.text
+    if (never && !(core.binned.has(entry.id) && text !== undefined)) {
       await made(core, space, {
         path: at,
         folder: entry.kind === 'folder',
@@ -397,8 +398,6 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     }
     const unmade = making(space, entry.id, true)
     const shape = unmade && !core.hasDoc(entry.id) && !core.binned.has(entry.id) ? shapeOf(entry.kind) : null
-    const text = shape ? unixLines((await wordsToKeep(space.disk, full(at)))?.text ?? '') : ''
-    const digest = await core.world.digest(text)
     space.put(entry, { local_path: at })
     if (entry.kind === 'file') core.touched.add(entry.id)
     const folded = unmade && unsent(space, entry.id)
@@ -409,7 +408,7 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
       queue(core, space, creating(space, core.nextId('o'), entry))
     } else if (!folded || deleting || space.shown().entries.get(entry.id)?.deleted !== false) queueBack(entry)
     if (shape) {
-      worded(core, space, entry, shape, text, digest)
+      worded(core, space, entry, shape, found, digest)
       return 'done'
     }
     return 'fold'

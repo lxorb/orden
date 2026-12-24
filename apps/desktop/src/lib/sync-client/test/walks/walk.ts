@@ -4,7 +4,6 @@ import { skewedBrowser, skewedDevice } from '../sim-device'
 
 const EXPECTED: Partial<Record<Crowd, Readonly<Record<string, RegExp>>>> = {
   bin: {
-    'lxorb/orden-issues#2855': /^folder .+ was restored and is not there$/,
     'lxorb/orden-issues#2856': / has a file nobody knows at .+\/$/,
     'lxorb/orden-issues#2861': / got the name .+ \d+(\.[^.]+)? from nobody$/,
   },
