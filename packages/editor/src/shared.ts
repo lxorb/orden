@@ -205,10 +205,11 @@ export class SharedDoc {
   }
   join(view: DocView) {
     if (this.views.has(view)) return
-    documentOf(view)?.leave(view)
+    const was = documentOf(view)
+    if (was !== this) was?.leave(view)
     this.views.add(view)
     const same = view.state.doc.eq(this.state.doc)
-    if (same && documentOf(view) === this) return
+    if (same && was === this) return
     view.dispatch({
       ...(same ? {} : { changes: { from: 0, to: view.state.doc.length, insert: this.state.doc } }),
       effects: setShared.of(this),
