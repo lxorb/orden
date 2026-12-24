@@ -3,7 +3,6 @@ import {
   byteLength,
   type Env,
   fits,
-  followOnlyNote,
   forgetWords,
   foldVersions,
   hooks,
@@ -319,7 +318,6 @@ export async function saveNote(
   if (!written) return null
   updated.seq = written.seq
   if (words) updated.doc_seq = written.seq
-  await followOnlyNote(env, note.space_id, [{ from: note.path, to: path }], []).catch(() => undefined)
   if (note.path !== path) await sharedTreeMoved(env, note.space_id).catch(() => undefined)
   await forgetWords(env, note.id)
     .run()
@@ -622,7 +620,6 @@ notes.delete('/notes/:id', async (context) => {
         where id = ?3`,
     ).bind(note.space_id, at, note.id, device),
   )
-  await followOnlyNote(context.env, note.space_id, [], [note.path]).catch(() => undefined)
   await sharedTreeMoved(context.env, note.space_id).catch(() => undefined)
   return context.json({ ok: true })
 })

@@ -152,7 +152,6 @@ export { ASK_SIGNINS_EVERY, SIGNED_IN_ME, SIGNED_OUT, stillSignedIn } from './si
 export { FRONT_REV, NAMES_REV, readFront, writeFront } from './site/front'
 export { escape, headOf } from './site/head'
 export { hostnameOf, spaceForHost } from './site/host'
-export { followOnlyNote, type Moved } from './site/paths'
 export { presentSite, readSite, SVG_POLICY } from './site/site'
 export { forgetWords } from './site/words'
 export { steadyEnv, wait } from './steady'

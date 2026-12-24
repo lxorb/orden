@@ -20,9 +20,7 @@ import {
 import {
   chunks,
   type Env,
-  followOnlyNote,
   makerOf,
-  type Moved,
   newId,
   now,
   objectIn,
@@ -165,8 +163,7 @@ export class Tree {
   private readonly makers = new Map<string, string>()
   private readonly answered = new Map<string, OpResult>()
   private unmarked = false
-  moves: Moved[] = []
-  gone: string[] = []
+  somethingLeft = false
   maker: string | null = null
   readonly after: D1PreparedStatement[] = []
   constructor(
@@ -336,13 +333,11 @@ export class Tree {
     const moved = this.moved()
     const entries = [...this.state.entries.values()]
     const files = entries.filter((entry) => entry.kind !== 'folder')
-    this.moves = [...moved].flatMap(([id, to]) => {
-      const from = this.paths.get(id)
-      return from === undefined || this.entry(id)?.deleted ? [] : [{ id, from, to }]
-    })
-    const deleted = files.filter((entry) => entry.deleted && this.before.get(entry.id)?.deleted === false)
-    this.gone = deleted.flatMap((entry) => this.paths.get(entry.id) ?? [])
-    const left = [...this.moves, ...deleted].map((one) => one.id)
+    const left = [
+      ...[...moved.keys()].filter((id) => this.paths.has(id) && !this.entry(id)?.deleted),
+      ...files.filter(({ id, deleted }) => deleted && this.before.get(id)?.deleted === false).map((entry) => entry.id),
+    ]
+    this.somethingLeft = left.length > 0
     const changed = entries.filter((entry) => moved.has(entry.id) || this.changed(entry))
     const written = (['folders', 'notes'] as const).map((table) => {
       const rows = changed.filter((entry) => (entry.kind === 'folder') === (table === 'folders'))
@@ -697,8 +692,7 @@ export async function changeTree<T>(
     if (!batch) return { value, cursor, changed: false, tree }
     try {
       await env.DB.batch(batch)
-      await followOnlyNote(env, spaceId, tree.moves, tree.gone).catch(() => undefined)
-      if (tree.moves.length || tree.gone.length) await sharedTreeMoved(env, spaceId).catch(() => undefined)
+      if (tree.somethingLeft) await sharedTreeMoved(env, spaceId).catch(() => undefined)
       return { value, cursor, changed: cursor >= tree.next, tree }
     } catch (error) {
       if (reaching && String(error).includes('UNIQUE constraint failed')) {
