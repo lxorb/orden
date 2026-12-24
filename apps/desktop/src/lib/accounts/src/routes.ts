@@ -509,6 +509,7 @@ export const routes = {
       name?: string
       email?: string
       again?: boolean
+      guest?: string | undefined
     } = {},
   ) =>
     request<Joined>(`/v1/join/${key}`, {
@@ -519,6 +520,7 @@ export const routes = {
         ...(options.name ? { name: options.name } : {}),
         ...(options.email ? { email: options.email } : {}),
         ...(options.again ? { again: true } : {}),
+        ...(options.guest ? { guest: options.guest } : {}),
       },
     }),
   withdraw: (key: string, token: By) => request<{ ok: true }>(`/v1/join/${key}`, { method: 'DELETE', token }),

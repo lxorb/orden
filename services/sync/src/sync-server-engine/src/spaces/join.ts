@@ -2,11 +2,13 @@ import { Hono, type Context } from 'hono'
 import {
   type App,
   arrived,
+  claimGuest,
   cleanPersonName,
   type Env,
   forgetEmptyGuest,
   forgetMailed,
   type Guest,
+  guestForToken,
   hooks,
   isEmail,
   machineOf,
@@ -62,9 +64,6 @@ type Link = Landing & { kind: 'link'; mode: Mode }
 type Invite = Landing & { kind: 'invite'; email: string; hash: string }
 type Leads = Link | Invite
 type Reply = Context<App>
-async function askingAgain(context: Reply): Promise<boolean> {
-  return (await objectBody(context))?.again === true
-}
 function landing<T>(env: Env, table: 'space_links' | 'space_members', columns: string, key: string, token: string) {
   return env.DB.prepare(
     `select ${columns}, g.role, g.item, n.path, sp.* from ${table} g
@@ -230,6 +229,9 @@ async function redeemInvitation(context: Reply, found: Invite) {
 async function asAnAccount(context: Reply, found: Leads, user: User) {
   const { env } = context
   const landed = async (role: Given | 'owner') => context.json(await landedOn(env, found, role))
+  const asked = await objectBody(context)
+  const guest = typeof asked?.guest === 'string' ? await guestForToken(env, asked.guest) : null
+  if (guest) await claimGuest(env, guest.id, user)
   if (found.space.user_id === user.id) return await landed('owner')
   if (found.kind === 'invite') {
     if (found.email !== user.email) return context.json({ error: FOR_ANOTHER }, 403)
@@ -243,23 +245,22 @@ async function asAnAccount(context: Reply, found: Leads, user: User) {
   }
   const already = await seatAt(env, 'space_members', place)
   if (already) {
-    await env.DB.prepare(`update space_members set ${arrived('?4')} where ${atPlace('space_members')}`)
-      .bind(...place, now())
-      .run()
+    const seat = env.DB.prepare(`update space_members set ${arrived('?4')} where ${atPlace('space_members')}`)
+    await reseat(env, 'space_members', place, seat.bind(...place, now()))
     return await landed(already.role)
   }
-  if ((await askingAgain(context)) && !(await seatAt(env, 'space_requests', place))) {
+  if (asked?.again === true && !(await seatAt(env, 'space_requests', place))) {
     return context.json({ error: NO_LONGER_WAITING }, 410)
   }
   if (!(await roomToWait(env, found))) return tooManyWaiting(context)
-  const asked = await env.DB.prepare(
+  const waits = await env.DB.prepare(
     `insert into space_requests (space_id, item, email, role, created_at)
      select ?1, ?2, ?3, ?4, ?5 where ${waitingIn} < ?6
      on conflict(space_id, email, item) do nothing`,
   )
     .bind(...place, found.role, now(), MOST_WAITING)
     .run()
-  if (!asked.meta.changes && !(await seatAt(env, 'space_requests', place))) return tooManyWaiting(context)
+  if (!waits.meta.changes && !(await seatAt(env, 'space_requests', place))) return tooManyWaiting(context)
   await tellTheOwner(context, found, personName(user))
   const owner = await ownerOf(env, found.space)
   return context.json({ waiting: true, from: owner && personName(owner) })
@@ -271,7 +272,7 @@ async function asAGuest(context: Reply, found: Link, guest: Guest) {
   const standing = await seatAt(env, 'guest_members', place)
   if (standing?.joined_at) return context.json({ guest: said, ...(await landedOn(env, found, standing.role)) })
   if (standing) return context.json({ guest: said, [standing.declined_at ? 'declined' : 'waiting']: true })
-  if (await askingAgain(context)) return context.json({ error: NO_LONGER_WAITING }, 410)
+  if ((await objectBody(context))?.again === true) return context.json({ error: NO_LONGER_WAITING }, 410)
   if (!(await roomForAGuest(env, found))) return linkIsBusy(context)
   const asks = found.mode === 'approval'
   if (asks && !(await roomToWait(env, found))) return tooManyWaiting(context)

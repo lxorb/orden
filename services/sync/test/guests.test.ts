@@ -320,6 +320,17 @@ describe('a wait the reader ends', () => {
     expect((await noteView()).requests).toEqual([])
   })
 })
+test.each(['open', 'approval'] as const)(
+  'a link followed as a guest and then as an account leaves the owner one person, %s (lxorb/orden-issues#2768)',
+  async (mode) => {
+    const link = await shareLink('write', mode)
+    const guest = (await follow(link, null, { name: 'Ada' })).json.token
+    const { status } = await follow(link, await signIn(env, STRANGER), { guest })
+    expect(status).toBe(200)
+    const { members, requests } = await noteView()
+    expect([...members, ...requests].map((one) => one.email)).toEqual([STRANGER])
+  },
+)
 describe('a guest session', () => {
   let guest: string
   const guestId = async () => (await noteView()).members[0]?.guest ?? ''

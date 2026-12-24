@@ -613,6 +613,23 @@ describe('a link to one file, followed with no account', () => {
     }
     world.shared = [board]
   })
+  test('is followed as the account that was signed in while the link was asked about (lxorb/orden-issues#2768)', async () => {
+    const go: (() => void)[] = []
+    const gate = () => new Promise<void>((done) => go.push(done))
+    world.gate = gate()
+    const started = joining.start()
+    await vi.waitFor(() => expect(world.asked).toHaveLength(1))
+    await account.arrive('session', { user: { id: 'u1', email: 'ada@example.com', name: null } })
+    world.gate = gate()
+    world.through = { token: 'g-token', guest: { id: 'g1', name: 'Ada' }, item: board }
+    go[0]?.()
+    await vi.waitFor(() => expect(world.asked).toHaveLength(2))
+    world.through = { item: board }
+    go[1]?.()
+    await started
+    expect(world.asked[1]?.options).toMatchObject({ token: 'session', guest: 'g-token' })
+    expect(account.user?.id).toBe('u1')
+  })
   test('opens the file, and holds the link until it has', async () => {
     await joining.start()
     expect(world.opened).toEqual([{ id: 'note-1', holding: true }])
