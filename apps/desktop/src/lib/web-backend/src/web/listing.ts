@@ -11,7 +11,7 @@ import {
   parent,
   spaceOf,
 } from '../../../platform/src/api'
-import type { Entry } from '@orden/contracts'
+import { type Entry, unawaited } from '@orden/contracts'
 import { frontOf } from '@orden/markdown/front-matter'
 import {
   holderOf,
@@ -203,11 +203,11 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
       if (!isMarkdownPath(row.path)) beside.push(row.path)
       if (turn) fresh.push({ path: row.path, turn, note })
     }
-    if (fresh.length) await rows.scans.keep(fresh).catch(() => undefined)
+    if (fresh.length) unawaited(rows.scans.keep(fresh).catch(() => undefined))
     await breathe()
   }
   if (learnt.length) await rows.learn(learnt).catch(() => undefined)
-  await rows.scans.only(new Set(await rows.words.paths())).catch(() => undefined)
+  unawaited(rows.scans.only(new Set(await rows.words.paths())).catch(() => undefined))
   const here = new Set(paths)
   for (const away of keptAway.under(base)) {
     const path = normalise(away.path)

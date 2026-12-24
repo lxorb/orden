@@ -14,6 +14,7 @@ import {
   spaceOf,
   utf8Of,
 } from '../../../platform/src/api'
+import { unawaited } from '@orden/contracts'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 import { assetGone, assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
@@ -300,9 +301,11 @@ class Change {
       await made.keepSpaces()
       return done
     })
-    await scans
-      .forget([...(made?.told.keys() ?? [])])
-      .catch((error: unknown) => log('warn', `store: what was read of changed notes stays: ${String(error)}`))
+    unawaited(
+      scans
+        .forget([...(made?.told.keys() ?? [])])
+        .catch((error: unknown) => log('warn', `store: what was read of changed notes stays: ${String(error)}`)),
+    )
     await made?.tell().catch((error: unknown) => log('warn', `store: a change landed untold: ${String(error)}`))
     return answer
   }
