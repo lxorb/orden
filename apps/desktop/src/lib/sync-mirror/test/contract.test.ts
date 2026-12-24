@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from 'vitest'
 const hooked = vi.hoisted(() => ({ work: null as (() => Promise<void>) | null, settled: 0 }))
 vi.mock('../../accounts/src/api', async (original) => ({
   ...(await original<object>()),
-  account: { settleWith: (work: () => Promise<void>) => (hooked.work = work) },
+  account: { settling: { doneBy: (work: () => Promise<void>) => (hooked.work = work) } },
 }))
 vi.mock('../src/settling', () => ({
   settleLocalNotes: () => {

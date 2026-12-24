@@ -168,7 +168,7 @@ describe('the account across windows', () => {
   afterEach(async () => {
     letGo()
     await account.signOut()
-    account.settleWith(() => Promise.resolve())
+    account.settling.doneBy(() => Promise.resolve())
     vi.unstubAllGlobals()
   })
   test('while the window that signed in still asks how to meet this device’s notes, this one does not sync', async () => {
@@ -184,9 +184,9 @@ describe('the account across windows', () => {
   })
   test('if that window goes before it was answered, this one asks instead, and only it', async () => {
     let asked = 0
-    account.settleWith(() => {
+    account.settling.doneBy(() => {
       asked++
-      account.settled()
+      account.settling.done()
       return Promise.resolve()
     })
     await account.restore()

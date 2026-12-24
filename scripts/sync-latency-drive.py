@@ -287,7 +287,7 @@ MERGED = (
 )
 STATE = (
     "const app = window.ordenApp; const r = app?.sync?.engine;"
-    " return { signed: app?.account.signedIn, settling: app?.account.settling, syncable: app?.account.syncable,"
+    " return { signed: app?.account.signedIn, settling: app?.account.settling.on, syncable: app?.account.syncable,"
     " version: app?.account.user?.syncVersion, status: app?.sync.status, runner: r?.status,"
     " engine: !!r?.engine, prompt: app?.prompt.open ? app.prompt.title : null, spaces: app?.workspace.spaces.map((one) => one.name) }"
 )
@@ -419,7 +419,7 @@ def main() -> int:
             note("drive", "step", "native signs in")
             native.eval(
                 f"const account = window.ordenApp.account; await account.arrive({json.dumps(token)}, {json.dumps(who)});"
-                " account.settled(); return true"
+                " account.settling.done(); return true"
             )
             native.until(MERGED, "[native] the v2 runner")
             threading.Thread(target=watch, args=(native, stop), daemon=True).start()

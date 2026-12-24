@@ -28,7 +28,7 @@
     return () => greeted.cancel()
   })
   $effect(() => {
-    if (signed && account.settling) account.settled()
+    if (signed) account.settling.done()
   })
 </script>
 
