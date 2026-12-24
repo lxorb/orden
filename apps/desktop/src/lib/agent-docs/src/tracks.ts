@@ -27,7 +27,7 @@ function show(path: string): void {
   const agents = new Map(kept.flatMap((one) => (one.path === path ? [[one.agent.id, one.agent.name] as const] : [])))
   showTouched(
     path,
-    [...agents].map(([id, name]) => ({ id, name, edits: trackAt(id, path)?.steps.size ?? 0 })),
+    [...agents].map(([id, name]) => ({ id, name, edits: trackAt(id, path)?.size ?? 0 })),
   )
 }
 export function trackAt(agent: string, path: string): Track | undefined {

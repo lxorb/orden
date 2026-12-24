@@ -1,15 +1,16 @@
 import type { ChangeSet } from '@orden/editor'
 import { oneEdit } from '@orden/markdown/edits'
-import { applied, changeOf, type Edit } from '@orden/scan/search/replace'
-import type { Keeping } from '../../workspace/src/api'
+import { changeOf } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
+import type { Keeping } from '../../workspace/src/api'
 import { oneEnding, type Selected } from './anchors'
 import { type Desk, type Located, type NoteAt, openNote, reachable, TYPING, wordsOf } from './desk'
-import { type Planned, plan, readEdits } from './edits'
+import { type Planned, plan, readEdits, type Replacement } from './edits'
 import { type Agent, showAgent } from './presence'
 import { DocError } from './problem'
 import { revOf } from './rev'
-import { ropeOf, type Track, type TurnedBack } from './track'
+import { ropeOf } from './steps'
+import type { Track, Turn } from './track'
 import { trackAt, trackFor } from './tracks'
 import { inTurn, startsBefore, waitedUntil } from './turns'
 
@@ -20,10 +21,15 @@ export interface NoteEdited {
   edits: number
   lines: number[]
 }
-function keyOf(agent: string, path: string): string {
-  return `${agent}\n${path}`
+interface Asked {
+  desk: Desk
+  agent: Agent
+  note: Located
+  ifRev?: string | undefined
+  deadline?: AbortSignal | undefined
+  planner: (text: string, selected: Selected | null, open: NoteDoc | null, again: boolean) => Planned
 }
-type Planner = (text: string, selected: Selected | null, open: NoteDoc | null, again: boolean) => Planned
+const inTurnOf = <T>(agent: Agent, note: Located, run: () => Promise<T>) => inTurn(`${agent.id}\n${note.path}`, run)
 export async function editNote(
   desk: Desk,
   agent: Agent,
@@ -33,16 +39,15 @@ export async function editNote(
   deadline?: AbortSignal,
 ): Promise<NoteEdited> {
   const asked = readEdits(edits)
-  return changed(desk, agent, reachable(desk, at), { ifRev, deadline }, (text, selected, _open, again) => {
+  const planner: Asked['planner'] = (text, selected, _open, again) => {
     try {
       return plan(asked, text, selected)
     } catch (error) {
-      if (again && error instanceof DocError && error.code !== 'overlapping') {
-        throw new DocError('reader_edited_here', error.about, `the reader edited there: ${error.message}`)
-      }
-      throw error
+      if (!again || !(error instanceof DocError) || error.code === 'overlapping') throw error
+      throw new DocError('reader_edited_here', error.about, `the reader edited there: ${error.message}`)
     }
-  })
+  }
+  return changed({ desk, agent, note: reachable(desk, at), ifRev, deadline, planner })
 }
 export async function changeNote(
   desk: Desk,
@@ -51,7 +56,8 @@ export async function changeNote(
   make: (text: string) => string,
   deadline?: AbortSignal,
 ): Promise<NoteEdited> {
-  return changed(desk, agent, reachable(desk, at), { deadline }, (words) => between(words, make(words)))
+  const planner = (words: string) => between(words, make(words))
+  return changed({ desk, agent, note: reachable(desk, at), deadline, planner })
 }
 function between(words: string, wanted: string): Planned {
   const edit = oneEdit(words, wanted)
@@ -66,131 +72,82 @@ export async function writeNote(
   deadline?: AbortSignal,
 ): Promise<NoteEdited> {
   const note = reachable(desk, at)
-  const wanted = oneEnding(text)
   let first: { text: string; planned: Planned } | null = null
-  return changed(desk, agent, note, { ifRev, deadline }, (words, _selected, open) => {
+  const planner: Asked['planner'] = (words, _selected, open) => {
     if (first) {
       const edits = open?.live.carried(first.planned.edits, first.text)
       if (!edits) throw stale(note)
       return { edits, places: [] }
     }
-    first = { text: words, planned: between(words, wanted) }
+    first = { text: words, planned: between(words, oneEnding(text)) }
     return first.planned
-  })
-}
-interface Bounds {
-  ifRev?: string | undefined
-  deadline: AbortSignal | undefined
-}
-function changed(
-  desk: Desk,
-  agent: Agent,
-  note: Located,
-  { ifRev, deadline }: Bounds,
-  planner: Planner,
-): Promise<NoteEdited> {
-  const started = Date.now()
-  return startsBefore(
-    deadline,
-    () => ranOut(note, false),
-    (go) => inTurn(keyOf(agent.id, note.path), go),
-    () => change(desk, agent, note, { ifRev, deadline, started }, planner),
-  )
-}
-function ranOut(note: Located, waitedOnTheReader: boolean): DocError {
-  if (waitedOnTheReader) return stillTyping(note)
-  return new DocError(
-    'timeout',
-    note.relative,
-    'the time to answer ran out before the edit’s turn came, and nothing was changed',
-  )
-}
-function stillTyping(note: Located): DocError {
-  return new DocError('reader_typing', note.relative, 'the reader is still writing where the edit goes')
-}
-async function change(
-  desk: Desk,
-  agent: Agent,
-  note: Located,
-  { ifRev, deadline, started }: Bounds & { started: number },
-  planner: Planner,
-): Promise<NoteEdited> {
-  let again = false
-  for (;;) {
-    if (deadline?.aborted) throw ranOut(note, again)
-    const open = openNote(desk, note)
-    if (!open) {
-      const done = await changeClosed(desk, agent, note, ifRev, planner)
-      if (done) return done
-      continue
-    }
-    const done = changeOpen(desk, agent, note, open, ifRev, planner, again)
-    if (done) return done
-    if (Date.now() - started > PATIENCE) throw stillTyping(note)
-    await quiet(open, deadline)
-    again = true
   }
+  return changed({ desk, agent, note, ifRev, deadline, planner })
 }
-function quiet(note: NoteDoc, deadline: AbortSignal | undefined): Promise<void> {
-  const last = note.live.readerAt ?? 0
-  return waitedUntil(Math.max(50, TYPING - (Date.now() - last) + 10), deadline)
+function changed(asked: Asked): Promise<NoteEdited> {
+  const { desk, agent, note, deadline } = asked
+  const started = Date.now()
+  const late = () =>
+    new DocError(
+      'timeout',
+      note.relative,
+      'the time to answer ran out before the edit’s turn came, and nothing was changed',
+    )
+  const stillTyping = () =>
+    new DocError('reader_typing', note.relative, 'the reader is still writing where the edit goes')
+  const run = async () => {
+    let again = false
+    for (;;) {
+      if (deadline?.aborted) throw again ? stillTyping() : late()
+      const open = openNote(desk, note)
+      const done = open ? changeOpen(asked, open, again) : await changeClosed(asked)
+      if (done) return done
+      if (!open) continue
+      if (Date.now() - started > PATIENCE) throw stillTyping()
+      const quietFor = Date.now() - (open.live.readerAt ?? 0)
+      await waitedUntil(Math.max(50, TYPING - quietFor + 10), deadline)
+      again = true
+    }
+  }
+  return startsBefore(deadline, late, (go) => inTurnOf(agent, note, go), run)
 }
-function refuseStale(text: string, ifRev: string | undefined, note: Located) {
+function refuseStale(text: string, { ifRev, note }: Asked) {
   if (ifRev !== undefined && revOf(text) !== ifRev) throw stale(note)
 }
 function stale(note: Located): DocError {
   return new DocError('rev_changed', note.relative, `${note.relative} has changed since it was read`)
 }
-function meet(one: { from: number; to: number }, other: { from: number; to: number }): boolean {
-  return one.from <= other.to && other.from <= one.to
-}
 function selectedIn(desk: Desk, open: NoteDoc): Selected | null {
-  const view = desk.frontView(open)
-  if (!view) return null
-  const { from, to } = view.state.selection.main
-  return { from, to }
+  const { from, to } = desk.frontView(open)?.state.selection.main ?? {}
+  return from === undefined || to === undefined ? null : { from, to }
 }
-function changeOpen(
-  desk: Desk,
-  agent: Agent,
-  note: Located,
-  open: NoteDoc,
-  ifRev: string | undefined,
-  planner: Planner,
-  again: boolean,
-): NoteEdited | null {
+function changeOpen(asked: Asked, open: NoteDoc, again: boolean): NoteEdited | null {
+  const { desk, agent, note } = asked
   const text = open.live.text.toString()
-  refuseStale(text, ifRev, note)
-  const planned = planner(text, selectedIn(desk, open), open, again)
-  if (!planned.edits.length) return answer(note, text, planned, null)
-  const typed = open.live.touchedWithin(TYPING)
-  if (planned.edits.some((edit) => typed.some((one) => meet(one, edit)))) return null
-  const track = trackFor(agent, note.path)
-  const changes = track.applyOpen(open, planned.edits, track.nextId(agent.thread))
-  if (!track.versionKept && !note.draft) void desk.snapshot(note.path, text)
-  track.versionKept = true
+  refuseStale(text, asked)
+  const planned = asked.planner(text, selectedIn(desk, open), open, again)
   const last = planned.edits.at(-1)
-  if (last) showAgent(open, agent, changes.mapPos(last.to, 1), desk.scheme(), desk.tabsShowing(open))
+  if (!last) return answer(note, text, planned, null)
+  const typed = open.live.touchedWithin(TYPING)
+  if (planned.edits.some((edit) => typed.some((one) => edit.from <= one.to && one.from <= edit.to))) return null
+  const track = trackFor(agent, note.path)
+  if (!track.begun && !note.draft) void desk.snapshot(note.path, text)
+  track.catchUp(open)
+  const changes = track.land(track.making(planned.edits, agent.thread), open)
+  showAgent(open, agent, changes.mapPos(last.to, 1), desk.scheme(), desk.tabsShowing(open))
   return answer(note, open.live.text.toString(), planned, changes)
 }
-async function changeClosed(
-  desk: Desk,
-  agent: Agent,
-  note: Located,
-  ifRev: string | undefined,
-  planner: Planner,
-): Promise<NoteEdited | null> {
+async function changeClosed(asked: Asked): Promise<NoteEdited | null> {
+  const { desk, agent, note } = asked
   const before = await wordsOf(desk, note)
   if (openNote(desk, note)) return null
-  refuseStale(before, ifRev, note)
-  const planned = planner(before, null, null, false)
+  refuseStale(before, asked)
+  const planned = asked.planner(before, null, null, false)
   if (!planned.edits.length) return answer(note, before, planned, null)
-  const after = applied(before, planned.edits)
   const track = trackFor(agent, note.path)
   track.catchUp(before)
-  const id = track.nextId(agent.thread)
-  const wrote = await writeClosed(desk, note, before, planned.edits, { snapshot: !track.versionKept })
-  if (!wrote) {
+  const turn = track.making(planned.edits, agent.thread)
+  if (!(await landClosed(desk, note, track, turn, { snapshot: !track.begun }))) {
     if ((await wordsOf(desk, note)) !== before) return null
     throw new DocError(
       'rev_changed',
@@ -198,17 +155,14 @@ async function changeClosed(
       `nothing was written to ${note.relative}: it cannot be written here`,
     )
   }
-  track.versionKept = true
-  return answer(note, after, planned, track.recordClosed(before, planned.edits, after, id))
+  return answer(note, turn.changes.apply(turn.before).toString(), planned, turn.changes)
 }
-async function writeClosed(
-  desk: Desk,
-  note: Located,
-  before: string,
-  edits: readonly Edit[],
-  keeping?: Keeping,
-): Promise<boolean> {
-  return (await desk.replaceInNotes([changeOf(note.path, before, [...edits])], keeping)) > 0
+async function landClosed(desk: Desk, note: Located, track: Track, turn: Turn, keeping?: Keeping): Promise<boolean> {
+  const edits: Replacement[] = []
+  turn.changes.iterChanges((from, to, _fromB, _toB, inserted) => edits.push({ from, to, insert: inserted.toString() }))
+  const wrote = await desk.replaceInNotes([changeOf(note.path, turn.before.toString(), edits)], keeping)
+  if (wrote > 0) track.land(turn, null)
+  return wrote > 0
 }
 function answer(note: Located, after: string, planned: Planned, changes: ChangeSet | null): NoteEdited {
   const text = ropeOf(after)
@@ -219,26 +173,23 @@ function answer(note: Located, after: string, planned: Planned, changes: ChangeS
     lines: planned.places.map(({ from }) => text.lineAt(changes?.mapPos(from, 1) ?? from).number - 1),
   }
 }
-async function turnedBack(
+function turnedBack(
   desk: Desk,
   agent: Agent,
   note: Located,
-  turn: (track: Track, at: NoteDoc | string) => TurnedBack | null,
+  turned: (track: Track) => Turn | null,
 ): Promise<string[]> {
-  return inTurn(keyOf(agent.id, note.path), async () => {
+  return inTurnOf(agent, note, async () => {
     const track = trackAt(agent.id, note.path)
     if (!track) return []
     const words = openNote(desk, note) ? '' : await wordsOf(desk, note)
     const open = openNote(desk, note)
-    const back = turn(track, open ?? words)
-    if (open || !back) return back?.ids ?? []
-    let wrote = false
-    try {
-      wrote = await writeClosed(desk, note, words, back.edits)
-    } finally {
-      if (!wrote) back.refused()
-    }
-    return wrote ? back.ids : []
+    track.catchUp(open ?? words)
+    const turn = turned(track)
+    if (!turn) return []
+    if (open) track.land(turn, open)
+    else if (!(await landClosed(desk, note, track, turn))) return []
+    return [...turn.ids]
   })
 }
 export const undoSomeAt = (
@@ -247,6 +198,6 @@ export const undoSomeAt = (
   note: Located,
   ids: ReadonlySet<string> | null,
   token?: string,
-): Promise<string[]> => turnedBack(desk, agent, note, (track, at) => track.undo(at, ids, token))
+): Promise<string[]> => turnedBack(desk, agent, note, (track) => track.undoing(ids, token))
 export const putBackAt = (desk: Desk, agent: Agent, note: Located, token: string): Promise<string[]> =>
-  turnedBack(desk, agent, note, (track, at) => track.putBack(at, token))
+  turnedBack(desk, agent, note, (track) => track.puttingBack(token))

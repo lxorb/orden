@@ -1,243 +1,122 @@
-import { ChangeSet, type Heard, Text } from '@orden/editor'
-import { fold } from '@orden/rooms/fold'
+import { ChangeSet, type Heard, type Text } from '@orden/editor'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Replacement } from './edits'
-import { Steps } from './steps'
+import { carried, difference, type Edits, next, NONE, ropeOf, type Span, together, withdrawn } from './steps'
 
 let minted = 0
-const AGENT_EVENT = 'agent'
-const UNDO_EVENT = 'undo.agent'
-export function ropeOf(words: string): Text {
-  return Text.of(words.split('\n'))
+interface Made {
+  readonly at: number
+  readonly thread: string | null
 }
-type ChangeDesc = ChangeSet['desc']
-export interface Span {
-  from: number
-  to: number
-  removed: string
-  inserted: string
-}
-function spansOf(changes: ChangeSet, before: Text): Span[] {
-  const spans: Span[] = []
-  changes.iterChanges((fromA, toA, from, to, inserted) => {
-    spans.push({ from, to, removed: before.sliceString(fromA, toA), inserted: inserted.toString() })
-  })
-  return spans
-}
-function spanThrough(span: Span, change: ChangeDesc): Span | null {
-  const from = change.mapPos(span.from, 1)
-  const to = Math.max(from, change.mapPos(span.to, -1))
-  return to > from || span.removed ? { ...span, from, to } : null
-}
-function replacementsOf(changes: ChangeSet): Replacement[] {
-  const edits: Replacement[] = []
-  changes.iterChanges((from, to, _fromB, _toB, inserted) => {
-    edits.push({ from, to, insert: inserted.toString() })
-  })
-  return edits
-}
-export interface TurnedBack {
-  ids: string[]
-  edits: Replacement[]
-  refused: () => void
+export interface Turn {
+  readonly from: Edits
+  readonly before: Text
+  readonly changes: ChangeSet
+  readonly ids: readonly string[]
+  readonly undone: boolean
+  readonly thread?: string | undefined
+  readonly token?: string | undefined
 }
 export class Track {
-  readonly steps = new Steps()
-  versionKept = false
-  private at: { note: NoteDoc; stop: () => void } | { words: string } | null = null
-  private making = false
-  private said = 0
-  private where = new Map<string, Span[]>()
-  private readonly when = new Map<string, number>()
-  private readonly whose = new Map<string, string>()
-  private takenBack = new Map<string, { ids: string[]; changes: ChangeSet }>()
+  private edits = NONE
+  private at: { readonly words: Text } | { readonly note: NoteDoc; readonly stop: () => void } | null = null
+  private readonly made = new Map<string, Made>()
   constructor(
     private readonly prefix: string,
     private readonly told: () => void,
   ) {}
-  nextId(thread?: string): string {
-    minted++
-    const id = `${this.prefix}:${String(minted)}`
-    if (thread) this.whose.set(id, thread)
-    return id
+  get begun(): boolean {
+    return this.made.size > 0
+  }
+  get size(): number {
+    return this.edits.steps.length
+  }
+  get ids(): string[] {
+    return this.edits.steps.map((step) => step.id)
+  }
+  spansOf(id: string): readonly Span[] {
+    return this.edits.steps.find((step) => step.id === id)?.spans ?? []
+  }
+  madeAt(id: string): number {
+    return this.made.get(id)?.at ?? 0
+  }
+  threadOf(id: string): string | null {
+    return this.made.get(id)?.thread ?? null
+  }
+  holds(token: string): boolean {
+    return this.edits.taken.some((one) => one.token === token)
+  }
+  forgetTaken(token: string) {
+    const taken = this.edits.taken.map((one) => (one.token === token ? { ...one, token: null } : one))
+    this.put({ ...this.edits, taken })
+  }
+  private get words(): Text | null {
+    if (!this.at) return null
+    return 'note' in this.at ? this.at.note.live.text : this.at.words
+  }
+  get says(): string | null {
+    return this.words?.toString() ?? null
   }
   catchUp(at: NoteDoc | string) {
     if (this.at && 'note' in this.at && this.at.note === at) return
-    this.letGo()
-    const [open, words] = typeof at === 'string' ? [null, at] : [at, at.live.text.toString()]
     const says = this.says
-    if (says !== null && says !== words) {
-      const since = open?.live.since(says) ?? null
-      const span = since ? null : fold(says, words)
-      this.carry(since?.desc ?? ChangeSet.of(span ? [span] : [], says.length).desc)
-    }
-    this.at = open ? { note: open, stop: open.live.listen((heard) => this.heard(heard)) } : { words }
-    this.tell()
-  }
-  applyOpen(note: NoteDoc, edits: readonly Replacement[], id: string): ChangeSet {
-    this.catchUp(note)
-    const before = note.live.text
-    const changes = this.editOpen(note, edits, [id], false)
-    this.recorded(id, changes, before)
-    return changes
-  }
-  recordClosed(before: string, edits: readonly Replacement[], after: string, id: string): ChangeSet {
-    const changes = ChangeSet.of(edits, before.length)
-    this.leftAt(after)
-    this.recorded(id, changes, ropeOf(before))
-    return changes
-  }
-  get ids(): string[] {
-    return this.steps.ids
-  }
-  spansOf(id: string): readonly Span[] {
-    return this.where.get(id) ?? []
-  }
-  madeAt(id: string): number {
-    return this.when.get(id) ?? 0
-  }
-  threadOf(id: string): string | null {
-    return this.whose.get(id) ?? null
-  }
-  undo(at: NoteDoc | string, ids: ReadonlySet<string> | null, token?: string): TurnedBack | null {
-    return this.turnedBack(at, (before, edit) => {
-      const some = this.steps.take(ids ?? new Set(this.ids), before)
-      if (!some?.ids.length) return null
-      this.tookBack(some.ids, edit(some.changes, some.ids, true), before, token)
-      return some.ids
-    })
-  }
-  putBack(at: NoteDoc | string, token: string): TurnedBack | null {
-    return this.turnedBack(at, (before, edit) => {
-      const back = this.takenBack.get(token)
-      if (!back) return null
-      this.takenBack.delete(token)
-      this.recorded(back.ids, edit(back.changes, back.ids, false), before)
-      return back.ids
-    })
-  }
-  private turnedBack(
-    at: NoteDoc | string,
-    turn: (before: Text, edit: (changes: ChangeSet, ids: string[], undone: boolean) => ChangeSet) => string[] | null,
-  ): TurnedBack | null {
-    const [open, before] = typeof at === 'string' ? [null, ropeOf(at)] : [at, at.live.text]
-    this.catchUp(at)
-    const refused = this.saved()
-    let edits: Replacement[] = []
-    const ids = turn(before, (changes, back, undone) => {
-      if (open) return this.editOpen(open, changes, back, undone)
-      this.leftAt(changes.apply(before).toString())
-      edits = replacementsOf(changes)
-      return changes
-    })
-    return ids && { ids, edits, refused }
-  }
-  private saved(): () => void {
-    const steps = this.steps.saved()
-    const says = this.says
-    const where = new Map(this.where)
-    const takenBack = new Map(this.takenBack)
-    return () => {
-      steps()
-      this.leftAt(says)
-      this.where = where
-      this.takenBack = takenBack
-      this.tell()
-    }
-  }
-  holds(token: string): boolean {
-    return this.takenBack.has(token)
-  }
-  forgetTaken(token: string) {
-    this.takenBack.delete(token)
-  }
-  private recorded(ids: string | readonly string[], changes: ChangeSet, before: Text) {
-    const all = typeof ids === 'string' ? [ids] : [...ids]
-    this.mapSpans(changes.desc)
-    this.steps.push(all, changes, before)
-    const spans = spansOf(changes, before)
-    const now = Date.now()
-    for (const id of all) {
-      this.where.set(id, spans)
-      if (!this.when.has(id)) this.when.set(id, now)
-    }
-    this.tell()
-  }
-  private tookBack(ids: readonly string[], changes: ChangeSet, before: Text, token?: string) {
-    for (const id of ids) this.where.delete(id)
-    this.mapSpans(changes.desc)
-    this.mapTaken(changes.desc)
-    if (token) this.takenBack.set(token, { ids: [...ids], changes: changes.invert(before) })
-    this.tell()
-  }
-  private carry(change: ChangeDesc) {
-    this.steps.carry(change)
-    this.mapSpans(change)
-    this.mapTaken(change)
-  }
-  private mapTaken(change: ChangeDesc) {
-    if (change.empty) return
-    for (const [name, back] of this.takenBack) {
-      this.takenBack.set(name, { ...back, changes: back.changes.map(change) })
-    }
-  }
-  private mapSpans(change: ChangeDesc) {
-    if (change.empty) return
-    for (const [id, spans] of this.where) {
-      const left = spans.map((span) => spanThrough(span, change)).filter((one) => one !== null)
-      if (left.length) this.where.set(id, left)
-      else this.where.delete(id)
-    }
-  }
-  get says(): string | null {
-    if (!this.at) return null
-    return 'note' in this.at ? this.at.note.live.text.toString() : this.at.words
+    const [open, words] = typeof at === 'string' ? [null, ropeOf(at)] : [at, at.live.text]
+    this.leftAt(words)
+    if (open) this.at = { note: open, stop: open.live.listen((heard) => this.heard(heard)) }
+    if (says === null) return
+    this.put(carried(this.edits, open?.live.since(says)?.desc ?? difference(says, words.toString())))
   }
   letGo() {
-    this.leftAt(this.says)
+    this.leftAt(this.words)
   }
-  private leftAt(words: string | null) {
+  making(edits: readonly Replacement[], thread?: string): Turn {
+    minted++
+    const changes = ChangeSet.of(edits, this.before.length)
+    return { ...this.turn, changes, ids: [`${this.prefix}:${String(minted)}`], undone: false, thread }
+  }
+  undoing(ids: ReadonlySet<string> | null, token?: string): Turn | null {
+    const went = withdrawn(this.edits.steps, ids ?? new Set(this.ids), this.before)
+    return went && { ...this.turn, changes: went.changes, ids: went.gone.map((one) => one.id), undone: true, token }
+  }
+  puttingBack(token: string): Turn | null {
+    const gone = this.edits.taken.find((one) => one.token === token)?.gone
+    if (!gone) return null
+    return { ...this.turn, changes: together(gone, this.before.length), ids: gone.map((one) => one.id), undone: false }
+  }
+  land(turn: Turn, open: NoteDoc | null): ChangeSet {
+    for (const id of turn.ids) {
+      if (!this.made.has(id)) this.made.set(id, { at: Date.now(), thread: turn.thread ?? null })
+    }
+    const marks = turn.ids.map((id) => ({ id, undone: turn.undone }))
+    const changes =
+      open?.live.edit(turn.changes, { userEvent: turn.undone ? 'undo.agent' : 'agent', marks }) ?? turn.changes
+    if (!open) {
+      this.leftAt(changes.apply(turn.before))
+      this.put(next(turn.from, { ...turn, marks }))
+    }
+    const { token } = turn
+    if (token) {
+      const taken = this.edits.taken.map((one) => (one.gone[0]?.id === turn.ids[0] ? { ...one, token } : one))
+      this.put({ ...this.edits, taken })
+    }
+    return changes
+  }
+  private get before(): Text {
+    return this.words ?? ropeOf('')
+  }
+  private get turn(): Pick<Turn, 'from' | 'before'> {
+    return { from: this.edits, before: this.before }
+  }
+  private leftAt(words: Text | null) {
     if (this.at && 'note' in this.at) this.at.stop()
-    this.at = words === null ? null : { words }
+    this.at = words && { words }
   }
   private heard(heard: Heard) {
-    if (this.making) return
-    const had = new Set(this.steps.ids)
-    if (this.steps.heard(heard)) {
-      this.mapSpans(heard.changes.desc)
-      this.mapTaken(heard.changes.desc)
-      const now = this.steps.ids
-      for (const id of had) if (!now.includes(id)) this.where.delete(id)
-      const spans = spansOf(heard.changes, heard.before)
-      for (const id of now) if (!had.has(id)) this.where.set(id, spans)
-    } else {
-      this.carry(heard.changes.desc)
-    }
-    this.tell()
+    this.put(next(this.edits, { ...heard, marks: heard.marks.filter((mark) => this.made.has(mark.id)) }))
   }
-  private tell() {
-    if (this.where.size > this.steps.ids.length) {
-      const ids = new Set(this.steps.ids)
-      for (const id of this.where.keys()) if (!ids.has(id)) this.where.delete(id)
-    }
-    if (this.steps.size === this.said) return
-    this.said = this.steps.size
-    this.told()
-  }
-  private editOpen(
-    note: NoteDoc,
-    changes: readonly Replacement[] | ChangeSet,
-    ids: readonly string[],
-    undone: boolean,
-  ): ChangeSet {
-    this.making = true
-    try {
-      return note.live.edit(changes, {
-        userEvent: undone ? UNDO_EVENT : AGENT_EVENT,
-        marks: ids.map((id) => ({ id, undone })),
-      })
-    } finally {
-      this.making = false
-    }
+  private put(edits: Edits) {
+    const was = this.edits.steps.length
+    this.edits = edits
+    if (edits.steps.length !== was) this.told()
   }
 }
