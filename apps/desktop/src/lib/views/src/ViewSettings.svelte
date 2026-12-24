@@ -5,7 +5,6 @@
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import { sizeOf } from './board'
   import { reorderDrag } from './reorder-drag'
-  import { knownProperties } from './columns'
   import { hideColumn, placed, setColumns, setViewOrden, showColumn } from './edit'
   import type { Kit } from './kit'
   import { layoutsFor, pickLayout } from './layout'
@@ -21,18 +20,13 @@
   const live = $derived(kit.live)
   const view = $derived(live.view)
   const layout = $derived(layoutOf(view?.type ?? 'table'))
-  const kinds = $derived(view?.orden.rows ?? 'notes')
   const offered = $derived(layoutsFor(kit))
   const board = $derived(layout === 'kanban')
   const groups = $derived(layout === 'kanban' || layout === 'table')
-  const properties = $derived(
-    live.base
-      ? knownProperties(live.base, kinds, live.rows).filter(
-          (one) => !one.startsWith('button.') || live.columns.includes(one),
-        )
-      : [],
-  )
-  const listed = $derived([...live.columns, ...properties.filter((one) => !live.columns.includes(one))])
+  const listed = $derived([
+    ...live.columns,
+    ...live.properties.filter((one) => !one.startsWith('button.') && !live.columns.includes(one)),
+  ])
   const SIZES: readonly { value: CardSize; label: string }[] = [
     { value: 'small', label: 'Small' },
     { value: 'medium', label: 'Medium' },
@@ -89,7 +83,7 @@
     <Segmented
       label="Card size"
       options={SIZES}
-      value={sizeOf(view?.orden.cardSize, kinds === 'notes')}
+      value={sizeOf(view?.orden.cardSize, live.kinds === 'notes')}
       onpick={(cardSize: CardSize) => kit.change(setViewOrden, { cardSize })}
     />
   {/if}
@@ -99,7 +93,7 @@
     <Segmented
       label="Rows"
       options={KINDS}
-      value={kinds}
+      value={live.kinds}
       onpick={(rows: RowKinds) => kit.change(setViewOrden, { rows: rows === 'notes' ? undefined : rows })}
     />
   {/if}

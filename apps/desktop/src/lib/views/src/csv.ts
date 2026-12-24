@@ -1,4 +1,4 @@
-import { cellValue, csvText, csvValue, isButton, sheetSafe } from '@orden/bases'
+import { csvText, csvValue, isButton, sheetSafe } from '@orden/bases'
 import { copyText } from '../../ui-controls/src/api'
 import { deliver } from '../../files-out/src/api'
 import { everyRow } from './list-items'
@@ -12,7 +12,7 @@ function viewCsv(live: LiveView): string | null {
   const columns = live.columns.filter((one) => !isButton(one))
   const header = columns.map((one) => sheetSafe(propertyName(one, base)))
   const rows = everyRow(answer.groups).map((row) =>
-    columns.map((column) => sheetSafe(csvValue(cellValue(base, column, row, live.context)))),
+    columns.map((column) => sheetSafe(csvValue(live.value(row, column)))),
   )
   return csvText(header, rows)
 }

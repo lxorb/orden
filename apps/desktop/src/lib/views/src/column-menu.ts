@@ -57,7 +57,6 @@ import {
   formatKey,
   formatOf,
   isNoteProperty,
-  knownProperties,
   optionsAt,
   reverseOffers,
 } from './columns'
@@ -118,15 +117,14 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
   const live = kit.live
   const base = live.base
   if (!base) return []
-  const kinds = live.view?.orden.rows ?? 'notes'
-  const others = knownProperties(base, kinds, live.rows)
+  const others = live.properties
     .filter((one) => !columns.includes(one))
     .map((one) => ({
       label: propertyName(one, base),
       icon: columnIcon(base, one, live.rows),
       run: () => kit.change(showColumn, live.rows, one),
     }))
-  if (kinds !== 'notes') return others
+  if (live.kinds !== 'notes') return others
   const shown = live.answer?.groups.flatMap((group) => group.rows) ?? []
   const reverse = reverseOffers(base, shown, live.rows, live.context).map((offer) => ({
     label: `← ${offer.name}`,

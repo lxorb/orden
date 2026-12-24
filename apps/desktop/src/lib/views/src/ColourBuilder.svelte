@@ -1,7 +1,6 @@
 <script lang="ts">
   import { type ColourRule, colourExpression, colourRules } from '@orden/bases'
   import ConditionRow from './ConditionRow.svelte'
-  import { holdsOf, knownProperties } from './columns'
   import { edited, setViewOrden } from './edit'
   import { expressionOf, rowFor, rowOf, takesValue, type ValueRow } from './filter-rows'
   import type { Kit } from './kit'
@@ -14,10 +13,7 @@
   const view = $derived(live.view)
   const written = $derived(view?.orden.colour)
   const rules = $derived(colourRules(written))
-  const holds = $derived(live.base ? holdsOf(live.base, live.rows) : undefined)
-  const shownRules = $derived((rules ?? []).map((rule) => ({ rule, shown: rowOf(rule.when, holds) })))
-  const kinds = $derived(view?.orden.rows ?? 'notes')
-  const properties = $derived(live.base ? knownProperties(live.base, kinds, live.rows) : [])
+  const shownRules = $derived((rules ?? []).map((rule) => ({ rule, shown: rowOf(rule.when, live.holds) })))
   function write(change: (now: ColourRule[]) => ColourRule[]) {
     void kit.changed((base, at) => {
       const now = colourRules(base.views[at]?.orden.colour)
@@ -29,9 +25,7 @@
     write((now) => edited(now, shown, at, rule))
   }
   function add() {
-    const property =
-      kinds === 'notes' ? (properties.find((one) => one.startsWith('note.')) ?? 'file.name') : 'task.priority'
-    write((now) => [...now, { when: expressionOf(rowFor(property)), tone: '1' }])
+    write((now) => [...now, { when: expressionOf(rowFor(live.firstProperty('task.priority'))), tone: '1' }])
   }
 </script>
 
@@ -49,9 +43,9 @@
       {:else if 'property' in shown}
         <ConditionRow
           base={live.base}
-          {properties}
+          properties={live.properties}
           row={shown}
-          onchange={(next: ValueRow) => change(at, { ...rule, when: expressionOf(next, holds) })}
+          onchange={(next: ValueRow) => change(at, { ...rule, when: expressionOf(next, live.holds) })}
         />
         {#if !takesValue(shown.op)}<span></span>{/if}
       {/if}

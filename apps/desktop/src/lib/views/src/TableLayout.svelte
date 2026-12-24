@@ -9,7 +9,7 @@
   import { editorOf, typedIn } from './columns'
   import { draggable } from './drag.svelte'
   import { placed, setColumns, setColumnSize, setSort } from './edit'
-  import { plain } from './inline'
+  import { rowTitle } from './inline'
   import type { Kit } from './kit'
   import { distinctKeys, placeOf } from './list-items'
   import { reorderDrag } from './reorder-drag'
@@ -247,10 +247,7 @@
           class:toned={tone !== null}
           style:--row-tone={tone}
           role="row"
-          use:draggable={{
-            row: line.row,
-            label: line.row.task ? plain(line.row.task.text) : line.row.file.basename,
-          }}
+          use:draggable={{ row: line.row, label: rowTitle(line.row) }}
         >
           {#each columns as column, place (column)}
             {@const on = chosen?.line === index && chosen.column === place}

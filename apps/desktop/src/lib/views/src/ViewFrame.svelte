@@ -44,7 +44,7 @@
   let board = $state<{ add: () => void }>()
   function add() {
     if (!kit.adds) return
-    if (board && (live.view?.orden.rows ?? 'notes') === 'notes') board.add()
+    if (board && live.kinds === 'notes') board.add()
     else kit.add()
   }
 </script>
