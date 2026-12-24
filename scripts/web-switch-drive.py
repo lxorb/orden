@@ -69,7 +69,7 @@ const started = performance.now()
 for (let i = 0; i < ids.length; i++) {
   if (i) await new Promise((go) => setTimeout(go, %d))
   pane.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-  orden.workspace.front(ids[i])
+  orden.workspace.activate(ids[i])
 }
 return performance.now() - started
 """
