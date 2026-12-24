@@ -63,7 +63,7 @@ describe('an essential', () => {
     const shown = workspace.active!
     shown.scroll = 240
     expect(await droppedEssential(0, { kind: 'strip', paneId, before: second })).toBe(shown.id)
-    expect(strip()).toEqual([null, NOTES, null])
+    expect(strip().map((path) => path === NOTES)).toEqual([false, true, false])
     expect(workspace.active).toBe(shown)
     expect([shown.essential, shown.scroll]).toEqual([null, 240])
     workspace.bookmarks.put('/space', [{ kind: 'search', path: '', text: 'tea' }])

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../../../../scripts/growth'
 import { HOUR, MINUTE } from './days'
 import type { Span } from './records'
+import { rangeTotals } from './schedule'
 import { barsOf, levelsOf, slotsFor } from './slots'
 
 const seen = (id: string, place: string, start: number, end: number): Span => ({
@@ -63,4 +64,16 @@ describe('a row of places drawn as flat bars', () => {
     const bars = linearly((count) => barsOf(switches(count), 'site', 0, DAY, 400, DAY), 16_000)
     expect(bars.length).toBeGreaterThan(10)
   })
+})
+test('the time of a range is counted in time that grows with its blocks', () => {
+  const blocks = (count: number) =>
+    Array.from({ length: count }, (_, at) => ({
+      ...seen(`b${at}`, 'p', at * HOUR, (at + 1.5) * HOUR),
+      activity: `a${at % 7}`,
+    }))
+  const { ms } = linearly(
+    (count) => rangeTotals(blocks(count), [], 0, count * HOUR, count * HOUR, { untracked: false }),
+    16_000,
+  )
+  expect(ms % HOUR).toBe(0)
 })
