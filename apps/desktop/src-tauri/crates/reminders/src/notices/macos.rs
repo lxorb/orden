@@ -1,25 +1,22 @@
 use orden_base::Held as _;
 use std::collections::HashMap;
-use std::sync::{Mutex, Once};
+use std::sync::Mutex;
 
-use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::Bool;
-use objc2_foundation::{NSArray, NSError, NSString};
+use objc2_foundation::{NSArray, NSString};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationAction,
-    UNNotificationActionOptions, UNNotificationRequest, UNNotificationResponse,
-    UNNotificationSound, UNTextInputNotificationAction, UNTextInputNotificationResponse,
-    UNUserNotificationCenter,
+    UNMutableNotificationContent, UNNotificationAction, UNNotificationActionOptions,
+    UNNotificationRequest, UNNotificationResponse, UNNotificationSound,
+    UNTextInputNotificationAction, UNTextInputNotificationResponse, UNUserNotificationCenter,
 };
 use tauri::AppHandle;
 
 use super::{Act, Notice};
+use crate::reminders::macos::{asked_centre, bundled, reply_words};
 
 pub const CATEGORY: &str = "orden.notice.reply";
 const SEND: &str = "send";
 const PREFIX: &str = "notice.";
-static ASKED: Once = Once::new();
 static SHOWING: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 fn in_showing<T>(alter: impl FnOnce(&mut HashMap<String, String>) -> T) -> T {
     let mut held = SHOWING.held();
@@ -37,26 +34,13 @@ pub fn reply_action(placeholder: &str, send: &str) -> Retained<UNNotificationAct
     Retained::into_super(action)
 }
 pub fn show(app: &AppHandle, notice: &Notice) -> Result<(), String> {
-    use crate::reminders::macos as centre_of;
-
-    if !centre_of::bundled() {
-        return Err("not a bundle, so no notification centre".into());
-    }
-    centre_of::listen(app);
-    let centre = UNUserNotificationCenter::currentNotificationCenter();
-    ASKED.call_once(|| {
-        let asked = RcBlock::new(|_granted: Bool, _error: *mut NSError| {});
-        centre.requestAuthorizationWithOptions_completionHandler(
-            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
-            &asked,
-        );
-    });
+    let centre = asked_centre(app)?;
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(&notice.title));
     content.setBody(&NSString::from_str(&notice.body));
     content.setThreadIdentifier(&NSString::from_str(&notice.tag));
     if let Some(reply) = &notice.reply {
-        centre_of::reply_words(&reply.placeholder, &reply.send);
+        reply_words(&reply.placeholder, &reply.send);
         content.setCategoryIdentifier(&NSString::from_str(CATEGORY));
     }
     if !notice.silent {
@@ -65,9 +49,7 @@ pub fn show(app: &AppHandle, notice: &Notice) -> Result<(), String> {
     }
     let name = format!("{PREFIX}{}", notice.id);
     if let Some(before) = in_showing(|showing| showing.insert(notice.tag.clone(), name.clone())) {
-        centre.removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&[
-            NSString::from_str(&before),
-        ]));
+        taken_back(&centre, &[before]);
     }
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
         &NSString::from_str(&name),
@@ -95,25 +77,18 @@ pub fn answer(app: &AppHandle, response: &UNNotificationResponse, name: &str) ->
     }
     true
 }
+fn taken_back(centre: &UNUserNotificationCenter, names: &[String]) {
+    let names: Vec<_> = names.iter().map(|name| NSString::from_str(name)).collect();
+    centre.removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&names));
+}
 pub fn clear(tag: &str) {
-    if !crate::reminders::macos::bundled() {
-        return;
-    }
-    if let Some(name) = in_showing(|showing| showing.remove(tag)) {
-        UNUserNotificationCenter::currentNotificationCenter()
-            .removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&[
-                NSString::from_str(&name),
-            ]));
-    }
+    cleared(in_showing(|showing| showing.remove(tag)).into_iter().collect());
 }
 pub fn clear_all() {
-    if !crate::reminders::macos::bundled() {
-        return;
-    }
-    let names: Vec<Retained<NSString>> =
-        in_showing(|showing| showing.drain().map(|(_, name)| NSString::from_str(&name)).collect());
-    if !names.is_empty() {
-        UNUserNotificationCenter::currentNotificationCenter()
-            .removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&names));
+    cleared(in_showing(|showing| showing.drain().map(|(_, name)| name).collect()));
+}
+fn cleared(names: Vec<String>) {
+    if bundled() && !names.is_empty() {
+        taken_back(&UNUserNotificationCenter::currentNotificationCenter(), &names);
     }
 }
