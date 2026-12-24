@@ -9,6 +9,7 @@ vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
 const { createApiEngine, MOST_ROUNDS } = await import('./engine')
 const { forgetLearnt, learnt } = await import('./learned')
 const { newThread } = await import('./threads')
+const { newGoal } = await import('../commands/goal')
 const { body, events } = await import('./recorded/read')
 const { tokensIn } = await import('./window')
 const { pacing, TRIES } = await import('./request')
@@ -721,7 +722,9 @@ describe('compaction', () => {
     ]
     const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
     await send(thread, 'one')
+    thread.goal = { ...newGoal(thread, 'herons', 0), tokens: 7 }
     await engine.compact(thread, 'the herons', new AbortController().signal)
+    expect(thread.goal.tokens).toBe(7)
     expect(sent[1]?.body).toMatchObject({ stream: false, compaction: { type: 'summarize' } })
     expect(sent[1]?.headers['anthropic-beta']).toContain('compact-2026-09-04')
     expect(thread.compaction).toMatchObject({
