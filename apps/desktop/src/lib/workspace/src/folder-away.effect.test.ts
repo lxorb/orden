@@ -306,7 +306,10 @@ test('unsaved words for the file of a waiting tab come in as a note of their own
   held.silent = ROOT
   workspace.active!.note.replace('# a\nTYPED WORDS\n')
   const layout = workspace.layout()
-  await startAgain(() => localStorage.setItem('orden:workspace', kept))
+  await startAgain(() => {
+    localStorage.setItem('orden:workspace', kept)
+    vi.stubGlobal('indexedDB', new IDBFactory())
+  })
   expect(waiting()).toBe(1)
   await workspace.applyLayout(layout)
   expect(workspace.tabs.filter((one) => one.note.text === '# a\nTYPED WORDS\n')).toHaveLength(1)
