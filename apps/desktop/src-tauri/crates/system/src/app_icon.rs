@@ -10,38 +10,45 @@ pub struct Source {
     pub class: Option<String>,
 }
 const MOST_KNOWN: usize = 256;
-static SOURCES: LazyLock<Mutex<HashMap<String, Source>>> = LazyLock::new(Mutex::default);
-static DRAWN: LazyLock<Mutex<HashMap<String, Option<String>>>> = LazyLock::new(Mutex::default);
+#[derive(Default)]
+struct App {
+    source: Option<Source>,
+    drawn: Option<Option<String>>,
+}
+static APPS: LazyLock<Mutex<HashMap<String, App>>> = LazyLock::new(Mutex::default);
+fn known(app: &str, change: impl FnOnce(&mut App)) {
+    let mut apps = APPS.held();
+    if apps.len() >= MOST_KNOWN && !apps.contains_key(app) {
+        apps.clear();
+    }
+    change(apps.entry(app.to_owned()).or_default());
+}
 pub fn seen(app: &str, source: Source) {
-    let mut known = SOURCES.held();
-    if known.get(app) == Some(&source) {
-        return;
-    }
-    if known.len() >= MOST_KNOWN {
-        known.clear();
-    }
-    known.insert(app.to_owned(), source);
-    drop(known);
-    DRAWN.held().remove(app);
+    known(app, |one| {
+        if one.source.as_ref() != Some(&source) {
+            *one = App { source: Some(source), drawn: None };
+        }
+    });
 }
 #[tauri::command]
 pub async fn app_icon(app: String) -> Option<String> {
     orden_base::lane::off_the_runtime(move || icon(&app)).await
 }
 fn icon(app: &str) -> Option<String> {
-    if let Some(drawn) = DRAWN.held().get(app) {
-        return drawn.clone();
+    let (seen, drawn) =
+        APPS.held().get(app).map(|one| (one.source.clone(), one.drawn.clone())).unwrap_or_default();
+    if let Some(drawn) = drawn {
+        return drawn;
     }
-    let seen = SOURCES.held().get(app).cloned();
-    let drawn = seen.or_else(|| platform::find(app)).and_then(|mut source| {
+    let drawn = seen.clone().or_else(|| platform::find(app)).and_then(|mut source| {
         source.path = source.path.map(|path| real_spelling(&path).unwrap_or(path));
         platform::drawn(&source)
     });
-    let mut cache = DRAWN.held();
-    if cache.len() >= MOST_KNOWN {
-        cache.clear();
-    }
-    cache.insert(app.to_owned(), drawn.clone());
+    known(app, |one| {
+        if one.source == seen {
+            one.drawn = Some(drawn.clone());
+        }
+    });
     drawn
 }
 #[cfg(any(target_os = "linux", test))]

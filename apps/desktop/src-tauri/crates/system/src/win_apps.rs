@@ -128,6 +128,7 @@ mod native {
 
     use super::{best_logo, hosted, manifest_app, named, resource};
     use crate::app_icon::Source;
+    use crate::time_sense::stem;
 
     #[derive(Clone)]
     struct Packaged {
@@ -277,10 +278,6 @@ mod native {
         };
         Some(until_nul(text)).filter(|one| !one.trim().is_empty())
     }
-    fn stem(exe: &str) -> String {
-        let file = exe.rsplit(['/', '\\']).next().unwrap_or(exe);
-        file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).unwrap_or(file).to_owned()
-    }
     fn app_of(pid: u32) -> Option<(String, Source)> {
         read_process(pid, |handle| {
             let exe = exe_of(handle)?;
@@ -289,7 +286,7 @@ mod native {
             };
             let found = packaged(&full, app.as_deref());
             let described = found.name.is_none().then(|| description(&exe)).flatten();
-            let name = named(found.name.as_deref(), described.as_deref(), &stem(&exe));
+            let name = named(found.name.as_deref(), described.as_deref(), stem(&exe));
             Some((name, Source { path: found.logo.or_else(|| Some(exe.into())), class: None }))
         })
     }
@@ -433,23 +430,24 @@ mod tests {
     #[test]
     fn a_package_resource_is_read_from_its_own_package() {
         let package = "Microsoft.WindowsCalculator_11.2405.2.0_x64__8wekyb3d8bbwe";
-        assert_eq!(
-            resource("ms-resource:AppName", package).as_deref(),
-            Some("ms-resource://Microsoft.WindowsCalculator/Resources/AppName")
-        );
-        assert_eq!(
-            resource("ms-resource:/Strings/Title", package).as_deref(),
-            Some("ms-resource://Microsoft.WindowsCalculator/Strings/Title")
-        );
-        assert_eq!(
-            resource("ms-resource:Resources/AppStoreName", package).as_deref(),
-            Some("ms-resource://Microsoft.WindowsCalculator/Resources/AppStoreName")
-        );
-        assert_eq!(
-            resource("ms-resource://Other/Resources/Name", package).as_deref(),
-            Some("ms-resource://Other/Resources/Name")
-        );
-        assert_eq!(resource("Calculator", package), None);
+        for (display, uri) in [
+            (
+                "ms-resource:AppName",
+                Some("ms-resource://Microsoft.WindowsCalculator/Resources/AppName"),
+            ),
+            (
+                "ms-resource:/Strings/Title",
+                Some("ms-resource://Microsoft.WindowsCalculator/Strings/Title"),
+            ),
+            (
+                "ms-resource:Resources/Name",
+                Some("ms-resource://Microsoft.WindowsCalculator/Resources/Name"),
+            ),
+            ("ms-resource://Other/Resources/Name", Some("ms-resource://Other/Resources/Name")),
+            ("Calculator", None),
+        ] {
+            assert_eq!(resource(display, package).as_deref(), uri, "{display}");
+        }
     }
     #[test]
     fn the_manifest_names_the_application_that_runs_and_its_list_logo() {
