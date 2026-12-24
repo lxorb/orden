@@ -9,7 +9,6 @@ use tauri::AppHandle;
 
 use crate::code_blocks::{code_spans, CodeBlocks, CodeLine};
 use crate::tags::tags_in;
-use crate::tasks::task_at;
 use crate::{blank, front_matter, lines, pieces, written, Written};
 use orden_base::mark::mark_of;
 use orden_base::paths::{
@@ -22,60 +21,6 @@ use std::path::Path;
 const LINE: usize = 200;
 const LONGEST_LINK: usize = 1000;
 const MOST_LINKS: usize = 5000;
-const MOST_TASKS: usize = 5000;
-const LONGEST_TASK: usize = 2000;
-const LONGEST_DESCRIPTION: usize = 300;
-#[derive(Serialize)]
-pub struct Task {
-    line: usize,
-    indent: usize,
-    mark: char,
-    text: String,
-    section: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
-    #[serde(skip_serializing_if = "is_zero")]
-    comments: usize,
-}
-#[allow(clippy::trivially_copy_pass_by_ref)]
-fn is_zero(count: &usize) -> bool {
-    *count == 0
-}
-struct Open {
-    indent: usize,
-    task: Option<usize>,
-    told: bool,
-}
-fn is_list_item(line: &str) -> bool {
-    static ITEM: Written = Written::new(|| written(r"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)"));
-    ITEM.is_match(line)
-}
-fn under(open: &mut Vec<Open>, tasks: &mut [Task], line: &str, task: Option<usize>, is_task: bool) {
-    let words = line.trim_matches(blank);
-    if words.is_empty() {
-        return;
-    }
-    let indent = line.chars().count() - line.trim_start_matches(blank).chars().count();
-    while open.last().is_some_and(|one| one.indent >= indent) {
-        open.pop();
-    }
-    let owner = open.last_mut();
-    if is_task || is_list_item(line) {
-        if let Some(owner) = owner {
-            if let Some(at) = owner.task {
-                owner.told = true;
-                if let Some(held) = tasks.get_mut(at).filter(|_| !is_task) {
-                    held.comments += 1;
-                }
-            }
-        }
-        open.push(Open { indent, task, told: false });
-    } else if let Some(Open { task: Some(at), told: false, .. }) = owner {
-        if let Some(held) = tasks.get_mut(*at).filter(|one| one.description.is_none()) {
-            held.description = Some(clipped(words, LONGEST_DESCRIPTION).to_string());
-        }
-    }
-}
 #[derive(Serialize)]
 pub struct Stamp {
     size: u64,
@@ -113,7 +58,6 @@ pub struct Note {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     bases: bool,
     front: Option<String>,
-    tasks: Vec<Task>,
     stamp: Option<Stamp>,
 }
 #[derive(Serialize)]
@@ -204,7 +148,6 @@ fn note_at(relative: String, body: &str) -> Note {
             let lines = lines.strip_suffix('\n').unwrap_or(lines);
             Some(lines.strip_suffix('\r').unwrap_or(lines).to_string())
         }),
-        tasks: read.tasks,
         ..Note::default()
     }
 }
@@ -290,15 +233,11 @@ struct Prose {
     headings: Vec<String>,
     blocks: Vec<String>,
     links: Vec<Link>,
-    tasks: Vec<Task>,
 }
 fn prose(body: &str, words_from: usize) -> Prose {
     let mut headings = Vec::new();
     let mut blocks = Vec::new();
     let mut links = Vec::new();
-    let mut tasks: Vec<Task> = Vec::new();
-    let mut section: Vec<(usize, String)> = Vec::new();
-    let mut open: Vec<Open> = Vec::new();
     let held = held_lines(body, words_from);
     let hidden = hidden_lines(body, words_from);
     let mut group: Vec<(usize, &str)> = Vec::new();
@@ -327,34 +266,11 @@ fn prose(body: &str, words_from: usize) -> Prose {
             return;
         }
         let drawn = !held.contains(&index) && !hidden.contains(&index);
-        if let Some((level, text)) = heading_of(line).filter(|_| drawn) {
-            while section.last().is_some_and(|(above, _)| *above >= level) {
-                section.pop();
-            }
-            section.push((level, text.clone()));
-            open.clear();
-            headings.push(text);
-        } else {
-            let item = task_at(line);
-            let task = item.as_ref().filter(|_| tasks.len() < MOST_TASKS).map(|found| {
-                let words = line.get(found.marker..).unwrap_or_default();
-                tasks.push(Task {
-                    line: index,
-                    indent: found.indent,
-                    mark: found.mark,
-                    text: clipped(words, LONGEST_TASK).to_string(),
-                    section: section.iter().map(|(_, text)| text.clone()).collect(),
-                    description: None,
-                    comments: 0,
-                });
-                tasks.len() - 1
-            });
-            under(&mut open, &mut tasks, line, task, item.is_some());
-        }
+        headings.extend(heading_of(line).filter(|_| drawn));
         blocks.extend(block_id_of(line));
     });
     links_in(&group, &mut links);
-    Prose { headings, blocks, links, tasks }
+    Prose { headings, blocks, links }
 }
 fn context_of(line: &str) -> String {
     clipped(line.trim_matches(blank), LINE).to_string()
@@ -391,15 +307,17 @@ fn says_nothing(body: &str, name: &str) -> bool {
         return false;
     }
     let name = loose(name);
-    heading_of(first).is_some_and(|(_, words)| !name.is_empty() && loose(&words) == name)
+    heading_of(first).is_some_and(|words| !name.is_empty() && loose(&words) == name)
 }
-fn heading_of(line: &str) -> Option<(usize, String)> {
-    static HEADING: Written = Written::new(|| written(r"^ {0,3}(#{1,6})[ \t]"));
+fn heading_of(line: &str) -> Option<String> {
+    static HEADING: Written = Written::new(|| written(r"^ {0,3}#{1,6}[ \t]"));
     static CLOSING: Written = Written::new(|| written(r"[ \t]#+[ \t]*$"));
-    let level = HEADING.captures(line)?[1].len();
+    if !HEADING.is_match(line) {
+        return None;
+    }
     let shown = without_hidden(line, &mut None);
     let words = BLOCK_ID.replace(shown.trim_start_matches(blank).trim_start_matches('#'), "");
-    Some((level, CLOSING.replace(&words, "").trim_matches(blank).to_string()))
+    Some(CLOSING.replace(&words, "").trim_matches(blank).to_string())
 }
 fn without_hidden(line: &str, inside: &mut Option<&'static str>) -> String {
     static NEXT: Written = Written::new(|| written(r"\\.|`+|<!--|%%"));
@@ -860,10 +778,7 @@ fn decode(target: &str) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::{
-        canvas_note, is_canvas, note_at, prose, stamp_of, words_stamped, Link, LONGEST_DESCRIPTION,
-        LONGEST_TASK,
-    };
+    use super::{canvas_note, is_canvas, note_at, prose, stamp_of, words_stamped, Link};
     use crate::front_matter::{self, Block};
     use crate::fuzzy::Fuzzy;
     use crate::matcher::{self, Matcher};
@@ -893,11 +808,12 @@ mod tests {
             "../../../../../../packages/scan/src/note-table.json"
         ))
         .expect("the table parses");
-        for (path, body, said) in table {
+        for (path, body, mut said) in table {
             let read = if is_canvas(Path::new(&path)) { canvas_note } else { note_at };
             let mut read = bare(serde_json::to_value(read(path.clone(), &body)).expect("a note"));
             assert_eq!(read["path"].take(), path);
             read.as_object_mut().expect("a note").remove("path");
+            said.as_object_mut().expect("a note").remove("tasks");
             assert_eq!(read, said, "{path} {body:?}");
         }
     }
@@ -987,19 +903,6 @@ mod tests {
             let wanted: Vec<String> = rows.into_iter().map(|(text, _)| text).collect();
             assert_eq!(note_at("Note.md".to_string(), &note).headings, wanted, "{note:?}");
         }
-    }
-    #[test]
-    fn a_task_line_is_kept_to_a_length() {
-        let long = format!("- [ ] {}", "é".repeat(LONGEST_TASK + 10));
-        let read = note_at("Long.md".to_string(), &long);
-        assert_eq!(read.tasks[0].text.chars().count(), LONGEST_TASK);
-    }
-    #[test]
-    fn a_description_is_kept_to_a_length() {
-        let long = format!("- [ ] a\n  {}\n", "é".repeat(LONGEST_DESCRIPTION + 5));
-        let read = note_at("Long.md".to_string(), &long);
-        let kept = read.tasks[0].description.as_deref().unwrap_or_default();
-        assert_eq!(kept.chars().count(), LONGEST_DESCRIPTION);
     }
     #[test]
     fn a_stamp_says_the_size_and_the_times() {
