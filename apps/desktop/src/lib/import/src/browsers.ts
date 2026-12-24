@@ -52,19 +52,24 @@ export async function foundBrowsers(): Promise<FoundBrowser[]> {
     }))
 }
 type Told = Pick<Arriving, 'failed'>
-const noted = <T>({ failed }: Told, path: string, asked: Promise<T>): Promise<T | null> =>
-  asked.catch((error: unknown) => {
-    failed.push({ path, why: troubleOf(error, path) })
-    return null
-  })
-export const browserFile = (told: Told, { browser, path }: BrowserProfile, file: string): Promise<Uint8Array | null> =>
-  noted(told, file, invoke<string>('read_browser_file', { browser, profile: path, file }).then(fromBase64))
-export const zenFile = (told: Told, profile: string, file: string): Promise<Uint8Array | null> =>
-  noted(told, file, invoke<string>('read_zen_file', { profile, file }).then(fromBase64))
-export const browserJson = (told: Told, file: string, command: string, profile: string): Promise<unknown> =>
-  noted(
-    told,
-    file,
-    invoke<string>(command, { profile }).then((said) => JSON.parse(said) as unknown),
-  )
+const noted = <T>({ failed }: Told, path: string, asked: Promise<string>, read: (said: string) => T) =>
+  asked
+    .then((said) => {
+      try {
+        return read(said)
+      } catch (cause) {
+        throw new Error('Could not be read.', { cause })
+      }
+    })
+    .catch((error: unknown) => {
+      failed.push({ path, why: troubleOf(error, path) })
+      return null
+    })
+type Bytes<T> = (bytes: Uint8Array) => T
+export const browserFile = <T>(told: Told, { browser, path }: BrowserProfile, file: string, read: Bytes<T>) =>
+  noted(told, file, invoke('read_browser_file', { browser, profile: path, file }), (said) => read(fromBase64(said)))
+export const zenFile = <T>(told: Told, profile: string, file: string, read: Bytes<T>) =>
+  noted(told, file, invoke('read_zen_file', { profile, file }), (said) => read(fromBase64(said)))
+export const browserJson = (told: Told, file: string, command: string, profile: string) =>
+  noted(told, file, invoke(command, { profile }), (said) => JSON.parse(said) as unknown)
 export const openAccess = () => invoke('open_full_disk_access').catch(quietly)

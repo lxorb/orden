@@ -9,7 +9,7 @@ import { readSnss } from './snss'
 const NOW = new Date('2026-10-18T08:00:00.000Z')
 function session() {
   const read = readSnss(fromBase64(SESSION))
-  if (read === null || read === 'locked') throw new Error('the fixture is a session')
+  if (read === 'locked') throw new Error('the fixture is a session')
   return read
 }
 function space(bookmarks: unknown = BOOKMARKS, tabs: ReturnType<typeof session> | null = session()) {

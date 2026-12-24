@@ -12,7 +12,7 @@ import { landSpaces } from './sidebar-landing'
 import { sidebarImport } from './sidebar-plan'
 import { type SafariFiles, safariSidebar } from './safari'
 import { readSnss, type SnssSession } from './snss'
-import { invoke, nameOf, parsed } from '../../platform/src/api'
+import { invoke, nameOf } from '../../platform/src/api'
 
 interface Read {
   sidebar: Sidebar
@@ -52,7 +52,7 @@ async function readProfile(profile: BrowserProfile, name: string, told: Arriving
 async function readFirefox(profile: BrowserProfile, name: string, told: Arriving): Promise<Read | null> {
   let session: unknown = null
   for (const file of profile.files.filter((one) => one.includes('sessionstore'))) {
-    session = mozJson(await browserFile(told, profile, file))
+    session = await browserFile(told, profile, file, mozJson)
     if (session) break
   }
   let bookmarks: unknown = null
@@ -60,7 +60,7 @@ async function readFirefox(profile: BrowserProfile, name: string, told: Arriving
     bookmarks = await browserJson(told, 'places.sqlite', 'read_firefox_places', profile.path)
   }
   const backup = profile.files.find((one) => one.startsWith('bookmarkbackups/'))
-  if (!bookmarks && backup) bookmarks = mozJson(await browserFile(told, profile, backup))
+  if (!bookmarks && backup) bookmarks = await browserFile(told, profile, backup, mozJson)
   if (!session && !bookmarks) return null
   return { sidebar: firefoxSidebar(session, bookmarks, name), lost: [] }
 }
@@ -71,8 +71,7 @@ async function readChromium(profile: BrowserProfile, name: string, told: Arrivin
   let session: SnssSession | null = null
   let locked = false
   for (const file of profile.files.filter(isSession)) {
-    const bytes = await browserFile(told, profile, file)
-    const read = bytes ? readSnss(bytes) : null
+    const read = await browserFile(told, profile, file, readSnss)
     if (read === 'locked') locked = true
     else if (read) {
       session = read
@@ -81,7 +80,7 @@ async function readChromium(profile: BrowserProfile, name: string, told: Arrivin
   }
   const [bookmarks, account] = await Promise.all(
     BOOKMARK_FILES.map(async (file) =>
-      profile.files.includes(file) ? jsonIn(await browserFile(told, profile, file)) : null,
+      profile.files.includes(file) ? await browserFile(told, profile, file, jsonIn) : null,
     ),
   )
   if (!session && !bookmarks && !account) return null
@@ -98,7 +97,7 @@ async function readArc(profile: BrowserProfile, told: Arriving): Promise<Read | 
   const lost = arc.stayed ? ['Easels and notes stay in Arc'] : []
   return { sidebar: arc.sidebar, lost }
 }
-const jsonIn = (bytes: Uint8Array | null): unknown => bytes && parsed(new TextDecoder().decode(bytes))
+const jsonIn = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(bytes))
 const NO_ACCESS = 'no access'
 async function readSafari(name: string): Promise<Read | null> {
   let said: string
