@@ -15,7 +15,7 @@ use orden_base::paths::{
     at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
     drop_held, if_there, in_spaces, is_pdf, made, made_new, move_held, move_paper,
     named_for_every_machine, openable, opened_file, opened_to_pour, paper_in_the_way, pour_into,
-    same_entry, slashed, spaces_dir, write_in_place,
+    replace_if, same_entry, slashed, spaces_dir, write_in_place, Put,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -253,7 +253,7 @@ pub fn written_if(
     was: &Was,
     identity: Identity,
 ) -> Result<Wrote, String> {
-    let shape = |read: &[u8]| rewritten(read, content).map(Cow::Owned);
+    let shape = |read: Option<&[u8]>| rewritten(read?, content).map(Cow::Owned);
     let today = || note_written(spaces, target, shown, content);
     written_over(target, was, identity, content.as_bytes(), shape, today)
 }
@@ -262,8 +262,8 @@ fn written_over<'a>(
     was: &Was,
     identity: Identity,
     new: &[u8],
-    pour: impl FnOnce(&[u8]) -> Option<Cow<'a, [u8]>>,
-    today: impl FnOnce() -> Result<Wrote, String>,
+    shape: impl FnOnce(Option<&[u8]>) -> Option<Cow<'a, [u8]>>,
+    unfit: impl FnOnce() -> Result<Wrote, String>,
 ) -> Result<Wrote, String> {
     let token = match was {
         Was::Nothing(Nothing::None) if kept_aside(target) => return Ok(Wrote::Changed),
@@ -279,17 +279,20 @@ fn written_over<'a>(
     let Some(Seen { file, id, bytes }) = seen(target, token, opened, identity)? else {
         return Ok(Wrote::Changed);
     };
+    let Some(body) = shape(bytes.as_deref()) else {
+        drop(file);
+        return unfit();
+    };
     let still = || names(target, &id, identity);
-    let old = bytes.as_deref().filter(|_| pours);
-    if let Some((old, body)) = old.and_then(|old| Some((old, pour(old)?))) {
-        let in_place = pour_into(target, file, old, &body, still)?;
-        return Ok(if !in_place || still() { Wrote::Landed(None) } else { Wrote::Changed });
-    }
-    drop(file);
-    if !still() {
-        return Ok(Wrote::Changed);
-    }
-    today()
+    let put = if let Some(old) = bytes.as_deref().filter(|_| pours) {
+        pour_into(target, file, old, &body, still)?
+    } else {
+        drop(file);
+        let as_read = || matches!(seen(target, token, opened_file(target), identity), Ok(Some(_)));
+        replace_if(target, &body, as_read)?
+    };
+    let landed = put == Put::Replaced || (put == Put::InPlace && still());
+    Ok(if landed { Wrote::Landed(None) } else { Wrote::Changed })
 }
 fn note_written(spaces: &Path, target: &Path, shown: &str, content: &str) -> Result<Wrote, String> {
     let read = at_most(target, MOST_NOTE_BYTES).ok().flatten();

@@ -930,16 +930,30 @@ fn into_place(
     let Some((file, old)) = opened.map_err(|error| cannot("save", target, &error))? else {
         return write_atomically(target, bytes);
     };
-    into_file(target, file, &old, bytes, pour, || true).map(drop)
+    match into_file(target, file, &old, bytes, pour, || true)? {
+        Put::Changed => write_atomically(target, bytes),
+        Put::InPlace | Put::Replaced => Ok(()),
+    }
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum Put {
+    InPlace,
+    Replaced,
+    Changed,
 }
 pub fn pour_into(
     target: &Path,
     file: fs::File,
     old: &[u8],
     bytes: &[u8],
-    still: impl FnOnce() -> bool,
-) -> Result<bool, String> {
+    still: impl Fn() -> bool,
+) -> Result<Put, String> {
     into_file(target, file, old, bytes, |file| poured(file, bytes, cfg!(windows)), still)
+}
+fn holds(file: &mut fs::File, old: &[u8]) -> bool {
+    let mut now = Vec::with_capacity(old.len());
+    let read = file.rewind().and_then(|()| file.take(old.len() as u64 + 1).read_to_end(&mut now));
+    read.is_ok() && now == old
 }
 fn into_file(
     target: &Path,
@@ -947,25 +961,26 @@ fn into_file(
     old: &[u8],
     bytes: &[u8],
     pour: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
-    still: impl FnOnce() -> bool,
-) -> Result<bool, String> {
-    let instead = || {
-        let done = replaced(target, bytes, false)?;
-        done.map(|()| false).map_err(|error| cannot("save", target, &error))
-    };
+    still: impl Fn() -> bool,
+) -> Result<Put, String> {
     let Some(log) = crate::pours::begun(target, old, bytes) else {
-        drop(file);
-        let other = cannot("save", target, &"another file is there now");
-        return if still() { instead() } else { Err(other) };
+        return replace_if(target, bytes, move || still() && holds(&mut file, old));
     };
+    if !still() || !holds(&mut file, old) {
+        crate::pours::ended(&log);
+        return Ok(Put::Changed);
+    }
     let Err(error) = file.rewind().and_then(|()| pour(&mut file)) else {
         drop(file);
         crate::pours::ended(&log);
-        return Ok(true);
+        return Ok(Put::InPlace);
     };
     let back = file.rewind().and_then(|()| poured(&mut file, old, true));
     drop(file);
-    let saved = if still() { instead() } else { Err(cannot("save", target, &error)) };
+    let saved = match replace_if(target, bytes, still) {
+        Ok(Put::Changed) => Err(cannot("save", target, &error)),
+        saved => saved,
+    };
     if back.is_err() && saved.is_err() {
         crate::pours::waits(log, target);
     } else {
@@ -1009,17 +1024,35 @@ fn written(target: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     let held = if held_open(&error) { opened_whole(target, crate::pours::MOST) } else { Ok(None) };
     let unsaved = |error| cannot("save", target, &error);
     let Some((file, old)) = held.map_err(unsaved)? else { return Err(unsaved(error)) };
-    pour_into(target, file, &old, bytes, || true).map(drop)
+    match pour_into(target, file, &old, bytes, || true)? {
+        Put::Changed => Err(unsaved(error)),
+        Put::InPlace | Put::Replaced => Ok(()),
+    }
+}
+pub fn replace_if(
+    target: &Path,
+    bytes: &[u8],
+    still: impl FnOnce() -> bool,
+) -> Result<Put, String> {
+    let temp = staged(target, bytes, false)?;
+    if !still() {
+        let _ = fs::remove_file(&temp);
+        return Ok(Put::Changed);
+    }
+    let done = swapped(&temp, target).map_err(|error| cannot("save", target, &error));
+    done.map(|()| Put::Replaced)
 }
 pub(crate) fn replaced(
     target: &Path,
     bytes: &[u8],
     private: bool,
 ) -> Result<std::io::Result<()>, String> {
-    let temp = staged(target, bytes, private)?;
-    Ok(crate::carry::replace(&temp, target).inspect_err(|_| {
-        let _ = fs::remove_file(&temp);
-    }))
+    Ok(swapped(&staged(target, bytes, private)?, target))
+}
+fn swapped(temp: &Path, target: &Path) -> std::io::Result<()> {
+    crate::carry::replace(temp, target).inspect_err(|_| {
+        let _ = fs::remove_file(temp);
+    })
 }
 pub(crate) fn held_open(error: &std::io::Error) -> bool {
     cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
@@ -2057,18 +2090,36 @@ mod tests {
             file.write_all(b"sec")?;
             Err(std::io::Error::other("the file is mapped"))
         };
-        let open = || std::fs::OpenOptions::new().write(true).open(&target).expect("the note");
-        let renamed = || {
+        let renamed = |file: &mut std::fs::File| {
             crate::carry::replace(&target, &moved).expect("the note renamed");
-            false
+            pour(file)
         };
-        assert!(super::into_file(&target, open(), old, b"second", pour, renamed).is_err());
+        let open = || super::opened(&target, true).expect("the note");
+        let named = || target.exists();
+        assert!(super::into_file(&target, open(), old, b"second", renamed, named).is_err());
         assert_eq!(std::fs::read(&moved).expect("the renamed note"), old);
         assert!(!target.exists() && !crate::pours::log_at(&target).exists());
         crate::carry::replace(&moved, &target).expect("the name back");
-        assert_eq!(super::into_file(&target, open(), old, b"second", pour, || true), Ok(false));
+        let landed = super::into_file(&target, open(), old, b"second", pour, named);
+        assert_eq!(landed, Ok(super::Put::Replaced));
         assert_eq!(std::fs::read_to_string(&target).expect("the note"), "second");
         assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
+    }
+    #[test]
+    fn what_another_program_writes_while_a_save_gets_ready_is_not_written_over() {
+        pouring();
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let target = dir.path().join("Note.md");
+        crate::paths::put(&target, "the old").expect("the old text");
+        let file = super::opened(&target, true).expect("the note");
+        let theirs = || {
+            assert!(crate::pours::log_at(&target).exists(), "looked before the log was down");
+            crate::paths::put(&target, "theirs!").is_ok()
+        };
+        let saved = super::pour_into(&target, file, b"the old", b"ours", theirs);
+        assert_eq!(saved, Ok(super::Put::Changed));
+        assert_eq!(std::fs::read_to_string(&target).expect("the note"), "theirs!");
+        assert!(!crate::pours::log_at(&target).exists());
     }
     #[cfg(unix)]
     #[test]
