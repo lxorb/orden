@@ -830,24 +830,22 @@ describe('the Share sheet', () => {
     await share.resend({ email: 'ada@example.com', guest: null, role: 'read' })
     expect(world.asked).toEqual(['invite ada@example.com as read to space-1'])
   })
-  test('a change whose answer is lost counts as done when the server holds it, and as failed when it does not (lxorb/orden-issues#2946)', async () => {
+  test('a change whose answer is lost is asked for again, and only its own answer makes it done (lxorb/orden-issues#2946)', async () => {
     await share.look(local('Notes'))
+    world.asked = []
     share.email = 'ada@example.com'
     world.refuse = 'could not reach the server - try again'
     world.refuseStatus = 502
-    const lost = share.invite()
-    world.refuse = null
-    await lost
+    world.sharing = { ...world.sharing, members: [member('bob@example.com')] }
+    await share.invite()
+    expect(world.asked).toEqual(Array(2).fill('invite ada@example.com as write to space-1'))
     expect(share.error).toBe('could not reach the server - try again')
     expect(share.email).toBe('ada@example.com')
-    world.refuse = 'could not reach the server - try again'
     const arrived = share.invite()
     world.refuse = null
-    world.sharing = { ...world.sharing, members: [member('ada@example.com')] }
     await arrived
     expect(share.error).toBeNull()
     expect(share.email).toBe('')
-    expect(share.who?.members).toHaveLength(1)
   })
   test('draws whatever came back rather than what it asked for', async () => {
     world.sharing.members = [{ ...member('ada@example.com'), pending: true }]
