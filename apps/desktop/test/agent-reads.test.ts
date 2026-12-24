@@ -64,7 +64,7 @@ const LAWS: Record<string, Law> = {
         'noteText: (path) => workspace.noteText(path),',
         'the card of a note linked in a chat is drawn for the person',
       ],
-      ['lib/terminal/src/images.ts', "import { fileBytes } from '../../platform/src/api'", TERMINAL],
+      ['lib/terminal/src/images.ts', "import { fileBytes, quietly } from '../../platform/src/api'", TERMINAL],
       ['lib/terminal/src/images.ts', 'return kind && { kind, bytes: () => fileBytes(path) }', TERMINAL],
     ],
     planted: [

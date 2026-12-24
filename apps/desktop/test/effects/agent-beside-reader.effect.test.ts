@@ -113,7 +113,10 @@ test('an edit that waits for the reader never begins once they stopped the agent
 })
 test('a whole note goes only over the words that stood when it was asked for', async () => {
   const tab = reading()
-  const said = await Promise.all(['One.', 'Two.'].map((content) => asks('write_note', { tab: tab.id, content })))
+  const { rev } = (await asks('read_note', { tab: tab.id, include: ['text'] })) as unknown as { rev: string }
+  const said = await Promise.all(
+    ['One.', 'Two.'].map((content) => asks('write_note', { tab: tab.id, content, if_rev: rev })),
+  )
   expect(said).toMatchObject([{ status: 'ok' }, { code: 'rev_changed' }])
   expect(view?.state.doc.toString()).toBe('One.')
 })
