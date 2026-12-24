@@ -11,6 +11,7 @@ export interface Grip {
   slop?: number
   hold?: number
   along?: 'x'
+  alone?: true
   cursor?: string
 }
 interface Offer {
@@ -21,8 +22,8 @@ interface Offer {
 }
 type Stage =
   | { is: 'pressed'; offers: readonly Offer[] }
-  | { is: 'lifted' | 'moving'; node: HTMLElement; drag: Drag; swipes: boolean }
-  | { is: 'over'; moved: boolean }
+  | { is: 'lifted' | 'moving'; node: HTMLElement; drag: Drag; grip: Grip }
+  | { is: 'over'; moved: boolean; grip: Grip }
 const FIELDS = 'input, textarea, select, [contenteditable]'
 const HOLD_SLOP = 8
 const isTouch = (event: PointerEvent) => event.pointerType === 'touch'
@@ -33,7 +34,9 @@ class Hand {
     const { signal } = this.gone
     const how = { capture: true, signal }
     const own = (run: (event: PointerEvent) => void) => (event: PointerEvent) => {
-      if (event.pointerId === down.pointerId) run(event)
+      if (event.pointerId !== down.pointerId) return
+      if (this.stage.is !== 'pressed' && this.stage.grip.alone) event.stopPropagation()
+      run(event)
     }
     window.addEventListener('pointermove', own(this.moved), how)
     window.addEventListener('pointerup', own(this.leave), how)
@@ -58,7 +61,7 @@ class Hand {
     document.addEventListener('visibilitychange', () => document.hidden && this.leave(), how)
   }
   get carries(): boolean {
-    return (this.stage.is === 'lifted' || this.stage.is === 'moving') && !this.stage.swipes
+    return (this.stage.is === 'lifted' || this.stage.is === 'moving') && !this.stage.grip.along
   }
   offer(node: HTMLElement, grip: Grip) {
     if (this.stage.is !== 'pressed') return
@@ -81,17 +84,17 @@ class Hand {
   }
   private lift(offer: Offer, is: 'lifted' | 'moving', at = this.down) {
     if (this.stage.is === 'pressed') this.narrow(this.stage.offers, () => false)
-    const drag = offer.grip.lift(this.down, offer.node, at)
+    const { node, grip } = offer
+    const drag = grip.lift(this.down, node, at)
     if (!drag) return
-    const { node } = offer
-    this.stage = { is, node, drag, swipes: !!offer.grip.along }
+    this.stage = { is, node, drag, grip }
     const leaving = new MutationObserver(() => {
       if (!node.isConnected || node.closest('[inert]')) this.end()
     })
     leaving.observe(document, { subtree: true, childList: true, attributeFilter: ['inert'] })
     this.gone.signal.addEventListener('abort', () => leaving.disconnect())
     document.documentElement.classList.add('orden-unselectable')
-    document.body.style.cursor = offer.grip.cursor ?? ''
+    document.body.style.cursor = grip.cursor ?? ''
     try {
       node.setPointerCapture(this.down.pointerId)
     } catch {
@@ -123,7 +126,7 @@ class Hand {
       this.narrow(was.offers, () => false)
       return
     }
-    this.stage = { is: 'over', moved: was.is === 'moving' }
+    this.stage = { is: 'over', moved: was.is === 'moving', grip: was.grip }
     document.documentElement.classList.remove('orden-unselectable')
     document.body.style.cursor = ''
     if (at && was.is === 'moving') was.drag.drop(at)

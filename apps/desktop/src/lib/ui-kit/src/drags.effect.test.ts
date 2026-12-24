@@ -102,6 +102,23 @@ test('a press that lifted nothing is a click, and the click after a drag is not'
   press(0)
   expect(clicked).toHaveBeenCalledTimes(2)
 })
+test('what is dragged alone is heard by nothing it lies on until its pointer is up', () => {
+  const page = document.createElement('div')
+  const node = made('a', { alone: true }, document.body.appendChild(page))
+  const heard = vi.fn()
+  for (const type of ['pointermove', 'pointerup', 'pointercancel']) page.addEventListener(type, heard)
+  for (const ends of [() => undefined, escape]) {
+    point('pointerdown', 0, {}, node)
+    point('pointermove', 20, {}, node)
+    ends()
+    point('pointermove', 30, {}, node)
+    point('pointerup', 30, {}, node)
+  }
+  expect(heard).not.toHaveBeenCalled()
+  point('pointermove', 40, {}, node)
+  expect(heard).toHaveBeenCalledTimes(1)
+  page.remove()
+})
 test('a second finger makes of a press a pinch, and nothing is lifted', () => {
   const node = made('a', { hold: 300 })
   point('pointerdown', 0, {}, node)
