@@ -45,10 +45,13 @@ export function imagePath(
   if (from && path.startsWith('/')) return foldedPath(joinPath(from, path.slice(1)))
   return foldedPath(joinPath(folderOf(notePath), path))
 }
-const HELD = new Map<string, string>()
-const BYTES = new Map<string, Blob>()
-const PINNED = new Set<string>()
-const NOTES = new Map<string, string>()
+interface Picture {
+  readonly url: string
+  readonly bytes: Blob
+  pinned: boolean
+  note: string | null
+}
+const HELD = new Map<string, Picture>()
 const MOVED = new Set<() => void>()
 let drawnAt = 0
 const told = createSubscriber((update) => onPicturesMoved(update))
@@ -57,41 +60,40 @@ const MOST_HELD = 200
 const AGAIN_AFTER = 30_000
 const PENDING = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 type Fetcher = (hash: string) => Promise<Blob | null>
-let fetcher: Fetcher | null = null
-let ready: () => boolean = () => false
-const asking = new Map<string, Promise<Blob | null>>()
-const missed = new Map<string, number>()
-export function fetchPicturesWith(given: Fetcher | null, able: () => boolean = () => true): void {
-  fetcher = given
-  ready = able
-  missed.clear()
+interface Source {
+  readonly fetch: Fetcher
+  readonly able: () => boolean
+  readonly asked: Map<string, Promise<Blob | null> | number>
+}
+let account: Source | null = null
+const reachable = (): Source | null => (account?.able() ? account : null)
+export function fetchPicturesWith(fetch: Fetcher | null, able: () => boolean = () => true): void {
+  account = fetch && { fetch, able, asked: new Map() }
   picturesMoved()
 }
 function held(key: string, bytes: Blob, pinned: boolean): string {
   const known = HELD.get(key)
-  if (pinned) PINNED.add(key)
-  if (known) return known
+  if (known) {
+    known.pinned ||= pinned
+    return known.url
+  }
   const url = URL.createObjectURL(bytes)
-  HELD.set(key, url)
-  BYTES.set(key, bytes)
-  for (const [old, address] of HELD) {
+  HELD.set(key, { url, bytes, pinned, note: null })
+  for (const [old, one] of HELD) {
     if (HELD.size <= MOST_HELD) break
-    if (PINNED.has(old) || NOTES.has(address)) continue
+    if (one.pinned || one.note !== null) continue
     HELD.delete(old)
-    BYTES.delete(old)
-    URL.revokeObjectURL(address)
+    URL.revokeObjectURL(one.url)
   }
   return url
 }
-export function holdPicture(hash: string, bytes: Blob): string {
-  return held(hash.toLowerCase(), bytes, true)
-}
+export const holdPicture = (hash: string, bytes: Blob): string => held(hash.toLowerCase(), bytes, true)
 function heldUrl(key: string): string | null {
-  const url = HELD.get(key)
-  if (url === undefined) return null
+  const one = HELD.get(key)
+  if (!one) return null
   HELD.delete(key)
-  HELD.set(key, url)
-  return url
+  HELD.set(key, one)
+  return one.url
 }
 export function heldPicture(src: string): string | null {
   told()
@@ -99,25 +101,20 @@ export function heldPicture(src: string): string | null {
   const hash = HELD_HASH.exec(decodeTarget(src).replace(/[?#].*$/, ''))?.[1]
   return hash ? heldUrl(hash.toLowerCase()) : null
 }
-function asked(key: string): Promise<Blob | null> {
-  const going = asking.get(key)
-  if (going) return going
-  const ask = fetcher
-  const answer = (ask ? ask(key) : Promise.resolve(null))
+function fetched({ fetch, asked }: Source, key: string): Promise<Blob | null> {
+  const going = asked.get(key)
+  if (going instanceof Promise) return going
+  const answer = fetch(key)
     .catch(() => null)
     .then((bytes) => {
-      asking.delete(key)
-      if (!bytes) {
-        missed.set(key, Date.now())
-        if (ask) picturesMoved()
-        return null
-      }
-      missed.delete(key)
-      held(key, bytes, false)
+      if (bytes) {
+        asked.delete(key)
+        held(key, bytes, false)
+      } else asked.set(key, Date.now())
       picturesMoved()
       return bytes
     })
-  asking.set(key, answer)
+  asked.set(key, answer)
   return answer
 }
 function wanted(hash: string): string | null {
@@ -125,32 +122,31 @@ function wanted(hash: string): string | null {
   const key = hash.toLowerCase()
   const known = heldUrl(key)
   if (known) return known
-  if (!fetcher || !ready()) return null
-  const when = missed.get(key)
-  if (when !== undefined && Date.now() - when < AGAIN_AFTER) return null
-  void asked(key)
+  const from = reachable()
+  const asked = from?.asked.get(key)
+  if (!from || (typeof asked === 'number' && Date.now() - asked < AGAIN_AFTER)) return null
+  void fetched(from, key)
   return PENDING
 }
 export async function pictureBytes(src: string): Promise<Blob | null> {
   const read = decodeTarget(src).replace(/[?#].*$/, '')
   const kept = keptName(read)
   const hash = (kept ?? HELD_HASH.exec(read)?.[1])?.split('.')[0]?.toLowerCase()
-  if (hash && (kept || HELD.has(hash))) {
-    const known = BYTES.get(hash)
-    if (known) return known
-    if (fetcher && ready()) return await asked(hash)
-  }
+  const known = hash && HELD.get(hash)
+  if (known) return known.bytes
+  const from = kept && reachable()
+  if (hash && from) return fetched(from, hash)
   const response = await fetchInTime(src).catch(() => null)
   return response?.ok ? await response.blob() : null
 }
 export function markPicture(hash: string, note: string | null): void {
-  const url = HELD.get(hash.toLowerCase())
-  if (!url || (NOTES.get(url) ?? null) === note) return
-  if (note === null) NOTES.delete(url)
-  else NOTES.set(url, note)
+  const one = HELD.get(hash.toLowerCase())
+  if (!one || one.note === note) return
+  one.note = note
   picturesMoved()
 }
-export const pictureNote = (address: string): string | null => NOTES.get(address) ?? null
+export const pictureNote = (address: string): string | null =>
+  [...HELD.values()].find((one) => one.url === address)?.note ?? null
 export function picturesDrawn(): number {
   told()
   return drawnAt
