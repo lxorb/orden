@@ -40,7 +40,8 @@
   let list = $state<HTMLElement>()
   const current = $derived(options.find((one) => one.value === value))
   const id = `select-${Math.random().toString(36).slice(2, 8)}`
-  const lit = $derived(hovered ?? walking.cursor)
+  const moved = $derived(walking.cursor !== null && options[walking.cursor]?.value !== value)
+  const lit = $derived(viewport.touch ? (moved ? walking.cursor : null) : (hovered ?? walking.cursor))
   const ROW = 32
   const MOST = 280
   function show() {
@@ -111,15 +112,7 @@
     <svg class="chevron orden-stroked" viewBox="0 0 10 10"><path d="M2 4l3 3 3-3" /></svg>
   </button>
 
-  <Popup
-    {open}
-    title={label}
-    from={host}
-    {above}
-    rows
-    onclose={close}
-    style={viewport.touch || !host ? undefined : `min-width: ${host.offsetWidth}px`}
-  >
+  <Popup {open} title={label} from={host} {above} rows onclose={close}>
     <ul
       {id}
       class="list"
@@ -135,7 +128,7 @@
           id="{id}-{index}"
           role="option"
           aria-selected={option.value === value}
-          class:cursor={index === lit && !viewport.touch}
+          class:cursor={index === lit}
           class:chosen={option.value === value}
           class:danger={option.danger}
           class:divided={option.divided}
