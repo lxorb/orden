@@ -1240,7 +1240,7 @@ describe('what is done in Orden before the first pass of its space is done (lxor
     const path = `${here.space().row.root}/t.pdf`
     await here.disk.writeBytes(path, new TextEncoder().encode('PDF'))
     await here.engine.created(path, false)
-    await here.engine.stamped(path, 5, 3)
+    await here.engine.foreign(path, false, { mtime: 5, size: 3 })
     for (let round = 0; round < 3; round += 1) await here.engine.pass('sim')
     const entry = here.space().heldAt('t.pdf')
     expect([entry?.seq, entry?.size, entry?.mtime]).toEqual([expect.any(Number), 3, 5])

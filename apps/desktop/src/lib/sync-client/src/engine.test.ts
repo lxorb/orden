@@ -1944,7 +1944,7 @@ describe('the folder watcher', () => {
   test('reads every file once in a store of v0.23.4, whatever times it noted (lxorb/orden-issues#2769)', async () => {
     const here = await device()
     const { core } = here.engine
-    await here.engine.stamped(`${ROOT}/Plan.md`, 1, 1)
+    await here.engine.foreign(`${ROOT}/Plan.md`, false, { mtime: 1, size: 1 })
     core.owe('meta', rootKey(SPACE))
     await core.commit()
     here.engine.stop()

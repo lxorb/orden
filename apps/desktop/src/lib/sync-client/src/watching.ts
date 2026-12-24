@@ -184,10 +184,6 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     },
   }
 }
-async function fileSeen(engine: Watching['engine'], { path, mtime, size }: Listed): Promise<void> {
-  await engine.foreign(path, false)
-  await engine.stamped(path, mtime, size)
-}
 async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange): Promise<void> {
   const engine = how.engine
   const from = change.kind === 'renamed' ? engine.placed(change.from)?.space : undefined
@@ -227,8 +223,7 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
     return
   }
   const known = engine.entryAt(change.path)
-  if (!change.dir) await fileSeen(engine, change)
-  else if (change.kind === 'created') await engine.foreign(change.path, true)
+  if (change.kind === 'created' || !change.dir) await engine.foreign(change.path, change.dir, change)
   if (known) return
   const inside = change.drive === undefined ? null : relative(space.row.root, change.path, engine.core.world.foldsCase)
   if (inside !== null) await engine.drive(space, inside, change.drive, new Set())
@@ -276,9 +271,9 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     const entry = space.knownAt(inside)
     if (one.unlisted && !one.dir) {
       if (entry) await engine.foreign(one.path)
-    } else if (one.dir) {
-      if (!entry) await engine.foreign(one.path, true)
-    } else if (entry?.mtime !== one.mtime || entry.size !== one.size) await fileSeen(engine, one)
+    } else if (!entry || (!one.dir && (entry.mtime !== one.mtime || entry.size !== one.size))) {
+      await engine.foreign(one.path, one.dir, one)
+    }
     if (one.dir && !(await engine.drive(space, inside, one.drive, seen))) unread.push(`${space.key(inside)}/`)
   }
   const strangers: Found[] = []

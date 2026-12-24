@@ -174,7 +174,6 @@ describe('a whole scan of a space that is there', () => {
       return Promise.resolve()
     }),
     foreign: vi.fn((_path: string, _dir?: boolean) => Promise.resolve()),
-    stamped: () => Promise.resolve(),
     placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
     entryAt: (path: string) => space.entries.get(path) ?? null,
     ownWork: () => false,
@@ -209,7 +208,9 @@ describe('a whole scan of a space that is there', () => {
     const look = scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
     await expect(look).rejects.toThrow('not all was read')
     expect(engine.missing).not.toHaveBeenCalled()
-    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n0.md`], [`${ROOT}/n1.md`, false], [`${ROOT}/New.md`, false]])
+    expect(engine.foreign.mock.calls.map(([path]) => path)).toEqual(
+      ['n0', 'n1', 'New'].map((name) => `${ROOT}/${name}.md`),
+    )
   })
 })
 describe('what is heard while a first pass runs', () => {
@@ -269,7 +270,7 @@ describe('what is heard while a first pass runs', () => {
     tell.mockClear()
     watched.caughtUp('s')
     await vi.waitFor(() => expect(tell).toHaveBeenCalledWith({ root: ROOT, changes: [], scan: true, gone: false }))
-    expect(foreign).toHaveBeenCalledWith(file.path, false)
+    expect(foreign).toHaveBeenCalledWith(file.path, false, expect.objectContaining(file))
     watched.stop()
   })
   test('a watch lost in the middle of it counts as well', async () => {
@@ -295,7 +296,7 @@ describe('what is heard while a first pass runs', () => {
     } finally {
       vi.useRealTimers()
     }
-    expect(foreign).toHaveBeenCalledWith(file.path, false)
+    expect(foreign).toHaveBeenCalledWith(file.path, false, file)
     watched.stop()
   })
   test('nothing heard but the start of the watch: the pass read all of that', async () => {

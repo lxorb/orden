@@ -79,6 +79,10 @@ export interface Classification {
   merged?: string
   held: boolean
 }
+export interface Stamp {
+  readonly mtime: number
+  readonly size: number
+}
 export interface Refusal {
   why: 'full' | 'refused' | 'unanswered'
   at: number
@@ -127,7 +131,7 @@ export class Core {
   readonly asked = new Set<string>()
   readonly epochs = new Map<string, number>()
   readonly touched = new Unsent()
-  readonly stampWaiting = new Map<string, { mtime: number; size: number }>()
+  readonly stampWaiting = new Map<string, Stamp>()
   readonly toldToStay = new Set<string>()
   readonly unread = new Map<string, number>()
   readonly refusedBytes = new Map<string, Refusal>()

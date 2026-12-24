@@ -267,8 +267,7 @@ describe('a file whose bytes on this disk cannot be judged', () => {
     const before = entryOf(made, 'p.png').file_key
     const path = `${made.root}/p.png`
     await made.disk.writeBytes(path, picture(7))
-    await made.engine.foreign(path)
-    await made.engine.stamped(path, 123, 456)
+    await made.engine.foreign(path, false, { mtime: 123, size: 456 })
     busy = true
     await made.engine.pass(at.space)
     expect(entryOf(made, 'p.png').mtime).not.toBe(123)
@@ -305,8 +304,7 @@ describe('a file whose bytes on this disk cannot be judged', () => {
   const stoppedOnTheWay = async ({ made, hung }: Awaited<ReturnType<typeof hangingDevice>>) => {
     const path = `${made.root}/p.png`
     await made.disk.writeBytes(path, picture(7))
-    await made.engine.foreign(path)
-    await made.engine.stamped(path, 123, 456)
+    await made.engine.foreign(path, false, { mtime: 123, size: 456 })
     hung.hanging = true
     const begun = new Promise<void>((resolve) => (hung.begun = resolve))
     const passing = made.engine.pass(at.space)
@@ -339,8 +337,7 @@ describe('a file whose bytes on this disk cannot be judged', () => {
       ) as unknown as { file_key: string; mtime: number | null }
     held.hung.hanging = false
     expect(row().mtime).not.toBe(123)
-    await again.foreign(path)
-    await again.stamped(path, 123, 456)
+    await again.foreign(path, false, { mtime: 123, size: 456 })
     await again.pass(at.space)
     expect(row().file_key).not.toBe(before)
     expect(row().mtime).toBe(123)
@@ -349,8 +346,7 @@ describe('a file whose bytes on this disk cannot be judged', () => {
     const laptop = await device('laptop', { 'v.bin': picture(3) })
     const path = `${laptop.root}/v.bin`
     await laptop.engine.pass(at.space)
-    await laptop.engine.foreign(path)
-    await laptop.engine.stamped(path, 55, 4096)
+    await laptop.engine.foreign(path, false, { mtime: 55, size: 4096 })
     await laptop.engine.pass(at.space)
     expect(entryOf(laptop, 'v.bin').mtime).toBe(55)
   })

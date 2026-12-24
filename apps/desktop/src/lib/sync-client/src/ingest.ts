@@ -86,6 +86,10 @@ async function sending(core: Core, space: SpaceState, id: string, words: string)
     log('error', `sync: ${id} is written before its record - ${String(error)}`)
   })
 }
+function stampTaken(core: Core, space: SpaceState, entry: EntryRow): void {
+  const stamp = core.stampWaiting.get(entry.id)
+  if (stamp && core.stampWaiting.delete(entry.id)) space.put(entry, stamp)
+}
 async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {
   if (!core.firsts.has(space.id)) {
     core.readsAgain(entry.id)
@@ -120,6 +124,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   const landed = (): true => {
     wroteNow(core, space, entry, file, digest)
+    stampTaken(core, space, entry)
     return true
   }
   const ours = doc.text()
@@ -133,6 +138,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   readFine(core, entry.id)
   if (file === written) {
     if (digest !== before) space.put(entry, { written_hash: digest })
+    stampTaken(core, space, entry)
     return file !== ours
   }
   if (file === ancestor || file === ours) return landed()

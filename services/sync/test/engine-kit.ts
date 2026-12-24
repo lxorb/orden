@@ -32,11 +32,10 @@ export interface Device {
     pass(space: string): Promise<{ finished: boolean; full: boolean; pulled: number } | null>
     quit(): Promise<void>
     created(path: string, dir: boolean, text?: string): Promise<string | null>
-    foreign(path: string): Promise<void>
+    foreign(path: string, folder?: boolean, stamp?: { mtime: number; size: number }): Promise<void>
     removed(path: string): Promise<void>
     moved(from: string, to: string): Promise<void>
     waiting(space: string): boolean
-    stamped(path: string, mtime: number, size: number): Promise<void>
     stop(): void
     on(type: 'unsynced', listener: (event: { name: string }) => void): () => void
     on(type: 'said', listener: (event: { words: string }) => void): () => void

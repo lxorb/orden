@@ -1,7 +1,7 @@
 import { absurd } from '@orden/contracts'
 import { foreignCopy, repositioned, type ItemMeta, type MetaPatch, type TreeEntry } from '@orden/sync-core'
 import type { EngineEvents, Engine as AskedEngine } from './asking.svelte'
-import { type Answer, Core } from './core'
+import { type Answer, Core, type Stamp } from './core'
 import {
   atOrUnder,
   carried,
@@ -780,18 +780,18 @@ export class Engine implements AskedEngine {
     }
     await this.core.commit()
   }
-  foreign(path: string, folder = false): Promise<void> {
-    return this.hears(path, folder, false)
+  foreign(path: string, folder = false, stamp?: Stamp): Promise<void> {
+    return this.hears(path, folder, false, stamp)
   }
-  private hears(path: string, folder: boolean, settled: boolean): Promise<void> {
+  private hears(path: string, folder: boolean, settled: boolean, stamp?: Stamp): Promise<void> {
     return this.at(path, async () => {
-      while (!(await this.known(path, folder, settled)));
+      while (!(await this.known(path, folder, settled, stamp)));
     }).catch((error: unknown) => {
       this.unheard.set(path, folder)
       throw error
     })
   }
-  private async known(path: string, folder: boolean, settled: boolean): Promise<boolean> {
+  private async known(path: string, folder: boolean, settled: boolean, stamp?: Stamp): Promise<boolean> {
     if (this.core.hands.size) {
       await Promise.all(this.core.hands.keys())
       return false
@@ -804,6 +804,7 @@ export class Engine implements AskedEngine {
     const entry = this.entryAt(path)
     if (!entry) return this.core.oneAt(path, () => this.met(placed, path, folder, settled))
     if (folder) return true
+    if (stamp) this.core.stampWaiting.set(entry.id, { mtime: stamp.mtime, size: stamp.size })
     if (entry.kind === 'file') this.core.touched.add(entry.id)
     else await foldedOut(this.core, space, entry)
     await this.core.commit()
@@ -831,19 +832,6 @@ export class Engine implements AskedEngine {
       return held.same
     })
     return id !== null || (held.same && free())
-  }
-  stamped(path: string, mtime: number, size: number): Promise<void> {
-    return this.at(path, async () => {
-      const placed = this.placed(path)
-      const entry = placed?.space.knownAt(placed.path)
-      if (!placed || !entry || !(await placed.space.disk.here())) return
-      if (entry.kind === 'file' && this.core.touched.has(entry.id)) {
-        this.core.stampWaiting.set(entry.id, { mtime, size })
-        return
-      }
-      placed.space.put(entry, { mtime, size })
-      await this.core.commit()
-    })
   }
   meet(id: string, update: Uint8Array, reads: boolean): Promise<'go' | 'hold'> {
     return this.of(id, async () => {
