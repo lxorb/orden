@@ -1,4 +1,4 @@
-import { rowsOf } from '@orden/markdown/links'
+import { findLinks, rowsOf } from '@orden/markdown/links'
 
 const LINES = 2
 const LONGEST = 160
@@ -22,12 +22,7 @@ export function cardLines(text: string, name: string): string[] {
   return lines
 }
 export function cardTarget(body: string): string | null {
-  const words = body.replace(/```[\s\S]*?(?:```|$)/g, '').replace(/`[^`\n]*`/g, '')
-  for (const found of words.matchAll(/(!?)\[\[([^\]|#^]+)[^\]]*\]\]/g)) {
-    const start = words.lastIndexOf('\n', found.index) + 1
-    if (found[1] || words.slice(start, found.index).trimStart().startsWith('>')) continue
-    const target = found[2]?.trim()
-    if (target) return target
-  }
-  return null
+  const rows = rowsOf(body)
+  const links = findLinks(body).filter((link) => link.kind === 'wikilink' && !link.embed && !rows[link.line]?.quoted)
+  return links.find((link) => link.target)?.target ?? null
 }

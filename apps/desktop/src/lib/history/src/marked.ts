@@ -1,5 +1,6 @@
 import { unixLines } from '@orden/contracts'
 import { lineDiff, type Row } from '@orden/markdown/line-diff'
+import { rowsOf } from '@orden/markdown/links'
 
 type Change = 'same' | 'added' | 'removed'
 type Shape = 'heading' | 'item' | 'code' | 'quote' | 'text' | 'gap'
@@ -20,7 +21,6 @@ interface Line {
 const HEADING = /^(#{1,6})\s+(.*)$/
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/
 const QUOTE = /^>\s?(.*)$/
-const FENCE = /^\s*(```|~~~)/
 export function plain(text: string): string {
   return text
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
@@ -29,14 +29,9 @@ export function plain(text: string): string {
     .replace(/`([^`]*)`/g, '$1')
     .replace(/\*\*|__|~~|==/g, '')
 }
-function shaped(lines: readonly string[]): Line[] {
-  let fenced = false
-  return lines.map((line): Line => {
-    if (FENCE.test(line)) {
-      fenced = !fenced
-      return { shape: 'code', level: 0, text: line }
-    }
-    if (fenced) return { shape: 'code', level: 0, text: line }
+function shaped(note: string): Line[] {
+  return rowsOf(note).map(({ text: line, code }): Line => {
+    if (code) return { shape: 'code', level: 0, text: line }
     if (!line.trim()) return { shape: 'gap', level: 0, text: '' }
     const heading = HEADING.exec(line)
     if (heading) return { shape: 'heading', level: heading[1]?.length ?? 1, text: plain(heading[2] ?? '') }
@@ -72,10 +67,10 @@ function block(line: Line, change: Change): Block {
 }
 export function marked(was: string | null, is: string): Block[] {
   const after = unixLines(is)
-  const now = shaped(after.split('\n'))
+  const now = shaped(after)
   if (was === null) return now.map((line) => block(line, 'same'))
   const before = unixLines(was)
-  const old = shaped(before.split('\n'))
+  const old = shaped(before)
   const rows = lineDiff(before, after)
   const out: Block[] = []
   let removed: Line[] = []
