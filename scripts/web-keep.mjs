@@ -12,7 +12,7 @@ import {
 import { dirname, join, relative } from 'node:path'
 
 const DAY = 86_400_000
-const MOST = Number(process.env.ORDEN_WEB_KEEP_MOST) || 95_000
+const MOST = Number(process.env.ORDEN_WEB_KEEP_MOST) || 40_000
 const AT_ONCE = 32
 const NAME = /^[\w@+~-][\w@+~.-]*(?:\/[\w@+~-][\w@+~.-]*)*$/
 const [dist, origin, days = '7', main = ''] = process.argv.slice(2)
