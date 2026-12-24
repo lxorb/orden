@@ -174,13 +174,13 @@ describe('ports', () => {
     expect(keyHint('tree.delete')).toBe('Del')
     unbind()
   })
-  it('says a notice where the shell shows one, and nowhere before it is bound', () => {
-    expect(() => sayNotice('lost')).not.toThrow()
+  it('says a notice where the shell shows one, also one from before the shell was there', () => {
+    sayNotice('Said early.')
     const said: string[] = []
     const unbind = providePort('shell.notice', { say: (words) => said.push(words) })
     sayNotice('That image does not fit in your storage.')
     unbind()
-    expect(said).toEqual(['That image does not fit in your storage.'])
+    expect(said).toEqual(['Said early.', 'That image does not fit in your storage.'])
   })
   it('throws for a needed port nothing bound, naming it, and hands over the bound one', () => {
     expect(() => needPort('time.open')).toThrow("no module has provided the port 'time.open' yet")
