@@ -88,29 +88,17 @@ object Reminders {
     }
   }
 
-  fun taken(context: Context): String {
-    val waiting = prefs(context).getString(PRESSES, "[]") ?: "[]"
-    prefs(context).edit().putString(PRESSES, "[]").apply()
-    return waiting
+  fun presses(context: Context): String = prefs(context).getString(PRESSES, "[]") ?: "[]"
+
+  @Synchronized
+  private fun keep(context: Context, change: (String) -> String) {
+    prefs(context).edit().putString(PRESSES, change(presses(context))).commit()
   }
 
-  fun pressed(context: Context, act: String, alarm: Alarm) {
-    val waiting =
-      try {
-        JSONArray(prefs(context).getString(PRESSES, "[]"))
-      } catch (unread: Exception) {
-        JSONArray()
-      }
-    waiting.put(
-      JSONObject()
-        .put("act", act)
-        .put("space", alarm.space)
-        .put("path", alarm.path)
-        .put("hash", alarm.hash)
-        .put("line", alarm.line)
-    )
-    prefs(context).edit().putString(PRESSES, waiting.toString()).apply()
-  }
+  fun pressed(context: Context, act: String, todo: String, day: String?) =
+    keep(context) { Presses.with(it, act, todo, day) }
+
+  fun pressTaken(context: Context, press: String) = keep(context) { Presses.without(it, press) }
 
   private fun show(context: Context, alarm: Alarm, now: Long, silent: Boolean) {
     channel(context)
@@ -308,8 +296,8 @@ class ReminderReceiver : BroadcastReceiver() {
         }
       Reminders.ACTION_DONE ->
         Reminders.carried(intent)?.let {
+          Reminders.pressed(context, "done", it.path, it.hash)
           Reminders.dismiss(context, it)
-          Reminders.pressed(context, "done", it)
         }
       Reminders.ACTION_RING,
       Intent.ACTION_BOOT_COMPLETED,

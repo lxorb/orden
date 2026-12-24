@@ -9,29 +9,26 @@ vi.mock('../../platform/src/api', () => ({
   heldForLife: (_name: string, run: () => Promise<unknown>) => void run(),
   invoke: (command: string, args?: Record<string, unknown>) => {
     world.calls.push({ command, args })
-    if (command === 'reminders_taken') return Promise.resolve(world.presses.splice(0))
+    if (command === 'reminders_pressed') return Promise.resolve([...world.presses])
+    if (command === 'reminders_press_taken') return Promise.resolve(world.presses.splice(0, 1))
     return Promise.resolve(command === 'reminders_set')
   },
 }))
 vi.mock('../../windows/src/api', () => ({
   hearThenTake: () => Promise.resolve(() => undefined),
 }))
-vi.mock('../../tasks-model/src/api', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../tasks-model/src/api')>()
+vi.mock('../../tasks-model/src/start.svelte', async () => {
+  const { TodoStore } = await import('../../tasks-model/src/store.svelte')
   const { MemoryTodoDisk } = await import('../../tasks-model/test/fakes')
   const disk = new MemoryTodoDisk()
-  const todos = new original.TodoStore({
+  const todos = new TodoStore({
     started: () => Promise.resolve(),
     openDisk: () => Promise.resolve(disk as never),
     now: () => Date.now(),
     channel: () => null,
   })
   await todos.opened({ owner: null, server: null })
-  return {
-    ...original,
-    todos,
-    startTodos: () => undefined,
-  }
+  return { todos, startTodos: () => undefined }
 })
 const { NO_LIST, todos } = await import('../../tasks-model/src/api')
 const { modes } = await import('../../modes/src/api')

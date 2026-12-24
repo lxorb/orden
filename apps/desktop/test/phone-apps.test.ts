@@ -144,7 +144,7 @@ describe('an iPhone app', () => {
 
 describe('the iPhone reminders plugin', () => {
   const REMINDERS_PLUGIN = 'orden-phone-reminders'
-  const PAGE_CALLS = ['schedule', 'taken']
+  const PAGE_CALLS = ['schedule', 'presses', 'answered']
   test('is granted by Orden Todo alone, for what its page calls and nothing more', () => {
     const others = [
       ...readdirSync(TAURI).filter((name) => /^tauri\..*conf\.json$/.test(name) && name !== 'tauri.todo.conf.json'),

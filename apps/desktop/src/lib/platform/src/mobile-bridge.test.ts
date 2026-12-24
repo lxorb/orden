@@ -84,7 +84,7 @@ test('an empty answer is no answer: the question still waits for the word', asyn
   expect(await first).toBe('the word')
 })
 test('what the phone hands over waits for a word that comes late, and is read with no trust in its shape', async () => {
-  let handed = '{"command":7,"open":"/Notes/Plan.md","link":"orden-track://day","tick":"t1","tickOccurrence":""}'
+  let handed = '{"command":7,"open":"/Notes/Plan.md","link":"orden-track://day"}'
   const phone = { askForTheFrame: () => undefined, handed: (word: string) => (word === 'the word' ? handed : '') }
   vi.stubGlobal('__ORDEN_SYSTEM__', phone)
   const { eachHanded } = await bridge()
@@ -94,10 +94,8 @@ test('what the phone hands over waits for a word that comes late, and is read wi
   expect(taken).toEqual([])
   say('the word')
   await elapse(0)
-  const nothing = { command: '', open: '', tick: '', link: '' }
-  expect(taken).toEqual([
-    { command: '', open: '/Notes/Plan.md', tick: 't1', tickOccurrence: '', link: 'orden-track://day' },
-  ])
+  const nothing = { command: '', open: '', link: '' }
+  expect(taken).toEqual([{ command: '', open: '/Notes/Plan.md', link: 'orden-track://day' }])
   const again = (globalThis as unknown as { __ordenHanded: () => void }).__ordenHanded
   for (handed of ['', 'null', '[]', 'not json']) {
     again()

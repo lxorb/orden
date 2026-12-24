@@ -30,7 +30,6 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
@@ -40,7 +39,6 @@ class MainActivity : TauriActivity() {
     const val EXTRA_OPEN = "so.orden.Orden.open"
 
     const val EXTRA_TICK = "so.orden.Orden.tick"
-    const val EXTRA_TICK_SPACE = "so.orden.Orden.tick.space"
     const val EXTRA_TICK_OCCURRENCE = "so.orden.Orden.tick.occurrence"
 
     const val EXTRA_LINK = "so.orden.Orden.link"
@@ -85,7 +83,6 @@ class MainActivity : TauriActivity() {
 
   @Volatile private var command = ""
   @Volatile private var opening = ""
-  private val ticking = AtomicReference(Ticking.NONE)
   @Volatile private var link = ""
   private var drawn = false
 
@@ -197,11 +194,7 @@ class MainActivity : TauriActivity() {
     val tick = if (ours) intent.getStringExtra(EXTRA_TICK) ?: "" else ""
     if (asked.isNotEmpty()) command = asked
     if (note.isNotEmpty()) opening = note
-    if (tick.isNotEmpty()) {
-      ticking.set(
-        Ticking(tick, intent.getStringExtra(EXTRA_TICK_SPACE) ?: "", intent.getStringExtra(EXTRA_TICK_OCCURRENCE)),
-      )
-    }
+    if (tick.isNotEmpty()) Reminders.pressed(this, "done", tick, intent.getStringExtra(EXTRA_TICK_OCCURRENCE))
 
     val linked = if (ours) intent.getStringExtra(EXTRA_LINK) ?: "" else ""
     if (linked.isNotEmpty()) {
@@ -211,7 +204,7 @@ class MainActivity : TauriActivity() {
 
     if (ours) {
       Reminders.carried(intent)?.let {
-        Reminders.pressed(this, "open", it)
+        Reminders.pressed(this, "open", it.path, it.hash)
       }
       intent.getStringExtra(EXTRA_TRACK)?.let { Track.pressed(this, it) }
     }
@@ -386,7 +379,6 @@ class MainActivity : TauriActivity() {
       val json = JSONObject()
       json.put("command", command)
       json.put("open", opening)
-      ticking.getAndSet(Ticking.NONE).into(json)
       json.put("link", link)
       link = ""
       command = ""
@@ -423,8 +415,13 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
-    fun remindersTaken(said: String): String =
-      if (said == frame) Reminders.taken(this@MainActivity) else "[]"
+    fun presses(said: String): String =
+      if (said == frame) Reminders.presses(this@MainActivity) else "[]"
+
+    @JavascriptInterface
+    fun pressTaken(said: String, press: String) {
+      if (said == frame) Reminders.pressTaken(this@MainActivity, press)
+    }
 
     @JavascriptInterface
     fun ownerCan(said: String): Boolean = said == frame && ownerAsks()

@@ -47,6 +47,12 @@ public struct Alarm: Codable, Equatable {
   }
 }
 
+public struct Press: Decodable {
+  public let act: String
+  public let path: String
+  public let hash: String?
+}
+
 public struct Words: Codable, Equatable {
   public var done: String
   public var snooze: String
@@ -143,13 +149,28 @@ public enum Times {
     return parts
   }
 
-  public static func pressed(_ waiting: String?, act: String, alarm: Alarm) -> String {
+  private static func listed(_ waiting: String?) -> [[String: Any]] {
     let read = waiting.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) }
-    var presses = (read as? [Any]) ?? []
+    return (read as? [[String: Any]]) ?? []
+  }
+
+  private static func text(_ presses: [[String: Any]]) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: presses) else { return "[]" }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  public static func without(_ waiting: String?, _ press: Press) -> String {
+    text(
+      listed(waiting).filter {
+        $0["act"] as? String != press.act || $0["path"] as? String != press.path || $0["hash"] as? String != press.hash
+      })
+  }
+
+  public static func pressed(_ waiting: String?, act: String, alarm: Alarm) -> String {
+    var presses = listed(waiting)
     presses.append([
       "act": act, "space": alarm.space, "path": alarm.path, "hash": alarm.hash, "line": alarm.line,
     ])
-    guard let data = try? JSONSerialization.data(withJSONObject: presses) else { return "[]" }
-    return String(decoding: data, as: UTF8.self)
+    return text(presses)
   }
 }

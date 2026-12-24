@@ -35,6 +35,7 @@ export {
   SORTS,
   sortedTodos,
 } from './query'
+export { answersPresses } from './presses'
 export { followingMoves } from './relink'
 export { NO_LIST, TodoStore, type StoreWorld, type TodoList } from './store.svelte'
 export type { TodoServer } from './records'

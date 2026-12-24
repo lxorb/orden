@@ -9,11 +9,11 @@ import {
   whenBack,
   wordSaid,
 } from '../../platform/src/api'
-import { keepMoments, type LaidOut, laidOut, occurrenceSeen, setMoments, type Todo } from '../../tasks-model/src/api'
+import { answersPresses, keepMoments, type LaidOut, laidOut, setMoments, type Todo } from '../../tasks-model/src/api'
 import { eachMinute } from '../../ui-controls/src/api'
 import { eachShared } from '../../share-sheet/src/api'
 import { alarmsHere, type PhoneAlarms } from './alarms'
-import { placeOf, planOf, pressesOf, widgetOf, type PhoneHost } from './phone'
+import { placeOf, planOf, widgetOf, type PhoneHost } from './phone'
 import type { Reminders } from './remind.svelte'
 
 const REFUSED = 'Reminders could not be set and will not ring'
@@ -23,34 +23,25 @@ function went(host: PhoneHost, link: string, command = ''): void {
   else if (place) host.go(place)
 }
 export function followHanded(host: PhoneHost): () => void {
+  const answer = answersPresses((id) => host.open(id))
+  const look = () => void answer().catch(quietly)
+  if (alarmsHere()) look()
   const shared = eachShared(async (said) => (await import('./share')).askTodo(said, (id) => host.open(id)))
   const ends = [
     heardLinks((link) => went(host, link)),
     eachHanded((asked, word) => {
       went(host, asked.link, asked.command)
-      if (asked.tick) host.tick(asked.tick, occurrenceSeen(asked.tickOccurrence))
+      look()
       if (asked.open) host.open(asked.open)
       shared(word)
     }),
+    whenBack(() => alarmsHere() && look()),
   ]
   return () => {
     for (const end of ends) end()
   }
 }
 const wordFor = (alarms: PhoneAlarms | undefined) => (alarms?.worded === false ? Promise.resolve('') : wordSaid())
-export function followPresses(host: PhoneHost): () => void {
-  const alarms = alarmsHere()
-  if (!alarms) return () => undefined
-  const take = async () => {
-    for (const press of pressesOf(await alarms.taken(await wordFor(alarms)))) {
-      if (press.act === 'done') host.tick(press.id, press.hash || undefined)
-      else if (press.act === 'open') host.open(press.id)
-    }
-  }
-  const look = () => void take().catch(quietly)
-  look()
-  return whenBack(look)
-}
 export function watchPhone(todos: () => readonly Todo[], today: () => string, reminders: Reminders): () => void {
   const alarms = alarmsHere()
   const widgets = method('widgets')

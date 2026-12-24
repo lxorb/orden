@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { addTask, laidOut, NO_LIST, todos } from '../../tasks-model/src/api'
-import { followHanded, planOf, pressesOf, watchPhone, widgetOf } from './api'
+import { followHanded, planOf, watchPhone, widgetOf } from './api'
 
 const TODAY = '2026-12-12'
 const said: string[] = []
@@ -21,10 +21,7 @@ test('Done pressed twice on the reminder of a repeating todo ticks the date it r
   }
   const reminder = plan.reminders.find((one) => one.path === made.id)
   expect(reminder?.hash).toBe('2099-11-15')
-  const handedBack = JSON.stringify([{ act: 'done', path: made.id, hash: reminder?.hash }])
-  for (const press of [...pressesOf(handedBack), ...pressesOf(handedBack)]) {
-    await todos.change(NO_LIST, press.id, { done: true }, press.hash || undefined)
-  }
+  for (let press = 0; press < 2; press++) await todos.change(NO_LIST, made.id, { done: true }, reminder?.hash)
   expect(todos.todos.filter((one) => one.title === 'Pay rent' && one.done).map((one) => one.deadline)).toEqual([
     '2099-11-15',
   ])
@@ -44,7 +41,6 @@ test('a reminder a move east puts into the past is handed to the phone until it 
       plans.push(JSON.parse(json) as (typeof plans)[number])
       if (plans.length === 2) throw new Error('a reminder could not be scheduled')
     },
-    remindersTaken: () => '[]',
   })
   const mine = () => todos.todos.filter((one) => one.id === made.id)
   const stop = watchPhone(mine, () => TODAY, { before: 0 } as Parameters<typeof watchPhone>[2])
@@ -72,7 +68,6 @@ test('reminders the phone refuses are told once and handed over again until it t
       handed += 1
       if (refuses) throw new Error('a reminder could not be scheduled')
     },
-    remindersTaken: () => '[]',
   })
   const stop = watchPhone(
     () => todos.todos,
@@ -101,19 +96,21 @@ test('Done pressed twice on the widget row of a repeating todo ticks the date th
   const widget = JSON.parse(widgetOf(todos.todos, TODAY)) as { today: { tasks: { at: string; occurrence?: string }[] } }
   const row = widget.today.tasks.find((one) => one.at === made.id)
   expect(row?.occurrence).toBe(TODAY)
-  const handed = JSON.stringify({ tick: row?.at, tickSpace: '', tickOccurrence: row?.occurrence })
+  const pressed = JSON.stringify([{ act: 'done', path: row?.at, hash: row?.occurrence }])
+  let held = pressed
   const page = window as unknown as Record<'__ordenFrame', (word: string) => void> & Record<'__ordenHanded', () => void>
-  vi.stubGlobal('__ORDEN_SYSTEM__', { askForTheFrame: () => page.__ordenFrame('word'), handed: () => handed })
-  const ticks: Promise<boolean>[] = []
+  vi.stubGlobal('__ORDEN_SYSTEM__', {
+    askForTheFrame: () => page.__ordenFrame('word'),
+    handed: () => '{}',
+    presses: () => held,
+    pressTaken: () => (held = '[]'),
+  })
   const none = () => undefined
-  const tick = (id: string, seen?: string | null) =>
-    void ticks.push(todos.change(NO_LIST, id, { done: true }, seen).then((one) => one.ok))
-  const stop = followHanded({ add: none, open: none, go: none, tick })
-  await vi.waitFor(() => expect(ticks).toHaveLength(1))
-  expect(await ticks[0]).toBe(true)
+  const stop = followHanded({ add: none, open: none, go: none })
+  await vi.waitFor(() => expect(held).toBe('[]'))
+  held = pressed
   page.__ordenHanded()
-  await vi.waitFor(() => expect(ticks).toHaveLength(2))
-  expect(await ticks[1]).toBe(false)
+  await vi.waitFor(() => expect(held).toBe('[]'))
   stop()
   vi.unstubAllGlobals()
   expect(todos.todos.filter((one) => one.title === 'Water plants' && one.done).map((one) => one.deadline)).toEqual([

@@ -3,13 +3,13 @@
   import { account } from '../../accounts/src/api'
   import { PhoneApp, signedIn } from '../../phone-app/src/api'
   import { PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
-  import { dayIn, NO_LIST, startTodos, type Todo, todos } from '../../tasks-model/src/api'
+  import { dayIn, startTodos, type Todo, todos } from '../../tasks-model/src/api'
   import { shellWorld, TodoEditor, TodosBoard, Travel } from '../../tasks-views/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
   import { BackLayer, TASKS_MARK } from '../../ui-kit/src/api'
   import { pageOf, type TodoPage as Page, type TodoScreen, TodoNav, WIDE } from './nav.svelte'
   import type { PhoneHost } from './phone'
-  import { followHanded, followPresses, watchPhone } from './phone.svelte'
+  import { followHanded, watchPhone } from './phone.svelte'
   import QuickAdd from './QuickAdd.svelte'
   import { followReminders, Reminders } from './remind.svelte'
   import Settings from './Settings.svelte'
@@ -45,7 +45,6 @@
       nav.show('list')
       nav.openTodo(id)
     },
-    tick: (id, seen) => void todos.change(NO_LIST, id, { done: true }, seen),
     go: (to) => (to === 'list' || to === 'board' ? nav.show(to) : nav.see(to)),
   }
   $effect(() => {
@@ -53,7 +52,6 @@
   })
   $effect(() => registerCommands('views.', () => Promise.resolve({ 'views.todos': () => nav.show('board') })))
   $effect(() => (signed ? followHanded(host) : undefined))
-  $effect(() => (signed ? followPresses(host) : undefined))
   $effect(() => (signed && account.me ? followReminders(reminders) : undefined))
   $effect(() =>
     signed && todos.openedFor !== undefined

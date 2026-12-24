@@ -17,8 +17,8 @@ const world = vi.hoisted(() => ({
   said: [] as string[],
   opened: [] as string[],
   ran: [] as string[],
-  ticked: [] as unknown[],
-  kept: true,
+  presses: '[]',
+  answered: 0,
   logged: [] as string[],
 }))
 vi.mock('../../platform/src/api', () => ({
@@ -43,11 +43,10 @@ vi.mock('../../share-sheet/src/api', () => ({
     }),
 }))
 vi.mock('../../tasks-model/src/api', () => ({
-  todos: {
-    change: (...asked: unknown[]) => {
-      world.ticked.push(asked)
-      return Promise.resolve({ ok: world.kept })
-    },
+  answersPresses: () => () => {
+    world.answered++
+    world.presses = '[]'
+    return Promise.resolve()
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -78,11 +77,21 @@ beforeEach(async () => {
   vi.stubGlobal('__ORDEN_SYSTEM__', {
     askForTheFrame: () => page.__ordenFrame('word'),
     handed: () => world.handed,
+    presses: () => world.presses,
     shared: () => world.shared,
     sharedDone: () => (world.shared = ''),
   })
-  Object.assign(world, { handed: '', shared: '', spaces: [THEIRS, MINE], chosen: HERE, loads: true, asked: 0 })
-  for (const list of ['landed', 'said', 'opened', 'ran', 'ticked', 'logged'] as const) world[list].length = 0
+  Object.assign(world, {
+    handed: '',
+    presses: '[]',
+    answered: 0,
+    shared: '',
+    spaces: [THEIRS, MINE],
+    chosen: HERE,
+    loads: true,
+    asked: 0,
+  })
+  for (const list of ['landed', 'said', 'opened', 'ran', 'logged'] as const) world[list].length = 0
   const { startHanded } = await import('./api')
   const stop = startHanded()
   return () => {
@@ -130,15 +139,12 @@ describe('what a tile or a widget asked for', () => {
     await vi.waitFor(() => expect(world.ran).toEqual(['new']))
     expect(world.opened).toEqual(['/mine/Plan.md'])
   })
-  test.each([
-    ['the date its row showed', { tickOccurrence: '2026-11-15' }, '2026-11-15'],
-    ['no date, for a repeating row that shows none', { tickOccurrence: '' }, null],
-    ['nothing, for a row drawn before rows carried their date', {}, undefined],
-  ])('ticks its todo naming %s, and a refused tick is written to the log', async (_, shown, seen) => {
-    world.kept = false
-    world.handed = JSON.stringify({ tick: 't1', ...shown })
+  test('has the presses the phone keeps answered, and loads no todos when there are none', async () => {
+    world.presses = '[{"act":"done","path":"t1"}]'
     page.__ordenHanded()
-    await vi.waitFor(() => expect(world.logged.some((one) => one.includes('t1 was not ticked'))).toBe(true))
-    expect(world.ticked).toEqual([[null, 't1', { done: true }, seen]])
+    page.__ordenHanded()
+    await vi.waitFor(() => expect(world.presses).toBe('[]'))
+    page.__ordenHanded()
+    expect(world.answered).toBe(1)
   })
 })

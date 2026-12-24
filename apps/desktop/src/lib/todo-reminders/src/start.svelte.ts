@@ -5,8 +5,8 @@ import { modes } from '../../modes/src/api'
 import { askToShow, notify } from '../../notify/src/api'
 import { dayOf, heldForLife, instantAt, invoke, isDesktop, log, quietly } from '../../platform/src/api'
 import {
+  answersPresses,
   keepMoments,
-  NO_LIST,
   REMIND_AT,
   type Reminder,
   setMoments,
@@ -44,17 +44,7 @@ const host: Host = {
   show: (one) => notify(one.title, one.body, `todo-reminder-${one.id}`, showTodos),
   later,
 }
-export async function answerPresses(): Promise<void> {
-  const said = await invoke<unknown>('reminders_taken').catch(quietly)
-  const presses = Array.isArray(said) ? (said as { act?: unknown; path?: unknown; hash?: unknown }[]) : []
-  for (const { act, path, hash } of presses) {
-    if (typeof path !== 'string' || !path) continue
-    if (act === 'done')
-      await todos.change(NO_LIST, path, { done: true }, typeof hash === 'string' && hash ? hash : undefined)
-    else if (act === 'open') showTodos()
-  }
-  if (presses.length) await invoke('reminders_quietly').catch(quietly)
-}
+export const answerPresses = answersPresses(showTodos, () => invoke('reminders_quietly'))
 function lead(): Promise<never> {
   const scheduler = new Scheduler(host)
   $effect.root(() => {
@@ -73,7 +63,7 @@ export function startTodoReminders(): void {
   startTodos()
   heldForLife('orden:todo-reminders', lead)
   if (!isDesktop) return
-  hearThenTake('orden://reminder', () => void answerPresses()).catch((error: unknown) =>
+  hearThenTake('orden://reminder', () => void answerPresses().catch(quietly)).catch((error: unknown) =>
     log('warn', `reminders are not heard: ${String(error)}`),
   )
 }

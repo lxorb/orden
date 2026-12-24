@@ -117,6 +117,9 @@ final class PlanTests: XCTestCase {
     XCTAssertEqual(read.first?["path"] as? String, "t1")
     XCTAssertEqual(read.first?["line"] as? Int, 2)
     XCTAssertEqual(Times.pressed("not json", act: "done", alarm: alarm).hasPrefix("[{"), true)
+    let done = try JSONDecoder().decode(Press.self, from: JSONSerialization.data(withJSONObject: read[0]))
+    let left = try JSONSerialization.jsonObject(with: Data(Times.without(both, done).utf8)) as! [[String: Any]]
+    XCTAssertEqual(left.map { $0["act"] as? String }, ["open"])
   }
 
   func testThePlanThePageSendsIsRead() throws {

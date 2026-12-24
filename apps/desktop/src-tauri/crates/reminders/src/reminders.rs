@@ -8,11 +8,9 @@ pub(crate) mod toast;
 #[cfg(windows)]
 mod toasts;
 
-use orden_base::Held as _;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter as _};
@@ -56,7 +54,7 @@ impl Default for Words {
         }
     }
 }
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Pressed {
     pub act: Act,
@@ -81,7 +79,8 @@ struct Arrived {
     id: String,
     nonce: Option<String>,
 }
-static ARRIVED: Mutex<Vec<Arrived>> = Mutex::new(Vec::new());
+static PRESSES: orden_base::kept::Kept<Vec<Pressed>> =
+    orden_base::kept::Kept::new("reminder-presses.json", |_, _| Vec::new());
 fn by_id(list: Vec<Kept>) -> HashMap<String, Kept> {
     list.into_iter().map(|one| (one.planned.id.clone(), one)).collect()
 }
@@ -197,13 +196,31 @@ fn handed(
     }
 }
 #[tauri::command(async)]
-pub fn reminders_taken(app: AppHandle) -> Result<Vec<Pressed>, String> {
+pub fn reminders_pressed(app: AppHandle) -> Result<Vec<Pressed>, String> {
+    PRESSES.read(&config_dir(&app)?)
+}
+#[tauri::command(async)]
+pub fn reminders_press_taken(app: AppHandle, press: Pressed) -> Result<(), String> {
+    taken(&config_dir(&app)?, &press)
+}
+fn taken(dir: &Path, press: &Pressed) -> Result<(), String> {
+    PRESSES.update(dir, |all| {
+        all.retain(|one| one != press);
+        Ok(())
+    })
+}
+fn arrived(dir: &Path, press: &Arrived) -> Result<(), String> {
     let last = LAST.slowly().clone();
-    let file = KEPT.read(&config_dir(&app)?);
+    let file = KEPT.read(dir);
     let mut kept = by_id(if last.is_empty() { file? } else { file.unwrap_or_default() });
     kept.extend(by_id(last));
-    let arrived = std::mem::take(&mut *ARRIVED.held());
-    Ok(arrived.into_iter().filter_map(|one| answered(&kept, &one)).collect())
+    let Some(pressed) = answered(&kept, press) else {
+        return Ok(());
+    };
+    PRESSES.update(dir, |all| {
+        all.push(pressed);
+        Ok(())
+    })
 }
 fn answered(kept: &HashMap<String, Kept>, press: &Arrived) -> Option<Pressed> {
     let one = kept
@@ -248,16 +265,22 @@ pub fn pressed_by_id(app: &AppHandle, act: Act, id: &str) {
     }
 }
 fn press(app: &AppHandle, act: Act, id: &str, nonce: Option<&str>) {
-    ARRIVED.held().push(Arrived { act, id: id.to_string(), nonce: nonce.map(str::to_string) });
     if act == Act::Open {
         if let Some(window) = orden_base::labels::host(app) {
             let _ = window.show();
             orden_placement::placement::raised(&window);
         }
     }
-    if let Some(window) = orden_base::labels::host(app) {
-        let _ = app.emit_to(window.label(), PRESSED, ());
-    }
+    let press = Arrived { act, id: id.to_string(), nonce: nonce.map(str::to_string) };
+    let app = app.clone();
+    orden_base::lane::aside(move || {
+        if let Err(why) = config_dir(&app).and_then(|dir| arrived(&dir, &press)) {
+            orden_base::logs::say(&app, "warn", &format!("a press on a reminder: {why}"));
+        }
+        if let Some(window) = orden_base::labels::host(&app) {
+            let _ = app.emit_to(window.label(), PRESSED, ());
+        }
+    });
 }
 pub fn answer_link(app: &AppHandle, url: &str) -> bool {
     if !link::is_reminder(url) {
@@ -393,6 +416,21 @@ mod tests {
             answered(&kept, &Arrived { act: Act::Open, id: "gone".into(), nonce: None }),
             None
         );
+    }
+    #[test]
+    fn a_press_is_read_until_it_is_named_as_taken_and_the_others_stay() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let plan = [planned("a", 2000), Planned { path: "t2".into(), ..planned("b", 3000) }];
+        set(dir.path(), &mut Vec::new(), &plan, 1000).1.expect("kept");
+        for id in ["a", "gone", "b"] {
+            let press = Arrived { act: Act::Done, id: id.into(), nonce: None };
+            arrived(dir.path(), &press).expect("pressed");
+        }
+        let held = || PRESSES.read(dir.path()).expect("read");
+        let paths = |all: Vec<Pressed>| all.into_iter().map(|one| one.path).collect::<Vec<_>>();
+        assert_eq!(paths(held()), ["Plan.md", "t2"]);
+        taken(dir.path(), &held()[0]).expect("taken");
+        assert_eq!(paths(held()), ["t2"]);
     }
     #[test]
     fn only_a_launch_for_nothing_but_a_done_is_quiet() {

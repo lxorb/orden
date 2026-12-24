@@ -1,5 +1,5 @@
 import { commandRowsLoaded, needPort } from '@orden/contracts'
-import { eachHanded, type Handed, insideSpace, log, onTheActivity, withinSpace } from '../../platform/src/api'
+import { eachHanded, type Handed, insideSpace, log, method, onTheActivity, withinSpace } from '../../platform/src/api'
 import { appCommands } from '../../commands/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -22,17 +22,15 @@ function openable(said: string): string | null {
   log('error', `handed: ${said} is not a note in any space`)
   return null
 }
-async function take(asked: Handed): Promise<void> {
+async function take(asked: Handed, word: string): Promise<void> {
   const open = asked.open ? openable(asked.open) : null
   if (open) await workspace.open(open).catch(() => undefined)
   await run(asked.command)
-  if (asked.tick) await ticked(asked.tick, asked.tickOccurrence)
+  await pressed(word)
 }
-async function ticked(at: string, occurrence: string | undefined): Promise<void> {
-  if (__ORDEN_APP__ !== 'orden') return
-  const { NO_LIST, occurrenceSeen, todos } = await import('../../tasks-model/src/api')
-  const ticked = await todos.change(NO_LIST, at, { done: true }, occurrenceSeen(occurrence))
-  if (!ticked.ok) log('error', `handed: the todo ${at} was not ticked: it is gone or on another date`)
+async function pressed(word: string): Promise<void> {
+  if (__ORDEN_APP__ !== 'orden' || !(method('presses')?.(word) ?? '[]').includes('{')) return
+  await (await import('../../tasks-model/src/api')).answersPresses(() => undefined)()
 }
 async function shared(said: string, word: string): Promise<void> {
   const port = needPort('import.bring')
@@ -54,7 +52,7 @@ export function startHanded(): () => void {
   const ends = [
     watchWidgets(),
     eachHanded((asked, word) => {
-      turn = turn.then(() => take(asked)).catch((error: unknown) => log('error', `handed: ${String(error)}`))
+      turn = turn.then(() => take(asked, word)).catch((error: unknown) => log('error', `handed: ${String(error)}`))
       void turn.then(() => share(word))
     }),
   ]

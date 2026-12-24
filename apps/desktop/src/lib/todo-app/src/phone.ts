@@ -1,5 +1,5 @@
 import type { Arrived } from '@orden/contracts'
-import { clockOf, instantAt, isRecord, isString, parsed } from '../../platform/src/api'
+import { clockOf, instantAt } from '../../platform/src/api'
 import { type LaidOut, occurrenceField, REMIND_AT, sortedTodos, type Todo } from '../../tasks-model/src/api'
 import type { TodoScreen, TodoView } from './nav.svelte'
 import { inView } from './views'
@@ -10,7 +10,6 @@ const LINK = /^orden-todo:\/\/([a-z]+)\/?$/
 export interface PhoneHost {
   add(words: string): void
   open(id: string): void
-  tick(id: string, seen?: string | null): void
   go(to: TodoScreen | TodoView): void
 }
 export function placeOf(link: string): TodoScreen | TodoView | 'add' | null {
@@ -37,13 +36,6 @@ export function planOf({ coming, due, late, asked }: LaidOut): string {
     asked: [...asked, ...due.map((one) => `${one.path} ${one.hash}`)],
     words: { done: 'Done', snooze: 'Snooze', channel: 'Reminders' },
   })
-}
-export function pressesOf(json: string): { act: string; id: string; hash: string }[] {
-  const held = parsed(json)
-  const words = (value: unknown) => (isString(value) ? value : '')
-  return (Array.isArray(held) ? held.filter(isRecord) : [])
-    .map(({ act, path, hash }) => ({ act: words(act), id: words(path), hash: words(hash) }))
-    .filter((one) => one.id)
 }
 export function widgetOf(todos: readonly Todo[], today: string): string {
   const due = sortedTodos(

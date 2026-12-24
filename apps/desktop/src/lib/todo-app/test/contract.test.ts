@@ -4,7 +4,6 @@ import {
   groupsOf,
   pageOf,
   placeOf,
-  pressesOf,
   REMIND_BEFORE,
   remindWords,
   sharedWords,
@@ -127,15 +126,6 @@ describe('what the phone hands the page', () => {
     expect(words('Read this', 'https://orden.so  now')).toBe('Read this https://orden.so now')
     expect(words('Same', 'Same')).toBe('Same')
     expect(words('', null)).toBe('')
-  })
-  test('presses of a reminder name the todo by its id, and the date it reminded of when the system kept it', () => {
-    expect(
-      pressesOf('[{"act":"done","path":"t1","hash":"2026-11-15"},{"act":"open","path":"t2"},{"act":"done"},7]'),
-    ).toEqual([
-      { act: 'done', id: 't1', hash: '2026-11-15' },
-      { act: 'open', id: 't2', hash: '' },
-    ])
-    expect(pressesOf('{}')).toEqual([])
   })
 })
 describe('reminders and the widget', () => {
