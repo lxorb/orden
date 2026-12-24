@@ -114,6 +114,7 @@ export const KEYS = {
   'orden:modes': 'stays',
   'orden:modes-owed': 'stays',
   'orden:modes-owed:holder': 'stays',
+  'orden:moving': 'stays',
   'orden:news-face': 'stays',
   'orden:opencode-agents': 'stays',
   'orden:opencode-keeping-models': 'stays',

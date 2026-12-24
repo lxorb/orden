@@ -39,8 +39,9 @@ export async function finishFormerHome(former: Former | null = formerSaid()): Pr
   }
   if (former.after !== null) await invoke('drop_after_move').catch(() => undefined)
   if (!former.carried) return false
+  const { moveEnds } = await import('./moves')
   for (const one of former.homes) {
-    await invoke<number>('rehome_snapshots', { from: one.from, to: one.to }).catch(() => 0)
+    await moveEnds({ ...one, kind: 'space' })
   }
   return false
 }

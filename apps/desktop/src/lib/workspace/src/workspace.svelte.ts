@@ -191,6 +191,7 @@ import {
   type Kind,
 } from '../../file-ops/src/api'
 import type { Whole } from './composing'
+import { finishMoves, moveBegins, moveEnds } from './moves'
 import { type Filling, fills } from './panel-fills'
 import * as spaces from './spaces'
 import * as ahead from './ahead'
@@ -291,6 +292,7 @@ const FILES_ANSWER = 2_000
 type TreeChange = (tree: Entry) => Entry
 interface Relocating {
   hold?: boolean
+  words?: readonly Rewrote[] | undefined
   refused?: () => Promise<unknown> | undefined
   record?: (relinks: Rewrote[]) => unknown
 }
@@ -712,7 +714,6 @@ class Workspace {
     this.fileOps.follow((op) => links.follow(op))
     this.fileOps.follow((op) => {
       if (op.op === 'moved') {
-        void invoke('rehome_snapshots', { from: op.from, to: op.to }).catch(() => 0)
         void papers().then(({ paperMoved }) => paperMoved(op.from, op.to), unfetched)
       } else if (op.op === 'removed') {
         void papers().then(({ paperGone }) => paperGone(op.path), unfetched)
@@ -2340,6 +2341,7 @@ class Workspace {
         ? await (await import('./leaving-space')).leavingSpace(this, from, intoFolder, target)
         : null
     await this.relocated(from, target, kind, {
+      words: away?.words,
       refused: () => away?.back(),
       record: async (relinks) =>
         this.undone.record({
@@ -2358,27 +2360,30 @@ class Workspace {
     from: string,
     to: string,
     kind: 'file' | 'folder',
-    { hold = false, refused, record }: Relocating,
+    { hold = false, words, refused, record }: Relocating,
   ): Promise<void> {
     const lands = async () => {
       try {
-        await this.renameOnDisk(from, to, kind, hold ? { hold } : {})
+        await this.renameOnDisk(from, to, kind, hold ? { hold } : {}, words)
       } catch (error) {
         this.showMove(to, from, kind, false)
         await refused?.()
         await this.loadTree()
         throw error
       }
-      const relinks: Rewrote[] = []
-      await this.retarget(from, to, { moved: true, wrote: relinks }).catch((error: unknown) => {
-        log('error', `links to ${from} not rewritten after its move to ${to} - ${String(error)}`)
-      })
-      await record?.(relinks)
+      await record?.(await this.relinked(from, to))
       await this.fileMoved(from, to, kind)
     }
     this.showMove(from, to, kind)
     await inFlight(to, () => (hold ? lands() : this.saving.holding(from, lands)))
     await this.loadTree()
+  }
+  private async relinked(from: string, to: string): Promise<Rewrote[]> {
+    const wrote: Rewrote[] = []
+    await this.retarget(from, to, { moved: true, wrote }).catch((error: unknown) => {
+      log('error', `links to ${from} not rewritten after its move to ${to} - ${String(error)}`)
+    })
+    return wrote
   }
   private async unnest(folder: string) {
     if (this.spaces.some((one) => samePath(one.root, folder))) return
@@ -3287,13 +3292,19 @@ class Workspace {
     const file = (entry && namedNote(entry)?.path) ?? path
     return import('./retitle').then((one) => one.renameRow(this, file, name))
   }
-  async renameOnDisk(from: string, to: string, kind: Kind, how: { hold?: boolean } = {}) {
-    await this.fileOps.doing(this.moveOf(from, to, kind), () =>
-      answered([from], () => invoke('rename_note', { from, to, ...how })),
-    )
+  async renameOnDisk(
+    from: string,
+    to: string,
+    kind: Kind,
+    how: { hold?: boolean } = {},
+    words: readonly Rewrote[] = [],
+  ) {
+    const rename = () => answered([from], () => invoke('rename_note', { from, to, ...how }))
+    await moveBegins({ from, to, kind, words }, () => this.fileOps.doing(this.moveOf(from, to, kind), rename))
   }
   async fileMoved(from: string, to: string, kind: Kind, by: { arrived?: true } = {}) {
     await this.fileOps.tell({ ...this.moveOf(from, to, kind), ...by })
+    await moveEnds({ from, to, kind })
   }
   private moveOf(from: string, to: string, kind: Kind) {
     const [root, into] = kind === 'space' ? [from, to] : [this.rootHolding(from), this.rootHolding(to)]
@@ -3502,6 +3513,12 @@ class Workspace {
     await (await composing()).mergeInto(this, from, into)
   }
   async finishHalves() {
+    await finishMoves(async ({ from, to, kind, words = [] }) => {
+      await this.relinked(from, to)
+      if (words.length) await (await import('./leaving-space')).turnWords(this, words)
+      await this.fileMoved(from, to, kind)
+      await this.loadTree()
+    })
     await (await composing()).finishHalves(this)
   }
   private wholeNow(): Whole | null {

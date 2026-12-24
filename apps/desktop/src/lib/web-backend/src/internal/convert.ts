@@ -168,7 +168,6 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
       done.converted = true
       ws.changeSpaces((all) => all.map((one) => (one.id === space.id ? { ...one, name, root } : one)))
       await ws.fileMoved(from, root, 'space')
-      await crate('rehome_snapshots', { from, to: root }).catch(() => 0)
     })
     if (!done.converted) return false
     ws.persist()

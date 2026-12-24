@@ -1,5 +1,6 @@
 import { log, amend, invoke } from '../../platform/src/api'
 import { restate } from './moved'
+import { moveEnds } from './moves'
 import { OUTSIDE_FOLDER } from '@orden/contracts'
 import { noteRootsMoved, type RootMoved } from './roots-moved'
 
@@ -17,7 +18,7 @@ export async function takeIn(): Promise<boolean> {
   let restated = 0
   for (const { from, to } of taken.moved) {
     restated += restate(from, to)
-    await invoke<number>('rehome_snapshots', { from, to }).catch(() => 0)
+    await moveEnds({ from, to, kind: 'space' })
   }
   noteRootsMoved(taken.moved)
   amend(OUTSIDE_FOLDER, () => ({ folder: taken.folder, left: taken.left }))

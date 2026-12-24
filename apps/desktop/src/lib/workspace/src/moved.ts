@@ -1,5 +1,6 @@
 import { forget, isRecord, keep, stored, storedText, invoke, isMobile } from '../../platform/src/api'
 import { noteRootsMoved, ROOTS_MOVED } from './roots-moved'
+import { moveEnds } from './moves'
 import { readSession } from '../../session/src/api'
 
 export const SPACES_ROOT = 'orden:spaces-root'
@@ -126,7 +127,7 @@ export async function spacesMoved(): Promise<boolean> {
       listed.map((one) => one.path),
     )
     if (was === null) return false
-    await invoke<number>('rehome_snapshots', { from: was, to: now }).catch(() => 0)
+    await moveEnds({ from: was, to: now, kind: 'space' })
     noteRootsMoved([{ from: was, to: now }])
     return true
   } catch {

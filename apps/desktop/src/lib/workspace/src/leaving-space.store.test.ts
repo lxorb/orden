@@ -1,8 +1,10 @@
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { fakeLocks } from '../../../../test/fake-locks'
 import { disk, machine } from '../../../../test/machine'
 
 const landing = { now: (): unknown => undefined }
-const power: { fails: string | null } = { fails: null }
+const power = { fails: null as string | null, cut: null as string | null, rehomed: [] as unknown[] }
+beforeEach(() => Object.assign(power, { fails: null, cut: null, rehomed: [] }))
 vi.mock('../../platform/src/tauri', () =>
   machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
@@ -12,6 +14,9 @@ vi.mock('../../platform/src/tauri', () =>
         if (disk.files.has(String(args?.to))) return Promise.reject(new Error('something already lives there'))
         disk.files.set(String(args?.to), disk.files.get(String(args?.from)) ?? '')
       }
+      if (command === power.cut) return new Promise(() => undefined)
+      if (command === power.fails) return Promise.reject(new Error('no space left on device'))
+      if (command === 'rehome_snapshots') return Promise.resolve(power.rehomed.push(args))
       return disk.invoke(command, args)
     },
   }),
@@ -19,6 +24,7 @@ vi.mock('../../platform/src/tauri', () =>
 const PLAN = '![](../assets/a.png)\n'
 async function start() {
   vi.resetModules()
+  vi.stubGlobal('navigator', { userAgent: '', locks: fakeLocks() })
   const { workspace } = await import('./workspace.svelte')
   const { startup } = await import('../../launch/src/api')
   void startup.shown()
@@ -65,4 +71,75 @@ test('a note whose picture cannot come along stays where it is, and nothing of i
   power.fails = null
   expect(disk.files.get('/s/Work/Two.md')).toBe('![](../assets/b.png) ![](../assets/c.png)\n')
   expect([...disk.files.keys()].filter((path) => path.startsWith('/t/') && /[bc]\.png|Two/.test(path))).toEqual([])
+})
+test('a move the power went out on, or whose versions were refused, is finished by the next start', async () => {
+  disk.folders.add('/s').add('/s/Work').add('/s/assets').add('/t')
+  disk.files.set('/s/Work/Three.md', '![](../assets/b.png)\n').set('/s/assets/b.png', 'PNG')
+  const before = await start()
+  await linksRead('/s/Work/Three.md', '../assets/b.png')
+  power.cut = 'rename_note'
+  disk.files.set('/t/Three.md', '![](../assets/b.png)\n')
+  void before.move('/s/Work/Three.md', '/t')
+  await vi.waitFor(() => expect(localStorage.getItem('orden:moving')).toContain('Three'))
+  disk.files.delete('/s/Work/Three.md')
+  power.cut = null
+  power.fails = 'rehome_snapshots'
+  await (await start()).finishHalves()
+  expect(disk.files.get('/t/Three.md')).toBe('![](assets/b.png)\n')
+  power.fails = null
+  await (await start()).finishHalves()
+  expect(power.rehomed).toEqual([{ from: '/s/Work/Three.md', to: '/t/Three.md' }])
+  await (await start()).finishHalves()
+  expect(power.rehomed).toHaveLength(1)
+})
+const A = '/s/a.md'
+const B = '/s/b.md'
+const C = '/s/c.md'
+test('versions refused over two moves in a row go to where the note is in the end', async () => {
+  disk.folders.add('/s')
+  disk.files.set(C, 'words')
+  const workspace = await start()
+  power.fails = 'rehome_snapshots'
+  await workspace.fileMoved(A, B, 'file')
+  await workspace.fileMoved(B, C, 'file')
+  await workspace.finishHalves()
+  power.fails = null
+  await workspace.finishHalves()
+  expect(power.rehomed).toContainEqual({ from: A, to: C })
+})
+test('a move that was taken back is owed no more', async () => {
+  disk.folders.add('/s')
+  disk.files.set(A, 'words')
+  const workspace = await start()
+  power.fails = 'rehome_snapshots'
+  await workspace.fileMoved(A, B, 'file')
+  power.fails = null
+  await workspace.fileMoved(B, A, 'file')
+  await workspace.finishHalves()
+  expect(power.rehomed).toEqual([{ from: B, to: A }])
+})
+test('a window that opens while another renames waits before it judges that move', async () => {
+  disk.folders.add('/s')
+  disk.files.set(A, 'words')
+  const workspace = await start()
+  let renamed: () => void = () => undefined
+  workspace.fileOps.doneBy(async (_op, run) => {
+    await new Promise<void>((done) => (renamed = done))
+    await run()
+  })
+  const moving = workspace.renameOnDisk(A, B, 'file')
+  await vi.waitFor(() => expect(localStorage.getItem('orden:moving')).toContain(A))
+  const opened = workspace.finishHalves()
+  await workspace.loadTree()
+  renamed()
+  await Promise.all([moving, opened])
+  expect(power.rehomed).toEqual([{ from: A, to: B }])
+})
+test('a rename by another program takes the versions along', async () => {
+  disk.folders.add('/s')
+  disk.files.set(B, 'words')
+  await start()
+  const { outsideHearing } = await import('./api')
+  await (await outsideHearing()).heardChange({ kind: 'renamed', from: A, path: B, dir: false } as never)
+  expect(power.rehomed).toEqual([{ from: A, to: B }])
 })

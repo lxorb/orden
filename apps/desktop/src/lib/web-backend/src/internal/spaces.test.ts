@@ -477,8 +477,6 @@ describe('a folder moved in as a kept space', () => {
     expect(ws.held).toEqual(['/spaces/Notes'])
     const stamp = await call('file_stamp', { path: `${kept('Notes')}/.Inbox.md` })
     expect(stamp).toEqual({ modified: 1, created: 2, len: 10 })
-    const rehomed = disk.calls.filter((one) => one.command === 'rehome_snapshots').map((one) => one.args)
-    expect(rehomed).toEqual([{ from: '/spaces/Notes', to: kept('Notes') }])
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: kept('Notes') }])
     await convertAll(ws)
     expect(said).toHaveLength(1)
