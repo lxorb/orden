@@ -94,7 +94,7 @@ import {
   rootIdentity,
   waited,
   readText,
-  keepVersion,
+  versionKept,
   picturesBeside,
   windowNumber,
   without,
@@ -1145,7 +1145,7 @@ class Workspace {
     const back = await unwritten.cameBack(draft, {
       shown,
       read: (one) => readText(one),
-      keepVersion,
+      versionKept,
       spaceOf: (one) => this.spaceIdAt(one),
       gone: (one) => this.goneFrom(draft.seenIn, one),
     })
@@ -3291,10 +3291,10 @@ class Workspace {
   holdingUnder(path: string, run: () => Promise<void>): Promise<void> {
     return this.saving.holding(path, run)
   }
-  saveNow(note: OpenNote, path: string, first?: () => Promise<unknown>): Promise<Saved> {
+  saveNow(note: OpenNote, path: string): Promise<Saved> {
     const open = this.documents.find((one) => one === note)
     if (!open) return Promise.resolve({ kind: 'gone', why: 'it is not open' })
-    return this.saving.now(open, path, first)
+    return this.saving.now(open, path)
   }
   holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T> {
     return this.saving.holding(path, run, stalled)

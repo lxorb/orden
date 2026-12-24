@@ -44,7 +44,7 @@ export interface Desk {
   noteSaved(path: string, text: string, by: Saved): void
   look(path: string): Promise<Read>
   gone(note: NoteDoc, path: string): Promise<Absent | null>
-  keepVersion(path: string, text: string): Promise<boolean>
+  keepVersion(path: string, text: string): Promise<true>
   pause(): Promise<unknown>
 }
 export interface Written {
@@ -269,7 +269,7 @@ export class Across {
       return
     }
     const base = unixLines(note.onDisk)
-    const kept = bothRewrote(base, note.text, disk) && (await this.desk.keepVersion(path, raw))
+    const kept = bothRewrote(base, note.text, disk) && (await this.desk.keepVersion(path, raw).catch(() => false))
     if (!samePath(note.path, path)) return
     const mine = note.text
     const words = mine === base ? disk : kept ? mine : mergedOn(base, mine, disk)

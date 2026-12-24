@@ -16,7 +16,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     sent.calls.push({ command, args })
     return Promise.resolve(0)
   },
-  keepVersion: (path: string, content: string) => {
+  versionKept: (path: string, content: string) => {
     sent.calls.push({ command: 'snapshot_note', args: { path, content } })
     return Promise.resolve(!sent.full)
   },
@@ -94,7 +94,6 @@ describe('the versions kept while a note is being written in', () => {
   test.each([
     ['no note is open', []],
     ['nobody typed in the one that is', [{ key: 'a', path: '/notes/a.md', text: 'one', revision: 0 }]],
-    ['it has nothing in it', [{ key: 'a', path: '/notes/a.md', text: '   \n', revision: 1 }]],
   ])('and nothing at all where %s', (_, notes) => {
     open.notes = notes
     const stop = recovery.start()

@@ -1,6 +1,6 @@
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, SNAPSHOT_MINUTES, snapshotMinutes } from '../../snapshots/src/api'
-import { invoke, isRecord, Kept, keepVersion } from '../../platform/src/api'
+import { invoke, isRecord, Kept, versionKept } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { notices, workspace } from '../../workspace/src/api'
 
@@ -59,18 +59,15 @@ class Recovery {
     if (typeof every === 'number' && snapshotMinutes(every) === every) this.set({ every })
     if (typeof days === 'number' && keepDays(days) === days) this.set({ days })
   }
-  async keep(path: string, content: string): Promise<boolean> {
-    return !content.trim() || (await keepVersion(path, content))
-  }
   async putBack(text: string, tab: Tab, again: () => void): Promise<boolean> {
-    if (tab.path !== null && (await this.keep(tab.path, tab.note.text))) return workspace.restoreVersion(text, tab)
+    if (tab.path !== null && (await versionKept(tab.path, tab.note.text))) return workspace.restoreVersion(text, tab)
     ;(await notices()).failed.tell('Not done', again)
     return false
   }
   private async snapshot() {
     const now: Record<string, number> = {}
     for (const { key, path, text, revision } of workspace.worthKeeping) {
-      const kept = !revision || this.taken[key] === revision || (await this.keep(path, text))
+      const kept = !revision || this.taken[key] === revision || (await versionKept(path, text))
       if (kept) now[key] = revision
     }
     this.taken = now

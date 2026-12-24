@@ -4,7 +4,7 @@ import { keptAway } from '../../away/src/api'
 import type { Binning, Kept } from '../../file-undo/src/api'
 import type { FileOps } from '../../file-ops/src/api'
 import type { Entry } from '@orden/contracts'
-import { folderOf, isMarkdownPath, keepVersion, look, removeTaking, samePath, within } from '../../platform/src/api'
+import { folderOf, isMarkdownPath, look, removeTaking, samePath, versionKept, within } from '../../platform/src/api'
 import { rowIds } from '../../tree/src/api'
 
 interface Bins {
@@ -26,7 +26,7 @@ export async function bin(ws: Bins, path: string, isFolder: boolean, how: Binnin
   }
   const open = words ? ws.documentAt(path)?.text : undefined
   const content = open && open !== onDisk ? open : onDisk
-  if (content) await keepVersion(path, content)
+  if (content) await versionKept(path, content)
   const unread = words && content === null && !keptAway.at(path)
   const toAccount =
     account.signedIn &&

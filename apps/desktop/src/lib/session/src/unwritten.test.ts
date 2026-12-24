@@ -17,13 +17,13 @@ const draft = (fields: Partial<Draft> & { path?: string } = {}): Draft & { path:
   ...fields,
 })
 function disk(says: string | null, gone = says === null) {
-  const keepVersion = vi.fn(() => Promise.resolve(true))
+  const versionKept = vi.fn(() => Promise.resolve(true))
   return {
-    keepVersion,
+    versionKept,
     desk: {
       shown: true,
       read: () => Promise.resolve(says),
-      keepVersion,
+      versionKept,
       spaceOf: () => 'space-1',
       gone: () => Promise.resolve(gone ? ({} as Absent) : null),
     },
@@ -60,17 +60,17 @@ describe('a tab with unwritten words', () => {
   })
   test('where both were rewritten: the words, and the file as a version', async () => {
     const newer = 'A note rewritten in another program, start to end, by its person.\n'
-    const { desk, keepVersion } = disk(newer)
+    const { desk, versionKept } = disk(newer)
     const words = {
       base: 'The plan is to ship on Monday, once the review is done and signed.\n',
       doc: 'Nothing ships at all this week, the whole board has said so twice.\n',
     }
     expect(await cameBack(draft(words), desk)).toMatchObject({ text: words.doc, dirty: true, onDisk: newer })
-    expect(keepVersion).toHaveBeenCalledWith('/s/Both.md', newer)
+    expect(versionKept).toHaveBeenCalledWith('/s/Both.md', newer)
   })
   test('of a closed tab, where both were rewritten: the file, and the words as a version, or else as a draft', async () => {
     const newer = 'A note rewritten in another program, start to end, by its person.\n'
-    const { desk, keepVersion } = disk(newer)
+    const { desk, versionKept } = disk(newer)
     const closed = { ...desk, shown: false }
     const words = {
       base: 'The plan is to ship on Monday, once the review is done and signed.\n',
@@ -79,10 +79,10 @@ describe('a tab with unwritten words', () => {
     for (const one of [words, { ...words, base: undefined }]) {
       const came = await cameBack(draft(one), closed)
       expect(came).toMatchObject({ text: newer, dirty: false })
-      expect(keepVersion.mock.calls).toEqual([['/s/Both.md', words.doc]])
-      keepVersion.mockClear()
+      expect(versionKept.mock.calls).toEqual([['/s/Both.md', words.doc]])
+      versionKept.mockClear()
     }
-    keepVersion.mockResolvedValue(false)
+    versionKept.mockResolvedValue(false)
     expect(await cameBack(draft(words), closed)).toMatchObject({ path: null, text: words.doc, dirty: true })
   })
   test('where the file went on with those words in it: the file, clean', async () => {
@@ -149,14 +149,14 @@ describe('a tab with unwritten words', () => {
 describe('with no version to go by: a session of an older build, a note not yet written', () => {
   const none = { base: undefined }
   test('a file there is kept as a version before the words go down', async () => {
-    const { desk, keepVersion } = disk(`${BASE}OTHER\n`)
+    const { desk, versionKept } = disk(`${BASE}OTHER\n`)
     expect(await cameBack(draft(none), desk)).toMatchObject({
       path: '/s/Both.md',
       text: OLD,
       dirty: true,
       onDisk: null,
     })
-    expect(keepVersion).toHaveBeenCalledWith('/s/Both.md', `${BASE}OTHER\n`)
+    expect(versionKept).toHaveBeenCalledWith('/s/Both.md', `${BASE}OTHER\n`)
   })
   test('no file: the words make it, as a note never written does', async () => {
     expect(await back(null, none)).toMatchObject({
@@ -166,9 +166,9 @@ describe('with no version to go by: a session of an older build, a note not yet 
     })
   })
   test('the file says them: clean', async () => {
-    const { desk, keepVersion } = disk(OLD)
+    const { desk, versionKept } = disk(OLD)
     expect(await cameBack(draft(none), desk)).toMatchObject({ dirty: false, onDisk: OLD })
-    expect(keepVersion).not.toHaveBeenCalled()
+    expect(versionKept).not.toHaveBeenCalled()
   })
 })
 describe('over a file that has gone on', () => {
@@ -201,8 +201,8 @@ describe('a share not answering at the launch', () => {
 })
 describe('a file back at the version the words were typed on', () => {
   test('is kept as a version before they go down', async () => {
-    const { desk, keepVersion } = disk(BASE)
+    const { desk, versionKept } = disk(BASE)
     await cameBack(draft(), desk)
-    expect(keepVersion).toHaveBeenCalledWith('/s/Both.md', BASE)
+    expect(versionKept).toHaveBeenCalledWith('/s/Both.md', BASE)
   })
 })

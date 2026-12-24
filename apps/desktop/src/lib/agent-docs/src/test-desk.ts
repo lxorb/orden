@@ -100,7 +100,7 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
     metaOf: () => ({}),
     snapshot: (path, content) => {
       kept.push({ path, content })
-      return Promise.resolve()
+      return Promise.resolve(true)
     },
     scheme: () => 'dark',
     tabsShowing: () => ['front'],

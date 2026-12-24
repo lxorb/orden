@@ -1,9 +1,19 @@
-import { ChangedSince, sentWas, unawaited, wasOf, type Read, type Was, type WroteOver } from '@orden/contracts'
+import {
+  ChangedSince,
+  sentWas,
+  SomeUnwritten,
+  unawaited,
+  wasOf,
+  type Read,
+  type Was,
+  type WroteOver,
+} from '@orden/contracts'
 import { BASE, pictureBytes } from './images'
 import { fileThere } from './root-there'
 import { internal, isNative, joinPath } from './tauri'
 import { invoke, invokeArriving } from './writes'
-import { folderOf } from './space-paths'
+import { shownName } from '@orden/markdown/note-name'
+import { folderOf, nameOf } from './space-paths'
 import { Unanswered } from './locks'
 import { waited } from './timing'
 import { turnsAt, windows } from './windows'
@@ -37,14 +47,18 @@ export async function look(path: string, raw = false): Promise<Read> {
 export const readText = (path: string): Promise<string | null> =>
   look(path).then((read) => (read.kind === 'text' ? read.text : null))
 const VERSION_WAIT = 10_000
-export const keepVersion = (path: string, content: string): Promise<boolean> =>
-  Promise.race([
-    invoke('snapshot_note', { path, content }).then(
-      () => true,
-      () => false,
-    ),
-    waited(VERSION_WAIT).then(() => false),
-  ])
+export async function versionKept(path: string, content: string): Promise<boolean> {
+  if (!content.trim()) return true
+  const kept = invoke('snapshot_note', { path, content }).then(
+    () => true,
+    () => false,
+  )
+  return Promise.race([kept, waited(VERSION_WAIT).then(() => false)])
+}
+export async function keepVersion(path: string, content: string): Promise<true> {
+  if (await versionKept(path, content)) return true
+  throw new SomeUnwritten(`${shownName(nameOf(path))} could not be written.`)
+}
 type Sent = Record<string, unknown>
 async function over<T>(send: Call, command: string, args: Sent & { path: string }, was?: Was): Promise<T> {
   const answer = await send<T | WroteOver>(command, was === undefined ? args : { ...args, was: sentWas(was) })
@@ -100,7 +114,7 @@ export async function removedOver(
   to: 'gone' | 'bin',
   how: Sent = {},
 ): Promise<{ id: string } | null> {
-  const kept = was.kind !== 'text' || !was.text.trim() || (await keepVersion(path, was.text))
+  const kept = was.kind !== 'text' || (await versionKept(path, was.text))
   const seen = seenOf(was)
   if (to === 'gone' && kept && was.kind !== 'unread') return over(invokeArriving, 'delete_note', { path }, seen)
   return over(invokeArriving, 'trash_item', { path, kind: 'note', ...how }, seen)

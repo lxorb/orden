@@ -7,7 +7,7 @@ import type { Draft } from './session'
 export interface Asks {
   readonly shown: boolean
   read(path: string): Promise<string | null>
-  keepVersion(path: string, text: string): Promise<boolean>
+  versionKept(path: string, text: string): Promise<boolean>
   spaceOf(path: string): string | null
   gone(path: string): Promise<Absent | null>
 }
@@ -40,14 +40,14 @@ export async function cameBack(draft: Draft & { path: string }, asks: Asks): Pro
   const disk = unixLines(read)
   if (disk === words) return onFile(false, disk)
   if (disk === base) {
-    await asks.keepVersion(draft.path, read)
+    await asks.versionKept(draft.path, read)
     return onFile(true, base)
   }
   const merged = base === null ? null : await bothIn(draft.kind, base, words, disk)
   if (merged !== null) return onFile(merged !== disk, disk, merged)
-  if (!asks.shown) return (await asks.keepVersion(draft.path, words)) ? onFile(false, disk, disk) : asDraft()
+  if (!asks.shown) return (await asks.versionKept(draft.path, words)) ? onFile(false, disk, disk) : asDraft()
   if (base !== null && draft.kind !== 'note') return asDraft()
-  const kept = await asks.keepVersion(draft.path, read)
+  const kept = await asks.versionKept(draft.path, read)
   if (base === null) return onFile(true, null)
   return onFile(true, disk, kept ? words : mergedOn(base, words, disk))
 }

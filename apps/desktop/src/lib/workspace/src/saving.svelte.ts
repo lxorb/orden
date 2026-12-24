@@ -12,7 +12,7 @@ import {
   samePath,
   within,
   joinPath,
-  keepVersion,
+  versionKept,
   afterQuiet,
   inTime,
   TURN_HUNG_AFTER,
@@ -135,7 +135,7 @@ export class Saving {
     await this.settled()
     const path = tab?.path ?? null
     if (tab && path !== null && holdsWords(tab.kind) && !tab.note.dirty) {
-      await keepVersion(path, tab.note.text)
+      await versionKept(path, tab.note.text)
     }
   }
   get writing(): boolean {
@@ -214,9 +214,8 @@ export class Saving {
   write(note: NoteDoc): Promise<Told | Missed> {
     return this.record(note, (write) => this.writeOne(write, false))
   }
-  async now(note: NoteDoc, path: string, first: () => Promise<unknown> = () => Promise.resolve()): Promise<Saved> {
+  async now(note: NoteDoc, path: string): Promise<Saved> {
     const said = await this.record(note, async (write) => {
-      await first()
       if (samePath(note.path, path)) return this.writeOne(write, true)
       this.owed(note)
       return DEFERRED
@@ -310,7 +309,7 @@ export class Saving {
     const content = note.text
     const before = note.firstVersion()
     if (before?.trim() && before !== content) {
-      await keepVersion(asked, before)
+      await versionKept(asked, before)
     }
     const across = await writer()
     for (let hold = this.holdOver(note); hold; hold = this.holdOver(note)) {
