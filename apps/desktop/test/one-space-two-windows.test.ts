@@ -135,16 +135,24 @@ test.each(byPath)(
     expect([kept(open), kept(open, '/other')]).toEqual([all, []])
   },
 )
-test.each(Object.entries(stores))('%s: a space put back from the trash has what it had', async (_, open) => {
-  const { store, add } = open()
-  void add('one')
-  store.forget(ROOT, 'trashed')
-  settleUp()
-  expect(kept(open)).toEqual([])
-  open().store.spaceMoved('trashed', '/s 2')
-  settleUp()
-  expect(kept(open, '/s 2')).toEqual(['one'])
-})
+test.each(Object.entries(stores))(
+  '%s: a space put back from the trash has what it had, of the last 64',
+  async (_, open) => {
+    const { store, add } = open()
+    for (let at = 0; at < 65; at++) {
+      void add('one')
+      store.forget(ROOT, `trashed-${at}`)
+    }
+    void add('one')
+    store.forget(ROOT, 'trashed')
+    settleUp()
+    expect(kept(open)).toEqual([])
+    expect(['trashed-1', 'trashed-2'].map((one) => kept(open, one))).toEqual([[], ['one']])
+    open().store.spaceMoved('trashed', '/s 2')
+    settleUp()
+    expect(kept(open, '/s 2')).toEqual(['one'])
+  },
+)
 test('undoing a pin takes back that pin and not one another window made since', () => {
   const [here, there] = [new Bookmarks(() => ROOT), new Bookmarks(() => ROOT)]
   const pin = (path: string) => ({ kind: 'note', path, text: '' }) as const

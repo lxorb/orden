@@ -1,5 +1,6 @@
 import { type Invoke, portOf, type WriteGate, WriteRefused } from '@orden/contracts'
 import { readDisk } from './on-disk'
+import { placed } from './space-paths'
 import { invoke as handedOn, joinPath } from './tauri'
 
 export const invokeArriving: Invoke = <T>(command: string, args?: Args): Promise<T> => handedOn<T>(command, args)
@@ -10,12 +11,11 @@ const at =
   (args) =>
     keys.map((key) => args[key])
 const moving = (args: Args) => args.how !== 'copy'
-const PLACED = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/
 async function trashedFrom(id: unknown): Promise<unknown> {
   const listed = await readDisk('list_trash')
   const from = listed.kind === 'there' ? listed.value.find((one) => one.id === id)?.from : undefined
   if (from === undefined) return []
-  return PLACED.test(from) ? from : joinPath(await invokeArriving<string>('spaces_root'), from)
+  return placed(from) ? from : joinPath(await invokeArriving<string>('spaces_root'), from)
 }
 export const WRITES: Readonly<Record<string, Named>> = {
   write_note: at('path'),
