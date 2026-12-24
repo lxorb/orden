@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildGraph, type NoteGraph, without, worthAGraph } from './graph'
-import { neighbourhood, neighbours, signature } from './walk'
+import { buildGraph, neighbourhood, neighbours, type NoteGraph, signature, without, worthAGraph } from './graph'
 import { scanNote, type ScannedNote } from '@orden/scan/note'
 
 const scan = (notes: Record<string, string>) => Object.entries(notes).map(([path, content]) => scanNote(path, content))

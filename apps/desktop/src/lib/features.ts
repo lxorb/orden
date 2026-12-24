@@ -38,7 +38,6 @@ import { startup } from './launch/src/api'
 import { registerMarks } from './marks/src/api'
 import {
   askPanel,
-  fillBar,
   findBar,
   formatBar,
   linksPanel,
@@ -363,7 +362,6 @@ export async function warmDoors(): Promise<void> {
     () => import('./tab-strip/src/api').then((one) => one.tabNumbers()),
     () => import('./tab-strip/src/api').then((one) => one.tabCarrying()),
     () => paneMoves().then((one) => one.followPointer()),
-    () => fillBar(),
     previewCards,
     noteCovers,
     () => warmCalls(),

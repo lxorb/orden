@@ -181,7 +181,6 @@ export function showFeedback(): void {
   })
 }
 export const quickAddSheet = latched(from('quick-add'))
-export const fillBar = held(() => import('../../tab-fill/src/api').then((one) => one.loadFillBar()))
 export const fullscreenWayOut = held(() => import('./FullscreenLeave.svelte'))
 export const sharedFolder = held(() => import('../../spaces/src/api').then((one) => one.loadSharedFolder()))
 export const sharedSidebar = held(() => import('../../spaces/src/api').then((one) => one.loadSharedSidebar()))

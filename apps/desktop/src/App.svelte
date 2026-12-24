@@ -48,7 +48,7 @@
   import { Sidebar, Tree } from './lib/sidebar/src/api'
   import { spaceKept, treeView } from './lib/spaces/src/api'
   import { loadUpdateNotice, loadWhatsNew, updates } from './lib/updates/src/api'
-  import { startup, Stops } from './lib/launch/src/api'
+  import { startup } from './lib/launch/src/api'
   import { renamed } from './lib/launch/src/renamed.svelte'
   import { account, arriving, usage } from './lib/accounts/src/api'
   import { joining, JoinShell, share, sharedWithYou } from './lib/sharing/src/api'
@@ -75,9 +75,9 @@
   import { settings } from './lib/settings/src/api'
   import { paletteDoor } from './lib/palette/src/api'
   import { hiddenKinds } from './lib/gates/src/api'
+  import { FillBar } from './lib/tab-fill/src/api'
   import {
     contextMenu,
-    fillBar,
     formatBar as formatBarDoor,
     fullscreenWayOut,
     guestCorner,
@@ -121,7 +121,7 @@
   import { saveFront } from './lib/save-place/src/api'
   import { shown as pad } from './lib/scratchpad/src/api'
   import { type TabKind, TAB_KINDS } from './lib/tab-kinds/src/api'
-  import { doubleTaps, shortcuts } from './lib/shortcuts/src/api'
+  import { hear, shortcuts } from './lib/shortcuts/src/api'
   import type { AppContext } from './lib/shortcuts/src/api'
   import { firstSpaceDoor, gate, loadGuide, loadSetup, SetupShell } from './lib/onboarding/src/api'
 
@@ -581,12 +581,7 @@
     }
     if (!shortcuts.handle(event, appContext())) shortcuts.writeKey(event)
   }
-  const later = new Stops()
-  void startup
-    .turn('doors')
-    .then(doubleTaps)
-    .then(({ hear }) => later.keep(hear(appContext)))
-  onDestroy(() => later.end())
+  onDestroy(hear(appContext))
   async function showCommands() {
     palette = true
     await paletteDoor.ask()
@@ -721,11 +716,7 @@
 
         {#if !bare}
           {#if filled}
-            {#await fillBar() then FillBar}
-              <FillBar>{@render bar()}</FillBar>
-            {:catch}
-              {@render bar()}
-            {/await}
+            <FillBar>{@render bar()}</FillBar>
           {:else}
             {@render bar()}
           {/if}
