@@ -1,6 +1,6 @@
 import type { Flag } from '@orden/pass/monitor'
 import type { Content, Item } from '@orden/pass/types'
-import { prompt } from '../../ui-kit/src/api'
+import { prompt, reloading } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import type { Picked } from './attachments'
 import type { Scope } from './list'
@@ -39,6 +39,7 @@ async function openedDraft(draft: Draft): Promise<Editing> {
   return editing
 }
 let leftBehind = $state.raw<readonly Draft[]>([])
+reloading.holds(() => leftBehind.length > 0)
 export class PassUi {
   view = $state.raw<PassView>(viewIn(''))
   query = $state('')
