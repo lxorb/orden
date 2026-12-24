@@ -186,7 +186,7 @@ def settings_goals_and_a_copy_of_the_time(browser: Any) -> None:
     with page.expect_download() as copy:
         page.locator("[data-track-keep=json]").tap()
     kept = copy.value.path().read_bytes()
-    page.evaluate(f"() => {TIME}.removeSpan({TIME}.spans[0].id)")
+    page.evaluate(f"() => {TIME}.schedule([{{ kind: 'remove', id: {TIME}.spans[0].id }}])")
     wait_for(page, f"{TIME}.spans.length === 2", "one block removed")
     with page.expect_file_chooser() as chosen:
         page.locator("[data-track-keep=import]").tap()
