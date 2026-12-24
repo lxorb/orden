@@ -190,7 +190,7 @@ MIDDLE = """((selector) => {
     return [box.left + box.width / 2, box.top + box.height / 2]
   }
   const hit = document.elementFromPoint(...at())
-  if (!hit || !(one.contains(hit) || hit.contains(one))) one.scrollIntoView({ block: 'center', behavior: 'instant' })
+  if (!one.contains(hit)) one.scrollIntoView({ block: 'center', behavior: 'instant' })
   return at().map((side) => Math.round(side * devicePixelRatio))
 })"""
 WORN = "JSON.stringify([document.documentElement.dataset.theme, document.documentElement.style.getPropertyValue('--accent').trim()])"
