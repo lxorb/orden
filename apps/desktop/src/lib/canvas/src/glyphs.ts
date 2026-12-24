@@ -40,37 +40,35 @@ import { type InkTool } from '@orden/markdown/canvas'
 import type { Tool } from '../../plane/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 
-export interface Mark {
+export interface ToolMark {
+  id: Tool
   icon: IconNode
   title: string
-  key: string | null
 }
-export interface ToolMark extends Mark {
-  id: Tool
-}
-export const hinted = (mark: Pick<Mark, 'title' | 'key'>) => shortcuts.tip(mark.title, mark.key)
+export const toolKey = (tool: Tool): string => `canvas.tool.${tool}`
+export const hinted = (mark: ToolMark) => shortcuts.tip(mark.title, toolKey(mark.id))
 export const ABOUT: ToolMark[] = [
-  { id: 'select', icon: MousePointer2, title: 'Select', key: 'canvas.tool.select' },
-  { id: 'hand', icon: Hand, title: 'Pan', key: 'canvas.tool.hand' },
+  { id: 'select', icon: MousePointer2, title: 'Select' },
+  { id: 'hand', icon: Hand, title: 'Pan' },
 ]
-export const WORDS: ToolMark = { id: 'words', icon: Type, title: 'Text', key: 'canvas.tool.words' }
+export const WORDS: ToolMark = { id: 'words', icon: Type, title: 'Text' }
 export const RUBBING: ToolMark[] = [
-  { id: 'erase', icon: Eraser, title: 'Erase', key: 'canvas.tool.erase' },
-  { id: 'lasso', icon: Lasso, title: 'Lasso', key: 'canvas.tool.lasso' },
+  { id: 'erase', icon: Eraser, title: 'Erase' },
+  { id: 'lasso', icon: Lasso, title: 'Lasso' },
 ]
 export const PLACING: ToolMark[] = [
-  { id: 'text', icon: StickyNote, title: 'Card', key: 'canvas.tool.text' },
-  { id: 'file', icon: FileText, title: 'Note', key: 'canvas.tool.file' },
-  { id: 'picture', icon: Image, title: 'Picture', key: 'canvas.tool.picture' },
-  { id: 'link', icon: Link2, title: 'Link', key: 'canvas.tool.link' },
-  { id: 'group', icon: Frame, title: 'Frame', key: 'canvas.tool.group' },
-  { id: 'rect', icon: Square, title: 'Rectangle', key: 'canvas.tool.rect' },
-  { id: 'ellipse', icon: Circle, title: 'Oval', key: 'canvas.tool.ellipse' },
-  { id: 'rhombus', icon: Diamond, title: 'Diamond', key: 'canvas.tool.rhombus' },
-  { id: 'triangle', icon: Triangle, title: 'Triangle', key: 'canvas.tool.triangle' },
-  { id: 'line', icon: Slash, title: 'Line', key: 'canvas.tool.line' },
-  { id: 'arrow', icon: ArrowUpRight, title: 'Arrow', key: 'canvas.tool.arrow' },
-  { id: 'elbow', icon: CornerDownRight, title: 'Elbow', key: 'canvas.tool.elbow' },
+  { id: 'text', icon: StickyNote, title: 'Card' },
+  { id: 'file', icon: FileText, title: 'Note' },
+  { id: 'picture', icon: Image, title: 'Picture' },
+  { id: 'link', icon: Link2, title: 'Link' },
+  { id: 'group', icon: Frame, title: 'Frame' },
+  { id: 'rect', icon: Square, title: 'Rectangle' },
+  { id: 'ellipse', icon: Circle, title: 'Oval' },
+  { id: 'rhombus', icon: Diamond, title: 'Diamond' },
+  { id: 'triangle', icon: Triangle, title: 'Triangle' },
+  { id: 'line', icon: Slash, title: 'Line' },
+  { id: 'arrow', icon: ArrowUpRight, title: 'Arrow' },
+  { id: 'elbow', icon: CornerDownRight, title: 'Elbow' },
 ]
 export const PEN_ICONS: Record<InkTool, IconNode> = {
   pen: PenLine,
