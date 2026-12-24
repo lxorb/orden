@@ -10,113 +10,38 @@
   import { isDesktop, isMobile } from '../../platform/src/api'
 
   const folders = !isMobile
-  const zen = isDesktop
-  const OBSIDIAN = 'Obsidian'
-  const NOTION = 'Notion'
-  const ZEN = 'Zen'
-  const listed = $derived(migrating.browserProfiles?.[0]?.browser ?? null)
   $effect(() => untrack(() => void migrating.findBrowsers()))
 </script>
 
 {#if migrating.vaults}
   {#each migrating.vaults as vault (vault.path)}
-    <div class="orden-setting">
-      {@render mark('obsidian', FolderOpen)}
-      <span class="name" title={vault.path}>{vault.name}</span>
-      <button
-        class="orden-chip"
-        type="button"
-        disabled={migrating.working}
-        aria-busy={migrating.working}
-        onclick={() => void migrating.vault(vault)}
-      >
-        Import
-      </button>
-    </div>
+    {@render source('obsidian', FolderOpen, vault.name, () => void migrating.vault(vault), vault.path)}
   {/each}
 
   <div class="orden-setting">
     {@render mark(null, FolderOpen)}
     <span class="name">Import a folder</span>
     <span class="pair orden-acts">
-      <button
-        class="orden-chip"
-        type="button"
-        disabled={migrating.working}
-        aria-busy={migrating.working}
-        onclick={() => migrating.back()}
-      >
-        Back
-      </button>
-      <button
-        class="orden-chip"
-        type="button"
-        disabled={migrating.working}
-        aria-busy={migrating.working}
-        onclick={() => void migrating.folder()}
-      >
-        Import
-      </button>
+      {@render press('Back', () => migrating.back())}
+      {@render press('Import', () => void migrating.folder())}
     </span>
   </div>
 {:else if migrating.profiles}
   {#each migrating.profiles as profile (profile.path)}
-    <div class="orden-setting">
-      {@render mark(ZEN_LOGO, Globe)}
-      <span class="name" title={profile.path}>{profile.name}</span>
-      <button
-        class="orden-chip"
-        type="button"
-        disabled={migrating.working}
-        aria-busy={migrating.working}
-        onclick={() => void migrating.zenProfile(profile)}
-      >
-        Import
-      </button>
-    </div>
+    {@render source(ZEN_LOGO, Globe, profile.name, () => void migrating.zenProfile(profile), profile.path)}
   {/each}
-
-  <div class="orden-setting">
-    <span class="name"></span>
-    <button
-      class="orden-chip"
-      type="button"
-      disabled={migrating.working}
-      aria-busy={migrating.working}
-      onclick={() => migrating.back()}
-    >
-      Back
-    </button>
-  </div>
+  {@render back()}
 {:else if migrating.browserProfiles}
   {#each migrating.browserProfiles as profile (profile.path)}
-    <div class="orden-setting">
-      {@render mark(listed ? BROWSER_LOGOS[listed] : null, Globe)}
-      <span class="name" title={profile.path}>{profile.name}</span>
-      <button
-        class="orden-chip"
-        type="button"
-        disabled={migrating.working}
-        aria-busy={migrating.working}
-        onclick={() => void migrating.browserProfile(profile)}
-      >
-        Import
-      </button>
-    </div>
+    {@render source(
+      BROWSER_LOGOS[profile.browser],
+      Globe,
+      profile.name,
+      () => void migrating.browserProfile(profile),
+      profile.path,
+    )}
   {/each}
-
-  <div class="orden-setting">
-    <span class="name"></span>
-    <button
-      class="orden-chip"
-      type="button"
-      disabled={migrating.working}
-      aria-busy={migrating.working}
-      onclick={() => migrating.back()}
-    >
-      Back
-    </button>
-  </div>
+  {@render back()}
 {:else}
   {#if takingOver.offered}
     <div class="orden-setting">
@@ -125,104 +50,29 @@
       {#if takingOver.state === 'nothing'}
         <span class="value">Nothing there</span>
       {:else}
-        <button
-          class="orden-chip"
-          type="button"
-          disabled={takingOver.state === 'asking' || migrating.working}
-          aria-busy={takingOver.state === 'asking' || migrating.working}
-          onclick={() => takingOver.bring()}
-        >
-          Import
-        </button>
+        {@render press('Import', () => takingOver.bring(), takingOver.state === 'asking')}
       {/if}
     </div>
   {/if}
 
   {#if folders}
-    <div class="orden-setting">
-      {@render mark('obsidian', FolderOpen)}
-      <span class="name">{OBSIDIAN}</span>
-      <button
-        class="orden-chip"
-        type="button"
-        disabled={migrating.working}
-        aria-busy={migrating.working}
-        onclick={() => void migrating.obsidian()}
-      >
-        Import
-      </button>
-    </div>
+    {@render source('obsidian', FolderOpen, 'Obsidian', () => void migrating.obsidian())}
   {/if}
-
-  <div class="orden-setting">
-    {@render mark('notion', FolderOpen)}
-    <span class="name">{NOTION}</span>
-    <button
-      class="orden-chip"
-      type="button"
-      disabled={migrating.working}
-      aria-busy={migrating.working}
-      onclick={() => void migrating.files()}
-    >
-      Import
-    </button>
-  </div>
-
-  {#if zen}
-    <div class="orden-setting">
-      {@render mark(ZEN_LOGO, Globe)}
-      <span class="name">{ZEN}</span>
-      <button
-        class="orden-chip"
-        type="button"
-        disabled={migrating.working}
-        aria-busy={migrating.working}
-        onclick={() => void migrating.zen()}
-      >
-        Import
-      </button>
-    </div>
+  {@render source('notion', FolderOpen, 'Notion', () => void migrating.files())}
+  {#if isDesktop}
+    {@render source(ZEN_LOGO, Globe, 'Zen', () => void migrating.zen())}
   {/if}
-
   {#each migrating.browsers as found (found.browser)}
-    <div class="orden-setting">
-      {@render mark(BROWSER_LOGOS[found.browser], Globe)}
-      <span class="name">{found.name}</span>
-      <button
-        class="orden-chip"
-        type="button"
-        disabled={migrating.working}
-        aria-busy={migrating.working}
-        onclick={() => void migrating.browser(found)}
-      >
-        Import
-      </button>
-    </div>
+    {@render source(BROWSER_LOGOS[found.browser], Globe, found.name, () => void migrating.browser(found))}
   {/each}
 
   <div class="orden-setting">
     {@render mark(null, FolderOpen)}
     <span class="name">Another app</span>
     <span class="pair orden-acts">
-      <button
-        class="orden-chip"
-        type="button"
-        disabled={migrating.working}
-        aria-busy={migrating.working}
-        onclick={() => void migrating.files()}
-      >
-        Import
-      </button>
+      {@render press('Import', () => void migrating.files())}
       {#if folders}
-        <button
-          class="orden-chip"
-          type="button"
-          disabled={migrating.working}
-          aria-busy={migrating.working}
-          onclick={() => void migrating.folder()}
-        >
-          Import a folder
-        </button>
+        {@render press('Import a folder', () => void migrating.folder())}
       {/if}
     </span>
   </div>
@@ -232,6 +82,33 @@
   <span class="orden-setting-mark" aria-hidden="true"
     ><Icon icon={slug === null ? null : readIcon(brandIcon(slug))} {fallback} /></span
   >
+{/snippet}
+
+{#snippet press(label: string, act: () => void, asking = false)}
+  <button
+    class="orden-chip"
+    type="button"
+    disabled={asking || migrating.working}
+    aria-busy={asking || migrating.working}
+    onclick={act}
+  >
+    {label}
+  </button>
+{/snippet}
+
+{#snippet source(slug: string | null, fallback: IconNode, name: string, act: () => void, path?: string)}
+  <div class="orden-setting">
+    {@render mark(slug, fallback)}
+    <span class="name" title={path}>{name}</span>
+    {@render press('Import', act)}
+  </div>
+{/snippet}
+
+{#snippet back()}
+  <div class="orden-setting">
+    <span class="name"></span>
+    {@render press('Back', () => migrating.back())}
+  </div>
 {/snippet}
 
 <style>
