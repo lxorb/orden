@@ -1,8 +1,7 @@
 import { turned, unlike } from '@orden/contracts'
 import { isBoolean, isNumber, isRecord, isString } from '../../platform/src/api'
-import { NOWHERE } from './by-path'
 import type { By, Calls, Said } from './pushing'
-import { SharedBySpace } from './shared'
+import { NOWHERE, SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:graph'
 export const MOST_GROUPS = 6

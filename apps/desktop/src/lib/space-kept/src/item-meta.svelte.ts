@@ -10,7 +10,7 @@ import {
   withOrWithout,
 } from '../../platform/src/api'
 import { landed, parted } from '../../file-ops/src/api'
-import { KeptByPath } from './by-path'
+import { KeptByPath } from './shared'
 
 const STORAGE_KEY = 'orden:item-meta'
 export interface Describing {
