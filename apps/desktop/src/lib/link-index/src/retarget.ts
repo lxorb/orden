@@ -1,5 +1,7 @@
 import { type NoteIndex, type NoteRef, resolveFile, resolveNote, resolveRelative } from '@orden/editor'
+import { coverSrc } from '@orden/markdown/cover'
 import {
+  decodeTarget,
   isPagesTarget,
   isPlaneTarget,
   isTabFile,
@@ -175,7 +177,10 @@ export async function retargetIn(
     const plane = isPlaneTarget(note.path)
     const rewrite = plane ? await import('./canvas-rewrite') : null
     const card = rewrite?.cardsMoving(note.path, cardTo) ?? null
-    const worth = plane || note.links.some((link) => (named(link) || shifted) && to(link) !== null)
+    const cover = note.cover
+      ? [{ kind: 'markdown' as const, target: decodeTarget(coverSrc(note.cover)), ...WHOLE }]
+      : []
+    const worth = plane || [...note.links, ...cover].some((link) => (named(link) || shifted) && to(link) !== null)
     if (!worth) continue
     const absolute = insideSpace(root, note.path)
     const target = went === null ? absolute : insideSpace(root, went)
