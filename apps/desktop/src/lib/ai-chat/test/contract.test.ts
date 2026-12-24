@@ -284,6 +284,9 @@ test('every step from every state of an answer holds to its rules', () => {
             stopped: stopped || event.type === 'stop',
             lost: lost || event.type === 'lost',
           })
+          if (event.type === 'keeping' || event.type === 'kept')
+            expect(now.after, said).toBe(event.type === 'keeping' ? kept : null)
+          else expect(now.after, said).toBe(was.after)
           expect(now.sent, said).toBe(event.type === 'asked' ? null : was.sent)
           const claims = event.type === 'claimed' && was.at === 'sending'
           expect(now.at, said).toBe(cuts ? 'stopping' : claims ? 'answering' : was.at)
