@@ -4,6 +4,7 @@ import type * as Y from 'yjs'
 
 export const ON = 'on'
 const PLACE: readonly string[] = ['x', 'y', 'points']
+export const PLACED: readonly string[] = [...PLACE, ON]
 interface Corner {
   readonly page: string
   readonly x: number
@@ -31,6 +32,18 @@ export function cornersIn(canvas: Canvas): (thing: Thing) => Corner | null {
 export function placeWritten(fields: Readonly<Record<string, unknown>>, { page, x, y }: Corner): [string, unknown][] {
   const place = PLACE.filter((key) => key in fields).map((key): [string, unknown] => [key, fields[key]])
   return [...place, [ON, [page, x, y, ...spotOf((key) => fields[key])]]]
+}
+export function pinned(
+  record: Y.Map<unknown>,
+  fields: Readonly<Record<string, unknown>>,
+  corner: Corner | null,
+): readonly unknown[] | undefined {
+  if (!corner || cornerOf(record)) return undefined
+  const [left, top] = spotOf((key) => record.get(key))
+  const [wasLeft, wasTop] = spotOf((key) => fields[key])
+  const [across, down] = [Number(left) - Number(wasLeft), Number(top) - Number(wasTop)]
+  if (!Number.isFinite(across + down)) return undefined
+  return [corner.page, corner.x + across, corner.y + down, left, top]
 }
 export function cornerOf(record: Y.Map<unknown> | undefined): Corner | null {
   const on = record?.get(ON)

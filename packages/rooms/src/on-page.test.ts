@@ -3,7 +3,9 @@ import * as Y from 'yjs'
 import { type Canvas, emptyCanvas, type InkStroke, packed, type PageNode, unpacked } from '@orden/markdown/canvas'
 import { added, moved, newPage, pageAt, pagesOf, removed } from '@orden/markdown/pages'
 import { stamped } from '@orden/markdown/canvas-stamp'
-import { planeOf, pushPlane, readPlane, seedPlane, walked } from './plane'
+import { PINS, planeOf, pushPlane, readPlane, rootsOf, seedPlane, stepPlane } from './plane'
+import { take } from './take'
+import { walked } from './walk'
 
 type Change = (canvas: Canvas) => Canvas
 const below = (id: string) => 40 + ((Number(id.split('@')[0]) * 97) % 1000)
@@ -20,15 +22,23 @@ const START = Array.from({ length: 5 }, (_, at) => at).reduce<Canvas>(
   },
   { ...emptyCanvas(), nodes: [newPage()] },
 )
+const filled = (many: number): Canvas =>
+  Array.from({ length: many - START.ink.length }, (_, at) => at).reduce<Canvas>(
+    (canvas, at) => stamped(canvas, wrote(canvas, `${9000 + at}@${pagesOf(canvas)[at % 6]!.id}`), 200 + at),
+    START,
+  )
 class Device {
   readonly doc = new Y.Doc()
-  canvas: Canvas = START
-  constructor(client: number) {
+  private readonly history = new Y.UndoManager(rootsOf(this.doc), { trackedOrigins: new Set(['here']) })
+  constructor(
+    client: number,
+    public canvas: Canvas = START,
+  ) {
     this.doc.clientID = 99
-    seedPlane(this.doc, START)
+    seedPlane(this.doc, canvas)
     this.doc.clientID = client
     this.doc.on('afterTransaction', (turn: Y.Transaction) => {
-      if (turn.local) return
+      if (turn.origin === 'here' || turn.origin === PINS || turn.origin === null) return
       const ids = new Set<string>()
       for (const [type, keys] of turn.changed) {
         for (const key of type._item ? [type._item.parentSub] : keys) if (key !== null) ids.add(key)
@@ -42,10 +52,14 @@ class Device {
   edit(change: Change, now: number) {
     const before = this.canvas
     this.canvas = stamped(before, change(before), now)
-    this.doc.transact(() => this.write(before, this.canvas), 'here')
+    this.history.stopCapturing()
+    this.write(before, this.canvas)
+  }
+  walk(way: 'undo' | 'redo') {
+    walked(this.doc, this.history, way, 'walked')
   }
   protected write(before: Canvas, after: Canvas) {
-    pushPlane(this.doc, before, after)
+    stepPlane(this.doc, before, after, 'here')
   }
 }
 class OldDevice extends Device {
@@ -57,6 +71,9 @@ class OldDevice extends Device {
     return { ...emptyCanvas(), nodes, ink: ink.map((one) => ({ ...one, points: unpacked(one.points) })) }
   }
   protected override write(before: Canvas, after: Canvas) {
+    this.doc.transact(() => this.writeOld(before, after), 'here')
+  }
+  private writeOld(before: Canvas, after: Canvas) {
     const plane = planeOf(this.doc)
     pushPlane(this.doc, { ...before, nodes: [] }, { ...after, nodes: [], ink: before.ink })
     const kept = new Set([...after.nodes, ...after.ink].map((one) => one.id))
@@ -173,18 +190,64 @@ describe('strokes on pages that change in a room', () => {
       expect(canvas.ink).toEqual(one.canvas.ink)
     }
   })
-  test('keep the page they were written on when its adding is taken back', () => {
-    const [one, other] = [new Device(1), new Device(2)]
-    const history = new Y.UndoManager(planeOf(one.doc), { trackedOrigins: new Set(['here']) })
+  test.each([5, 60])('keep the page they were written on when its adding is taken back, among %i', (many) => {
+    const start = filled(many)
+    const [one, other] = [new Device(1, start), new Device(2, start)]
     one.edit((canvas) => added(canvas, pagesOf(canvas)[1]!.id).canvas, 1000)
     meet(one, other)
     other.edit((canvas) => wrote(canvas, `7@${pagesOf(canvas)[2]!.id}`), 1100)
     meet(one, other)
-    walked(one.doc, () => history.undo() !== null, 'room')
+    one.walk('undo')
     meet(one, other)
-    for (const canvas of [one.read(), other.canvas]) {
+    for (const canvas of [one.canvas, other.canvas, one.read()]) {
       expect(pagesOf(canvas)).toHaveLength(7)
       expect(lying(canvas)).toEqual(right(canvas))
+    }
+  })
+  test('come back whole when the erasing is taken back after their page moved elsewhere', () => {
+    const start = filled(30)
+    const [one, other] = [new Device(1, start), new Device(2, start)]
+    one.edit((canvas) => ({ ...canvas, ink: canvas.ink.slice(7) }), 1000)
+    other.edit((canvas) => moved(canvas, pagesOf(canvas)[1]!.id, 4), 1100)
+    meet(one, other)
+    one.walk('undo')
+    meet(one, other)
+    for (const canvas of [one.canvas, other.canvas, one.read()]) {
+      expect(canvas.ink).toHaveLength(30)
+      expect(lying(canvas)).toEqual(right(canvas))
+    }
+  })
+  test('go with a page that moved while another deleted it and took that back', () => {
+    const start = filled(30)
+    const pages = pagesOf(start).map((page) => page.id)
+    for (let turn = 0; turn < 36; turn++) {
+      const [one, other] = [new Device(1, start), new Device(2, start)]
+      one.edit((canvas) => moved(canvas, pages[2]!, turn % 6), 1000)
+      other.edit((canvas) => removed(canvas, pages[2]!), 1100)
+      other.walk('undo')
+      other.edit((canvas) => added(canvas, pages[Math.floor(turn / 6)]).canvas, 1200)
+      const [first, second] = [one, other].map(({ doc }) => Y.encodeStateAsUpdate(doc))
+      take(one.doc, second!, 'room')
+      take(other.doc, first!, 'room')
+      for (let round = 0; round < 2; round++) meet(one, other)
+      for (const canvas of [one.canvas, other.canvas, one.read()]) expect(lying(canvas)).toEqual(right(canvas))
+    }
+  })
+  test('stay on their page through undo and redo of what changed the pages, on both devices', () => {
+    for (let turn = 0; turn < 80; turn++) {
+      const start = filled(turn % 2 ? 5 : 30)
+      const pair = [new Device(1 + (turn % 4 < 2 ? 0 : 2), start), new Device(2, start)] as const
+      for (let step = 0; step < 12; step++) {
+        const [one, way] = [pair[roll(2)]!, roll(6)]
+        if (way < 3) one.edit(anything(), 1000 + step * 100)
+        else if (way < 5) one.walk(way === 3 ? 'undo' : 'redo')
+        else meet(...pair)
+        expect(lying(one.canvas)).toEqual(right(one.canvas))
+        const { nodes, ink } = one.read()
+        expect([nodes, ink]).toEqual([one.canvas.nodes, one.canvas.ink])
+      }
+      meet(...pair)
+      for (const { canvas } of pair) expect(lying(canvas)).toEqual(right(canvas))
     }
   })
 })

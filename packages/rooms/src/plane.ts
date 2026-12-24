@@ -16,7 +16,7 @@ import { type Hunk, hunksOf, standing } from '@orden/markdown/canvas-diff'
 import { pagesOf } from '@orden/markdown/pages'
 import * as Y from 'yjs'
 import { fold } from './fold'
-import { columnFrom, cornerOf, cornersIn, ON, placeWritten, standsAt } from './on-page'
+import { columnFrom, cornerOf, cornersIn, ON, pinned, placeWritten, standsAt } from './on-page'
 
 const PLANE = 'canvas'
 const BURIED = 'gone'
@@ -31,7 +31,14 @@ const MOVED = 'moved'
 const ADDED: readonly string[] = [KIND, AT, Z, MOVED, ON]
 export const planeOf = (doc: Y.Doc): Y.Map<Y.Map<unknown>> => doc.getMap(PLANE)
 export const buriedOf = (doc: Y.Doc): Y.Map<number> => doc.getMap(BURIED)
-const takenOf = (doc: Y.Doc): Y.Map<Record<string, unknown>> => doc.getMap(TAKEN)
+export type Fields = Record<string, unknown>
+export const takenOf = (doc: Y.Doc): Y.Map<Fields> => doc.getMap(TAKEN)
+const deletions = new WeakMap<Y.Doc, Map<string, Fields>>()
+export function deletedHere(doc: Y.Doc): Map<string, Fields> {
+  const held = deletions.get(doc) ?? new Map<string, Fields>()
+  deletions.set(doc, held)
+  return held
+}
 export const rootsOf = (doc: Y.Doc): Y.Map<unknown>[] =>
   [PLANE, BURIED, TAKEN, EXTRAS].map((name) => doc.getMap<unknown>(name))
 function putExtras(doc: Y.Doc, canvas: Canvas) {
@@ -60,6 +67,8 @@ function same(one: unknown, other: unknown): boolean {
   if (!Array.isArray(one) || !Array.isArray(other)) return false
   return one.length === other.length && one.every((value, at) => value === other[at])
 }
+const moves = (held: Y.Map<unknown>, place: ReturnType<typeof placeWritten>): boolean =>
+  place.some(([key, value]) => (key !== ON || held.has(ON)) && !same(held.get(key), value))
 function put(
   plane: Y.Map<Y.Map<unknown>>,
   thing: Thing,
@@ -79,7 +88,7 @@ function put(
     plane.set(thing.id, made)
     return true
   }
-  if (place.some(([key, value]) => (key !== ON || held.has(ON)) && !same(held.get(key), value))) {
+  if (moves(held, place)) {
     for (const [key, value] of place) held.set(key, value)
   }
   for (const [key, value] of Object.entries(fields)) {
@@ -229,36 +238,6 @@ export function seedPlane(doc: Y.Doc, canvas: Canvas) {
   }
   for (const [id, when] of Object.entries(canvas.gone)) buried.set(id, when)
 }
-function contested(item: Y.Item | null | undefined): boolean {
-  for (let at = item; at?.left; at = at.left) if (!Y.compareIDs(at.origin, at.left.lastId)) return true
-  return false
-}
-export function walked(doc: Y.Doc, walk: () => boolean, by: unknown): boolean {
-  const plane = planeOf(doc)
-  const pages = [...plane].flatMap(([id, record]) =>
-    record.get('type') === 'page' ? [{ id, was: record.toJSON() }] : [],
-  )
-  const fields: { record: Y.Map<unknown>; key: string; was: unknown }[] = []
-  const heard = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
-    for (const { target, changes } of events) {
-      if (!(target instanceof Y.Map) || target.parent !== plane) continue
-      for (const [key, { action, oldValue }] of changes.keys) {
-        if (action === 'delete' && contested(target._map.get(key))) fields.push({ record: target, key, was: oldValue })
-      }
-    }
-  }
-  plane.observeDeep(heard)
-  const changed = walk()
-  plane.unobserveDeep(heard)
-  const gone = pages.filter(({ id }) => !plane.has(id))
-  if (gone.length || fields.length) {
-    doc.transact(() => {
-      for (const { id, was } of gone) takenOf(doc).set(id, was)
-      for (const { record, key, was } of fields) if (!record.has(key)) record.set(key, was)
-    }, by)
-  }
-  return changed
-}
 function putBack(doc: Y.Doc, canvas: Canvas) {
   const [plane, taken] = [planeOf(doc), takenOf(doc)]
   if (!taken.size) return
@@ -289,11 +268,7 @@ function onChangedPages(
     return record && (moving.has(cornerIn(thing)?.page ?? '') || going.has(cornerOf(record)?.page ?? ''))
   })
 }
-export function pushPlane(doc: Y.Doc, before: Canvas, after: Canvas) {
-  const plane = planeOf(doc)
-  const buried = buriedOf(doc)
-  const taken = takenOf(doc)
-  putBack(doc, before)
+function changesIn(before: Canvas, after: Canvas) {
   const nodes = hunksOf(before.nodes, after.nodes)
   const edges = hunksOf(before.edges, after.edges)
   const ink = hunksOf(before.ink, after.ink)
@@ -303,20 +278,52 @@ export function pushPlane(doc: Y.Doc, before: Canvas, after: Canvas) {
     for (const thing of hunk.was) was.set(thing.id, thing)
     for (const thing of hunk.is) is.set(thing.id, thing)
   }
-  const cornerIn = cornersIn(after)
-  const pinned = onChangedPages(plane, after, was, is)
+  return { nodes, edges, ink, was, is }
+}
+export const PINS = 'pins'
+export function stepPlane(doc: Y.Doc, before: Canvas, after: Canvas, origin: unknown) {
+  doc.transact(() => pinPlane(doc, before, after), PINS)
+  doc.transact(() => pushPlane(doc, before, after), origin)
+}
+function pinPlane(doc: Y.Doc, before: Canvas, after: Canvas) {
+  const plane = planeOf(doc)
+  const { was, is } = changesIn(before, after)
+  const [cornerWas, cornerIs] = [cornersIn(before), cornersIn(after)]
+  const next = new Map([...is, ...onChangedPages(plane, after, was, is).map((one): [string, Thing] => [one.id, one])])
+  const stood = new Map(was)
+  if (next.size > is.size)
+    for (const one of [...before.nodes, ...before.ink]) if (next.has(one.id)) stood.set(one.id, one)
+  for (const [id, thing] of stood) {
+    const [record, then] = [plane.get(id), next.get(id)]
+    const [corner, to] = [cornerWas(thing), then && cornerIs(then)]
+    if (!record || !then || !to || !moves(record, placeWritten(fieldsOf(then), to))) continue
+    const on = pinned(record, fieldsOf(thing), corner)
+    if (on) record.set(ON, on)
+  }
+}
+export function pushPlane(doc: Y.Doc, before: Canvas, after: Canvas) {
+  const plane = planeOf(doc)
+  const buried = buriedOf(doc)
+  const taken = takenOf(doc)
+  putBack(doc, before)
+  const { nodes, edges, ink, was, is } = changesIn(before, after)
+  const [cornerWas, cornerIn] = [cornersIn(before), cornersIn(after)]
+  const others = onChangedPages(plane, after, was, is)
   const fresh = new Set<string>()
   for (const [id, thing] of is) {
     if (was.get(id) === thing && plane.has(id)) continue
     if (put(plane, thing, after.at[id] ?? 0, { corner: cornerIn(thing) })) fresh.add(id)
   }
-  for (const thing of pinned) {
+  for (const thing of others) {
     if (is.get(thing.id) === was.get(thing.id)) put(plane, thing, after.at[thing.id] ?? 0, { corner: cornerIn(thing) })
   }
   for (const [id, thing] of was) {
     if (is.has(id)) continue
-    const record = 'paper' in thing ? plane.get(id) : undefined
-    if (record) taken.set(id, record.toJSON())
+    const record = plane.get(id)
+    if (!record) continue
+    const [fields, on] = [record.toJSON(), pinned(record, fieldsOf(thing), cornerWas(thing))]
+    deletedHere(doc).set(id, on ? { ...fields, [ON]: on } : fields)
+    if ('paper' in thing) taken.set(id, fields)
     plane.delete(id)
   }
   restack(plane, after.nodes, nodes, fresh)
@@ -399,7 +406,7 @@ function inkChanged(doc: Y.Doc, previous: Canvas, changed: ReadonlySet<string>):
   const [plane, taken] = [planeOf(doc), takenOf(doc)]
   const pages = pagesOf(previous)
   const named = [...changed].map((id) => cornerOf(plane.get(id))?.page ?? '')
-  if ([...named, ...pages.map((page) => page.id)].some((id) => taken.has(id) && !plane.has(id))) return null
+  if ([...changed, ...named, ...pages.map((page) => page.id)].some((id) => taken.has(id) && !plane.has(id))) return null
   const others = new Set([...previous.nodes, ...previous.edges].map((one) => one.id))
   const column = columnFrom(asStored(plane, pages), NO_NODES, previous)
   const fresh: Placed<InkStroke>[] = []

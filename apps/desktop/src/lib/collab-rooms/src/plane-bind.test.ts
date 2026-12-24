@@ -241,9 +241,12 @@ describe('the stack on a shared plane', () => {
       expect([canvas.nodes[0]?.x, canvas.ink[0]?.points[0]?.x]).toEqual([x, x])
     }
   })
-  test('undo of a colour given for the first time takes it away', () => {
+  test('undo of a colour given where there was none takes it away, though two gave one before', () => {
     const one = Device.opening(withNodes(emptyCanvas(), [card('a')]))
+    const two = Device.joining(one)
     one.edit(withNodes(one.canvas, [{ ...card('a'), color: '1' }]))
+    two.edit(withNodes(two.canvas, [{ ...card('a'), color: '3' }]))
+    both(one, two)
     one.edit(withNodes(one.canvas, [card('a')]))
     one.edit(withNodes(one.canvas, [{ ...card('a'), color: '2' }]))
     one.undo()

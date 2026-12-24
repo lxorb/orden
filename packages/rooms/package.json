@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./fold": "./src/fold.ts",
-    "./plane": "./src/plane.ts"
+    "./plane": "./src/plane.ts",
+    "./walk": "./src/walk.ts"
   },
   "scripts": {
     "test": "vitest run",
