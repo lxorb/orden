@@ -12,6 +12,7 @@ import {
   parent,
   parsed,
   spaceOf,
+  under,
   utf8Of,
 } from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
@@ -548,6 +549,19 @@ const OWN: Rows = {
     },
   },
 }
+export const dropUnchanged = (space: string, since: number): Promise<boolean> =>
+  Change.over(async (change) => {
+    const going = await change.under(space)
+    const stats = await Promise.all(going.map((path) => change.stat(path)))
+    if (stats.some((one) => one && one.modified >= since)) return false
+    const inside = ({ from }: Trashed) => from === space || under(space, from)
+    const deleted = (await change.bin()).filter(inside)
+    for (const { id } of deleted) going.push(...(await change.under(`${TRASH}/${id}`)))
+    change.ended = space
+    await change.drop(going)
+    await change.binned((all) => all.filter((one) => !inside(one)))
+    return true
+  })
 const mounts = new Map<string, Rows>()
 export function mountRows(root: string, rows: Rows): () => void {
   mounts.set(root, rows)

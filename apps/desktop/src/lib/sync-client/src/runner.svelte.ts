@@ -655,6 +655,7 @@ class Runner {
     const engine = this.current
     const roots = ownRoots(accountId)
     leftHere(accountId, roots, keepHere)
+    const since = Date.now()
     let sent: string[] = []
     if (engine && !this.local && !isNative() && !keepHere) {
       await workspace()
@@ -686,7 +687,7 @@ class Runner {
       forgetMadeDeviceId(accountId)
       try {
         await forgetSyncStore(accountId)
-        if (sent.length) await dropLeft(sent)
+        if (sent.length) await dropLeft(sent, since)
       } finally {
         this.letGoLead()
       }

@@ -78,6 +78,7 @@ export const ELSEWHERE: readonly string[] = [
   'dictation_local_open',
   'dictation_local_remove',
   'drop_after_move',
+  'drop_space',
   'explorer_cancel',
   'explorer_clashes',
   'explorer_count',
