@@ -58,14 +58,17 @@ export interface Kit {
   mirrorsAsSent(core: Core): Promise<Record<string, { notes: Record<string, unknown> }>>
   Engine: { start(world: unknown, store: unknown): Promise<Device['engine']> }
 }
+export async function fromApp<Parts>(...files: string[]): Promise<Parts> {
+  const at = (file: string) => new URL(`../../../apps/desktop/src/lib/${file}`, import.meta.url).href
+  const parts = await Promise.all(files.map((file) => import(/* @vite-ignore */ at(file)) as Promise<object>))
+  return Object.assign({}, ...parts) as Parts
+}
 export async function kit(): Promise<Kit> {
-  const at = (file: string) => new URL(`../../../apps/desktop/src/lib/sync-client/${file}`, import.meta.url).href
-  const [device, migrate, engine] = await Promise.all([
-    import(/* @vite-ignore */ at('test/test-device.ts')),
-    import(/* @vite-ignore */ at('src/migrate.ts')),
-    import(/* @vite-ignore */ at('src/engine.ts')),
-  ])
-  return { ...(device as object), ...(migrate as object), ...(engine as object) } as Kit
+  return await fromApp<Kit>(
+    'sync-client/test/test-device.ts',
+    'sync-client/src/migrate.ts',
+    'sync-client/src/engine.ts',
+  )
 }
 export function engineSpace() {
   const at = {} as { env: TestEnv; rooms: Live; token: string; space: string }

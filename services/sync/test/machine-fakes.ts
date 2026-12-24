@@ -155,6 +155,10 @@ export async function machine(env: Env, id: string, user: string): Promise<Runni
   )
   return { machine: made, state, host }
 }
+export function again(running: Running, env: Env, through: <T extends object>(part: T) => T): Running {
+  const [state, host] = [through(running.state), through(running.host)]
+  return { ...running, machine: new Machine(state as unknown as DurableObjectState, through(env), host) }
+}
 export async function join(
   running: Running,
   viewer: Partial<Viewer> & { who: string },
