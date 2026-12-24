@@ -41,7 +41,7 @@ import {
 import { type Answers, type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import { agentOf } from '../review/changes'
 
-const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf } = await localCli()
+const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf } = localCli
 export interface LocalSetup {
   provider(id: string): Provider | null
   answers?: Answers

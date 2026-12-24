@@ -33,7 +33,7 @@ import { type Choice, type Made, planFor, type Plan, type Step } from './plan'
 import { summarized } from './summary'
 import { engineOf } from '../store/setup'
 
-const { onTracks, putBackIn, trackedAgents, tracksAside, tracksOf, undoSomeIn } = await agentDocs()
+const { onTracks, putBackIn, trackedAgents, tracksAside, tracksOf, undoSomeIn } = agentDocs
 export interface ReviewPanel {
   send(text: string, thread: Thread): void
   alone(thread: Thread, work: (signal: AbortSignal) => Promise<'end'>): Promise<unknown>

@@ -52,11 +52,10 @@ vi.mock('../../ai-providers/src/api', () => ({
     secrets.get(account.id) === GOOD ? Promise.resolve([{ id: 'm' }]) : Promise.reject(new Error('401 bad key')),
   firstModel: () => 'm',
   chatgptPlan: () => Promise.resolve({}),
-  localCli: () =>
-    Promise.resolve({
-      plans: { check: () => Promise.resolve(machine.standing), watch: () => undefined },
-      signIn: () => Promise.resolve(machine.starts),
-    }),
+  localCli: {
+    plans: { check: () => Promise.resolve(machine.standing), watch: () => undefined },
+    signIn: () => Promise.resolve(machine.starts),
+  },
 }))
 const { connectCompatible, connectKey, signInWith } = await import('./connect')
 beforeEach(() => {
