@@ -5,7 +5,7 @@ import { signIn } from './harness'
 const { at, device, passed } = engineSpace()
 const onDisk = (one: Device) =>
   Object.fromEntries([...one.disk.files.entries()].map(([path, words]) => [path.slice(one.root.length + 1), words]))
-test('a folder deleted while a new note in it is listed and not pulled comes back whole', async () => {
+test('a folder deleted while a new note in it is listed and not pulled goes but for that note and its folder', async () => {
   const a = await device('a', { 'f/one.md': 'one\n', 'f/two.md': 'two\n', 'keep.md': 'keep\n' })
   await passed(a)
   const b = await device('b', {}, { token: await signIn(at.env, 'pictures@example.com'), role: 'owner' })
@@ -24,16 +24,11 @@ test('a folder deleted while a new note in it is listed and not pulled comes bac
   }
   await b.engine.removed(`${b.root}/f`)
   await passed(a, b, a, b, a, b)
-  const whole = {
-    'f/one.md': 'one\n',
-    'f/two.md': 'two\n',
-    'f/new.md': 'new from A\n',
-    'keep.md': 'keep\n',
-  }
-  expect(onDisk(b)).toEqual(whole)
-  expect(onDisk(a)).toEqual(whole)
-  const { results } = await at.env.DB.prepare('select count(*) as gone from notes where space_id = ? and deleted = 1')
+  const left = { 'f/new.md': 'new from A\n', 'keep.md': 'keep\n' }
+  expect(onDisk(b)).toEqual(left)
+  expect(onDisk(a)).toEqual(left)
+  const { results } = await at.env.DB.prepare('select path from notes where space_id = ? and deleted = 1 order by path')
     .bind(at.space)
-    .all<{ gone: number }>()
-  expect(results[0]?.gone).toBe(0)
+    .all<{ path: string }>()
+  expect(results.map((one) => one.path)).toEqual(['f/one.md', 'f/two.md'])
 })
