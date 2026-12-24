@@ -54,7 +54,7 @@ pub const PAYING: &str = "\
     भुगतान|खरीदें|ऑर्डर करें|खरेदी|পেমেন্ট|কিনুন|ચુકવણી|ખરીદો|ਭੁਗਤਾਨ|ਖਰੀਦੋ|செலுத்து|வாங்கு|\
     చెల్లించ|కొనుగోలు|ಪಾವತಿಸಿ|ಖರೀದಿಸಿ|പണമടയ്ക്കുക|വാങ്ങുക|ชำระเงิน|สั่งซื้อ|ငွေပေးချေ|ဝယ်|\
     thanh toán|mua ngay|đặt hàng|đặt mua|支払|購入|注文する|注文を確定|レジに進む|결제|구매|주문하기|\
-    支付|付款|购买|提交订单|结算|下单|購買|提交訂單|結帳|下單|侾錢|落單";
+    支付|付款|购买|提交订单|结算|下单|購買|提交訂單|結帳|下單|俾錢|落單";
 pub const SENDING: &str = "\
     send|post|reply|publish|comment|tweet|retweet|repost|senden|absenden|abschicken|schicken|\
     posten|veröffentlichen|antworten|kommentieren|sände|schicke|veröffentliche|antworte|\
