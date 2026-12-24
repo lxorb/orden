@@ -366,23 +366,20 @@ const noDeepImports = rule(
 )
 const STATIC_IMPORTS =
   /(?:^|[\n;}])[^\S\n]*(?:import|export)\s+(?!type\b)[^'"]*?\bfrom\s*['"](\.[^'"]*)['"]|(?:^|[\n;}])[^\S\n]*import\s*['"](\.[^'"]*)['"]/g
-const evaluatedWithApi = new Map()
-function withApi(module) {
-  const known = evaluatedWithApi.get(module.absolute)
+const evaluated = new Map()
+function evaluatedWith(entry, module) {
+  const known = evaluated.get(entry)
   if (known) return known
-  const reached = new Set()
-  const queue = [resolve(module.absolute, module.api)]
-  while (queue.length > 0) {
-    const file = queue.shift()
-    if (reached.has(file) || !existsSync(file)) continue
-    reached.add(file)
+  const reached = new Map([[entry, []]])
+  for (const file of reached.keys()) {
     for (const match of readFileSync(file, 'utf8').matchAll(STATIC_IMPORTS)) {
-      const target = resolve(dirname(file), match[1] ?? match[2])
-      const found = ENDINGS.map((one) => target + one).find((one) => existsSync(one) && statSync(one).isFile())
-      if (found && moduleOf(found, MODULES) === module) queue.push(found)
+      const { file: found } = moduleOfSpecifier(file, match[1] ?? match[2])
+      if (!existsSync(found) || (module && moduleOf(found, MODULES) !== module)) continue
+      if (!reached.has(found)) reached.set(found, [])
+      reached.get(found).push({ by: file, clause: match[0] })
     }
   }
-  evaluatedWithApi.set(module.absolute, reached)
+  evaluated.set(entry, reached)
   return reached
 }
 const ownApi = rule(
@@ -395,11 +392,27 @@ const ownApi = rule(
       if (found.module !== own || node.type === 'ImportExpression' || node.importKind === 'type') return
       const api = resolve(own.absolute, own.api)
       if (found.file !== api || context.filename === api) return
-      if (withApi(own).has(context.filename)) {
+      if (evaluatedWith(api, own).has(context.filename)) {
         context.report({ node, messageId: 'own', data: { own: own.name, what: specifier } })
       }
     })
   },
+)
+const idleAtStart = rule(
+  'problem',
+  { idle: 'Every start evaluates {{what}}, though nothing at the start uses it; export a door that imports it.' },
+  (context) => ({
+    'ExportNamedDeclaration[source]'(node) {
+      const atStart = evaluatedWith(resolve(ROOT, 'apps/desktop/src/main.ts'))
+      const users = atStart.get(moduleOfSpecifier(context.filename, node.source.value)?.file)
+      const names = node.specifiers.filter((one) => one.exportKind !== 'type').map((one) => one.exported.name)
+      if (!atStart.has(context.filename) || !users || node.exportKind === 'type' || !names.length) return
+      const used = new RegExp(`\\*|\\b(?:${names.join('|')})\\b`)
+      if (users.some((one) => one.by !== context.filename)) return
+      if (atStart.get(context.filename).some((one) => used.test(one.clause))) return
+      context.report({ node, messageId: 'idle', data: { what: node.source.value } })
+    },
+  }),
 )
 const outsideImports = rule(
   'problem',
@@ -593,6 +606,7 @@ export default tseslint.config(
           'declared-dependencies': declaredDependencies,
           'outside-imports': outsideImports,
           'own-api': ownApi,
+          'idle-at-start': idleAtStart,
           'effect-imports': effectImports,
           'timed-waits': timedWaits,
           'clocked-limits': clockedLimits,
@@ -649,6 +663,7 @@ export default tseslint.config(
       'orden/declared-dependencies': 'error',
       'orden/outside-imports': 'error',
       'orden/own-api': 'error',
+      'orden/idle-at-start': 'error',
     },
   },
   {
