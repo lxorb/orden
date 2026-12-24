@@ -1,14 +1,12 @@
-import type { Draft, Engine, EngineEvent, ModelInfo, Part, Stop, Thread, Turn } from '../../../ai-providers/src/api'
+import type { Engine, ModelInfo, Thread, Turn } from '../../../ai-providers/src/api'
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
-import { onePerKey } from '../../../platform/src/api'
-import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
-import type { Setup } from '../chat/engine'
+import { found, onePerKey } from '../../../platform/src/api'
 import { ending, until } from '../chat/stopping'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { found } from '../../../platform/src/api'
-import { errorText, modelTurn, openTurn, penOf, userStep } from '../chat/transcript'
+import { errorText, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
+import { type End, type Pen, type Sent, type Setup, standingFor, written } from '../chat/writing'
 import { agentOf as grantOf } from '../review/changes'
 import { openCodeSessions } from './sessions.svelte'
 
@@ -27,10 +25,6 @@ export interface Wiring {
   ready(preset: Preset): Promise<void>
   follow(on: (event: Event) => void): Promise<unknown>
   configured?(): string | undefined
-}
-interface End {
-  stop: Stop
-  error?: string
 }
 const LOOK_EVERY = 5_000
 const LOOKS_FOR = 60_000
@@ -55,22 +49,11 @@ function halfCompacted(messages: readonly Message[]): { at: number; id: string; 
   const error = said.at(-1)?.error
   return { at, id: asked.info.id, error: error?.data?.message ?? error?.name ?? FAILED }
 }
-function withAsked(parts: readonly Part[], asked: Iterable<Asked>): Part[] {
-  const out = [...parts]
-  for (const one of asked) {
-    const at = askedAt(out, one)
-    const part = out[at]
-    if (part?.kind !== 'tool') continue
-    out[at] = { ...part, state: 'asking', result: askedResult(one) }
-  }
-  return out
-}
 export function createOpenCodeEngine(
   setup: Setup,
   wiring: Wiring,
   agentOf: (thread: Thread) => string = () => 'build',
 ): Engine {
-  const answers = setup.answers ?? crateAnswers
   const feed = new Feed()
   const loaded = new Set<string>()
   const heard = new Map<string, Set<(event: Event) => void>>()
@@ -108,7 +91,7 @@ export function createOpenCodeEngine(
   async function quietEnd(session: string): Promise<End> {
     await load(session).catch(() => undefined)
     const last = feed.turns(session).at(-1)
-    return last?.role === 'model' && last.took !== undefined ? { stop: 'end' } : { stop: 'error', error: FAILED }
+    return last?.role === 'model' && last.took !== undefined ? { stop: 'end' } : { stop: 'error', text: FAILED }
   }
   async function fellQuiet(session: string, begun: () => boolean, signal: AbortSignal): Promise<End> {
     const asked = Date.now()
@@ -120,7 +103,7 @@ export function createOpenCodeEngine(
         Promise.race([wiring.busy(session), after(LOOKS_FOR, null)]).catch(() => null),
       )
       if (going === false && !begun() && Date.now() - asked < LOOKS_FOR) continue
-      if (going === null && last === null) return { stop: 'error', error: FAILED }
+      if (going === null && last === null) return { stop: 'error', text: FAILED }
       if (going === false && last === false) return await until(signal, quietEnd(session))
       last = going
     }
@@ -179,51 +162,19 @@ export function createOpenCodeEngine(
     if (!picked) throw new Error(FAILED)
     return picked
   }
-  async function run(thread: Thread, message: Draft, on: (event: EngineEvent) => void, signal: AbortSignal) {
+  async function answer({ thread, message, signal }: Sent, pen: Pen): Promise<End> {
     const { mode } = thread
     const preset = presetOf(mode)
-    openTurn(thread, message, on)
-    const mine = new Map<string, Turn>()
-    const marks = new Map<Turn, string[]>()
-    const askedByOrden = new Map<string, Asked>()
-    let last: Turn | null = null
-    const pen = penOf(thread, on)
-    const begin = (id: string | null): Turn => {
-      last = modelTurn(thread)
-      if (id) mine.set(id, last)
-      marks.set(last, [])
-      return pen.begin(last)
-    }
-    const finish = (stop: Stop, error?: string): Stop => {
-      const turn = last ?? begin(null)
-      for (const one of mine.values()) {
-        if (one.usage) spend(thread, one.usage, 'answer')
-        one.parts.forEach((part, index) => {
-          if (part.kind !== 'tool' || (part.state !== 'asking' && part.state !== 'running')) return
-          const approval = part.result?.approval
-          if (approval && askedByOrden.has(approval)) void answers.answer(approval, false)
-          pen.put(one, index, { kind: 'tool', id: part.id, verb: part.verb, args: part.args, state: 'error' })
-        })
-      }
-      if (stop === 'stopped') pen.say(turn, { kind: 'notice', code: 'stopped', text: '' })
-      if (stop === 'error') pen.say(turn, { kind: 'notice', code: 'error', text: error ?? '' })
-      on(error === undefined ? { type: 'done', stop } : { type: 'done', stop, error })
-      return stop
-    }
-    const cut = (error: unknown): Stop => (signal.aborted ? finish('stopped') : finish('error', errorText(error)))
-    let session: string
-    try {
-      session = await until(signal, readied(thread, preset))
-    } catch (error) {
-      return cut(error)
-    }
+    pen.open()
+    const session = await until(signal, readied(thread, preset))
     const before = new Set(feed.turns(session).map((one) => one.id))
+    const mine = new Map<string, { turn: Turn; seen: string[] }>()
     const sync = () => {
       for (const said of feed.turns(session)) {
         if (said.role !== 'model' || before.has(said.id)) continue
-        const turn = mine.get(said.id) ?? begin(said.id)
-        const seen = marks.get(turn) ?? []
-        withAsked(said.parts, askedByOrden.values()).forEach((part, index) => {
+        const { turn, seen } = mine.get(said.id) ?? { turn: pen.begin(), seen: [] }
+        mine.set(said.id, { turn, seen })
+        said.parts.forEach((part, index) => {
           const mark = JSON.stringify(part)
           if (seen[index] === mark) return
           seen[index] = mark
@@ -231,10 +182,8 @@ export function createOpenCodeEngine(
         })
         if (said.provider && said.model) turn.model = `${said.provider}/${said.model}`
         if (said.usage) {
-          const usage = { ...said.usage, window: thread.usage.window }
-          turn.usage = usage
-          thread.usage = usage
-          on({ type: 'usage', usage })
+          turn.usage = { ...said.usage, window: thread.usage.window }
+          pen.used(turn.usage)
         }
       }
     }
@@ -246,7 +195,7 @@ export function createOpenCodeEngine(
       if (event.type === 'session.status') busy ||= event.properties.status.type !== 'idle'
       if (event.type === 'session.error' && !signal.aborted) {
         const said = event.properties.error
-        settle({ stop: 'error', error: said?.data?.message ?? said?.name ?? FAILED })
+        settle({ stop: 'error', text: said?.data?.message ?? said?.name ?? FAILED })
       } else if (idleIn(event) && (busy || mine.size)) settle({ stop: signal.aborted ? 'stopped' : 'end' })
     }
     const listening = heard.get(session) ?? new Set()
@@ -268,39 +217,17 @@ export function createOpenCodeEngine(
       })
       return await ending(signal, Promise.race([asked.then(() => ended), ended]), stop, stopped)
     }
-    let unhear: (() => void) | null = null
     try {
-      unhear = await until(
-        signal,
-        answers
-          .asked({ agent: grantOf('opencode'), thread: thread.id }, (asked) => {
-            askedByOrden.set(asked.id, asked)
-            sync()
-            void answers.answered(asked.id, over.signal).then(() => {
-              askedByOrden.delete(asked.id)
-              if (!over.signal.aborted) sync()
-            })
-          })
-          .catch(() => null),
-        (hearing) => hearing?.(),
-      )
-      const own = setup.instructions
-        ? await until(
-            signal,
-            setup.instructions(thread).catch(() => ''),
-          )
-        : ''
+      await until(signal, pen.hear(grantOf('opencode')))
+      const own = await until(signal, standingFor(setup, thread))
       await until(signal, wiring.ready(preset))
       const end = await prompted([SYSTEM[mode], OWN_TOOLS, own].filter(Boolean).join('\n\n'))
       sync()
-      return finish(end.stop, end.error)
-    } catch (error) {
-      return cut(error)
+      return end
     } finally {
       over.abort()
-      unhear?.()
       listening.delete(listener)
-      thread.updated = Date.now()
+      for (const { turn } of mine.values()) if (turn.usage) spend(thread, turn.usage, 'answer')
     }
   }
   return {
@@ -323,8 +250,9 @@ export function createOpenCodeEngine(
           }),
         )
     },
-    async send(thread, message, on, signal) {
-      await run(thread, message, on, signal)
+    send(thread, message, on, signal) {
+      const sent = { thread, message, signal }
+      return written(setup, sent, on, (pen) => answer(sent, pen))
     },
     steer() {
       return Promise.resolve(false)
