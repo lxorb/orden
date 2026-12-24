@@ -2,20 +2,20 @@ use orden_base::Held as _;
 use std::sync::Mutex;
 
 static FULL: Mutex<Vec<String>> = Mutex::new(Vec::new());
-fn noted(label: &str, on: bool, away: bool) -> bool {
+fn note(label: &str, on: bool) {
     let mut full = FULL.held();
     full.retain(|one| one != label);
     if on {
         full.push(label.to_owned());
     }
-    !away
 }
 pub fn is_on(label: &str) -> bool {
     FULL.held().iter().any(|one| one == label)
 }
 #[tauri::command(async)]
 pub fn window_fullscreen(window: tauri::Window, on: bool) -> Result<(), String> {
-    if !noted(window.label(), on, away()) {
+    note(window.label(), on);
+    if away() {
         return Ok(());
     }
     window.set_fullscreen(on).map_err(|error| format!("could not change full screen: {error}"))
@@ -32,25 +32,17 @@ fn away() -> bool {
 }
 #[cfg(test)]
 mod tests {
-    use super::{is_on, noted, FULL};
-    use orden_base::Held as _;
+    use super::{is_on, note};
 
     #[test]
-    fn a_window_off_the_screen_is_never_asked_and_still_says_what_it_was_asked() {
-        assert!(!noted("probe-1", true, true));
-        assert!(is_on("probe-1"));
-        assert!(!noted("probe-1", false, true));
-        assert!(!is_on("probe-1"));
-    }
-    #[test]
-    fn a_window_on_the_screen_is_asked_and_remembered_once() {
-        assert!(noted("main-test", true, false));
-        assert!(noted("main-test", true, false));
-        assert_eq!(FULL.held().iter().filter(|one| *one == "main-test").count(), 1);
-        assert!(noted("other-test", true, false));
-        assert!(noted("main-test", false, false));
-        assert!(!is_on("main-test"));
-        assert!(is_on("other-test"));
-        noted("other-test", false, false);
+    fn a_window_says_what_it_was_last_asked() {
+        note("one", true);
+        note("one", true);
+        note("other", true);
+        note("one", false);
+        assert!(!is_on("one"));
+        assert!(is_on("other"));
+        note("other", false);
+        assert!(!is_on("other"));
     }
 }

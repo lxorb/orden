@@ -1,3 +1,4 @@
+use orden_base::printed::words;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -16,8 +17,10 @@ pub async fn window_in_front(window: tauri::Window) -> bool {
 }
 #[tauri::command]
 pub async fn device_name() -> Option<String> {
-    orden_base::lane::off_the_runtime(|| -> Option<String> {
-        platform::computer_name().and_then(|name| shown(&name, LONGEST))
+    orden_base::lane::off_the_runtime(|| {
+        let mac = cfg!(target_os = "macos");
+        let name = mac.then(|| words("scutil", &["--get", "ComputerName"])).flatten()?;
+        shown(&name, LONGEST)
     })
     .await
 }
@@ -58,9 +61,6 @@ mod platform {
         let idle = unsafe { GetTickCount() }.wrapping_sub(last.dwTime);
         Some(Input { idle_ms: u64::from(idle), front: front().1 == std::process::id() })
     }
-    pub fn computer_name() -> Option<String> {
-        None
-    }
 }
 #[cfg(target_os = "macos")]
 mod platform {
@@ -85,17 +85,10 @@ mod platform {
         let idle_ms = (seconds * 1000.0) as u64;
         Some(Input { idle_ms, front: NSRunningApplication::currentApplication().isActive() })
     }
-    pub fn computer_name() -> Option<String> {
-        orden_base::printed::words("scutil", &["--get", "ComputerName"])
-    }
 }
 #[cfg(target_os = "linux")]
 mod platform {
     pub use crate::front_x::input as system_input;
-
-    pub fn computer_name() -> Option<String> {
-        None
-    }
 }
 #[cfg(test)]
 mod tests {

@@ -1,9 +1,9 @@
 use tauri::AppHandle;
 
 const SHIPPED: &str = "so.orden.Orden";
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[cfg(any(windows, test))]
 const PROG_ID: &str = "OrdenURL";
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[cfg(any(windows, test))]
 const DESCRIPTION: &str = "Notes and the web in one window.";
 #[tauri::command]
 pub async fn default_browser(app: AppHandle) -> bool {
@@ -35,14 +35,14 @@ fn ships(app: &AppHandle) -> bool {
         && app.config().identifier == SHIPPED
         && orden_placement::placement::away().is_none()
 }
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Value {
     key: String,
     name: String,
     data: String,
 }
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[cfg(any(windows, test))]
 fn registration(app: &str, exe: &str) -> Vec<Value> {
     let client = format!(r"Software\Clients\StartMenuInternet\{app}");
     let capabilities = format!(r"{client}\Capabilities");
@@ -70,30 +70,29 @@ fn registration(app: &str, exe: &str) -> Vec<Value> {
     .map(|(key, name, data)| Value { key, name: name.to_owned(), data })
     .collect()
 }
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[cfg(any(windows, test))]
 fn exe_of(command: &str) -> Option<String> {
     let (exe, _) = command.strip_prefix('"')?.split_once('"')?;
     (!exe.is_empty()).then(|| exe.to_owned())
 }
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+#[cfg(any(target_os = "linux", test))]
 const ENTRIES: [&str; 4] =
     ["orden.desktop", "orden-handler.desktop", "so.orden.Orden.desktop", "orden_orden.desktop"];
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+#[cfg(any(target_os = "linux", test))]
 fn kept<'a>(
     entries: &[&'a str],
     own: Option<std::path::PathBuf>,
     system: &str,
     there: impl Fn(&std::path::Path) -> bool,
 ) -> Option<&'a str> {
-    let system = if system.trim().is_empty() { "/usr/local/share:/usr/share" } else { system };
     own.into_iter()
-        .chain(system.split(':').filter(|dir| !dir.is_empty()).map(std::path::PathBuf::from))
+        .chain(crate::icon_theme::system_dirs(system))
         .map(|dir| dir.join("applications"))
         .find_map(|dir| entries.iter().copied().find(|entry| there(&dir.join(entry.trim()))))
 }
 #[cfg(target_os = "linux")]
 pub use platform::first_on_disk;
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+#[cfg(any(target_os = "linux", test))]
 fn is_ours(entry: &str) -> bool {
     ENTRIES.iter().any(|one| one.eq_ignore_ascii_case(entry.trim()))
 }
@@ -330,18 +329,18 @@ mod tests {
     }
     #[test]
     fn a_desktop_entry_is_ours_by_its_known_names() {
-        assert!(is_ours("orden-handler.desktop\n"));
-        assert!(is_ours("Orden.desktop"));
-        assert!(is_ours("so.orden.Orden.desktop"));
-        assert!(!is_ours("firefox.desktop"));
-        assert!(!is_ours("orden-bin.desktop"));
-        assert!(!is_ours(""));
-        assert!(!is_ours("ordenx.desktop"));
-    }
-    #[test]
-    fn the_snap_s_and_flathub_s_entries_are_ours() {
-        assert!(is_ours("orden_orden.desktop"));
-        assert!(is_ours("so.orden.Orden.desktop"));
+        for (entry, ours) in [
+            ("orden-handler.desktop\n", true),
+            ("Orden.desktop", true),
+            ("orden_orden.desktop", true),
+            ("so.orden.Orden.desktop", true),
+            ("firefox.desktop", false),
+            ("orden-bin.desktop", false),
+            ("ordenx.desktop", false),
+            ("", false),
+        ] {
+            assert_eq!(is_ours(entry), ours, "{entry}");
+        }
     }
     #[test]
     fn a_desktop_entry_is_looked_for_where_the_system_looks() {
@@ -363,8 +362,7 @@ mod tests {
     }
     #[test]
     fn the_linux_packages_install_an_entry_the_app_knows_as_its_own() {
-        let parsed: serde_json::Value =
-            serde_json::from_str(&source("tauri.conf.json")).expect("the config");
+        let parsed = config();
         let product = parsed["productName"].as_str().expect("a product name");
         assert!(is_ours(&format!("{product}.desktop")));
         assert!(ENTRIES.contains(&"orden-handler.desktop"));
@@ -380,9 +378,6 @@ mod tests {
         assert!(entry.lines().any(|line| line == "Name={{name}}"));
         assert!(entry.lines().any(|line| line == "MimeType={{mime_type}}"));
     }
-    fn in_words(app: &str, exe: &str, line: impl Fn(&Value) -> String) -> Vec<String> {
-        registration(app, exe).iter().map(line).collect()
-    }
     fn source(relative: &str) -> String {
         std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(relative),
@@ -392,15 +387,13 @@ mod tests {
     #[test]
     fn the_installer_writes_what_the_app_writes() {
         let script = source("installer.nsh");
-        let lines = in_words(r"${PRODUCTNAME}", r"$INSTDIR\${MAINBINARYNAME}.exe", |one| {
+        for one in registration(r"${PRODUCTNAME}", r"$INSTDIR\${MAINBINARYNAME}.exe") {
             let data = if one.data.contains('"') {
                 format!("'{}'", one.data)
             } else {
                 format!("\"{}\"", one.data)
             };
-            format!("WriteRegStr SHCTX \"{}\" \"{}\" {data}", one.key, one.name)
-        });
-        for line in lines {
+            let line = format!("WriteRegStr SHCTX \"{}\" \"{}\" {data}", one.key, one.name);
             assert!(script.contains(&line), "installer.nsh does not say: {line}");
         }
     }
@@ -417,29 +410,27 @@ mod tests {
             assert!(uninstall.contains(line), "the uninstaller does not say: {line}");
         }
     }
-    fn product_name(config: &str) -> String {
-        let parsed: serde_json::Value = serde_json::from_str(config).expect("the config");
-        parsed["productName"].as_str().expect("a product name").to_owned()
+    fn config() -> serde_json::Value {
+        serde_json::from_str(&source("tauri.conf.json")).expect("the config")
     }
     #[test]
     fn the_msi_writes_what_the_app_writes() {
         let fragment = source("wix/browser.wxs");
-        let config = source("tauri.conf.json");
-        let product = product_name(&config);
-        let lines = in_words(&product, "[!Path]", |one| {
+        let config = config();
+        let product = config["productName"].as_str().expect("a product name");
+        for one in registration(product, "[!Path]") {
             let name =
                 if one.name.is_empty() { String::new() } else { format!(" Name=\"{}\"", one.name) };
-            format!(
+            let line = format!(
                 "<RegistryValue Root=\"HKCU\" Key=\"{}\"{name} Type=\"string\" Value=\"{}\"",
                 one.key,
                 one.data.replace('"', "&quot;")
-            )
-        });
-        for line in lines {
+            );
             assert!(fragment.contains(&line), "browser.wxs does not say: {line}");
         }
-        assert!(config.contains(r#""fragmentPaths": ["wix/browser.wxs", "wix/pdf.wxs"]"#));
-        assert!(config.contains(r#""componentRefs": ["OrdenBrowser", "OrdenPdf"]"#));
+        let wix = &config["bundle"]["windows"]["wix"];
+        assert_eq!(wix["fragmentPaths"], serde_json::json!(["wix/browser.wxs", "wix/pdf.wxs"]));
+        assert_eq!(wix["componentRefs"], serde_json::json!(["OrdenBrowser", "OrdenPdf"]));
         assert!(fragment.contains(r#"<Component Id="OrdenBrowser""#));
     }
     #[test]
