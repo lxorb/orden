@@ -3,7 +3,7 @@ import type { EngineEvent, Thread } from '../../../ai-providers/src/api'
 import { keeping, type Event, type Message, type Providers } from '../../../opencode-client/src/api'
 import type { Answers } from '../chat/approvals'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { createOpenCodeEngine, modelOf, presetOf, type Wiring } from './engine'
+import { createOpenCodeEngine, modelOf, presetOf, type Client, type Wiring } from './engine'
 
 const S = 'ses_1'
 const tokens = { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } }
@@ -42,12 +42,12 @@ function thread(more: Partial<Thread> = {}): Thread {
 }
 function wired(
   script: (hear: (event: Event) => void) => void | Promise<void>,
-  more: Partial<Wiring> = {},
+  more: Partial<Client & Wiring> = {},
   answers?: Answers,
 ) {
   let hear: (event: Event) => void = () => undefined
   const calls: unknown[][] = []
-  const wiring: Wiring = {
+  const wiring: Client & Wiring = {
     session: (title) => (calls.push(['session', title]), Promise.resolve({ id: S })),
     ofChat: (id, chat) => (calls.push(['ofChat', id, chat]), Promise.resolve()),
     messages: () => Promise.resolve([]),
@@ -88,6 +88,7 @@ function wired(
   }
   const engine = createOpenCodeEngine(
     { provider: () => null, instructions: () => Promise.resolve('Be brief.'), ...(answers ? { answers } : {}) },
+    wiring,
     wiring,
     () => 'plan',
   )
@@ -348,8 +349,8 @@ describe('an answer always ends (lxorb/orden-issues#1743)', () => {
         parts: [{ id: 'prt_w', sessionID: S, messageID: 'msg_a', type: 'text', text: 'Half and whole' }],
       },
     ] as Message[])
-  async function lasting(more: Partial<Wiring>, halt = new AbortController()) {
-    let messages: Wiring['messages'] = () => Promise.resolve([])
+  async function lasting(more: Partial<Client & Wiring>, halt = new AbortController()) {
+    let messages: Client['messages'] = () => Promise.resolve([])
     const { engine, calls } = wired(
       (hear) => {
         half(hear)

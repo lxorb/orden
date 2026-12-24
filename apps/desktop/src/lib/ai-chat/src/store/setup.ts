@@ -35,7 +35,8 @@ async function made(name: LocalKind | 'opencode' | 'api'): Promise<Engine> {
     import('../opencode/wiring'),
     import('../opencode/agents.svelte'),
   ])
-  return createOpenCodeEngine(setup, await openCodeWiring(), (thread) => openCodeAgents.of(thread.id))
+  const { client, wiring } = await openCodeWiring()
+  return createOpenCodeEngine(setup, client, wiring, (thread) => openCodeAgents.of(thread.id))
 }
 const engines = new Map<string, Promise<Engine>>()
 export function engineOf(kind: ProviderKind): Promise<Engine> {

@@ -11,7 +11,7 @@ import { type End, type Pen, type Sent, type Setup, standingFor, written } from 
 import { agentOf as grantOf } from '../review/changes'
 import { openCodeSessions } from './sessions.svelte'
 
-export interface Wiring {
+export interface Client {
   session(title?: string): Promise<{ id: string }>
   ofChat(id: string, chat: string): Promise<unknown>
   messages(id: string): Promise<Message[]>
@@ -23,7 +23,9 @@ export interface Wiring {
   summarize(id: string, providerID: string, modelID: string): Promise<unknown>
   revert(id: string, message: string): Promise<unknown>
   providers(): Promise<Providers>
-  ready(preset: Preset): Promise<void>
+}
+export interface Wiring {
+  ready(preset: Preset): Promise<unknown>
   follow(on: (event: Event) => void): Promise<unknown>
   configured?(): string | undefined
 }
@@ -53,6 +55,7 @@ function halfCompacted(messages: readonly Message[]): { at: number; id: string; 
 }
 export function createOpenCodeEngine(
   setup: Setup,
+  client: Client,
   wiring: Wiring,
   agentOf: (thread: Thread) => string = () => 'build',
 ): Engine {
@@ -75,16 +78,16 @@ export function createOpenCodeEngine(
   async function sessionFor(thread: Thread): Promise<string> {
     const held = openCodeSessions.of(thread.id)
     if (held) return held
-    const made = await wiring.session(thread.title || undefined)
+    const made = await client.session(thread.title || undefined)
     openCodeSessions.set(thread.id, made.id)
     return made.id
   }
   async function load(session: string): Promise<string | null> {
-    const [messages, ...asked] = await Promise.all([wiring.messages(session), wiring.permissions(), wiring.questions()])
+    const [messages, ...asked] = await Promise.all([client.messages(session), client.permissions(), client.questions()])
     const left = halfCompacted(messages)
     if (left) {
-      await wiring.abort(session)
-      await wiring.revert(session, left.id)
+      await client.abort(session)
+      await client.revert(session, left.id)
     }
     feed.load(session, left ? messages.slice(0, left.at) : messages, asked.flat())
     loaded.add(session)
@@ -98,7 +101,7 @@ export function createOpenCodeEngine(
   function halt(session: string, begun: () => boolean, signal: AbortSignal): Promise<true | null> {
     const taken = async () => {
       const running = begun()
-      await until(signal, wiring.abort(session))
+      await until(signal, client.abort(session))
       return running || null
     }
     const asked = () => atMost(LOOKS_FOR, taken(), null).catch(() => null)
@@ -117,7 +120,7 @@ export function createOpenCodeEngine(
       await until(signal, after(LOOK_EVERY, null))
       const going = await until(
         signal,
-        atMost(LOOKS_FOR, wiring.busy(session), null).catch(() => null),
+        atMost(LOOKS_FOR, client.busy(session), null).catch(() => null),
       )
       if (going === false && !begun() && Date.now() - asked < LOOKS_FOR) continue
       if (going === null && last === null) return { stop: 'error', text: FAILED }
@@ -133,7 +136,7 @@ export function createOpenCodeEngine(
       await follow()
       const id = await sessionFor(thread)
       if (!loaded.has(id)) {
-        await wiring.ofChat(id, thread.id)
+        await client.ofChat(id, thread.id)
         await load(id)
       }
       return id
@@ -147,7 +150,7 @@ export function createOpenCodeEngine(
     }
     const run = async () => {
       loaded.delete(session)
-      const wrong = await wiring.summarize(session, providerID, modelID).then(() => null, errorText)
+      const wrong = await client.summarize(session, providerID, modelID).then(() => null, errorText)
       over.abort()
       const left = await load(session)
       if (left && !stopped) throw new Error(wrong ?? left)
@@ -158,7 +161,7 @@ export function createOpenCodeEngine(
     const asked = modelOf(thread.model)
     if (feed.turns(session).length || keeping.shown) return thread.model
     if (asked.providerID && asked.providerID !== 'opencode') return thread.model
-    const given = await wiring.providers()
+    const given = await client.providers()
     const hidden = (id: string): boolean => {
       const { providerID = '', modelID = '' } = modelOf(id)
       const entry = given.all.find((one) => one.id === providerID)?.models[modelID]
@@ -223,7 +226,7 @@ export function createOpenCodeEngine(
       const how = { agent: agentOf(thread), system, ...modelOf(thread.model) }
       signal.throwIfAborted()
       let landed = false
-      const asked = wiring.prompt(session, userStep(message).text, how).then(() => (landed = true))
+      const asked = client.prompt(session, userStep(message).text, how).then(() => (landed = true))
       const begun = () => busy || !!mine.size
       const stopTaken = () => asked.then(() => halt(session, begun, over.signal))
       const answered = Promise.race([asked.then(() => ended), ended])
@@ -246,7 +249,7 @@ export function createOpenCodeEngine(
   }
   return {
     async models() {
-      const given = await wiring.providers()
+      const given = await client.providers()
       return given.all
         .filter((one) => given.connected.includes(one.id))
         .flatMap((provider) =>
