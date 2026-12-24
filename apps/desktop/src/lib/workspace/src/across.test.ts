@@ -754,21 +754,17 @@ describe('a merge that throws does not stop the saving', () => {
     return () => arrived.mockRestore()
   }
   test.each([
-    ['replace', (note: NoteDoc) => vi.spyOn(note.live, 'replace')],
-    ['edit', (note: NoteDoc) => vi.spyOn(note.live, 'edit')],
-  ] as const)('a throw out of the rope in %s leaves typing owed', (name, spy) => {
+    ['replace', (note: NoteDoc) => note.replace('x', false)],
+    ['edited', (note: NoteDoc) => note.edited([{ from: 0, to: 0, insert: 'x' }], `x${BASE}`)],
+  ] as const)('a throw out of the rope in %s leaves typing owed', (_name, act) => {
     const edited: NoteDoc[] = []
     const note = new NoteDoc({ kind: 'note', path: PATH, name: 'Both.md', text: BASE, dirty: false }, (one) =>
       edited.push(one),
     )
-    const stub = spy(note).mockImplementation(() => {
+    const stub = vi.spyOn(note.live, 'replace').mockImplementation(() => {
       throw new RangeError('no')
     })
-    const act: Record<typeof name, () => void> = {
-      replace: () => note.replace('x', false),
-      edit: () => note.edited([{ from: 0, to: 0, insert: 'x' }], `x${BASE}`),
-    }
-    expect(act[name]).toThrow()
+    expect(() => act(note)).toThrow()
     stub.mockRestore()
     note.live.edit([{ from: 0, to: 0, insert: 'typed' }])
     expect(note.dirty).toBe(true)
