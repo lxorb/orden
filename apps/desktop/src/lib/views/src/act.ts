@@ -1,4 +1,4 @@
-import { gatherLast } from '../../file-undo/src/api'
+import { joinLast } from '../../file-undo/src/api'
 import type { Row } from '@orden/bases'
 import { blockIds, freeBlockId } from '@orden/markdown/links'
 import { changed, type RowChange } from '../../rows/src/api'
@@ -29,7 +29,7 @@ export async function asOneUndo(steps: readonly (() => Promise<unknown>)[]): Pro
     for (const step of steps) if ((await step()) === false) break
   } finally {
     let made = workspace.undone.stack.filter((one) => !before.has(one)).length
-    while (made > 1 && (await gatherLast(workspace.undone))) made--
+    while (made > 1 && (await joinLast(workspace.undone, true))) made--
   }
 }
 type Pairs = readonly { row: Row; change: RowChange }[]

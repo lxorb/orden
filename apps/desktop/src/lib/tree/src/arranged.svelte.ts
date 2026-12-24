@@ -11,6 +11,7 @@ import {
   recordOf,
   stored,
   without,
+  withOrWithout,
 } from '../../platform/src/api'
 import { renamedIn } from './tree-order'
 import { landed, parted } from '../../file-ops/src/api'
@@ -40,15 +41,12 @@ export function arrangedMap(value: unknown): Record<string, string[]> {
   return out
 }
 type Folders = Record<string, string[]>
-const sameNames = (one: readonly string[], other: readonly string[] = []): boolean =>
+const sameNames = (one: readonly string[], other: readonly string[]): boolean =>
   one.length === other.length && one.every((name, at) => name === other[at])
-const sameFolders = (one: Folders, other: Folders): boolean =>
-  Object.keys(one).length === Object.keys(other).length &&
-  Object.entries(one).every(([key, names]) => sameNames(names, other[key]))
 function withNames(folders: Folders, at: string, names: readonly string[]): Folders {
   const kept = namesIn(names)
   const full = kept.length && !(at in folders) && Object.keys(folders).length >= MOST_ARRANGED
-  return full ? folders : withList(folders, at, kept)
+  return full ? folders : withOrWithout(folders, at, kept.length ? kept : null)
 }
 const SETTLING = 700
 interface Showing {
@@ -82,7 +80,6 @@ export class Arranged extends SharedBySpace<Lists, Folders> {
         fold: (theirs, mine, _, base) => ({
           folders: arrangedMap(turned(mine.folders, base?.folders ?? {}, theirs.folders)),
         }),
-        same: (one, other) => sameFolders(one.folders, other.folders),
       },
       {
         read: arrangedMap,
@@ -138,7 +135,7 @@ export class Arranged extends SharedBySpace<Lists, Folders> {
     const at = relativeTo(root, folder)
     const shown = this.showing
     if (shown && samePath(shown.root, root) && shown.folder === at) return shown.names
-    return this.placed(root, at) ?? this.of(root)[at] ?? []
+    return this.savedList(folder)
   }
   savedList(folder: string): readonly string[] {
     const root = this.root()
@@ -207,12 +204,8 @@ export class Arranged extends SharedBySpace<Lists, Folders> {
   }
 }
 const placingKey = (root: string, at: string): string => `${root}\u0000${at}`
-const withList = (held: Record<string, string[]>, folder: string, names: string[]): Record<string, string[]> =>
-  names.length ? { ...held, [folder]: names } : without(held, folder)
 export const SORT_KEY = 'orden:sorting'
-export type FormerMode =
-  'name' | 'name-desc' | 'modified-desc' | 'modified-asc' | 'created-desc' | 'created-asc' | 'manual'
-const FORMER_MODES: readonly FormerMode[] = [
+const FORMER_MODES = [
   'name',
   'name-desc',
   'modified-desc',
@@ -220,9 +213,10 @@ const FORMER_MODES: readonly FormerMode[] = [
   'created-desc',
   'created-asc',
   'manual',
-]
+] as const
+export type FormerMode = (typeof FORMER_MODES)[number]
 const FIRST_MODE: FormerMode = 'name'
-export const isFormerMode = (value: unknown): value is FormerMode => FORMER_MODES.some((one) => one === value)
+const isFormerMode = (value: unknown): value is FormerMode => FORMER_MODES.some((one) => one === value)
 
 const BEFORE = 'orden:list-order'
 const modeOf = (value: unknown): FormerMode => (isFormerMode(value) ? value : FIRST_MODE)
@@ -234,7 +228,6 @@ export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
       { mode: FIRST_MODE },
       {
         fold: (theirs, mine, unsent) => (unsent || theirs.mode === FIRST_MODE ? mine : theirs),
-        same: (one, other) => one.mode === other.mode,
       },
       NOWHERE,
     )
