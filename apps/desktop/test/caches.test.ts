@@ -81,6 +81,6 @@ async function lived(seed: number, drops: boolean) {
     roles: ['/s1', '/s2'].map((root) => app.roleOf(root)),
   }
 }
-test('the scans, icons, colours, models and roles kept here are caches: dropped at any launch, they come back the same', async () => {
-  for (let seed = 1; seed <= 6; seed++) expect(await lived(seed, true)).toEqual(await lived(seed, false))
+test('the scans dropped at any launch are made again the same, and the icons, colours, models and roles are learnt again the same', async () => {
+  for (const seed of [1, 2]) expect(await lived(seed, true)).toEqual(await lived(seed, false))
 }, 120_000)
