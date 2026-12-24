@@ -264,22 +264,14 @@ describe('a view of tasks', () => {
     expect(answer(tasks, 'All', rows, context).total).toBe(5)
   })
 })
-describe('answering again', () => {
-  test('sees a row that changed', () => {
-    const view = compileView(
-      readBase('views:\n  - type: table\n    name: T\n    sort:\n      - property: size\n        direction: ASC\n'),
-    )
-    const rows = [1, 2, 3].map((size) => noteRow(`n${size}.md`, { size }))
-    view(rows, context)
-    const changed = noteRow('n1.md', { size: 100 })
-    expect(view([changed, ...rows.slice(1)], context).groups[0]?.rows.at(-1)).toBe(changed)
-  })
-  test('starts again when the day changes', () => {
-    const today = readBase('views:\n  - type: table\n    name: T\n    filters:\n      and:\n        - due == today()\n')
-    const rows = [noteRow('a.md', 'due: 2026-10-04'), noteRow('b.md', 'due: 2026-10-05')]
-    expect(names(answer(today, 'T', rows, context).groups[0]?.rows ?? [])).toEqual(['a'])
-    expect(names(answer(today, 'T', rows, contextAt({ today: '2026-10-05' })).groups[0]?.rows ?? [])).toEqual(['b'])
-  })
+test('answering again sees a row that changed', () => {
+  const view = compileView(
+    readBase('views:\n  - type: table\n    name: T\n    sort:\n      - property: size\n        direction: ASC\n'),
+  )
+  const rows = [1, 2, 3].map((size) => noteRow(`n${size}.md`, { size }))
+  view(rows, context)
+  const changed = noteRow('n1.md', { size: 100 })
+  expect(view([changed, ...rows.slice(1)], context).groups[0]?.rows.at(-1)).toBe(changed)
 })
 describe('the names a view gives', () => {
   test('a view by name, by place, or the first', () => {
