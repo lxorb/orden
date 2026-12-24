@@ -16,12 +16,13 @@ export const ALL_LABELS = null
 export const momentOf = (at: number | Date = new Date()): string => `${dayOf(at)}T${clockOf(at)}`
 export const dayIn = (moment: string): string => moment.slice(0, 10)
 export const isLate = (todo: Todo, now: string): boolean => !todo.done && isOverdue(todo, now)
-export const pickedTodos = (todos: readonly Todo[], { label, done = false, keep = [] }: Omit<Filter, 'now'>): Todo[] =>
-  todos.filter(
-    (one) => (label === ALL_LABELS || one.labels.includes(label)) && (!one.done || done || keep.includes(one.id)),
-  )
-export const shownTodos = (todos: readonly Todo[], filter: Filter): Todo[] =>
-  pickedTodos(todos, filter).filter((one) => hasBegun(one, filter.now))
+export const pickedTodos = (todos: readonly Todo[], { label, done = false }: Pick<Filter, 'label' | 'done'>): Todo[] =>
+  todos.filter((one) => (label === ALL_LABELS || one.labels.includes(label)) && (!one.done || done))
+export type Takes = (todo: Todo, now: string) => boolean
+export function shownTodos(todos: readonly Todo[], filter: Filter, takes: Takes = hasBegun): Todo[] {
+  const fitting = new Set(pickedTodos(todos, filter).filter((one) => takes(one, filter.now)))
+  return todos.filter((one) => fitting.has(one) || filter.keep?.includes(one.id))
+}
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
 export const labelsOf = (todos: readonly Todo[]): string[] =>
   [...new Set(todos.flatMap((one) => one.labels))].sort(byName)

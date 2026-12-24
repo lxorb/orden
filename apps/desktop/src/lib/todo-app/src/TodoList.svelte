@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Mascot } from '../../mascot/src/api'
-  import { pickedTodos, sortedTodos, todos } from '../../tasks-model/src/api'
+  import { pickedTodos, todos } from '../../tasks-model/src/api'
   import { previewed, rowKeys, type Shown, TodoRow, TodoRows } from '../../tasks-views/src/api'
   import { dayWords, Segmented } from '../../ui-controls/src/api'
   import { pulls } from '../../ui-kit/src/api'
@@ -15,8 +15,7 @@
   ]
   const today = $derived(shown.today)
   const label = $derived(shown.filter.label)
-  const picked = $derived(sortedTodos(pickedTodos(todos.todos, shown.filter), shown.sort, shown.lingering))
-  const groups = $derived(groupsOf(picked, nav.view, shown.filter.now))
+  const groups = $derived(groupsOf(shown.todos, nav.view, shown.now))
   const counts = $derived(countsOf(pickedTodos(todos.todos, { label }), today))
   const tab = $derived(TABS.find((one) => one.value === nav.view) ?? TABS[0])
   const nameOf = (group: { key: string; day: string | null; late: boolean }) =>

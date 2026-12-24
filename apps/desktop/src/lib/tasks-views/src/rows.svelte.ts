@@ -90,7 +90,7 @@ export class TodoRows {
     const many = going.length > 1
     const chosen = this.drawn(going)
     const done = !chosen.every((one) => one.done)
-    const set = (patch: TodoChange) => () => void patchTodos(going, patch)
+    const set = (patch: TodoChange) => () => void patchTodos(this.host.shown, going, patch)
     const { today } = this.host.shown
     const { now } = this.host.shown.filter
     const move = (key: 'start' | 'deadline', day: string | null) =>

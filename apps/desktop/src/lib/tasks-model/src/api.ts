@@ -30,6 +30,7 @@ export {
   pickedTodos,
   placedBetween,
   shownTodos,
+  type Takes,
   type Sort,
   SORTS,
   sortedTodos,

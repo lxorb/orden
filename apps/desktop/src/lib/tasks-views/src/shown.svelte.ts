@@ -17,6 +17,7 @@ import {
   shownTodos,
   type Sort,
   sortedTodos,
+  type Takes,
   type Todo,
 } from '../../tasks-model/src/api'
 import { amend, asRecord, isString, stored, stringList } from '../../platform/src/api'
@@ -69,7 +70,7 @@ function keptOf(value: unknown): Kept {
 export class Shown {
   label = $state<string | null>(ALL_LABELS)
   sort = $state<Sort>('deadline')
-  lingering = $state<readonly string[]>([])
+  private staying = $state.raw<readonly (readonly string[])[]>([])
   private day = $state<string | null>(null)
   private panelDone = $state(false)
   group = $state<Grouping | null>(null)
@@ -77,6 +78,7 @@ export class Shown {
   constructor(
     private readonly world: ShownWorld,
     readonly where: Where = 'panel',
+    private readonly takes?: Takes,
   ) {
     const kept = keptOf(world.kept())
     this.sort = where === 'board' ? kept.boardSort : kept.sort
@@ -117,9 +119,10 @@ export class Shown {
   setGrouping(value: Grouping): void {
     this.world.arrange({ grouping: value })
   }
-  linger(id: string, ms = LINGER): void {
-    this.lingering = [...this.lingering.filter((one) => one !== id), id]
-    setTimeout(() => (this.lingering = this.lingering.filter((one) => one !== id)), ms)
+  stay(ids: readonly string[]): () => void {
+    const mine = [...ids]
+    this.staying = [...this.staying, mine]
+    return () => void setTimeout(() => (this.staying = this.staying.filter((one) => one !== mine)), LINGER)
   }
   get columns(): Column[] {
     const grouping = this.grouping
@@ -161,15 +164,18 @@ export class Shown {
       label: label !== null && this.labels.includes(label) ? label : ALL_LABELS,
       now: this.now,
       done: this.showDone,
-      keep: this.lingering,
     }
   }
   get labels(): string[] {
-    const everywhere = { label: ALL_LABELS, now: this.now, done: this.showDone, keep: this.lingering }
+    const everywhere = { label: ALL_LABELS, now: this.now, done: this.showDone, keep: this.staying.flat() }
     return labelsOf(shownTodos(this.world.todos(), everywhere))
   }
   get todos(): Todo[] {
-    return sortedTodos(shownTodos(this.world.todos(), this.filter), this.sort, this.lingering)
+    const { filter, takes } = this
+    const all = this.world.todos()
+    const own = shownTodos(all, filter, takes)
+    const keep = this.staying.flat().filter((id) => !own.some((one) => one.id === id))
+    return sortedTodos(keep.length ? shownTodos(all, { ...filter, keep }, takes) : own, this.sort, keep)
   }
 }
 const KEPT = 'orden:todos-shown'
