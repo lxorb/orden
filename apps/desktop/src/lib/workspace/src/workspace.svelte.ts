@@ -3665,9 +3665,8 @@ class Workspace {
     this.sides = { ...this.sides, panel: this.panel ? null : this.reopens }
   }
   split(along: Along, tabId?: string) {
-    if (viewport.touch) return
     const tab = tabId ? this.tabById(tabId) : this.active
-    if (!tab) return
+    if (!tab || !this.canSplit(along, tab.id)) return
     const made = this.panes.split(along, tab.paneId)
     if (!made) return
     const beside = this.copyOf(tab, made.id)
@@ -3697,7 +3696,7 @@ class Workspace {
   canSplit(along: Along, tabId?: string): boolean {
     if (viewport.touch) return false
     const tab = tabId ? this.tabById(tabId) : this.active
-    return !!tab && this.panes.splittable(along, tab.paneId)
+    return !!tab && !TAB_KINDS[tab.kind].single && this.panes.splittable(along, tab.paneId)
   }
   moveTab(id: string, paneId: string, at: number | null = null) {
     const tab = this.tabById(id)
