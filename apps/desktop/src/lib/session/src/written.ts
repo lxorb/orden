@@ -7,6 +7,7 @@ import {
   log,
   parsed,
   type Recorded,
+  recorded,
   type Share,
   storedText,
   quietly,
@@ -284,6 +285,12 @@ async function lostApart(key: string, { rows, lost, unnamed, at }: HeldWords): P
     owe(store, key, rows.keys(), at)
   })
 }
+async function readNow(key: string): Promise<void> {
+  const session = parsed(storedText(key))
+  if (!isSession(key) || !isRecord(session) || isNumber(session.at)) return
+  amend(key, () => ({ ...session, at: count }), { quiet: true })
+  await recorded()
+}
 export async function ownSession(key: string): Promise<unknown> {
   const session = named(key)
   count = nextStart(session.at ?? 0)
@@ -300,6 +307,7 @@ export async function ownSession(key: string): Promise<unknown> {
   })
   turn = known
     .then((held) => lostApart(key, held))
+    .then(() => readNow(key))
     .catch((error: unknown) =>
       log('error', `session: unwritten words wait until their store can be used - ${String(error)}`),
     )

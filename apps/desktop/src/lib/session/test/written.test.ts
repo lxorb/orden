@@ -20,10 +20,10 @@ async function fiveSecondsGo() {
 const ROOM = 5_000_000
 const KEY = 'orden:workspace'
 const OTHER = 'orden:workspace:1'
-let { ownSession, writeSession } = await loadWritten()
+let { goesDown, ownSession, writeSession } = await loadWritten()
 async function startAgain() {
   vi.resetModules()
-  ;({ ownSession, writeSession } = await loadWritten())
+  ;({ goesDown, ownSession, writeSession } = await loadWritten())
 }
 const locks = {
   request: (_name: string, _options: unknown, run: (lock: unknown) => unknown) => Promise.resolve(run({})),
@@ -434,6 +434,17 @@ describe('a session v0.23.4 wrote after this version ran', () => {
     await startAgain()
     expect(docs(await wordsBack())).toEqual(['NEW', 'THERE', 'SAME', 'SHUT'])
     expect(await takenAsDrafts()).toEqual([])
+  })
+  test('is older than what goes down after it was read, until that version writes it again', async () => {
+    wrote(session([note('a', 'READ'), note('b', 'STILL')]))
+    await startAgain()
+    await wordsBack()
+    await goesDown(KEY, note('a', 'SINCE') as Parameters<typeof goesDown>[1])
+    await startAgain()
+    expect(docs(await wordsBack())).toEqual(['SINCE', 'STILL'])
+    wrote(session([note('a', 'BACK'), note('b', 'STILL')]))
+    await startAgain()
+    expect(docs(await wordsBack())).toEqual(['BACK', 'STILL'])
   })
   test('keeps its words where the store cannot be read, and what is typed then too', async () => {
     for (let starts = 0; starts < 3; starts++) {
