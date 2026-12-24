@@ -1,7 +1,24 @@
-import { insideSpace, invoke, isString, Kept, readEach, recordOf, within, withNewest } from '../../platform/src/api'
+import {
+  insideSpace,
+  inTurn,
+  invoke,
+  isRecord,
+  isString,
+  Kept,
+  movedTo,
+  readDisk,
+  readEach,
+  recordOf,
+  relativeTo,
+  samePath,
+  within,
+  withNewest,
+  without,
+  withOrWithout,
+} from '../../platform/src/api'
 import { syncStore } from '@orden/contracts'
 import { landed } from '../../file-ops/src/api'
-import { fitted, inSpace, protectedMap, type Way, type Ways } from './ways'
+import { fitted, inSpace, protectedMap, SPACE, type Way, type Ways } from './ways'
 
 const MOST_BURIED = 1000
 const HISTORY_AWAY = '/.orden-locked-history'
@@ -11,6 +28,33 @@ function waysIn(saved: unknown): Ways | null {
 }
 const buried = new Kept('orden:protected-buried', (saved) => readEach(saved, waysIn))
 const histories = new Kept('orden:protected-buried-history', (saved) => recordOf(saved, isString))
+interface Crossing {
+  root: string
+  at: string
+  ways: Ways
+  versions: Record<string, string>
+  named: string[]
+  going?: true
+  unless?: string
+}
+function crossingIn(saved: unknown): Crossing | null {
+  if (!isRecord(saved) || !isString(saved.root) || !isString(saved.at)) return null
+  return {
+    root: saved.root,
+    at: saved.at,
+    ways: protectedMap(saved.ways),
+    versions: recordOf(saved.versions, isString),
+    named: Array.isArray(saved.named) ? saved.named.filter(isString) : [],
+    ...(saved.going === true ? { going: true } : {}),
+    ...(isString(saved.unless) ? { unless: saved.unless } : {}),
+  }
+}
+const crossings = new Kept('orden:protected-crossing', (saved) => readEach(saved, crossingIn))
+export interface Locks {
+  held: (root: string) => Ways
+  lay: (root: string, ways: Ways) => void
+  lift: (root: string, goes: ((key: string) => boolean) | null) => void
+}
 function placeOf(root: string, at: string): string {
   return `${root}\n${at}`
 }
@@ -21,42 +65,68 @@ function folderIn(name: string, root: string): string | null {
   return end < 0 ? null : rest.slice(0, end)
 }
 const pathOf = (root: string, at: string) => (at ? insideSpace(root, at) : root)
-const rehome = (from: string, to: string) =>
-  invoke<number>('rehome_snapshots', { from, to }).then(
-    () => true,
-    () => false,
-  )
+let last = Promise.resolve(true)
+function rehome(from: string, to: string): Promise<boolean> {
+  last = last
+    .then(() => invoke<number>('rehome_snapshots', { from, to }))
+    .then(
+      () => true,
+      () => false,
+    )
+  return last
+}
+const oneWindow = <T>(run: () => Promise<T>) => inTurn(() => 'orden:protected-crossing', run)
 const aliases = new Map<string, string>()
 export function alsoCalled(back: string, id: string): void {
   aliases.set(back, id)
 }
-export async function bury(root: string, at: string, back: string | undefined, held: Ways): Promise<void> {
+export async function bury(
+  root: string,
+  at: string,
+  back: string | undefined,
+  held: Ways,
+  locks: Locks,
+): Promise<void> {
   const ways: Ways = {}
   for (const [key, way] of Object.entries(held)) {
     const rest = at ? (key ? within(at, key, root) : null) : key
     if (rest !== null) ways[rest] = way
   }
-  if (!Object.keys(ways).length) return
+  if (!Object.keys(ways).length) {
+    if (at === SPACE) locks.lift(root, null)
+    return
+  }
   const id = crypto.randomUUID()
   const away = `${HISTORY_AWAY}/${id}`
   const sync = syncStore()
   const account = (back && aliases.get(back)) ?? (at ? sync?.idOf(pathOf(root, at)) : sync?.remoteIdFor(root))
   if (back) aliases.delete(back)
-  for (const name of [`${placeOf(root, at)}\n${id}`, back ?? null, account ?? null]) {
-    if (name === null) continue
-    buried.change((all) => withNewest(all, name, ways, MOST_BURIED))
-    histories.change((all) => withNewest(all, name, away, MOST_BURIED))
-  }
-  await rehome(pathOf(root, at), away)
+  const named = [`${placeOf(root, at)}\n${id}`, back, account].filter(isString)
+  follow(pathOf(root, at), away)
+  const versions = { [pathOf(root, at)]: away }
+  await leave(id, noted(id, { root, at, ways, versions, named, going: true }), locks)
 }
-interface Dug {
-  came: Ways
-  versions: [string, string][]
+const unexpected = (all: Record<string, Crossing>, back: string | null) =>
+  back === null || all[back]?.unless === undefined ? all : without(all, back)
+function noted(id: string, one: Crossing, back: string | null = null): Crossing {
+  crossings.change((all) => ({ ...unexpected(all, back), [id]: one }))
+  return one
+}
+const layAll = (locks: Locks, { root, at, ways }: Crossing) => locks.lay(root, landing(at, Object.entries(ways)))
+async function leave(id: string, one: Crossing, locks: Locks): Promise<void> {
+  const { root, at, ways, versions, named } = one
+  for (const [from, away] of Object.entries(versions)) {
+    histories.change((all) => named.reduce((made, name) => withNewest(made, name, away, MOST_BURIED), all))
+    buried.change((all) => named.reduce((made, name) => withNewest(made, name, ways, MOST_BURIED), all))
+    locks.lift(root, at === SPACE ? null : (key) => key !== SPACE && within(at, key, root) !== null)
+    if (!(await rehome(from, away))) layAll(locks, one)
+  }
+  crossings.change((all) => without(all, id))
 }
 const landing = (at: string, ways: readonly (readonly [string, Way])[]): Ways =>
   Object.fromEntries(ways.map(([rest, way]) => [fitted(landed(at, rest)), way] as const).filter(([to]) => inSpace(to)))
-function under(root: string, was: string, at: string): Dug {
-  const dug: Dug = { came: {}, versions: [] }
+function under(root: string, was: string, at: string): Crossing {
+  const dug: Crossing = { root, at: SPACE, ways: {}, versions: {}, named: [] }
   const there = pathOf(root, was)
   for (const [name, ways] of Object.entries(buried.now)) {
     const folder = folderIn(name, root)
@@ -64,20 +134,53 @@ function under(root: string, was: string, at: string): Dug {
     for (const [rest, way] of Object.entries(ways)) {
       const key = landed(folder, rest)
       const inside = within(was, key, root)
-      if (inside !== null) Object.assign(dug.came, landing(at, [[inside, way]]))
-      else if (within(key, was, root) !== null) Object.assign(dug.came, landing('', [[key, way]]))
+      if (inside !== null) Object.assign(dug.ways, landing(at, [[inside, way]]))
+      else if (within(key, was, root) !== null) Object.assign(dug.ways, landing('', [[key, way]]))
     }
     const away = histories.now[name]
-    if (away !== undefined) dug.versions.push([`${away}${there.slice(pathOf(root, folder).length)}`, pathOf(root, at)])
+    if (away !== undefined) dug.versions[`${away}${there.slice(pathOf(root, folder).length)}`] = pathOf(root, at)
   }
   return dug
 }
-function dugOut(named: string, away: string | undefined): void {
+function comingBack(back: string | null, root: string, at: string, was: string, only: boolean): Crossing | null {
+  if (!inSpace(fitted(at)) || !inSpace(fitted(was))) return null
+  const names = Object.keys(buried.now)
   const known = histories.now
-  const twin = (name: string) => known[name] === away && (away !== undefined || name === named)
-  const others = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([name]) => !twin(name)))
+  const alone = (name: string) => back === null || names.every((one) => one === name || known[one] !== known[name])
+  const place = names.filter((name) => folderIn(name, root) === was && alone(name)).at(-1) ?? null
+  const name = back !== null && names.includes(back) ? back : only ? null : place
+  const one = under(root, was, at)
+  if (name !== null) {
+    const away = known[name]
+    Object.assign(one.ways, landing(at, Object.entries(buried.now[name] ?? {})))
+    if (away !== undefined) one.versions[away] = pathOf(root, at)
+    if (!only) one.named = names.filter((other) => other === name || (away !== undefined && known[other] === away))
+  }
+  return Object.keys({ ...one.ways, ...one.versions }).length ? one : null
+}
+async function brought(id: string, from: string): Promise<boolean> {
+  const target = () => crossings.now[id]?.versions[from]
+  let at = from
+  for (let to = target(); to !== undefined && to !== at; to = target()) {
+    if (!(await rehome(at, to))) return false
+    at = to
+  }
+  return true
+}
+async function arrive(id: string, one: Crossing, locks: Locks): Promise<void> {
+  layAll(locks, one)
+  const others = <T>(all: Record<string, T>) =>
+    Object.fromEntries(Object.entries(all).filter(([name]) => !one.named.includes(name)))
   buried.change(others)
   histories.change(others)
+  noted(id, { ...one, ways: {}, named: [] })
+  for (const [from, to] of Object.entries(one.versions)) follow(from, to)
+  const there: string[] = []
+  for (const from of Object.keys(one.versions)) if (await brought(id, from)) there.push(from)
+  crossings.change((all) => {
+    const left = Object.entries(all[id]?.versions ?? {}).filter(([from]) => !there.includes(from))
+    return withOrWithout(all, id, all[id] && left.length ? { ...all[id], versions: Object.fromEntries(left) } : null)
+  })
 }
 export async function unburied(
   back: string | null,
@@ -85,21 +188,69 @@ export async function unburied(
   at: string,
   was: string,
   only: boolean,
-  lock: (came: Ways) => void,
+  locks: Locks,
 ): Promise<void> {
-  if (!inSpace(fitted(at)) || !inSpace(fitted(was))) return
-  const names = Object.keys(buried.now)
-  const known = histories.now
-  const alone = (name: string) => back === null || names.every((one) => one === name || known[one] !== known[name])
-  const place = names.filter((name) => folderIn(name, root) === was && alone(name)).at(-1) ?? null
-  const named = back !== null && names.includes(back) ? back : only ? null : place
-  const near = under(root, was, at)
-  const ways = named === null ? {} : (buried.now[named] ?? {})
-  const away = named === null ? undefined : known[named]
-  lock({ ...near.came, ...landing(at, Object.entries(ways)) })
-  for (const [from, to] of near.versions) await rehome(from, to)
-  const home = away === undefined || (await rehome(away, pathOf(root, at)))
-  if (named !== null && !only && home) dugOut(named, away)
+  const one = comingBack(back, root, at, was, only)
+  if (!one) return
+  const id = crypto.randomUUID()
+  await arrive(id, noted(id, one, back), locks)
+}
+async function inTrash(): Promise<string[] | null> {
+  const read = await readDisk('list_trash')
+  return read.kind === 'there' ? read.value.map((entry) => entry.id) : null
+}
+export async function returning(
+  back: string,
+  root: string,
+  path: string,
+  land: () => Promise<string | null>,
+  locks: Locks,
+): Promise<string | null> {
+  const at = samePath(path, root) ? SPACE : relativeTo(root, path)
+  if (!waits(back, root, at)) return land()
+  return oneWindow(async () => {
+    const here = (await inTrash())?.includes(back)
+    const one = comingBack(back, root, at, at, false)
+    if (!one) return land()
+    const held = locks.held(root)
+    const ways = Object.fromEntries(Object.entries(one.ways).filter(([key]) => !(key in held)))
+    if (here) noted(back, { ...one, ways, unless: back })
+    locks.lay(root, ways)
+    let place: string | null
+    try {
+      place = await land()
+    } catch (error) {
+      if (!here) locks.lift(root, (key) => key in ways)
+      throw error
+    }
+    if (place === null) locks.lift(root, (key) => key in ways)
+    else if (!samePath(place, path)) locks.lift(root, (key) => key in ways && within(at, key, root) !== null)
+    crossings.change((all) => unexpected(all, back))
+    return place
+  })
+}
+export async function finishLeft(locks: Locks): Promise<void> {
+  if (!Object.keys(crossings.now).length) return
+  await oneWindow(async () => {
+    const left = Object.entries(crossings.now)
+    const trash = await inTrash()
+    for (const [id, one] of left) {
+      if (one.unless !== undefined && !trash) continue
+      if (one.unless !== undefined && trash?.includes(one.unless)) {
+        locks.lift(one.root, (key) => key in one.ways)
+        crossings.change((all) => without(all, id))
+      } else await (one.going ? leave : arrive)(id, one, locks)
+    }
+  })
+}
+export function follow(from: string, to: string): void {
+  const now = (path: string) => movedTo(path, from, to) ?? path
+  const followed = (one: Crossing): Crossing => ({
+    ...one,
+    root: now(one.root),
+    versions: Object.fromEntries(Object.entries(one.versions).map(([away, path]) => [away, now(path)])),
+  })
+  crossings.change((all) => Object.fromEntries(Object.entries(all).map(([id, one]) => [id, followed(one)])))
 }
 export function moveSpace(from: string, to: string): void {
   const moved = <T>(record: Record<string, T>) =>
@@ -109,6 +260,7 @@ export function moveSpace(from: string, to: string): void {
         one,
       ]),
     )
+  follow(from, to)
   buried.change(moved)
   histories.change(moved)
 }

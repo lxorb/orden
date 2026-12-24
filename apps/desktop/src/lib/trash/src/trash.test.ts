@@ -20,6 +20,7 @@ const notes = new Map<string, string>()
 const unreadable = new Set<string>()
 let deviceTrash: Entry[] = []
 let landsAt: string | null = null
+const lockedThen: unknown[] = []
 let refusing = false
 let homeless = false
 function onlyTrashed(): Entry {
@@ -81,6 +82,7 @@ async function answered(command: string, args?: Record<string, unknown>): Promis
       case 'list_trash':
         return [...deviceTrash].sort((a, b) => b.trashedAt - a.trashedAt)
       case 'restore_trash': {
+        lockedThen.push(protection.ways('/space'))
         const entry = deviceTrash.find((one) => one.id === args?.id)
         if (refusing) throw new WriteRefused(entry?.from ?? '', 'read')
         if (!entry) throw new Error('nothing to restore')
@@ -154,6 +156,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
     },
     restoreNote: async (_token: string, id: string) => {
       apiCalls.push(`restoreNote ${id}`)
+      lockedThen.push(protection.ways('/space'))
       remote.notes = remote.notes.filter((one) => one.id !== id)
       return { note: remote.landsAt ? { path: remote.landsAt } : {} }
     },
@@ -197,6 +200,7 @@ beforeEach(() => {
   unreadable.clear()
   deviceTrash = []
   landsAt = null
+  lockedThen.length = 0
   calls.length = 0
   apiCalls.length = 0
   remote.spaces = []
@@ -289,6 +293,7 @@ describe('signed out', () => {
     await workspace.remove('/space/Idea.md', false)
     await workspace.undoFileAction()
     expect(protection.own('/space', '/space/Idea.md')?.way).toBe('password')
+    expect(lockedThen).toEqual([{ 'Idea.md': 'password' }, { 'Idea.md': 'password' }])
     protection.set('/space', '/space/Idea.md', null)
   })
   test('undoing the deletion restores from the trash rather than writing a copy', async () => {
@@ -351,6 +356,7 @@ describe('signed out', () => {
     if (!only) throw new Error('the deleted space is not in the list')
     await trash.restore(only)
     expect(protection.ways('/space')).toEqual({ '': 'password', 'Idea.md': 'device' })
+    expect(lockedThen).toEqual([{ '': 'password', 'Idea.md': 'device' }])
     await protection.forget('/space')
   })
   test('undoing a deletion the trash no longer holds falls back to the snapshot', async () => {
@@ -592,6 +598,7 @@ describe('signed in', () => {
     await trash.load()
     await trash.restore(trash.items.find((item) => item.id === 'note:n1')!)
     expect(protection.own('/space', '/space/Idea.md')?.way).toBe('password')
+    expect(lockedThen).toEqual([{ 'Idea.md': 'password' }])
     protection.set('/space', '/space/Idea.md', null)
   })
   test('a protected note the account put back from a deleted folder is protected again', async () => {

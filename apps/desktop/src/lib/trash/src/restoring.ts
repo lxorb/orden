@@ -16,11 +16,12 @@ async function outOfTrash({ ref }: TrashItem): Promise<string | null> {
   return back
 }
 async function fileBack(item: TrashItem, kind: 'file' | 'folder'): Promise<void> {
-  await workspace.puttingBack(item.from ?? '', kind, async () => {
+  await workspace.puttingBack(item.from ?? '', kind, item.ref, async () => {
     const at = await outOfTrash(item)
-    if (at === null) return
+    if (at === null) return null
     await workspace.loadSpaces()
     await workspace.fileCame(at, kind, item.ref)
+    return at
   })
   await workspace.loadTree()
 }
@@ -30,27 +31,36 @@ export async function restored(item: TrashItem, me: SignIn | null): Promise<void
       await fileBack(item, item.kind === 'folder' ? 'folder' : 'file')
       return
     }
-    const back = await outOfTrash(item)
-    if (back === null) return
-    const at = await spaceRoot(back)
-    await workspace.spaceCameBack(item.from === undefined ? at : await spaceRoot(item.from), at, item.ref)
+    const from = item.from === undefined ? null : await spaceRoot(item.from)
+    const at = await protection.returning(item.ref, from, from ?? '', async () => {
+      const back = await outOfTrash(item)
+      if (back === null) return null
+      const root = await spaceRoot(back)
+      await protection.unbury(item.ref, root, '')
+      return root
+    })
+    if (at === null) return
+    await workspace.spaceCameBack(from ?? at, at, item.ref)
     await workspace.loadTree()
-    await protection.unbury(item.ref, at, '')
     return
   }
   if (!me) return
-  const was = item.note?.path ?? ''
+  const { note, kind, ref } = item
+  const rootNow = () => workspace.spaces.find((one) => sync.remoteIdFor(one.root) === (note?.spaceId ?? ref))?.root
+  const was = note?.path ?? ''
   let landed = was
-  if (item.kind === 'space') {
-    await api.restoreSpace(me, item.ref)
+  if (kind === 'space') {
+    await api.restoreSpace(me, ref)
     await account.loadSpaces()
-  } else if (item.kind === 'folder') {
-    landed = (await api.restoreFolder(me, item.ref)).folder.path || was
   } else {
-    landed = (await api.restoreNote(me, item.ref)).note.path || was
+    const root = rootNow() ?? null
+    await protection.returning(ref, root, joinPath(root ?? '', was), async () => {
+      const put = kind === 'folder' ? (await api.restoreFolder(me, ref)).folder : (await api.restoreNote(me, ref)).note
+      landed = put.path || was
+      return joinPath(root ?? '', landed)
+    })
   }
-  const spaceId = item.note?.spaceId ?? item.ref
-  const space = workspace.spaces.find((one) => sync.remoteIdFor(one.root) === spaceId)
-  if (space) await protection.unbury(item.ref, space.root, landed, was)
+  const root = rootNow()
+  if (root) await protection.unbury(ref, root, landed, was)
   sync.nudge()
 }

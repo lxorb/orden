@@ -48,7 +48,12 @@ export interface PutsBack extends HoldsOpen {
   fileMoved(from: string, to: string, kind: Kind): Promise<void>
   fileGone(path: string, kind: 'file' | 'folder', back?: string): Promise<void>
   fileCame(path: string, kind: 'file' | 'folder', back: string | null): Promise<void>
-  puttingBack(path: string, kind: 'file' | 'folder', run: () => Promise<void>): Promise<void>
+  puttingBack(
+    path: string,
+    kind: 'file' | 'folder',
+    back: string | null,
+    run: () => Promise<string | null>,
+  ): Promise<void>
   undoFileAction(only?: FileAction): Promise<void>
   renameOnDisk(from: string, to: string, kind: Kind): Promise<void>
   holdingUnder(path: string, run: () => Promise<void>): Promise<void>
@@ -225,10 +230,12 @@ export async function putBack(
   action: Extract<FileAction, { kind: 'delete' }>,
 ): Promise<string> {
   const kind = action.folder ? 'folder' : 'file'
-  await ws.puttingBack(action.path, kind, async () => {
+  const back = action.back ?? action.trashId ?? null
+  await ws.puttingBack(action.path, kind, back, async () => {
     action.path = await writtenBack(action)
-    await ws.fileCame(action.path, kind, action.back ?? action.trashId ?? null)
+    await ws.fileCame(action.path, kind, back)
     for (const path of action.restored ?? []) await ws.fileCame(path, 'file', null)
+    return action.path
   })
   return action.path
 }
