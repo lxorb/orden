@@ -50,6 +50,13 @@ def outline(page, wanted: str, after: str) -> None:
 def at(page, starts: str, after: str) -> None:
     if not DRIVE.waited(page, f"{LINE}.startsWith({json.dumps(starts)})", f"the caret on {starts!r} after {after}", 8):
         DRIVE.say(f"the caret is on {page.evaluate(LINE)!r}")
+def read_at(page, words: str, after: str) -> None:
+    top = f"""(() => {{
+      const one = [...document.querySelectorAll('article.orden-write :is(h1, h2, h3)')].find((one) => one.textContent.includes({json.dumps(words)}))
+      return one.getBoundingClientRect().top - one.closest('.scroller').getBoundingClientRect().top
+    }})()"""
+    if not DRIVE.waited(page, f"Math.abs({top}) < 160", f"{words!r} at the top of the reading view after {after}", 8):
+        DRIVE.say(f"{words!r} is {page.evaluate(top)} px down")
 @DRIVE.part(**kit.DESK)
 def folding(page) -> None:
     DRIVE.seed(page, "# Elsewhere\n\nwords\n")
@@ -125,6 +132,15 @@ def outlined(page) -> None:
     heading(page, "Water").drag_to(heading(page, "Prey"))
     outline(page, "Birds|Water|Heron|Prey|Kestrel|Notes", "dragging a section")
     check(sorted(note.read().split("\n")) == whole, "a dragged section lost or doubled lines")
+    DRIVE.reading(page)
+    heading(page, "Heron").click()
+    read_at(page, "Heron", "a press on its row")
+    for typed, words in (("#Prey", "Prey"), (":1", "Birds")):
+        page.keyboard.press("Control+k")
+        page.locator(".palette input").fill(typed)
+        page.locator(".palette [role=option]", has_text=words).wait_for()
+        page.keyboard.press("Enter")
+        read_at(page, words, f"{typed} in the palette")
 @DRIVE.part(**kit.DESK)
 def footnotes(page) -> None:
     note = Note(DRIVE, page, "The first[^one] part.\n\nThe second[^two], and again[^one].\n\nplain§\n\n[^one]: what the **first** says\n\n[^two]: what the second says")

@@ -494,6 +494,11 @@
   }
   function goto(line: number) {
     const tab = workspace.active
+    if (tab?.reading) {
+      workspace.showNote()
+      workspace.goto = { path: tab.path, line }
+      return
+    }
     if (tab && view && !viewShowing(tab, () => view)) {
       onNote(tab, (on) => land(on, line))
       return
