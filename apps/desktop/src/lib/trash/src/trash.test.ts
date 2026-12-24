@@ -506,7 +506,7 @@ describe('signed in', () => {
     await loading
     expect(trash.items.map((item) => item.id)).toEqual(['device:d1'])
   })
-  test('the list is the account’s, with any device leftovers', async () => {
+  test('the list is the account’s and the device’s, and reading it deletes no copy the device kept', async () => {
     const at = Date.now() - 2 * DAY
     remote.notes = [
       {
@@ -527,9 +527,12 @@ describe('signed in', () => {
         from: '/space/Local.md',
         trashedAt: at - 2 * DAY,
       },
+      { id: 'd2', kind: 'note', name: 'Idea.md', from: '/space/notes/Idea.md', trashedAt: at + 1000, arrived: true },
     ]
+    vi.spyOn(sync, 'remoteIdFor').mockReturnValue('s')
     await trash.load()
     expect(trash.items.map((item) => [item.id, item.source, item.detail])).toEqual([
+      ['device:d2', 'device', 'space / notes'],
       ['note:n1', 'account', 'Work / notes'],
       ['space:s2', 'account', '3 notes'],
       ['device:d1', 'device', 'space'],
