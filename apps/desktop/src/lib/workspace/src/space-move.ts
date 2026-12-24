@@ -1,4 +1,4 @@
-import { ownerOf } from './sets'
+import { ownerOf } from '../../platform/src/api'
 
 export type Carried = 'file' | 'home' | 'tab'
 export interface Placed {

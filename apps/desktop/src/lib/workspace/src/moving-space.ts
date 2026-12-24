@@ -1,10 +1,9 @@
-import { log, nameOf, samePath } from '../../platform/src/api'
+import { log, nameOf, ownerOf, samePath } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { archivedRefused, workspace } from './workspace.svelte'
 import { mayCarry } from './chat-carry'
 import type { Draft } from '../../session/src/api'
-import { ownerOf } from './sets'
 import { carried, movingOf, spacesFor } from './space-move'
 import { services } from './services'
 

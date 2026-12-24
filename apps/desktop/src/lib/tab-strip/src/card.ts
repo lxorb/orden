@@ -1,4 +1,4 @@
-import { spaceHolding, withinSpace } from '../../platform/src/api'
+import { ownerOf, withinSpace } from '../../platform/src/api'
 
 export const REENTRY = 300
 const BELOW = 4
@@ -44,7 +44,7 @@ export function fromOf(
   spaces: readonly (Place & From)[],
   here: string | null,
 ): From | null {
-  const owner = path === null ? home : (spaceHolding(spaces, path)?.id ?? null)
+  const owner = ownerOf(path, home, spaces)
   const space = owner === here ? undefined : spaces.find((one) => one.id === owner)
   return space ? { id: space.id, name: space.name } : null
 }
