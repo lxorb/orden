@@ -7,7 +7,6 @@ import { mayCarryBetween } from './sharing/src/api'
 import { isScratchpad, pad, shown } from './scratchpad/src/api'
 import { searchWarmth } from './search/src/api'
 import { spaceArchiving } from './spaces/src/api'
-import { rowsCopied } from './views/src/api'
 import {
   oneWindow,
   pageAiming,
@@ -38,7 +37,7 @@ serveWorkspace({
   warmSearch: async (root) => (await searchWarmth()).forSpace(root),
   showArchive: (path) => void import('./archive/src/api').then((one) => one.showArchive(path)),
   archiveAgain: async (action) => (await import('./archive/src/api')).archiveAgain(action),
-  rowsCopied,
+  rowsCopied: async () => (await import('./views/src/api')).rowsCopied(),
   mayCarryBetween,
   papers: async () => (await import('./pdf/src/api')).papers(),
   readPapers: async (root, files) => (await import('./pdf/src/api')).readPapers(root, files),

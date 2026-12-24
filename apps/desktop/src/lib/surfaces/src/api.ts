@@ -10,7 +10,6 @@ import {
 import type { Tab } from '../../documents/src/api'
 import type { NoteGraph } from '../../graph/src/api'
 import { explorerOn } from '../../gates/src/api'
-import { loadHistory } from '../../history/src/api'
 import { loadIconPicker } from '../../icon-picker/src/api'
 import { storedText } from '../../platform/src/api'
 import { held, type Latched, latched, type MenuItem } from '../../ui-kit/src/api'
@@ -129,7 +128,7 @@ export function drawnAs(tab: Pick<Tab, 'kind' | 'path' | 'reading'>): DrawnAs | 
   if (tab.kind === 'chat' && !__AI__) return null
   return tab.kind
 }
-export const historySheet = latched(loadHistory)
+export const historySheet = latched(() => import('../../history/src/api').then((one) => one.loadHistory()))
 export const exportSheet = latched(from('export'))
 export const importSheet = latched(from('import'))
 export const iconPicker = latched(loadIconPicker)
