@@ -1,4 +1,5 @@
 import { isWebAddress } from '@orden/scan/web-address'
+import { type Said, list, text } from './said'
 import type { Sidebar, SidebarFolder, SidebarTab } from './sidebar'
 
 export const WORDS = {
@@ -13,11 +14,6 @@ export const WORDS = {
   favorites: 'Favorites',
   readingList: 'Reading List',
 }
-export type Said = Record<string, unknown>
-export const isObject = (value: unknown): value is Said =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-export const list = (value: unknown): Said[] => (Array.isArray(value) ? value.filter(isObject) : [])
-export const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
 export function siteMark(value: unknown): string | null {
   const said = text(value)
   if (!said?.startsWith('moz-remote-image:')) return said
@@ -32,21 +28,56 @@ function untitled(url: string): string {
     return url
   }
 }
+export function containerOf(value: unknown): number {
+  const said = Number(value)
+  return Number.isInteger(said) && said > 0 ? said : 0
+}
+export function shownEntry(tab: Said): Said | undefined {
+  const entries = list(tab.entries)
+  return entries[Math.min(Math.max(Number(tab.index) || entries.length, 1), entries.length) - 1]
+}
+export function dateAt(millis: number): Date | null {
+  const when = new Date(millis)
+  return millis > 0 && !Number.isNaN(when.getTime()) ? when : null
+}
 const SPACE = 'browser'
-export interface Step {
+const DEEPEST = 64
+interface Step {
   key: string
   name: string
 }
+export const BOOKMARKS: Step = { key: 'bookmarks', name: WORDS.bookmarks }
+interface Mark {
+  title: string | null
+  url?: string | null
+  added?: Date | null
+  key?: string | null
+  inside?: Said[]
+  space?: string
+}
 export class Made {
-  readonly folders: SidebarFolder[] = []
   readonly tabs: SidebarTab[] = []
+  private readonly folders = new Map<string, SidebarFolder>()
   dropped = 0
   constructor(readonly space = SPACE) {}
   folder(id: string, name: string, parent: string | null, space = this.space) {
-    if (this.folders.some((one) => one.id === id)) return
-    this.folders.push({ id, name, icon: null, parent, space, split: false })
+    if (!this.folders.has(id)) this.folders.set(id, { id, name, icon: null, parent, space, split: false })
   }
-  within(steps: readonly Step[], space = this.space): string | null {
+  marks(nodes: Said[], steps: readonly Step[], read: (node: Said, space: string) => Mark | null, space = this.space) {
+    if (steps.length > DEEPEST) return
+    for (const [at, node] of nodes.entries()) {
+      const mark = read(node, space)
+      const here = mark?.space ?? space
+      if (mark?.inside) {
+        const key = `bookmark:${mark.key ?? `${steps.at(-1)?.key ?? ''}/${at}`}`
+        this.marks(mark.inside, [...steps, { key, name: mark.title ?? WORDS.other }], read, here)
+      } else if (mark?.url) {
+        const added = mark.added ? { added: mark.added } : {}
+        this.tab({ title: mark.title ?? '', url: mark.url, folder: this.within(steps, here), space: here, ...added })
+      }
+    }
+  }
+  private within(steps: readonly Step[], space: string): string | null {
     let parent: string | null = null
     for (const step of steps) {
       const id = space === this.space ? step.key : `${step.key}@${space}`
@@ -55,30 +86,21 @@ export class Made {
     }
     return parent
   }
-  tab(tab: Omit<SidebarTab, 'home' | 'space' | 'essential'> & { essential?: boolean; space?: string }) {
+  tab(tab: Pick<SidebarTab, 'title' | 'url'> & Partial<SidebarTab>) {
     if (!isWebAddress(tab.url)) {
       this.dropped++
       return
     }
     const title = tab.title.trim() && tab.title !== tab.url ? tab.title : untitled(tab.url)
-    this.tabs.push({
-      ...tab,
-      title,
-      home: null,
-      space: tab.space ?? this.space,
-      essential: tab.essential ?? false,
-    })
+    const plain = { home: null, icon: null, pinned: false, essential: false, folder: null, container: 0 }
+    this.tabs.push({ ...plain, space: this.space, ...tab, title })
   }
   kept(): SidebarFolder[] {
-    const byId = new Map(this.folders.map((one) => [one.id, one]))
     const full = new Set<string>()
     for (const tab of this.tabs) {
-      for (let at = tab.folder ? byId.get(tab.folder) : undefined; at && !full.has(at.id);) {
-        full.add(at.id)
-        at = at.parent ? byId.get(at.parent) : undefined
-      }
+      for (let at = tab.folder; at && !full.has(at); at = this.folders.get(at)?.parent ?? null) full.add(at)
     }
-    return this.folders.filter((one) => full.has(one.id))
+    return [...this.folders.values()].filter((one) => full.has(one.id))
   }
   sidebar(name: string): Sidebar {
     return {

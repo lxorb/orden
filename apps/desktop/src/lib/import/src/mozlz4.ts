@@ -9,6 +9,13 @@ export function unmozLz4(bytes: Uint8Array): Uint8Array {
   if (size > MOST_BYTES) throw new Error('a mozLz4 file larger than any session')
   return lz4Block(bytes.subarray(12), size)
 }
+export const mozJson = (bytes: Uint8Array | null): unknown => {
+  try {
+    return bytes && (JSON.parse(new TextDecoder().decode(unmozLz4(bytes))) as unknown)
+  } catch {
+    return null
+  }
+}
 export function lz4Block(input: Uint8Array, size: number): Uint8Array {
   const out = new Uint8Array(size)
   let from = 0

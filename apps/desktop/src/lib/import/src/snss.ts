@@ -1,3 +1,5 @@
+import { bytesToHex } from '@noble/hashes/utils.js'
+
 interface SnssTab {
   url: string
   title: string
@@ -125,7 +127,7 @@ export function readSnss(bytes: Uint8Array): SnssSession | 'locked' | null {
         closed.add(said.int(0))
         return
       case SET_TAB_GROUP:
-        tabOf(said.int(0)).group = said.byte(24) !== 0 ? said.hex(8, 16) : null
+        tabOf(said.int(0)).group = said.byte(24) !== 0 ? said.hex(16, 8) : null
         return
       case SET_TAB_GROUP_METADATA:
       case SET_TAB_GROUP_METADATA_2: {
@@ -171,60 +173,35 @@ function pageOf(tab: Tab): { url: string; title: string } | null {
 }
 class Reader {
   private readonly view: DataView
-  constructor(private readonly bytes: Uint8Array) {
-    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  }
-  int(at: number): number {
-    return this.view.getInt32(at, true)
-  }
-  byte(at: number): number {
-    const one = this.bytes[at]
-    if (one === undefined) throw new RangeError('cut short')
-    return one
-  }
-  hex(at: number, length: number): string {
-    if (at + length > this.bytes.length) throw new RangeError('cut short')
-    return [...this.bytes.subarray(at, at + length)].map((one) => one.toString(16).padStart(2, '0')).join('')
-  }
-  pickle(): Pickle {
-    return new Pickle(this.bytes.subarray(4))
-  }
-}
-class Pickle {
-  private readonly view: DataView
   private at = 0
   constructor(private readonly bytes: Uint8Array) {
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   }
-  int(): number {
-    const one = this.view.getInt32(this.at, true)
-    this.at += 4
-    return one
+  private taken(length: number): number {
+    const from = this.at
+    this.at += Math.ceil(length / 4) * 4
+    return from
   }
-  hex(length: number): string {
-    if (this.at + length > this.bytes.length) throw new RangeError('cut short')
-    const out = [...this.bytes.subarray(this.at, this.at + length)]
-      .map((one) => one.toString(16).padStart(2, '0'))
-      .join('')
-    this.at += padded(length)
-    return out
+  private slice(length: number, at = this.taken(length)): Uint8Array {
+    if (length < 0 || at + length > this.bytes.length) throw new RangeError('cut short')
+    return this.bytes.subarray(at, at + length)
+  }
+  int(at = this.taken(4)): number {
+    return this.view.getInt32(at, true)
+  }
+  byte(at: number): number {
+    return this.view.getUint8(at)
+  }
+  hex(length: number, at?: number): string {
+    return bytesToHex(this.slice(length, at))
   }
   string(): string {
-    const length = this.int()
-    if (length < 0 || this.at + length > this.bytes.length) throw new RangeError('cut short')
-    const out = new TextDecoder().decode(this.bytes.subarray(this.at, this.at + length))
-    this.at += padded(length)
-    return out
+    return new TextDecoder().decode(this.slice(this.int()))
   }
   string16(): string {
-    const units = this.int()
-    const length = units * 2
-    if (units < 0 || this.at + length > this.bytes.length) throw new RangeError('cut short')
-    const out = new TextDecoder('utf-16le').decode(this.bytes.subarray(this.at, this.at + length))
-    this.at += padded(length)
-    return out
+    return new TextDecoder('utf-16le').decode(this.slice(this.int() * 2))
   }
-}
-function padded(length: number): number {
-  return Math.ceil(length / 4) * 4
+  pickle(): Reader {
+    return new Reader(this.bytes.subarray(4))
+  }
 }
