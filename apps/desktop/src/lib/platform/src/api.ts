@@ -109,7 +109,7 @@ export {
 export * from './timing'
 export * from './web-paths'
 export * from './note-files'
-export { oneWriteAt, type Said, type Windows, windows } from './windows'
+export { oneLandingAt, oneWriteAt, type Said, type Windows, windows } from './windows'
 export {
   clockOf,
   dayOf,
