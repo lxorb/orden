@@ -2,7 +2,7 @@ import { shownPath } from '@orden/markdown/shown'
 import { frontMatterEdit, isPropertyName } from '@orden/markdown/front-matter'
 import { taskAt } from '@orden/markdown/tasks'
 import { LONGEST_META_VALUE } from '@orden/sync-core'
-import { flowItem, scalar } from '@orden/markdown/yaml'
+import { type Item, type Value, valueWritten } from '@orden/markdown/yaml'
 import type { AgentAnswer } from '../../automation/src/api'
 import { bodyFor } from '@orden/markdown/note-name'
 import { notePath, joinPath, isMarkdownPath, isRecord, nameOf, shownName } from '../../platform/src/api'
@@ -212,15 +212,11 @@ export async function addPicture(call: Call): Promise<AgentAnswer> {
   const answer = await putIn(call, note, line, () => noteEdited(call, note, [{ at: where, insert_after: line }]))
   return done({ ...answer, picture: address, ...pictureNotes(carried) })
 }
-function yamlOf(value: unknown): string | null {
-  if (value === null) return null
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  if (Array.isArray(value)) return `[${value.map(memberOf).join(', ')}]`
-  return scalar(typeof value === 'string' ? value : '')
-}
-function memberOf(value: unknown): string {
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  return flowItem(String(value))
+const isPlain = (value: unknown): value is number | boolean => typeof value === 'number' || typeof value === 'boolean'
+function valueOf(value: unknown): Value | null {
+  if (value === null || isPlain(value)) return value
+  if (Array.isArray(value)) return value.map((one: unknown): Item => (isPlain(one) ? one : String(one)))
+  return typeof value === 'string' ? value : ''
 }
 export async function setProperty(call: Call): Promise<AgentAnswer> {
   const note = await noteWriting(call)
@@ -229,7 +225,7 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
   const key = need(call, 'key')
   if (!isPropertyName(key)) throw new Refused('bad_arguments', `${key} is not a key`)
   if (!('value' in call.args)) throw new Refused('bad_arguments', 'say the value, or null')
-  const value = yamlOf(call.args.value)
+  const value = valueOf(call.args.value)
   const { OWN_KEYS } = await import('@orden/scan/own-keys')
   const own = OWN_KEYS.find((one) => one === key.toLowerCase())
   if (own && named.tab !== undefined) {
@@ -251,7 +247,7 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
     const edit = frontMatterEdit(words, key, value)
     return edit ? words.slice(0, edit.from) + edit.insert + words.slice(edit.to) : words
   })
-  return done({ ...wrote, key, value, changed: wrote.edits > 0 })
+  return done({ ...wrote, key, value: value === null ? null : valueWritten(value), changed: wrote.edits > 0 })
 }
 export async function setTask(call: Call): Promise<AgentAnswer> {
   const sealed = await noteWriting(call)

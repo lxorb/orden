@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { readProperties } from './properties'
-import { listItems, typedItem, writeList, writeProperty, writtenList } from './property-edits'
+import { valueWritten } from './yaml'
+import { listItems, typedItem, writeList, writeProperty } from './property-edits'
 
 const NOTE = '---\ntitle: A note\ndone: false\ncount: 3\ntags: [one, two]\n---\n\nWords.\n'
 const applied = (source: string, edit: { from: number; to: number; insert: string } | null) =>
@@ -71,7 +72,7 @@ describe('a list', () => {
     [[1, 2.5, -3, true, false, null, 'one'], '[1, 2.5, -3, true, false, null, one]'],
     [['1', 'true', 'null', '~', ''], "['1', 'true', 'null', '~', '']"],
   ])('%j is %s', (items, words) => {
-    expect(writtenList(items)).toBe(words)
+    expect(valueWritten(items)).toBe(words)
   })
   test.each([
     [NOTE, 'tags', [], NOTE.replace('[one, two]', '[]')],
