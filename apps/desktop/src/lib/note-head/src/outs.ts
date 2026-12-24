@@ -1,12 +1,7 @@
 import { type ExportId, offeredBy } from '../../export-formats/src/api'
 
 const FIRST: readonly ExportId[] = ['pdf', 'md', 'html', 'docx', 'png']
-type Kind = 'note' | 'canvas' | 'pages' | 'none'
-export const exportKindFor = (kind: string): Kind =>
-  kind === 'note' || kind === 'canvas' || kind === 'pages' ? kind : 'none'
-export function outsFor(kind: string): { first: ExportId[]; rest: ExportId[] } {
-  const shape = exportKindFor(kind)
-  const offered: ExportId[] = offeredBy(shape).filter((id) => id !== 'copy')
-  const first = shape === 'note' ? FIRST.filter((id) => offered.includes(id)) : [...offered]
-  return { first, rest: offered.filter((id) => !first.includes(id)) }
+export function outsFor(kind: string): { first: readonly ExportId[]; rest: readonly ExportId[] } {
+  if (kind === 'note') return { first: FIRST, rest: offeredBy('note').filter((id) => !FIRST.includes(id)) }
+  return { first: kind === 'canvas' || kind === 'pages' ? offeredBy(kind) : [], rest: [] }
 }

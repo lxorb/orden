@@ -10,22 +10,19 @@
   import { settingsWindow, syncStore, workspaceView } from '@orden/contracts'
   import { account } from '../../accounts/src/api'
   import { InviteForm, LinkAccess, MemberRows } from '../../accounts-ui/src/api'
-  import { spaceHolding } from '../../platform/src/api'
+  import { nameOf, shownName, spaceHolding } from '../../platform/src/api'
   import { canShareItem, share, shareThisFile, syncedIds } from '../../sharing/src/api'
-  import { nameOf, shownName } from '../../platform/src/api'
   import Icon from './Icon.svelte'
 
   const { path }: { path: string } = $props()
   const space = $derived(spaceHolding(workspaceView().spaces, path))
   const root = $derived(space?.root ?? null)
   const starting = $derived(space !== null && account.syncable && !(syncStore()?.engineReady ?? true))
-  const remote = $derived(starting || root === null ? null : (syncStore()?.remoteIdFor(root) ?? null))
-  const synced = $derived(!starting && syncedIds(path) !== null)
   const may = $derived(!starting && canShareItem(path))
   let looked = $state(false)
   const who = $derived(looked ? share.who : null)
   const subnotes = $derived(who?.subnotes ?? 0)
-  const inherited = $derived(who?.inherited ?? [])
+  const anyone = $derived(who?.link?.mode === 'open')
   const ROLE_WORDS: Record<string, string> = { read: 'Can view', write: 'Can edit' }
   function openVia(id: string) {
     const at = syncStore()?.pathOf(id)
@@ -44,30 +41,31 @@
       return { icon: UserRound, title: 'Sign in to share', act }
     }
     if (starting) return { icon: RefreshCw, title: 'Checking sync' }
-    if (remote === null) {
+    if (root === null || !syncStore()?.remoteIdFor(root)) {
       const act = { word: 'Sync this space', run: () => settingsWindow().show('sync', root) }
       return { icon: CloudOff, title: 'Turn on sync to share', act }
     }
-    if (!synced) {
+    if (!syncedIds(path)) {
       return { icon: RefreshCw, title: 'This note has not synced yet', said: 'You can share it once it has.' }
     }
     if (may) return null
     return { icon: Lock, title: 'Only the owner and admins can share', said: 'Ask them to share this note.' }
   })
-  const anyone = $derived(who?.link?.mode === 'open')
-  function lookAt(note: string) {
-    const here = spaceHolding(workspaceView().spaces, note)
-    if (here) void share.look(here, note)
+  function look() {
+    if (space) void share.look(space, path)
+    looked = true
   }
   $effect(() => {
-    const note = path
-    if (root === null || !may) return
-    untrack(() => {
-      lookAt(note)
-      looked = true
-    })
+    if (may && root !== null && path) untrack(look)
   })
 </script>
+
+{#snippet given(name: string, role: string)}
+  <div class="via-person">
+    <span class="via-name">{name}</span>
+    <span class="via-role">{ROLE_WORDS[role] ?? ''}</span>
+  </div>
+{/snippet}
 
 {#if stop}
   <div class="empty" role={stop.act ? undefined : 'status'}>
@@ -83,28 +81,20 @@
     <p class="wrong">
       {share.error}
       {#if !share.who}
-        <button class="again" type="button" onclick={() => lookAt(path)} disabled={share.busy}>Try again</button>
+        <button class="again" type="button" onclick={look} disabled={share.busy}>Try again</button>
       {/if}
     </p>
   {/if}
   <InviteForm store={share} />
   <MemberRows store={share} manages />
-  {#each inherited as one (one.via.id)}
+  {#each who?.inherited ?? [] as { via, members, link } (via.id)}
     <div class="via">
-      <button class="via-head" type="button" onclick={() => openVia(one.via.id)}>
-        via {shownName(nameOf(one.via.path))}
-      </button>
-      {#each one.members as person, at (at)}
-        <div class="via-person">
-          <span class="via-name">{person.name ?? person.email ?? ''}</span>
-          <span class="via-role">{ROLE_WORDS[person.role] ?? ''}</span>
-        </div>
+      <button class="via-head" type="button" onclick={() => openVia(via.id)}>via {shownName(nameOf(via.path))}</button>
+      {#each members as person, at (at)}
+        {@render given(person.name ?? person.email ?? '', person.role)}
       {/each}
-      {#if one.link?.mode === 'open'}
-        <div class="via-person">
-          <span class="via-name">Anyone with the link</span>
-          <span class="via-role">{ROLE_WORDS[one.link.role] ?? ''}</span>
-        </div>
+      {#if link?.mode === 'open'}
+        {@render given('Anyone with the link', link.role)}
       {/if}
     </div>
   {/each}
@@ -170,22 +160,10 @@
     margin: var(--space-1) 0 0;
     font-size: var(--text-xs);
   }
-  .empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-4) var(--space-3) var(--space-2);
-  }
   .said {
     margin-top: calc(-1 * var(--space-2));
     color: var(--muted);
     font-size: var(--text-sm);
-  }
-  .title {
-    color: var(--text-strong);
-    font-size: var(--text-row);
-    font-weight: var(--weight-strong);
   }
   .again {
     margin-inline-start: var(--space-1);
@@ -196,11 +174,6 @@
     font: inherit;
     font-weight: var(--weight-strong);
     cursor: default;
-  }
-  .wrong {
-    margin: 0 0 var(--space-2);
-    color: var(--danger);
-    font-size: var(--text-sm);
   }
   .label {
     margin: var(--space-3) 0 var(--space-1);
