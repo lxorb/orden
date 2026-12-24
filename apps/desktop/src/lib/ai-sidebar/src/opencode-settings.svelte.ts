@@ -1,4 +1,4 @@
-import type { OpenCodeGroup, SettingField, SettingOption } from '@orden/contracts'
+import { type OpenCodeGroup, type SettingField, type SettingOption, unawaited } from '@orden/contracts'
 import { modes, type OpenCodeConfig } from '../../modes/src/api'
 import {
   type Agent,
@@ -14,9 +14,8 @@ import {
   reconfigureOpenCode,
   startOpenCode,
 } from '../../opencode-client/src/api'
-import { unawaited } from '@orden/contracts'
 import { untrack } from 'svelte'
-import { invoke, openExternal } from '../../platform/src/api'
+import { asRecord, invoke, isRecord, openExternal } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
 
 type Schema = Record<string, unknown>
@@ -122,11 +121,9 @@ const words = (key: string): string => {
 }
 function saidOf(error: unknown): string {
   if (error instanceof Error) return error.message
-  const detail = typeof error === 'object' && error !== null ? (error as { detail?: unknown }).detail : null
+  const { detail } = asRecord(error)
   return typeof detail === 'string' ? detail : String(error)
 }
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 class Settings {
   schema = $state.raw<Schema | null>(null)
   providers = $state.raw<Providers | null>(null)
@@ -149,35 +146,26 @@ class Settings {
       })
     })
   }
-  private async listen(): Promise<void> {
+  private async trying(work: () => Promise<void>): Promise<void> {
     this.wrong = null
-    try {
+    await work().catch((error: unknown) => (this.wrong = saidOf(error)))
+  }
+  private listen(): Promise<void> {
+    return this.trying(async () => {
       if ((await openCodeStatus()).state === 'off') await startOpenCode(modes.opencode, 'approve')
-      const [providers, methods, agents] = await Promise.all([
-        opencode.providers(),
-        opencode.authMethods(),
-        opencode.agents(),
-      ])
-      this.providers = providers
-      this.methods = methods
-      this.agents = agents
-    } catch (error) {
-      this.wrong = saidOf(error)
-    }
+      const read = await Promise.all([opencode.providers(), opencode.authMethods(), opencode.agents()])
+      ;[this.providers, this.methods, this.agents] = read
+    })
   }
   async lookKeys(): Promise<void> {
     this.keys = await invoke<string[]>('opencode_keys').catch(() => null)
   }
   private resolved(schema: unknown): Schema {
-    if (!isObject(schema)) return {}
-    const ref = schema.$ref
-    if (typeof ref === 'string') return this.resolved(this.schema?.[ref.split('/').at(-1) ?? ''])
-    return schema
+    const held = asRecord(schema)
+    return typeof held.$ref === 'string' ? this.resolved(this.schema?.[held.$ref.split('/').at(-1) ?? '']) : held
   }
   value(path: string): unknown {
-    let at: unknown = modes.opencode
-    for (const part of path.split('.')) at = isObject(at) ? at[part] : undefined
-    return at
+    return path.split('.').reduce<unknown>((at, part) => asRecord(at)[part], modes.opencode)
   }
   text(path: string): string {
     const held = this.value(path)
@@ -188,16 +176,14 @@ class Settings {
     const parts = path.split('.')
     let at = next
     for (const part of parts.slice(0, -1)) {
-      if (!isObject(at[part])) at[part] = {}
-      at = at[part] as Record<string, unknown>
+      const inside = asRecord(at[part])
+      at[part] = inside
+      at = inside
     }
     const last = parts.at(-1) ?? path
     if (value === undefined || value === '') Reflect.deleteProperty(at, last)
     else at[last] = value
-    this.save(next)
-  }
-  private save(next: OpenCodeConfig): void {
-    modes.set('opencode', next)
+    modes.set('opencode', next as OpenCodeConfig)
     void reconfigureOpenCode(modes.opencode).catch(() => undefined)
   }
   private field(path: string, schema: Schema): SettingField | null {
@@ -229,7 +215,7 @@ class Settings {
       return { ...common, kind: 'text', placeholder: 'Not set', get, set: (value) => set(value.trim()) }
     const either = Array.isArray(schema.anyOf) ? schema.anyOf.map((one) => this.resolved(one)) : []
     if (!either.some((one) => one.type === 'boolean') || !either.some((one) => one.type === 'object')) return null
-    const own = () => (isObject(this.value(path)) ? this.value(path) : null)
+    const own = () => (isRecord(this.value(path)) ? this.value(path) : null)
     return {
       ...common,
       kind: 'switch',
@@ -243,22 +229,17 @@ class Settings {
     return (schema.enum as string[]).map((one) => ({ value: one, label: words(one) }))
   }
   private drawn(): { group: OpenCodeGroup; field: SettingField }[] {
-    const config = this.resolved(this.schema?.Config)
-    const out: { group: OpenCodeGroup; field: SettingField }[] = []
-    const properties = isObject(config.properties) ? config.properties : {}
-    for (const [key, raw] of Object.entries(properties)) {
-      if (HIDDEN.has(key)) continue
+    const properties = Object.entries(asRecord(this.resolved(this.schema?.Config).properties))
+    const paths = properties.flatMap(([key, raw]): [string, Schema][] => {
+      if (HIDDEN.has(key)) return []
       const schema = this.resolved(raw)
-      const nested = isObject(schema.properties) && schema.type === 'object' ? schema.properties : null
-      const paths: [string, Schema][] = nested
-        ? Object.entries(nested).map(([name, one]): [string, Schema] => [`${key}.${name}`, this.resolved(one)])
-        : [[key, schema]]
-      for (const [path, one] of paths) {
-        const field = this.field(path, one)
-        if (field) out.push({ group: KNOWN[path]?.group ?? 'More', field })
-      }
-    }
-    return out
+      if (schema.type !== 'object' || !isRecord(schema.properties)) return [[key, schema]]
+      return Object.entries(schema.properties).map(([name, one]) => [`${key}.${name}`, this.resolved(one)])
+    })
+    return paths.flatMap(([path, schema]) => {
+      const field = this.field(path, schema)
+      return field ? [{ group: KNOWN[path]?.group ?? 'More', field }] : []
+    })
   }
   private engineFields(): SettingField[] {
     return [
@@ -323,47 +304,41 @@ class Settings {
       })),
     ]
   }
-  private oauthOf(provider: string): number | null {
-    const at = (this.methods[provider] ?? []).findIndex((one) => one.type === 'oauth')
-    return at === -1 ? null : at
+  private oauthOf(provider: string): { at: number; label: string } | null {
+    const methods = this.methods[provider] ?? []
+    const at = methods.findIndex((one) => one.type === 'oauth')
+    const label = methods[at]?.label
+    return label === undefined ? null : { at, label }
   }
-  async chooseFor(provider: string, label: string): Promise<void> {
-    const method = this.oauthOf(provider)
-    const oauth = method !== null
-    const via = method === null ? label : (this.methods[provider]?.[method]?.label ?? label)
+  private async chooseFor(provider: string, label: string): Promise<void> {
+    const oauth = this.oauthOf(provider)
     const keyed = this.keys?.includes(provider) ?? false
     const options = [
-      ...(oauth ? [{ id: 'oauth', label: `Sign in with ${via}`, primary: true }] : []),
+      ...(oauth ? [{ id: 'oauth', label: `Sign in with ${oauth.label}`, primary: true }] : []),
       ...(this.keys === null ? [] : [{ id: 'key', label: keyed ? 'Change the API key' : 'Use an API key' }]),
       ...(keyed ? [{ id: 'remove', label: 'Remove the API key', danger: true }] : []),
     ]
     const chosen = options.length === 1 ? options[0]?.id : await prompt.choose({ title: label, options })
-    if (chosen === 'oauth') await this.signIn(provider)
-    else if (chosen === 'key') await this.keyFor(provider, label)
-    else if (chosen === 'remove') await this.keyed(provider, null)
+    if (chosen === 'oauth' && oauth) await this.signIn(provider, oauth.at)
+    else if (chosen === 'remove') await this.keyed(() => invoke('opencode_key_remove', { provider }))
+    else if (chosen === 'key') {
+      const said = await prompt.ask({ title: `${label} API key`, placeholder: 'Paste the key', confirmLabel: 'Save' })
+      const key = said?.trim()
+      if (key) await this.keyed(() => invoke('opencode_key_set', { provider, key }))
+    }
   }
-  private async keyFor(provider: string, label: string): Promise<void> {
-    const key = await prompt.ask({ title: `${label} API key`, placeholder: 'Paste the key', confirmLabel: 'Save' })
-    if (key?.trim()) await this.keyed(provider, key.trim())
-  }
-  private async keyed(provider: string, key: string | null): Promise<void> {
-    this.wrong = null
-    try {
-      if (key === null) await invoke('opencode_key_remove', { provider })
-      else await invoke('opencode_key_set', { provider, key })
+  private keyed(change: () => Promise<unknown>): Promise<void> {
+    return this.trying(async () => {
+      await change()
       await this.lookKeys()
       await reconfigureOpenCode(modes.opencode)
       this.providers = await opencode.providers()
-    } catch (error) {
-      this.wrong = saidOf(error)
-    }
+    })
   }
-  async signIn(provider: string): Promise<void> {
-    const method = this.oauthOf(provider)
-    if (method === null || this.waiting) return
+  private async signIn(provider: string, method: number): Promise<void> {
+    if (this.waiting) return
     this.waiting = provider
-    this.wrong = null
-    try {
+    await this.trying(async () => {
       const asked = await opencode.authorize(provider, method)
       unawaited(openExternal(asked.url))
       if (asked.method === 'code') {
@@ -373,11 +348,8 @@ class Settings {
         await opencode.authorized(provider, method)
       }
       this.providers = await opencode.providers()
-    } catch (error) {
-      this.wrong = saidOf(error)
-    } finally {
-      this.waiting = null
-    }
+    })
+    this.waiting = null
   }
   private modelOptions(): SettingOption[] {
     const providers = this.providers
@@ -428,16 +400,14 @@ class Settings {
       },
     ]
   }
-  fieldsIn(group: OpenCodeGroup): () => readonly SettingField[] {
-    return () => {
-      if (group === '') return this.engineFields()
-      if (group === 'Providers') return this.providerFields()
-      if (group === 'Models') return this.modelFields()
-      return this.drawn()
-        .filter((one) => one.group === group)
-        .map((one) => one.field)
-    }
+  fieldsIn(group: OpenCodeGroup): readonly SettingField[] {
+    if (group === '') return this.engineFields()
+    if (group === 'Providers') return this.providerFields()
+    if (group === 'Models') return this.modelFields()
+    return this.drawn()
+      .filter((one) => one.group === group)
+      .map((one) => one.field)
   }
 }
 const settings = new Settings()
-export const fieldsIn = (group: OpenCodeGroup) => settings.fieldsIn(group)
+export const fieldsIn = (group: OpenCodeGroup) => () => settings.fieldsIn(group)
