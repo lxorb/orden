@@ -1,10 +1,9 @@
-import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { readingFrame, receive, syncStep1, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { Disk } from '../../../../test/disk'
-import { endLife, firstStart } from '../../../../test/window-lives'
+import { endLife, firstStart, nothingKept } from '../../../../test/window-lives'
 
 class Line {
   static readonly OPEN = 1
@@ -48,8 +47,7 @@ beforeEach(async () => {
   await ended()
   disk.reset()
   disk.folders.add('/spaces/Work')
-  localStorage.clear()
-  vi.stubGlobal('indexedDB', new IDBFactory())
+  nothingKept()
 })
 async function launch() {
   await ended()
