@@ -1,5 +1,6 @@
 import { ChangeSet, type Heard, Text } from '@orden/editor'
-import { fold } from '@orden/rooms/fold'
+import { edits } from '@orden/rooms/diff'
+import type { Replacement } from './edits'
 
 type ChangeDesc = ChangeSet['desc']
 interface Range {
@@ -29,8 +30,17 @@ export interface Edits {
 }
 export const NONE: Edits = { steps: [], taken: [] }
 export const ropeOf = (words: string): Text => Text.of(words.split('\n'))
+export const rewritten = (was: string, now: string): Replacement[] => [...edits(was, now, 'semantic')]
 export function difference(was: string, now: string): ChangeSet {
-  return ChangeSet.of(fold(was, now) ?? [], was.length)
+  return ChangeSet.of(rewritten(was, now), was.length)
+}
+export function finer(before: Text, changes: ChangeSet): ChangeSet {
+  const fine: Replacement[] = []
+  changes.iterChanges((at, to, _from, _to, inserted) => {
+    for (const { from, to: until, insert } of rewritten(before.sliceString(at, to), inserted.toString()))
+      fine.push({ from: at + from, to: at + until, insert })
+  })
+  return ChangeSet.of(fine, before.length)
 }
 export const together = (gone: readonly Gone[], length: number): ChangeSet =>
   gone.reduce((all, one) => all.compose(one.forward), ChangeSet.empty(length))
@@ -136,7 +146,7 @@ export function next(edits: Edits, { changes, before, marks }: Pick<Heard, 'chan
     const taken = [...takenThrough(edits.taken, changes.desc), { token: null, gone }]
     return { steps: carried({ steps: went.steps, taken: [] }, rest.desc).steps, taken }
   }
-  if (!first) return carried(edits, changes.desc)
+  if (!first) return carried(edits, finer(before, changes).desc)
   const held = edits.taken.find((one) => one.gone.some(({ id }) => id === first.id))
   const gone = held?.gone ?? [{ id: first.id, forward: changes }]
   const rest = difference(together(gone, before.length).apply(before).toString(), changes.apply(before).toString())

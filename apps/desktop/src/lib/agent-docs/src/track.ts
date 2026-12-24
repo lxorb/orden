@@ -1,7 +1,7 @@
 import { ChangeSet, type Heard, type Text } from '@orden/editor'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Replacement } from './edits'
-import { carried, difference, type Edits, next, NONE, ropeOf, type Span, together, withdrawn } from './steps'
+import { carried, difference, type Edits, finer, next, NONE, ropeOf, type Span, together, withdrawn } from './steps'
 
 let minted = 0
 interface Made {
@@ -64,7 +64,8 @@ export class Track {
     this.leftAt(words)
     if (open) this.at = { note: open, stop: open.live.listen((heard) => this.heard(heard)) }
     if (says === null) return
-    this.put(carried(this.edits, (open?.live.since(says) ?? difference(says, words.toString())).desc))
+    const since = open?.live.since(says)
+    this.put(carried(this.edits, (since ? finer(ropeOf(says), since) : difference(says, words.toString())).desc))
   }
   letGo() {
     this.leftAt(this.words)
