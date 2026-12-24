@@ -49,19 +49,22 @@ test('every question gets an answer, its own or none, whatever becomes of the wo
   expect(await none.ask({})).toBeNull()
 })
 test('a worker answers every question it is asked, one it fails at with nothing', async () => {
-  class ImageBitmap {}
-  vi.stubGlobal('ImageBitmap', ImageBitmap)
+  vi.stubGlobal('ImageBitmap', Blob)
   const page = {} as Worker
   const inside = {
     onmessage: null as Away['onmessage'],
-    postMessage: (data: object) => page.onmessage?.({ data } as MessageEvent),
+    postMessage: (data: object) => {
+      page.onmessage?.({ data } as MessageEvent)
+    },
   }
   vi.stubGlobal('self', inside)
   answering(({ n }: { n: number }) => {
     if (n > 1) throw new Error('too many')
     return Promise.resolve(n + 1)
   })
-  page.postMessage = (data: object) => void queueMicrotask(() => inside.onmessage?.({ data }))
+  page.postMessage = (data: object) => {
+    queueMicrotask(() => inside.onmessage?.({ data }))
+  }
   const asking = new Asking<number>(() => page)
   expect(await Promise.all([asking.ask({ n: 1 }), asking.ask({ n: 2 })])).toEqual([2, null])
 })
