@@ -1,4 +1,4 @@
-import { mayLeaveShared, sharedWithYou } from '../../sharing/src/api'
+import { canWriteAt, mayLeaveShared, sharedWithYou } from '../../sharing/src/api'
 import { untrack } from 'svelte'
 import { type Confirming, modes, noteId } from '../../modes/src/api'
 import {
@@ -8,6 +8,7 @@ import {
   type Read,
   chatsEnding,
   providePort,
+  sayNotice,
   surfaceLoad,
   syncStore,
   tabKindLoaded,
@@ -1416,10 +1417,18 @@ class Workspace {
     tab.reading = !tab.reading
     this.scheduleSession()
   }
-  openBlank(name = UNTITLED, doc = '', home: string | null = this.activeSpaceId) {
+  openBlank(name = UNTITLED, doc = '', home: string | null = this.activeSpaceId): boolean {
+    if (!doc && !this.takesBlanks()) return false
     const note = this.document({ kind: 'note', path: null, name, text: doc, dirty: !!doc, home })
     this.add(new Tab(note, this.panes.focusedId))
     if (doc) void this.placeAtHome(note)
+    return true
+  }
+  private takesBlanks(): boolean {
+    const root = this.activeSpace?.root
+    if (!root || canWriteAt(root)) return true
+    sayNotice(SHARED_TO_READ)
+    return false
   }
   private async placeAtHome(note: NoteDoc): Promise<void> {
     await this.saving.place(note, this.draftHome(note.home), draftFile(note)).catch((error: unknown) => {
@@ -1427,10 +1436,10 @@ class Workspace {
     })
   }
   async newCanvas() {
-    this.openUnsaved('canvas', await BLANK.canvas())
+    if (this.takesBlanks()) this.openUnsaved('canvas', await BLANK.canvas())
   }
   async newPages() {
-    this.openUnsaved('pages', await BLANK.pages())
+    if (this.takesBlanks()) this.openUnsaved('pages', await BLANK.pages())
   }
   openUnsaved(
     kind: 'note' | 'canvas' | 'pages' | 'terminal' | 'explorer' | 'pass' | 'time' | 'settings' | 'import',
