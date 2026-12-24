@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
+import type { OpsResponse } from '@orden/sync-core'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { previewPublished, servePublished } from '../src/sync-server-blog/src/api'
 import { PAGE_CSS_PATH } from '../src/sync-server-blog/src/style'
-import { call, file, signIn, testEnv, type TestEnv } from './harness'
+import { call, file, joined, signIn, testEnv, type TestEnv } from './harness'
+import { live } from './sync2'
 
 let env: TestEnv
 let token: string
@@ -231,6 +233,37 @@ describe('what a published note embeds', () => {
     expect((await call(env, `/i/${picture.hash}.png`)).status).toBe(404)
     expect((await call(env, `/i/${picture.hash}.png`, { token })).status).toBe(200)
   })
+})
+test('a published note shows the picture kept beside it in a folder, and none that a guest of the note names', async () => {
+  live(env)
+  await call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })
+  const kept = async (seed: number, folder: string) => {
+    const { hash, bytes } = file(64, seed)
+    const headers = { 'content-type': 'image/png' }
+    await call(env, `/v2/blobs/${hash}?space=${space}`, { method: 'PUT', token, raw: bytes, headers })
+    const name = `${hash.slice(0, 16)}.png`
+    const ops = [
+      { op: `1-${folder}`, t: 'mkdir', id: folder, parent: null, name: folder, seen: 0 },
+      { op: `2-${folder}`, t: 'create', id: name, kind: 'file', parent: folder, name, hash, seen: 0 },
+    ]
+    const made = await call<OpsResponse>(env, `/v2/spaces/${space}/ops`, { token, body: { ops } })
+    expect(made.json.results, made.text).toMatchObject([{ ok: true }, { ok: true }])
+    return { hash, name }
+  }
+  const beside = await kept(1, 'assets')
+  const other = await kept(2, 'other')
+  const words = `![](assets/${beside.name})\n\n![[${beside.name}]]\n`
+  const note = await addNote('Trip.md', words)
+  publish(note, 'trip-a1')
+  const guest = await joined(env, token, space, 'friend@example.com', 'write', { item: note })
+  const body = { content: `${words}\n![[${other.name}]]\n`, baseVersion: 1 }
+  const put = await call(env, `/v1/notes/${note}`, { method: 'PUT', token: guest, body })
+  expect(put.status, put.text).toBe(200)
+  const page = await open('/p/trip-a1')
+  expect(page.text.match(new RegExp(`src="/i/${beside.hash}.png"`, 'g'))).toHaveLength(2)
+  expect((await call(env, `/i/${beside.hash}.png`)).status).toBe(200)
+  expect(page.text).not.toContain(other.hash)
+  expect((await call(env, `/i/${other.hash}.png`)).status).toBe(404)
 })
 describe('a published canvas and notebook', () => {
   test('a canvas is its drawing, read only', async () => {
