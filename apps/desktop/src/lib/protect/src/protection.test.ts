@@ -307,10 +307,20 @@ describe('another account signed in on this device', () => {
     who = null
     expect(protection.password).toBeNull()
   })
-  test('keeps the password this device held before passwords were kept per account', () => {
-    localStorage.setItem('orden:protect-password', JSON.stringify(FIRST))
-    localStorage.setItem('orden:protect-password-account', 'a')
+  test('takes over at the start the password this device held before passwords were kept per account', () => {
+    const [old, whose] = ['orden:protect-password', 'orden:protect-password-account']
+    localStorage.setItem(old, JSON.stringify(FIRST))
+    localStorage.setItem(whose, 'a')
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('full')
+    })
     expect(new Protection(() => 'a').password?.hash).toBe('Zmlyc3Q=')
-    expect(new Protection(() => 'b').password).toBeNull()
+    full.mockRestore()
+    expect([localStorage.getItem(old), localStorage.getItem(whose)]).toEqual([JSON.stringify(FIRST), 'a'])
+    for (let start = 0; start < 2; start++) {
+      expect(new Protection(() => 'a').password?.hash).toBe('Zmlyc3Q=')
+      expect(new Protection(() => 'b').password).toBeNull()
+      expect([localStorage.getItem(old), localStorage.getItem(whose)]).toEqual([null, null])
+    }
   })
 })

@@ -581,6 +581,9 @@ export async function webInvoke<T>(command: string, args: Record<string, unknown
   if (command in UNSUPPORTED) return UNSUPPORTED[command] as T
   throw new Error(`${command} is not available in the browser`)
 }
+export async function carryScratchpad(): Promise<void> {
+  if (await rowsAt(FORMER_SCRATCHPAD).holds(FORMER_SCRATCHPAD)) await webInvoke('scratchpad_path')
+}
 export async function seed(first?: () => void): Promise<boolean> {
   if (await wasSeeded()) return false
   const rows = rowsAt(WELCOME_PATH)

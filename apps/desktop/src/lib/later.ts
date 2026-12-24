@@ -3,12 +3,20 @@ import { retireChats } from './accounts/src/api'
 import { writer } from './documents/src/api'
 import { eachInTurn, type Step, startup, type Stops } from './launch/src/api'
 import { noteParts } from './note-parts'
-import { isDesktop, log, platform } from './platform/src/api'
-import { convertAll, keepWorking } from './web-backend/src/api'
+import { isDesktop, isNative, log, platform } from './platform/src/api'
+import { carryScratchpad, carrySyncStores, convertAll, keepWorking } from './web-backend/src/api'
 import { oneWindow } from './web-tab/src/api'
 import { blankTabs, featureGates, outsideHearing, workspace } from './workspace/src/api'
 
 const reporting = !import.meta.env.DEV && !__DRIVEABLE__
+const FORMER: readonly Step[] = [
+  ...(__AI__ && isDesktop
+    ? [['former keyring name', async () => (await import('./ai-providers/src/api')).carryKeys()] as const]
+    : []),
+  ...(isNative
+    ? []
+    : [['former sync stores', carrySyncStores] as const, ['former scratchpad', carryScratchpad] as const]),
+]
 export function startLater(stops: Stops): void {
   void untilLoaded(() => import('./sync-client/src/api')).then(({ connect }) => {
     connect()
@@ -69,6 +77,7 @@ function startRight(stops: Stops): void {
   void untilLoaded(blankTabs)
   void untilLoaded(() => import('./overview/src/api').then((one) => one.wakeFaces()))
   void untilLoaded(() => import('./auto-tidy/src/api')).then((one) => stops.keep(one.startAutoTidy()))
+  void eachInTurn(FORMER)
   if (!isDesktop) return
   const heard: Step[] =
     __ORDEN_APP__ === 'orden' && platform() === 'macos'

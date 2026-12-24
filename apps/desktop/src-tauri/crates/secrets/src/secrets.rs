@@ -8,7 +8,7 @@ mod store {
     use tauri::AppHandle;
 
     use super::file;
-    use crate::former_keyring::{carried, FORMER_SERVICE};
+    use crate::former_keyring::{carried, Carried, FORMER_SERVICE};
 
     fn entry(service: &str, account: &str) -> Result<Entry, Error> {
         Entry::new(service, account)
@@ -26,13 +26,19 @@ mod store {
             Err(error) => Err(error),
         }
     }
-    fn kept(app: &AppHandle, account: &str) -> Result<Option<String>, Error> {
-        let done = carried(
+    fn moved(account: &str) -> Result<Carried, Error> {
+        carried(
             super::SERVICE,
             |service| read(service, account),
             |service, secret| entry(service, account)?.set_password(secret),
             |service| forget(service, account),
-        )?;
+        )
+    }
+    pub fn carry(account: &str) -> Result<(), String> {
+        moved(account).map_err(|error| error.to_string())?.trouble.map_or(Ok(()), Err)
+    }
+    fn kept(app: &AppHandle, account: &str) -> Result<Option<String>, Error> {
+        let done = moved(account)?;
         if let Some(trouble) = done.trouble {
             orden_base::logs::say(
                 app,
@@ -96,6 +102,9 @@ mod store {
 #[cfg(target_os = "macos")]
 mod store {
     pub use super::file::{delete, get, set};
+    pub fn carry(_account: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
 mod file {
     use std::path::Path;
@@ -199,6 +208,31 @@ pub fn secret_forget(app: AppHandle, name: String) -> Result<(), String> {
     delete(&app, &filed(&name, &app.config().identifier)?)
 }
 #[tauri::command(async)]
+pub fn secrets_carry(app: AppHandle, names: Vec<String>) -> Result<(), String> {
+    each_carried(&names, &app.config().identifier, store::carry)
+}
+fn each_carried(
+    names: &[String],
+    identifier: &str,
+    carry: impl Fn(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    let stayed: Vec<String> = names
+        .iter()
+        .filter_map(|name| {
+            let account = match name.as_str() {
+                "chatgpt/refresh" => Ok("chatgpt.refresh".to_owned()),
+                _ => filed(name, identifier),
+            };
+            account.and_then(|one| carry(&one)).err().map(|why| format!("{name}: {why}"))
+        })
+        .collect();
+    if stayed.is_empty() {
+        Ok(())
+    } else {
+        Err(stayed.join(", "))
+    }
+}
+#[tauri::command(async)]
 pub fn secret_copies_forget(app: AppHandle) -> Result<(), String> {
     SECRETS.forget_copies(&orden_base::paths::data_dir(&app)?)
 }
@@ -299,6 +333,23 @@ mod tests {
             Ok("openai@so.orden.Orden.probe.x")
         );
         assert!(filed("a b", "so.orden.Orden").is_err());
+    }
+    #[test]
+    fn every_name_is_carried_though_one_before_it_stays() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let carry = |account: &str| {
+            asked.borrow_mut().push(account.to_owned());
+            if account == "openai" {
+                Err("locked".to_owned())
+            } else {
+                Ok(())
+            }
+        };
+        let names = ["openai", "a b", "chatgpt/refresh", "gemini"].map(str::to_owned);
+        let stayed = super::each_carried(&names, "so.orden.Orden", carry).unwrap_err();
+        assert!(stayed.starts_with("openai: locked, a b: "), "{stayed}");
+        assert_eq!(*asked.borrow(), ["openai", "chatgpt.refresh", "gemini"]);
+        assert_eq!(super::each_carried(&names[2..], "so.orden.Orden", carry), Ok(()));
     }
     #[test]
     fn a_withheld_secret_is_named_so_the_page_cannot_ask_for_it() {

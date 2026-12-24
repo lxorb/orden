@@ -26,6 +26,8 @@ export const seed = async (first?: () => void) => (await commands()).seed(first)
 export const webMeta = async (): Promise<Pick<typeof meta, 'get' | 'change'>> =>
   __WEB_BACKEND__ ? (await import('./web/store')).meta : absent()
 export const carriedName = async (to: string) => (await carry()).carriedName(to)
+export const carryScratchpad = async () => (await commands()).carryScratchpad()
+export const carrySyncStores = async () => (await carry()).carrySyncStores()
 export const formerDatabase = async (to: string) => (await carry()).formerDatabase(to)
 export const searchInWorker = async (...asked: Parameters<typeof Client.searchInWorker>) =>
   (await client()).searchInWorker(...asked)

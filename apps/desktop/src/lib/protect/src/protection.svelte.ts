@@ -105,7 +105,13 @@ export class Protection {
   private revision = $state(0)
   private readonly keptSpaces = new Kept(STORAGE_KEY, spacesIn, { heard: () => this.revision++ })
   private readonly keptPasswords = new Kept(PASSWORDS_KEY, passwordsIn)
-  constructor(private readonly who: () => string | null = signedInAs) {}
+  constructor(private readonly who: () => string | null = signedInAs) {
+    if (storedText(PASSWORD_KEY) === null) return
+    this.keptPasswords.change((all) => all)
+    if (storedText(PASSWORDS_KEY) === null) return
+    forget(PASSWORD_KEY)
+    forget(OWNER_KEY)
+  }
   private get spaces(): Spaces {
     return this.keptSpaces.value
   }
@@ -179,7 +185,7 @@ export class Protection {
   setPassword(hashed: Hashed | null): void {
     const me = this.me
     const at = Date.now()
-    this.keepPasswords((all) => withOrWithout(all, me, hashed && { ...hashed, at }))
+    this.keptPasswords.change((all) => withOrWithout(all, me, hashed && { ...hashed, at }))
     if (hashed && me !== DEVICE)
       void synced()
         .then((one) => one.pushPassword())
@@ -189,7 +195,7 @@ export class Protection {
     this.ownedBy(accountId)
     const newer = (one: Hashed, other: Hashed | null | undefined) => !other || (one.at ?? 0) > (other.at ?? 0)
     if (theirs) {
-      this.keepPasswords((all) => {
+      this.keptPasswords.change((all) => {
         const mine = all[accountId]
         return mine && newer(mine, theirs) ? all : { ...all, [accountId]: theirs }
       })
@@ -198,15 +204,10 @@ export class Protection {
     return mine !== undefined && newer(mine, theirs)
   }
   ownedBy(accountId: string): void {
-    this.keepPasswords((all) => {
+    this.keptPasswords.change((all) => {
       const unowned = all[DEVICE]
       return unowned && accountId !== DEVICE ? { [accountId]: unowned, ...without(all, DEVICE) } : all
     })
-  }
-  private keepPasswords(make: (all: Record<string, Hashed>) => Record<string, Hashed>): void {
-    this.keptPasswords.change(make)
-    forget(PASSWORD_KEY)
-    forget(OWNER_KEY)
   }
   adopt(root: string, space: string, accountId: string, theirs: Ways, sent?: Ways): boolean {
     let owed = false

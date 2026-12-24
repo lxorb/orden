@@ -265,6 +265,7 @@ export const ELSEWHERE: readonly string[] = [
   'secret_forget',
   'secret_read',
   'secret_write',
+  'secrets_carry',
   'set_frame',
   'settle_outside',
   'shortcuts_added',

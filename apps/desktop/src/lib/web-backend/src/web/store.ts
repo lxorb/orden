@@ -55,11 +55,9 @@ export interface StatRow {
 }
 export type Learnt = Required<Omit<StatRow, 'created'>>
 let open: Promise<IDBDatabase> | null = null
-let named: Promise<string> | null = null
 function database(): Promise<IDBDatabase> {
   if (open) return open
-  named ??= carriedName(NAME)
-  const opening: Promise<IDBDatabase> = named.then((name) => opened(opening, name))
+  const opening: Promise<IDBDatabase> = carriedName(NAME).then((name) => opened(opening, name))
   open = opening
   return opening
 }

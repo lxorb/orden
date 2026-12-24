@@ -53,7 +53,7 @@ function loginsFor(accounts: Accounts, held: (one: Entry) => string | undefined)
       .map((one) => [one.id, login(one)]),
   )
 }
-const EARLIER = 'chatgpt/refresh'
+export const EARLIER = 'chatgpt/refresh'
 const earlierLoose = isDesktop ? [EARLIER] : []
 const earlierLogins = (accounts: Accounts) =>
   loginsFor(accounts, ({ id, kind }) => (kind === 'chatgpt' ? EARLIER : `${String(kind)}/${id}`))

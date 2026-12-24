@@ -5,17 +5,16 @@ import { log } from '../../../platform/src/api'
 export { formerDatabase }
 export const FORMER_NAME = FORMER_DATABASE
 export const carriedName = (to: string): Promise<string> => databaseName(formerDatabase(to), to)
+export async function carrySyncStores(): Promise<void> {
+  for (const { name = '' } of await indexedDB.databases())
+    if (name.startsWith(`${FORMER_NAME}-sync:`)) await carriedName(name.replace(FORMER_NAME, 'orden'))
+}
 const ANSWERED_WITHIN = 400
 const me = crypto.randomUUID()
 type Heard = 'nobody' | 'older' | 'staying'
-const alive = new Map<string, Promise<Heard>>()
+const named = new Map<string, Promise<string>>()
 const staying = new Set<string>()
 let answering: BroadcastChannel | null = null
-function formerTabOpen(channel: string, from: string): Promise<Heard> {
-  const asked = alive.get(from) ?? askedFormer(channel, from)
-  alive.set(from, asked)
-  return asked
-}
 function askedFormer(channel: string, from: string): Promise<Heard> {
   if (typeof BroadcastChannel !== 'function') return Promise.resolve('nobody')
   return new Promise((resolve) => {
@@ -37,12 +36,16 @@ function askedFormer(channel: string, from: string): Promise<Heard> {
     line.postMessage({ kind: 'hello', from: me })
   })
 }
-export async function databaseName(from: string, to: string, former = FORMER_NAME): Promise<string> {
+export function databaseName(from: string, to: string, former = FORMER_NAME): Promise<string> {
+  const name = named.get(from) ?? nameNow(from, to, former)
+  named.set(from, name)
+  return name
+}
+async function nameNow(from: string, to: string, former: string): Promise<string> {
   if (from === to || typeof indexedDB === 'undefined') return to
   if (!(await existing(from).then(closed))) return to
-  if (staying.has(from)) return from
   const channel = `${former}:windows`
-  const heard = await formerTabOpen(channel, from)
+  const heard = await askedFormer(channel, from)
   if (heard !== 'nobody') {
     if (heard === 'older' && (await existing(to).then(closed))) return to
     answerAs(channel, from)

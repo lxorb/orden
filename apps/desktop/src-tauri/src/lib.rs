@@ -291,6 +291,7 @@ macro_rules! desktop_commands {
             orden_secrets::secrets::secret_forget,
             orden_secrets::secrets::secret_read,
             orden_secrets::secrets::secret_write,
+            orden_secrets::secrets::secrets_carry,
             orden_pty::terminal::terminal_shells,
             orden_pty::terminal::pty_spawn,
             orden_pty::terminal::pty_write,

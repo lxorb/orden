@@ -8,7 +8,7 @@ import { indexed } from '@orden/scan/indexed'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { forgetSeedStore, rememberSeedIn, seedSpaceRoot } from '../../../seeded/src/api'
 import { openerFor } from '../../../workspace/src/openers'
-import { MOST_NOTE_BYTES, seed, TOO_LARGE, webInvoke } from './commands'
+import { carryScratchpad, MOST_NOTE_BYTES, seed, TOO_LARGE, webInvoke } from './commands'
 import { SCANNED_AT_ONCE } from './listing'
 import { rowsAt } from './store'
 
@@ -709,6 +709,12 @@ test('the scratchpad brings the words written under the old name, never over one
   await webInvoke('scratchpad_path')
   expect(await held()).toEqual({ [now]: 'kept words', [former]: 'older words' })
   for (const path of [now, former]) await webInvoke('delete_note', { path })
+  await carryScratchpad()
+  expect(await held()).toEqual({})
   await webInvoke('scratchpad_path')
   expect(await held()).toEqual({ [now]: '' })
+  await webInvoke('delete_note', { path: now })
+  await write(former, 'never opened')
+  await carryScratchpad()
+  expect(await held()).toEqual({ [now]: 'never opened' })
 })
