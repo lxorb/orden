@@ -23,7 +23,8 @@ export function makeable(term: string, taken: ReadonlySet<string>): Row | null {
 export function withOffers(found: readonly Row[], term: string, web: boolean, make: Row | null): Row[] {
   const url = web ? typedAddress(term) : null
   const there = url && visitKey(url)
-  const goes = found.some((row) => (row.kind === 'tab' ? row.tab.url : row.kind === 'page' && row.url) === there)
+  const goes =
+    !!there && found.some((row) => (row.kind === 'tab' ? row.tab.url : row.kind === 'page' && row.url) === there)
   const address: Row[] =
     url && !goes ? [{ name: 'address', key: null, kind: 'address', label: shownAddress(url), file: 'web', url }] : []
   const written = /^(https?:\/\/|www\.)/i.test(term)
