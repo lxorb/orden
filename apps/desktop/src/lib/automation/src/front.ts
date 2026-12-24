@@ -1,55 +1,50 @@
-export const NOTE_WRITES = new Set([
-  'ai-block',
-  'convert-syntax',
-  'extract-selection',
-  'merge-into',
-  'page-break',
-  'picture',
-  'reformat',
-  'save',
-  'split-at-caret',
+import type { AgentScope } from '@orden/contracts'
+import type { protection } from '../../protect/src/api'
+import type { workspace } from '../../workspace/src/api'
+
+export interface Touched {
+  scope: AgentScope
+  front?: true
+  space?: true
+  everywhere?: true
+}
+const WORDS: Touched = { scope: 'notes.write', front: true }
+const PLACE: Touched = { scope: 'tree', front: true }
+const UNDOING: Touched = { scope: 'tree', space: true, everywhere: true }
+const TOUCHED = new Map<string, Touched>([
+  ['ai-block', WORDS],
+  ['convert-syntax', WORDS],
+  ['extract-selection', WORDS],
+  ['merge-into', WORDS],
+  ['page-break', WORDS],
+  ['picture', WORDS],
+  ['reformat', WORDS],
+  ['save', WORDS],
+  ['split-at-caret', WORDS],
+  ['archive', PLACE],
+  ['move-note', PLACE],
+  ['move-to-space', PLACE],
+  ['rename', PLACE],
+  ['convert-website-notes', { scope: 'tree', space: true }],
+  ['redo-file', UNDOING],
+  ['undo-file', UNDOING],
 ])
-export const NOTE_TREE = new Set([
-  'archive',
-  'convert-website-notes',
-  'move-note',
-  'move-to-space',
-  'redo-file',
-  'rename',
-  'undo-file',
-])
-const ACROSS_SPACE = new Set(['convert-website-notes', 'redo-file', 'undo-file'])
-const UNDOES = new Set(['redo-file', 'undo-file'])
-export function undoes(id: string): boolean {
-  return UNDOES.has(id)
+export const isExport = (id: string): boolean => id.startsWith('export-')
+export function touchedBy(id: string): Touched | null {
+  if (isExport(id)) return { scope: 'notes.read', front: true, space: true }
+  return TOUCHED.get(id) ?? (/^(edit|format|paragraph)\./.test(id) ? WORDS : null)
 }
-export function isExport(id: string): boolean {
-  return id.startsWith('export-')
-}
-function actsOnFrontNote(id: string): boolean {
-  return (
-    isExport(id) ||
-    NOTE_WRITES.has(id) ||
-    (NOTE_TREE.has(id) && !ACROSS_SPACE.has(id)) ||
-    /^(edit|format|paragraph)\./.test(id)
-  )
-}
-function actsAcrossSpace(id: string): boolean {
-  return isExport(id) || ACROSS_SPACE.has(id)
-}
-export interface AgentsMay {
-  front: boolean
-  space: boolean
-  everywhere: boolean
-}
-export function keptFromAgents(id: string, may: AgentsMay): string | null {
-  if (actsOnFrontNote(id) && !may.front) {
+export function keptFromAgents(
+  id: string,
+  may: Pick<typeof protection, 'agentsMay' | 'agentsMayAllOf'>,
+  { active, activeSpace }: Pick<typeof workspace, 'active' | 'activeSpace'>,
+): string | null {
+  const touched = touchedBy(id)
+  if (touched?.front && !may.agentsMay(active?.path)) {
     return `${id} acts on the note in front, which is protected: the reader has to choose Let agents read in its menu`
   }
-  if (UNDOES.has(id) && !may.everywhere) {
-    return `${id} reaches notes that are protected from agents`
-  }
-  if (actsAcrossSpace(id) && !may.space) {
+  if (touched?.everywhere && !may.agentsMayAllOf()) return `${id} reaches notes that are protected from agents`
+  if (touched?.space && !may.agentsMayAllOf(activeSpace?.root)) {
     return `${id} reaches notes in this space that are protected from agents`
   }
   return null
