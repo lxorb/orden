@@ -141,6 +141,17 @@ describe('every act on the files is one step', () => {
   })
 })
 describe('a note', () => {
+  test('has the browser asked to keep it with the first one a person writes, and not for one that arrived', async () => {
+    const browser = navigator
+    const persist = vi.fn(() => Promise.resolve(false))
+    vi.stubGlobal('navigator', { storage: { persist, persisted: () => Promise.resolve(false) } })
+    await write('/Notes/Theirs.md', 'x', { arrived: true })
+    expect(persist).not.toHaveBeenCalled()
+    await write('/Notes/Mine.md', 'x')
+    await write('/Notes/Mine.md', 'y')
+    expect(persist).toHaveBeenCalledOnce()
+    vi.stubGlobal('navigator', browser)
+  })
   test('is refused past the ceiling the desktop refuses at, in the same words, and set aside when written over', async () => {
     const crate = fileURLToPath(new URL('../../../../../src-tauri/crates/notes/src/notes.rs', import.meta.url))
     expect(readFileSync(crate, 'utf8')).toContain('pub const MOST_NOTE_BYTES: u64 = 64 * 1024 * 1024;')

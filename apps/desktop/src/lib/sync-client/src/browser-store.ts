@@ -1,4 +1,3 @@
-import { unawaited } from '@orden/contracts'
 import {
   answerOf,
   changeOf,
@@ -15,7 +14,6 @@ import {
   type TableName,
 } from './store'
 import { carriedName, formerDatabase } from '../../web-backend/src/api'
-import { keptForGood } from '../../kept-for-good/src/api'
 
 const SCHEMA = 1
 const NAMES = Object.keys(TABLES) as TableName[]
@@ -212,14 +210,7 @@ async function written(db: IDBDatabase, changes: readonly Change[], lasts = fals
     'readwrite',
     lasts,
   )
-  if (checked.some(unsent)) unawaited(keptForGood.ask())
   return counts
-}
-function unsent(change: Change): boolean {
-  if (change.table === 'outbox') return change.t === 'put'
-  if (change.table !== 'docs') return false
-  if (change.t === 'put') return change.row.pending != null
-  return change.t === 'patch' && change.set.pending != null
 }
 function spaceKeys(store: IDBObjectStore, table: TableName, space: string): IDBRequest<IDBValidKey[]> {
   const index = store.index(BY_SPACE)

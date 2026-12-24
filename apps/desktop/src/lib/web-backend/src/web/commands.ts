@@ -19,8 +19,18 @@ import {
 } from '../../../platform/src/api'
 import { holderOf, paperOf, PDF_SIDECAR } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
-import { type Read, type Token, tokenFor, WELCOME, WELCOME_PATH, WELCOME_SPACE, type WroteOver } from '@orden/contracts'
+import {
+  type Read,
+  type Token,
+  tokenFor,
+  unawaited,
+  WELCOME,
+  WELCOME_PATH,
+  WELCOME_SPACE,
+  type WroteOver,
+} from '@orden/contracts'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
+import { keptForGood } from '../../../kept-for-good/src/api'
 import { markSeeded, markSeedSpace, wasSeeded } from '../../../seeded/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
 import { scanLinks, spaceList, tree } from './listing'
@@ -594,9 +604,14 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     await meta.remove(secretKey(name))
   },
 }
+const OWN_WRITES = new Set(['write_note', 'write_bytes', 'save_asset'])
 export async function webInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined
-  if (run) return (await run(args as Args)) as T
+  if (run) {
+    const answer = (await run(args as Args)) as T
+    if (OWN_WRITES.has(command) && args.arrived !== true) unawaited(keptForGood.ask())
+    return answer
+  }
   if (command in UNSUPPORTED) return UNSUPPORTED[command] as T
   throw new Error(`${command} is not available in the browser`)
 }
