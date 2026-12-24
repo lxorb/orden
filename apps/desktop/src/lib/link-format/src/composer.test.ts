@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { decodeTarget, findLinks } from '@orden/markdown/links'
 import { extracted, splitAt } from './carve'
-import { linkTo, merged } from './composer'
+import { merged } from './composer'
+import { linkTo } from './link-format'
 
 describe('merging one note into another', () => {
   test('puts a rule at the seam and keeps both texts', () => {

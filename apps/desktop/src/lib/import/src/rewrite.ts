@@ -3,18 +3,10 @@ import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { embedSize, endsAs, findLinks, foldName } from '@orden/markdown/links'
 import { type LinkFormat, linkTo, linkWriting } from '../../link-format/src/api'
-import {
-  aboutIn,
-  grouped,
-  inTableRow,
-  type Paths,
-  pathsAs,
-  reachedIn,
-  retargetLinks,
-  type Written,
-} from '../../link-index/src/api'
+import { grouped, type Paths, rewriting, type Written } from '../../link-index/src/api'
 import { isMarkdownPath, nameOf, withoutExtension } from '../../platform/src/api'
 
+const { aboutIn, inTableRow, pathsAs, reachedIn, retargetLinks } = await rewriting()
 export interface Export {
   there: Paths
   here: Paths

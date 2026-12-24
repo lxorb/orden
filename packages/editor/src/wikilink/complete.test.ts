@@ -15,8 +15,8 @@ import { calls } from '../../../../scripts/growth'
 import { noteState, noteView, shown, typed } from '../../test/notes'
 import { loadCompletion } from '../modes'
 import { tagCompletions } from '../tags'
-import { about, offeredBlocks, wikilinkCompletions } from './complete'
-import { linkNameAt, type LinkWrite, type NoteIndex, type NoteRef } from './notes'
+import { offeredBlocks, wikilinkCompletions } from './complete'
+import { about, linkNameAt, type LinkWrite, type NoteIndex, type NoteRef } from './notes'
 
 const ENDING = /\.(?:md|canvas\.md)$/
 function note(path: string, headings: string[] = [], more: Partial<NoteRef> = {}): NoteRef {

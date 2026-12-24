@@ -1,6 +1,4 @@
 import { unixLines } from '@orden/contracts'
-import type { LinkWrite } from '@orden/editor'
-import { formatLink, type LinkFormat, type LinkTarget, linkWriting } from './link-format'
 import {
   frontMatterBlock,
   frontMatterEdit,
@@ -50,17 +48,3 @@ export function merged(into: string, from: string): string {
     return withMatterOf(into, from)
   return `${head}${SEAM}${tail}\n`
 }
-export const linkTo = (
-  name: string,
-  shown?: string | null,
-  about: Omit<LinkTarget, 'name' | 'shown'> = {},
-  format: LinkFormat = linkWriting(),
-): string => formatLink({ ...about, name, ...(shown ? { shown } : {}) }, format)
-export const pickedLink = (target: LinkWrite): string =>
-  linkTo(target.name, target.shown ?? null, {
-    markdown: target.markdown ?? null,
-    path: target.path ?? null,
-    from: target.from ?? null,
-    fragment: target.fragment ?? null,
-    file: target.file ?? null,
-  })
