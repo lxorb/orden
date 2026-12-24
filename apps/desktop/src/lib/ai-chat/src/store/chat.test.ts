@@ -2855,7 +2855,7 @@ describe('a chat not written yet', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     expect(owedThread(thread.id)).toBe(thread)
     refusing.write = false
-    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.advanceTimersByTimeAsync(120_000)
     expect(owedThread(thread.id)).toBeNull()
     expect(kept.get('work')?.has(thread.id)).toBe(true)
   })

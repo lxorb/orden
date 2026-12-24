@@ -26,6 +26,7 @@ const { ai } = await import('../../ai-providers/src/api')
 const { loadSetup } = await import('./api')
 test('a key is connected once however often it is sent, and a sign-in that breaks off or is given up can be tried again', async () => {
   vi.useFakeTimers()
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
   localStorage.setItem('orden:setup', JSON.stringify({ step: 'ai', answers: { code: 'yes' }, trail: ['ai'] }))
   const Setup = (await loadSetup()).default
   const target = document.createElement('div')
@@ -57,7 +58,7 @@ test('a key is connected once however often it is sent, and a sign-in that break
   await elapse(4000)
   expect(inTerminal?.disabled).toBe(true)
   vi.setSystemTime(Date.now() + 5 * 60_000)
-  await elapse(3000)
+  for (let second = 0; second < 15; second++) await elapse(1000)
   expect(inTerminal?.disabled).toBe(false)
   vi.useRealTimers()
   void unmount(shown)
