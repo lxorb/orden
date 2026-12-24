@@ -265,6 +265,9 @@ test('a key for a shell that ended is not typed into the next one', async () => 
   first.exits(0)
   await vi.waitFor(() => expect(said).toContainEqual({ t: 'ended', session: 's_1', code: 0 }))
   first.gone()
+  said.length = 0
+  attach()
+  await vi.waitFor(() => expect(said).toEqual([{ t: 'shell', session: 's_1', id: 'shell-1' }]))
   const second = await holding(state, 's_1', { later: true, name: 'shell-2' })
   await ordend.receive({ t: 'open', session: 's_1', cols: 80, rows: 24 })
   await type('shell-1', 'rm')

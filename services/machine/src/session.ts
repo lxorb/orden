@@ -31,6 +31,7 @@ export class Session {
   private readonly coalescer: Coalescer
   private held: Held | null
   private shell: number | undefined
+  private name: Hello['name'] | undefined
   private restoredFrom: Restored | undefined
   private readonly ready: Promise<void>
   private settled = false
@@ -83,9 +84,10 @@ export class Session {
     if (this.held || this.over) return
     const held = this.hold()
     this.held = held
+    this.name = undefined
     this.spawn(held, this.machine.home).then(
       () => {
-        this.named(held)
+        this.tell()
       },
       () => {
         this.died(held)
@@ -94,11 +96,8 @@ export class Session {
   }
   tell(): void {
     void this.ready.then(() => {
-      this.named(this.held)
+      if (this.name !== undefined) this.emit({ t: 'shell', session: this.id, id: this.name })
     })
-  }
-  private named(held: Held | null): void {
-    if (held?.hello && held === this.held) this.emit({ t: 'shell', session: this.id, id: held.hello.name })
   }
   private hold(): Held {
     const held: Held = new Held(socketOf(this.machine.holds, this.id), {
@@ -126,6 +125,7 @@ export class Session {
   }
   private async rejoin(held: Held, hello: Hello, saved?: Saved): Promise<void> {
     this.shell = hello.shell
+    this.name = hello.name
     const kept = saved?.v === 2 && saved.seq >= hello.from && saved.seq <= hello.end ? saved : null
     if (saved && saved.seq < hello.base) {
       const first = await firstScreen(saved)
@@ -177,6 +177,7 @@ export class Session {
     )
     if (this.over) return
     this.shell = hello.shell
+    this.name = hello.name
     this.heard = base
     held.attach(base)
   }
