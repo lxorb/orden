@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
     BackButton,
+    drags,
+    type Grip,
     arrive,
     whileHere,
     scrollbar,
@@ -189,34 +191,22 @@
     refused = wrong ? field.label : null
     if (!wrong) field.set(value)
   }
-  function placing(side: PictureSide, press: PointerEvent) {
-    const thumb = press.currentTarget
-    if (!(thumb instanceof HTMLElement) || press.button !== 0) return
-    const start = { x: press.clientX, y: press.clientY }
-    let dragged = false
-    thumb.setPointerCapture(press.pointerId)
-    const at = (event: PointerEvent): [number, number] => {
-      const box = thumb.getBoundingClientRect()
-      return [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height]
-    }
-    const move = (event: PointerEvent) => {
-      if (!dragged && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 4) return
-      if (!side.picture()) return
-      dragged = true
-      side.place(...at(event), false)
-    }
-    const up = (event: PointerEvent) => {
-      thumb.removeEventListener('pointermove', move)
-      thumb.removeEventListener('pointerup', up)
-      thumb.removeEventListener('pointercancel', up)
-      if (event.type === 'pointercancel') return
-      if (dragged) side.place(...at(event), true)
-      else side.choose()
-    }
-    thumb.addEventListener('pointermove', move)
-    thumb.addEventListener('pointerup', up)
-    thumb.addEventListener('pointercancel', up)
-  }
+  const placed = (side: PictureSide): Grip => ({
+    slop: 4,
+    lift(_down, thumb) {
+      if (!side.picture()) return null
+      const was = side.focus()
+      const put = (at: PointerEvent, kept: boolean) => {
+        const box = thumb.getBoundingClientRect()
+        side.place((at.clientX - box.left) / box.width, (at.clientY - box.top) / box.height, kept)
+      }
+      return {
+        move: (to) => put(to, false),
+        drop: (at) => put(at, true),
+        undone: () => side.place(...was, false),
+      }
+    },
+  })
   const rebind = new Rebind()
   let keyFilter = $state('')
   const shown = (key: string | null) => (key ? showCombination(key, shortcuts.platform) : null)
@@ -566,12 +556,8 @@
             style:background-position="{x * 100}% {y * 100}%"
             title={side.label}
             aria-label="Choose a picture: {side.label}"
-            onpointerdown={(event) => placing(side, event)}
-            onkeydown={(event) => {
-              if (event.key !== 'Enter' && event.key !== ' ') return
-              event.preventDefault()
-              side.choose()
-            }}
+            use:drags={placed(side)}
+            onclick={() => side.choose()}
           >
             {#if held}<span class="focus" style:left="{x * 100}%" style:top="{y * 100}%"></span>{/if}
           </button>

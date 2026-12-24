@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { drags, type Grip } from '../../ui-kit/src/api'
   import { hexOfHsv, type Hsv, hsvOf, typedHex, within } from './colour-pick'
 
   const {
@@ -7,6 +8,7 @@
     oninput,
     onchange,
   }: { colour: string; oninput?: (hex: string) => void; onchange: (hex: string) => void } = $props()
+  type Read = (box: DOMRect, x: number, y: number) => Hsv
   const STEP = 0.02
   const HUE_STEP = 4
   let held = $state<Hsv>(untrack(() => hsvOf(colour) ?? { hue: 250, saturation: 0.65, value: 1 }))
@@ -24,34 +26,20 @@
   function settle() {
     onchange(hex)
   }
-  function dragged(event: PointerEvent, read: (box: DOMRect, x: number, y: number) => Hsv) {
-    const area = event.currentTarget
-    if (!(area instanceof HTMLElement)) return
-    const box = area.getBoundingClientRect()
-    move(read(box, event.clientX, event.clientY))
-  }
-  const onArea = (box: DOMRect, x: number, y: number): Hsv => ({
+  const onArea: Read = (box, x, y) => ({
     hue: held.hue,
     saturation: within((x - box.left) / box.width),
     value: within(1 - (y - box.top) / box.height),
   })
-  const onHue = (box: DOMRect, x: number): Hsv => ({ ...held, hue: within((x - box.left) / box.width) * 359.9 })
-  function grab(event: PointerEvent, read: (box: DOMRect, x: number, y: number) => Hsv) {
-    if (event.button !== 0) return
-    const area = event.currentTarget
-    if (area instanceof HTMLElement) area.setPointerCapture(event.pointerId)
-    dragged(event, read)
-  }
-  function carry(event: PointerEvent, read: (box: DOMRect, x: number, y: number) => Hsv) {
-    const area = event.currentTarget
-    if (area instanceof HTMLElement && area.hasPointerCapture(event.pointerId)) dragged(event, read)
-  }
-  function letGo(event: PointerEvent) {
-    const area = event.currentTarget
-    if (!(area instanceof HTMLElement) || !area.hasPointerCapture(event.pointerId)) return
-    area.releasePointerCapture(event.pointerId)
-    settle()
-  }
+  const onHue: Read = (box, x) => ({ ...held, hue: within((x - box.left) / box.width) * 359.9 })
+  const picks = (read: Read): Grip => ({
+    lift(down, area) {
+      const was = held
+      const take = ({ clientX, clientY }: PointerEvent) => move(read(area.getBoundingClientRect(), clientX, clientY))
+      take(down)
+      return { move: take, drop: settle, undone: () => move(was) }
+    },
+  })
   function areaKey(event: KeyboardEvent) {
     const by = event.shiftKey ? STEP * 5 : STEP
     const shifts: Record<string, [number, number]> = {
@@ -99,10 +87,7 @@
     aria-label="Shade"
     aria-valuetext={hex}
     aria-valuenow={Math.round(held.saturation * 100)}
-    onpointerdown={(event) => grab(event, onArea)}
-    onpointermove={(event) => carry(event, onArea)}
-    onpointerup={letGo}
-    onpointercancel={letGo}
+    use:drags={picks(onArea)}
     onkeydown={areaKey}
   >
     <span class="thumb" style:left="{held.saturation * 100}%" style:top="{(1 - held.value) * 100}%"></span>
@@ -115,10 +100,7 @@
     aria-valuemin={0}
     aria-valuemax={360}
     aria-valuenow={Math.round(held.hue)}
-    onpointerdown={(event) => grab(event, onHue)}
-    onpointermove={(event) => carry(event, onHue)}
-    onpointerup={letGo}
-    onpointercancel={letGo}
+    use:drags={picks(onHue)}
     onkeydown={hueKey}
   >
     <span class="thumb" style:left="{(held.hue / 360) * 100}%"></span>

@@ -2,6 +2,7 @@ import type { Message } from '@orden/chats'
 import type { OpenHow } from '@orden/contracts'
 import type { KeyOverrides, LinkPress, LinkWrite, ModeSettings, NoteIndex, NoteOpener } from '@orden/editor'
 import type { Component } from 'svelte'
+import type { Grip } from '../../../ui-kit/src/api'
 import type { ChatEntry } from '../shapes'
 import type { ChatPage } from './chat.svelte'
 
@@ -11,7 +12,7 @@ export interface MembersWidth {
   readonly pixels: number | null
   readonly dragging: boolean
   step(key: string, panel: HTMLElement | undefined): boolean
-  start(event: PointerEvent, panel: HTMLElement | undefined): void
+  edge(panel: () => HTMLElement | undefined): Grip | null
   reset(): void
 }
 export interface ChatsView {
@@ -69,7 +70,7 @@ const FIXED: MembersWidth = {
   pixels: null,
   dragging: false,
   step: () => false,
-  start: () => undefined,
+  edge: () => null,
   reset: () => undefined,
 }
 const NOWHERE: ChatsView = {

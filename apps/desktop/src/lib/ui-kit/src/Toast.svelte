@@ -2,6 +2,7 @@
   import type { HTMLAttributes } from 'svelte/elements'
   import { backOut, cubicIn, cubicOut } from 'svelte/easing'
   import { dur, fly, platform } from '../../platform/src/api'
+  import { drags, type Grip } from './drags'
   import { told } from './said.svelte'
   import { swipedAway, type ToastAction, toastForm } from './toast-form'
   import { viewport } from './viewport.svelte'
@@ -20,24 +21,22 @@
     toastForm(viewport.device, platform(), typeof navigator === 'undefined' ? '' : navigator.userAgent),
   )
   let pulled = $state({ x: 0, y: 0 })
-  let from: { x: number; y: number; id: number } | null = null
-  function down(event: PointerEvent) {
-    if (form === 'desktop' || !ongone || (event.target instanceof Element && event.target.closest('button'))) return
-    from = { x: event.clientX, y: event.clientY, id: event.pointerId }
-    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  const settle = () => {
+    pulled = { x: 0, y: 0 }
   }
-  function move(event: PointerEvent) {
-    if (event.pointerId !== from?.id) return
-    const dx = event.clientX - from.x
-    const dy = event.clientY - from.y
-    pulled = form === 'ios' ? { x: 0, y: Math.min(0, dy) } : { x: dx, y: 0 }
-  }
-  function up(event: PointerEvent) {
-    if (event.pointerId !== from?.id) return
-    const gone = swipedAway(form, event.clientX - from.x, event.clientY - from.y)
-    from = null
-    if (gone) ongone?.()
-    else pulled = { x: 0, y: 0 }
+  const sweeps: Grip = {
+    takes: ({ target }) => form !== 'desktop' && !!ongone && !(target instanceof Element && target.closest('button')),
+    lift: (down) => ({
+      move(to) {
+        const dx = to.clientX - down.clientX
+        pulled = form === 'ios' ? { x: 0, y: Math.min(0, to.clientY - down.clientY) } : { x: dx, y: 0 }
+      },
+      drop(at) {
+        if (swipedAway(form, at.clientX - down.clientX, at.clientY - down.clientY)) ongone?.()
+        else settle()
+      },
+      undone: settle,
+    }),
   }
   function arriving(node: Element) {
     if (form === 'ios') return fly(node, { y: -64, duration: dur(420), easing: backOut, opacity: 0.2 })
@@ -67,10 +66,7 @@
   style:translate={pulled.x || pulled.y ? `${pulled.x}px ${pulled.y}px` : null}
   in:arriving|global
   out:leaving|global
-  onpointerdown={down}
-  onpointermove={move}
-  onpointerup={up}
-  onpointercancel={up}
+  use:drags={sweeps}
   {@attach told(said ? said() : words)}
 >
   <p>{words}</p>

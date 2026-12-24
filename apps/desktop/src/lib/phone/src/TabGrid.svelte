@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { BackLayer, Cross, portal } from '../../ui-kit/src/api'
+  import { BackLayer, Cross, drags, type Grip, portal } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { TabMark } from '../../marks/src/api'
   import { TAB_KINDS } from '../../tab-kinds/src/api'
@@ -14,14 +14,12 @@
   const PREVIEW = 600
   const tabs = $derived(workspace.tabsIn(workspace.panes.focusedId))
   const count = $derived(tabs.length === 1 ? '1 tab' : `${tabs.length} tabs`)
-  let held = $state.raw<{ id: string; x: number; dx: number; wide: number } | null>(null)
-  let slid = false
+  let held = $state.raw<{ id: string; dx: number; wide: number } | null>(null)
   let flung = 0
   $effect(() => {
     if (workspace.panel) onclose()
   })
   function pick(tab: Tab) {
-    if (slid) return
     workspace.activate(tab.id)
     onclose()
   }
@@ -29,23 +27,21 @@
     onclose()
     writeNew(event)
   }
-  function down(event: PointerEvent, tab: Tab) {
-    slid = false
-    const card = event.currentTarget as HTMLElement
-    held = { id: tab.id, x: event.clientX, dx: 0, wide: card.offsetWidth }
-  }
-  function moved(event: PointerEvent) {
-    if (!held) return
-    held = { ...held, dx: event.clientX - held.x }
-    if (Math.abs(held.dx) > 8) slid = true
-  }
-  function up(tab: Tab) {
-    const was = held
-    held = null
-    if (!was || !tabsAway(was.dx, was.wide)) return
-    flung = was.dx
-    workspace.close(tab.id)
-  }
+  const flings = (tab: Tab): Grip => ({
+    slop: 8,
+    along: 'x',
+    lift: (down, card) => ({
+      move: ({ clientX }) => (held = { id: tab.id, dx: clientX - down.clientX, wide: card.offsetWidth }),
+      drop({ clientX }) {
+        held = null
+        const dx = clientX - down.clientX
+        if (!tabsAway(dx, card.offsetWidth)) return
+        flung = dx
+        workspace.close(tab.id)
+      },
+      undone: () => (held = null),
+    }),
+  })
   function shut(tab: Tab) {
     flung = 0
     workspace.close(tab.id)
@@ -74,7 +70,6 @@
     {#each tabs as tab (tab.id)}
       {@const on = tab.id === workspace.activeTabId}
       {@const away = held?.id === tab.id ? held.dx : 0}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="card"
         class:on
@@ -82,10 +77,7 @@
         data-tab-card={tab.id}
         style:translate={away ? `${away}px 0` : undefined}
         style:opacity={away && held ? 1 - Math.min(1, Math.abs(away) / held.wide) * 0.6 : undefined}
-        onpointerdown={(event) => down(event, tab)}
-        onpointermove={moved}
-        onpointerup={() => up(tab)}
-        onpointercancel={() => (held = null)}
+        use:drags={flings(tab)}
         out:fly={{
           x: Math.sign(flung) * 160,
           y: flung ? 0 : 12,
@@ -96,12 +88,7 @@
         <div class="head">
           <span class="mark"><TabMark {tab} /></span>
           <span class="name" dir="auto">{tab.shown}</span>
-          <button
-            class="shut"
-            aria-label="Close {tab.shown}"
-            onpointerdown={(event) => event.stopPropagation()}
-            onclick={() => shut(tab)}><Cross small /></button
-          >
+          <button class="shut" aria-label="Close {tab.shown}" onclick={() => shut(tab)}><Cross small /></button>
         </div>
         <button class="page" aria-label="Open {tab.shown}" onclick={() => pick(tab)}>
           {#if preview(tab) !== null}

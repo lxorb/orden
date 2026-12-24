@@ -1,4 +1,5 @@
 import { dur } from '../../platform/src/api'
+import { drags } from '../../ui-kit/src/api'
 
 const ENOUGH = 0.22
 const LET_GO = 140
@@ -22,7 +23,6 @@ export function slides(node: HTMLElement, said: Slides) {
   let ways = said
   let offset = 0
   let timer: ReturnType<typeof setTimeout> | undefined
-  let finger: { id: number; x: number; y: number; sliding: boolean } | null = null
   const place = (x: number, moving: boolean) => {
     node.style.transition = moving ? `translate ${dur(180)}ms var(--ease-out)` : 'none'
     node.style.translate = x ? `${x}px 0` : ''
@@ -57,51 +57,34 @@ export function slides(node: HTMLElement, said: Slides) {
     clearTimeout(timer)
     timer = setTimeout(settle, LET_GO)
   }
-  const onDown = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch' || finger) return
-    finger = { id: event.pointerId, x: event.clientX, y: event.clientY, sliding: false }
-  }
-  const onMove = (event: PointerEvent) => {
-    const held = finger
-    if (held?.id !== event.pointerId) return
-    const dx = event.clientX - held.x
-    const dy = event.clientY - held.y
-    if (!held.sliding) {
-      if (Math.abs(dx) < SLOP || Math.abs(dx) < Math.abs(dy) * 1.5) {
-        if (Math.abs(dy) > SLOP) finger = null
-        return
-      }
-      if (scrollsSideways(event.target, node, -dx)) {
-        finger = null
-        return
-      }
-      held.sliding = true
-      node.setPointerCapture(event.pointerId)
-    }
-    offset = dx
-    place(drawn(offset), false)
-  }
-  const onUp = (event: PointerEvent) => {
-    const held = finger
-    if (held?.id !== event.pointerId) return
-    const sliding = held.sliding
-    finger = null
-    if (sliding) settle()
-  }
-  const heard = new AbortController()
-  const { signal } = heard
-  node.addEventListener('wheel', onWheel, { passive: false, signal })
-  node.addEventListener('pointerdown', onDown, { signal })
-  node.addEventListener('pointermove', onMove, { signal })
-  node.addEventListener('pointerup', onUp, { signal })
-  node.addEventListener('pointercancel', onUp, { signal })
+  const finger = drags(node, {
+    slop: SLOP,
+    along: 'x',
+    takes: ({ pointerType }) => pointerType === 'touch',
+    lift: (down, _node, at) =>
+      scrollsSideways(at.target, node, down.clientX - at.clientX)
+        ? null
+        : {
+            move({ clientX }) {
+              offset = clientX - down.clientX
+              place(drawn(offset), false)
+            },
+            drop: settle,
+            undone() {
+              offset = 0
+              place(0, true)
+            },
+          },
+  })
+  node.addEventListener('wheel', onWheel, { passive: false })
   return {
     update(next: Slides) {
       ways = next
     },
     destroy() {
       clearTimeout(timer)
-      heard.abort()
+      finger.destroy()
+      node.removeEventListener('wheel', onWheel)
     },
   }
 }

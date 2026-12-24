@@ -6,7 +6,7 @@ interface Drag {
   undone: () => void
 }
 export interface Grip {
-  lift: (down: PointerEvent, node: HTMLElement) => Drag | null
+  lift: (down: PointerEvent, node: HTMLElement, at: PointerEvent) => Drag | null
   takes?: (down: PointerEvent) => boolean
   slop?: number
   hold?: number
@@ -79,9 +79,9 @@ class Hand {
     for (const one of offers) if (!stays(one)) clearTimeout(one.timer)
     this.stage = { is: 'pressed', offers: offers.filter(stays) }
   }
-  private lift(offer: Offer, is: 'lifted' | 'moving') {
+  private lift(offer: Offer, is: 'lifted' | 'moving', at = this.down) {
     if (this.stage.is === 'pressed') this.narrow(this.stage.offers, () => false)
-    const drag = offer.grip.lift(this.down, offer.node)
+    const drag = offer.grip.lift(this.down, offer.node, at)
     if (!drag) return
     const { node } = offer
     this.stage = { is, node, drag, swipes: !!offer.grip.along }
@@ -110,7 +110,7 @@ class Hand {
       const wins = (one: Offer) => past(one) && !one.rests && (!one.grip.along || across > far * Math.SQRT1_2)
       const { offers } = this.stage
       const won = offers.find(wins)
-      if (won) this.lift(won, 'moving')
+      if (won) this.lift(won, 'moving', event)
       else this.narrow(offers, (one) => !past(one))
     }
     if (this.stage.is === 'lifted' && far > HOLD_SLOP) this.stage = { ...this.stage, is: 'moving' }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../ui-kit/src/api', () => ({ viewport: { touch: false } }))
-const { holdPanes, letPanes, SidebarWidth } = await import('./sidebar-width.svelte')
+import { drags } from '../../ui-kit/src/api'
+import { holdPanes, letPanes, SidebarWidth } from './sidebar-width.svelte'
 
 function sized<T extends HTMLElement>(element: T, width: number): T {
   element.getBoundingClientRect = () => ({ width }) as DOMRect
@@ -20,10 +20,18 @@ function laidOut(panes: number, panel: number) {
   document.body.append(column)
   return { aside, edge }
 }
-function dragged(size: InstanceType<typeof SidebarWidth>, aside: HTMLElement, edge: HTMLElement, by: number) {
-  size.start({ button: 0, clientX: 500, pointerId: 1, currentTarget: edge } as unknown as PointerEvent, aside)
-  edge.dispatchEvent(new MouseEvent('pointermove', { clientX: 500 + by }))
-  edge.dispatchEvent(new MouseEvent('pointerup'))
+function dragged(size: SidebarWidth, aside: HTMLElement, edge: HTMLElement, by: number) {
+  const grip = drags(
+    edge,
+    size.edge(() => aside),
+  )
+  for (const [type, clientX, buttons] of [
+    ['pointerdown', 500, 1],
+    ['pointermove', 500 + by, 1],
+    ['pointerup', 500 + by, 0],
+  ] as const)
+    edge.dispatchEvent(new PointerEvent(type, { clientX, buttons, pointerId: 1, isPrimary: true, bubbles: true }))
+  grip.destroy()
 }
 afterEach(() => {
   document.body.innerHTML = ''

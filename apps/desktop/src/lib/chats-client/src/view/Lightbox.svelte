@@ -3,7 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import { downloadStarted, savesHere } from '../../../downloads/src/api'
   import { fade, LAYER, scale } from '../../../platform/src/api'
-  import { layer } from '../../../ui-kit/src/api'
+  import { drags, type Grip, layer } from '../../../ui-kit/src/api'
   import { Glyph } from '../../../chat-kit/src/api'
   import { isVideo } from './media'
   import { fileUrl, saveFile } from './urls.svelte'
@@ -13,7 +13,6 @@
   // svelte-ignore state_referenced_locally
   let index = $state(start)
   let zoomed = $state(false)
-  let swipeFrom: number | null = null
   const file = $derived(files[index])
   function go(by: number) {
     const next = index + by
@@ -22,11 +21,18 @@
     zoomed = false
   }
   $effect(() => layer(true, onclose))
-  function swiped(event: PointerEvent) {
-    if (swipeFrom === null) return
-    const moved = event.clientX - swipeFrom
-    swipeFrom = null
-    if (Math.abs(moved) > 60) go(moved < 0 ? 1 : -1)
+  const turns: Grip = {
+    slop: 8,
+    along: 'x',
+    takes: ({ target }) => !zoomed && !(target instanceof HTMLVideoElement),
+    lift: (down) => ({
+      move: () => undefined,
+      drop({ clientX }) {
+        const moved = clientX - down.clientX
+        if (Math.abs(moved) > 60) go(moved < 0 ? 1 : -1)
+      },
+      undone: () => undefined,
+    }),
   }
   function onKey(event: KeyboardEvent) {
     if (event.key === 'ArrowRight') go(1)
@@ -48,8 +54,7 @@
         role="group"
         class:zoomed
         transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
-        onpointerdown={(event) => (swipeFrom = zoomed ? null : event.clientX)}
-        onpointerup={swiped}
+        use:drags={turns}
       >
         {#if isVideo(file)}
           <!-- svelte-ignore a11y_media_has_caption -->
