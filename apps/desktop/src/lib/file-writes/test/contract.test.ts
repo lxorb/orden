@@ -75,6 +75,7 @@ test('the module stands on its own reads the index, the documents, the platform 
   expect([...new Set([...text.matchAll(/from '([^']*)'/g)].map((found) => found[1]))].sort()).toEqual([
     '../../documents/src/api',
     '../../link-index/src/api',
+    '../../parting/src/api',
     '../../platform/src/api',
     './change-text',
     '@orden/contracts',

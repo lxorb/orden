@@ -25,13 +25,14 @@ export function leave(gone: boolean): void {
 }
 export const isLeaving = () => leaving
 const underway = new Set<Promise<unknown>>()
-export function writing(work: Promise<unknown>): void {
-  const done = work.then(
-    () => undefined,
-    () => undefined,
-  )
+export function underWay<T>(work: Promise<T>): Promise<T> {
+  const over = () => void underway.delete(done)
+  const done = work.then(over, over)
   underway.add(done)
-  void work.finally(() => underway.delete(done))
+  return work
+}
+export function writing(work: Promise<unknown>): void {
+  void underWay(work).then()
 }
 let words: Promise<boolean> = Promise.resolve(false)
 export function keepsWords(work: Promise<boolean>): void {
@@ -42,8 +43,20 @@ export const wordsKept = () => words
 export function stillWriting(): boolean {
   return underway.size > 0
 }
+const nextTask = () =>
+  new Promise<void>((go) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      go()
+    }
+    port2.postMessage(null)
+  })
 export async function written(): Promise<void> {
-  while (underway.size) await Promise.all(underway)
+  do {
+    await Promise.all(underway)
+    await nextTask()
+  } while (underway.size)
 }
 let tray: (() => Promise<boolean>) | null = null
 export function keptInTray(hide: (() => Promise<boolean>) | null): void {

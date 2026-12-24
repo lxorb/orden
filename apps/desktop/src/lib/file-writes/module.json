@@ -1,5 +1,5 @@
 {
   "name": "file-writes",
   "layer": "foundation",
-  "dependsOn": ["contracts", "documents", "link-index", "markdown", "platform", "scan"]
+  "dependsOn": ["contracts", "documents", "link-index", "markdown", "parting", "platform", "scan"]
 }
