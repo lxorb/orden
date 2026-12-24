@@ -244,6 +244,14 @@ describe('the row that is lit', () => {
     press('ArrowDown')
     expect(lit()).toBe(rows()[0]?.label)
   })
+  test('is the first again when another scope is asked for, so Enter always takes one', () => {
+    shown()
+    typed('Mountain')
+    while (lit() !== 'Mountains') press('ArrowDown')
+    chip()?.click()
+    flushSync()
+    expect(lit()).toBe(rows()[0]?.label)
+  })
   test('goes on through a command that was used lately and is in the menu too', () => {
     frecency.use('command:feedback')
     shown()
