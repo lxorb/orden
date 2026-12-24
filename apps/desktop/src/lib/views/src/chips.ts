@@ -1,6 +1,5 @@
-import { onClock, type Value } from '@orden/bases'
+import { onClock, type Value, isDate, isDuration, isLink } from '@orden/bases'
 import { localNumber, shownName } from '../../platform/src/api'
-import { isDateValue, isDurationValue, isLinkValue } from './values'
 import { dayWords } from '@orden/editor/task-days'
 
 function minutesText(minutes: number): string {
@@ -19,43 +18,18 @@ export function valueText(value: Value, today: string): string {
       .map((one) => valueText(one, today))
       .filter(Boolean)
       .join(', ')
-  if (isDateValue(value)) {
+  if (isDate(value)) {
     const here = onClock(value)
     return dayWords(here.iso, today, here.time?.slice(0, 5))
   }
-  if (isDurationValue(value)) return minutesText(Math.round(value.ms / 60_000))
-  if (isLinkValue(value)) return value.display ?? shownName(value.target.split('/').pop() ?? value.target)
+  if (isDuration(value)) return minutesText(Math.round(value.ms / 60_000))
+  if (isLink(value)) return value.display ?? shownName(value.target.split('/').pop() ?? value.target)
   if ('kind' in value && 'name' in value && typeof value.name === 'string') return value.name
   if ('kind' in value && 'src' in value && typeof value.src === 'string') return value.src
   return ''
 }
-export function toneColour(tone: string | undefined): string | null {
-  switch (tone) {
-    case undefined:
-      return null
-    case 'danger':
-    case 'red':
-    case '1':
-      return 'var(--canvas-1)'
-    case 'warning':
-    case 'orange':
-    case '2':
-      return 'var(--canvas-2)'
-    case 'yellow':
-    case '3':
-      return 'var(--canvas-3)'
-    case 'success':
-    case 'green':
-    case '4':
-      return 'var(--canvas-4)'
-    case 'info':
-    case 'cyan':
-    case '5':
-      return 'var(--canvas-5)'
-    case 'purple':
-    case '6':
-      return 'var(--canvas-6)'
-    default:
-      return null
-  }
-}
+const TONES = ['danger red 1', 'warning orange 2', 'yellow 3', 'success green 4', 'info cyan 5', 'purple 6']
+const COLOURS = new Map(
+  TONES.flatMap((names, at) => names.split(' ').map((name) => [name, `var(--canvas-${at + 1})`] as const)),
+)
+export const toneColour = (tone = ''): string | null => COLOURS.get(tone) ?? null

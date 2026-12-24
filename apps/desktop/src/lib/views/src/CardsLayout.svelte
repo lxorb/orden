@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { groupName, type Row } from '@orden/bases'
+  import { groupName, type Row, isLink } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { notePicture } from '../../link-index/src/api'
   import { notePath } from './act'
@@ -7,7 +7,6 @@
   import { draggable, droppable } from './drag.svelte'
   import type { Kit } from './kit'
   import { rowKey } from './list-items'
-  import { isLinkValue } from './values'
   import { groupLabel, noteNames, propertyName } from './words'
 
   const { kit }: { kit: Kit } = $props()
@@ -27,7 +26,7 @@
   function coverOf(row: Row): { src: string } | { host: string } | null {
     if (image === null) return null
     const value = live.value(row, image)
-    const target = typeof value === 'string' ? value : isLinkValue(value) ? value.target : null
+    const target = typeof value === 'string' ? value : isLink(value) ? value.target : null
     if (!target) return null
     if (/^https?:\/\//i.test(target)) {
       try {

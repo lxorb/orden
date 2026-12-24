@@ -4,6 +4,7 @@ import { readTask, type TaskFields } from '@orden/markdown/task-line'
 import { addDays, civil, dayNumber } from './dates'
 import { fewerTimes, nextDate, parseRule, type Rule, ruleText } from './recurrence'
 import { countedRule } from './when-done'
+import { childrenOf, linesOf, type NoteLine } from './task-hash'
 import { timesWith, type TodoTimes } from './todo-times'
 export { todayOf } from './dates'
 
@@ -81,33 +82,6 @@ export function movedPast(
   }
   return past
 }
-interface NoteLine {
-  text: string
-  from: number
-}
-let lastRead: { note: string; lines: readonly NoteLine[] } | null = null
-function linesOf(note: string): readonly NoteLine[] {
-  if (lastRead?.note === note) return lastRead.lines
-  let from = 0
-  const lines = note.split('\n').map((text) => {
-    const line = { text: text.replace(/\r$/, ''), from }
-    from += text.length + 1
-    return line
-  })
-  lastRead = { note, lines }
-  return lines
-}
-const indentOf = (line: string) => /^[ \t]*/.exec(line)?.[0].length ?? 0
-function childrenOf(lines: readonly NoteLine[], at: number, own: number): readonly NoteLine[] {
-  let end = at + 1
-  for (let index = end; index < lines.length; index++) {
-    const text = lines[index]?.text ?? ''
-    if (!text.trim()) continue
-    if (indentOf(text) <= own) break
-    end = index + 1
-  }
-  return lines.slice(at + 1, end)
-}
 const OPEN: TaskChange = { status: ' ', completed: null, cancelledOn: null }
 const written = ({ text, from }: NoteLine, change: TaskChange): TextEdit[] =>
   writeTask(text, change).map((edit) => ({ ...edit, from: edit.from + from, to: edit.to + from }))
@@ -122,7 +96,7 @@ export function tick(note: string, line: number, today: string): TextEdit[] {
   const drops = task.onCompletion === 'delete'
   const next = nextOccurrence(task, today)
   if (!next && drops) return [{ from, to: lines[line + 1]?.from ?? to, insert: '' }]
-  const children = childrenOf(lines, line, indentOf(target.text))
+  const children = childrenOf(lines, line)
   const edits: TextEdit[] = []
   if (next) {
     const moved = [...DATES, 'recurrence', 'remind'] as const

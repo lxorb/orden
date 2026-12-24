@@ -1,7 +1,7 @@
 import { msOf, readDate } from '../dates'
 import { BasesError } from '../errors'
 import { held } from '../plain'
-import { type Args, first } from './methods'
+import { all, type Args, first } from './methods'
 import { spendText } from './pattern'
 import {
   extreme,
@@ -78,18 +78,8 @@ const TABLE: Record<string, (args: Args, scope: Scope) => Val> = {
   icon: (args) => new Rendered({ kind: 'icon', name: text(read(args)) }),
   html: (args) => new Rendered({ kind: 'html', html: text(read(args)) }),
   escapeHTML: (args) => text(read(args)).replace(/[&<>"']/g, (char) => ESCAPED.get(char) ?? char),
-  max: (args, { context }) =>
-    extreme(
-      'max',
-      args.map((arg) => arg()),
-      context.zone,
-    ),
-  min: (args, { context }) =>
-    extreme(
-      'min',
-      args.map((arg) => arg()),
-      context.zone,
-    ),
+  max: (args, { context }) => extreme('max', all(args), context.zone),
+  min: (args, { context }) => extreme('min', all(args), context.zone),
   random: (_, { context }) => (context.random ?? Math.random)(),
 }
 export const GLOBALS = new Set(Object.keys(TABLE))
