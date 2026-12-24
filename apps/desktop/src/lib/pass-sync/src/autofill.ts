@@ -89,14 +89,11 @@ export class Autofill {
     door(() => onSubmitted((said) => void (passOn() && this.heardSubmitted(said)))),
   ]
   private readonly opened = door(() => this.store.start())
-  private readonly store: PassStore
-  private readonly now: () => number
-  private readonly pause: number
-  constructor(store: PassStore, now: () => number = Date.now, pause = STEP_PAUSE) {
-    this.store = store
-    this.now = now
-    this.pause = pause
-  }
+  constructor(
+    private readonly store: PassStore,
+    private readonly now: () => number = Date.now,
+    private readonly pause = STEP_PAUSE,
+  ) {}
   private at(tab: string): TabHeld {
     const held = this.tabs.get(tab) ?? { forms: new Map<string, PassForm[]>() }
     this.tabs.set(tab, held)
@@ -307,22 +304,11 @@ export class Autofill {
     return totp ? (await code(totp, this.now())).code : null
   }
   private async valuesOf(form: PassForm, content: Content, origin: string): Promise<Record<string, string>> {
-    switch (content.kind) {
-      case 'login': {
-        const wantsCode = form.fields.some((one) => one.role === 'totp') && this.fillsOn(origin, 'totp')
-        return loginValues(form, content, wantsCode ? await this.totpOf(content) : null)
-      }
-      case 'card':
-        return cardValues(form, content)
-      case 'identity':
-        return identityValues(form, content)
-      case 'alias':
-      case 'note':
-      case 'custom':
-      case 'ssh':
-      case 'wifi':
-        return {}
-    }
+    if (content.kind === 'card') return cardValues(form, content)
+    if (content.kind === 'identity') return identityValues(form, content)
+    if (content.kind !== 'login') return {}
+    const wantsCode = form.fields.some((one) => one.role === 'totp') && this.fillsOn(origin, 'totp')
+    return loginValues(form, content, wantsCode ? await this.totpOf(content) : null)
   }
   private schedule(tab: string, after: number, then: () => void): void {
     const held = this.at(tab)

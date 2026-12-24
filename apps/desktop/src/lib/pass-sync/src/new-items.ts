@@ -1,5 +1,5 @@
 import { blank } from '@orden/pass/envelope'
-import type { Content } from '@orden/pass/types'
+import type { ItemKind } from '@orden/pass/types'
 import WandSparkles from 'lucide/dist/esm/icons/wand-sparkles.mjs'
 import { type MenuEntry, DIVIDER, menu } from '../../ui-kit/src/api'
 import { KIND_ICONS } from './icons'
@@ -7,9 +7,6 @@ import { pass } from './store.svelte'
 import { TEMPLATES } from './templates'
 import type { PassUi } from './ui.svelte'
 
-function make(ui: PassUi, content: Content): () => void {
-  return () => void ui.newItem(content)
-}
 function templateEntries(ui: PassUi): MenuEntry[] {
   return TEMPLATES.map((one) => ({
     label: one.label,
@@ -22,12 +19,17 @@ export function newItemEntries(ui: PassUi, at: { x: number; y: number }): MenuEn
     const event = new MouseEvent('contextmenu', { clientX: at.x, clientY: at.y })
     setTimeout(() => menu.show(event, templateEntries(ui), { until: pass.opened, title: 'Other' }), 0)
   }
+  const own = (kind: ItemKind, label: string) => ({
+    label,
+    icon: KIND_ICONS[kind],
+    run: () => void ui.newItem(blank(kind)),
+  })
   return [
-    { label: 'Login', icon: KIND_ICONS.login, run: make(ui, blank('login')) },
-    { label: 'Alias', icon: KIND_ICONS.alias, run: make(ui, blank('alias')) },
-    { label: 'Card', icon: KIND_ICONS.card, run: make(ui, blank('card')) },
-    { label: 'Note', icon: KIND_ICONS.note, run: make(ui, blank('note')) },
-    { label: 'Identity', icon: KIND_ICONS.identity, run: make(ui, blank('identity')) },
+    own('login', 'Login'),
+    own('alias', 'Alias'),
+    own('card', 'Card'),
+    own('note', 'Note'),
+    own('identity', 'Identity'),
     {
       label: 'Other',
       icon: KIND_ICONS.custom,

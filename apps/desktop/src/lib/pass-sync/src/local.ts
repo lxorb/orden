@@ -1,8 +1,9 @@
 import { heldDatabase, within } from '../../held-database/src/api'
 import { inTurn, isRecord } from '../../platform/src/api'
 import type { DeviceSeal } from '@orden/pass/device'
-import { kdfParamsIn, type KdfParams } from '@orden/pass/kdf'
+import { kdfParamsIn } from '@orden/pass/kdf'
 import { keyringIn, type Keyring } from '@orden/pass/keyring'
+import { count, nullable, type Of, only, orNull, refused, shaped, string } from '@orden/pass/shape'
 import type { Role } from '@orden/pass/types'
 import type { Accepted, Handover, KeyProof } from '@orden/pass/wire'
 
@@ -17,10 +18,6 @@ export interface KeyringRow {
   keyring: Keyring
   rev: number
   pending: boolean
-}
-export interface DeviceRow {
-  seal: DeviceSeal
-  kdf: KdfParams
 }
 export interface VaultRow {
   id: string
@@ -123,14 +120,18 @@ function put(store: IDBObjectStore, value: unknown, key: string): void {
 function versionsOf(vault: string, id: string): IDBKeyRange {
   return IDBKeyRange.bound([vault, id, -Infinity], [vault, id, Infinity])
 }
-function deviceSealIn(value: unknown): DeviceSeal | null {
-  if (!isRecord(value)) return null
-  const { way, salt, sealed, tries } = value
-  if (way !== 'device' && way !== 'pin') return null
-  if (!(salt === null || typeof salt === 'string') || typeof sealed !== 'string') return null
-  if (typeof tries !== 'number' || !Number.isInteger(tries) || tries < 0) return null
-  return { way, salt, sealed, tries }
-}
+const deviceRowIn = orNull(
+  shaped({
+    seal: shaped({
+      way: only((value): value is DeviceSeal['way'] => value === 'device' || value === 'pin'),
+      salt: nullable(string),
+      sealed: string,
+      tries: count,
+    }),
+    kdf: (value) => kdfParamsIn(value) ?? refused(),
+  }),
+)
+export type DeviceRow = Of<typeof deviceRowIn>
 export async function readKeyring(): Promise<KeyringRow | null> {
   const row: unknown = await read('keyring', (store) => store.get(THIS))
   if (!isRecord(row)) return null
@@ -143,12 +144,6 @@ export async function readDevice(): Promise<DeviceRow | null> {
 }
 export async function writeDevice(row: DeviceRow | null): Promise<void> {
   await changed('device', (store) => put(store, row, THIS))
-}
-function deviceRowIn(row: unknown): DeviceRow | null {
-  if (!isRecord(row)) return null
-  const seal = deviceSealIn(row.seal)
-  const kdf = kdfParamsIn(row.kdf)
-  return seal === null || kdf === null ? null : { seal, kdf }
 }
 async function pinTries(next: (seal: DeviceSeal) => number | null): Promise<DeviceRow | null> {
   let row: DeviceRow | null = null

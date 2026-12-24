@@ -1,28 +1,23 @@
+import { count, eachIn, nullable, type Of, orNull, shaped, string, where } from '@orden/pass/shape'
 import type { Change, Meta } from './local'
 
-export interface FileWaiting {
-  item: string
-  file: string
-  parts: number
-  gone: string | null
-  refused?: string
-}
+const waitingIn = orNull(
+  shaped({
+    item: string,
+    file: string,
+    parts: where(count, (parts) => parts >= 1),
+    gone: nullable(string),
+    refused: (value) => (typeof value === 'string' ? value : undefined),
+  }),
+)
+export type FileWaiting = Of<typeof waitingIn>
 export interface QueueRows {
   read(key: string): Promise<unknown>
 }
 const WAITING = 'files-waiting'
-function waitingIn(value: unknown): FileWaiting | null {
-  if (typeof value !== 'object' || value === null) return null
-  const { item, file, parts, gone, refused } = value as Record<string, unknown>
-  if (typeof item !== 'string' || typeof file !== 'string') return null
-  if (typeof parts !== 'number' || !Number.isInteger(parts) || parts < 1) return null
-  if (gone !== null && typeof gone !== 'string') return null
-  return { item, file, parts, gone, ...(typeof refused === 'string' ? { refused } : {}) }
-}
 const same = (a: FileWaiting, b: FileWaiting) => a.item === b.item && a.file === b.file && a.gone === b.gone
 export async function waitingFiles(rows: QueueRows): Promise<FileWaiting[]> {
-  const kept = await rows.read(WAITING)
-  return Array.isArray(kept) ? kept.flatMap((one) => waitingIn(one) ?? []) : []
+  return eachIn(await rows.read(WAITING), waitingIn)
 }
 export async function refusedUploads(rows: QueueRows, item: string): Promise<ReadonlyMap<string, string>> {
   const waiting = await waitingFiles(rows)

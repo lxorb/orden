@@ -39,6 +39,9 @@ export function jsonIn(text: string): unknown {
     return null
   }
 }
+export function eachIn<T>(value: unknown, read: (one: unknown) => T | null): T[] {
+  return Array.isArray(value) ? value.map(read).filter((one) => one !== null) : []
+}
 export type Reader<T> = (value: unknown) => T
 class Malformed extends Error {}
 export function refused(): never {
@@ -95,5 +98,6 @@ export const orNull =
       throw error
     }
   }
+export const string = only((value): value is string => typeof value === 'string')
 export const flag = only((value): value is boolean => typeof value === 'boolean')
 export const count = only(isCount)

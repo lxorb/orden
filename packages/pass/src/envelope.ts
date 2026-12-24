@@ -10,6 +10,7 @@ import {
   recordIn,
   refused,
   shaped,
+  string,
   where,
 } from './shape'
 import {
@@ -31,7 +32,6 @@ import {
 } from './types'
 import { keyProofIn } from './wire'
 
-const string = only((value): value is string => typeof value === 'string')
 const number = only((value): value is number => typeof value === 'number' && Number.isFinite(value))
 const id = where(string, (value) => value !== '')
 const text = orElse(string, '')

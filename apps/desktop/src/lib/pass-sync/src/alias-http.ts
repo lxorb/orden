@@ -95,10 +95,9 @@ async function answerOf(fetcher: AliasFetcher, url: string, init: RequestInit): 
 }
 export function askedAt(base: string, own: Record<string, string>, fetcher: AliasFetcher) {
   return (path: string, method = 'GET', body?: unknown): Promise<unknown> => {
-    const json = { Accept: 'application/json', ...own }
-    if (body === undefined) return answerOf(fetcher, `${base}${path}`, { method, headers: json })
-    const headers = { 'Content-Type': 'application/json', ...json }
-    return answerOf(fetcher, `${base}${path}`, { method, headers, body: JSON.stringify(body) })
+    const sent = body !== undefined && { body: JSON.stringify(body) }
+    const headers = { ...(sent && { 'Content-Type': 'application/json' }), Accept: 'application/json', ...own }
+    return answerOf(fetcher, `${base}${path}`, { method, headers, ...sent })
   }
 }
 export function withQuery(url: string, query: Record<string, string | undefined>): string {

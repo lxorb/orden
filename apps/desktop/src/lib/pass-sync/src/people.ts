@@ -1,5 +1,5 @@
 import { fingerprintOf } from '@orden/pass/crypto'
-import { isFields, isSignPub, recordIn } from '@orden/pass/shape'
+import { flag, isSignPub, nullable, type Of, only, orNull, recordIn, shaped, string } from '@orden/pass/shape'
 import { type AnyKey, type CheckedKey, safetyCodeOf } from '@orden/pass/trust'
 import type { DeviceRows } from './synced'
 
@@ -11,22 +11,14 @@ export interface Person {
   code: string | null
   known: Known
 }
-interface Pinned extends PersonKey {
-  confirmed: boolean
-}
+const pinnedIn = orNull(shaped({ pub: string, signPub: nullable(only(isSignPub)), confirmed: flag }))
+type Pinned = Of<typeof pinnedIn>
 const PEOPLE = 'people'
 export class PersonChanged extends Error {
   constructor(readonly email: string) {
     super('Their key is not the one this device knew. Check their safety code with them again.')
     this.name = 'PersonChanged'
   }
-}
-function pinnedIn(value: unknown): Pinned | null {
-  if (!isFields(value)) return null
-  const { pub, signPub, confirmed } = value
-  if (typeof pub !== 'string' || typeof confirmed !== 'boolean') return null
-  if (!(signPub === null || isSignPub(signPub))) return null
-  return { pub, signPub, confirmed }
 }
 function pinsIn(kept: unknown): Map<string, Pinned> {
   const pins = new Map<string, Pinned>()

@@ -1,5 +1,5 @@
 import { type Keyring, type Way, waysIn } from '@orden/pass/keyring'
-import { isCount, isFields } from '@orden/pass/shape'
+import { count, eachIn, type Of, orNull, shaped, string } from '@orden/pass/shape'
 import type { Invite, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { inviteIn, itemRowIn, keyringRowIn } from '@orden/pass/wire'
 import type { Change, ItemRef, ItemRow, KeyringRow, Meta, VaultRow, VersionRow } from './local'
@@ -13,22 +13,14 @@ export interface DeviceRows {
   read(key: string): Promise<unknown>
   change(key: string, make: (now: unknown) => unknown): Promise<void>
 }
-export interface ItemBase {
-  rev: number
-  key: string
-  body: string
-  keyVersion: number
-}
+const itemBase = orNull(shaped({ rev: count, key: string, body: string, keyVersion: count }))
+const vaultBase = orNull(shaped({ rev: count, meta: string }))
+const cursor = orNull(shaped({ account: string, seq: count }))
+export type ItemBase = Of<typeof itemBase>
+export type VaultBase = Of<typeof vaultBase>
+export type Cursor = Of<typeof cursor>
 export function baseOf({ rev, key, body, keyVersion }: ItemBase): ItemBase {
   return { rev, key, body, keyVersion }
-}
-export interface VaultBase {
-  rev: number
-  meta: string
-}
-export interface Cursor {
-  account: string
-  seq: number
 }
 const CURSOR = 'sync'
 const KEYRING = 'base:keyring'
@@ -40,24 +32,16 @@ const itemKey = (vault: string, id: string) => `base:item:${vault}:${id}`
 const askedKey = (vault: string, id: string) => `asked:item:${vault}:${id}`
 const vaultKey = (id: string) => `base:vault:${id}`
 export async function cursorOf(rows: DeviceRows): Promise<Cursor | null> {
-  const raw = await rows.read(CURSOR)
-  if (!isFields(raw) || typeof raw.account !== 'string' || !isCount(raw.seq)) return null
-  return { account: raw.account, seq: raw.seq }
+  return cursor(await rows.read(CURSOR))
 }
-export function cursorMeta(cursor: Cursor | null): Meta {
-  return [CURSOR, cursor]
-}
-async function itemKeptOf(rows: DeviceRows, key: string): Promise<ItemBase | null> {
-  const raw = await rows.read(key)
-  if (!isFields(raw) || !isCount(raw.rev) || !isCount(raw.keyVersion)) return null
-  if (typeof raw.key !== 'string' || typeof raw.body !== 'string') return null
-  return { rev: raw.rev, key: raw.key, body: raw.body, keyVersion: raw.keyVersion }
+export function cursorMeta(now: Cursor | null): Meta {
+  return [CURSOR, now]
 }
 export async function itemBaseOf(rows: DeviceRows, vault: string, id: string): Promise<ItemBase | null> {
-  return await itemKeptOf(rows, itemKey(vault, id))
+  return itemBase(await rows.read(itemKey(vault, id)))
 }
-export async function itemAskedOf(rows: DeviceRows, at: ItemRef): Promise<ItemBase | null> {
-  return await itemKeptOf(rows, askedKey(at.vault, at.id))
+export async function itemAskedOf(rows: DeviceRows, { vault, id }: ItemRef): Promise<ItemBase | null> {
+  return itemBase(await rows.read(askedKey(vault, id)))
 }
 export function itemAskedMeta({ vault, id }: ItemRef, asked: ItemBase): Meta {
   return [askedKey(vault, id), asked]
@@ -69,9 +53,7 @@ export function itemBaseMeta(vault: string, id: string, base: ItemBase | null): 
   ]
 }
 export async function vaultBaseOf(rows: DeviceRows, id: string): Promise<VaultBase | null> {
-  const raw = await rows.read(vaultKey(id))
-  if (!isFields(raw) || !isCount(raw.rev) || typeof raw.meta !== 'string') return null
-  return { rev: raw.rev, meta: raw.meta }
+  return vaultBase(await rows.read(vaultKey(id)))
 }
 export function vaultBaseMeta(id: string, base: VaultBase | null): Meta {
   return [vaultKey(id), base]
@@ -101,20 +83,13 @@ export function accountKeyringMeta(row: AccountKeyring | null): Meta {
   return [ACCOUNT_KEYRING, row]
 }
 export async function replacedOf(rows: DeviceRows): Promise<ItemRow[]> {
-  const raw = await rows.read(REPLACED)
-  if (!Array.isArray(raw)) return []
-  return raw.flatMap((one) => {
-    const row = itemRowIn(one)
-    return row ? [{ ...row, pending: false }] : []
-  })
+  return eachIn(await rows.read(REPLACED), itemRowIn).map((row) => ({ ...row, pending: false }))
 }
 export function replacedMeta(replaced: readonly ItemRow[]): Meta {
   return [REPLACED, replaced.length ? replaced : null]
 }
 export async function invitesOf(rows: DeviceRows): Promise<Invite[]> {
-  const raw = await rows.read(INVITES)
-  if (!Array.isArray(raw)) return []
-  return raw.flatMap((one) => inviteIn(one) ?? [])
+  return eachIn(await rows.read(INVITES), inviteIn)
 }
 export function invitesMeta(invites: readonly Invite[]): Meta {
   return [INVITES, invites.length ? invites : null]

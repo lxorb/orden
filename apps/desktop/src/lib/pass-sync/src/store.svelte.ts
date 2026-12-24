@@ -466,22 +466,17 @@ export class PassStore {
   async codesMatch(person: Person): Promise<Person> {
     return await confirmedPerson(deviceRows, person)
   }
-  async invite(vault: string, person: Person, role: InvitedRole): Promise<MemberState> {
-    const state = await invitedState(await this.sharing(), vault, person, role)
-    await this.synced()
-    return state
+  invite(vault: string, person: Person, role: InvitedRole): Promise<MemberState> {
+    return this.shared((sharing) => invitedState(sharing, vault, person, role))
   }
-  async confirmMember(vault: string, person: Person, role: Role): Promise<void> {
-    await confirmedMember(await this.sharing(), vault, person, role)
-    await this.synced()
+  confirmMember(vault: string, person: Person, role: Role): Promise<void> {
+    return this.shared((sharing) => confirmedMember(sharing, vault, person, role))
   }
-  async setRole(vault: string, email: string, role: InvitedRole): Promise<void> {
-    await roleGiven(await this.sharing(), vault, email, role)
-    await this.synced()
+  setRole(vault: string, email: string, role: InvitedRole): Promise<void> {
+    return this.shared((sharing) => roleGiven(sharing, vault, email, role))
   }
-  async removeMember(vault: string, email: string): Promise<void> {
-    await removedMember(await this.sharing(), vault, email)
-    await this.synced()
+  removeMember(vault: string, email: string): Promise<void> {
+    return this.shared((sharing) => removedMember(sharing, vault, email))
   }
   async leave(vault: string): Promise<void> {
     if (this.vaults.find((one) => one.id === vault)?.role === 'owner') {
@@ -491,13 +486,11 @@ export class PassStore {
     await api.removeMember(vault, email)
     await this.synced()
   }
-  async transfer(vault: string, email: string): Promise<void> {
-    await handedOn(await this.sharing(), vault, email)
-    await this.synced()
+  transfer(vault: string, email: string): Promise<void> {
+    return this.shared((sharing) => handedOn(sharing, vault, email))
   }
-  async acceptInvite(invite: Invite): Promise<void> {
-    await acceptedInvite(await this.sharing(), invite)
-    await this.synced()
+  acceptInvite(invite: Invite): Promise<void> {
+    return this.shared((sharing) => acceptedInvite(sharing, invite))
   }
   async declineInvite(vault: string): Promise<void> {
     await (await signed()).api.decline(vault)
@@ -562,6 +555,11 @@ export class PassStore {
     const held = this.held()
     const { api, email } = await signed()
     return { api, held, rows: deviceRows, email: emailOf(email) }
+  }
+  private async shared<T>(run: (sharing: Sharing) => Promise<T>): Promise<T> {
+    const done = await run(await this.sharing())
+    await this.synced()
+    return done
   }
   private async signedKeyring(
     row: KeyringRow,

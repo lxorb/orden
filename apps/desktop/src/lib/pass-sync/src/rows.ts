@@ -47,14 +47,8 @@ export function nothingHeld(opened: Opened): Held {
   return { opened, vaults: new Map(), places: new Map(), items: new Map() }
 }
 function vaultOf(row: VaultRow, meta: VaultMeta): Vault {
-  return {
-    ...meta,
-    id: row.id,
-    rev: row.rev,
-    role: row.role,
-    members: row.members,
-    shared: row.members > 1,
-  }
+  const { id, rev, role, members } = row
+  return { ...meta, id, rev, role, members, shared: members > 1 }
 }
 export function metaOf(vault: Vault): VaultMeta {
   return {

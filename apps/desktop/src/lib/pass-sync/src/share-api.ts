@@ -1,5 +1,5 @@
 import type { Role } from '@orden/pass/types'
-import { isSignPub, recordIn, type Fields } from '@orden/pass/shape'
+import { type Fields, isSignPub, maybe, only, orNull, recordIn, shaped } from '@orden/pass/shape'
 import {
   isCount,
   isSealed,
@@ -65,16 +65,17 @@ export function refusalOf(error: unknown): Refusal | null {
   const said = saidOf(error)
   return said && { ...said, error: errorOf(said.body) }
 }
+const personKeyIn = orNull(
+  shaped({
+    pub: only((value): value is string => isSealed(value, MOST_KEY_BYTES)),
+    signPub: maybe(only(isSignPub)),
+  }),
+)
 const part = encodeURIComponent
 export class ShareApi extends PassApi {
   async personKey(email: string): Promise<PersonKey | null> {
-    const { pub, signPub } = fieldsOf(await this.ask(`/people/key?email=${part(email)}`))
-    if (pub === null || pub === undefined) return null
-    if (!isSealed(pub, MOST_KEY_BYTES)) throw new Error('pass: unreadable answer')
-    if (!(signPub === null || signPub === undefined || isSignPub(signPub))) {
-      throw new Error('pass: unreadable answer')
-    }
-    return { pub, signPub: signPub ?? null }
+    const said = fieldsOf(await this.ask(`/people/key?email=${part(email)}`))
+    return (said.pub ?? null) === null ? null : readable(personKeyIn(said))
   }
   async members(vault: string): Promise<Member[]> {
     return readable(rowsIn(fieldsOf(await this.ask(`/vaults/${part(vault)}/members`)).members, memberIn))
