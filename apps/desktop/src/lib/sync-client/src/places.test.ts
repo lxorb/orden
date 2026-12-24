@@ -318,6 +318,32 @@ describe('a tree of many folders gone from the account', () => {
     expect([...space.entries.values()].filter((one) => one.local_path).map((one) => one.id)).toEqual(['keep'])
   })
 })
+describe('a folder deleted on another device while it waits aside', () => {
+  test.each(['the folder first', 'the note first'])('goes with all sync knows of it, listed %s', async (order) => {
+    const disk = new MemoryDisk()
+    for (const one of ['/r', '/r/.orden-moving-a', '/r/.orden-moving-a/Sub']) disk.folders.add(one)
+    disk.files.set('/r/.orden-moving-a/Sub/in.md', 'x')
+    disk.files.set('/r/.orden-moving-a/.git', 'g')
+    const rows = [
+      row('X', 'folder', null, 'A', '.orden-moving-a'),
+      row('S', 'folder', 'X', 'Sub', '.orden-moving-a/Sub'),
+      row('I', 'note', 'S', 'in.md', '.orden-moving-a/Sub/in.md'),
+    ].map((one) => ({ ...one, deleted: true }))
+    const entries = order === 'the note first' ? [...rows].reverse() : rows
+    const space = new SpaceState(spaceRow('s', '/r', 9), entries, [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    const how = { keeps: () => false, judged: looks(disk), forget: () => undefined }
+    await settle(space, how)
+    expect([...disk.files.keys()]).toEqual(['/r/.orden-moving-a/.git'])
+    disk.files.clear()
+    await settle(space, how)
+    expect(rows.map((one) => one.local_path)).toEqual(['', '', ''])
+  })
+})
 describe('a folder the tree shows with nothing of it on this disk', () => {
   test('is the folder a note made or moved there goes into, not a new one of the same name', () => {
     const space = new SpaceState(
