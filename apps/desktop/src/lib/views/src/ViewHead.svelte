@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { Segmented } from '../../ui-controls/src/api'
   import { LOCK_MARK, ORDER_MARK } from '../../ui-kit/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import AutomationsBuilder from './AutomationsBuilder.svelte'
@@ -9,9 +8,8 @@
   import { renameView, setBaseOrden, setViewOrden } from './edit'
   import FilterBuilder from './FilterBuilder.svelte'
   import type { Kit } from './kit'
-  import { layoutsFor, pickLayout } from './layout'
   import type { Builder, Panel } from './live.svelte'
-  import { ADD_MARK, FILTER_MARK, GROUP_MARK, LAYOUT_MARKS } from './marks'
+  import { ADD_MARK, FILTER_MARK, LAYOUT_MARKS } from './marks'
   import FormulaBuilder from './FormulaBuilder.svelte'
   import NameBuilder from './NameBuilder.svelte'
   import OptionsBuilder from './OptionsBuilder.svelte'
@@ -19,8 +17,8 @@
   import Popover from './Popover.svelte'
   import NameField from './NameField.svelte'
   import ViewSettings from './ViewSettings.svelte'
-  import { UNLOCKING, viewMenus, viewTitle } from './view-menus'
-  import { type Layout, layoutName, layoutOf, propertyName } from './words'
+  import { UNLOCKING, viewMenus } from './view-menus'
+  import { layoutOf, propertyName } from './words'
 
   const {
     kit,
@@ -34,15 +32,12 @@
   const live = $derived(kit.live)
   const view = $derived(live.view)
   const base = $derived(live.base)
-  const layout = $derived(layoutOf(view?.type ?? 'table'))
-  type Tool = 'filter' | 'sort' | 'group'
+  type Tool = 'filter' | 'sort'
   const TOOLS = [
     { id: 'filter', mark: FILTER_MARK, label: 'Filter' },
     { id: 'sort', mark: ORDER_MARK, label: 'Sort' },
-    { id: 'group', mark: GROUP_MARK, label: 'Group' },
   ] as const
   const builder = $derived(typeof live.panel === 'object' ? live.panel : null)
-  const tabbed = $derived(kit.spec.builtin === undefined)
   const notes = $derived(live.kinds === 'notes')
   const BUILDERS: Record<Builder['kind'], string> = {
     colour: 'Colour',
@@ -61,12 +56,11 @@
   const active = $derived({
     filter: view?.filters !== undefined,
     sort: (view?.sort.length ?? 0) > 0,
-    group: view?.groupBy !== undefined,
   })
 </script>
 
-{#snippet layer(start: boolean)}
-  <Popover {start} open={builder !== null} label={builder ? BUILDERS[builder.kind] : ''} onclose={shut}>
+{#snippet layer()}
+  <Popover open={builder !== null} label={builder ? BUILDERS[builder.kind] : ''} onclose={shut}>
     {#each builder ? [builder] : [] as one (one)}
       {#if one.kind === 'colour'}
         <ColourBuilder {kit} />
@@ -90,7 +84,7 @@
   <NameField
     label="Rename"
     {value}
-    width={tabbed ? '12rem' : '30%'}
+    width="12rem"
     ondone={(words: string | null) => {
       const at = renaming?.() ?? -1
       renaming = null
@@ -171,8 +165,8 @@
     </Popover>
   </div>
 {/snippet}
-{#snippet tools(which: readonly Tool[])}
-  {#each TOOLS.filter((one) => which.includes(one.id)) as tool (tool.id)}
+{#snippet tools()}
+  {#each TOOLS as tool (tool.id)}
     {#snippet mark()}<svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>{/snippet}
     {#snippet inside()}{@render arranger(tool.id)}{/snippet}
     {@render opener(tool.id, tool.label, mark, inside, active[tool.id])}
@@ -221,105 +215,65 @@
   </div>
 {/snippet}
 
-{#if tabbed}
-  <div class="head tabbed" class:compact={kit.compact}>
-    {#if kit.file !== null && !kit.compact}
-      <h1 class="title">{title}</h1>
-    {/if}
-    <div class="bar">
-      <div class="tabs" role="tablist" aria-label="Views">
-        {#each base?.views ?? [] as one, at (at)}
-          {#if renaming?.() === at}
-            {@render nameField(one.name)}
-          {:else}
-            <button
-              type="button"
-              role="tab"
-              class="tab"
-              class:on={at === live.at}
-              aria-selected={at === live.at}
-              onclick={() => {
-                shut()
-                live.at = at
-              }}
-              ondblclick={() => {
-                if (kit.writable) renaming = live.followed(at)
-              }}
-              oncontextmenu={(event) => menus.tab(event, at)}
-            >
-              <svg viewBox="0 0 13 13" aria-hidden="true"><path d={LAYOUT_MARKS[layoutOf(one.type)]} /></svg>
-              <span class="words orden-one-line">{one.name || title}</span>
-            </button>
-          {/if}
-        {/each}
-        {#if kit.writable}
-          <button type="button" class="orden-glyph" title="New view" aria-label="New view" onclick={menus.newView}>
-            <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
+<div class="head" class:compact={kit.compact}>
+  {#if kit.file !== null && !kit.compact}
+    <h1 class="title">{title}</h1>
+  {/if}
+  <div class="bar">
+    <div class="tabs" role="tablist" aria-label="Views">
+      {#each base?.views ?? [] as one, at (at)}
+        {#if renaming?.() === at}
+          {@render nameField(one.name)}
+        {:else}
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            class:on={at === live.at}
+            aria-selected={at === live.at}
+            onclick={() => {
+              shut()
+              live.at = at
+            }}
+            ondblclick={() => {
+              if (kit.writable) renaming = live.followed(at)
+            }}
+            oncontextmenu={(event) => menus.tab(event, at)}
+          >
+            <svg viewBox="0 0 13 13" aria-hidden="true"><path d={LAYOUT_MARKS[layoutOf(one.type)]} /></svg>
+            <span class="words orden-one-line">{one.name || title}</span>
           </button>
         {/if}
-      </div>
-      {@render lock()}
-      <span class="spring"></span>
-      {#if kit.writable}{@render tools(['filter', 'sort'])}{/if}
-      {@render searchField()}
-      {#if kit.writable}{@render opener('settings', 'Settings', dots, settings)}{/if}
-      <div class="tool">{@render layer(false)}</div>
-      {#if !kit.compact || notes}{@render plusButton()}{/if}
-    </div>
-    {#if active.filter || active.sort}
-      <div class="chips">
-        {#if active.sort}{@render chip('chip-sort', sortWords, 'sort')}{/if}
-        {#if active.filter}{@render chip('chip-filter', 'Filter', 'filter')}{/if}
-      </div>
-    {/if}
-  </div>
-{:else}
-  <div class="head" class:compact={kit.compact}>
-    {#if renaming?.() === live.at}
-      {@render nameField(view?.name ?? '')}
-    {:else}
-      <div class="tool named">
-        <button type="button" class="orden-glyph is-worded name" onclick={menus.name} oncontextmenu={menus.name}>
-          <span class="words orden-one-line">{viewTitle(kit, title)}</span>
-          <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M3.8 5.2l2.7 2.7 2.7-2.7" /></svg>
+      {/each}
+      {#if kit.writable}
+        <button type="button" class="orden-glyph" title="New view" aria-label="New view" onclick={menus.newView}>
+          <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
         </button>
-        {@render layer(true)}
-      </div>
-    {/if}
-
+      {/if}
+    </div>
     {@render lock()}
-
-    {#if kit.writable}
-      <div class="layouts">
-        <Segmented
-          tabs
-          label="Layout"
-          options={layoutsFor(kit).map((value) => ({ value, label: layoutName(value) }))}
-          value={layout}
-          onpick={(one: Layout) => pickLayout(kit, one)}
-        >
-          {#snippet mark(one: Layout)}<svg viewBox="0 0 13 13"><path d={LAYOUT_MARKS[one]} /></svg>{/snippet}
-        </Segmented>
-      </div>
-    {/if}
-
     <span class="spring"></span>
-
-    {#if kit.writable}{@render tools(['filter', 'sort', 'group'])}{/if}
-
+    {#if kit.writable}{@render tools()}{/if}
     {@render searchField()}
-
-    {@render plusButton()}
+    {#if kit.writable}{@render opener('settings', 'Settings', dots, settings)}{/if}
+    <div class="tool">{@render layer()}</div>
+    {#if !kit.compact || notes}{@render plusButton()}{/if}
   </div>
-{/if}
+  {#if active.filter || active.sort}
+    <div class="chips">
+      {#if active.sort}{@render chip('chip-sort', sortWords, 'sort')}{/if}
+      {#if active.filter}{@render chip('chip-filter', 'Filter', 'filter')}{/if}
+    </div>
+  {/if}
+</div>
 
 <style>
   .head {
     display: flex;
-    align-items: center;
-    gap: var(--space-2);
+    flex-direction: column;
+    gap: var(--space-1);
     min-height: var(--header-height);
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-3) 0;
     border-bottom: 1px solid var(--line);
     font-family: var(--font-ui);
   }
@@ -327,22 +281,6 @@
     min-height: 0;
     padding: var(--space-1) var(--space-2);
     border-bottom: none;
-  }
-  .name {
-    min-width: 0;
-    max-width: 30%;
-    color: var(--text-strong);
-    font: inherit;
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
-  }
-  .compact .name {
-    font-size: var(--text-row);
-  }
-  @media (hover: hover) {
-    .name:hover {
-      background: var(--surface-hover);
-    }
   }
   .head svg {
     flex: none;
@@ -354,24 +292,8 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .named {
-    min-width: 0;
-    max-width: 30%;
-  }
-  .named .name {
-    max-width: 100%;
-  }
   .lock {
     color: var(--muted-strong);
-  }
-  .head.tabbed {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-1);
-    padding-bottom: 0;
-  }
-  .head.tabbed.compact {
-    padding-bottom: var(--space-1);
   }
   .title {
     margin: var(--space-2) var(--space-2) var(--space-1);
@@ -458,9 +380,6 @@
       translate: 2px 0;
     }
   }
-  .layouts {
-    min-width: 0;
-  }
   .spring {
     flex: 1;
   }
@@ -480,22 +399,7 @@
   :global([data-touch]) .search {
     display: none;
   }
-  :global([data-touch]) .head {
-    flex-wrap: wrap;
-    row-gap: var(--space-1);
-  }
-  :global([data-touch]) .head.tabbed {
-    flex-wrap: nowrap;
-  }
-  :global([data-touch]) .name {
-    max-width: none;
-    flex: 1;
-  }
   :global([data-touch]) .spring {
     display: none;
-  }
-  :global([data-touch]) .layouts {
-    order: 1;
-    flex-basis: 100%;
   }
 </style>
