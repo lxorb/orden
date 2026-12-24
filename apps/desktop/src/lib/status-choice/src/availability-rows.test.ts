@@ -1,6 +1,7 @@
+import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
-const held = vi.hoisted(() => ({ user: { id: 'a', availability: 'away' }, chosen: [] as string[] }))
+const held = vi.hoisted(() => ({ user: { id: 'a', availability: 'away' }, chosen: [] as string[], refused: false }))
 vi.mock('../../accounts/src/api', () => ({
   account: {
     get user() {
@@ -11,9 +12,11 @@ vi.mock('../../accounts/src/api', () => ({
 vi.mock('../../profiles/src/api', () => ({
   chooseAvailability: (one: string) => {
     held.chosen.push(one)
-    return Promise.resolve()
+    return held.refused ? Promise.reject(new TypeError('offline')) : Promise.resolve()
   },
 }))
+const say = vi.fn()
+providePort('shell.notice', { say })
 const { availabilityRows } = await import('./availability-rows')
 
 const shown = () => availabilityRows().map((one) => (one ? [one.label, one.detail ?? ''] : '---'))
@@ -41,5 +44,10 @@ describe('the status rows of the profile menu', () => {
     held.user = { id: 'a', availability: 'away' }
     availabilityRows()[3]?.run()
     expect(held.chosen).toEqual(['dnd'])
+  })
+  test('say so when the account did not take the choice', async () => {
+    held.refused = true
+    availabilityRows()[3]?.run()
+    await vi.waitFor(() => expect(say).toHaveBeenCalledWith('That could not be saved.'))
   })
 })
