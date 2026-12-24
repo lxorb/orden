@@ -349,7 +349,7 @@ export class Pointing {
       if (lifted === 'menu') this.#on.menu(at, event.buttons)
       return
     }
-    if (pointerType === 'touch') this.touchUpAt = performance.now()
+    if (pointerType === 'touch') this.touchUpAt = event.timeStamp
     this.#contacts.went(id)
     const hit = this.#on.hit(at, pointerType === 'touch', null)
     const lift = event.type === 'pointerup' ? at : null
@@ -359,8 +359,9 @@ export class Pointing {
     if (pointerType === 'touch') this.gone()
     else if (pointerType === 'pen') this.#floats()
   }
-  readonly cancel = ({ pointerId: id }: PointerEvent) => {
-    this.#right.cancel(id)
+  readonly cancel = (event: PointerEvent) => {
+    const { pointerId: id } = event
+    this.#right.cancel(event)
     this.send({ kind: 'doubt', id })
     if (this.#doubted === id) return
     this.#contacts.went(id)

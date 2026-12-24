@@ -49,9 +49,9 @@ export class RightPan {
     this.ended = event.timeStamp
     return press.moved ? 'panned' : 'menu'
   }
-  cancel(id: number): void {
-    if (this.press?.id !== id) return
-    this.ended = performance.now()
+  cancel(event: Pick<Reported, 'pointerId' | 'timeStamp'>): void {
+    if (this.press?.id !== event.pointerId) return
+    this.ended = event.timeStamp
     this.press = null
   }
   ownsMenu(now: number): boolean {
