@@ -279,6 +279,11 @@ const SESSION_DELAY = 400
 const SESSION_AT_MOST = 1_000
 const FILES_ANSWER = 2_000
 type TreeChange = (tree: Entry) => Entry
+interface Relocating {
+  hold?: boolean
+  refused?: () => Promise<unknown> | undefined
+  record?: (rewrote: { rewrote?: true }) => unknown
+}
 const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
 async function unread(path: string, stands: boolean | Promise<boolean> = true): Promise<() => null> {
@@ -1801,7 +1806,7 @@ class Workspace {
   private async turning(path: string) {
     if (!canWriteAt(path)) throw new Error(`${path} is in a space shared to be read`)
     const pdf = await services().pdfPages()
-    const move = (one: string, to: string) => this.renameFile(one, to, false, true)
+    const move = async (one: string, to: string) => this.relocated(one, to, await kindOnDisk(one), { hold: true })
     return { pdf, root: this.rootHolding(path), move }
   }
   async openCanvas(asked: string, how: OpenHow = {}) {
@@ -2313,10 +2318,9 @@ class Workspace {
       leaving && within(leaving.root, intoFolder) === null
         ? await (await import('./leaving-space')).leavingSpace(this, from, intoFolder, target)
         : null
-    this.showMove(from, target, kind)
-    await inFlight(target, () =>
-      this.saving.holding(from, async () => {
-        const rewrote = await this.relocated(from, target, kind, {}, () => away?.back())
+    await this.relocated(from, target, kind, {
+      refused: () => away?.back(),
+      record: async (rewrote) =>
         this.undone.record({
           kind: 'move',
           from,
@@ -2324,34 +2328,35 @@ class Workspace {
           ...rewrote,
           ...(await away?.carry()),
           ...(how ? { [how]: true } : {}),
-        })
-        await this.fileMoved(from, target, kind)
-      }),
-    )
-    await this.loadTree()
+        }),
+    })
     await this.unnest(folderOf(from))
   }
   private async relocated(
     from: string,
     to: string,
     kind: 'file' | 'folder',
-    how: { hold?: boolean },
-    refused: () => Promise<unknown> | undefined = () => undefined,
-  ): Promise<{ rewrote?: true }> {
-    try {
-      await this.renameOnDisk(from, to, kind, how)
-    } catch (error) {
-      this.showMove(to, from, kind, false)
-      await refused()
-      await this.loadTree()
-      throw error
+    { hold = false, refused, record }: Relocating,
+  ): Promise<void> {
+    const lands = async () => {
+      try {
+        await this.renameOnDisk(from, to, kind, hold ? { hold } : {})
+      } catch (error) {
+        this.showMove(to, from, kind, false)
+        await refused?.()
+        await this.loadTree()
+        throw error
+      }
+      const rewrote = await this.retarget(from, to, { moved: true }).catch((error: unknown) => {
+        log('error', `links to ${from} not rewritten after its move to ${to} - ${String(error)}`)
+        return 0
+      })
+      await record?.(rewrote > 0 ? { rewrote: true } : {})
+      await this.fileMoved(from, to, kind)
     }
-    try {
-      return (await this.retarget(from, to, { moved: true })) > 0 ? { rewrote: true } : {}
-    } catch (error) {
-      log('error', `links to ${from} not rewritten after its move to ${to} - ${String(error)}`)
-      return {}
-    }
+    this.showMove(from, to, kind)
+    await inFlight(to, () => (hold ? lands() : this.saving.holding(from, lands)))
+    await this.loadTree()
   }
   private async unnest(folder: string) {
     const entry = this.entryAt(folder)
@@ -2947,18 +2952,21 @@ class Workspace {
     }
     const writable = (await this.takesWritesOf(deletable)).filter((path) => ids.includes(rowIds.idOf(path)))
     const refused = outermost(paths).filter((path) => !writable.includes(path))
-    const going = widened(this, writable).map((path) => ({ path, id: rowIds.idOf(path) }))
     this.clearSelection()
-    for (const { path } of going) this.hideEntry(path)
-    await this.savedUnder(going.map(({ path }) => path))
-    const { each, tellLeft } = await import('./left')
-    const { left } = await each(going, async ({ path, id }) =>
-      this.binned(path, id, (await kindOnDisk(path)) === 'folder'),
-    )
-    await this.loadTree()
-    for (const folder of new Set(going.map(({ path }) => folderOf(path)))) await this.unnest(folder)
+    const { left } = await this.taking(widened(this, writable), async (path) => (await kindOnDisk(path)) === 'folder')
+    const { tellLeft } = await import('./left')
     await tellLeft(left, 'Not done', (again) => this.undone.step(() => this.removingMany(again.map(({ id }) => id))))
     return [...refused, ...left.map(({ path }) => path)]
+  }
+  private async taking(paths: readonly string[], isFolder: (path: string) => boolean | Promise<boolean>) {
+    const going = paths.map((path) => ({ path, id: rowIds.idOf(path) }))
+    for (const { path } of going) this.hideEntry(path)
+    await this.savedUnder(going.map(({ path }) => path))
+    const { each } = await import('./left')
+    const { left, why } = await each(going, async ({ path, id }) => this.binned(path, id, await isFolder(path)))
+    await this.loadTree()
+    for (const folder of new Set(going.map(({ path }) => folderOf(path)))) await this.unnest(folder)
+    return { left, why }
   }
   async takesWritesAt(...paths: string[]): Promise<boolean> {
     return (await this.takesWritesOf(paths)).length === paths.length
@@ -3229,7 +3237,10 @@ class Workspace {
       if (!clean || clean.includes('/') || clean.includes('\\')) return
       const target = joinPath(folderOf(at), clean)
       if (sameSpelling(target, at) || !(await this.takesWritesAt(at))) return
-      await this.saving.holding(at, () => this.renameFile(at, target, true))
+      const kind = await this.saving.holding(at, () => kindOnDisk(at))
+      await this.relocated(at, target, kind, {
+        record: (rewrote) => this.undone.record({ kind: 'rename', from: at, to: target, ...rewrote }),
+      })
     })
   }
   holdingUnder(path: string, run: () => Promise<void>): Promise<void> {
@@ -3250,17 +3261,6 @@ class Workspace {
     const entry = this.entryAt(path)
     const file = (entry && namedNote(entry)?.path) ?? path
     return import('./retitle').then((one) => one.renameRow(this, file, name))
-  }
-  private async renameFile(path: string, target: string, undoable: boolean, hold = false) {
-    await inFlight(target, () => this.renamingFile(path, target, undoable, hold))
-  }
-  private async renamingFile(path: string, target: string, undoable: boolean, hold: boolean) {
-    const kind = await kindOnDisk(path)
-    this.showMove(path, target, kind)
-    const rewrote = await this.relocated(path, target, kind, hold ? { hold } : {})
-    await this.fileMoved(path, target, kind)
-    if (undoable) this.undone.record({ kind: 'rename', from: path, to: target, ...rewrote })
-    await this.loadTree()
   }
   async renameOnDisk(from: string, to: string, kind: Kind, how: { hold?: boolean } = {}) {
     await this.fileOps.doing(this.moveOf(from, to, kind), () =>
@@ -3306,13 +3306,8 @@ class Workspace {
     const asked = rowIds.pathOf(id)
     if (asked === undefined || this.keepsArchived(asked) || !(await this.takesWritesAt(asked))) return
     rowIds.sameAt(asked, id)
-    const [path = asked] = widened(this, [asked])
-    const going = rowIds.idOf(path)
-    this.hideEntry(path)
-    await this.savedUnder([path])
-    await this.binned(path, going, folder || path !== asked)
-    await this.loadTree()
-    await this.unnest(folderOf(path))
+    const { left, why } = await this.taking(widened(this, [asked]), (path) => folder || path !== asked)
+    if (left.length) throw why
   }
   private async binned(path: string, id: string, isFolder: boolean) {
     const ended = await chatsEnding([path])
