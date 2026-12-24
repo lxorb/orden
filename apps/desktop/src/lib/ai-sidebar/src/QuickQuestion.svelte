@@ -7,6 +7,7 @@
   import Go from './Go.svelte'
   import Mark from './Mark.svelte'
   import { rise } from './motion'
+  import { unfolds } from './unfolds'
   import { COPY, DONE, INSERT, NOTE } from './paths'
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
@@ -53,6 +54,7 @@
     })
     grown.observe(box)
     grown.observe(lines)
+    lines.addEventListener('click', (event) => (atEnd &&= !unfolds(event)), true)
     return () => grown.disconnect()
   })
   function onPaste(event: ClipboardEvent) {

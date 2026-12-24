@@ -29,7 +29,7 @@
     {/each}
     {#if shown.length < rows.length}
       <li>
-        <button class="orden-row is-short" onclick={() => (all = true)}>
+        <button class="orden-row is-short" aria-expanded="false" onclick={() => (all = true)}>
           <span class="orden-row-label">Show all</span>
           <span class="orden-row-meta">{rows.length}</span>
         </button>
