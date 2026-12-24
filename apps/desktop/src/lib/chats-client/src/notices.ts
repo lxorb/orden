@@ -1,6 +1,7 @@
 import { door } from '@orden/markdown/door'
 import { account, people } from '../../accounts/src/api'
 import { show, unshow } from '../../notify/src/api'
+import { oneAtATime, retrying } from '../../platform/src/api'
 import { residency } from '../../quitting/src/api'
 import { deviceActivity, hub } from '../../sync-client/src/api'
 import { dndUntil, hush } from './hush.svelte'
@@ -72,20 +73,26 @@ const ringing = door(async () => {
   return reminders
 })
 void ringing().catch(() => undefined)
-let remindersAsked = false
+const reminding = retrying(() => void remind())
+const remind = oneAtATime(async () => {
+  if (!chats.ready) return
+  const told = await ringing()
+    .then((one) => one.load())
+    .catch(() => false)
+  if (told) reminding.rest()
+  else reminding.again()
+})
+hub.on('chats', () => void remind())
+hub.opened(() => void remind())
+let ready = false
 account.forgetWithSession(() => {
-  remindersAsked = false
+  ready = false
+  reminding.rest()
   notices.forget()
 })
 chats.watch(() => {
   residency.chats = chats.list.length > 0
-  if (!remindersAsked && chats.ready) {
-    remindersAsked = true
-    void ringing()
-      .then(async (one) => {
-        if (!(await one.load())) remindersAsked = false
-      })
-      .catch(() => (remindersAsked = false))
-  }
+  if (chats.ready && !ready) void remind()
+  ready = chats.ready
   for (const entry of chats.list) notices.read(entry.id, entry.readSeq)
 })

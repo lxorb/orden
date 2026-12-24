@@ -19,6 +19,7 @@ interface Listed {
 describe('a chat reminder', () => {
   let env: TestEnv
   let pushed: Pushed[]
+  let running: ReturnType<typeof hubs>
   let owner: string
   let writer: string
   let stranger: string
@@ -46,7 +47,8 @@ describe('a chat reminder', () => {
     env = testEnv()
     const logs = chatLogs(env)
     env.CHATS = logs.CHATS
-    env.HUB = hubs(env).HUB
+    running = hubs(env)
+    env.HUB = running.HUB
     const phones = await google(env)
     pushed = phones.pushed
     vi.stubGlobal('fetch', phones.send)
@@ -74,10 +76,13 @@ describe('a chat reminder', () => {
     vi.useRealTimers()
     env.close()
   })
-  test('is kept for its setter alone and listed until cancelled', async () => {
+  test('is kept for its setter alone, whose devices hear of every change, and listed until cancelled', async () => {
     const id = reminderId()
+    const told = running.asked
+    told.length = 0
     const set = await put(writer, id, asked(T0 + 30 * MINUTE))
     expect(set.status).toBe(200)
+    expect(told.map((one) => one.ask)).toEqual(['chats'])
     expect(await listed(writer)).toEqual([
       expect.objectContaining({ id, chat, message: 'msg00000001', at: T0 + 30 * MINUTE, sentAt: null }),
     ])
@@ -86,6 +91,7 @@ describe('a chat reminder', () => {
     expect(await listed(writer)).toHaveLength(1)
     await call(env, `/v2/chats/reminders/${id}`, { method: 'DELETE', token: writer })
     expect(await listed(writer)).toEqual([])
+    expect(told.at(-1)).toMatchObject({ ask: 'chats', id: told[0]?.id })
   })
   test('is moved by setting it again, and nobody else can take it over', async () => {
     const id = reminderId()

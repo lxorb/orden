@@ -3,6 +3,7 @@ import { isWho } from '@orden/chats/wire'
 import { Hono } from 'hono'
 import {
   type App,
+  askHub,
   type Env,
   liveTarget,
   now,
@@ -87,12 +88,15 @@ reminders.put('/reminders/:id', async (context) => {
       MOST_REMINDERS,
     )
     .first<Shown>()
-  return kept ? context.json(kept) : context.json({ error: TOO_MANY }, 409)
+  if (!kept) return context.json({ error: TOO_MANY }, 409)
+  await askHub(context.env, context.get('user').id, 'chats')
+  return context.json(kept)
 })
 reminders.delete('/reminders/:id', async (context) => {
   await context.env.DB.prepare('delete from chat_reminders where id = ? and user_id = ?')
     .bind(context.req.param('id'), context.get('user').id)
     .run()
+  await askHub(context.env, context.get('user').id, 'chats')
   return context.json({ ok: true })
 })
 export async function sendChatReminders(
