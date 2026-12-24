@@ -43,13 +43,10 @@ export function keepHomes(accountId: string, pairs: readonly { readonly root: st
     return newest(next)
   })
 }
-export function homeOf(root: string, accountId: string | null): string | null {
-  if (accountId === null) return null
-  for (const [one, home] of Object.entries(homes.now)) {
-    if (samePath(one, root)) return home.by === accountId ? home.space : null
-  }
-  return null
-}
+const homeIn = (all: Record<string, Home>, root: string, accountId: string | null): string | null =>
+  Object.entries(all).find(([one, { by }]) => by === accountId && samePath(one, root))?.[1].space ?? null
+export const homeOf = (root: string, accountId: string | null) => homeIn(homes.now, root, accountId)
+export const homeFollowed = (root: string, accountId: string | null) => homeIn(homes.value, root, accountId)
 export function forgetHome(root: string) {
   homes.change((all) => others(all, root))
 }

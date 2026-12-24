@@ -183,6 +183,7 @@ export type {
   SyncSignIn,
   SyncWorkspacePort,
 } from './sync-client'
+export type { SpaceMade } from './sharing'
 export type { Listed, SpaceChange, SpaceNews } from './space-news'
 export { BOOKMARK_KINDS, type Bookmark, type BookmarkKind } from './bookmark'
 export { HERE, type Into, type OpenNote, type Saved, type SharedNote, type WorkspaceSpace } from './workspace'

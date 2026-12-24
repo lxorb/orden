@@ -159,6 +159,15 @@ describe('the account', () => {
     await settled()
     expect(last()).toEqual({ archivedSpaces: ['id-Old'] })
   })
+  test('hears of a space archived before the account had it, once it is made there (lxorb/orden-issues#2991)', async () => {
+    server.settings = { archivedSpaces: ['id-Work'] }
+    await archive.receive({ archivedSpaces: ['id-Work'] })
+    await archive.archiveSpace(at(3))
+    expect(server.sent).toEqual([])
+    archive.made([{ id: 'id-Local', root: '/spaces/Local' }])
+    await settled()
+    expect(server.settings.archivedSpaces).toEqual(['id-Work', 'id-Local'])
+  })
   test('never leaves no space in sight', async () => {
     workspace.spaces = [space('Notes'), space('Work')]
     await archive.receive({ archivedSpaces: ['id-Notes', 'id-Work'] })

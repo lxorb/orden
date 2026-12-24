@@ -115,4 +115,7 @@ if (__ORDEN_APP__ === 'orden') {
     },
   })
 }
-providePort('spaces.archived', { listed: async () => (await spaceArchiving()).listed() })
+providePort('spaces.archived', {
+  listed: async () => (await spaceArchiving()).listed(),
+  made: async (spaces) => (await spaceArchiving()).made(spaces),
+})

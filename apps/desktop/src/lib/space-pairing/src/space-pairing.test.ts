@@ -1,3 +1,4 @@
+import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
@@ -181,6 +182,19 @@ test('the locks of the account are here before pairing is done, and pairing outl
   await going
   world.locks = () => Promise.reject(new Error('no answer'))
   await pairSpaces('token-b', pairing().pairing)
+})
+test('a space made in the account is said to the archive before its folder is known as that space (lxorb/orden-issues#2991)', async () => {
+  const { homeOf } = await import('../../left-spaces/src/api')
+  const said: unknown[] = []
+  const gone = providePort('spaces.archived', {
+    listed: () => Promise.resolve(),
+    made: (spaces) => Promise.resolve(void said.push([...spaces], homeOf('/Fresh', 'b'))),
+  })
+  signedIn('b', ['Hunt out'])
+  await pairSpaces('token-b', pairing().pairing)
+  gone()
+  expect(said).toEqual([[{ id: 'made-Fresh', root: '/Fresh' }], null])
+  expect(homeOf('/Fresh', 'b')).toBe('made-Fresh')
 })
 describe('signing in on a device another account signed out of', () => {
   test('neither uploads nor pairs by name the spaces that account left here', async () => {

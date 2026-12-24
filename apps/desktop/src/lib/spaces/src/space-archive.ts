@@ -1,3 +1,4 @@
+import type { SpaceMade } from '@orden/contracts'
 import { account, AccountOwed, type AccountSettings, heardSettings } from '../../accounts/src/api'
 import { stored } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
@@ -18,7 +19,7 @@ const owed = new AccountOwed(
     void workspace.leaveArchived()
   },
 )
-function withIds(): { id: string; root: string }[] {
+function withIds(): SpaceMade[] {
   return workspace.spaces.flatMap(({ root }) => {
     const id = sync.spaceIdKept(root)
     return id === null ? [] : [{ id, root }]
@@ -57,8 +58,11 @@ async function reconcile(): Promise<void> {
   }
   await workspace.leaveArchived()
 }
-function tell(): void {
-  const mine = withIds()
+export function made(spaces: readonly SpaceMade[]): void {
+  if (spaces.some(({ root }) => workspace.archivedSpaces.has(root))) tell(spaces)
+}
+function tell(fresh: readonly SpaceMade[] = []): void {
+  const mine = [...withIds(), ...fresh]
   const theirs = (heard() ?? []).filter((id) => !mine.some((one) => one.id === id))
   const archived = mine.filter((one) => workspace.archivedSpaces.has(one.root)).map((one) => one.id)
   owed.send({ archivedSpaces: [...theirs, ...archived] })
