@@ -513,9 +513,7 @@ class Chat implements Panel {
       this.show(thread)
     }
     this.relist()
-    void keepThread(thread)
-      .catch(() => undefined)
-      .then(() => this.refreshHeads())
+    void keepThread(thread).catch(() => undefined)
   }
   startAside(space: string, title: string, mode: Mode, text: string, only?: string[]): Promise<Ended> {
     const thread = { ...this.fresh(), space, title, mode, ...(only ? { only } : {}) }
@@ -609,12 +607,10 @@ class Chat implements Panel {
     thread.answering = turn.id
     this.beat ??= setInterval(() => this.answersAlive(), ANSWER_BEAT)
     this.unkept.delete(thread)
-    const listed = this.every.some((one) => one.id === thread.id)
-    const kept = keepThread(thread).catch(() => undefined)
+    void this.kept(thread)
     const over = this.sends.leaving(thread)
     onceKept(thread.id, (written) => written && over(true))
     if (thread === this.open) rememberOpen(thread.id)
-    if (!listed) void kept.then(() => this.refreshHeads())
   }
   private readonly writtenThere = new Set<string>()
   private readonly reading = new Map<string, Promise<Thread | null>>()
@@ -1035,8 +1031,8 @@ class Chat implements Panel {
     unclaimAnswer(thread.id)
     if (life?.lost) this.awaitFreed(thread.id)
     if (thread === this.open) rememberOpen(thread.id)
+    this.relist()
     this.spare(thread)
-    await this.refreshHeads()
   }
   private spare(thread: Thread): void {
     const { id } = thread
@@ -1051,6 +1047,7 @@ class Chat implements Panel {
       onceKept(id, () => this.spare(thread))
     )
       return
+    this.relist()
     this.live.delete(id)
     this.spared++
   }
@@ -1382,7 +1379,6 @@ class Chat implements Panel {
     if (!named?.trim()) return
     thread.title = named.trim()
     this.changedHead(thread)
-    unawaited(this.refreshHeads())
   }
   branch(name?: string, from?: string): void {
     const thread = this.open
@@ -1392,7 +1388,7 @@ class Chat implements Panel {
     this.show(copy)
     this.relist()
     rememberOpen(copy.id)
-    void this.kept(copy).then(() => this.refreshHeads())
+    void this.kept(copy)
     this.focus()
   }
   voice(on?: boolean): void {
@@ -1438,7 +1434,6 @@ class Chat implements Panel {
     if (archived) this.end(thread.id, 'archive')
     await this.kept(thread)
     if (archived && thread === this.open) this.newThread()
-    await this.refreshHeads()
   }
   async remove(id = this.open?.id): Promise<void> {
     if (!id) return
@@ -1461,7 +1456,7 @@ class Chat implements Panel {
     }
     this.end(id, 'delete')
     this.forgetThread(id)
-    await this.refreshHeads()
+    this.relist()
   }
   heardDeleted(id: string): void {
     this.end(id, 'delete', false)
