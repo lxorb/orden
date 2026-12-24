@@ -571,13 +571,12 @@ const OWN: Rows = {
 export const dropUnchanged = (space: string, since: number): Promise<boolean> =>
   Change.over(async (change) => {
     const going = await change.under(space)
-    const stats = await Promise.all(going.map((path) => change.stat(path)))
-    if (stats.some((one) => one && one.modified >= since)) return false
+    if (going.some((one) => one.modified >= since)) return false
     const inside = ({ from }: Trashed) => from === space || under(space, from)
     const deleted = (await change.bin()).filter(inside)
     for (const { id } of deleted) going.push(...(await change.under(`${TRASH}/${id}`)))
     change.ended = space
-    await change.drop(going)
+    await change.drop(going.map((one) => one.path))
     await change.binned((all) => all.filter((one) => !inside(one)))
     return true
   })
