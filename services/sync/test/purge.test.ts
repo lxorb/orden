@@ -490,15 +490,14 @@ describe('a purge the database fails part way', () => {
     expect(remaining(stuck)).toEqual(NOTHING)
   })
 })
-describe('a v1 note deleted again', () => {
-  const whole = (id: string) =>
-    env.db.prepare('select deleted, deleted_at, version, name_key from notes where id = ?').get(id)
+describe('a note deleted again', () => {
+  const whole = (id: string) => env.db.prepare('select deleted, deleted_at, version from notes where id = ?').get(id)
   test('keeps the days it already had in Recently deleted', async () => {
     const id = await make('Old.md', 'x')
     await drop(id)
     env.db.prepare('update notes set deleted_at = 1 where id = ?').run(id)
     const before = whole(id)
-    expect(before).toMatchObject({ name_key: null, deleted_at: 1 })
+    expect(before).toMatchObject({ deleted: 1, deleted_at: 1 })
     expect((await drop(id)).status).toBe(200)
     expect(whole(id)).toEqual(before)
   })
@@ -618,7 +617,7 @@ describe('a picture nothing shows any more', () => {
   }
   async function rewritten(id: string, content: string): Promise<void> {
     const note = env.db.prepare('select * from notes where id = ?').get(id) as Note
-    expect(await saveNote(env, note, content, note.path)).not.toBeNull()
+    expect(await saveNote(env, note, content)).not.toBeNull()
   }
   const goesAfter = async (hash: string, grace: number) => {
     await night(grace - DAY)

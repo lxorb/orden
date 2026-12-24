@@ -22,7 +22,7 @@ import {
   sha256,
   type Variables,
 } from '../../../sync-server/src/api'
-import { atNextSeq, changesBy, placedOn, TAKEN_SEQ } from '../notes'
+import { atNextSeq, changesBy, PLACED_ON_WORDS, TAKEN_SEQ } from '../notes'
 import { allows, atLeast, reachedSpace, refusal, spaceOf } from '../spaces/space'
 import { deviceOf } from './device'
 import { blobKey, BYTES, fileAnswer } from './file-answer'
@@ -249,7 +249,7 @@ v2Files.put('/:space/:id', atLeast('write', 'space'), async (context) => {
     context.env.DB.prepare(
       `update notes set hash = ?2, size = ?3, seq = ${TAKEN_SEQ}, doc_seq = ${TAKEN_SEQ},
                         doc_by = ?4, updated_by = ?4, version = version + 1, updated_at = ?5,
-                        ${changesBy('?4')}, ${placedOn('1')}
+                        ${changesBy('?4')}, ${PLACED_ON_WORDS}
         where id = ?6 and hash = ?7`,
     ).bind(space.id, hash, size, device, now(), id, base),
   )

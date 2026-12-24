@@ -159,7 +159,7 @@ describe('preparing a space', () => {
   })
   test('gives a note in Recently deleted the folder it was in, deleted, so a restore brings both', async () => {
     const gone = await made('Old/x.md')
-    await call(env, `/v1/notes/${gone}`, { method: 'DELETE', token })
+    env.db.prepare('update notes set deleted = 1, deleted_at = 1 where id = ?').run(gone)
     await prepare()
     const [old] = folders()
     expect(old).toMatchObject({ name: 'Old', deleted: 1 })

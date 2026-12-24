@@ -178,9 +178,6 @@ export function marksKept(env: Env, spaceId: string, ids: readonly string[]): D1
       where x.item in (select value from json_each(?2)) and ${under('?1', 'x.item', 'n.id')}`,
   ).bind(spaceId, JSON.stringify(ids), now())
 }
-export async function keepMarks(env: Env, spaceId: string, ids: readonly string[]): Promise<void> {
-  await marksKept(env, spaceId, ids).run()
-}
 export async function onceSharedAmong(
   env: Env,
   spaceIds: readonly string[],

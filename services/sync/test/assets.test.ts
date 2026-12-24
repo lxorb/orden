@@ -58,7 +58,7 @@ async function note(path: string, content: string): Promise<string> {
 }
 async function rewritten(id: string, content: string): Promise<void> {
   const held = env.db.prepare('select * from notes where id = ?').get(id) as Note
-  expect(await saveNote(env, held, content, held.path)).not.toBeNull()
+  expect(await saveNote(env, held, content)).not.toBeNull()
 }
 const shown = (id: string) =>
   (env.db.prepare('select hash from note_pictures where note_id = ?').all(id) as { hash: string }[])

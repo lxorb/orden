@@ -293,7 +293,7 @@ describe('notes', () => {
     await addNote('Read me.md', 'one')
     expect((await addNote('Read me.md', 'two')).status).toBe(409)
   })
-  test('a save that moves a note onto another one is told it is there', async () => {
+  test('a save that moves a note onto another one puts it beside that one', async () => {
     const a = (await addNote('a.md', 'one')).json.note.id
     const b = (await addNote('b.md', 'two')).json.note.id
     const moved = await call(env, `/v1/notes/${a}`, {
@@ -301,11 +301,13 @@ describe('notes', () => {
       token,
       body: { path: 'b.md', content: 'one', baseVersion: 1 },
     })
-    expect(moved.status).toBe(409)
-    expect(moved.json.error).toBe('a note already lives there')
-    expect(moved.json.note.id).toBe(b)
+    expect([moved.status, moved.json.note.path]).toEqual([200, 'b 2.md'])
+    expect((await call(env, `/v1/notes/${b}`, { token })).json).toMatchObject({
+      content: 'two',
+      note: { path: 'b.md' },
+    })
   })
-  test('and so is one that brings a deleted note back over a new one', async () => {
+  test('a save that brings a deleted note back over a new one is told it is there', async () => {
     const old = (await addNote('a.md', 'old')).json.note.id
     await call(env, `/v1/notes/${old}`, { method: 'DELETE', token })
     const fresh = (await addNote('a.md', 'new')).json.note.id
@@ -439,8 +441,8 @@ describe('notes', () => {
   })
   test('a save from a row that has moved on does not land', async () => {
     const note = await makeNote(env, space, 'a.md', 'one')
-    expect(await saveNote(env, note, 'two', note.path)).not.toBeNull()
-    expect(await saveNote(env, note, 'three', note.path)).toBeNull()
+    expect(await saveNote(env, note, 'two')).not.toBeNull()
+    expect(await saveNote(env, note, 'three')).toBeNull()
     const held = await env.NOTES.get(`spaces/${space}/${note.id}`)
     expect(await held?.text()).toBe('two')
     const row = env.db.prepare('select version, hash from notes where id = ?').get(note.id) as {
@@ -451,7 +453,7 @@ describe('notes', () => {
   test('a save that lost the race is answered with what is held', async () => {
     const created = await addNote('a.md', 'one')
     const id = created.json.note.id
-    const claimed = env.losing(/update notes set path/)
+    const claimed = env.losing(/update notes set seq/)
     const late = await call(env, `/v1/notes/${id}`, {
       method: 'PUT',
       token,

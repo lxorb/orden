@@ -789,7 +789,7 @@ export class NoteRoom implements DurableObject {
         await this.keptBeside(file, settled, held.kind)
       }
       const device = this.settlingDevice
-      const saved = await saveNote(this.env, file, settled, file.path, this.settling, {
+      const saved = await saveNote(this.env, file, settled, this.settling, {
         ...(document ? { epoch: held.epoch ?? 0 } : {}),
         staysDeleted: !!file.deleted,
         vouches: true,

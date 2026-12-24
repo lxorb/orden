@@ -43,10 +43,10 @@ import {
 } from '../../sync-server/src/api'
 import { metaText, isName, type ItemMeta } from '@orden/sync-core'
 import { isPagesTarget } from '@orden/markdown/links'
-import { freePath, keptBeside } from '@orden/markdown/paths'
+import { keptBeside } from '@orden/markdown/paths'
 import { byOf, keepDone } from './activity'
-import { allows, atLeast, holdsWhole, keepMarks, refusal, spaceOf, type Standing, standingAt } from './spaces/space'
-import { ingestInto, sharedTreeMoved, writtenPastRoom } from './rooms'
+import { allows, atLeast, holdsWhole, refusal, spaceOf, type Standing, standingAt } from './spaces/space'
+import { ingestInto, writtenPastRoom } from './rooms'
 import { noteKind, readsAs } from './rooms/kind'
 import { deviceOf } from './sync2/device'
 import { fileAnswer } from './sync2/file-answer'
@@ -73,12 +73,9 @@ export function cleanPath(input: string): string | null {
   return path?.split('/').every(isName) ? path : null
 }
 export const TAKEN_SEQ = '(select next - 1 from space_cursor where space_id = ?1)'
-export function placedOn(words: string): string {
-  const now = `${words} and (doc_seq is null or seq <> doc_seq or placed_seq is null)`
-  return `placed_seq = case when ${now} then seq else placed_seq end,
-          placed_by = case when ${now} then updated_by else placed_by end`
-}
-const PLACED_ON_WORDS = placedOn('?9')
+const PLACED_LAST = '(doc_seq is null or seq <> doc_seq or placed_seq is null)'
+export const PLACED_ON_WORDS = `placed_seq = case when ${PLACED_LAST} then seq else placed_seq end,
+          placed_by = case when ${PLACED_LAST} then updated_by else placed_by end`
 export function changesBy(device: string): string {
   return `changes_by = case when ${device} is null then changes_by
             else json_patch(coalesce(changes_by, '{}'), json_object(${device}, ${TAKEN_SEQ})) end`
@@ -267,21 +264,17 @@ export async function saveNote(
   env: Env,
   note: Note,
   content: string,
-  path: string,
   by = '',
   saving: Saving = {},
 ): Promise<Note | null> {
   const size = byteLength(content)
   const hash = await sha256(content)
-  if (hash === note.hash && path === note.path) return note
-  if (path !== note.path) await keepMarks(env, note.space_id, [note.id])
-  const words = hash !== note.hash
+  if (hash === note.hash) return note
   const staysDeleted = !!saving.staysDeleted && !!note.deleted
   const unvouched = [...(saving.unvouched ?? []), ...(saving.vouches ? await namesUnread(env, note) : [])]
+  const device = saving.docBy ?? null
   const updated: Note = {
     ...note,
-    path,
-    seq: 0,
     version: note.version + 1,
     updated_at: now(),
     deleted: staysDeleted ? 1 : 0,
@@ -289,35 +282,29 @@ export async function saveNote(
     hash,
     front: writeFront(content),
     front_rev: NAMES_REV,
-    doc_seq: words ? 0 : (note.doc_seq ?? null),
-    doc_by: words ? (saving.docBy ?? null) : (note.doc_by ?? null),
-    updated_by: staysDeleted ? (note.updated_by ?? null) : (saving.docBy ?? null),
+    doc_by: device,
+    updated_by: staysDeleted ? (note.updated_by ?? null) : device,
   }
   const update = env.DB.prepare(
-    `update notes set path = ?2, seq = ${TAKEN_SEQ}, version = ?3, updated_at = ?4,
+    `update notes set seq = ${TAKEN_SEQ}, version = ?2, updated_at = ?3,
                       deleted = ${staysDeleted ? 'deleted' : '0'},
-                      size = ?5, hash = ?6, front = ?7, front_rev = ?8,
-                      doc_seq = case when ?9 then ${TAKEN_SEQ} else ?10 end, doc_by = ?11,
-                      updated_by = ?16, ${changesBy('?12')},
+                      size = ?4, hash = ?5, front = ?6, front_rev = ?7,
+                      doc_seq = ${TAKEN_SEQ}, doc_by = ?8, updated_by = ?9, ${changesBy('?8')},
                       ${PLACED_ON_WORDS}
-      where id = ?13 and version = ?14 and epoch = ?15 and (path = ?2 or name_key is null)`,
+      where id = ?10 and version = ?11 and epoch = ?12`,
   ).bind(
     note.space_id,
-    updated.path,
     updated.version,
     updated.updated_at,
     updated.size,
     updated.hash,
     updated.front,
     NAMES_REV,
-    words ? 1 : 0,
-    note.doc_seq ?? null,
-    updated.doc_by ?? null,
-    saving.docBy ?? null,
+    device,
+    updated.updated_by ?? null,
     note.id,
     note.version,
     saving.epoch ?? note.epoch ?? 0,
-    updated.updated_by ?? null,
   )
   const written = await storedFirst(env, updated.hash, content, async () => {
     const version = versionOf(env, updated, content, by, versionDevice(saving))
@@ -325,9 +312,7 @@ export async function saveNote(
     return done.changes ? done : null
   })
   if (!written) return null
-  updated.seq = written.seq
-  if (words) updated.doc_seq = written.seq
-  if (note.path !== path) await sharedTreeMoved(env, note.space_id).catch(() => undefined)
+  Object.assign(updated, { seq: written.seq, doc_seq: written.seq })
   await forgetWords(env, note.id)
     .run()
     .catch(() => undefined)
@@ -541,8 +526,7 @@ notes.put('/notes/:id', async (context) => {
   if (path !== note.path && (await programShut(context.env, context.get('who')))?.(note.space_id, path)) {
     return context.json({ error: PROTECTED(path) }, 403)
   }
-  const lands = note.name_key ? note.path : path
-  const there = await noteAt(context.env, space.id, lands)
+  const there = await noteAt(context.env, space.id, note.path)
   if (there && there.id !== note.id && !(await madeByAnother(context.env, there, context.get('who')))) {
     return context.json({ error: 'a note already lives there', note: presentNote(there) }, 409)
   }
@@ -556,18 +540,17 @@ notes.put('/notes/:id', async (context) => {
   if (!(await fits(context.env, space.user_id, byteLength(content), note.size))) {
     return context.json({ error: OUT_OF_SPACE }, 507)
   }
-  const placed = !!note.name_key
   const device = await deviceOf(context)
   let written: Awaited<ReturnType<typeof writeWords>>
   try {
-    written = await writeWords(context.env, note, content, placed ? note.path : path, {
+    written = await writeWords(context.env, note, content, {
       device,
       vouches: holdsWhole(found, 'write'),
       who: whoIs(context.get('who')),
       ...(baseVersion === undefined ? {} : { base: baseVersion }),
     })
   } catch (error) {
-    const won = await noteAt(context.env, space.id, lands)
+    const won = await noteAt(context.env, space.id, note.path)
     if (!won || won.id === note.id) throw error
     return context.json({ error: 'a note already lives there', note: presentNote(won) }, 409)
   }
@@ -609,60 +592,12 @@ notes.delete('/notes/:id', async (context) => {
   }
   const { note } = found
   const device = await deviceOf(context)
-  if (note.name_key) {
-    await deleteById(context.env, note.space_id, device, note.id)
-    await pokeSpace(context.env, laterOf(context), note.space_id, note.seq, device)
-    return context.json({ ok: true })
-  }
-  if (note.deleted) return context.json({ ok: true })
-  await keepMarks(context.env, note.space_id, [note.id])
-  const at = now()
-  await atNextSeq(
-    context.env,
-    note.space_id,
-    context.env.DB.prepare(
-      `update notes set deleted = 1, deleted_at = ?2, seq = ${TAKEN_SEQ}, version = version + 1,
-                        updated_at = ?2, updated_by = ?4
-        where id = ?3`,
-    ).bind(note.space_id, at, note.id, device),
-  )
-  await sharedTreeMoved(context.env, note.space_id).catch(() => undefined)
+  await deleteById(context.env, note.space_id, device, note.id)
+  await pokeSpace(context.env, laterOf(context), note.space_id, note.seq, device)
   return context.json({ ok: true })
 })
 export function noteById(env: Env, id: string): Promise<Note | null> {
   return env.DB.prepare('select * from notes where id = ?').bind(id).first<Note>()
-}
-export async function restoreNote(env: Env, note: Note, device: string | undefined): Promise<Note> {
-  if (note.name_key) {
-    await deleteById(env, note.space_id, device, note.id, true)
-    const back = await noteById(env, note.id)
-    if (back) return back
-  }
-  const live = await env.DB.prepare('select path from notes where space_id = ? and deleted = 0')
-    .bind(note.space_id)
-    .all<{ path: string }>()
-  const taken = new Set(live.results.map((one) => one.path))
-  const path = freePath(note.path, (candidate) => taken.has(candidate))
-  const at = now()
-  const { seq, changes } = await atNextSeq(
-    env,
-    note.space_id,
-    env.DB.prepare(
-      `update notes set deleted = 0, deleted_at = null, path = ?2, seq = ${TAKEN_SEQ},
-                        version = version + 1, updated_at = ?3
-        where id = ?4 and deleted = 1 and deleted_at is not null and name_key is null`,
-    ).bind(note.space_id, path, at, note.id),
-  )
-  if (!changes) return (await noteById(env, note.id)) ?? note
-  return {
-    ...note,
-    deleted: 0,
-    deleted_at: null,
-    path,
-    seq,
-    version: note.version + 1,
-    updated_at: at,
-  }
 }
 export const MOVED = 'moved'
 export const UNREADABLE = 'unreadable'
@@ -677,7 +612,6 @@ export async function writeWords(
   env: Env,
   note: Note,
   text: string,
-  path: string,
   writer: Writer,
 ): Promise<Note | typeof MOVED | typeof UNREADABLE | null> {
   if ((note.epoch ?? 0) >= 1) {
@@ -686,7 +620,7 @@ export async function writeWords(
     if (!answer || 'refused' in answer) return null
     return 'conflict' in answer ? MOVED : answer.note
   }
-  const saved = await saveNote(env, note, text, path, writer.who ?? '', {
+  const saved = await saveNote(env, note, text, writer.who ?? '', {
     ...(writer.device === undefined ? {} : { docBy: writer.device }),
     ...(writer.vouches ? { vouches: true } : {}),
     ...(writer.who ? { writers: [writer.who] } : {}),
@@ -697,7 +631,7 @@ export async function writeWords(
   }
   const now = await noteById(env, note.id)
   if (now && (now.epoch ?? 0) >= 1 && now.version === note.version) {
-    return await writeWords(env, now, text, path, writer)
+    return await writeWords(env, now, text, writer)
   }
   return MOVED
 }

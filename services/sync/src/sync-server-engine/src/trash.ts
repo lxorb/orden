@@ -23,7 +23,7 @@ import {
   type Space,
 } from '../../sync-server/src/api'
 import { wordsLeftover } from './leftovers'
-import { presentNote, restoreNote, takeSeq } from './notes'
+import { noteById, presentNote, takeSeq } from './notes'
 import { noteKey, noteText } from './text'
 import { eraseRooms } from './rooms'
 import { snapshotKey } from './rooms/epoch'
@@ -402,8 +402,9 @@ trash.post('/notes/:id/restore', async (context) => {
   const note = await deletedNote(env, user.id, context.req.param('id'))
   if (!note) return context.json({ error: 'nothing to restore' }, 404)
   if (note.space_deleted) return context.json({ error: 'restore its space first' }, 409)
-  const back = await restoreNote(env, note, await deviceOf(context))
-  if (back.deleted) return context.json({ error: 'nothing to restore' }, 404)
+  await deleteById(env, note.space_id, await deviceOf(context), note.id, true)
+  const back = await noteById(env, note.id)
+  if (!back || back.deleted) return context.json({ error: 'nothing to restore' }, 404)
   return context.json({ note: presentNote(back) })
 })
 trash.post('/folders/:id/restore', async (context) => {

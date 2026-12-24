@@ -64,7 +64,7 @@ test('a save that lost to another leaves its words to the sweep, and none that a
   const id = (await add('plan.md', 'first')).json.note.id
   await add('other.md', 'theirs')
   for (const words of ['mine', 'theirs']) {
-    const lost = env.losing(/update notes set path/)
+    const lost = env.losing(/update notes set seq/)
     expect((await save(id, words)).status).toBe(409)
     expect(lost()).toBe(1)
   }

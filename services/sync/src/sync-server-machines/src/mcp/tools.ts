@@ -345,7 +345,7 @@ export async function putNote(
     return 'This account is out of space.'
   }
   if (existing) {
-    const saved = await writeWords(env, existing, content, path, {
+    const saved = await writeWords(env, existing, content, {
       ...(maker ? { who: maker } : {}),
       ...(device === undefined ? {} : { device }),
       ...(read ? { base: read.version } : {}),
