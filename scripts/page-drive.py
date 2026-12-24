@@ -75,7 +75,6 @@ def tree():
     run("""(async () => {
       const ws = orden.workspace
       for (const name of ['Lark', 'Plover', 'Wren']) await ws.noteFrom(`# ${name}\\n\\nwords\\n`, ws.activeSpace.root)
-      ws.setSort('manual')
       await ws.loadTree()
       return true
     })()""")

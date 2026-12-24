@@ -10,7 +10,8 @@ ALONE = True
 BUDGET = 1200
 DRIVE = Drive(__file__)
 NOTES, LINES, STROKES, POINTS = 5000, 20000, 10000, 10
-WS, ROOT = "window.ordenApp.workspace", "/Big"
+WS = "window.ordenApp.workspace"
+ROOT = "/Big"
 SEED = r"""
 async ({ notes, lines, strokes, points, space }) => {
   const db = await new Promise((go, no) => {
