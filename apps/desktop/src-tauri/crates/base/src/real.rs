@@ -68,7 +68,7 @@ pub fn held_at(path: &Path, spaces: &Path, roots: &[PathBuf]) -> Option<Held> {
         Some((root, _, rest)) => {
             Some(Held { root: Some((*root).clone()), written, path: root.join(rest) })
         }
-        None if in_spaces => None,
+        None if in_spaces && written.is_none() => None,
         None => Some(Held { root: None, written, path: real }),
     }
 }
