@@ -5,6 +5,7 @@ import { livePreviewDecorations } from './decorate'
 import { dragFreeze } from './dragging'
 import { footnoteReading } from './footnotes'
 import { imageExtension } from './image/frame'
+import { lineToWrite } from './line-to-write'
 import { runExtension } from '../run/door'
 import { dropSpacing, pointerSnap } from './snap'
 import { tableWrites } from '../table/navigation'
@@ -27,6 +28,7 @@ export function livePreview(): Extension {
     blockDecorations,
     tableTracking,
     tableWrites,
+    lineToWrite,
     imageExtension,
     runExtension(),
   ]
