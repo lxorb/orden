@@ -6,59 +6,51 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::browser_profiles::{copied, known, profiles_of};
-use orden_base::paths::folded;
+use crate::firefox_profiles::FAVICONS;
 
 const MOST_PAGES: usize = 5000;
 const LONGEST_MARK: usize = 46 * 1024;
 const MARK_SIZE: i64 = 32;
-#[derive(Clone, Copy)]
-enum Kind {
-    Mozilla,
-    Chromium,
-    Safari,
+struct Kind {
+    file: &'static str,
+    listing: &'static str,
+    picture: &'static str,
 }
-fn profile_kind(browser: &str) -> Option<Kind> {
-    match browser {
-        "zen" | "firefox" => Some(Kind::Mozilla),
-        "safari" => Some(Kind::Safari),
-        _ if crate::chromium_profiles::BROWSERS.contains(&browser) => Some(Kind::Chromium),
-        _ => None,
-    }
-}
+const MOZILLA: Kind = Kind {
+    file: FAVICONS,
+    listing: "SELECT p.page_url, i.id, i.width FROM moz_pages_w_icons p \
+              JOIN moz_icons_to_pages ip ON ip.page_id = p.id \
+              JOIN moz_icons i ON i.id = ip.icon_id WHERE i.data IS NOT NULL",
+    picture: "SELECT data FROM moz_icons WHERE id = ?1",
+};
+const CHROMIUM: Kind = Kind {
+    file: "Favicons",
+    listing: "SELECT m.page_url, b.id, b.width FROM icon_mapping m \
+              JOIN favicon_bitmaps b ON b.icon_id = m.icon_id WHERE b.image_data IS NOT NULL",
+    picture: "SELECT image_data FROM favicon_bitmaps WHERE id = ?1",
+};
 #[tauri::command(async)]
 pub fn read_browser_icons(
     browser: String,
     profile: String,
     pages: Vec<String>,
 ) -> Result<String, String> {
-    let kind = profile_kind(&browser).ok_or("not a browser the import reads")?;
-    let file = match kind {
-        Kind::Mozilla => "favicons.sqlite",
-        Kind::Chromium => "Favicons",
-        Kind::Safari => return Ok("{}".into()),
+    let kind = match browser.as_str() {
+        "zen" | "firefox" => MOZILLA,
+        "safari" => return Ok("{}".into()),
+        one if crate::chromium_profiles::BROWSERS.contains(&one) => CHROMIUM,
+        _ => return Err("not a browser the import reads".into()),
     };
-    let db = copied_database(&browser, &profile, file)?;
+    let file = kind.file;
+    let db = opened(&known(&browser, &profile, file, &profiles_of(&browser))?, file)?;
     let asked: Vec<&str> = pages.iter().map(String::as_str).take(MOST_PAGES).collect();
     let marks =
-        marks_of(&db.connection, kind, &asked).map_err(|error| format!("{file}: {error}"))?;
+        marks_of(&db.connection, &kind, &asked).map_err(|error| format!("{file}: {error}"))?;
     Ok(Value::Object(marks).to_string())
 }
 pub(crate) struct Opened {
     pub(crate) connection: Connection,
     _copy: tempfile::TempDir,
-}
-fn copied_database(browser: &str, profile: &str, file: &str) -> Result<Opened, String> {
-    let listed = profiles_of(browser);
-    let path = if browser == "safari" {
-        let one = listed
-            .iter()
-            .find(|one| folded(Path::new(&one.path)) == folded(Path::new(profile)))
-            .ok_or_else(|| format!("{profile} is not a profile Safari lists"))?;
-        Path::new(&one.path).join(file)
-    } else {
-        known(browser, profile, file, &listed)?
-    };
-    opened(&path, file)
 }
 pub(crate) fn opened(path: &Path, file: &str) -> Result<Opened, String> {
     let folder = path.parent().ok_or("a profile has a folder")?;
@@ -73,29 +65,15 @@ struct Candidate {
     id: i64,
     width: i64,
 }
-fn marks_of(db: &Connection, kind: Kind, pages: &[&str]) -> rusqlite::Result<Map<String, Value>> {
-    let (listing, picture) = match kind {
-        Kind::Mozilla => (
-            "SELECT p.page_url, i.id, i.width FROM moz_pages_w_icons p \
-             JOIN moz_icons_to_pages ip ON ip.page_id = p.id \
-             JOIN moz_icons i ON i.id = ip.icon_id WHERE i.data IS NOT NULL",
-            "SELECT data FROM moz_icons WHERE id = ?1",
-        ),
-        Kind::Chromium => (
-            "SELECT m.page_url, b.id, b.width FROM icon_mapping m \
-             JOIN favicon_bitmaps b ON b.icon_id = m.icon_id WHERE b.image_data IS NOT NULL",
-            "SELECT image_data FROM favicon_bitmaps WHERE id = ?1",
-        ),
-        Kind::Safari => return Ok(Map::new()),
-    };
-    let mut statement = db.prepare(listing)?;
+fn marks_of(db: &Connection, kind: &Kind, pages: &[&str]) -> rusqlite::Result<Map<String, Value>> {
+    let mut statement = db.prepare(kind.listing)?;
     let candidates = statement
         .query_map([], |row| {
             Ok(Candidate { page: row.get(0)?, id: row.get(1)?, width: row.get(2)? })
         })?
         .collect::<rusqlite::Result<Vec<Candidate>>>()?;
     let chosen = chosen_marks(&candidates, pages);
-    let mut picture = db.prepare(picture)?;
+    let mut picture = db.prepare(kind.picture)?;
     let mut drawn: HashMap<i64, Option<String>> = HashMap::new();
     let mut out = Map::new();
     for (page, id) in chosen {
@@ -201,7 +179,7 @@ mod tests {
     fn each_page_gets_its_own_mark_else_its_sites_at_the_size_it_is_drawn() {
         let marks = marks_of(
             &mozilla(),
-            Kind::Mozilla,
+            &MOZILLA,
             &[
                 "https://mail.example.com/inbox",
                 "https://docs.example.com/api",
