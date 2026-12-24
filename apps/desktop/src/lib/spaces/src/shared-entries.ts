@@ -3,14 +3,8 @@ import type { SharedItem, SharedTree, SharedTreeNote } from '../../accounts/src/
 import { folderNote, nestedIn, orderedTree, type TreeLook } from '../../tree/src/api'
 
 const LISTED = /\.(md|markdown|mdown|mkd|canvas|pages|base|url|webloc|term|pdf)$/i
-interface Made {
-  name: string
-  path: string
-  is_dir: boolean
-  modified: number
-  created: number
+interface Made extends Omit<Entry, 'children'> {
   children: Made[]
-  paper?: boolean
 }
 export interface SharedEntries {
   top: Entry
@@ -21,9 +15,9 @@ export interface SharedEntries {
   folders: ReadonlyMap<string, Entry>
   looks: ReadonlyMap<string, TreeLook>
 }
-function listed(path: string, paths: ReadonlySet<string>): boolean {
+function listed(path: string, held: ReadonlyMap<string, unknown>): boolean {
   if (path.split('/').some((part) => part.startsWith('.')) || !LISTED.test(path)) return false
-  return !/\.pages\.pdf$/i.test(path) || !paths.has(path.slice(0, -'.pdf'.length))
+  return !/\.pages\.pdf$/i.test(path) || !held.has(path.slice(0, -'.pdf'.length))
 }
 const lastOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const made = (name: string, path: string, is_dir: boolean, modified = 0): Made => ({
@@ -37,50 +31,45 @@ const made = (name: string, path: string, is_dir: boolean, modified = 0): Made =
 export function sharedEntries(item: SharedItem, tree: SharedTree): SharedEntries {
   const base = tree.root.path.slice(0, tree.root.path.lastIndexOf('/') + 1)
   const inside = tree.notes.filter((one) => one.path.startsWith(base))
-  const kept = new Set(inside.map((one) => one.path.slice(base.length)))
-  const below = inside.filter((one) => one.id !== tree.root.id && listed(one.path.slice(base.length), kept))
+  const held = new Map(inside.map((one) => [one.path.slice(base.length), one]))
+  const drawn = [...held].filter(([path, one]) => one.id === tree.root.id || listed(path, held))
   const top = made('', `shared:${item.id}`, true)
   const rootName = lastOf(tree.root.path)
   const folderName = lastOf(item.path.slice(0, Math.max(0, item.path.lastIndexOf('/')))) || rootName
-  const shared = below.length ? `${top.path}/${folderName}` : null
+  const shared = drawn.some(([, one]) => one.id !== tree.root.id) ? `${top.path}/${folderName}` : null
   const holder = shared === null ? top : made(folderName, shared, true)
   if (shared !== null) top.children.push(holder)
   const folders = new Map<string, Made>([[holder.path, holder]])
   const folderAt = (path: string): Made => {
-    const held = folders.get(path)
-    if (held) return held
+    const there = folders.get(path)
+    if (there) return there
     const cut = path.lastIndexOf('/')
     const one = made(path.slice(cut + 1), path, true)
     folders.set(path, one)
     folderAt(path.slice(0, cut)).children.push(one)
     return one
   }
-  const rootNote = inside.find((one) => one.id === tree.root.id)
-  for (const note of rootNote ? [rootNote, ...below] : below) {
-    const path = `${holder.path}/${note.path.slice(base.length)}`
+  for (const [at, note] of drawn) {
+    const path = `${holder.path}/${at}`
     const one = made(lastOf(path), path, false, note.updatedAt)
-    if (/\.pages$/i.test(path) && kept.has(`${note.path.slice(base.length)}.pdf`)) one.paper = true
-    folderAt(path.slice(0, path.lastIndexOf('/'))).children.push(one)
+    const paper = /\.pages$/i.test(path) && held.has(`${at}.pdf`)
+    folderAt(path.slice(0, path.lastIndexOf('/'))).children.push(paper ? { ...one, paper } : one)
   }
-  const arranged = tree.arranged ?? {}
-  const ordered = orderedTree(top, (folder) =>
-    folder === holder.path ? (arranged[''] ?? []) : (arranged[folder.slice(holder.path.length + 1)] ?? []),
-  )
+  const under = (path: string) => path.slice(holder.path.length + 1)
+  const ordered = orderedTree(top, (folder) => tree.arranged?.[under(folder)] ?? [])
   const notes = new Map<string, SharedTreeNote>()
   const paths = new Map<string, string>()
-  const byPath = new Map(inside.map((one) => [`${holder.path}/${one.path.slice(base.length)}`, one]))
   const dirs = new Map<string, Entry>()
   const looks = new Map<string, TreeLook>()
-  const said = tree.folders ?? {}
   const walk = (entry: Entry) => {
     if (entry.is_dir) dirs.set(entry.path, entry)
-    const note = byPath.get(entry.path)
+    const note = held.get(under(entry.path))
     if (note) {
       notes.set(entry.path, note)
       paths.set(note.id, entry.path)
       looks.set(entry.path, note)
     }
-    const look = entry.is_dir ? said[entry.path.slice(holder.path.length + 1)] : undefined
+    const look = entry.is_dir ? tree.folders?.[under(entry.path)] : undefined
     if (look) looks.set(entry.path, look)
     entry.children.forEach(walk)
   }

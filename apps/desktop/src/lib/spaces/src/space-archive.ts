@@ -33,9 +33,8 @@ export async function archiveSpace(space: Space): Promise<void> {
   if (workspace.activeSpaceId === space.id) await workspace.showSpace(next.id)
   if (workspace.archivedSpaces.set(space.root, true)) tell()
 }
-export function unarchiveSpace(space: Space): Promise<void> {
+export function unarchiveSpace(space: Space): void {
   if (workspace.archivedSpaces.set(space.root, false)) tell()
-  return Promise.resolve()
 }
 export function archivedSpaces(): Space[] {
   return workspace.spaces.filter((one) => workspace.archivedSpaces.has(one.root))
