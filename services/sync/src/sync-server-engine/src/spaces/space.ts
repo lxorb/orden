@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler } from 'hono'
+import { roleFor } from '@orden/sync-core'
 import {
   among,
   type App,
@@ -29,7 +30,6 @@ const EMPTY_SITE = {
   rules: { include: [], exclude: [], otherwise: 'all' as const },
   password: false,
 }
-const RANK: Record<Role, number> = { read: 0, write: 1, owner: 2 }
 export type Given = 'write' | 'read'
 export function isGiven(value: unknown): value is Given {
   return value === 'write' || value === 'read'
@@ -37,9 +37,7 @@ export function isGiven(value: unknown): value is Given {
 function isRole(value: unknown): value is Role {
   return value === 'owner' || isGiven(value)
 }
-export function allows(held: Role, needed: Role): boolean {
-  return RANK[held] >= RANK[needed]
-}
+export const allows = (held: Role, needed: Role): boolean => roleFor('words', { whole: held, page: needed }) === held
 export const MOST_OWN_SPACES = 500
 export const TOO_MANY_SPACES = `that is as many spaces as one account keeps (${MOST_OWN_SPACES})`
 export function spaceMade(
@@ -117,8 +115,9 @@ export async function standingAt(
   const whole = space?.role ?? null
   const asksThePage = !note.deleted && (!space || (whole === 'read' && space.writes_a_page === 1))
   const page = asksThePage ? await reachedItem(env, who, note) : null
-  if (!space) return page && { space: page, whole }
-  return { space: page ? { ...space, role: page.role } : space, whole }
+  const held = space ?? page
+  const role = roleFor('words', { whole, page: page?.role ?? null })
+  return held && role && { space: { ...held, role }, whole }
 }
 function gate(param: string, refused: (space: Reached) => string | null): MiddlewareHandler<App> {
   return async (context, next) => {
