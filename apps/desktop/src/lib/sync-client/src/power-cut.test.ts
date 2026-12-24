@@ -266,8 +266,8 @@ class Device {
     return [...this.disk.files.values(), ...texts].flatMap((text) => text.match(/\b[A-Z]{5,}\b/g) ?? [])
   }
   async stands() {
-    const { entries, texts } = await this.made.view()
-    return { entries: entries.map(({ id, name }) => `${id} ${name}`), texts, held: this.made.held().length }
+    const { entries, texts, away = [] } = await this.made.view()
+    return { entries: entries.map(({ id, name }) => `${id} ${name}`), texts, away, held: this.made.held().length }
   }
   filed() {
     return this.made.filed()
@@ -370,7 +370,7 @@ async function cut(
       wrong.push(`${device.id} has ${stands.entries.join()}, the account ${entries.join()}`)
     }
     for (const [id, text] of Object.entries(said.texts)) {
-      if (stands.texts[id] === text) continue
+      if (stands.texts[id] === text || stands.away.includes(id)) continue
       wrong.push(`${device.id} has ${id} as ${JSON.stringify(stands.texts[id])}, the account ${JSON.stringify(text)}`)
     }
     const { missing, stray } = await device.filed()

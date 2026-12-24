@@ -103,10 +103,14 @@ function withoutWords(text: string, fraction: number, length: number): string {
 const freeIn = (taken: (path: string) => boolean, folder: string, name: string) => freePath(joined(folder, name), taken)
 const PLATFORMS: World['platform'][] = ['mac', 'windows', 'other']
 const SKEWS = [0, 310, -450]
+export const form = { few: false }
+const keepsFew = (id: string) => Number(id.slice(1)) % 2 === 1
 export const engineDevice: Options['device'] = (id, clock, random, seeded) =>
   new EngineDevice(id, clock, random, seeded)
 export const skewedDevice: Options['device'] = (id, clock, random, seeded) =>
-  new EngineDevice(id, clock, random, seeded, SKEWS[Number(id.slice(1)) % SKEWS.length])
+  new EngineDevice(id, clock, random, seeded, SKEWS[Number(id.slice(1)) % SKEWS.length], false)
+export const skewedBrowser: Options['device'] = (id, clock, random, seeded) =>
+  new EngineDevice(id, clock, random, seeded, SKEWS[Number(id.slice(1)) % SKEWS.length], keepsFew(id))
 export class EngineDevice implements DeviceAdapter {
   readonly disk: MemoryDisk
   readonly store: MemoryStore
@@ -124,7 +128,7 @@ export class EngineDevice implements DeviceAdapter {
     private readonly random: Random,
     seeded: readonly Seeded[],
     private readonly skew = 0,
-    private readonly few = false,
+    private readonly few = form.few && keepsFew(id),
   ) {
     this.disk = new MemoryDisk(PLATFORMS[Number(id.slice(1)) % PLATFORMS.length])
     this.store = new MemoryStore(`device-${id}`)
@@ -623,6 +627,7 @@ export async function freshDevice(
   blobs?: (disk: MemoryDisk) => Blobs,
   spaceId = SPACE,
 ): Promise<FreshDevice> {
+  const few = form.few && id === 'here'
   const root = `/fresh/${id}`
   const disk = new MemoryDisk()
   disk.folders.add(root)
@@ -634,14 +639,16 @@ export async function freshDevice(
       ask: async (route, body, space) => {
         routes.push(route)
         if (route === 'prepare') return {}
-        const answered = answers(route, body)
-        return answered === undefined ? through(account, id).ask(route, body, space) : answered
+        const answered = await answers(route, body)
+        const reply = answered === undefined ? await through(account, id).ask(route, body, space) : answered
+        return few && route === 'feed' && reply ? { ...reply, index: true } : reply
       },
     },
     name: id,
     ...(blobs ? { blobs: blobs(disk) } : {}),
     rootIdentity: () => Promise.resolve('disk'),
     list: listing(disk),
+    lazy: few,
   })
   const engine = await Engine.start(world, store.open())
   engine.core.addSpace(spaceId, root, 'owner')

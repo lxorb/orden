@@ -31,7 +31,6 @@ import { SpaceState } from '../src/places'
 import { type EntryRow } from '../src/store'
 import {
   askedThrough,
-  EngineDevice,
   entryRow,
   engineDevice,
   feedThrough,
@@ -937,17 +936,6 @@ describe('its own unsent deletes and coalesced creates, the ways a device once l
       })
       expect(report.failures).toEqual([])
     },
-  )
-})
-describe('its own unsent deletes on a browser that keeps few notes (lxorb/orden-issues#2061)', () => {
-  ownUnsent((script, faults) =>
-    simulate({
-      seed: 7,
-      devices: 2,
-      faults,
-      script,
-      device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded, 0, id === 'd1'),
-    }),
   )
 })
 function stopsAt(disk: MemoryDisk, point: () => Promise<void>): void {

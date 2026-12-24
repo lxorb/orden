@@ -190,9 +190,10 @@ export function roads(run: (script: readonly Step[]) => Promise<Report>): void {
       ])
     })
   })
-  test("the day's note made on two devices is one note with both lines", async () => {
+  test.each([0, 1])("the day's note made on two devices, first on %i, is one note with both lines", async (first) => {
     const append = (device: number, words: string) => act(device, { t: 'append-day', name: '2026-09-30.md', words })
-    const report = await run(apart([append(0, 'mk501z')], [append(1, 'mk502z')], pass(0), settle))
+    const [last, both] = [1 - first, [append(0, 'mk501z'), append(1, 'mk502z')]]
+    const report = await run([...both, pass(first), settle, pass(last), settle, pass(first), settle])
     expect(report.failures).toEqual([])
     const days = report.account.entries.filter((one) => one.name.startsWith('2026-09-30'))
     expect(days).toHaveLength(1)
