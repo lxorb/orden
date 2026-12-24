@@ -1,9 +1,8 @@
 import { type InkTool } from '@orden/markdown/canvas'
 import { drawnWidth, nibFor, pens } from './pens.svelte'
-import { DEFAULT_INK, type Tool } from '../../plane/src/api'
+import { DEFAULT_INK, puts, type Tool } from '../../plane/src/api'
 
 export const HOLD = 250
-const SPRUNG: ReadonlySet<Tool> = new Set<Tool>(['lasso'])
 interface Held {
   code: string
   repeat?: boolean
@@ -29,7 +28,7 @@ class Tools {
   pressed(tool: Tool, key: Held) {
     if (key.repeat) return
     this.spring =
-      SPRUNG.has(tool) && this.which !== tool
+      tool === 'lasso' && this.which !== tool
         ? { code: key.code, was: this.which, at: key.timeStamp, used: false }
         : null
     this.choose(tool)
@@ -41,7 +40,7 @@ class Tools {
     const spring = this.spring
     if (spring?.code !== key.code) return
     this.spring = null
-    if (!SPRUNG.has(this.which)) return
+    if (this.which !== 'lasso') return
     if (spring.used || key.timeStamp - spring.at >= HOLD) this.which = spring.was
   }
   choosePen(tool: InkTool) {
@@ -53,11 +52,10 @@ class Tools {
     this.drawing()
   }
   done() {
-    if (!drawn(this.which)) this.which = 'select'
+    if (puts(this.which)) this.which = 'select'
   }
   private drawing() {
     this.which = 'draw'
   }
 }
-const drawn = (tool: Tool): boolean => tool === 'draw' || tool === 'erase' || tool === 'lasso' || tool === 'hand'
 export const tools = new Tools()

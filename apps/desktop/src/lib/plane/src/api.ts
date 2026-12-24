@@ -92,6 +92,7 @@ export {
   SLOP,
   tapped,
   type Tool,
+  TOOLS,
 } from './gesture'
 export { HANDLE, hitAt, PORT, roomFor } from './hit'
 export {

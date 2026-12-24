@@ -73,7 +73,7 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
       }),
     }),
 }))
-const { place, run } = await import('./actions')
+const { put, run } = await import('./actions')
 const { pageLock } = await import('../../page-lock/src/api')
 const { busy } = await import('../../ui-kit/src/api')
 const { CanvasStore } = await import('./store.svelte')
@@ -193,7 +193,7 @@ test('a link answered for a canvas locked and closed since is dropped and said',
     workspace.close(store.tab.id)
     pageLock.lock(PATH)
   }
-  await place(store, 'link', { x: 0, y: 0 }, { colour: 'ink' })
+  await put(store, 'link', { x: 0, y: 0 })
   await workspace.writesSettled()
   await pageLock.unlock(PATH)
   expect(texts(disk.files.get(PATH) ?? '')).toEqual([])
@@ -210,7 +210,7 @@ test('a canvas never saved, closed before a link is answered, reaches Recently d
     store.gone()
     workspace.close(tab.id)
   }
-  await place(store, 'link', { x: 0, y: 0 }, { colour: 'ink' })
+  await put(store, 'link', { x: 0, y: 0 })
   const binned = () =>
     asked.mock.calls.flatMap(([command, args]) =>
       command === 'trash_words' ? [String(args?.content).includes('orden.so')] : [],

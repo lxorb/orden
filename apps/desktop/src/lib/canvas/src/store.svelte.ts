@@ -256,25 +256,21 @@ export class CanvasStore implements PlaneSurface {
     if (before) this.back(before)
     return before !== null
   }
-  undo() {
+  private walk(way: 'undo' | 'redo') {
     this.during = null
     if (this.readOnly) return
     if (this.shared) {
-      this.shared.undo()
+      this.shared[way]()
       return
     }
-    const before = this.history.undo(this.canvas)
-    if (before) this.back(before)
+    const to = this.history[way](this.canvas)
+    if (to) this.back(to)
+  }
+  undo() {
+    this.walk('undo')
   }
   redo() {
-    this.during = null
-    if (this.readOnly) return
-    if (this.shared) {
-      this.shared.redo()
-      return
-    }
-    const after = this.history.redo(this.canvas)
-    if (after) this.back(after)
+    this.walk('redo')
   }
   arrived(canvas: Canvas) {
     this.canvas = {

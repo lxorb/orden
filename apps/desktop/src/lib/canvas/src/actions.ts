@@ -78,6 +78,7 @@ import {
   type PendingStroke,
   type PutTool,
   type Tool,
+  TOOLS,
 } from '../../plane/src/api'
 import { type Alignment, aligned, distributed, type Order, ordered } from './arrange'
 import {
@@ -91,6 +92,7 @@ import {
   type Side,
 } from '@orden/markdown/canvas'
 import { typedAddress } from '@orden/scan/typed'
+import { toolKey } from './glyphs'
 import { CanvasStore } from './store.svelte'
 import { tools } from './tools.svelte'
 import type { NoteDoc } from '../../documents/src/api'
@@ -451,27 +453,7 @@ export function nudged(store: CanvasStore, event: KeyboardEvent): boolean {
   return nudge !== undefined
 }
 export const toolPressed = (event: KeyboardEvent): Tool | null =>
-  TOOL_KEYS.find(([id]) => shortcuts.pressed(id, event))?.[1] ?? null
-const TOOL_KEYS: readonly (readonly [string, Tool])[] = [
-  ['canvas.tool.select', 'select'],
-  ['canvas.tool.hand', 'hand'],
-  ['canvas.tool.draw', 'draw'],
-  ['canvas.tool.erase', 'erase'],
-  ['canvas.tool.lasso', 'lasso'],
-  ['canvas.tool.text', 'text'],
-  ['canvas.tool.words', 'words'],
-  ['canvas.tool.file', 'file'],
-  ['canvas.tool.picture', 'picture'],
-  ['canvas.tool.link', 'link'],
-  ['canvas.tool.group', 'group'],
-  ['canvas.tool.rect', 'rect'],
-  ['canvas.tool.ellipse', 'ellipse'],
-  ['canvas.tool.rhombus', 'rhombus'],
-  ['canvas.tool.triangle', 'triangle'],
-  ['canvas.tool.line', 'line'],
-  ['canvas.tool.arrow', 'arrow'],
-  ['canvas.tool.elbow', 'elbow'],
-]
+  TOOLS.find((tool) => shortcuts.pressed(toolKey(tool), event)) ?? null
 const keystroke = (event: Keystroke): Keystroke => ({
   key: event.key,
   code: event.code,
@@ -670,31 +652,22 @@ function ownSize(tool: PutTool): { width: number; height: number } {
       return { width: GRID * 20, height: GRID * 12 }
   }
 }
-export interface Putting {
-  colour: string
-}
 const canvasRoot = (store: CanvasStore): string | null => workspace.rootHolding(store.path)
 function storedFile(store: CanvasStore, notePath: string | null, stored: string): string | null {
   const root = canvasRoot(store)
   return accountAddress(stored) ?? (root && notePath ? spaceRelative(root, notePath, stored) : stored)
 }
-export async function place(store: CanvasStore, tool: PutTool, at: Point, putting: Putting) {
-  const size = ownSize(tool)
-  await putDown(store, tool, placedAt(at, size.width, size.height), putting)
-}
 function wordsAt(at: Point): Box {
   const { width, height } = ownSize('words')
   return { x: Math.round(at.x), y: Math.round(at.y - height / 2), width, height }
 }
-export async function pull(store: CanvasStore, tool: PutTool, from: Point, to: Point, putting: Putting) {
-  await putDown(store, tool, rectBetween(from, to), putting, from, to)
-}
-async function putDown(store: CanvasStore, tool: PutTool, box: Box, putting: Putting, from?: Point, to?: Point) {
+export async function put(store: CanvasStore, tool: PutTool, from: Point, to?: Point) {
   if (store.readOnly) return
+  const own = ownSize(tool)
+  const box = to ? rectBetween(from, to) : placedAt(from, own.width, own.height)
   if (isShape(tool)) {
-    const corner = from ?? { x: box.x, y: box.y }
-    const other = to ?? { x: box.x + box.width, y: box.y + box.height }
-    run.shape(store, tool, corner, other, putting.colour)
+    const [corner, other] = to ? [from, to] : [box, { x: box.x + box.width, y: box.y + box.height }]
+    run.shape(store, tool, corner, other, tools.colour)
     return
   }
   switch (tool) {
@@ -767,17 +740,16 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
   const onFrame = cards.some((node) => node.type === 'group')
   const onNode = cards.length > 0
   const locked = view.locked
-  const putting = { colour: tools.colour }
   const arranging = arrangeRows(store, several, many)
   return sections(
     locked ? [{ label: 'Unlock', icon: LockOpen, run: () => run.unlock(store, locked) }] : [],
     view.bare
       ? [
-          { label: 'Card', icon: StickyNote, run: () => void place(store, 'text', at, putting) },
-          { label: 'Note', icon: FileText, run: () => void place(store, 'file', at, putting) },
-          { label: 'Picture', icon: Image, run: () => void place(store, 'picture', at, putting) },
-          { label: 'Link', icon: Link, run: () => void place(store, 'link', at, putting) },
-          { label: 'Frame', icon: Frame, run: () => void place(store, 'group', at, putting) },
+          { label: 'Card', icon: StickyNote, run: () => void put(store, 'text', at) },
+          { label: 'Note', icon: FileText, run: () => void put(store, 'file', at) },
+          { label: 'Picture', icon: Image, run: () => void put(store, 'picture', at) },
+          { label: 'Link', icon: Link, run: () => void put(store, 'link', at) },
+          { label: 'Frame', icon: Frame, run: () => void put(store, 'group', at) },
         ]
       : [],
     picked
@@ -872,11 +844,9 @@ const arrangeRows = (store: CanvasStore, several: boolean, many: boolean): MenuE
         ]
       : [],
   )
-function exportAs(store: CanvasStore, view: MenuView, how: 'png' | 'svg' | 'pdf') {
-  busy.start('Exporting', () => exporting(store, view, how), `export-${how}`)
-}
-async function exporting(store: CanvasStore, view: MenuView, how: 'png' | 'svg' | 'pdf') {
-  const drawing = {
+const EXPORTS = { png: exportCanvasPng, svg: exportCanvasSvg, pdf: exportCanvasPdf }
+function exportAs(store: CanvasStore, view: MenuView, how: keyof typeof EXPORTS) {
+  const drawing = () => ({
     canvas: store.canvas,
     palette: view.palette,
     path: view.path,
@@ -884,8 +854,6 @@ async function exporting(store: CanvasStore, view: MenuView, how: 'png' | 'svg' 
     name: view.name,
     trusted: view.trusted,
     reach: EVERYWHERE,
-  }
-  if (how === 'png') await exportCanvasPng(drawing, undefined)
-  else if (how === 'svg') await exportCanvasSvg(drawing, undefined)
-  else await exportCanvasPdf(drawing, undefined)
+  })
+  busy.start('Exporting', () => EXPORTS[how](drawing(), undefined), `export-${how}`)
 }

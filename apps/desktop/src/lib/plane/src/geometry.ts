@@ -1,4 +1,4 @@
-import type { CanvasEdge, CanvasNode, Shape, Side } from '@orden/markdown/canvas'
+import type { CanvasEdge, CanvasNode, Side } from '@orden/markdown/canvas'
 import type { Point } from '@orden/markdown/plane'
 
 export type { Point }
@@ -159,7 +159,7 @@ export function nodeAt(nodes: readonly CanvasNode[], point: Point, edge = 12): C
   return null
 }
 export type LineShape = 'line' | 'arrow' | 'elbow'
-export function isLineShape(shape: Shape): shape is LineShape {
+export function isLineShape(shape: string): shape is LineShape {
   return shape === 'line' || shape === 'arrow' || shape === 'elbow'
 }
 function onShape(node: CanvasNode & { type: 'shape' }, point: Point, reach: number): boolean {

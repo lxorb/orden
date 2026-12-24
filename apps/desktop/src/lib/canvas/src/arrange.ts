@@ -1,23 +1,14 @@
 import type { Canvas, CanvasNode } from '@orden/markdown/canvas'
 import { reacher, bounds, type Box, boxOf, transformed } from '../../plane/src/api'
 
-export const ALIGNMENTS = ['left', 'centre', 'right', 'top', 'middle', 'bottom'] as const
-export type Alignment = (typeof ALIGNMENTS)[number]
-function placed(box: Box, how: Alignment, span: Box): { x: number; y: number } {
-  switch (how) {
-    case 'left':
-      return { x: span.x, y: box.y }
-    case 'centre':
-      return { x: span.x + span.width / 2 - box.width / 2, y: box.y }
-    case 'right':
-      return { x: span.x + span.width - box.width, y: box.y }
-    case 'top':
-      return { x: box.x, y: span.y }
-    case 'middle':
-      return { x: box.x, y: span.y + span.height / 2 - box.height / 2 }
-    case 'bottom':
-      return { x: box.x, y: span.y + span.height - box.height }
-  }
+const PARTS = { left: 0, centre: 0.5, right: 1, top: 0, middle: 0.5, bottom: 1 } as const
+export type Alignment = keyof typeof PARTS
+export const ALIGNMENTS = Object.keys(PARTS) as Alignment[]
+function moveTo(box: Box, how: Alignment, span: Box): { dx: number; dy: number } {
+  const part = PARTS[how]
+  return how === 'left' || how === 'centre' || how === 'right'
+    ? { dx: span.x + part * (span.width - box.width) - box.x, dy: 0 }
+    : { dx: 0, dy: span.y + part * (span.height - box.height) - box.y }
 }
 function chosen(canvas: Canvas, picked: readonly string[]): CanvasNode[] {
   const wanted = new Set(picked)
@@ -53,30 +44,23 @@ export function aligned(canvas: Canvas, picked: readonly string[], how: Alignmen
   if (nodes.length < 2) return canvas
   const span = bounds(nodes)
   if (!span) return canvas
-  const moves = new Map<string, { dx: number; dy: number }>()
-  for (const node of nodes) {
-    const to = placed(boxOf(node), how, span)
-    moves.set(node.id, { dx: to.x - node.x, dy: to.y - node.y })
-  }
-  return shifted(canvas, moves)
+  return shifted(canvas, new Map(nodes.map((node) => [node.id, moveTo(boxOf(node), how, span)])))
 }
 export function distributed(canvas: Canvas, picked: readonly string[], axis: 'x' | 'y'): Canvas {
   const nodes = chosen(canvas, picked)
   if (nodes.length < 3) return canvas
-  const along = axis === 'x' ? (node: CanvasNode) => node.x : (node: CanvasNode) => node.y
-  const size = axis === 'x' ? (node: CanvasNode) => node.width : (node: CanvasNode) => node.height
-  const order = [...nodes].sort((one, other) => along(one) - along(other))
-  const first = order[0]
-  const last = order[order.length - 1]
+  const side = axis === 'x' ? 'width' : 'height'
+  const order = [...nodes].sort((one, other) => one[axis] - other[axis])
+  const [first, last] = [order[0], order[order.length - 1]]
   if (!first || !last) return canvas
-  const room = along(last) - along(first) - order.slice(0, -1).reduce((sum, one) => sum + size(one), 0)
+  const room = last[axis] - first[axis] - order.slice(0, -1).reduce((sum, one) => sum + one[side], 0)
   const gap = room / (order.length - 1)
   const moves = new Map<string, { dx: number; dy: number }>()
-  let at = along(first)
+  let at = first[axis]
   for (const node of order) {
-    const to = Math.round(at)
-    moves.set(node.id, axis === 'x' ? { dx: to - node.x, dy: 0 } : { dx: 0, dy: to - node.y })
-    at += size(node) + gap
+    const by = Math.round(at) - node[axis]
+    moves.set(node.id, axis === 'x' ? { dx: by, dy: 0 } : { dx: 0, dy: by })
+    at += node[side] + gap
   }
   return shifted(canvas, moves)
 }

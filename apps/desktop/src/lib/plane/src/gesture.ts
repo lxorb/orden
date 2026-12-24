@@ -1,29 +1,16 @@
 import { settledTurn, TURN_DEADBAND } from '../../camera/src/api'
-import type { InkPoint, InkTool, Shape, Side } from '@orden/markdown/canvas'
+import { type InkPoint, type InkTool, SHAPES, type Side } from '@orden/markdown/canvas'
 import type { PenAsk } from './contacts'
 import { type Drawn, drawnFrom, drawnOn, drawnTo } from './drawn'
-import { type Box, type HandleId, type Point, within } from './geometry'
+import { type Box, type HandleId, isLineShape, type Point, within } from './geometry'
 import { assisted, type InkTransform, leadPoint, rubbedBetween, tidyShape } from './ink'
 
-export type Tool = 'select' | 'hand' | 'draw' | 'erase' | 'lasso' | PutTool
-export type PutTool = 'text' | 'words' | 'file' | 'picture' | 'link' | 'group' | Shape
-const PUT: ReadonlySet<Tool> = new Set<Tool>([
-  'text',
-  'words',
-  'file',
-  'picture',
-  'link',
-  'group',
-  'rect',
-  'ellipse',
-  'rhombus',
-  'triangle',
-  'line',
-  'arrow',
-  'elbow',
-])
-export const puts = (tool: Tool): tool is PutTool => PUT.has(tool)
-const JOINS: ReadonlySet<Tool> = new Set<Tool>(['line', 'arrow', 'elbow'])
+const MODES = ['select', 'hand', 'draw', 'erase', 'lasso'] as const
+const PUTS = ['text', 'words', 'file', 'picture', 'link', 'group', ...SHAPES] as const
+export type PutTool = (typeof PUTS)[number]
+export type Tool = (typeof MODES)[number] | PutTool
+export const TOOLS: readonly Tool[] = [...MODES, ...PUTS]
+export const puts = (tool: Tool): tool is PutTool => PUTS.some((one) => one === tool)
 const INK: ReadonlySet<Tool> = new Set<Tool>(['draw', 'erase', 'lasso'])
 type PointerKind = 'mouse' | 'pen' | 'touch'
 type EdgeEnd = 'from' | 'to'
@@ -581,7 +568,7 @@ function released(one: Gesture, press: Press, { at, screen, hit, lift }: Up, con
     case 'pull': {
       const { tool, from, to, fromNode } = one
       if (tapped([from, to], context.scale, slopOf(press))) return [{ do: 'place', tool, at: from }]
-      if (!JOINS.has(tool) || !fromNode || !hit.node || hit.node === fromNode) return [{ do: 'pull', tool, from, to }]
+      if (!isLineShape(tool) || !fromNode || !hit.node || hit.node === fromNode) return [{ do: 'pull', tool, from, to }]
       const fromSide = facing(from, to)
       return [{ do: 'connect', from: fromNode, fromSide, to: hit.node, toSide: 'auto', head: tool === 'arrow' }]
     }
