@@ -1,5 +1,5 @@
-import { MINE, TEXT } from '@orden/rooms'
-import { ancestorOf, sharedOf } from '@orden/sync-core'
+import { MINE } from '@orden/rooms'
+import { ancestorOf } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { fileOf, fileOfUpdates, type Shape, turn, unixLines } from './kinds'
 import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
@@ -155,30 +155,24 @@ export class Doc {
   sharedWith(update: Uint8Array): string {
     const remote = fileOfUpdates(this.shape, this.confirmedNow(), update)
     if (!this.hasPending) return this.baseAgainst(remote)
-    const theirs = clocksOf(merged([this.confirmedNow(), update]))
+    const theirs = merged([this.confirmedNow(), update])
+    const [clocks, sv] = [clocksOf(theirs), Y.encodeStateVectorFromUpdateV2(theirs)]
     const gone = [Y.decodeUpdateV2(this.confirmed).ds]
     for (const chunk of [...this.pending, ...this.unsaved]) {
       const { structs, ds } = Y.decodeUpdateV2(chunk)
-      const heard = !structs.length || structs.some(({ id }) => id.clock < (theirs.get(id.client) ?? 0))
-      if (heard) gone.push(goneInBoth(ds, Y.decodeUpdateV2(update).ds))
+      if (reachesPast(chunk, sv, theirs)) {
+        const begun = structs.some(({ id }) => id.clock < (clocks.get(id.client) ?? 0))
+        if (begun) gone.push(goneInBoth(ds, Y.decodeUpdateV2(theirs).ds))
+        break
+      }
+      gone.push(ds)
     }
     const mine = this.whole()
-    const clocks = [...clocksOf(mine)].map(
-      ([client, clock]) => [client, Math.min(clock, theirs.get(client) ?? 0)] as const,
-    )
     const doc = new Y.Doc({ gc: false })
     Y.applyUpdateV2(doc, mine)
-    const [had, both] = [gone.slice(0, 1), gone].map((sets) =>
-      Y.createSnapshot(Y.mergeDeleteSets(sets), new Map(clocks)),
-    )
-    if (this.shape !== 'words') return this.baseAgainst(remote, fileOf(this.shape, Y.createDocFromSnapshot(doc, both)))
-    const pieces = doc.getText(TEXT).toDelta(both, had) as { insert: string; attributes?: object }[]
-    const shared = sharedOf(
-      pieces.map(({ insert, attributes }) => ({ text: insert, gone: attributes !== undefined })),
-      this.text(),
-      remote,
-    )
-    return this.baseAgainst(remote, shared)
+    const heard = [...clocksOf(mine)].map(([client, at]) => [client, Math.min(at, clocks.get(client) ?? 0)] as const)
+    const both = Y.createDocFromSnapshot(doc, Y.createSnapshot(Y.mergeDeleteSets(gone), new Map(heard)))
+    return this.baseAgainst(remote, fileOf(this.shape, both))
   }
   joined(base: string) {
     if (this.shape !== 'words') return

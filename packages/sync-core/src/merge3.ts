@@ -354,22 +354,6 @@ function analysed(base: string, local: string, roughMine: readonly Edit[], rough
     },
   }
 }
-export interface Piece {
-  readonly text: string
-  readonly gone: boolean
-}
-export function sharedOf(pieces: readonly Piece[], ...sides: readonly string[]): string {
-  const text = pieces.map((piece) => piece.text).join('')
-  if (!pieces.some((piece) => piece.gone)) return text
-  const cut = new Set<number>()
-  for (const side of sides)
-    for (const { from, to } of wordEdits(text, side)) for (let at = from; at < to; at++) cut.add(at)
-  let at = 0
-  let out = ''
-  for (const piece of pieces)
-    for (const letter of piece.text.split('')) if (!cut.has(at++) || !piece.gone) out += letter
-  return out
-}
 export function ancestorOf(root: string, account: string, ...sides: readonly string[]): string {
   const letters = root.split('')
   for (const side of sides) for (const { from, to } of wordEdits(root, side)) letters.fill('\0', from, to)

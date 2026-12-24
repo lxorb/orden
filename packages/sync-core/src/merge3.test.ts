@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { changes, edited, note } from '../test/markdown'
-import { analyse, sharedOf } from './merge3'
+import { analyse } from './merge3'
 import { mergedOn } from './merged-on'
 
 describe('analyse', () => {
@@ -467,23 +467,6 @@ describe('mergedOn takes nothing from either side', () => {
       expect(mergedOn(base, `${joined}\n`, theirs)).toBe(`${joined}\n${fresh}\n`)
     },
   )
-  test('what both documents lack is in the base only where both texts have the words again (lxorb/orden-issues#3041)', () => {
-    const pieces = (...list: [string, boolean][]) => list.map(([text, gone]) => ({ text, gone }))
-    const torn = pieces(
-      ['We ship', false],
-      [' ', true],
-      ['mk2z the', false],
-      [' review', true],
-      [' m', false],
-      ['ilk\n', true],
-    )
-    const whole = 'We ship mk2z the review milk\n'
-    expect(sharedOf(torn, whole, whole)).toBe(whole)
-    expect(sharedOf(torn, whole, 'We ship mk2z the milk\n')).toBe('We ship mk2z the  milk\n')
-    expect(sharedOf(pieces(['a\n\n', false], ['b\n\n', true], ['c\n', false]), 'a\n\nc\n', 'a\n\nb\n\nc\n')).toBe(
-      'a\n\nc\n',
-    )
-  })
   test('words taken out of what the other side went on from come back', () => {
     expect(mergedOn('b\n', 'b\ntyped\n', 'b\ntyped more\n')).toBe('b\ntyped more\n')
   })
