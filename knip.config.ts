@@ -21,6 +21,7 @@ const loadedByPath = [
 const loadedByWorkers = [
   'apps/desktop/src/lib/showcase/src/site-worker.ts',
   'apps/desktop/src/lib/showcase/src/preview-worker.ts',
+  'services/sync/test/power-worker.ts',
 ]
 const loadedByBuild = ['apps/desktop/src/dir-auto.ts']
 export default {
