@@ -52,22 +52,22 @@ impl Home {
         }
         command.env(self.variable(), &self.dir);
     }
-    pub fn ready(&self) -> Result<bool, String> {
-        if !self.dir.is_dir() {
-            return Ok(false);
-        }
-        self.made().map(|()| true)
+    fn config(&self) -> PathBuf {
+        self.dir.join("config.toml")
+    }
+    fn config_owed(&self) -> Option<&'static str> {
+        let held = || std::fs::read_to_string(self.config()).ok();
+        (self.tool == Tool::Codex).then(|| config_now(held().as_deref(), CODEX_CONFIG)).flatten()
+    }
+    pub fn ready(&self) -> bool {
+        self.dir.is_dir() && self.config_owed().is_none()
     }
     pub fn made(&self) -> Result<(), String> {
         orden_base::paths::made(&self.dir)?;
-        if self.tool == Tool::Codex {
-            let config = self.dir.join("config.toml");
-            let held = std::fs::read_to_string(&config).ok();
-            if let Some(text) = config_now(held.as_deref(), CODEX_CONFIG) {
-                orden_base::paths::write_atomically(&config, text.as_bytes())?;
-            }
+        match self.config_owed() {
+            Some(text) => orden_base::paths::write_atomically(&self.config(), text.as_bytes()),
+            None => Ok(()),
         }
-        Ok(())
     }
 }
 pub fn under(root: &Path, tool: Tool, name: &str) -> Result<Home, String> {
@@ -100,7 +100,11 @@ mod tests {
         assert_eq!(home.variable(), "CLAUDE_CONFIG_DIR");
         home.made().expect("made");
         let codex = under(&dir, Tool::Codex, "codex-2").expect("a home");
+        std::fs::create_dir_all(codex.dir()).expect("half a home");
+        assert!(!codex.ready());
+        assert!(!codex.dir().join("config.toml").exists(), "a look writes nothing");
         codex.made().expect("made");
+        assert!(codex.ready());
         let config = std::fs::read_to_string(codex.dir().join("config.toml")).expect("config");
         assert_eq!(config, CODEX_CONFIG);
         removed(&codex).expect("removed");

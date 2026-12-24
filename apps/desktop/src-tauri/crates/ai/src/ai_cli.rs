@@ -250,10 +250,8 @@ fn standing(
     folder: &Path,
     home: Option<&Home>,
 ) -> Result<Said, String> {
-    if let Some(home) = home {
-        if !home.ready()? {
-            return Ok(Said::signed_out());
-        }
+    if home.is_some_and(|home| !home.ready()) {
+        return Ok(Said::signed_out());
     }
     run::run_to_end(command(program, args::status(tool), folder, home), TELLING)
         .map_err(|error| error.to_string())
@@ -701,10 +699,8 @@ async fn ask_program(
         let program = tool.find().ok_or_else(|| "missing".to_owned())?;
         let app = webview.app_handle();
         let home = home::named(app, tool, home.as_deref())?;
-        if let Some(home) = &home {
-            if !home.ready()? {
-                return Ok(Value::Null);
-            }
+        if home.as_ref().is_some_and(|home| !home.ready()) {
+            return Ok(Value::Null);
         }
         let folder = workroom(app)?;
         match tool {
