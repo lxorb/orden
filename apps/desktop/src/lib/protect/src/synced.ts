@@ -1,79 +1,31 @@
 import { syncStore, unawaited } from '@orden/contracts'
 import { account, request, type SignIn } from '../../accounts/src/api'
-import { isNumber, isRecord, isString, Kept, readEach, recordOf } from '../../platform/src/api'
-import { hashedOf, isOver, protectedMap, protection, same, type Way } from './protection.svelte'
+import { forget, inTurn, isRecord } from '../../platform/src/api'
+import { hashedOf, protection } from './protection.svelte'
+import { isOver, protectedMap } from './ways'
 
+for (const key of ['orden:protected-base', 'orden:protected-stirred']) forget(key)
 interface Remote {
   password: unknown
   spaces: Record<string, unknown>
 }
-function remoteOf(value: unknown): Remote | null {
-  if (!isRecord(value) || !isRecord(value.spaces)) return null
-  return { password: value.password, spaces: value.spaces }
+async function asked(path: string, how: Parameters<typeof request>[1]): Promise<Remote | null> {
+  const said = await request<unknown>(path, how).catch(() => null)
+  return isRecord(said) && isRecord(said.spaces) ? { password: said.password, spaces: said.spaces } : null
 }
-interface Base {
-  space: string
-  ways: Record<string, Way>
-}
-const baseIn = (one: unknown): Base | null =>
-  isRecord(one) && isString(one.space) ? { space: one.space, ways: protectedMap(one.ways) } : null
-const bases = new Kept('orden:protected-base', (saved) => readEach(saved, baseIn))
-const baseOf = (root: string, space: string) => {
-  const known = bases.now[root]
-  return known?.space === space ? known.ways : null
-}
-const keepBase = (root: string, space: string, ways: Record<string, Way>) =>
-  bases.change((all) => ({ ...all, [root]: { space, ways } }))
-export function heldThere(root: string): Record<string, Way> | null {
-  const spaceId = syncStore()?.remoteIdFor(root) ?? null
-  return spaceId === null ? null : baseOf(root, spaceId)
-}
-const queued = new Map<string, Promise<void>>()
-const stirred = new Kept('orden:protected-stirred', (saved) => recordOf(saved, isNumber))
-const stirredOf = (root: string): number => stirred.now[root] ?? 0
-const stir = (root: string): void => stirred.change((all) => ({ ...all, [root]: (all[root] ?? 0) + 1 }))
+const oneAtATime = <T>(run: Parameters<typeof inTurn<T>>[1]) => inTurn(() => 'orden:protect-account', run)
 export function pushWays(root: string): Promise<void> {
-  stir(root)
-  const next = (queued.get(root) ?? Promise.resolve()).then(() => pushNow(root))
-  queued.set(root, next)
-  return next
-}
-async function based(root: string, spaceId: string, signIn: SignIn) {
-  const known = baseOf(root, spaceId)
-  if (known) return known
-  protection.said(root, false)
-  const accountId = account.user?.id
-  const remote = remoteOf(await request<unknown>('/v1/protected', { token: signIn }).catch(() => null))
-  if (!remote || !accountId) return null
-  const theirs = protectedMap(remote.spaces[spaceId])
-  keepBase(root, spaceId, theirs)
-  protection.adopt(root, theirs, accountId)
-  return theirs
-}
-async function pushNow(root: string): Promise<void> {
-  const { signIn } = account
-  const spaceId = syncStore()?.remoteIdFor(root) ?? null
-  if (!signIn || !spaceId) return
-  const base = await based(root, spaceId, signIn)
-  if (!base) return
-  const ways: Record<string, Way> = protection.ways(root)
-  if (isOver(ways)) return
-  const answer = await request<unknown>(`/v1/protected/spaces/${encodeURIComponent(spaceId)}`, {
-    method: 'PUT',
-    token: signIn,
-    body: { protected: ways, base },
-  }).then(
-    (said) => remoteOf(said) ?? remoteOf({ spaces: { [spaceId]: ways } }),
-    () => null,
-  )
-  stir(root)
-  const now = same(ways, protection.ways(root))
-  protection.said(root, answer !== null && now, ways)
-  if (!answer) return
-  const held = protectedMap(answer.spaces[spaceId])
-  if (now) keepBase(root, spaceId, held)
-  const accountId = account.user?.id
-  if (now && accountId && !same(held, ways)) protection.adopt(root, held, accountId)
+  return oneAtATime(async (turn) => {
+    const { signIn, user } = account
+    const space = syncStore()?.remoteIdFor(root)
+    if (!signIn || !user || !space || isOver(protection.ways(root))) return
+    const body = await turn.write(() => protection.sending(root, space, user.id))
+    if (!body) return
+    const path = `/v1/protected/spaces/${encodeURIComponent(space)}`
+    const remote = await asked(path, { method: 'PUT', token: signIn, body })
+    const theirs = remote && protectedMap(remote.spaces[space])
+    if (theirs) await turn.write(() => protection.adopt(root, space, user.id, theirs, body.protected))
+  })
 }
 export async function pushPassword(token = account.signIn, accountId = account.user?.id ?? null): Promise<void> {
   const password = protection.password
@@ -86,18 +38,19 @@ export async function pulled(
   accountId: string,
   pairs: readonly { root: string; spaceId: string }[],
 ): Promise<void> {
-  const before = new Map(pairs.map(({ root }) => [root, stirredOf(root)]))
-  const remote = remoteOf(await request<unknown>('/v1/protected', { token }).catch(() => null))
-  if (!remote) return
-  const owed = pairs.filter(({ root, spaceId }) => {
-    if (stirredOf(root) !== before.get(root)) return false
-    const theirs = protectedMap(remote.spaces[spaceId])
-    if (!baseOf(root, spaceId)) protection.said(root, false)
-    keepBase(root, spaceId, theirs)
-    return protection.adopt(root, theirs, accountId)
+  const owed = await oneAtATime(async (turn) => {
+    const remote = await asked('/v1/protected', { token })
+    if (!remote) return null
+    return turn.write(() => ({
+      password: protection.adoptPassword(hashedOf(remote.password), accountId),
+      roots: pairs
+        .filter(({ root, spaceId }) => protection.adopt(root, spaceId, accountId, protectedMap(remote.spaces[spaceId])))
+        .map(({ root }) => root),
+    }))
   })
-  if (protection.adoptPassword(hashedOf(remote.password), accountId)) await pushPassword(token, accountId)
-  for (const { root } of owed) await pushWays(root)
+  if (!owed) return
+  if (owed.password) await pushPassword(token, accountId)
+  for (const root of owed.roots) await pushWays(root)
   const { notesOnly } = await import('./notes-only')
   for (const { root } of pairs) unawaited(notesOnly(root))
 }

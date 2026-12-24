@@ -17,7 +17,8 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       ? Promise.resolve(trees[args.root])
       : Promise.reject(new Error(`no ${command}`)),
 }))
-const { Protection, protection, protectedMap } = await import('./protection.svelte')
+const { Protection, protection } = await import('./protection.svelte')
+const { protectedMap } = await import('./ways')
 const { unlocks } = await import('./unlocked.svelte')
 const { notesOnly, OLD_MOST } = await import('./notes-only')
 const { pulled } = await import('./synced')
@@ -159,7 +160,7 @@ describe('protected folders and spaces move over to their notes (#2625)', () => 
     await notesOnly(ROOT)
     await settle()
     const older = new Protection(() => 'u1')
-    older.adopt(ROOT, protectedMap(server.spaces.s1), 'u1')
+    older.adopt(ROOT, 's1', 'u1', protectedMap(server.spaces.s1))
     for (const one of DIARY) expect(older.locked(at(one))).toBe(true)
     expect(older.locked(at('Diary/tuesday.md'))).toBe(false)
     expect(Object.keys(server.spaces.s1 ?? {}).length).toBeLessThanOrEqual(OLD_MOST)

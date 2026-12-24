@@ -1,8 +1,6 @@
-import { unlike } from '@orden/contracts'
 import { foreignCopy, inForeignCopy } from '@orden/sync-core'
 import {
   foldsIn,
-  insideItsSpace,
   insideSpace,
   movedTo,
   pathKeyAs,
@@ -14,10 +12,6 @@ import {
   Kept,
   stored,
   storedText,
-  type Folded,
-  type Folding,
-  meet,
-  spacesOf,
   without,
   withOrWithout,
 } from '../../platform/src/api'
@@ -25,15 +19,27 @@ import { account } from '../../accounts/src/api'
 import { landed, moving, type Moving, parted } from '../../file-ops/src/api'
 import type { Cost } from './scrypt'
 import { unlocks } from './unlocked.svelte'
+import {
+  fitted,
+  type Held,
+  isFull,
+  knownThere,
+  lockable,
+  met,
+  same,
+  sending,
+  SPACE,
+  spacesIn,
+  TOO_MANY,
+  type Way,
+  type Ways,
+} from './ways'
 
 export const STORAGE_KEY = 'orden:protected'
 const PASSWORDS_KEY = 'orden:protect-passwords'
 const PASSWORD_KEY = 'orden:protect-password'
 const OWNER_KEY = 'orden:protect-password-account'
 const DEVICE = ''
-export type Way = 'password' | 'device'
-export const SPACE = ''
-const MOST_PROTECTED = 2000
 export interface Lock {
   root: string
   key: string
@@ -65,29 +71,7 @@ export function hashedOf(value: unknown): Hashed | null {
     ...(typeof at === 'number' && whole(at, Number.MAX_SAFE_INTEGER) ? { at } : {}),
   }
 }
-export const isWay = (value: unknown): value is Way => value === 'password' || value === 'device'
-export const lockable = (key: string) => insideItsSpace(key.replace(/^[A-Za-z]:/, '_'))
-export const fitted = (key: string) => (key.length > 300 ? key.slice(0, 300).replace(/\/?[^/]*$/, '') : key)
-export function protectedMap(value: unknown): Record<string, Way> {
-  if (!isRecord(value)) return {}
-  const out: Record<string, Way> = {}
-  for (const [key, way] of Object.entries(value)) {
-    const path = fitted(key)
-    if ((path === SPACE || lockable(path)) && isWay(way)) out[path] = way
-  }
-  return out
-}
-type Ways = Record<string, Way>
-type Spaces = Record<string, Folded & { ways: Ways; sent: boolean }>
-const spacesIn = (saved: unknown): Spaces =>
-  spacesOf(saved, (one) => ({ ways: protectedMap(one.ways), sent: one.sent !== false }))
-export const same = (one: Ways, other: Ways) => !unlike(one, other).length
-const isFull = (ways: Ways) => Object.keys(ways).length >= MOST_PROTECTED
-export const isOver = (ways: Ways) => Object.keys(ways).length > MOST_PROTECTED
-const WAYS: Folding<Ways> = {
-  fold: (theirs, mine) => ({ ...theirs, ...mine }),
-  same,
-}
+type Spaces = Record<string, Held>
 export const buried = () => import('./buried')
 const synced = () => import('./synced')
 interface Shut {
@@ -157,9 +141,6 @@ export class Protection {
   }
   get any(): boolean {
     return Object.values(this.spaces).some((one) => Object.keys(one.ways).length > 0)
-  }
-  get count(): number {
-    return Object.values(this.spaces).reduce((sum, one) => sum + Object.keys(one.ways).length, 0)
   }
   get seen(): string {
     return `${String(this.revision)}:${String(unlocks.revision)}`
@@ -257,23 +238,25 @@ export class Protection {
     forget(PASSWORD_KEY)
     forget(OWNER_KEY)
   }
-  adopt(root: string, theirs: Ways, accountId: string): boolean {
-    let tell = false
+  adopt(root: string, space: string, accountId: string, theirs: Ways, sent?: Ways): boolean {
+    let owed = false
     this.remake((spaces) => {
-      const known = spaces[root]
-      const held = known && isFull(theirs) ? { ...known, sent: false } : known
-      const met = meet(held, accountId, held?.ways ?? {}, protectedMap(theirs), WAYS)
-      tell = met?.tell ?? false
-      return met ? { ...spaces, [root]: { ways: met.value, account: accountId, sent: !tell } } : spaces
+      if (sent && !spaces[root]) return spaces
+      const next = met(spaces[root], space, accountId, theirs, sent)
+      owed = !same(next.ways, theirs)
+      return JSON.stringify(next) === JSON.stringify(spaces[root]) ? spaces : { ...spaces, [root]: next }
     })
-    return tell
+    return owed
   }
-  said(root: string, landed: boolean, sent?: Ways): void {
-    this.keptSpaces.change((spaces) => {
-      const held = spaces[root]
-      const sure = landed && (sent === undefined || same(sent, held?.ways ?? {}))
-      return held && held.sent !== sure ? { ...spaces, [root]: { ...held, sent: sure } } : spaces
-    })
+  sending(root: string, space: string, accountId: string): { protected: Ways; base: Ways } | null {
+    const held = this.keptSpaces.now[root]
+    const going = held ? sending(held, space, accountId) : null
+    if (going) this.keptSpaces.change((spaces) => ({ ...spaces, [root]: going.held }))
+    return going?.body ?? null
+  }
+  heldThere(root: string, space: string): readonly string[] {
+    const known = knownThere(this.keptSpaces.now[root], space, this.me)
+    return Object.keys(known).filter((key) => known[key] !== null)
   }
   covering(path: string): Lock[] {
     const out = this.coveringAt(path)
@@ -305,7 +288,7 @@ export class Protection {
     const original = copiedFrom(path)
     return original !== null && this.own(root, original) !== null
   }
-  ways(root: string): Record<string, Way> {
+  ways(root: string): Ways {
     return this.spaces[root]?.ways ?? {}
   }
   set(root: string, path: string, way: Way | null): void {
@@ -313,7 +296,7 @@ export class Protection {
     if (key !== SPACE && !lockable(fitted(key))) return
     const held = this.ways(root)
     if (way && !(key in held) && isFull(held)) {
-      throw new Error(`at most ${MOST_PROTECTED.toLocaleString('en')} notes and folders of a space can be protected`)
+      throw new Error(TOO_MANY)
     }
     this.put(root, (now) => withOrWithout(now, key, way))
   }
@@ -324,7 +307,7 @@ export class Protection {
   unkeyed(root: string, keys: readonly string[]): void {
     this.put(root, (held) => Object.fromEntries(Object.entries(held).filter(([key]) => !keys.includes(key))))
   }
-  bytesWith(root: string, ways: Record<string, Way>): number {
+  bytesWith(root: string, ways: Ways): number {
     const all = Object.fromEntries(Object.entries(this.spaces).map(([one, kept]) => [one, kept.ways]))
     return new TextEncoder().encode(JSON.stringify({ ...all, [root]: ways })).length
   }
@@ -469,7 +452,7 @@ export class Protection {
       const held = spaces[root]
       const ways = make(held?.ways ?? {})
       if (same(ways, held?.ways ?? {})) return spaces
-      return { ...spaces, [root]: { ways, account: held?.account ?? this.who(), sent: false } }
+      return { ...spaces, [root]: { ...held, ways, account: held?.account ?? this.who() } }
     })
     if (altered)
       void synced()

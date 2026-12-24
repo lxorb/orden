@@ -22,7 +22,7 @@ const ROOT = '/space'
 const DIARY = `${ROOT}/Diary.md`
 const PAIRS = [{ root: ROOT, spaceId: 's1' }]
 const told = () => page.dispatchEvent(Object.assign(new Event('storage'), { key: main.STORAGE_KEY }))
-test('a pull another window’s push overtook keeps the lock that push landed', async () => {
+test('a pull that is out when another window sets a lock keeps it, and that window’s push waits for the pull', async () => {
   expect(main.protection).not.toBe(second.protection)
   await main.pulled('token' as never, 'u1', PAIRS)
   await settle()
@@ -32,10 +32,11 @@ test('a pull another window’s push overtook keeps the lock that push landed', 
   second.protection.set(ROOT, DIARY, 'password')
   told()
   await settle()
-  server.puts[0]?.land()
+  expect(server.puts).toHaveLength(0)
+  server.gets[0]?.()
   await settle()
   told()
-  server.gets[0]?.()
+  server.puts[0]?.land()
   await pulling
   await settle()
   told()
