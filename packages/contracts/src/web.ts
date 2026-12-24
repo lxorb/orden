@@ -10,6 +10,7 @@ export interface WebPageSeen {
   readonly icon: string | null
   readonly live: boolean
   readonly shown: boolean
+  readonly coming: boolean
   readonly playing: boolean
   readonly muted: boolean
 }
@@ -110,6 +111,7 @@ const BLANK: WebPageSeen = {
   icon: null,
   live: false,
   shown: false,
+  coming: false,
   playing: false,
   muted: false,
 }

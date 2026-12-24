@@ -21,6 +21,7 @@ const PAGE = {
   icon: null,
   live: false,
   shown: false,
+  coming: false,
   playing: false,
   muted: false,
 }

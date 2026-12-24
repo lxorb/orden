@@ -1385,6 +1385,16 @@ describe('a page its host had hidden comes back', () => {
     expect(seenIn().at(-1)).toBe('hidden')
     calls.length = 0
   })
+  test('to a pane of another size behind its picture, which goes once it stands there (lxorb/orden-issues#2994)', async () => {
+    const page = pages.of('a')
+    page.shot = 'data:image/jpeg;base64,left'
+    await pages.show('a', SITE, { ...PANE, height: PANE.height - 32 })
+    await pages.show('a', SITE, { ...PANE, height: PANE.height - 40 })
+    expect([page.coming, page.shot]).toEqual([true, 'data:image/jpeg;base64,left'])
+    drew()
+    await settle()
+    expect([page.coming, page.shot]).toEqual([false, null])
+  })
   test('to the pane it was picked for in the overview only once it drew, and not over the overview (lxorb/orden-issues#2950)', async () => {
     void pages.holdStill()
     pages.clearWay()
@@ -1454,8 +1464,10 @@ describe('two web tabs switched in one pane', () => {
   test('the one going stands in the pane until the one coming has drawn and is placed over it (lxorb/orden-issues#2994)', async () => {
     await switched('s0', 's1')
     expect(places()).toEqual([['s1', 'away']])
+    expect(pages.of('s1').coming).toBe(true)
     drew('s1')
     await settle()
+    expect(pages.of('s1').coming).toBe(false)
     expect(places()).toEqual([
       ['s1', 'away'],
       ['s1', 'in'],

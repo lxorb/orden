@@ -14,6 +14,7 @@ class Page {
   readonly icon = null
   readonly live = false
   readonly shown = false
+  readonly coming = false
   readonly playing = false
   readonly muted = false
 }

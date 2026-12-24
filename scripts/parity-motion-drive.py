@@ -27,6 +27,7 @@ SETTLE = 20.0
 ROUNDS = 3
 PAGE_LATE = 1.0
 BARE = 0.5
+INKED = 0.01
 HOVER_FRAMES = 8.0
 HOVER_SLACK = 1.0
 IDLE_CPU = 8.0
@@ -387,13 +388,18 @@ class Film:
         self.taking.join()
         self.reducer.join()
         return self.frames
-def uncovered(frame: dict[str, Any], want: Box, room: tuple[float, float]) -> float:
-    k, step, small = frame["k"], frame["step"], frame["small"]
+def within(frame: dict[str, Any], want: Box, room: tuple[float, float]) -> tuple[slice, slice]:
+    k, step = frame["k"], frame["step"]
     want = (want[0], want[1], min(want[2], room[0]), min(want[3], room[1]))
     x0, y0 = math.ceil((want[0] + 3) * k / step), math.ceil((want[1] + 3) * k / step)
     x1, y1 = math.floor((want[2] - 3) * k / step), math.floor((want[3] - 3) * k / step)
-    part = small[max(0, y0):max(0, y1), max(0, x0):max(0, x1)]
-    return float((~part).sum()) * (step / k) ** 2
+    return slice(max(0, y0), max(0, y1)), slice(max(0, x0), max(0, x1))
+def uncovered(frame: dict[str, Any], want: Box, room: tuple[float, float]) -> float:
+    part = frame["small"][within(frame, want, room)]
+    return float((~part).sum()) * (frame["step"] / frame["k"]) ** 2
+def written(frame: dict[str, Any], want: Box, room: tuple[float, float]) -> bool:
+    part = frame["thumb"][within(frame, want, room)].reshape(-1, 3).astype(numpy.int16)
+    return bool(len(part)) and float((numpy.abs(part - numpy.median(part, axis=0)).max(axis=1) > 40).mean()) > INKED
 def judged(frames: list[dict[str, Any]], log: list[list[Any]], sends: list[list[Any]]) -> dict[str, Any]:
     by_n = {row[0]: row for row in log}
     rects = [ltrb(row[2]) for row in log if row[2]]
@@ -419,7 +425,8 @@ def judged(frames: list[dict[str, Any]], log: list[list[Any]], sends: list[list[
                 flags.add("stale")
             last = None
         elif seen is None:
-            flags.add("blank")
+            if not written(frame, want, room):
+                flags.add("blank")
             last = None
         else:
             edges = inside(want, row)

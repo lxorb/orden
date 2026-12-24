@@ -739,7 +739,6 @@
     position: relative;
     flex: 1;
     min-height: 0;
-    background: var(--bg);
   }
   .waiting {
     padding: var(--space-1) var(--space-3);

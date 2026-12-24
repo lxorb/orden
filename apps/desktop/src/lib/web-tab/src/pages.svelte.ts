@@ -148,7 +148,10 @@ export class Page {
   drawn = Promise.resolve()
   stirred = true
   blanking: ReturnType<typeof setTimeout> | undefined
-  shown = false
+  shown = $state(false)
+  get coming(): boolean {
+    return this.live && !this.blank && !this.shown
+  }
   path: string | null = null
   at = $state<string | null>(null)
   landed: string | null = null
@@ -387,8 +390,6 @@ class Pages {
         return
       }
     }
-    if (visible && (page.pane?.width !== pane.width || page.pane.height !== pane.height)) page.shot = null
-    page.pane = room.pane
     const was = page.light
     page.light = lightOf(was, one)
     if (page.light === 'waking' && was !== 'waking') {
@@ -396,13 +397,17 @@ class Pages {
       page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
     }
     page.shown = onScreen && page.light === 'lit'
+    if (page.shown) {
+      if (page.pane?.width !== pane.width || page.pane.height !== pane.height) page.shot = null
+      page.pane = room.pane
+    }
     this.doze(tabId, page, onScreen && cut?.all === true)
     this.watch(tabId, page)
     this.makeWay()
   }
   private comesInto({ pane }: Room): boolean {
     const over = (one?: Rect | null) => !!one && meets(one, pane)
-    return this.inPlace().some(([, one]) => !one.blank && over(one.room?.pane) && !(one.shown && over(one.pane)))
+    return this.inPlace().some(([, one]) => !one.blank && over(one.room?.pane) && (one.coming || !over(one.pane)))
   }
   private makeWay(): void {
     for (const [tabId, page] of this.held) {
