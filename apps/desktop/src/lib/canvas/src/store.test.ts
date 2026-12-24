@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { linearly } from '../../../../../../scripts/growth'
 
 const exporting = vi.hoisted(() => ({ fails: false }))
@@ -41,12 +41,13 @@ const stroke = (id: string, points = [at(0)]): InkStroke => ({ id, tool: 'pen', 
 const blank = (): Canvas => ({ nodes: [], edges: [], ink: [], at: {}, gone: {} })
 const holding = (...nodes: CanvasNode[]) => writeCanvas({ ...readCanvas(blankCanvas()), nodes })
 function opened(text = blankCanvas()) {
+  const told = vi.fn()
   const note = new NoteDoc(
     { kind: 'canvas', path: '/space/Board.canvas', name: 'Board.canvas', text, dirty: false },
-    () => undefined,
+    told,
   )
   const tab = new Tab(note, 'pane')
-  return { store: new CanvasStore(tab), note, tab }
+  return { store: new CanvasStore(tab), note, tab, told }
 }
 function room(): Shared & { pushed: Canvas[]; hows: Pushed[]; undone: number } {
   return {
@@ -148,39 +149,20 @@ describe('a gesture that edits as it goes', () => {
     expect(store.canvas.ink.map((one) => one.size)).toEqual([2, 2, 2])
   })
 })
-describe('the file is written', () => {
-  beforeEach(() => void vi.useFakeTimers())
-  afterEach(() => void vi.useRealTimers())
-  test('once the drawing rests', () => {
+describe('the note, when it is to be written, gets', () => {
+  test('all that was drawn, in one piece', () => {
     const { store, note } = opened()
     const written = vi.spyOn(note, 'replace')
-    for (const names of ['a', 'ab', 'abc']) {
-      lay(store, names)
-      vi.advanceTimersByTime(100)
-    }
+    for (const names of ['a', 'ab', 'abc']) lay(store, names)
     expect(written).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1300)
+    for (let time = 0; time < 2; time++) note.draw()
     expect(written).toHaveBeenCalledTimes(1)
     expect(ids(readCanvas(note.text))).toEqual(['a', 'b', 'c'])
   })
-  test('within ten seconds of drawing without a rest, and never while the pen is down', () => {
-    const { store, note } = opened()
-    const written = vi.spyOn(note, 'replace')
-    for (let line = 0; line < 12; line++) {
-      store.plane.holding = true
-      const before = written.mock.calls.length
-      vi.advanceTimersByTime(900)
-      expect(written).toHaveBeenCalledTimes(before)
-      store.plane.holding = false
-      draw(store, { nodes: [...store.canvas.nodes, card(`s${line}`)] })
-      vi.advanceTimersByTime(100)
-    }
-    expect(written).toHaveBeenCalledTimes(1)
-  })
-  test('once when undo and redo are held down, not on every step', () => {
+  test('where undo and redo ended, not every step of them', () => {
     const { store, note } = opened()
     for (const names of ['a', 'ab', 'abc', 'abcd']) lay(store, names)
-    vi.advanceTimersByTime(1300)
+    note.draw()
     const written = vi.spyOn(note, 'replace')
     for (const left of ['abc', 'ab', 'a']) {
       store.undo()
@@ -189,33 +171,31 @@ describe('the file is written', () => {
     store.redo()
     expect(laid(store)).toBe('ab')
     expect(written).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1300)
+    note.draw()
     expect(written).toHaveBeenCalledTimes(1)
     expect(ids(readCanvas(note.text))).toEqual(['a', 'b'])
   })
-  test('a moment after a room spoke, and not when it said what the file already says', () => {
-    const { store, note } = opened()
+  test('what a room said, and nothing from joining one that says what the file already says', () => {
+    const { store, note, told } = opened()
+    store.plane.arrived(structuredClone(store.canvas))
     store.plane.shared = room()
-    store.plane.arrived(store.canvas)
-    vi.advanceTimersByTime(1300)
-    expect(note.dirty).toBe(false)
+    expect([note.dirty, told.mock.calls.length]).toEqual([false, 0])
     const before = note.text
     store.plane.arrived({ ...store.canvas, nodes: [card('theirs', 400)], at: { theirs: 1000 } })
     expect(laid(store)).toBe('theirs')
     expect(note.text).toBe(before)
-    vi.advanceTimersByTime(1300)
+    note.draw()
     expect(ids(readCanvas(note.text))).toEqual(['theirs'])
   })
-  test('with the icon and its colour, of which a room says nothing, and its own write is no news to write again', () => {
+  test('the icon and its colour, of which a room says nothing, and its own write is no news to write again', () => {
     const { store, note } = opened(JSON.stringify({ nodes: [], edges: [], orden: { icon: 'star', iconColor: 'red' } }))
     store.plane.arrived({ ...blank(), nodes: [card('a')] })
+    store.plane.shared = room()
     expect(store.canvas).toMatchObject({ icon: 'star', iconColor: 'red' })
-    vi.runOnlyPendingTimers()
     const { revision, text } = note
-    expect(JSON.parse(text).orden.iconColor).toBe('red')
+    expect(JSON.parse(text)).toMatchObject({ nodes: [{ id: 'a' }], orden: { iconColor: 'red' } })
     expect(store.plane.follow()).toBe(false)
-    vi.runOnlyPendingTimers()
-    expect(vi.getTimerCount()).toBe(0)
+    note.draw()
     expect([note.revision, note.text]).toEqual([revision, text])
   })
 })

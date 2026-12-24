@@ -118,7 +118,7 @@ export class NoteDoc {
   readonly wants: TabKind
   constructor(
     start: DocumentStart,
-    edited: (doc: NoteDoc) => void,
+    private readonly changed: (doc: NoteDoc) => void,
     private readonly look: (doc: NoteDoc) => Promise<RootId | null> = () => Promise.resolve(null),
   ) {
     this.waits = start.waits ?? null
@@ -134,7 +134,7 @@ export class NoteDoc {
     this.own = start.dirty
     this.live = new SharedDoc(start.text)
     this.said = { at: 0, of: this.live.text, words: unixLines(start.text) }
-    this.draw()
+    this.show()
     const unsent = start.unsent ?? { read: this.text }
     this.unsent = () => unsent
     this.before = start.path !== null && !start.dirty && this.waits === null ? start.text : null
@@ -144,7 +144,7 @@ export class NoteDoc {
       this.revision++
       this.retitle()
       this.heard(arrived === true)
-      if (!this.quiet) edited(this)
+      if (!this.quiet) changed(this)
     }
   }
   get dirty(): boolean {
@@ -204,8 +204,18 @@ export class NoteDoc {
   get drawn(): string {
     return this.words
   }
-  draw() {
+  private show() {
     this.words = this.text
+  }
+  private ahead: (() => void) | null = null
+  wentAhead(print: () => void) {
+    this.ahead = print
+    this.changed(this)
+  }
+  draw() {
+    if (this.ahead) this.quietly(this.ahead)
+    this.ahead = null
+    this.show()
   }
   private quietly(change: () => void) {
     this.quiet = true
@@ -228,7 +238,7 @@ export class NoteDoc {
     }
     if (edit) put()
     else this.quietly(put)
-    this.draw()
+    this.show()
     if (edit) return
     this.onDisk = text
     this.landedAt(this.revision)
@@ -251,7 +261,7 @@ export class NoteDoc {
   }
   private applyLive(changes: readonly Edit[], text: string, wrote: string | undefined, undoable: boolean) {
     this.quietly(() => this.live.replace(text, undoable, changes))
-    this.draw()
+    this.show()
     if (this.before !== null) this.before = text
     if (wrote === undefined) return
     this.onDisk = wrote
@@ -270,7 +280,7 @@ export class NoteDoc {
     } finally {
       this.takingIn = false
     }
-    this.draw()
+    this.show()
   }
   written(path: string, name: string, revision: number): Cause | null | undefined {
     this.before = null

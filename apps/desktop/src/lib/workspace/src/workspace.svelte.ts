@@ -113,7 +113,7 @@ import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
 import { carried, carriedRows, busy, message, notice, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
-import { GIVE_UP, keepsWords, surfacesToWords, wordsKept } from '../../parting/src/api'
+import { eachAlone, GIVE_UP, keepsWords, surfacesToWords, wordsKept } from '../../parting/src/api'
 import {
   holdsRetiredTab,
   type DocumentStart,
@@ -1309,7 +1309,7 @@ class Workspace {
     this.persist()
   }
   layout(frame = this.panes.frame, focused = this.panes.focusedId, panel = this.panel): Layout {
-    for (const note of this.documents) note.draw()
+    eachAlone(this.documents, (note) => note.draw())
     return {
       frame: frameDraft(frame, (pane) => {
         const tabs = this.heldIn(pane.id).filter((tab) => !tab.inPrivate && !readOnly(tab))

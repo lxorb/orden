@@ -39,7 +39,8 @@ const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 const { busy } = await import('../../ui-kit/src/api')
 const picture = () => new File([new Uint8Array([1, 2, 3])], 'shot.png', { type: 'image/png' })
-beforeEach(() => {
+beforeEach(async () => {
+  await workspace.savingSettled()
   disk.written.length = 0
   disk.assets.length = 0
   busy.troubles.only()

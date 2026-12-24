@@ -13,15 +13,12 @@ import { stamped, stampedArrival } from '@orden/markdown/canvas-stamp'
 import { mergedOn } from '@orden/sync-core'
 import { changesBetween, type Written, written } from './written'
 import { grownWithWords } from '../../plane/src/api'
-import { afterQuiet, idle } from '../../platform/src/api'
+import { idle } from '../../platform/src/api'
 import { carried, NO_WAYS, recorded, walked } from './history'
 import type { CanvasStore } from './store.svelte'
 import type { Hand, PlaneSurface, Reachable, SharedPlane } from '@orden/markdown/plane'
 import type { NoteDoc } from '../../documents/src/api'
 
-const WRITE_DELAY = 1_200
-const WRITE_AT_MOST = 10_000
-const LATE_DELAY = 50
 const PRINTED_AT_ONCE = 10_000
 export interface PlaneKind {
   parse: (text: string) => Canvas
@@ -94,22 +91,17 @@ export class NotePlane implements PlaneSurface {
     this.during = null
     this.reachable = { undo: false, redo: false }
     this.ways = NO_WAYS
+    if (next) this.commit()
   }
-  #holding = false
-  #late = false
-  set holding(on: boolean) {
-    const lifted = this.#holding && !on
-    this.#holding = on
-    if (lifted && this.#late) this.writing()
+  private readonly commit = () => {
+    if (this.follow()) return
+    const [last, next] = [this.based(), written(this.kind.runs(this.canvas))]
+    const changes = last.text === this.note.text ? changesBetween(last, next.runs) : null
+    if (changes?.length) this.note.replace(next.text, true, { from: last.text, changes })
+    else if (next.text !== this.note.text) this.note.replace(next.text)
+    this.base = { canvas: this.canvas, said: next }
+    this.at = this.note.revision
   }
-  private readonly writing = afterQuiet(
-    () => {
-      this.#late = this.#holding
-      if (!this.#late) this.commit()
-    },
-    () => (this.#late ? LATE_DELAY : WRITE_DELAY),
-    WRITE_AT_MOST,
-  )
   get canUndo(): boolean {
     return this.shared ? this.reachable.undo : this.ways.undo.length > 0
   }
@@ -135,8 +127,8 @@ export class NotePlane implements PlaneSurface {
     else this.during = run ?? null
     if (this.shared) this.shared.push(before, this.canvas, how)
     else if (how === 'step') this.ways = recorded(this.ways, before)
-    this.writing()
-    if (aside) this.writing.flush()
+    if (aside) this.commit()
+    else this.note.wentAhead(this.commit)
     return made
   }
   edit(change: (canvas: Canvas) => Canvas, run?: string, aside?: boolean): boolean {
@@ -153,7 +145,7 @@ export class NotePlane implements PlaneSurface {
   }
   private back(to: Canvas) {
     this.show(stamped(this.canvas, to, Date.now()))
-    this.writing()
+    this.note.wentAhead(this.commit)
   }
   takeBack(run: string): boolean {
     if (this.readOnly || this.during !== run) return false
@@ -180,7 +172,7 @@ export class NotePlane implements PlaneSurface {
   arrived(canvas: Canvas) {
     const { icon = null, iconColor = null } = this.canvas
     this.show({ ...canvas, icon, iconColor })
-    this.writing()
+    if (this.shared) this.note.wentAhead(this.commit)
   }
   handsAre(hands: readonly Hand[]) {
     this.hands = hands
@@ -189,8 +181,7 @@ export class NotePlane implements PlaneSurface {
     this.reachable = reachable
   }
   part() {
-    this.holding = false
-    this.writing.flush()
+    this.note.draw()
   }
   follow(): boolean {
     const { revision, text } = this.note
@@ -245,16 +236,6 @@ export class NotePlane implements PlaneSurface {
     }
     await idle()
     if (this.base === base) this.based()
-  }
-  private commit() {
-    if (this.follow()) return
-    this.writing.cancel()
-    const [last, next] = [this.based(), written(this.kind.runs(this.canvas))]
-    const changes = last.text === this.note.text ? changesBetween(last, next.runs) : null
-    if (changes?.length) this.note.replace(next.text, true, { from: last.text, changes })
-    else if (next.text !== this.note.text) this.note.replace(next.text)
-    this.base = { canvas: this.canvas, said: next }
-    this.at = this.note.revision
   }
 }
 const planes = new WeakMap<NoteDoc, NotePlane>()

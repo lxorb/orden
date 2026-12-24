@@ -1,6 +1,6 @@
 import '../../sync-ports'
 import { providePort } from '@orden/contracts'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { type Canvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
 import type { Absent } from '../../platform/src/api'
@@ -85,6 +85,25 @@ test.each(goings)('a canvas drawn on a moment before its file was deleted %s sta
   expect(workspace.tabs).toContain(tab)
   expect([tab.path, tab.note.text.includes('Drawn just now')]).toEqual([null, true])
   store.gone()
+})
+test('what is written in a card without a rest is in its file as soon as what is written in a note is in its own', async () => {
+  await meanwhile((path) => workspace.openCanvas(path), writeCanvas(START), writeCanvas(START))
+  const store = new CanvasStore(workspace.active!)
+  const beside = `${ROOT}/Beside.md`
+  d.files.set(beside, '')
+  await workspace.open(beside)
+  const { note } = workspace.active!
+  let words = ''
+  const typing = () => {
+    words += 'more '
+    store.write('a', words)
+    note.replace(words)
+    expect(d.files.get(beside)).toContain('more')
+  }
+  await vi.waitFor(typing, { interval: 50, timeout: 5000 }).finally(() => store.gone())
+  expect(d.files.get(PATH)).toContain(d.files.get(beside))
+  await workspace.savingSettled()
+  await workspace.writesSettled()
 })
 describe.each(openings)('a canvas %s, with an unsaved change, changed on disk meanwhile', (_, open) => {
   test.each(cases)('(%s) holds what both drew, and a version holds the other', async (_, theirs, cards) => {
