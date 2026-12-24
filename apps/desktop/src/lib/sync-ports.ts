@@ -1,6 +1,6 @@
 import { protection } from './protect/src/api'
 import { providePort, unawaited } from '@orden/contracts'
-import { folderOf, within } from './platform/src/api'
+import { folderOf, listedSpaceAt, within } from './platform/src/api'
 import { outsideHearing, workspace, howFor } from './workspace/src/api'
 import { forgetRootsMoved, rootsMoved } from './workspace/src/roots-moved'
 import { hearWrites } from './file-writes/src/api'
@@ -49,7 +49,7 @@ providePort('sync.workspace', {
   },
   entryAt: (path) => workspace.entryAt(path),
   rootHolding: (path) => workspace.rootHolding(path),
-  listedSpaceAt: async (root) => (await import('./workspace/src/listed-spaces')).listedSpaceAt(root),
+  listedSpaceAt: (root) => Promise.resolve(listedSpaceAt(root)),
   locked: (path) => protection.locked(path),
   copied: (from, to, root, into) => protection.copied(from, to, root, into),
   open: (path) => workspace.open(path),

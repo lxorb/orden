@@ -1,4 +1,5 @@
 import { providePort } from '@orden/contracts'
+import { listedSpaceAt } from './platform/src/api'
 
 const nothing = () => undefined
 const done = () => Promise.resolve()
@@ -15,7 +16,7 @@ providePort('sync.workspace', {
   openPaths: new Set(),
   entryAt: () => null,
   rootHolding: () => null,
-  listedSpaceAt: async (root) => (await import('./workspace/src/listed-spaces')).listedSpaceAt(root),
+  listedSpaceAt: (root) => Promise.resolve(listedSpaceAt(root)),
   locked: () => false,
   copied: nothing,
   open: done,

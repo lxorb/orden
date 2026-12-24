@@ -78,6 +78,10 @@ export {
   withinSpace,
   withoutExtension,
   spaceHolding,
+  GONE_KEY,
+  listedSpaceAt,
+  SPACES_KEY,
+  spacesFrom,
 } from './space-paths'
 export { spaceRelative } from './space-relative'
 export {
