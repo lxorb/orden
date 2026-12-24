@@ -15,6 +15,7 @@ import {
   note,
   askHub,
   ASK_SIGNINS_EVERY,
+  inRounds,
   SIGNED_OUT,
   stillSignedIn,
   steadyEnv,
@@ -70,9 +71,14 @@ export type Answer = Extract<ServerFrame, { t: 'placed' } | { t: 'refused' }>
 interface Placed {
   logged: Logged
   effects: Effects
-  called: readonly Who[]
   blockers: ReadonlySet<string>
   people: readonly Reacher[]
+}
+interface OwedPoke extends Record<string, SqlStorageValue> {
+  id: string
+  mention: number
+  read_seq: number
+  mentions: number
 }
 interface Done {
   answer: Answer
@@ -84,6 +90,13 @@ const MOST_PAGE_BYTES = 4 * 1024 * 1024
 const MOST_CANDIDATES = 1000
 const FLUSH_EVERY = 1000
 const POKE_EVERY = 2000
+const OWED_POKES = `select p.id, p.mention, coalesce(m.read_seq, 0) as read_seq,
+    (select count(*) from mentioned n where n.who = m.who and n.seq > m.read_seq) as mentions
+  from pokes p left join members m on m.who in ('user:' || p.id, 'guest:' || p.id)
+  where p.seq is not null and p.sent_at <= ?`
+const POKED = `update pokes set sent_at = ?, seq = case when at is null then seq end,
+    mention = case when at is null then mention else 0 end, at = null
+  where id = ?`
 const NAMES_FILE = `select 1 from messages m
   where m.deleted = 0
     and (json_extract(m.json, '$.preview.picture') = ?1
@@ -395,11 +408,11 @@ export class ChatLog implements DurableObject {
       if (had) return { answer: placedAt(had.id, had.seq, had.at) }
       const { logged, effects } = place(sql, now, asker, at)
       const freed = (now.kind === 'post' ? letGo(sql, sender.who, now.message, now) : null) ?? []
-      const called = this.noted(logged, effects, blockers, people)
+      this.noted(logged, effects, blockers, people)
       return {
         answer: placedAt(logged.id, logged.seq, logged.at),
         freed,
-        placed: { logged, effects, called, blockers, people },
+        placed: { logged, effects, blockers, people },
       }
     })
     if (done.placed) this.spread(done.placed, from)
@@ -420,9 +433,19 @@ export class ChatLog implements DurableObject {
     else this.sayScheduled(who)
     await this.plan()
   }
-  private noted(logged: Logged, effects: Effects, blockers: ReadonlySet<string>, people: readonly Reacher[]): Who[] {
+  private noted(logged: Logged, effects: Effects, blockers: ReadonlySet<string>, people: readonly Reacher[]): void {
     this.flushSoon()
-    if (logged.kind !== 'post') return []
+    if (logged.kind !== 'post' && logged.kind !== 'delete') return
+    const called = logged.kind === 'post' ? this.call(logged, effects, blockers, people) : new Set<Who>()
+    const named = new Set([...called].map(hubIdOf))
+    for (const { id, guest } of people) if (guest || !blockers.has(id)) this.owePoke(id, named.has(id))
+  }
+  private call(
+    logged: Logged,
+    effects: Effects,
+    blockers: ReadonlySet<string>,
+    people: readonly Reacher[],
+  ): ReadonlySet<Who> {
     const sql = this.sql
     const called = new Set<Who>()
     for (const one of effects.called) {
@@ -442,14 +465,13 @@ export class ChatLog implements DurableObject {
       logged.author,
       logged.seq,
     )
-    return [...called]
+    return called
   }
-  private async after({ logged, effects, called, blockers, people }: Placed): Promise<void> {
+  private async after({ logged, effects, people }: Placed): Promise<void> {
     await this.keepFiles(effects, logged.at)
       .then(() => this.freeFiles(effects))
       .catch(this.failing('files'))
     if (logged.kind !== 'post') return
-    await this.poke(logged, called, blockers, people)
     this.ctx.waitUntil(this.push(logged, effects, people).catch(this.failing('push')))
   }
   private async holds(person: Sender, event: Event): Promise<boolean> {
@@ -503,8 +525,13 @@ export class ChatLog implements DurableObject {
       return null
     }
   }
+  private last() {
+    return this.sql
+      .exec<{ seq: number; at: number; author: string }>('select seq, at, author from events order by seq desc limit 1')
+      .toArray()[0]
+  }
   private head(): number {
-    return this.sql.exec<{ seq: number | null }>('select max(seq) as seq from events').one().seq ?? 0
+    return this.last()?.seq ?? 0
   }
   private readPlace(who: Who): number {
     return (
@@ -524,19 +551,21 @@ export class ChatLog implements DurableObject {
     const sql = this.sql
     const to = Math.min(seq, this.head())
     const was = this.readPlace(who)
-    if (to === was || (to < was && !back)) return
-    sql.exec(
-      `insert into members (who, read_seq, dirty) values (?, ?, 1)
-       on conflict(who) do update set read_seq = excluded.read_seq, dirty = 1`,
-      who,
-      to,
-    )
-    sql.exec('delete from mentioned where who = ? and seq <= ?', who, Math.min(to, was))
-    this.flushSoon()
-    const frame: ServerFrame = { t: 'read', who, seq: to }
-    for (const socket of this.ctx.getWebSockets(who)) {
-      if (socket !== from && attachedTo(socket)?.hello) say(socket, frame)
+    if (to > was || (to < was && back)) {
+      sql.exec(
+        `insert into members (who, read_seq, dirty) values (?, ?, 1)
+         on conflict(who) do update set read_seq = excluded.read_seq, dirty = 1`,
+        who,
+        to,
+      )
+      sql.exec('delete from mentioned where who = ? and seq <= ?', who, Math.min(to, was))
+      this.flushSoon()
+      const frame: ServerFrame = { t: 'read', who, seq: to }
+      for (const socket of this.ctx.getWebSockets(who)) {
+        if (socket !== from && attachedTo(socket)?.hello) say(socket, frame)
+      }
     }
+    this.owePoke(hubIdOf(who))
     await this.plan()
   }
   private eventsPage(query: URLSearchParams, hides: ReadonlySet<Who>) {
@@ -674,9 +703,7 @@ export class ChatLog implements DurableObject {
     setMeta(sql, 'flushed_at', String(began))
     setMeta(sql, 'flush_again', String(began + FLUSH_EVERY))
     setMeta(sql, 'flush_at', null)
-    const head = sql
-      .exec<{ seq: number; at: number; author: string }>('select seq, at, author from events order by seq desc limit 1')
-      .toArray()[0]
+    const head = this.last()
     const meta = metaOf(sql)
     const dirty = sql
       .exec<{ who: string; read_seq: number }>('select who, read_seq from members where dirty > 0 limit 200')
@@ -699,7 +726,7 @@ export class ChatLog implements DurableObject {
     ])
     for (const { who } of dirty) sql.exec('update members set dirty = 0 where who = ? and dirty = 2', who)
     setMeta(sql, 'flush_again', null)
-    if (dirty.length === 200) this.flushSoon()
+    if (dirty.length === 200) await this.flush()
   }
   private flushDue(): number | null {
     return this.sql
@@ -762,61 +789,37 @@ export class ChatLog implements DurableObject {
       Date.now(),
     )
   }
-  private async poke(
-    logged: Logged,
-    called: readonly Who[],
-    blockers: ReadonlySet<string>,
-    people: readonly Reacher[],
-  ): Promise<void> {
-    const open = new Set(this.here().map(hubIdOf))
-    const named = new Set(called.map(hubIdOf))
-    const now = Date.now()
-    const sql = this.sql
-    const sendNow: string[] = []
-    for (const one of people) {
-      if (open.has(one.id) || (!one.guest && blockers.has(one.id))) continue
-      const row = sql
-        .exec<{ sent_at: number; mention: number }>('select sent_at, mention from pokes where id = ?', one.id)
-        .toArray()[0]
-      const mention = named.has(one.id) || row?.mention === 1 ? 1 : 0
-      sql.exec(
-        `insert into pokes (id, sent_at, seq, at, by, mention) values (?, ?, ?, ?, ?, ?)
-         on conflict(id) do update set seq = excluded.seq, at = excluded.at, by = excluded.by,
-           mention = excluded.mention`,
-        one.id,
-        row?.sent_at ?? 0,
-        logged.seq,
-        logged.at,
-        logged.author,
-        mention,
-      )
-      if (!row || now - row.sent_at >= POKE_EVERY) sendNow.push(one.id)
-    }
-    await this.sendPokes(sendNow, now)
-  }
-  private async sendPokes(ids: readonly string[], now: number): Promise<void> {
-    const chat = this.chatId()
-    if (!chat || !ids.length) return
-    const sql = this.sql
-    await Promise.all(
-      ids.map(async (id) => {
-        const row = sql
-          .exec<{ seq: number | null; at: number | null; by: string | null; mention: number }>(
-            'select seq, at, by, mention from pokes where id = ?',
-            id,
-          )
-          .toArray()[0]
-        if (row?.seq === null || row?.seq === undefined) return
-        sql.exec('update pokes set sent_at = ?, seq = null, at = null, by = null, mention = 0 where id = ?', now, id)
-        await askHub(this.env, id, 'chat', {
-          'x-orden-chat': chat,
-          'x-orden-seq': String(row.seq),
-          'x-orden-at': String(row.at ?? now),
-          'x-orden-by': row.by ?? '',
-          'x-orden-mention': row.mention === 1 ? 'yes' : 'no',
-        })
-      }),
+  private owePoke(id: string, mention = false): void {
+    const seq = this.head()
+    if (!seq) return
+    this.sql.exec(
+      `insert into pokes (id, seq, mention) values (?, ?, ?)
+       on conflict(id) do update set seq = excluded.seq, at = null, mention = max(mention, excluded.mention)`,
+      id,
+      seq,
+      mention ? 1 : 0,
     )
+  }
+  private async tellDue(now: number): Promise<void> {
+    const due = this.flushDue()
+    if (due !== null && due > now) return
+    this.sql.exec('update pokes set at = ? where seq is not null and sent_at <= ?', now, now - POKE_EVERY)
+    if (due !== null) await this.flush()
+    const chat = this.chatId()
+    const last = this.last()
+    if (!chat || !last) return
+    await inRounds(this.sql.exec<OwedPoke>(OWED_POKES, now - POKE_EVERY).toArray(), async (one) => {
+      const heard = await askHub(this.env, one.id, 'chat', {
+        'x-orden-chat': chat,
+        'x-orden-seq': String(last.seq),
+        'x-orden-at': String(last.at),
+        'x-orden-by': last.author,
+        'x-orden-mention': one.mention === 1 ? 'yes' : 'no',
+        'x-orden-read': String(one.read_seq),
+        'x-orden-mentions': String(one.mentions),
+      })
+      this.sql.exec(heard ? POKED : 'update pokes set sent_at = ? where id = ?', now, one.id)
+    })
   }
   async alarm(): Promise<void> {
     await this.inside(() => this.doDue())
@@ -826,24 +829,14 @@ export class ChatLog implements DurableObject {
     const now = Date.now()
     await this.placeDue(now).catch(this.failing('scheduled'))
     await this.followsInTurn(async () => {
-      if ((this.flushDue() ?? Infinity) <= now) await this.flush().catch(this.failing('flush'))
-      await this.sendOwedPokes(now).catch(this.failing('pokes'))
+      await this.tellDue(now).catch(this.failing('flush'))
       await this.plan()
     })
-  }
-  private async sendOwedPokes(now: number): Promise<void> {
-    const owed = this.sql
-      .exec<{ id: string }>('select id from pokes where seq is not null and sent_at <= ?', now - POKE_EVERY)
-      .toArray()
-    await this.sendPokes(
-      owed.map((one) => one.id),
-      now,
-    )
   }
   private async plan(): Promise<void> {
     const sql = this.sql
     const poke = sql.exec<{ at: number | null }>('select min(sent_at) as at from pokes where seq is not null').one().at
-    const times = [this.flushDue(), poke === null ? null : poke + POKE_EVERY, nextDue(sql)].filter(
+    const times = [this.flushDue() ?? (poke === null ? null : poke + POKE_EVERY), nextDue(sql)].filter(
       (one): one is number => one !== null && Number.isFinite(one),
     )
     if (!times.length) {

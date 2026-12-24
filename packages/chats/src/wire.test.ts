@@ -319,7 +319,8 @@ describe('the hub', () => {
   const poke: ChatPoke = { t: 'chat', chat: CHAT, seq: 9, at: 90, by: 'user:mia', mention: true }
   it('pokes with no words', () => {
     expect(chatPokeOf(wired(poke))).toEqual(poke)
-    expect(chatPokeOf({ ...poke, body: 'secret' })).toEqual(poke)
+    const mine = { ...poke, readSeq: 4, mentions: 2 }
+    expect(chatPokeOf({ ...mine, body: 'secret' })).toEqual(mine)
   })
   it('drops a poke that is not one', () => {
     expect(chatPokeOf({ ...poke, t: 'poke' })).toBeNull()

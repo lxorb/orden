@@ -59,8 +59,10 @@ export class AccountHub implements DurableObject {
         const at = Number(headers.get('x-orden-at') ?? '')
         const by = headers.get('x-orden-by')
         const mention = headers.get('x-orden-mention') === 'yes'
+        const [readSeq, mentions] = ['x-orden-read', 'x-orden-mentions'].map((name) => headers.get(name))
+        const mine = readSeq && mentions ? { readSeq: Number(readSeq), mentions: Number(mentions) } : {}
         if (chat && isWho(by) && Number.isSafeInteger(seq) && Number.isSafeInteger(at)) {
-          this.tell({ t: 'chat', chat, seq, at, by, mention })
+          this.tell({ t: 'chat', chat, seq, at, by, mention, ...mine })
         }
         break
       }

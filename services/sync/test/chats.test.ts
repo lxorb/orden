@@ -905,7 +905,7 @@ describe('chats', () => {
       await fireAt(203_000, chat)
       expect(await first('reader')).toMatchObject({ mentions: 2 })
     })
-    test('people with no socket open are poked through their hub, two seconds apart', async () => {
+    test('everybody, the chat open or not, is poked with their own place once the listing holds it, two seconds apart (#2817)', async () => {
       const chat = await newChat()
       await socketOf('owner', chat)
       const asked = (header: string) =>
@@ -917,28 +917,56 @@ describe('chats', () => {
         )
       asked('')
       await send('owner', chat, postOf('first', { mentions: [user('writer')] }))
-      expect(asked('x-orden-mention')).toEqual(
-        new Map([
-          [ids.writer, 'yes'],
-          [ids.reader, 'no'],
-          [ids.linkWriter, 'no'],
-          [ids.linkReader, 'no'],
-        ]),
-      )
-      at(200_500)
-      await send('owner', chat, postOf('second'))
-      at(201_000)
-      await send('owner', chat, postOf('third'))
+      vi.spyOn(env.DB, 'batch').mockRejectedValueOnce(new Error('the database is away'))
+      await fireAt(201_000, chat)
       expect(asked('')).toEqual(new Map())
       await fireAt(202_000, chat)
+      expect(asked('x-orden-mentions')).toEqual(
+        new Map([
+          [ids.owner, '0'],
+          [ids.writer, '1'],
+          [ids.reader, '0'],
+          [ids.linkWriter, '0'],
+          [ids.linkReader, '0'],
+        ]),
+      )
+      at(202_500)
+      await send('owner', chat, postOf('second'))
+      await fireAt(203_000, chat)
+      await send('owner', chat, postOf('third'))
+      expect(asked('')).toEqual(new Map())
+      await fireAt(204_000, chat)
       expect(running.asked.filter((one) => one.ask === 'chat' && one.id === ids.writer)).toHaveLength(1)
       expect(asked('x-orden-seq').get(ids.writer)).toBe('3')
+      await ask('writer', `/v2/chats/${chat}/read`, { seq: 2 })
+      await fireAt(206_000, chat)
+      expect(asked('x-orden-read')).toEqual(new Map([[ids.writer, '2']]))
+    })
+    test('a poke the hub did not take is owed until it does (#2817)', async () => {
+      const chat = await newChat()
+      const { hub } = running.of(ids.writer)
+      const device = connect(hub, { device: 'device-laptop', who: ids.writer })
+      await send('owner', chat, postOf('first'))
+      const away = vi.spyOn(hub, 'fetch').mockRejectedValue(new Error('the hub is away'))
+      await fireAt(201_000, chat)
+      away.mockRestore()
+      await fireAt(203_000, chat)
+      await fireAt(205_000, chat)
+      expect(device.take()).toMatchObject([{ t: 'chat', chat, seq: 1 }])
+    })
+    test('reading a chat nobody wrote in leaves it asleep (#2817)', async () => {
+      const chat = await newChat()
+      await ask('writer', `/v2/chats/${chat}/read`, { seq: 0 })
+      for (const ms of [202_000, 204_000, 206_000]) await fireAt(ms, chat)
+      expect(logs.of(chat).state.alarm).toBeNull()
     })
     test('a hub tells every device of the account, with no words', async () => {
       const chat = await newChat()
       const device = connect(running.of(ids.writer).hub, { device: 'device-laptop', who: ids.writer })
       await send('owner', chat, postOf('secret words'))
-      expect(device.take()).toEqual([{ t: 'chat', chat, seq: 1, at: T0 + 200_000, by: user('owner'), mention: false }])
+      await fireAt(201_000, chat)
+      const said = { t: 'chat', chat, seq: 1, at: T0 + 200_000, by: user('owner'), mention: false }
+      expect(device.take()).toEqual([{ ...said, readSeq: 0, mentions: 0 }])
     })
   })
   describe('scheduled', () => {
@@ -1415,7 +1443,7 @@ describe('chats', () => {
       expect(await end('writer', unlinked)).toBe(204)
       expect(await end('owner', named)).toBe(204)
       for (const who of ['owner', 'writer', 'reader'] as const) expect(await list(who), who).toEqual([])
-      for (const device of devices) expect(device.take()).toMatchObject([{ chat: unlinked }, { chat: named }])
+      for (const device of devices) expect(device.take()).toMatchObject([{ t: 'chats' }, { t: 'chats' }])
       expect(await reads('owner', named)).toBe(404)
     })
     test('again is still done, and a chat nobody knows is not found', async () => {

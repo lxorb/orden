@@ -58,6 +58,8 @@ export interface ChatPoke {
   at: number
   by: Who
   mention: boolean
+  readSeq?: number
+  mentions?: number
 }
 export interface ChatRow {
   id: string
@@ -423,9 +425,10 @@ export function serverFrameOf(raw: string): ServerFrame | null {
 }
 export function chatPokeOf(value: unknown): ChatPoke | null {
   if (!isRecord(value) || value.t !== 'chat') return null
-  const { chat, seq, at, by, mention } = value
+  const { chat, seq, at, by, mention, readSeq, mentions } = value
   if (!isChatId(chat) || !isCount(seq) || !isTime(at) || !isWho(by) || typeof mention !== 'boolean') return null
-  return { t: 'chat', chat, seq, at, by, mention }
+  const mine = isCount(readSeq) && isCount(mentions) ? { readSeq, mentions } : {}
+  return { t: 'chat', chat, seq, at, by, mention, ...mine }
 }
 export function chatRowOf(value: unknown): ChatRow | null {
   if (!isRecord(value)) return null
