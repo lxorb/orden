@@ -69,3 +69,13 @@ test.each([
   expect(context.resolve(link, day!)).toBe(meant)
   expect(rows.filter((row) => context.backlinks(row).length).map((row) => row.path)).toEqual([meant])
 })
+test('of two notes side by side with one alias, a link by it means the same one, whatever order they come in', () => {
+  const [day] = note('A/Day.md', null, ['Roadmap'])
+  const [one] = note('A/One.md', 'aliases: [Roadmap]')
+  const [two] = note('A/Two.md', 'aliases: [Roadmap]')
+  for (const rows of [
+    [one!, two!, day!],
+    [two!, one!, day!],
+  ])
+    expect(linkContext(rows).resolve('Roadmap', day!)).toBe('A/One.md')
+})

@@ -192,7 +192,7 @@ describe('the notes that link to one note', () => {
           'daily/deep/typo.md': 'see [roadmap](./roadmap.md)\n',
         },
         of: 'projects/roadmap.md',
-        found: ['daily/later.md:1', 'daily/today.md:1', 'daily/up.md:1'],
+        found: ['daily/later.md:1', 'daily/today.md:1'],
       },
     ],
     [

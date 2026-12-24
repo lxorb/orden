@@ -1,7 +1,6 @@
 import { type EditorState, type Extension, StateEffect, StateField } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import {
-  asSpelled,
   decodeFragment,
   decodeTarget,
   endsAs,
@@ -12,6 +11,7 @@ import {
   type Wikilink,
 } from '@orden/markdown/links'
 import { shownName } from '@orden/markdown/note-name'
+import { folderOf, noteAt, noteNamed, partsFrom } from '@orden/markdown/resolve'
 import { given } from '../given'
 import type { LinkPress } from '../links'
 
@@ -105,82 +105,12 @@ export function fuzzy(text: string, needle: string): boolean {
   }
   return true
 }
-const OWN = /\.(md|markdown|mdown|mkd|url|webloc)$/i
-const comparable = (path: string): string => foldName(path.replace(/\\/g, '/').replace(OWN, ''))
-function folderOf(path: string): string {
-  const at = path.replace(/\\/g, '/').lastIndexOf('/')
-  return at === -1 ? '' : path.slice(0, at)
-}
 function targetOf(folded: string): { wanted: string; anchored: boolean } {
   const anchored = folded.startsWith('/')
   return { wanted: anchored ? folded.slice(1) : folded, anchored }
 }
-interface Lookup {
-  size: number
-  paths: Map<string, NoteRef[]>
-  ends: Map<string, NoteRef[]>
-  aliases: Map<string, NoteRef[]>
-}
-interface Order {
-  top: NoteRef | null
-  byFolder: Map<string, NoteRef>
-}
-const lookups = new WeakMap<readonly NoteRef[], Lookup>()
-const orders = new WeakMap<readonly NoteRef[], Order>()
-function filed(map: Map<string, NoteRef[]>, key: string, note: NoteRef) {
-  const held = map.get(key)
-  if (!held) map.set(key, [note])
-  else if (held.at(-1) !== note) held.push(note)
-}
-function lookupOf(notes: readonly NoteRef[]): Lookup {
-  const kept = lookups.get(notes)
-  if (kept?.size === notes.length) return kept
-  const made: Lookup = { size: notes.length, paths: new Map(), ends: new Map(), aliases: new Map() }
-  for (const note of notes) {
-    const path = comparable(note.path)
-    filed(made.paths, path, note)
-    filed(made.ends, path, note)
-    for (let at = path.indexOf('/'); at !== -1; at = path.indexOf('/', at + 1))
-      filed(made.ends, path.slice(at + 1), note)
-    for (const alias of note.aliases) filed(made.aliases, comparable(alias), note)
-  }
-  lookups.set(notes, made)
-  return made
-}
-function orderOf(candidates: readonly NoteRef[]): Order {
-  const kept = orders.get(candidates)
-  if (kept) return kept
-  const depth = (path: string) => path.split('/').length
-  const sorted = [...candidates].sort(
-    (one, other) => depth(one.path) - depth(other.path) || (one.path < other.path ? -1 : 1),
-  )
-  const byFolder = new Map<string, NoteRef>()
-  for (const note of sorted) {
-    const folder = folderOf(note.path)
-    if (!byFolder.has(folder)) byFolder.set(folder, note)
-  }
-  const made: Order = { top: sorted[0] ?? null, byFolder }
-  orders.set(candidates, made)
-  return made
-}
-function nearest(candidates: readonly NoteRef[], from: string | null): NoteRef | null {
-  const order = orderOf(candidates)
-  const beside = from === null ? undefined : order.byFolder.get(folderOf(from))
-  return beside ?? order.top
-}
-export function resolveNote(index: NoteIndex, target: string): NoteRef | null {
-  const { wanted, anchored } = targetOf(comparable(target.trim()))
-  if (!wanted) return null
-  const lookup = lookupOf(index.notes)
-  const found = (anchored ? lookup.paths : lookup.ends).get(wanted)
-  if (found) {
-    const best = nearest(found, index.path)
-    return best && asSpelled(best, lookup.paths.get(comparable(best.path)), target)
-  }
-  if (anchored) return null
-  const named = lookup.aliases.get(wanted)
-  return named ? nearest(named, index.path) : null
-}
+export const resolveNote = (index: NoteIndex, target: string): NoteRef | null =>
+  noteNamed(index.notes, index.path, target)
 export function shortestReaching(path: string, reaches: (written: string) => boolean): string {
   const parts = path.split('/')
   for (let from = parts.length - 1; from >= 0; from--) {
@@ -189,15 +119,10 @@ export function shortestReaching(path: string, reaches: (written: string) => boo
   }
   return `/${path}`
 }
-export function resolveRelative(index: NoteIndex, target: string): NoteRef | null {
-  const parts = relativeParts(index, target)
-  if (!parts.length) return null
-  const whole = resolveNote(index, `/${parts.join('/')}`)
-  if (whole || !freelyWritten(target)) return whole
-  return resolveNote(index, `/${target}`) ?? resolveNote(index, target)
-}
+export const resolveRelative = (index: NoteIndex, target: string): NoteRef | null =>
+  noteAt(index.notes, index.path, target)
 export function spacePathOf(index: NoteIndex, written: string): string {
-  return relativeParts(index, written).join('/')
+  return partsFrom(index.path, written).join('/')
 }
 const LINK_MARKS = /[#|[\]^]/
 const fileNameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
@@ -208,23 +133,11 @@ export function fileLinkName(index: NoteIndex, path: string): string {
   )
   return shared && path && !LINK_MARKS.test(path) ? path : name
 }
-const freelyWritten = (target: string): boolean =>
-  !/^\.{1,2}(?:[/\\]|$)/.test(target.trim()) && !/^[/\\]/.test(target.trim())
-function relativeParts(index: NoteIndex, target: string): string[] {
-  const written = target.replace(/\\/g, '/')
-  const parts = index.path === null || written.startsWith('/') ? [] : folderOf(index.path).split('/').filter(Boolean)
-  for (const part of written.split('/')) {
-    if (part === '' || part === '.') continue
-    if (part === '..') parts.pop()
-    else parts.push(part)
-  }
-  return parts
-}
 export function resolveFile(index: NoteIndex, target: string, kind: LinkKind): string | null {
   const written = target.trim().replace(/\\/g, '/')
   if (kind !== 'markdown') return fileAt(index, written)
   return (
-    fileAt(index, `/${relativeParts(index, target).join('/')}`) ??
+    fileAt(index, `/${partsFrom(index.path, target).join('/')}`) ??
     (/^\.{0,2}\//.test(written) ? null : (fileAt(index, `/${written}`) ?? fileAt(index, written)))
   )
 }

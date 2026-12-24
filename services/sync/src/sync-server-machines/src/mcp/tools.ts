@@ -1,6 +1,6 @@
 import { untrusted } from '@orden/chats/agent'
 import { findLinks } from '@orden/markdown'
-import { foldName } from '@orden/markdown/links'
+import { noteAt, noteNamed } from '@orden/markdown/resolve'
 import { bodyFor, shownName } from '@orden/markdown/note-name'
 import type { ItemMeta } from '@orden/sync-core'
 import {
@@ -20,7 +20,6 @@ import {
   addNote,
   cleanPath,
   isMarkdown,
-  withoutMarkdown,
   wordsNoteAt,
   wordsNotesIn,
   readablePath,
@@ -218,68 +217,21 @@ async function searchNotes(env: Env, scope: Space[], args: Record<string, unknow
   const blocks = [...theirs].map(([source, lines]) => untrusted(source, lines.join('\n')))
   return [...own, ...blocks, ...most, ...stopped].join('\n')
 }
-function comparable(path: string): string {
-  return foldName(withoutMarkdown(path.replace(/\\/g, '/')))
-}
-function climbed(start: string[], written: string): string[] {
-  const parts = [...start]
-  for (const part of written.split('/')) {
-    if (part === '' || part === '.') continue
-    if (part === '..') parts.pop()
-    else parts.push(part)
-  }
-  return parts
-}
-function nearestNamed(held: readonly string[], name: string, from: string): string | null {
-  if (!name) return null
-  const here = comparable(from).split('/').slice(0, -1).join('/')
-  const folder = (path: string) => path.split('/').slice(0, -1).join('/')
-  const found = held.filter((path) => path === name || path.endsWith(`/${name}`))
-  found.sort(
-    (one, other) =>
-      Number(folder(one) !== here) - Number(folder(other) !== here) ||
-      one.split('/').length - other.split('/').length ||
-      (one < other ? -1 : 1),
-  )
-  return found[0] ?? null
-}
-function wikilinkTarget(from: string, target: string, held: readonly string[]): string | null {
-  const said = comparable(target.trim())
-  if (!said.startsWith('/')) return nearestNamed(held, said, from)
-  const path = said.slice(1)
-  return held.includes(path) ? path : null
-}
-function markdownTarget(from: string, target: string, held: readonly string[]): string | null {
-  const written = target.replace(/\\/g, '/')
-  const anchored = written.startsWith('/')
-  const folder = foldName(from).split('/').slice(0, -1)
-  const parts = comparable(climbed(anchored ? [] : folder, foldName(written)).join('/'))
-  if (!parts) return null
-  if (held.includes(parts)) return parts
-  if (anchored) return null
-  if (/^\.\.?\//.test(written)) return nearestNamed(held, parts, from)
-  const top = comparable(climbed([], foldName(written)).join('/'))
-  if (held.includes(top)) return top
-  return nearestNamed(held, parts, from) ?? nearestNamed(held, top, from)
-}
 async function listBacklinks(env: Env, space: Space, args: Record<string, unknown>, shut: Shut): Promise<string> {
   const path = readablePath(text(args, 'path') ?? '')
   if (!path) return 'That is not a note path.'
   const listed = await wordsNotesIn(env, space.id, MOST_NOTES + 1)
   const stopped = listed.length > MOST_NOTES ? [stoppedAt(MOST_NOTES)] : []
   const notes = listed.slice(0, MOST_NOTES)
-  const wanted = comparable(path)
-  const held = notes.map((row) => comparable(row.path))
+  const held = notes.map((row) => ({ path: row.path, aliases: [] }))
+  const wanted = noteNamed(held, null, `/${path}`)
   const found: string[] = []
   for (const row of notes) {
     if (found.length >= MOST_MATCHES || row.path === path || shut(space.id, row.path)) continue
     const body = await noteText(env, space.id, row)
     for (const link of findLinks(body)) {
-      const reached =
-        link.kind === 'markdown'
-          ? markdownTarget(row.path, link.target, held)
-          : wikilinkTarget(row.path, link.target, held)
-      if (reached !== wanted) continue
+      const reached = (link.kind === 'markdown' ? noteAt : noteNamed)(held, row.path, link.target)
+      if (!reached || reached !== wanted) continue
       found.push(`${row.path}:${lineAt(body, link.from) + 1}`)
       break
     }
