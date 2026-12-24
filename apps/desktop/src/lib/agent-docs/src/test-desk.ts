@@ -3,12 +3,16 @@ import type { Change } from '@orden/scan/search/replace'
 import { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
 import { type Desk, located, type NoteAt, type Space } from './desk'
-import { undoSomeAt } from './edit'
+import { putBackAt, undoSomeAt } from './edit'
 import type { Agent } from './presence'
 
 export async function undoAgent(desk: Desk, agent: Agent, at: NoteAt): Promise<{ undone: number }> {
   return { undone: (await undoSomeAt(desk, agent, located(desk, at), null)).length }
 }
+export const undoSome = (desk: Desk, agent: Agent, at: NoteAt, ids: ReadonlySet<string> | null, token?: string) =>
+  undoSomeAt(desk, agent, located(desk, at), ids, token)
+export const putBack = (desk: Desk, agent: Agent, at: NoteAt, token: string) =>
+  putBackAt(desk, agent, located(desk, at), token)
 const SPACE: Space = { id: 's1', name: 'Space', root: '/space' }
 export class Pane {
   state: EditorState
