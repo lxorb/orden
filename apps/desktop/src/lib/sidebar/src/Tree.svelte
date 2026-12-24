@@ -26,7 +26,6 @@
   import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { on } from 'svelte/events'
-  import { door } from '@orden/markdown/door'
   import { fileMark, FileMark } from '../../marks/src/api'
   import type { FileMark as Mark } from '@orden/contracts'
   import { hiddenKinds } from '../../gates/src/api'
@@ -59,6 +58,7 @@
     TREE_MOVES,
   } from '../../workspace/src/api'
   import NameField from './NameField.svelte'
+  import * as lift from './tree-lift'
   import { extensionOf, rowName, folderOf, samePath, dur } from '../../platform/src/api'
   import { canWriteAt, hasOwnLink } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -230,8 +230,8 @@
     { on: ['tree.extend-up'], needs: 'row', run: ({ here }) => stretch(here, -1) },
     { on: ['tree.toggle'], needs: 'row', run: ({ here }) => workspace.toggleSelect(here) },
     { on: ['tree.rename'], needs: 'both', run: ({ here }) => workspace.startRenaming(here) },
-    { on: ['tree.move-up'], needs: 'row', run: ({ here }) => liftCode().then((code) => code.moveInOrder(here, -1)) },
-    { on: ['tree.move-down'], needs: 'row', run: ({ here }) => liftCode().then((code) => code.moveInOrder(here, 1)) },
+    { on: ['tree.move-up'], needs: 'row', run: ({ here }) => lift.moveInOrder(here, -1) },
+    { on: ['tree.move-down'], needs: 'row', run: ({ here }) => lift.moveInOrder(here, 1) },
   ]
   function onKey(event: KeyboardEvent & { currentTarget: HTMLElement }) {
     if (event.target instanceof HTMLInputElement || keyElsewhere(event, event.currentTarget) || !host.own) return
@@ -302,7 +302,6 @@
     const paths = workspace.dragPayload(path)
     carry(event.dataTransfer, paths)
     load = { path, paths }
-    void untilLoaded(liftCode)
     void untilLoaded(spaceDropping).then((drop) => drop.followTreeDrag(paths))
     webPages().carryIn(paths)
   }
@@ -312,16 +311,11 @@
     letGo()
   }
   function letGo() {
-    lift?.letGo()
+    lift.letGo()
     load = null
     rollAt(null)
   }
   const cloudMark = retried(() => import('./CloudMark.svelte'))
-  let lift = $state.raw<typeof import('./tree-lift') | null>(null)
-  const liftCode = door(() => import('./tree-lift').then((code) => (lift = code)))
-  $effect(() => {
-    if (host.own) void untilLoaded(liftCode)
-  })
   const entryFor = (path: string): Entry | null => flat[at.get(path) ?? -1]?.entry ?? null
   const held = {
     rows: () => list?.querySelectorAll<HTMLElement>('.row[data-path]') ?? [],
@@ -333,22 +327,22 @@
   const lifting = ({ path }: Entry): Lifting => ({
     upright: true,
     start: () => {
-      if (host.own && lift) load = { path, paths: workspace.dragPayload(path) }
+      if (host.own) load = { path, paths: workspace.dragPayload(path) }
       return load !== null
     },
-    over: (x, y, under) => lift?.liftedOver(held, x, y, under),
+    over: (x, y, under) => lift.liftedOver(held, x, y, under),
     land: () => {
-      lift?.liftLanded(held)
+      lift.liftLanded(held)
       letGo()
     },
     cancel: letGo,
   })
-  $effect(() => letGo)
+  $effect(() => (host.own ? letGo : undefined))
   $effect(() => {
     if (!host.own) return
     listMotion.before = () => new Set([...held.rows()].map((row) => row.dataset.path ?? ''))
     listMotion.after = (was) => {
-      if (was) void untilLoaded(liftCode).then((code) => code.arrive(held, was))
+      if (was) unawaited(lift.arrive(held, was))
     }
     return () => {
       listMotion.before = () => null
@@ -362,7 +356,7 @@
     const how = landing(event, shortcuts.platform)
     if (!how || !host.own) return
     const ordering = how === 'move' && !isBookmarkDrag(event.dataTransfer)
-    if (!lift?.aimOver(held, event.currentTarget, event.clientY, entry, { how, paths: carried(), ordering })) return
+    if (!lift.aimOver(held, event.currentTarget, event.clientY, entry, { how, paths: carried(), ordering })) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = how
   }
@@ -373,7 +367,6 @@
   function drop(event: DragEvent & { currentTarget: HTMLElement }, entry: Entry) {
     if (!host.own) return
     event.preventDefault()
-    if (!lift) return
     lift.aimNowhere()
     if (workspace.arranged.dragging) {
       workspace.arranged.drop()
