@@ -352,7 +352,8 @@ export class PassStore {
   }
   create(vault: string, content: Content, folder: string | null = null, id = newId()): Promise<Item> {
     return this.serial((held) => {
-      if (held.items.has(id)) return changes.changedItem(held, id, () => ({ content, folder }))
+      if (held.items.has(id))
+        return changes.changedItem(held, id, (item) => ({ content, ...(item.vault === vault && { folder }) }))
       const envelope = { ...newEnvelope(content, Date.now()), folder }
       return changes.putOne(held, { vault, id, envelope, fresh: true })
     })

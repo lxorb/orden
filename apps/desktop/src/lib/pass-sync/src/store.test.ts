@@ -250,6 +250,15 @@ describe('items', () => {
     expect(store.items.map((item) => item.id)).toEqual([b.id])
     expect((await reopened()).items.map((item) => item.id)).toEqual([b.id])
   })
+  test('saved again under its id after it moved to another vault keeps the place it has there', async () => {
+    const { store } = await fresh()
+    const work = await store.createVault({ name: 'Work' })
+    const made = await store.create(personal(store), login('Bank'), 'home')
+    await store.move([made.id], work.id, 'office')
+    const again = await store.create(personal(store), login('Bank 2'), 'home', made.id)
+    expect(again).toMatchObject({ vault: work.id, folder: 'office', content: { title: 'Bank 2' } })
+    expect(store.items).toHaveLength(1)
+  })
   test('move to another vault, with their history', async () => {
     const { store } = await fresh()
     const home = personal(store)
