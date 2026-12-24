@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import File from 'lucide/dist/esm/icons/file.mjs'
   import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
   import ScrollText from 'lucide/dist/esm/icons/scroll-text.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import type { IconNode } from 'lucide'
   import { moved, pagesOf, removed, reshaped } from '@orden/markdown/pages'
-  import { type Canvas, type PageNode, type Paper, PAPER_NAMES, PATTERNS } from '@orden/markdown/canvas'
-  import { inkOnPaper, isPaper, paintSketch, paperInk, readPalette } from '../../plane/src/api'
+  import { type PageNode, type Paper, PAPER_NAMES, PATTERNS } from '@orden/markdown/canvas'
+  import { type Palette, readPalette } from '../../plane/src/api'
   import {
     carryPage,
     DIVIDER,
@@ -19,17 +18,13 @@
     type MenuEntry,
     outlineKit,
   } from '../../ui-kit/src/api'
-  import { densityFor, paperOf } from '../../pdf/src/api'
-  import { repaints } from '../../repaints/src/api'
-  import { sameSheet, type SheetDrawn, sheetDrawn, shelvesOf, shownOf, thumbSize } from './thumbs'
+  import PagesThumb from './PagesThumb.svelte'
+  import { shelvesOf, shownOf } from './thumbs'
   import { pages as showing } from './showing.svelte'
   import { PATTERN_ICONS, PATTERN_WORDS } from './templates'
   import { ListView } from '../../windows/src/api'
   import { workspace } from '../../workspace/src/api'
 
-  const WIDE = 104
-  const SETTLE = 600
-  const follows = (_value: unknown) => undefined
   const FIRST = 24
   const LEAST = 88
   const store = $derived(showing.current?.store ?? null)
@@ -125,128 +120,10 @@
   let over = $state<number | null>(null)
   let above = $state(true)
   let host = $state<HTMLElement>()
-  let palette = $state<Record<string, string>>({})
+  let palette = $state.raw<Palette>({})
   $effect(() => {
     const element = host
     if (element) palette = readPalette(element)
-  })
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- painted into, never rendered from; see above
-  const sheets = new Map<string, HTMLCanvasElement>()
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- which sheets are near the screen, not anything rendered
-  const seen = new Set<string>()
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- the draws under way, not anything rendered
-  const drawing = new Map<string, AbortController>()
-  let painted = new WeakMap<HTMLCanvasElement, Canvas>()
-  let drawnAs = new WeakMap<HTMLCanvasElement, SheetDrawn>()
-  let inks = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
-  const watcher =
-    typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(sighted, { rootMargin: '50% 0px' })
-  $effect(() => () => {
-    watcher?.disconnect()
-    for (const one of drawing.values()) one.abort()
-  })
-  function sighted(entries: IntersectionObserverEntry[]) {
-    for (const entry of entries) {
-      const id = (entry.target as HTMLElement).dataset.page
-      if (!id) continue
-      if (!entry.isIntersecting) {
-        seen.delete(id)
-        drawing.get(id)?.abort()
-        drawing.delete(id)
-        continue
-      }
-      seen.add(id)
-      const element = sheets.get(id)
-      const page = pages.find((one) => one.id === id)
-      if (element && page && painted.get(element) !== store?.canvas) void draw(page, element)
-    }
-  }
-  function keep(id: string, element: HTMLCanvasElement | undefined) {
-    const was = sheets.get(id)
-    if (was && was !== element) watcher?.unobserve(was)
-    if (element) {
-      sheets.set(id, element)
-      if (watcher) watcher.observe(element)
-      else seen.add(id)
-    } else {
-      sheets.delete(id)
-      seen.delete(id)
-      drawing.get(id)?.abort()
-      drawing.delete(id)
-    }
-  }
-  async function draw(page: PageNode, element: HTMLCanvasElement) {
-    const canvas = store?.canvas
-    if (!canvas) return
-    const sheet = sheetDrawn(
-      page,
-      isPaper(page) ? inkOnPaper(canvas.ink, [page], paperInk([page])) : canvas.ink,
-      palette,
-    )
-    const was = drawnAs.get(element)
-    if (was && sameSheet(was, sheet)) {
-      drawing.get(page.id)?.abort()
-      drawing.delete(page.id)
-      painted.set(element, canvas)
-      return
-    }
-    drawing.get(page.id)?.abort()
-    const asked = new AbortController()
-    drawing.set(page.id, asked)
-    const sharp = Math.min(2, typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1)
-    const { scale, tall, ratio, width: wide, height: high } = thumbSize(page, WIDE, sharp)
-    if (element.width !== wide) element.width = wide
-    if (element.height !== high) element.height = high
-    const ctx = element.getContext('2d')
-    if (!ctx) return
-    const view = {
-      camera: { x: page.x + page.width / 2, y: page.y + page.height / 2, scale },
-      width: WIDE,
-      height: tall,
-      ratio,
-    }
-    const paper =
-      page.file && page.page
-        ? await paperOf(store.paperAt(page.file, spaceRoot), page.page, asked.signal, true, densityFor(scale * ratio))
-        : null
-    if (asked.signal.aborted) return
-    drawing.delete(page.id)
-    painted.set(element, canvas)
-    if (paper || !page.file || !page.page) drawnAs.set(element, sheet)
-    else drawnAs.delete(element)
-    const inked = paper ? (inks.get(element) ?? document.createElement('canvas')) : element
-    if (paper) {
-      inks.set(element, inked)
-      if (inked.width !== element.width) inked.width = element.width
-      if (inked.height !== element.height) inked.height = element.height
-    }
-    const into = paper ? inked.getContext('2d') : ctx
-    if (into) paintSketch(into, sheet.ink, view, palette)
-    if (!paper) return
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.clearRect(0, 0, element.width, element.height)
-    ctx.drawImage(paper.image, 0, 0, element.width, element.height)
-    ctx.drawImage(inked, 0, 0)
-  }
-  let repainted = untrack(() => repaints.now)
-  let timer = 0
-  $effect(() => {
-    if (repaints.now !== repainted) {
-      repainted = repaints.now
-      painted = new WeakMap()
-      drawnAs = new WeakMap()
-      inks = new WeakMap()
-    }
-    follows(store?.canvas)
-    follows(palette)
-    window.clearTimeout(timer)
-    timer = window.setTimeout(() => {
-      for (const page of pages) {
-        const element = seen.has(page.id) ? sheets.get(page.id) : undefined
-        if (element) void draw(page, element)
-      }
-    }, SETTLE)
-    return () => window.clearTimeout(timer)
   })
   function add(after: string | null) {
     const at = store?.addPage(after) ?? 0
@@ -369,12 +246,7 @@
             ondragend={() => (over = null)}
             ondrop={(event) => drop(event, at)}
           >
-            <canvas
-              aria-hidden="true"
-              data-page={page.id}
-              style:aspect-ratio="{page.width} / {page.height}"
-              bind:this={() => sheets.get(page.id), (element: HTMLCanvasElement | undefined) => keep(page.id, element)}
-            ></canvas>
+            <PagesThumb {page} {store} {palette} root={spaceRoot} />
             <span class="number">{at + 1}</span>
           </button>
         </li>
@@ -432,7 +304,7 @@
       border-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out);
   }
-  .page canvas {
+  .page > :global(canvas) {
     display: block;
     width: 100%;
     border-radius: inherit;
