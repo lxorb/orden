@@ -6,7 +6,7 @@ const sent = vi.hoisted(() => [] as string[])
 vi.mock('../../accounts/src/api', () => ({
   account: { signIn: {}, spaces: [], loadSpaces: () => Promise.resolve() },
   api: {
-    saveSort: (_by: unknown, _id: string, sort: string) => {
+    saveSpacePart: (_by: unknown, _id: string, _part: string, { sort }: { sort: string }) => {
       sent.push(sort)
       return Promise.resolve({ sort })
     },
@@ -29,13 +29,13 @@ describe('the order a space is read in', () => {
   })
   test('settled into arranged by hand, is kept here and sent to the account at once', async () => {
     const sorting = made()
-    sorting.adopt(ROOT, 'name', 'account')
+    void sorting.adopt(ROOT, { sort: 'name' }, 'account')
     sorting.settle(ROOT)
     expect(modeOf(sorting, ROOT)).toBe('manual')
     await vi.waitFor(() => expect(sent).toEqual(['manual']))
     expect(modeOf(made(), ROOT)).toBe('manual')
-    sorting.adopt(ROOT, 'manual', 'account')
-    sorting.adopt(ROOT, 'modified-desc', 'account')
+    void sorting.adopt(ROOT, { sort: 'manual' }, 'account')
+    void sorting.adopt(ROOT, { sort: 'modified-desc' }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('modified-desc')
     expect(sent).toEqual(['manual'])
   })
@@ -51,21 +51,21 @@ describe('the order a space is read in', () => {
   test('meets an account that has none: this machine’s stands, and is sent up', async () => {
     store.setItem('orden:list-order', JSON.stringify({ [ROOT]: 'manual' }))
     const sorting = made()
-    sorting.adopt(ROOT, 'name', 'account')
+    void sorting.adopt(ROOT, { sort: 'name' }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')
     await vi.waitFor(() => expect(sent).toEqual(['manual']))
   })
   test('meets an account that has one: the account’s is taken, from then on', () => {
     const sorting = made()
-    sorting.adopt(ROOT, 'manual', 'account')
+    void sorting.adopt(ROOT, { sort: 'manual' }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')
-    sorting.adopt(ROOT, 'created-desc', 'account')
+    void sorting.adopt(ROOT, { sort: 'created-desc' }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('created-desc')
     expect(sent).toEqual([])
   })
   test('reads an order it has never heard of as by name', () => {
     const sorting = made()
-    sorting.adopt(ROOT, 'by-colour', 'account')
+    void sorting.adopt(ROOT, { sort: 'by-colour' }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('name')
   })
   test('follows its space folder, and is forgotten with it', () => {
@@ -81,10 +81,10 @@ describe('the order a space is read in', () => {
 describe('a choice the account has not heard yet', () => {
   test('stands against a listing that arrives before it lands, and is sent again', async () => {
     const sorting = made()
-    sorting.adopt(ROOT, 'name', 'account')
+    void sorting.adopt(ROOT, { sort: 'name' }, 'account')
     sent.length = 0
     sorting.settle(ROOT)
-    sorting.adopt(ROOT, 'name', 'account')
+    void sorting.adopt(ROOT, { sort: 'name' }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')
     await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0))
     expect(sent.every((one) => one === 'manual')).toBe(true)
@@ -94,11 +94,11 @@ describe('an account whose listing says nothing of the order', () => {
   test('is not folded with nor sent to, and the order chosen here stands until it does', async () => {
     store.setItem('orden:list-order', JSON.stringify({ [ROOT]: 'manual' }))
     const sorting = made()
-    for (let pass = 0; pass < 3; pass++) sorting.adopt(ROOT, undefined, 'account')
+    for (let pass = 0; pass < 3; pass++) void sorting.adopt(ROOT, { sort: undefined }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')
     await new Promise((settled) => setTimeout(settled, 50))
     expect(sent).toEqual([])
-    sorting.adopt(ROOT, 'name', 'account')
+    void sorting.adopt(ROOT, { sort: 'name' }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')
     await vi.waitFor(() => expect(sent).toEqual(['manual']))
   })

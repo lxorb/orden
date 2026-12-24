@@ -1,16 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import {
-  DEEPEST,
-  DEFAULT_GRAPH,
-  graphSettingsOf,
-  LEAST_DISTANCE,
-  LEAST_PUSH,
-  MOST_DISTANCE,
-  MOST_GROUPS,
-  MOST_PUSH,
-  SpaceGraphSettings,
-} from './graph.svelte'
+import { type Dial, DEFAULT_GRAPH, DIALS, graphSettingsOf, MOST_GROUPS, SpaceGraphSettings } from './graph.svelte'
 
 vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
@@ -25,20 +15,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 describe('what a space says about its graph', () => {
-  test('holds a spread and a depth to what the card offers', () => {
-    graph.set({ spread: 99, depth: 9 })
-    expect(graph.here.spread).toBe(4)
-    expect(graph.here.depth).toBe(DEEPEST)
-  })
-  test('holds the two remaining forces to their dials, at their old values', () => {
-    expect(graph.here.distance).toBe(36)
-    expect(graph.here.push).toBe(150)
-    graph.set({ distance: 900, push: 9000 })
-    expect(graph.here.distance).toBe(MOST_DISTANCE)
-    expect(graph.here.push).toBe(MOST_PUSH)
-    graph.set({ distance: 0, push: 0 })
-    expect(graph.here.distance).toBe(LEAST_DISTANCE)
-    expect(graph.here.push).toBe(LEAST_PUSH)
+  test.each(Object.entries(DIALS))('holds its %s to what the card offers', (name, { least, most }) => {
+    const turned = (to: number) => {
+      graph.set({ [name]: to })
+      return graph.here[name as Dial]
+    }
+    expect([turned(-1e4), turned(1e4)]).toEqual([least, most])
   })
   test('takes at most one colour group per colour the theme names', () => {
     const many = Array.from({ length: MOST_GROUPS + 3 }, (_one, index) => ({
@@ -83,17 +65,5 @@ describe('a whole view, taken at once', () => {
     graph.take(JSON.stringify(kept))
     expect(graph.here).toEqual(kept)
     expect(Object.keys(graph.here).sort()).toEqual(Object.keys(DEFAULT_GRAPH).sort())
-  })
-})
-describe('what the account holds', () => {
-  test('and this machine keeps its own where the account has said nothing yet', () => {
-    graph.set({ filter: 'plan' })
-    graph.adopt(ROOT, {}, 'u1')
-    expect(graph.here.filter).toBe('plan')
-  })
-  test('and a service too old to know about the picture takes nothing away', () => {
-    graph.set({ filter: 'plan' })
-    graph.adopt(ROOT, undefined, 'u1')
-    expect(graph.here.filter).toBe('plan')
   })
 })

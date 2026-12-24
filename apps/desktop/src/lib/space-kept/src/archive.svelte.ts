@@ -2,16 +2,15 @@ import {
   coveredBy,
   insideItsSpace,
   isNumber,
-  isRecord,
   Kept,
+  readPaths,
   relativeTo,
   samePath,
   stringList,
   within,
 } from '../../platform/src/api'
 import { landed } from '../../file-ops/src/api'
-import type { By, Calls, Said } from './pushing'
-import { SharedBySpace } from './shared'
+import { SharedBySpace, under } from './shared'
 
 const STORAGE_KEY = 'orden:archived'
 const SETTLING = 700
@@ -19,17 +18,8 @@ const SPACES_KEY = 'orden:archived-spaces'
 const MOST_SPACES = 500
 type ArchiveMap = Record<string, number>
 export const MOST_ARCHIVED = 1000
-export function archiveMap(value: unknown): ArchiveMap {
-  if (!isRecord(value)) return {}
-  const kept: [string, number][] = []
-  for (const [path, when] of Object.entries(value)) {
-    if (kept.length >= MOST_ARCHIVED) break
-    if (insideItsSpace(path) && isNumber(when) && Number.isSafeInteger(when) && when !== 0) {
-      kept.push([path, when])
-    }
-  }
-  return Object.fromEntries(kept)
-}
+const momentOf = (when: unknown) => (isNumber(when) && Number.isSafeInteger(when) && when !== 0 ? when : null)
+export const archiveMap = (value: unknown): ArchiveMap => readPaths(value, momentOf, MOST_ARCHIVED)
 function stampAfter(held: number | undefined, now: number): number {
   return Math.max(now, Math.abs(held ?? 0) + 1)
 }
@@ -60,9 +50,6 @@ export function merged(theirs: ArchiveMap, mine: ArchiveMap, now: number): Archi
   }
   return trimmed(archiveMap(out), now)
 }
-function under(path: string, key: string, root: string): boolean {
-  return !!key && within(key, path, root) !== null
-}
 const liveIn = (map: ArchiveMap): string[] => Object.keys(map).filter((path) => (map[path] ?? 0) > 0)
 interface Rows {
   map: ArchiveMap
@@ -72,32 +59,31 @@ export class Archive extends SharedBySpace<Rows, string[]> {
   constructor(private readonly root: () => string | null) {
     super(
       STORAGE_KEY,
-      (one) => ({ map: archiveMap(one.map) }),
-      { map: {} },
+      { map: ['archived', archiveMap] },
       {
+        sending: SETTLING,
         fold: (theirs, mine) => ({ map: merged(theirs.map, mine.map, Date.now()) }),
         always: true,
-      },
-      {
-        read: stringList,
-        cut: ({ map }, at, root) => {
-          const keys = liveIn(map).filter((path) => under(path, at, root))
-          if (!keys.length) return null
-          return {
-            left: { map: changed(map, [], keys, Date.now()) },
-            went: keys.map((path) => within(at, path, root) ?? ''),
-          }
+        lying: {
+          read: stringList,
+          cut: ({ map }, at, root) => {
+            const keys = liveIn(map).filter((path) => under(path, at, root))
+            if (!keys.length) return null
+            return {
+              left: { map: changed(map, [], keys, Date.now()) },
+              went: keys.map((path) => within(at, path, root) ?? ''),
+            }
+          },
+          lay: ({ map }, at, went) => ({
+            map: changed(
+              map,
+              went.map((rest) => landed(at, rest)),
+              [],
+              Date.now(),
+            ),
+          }),
         },
-        lay: ({ map }, at, went) => ({
-          map: changed(
-            map,
-            went.map((rest) => landed(at, rest)),
-            [],
-            Date.now(),
-          ),
-        }),
       },
-      { sending: SETTLING },
     )
   }
   of(root: string): ArchiveMap {
@@ -130,15 +116,6 @@ export class Archive extends SharedBySpace<Rows, string[]> {
   }
   change(root: string, archive: readonly string[], restore: readonly string[]) {
     this.mine(root, ({ map }) => ({ map: changed(map, archive, restore, Date.now()) }))
-  }
-  adopt(root: string, theirs: unknown, account: string, readOnly = false): Promise<void> {
-    return this.meets(root, { archived: theirs }, account, readOnly)
-  }
-  protected heard(_root: string, { archived }: Said) {
-    return { map: archiveMap(archived) }
-  }
-  protected send(calls: Calls, by: By, spaceId: string, { map }: Rows, was: Said) {
-    return calls.saveArchived(by, spaceId, map, was)
   }
 }
 export class ArchivedSpaces {
