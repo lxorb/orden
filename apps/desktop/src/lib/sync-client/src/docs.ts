@@ -4,6 +4,7 @@ import * as Y from 'yjs'
 import { fileOf, fileOfUpdates, type Shape, unixLines } from './kinds'
 import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
 import type { DocRow } from './store'
+import type { Kept } from './world'
 
 export { MINE }
 export const HERE = 'here'
@@ -250,8 +251,11 @@ export class Doc {
     const fresh = this.open()
     this.replaced?.(fresh)
   }
-  letPendingGo(client: number) {
+  letPendingGo(client: number, kept: Kept | null): boolean {
+    const mine = this.text()
+    if (mine !== this.confirmedText() && mine !== kept?.text) return false
     this.restart(this.confirmedNow(), this.seq, this.epoch, client)
+    return true
   }
   rotate(client: number) {
     this.client = client

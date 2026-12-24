@@ -1,9 +1,10 @@
-import type { KeepRequest } from '@orden/sync-core'
 import type { Answer, Core } from './core'
 import { type Doc, MINE } from './docs'
 import { inline } from './classify'
 import { fileOf, fileOfUpdates, judge, turn } from './kinds'
 import type { SpaceState } from './places'
+import { type KeepRecord, keepRecord } from './records'
+import type { Kept } from './world'
 
 export async function rejoin(
   core: Core,
@@ -68,9 +69,9 @@ export function keepLosers(
   remote: string,
 ): void {
   const texts = [...(lost.local ? [local] : []), ...(lost.remote ? [remote] : [])]
-  for (const text of texts) core.queue(space, { t: 'keep', keep: { id, text, device: core.device } })
+  for (const text of texts) core.queue(space, keepRecord({ id, text, device: core.device }, space.paths().get(id)))
 }
-export async function loserKeptHere(space: SpaceState, { id, text }: KeepRequest): Promise<boolean> {
-  const path = space.paths().get(id)
-  return !path || (await space.disk.keep(space.full(path), text)) !== false
+export async function loserKeptHere(space: SpaceState, { keep, at }: KeepRecord): Promise<Kept | null> {
+  const path = space.paths().get(keep.id) ?? at
+  return path === undefined ? null : await space.disk.keep(space.full(path), keep.text)
 }

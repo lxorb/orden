@@ -81,9 +81,9 @@ export class MemoryDisk implements Disk {
     return at
   }
   readonly kept: { path: string; text: string }[] = []
-  keep(path: string, text: string): Promise<void> {
+  keep(path: string, text: string): Promise<boolean> {
     this.kept.push({ path, text })
-    return Promise.resolve()
+    return Promise.resolve(true)
   }
   move(from: string, to: string): Promise<void> {
     return settled(() => this.moveNow(from, to))
