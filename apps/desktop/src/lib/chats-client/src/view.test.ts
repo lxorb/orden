@@ -12,7 +12,8 @@ afterEach(() => {
   for (const stop of stops.splice(0)) stop()
 })
 const alone: Host['live'] = () => Promise.resolve(null)
-async function opened(account: Account, readSeq = 0, cache = new MemoryCache(), live = alone) {
+const nobody: Host['members'] = () => Promise.resolve([])
+async function opened(account: Account, readSeq = 0, cache = new MemoryCache(), live = alone, members = nobody) {
   const engine = new ChatEngine(
     cache,
     account.remote(ME, () => true),
@@ -27,7 +28,7 @@ async function opened(account: Account, readSeq = 0, cache = new MemoryCache(), 
     me: () => ME,
     entry: () => null,
     live,
-    members: () => Promise.resolve([]),
+    members,
     scheduled: async () => [...account.scheduled.values()],
     profile: () => undefined,
     release: () => true,
@@ -74,6 +75,12 @@ describe('a chat’s window', () => {
     vi.spyOn(cache, 'window').mockRejectedValueOnce(new Error('disk busy'))
     const { view } = await opened(account, 0, cache)
     expect(view.messages.map((one) => one.body)).toEqual(['line 0', 'line 1', 'line 2'])
+  })
+  test('has its members though they could not be asked for at first (lxorb/orden-issues#3031)', async () => {
+    const ben = { who: 'user:ben', name: 'Ben', role: 'read' } as const
+    const members = vi.fn(() => Promise.resolve([ben])).mockResolvedValueOnce(null as never)
+    const { view } = await opened(new Account(), 0, new MemoryCache(), alone, members)
+    await vi.waitFor(() => expect(view.members).toEqual([ben]), 5000)
   })
   test('opens at the newest, and pages back to the first message', async () => {
     const account = new Account()

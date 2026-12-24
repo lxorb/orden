@@ -21,7 +21,7 @@ export interface Host {
   me(): Who
   entry(chat: string): ChatEntry | null
   live(chat: string, since: () => number, heard: Heard): Promise<Live | null>
-  members(chat: string): Promise<ChatMember[]>
+  members(chat: string): Promise<ChatMember[] | null>
   scheduled(chat: string): Promise<Scheduled[] | null>
   profile(chat: string, who: Who): void
   release(chat: string): boolean
@@ -211,6 +211,7 @@ export class View extends Listing {
   private told: readonly Scheduled[] = []
   private sinceAsked: Step[] | null = null
   private readonly scheduledOwed = retrying(() => void this.askScheduled())
+  private readonly membersOwed = retrying(() => this.relist())
   private socket: Live | null = null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is told; nothing renders from it
   private readonly replying = new Set<Replies>()
@@ -289,10 +290,14 @@ export class View extends Listing {
   relist(): void {
     const asked = ++this.relists
     void this.host.members(this.chat).then((members) => {
-      if (!this.closed && asked === this.relists) {
-        this.members = members
-        this.drawPresence()
+      if (this.closed || asked !== this.relists) return
+      if (!members) {
+        this.membersOwed.again()
+        return
       }
+      this.membersOwed.rest()
+      this.members = members
+      this.drawPresence()
     })
   }
   async jump(message: string): Promise<Message | null> {
@@ -335,6 +340,7 @@ export class View extends Listing {
     this.socket = null
     this.stopListening?.()
     this.scheduledOwed.rest()
+    this.membersOwed.rest()
     clearTimeout(this.typingTimer)
   }
   private async connect(): Promise<void> {
