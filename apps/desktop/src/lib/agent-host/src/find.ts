@@ -56,7 +56,7 @@ export async function searchNotes(call: Call) {
 }
 export async function listBacklinks(call: Call) {
   const place = placeOf(call)
-  const asked = judged(need(call, 'path'))
+  const asked = judged(place, need(call, 'path'))
   const relative = notePath(asked) ?? asked
   const index = await links.readOf(place.space.root)
   const rows = index

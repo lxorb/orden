@@ -3472,7 +3472,7 @@ class Workspace {
     const relative =
       kind === 'markdown' ? fromFolder(here, clean) : clean.includes('/') || !here ? clean : `${here}/${clean}`
     if (relative === null) return null
-    const safe = insideOnly(isMarkdownPath(relative) ? relative : `${relative}.md`)
+    const safe = insideOnly(isMarkdownPath(relative) ? relative : `${relative}.md`, root)
     if (safe === null) return null
     const path = insideSpace(root, safe)
     if ((await onDisk(path)) === 'there') return path

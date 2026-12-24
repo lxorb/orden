@@ -1,5 +1,5 @@
 import type { Caller } from '../../automation/src/api'
-import { insideOnly, namesByShortName } from '../../platform/src/api'
+import { filesOnDisk, insideOnly, shortNamedIn } from '../../platform/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 import { Refused } from './refused'
 
@@ -36,19 +36,19 @@ export function placeFor(call: Reaching, named: string | null): Place {
   if (!found) throw new Refused('no_such_space', `there is no space called ${named}`)
   return { space: found, open: found.id === open?.id }
 }
-export function judged(asked: string): string {
-  const safe = insideOnly(asked)
+export function judged({ space: { root } }: Place, asked: string): string {
+  const safe = insideOnly(asked, root)
   if (safe === null) throw new Refused('bad_arguments', `${asked} is not a path inside the space`)
-  if (safe.includes(':')) {
+  if (filesOnDisk(root) && safe.includes(':')) {
     throw new Refused('bad_arguments', `${asked} holds a colon, which names a stream on Windows`)
   }
-  if (namesByShortName(safe)) {
+  if (shortNamedIn(root, safe)) {
     throw new Refused('bad_arguments', `${asked} is a short name: give each name in full`)
   }
   return safe
 }
-export function judgedForWriting(asked: string): string {
-  const safe = judged(asked)
+export function judgedForWriting(place: Place, asked: string): string {
+  const safe = judged(place, asked)
   if (safe.split('/').some((step) => step.startsWith('.'))) {
     throw new Refused('bad_arguments', `${asked} is hidden, and an agent leaves it alone`)
   }

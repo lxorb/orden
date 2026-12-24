@@ -20,7 +20,7 @@ import { entryIn } from './tree'
 async function bookmarkOf(call: Call, place: Place): Promise<Bookmark> {
   const query = maybe(call, 'query')
   if (query !== null) return { kind: 'search', path: '', text: short('query', query) }
-  const path = judged(need(call, 'path'))
+  const path = judged(place, need(call, 'path'))
   const heading = maybe(call, 'heading')
   if (heading !== null) return { kind: 'heading', path: markdownNote(path), text: heading }
   const entry = await entryIn(place, path)

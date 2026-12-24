@@ -10,8 +10,9 @@ function idOf(version: Version): string {
   return `${version.path === null ? 'account' : 'device'}:${version.at}`
 }
 function located(call: Call, writes: boolean): { place: Place; relative: string } {
-  const asked = (writes ? judgedForWriting : judged)(need(call, 'path'))
-  return { place: placeOf(call), relative: notePath(asked) ?? asked }
+  const place = placeOf(call)
+  const asked = (writes ? judgedForWriting : judged)(place, need(call, 'path'))
+  return { place, relative: notePath(asked) ?? asked }
 }
 export async function listVersions(call: Call) {
   const { place, relative } = located(call, false)

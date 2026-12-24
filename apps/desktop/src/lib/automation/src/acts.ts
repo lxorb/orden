@@ -10,7 +10,7 @@ import { links } from '../../link-index/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { extensionOf, folderOf, insideSpace, isMarkdownPath, nameOf, nameToWrite, waited } from '../../platform/src/api'
 import { views } from '../../panes/src/api'
-import { workspace } from '../../workspace/src/api'
+import { type Space, workspace } from '../../workspace/src/api'
 import { type Road, said, type Said, words, yes } from './args'
 import { publishStatus, syncStatus } from './answers'
 import { ended } from './ended.svelte'
@@ -23,7 +23,7 @@ export async function openNote(args: Said): Promise<unknown> {
   const space = await spaceFor(args)
   const asked = said(args, 'path')
   if (!asked) throw new Error('say which path')
-  const relative = insidePath((await named(asked)) ?? asked)
+  const relative = insidePath(space, (await named(asked)) ?? asked)
   const path = insideSpace(space.root, relative)
   const heading = said(args, 'heading')
   const block = said(args, 'block')
@@ -46,7 +46,7 @@ export async function newNote(args: Said): Promise<unknown> {
   const silent = yes(args, 'silent')
   const append = yes(args, 'append')
   const prepend = yes(args, 'prepend')
-  const relative = wanted(args)
+  const relative = wanted(space, args)
   const path = pathIn(space, relative)
   const before = await workspace.noteText(path)
   if (before !== null && !append && !prepend) {
@@ -86,11 +86,11 @@ function prepended(before: string, content: string): string {
   const head = before.slice(0, at)
   return `${head}${head && !head.endsWith('\n') ? '\n' : ''}${joined(content, before.slice(at))}`
 }
-function wanted(args: Said): string {
-  if (said(args, 'path') !== null) return withExtension(relativeIn(args))
+function wanted(space: Space, args: Said): string {
+  if (said(args, 'path') !== null) return withExtension(relativeIn(space, args))
   const name = said(args, 'name')
   if (!name) throw new Error('say a name or a path')
-  const safe = relativeIn({ path: name }, 'path')
+  const safe = insidePath(space, name)
   if (safe.includes('/')) throw new Error('a name is not a path: use path for that')
   return withExtension(safe)
 }
@@ -130,7 +130,7 @@ export async function runCommand(args: Said, road: Road = 'here'): Promise<unkno
 }
 export async function writeFile(args: Said): Promise<unknown> {
   const space = await spaceToWrite(args)
-  const relative = relativeIn(args)
+  const relative = relativeIn(space, args)
   const path = pathIn(space, relative)
   const content = words(args, 'content')
   if (content === null) throw new Error('say the content')
@@ -152,8 +152,8 @@ async function madeFile(args: Said, relative: string, content: string): Promise<
 }
 export async function moveFile(args: Said): Promise<unknown> {
   const space = await spaceToWrite(args)
-  const from = relativeIn(args, 'path')
-  const to = movedPath(from, relativeIn(args, 'to'))
+  const from = relativeIn(space, args)
+  const to = movedPath(from, relativeIn(space, args, 'to'))
   const source = pathIn(space, from)
   pathIn(space, to)
   await textAt(source, from)
@@ -161,7 +161,7 @@ export async function moveFile(args: Said): Promise<unknown> {
 }
 export async function deleteFile(args: Said): Promise<unknown> {
   const space = await spaceToWrite(args)
-  const relative = relativeIn(args)
+  const relative = relativeIn(space, args)
   const path = pathIn(space, relative)
   await textAt(path, relative)
   if (workspace.keepsArchived(path)) throw new Error(`${relative} is archived, and is kept`)
