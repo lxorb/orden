@@ -1,11 +1,13 @@
 import { untrack } from 'svelte'
-import { unlike } from '@orden/contracts'
+import { turned, unlike } from '@orden/contracts'
 import {
+  asRecord,
   type Folded,
   type Folding,
   isRecord,
   Kept,
   KeptBySpace,
+  listTurned,
   meet,
   type Pace,
   readEach,
@@ -13,17 +15,19 @@ import {
   spacesOf,
   without,
   withNewest,
+  within,
 } from '../../platform/src/api'
 import { moving } from '../../file-ops/src/api'
-import type { By, Calls, Said } from './pushing'
+import type { Said } from './pushing'
 
+export const under = (path: string, folder: string, root?: string): boolean =>
+  !!folder && within(folder, path, root) !== null
 export type Landing = 'within' | 'across' | 'back'
 export interface Lying<Own, Went> {
   read: (saved: unknown) => Went | null
   cut: (held: Own, at: string, root: string) => { left: Partial<Own>; went: Went } | null
   lay: (held: Own, at: string, went: Went, how: Landing) => Partial<Own>
 }
-export const NOWHERE: Lying<object, never> = { read: () => null, cut: () => null, lay: () => ({}) }
 const MOST_BURIED = 200
 export abstract class KeptByPath<T extends Own & Folded, Own extends object, Went> extends KeptBySpace<T> {
   private readonly buried: Kept<Record<string, Went>>
@@ -31,11 +35,11 @@ export abstract class KeptByPath<T extends Own & Folded, Own extends object, Wen
     key: string,
     read: (saved: unknown) => Record<string, T>,
     empty: T,
-    private readonly lying: Lying<Own, Went>,
+    private readonly lying: Lying<Own, Went> | undefined,
     pace?: Pace,
   ) {
     super(key, read, empty, pace)
-    this.buried = new Kept(`${key}-buried`, (saved) => readEach(saved, lying.read))
+    this.buried = new Kept(`${key}-buried`, (saved) => readEach<Went>(saved, (one) => lying?.read(one) ?? null))
   }
   protected abstract mine(root: string, make: (held: Own) => Partial<Own>): void
   moved(from: string, to: string, root: string | null, into: string | null = root): void {
@@ -64,21 +68,21 @@ export abstract class KeptByPath<T extends Own & Folded, Own extends object, Wen
   }
   protected shift(root: string, was: string, now: string): void {
     this.mine(root, (held) => {
-      const cut = this.lying.cut(held, was, root)
-      return cut ? { ...cut.left, ...this.lying.lay({ ...held, ...cut.left }, now, cut.went, 'within') } : {}
+      const cut = this.lying?.cut(held, was, root)
+      return cut ? { ...cut.left, ...this.lying?.lay({ ...held, ...cut.left }, now, cut.went, 'within') } : {}
     })
   }
   private lift(root: string, at: string): Went | null {
     let went: Went | null = null
     this.mine(root, (held) => {
-      const cut = this.lying.cut(held, at, root)
+      const cut = this.lying?.cut(held, at, root)
       went = cut?.went ?? null
       return cut?.left ?? {}
     })
     return went
   }
   private land(root: string, at: string, went: Went, how: Landing): void {
-    this.mine(root, (held) => this.lying.lay(held, at, went, how))
+    this.mine(root, (held) => this.lying?.lay(held, at, went, how) ?? {})
   }
 }
 interface Told<Own> {
@@ -87,41 +91,58 @@ interface Told<Own> {
 }
 type Held<Own> = Own & Folded & Told<Own>
 const differ = (one: object, other: object) => unlike({ ...one }, { ...other }).length > 0
-const parts = (own: object, field: string): Record<string, unknown> => ({ ...(own as Record<string, object>)[field] })
+type Reads<Value> = readonly [said: string, read: (value: unknown) => Value]
+type Fields<Own> = { readonly [Field in keyof Own]: Reads<Own[Field]> }
+const partOf = (own: object, field: string) => (own as Record<string, unknown>)[field]
+const fieldsOf = (fields: object) => Object.entries<Reads<unknown>>({ ...fields })
+const each = <Own>(fields: Fields<Own>, valueOf: (field: string, said: string) => unknown) =>
+  Object.fromEntries(fieldsOf(fields).map(([field, [said, read]]) => [field, read(valueOf(field, said))])) as Own
+const ownOf = <Own>(fields: Fields<Own>, held: object) => each(fields, (field) => partOf(held, field))
+function turnedPart(now: unknown, from: unknown, to: unknown): unknown {
+  if (!Array.isArray(now)) return turned(asRecord(now), asRecord(from), asRecord(to))
+  return listTurned<unknown>(now, from as unknown[], to as unknown[], JSON.stringify)
+}
+type Ways<Own, Went> = Partial<Folding<Own>> & Pace & { lying?: Lying<Own, Went> }
 export abstract class SharedBySpace<Own extends object, Went = never> extends KeptByPath<Held<Own>, Own, Went> {
   protected readonly readers: boolean = false
   private readonly folding: Folding<Own>
   private readonly telling = new Map<string, Promise<void>>()
   constructor(
     key: string,
-    private readonly own: (one: Record<string, unknown>) => Own,
-    empty: Own,
-    folding: Omit<Folding<Own>, 'same'> & Partial<Folding<Own>>,
-    lying: Lying<Own, Went>,
-    pace?: Pace,
+    private readonly fields: Fields<Own>,
+    { lying, ...ways }: Ways<Own, Went> = {},
   ) {
+    const empty = ownOf(fields, {})
     const told = (one: Record<string, unknown>): Told<Own> => ({
       said: isRecord(one.said) ? one.said : one.sent === false ? {} : undefined,
-      tried: isRecord(one.tried) ? own(one.tried) : one.sent === true ? own(one) : undefined,
+      tried: isRecord(one.tried) ? ownOf(fields, one.tried) : one.sent === true ? ownOf(fields, one) : undefined,
     })
     super(
       key,
-      (saved) => spacesOf(saved, (one) => ({ ...own(one), ...told(one) })),
+      (saved) => spacesOf(saved, (one) => ({ ...ownOf(fields, one), ...told(one) })),
       { ...empty, account: null, said: undefined, tried: undefined },
       lying,
-      pace,
+      ways,
     )
     const same = (one: Own, other: Own) =>
-      Object.keys(empty).every((field) => !unlike(parts(one, field), parts(other, field)).length)
-    this.folding = { same, ...folding }
+      Object.keys(fields).every((field) => !differ(partOf(one, field) as object, partOf(other, field) as object))
+    const fold = (theirs: Own, mine: Own, _: boolean, base = empty) =>
+      each(fields, (field) => turnedPart(partOf(mine, field), partOf(base, field), partOf(theirs, field)))
+    this.folding = { same, fold, ...ways }
   }
-  protected abstract send(calls: Calls, by: By, spaceId: string, own: Own, was: Said): Promise<Said>
-  protected abstract heard(root: string, said: Said): Partial<Own>
+  protected heard(_root: string, said: Said): Partial<Own> {
+    return each(this.fields, (_, name) => said[name])
+  }
+  protected body(own: Own, was: Said): Said {
+    return { ...Object.fromEntries(fieldsOf(this.fields).map(([field, [said]]) => [said, partOf(own, field)])), was }
+  }
   protected mine(root: string, make: (held: Own) => Partial<Own>): void {
     if (this.alter(root, (held) => ({ ...held, ...make(held) }))) this.soon(root)
   }
-  protected async meets(root: string, said: Said, account: string, readOnly = false): Promise<void> {
-    if (this.met(root, said, account, readOnly)) await this.push(root)
+  async adopt(root: string, heard: object, account: string, readOnly = false): Promise<void> {
+    const names = fieldsOf(this.fields).map(([, [said]]) => said)
+    const said = Object.fromEntries(names.map((name) => [name, partOf(heard, name)]))
+    if (names.some((name) => said[name] !== undefined) && this.met(root, said, account, readOnly)) await this.push(root)
   }
   protected push(root: string): Promise<void> {
     const telling = this.telling.get(root) ?? this.tell(root)
@@ -149,7 +170,7 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
     return tell
   }
   private bare(held: object): Own {
-    return this.own({ ...held })
+    return ownOf(this.fields, held)
   }
   private with(root: string, held: Held<Own>, said: Said): Held<Own> {
     return { ...held, ...this.heard(root, said) }
@@ -168,7 +189,7 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
           const based = this.with(root, held, was)
           return { ...held, tried: this.bare(fold(held.tried ?? based, own, true, based)) }
         })
-        const answer = await answered(this.send(way.calls, way.signIn, way.spaceId, own, was))
+        const answer = await answered(way, this.body(own, was))
         if (!answer || now().account !== account) return
         if (answer.landed) {
           const { said } = answer

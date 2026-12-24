@@ -1,7 +1,6 @@
-import { insideItsSpace, isString, listTurned, relativeTo, samePath, stringList, within } from '../../platform/src/api'
+import { insideItsSpace, isString, relativeTo, samePath, stringList, within } from '../../platform/src/api'
 import { landed } from '../../file-ops/src/api'
-import type { By, Calls, Said } from './pushing'
-import { SharedBySpace } from './shared'
+import { SharedBySpace, under } from './shared'
 
 const STORAGE_KEY = 'orden:excluded'
 export const MOST_EXCLUDED = 200
@@ -17,29 +16,22 @@ export function excludedPaths(value: unknown): string[] {
 interface Paths {
   paths: string[]
 }
-function under(path: string, excluded: string, root?: string): boolean {
-  return !!excluded && within(excluded, path, root) !== null
-}
 export class Excluded extends SharedBySpace<Paths, string[]> {
   constructor(private readonly root: () => string | null) {
     super(
       STORAGE_KEY,
-      (one) => ({ paths: excludedPaths(one.paths) }),
-      { paths: [] },
+      { paths: ['excluded', excludedPaths] },
       {
-        fold: (theirs, mine, _, base) => ({
-          paths: excludedPaths(listTurned(mine.paths, base?.paths ?? [], theirs.paths, JSON.stringify)),
-        }),
-      },
-      {
-        read: stringList,
-        cut: ({ paths }, at, root) => {
-          const went = paths.flatMap((path) => within(at, path, root) ?? [])
-          return went.length ? { left: { paths: paths.filter((path) => !under(path, at, root)) }, went } : null
+        lying: {
+          read: stringList,
+          cut: ({ paths }, at, root) => {
+            const went = paths.flatMap((path) => within(at, path, root) ?? [])
+            return went.length ? { left: { paths: paths.filter((path) => !under(path, at, root)) }, went } : null
+          },
+          lay: ({ paths }, at, went) => ({
+            paths: excludedPaths([...paths, ...went.map((rest) => landed(at, rest))]),
+          }),
         },
-        lay: ({ paths }, at, went) => ({
-          paths: excludedPaths([...paths, ...went.map((rest) => landed(at, rest))]),
-        }),
       },
     )
   }
@@ -75,14 +67,5 @@ export class Excluded extends SharedBySpace<Paths, string[]> {
       if (paths.length >= MOST_EXCLUDED || paths.some((one) => under(at, one, root))) return {}
       return { paths: [...paths.filter((one) => !under(one, at, root)), at] }
     })
-  }
-  adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
-    void this.meets(root, { excluded: theirs }, accountId, readOnly)
-  }
-  protected heard(_root: string, { excluded }: Said) {
-    return { paths: excludedPaths(excluded) }
-  }
-  protected send(calls: Calls, by: By, spaceId: string, { paths }: Paths, was: Said) {
-    return calls.saveExcluded(by, spaceId, paths, was)
   }
 }

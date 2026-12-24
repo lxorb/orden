@@ -18,12 +18,14 @@ vi.mock('../../link-index/src/api', () => ({ links: { seeVault: seen } }))
 vi.mock('../../workspace/src/api', () => ({ workspace: { spaces: [{ root: '/a' }, { root: '/b' }] } }))
 vi.mock('../../accounts/src/api', () => ({
   account: { signIn: 'token' },
-  request: async (path: string, { body }: { body: { vault: string } }) => {
-    expect(path).toBe('/v1/spaces/s/vault')
-    held.told += 1
-    if (held.down) throw new Error('offline')
-    if (!held.vault?.length) held.vault = body.vault
-    return { vault: held.vault }
+  api: {
+    saveSpacePart: async (_token: string, id: string, part: string, { vault }: { vault: string }) => {
+      expect([id, part]).toEqual(['s', 'vault'])
+      held.told += 1
+      if (held.down) throw new Error('offline')
+      if (!held.vault?.length) held.vault = vault
+      return { vault: held.vault }
+    },
   },
 }))
 const { adoptVault } = await import('./vault')

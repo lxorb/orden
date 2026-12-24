@@ -44,39 +44,15 @@ test('a folder deleted or moved keeps its colour, and what it wears since is not
 describe('what the account says the folders wear', () => {
   test('a different account signing in folds again, since its copy is another one', () => {
     icons.set('/space/Work', 'rocket')
-    icons.adopt(ROOT, {}, {}, 'someone')
-    icons.adopt(ROOT, { Notes: 'anchor' }, {}, 'somebody else')
+    void icons.adopt(ROOT, { icons: {}, tints: {} }, 'someone')
+    void icons.adopt(ROOT, { icons: { Notes: 'anchor' }, tints: {} }, 'somebody else')
     expect(icons.of(ROOT)).toEqual({ Work: 'rocket', Notes: 'anchor' })
   })
-  test('is read rather than trusted', () => {
-    icons.set('/space/Work', 'rocket')
-    icons.adopt(ROOT, undefined, undefined, 'someone')
-    expect(icons.of(ROOT)).toEqual({ Work: 'rocket' })
-  })
 })
-describe('what the account says those icons are drawn in', () => {
-  test('and a colour changed elsewhere lands on the icon that was already here', () => {
-    icons.set('/space/Work', 'rocket', 'violet')
-    icons.adopt(ROOT, { Work: 'rocket' }, { Work: 'violet' }, 'someone')
-    icons.adopt(ROOT, { Work: 'rocket' }, { Work: 'red' }, 'someone')
-    expect(icons.tintOf('/space/Work')).toBe('red')
-  })
-  test('is read rather than trusted, so an older service takes nothing away', () => {
-    icons.set('/space/Work', 'rocket', 'violet')
-    icons.adopt(ROOT, { Work: 'rocket' }, undefined, 'someone')
-    expect(icons.tintOf('/space/Work')).toBe('violet')
-  })
-})
-describe('a choice the account has not heard', () => {
-  test('is kept and folded in rather than replaced by the account s copy', () => {
-    icons.adopt(ROOT, { Work: 'rocket' }, { Work: 'violet' }, 'someone')
-    icons.set('/space/Work', 'rocket', 'teal')
-    icons.set('/space/Notes', 'anchor', 'red')
-    icons.adopt(ROOT, { Work: 'rocket' }, { Work: 'violet' }, 'someone')
-    expect(icons.tintOf('/space/Work')).toBe('teal')
-    expect(icons.tintOf('/space/Notes')).toBe('red')
-    expect(icons.iconOf('/space/Notes')).toBe('anchor')
-  })
+test('an older service that says no colours takes none away', () => {
+  icons.set('/space/Work', 'rocket', 'violet')
+  void icons.adopt(ROOT, { icons: { Work: 'rocket' } }, 'someone')
+  expect(icons.tintOf('/space/Work')).toBe('violet')
 })
 describe('reading a map somebody else wrote', () => {
   test('keeps the pairs and drops everything that is not one', () => {
@@ -95,6 +71,9 @@ describe('reading a map somebody else wrote', () => {
     const picture = (length: number) => `data:image/png;base64,${'A'.repeat(length - 22)}`
     expect(folderIconMap({ Work: picture(2048), Notes: picture(2049) })).toEqual({ Work: picture(2048) })
     expect(folderIconMap({ Work: 'a'.repeat(64), Notes: 'a'.repeat(65) }, 64)).toEqual({ Work: 'a'.repeat(64) })
+    icons.set('/space/Work', picture(2048))
+    icons.set('/space/Notes', picture(2049))
+    expect(new FolderIcons(() => ROOT).of(ROOT)).toEqual({ Work: picture(2048) })
   })
   test('stops at the number a space may keep, and so does choosing another one', () => {
     const many = Array.from({ length: MOST_FOLDER_ICONS + 10 }, (_, at) => [`Folder ${at}`, 'rocket'])

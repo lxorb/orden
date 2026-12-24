@@ -78,7 +78,7 @@ describe('what counts as a bookmark', () => {
   test('and an account list from an older app with groups is taken without them, nothing lost', () => {
     const marks = store()
     const held = [{ kind: 'group', path: 'g1', text: 'Work' }, { ...note('b.md'), parent: 'g1' }, note('a.md')]
-    void marks.adopt('/Notes', held as unknown as Bookmark[], 'account')
+    void marks.adopt('/Notes', { bookmarks: held }, 'account')
     expect(marks.list).toEqual([note('b.md'), note('a.md')])
     expect(BOOKMARK_KINDS).not.toContain('group')
   })
@@ -215,8 +215,8 @@ describe('a bookmark found by the id of what it points at (#1068)', () => {
   })
   test("the account's list is read with its moved bookmarks where they are now", () => {
     const store = new Bookmarks(() => ROOT)
-    void store.adopt(ROOT, [], 'acct')
-    void store.adopt(ROOT, [{ ...note('Old.md'), id: 'p' }, note('Notes/Plan.md')], 'acct')
+    void store.adopt(ROOT, { bookmarks: [] }, 'acct')
+    void store.adopt(ROOT, { bookmarks: [{ ...note('Old.md'), id: 'p' }, note('Notes/Plan.md')] }, 'acct')
     expect(store.of(ROOT)).toEqual([{ ...note('Notes/Plan.md'), id: 'p' }])
   })
   test('a list written here is not moved, only given ids', () => {
@@ -250,13 +250,13 @@ describe("the account's list meeting one it has not heard yet", () => {
   test('keeps what was kept here in its place, and what is moved here while another device adds one', () => {
     const [mail, news] = [note('Mail.url'), note('News.url')]
     const kept = store()
-    void kept.adopt('/Notes', [], 'acct')
+    void kept.adopt('/Notes', { bookmarks: [] }, 'acct')
     kept.toggleAll([mail, news])
-    void kept.adopt('/Notes', [], 'acct')
+    void kept.adopt('/Notes', { bookmarks: [] }, 'acct')
     expect(kept.list).toEqual([mail, news])
-    void kept.adopt('/Notes', [mail, news], 'acct')
+    void kept.adopt('/Notes', { bookmarks: [mail, news] }, 'acct')
     kept.move(1, 0)
-    void kept.adopt('/Notes', [mail, news, search('tea')], 'acct')
+    void kept.adopt('/Notes', { bookmarks: [mail, news, search('tea')] }, 'acct')
     expect(kept.list).toEqual([news, mail, search('tea')])
   })
 })
