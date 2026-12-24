@@ -53,13 +53,14 @@ export class NoteDoc {
   readonly kind: TabKind
   private at = $state<string | null>(null)
   seenIn: RootId | null = null
+  seen: Promise<void> = Promise.resolve()
   get path(): string | null {
     return this.at
   }
   set path(to: string | null) {
     this.at = to
     if (to === null) this.seenIn = null
-    else this.placed(this)
+    else this.seen = this.placed(this)
   }
   name = $state('')
   reads = $state(false)
@@ -91,7 +92,7 @@ export class NoteDoc {
   constructor(
     start: DocumentStart,
     edited: (doc: NoteDoc) => void,
-    private readonly placed: (doc: NoteDoc) => void = () => undefined,
+    private readonly placed: (doc: NoteDoc) => Promise<void> = () => Promise.resolve(),
   ) {
     this.waits = start.waits ?? null
     this.wants = start.kind
@@ -242,7 +243,7 @@ export class NoteDoc {
     if (!samePath(this.path, path)) return
     this.name = name
     this.landedAt(revision)
-    if (this.seenIn === null) this.placed(this)
+    if (this.seenIn === null) this.seen = this.placed(this)
   }
 }
 export class Tab {
