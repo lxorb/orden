@@ -22,6 +22,7 @@ const world = vi.hoisted(() => ({
   reading: false,
   sent: [] as string[],
   full: false,
+  unread: '',
   files: new Map<string, File>(),
 }))
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
@@ -57,6 +58,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       drafts: new Map<string, Row>(),
     }
     if (command === 'chat_store_read') {
+      if (asked.asks?.some((ask) => ask.t === world.unread)) return Promise.reject(new Error('disk busy'))
       if (world.reading && (asked.asks ?? []).some((ask) => ask.t === 'window')) {
         world.reading = false
         return new Promise<void>((go) => world.read.push(go)).then(() => [world.window])
@@ -119,6 +121,7 @@ beforeEach(async () => {
     reading: false,
     sent: [],
     full: false,
+    unread: '',
   })
   world.files = new Map()
 })
@@ -312,6 +315,24 @@ describe('words and the draft they were written in change places in one write (l
     await sent
     expect(drafts.of(poll)).toBe('{"question":"two"}')
   })
+})
+test('a draft the disk would not read is neither written over nor taken for sent, and stands before the words typed since once it is read (lxorb/orden-issues#2969)', async () => {
+  const drafts = new Map<string, Row>([[CHAT, { chat: CHAT, text: 'begun yesterday', at: 1 }]])
+  world.files.set('lou', { chats: new Map(), outbox: new Map(), drafts })
+  world.unread = 'drafts'
+  await signedIn('lou')
+  chats.drafts.keep(CHAT, 'Hello')
+  writeOwed()
+  await post('Hello', { from: CHAT })
+  chats.drafts.keep(CHAT, 'typed since')
+  await chats.drafts.save()
+  await vi.waitFor(() => expect(world.sent).toEqual(['Hello']))
+  expect(drafts.get(CHAT)?.text).toBe('begun yesterday')
+  world.unread = ''
+  const whole = 'begun yesterday\n\ntyped since'
+  await vi.waitFor(() => expect(chats.drafts.of(CHAT)).toBe(whole), 5000)
+  writeOwed()
+  await vi.waitFor(() => expect([...drafts.values()].map((one) => one.text)).toEqual([whole]))
 })
 test('nothing done on a page of one account enters the outbox of another (lxorb/orden-issues#2512)', async () => {
   await signedIn('bo')

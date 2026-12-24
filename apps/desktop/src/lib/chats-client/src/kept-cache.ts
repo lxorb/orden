@@ -55,11 +55,8 @@ class KeptCache extends MemoryCache {
   override async outbox(): Promise<OwedRow[]> {
     return (await unsent.of(this.who)).map((one) => one.value).sort(bySending)
   }
-  override drafts(): Promise<DraftRow[]> {
-    return drafts.of(this.who).then(
-      (kept) => kept.map((one) => one.value),
-      () => super.drafts(),
-    )
+  override async drafts(): Promise<DraftRow[]> {
+    return (await drafts.of(this.who)).map((one) => one.value)
   }
   private owing(change: CacheChange): Owing[] {
     switch (change.t) {

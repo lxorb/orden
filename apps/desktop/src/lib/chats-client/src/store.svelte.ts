@@ -128,13 +128,12 @@ class Store {
     const stood = keptBlocks(id)
     await engine.load(stood).catch(() => undefined)
     await heldFiles.read(id)
-    const kept = await cache.drafts().catch(() => null)
+    if (this.account !== id) return
+    const drafts = this.held.get(id) ?? new Drafts(cache, (chat) => where?.retired(chat) === true)
+    this.held.set(id, drafts)
+    await drafts.read()
     if (this.account !== id) return
     heldFiles.stand(engine.rows)
-    const drafts = this.held.get(id) ?? new Drafts(cache)
-    this.held.set(id, drafts)
-    if (kept) drafts.read(kept)
-    for (const { chat } of kept ?? []) if (where?.retired(chat)) drafts.keep(chat, '')
     const refresh = () => engine.refresh().catch(() => false)
     const row = (chat: string) => (engine.lists(chat) ? engine.rowOf(chat) : null)
     const draw = () => this.drawList()
@@ -342,7 +341,7 @@ class Store {
   private async send(chat: string, event: Event, as: string | null, from?: string, holds?: string[]): Promise<void> {
     const engine = this.outboxOf(as)
     if (event.kind === 'delete') return engine.takeBack(chat, event)
-    const queued = () => engine.queue(chat, event, from, holds)
+    const queued = (draft?: string) => engine.queue(chat, event, draft, holds)
     await (from === undefined ? queued() : this.drafts.hand(from, queued))
   }
   async write(chat: string, act: Act, as: string | null): Promise<boolean> {
