@@ -14,6 +14,10 @@ function frame() {
   for (const run of due.values()) run(now)
   flushSync()
 }
+function comesToRest() {
+  for (let frames = 0; waiting.size && frames < 600; frames++) frame()
+  expect(waiting.size).toBe(0)
+}
 beforeEach(() => {
   now = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => now)
@@ -38,12 +42,7 @@ test('the bubbles ask for no frame once their windows stand still, and for frame
   }) as unknown as { wake: () => void }
   flushSync()
   expect(waiting.size).toBe(1)
-  let frames = 0
-  while (waiting.size && frames < 600) {
-    frame()
-    frames++
-  }
-  expect(frames).toBeLessThan(600)
+  comesToRest()
   const path = target.querySelector('path')?.getAttribute('d')
   for (let i = 0; i < 30; i++) frame()
   expect(waiting.size).toBe(0)
@@ -52,12 +51,7 @@ test('the bubbles ask for no frame once their windows stand still, and for frame
   expect(waiting.size).toBe(1)
   frame()
   expect(target.querySelector('path')?.getAttribute('d')).not.toBe(path)
-  frames = 0
-  while (waiting.size && frames < 600) {
-    frame()
-    frames++
-  }
-  expect(frames).toBeLessThan(600)
+  comesToRest()
   void unmount(made)
   target.remove()
 })
@@ -87,20 +81,14 @@ test('each bubble wobbles on its own, endlessly, with no frame asked of the page
     { key: 'a', name: 'A', tint: null, on: true },
     { key: 'b', name: 'B', tint: null, on: false },
   ]
-  const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {
-    a: { x: 0, y: 0, w: 400, h: 300 },
-    b: { x: 520, y: 0, w: 400, h: 300 },
+  const props = {
+    cells,
+    inside: (key: string) => [{ x: key === 'a' ? 0 : 520, y: 0, w: 400, h: 300 }],
+    pushed: () => null,
+    holding: false,
   }
   try {
-    const made = mount(Cells, {
-      target,
-      props: {
-        cells,
-        inside: (key: string) => [boxes[key] ?? { x: 0, y: 0, w: 1, h: 1 }],
-        pushed: () => null,
-        holding: false,
-      },
-    })
+    const made = mount(Cells, { target, props })
     flushSync()
     for (let i = 0; i < 30 && waiting.size; i++) frame()
     expect(waiting.size).toBe(0)
@@ -123,15 +111,7 @@ test('each bubble wobbles on its own, endlessly, with no frame asked of the page
     void unmount(made)
     swayed.length = 0
     motion.matches = true
-    const still = mount(Cells, {
-      target,
-      props: {
-        cells,
-        inside: (key: string) => [boxes[key] ?? { x: 0, y: 0, w: 1, h: 1 }],
-        pushed: () => null,
-        holding: false,
-      },
-    })
+    const still = mount(Cells, { target, props })
     flushSync()
     for (let i = 0; i < 30 && waiting.size; i++) frame()
     vi.advanceTimersByTime(1000)
