@@ -1,6 +1,7 @@
 import type { Box } from '../../plane/src/api'
 import { closeUpOf, densityFor, type Paper, type PaperAt, paperEdition, paperOf, type Part } from '../../pdf/src/api'
 import { atRest } from './each-frame'
+import { partStyle } from './placed'
 
 const FIRST = 2
 const CLOSE_UP = 160
@@ -32,8 +33,6 @@ function partSeen({ x, y, width, height, fit, seen }: Lies): Part | null {
 }
 const same = (one: Part | null, other: Part | null) =>
   one?.x === other?.x && one?.y === other?.y && one?.width === other?.width && one?.height === other?.height
-export const placedOn = ({ x, y, width, height }: Box): string =>
-  `left: ${x * 100}%; top: ${y * 100}%; width: ${width * 100}%; height: ${height * 100}%`
 export class ShownPaper {
   paper = $state.raw<Paper | null>(null)
   lost = $state(false)
@@ -51,7 +50,7 @@ export class ShownPaper {
     return this.#part
   })
   readonly there = $derived(!!this.#closeUp)
-  readonly place = $derived(placedOn(this.#closeUp ?? { x: 0, y: 0, width: 0, height: 0 }))
+  readonly place = $derived(partStyle(this.#closeUp ?? { x: 0, y: 0, width: 0, height: 0 }))
   constructor(asked: () => PaperPage | null, lies: () => Lies | null) {
     this.#lies = lies
     const density = $derived.by(() => {
