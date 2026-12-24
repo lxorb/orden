@@ -244,7 +244,10 @@ describe('the store under sync', () => {
         [free.id, left],
       ].sort(),
     )
-    await expect(store.move([id], left)).rejects.toThrow('already')
+    await expect(store.move([id], left)).rejects.toMatchObject({
+      message: '',
+      cause: 'pass: the item is in that vault already',
+    })
     expect((await readItems()).find((one) => one.id === id && one.vault === left)).toEqual(there)
   })
   test('leaves an item where another window moved it meanwhile', async () => {

@@ -357,7 +357,7 @@ export class Run {
       ])
       this.log.push(`${name} ${at.touched.splice(0).join(' ')} at ${String(this.world.n)}`)
     } catch (error) {
-      const said = error instanceof Error ? error.message : String(error)
+      const said = error instanceof Error ? error.message || String(error.cause) : String(error)
       this.log.push(`${name} ${at.touched.splice(0).join(' ')} refused: ${said}`)
       if (!EXPECTED.test(said)) this.faults.push(`${name} refused: ${said}`)
     } finally {

@@ -194,7 +194,7 @@ describe('sharing a vault', () => {
     await synced(a, ada)
     expect(await synced(a, ada)).toBe('synced')
     expect((await apiOf(ada).allVaultItems(vault)).map((one) => one.deleted)).toEqual([false])
-    await expect(a.move(id, vault)).rejects.toThrow('already')
+    await expect(a.move(id, vault)).rejects.toMatchObject({ cause: 'pass: the item is in that vault already' })
     await synced(b, bob)
     expect(b.item(id).attachments.map((one) => one.id)).toEqual([file.id])
   })
