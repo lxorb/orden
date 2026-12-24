@@ -367,6 +367,7 @@ export class Engine implements AskedEngine {
     fits: (ready: Ready | null) => boolean = () => true,
   ): Promise<string | null> {
     const placed = this.placed(path)
+    await placed?.space.rowStands(placed.path)
     if (!placed || placed.space.unjudged(placed.path)) return null
     if (placed.space.rootId === null) await this.takenUp(placed.space)
     const there = placed.space.knownAt(placed.path)

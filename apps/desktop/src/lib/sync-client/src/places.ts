@@ -249,6 +249,10 @@ export class SpaceState {
     }
     return undefined
   }
+  async rowStands(path: string): Promise<void> {
+    const ends = () => this.ending.get(this.heldAt(path)?.id ?? '')
+    for (let one = ends(); one; one = ends()) await one
+  }
   private inTheWay(as: string, doing: Doing, own: ReadonlySet<string>): string | undefined {
     for (const [id, one] of this.doing) {
       if (own.has(id)) continue
