@@ -90,16 +90,15 @@ async function listedIn(env: Env, space: Space, shut: Shut): Promise<Listed[]> {
     .filter((one) => kindOf(one) && !shut(space.id, one.path))
     .map(({ published_slug, ...note }) => ({ note, slug: published_slug }))
 }
-async function filesIn(env: Env, space: Space, shut: Shut): Promise<SpaceFile[]> {
+async function filesOfNote({ env, space, shut, files }: Around, note: Note): Promise<Around['files']> {
   const { results } = await env.DB.prepare(
-    `select distinct n.path, n.hash from published_notes pn
-      join vouched_pictures p on p.note_id = pn.note_id
-      join notes n on n.hash = p.hash and n.kind = 'file' and n.space_id = pn.space_id and n.deleted = 0
-      where pn.space_id = ?`,
+    `select n.path, n.hash from vouched_pictures p
+      join notes n on n.hash = p.hash and n.kind = 'file' and n.space_id = ? and n.deleted = 0
+      where p.note_id = ?`,
   )
-    .bind(space.id)
+    .bind(space.id, note.id)
     .all<SpaceFile>()
-  return [...readSpaceFiles(space.files), ...results].filter((file) => !shut(space.id, file.path))
+  return new Map([...files, ...filesOf(results.filter((file) => !shut(space.id, file.path)))])
 }
 async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around> {
   const owner = await env.DB.prepare('select name from users where id = ?')
@@ -114,12 +113,13 @@ async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around
     author: byline ? (owner?.name ?? null) : null,
     listed,
     pages: pagesOf(listed),
-    files: filesOf(await filesIn(env, space, shut)),
+    files: filesOf(readSpaceFiles(space.files).filter((file) => !shut(space.id, file.path))),
   }
 }
-async function drawnOf(around: Around, note: Note, camera?: Camera | null): Promise<Drawn> {
+async function drawnOf(within: Around, note: Note, camera?: Camera | null): Promise<Drawn> {
   const kind = kindOf(note)
-  const text = await textOf(around.env, around.space, note)
+  const text = await textOf(within.env, within.space, note)
+  const around = { ...within, files: await filesOfNote(within, note) }
   if (kind === 'markdown') return markdownNote(around, note, text)
   if (kind === 'plane') return planeNote(around, note, text, camera)
   return baseNote(around, note, text)
