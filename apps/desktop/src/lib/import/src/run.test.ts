@@ -478,10 +478,20 @@ describe('the same export brought into one folder twice', () => {
     expect(there()).toBe(0)
   })
   test('the first cancelled while it writes is all taken back before the second looks', async () => {
+    const add = wrote.add.bind(wrote)
+    const writing = vi.spyOn(wrote, 'add')
+    const partway = new Promise<void>((reached) => {
+      writing.mockImplementation((path) => {
+        if (path === `${ROOM}/In/N6.md`) reached()
+        return add(path)
+      })
+    })
     const first = startImport(bring())
     const second = startImport(bring())
-    await vi.waitUntil(() => ([...runs.values()][0]?.done ?? 0) > 0 && there() > 5, { interval: 0 })
+    await partway
+    writing.mockRestore()
     const [one] = [...runs.values()]
+    expect(one?.phase).toBe('writing')
     await Promise.all([one?.cancel(), first, second])
     const [two] = [...runs.values()]
     expect(two?.phase).toBe('review')
