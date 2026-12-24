@@ -14,7 +14,7 @@ import Plus from 'lucide/dist/esm/icons/plus.mjs'
 import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
 import Tag from 'lucide/dist/esm/icons/tag.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
-import { type Row, type SelectOption, type Value } from '@orden/bases'
+import type { Base, Row, SelectOption, Value } from '@orden/bases'
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -26,43 +26,28 @@ import { addOption, forgottenGroup, removeOption, renamedGroup, setHidden, setOp
 import type { Kit } from './kit'
 import { replacedInBase } from './options'
 
-const TONES: readonly { tone: string; label: () => string }[] = [
-  { tone: '1', label: () => 'Red' },
-  { tone: '2', label: () => 'Orange' },
-  { tone: '3', label: () => 'Yellow' },
-  { tone: '4', label: () => 'Green' },
-  { tone: '5', label: () => 'Teal' },
-  { tone: '6', label: () => 'Violet' },
-]
+const TONES = ['Red', 'Orange', 'Yellow', 'Green', 'Teal', 'Violet'].map((label, at) => ({
+  tone: String(at + 1),
+  label,
+}))
+function regrouped(kit: Kit, property: string, from: string, to: string | null, change: (base: Base) => Base) {
+  const { base, rows, context } = kit.live
+  if (!base) return
+  const notes = replacedInBase(base, rows, context, property, from, to)
+  void asOneUndo([() => kit.changed(change), () => writeEach(notes)])
+}
 export function renameOption(kit: Kit, property: string, from: string, to: string): boolean {
   const base = kit.live.base
   const value = to.trim()
   if (!base || !value || value === from) return false
   if (optionAt(base, property, value)) return false
-  const notes = replacedInBase(base, kit.live.rows, kit.live.context, property, from, value)
-  void asOneUndo([
-    () => kit.changed((one) => renamedGroup(setOption(one, property, from, { value }), property, from, value)),
-    () => writeEach(notes),
-  ])
+  regrouped(kit, property, from, value, (now) =>
+    renamedGroup(setOption(now, property, from, { value }), property, from, value),
+  )
   return true
 }
 const toneOption = (kit: Kit, property: string, value: string, tone: string | undefined) =>
   kit.changeBase(setOption, property, value, { tone })
-function mergeInto(kit: Kit, property: string, from: string, to: string) {
-  const base = kit.live.base
-  if (!base || from === to) return
-  const notes = replacedInBase(base, kit.live.rows, kit.live.context, property, from, to)
-  void asOneUndo([() => kit.changed((one) => renamedGroup(one, property, from, to, true)), () => writeEach(notes)])
-}
-function deleteOption(kit: Kit, property: string, value: string) {
-  const base = kit.live.base
-  if (!base) return
-  const notes = replacedInBase(base, kit.live.rows, kit.live.context, property, value, null)
-  void asOneUndo([
-    () => kit.changed((one) => removeOption(forgottenGroup(one, property, value), property, value)),
-    () => writeEach(notes),
-  ])
-}
 export interface ColumnAsk {
   kit: Kit
   event: MouseEvent
@@ -90,7 +75,7 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
           run: () => toneOption(kit, property, name, undefined),
         },
         ...TONES.map((one) => ({
-          label: one.label(),
+          label: one.label,
           dot: toneColour(one.tone) ?? 'currentColor',
           checked: option.tone === one.tone,
           run: () => toneOption(kit, property, name, one.tone),
@@ -103,7 +88,8 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
         options.map((one) => ({
           label: one.value,
           icon: Tag,
-          run: () => mergeInto(kit, property, name, one.value),
+          run: () =>
+            regrouped(kit, property, name, one.value, (now) => renamedGroup(now, property, name, one.value, true)),
         })),
       ),
     {
@@ -124,7 +110,10 @@ export function columnEntries(ask: ColumnAsk): MenuEntry[] {
       label: 'Delete option',
       icon: Trash2,
       danger: true,
-      run: () => deleteOption(kit, property, name),
+      run: () =>
+        regrouped(kit, property, name, null, (now) =>
+          removeOption(forgottenGroup(now, property, name), property, name),
+        ),
     },
   )
 }
