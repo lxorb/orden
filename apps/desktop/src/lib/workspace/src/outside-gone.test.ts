@@ -14,7 +14,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting, outsideHearing } = await import('./api')
 await (await acrossStarting()).startAcross()
 const { heardNews } = await outsideHearing()
-const { windows } = await import('../../platform/src/api')
+const { windows, wordsHash } = await import('../../platform/src/api')
 const { links } = await import('../../link-index/src/api')
 afterEach(() => vi.restoreAllMocks())
 
@@ -186,4 +186,18 @@ test.each([
   await went()
   expect(kept(note)).toEqual(draft)
   expect(d.files.has(PATH)).toBe(false)
+})
+test('a merge cut short before its note went is finished at the start, links and all', async () => {
+  await opened()
+  const [into, index] = ['/s/Book.md', '/s/Index.md']
+  const both = 'book\n\n---\n\ndiary\n'
+  d.files.set(into, both)
+  d.files.set(index, '[[Diary]]\n')
+  localStorage.setItem(
+    'orden:composing',
+    JSON.stringify({ [PATH]: { from: PATH, was: wordsHash('diary\n'), to: into, says: wordsHash(both), cut: null } }),
+  )
+  await workspace.finishHalves()
+  expect(Object.fromEntries(d.files)).toEqual({ [into]: both, [index]: '[[Book]]\n' })
+  expect(workspace.tabs.some((tab) => tab.path === PATH)).toBe(false)
 })

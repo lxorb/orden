@@ -89,6 +89,7 @@ export function start(): () => void {
           .then((one) => one.finishLeft())
           .catch((error: unknown) => log('warn', `recordings left behind: ${String(error)}`)),
       )
+      unawaited(startup.turn('right').then(() => workspace.finishHalves()))
       const { startAutomation } = await (await import('./automation/src/api')).automationStart()
       stops.keep(await startAutomation())
       stops.keep(await listenForAgents())
