@@ -16,6 +16,7 @@ vi.mock('../../../opencode-client/src/api', async (actual) => ({
 }))
 const Questions = (await import('./Questions.svelte')).default
 const { latestAsked } = await import('./asked-keys')
+await import('../../../opencode-client/src/api')
 const colour: Question = {
   question: 'Which colour?',
   header: 'Colour',
