@@ -1,9 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
 }))
 const { MemoryServer } = await import('./memory-server')

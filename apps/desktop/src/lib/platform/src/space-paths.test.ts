@@ -17,8 +17,7 @@ import {
 } from './space-paths'
 
 const os = vi.hoisted(() => ({ name: '' }))
-vi.mock('./tauri', async (original) => ({
-  ...(await original<typeof import('./tauri')>()),
+vi.mock('./tauri', () => ({
   platform: () => os.name,
 }))
 test('a path is told from its root whatever its separators, and one from elsewhere stays whole', () => {

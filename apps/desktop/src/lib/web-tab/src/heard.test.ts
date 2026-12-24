@@ -1,15 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const muted: { tab: string; muted: boolean }[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'web_mute') muted.push({ tab: String(args.tab), muted: args.muted === true })
     return Promise.resolve(undefined)
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { found, heard, readFound, readSaid, readUnplayable } = await import('./heard')
 const { Page } = await import('./pages.svelte')
 const sites = await import('./sites')

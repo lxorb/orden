@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const server = vi.hoisted(() => ({
   sent: [] as Record<string, unknown>[],
@@ -11,7 +11,6 @@ vi.stubGlobal('localStorage', memoryStorage(held))
 vi.mock('./client', async (importOriginal) => {
   const original = await importOriginal<typeof import('./client')>()
   return {
-    ...original,
     api: {
       saveSettings: (_token: string, patch: Record<string, unknown>) => {
         if (server.offline) return Promise.reject(new Error('offline'))

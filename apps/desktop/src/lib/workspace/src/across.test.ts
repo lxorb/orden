@@ -6,7 +6,6 @@ import { Across, type Desk, saySignedOut } from './across'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Absent } from '../../platform/src/api'
 
-vi.mock('../../platform/src/log', () => ({ log: vi.fn() }))
 function fakeLocks(): LockManager {
   const tails = new Map<string, Promise<unknown>>()
   return {

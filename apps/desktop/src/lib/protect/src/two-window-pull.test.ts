@@ -2,11 +2,6 @@ import { expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 import { server } from '../test/server'
 
-vi.mock('../../accounts/src/api', async () => (await import('../test/server')).accounts)
-vi.mock('@orden/contracts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/contracts')>()),
-  syncStore: () => ({ remoteIdFor: () => 's1' }),
-}))
 const page = new EventTarget()
 vi.stubGlobal('window', page)
 const main = {

@@ -4,8 +4,7 @@ import { settle } from '../../../../test/effects/settle'
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
 const disk = vi.hoisted(() => ({ store: (_name: string): Promise<string | null> => Promise.resolve(null) }))
-vi.mock('../../workspace/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../workspace/src/api')>()),
+vi.mock('../../workspace/src/api', () => ({
   storeBeside: (_bytes: ArrayBuffer, _note: string, name: string) => disk.store(name),
 }))
 const { cropPicture } = await import('../src/api')

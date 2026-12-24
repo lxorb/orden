@@ -25,15 +25,13 @@ interface Output {
   onmessage: ((message: unknown) => void) | null
 }
 const asked = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     asked.push({ command, args })
     return Promise.resolve(null)
   },
 }))
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   Channel: class {
     onmessage: ((message: unknown) => void) | null = null
   },

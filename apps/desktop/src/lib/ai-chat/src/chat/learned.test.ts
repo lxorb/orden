@@ -1,7 +1,5 @@
 import { expect, test, vi } from 'vitest'
 
-const { memoryStorage } = await import('../../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 test('what was learnt of a model on an account the vault moved stays with it, after a launch too', async () => {
   const { learn, learnt } = await import('./learned')
   learn('compatible-1', 'qwen3', { tools: false })

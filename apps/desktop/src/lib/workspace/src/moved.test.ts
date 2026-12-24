@@ -1,11 +1,8 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { describe, expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { formerRoot, hasMoved, rebased, restate, settleRoot, SPACES_ROOT } = await import('./moved')
 const OLD = '/var/mobile/Containers/Data/Application/03742EE0-9B69-4F07-9D03-0AAB3201676B/Documents/Orden'
 const NEW = '/var/mobile/Containers/Data/Application/853E8E51-0429-47D9-985E-E17A80F259DF/Documents/Orden'
-beforeEach(() => localStorage.clear())
 describe('where the spaces folder was', () => {
   test('is what was written down, when it was', () => {
     expect(formerRoot(NEW, [`${OLD}/Notes`])).toBe(NEW)

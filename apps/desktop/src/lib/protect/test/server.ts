@@ -1,5 +1,4 @@
 import { serveSyncStore } from '../../../../test/sync-store'
-import './storage'
 
 export type Ways = Record<string, string>
 interface Body {

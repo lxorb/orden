@@ -20,11 +20,7 @@ vi.mock('../../gates/src/api', () => ({ timeOn: () => true }))
 vi.mock('./time.svelte', () => ({
   time: {
     ready: true,
-    reminding: true,
-    goals: [],
     spans: [running],
-    rules: [],
-    activity: () => null,
   },
 }))
 const { remind } = await import('./reminding')

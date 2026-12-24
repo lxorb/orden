@@ -6,9 +6,6 @@ const world = vi.hoisted(() => ({
   used: ['a', 'b', 'c'] as string[],
 }))
 localStorage.setItem('orden:tab-order', 'use')
-vi.mock('../../panes/src/api', async () => ({
-  Walk: (await import('../../panes/src/recency')).Walk,
-}))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     tabsIn: () => world.tabs.map((id) => ({ id })),

@@ -4,7 +4,6 @@ import { appliedEdits, type TextEdit as Edit } from '@orden/markdown/edits'
 import { frontMatterValue } from '@orden/markdown/front-matter'
 const readOnly = new SpaceRoles()
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const space = { id: 'work', name: 'Work', root: '/Work' }
 let named: string | null = null
 let scanning: Promise<void> = Promise.resolve()
@@ -47,17 +46,11 @@ vi.mock('../../workspace/src/api', () => ({
     moveMany: moves.moveMany,
     activeSpace: space,
     activeSpaceId: space.id,
-    active: null,
-    undone: { record: () => undefined },
-    files: [],
-    panes: { focusedId: null },
     tabs: [{ path: '/Work/notes/Plan.md' }],
-    showSpace: () => Promise.resolve(),
     openEntry: (path: string) => {
       opened.push(path)
       return Promise.resolve()
     },
-    activeTabId: null,
     noteText: (path: string) => Promise.resolve(held.get(path) ?? null),
     replaceInNotes: (
       changes: ({ path: string } & ({ after: string } | { make: (now: string) => string | Edit[] }))[],
@@ -95,17 +88,10 @@ const rows = [
 ]
 const ran: string[] = []
 vi.mock('../../commands/src/api', () => ({ appCommands: () => rows }))
-vi.mock('../../panes/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../panes/src/api')>()),
-  views: { of: () => undefined },
-}))
 vi.mock('../../sync-store/src/api', () => ({
   sync: {
-    mergeable: () => undefined,
-    nudge: () => undefined,
     pass: () => Promise.resolve(true),
     status: 'idle',
-    lastError: null,
     lastSyncedAt: 7,
   },
 }))

@@ -10,8 +10,7 @@ const ears = vi.hoisted(() => ({
   calls: [] as string[],
   disk: new Map<string, string[]>(),
 }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args: { path: string; folder: string }) => {
     if (command === 'explorer_list') {

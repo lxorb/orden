@@ -3,10 +3,8 @@ import { expect, test, vi } from 'vitest'
 const DIARY = '/notes/Work/Private/Diary.md'
 const diary = {}
 const sent: unknown[] = []
-vi.mock('../../protect/src/api', async (original) => ({
-  ...(await original<typeof import('../../protect/src/api')>()),
+vi.mock('../../protect/src/api', () => ({
   protection: {
-    any: true,
     agentsMay: (path: string) => !path.startsWith('/notes/Work/Private'),
     agentsMayAll: (path: string) => !'/notes/Work/Private'.startsWith(path),
   },
@@ -14,22 +12,15 @@ vi.mock('../../protect/src/api', async (original) => ({
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     activeSpace: { root: '/notes/Work' },
-    active: { kind: 'note', path: DIARY },
     tabs: [{ kind: 'note', path: DIARY, note: { live: diary } }],
   },
 }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../ai-providers/src/api')>()),
+vi.mock('../../ai-providers/src/api', () => ({
   complete: async (ask: unknown) => {
     sent.push(ask)
     return ''
   },
-  wasStopped: () => false,
   ai: { providerFor: () => ({ id: 'p', model: 'm' }) },
-}))
-vi.mock('@orden/contracts', async (original) => ({
-  ...(await original<typeof import('@orden/contracts')>()),
-  askSheet: () => Promise.resolve(),
 }))
 const { answer } = await import('./answering')
 const { rewriting } = await import('./rewriting.svelte')

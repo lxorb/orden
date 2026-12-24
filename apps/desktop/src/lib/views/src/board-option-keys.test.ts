@@ -10,8 +10,7 @@ vi.mock('./add', () => ({
     return Promise.resolve(null)
   },
 }))
-vi.mock('./act', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('./act', () => ({
   writeRow: (_row: Row, change: unknown) => {
     dropped.push(change)
     return Promise.resolve(true)

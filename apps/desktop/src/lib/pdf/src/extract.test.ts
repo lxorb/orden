@@ -18,8 +18,7 @@ const entry = (path: string, modified: number, children?: Entry[]): Entry => ({
   children: children ?? [],
 })
 const files = () => [...disk.files].map(([path, { modified }]) => entry(path, modified))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     const path = args.path as string
     switch (command) {

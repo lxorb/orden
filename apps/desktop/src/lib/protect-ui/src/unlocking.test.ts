@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const owner = vi.hoisted(() => ({ can: true, says: true }))
 vi.mock('../../owner-check/src/device', () => ({
   deviceCan: () => Promise.resolve(owner.can),
-  deviceName: () => 'Windows Hello',
   deviceSays: () => Promise.resolve(owner.can && owner.says),
 }))
 const { workspace } = await import('../../workspace/src/api')

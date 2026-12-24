@@ -1,9 +1,7 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { beforeEach, expect, test } from 'vitest'
 const readOnly = new SpaceRoles()
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { renameFromTab } = await import('./ops')

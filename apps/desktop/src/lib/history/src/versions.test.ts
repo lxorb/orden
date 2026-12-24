@@ -6,8 +6,7 @@ const held = vi.hoisted(() => ({
   words: new Map<string, string>(),
   account: [] as { at: number; size: number; by: string; hash?: string }[],
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   mustRead: () => Promise.resolve(held.snapshots),
   invoke: (command: string, args: { path: string }) => {
     if (command === 'read_snapshot' && held.words.has(args.path)) return Promise.resolve(held.words.get(args.path))
@@ -15,8 +14,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   },
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { tracked: () => ({ id: 'n1' }) } }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: { me: 't' },
   api: { noteVersions: () => Promise.resolve({ versions: held.account }) },
 }))

@@ -1,5 +1,4 @@
 import { expect, test, vi } from 'vitest'
-import '../test/storage'
 
 const { unlocks } = await import('./unlocked.svelte')
 vi.resetModules()

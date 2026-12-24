@@ -3,8 +3,7 @@ import { Left } from '../../ui-kit/src/api'
 import type { AccountDouble, Me } from '../../accounts/test/fakes'
 
 const server = vi.hoisted(() => ({ held: null as Promise<void> | null, pictures: 0 }))
-vi.mock('../../accounts/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../accounts/src/api', async () => ({
   account: (await import('../../accounts/test/fakes')).accountDouble(),
   request: (path: string, { method, token, body }: { method: string; token: Me; body: Record<string, unknown> }) =>
     token.ask(async () => {

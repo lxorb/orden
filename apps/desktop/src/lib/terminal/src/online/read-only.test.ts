@@ -1,16 +1,9 @@
 import { SpaceRoles } from '../../../../../test/roles'
-import { memoryStorage } from '../../../../../test/disk'
 import { beforeEach, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const written = vi.hoisted(() => [] as { path: string; text: string }[])
-vi.mock('../../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../../file-writes/src/api')>()),
-  writeFile: (path: string, text: string) => {
-    written.push({ path, text })
-    return Promise.resolve()
-  },
+vi.mock('../../../file-writes/src/api', () => ({
   writeNewNote: (path: string, text: string) => {
     written.push({ path, text })
     return Promise.resolve(path)
@@ -22,10 +15,9 @@ vi.mock('../../../accounts/src/account.svelte', async (importOriginal) => {
   return real
 })
 vi.mock('./machine.svelte', () => ({
-  machine: { refresh: () => Promise.resolve(), known: { allowed: true }, refused: null },
+  machine: { refresh: () => Promise.resolve() },
 }))
-vi.mock('./calls', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./calls')>()),
+vi.mock('./calls', () => ({
   termSession: () => Promise.resolve({ v: 1, machine: 'm_1', session: 's_1' }),
 }))
 const { workspace } = await import('../../../workspace/src/api')

@@ -21,8 +21,7 @@ const listed = (root: string) => {
   const out = under(root, io.out)
   return under(root, io.disk.keys()).filter((path) => !out.includes(path))
 }
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
   isVault: () => Promise.resolve(false),
   keptShaped: () => false,

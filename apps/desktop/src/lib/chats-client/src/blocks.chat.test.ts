@@ -1,7 +1,7 @@
 import type { Message, Who } from '@orden/chats'
 import type { ChatList } from '@orden/chats/wire'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { settle } from '../../../../test/effects/settle'
 import { MemoryCache } from './cache'
 

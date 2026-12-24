@@ -7,6 +7,7 @@ const IN_A_TEST = `CallExpression:matches(${TEST}) > :function`
 const SKIPS = 'CallExpression[callee.property.name=/^(skipIf|runIf)$/]'
 const API = '/^(\\.\\.\\/)+src\\/api(\\.ts)?$/'
 const FROM_API = `ImportDeclaration[source.value=${API}]`
+const MOCKING = ['apps/desktop/**/*.test.ts', 'apps/desktop/**/test/**/*.ts']
 const LAWS = {
   'note-writes': {
     files: [DESKTOP],
@@ -92,6 +93,24 @@ const LAWS = {
     broken: {
       'CallExpression[callee.property.name=/^(includes|indexOf)$/][callee.object.callee.property.name=/^to(Locale)?LowerCase$/][arguments.0.type!=/Literal$/]':
         'name.toLowerCase().includes(typed)',
+    },
+  },
+  'stand-ins': {
+    files: MOCKING,
+    message:
+      'In a test a mock of our own module is the real one with only what the factory says changed (apps/desktop/test/real.ts): say that alone, or fake the call below it.',
+    broken: {
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/][arguments.0.value=/^(\\.|@orden)/] SpreadElement > AwaitExpression > CallExpression[callee.name=/original|actual/i]":
+        "vi.mock('../../platform/src/tauri', async (original) => ({ ...(await original()), isNative: true }))",
+    },
+  },
+  'own-storage': {
+    files: TESTS,
+    message:
+      'Every test has an empty localStorage of its own: put what it starts with there, spy on it to make it refuse, or give a second window memoryStorage() from apps/desktop/test/storage.ts.',
+    broken: {
+      "CallExpression[callee.property.name='stubGlobal'][arguments.0.value='localStorage'][arguments.1.type='ObjectExpression']":
+        "vi.stubGlobal('localStorage', { getItem: () => null })",
     },
   },
   'read-by-path': {

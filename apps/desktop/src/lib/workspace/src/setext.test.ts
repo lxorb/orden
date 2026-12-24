@@ -1,28 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { withLook } from '../../../../test/look'
+import { disk as drive, machine } from '../../../../test/machine'
 
-const disk = new Map<string, string>()
-const read: string[] = []
+const disk = drive.files
 const kept = new Map<string, unknown>()
-vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
-  platform: () => 'linux',
-  invoke: withLook((command: string, args?: Record<string, unknown>) => {
-    const path = typeof args?.path === 'string' ? args.path : ''
-    if (command === 'read_note') {
-      read.push(path)
-      const held = disk.get(path)
-      return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
-    }
-    if (command === 'write_note' && typeof args?.content === 'string') disk.set(path, args.content)
-    return Promise.resolve('')
-  }),
-}))
-vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
-vi.mock('../../protect/src/api', () => ({ protection: { locked: () => true } }))
-vi.mock('../../platform/src/stored', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => machine({ platform: () => 'linux' }))
+vi.mock('../../platform/src/stored', () => ({
   stored: (key: string) => kept.get(key) ?? null,
   amend: (key: string, make: (was: () => unknown) => unknown) => {
     kept.set(
@@ -64,9 +46,8 @@ function space(notes: Record<string, string>, items: Record<string, ItemMeta> = 
   } as unknown as HoldsNotes
 }
 beforeEach(() => {
-  read.length = 0
   keptAway.clear()
-  disk.clear()
+  drive.reset()
   kept.clear()
   marked = []
 })
@@ -191,7 +172,7 @@ describe('a space whose notes the browser keeps away', () => {
     const ws = space({ [`${SPACE}/a.md`]: 'Here\n----\n', ...texts })
     away(texts)
     expect(await dropSetext(ws, SPACE, signedOut, 0)).toBe(2)
-    expect([...new Set(read)].sort()).toEqual([`${SPACE}/a.md`, `${SPACE}/u.md`])
+    expect([...new Set(drive.asked('read_note'))].sort()).toEqual([`${SPACE}/a.md`, `${SPACE}/u.md`])
     expect(disk.get(`${SPACE}/u.md`)).toBe('# Away\n')
     expect(disk.get(`${SPACE}/p.md`)).toBe('# Plain\n\nwords\n')
   })
@@ -200,7 +181,7 @@ describe('a space whose notes the browser keeps away', () => {
     const ws = space({ [`${SPACE}/a.md`]: 'Here\n----\n', ...texts })
     away(texts, false)
     expect(await dropSetext(ws, SPACE, signedOut, 0)).toBe(0)
-    expect(read).toEqual([])
+    expect(drive.asked('read_note')).toEqual([])
     expect(kept.get(SETEXT_GONE)).toBeUndefined()
     expect(marked).toEqual([])
   })

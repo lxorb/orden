@@ -1,8 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-const { memoryStorage } = await import('../../../../test/disk')
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.resetModules()
 })
 const moves = () => import('./moves')

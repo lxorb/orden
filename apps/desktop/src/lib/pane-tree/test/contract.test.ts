@@ -1,18 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 const HERE = join(import.meta.dirname, '..')
 const LIB = join(HERE, '..')
 const own = JSON.parse(readFileSync(join(HERE, 'module.json'), 'utf8')) as {

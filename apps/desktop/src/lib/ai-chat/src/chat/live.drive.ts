@@ -1,7 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../../ai-providers/src/keys', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../../../ai-providers/src/keys', () => ({
   readKey: () => Promise.resolve(process.env.ORDEN_OPENAI_LIVE_KEY ?? ''),
 }))
 const { createApiEngine } = await import('./engine')

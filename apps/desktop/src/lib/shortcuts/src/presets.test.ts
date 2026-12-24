@@ -1,9 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { defaultKeyFor } from '@orden/editor'
 import { parseCombination, type Platform, sameCombination } from '../../ui-kit/src/keys'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { BY_ID, SHORTCUTS } = await import('./registry')
 const { PRESETS } = await import('./presets')

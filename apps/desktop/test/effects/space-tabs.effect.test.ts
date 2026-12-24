@@ -4,7 +4,7 @@ import { disk, machine } from '../machine'
 import { firstStart } from '../window-lives'
 import { root, watch } from './runes.svelte'
 
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 await firstStart(workspace)
 await import('../../src/lib/workspace/src/sets.svelte')

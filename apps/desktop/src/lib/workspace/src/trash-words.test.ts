@@ -1,12 +1,9 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const trashed: string[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: { path: string }) => {
     if (command === 'trash_words') trashed.push(args.path)
     return Promise.resolve({ id: 'one' })

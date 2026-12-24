@@ -4,8 +4,7 @@ import { elapse } from '../../../../test/effects/settle'
 import type { invoke } from '../../platform/src/api'
 
 const answers: ((models: { id: string }[]) => void)[] = []
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   invoke: ((command: string) =>
     Promise.resolve(

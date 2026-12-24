@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from 'vitest'
 
 const service = vi.hoisted(() => ({ sent: [] as { path: string; body: unknown }[] }))
 vi.mock('../../accounts/src/api', () => ({
-  account: { token: null },
   request: (path: string, options: { body: unknown }) => {
     service.sent.push({ path, body: options.body })
     return Promise.resolve({ ok: true, url: 'https://orden.so/feedback/1' })

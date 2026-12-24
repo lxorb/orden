@@ -2,13 +2,9 @@ import { providePort, webPages } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
 const front = vi.hoisted(() => ({ id: 't', kind: 'note', paneId: 'p', canGoBack: true, canGoForward: false }))
-vi.mock('../../platform/src/tauri', () => ({ isDesktop: false, isMobile: false }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    tabs: [],
     showing: () => front,
-    goBack: () => undefined,
-    goForward: () => undefined,
   },
 }))
 const { heard, listen } = await import('./swipes')

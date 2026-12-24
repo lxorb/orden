@@ -2,10 +2,8 @@ import { elapse } from '../../../../../test/effects/settle'
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { Draft, EngineEvent, Part, Thread, Turn } from '../../../ai-providers/src/api'
 
-const { memoryStorage } = await import('../../../../../test/disk')
 const { fakeLocks } = await import('../../../../../test/fake-locks')
 const { waitFor } = vi
-vi.stubGlobal('localStorage', memoryStorage())
 interface Line {
   name: string
   onmessage: ((event: { data: unknown }) => void) | null
@@ -49,8 +47,7 @@ const counted = vi.hoisted(() => <T>(answer: Promise<T>, held: boolean): Promise
   answer.then(done, done)
   return answer
 })
-vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../platform/src/tauri')>()),
+vi.mock('../../../platform/src/tauri', () => ({
   isNative: true,
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'agents_stop') stoppedCalls.push(String(args.thread))

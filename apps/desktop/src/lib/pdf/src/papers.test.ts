@@ -7,8 +7,7 @@ const store = vi.hoisted(() => ({
   records: new Map<string, string>(),
   reading: null as ((path: string) => void) | null,
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     const at = args.path as string
     switch (command) {

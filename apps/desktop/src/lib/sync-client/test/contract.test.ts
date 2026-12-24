@@ -40,7 +40,7 @@ import {
   spaceRow,
 } from './sim-device'
 import { keptOf, moves, noneKept, removes } from './early-acts'
-import { memoryStorage } from './test-device'
+import { memoryStorage } from '../../../../test/storage'
 import { noteOf } from './note-of'
 import { dropLeft, leftHere, ownRoots, unsentRoots } from '../src/left'
 

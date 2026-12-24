@@ -1,10 +1,8 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
 import { changeOf } from '@orden/scan/search/replace'
 import { withLook } from '../../../../test/look'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const sent: { command: string; path: string; content: string }[] = []

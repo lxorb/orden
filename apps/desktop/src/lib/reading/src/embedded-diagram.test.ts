@@ -9,13 +9,8 @@ vi.mock('mermaid', () => ({
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    spaceOf: () => null,
-    targetOf: (_from: string | null, link: { target: string }) => (link.target === 'Flow' ? 'Flow.md' : null),
     embedNote: (target: string) => Promise.resolve(target === 'Flow' ? { text: flowNote, escapeHtml: false } : null),
   },
-  notePicture: (src: string) => src,
-  picturesOf: () => () => null,
-  queryRowsHtml: () => Promise.resolve(null),
 }))
 const { readingHtml } = await import('./render')
 describe('a diagram inside a note embedded in the reading view', () => {

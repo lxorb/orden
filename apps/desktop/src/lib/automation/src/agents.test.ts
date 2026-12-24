@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from 'vitest'
 import { AGENT_WINDOW_VERBS } from '../../agent-protocol/src/api'
 import { callerOf, READER } from './caller'
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const reached: { name: string; agent: string | null }[] = []
 const reach: AgentVerb = (name, _args, caller) => {

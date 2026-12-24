@@ -1,8 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { providePort } from '@orden/contracts'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const disk = new Set<string>()
 providePort('backend.web', {
   invoke: <T>(command: string, args?: Record<string, unknown>) =>

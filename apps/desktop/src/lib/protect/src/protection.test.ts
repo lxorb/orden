@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import '../test/storage'
+import { providePort } from '@orden/contracts'
 import { Protection, STORAGE_KEY } from './protection.svelte'
 import { unlocks } from './unlocked.svelte'
 import { protectedMap, SPACE } from './ways'
 
 const os = vi.hoisted(() => ({ name: '' }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   platform: () => os.name,
 }))
+providePort('backend.web', { invoke: <T>() => Promise.resolve(0 as T) })
 const ROOT = '/space'
 const OTHER = '/other'
 const at = (relative: string) => `${ROOT}/${relative}`

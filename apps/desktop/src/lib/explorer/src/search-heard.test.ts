@@ -10,8 +10,7 @@ vi.mock('@tauri-apps/api/event', () => ({
     return () => undefined
   },
 }))
-vi.mock('./commands', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./commands', () => ({
   cancelJob: () => Promise.resolve(),
   searchBelow: (job: string) => {
     ears.heard?.({

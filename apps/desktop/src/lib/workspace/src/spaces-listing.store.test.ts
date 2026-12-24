@@ -1,6 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const held = vi.hoisted(() => ({
   listing: [] as { name: string; path: string }[],
@@ -8,8 +7,8 @@ const held = vi.hoisted(() => ({
   gate: null as Promise<void> | null,
   making: null as Promise<void> | null,
 }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: async (command: string, args?: Record<string, unknown>) => {
       if (command === 'list_spaces') {
         if (held.refuse) throw new Error('the folder would not list')
@@ -28,7 +27,6 @@ vi.mock('../../platform/src/tauri', (original) =>
     },
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const ONE = { name: 'One', path: '/spaces/One' }
 beforeEach(async () => {

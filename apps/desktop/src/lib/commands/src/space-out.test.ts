@@ -2,15 +2,12 @@ import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({ files: [] as string[], written: [] as string[] }))
-vi.mock('../../web-backend/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../web-backend/src/api')>()),
+vi.mock('../../web-backend/src/api', () => ({
   exportSpace: (_root: string, name: string, _metaOf: unknown, leftOut: (path: string, dir: boolean) => boolean) => {
     world.written = world.files.filter((path) => !leftOut(path, false))
     return Promise.resolve(`/picked/${name}`)
   },
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')
 const { exportUnprotected } = await import('./space-out')
 const ROOT = '/spaces/Mine'

@@ -1,8 +1,6 @@
 import { portProvided } from '@orden/contracts'
-import { expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 await import('../src/lib/no-workspace-ports')
 const { chatsOn } = await import('../src/lib/gates/src/api')
 const chats = await import('../src/lib/chats-client/src/api')

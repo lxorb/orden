@@ -31,12 +31,8 @@ vi.mock('../../../accounts/src/api', async (original) => {
   const { ApiError, ...rest } = await original<typeof import('../../../accounts/src/api')>()
   return {
     ...rest,
-    ApiError,
     account: {
       me: 'token',
-      user: null,
-      spaces: [],
-      forgetWithSession: () => undefined,
       askBeforeLeaving: () => undefined,
       holdsNoAccount: () => undefined,
     },
@@ -49,8 +45,7 @@ vi.mock('../../../accounts/src/api', async (original) => {
   }
 })
 const told = vi.hoisted(() => [] as string[])
-vi.mock('../../../notify/src/api', async (original) => ({
-  ...(await original<typeof import('../../../notify/src/api')>()),
+vi.mock('../../../notify/src/api', () => ({
   notify: (title: string, body: string) => void told.push(`${title}: ${body}`),
 }))
 const OnlinePane = (await import('./OnlinePane.svelte')).default

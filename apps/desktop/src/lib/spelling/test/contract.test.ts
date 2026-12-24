@@ -1,7 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/api', () => ({
   systemLocale: () => 'gsw-CH',
   invoke: () => Promise.resolve(),
   isDesktop: false,

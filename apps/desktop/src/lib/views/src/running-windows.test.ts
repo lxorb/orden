@@ -1,8 +1,7 @@
 import { afterAll, describe, expect, test, vi } from 'vitest'
 
 const { ran } = vi.hoisted(() => ({ ran: [] as string[] }))
-vi.mock('@orden/bases', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/bases')>()),
+vi.mock('@orden/bases', () => ({
   readBase: () => ({ orden: { id: 'tasks' } }),
   readAutomations: () => [],
 }))
@@ -12,8 +11,7 @@ vi.mock('./automate', () => ({
     return { writes: [], moves: [], notices: [], ran: [] }
   },
 }))
-vi.mock('./act', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./act')>()),
+vi.mock('./act', () => ({
   writeEachUnasked: async () => ({ written: 0, left: [], owed: [] }),
 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -67,8 +65,7 @@ vi.stubGlobal('navigator', { locks: sharedLocks() })
 afterAll(() => vi.unstubAllGlobals())
 async function aWindow() {
   vi.resetModules()
-  vi.doMock('../../platform/src/api', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../../platform/src/api')>()),
+  vi.doMock('../../platform/src/api', () => ({
     readText: async () => '',
     fileThere: async () => true,
   }))

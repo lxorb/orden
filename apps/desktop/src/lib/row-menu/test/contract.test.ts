@@ -4,11 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import { bookmarkAll, iconEntries, rowMenus, shareEntry, webDataEntry } from '../src/api'
 
-vi.mock('../../gates/src/api', async (actual) => {
-  const real = await actual<{ hiddenKinds: object }>()
-  Object.defineProperty(real.hiddenKinds, 'shown', { get: () => ['note', 'chat'], configurable: true })
-  return { ...real, basesOn: () => true }
-})
+vi.mock('../../gates/src/api', () => ({ hiddenKinds: { shown: ['note', 'chat'] } }))
 const gone: (() => void)[] = []
 afterEach(() => {
   for (const one of gone.splice(0)) one()

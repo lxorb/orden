@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 type Heard = (event: { key: string | null }) => void
 const heard: Heard[] = []
 beforeEach(() => {
   heard.length = 0
   vi.resetModules()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.stubGlobal('window', {
     addEventListener: (type: string, listener: Heard) => {
       if (type === 'storage') heard.push(listener)

@@ -1,5 +1,4 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const asked = vi.hoisted(() => ({ prompts: 0, stored: 0 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
@@ -18,19 +17,16 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
-vi.mock('../../workspace/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../workspace/src/api')>()),
+vi.mock('../../workspace/src/api', () => ({
   accountAddress: () => null,
   storeImage: () => {
     asked.stored += 1
     return Promise.resolve('/space/assets/picture.png')
   },
 }))
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../pdf/src/api', () => ({
   pdfjs: () => Promise.reject(new Error('no PDF here')),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { put, putWords, run } = await import('./actions')
 const { CanvasStore } = await import('./store.svelte')
 const { NoteDoc, Tab } = await import('../../documents/src/api')

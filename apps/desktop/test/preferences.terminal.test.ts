@@ -1,11 +1,10 @@
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { memoryStorage } from './storage'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', language: 'en' })
-vi.mock('../src/lib/platform/src/tauri', async (actual) => ({
-  ...(await actual<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   invoke: () => Promise.reject(new Error('no crate')),
 }))

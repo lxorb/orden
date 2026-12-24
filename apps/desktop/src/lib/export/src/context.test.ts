@@ -1,6 +1,5 @@
 import { findLinks } from '@orden/markdown/links'
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 // @vitest-environment jsdom
 import { EVERYWHERE } from '@orden/contracts'
 import { contrastCss } from '@orden/themes/contrast'
@@ -8,7 +7,6 @@ import { graphiteCss } from '@orden/themes/graphite'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { stamped, theme } from '../../theme/src/api'
 import '../../theme-ports'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const world = vi.hoisted(() => ({

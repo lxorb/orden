@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { freshAnswer, memoryStorage } from '../../../../test/disk'
+import { freshAnswer } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { stands, withLook } from '../../../../test/look'
 import { firstStart } from '../../../../test/window-lives'
 
@@ -29,8 +30,7 @@ const holding: { write: Promise<void> | null; read: Promise<void> | null; readPa
 }
 const trash: { id: string; path: string; content: string }[] = []
 const disk: { tree: unknown } = { tree: undefined }
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', async () => ({
   isDesktop: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     sent.push({

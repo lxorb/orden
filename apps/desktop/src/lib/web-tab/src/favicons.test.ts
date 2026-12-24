@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 function mark(n: number, bytes = 0): string {
   return `data:image/png;base64,${btoa(`mark-${String(n)}${'.'.repeat(bytes)}`)}`
 }

@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 disk.folds = true
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 const ROOT = '/space'
 describe('a notebook’s name', () => {

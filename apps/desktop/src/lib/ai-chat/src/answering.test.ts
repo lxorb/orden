@@ -3,15 +3,13 @@ import type { SharedDoc } from '@orden/editor'
 
 const pieces = ['So \\', '( x^2 \\', ') and\n\\[', '\n\\frac{1}{2}\n\\', ']\n']
 const completed = vi.hoisted(() => ({ count: 0, system: '' }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../ai-providers/src/api')>()),
+vi.mock('../../ai-providers/src/api', () => ({
   complete: async (ask: { stream: (piece: string) => void; messages: { content: string }[] }) => {
     completed.count++
     completed.system = ask.messages[0]?.content ?? ''
     for (const piece of pieces) ask.stream(piece)
     return pieces.join('')
   },
-  wasStopped: () => false,
   ai: { providerFor: () => ({ id: 'p', model: 'm' }) },
 }))
 const diary = vi.hoisted(() => ({ live: {}, unsaved: {}, locked: false }))
@@ -21,7 +19,6 @@ vi.mock('../../workspace/src/api', () => ({
       { path: '/notes/Private/Diary.md', note: { live: diary.live } },
       { path: '', note: { live: diary.unsaved } },
     ],
-    activeSpace: { root: '/notes' },
   },
 }))
 vi.mock('../../protect/src/api', () => ({

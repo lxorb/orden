@@ -26,8 +26,7 @@ vi.mock('../../../workspace/src/api', () => ({
     activeSpace: { id: 'Notes' },
   },
 }))
-vi.mock('../../../ai-providers/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../ai-providers/src/api')>()),
+vi.mock('../../../ai-providers/src/api', () => ({
   ai: { providers: [CLAUDE] },
   usable: () => true,
 }))

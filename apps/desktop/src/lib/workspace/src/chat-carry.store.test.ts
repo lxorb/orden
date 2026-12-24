@@ -1,7 +1,6 @@
 import { chatText } from '@orden/chats'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const CHAT = `c_${'1'.repeat(32)}`
 const asked = vi.hoisted(() => ({
@@ -9,9 +8,8 @@ const asked = vi.hoisted(() => ({
   spaces: new Map<string, string>(),
   answer: (): Promise<boolean> => Promise.resolve(true),
 }))
-vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.mock('../../chats-client/src/http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../chats-client/src/http')>()),
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../chats-client/src/http', () => ({
   moveChat: async (chat: string, space: string) => {
     asked.moves.push([chat, space])
     const answer = await asked.answer()
@@ -20,7 +18,6 @@ vi.mock('../../chats-client/src/http', async (importOriginal) => ({
   },
   listChats: () => Promise.resolve({ chats: [...asked.spaces].map(([id, space]) => ({ id, space }) as never) }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
 const { account } = await import('../../accounts/src/account.svelte')

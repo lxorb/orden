@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const world = vi.hoisted(() => ({
   desktop: true,
@@ -21,9 +21,6 @@ vi.mock('../../crate/src/native', () => ({
   Channel: class {
     onmessage: ((value: unknown) => void) | null = null
   },
-}))
-vi.mock('../../ui-kit/src/message', () => ({
-  message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
 }))
 vi.stubGlobal('localStorage', memoryStorage(world.stored))
 const { local, KEEPS_UP } = await import('./local.svelte')

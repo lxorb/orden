@@ -1,8 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const sent = vi.hoisted(() => [] as string[])
-vi.mock('./commands', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./commands', () => ({
   listFolder: (path: string) => Promise.resolve({ path, cut: false, entries: [] }),
   clashesIn: () => Promise.resolve([]),
   transfer: (_job: string, sources: string[], folder: string) => {

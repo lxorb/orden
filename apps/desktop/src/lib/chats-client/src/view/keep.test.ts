@@ -1,15 +1,12 @@
 import { SpaceRoles } from '../../../../../test/roles'
-import { memoryStorage } from '../../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import './host-here'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const wrote = vi.hoisted(() => [] as string[])
 const checked = vi.hoisted(() => [] as string[])
 const blob = vi.hoisted(() => vi.fn<() => Promise<Blob | null>>(() => Promise.resolve(new Blob(['picture']))))
-vi.mock('../../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../../file-writes/src/api')>()),
+vi.mock('../../../file-writes/src/api', () => ({
   writeNewNote: (path: string) => {
     wrote.push(path)
     return Promise.resolve(path)
@@ -17,10 +14,7 @@ vi.mock('../../../file-writes/src/api', async (original) => ({
 }))
 vi.mock('../../../workspace/src/api', () => ({
   workspace: {
-    freeName: (_folder: string, wanted: string) => wanted,
     freeNameOnDisk: (_folder: string, wanted: string) => Promise.resolve(wanted),
-    fileCame: () => Promise.resolve(),
-    open: () => Promise.resolve(),
     takesWritesAt: async (...paths: string[]) => {
       checked.push(...paths)
       return paths.every((await import('../../../sharing/src/api')).canWriteAt)

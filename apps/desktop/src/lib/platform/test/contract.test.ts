@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/storage'
 import {
   amend,
   copyName,
@@ -128,22 +129,12 @@ describe('waiting', () => {
   })
 })
 describe('what this machine keeps', () => {
-  const memory = new Map<string, string>()
-  const fake = {
-    getItem: (key: string) => memory.get(key) ?? null,
-    setItem: (key: string, value: string) => void memory.set(key, value),
-    removeItem: (key: string) => void memory.delete(key),
-  }
-  beforeEach(() => {
-    memory.clear()
-    vi.stubGlobal('localStorage', fake)
-  })
   afterEach(() => vi.unstubAllGlobals())
   test('a record is changed from what storage holds then, and goes when nothing is left of it', () => {
     const numbers = (saved: unknown) => (Array.isArray(saved) ? (saved as number[]) : [])
     const more = (one: number) => amend('list', (was) => [...numbers(was()), one])
     expect(more(1)).toBe(true)
-    memory.set('list', '[1,2]')
+    localStorage.setItem('list', '[1,2]')
     more(3)
     expect(stored('list')).toEqual([1, 2, 3])
     expect(() =>
@@ -153,12 +144,12 @@ describe('what this machine keeps', () => {
     ).toThrow('not now')
     expect(stored('list')).toEqual([1, 2, 3])
     expect(amend('list', () => undefined)).toBe(true)
-    expect(memory.has('list')).toBe(false)
+    expect(localStorage.getItem('list')).toBeNull()
   })
   test('a kept value hears what another window writes, and its own writes keep it', () => {
     vi.stubGlobal('window', new EventTarget())
     const elsewhere = (key: string, value: unknown) => {
-      memory.set(key, JSON.stringify(value))
+      localStorage.setItem(key, JSON.stringify(value))
       window.dispatchEvent(Object.assign(new Event('storage'), { key }))
     }
     const heard = vi.fn()
@@ -172,8 +163,8 @@ describe('what this machine keeps', () => {
     expect(spaces.value).toEqual({ a: 'mine', gone: 'soon', b: 'theirs' })
     elsewhere('other', 1)
     expect(heard).toHaveBeenCalledTimes(1)
-    memory.set('spaces', JSON.stringify({ a: 'mine', gone: 'soon', b: 'theirs', c: 'unheard' }))
-    memory.set('list', JSON.stringify(['mine', 'theirs']))
+    localStorage.setItem('spaces', JSON.stringify({ a: 'mine', gone: 'soon', b: 'theirs', c: 'unheard' }))
+    localStorage.setItem('list', JSON.stringify(['mine', 'theirs']))
     spaces.change((held) => ({ ...without(held, 'gone'), a: 'changed' }))
     expect(stored('spaces')).toEqual({ a: 'changed', b: 'theirs', c: 'unheard' })
     list.change((held) => [...held, 'more'])
@@ -184,8 +175,8 @@ describe('what this machine keeps', () => {
     const settled = new Kept('settled', (saved) => stringList(saved) ?? [], { settling: 1 })
     settled.change((held) => [...held, 'mine'])
     expect(settled.value).toEqual(['mine'])
-    expect(memory.has('settled')).toBe(false)
-    memory.set('settled', '["theirs"]')
+    expect(localStorage.getItem('settled')).toBeNull()
+    localStorage.setItem('settled', '["theirs"]')
     await vi.waitFor(() => expect(stored('settled')).toEqual(['theirs', 'mine']))
     const refused = vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
       throw new Error('full')
@@ -193,14 +184,14 @@ describe('what this machine keeps', () => {
     const list = new Kept('list', (saved) => stringList(saved) ?? [])
     list.change((held) => [...held, 'refused'])
     expect(refused).toHaveBeenCalledTimes(1)
-    expect(memory.has('list')).toBe(false)
+    expect(localStorage.getItem('list')).toBeNull()
     list.change((held) => [...held, 'taken'])
     expect(stored('list')).toEqual(['refused', 'taken'])
     refused.mockImplementationOnce(() => {
       throw new Error('full')
     })
     list.change((held) => [...held, 'late'])
-    memory.set('list', '["theirs"]')
+    localStorage.setItem('list', '["theirs"]')
     list.change((held) => [...held, 'mine'])
     expect(stored('list')).toEqual(['theirs', 'late', 'mine'])
   })
@@ -212,7 +203,7 @@ describe('what this machine keeps', () => {
   test('what a write takes up from another window is heard once, and a change inside a change is refused', () => {
     const heard = vi.fn()
     const list = new Kept('list', (saved) => stringList(saved) ?? [], { heard })
-    memory.set('list', '["theirs"]')
+    localStorage.setItem('list', '["theirs"]')
     list.change((held) => [...held, 'mine'])
     list.reread()
     expect(list.value).toEqual(['theirs', 'mine'])
@@ -358,16 +349,7 @@ describe('a start on a machine an older version kept', () => {
       ['orden:language', 'de'],
       ['other', 'x'],
     ])
-    vi.stubGlobal('localStorage', {
-      get length() {
-        return memory.size
-      },
-      key: (at: number) => [...memory.keys()][at] ?? null,
-      getItem: (key: string) => memory.get(key) ?? null,
-      setItem: (key: string, value: string) => void memory.set(key, value),
-      removeItem: (key: string) => void memory.delete(key),
-      clear: () => memory.clear(),
-    })
+    vi.stubGlobal('localStorage', memoryStorage(memory))
     vi.resetModules()
     await import('../src/api')
     expect(Object.fromEntries(memory)).toEqual({

@@ -1,10 +1,9 @@
 import { providePort, type SyncWorkspacePort } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const pull = vi.fn((..._: unknown[]) => Promise.resolve(false))
-vi.mock('../../sync-mirror/src/api', async (original) => ({
-  ...(await original<typeof import('../../sync-mirror/src/api')>()),
+vi.mock('../../sync-mirror/src/api', () => ({
   notePass: () => Promise.resolve({ pull, push: () => Promise.resolve(false) }),
 }))
 const mirror = { spaceId: 's1', root: '/spaces/Work', cursor: 0, notes: {}, offered: {}, files: {} }

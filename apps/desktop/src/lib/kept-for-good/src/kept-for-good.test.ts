@@ -1,3 +1,4 @@
+import { memoryStorage } from '../../../../test/storage'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const CHROME = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
@@ -12,11 +13,7 @@ beforeEach(() => {
   kept = new Map()
   answer = false
   asked = 0
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => kept.get(key) ?? null,
-    setItem: (key: string, value: string) => kept.set(key, value),
-    removeItem: (key: string) => kept.delete(key),
-  })
+  vi.stubGlobal('localStorage', memoryStorage(kept))
   vi.stubGlobal('navigator', {
     get userAgent() {
       return agent

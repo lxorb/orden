@@ -8,8 +8,7 @@ const world = vi.hoisted(() => ({
   read: 0,
   newest: 0,
 }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../ai-providers/src/api')>()),
+vi.mock('../../ai-providers/src/api', () => ({
   complete: async () => {
     world.asked++
     await new Promise((resolve) => setTimeout(resolve, 5))

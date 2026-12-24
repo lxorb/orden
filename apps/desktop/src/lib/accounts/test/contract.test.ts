@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { account, AccountOwed, api, ApiError, called, faceUrl, fromServer, heardSettings, turnedDown } from '../src/api'
-import { elapse, memoryStorage } from './fakes'
+import { elapse } from './fakes'
+import { memoryStorage } from '../../../../test/storage'
 
 const HELD = [
   'archivedSpaces',

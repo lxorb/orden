@@ -4,8 +4,7 @@ import { settle } from '../../../../test/effects/settle'
 import AvatarSheet from './AvatarSheet.svelte'
 
 const decoding = vi.hoisted(() => new Map<unknown, (picture: { close: () => void }) => void>())
-vi.mock('../../accounts/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../accounts/src/api', () => ({
   faceMaking: () =>
     Promise.resolve({
       decode: (file: File) => new Promise((done) => decoding.set(file.name, done)),

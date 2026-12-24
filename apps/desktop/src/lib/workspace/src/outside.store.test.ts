@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 type Tell = (news: unknown) => void
 const watching = vi.hoisted(() => ({ roots: [] as string[][], tell: (_news: unknown): void => undefined }))
-vi.mock('../../crate/src/native', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../crate/src/native')>()),
+vi.mock('../../crate/src/native', () => ({
   Channel: class {
     onmessage: unknown = null
   },
@@ -15,15 +14,12 @@ vi.mock('../../crate/src/native', async (importOriginal) => ({
     return Promise.resolve(undefined)
   },
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   invoke: () => Promise.resolve(undefined),
 }))
-const { memoryStorage } = await import('../../../../test/disk')
 const { fakeLocks } = await import('../../../../test/fake-locks')
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { TheWatch, hearOutside, heardNews } = await import('./outside.svelte')
 const { links } = await import('../../link-index/src/api')

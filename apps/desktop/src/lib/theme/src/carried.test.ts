@@ -1,8 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 const files = vi.hoisted(() => new Map<string, string>())
-vi.mock('../../platform/src/api', async (real) => ({
-  ...(await real<object>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args?: { path?: string }) =>
     Promise.resolve(files.get(command === 'read_custom_css' ? 'custom.css' : (args?.path ?? '')) ?? ''),
 }))

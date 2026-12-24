@@ -1,6 +1,6 @@
 import { providePort, syncStore, type SyncWorkspacePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
@@ -9,8 +9,7 @@ const joined = vi.hoisted(() => ({ free: () => undefined }))
 const leaving = vi.hoisted((): { done: () => void } => ({ done: () => undefined }))
 const told = vi.hoisted((): unknown[] => [])
 const FILES = vi.hoisted((): Record<string, string> => ({ parent: '/spaces/Uni/Analysis II/Analysis II.md' }))
-vi.mock('../../launch/src/api', async (original) => ({
-  ...(await original<typeof import('../../launch/src/api')>()),
+vi.mock('../../launch/src/api', () => ({
   startup: { turn: () => Promise.resolve() },
 }))
 vi.mock('../../sync-client/src/api', () => ({

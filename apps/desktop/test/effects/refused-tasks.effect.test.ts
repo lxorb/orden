@@ -7,8 +7,7 @@ import Window from '../../src/lib/quick-add/src/Window.svelte'
 import { elapse, settle } from './settle'
 
 const invoked = vi.hoisted((): string[] => [])
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: (command: string) => {
     invoked.push(command)
     return Promise.resolve(undefined)

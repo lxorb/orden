@@ -6,8 +6,7 @@ const world = vi.hoisted(() => ({
   read: [] as string[],
   revoked: [] as string[],
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   assetPath: (url: string) =>
     /^(asset:\/\/|https?:\/\/asset\.)localhost\//.test(url)
       ? decodeURIComponent(url.split('localhost/')[1] ?? '')

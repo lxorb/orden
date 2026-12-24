@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const sent = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
 const answers = vi.hoisted(() => [] as (string | null)[])
 const asked = vi.hoisted(() => ({ count: 0 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args?: Record<string, unknown>) => {
     sent.push({ command, args: args ?? {} })
@@ -19,8 +18,6 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { hiddenTabs } = await import('./hidden-tabs.svelte')
 const { pages } = await import('../../web-tab/src/pages.svelte')
 const { agentMarks } = await import('./agent-marks.svelte')

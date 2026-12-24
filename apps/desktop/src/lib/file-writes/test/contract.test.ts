@@ -7,12 +7,8 @@ const told = vi.hoisted(() => [] as string[])
 const asked = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
 const answers = vi.hoisted(() => new Map<string, string>())
 vi.mock('../../platform/src/api', async () => ({
-  folderOf: (path: string) => path.slice(0, path.lastIndexOf('/')),
-  foldedPath: (await import('node:path')).posix.normalize,
   look: (path: string) => Promise.resolve({ kind: 'text', text: disk.get(path) }),
-  saidElsewhere: () => undefined,
   writeNoteOver: (path: string, words: string) => Promise.resolve(void disk.set(path, words)),
-  joinPath: (folder: string, name: string) => `${folder}/${name}`,
   onDisk: (path: string) => Promise.resolve(disk.has(path)),
   invoke: (command: string, args: Record<string, unknown>) => {
     asked.push({ command, args })
@@ -23,12 +19,6 @@ vi.mock('../../platform/src/api', async () => ({
   writeNoteNew: (path: string, _words: string, taken?: string) =>
     Promise.resolve(taken === 'refuse' && disk.has(path) ? null : (answers.get(path) ?? path)),
   writeBytesOver: (_send: unknown, path: string) => Promise.resolve(void disk.set(path, 'bytes')),
-  landedAt: (fresh: string, landed: unknown) => {
-    if (typeof landed !== 'string') throw new Error(`${fresh} was not said to be made`)
-    return `${fresh.slice(0, fresh.lastIndexOf('/'))}/${landed}`
-  },
-  oneWriteAt: <T>(_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<T>) =>
-    run({ write: (work) => work() }),
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
@@ -37,7 +27,6 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 vi.mock('../../documents/src/api', () => ({
-  unixLines: (words: string) => words,
   wroteHere: (path: string) => told.push(`across ${path}`),
 }))
 const {

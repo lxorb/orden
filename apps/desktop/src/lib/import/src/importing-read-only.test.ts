@@ -1,7 +1,5 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const THEIRS = { id: 'theirs', name: 'Theirs', root: '/theirs' }
@@ -24,15 +22,8 @@ vi.mock('../../workspace/src/api', () => ({
     openBlank: (name: string, doc: string, home: string | null) => {
       opened.push([name, doc, home])
     },
-    loadTree: () => Promise.resolve(),
     get activeSpace() {
       return held.active
-    },
-    tree: {
-      name: 'Theirs',
-      path: '/theirs',
-      is_dir: true,
-      children: [{ name: 'Plans', path: '/theirs/Plans', is_dir: true, children: [] }],
     },
   },
   storeBeside: (_: ArrayBuffer, notePath: string, name: string) => {
@@ -42,8 +33,7 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const failed = vi.hoisted((): string[] => [])
 const offered: string[] = []
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+vi.mock('../../ui-kit/src/api', () => ({
   busy: { failed: (said: string) => failed.push(said) },
   prompt: {
     find: (asked: { options: { id: string }[] }) => {

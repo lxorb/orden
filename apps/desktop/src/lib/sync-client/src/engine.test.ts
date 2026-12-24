@@ -35,8 +35,7 @@ import { bytesOf, testWorld, through } from '../test/test-world'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
 
 const onDisk = vi.hoisted(() => vi.fn<() => Promise<unknown[]>>(() => Promise.resolve([])))
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   scanSpace: onDisk,
 }))
 const told = vi.hoisted(() => vi.fn())

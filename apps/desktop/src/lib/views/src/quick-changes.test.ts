@@ -2,8 +2,7 @@ import { readBase } from '@orden/bases'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const disk = { text: '', refuses: false, turn: Promise.resolve() }
-vi.mock('../../workspace/src/api', async (original) => ({
-  ...(await original<typeof import('../../workspace/src/api')>()),
+vi.mock('../../workspace/src/api', () => ({
   noteText: () => Promise.resolve(disk.text),
   replaceInNotes: async (_ws: unknown, [change]: { make: (now: string) => string | null }[]) => {
     await disk.turn

@@ -1,6 +1,5 @@
 import type { Entry } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { stands, withLook } from '../../../../test/look'
 
 const { told, disk, listed, reads, scanned } = vi.hoisted(() => ({
@@ -10,8 +9,7 @@ const { told, disk, listed, reads, scanned } = vi.hoisted(() => ({
   disk: new Map<string, string>(),
   scanned: { notes: [] as string[], files: [] as string[] },
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', async () => ({
   invoke: withLook(async (command: string, args: Record<'from' | 'to' | 'path' | 'root' | 'content', string>) => {
     if (command === 'scan_links') {
       const { scanNote } = await import('@orden/scan/note')
@@ -34,8 +32,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     told.push(`${command} ${args.from} -> ${args.to}`)
   }),
 }))
-vi.mock('../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../file-writes/src/api')>()),
+vi.mock('../../file-writes/src/api', () => ({
   copyPath: async (from: string, to: string) => {
     if (from.includes('Locked')) throw new Error('denied')
     for (const [path, text] of [...disk]) {
@@ -45,7 +42,6 @@ vi.mock('../../file-writes/src/api', async (original) => ({
   },
   writeBytes: async () => undefined,
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { serveWorkspace } = await import('./services')
 serveWorkspace({
   rowsCopied: () =>

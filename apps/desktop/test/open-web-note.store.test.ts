@@ -4,13 +4,12 @@ import { changeOf } from '@orden/scan/search/replace'
 import { writeShortcut } from '@orden/scan/shortcut'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { withLook } from './look'
-const { Disk, memoryStorage } = await import('./disk')
+const { Disk } = await import('./disk')
 const disk = new Disk()
 const ROOT = '/space'
 const LINK = `${ROOT}/Site.url`
 let rows: { label: string; run: () => void }[] = []
-vi.mock('../src/lib/ui-kit/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/ui-kit/src/api')>()),
+vi.mock('../src/lib/ui-kit/src/api', () => ({
   menu: { replace: (made: typeof rows) => (rows = made) },
 }))
 providePort('backend.web', {
@@ -20,7 +19,6 @@ providePort('backend.web', {
       : (disk.invoke(command, args) as Promise<T>),
   ),
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 await import('../src/lib/features')

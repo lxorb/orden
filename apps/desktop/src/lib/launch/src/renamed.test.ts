@@ -1,14 +1,10 @@
-import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { expect, test, vi } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
-await import('./renamed.svelte')
 async function launched() {
   vi.resetModules()
   const { renamed } = await import('./renamed.svelte')
   return renamed
 }
-beforeEach(() => localStorage.clear())
 test('is said to an install an earlier version wrote settings into', async () => {
   localStorage.setItem('orden:theme', 'dark')
   expect((await launched()).showing).toBe(true)

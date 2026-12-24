@@ -3,8 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
 const gate = { on: false }
-vi.mock('../../gates/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   explorerOn: () => gate.on,
 }))
 const { workspace } = await import('../../workspace/src/api')

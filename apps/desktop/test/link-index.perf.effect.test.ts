@@ -7,8 +7,7 @@ const ROOT = '/space'
 const at = (path: string) => `${ROOT}/${path}`
 let notes: Record<string, string> = {}
 let files: string[] = []
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   invoke: withLook((command: string, args?: { path?: string; content?: string }) => {
     const path = args?.path?.slice(ROOT.length + 1) ?? ''
     if (command === 'scan_links')
@@ -24,7 +23,7 @@ vi.mock('@orden/editor', async (importOriginal) => {
     compared += args[0].files.length
     return real.resolveFile(...args)
   }
-  return { ...real, resolveFile }
+  return { resolveFile }
 })
 let folds = 0
 vi.mock('@orden/markdown/links', async (importOriginal) => {
@@ -33,7 +32,7 @@ vi.mock('@orden/markdown/links', async (importOriginal) => {
     folds++
     return real.foldName(name)
   }
-  return { ...real, foldName }
+  return { foldName }
 })
 const { links } = await import('../src/lib/link-index/src/api')
 const { startup } = await import('../src/lib/launch/src/api')

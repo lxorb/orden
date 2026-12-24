@@ -1,7 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 await import('../../features')
 await (await import('@orden/contracts')).commandRowsLoaded()

@@ -1,7 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, following: null } }))
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const Sidebar = (await import('./Sidebar.svelte')).default

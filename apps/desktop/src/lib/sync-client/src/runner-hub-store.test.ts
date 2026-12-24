@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SyncSignIn } from '@orden/contracts'
-import { memoryStorage } from '../../../../test/disk'
 import { crate, crateStore, deviceOfStore } from './memory-crate'
 import { entryRow, spaceRow } from '../test/sim-device'
 import { locksOf } from '../test/window-pair'
@@ -19,7 +18,6 @@ vi.mock('./app-world', async () => {
   }
 })
 crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('BroadcastChannel', undefined)
 const settle = (ms = 50) => new Promise((done) => setTimeout(done, ms))
 async function aWindow() {
@@ -38,8 +36,7 @@ function signIn(one: Window) {
   void one.runner.start()
 }
 const wrong = () => crate.log.filter((line) => line.startsWith('WRONG'))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 vi.mock('./watching', () => ({
@@ -49,8 +46,7 @@ vi.mock('./watching', () => ({
     caughtUp: () => undefined,
   }),
 }))
-vi.mock('../../platform/src/backoff', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/backoff')>()),
+vi.mock('../../platform/src/backoff', () => ({
   pollDelay: () => 400,
 }))
 async function storeHere(id: string) {

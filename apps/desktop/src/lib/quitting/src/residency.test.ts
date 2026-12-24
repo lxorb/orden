@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const disk = memoryStorage()
 vi.stubGlobal('localStorage', disk)
@@ -9,8 +9,7 @@ const host = vi.hoisted(() => ({
   calls: [] as { on: unknown }[],
   kept: [] as boolean[],
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   platform: () => 'windows',
   invoke: (command: string, args: { on?: unknown }) => {
@@ -18,8 +17,7 @@ vi.mock('../../platform/src/api', async (original) => ({
     return Promise.resolve(true)
   },
 }))
-vi.mock('../../parting/src/api', async (original) => ({
-  ...(await original<typeof import('../../parting/src/api')>()),
+vi.mock('../../parting/src/api', () => ({
   keptInTray: (hide: unknown) => host.kept.push(hide !== null),
 }))
 async function started(stored: string | null) {

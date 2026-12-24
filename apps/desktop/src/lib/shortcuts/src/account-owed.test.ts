@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const world = vi.hoisted(() => ({
   saved: [] as unknown[],
@@ -11,8 +10,7 @@ const world = vi.hoisted(() => ({
   leaving: [] as (() => void)[],
   unowned: [] as (() => void)[],
 }))
-vi.mock('../../accounts/src/account.svelte', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/account.svelte')>()),
+vi.mock('../../accounts/src/account.svelte', () => ({
   account: {
     get user() {
       return world.user
@@ -33,7 +31,6 @@ vi.mock('../../accounts/src/account.svelte', async (importOriginal) => ({
 vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
   return {
-    ...original,
     api: {
       saveSettings: (_token: string, patch: unknown) => {
         world.saved.push(patch)
@@ -43,7 +40,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
     },
   }
 })
-vi.stubGlobal('localStorage', memoryStorage())
 function signedOut() {
   for (const clear of world.leaving) clear()
   world.user = null

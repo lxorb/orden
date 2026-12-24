@@ -3,10 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { warmWindow } from './warm-window'
 import { settle } from './settle'
 
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: false,
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
 vi.mock('../../src/lib/start', () => ({ start: () => () => undefined }))

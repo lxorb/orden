@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 
 const held = vi.hoisted(() => ({ user: { id: 'a', availability: 'away' }, chosen: [] as string[] }))
-vi.mock('../../accounts/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: {
     get user() {
       return held.user

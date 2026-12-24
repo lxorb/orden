@@ -60,12 +60,6 @@ describe('the layouts kept under a name', () => {
     window.dispatchEvent(Object.assign(new Event('storage'), { key: KEY }))
   }
   beforeEach(() => {
-    const store = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => void store.set(key, value),
-      removeItem: (key: string) => void store.delete(key),
-    })
     vi.stubGlobal('window', new EventTarget())
   })
   afterEach(() => vi.unstubAllGlobals())

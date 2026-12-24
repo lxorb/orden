@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const world = vi.hoisted(() => ({
   disk: new Map<string, string>(),
   remote: [] as Record<string, unknown>[],
@@ -31,7 +29,6 @@ vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   isDesktop: true,
   platform: () => 'linux',
-  joinPath: (...parts: string[]) => parts.join('/'),
   invoke: (command: string, args: { root?: string; path?: string }) => {
     if (command === 'read_tree') {
       const root = args.root ?? ''

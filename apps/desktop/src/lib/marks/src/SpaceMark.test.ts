@@ -5,7 +5,6 @@ const icons: Record<string, string | null> = {}
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     iconFor: (id: string) => icons[id] ?? null,
-    tintFor: () => null,
   },
 }))
 const { iconLibrary } = await import('../../glyphs/src/api')

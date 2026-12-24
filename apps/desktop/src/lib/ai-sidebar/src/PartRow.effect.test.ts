@@ -1,7 +1,6 @@
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { draw } from '../test/stage.svelte'
 
-vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 const PartRow = (await import('./PartRow.svelte')).default
 test('a tool from another server is named by its own name beside its server, never as Orden’s (#2227)', () => {
   const row = (verb: string) => {

@@ -3,8 +3,7 @@ import { expect, test, vi } from 'vitest'
 vi.mock('../../workspace/src/api', () => ({
   workspace: { spaces: [{ id: 'notes', name: 'Notes', root: '/s/Notes' }] },
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   readText: async (path: string) =>
     path.endsWith('Bugs.base')
       ? `filters:
@@ -29,7 +28,6 @@ vi.mock('../../rows/src/rows.svelte', () => ({
     of: () => [],
   },
 }))
-vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 const { basesAre, idsLeftOut } = await import('./running')
 basesAre(['/s/Notes/Bugs.base', '/s/Notes/Reading.base'])
 const copied = async (path: string, text: string) => (await idsLeftOut(path))?.(path, text) ?? null

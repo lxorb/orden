@@ -5,7 +5,7 @@ import { endLife, firstStart } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const PLAN = '/spaces/Work/Plan.md'
 const FOOD = '/spaces/Home/Food.md'
 async function run() {

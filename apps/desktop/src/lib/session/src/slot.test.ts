@@ -1,12 +1,11 @@
 import { describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { loadSessionsLeft } from './api'
 import { FIRST_SESSION, sessionOf, slotOf, takeSlot } from './slot'
 
 let beside = 0
 let living: number[] = []
-vi.mock('../../platform/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   windowNumber: () => beside,
   livingWindows: () => Promise.resolve(living),
 }))

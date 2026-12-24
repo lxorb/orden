@@ -2,7 +2,6 @@ import '../../sync-ports'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('./Diverged.svelte', () => ({ default: () => undefined }))
 const { workspace } = await import('../../workspace/src/api')
 const { unlocks } = await import('../../protect/src/unlocked.svelte')
 const { asking } = await import('./asking.svelte')

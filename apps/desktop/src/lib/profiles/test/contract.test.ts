@@ -15,8 +15,7 @@ const said = [
   { id: 'u3' },
 ]
 const signedIn: { me: string | null } = vi.hoisted(() => ({ me: 'token' }))
-vi.mock('../../accounts/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../accounts/src/api', () => ({
   account: {
     get me() {
       return signedIn.me

@@ -1,12 +1,11 @@
 import '../src/lib/sync-ports'
 import { providePort } from '@orden/contracts'
-import { beforeEach, expect, test, vi } from 'vitest'
-const { Disk, memoryStorage } = await import('./disk')
+import { beforeEach, expect, test } from 'vitest'
+const { Disk } = await import('./disk')
 const disk = { current: new Disk() as InstanceType<typeof Disk> | null }
 providePort('backend.web', {
   invoke: <T>(command: string, args?: Record<string, unknown>) => disk.current?.invoke(command, args) as Promise<T>,
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { links } = await import('../src/lib/link-index/src/api')

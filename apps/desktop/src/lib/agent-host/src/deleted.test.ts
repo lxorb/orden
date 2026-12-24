@@ -5,8 +5,6 @@ import type { TrashItem } from '../../trash/src/api'
 import { SpaceRoles } from '../../../../test/roles'
 import { serveSyncStore } from '../../../../test/sync-store'
 
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const restored: string[] = []
 const items: TrashItem[] = []
 vi.mock('../../trash/src/api', () => ({
@@ -21,12 +19,10 @@ vi.mock('../../trash/src/api', () => ({
 vi.mock('../../workspace/src/api', () => ({
   workspace: { spaces: [{ root: '/s/Work', name: 'Work' }] },
 }))
-vi.mock('../../agent-verbs/src/api', async (original) => ({
-  ...(await original<typeof import('../../agent-verbs/src/api')>()),
+vi.mock('../../agent-verbs/src/api', () => ({
   permitted: async () => undefined,
 }))
-vi.mock('../../reader-verbs/src/api', async (original) => ({
-  ...(await original<typeof import('../../reader-verbs/src/api')>()),
+vi.mock('../../reader-verbs/src/api', () => ({
   reachable: () => [{ root: '/s/Work', name: 'Work' }],
 }))
 serveSyncStore({ remoteIdFor: (root) => (root === '/s/Work' ? 'w1' : null) })

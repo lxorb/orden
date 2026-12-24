@@ -1,7 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { providePort, type SyncFileOp, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 const readOnly = new SpaceRoles()
@@ -30,12 +29,10 @@ function onlyTrashed(): Entry {
 }
 let counter = 0
 const calls: string[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args?: Record<string, unknown>) => answered(command, args)),
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   isNative: true,
   invoke: (command: string, args?: Record<string, unknown>) => answered(command, args),
@@ -144,7 +141,6 @@ function goes(kind: string, id: string) {
   remote.notes = remote.notes.filter((one) => one.within !== id)
 }
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
   api: {
     ...(await importOriginal<typeof import('../../accounts/src/api')>()).api,
     trash: async (_token: string, after?: string) => listed(after),
@@ -176,7 +172,6 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
     signOut: async () => ({ ok: true }),
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { account } = await import('../../accounts/src/api')
 type RemoteSpace = import('../../accounts/src/api').RemoteSpace

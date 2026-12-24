@@ -1,12 +1,11 @@
 import '../../no-workspace-ports'
 import { providePort, workspaceView } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { Disk, memoryStorage } from '../../../../test/disk'
+import { Disk } from '../../../../test/disk'
 
 const PATH = '/s/Plan.md'
 const theirs = vi.hoisted(() => ({ version: 1, words: '' }))
 const d = new Disk()
-vi.stubGlobal('localStorage', memoryStorage())
 providePort('backend.web', {
   invoke: async <T>(command: string, args?: Record<string, unknown>) =>
     (command === 'list_snapshots' ? [] : await d.invoke(command, args)) as T,
@@ -26,12 +25,9 @@ const said = async () => ({
 vi.mock('../../accounts/src/api', async (original) => {
   const real = await original<typeof import('../../accounts/src/api')>()
   return {
-    ...real,
     api: {
-      ...real.api,
       changes: async () => ({ notes: [await said()], cursor: theirs.version, more: false }),
       readNote: async () => ({ note: await said(), content: theirs.words }),
-      saidAs: () => Promise.reject(new Error('no such version')),
       createNote: async (_token: string, _spaceId: string, path: string, content: string) => ({
         note: { ...(await said()), id: path, path, version: 1, hash: await sha256(content) },
       }),

@@ -6,8 +6,7 @@ const world = vi.hoisted(() => ({
   installed: true,
   notUpdated: null as { refused: boolean; command: string | null; reason: string } | null,
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   isNative: true,
   invoke: (command: string, args?: unknown) => {

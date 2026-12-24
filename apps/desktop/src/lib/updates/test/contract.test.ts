@@ -5,8 +5,7 @@ import { asChannel, install } from '../src/api'
 import { newsByHand, newsOf } from '../src/news'
 
 const asked = vi.hoisted(() => vi.fn(() => Promise.resolve(true)))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: asked,
 }))
 

@@ -1,7 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
 const held = vi.hoisted(() => ({
@@ -13,8 +12,8 @@ const held = vi.hoisted(() => ({
   gate: null as Promise<void> | null,
   asked: [] as string[],
 }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
       held.asked.push(command)
       const stops = held.count++ === held.stopAt || held.stopOn === command
@@ -31,7 +30,6 @@ vi.mock('../../platform/src/tauri', (original) =>
     }),
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: '' })
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 const ONE = '/spaces/One'

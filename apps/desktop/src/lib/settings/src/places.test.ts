@@ -1,7 +1,6 @@
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { registerSettingsPart } from '@orden/contracts'
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { places } = await import('./places')
 const { preferences } = await import('./preferences')
 const { sections } = await (await import('./api')).settingsSections()

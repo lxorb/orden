@@ -1,18 +1,10 @@
-import { withLook } from '../look'
+import { disk, machine } from '../machine'
 import '../../src/lib/sync-ports'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Held } from '../../src/lib/sync-client/src/asking.svelte'
 
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  platform: () => 'windows',
-  invoke: withLook((command: string, args?: Record<string, unknown>) =>
-    Promise.resolve(command === 'read_note' ? `# ${String(args?.path)}` : undefined),
-  ),
-}))
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ platform: () => 'windows' }))
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { asking, QUIET } = await import('../../src/lib/sync-client/src/asking.svelte')
@@ -35,7 +27,10 @@ const button = (at: number) => [...document.querySelectorAll<HTMLButtonElement>(
 const tap = (one: Element | null | undefined) =>
   one?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
 beforeEach(async () => {
-  for (const id of ['Plan', 'Trip', 'Other']) await workspace.open(`/space/${id}.md`)
+  for (const id of ['Plan', 'Trip', 'Other']) {
+    disk.files.set(`/space/${id}.md`, `# ${id}`)
+    await workspace.open(`/space/${id}.md`)
+  }
   inFront('Other')
   fake = connectFake([held('Plan'), held('Trip')])
   flushSync()

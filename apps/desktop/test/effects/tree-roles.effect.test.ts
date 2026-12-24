@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
 
-vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { pane } = await import('../../src/lib/panes/src/api')
 const Tree = (await import('../../src/lib/sidebar/src/Tree.svelte')).default
@@ -65,7 +65,8 @@ test('a note inside another is one level deeper, and counted among its own', asy
   expect([said(PLAN, 'aria-posinset'), said(PLAN, 'aria-setsize')]).toEqual(['2', '2'])
 })
 test('a folder shut says so, and a row picked says it is selected', () => {
-  if (workspace.isExpanded(FIELD)) workspace.toggleFolder(FIELD)
+  if (!workspace.isExpanded(FIELD)) workspace.toggleFolder(FIELD)
+  workspace.toggleFolder(FIELD)
   flushSync()
   expect(said(FIELD, 'aria-expanded')).toBe('false')
   expect(said(PLAN, 'aria-expanded')).toBeNull()
