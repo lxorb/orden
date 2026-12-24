@@ -72,9 +72,9 @@ function under(root: string, was: string, at: string): Dug {
   }
   return dug
 }
-function dugOut(named: string): void {
+function dugOut(named: string, away: string | undefined): void {
   const known = histories.now
-  const twin = (name: string) => name === named || (known[named] !== undefined && known[name] === known[named])
+  const twin = (name: string) => known[name] === away && (away !== undefined || name === named)
   const others = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([name]) => !twin(name)))
   buried.change(others)
   histories.change(others)
@@ -99,7 +99,7 @@ export async function unburied(
   lock({ ...near.came, ...landing(at, Object.entries(ways)) })
   for (const [from, to] of near.versions) await rehome(from, to)
   const home = away === undefined || (await rehome(away, pathOf(root, at)))
-  if (named !== null && !only && home) dugOut(named)
+  if (named !== null && !only && home) dugOut(named, away)
 }
 export function moveSpace(from: string, to: string): void {
   const moved = <T>(record: Record<string, T>) =>
