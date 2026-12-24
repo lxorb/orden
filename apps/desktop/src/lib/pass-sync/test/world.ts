@@ -14,6 +14,7 @@ export interface Person {
   id: string
   token: string
   passwords: string[]
+  recoveries: string[]
 }
 export interface Landing {
   n: number
@@ -321,6 +322,11 @@ export class Window {
     await sync.refresh()
     await sync.refresh()
     if (sync.state === 'synced') this.device.knows = Math.max(this.device.knows, from)
+  }
+  async adopted(): Promise<void> {
+    for (const password of this.pass.conflict ? this.device.person.passwords : []) {
+      if (await this.pass.adoptAccountPass(password)) return
+    }
   }
   async unlock(): Promise<string | null> {
     if (this.pass.state === 'open') return ''

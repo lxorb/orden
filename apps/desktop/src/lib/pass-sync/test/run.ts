@@ -27,6 +27,7 @@ interface Ended {
   tokens: Set<string>
   items: Set<string>
   why: string
+  sure: boolean
 }
 type Work = (at: Window, chance: Chance, run: Run) => Promise<unknown>
 const FIELDS = ['username', 'password', 'note'] as const
@@ -54,7 +55,8 @@ export function tokensOf({ content, attachments }: Pick<Envelope, 'content' | 'a
   return [title, username, password, note, ...attachments.map((one) => one.name)].filter((one) => /^[tf]\d+$/.test(one))
 }
 function itemOf(at: Window, chance: Chance): Item {
-  const item = chance.pick(at.pass.items)
+  const newest = [...at.pass.items].sort((a, b) => b.modified - a.modified).slice(0, 1)
+  const item = chance.pick(chance.chance(0.4) ? newest : at.pass.items)
   if (!item) throw new Error('nothing there')
   at.touched.push(`item ${item.id.slice(0, 4)}`)
   return item
@@ -186,6 +188,47 @@ const WORK = {
     at.pass.lock()
     return Promise.resolve()
   },
+  newRecovery: async (at) => {
+    const { passwords, recoveries } = at.device.person
+    for (const one of passwords) {
+      const code = await at.pass.newRecovery(one)
+      if (code !== null) return recoveries.unshift(code)
+    }
+    return null
+  },
+  recover: async (at, chance, run) => {
+    const { passwords, recoveries } = at.device.person
+    at.pass.lock()
+    for (const recovery of recoveries) {
+      if (!(await at.pass.unlock({ recovery }))) continue
+      const next = `recovered ${String(run.world.n)}.${String(chance.int(1000))}`
+      passwords.unshift(next)
+      await at.pass.changePassword('', next)
+      return
+    }
+  },
+  importItems: async (at, chance, run) => {
+    const into = chance.chance(0.5) ? 'new' : vaultOf(at, chance, ['owner', 'manager']).id
+    const tokens = [run.token(at.device), run.token(at.device)]
+    const items = tokens.map((one) => ({
+      content: { ...blank('login'), title: one.token },
+      created: null,
+      modified: null,
+      pinned: false,
+      trashed: false,
+      folder: chance.chance(0.5) ? 'Brought/Here' : null,
+    }))
+    await at.pass.importItems({ vaults: [{ name: 'Brought', items }], skipped: [] }, into)
+    for (const one of tokens) {
+      const item = at.pass.items.find((it) => it.content.title === one.token)
+      Object.assign(one, { kept: true, vault: item?.vault ?? null, item: item?.id ?? null })
+    }
+  },
+  ownPass: async (at, _chance, run) => {
+    if (run.world.devices.length > 5) return
+    await run.withOwnPass(at.device.person)
+  },
+  adopt: (at) => at.adopted(),
   sync: (at) => at.synced(),
   offline: (at) => Promise.resolve((at.device.online = !at.device.online)),
   losing: (at, chance) => Promise.resolve((at.device.losing = at.device.losing ? 0 : chance.next() / 3)),
@@ -258,16 +301,35 @@ export class Run {
       device,
       knew: device.knows,
       why,
+      sure: false,
       tokens: new Set(items.flatMap(tokensOf)),
       items: new Set(items.map((item) => item.id)),
     }
     this.ended.push(one)
     try {
       await run()
+      one.sure = true
     } catch (error) {
       if (!(error instanceof Dead)) this.ended.splice(this.ended.indexOf(one), 1)
       throw error
     }
+  }
+  async withOwnPass(person: Person): Promise<void> {
+    const { devices } = this.world
+    const count = devices.filter((one) => one.person === person).length
+    const device = new Device(`${person.email.split('@')[0] ?? ''}${String(count + 1)}`, person)
+    device.online = false
+    const window = await device.open()
+    await window.run(async () => {
+      await window.pass.setup(person.passwords[0] ?? '')
+      const token = this.token(device)
+      const { id, vault } = await window.pass.create(window.pass.vaultForNew(), {
+        ...blank('login'),
+        title: token.token,
+      })
+      Object.assign(token, { kept: true, vault, item: id })
+    })
+    devices.push(device)
   }
   async start(devices: readonly number[]): Promise<void> {
     for (const [index, count] of devices.entries()) {
@@ -279,7 +341,7 @@ export class Run {
         this.world.devices.push(device)
         const window = await device.open()
         await window.run(() => window.synced())
-        if (at === 0) await window.run(() => window.pass.setup(person.passwords[0] ?? ''))
+        if (at === 0) person.recoveries.push(await window.run(() => window.pass.setup(person.passwords[0] ?? '')))
         else if ((await window.run(() => window.unlock())) === null) throw new Error('the second device did not open')
         await window.run(() => window.synced())
       }
@@ -378,6 +440,7 @@ export class Run {
       for (const at of all) {
         await at.run(async () => {
           await at.synced()
+          await at.adopted()
           if ((await at.unlock()) === null) throw new Error(`${at.device.name}: no password opens it`)
           await at.synced()
           await at.pass.catchUp()

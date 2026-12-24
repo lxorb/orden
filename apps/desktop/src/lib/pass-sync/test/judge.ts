@@ -10,6 +10,7 @@ interface Shown {
   vaults: string
   keys: Map<string, Uint8Array<ArrayBuffer>>
   opened: Opened
+  keyring: string
 }
 async function shownOn(at: Window): Promise<Shown> {
   const { rows, local, deviceRows } = at.graph
@@ -41,6 +42,7 @@ async function shownOn(at: Window): Promise<Shown> {
     vaults,
     keys: new Map([...held.vaults].map(([id, box]) => [id, box.key])),
     opened: held.opened,
+    keyring: JSON.stringify((await local.readKeyring())?.keyring),
   }
 }
 const brief = (all: readonly string[]) =>
@@ -113,6 +115,17 @@ export async function judged(run: Run): Promise<string[]> {
       .join(' ')
     faults.push(`lost ${token} of ${device.name}, written at ${String(n)}, landed ${where || 'nowhere'}`)
   }
+  for (const end of ended.filter((one) => one.sure && ['remove', 'emptyTrash'].includes(one.why))) {
+    const isOthers = (id: string) =>
+      world.landings.some(
+        (it) => it.id === id && (it.members.length > 1 || (it.device !== end.device.name && it.n > end.knew)),
+      )
+    const back = (one: Shown) => one.places.find((it) => !it.shared && end.items.has(it.id) && !isOthers(it.id))
+    for (const one of shown.filter((it) => it.at.device.person === end.device.person)) {
+      const place = back(one)
+      if (place) faults.push(`${one.at.device.name} has ${place.id.slice(0, 4)} back, which ${end.device.name} deleted`)
+    }
+  }
   for (const one of shown) {
     const own = one.places.filter((place) => !place.shared)
     const ids = own.map((place) => place.id)
@@ -133,6 +146,7 @@ export async function judged(run: Run): Promise<string[]> {
       if (two === one) break
       const same = two.at.device.person === one.at.device.person
       const pair = `${two.at.device.name} and ${one.at.device.name}`
+      if (same && two.keyring !== one.keyring) faults.push(`${pair} differ in the keyring`)
       if (same && two.vaults !== one.vaults) faults.push(`${pair} differ in vaults:\n${two.vaults}\n--\n${one.vaults}`)
       for (const vault of two.keys.keys()) {
         if (!one.keys.has(vault)) continue

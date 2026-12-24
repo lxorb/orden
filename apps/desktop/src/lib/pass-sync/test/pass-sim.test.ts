@@ -19,7 +19,11 @@ async function ran(seed: number, plan: readonly Step[]): Promise<{ faults: strin
   const env = testEnv()
   const people: Person[] = []
   for (const name of ['ada', 'ben', 'cleo']) {
-    people.push({ ...(await person(env, `${name}@example.com`)), passwords: [`the password of ${name}`] })
+    people.push({
+      ...(await person(env, `${name}@example.com`)),
+      passwords: [`the password of ${name}`],
+      recoveries: [],
+    })
   }
   const run = new Run(env, people, seed)
   await run.start(seed % 3 === 0 ? [3] : [2, 1, 1])
