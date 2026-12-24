@@ -141,9 +141,11 @@ mod asked_to_end {
             writeln!(input, "go").and_then(|()| input.flush()).expect("told");
         }
         fn sent(&self, signals: &[libc::c_int]) {
-            let kills: String = signals.iter().map(|one| format!("kill -{one} $0; ")).collect();
             let id = self.child.id().to_string();
-            assert!(Command::new("sh").args(["-c", &kills, &id]).status().expect("sh").success());
+            let mut kills = Command::new("sh");
+            kills.args(["-c", r#"for one; do kill -"$one" "$0"; done"#, &id]);
+            kills.args(signals.iter().map(ToString::to_string));
+            assert!(kills.status().expect("sh").success());
         }
         fn ended(self, within: Duration) -> ExitStatus {
             let id = self.child.id();

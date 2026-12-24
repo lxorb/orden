@@ -113,12 +113,12 @@ mod here {
     use std::sync::OnceLock;
 
     use super::{room_bytes, written, MOST_FRAMES};
-    use crate::crashes::stacks::{place_of, trace_into};
+    use crate::crashes::stacks::{handled, place_of, trace_into};
 
     const SIGNALS: [c_int; 6] =
         [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT, libc::SIGTRAP];
     static PATH: OnceLock<CString> = OnceLock::new();
-    static BEFORE: OnceLock<Vec<(c_int, libc::sigaction)>> = OnceLock::new();
+    static BEFORE: OnceLock<[(c_int, libc::sigaction); 6]> = OnceLock::new();
     static OWN: OnceLock<usize> = OnceLock::new();
     pub fn install(stub: &Path) {
         use std::os::unix::ffi::OsStrExt as _;
@@ -127,20 +127,9 @@ mod here {
         };
         let _ = PATH.set(path);
         let _ = OWN.set(place_of(install as fn(&Path) as usize).base);
+        let handler = caught as extern "C" fn(c_int, *mut libc::siginfo_t, *mut c_void) as usize;
         let _ = BEFORE.get_or_init(|| {
-            SIGNALS
-                .iter()
-                .map(|signal| unsafe {
-                    let mut action: libc::sigaction = std::mem::zeroed();
-                    action.sa_sigaction =
-                        caught as extern "C" fn(c_int, *mut libc::siginfo_t, *mut c_void) as usize;
-                    action.sa_flags = libc::SA_SIGINFO;
-                    libc::sigemptyset(&raw mut action.sa_mask);
-                    let mut before: libc::sigaction = std::mem::zeroed();
-                    libc::sigaction(*signal, &raw const action, &raw mut before);
-                    (*signal, before)
-                })
-                .collect()
+            SIGNALS.map(|signal| (signal, handled(signal, handler, libc::SA_SIGINFO)))
         });
     }
     const ENDING: [c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
@@ -163,13 +152,7 @@ mod here {
             }
         });
         for signal in &heard {
-            unsafe {
-                let mut action: libc::sigaction = std::mem::zeroed();
-                action.sa_sigaction = asked as extern "C" fn(c_int) as usize;
-                action.sa_flags = libc::SA_RESTART;
-                libc::sigemptyset(&raw mut action.sa_mask);
-                libc::sigaction(*signal, &raw const action, std::ptr::null_mut());
-            }
+            handled(*signal, asked as extern "C" fn(c_int) as usize, libc::SA_RESTART);
         }
         heard
     }

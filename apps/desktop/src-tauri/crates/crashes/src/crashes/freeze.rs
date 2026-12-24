@@ -9,7 +9,6 @@ const REWRITTEN: Duration = Duration::from_secs(5);
 const WALK: Duration = Duration::from_secs(5);
 pub struct Freeze {
     report: Report,
-    doing: String,
     spent: Option<Duration>,
     began: Instant,
     written: Instant,
@@ -22,13 +21,8 @@ pub fn began(doing: &str, held: Duration) -> Freeze {
     report.threads =
         stacks::every_thread(WALK).iter().map(|raw| stacks::resolved(raw, raw.main)).collect();
     report::keep(&report, true);
-    Freeze {
-        report,
-        doing: doing.to_owned(),
-        spent: load::cpu(),
-        began: Instant::now(),
-        written: Instant::now(),
-    }
+    let began = Instant::now();
+    Freeze { report, spent: load::cpu(), began, written: began }
 }
 impl Freeze {
     pub fn still(&mut self, held: Duration) {
@@ -55,7 +49,7 @@ impl Freeze {
     fn held(&mut self, held: Duration) {
         let busy = busy(self.spent, load::cpu(), self.began.elapsed());
         self.report.held = Some(millis(held));
-        self.report.summary = summary(&self.doing, held, busy);
+        self.report.summary = summary(self.report.doing.as_deref().unwrap_or_default(), held, busy);
     }
 }
 fn busy(before: Option<Duration>, after: Option<Duration>, over: Duration) -> Option<u64> {

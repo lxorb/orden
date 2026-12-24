@@ -183,12 +183,11 @@ pub fn keep_in(dir: &Path, report: &Report, ongoing: bool) -> Result<(), String>
     }
     Ok(())
 }
-fn writer() -> &'static std::sync::mpsc::Sender<(Report, bool)> {
-    static WRITER: OnceLock<std::sync::mpsc::Sender<(Report, bool)>> = OnceLock::new();
-    WRITER.get_or_init(|| orden_base::lane::lane(|(report, ongoing)| keep_now(&report, ongoing)))
-}
 pub fn keep(report: &Report, ongoing: bool) {
-    let _ = writer().send((report.clone(), ongoing));
+    static WRITER: OnceLock<std::sync::mpsc::Sender<(Report, bool)>> = OnceLock::new();
+    let writer = WRITER
+        .get_or_init(|| orden_base::lane::lane(|(report, ongoing)| keep_now(&report, ongoing)));
+    let _ = writer.send((report.clone(), ongoing));
 }
 pub fn keep_now(report: &Report, ongoing: bool) {
     let Some(facts) = facts() else { return };

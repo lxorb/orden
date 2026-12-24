@@ -33,6 +33,18 @@ extern "C" fn step(context: *mut UnwindContext, held: *mut c_void) -> c_int {
     NO_REASON
 }
 #[allow(unsafe_code)]
+pub fn handled(signal: c_int, handler: usize, flags: c_int) -> libc::sigaction {
+    unsafe {
+        let mut before: libc::sigaction = std::mem::zeroed();
+        let mut action: libc::sigaction = std::mem::zeroed();
+        action.sa_sigaction = handler;
+        action.sa_flags = flags;
+        libc::sigemptyset(&raw mut action.sa_mask);
+        libc::sigaction(signal, &raw const action, &raw mut before);
+        before
+    }
+}
+#[allow(unsafe_code)]
 pub fn trace(ips: &mut [usize]) -> usize {
     let mut gathered = Gathered { ips, len: 0 };
     unsafe {
@@ -41,10 +53,11 @@ pub fn trace(ips: &mut [usize]) -> usize {
     gathered.len
 }
 #[allow(unsafe_code)]
-pub fn place_of(ip: usize, place: &mut Place) {
+pub fn place_of(ip: usize) -> Place {
+    let mut place = Place::new();
     let mut found: libc::Dl_info = unsafe { std::mem::zeroed() };
     if unsafe { libc::dladdr(ip as *const c_void, &raw mut found) } == 0 {
-        return;
+        return place;
     }
     if !found.dli_fname.is_null() {
         let path = unsafe { std::ffi::CStr::from_ptr(found.dli_fname) };
@@ -55,6 +68,7 @@ pub fn place_of(ip: usize, place: &mut Place) {
         let name = unsafe { std::ffi::CStr::from_ptr(found.dli_sname) };
         place.name_symbol(name.to_bytes());
     }
+    place
 }
 #[allow(unsafe_code)]
 fn own_image(base: *mut c_void) -> bool {

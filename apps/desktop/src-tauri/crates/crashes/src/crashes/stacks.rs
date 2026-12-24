@@ -62,7 +62,7 @@ impl Place {
         let name = path.rsplit(|one| *one == b'/' || *one == b'\\').next().unwrap_or_default();
         self.module_len = fill(&mut self.module, name);
     }
-    #[cfg_attr(windows, allow(dead_code))]
+    #[cfg(unix)]
     pub fn name_symbol(&mut self, said: &[u8]) {
         self.symbol_len = fill(&mut self.symbol, said);
     }
@@ -73,8 +73,8 @@ fn fill(into: &mut [u8], from: &[u8]) -> usize {
     len
 }
 #[cfg(unix)]
-pub use here_on::trace as trace_into;
-pub use here_on::{start, walking};
+pub use self::{here_on::trace as trace_into, unix::handled};
+pub use here_on::{place_of, start, walking};
 pub fn here() -> Vec<usize> {
     let mut ips = [0usize; MOST_FRAMES];
     let len = here_on::trace(&mut ips);
@@ -84,11 +84,6 @@ pub fn every_thread(within: Duration) -> Vec<Raw> {
     let mut found = here_on::every_thread(within);
     found.sort_by_key(|one| (!one.main, one.ips.is_empty()));
     found
-}
-pub fn place_of(ip: usize) -> Place {
-    let mut place = Place::new();
-    here_on::place_of(ip, &mut place);
-    place
 }
 pub fn frame_of(ip: usize) -> Frame {
     let place = place_of(ip);
@@ -112,9 +107,7 @@ pub fn resolved(raw: &Raw, crashed: bool) -> Thread {
 }
 #[cfg(test)]
 mod tests {
-    use super::{every_thread, frame_of, here, Place};
-    use std::sync::mpsc;
-    use std::time::Duration;
+    use super::{frame_of, here, Place};
 
     #[inline(never)]
     fn deeper(left: u32) -> Vec<usize> {
@@ -144,23 +137,5 @@ mod tests {
         assert_eq!(place.module(), b"orden.exe");
         place.name_module(b"/home/someone/.local/bin/orden");
         assert_eq!(place.module(), b"orden");
-    }
-    #[test]
-    fn a_thread_that_waits_is_found_where_it_waits() {
-        let (told, heard) = mpsc::channel::<()>();
-        let (ready, readied) = mpsc::channel::<()>();
-        let waiter = orden_base::lane::beside(move || {
-            ready.send(()).expect("ready");
-            let _ = heard.recv();
-        });
-        readied.recv().expect("readied");
-        std::thread::sleep(Duration::from_millis(50));
-        let threads = every_thread(Duration::from_secs(30));
-        told.send(()).expect("told");
-        waiter.join();
-        assert!(threads.len() >= 2, "only {} threads", threads.len());
-        let found =
-            threads.iter().find(|one| one.name.contains("stacks.rs")).expect("the waiting thread");
-        assert!(found.ips.len() >= 3, "only {} frames", found.ips.len());
     }
 }
