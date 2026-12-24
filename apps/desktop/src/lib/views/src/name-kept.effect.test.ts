@@ -20,7 +20,7 @@ test('a name typed into a panel is kept when a press elsewhere closes the panel'
   document.body.append(target)
   const shown = mount(ViewHead, {
     target,
-    props: { kit: kitFor(live, {}, null, false), title: 'T', onadd: () => undefined } as never,
+    props: { kit: kitFor(live, null, false), title: 'T', onadd: () => undefined } as never,
   })
   live.panel = { kind: 'name', column: 'note.status' }
   flushSync()

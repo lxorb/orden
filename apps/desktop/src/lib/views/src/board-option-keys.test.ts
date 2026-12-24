@@ -28,7 +28,7 @@ const base = readBase(
 )
 function kitOf(rows: readonly Row[]) {
   const live = { base, at: 0, view: base.views[0], writtenAt: null, fixed: false, rows }
-  return kitFor(live as unknown as Parameters<typeof kitFor>[0], {}, null, false)
+  return kitFor(live as unknown as Parameters<typeof kitFor>[0], null, false)
 }
 describe('a board grouped by numeric options', () => {
   test('a card dropped in a column writes the number, not the words', () => {
