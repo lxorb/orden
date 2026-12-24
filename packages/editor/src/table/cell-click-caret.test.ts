@@ -45,6 +45,18 @@ test.each([
   written.setEnd(focusNode!, focusOffset)
   expect(written.toString()).toBe(before)
 })
+test('a press beside the cells is a press on the nearest one, and one on the scrollbar is not', () => {
+  const view = noteView('intro‸\n\n| name | note |\n| - | - |\n| one | plain |\n\nend')
+  const beside = view.contentDOM.querySelector<HTMLElement>('.orden-table-scroll')!
+  for (const one of view.contentDOM.querySelectorAll('td')) one.tabIndex = 0
+  cell = view.contentDOM.querySelector<HTMLElement>('td:last-child')!
+  const height = vi.spyOn(beside, 'clientHeight', 'get').mockReturnValue(0)
+  const press = () => beside.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+  expect(press()).toBe(true)
+  height.mockReturnValue(20)
+  expect(press()).toBe(false)
+  expect(document.activeElement).toBe(cell)
+})
 test('a point that something else covers is the nearest place in the cell', () => {
   document.body.append((cell = document.createElement('div')))
   cell.textContent = 'grove valley'

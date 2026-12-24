@@ -210,6 +210,7 @@ export class TableView {
     this.drawing = new CellDrawing(editor, this.pictures, (asked) => this.redraw(asked))
     this.unpressed = embedClicks(this.table)
     this.table.addEventListener('mouseover', this.pointing)
+    this.scroller.addEventListener('mousedown', (event) => this.pressedBeside(event))
     this.render()
   }
   private held(): Span | null {
@@ -716,6 +717,15 @@ export class TableView {
       if (at > y) return row
     }
     return rows - 1
+  }
+  private pressedBeside(event: MouseEvent) {
+    const { target, clientX: x, clientY: y } = event
+    if (!this.editable || event.button !== 0 || event.offsetY >= this.scroller.clientHeight) return
+    if (!(target instanceof Element) || target.closest(CELLS) || controlAt(target)) return
+    event.preventDefault()
+    const beside = this.cells().find((cell) => y < cell.getBoundingClientRect().bottom)
+    const row = beside ? addressOf(beside).row : this.model.rows.length - 1
+    this.focusCell({ row, column: this.columnAt(row, x) }, { x, edge: 'bottom' })
   }
   private followedLink(event: MouseEvent): boolean {
     const target = event.target instanceof Element ? event.target.closest('a, .footnote-ref') : null
