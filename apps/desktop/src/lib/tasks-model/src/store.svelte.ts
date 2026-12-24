@@ -38,11 +38,14 @@ const refused = (what: string) => err(failure('tasks-model', 'invalid', what))
 const stale = (what: string) => err(failure('tasks-model', 'conflict', what))
 const DAYLESS = { startTime: 'startTime needs a start', deadlineTime: 'deadlineTime needs a deadline' } as const
 const RULE = 'repeat is a rule like "every 3 days" or "every! 10 days"'
-interface Moved {
-  readonly was: Todo
-  readonly copy: string
+interface Turn {
+  readonly id: string
   readonly before: InboxFields | null
   readonly after: InboxFields
+}
+interface Moved {
+  readonly was: Todo
+  readonly turns: readonly [Turn, Turn]
 }
 interface Open {
   readonly owner: string | null
@@ -239,28 +242,40 @@ export class TodoStore {
     const now = this.world.now()
     const subtasks = to.subtasks.map((one) => ({ ...one, done: false }))
     const fields = fieldsOf({ ...patch, ...next, done: false, subtasks })
-    const before = records.fieldsOf(was.id)
-    const wrote = await this.wrote(records, was.id, fields, {
-      id: copy,
-      fields: { ...fieldsOf({ ...to, done: true, repeat: null }), kind: KIND, created: now, doneAt: now, gone: false },
-    })
-    if (wrote.ok) {
-      this.moved = [
-        ...this.moved.filter((one) => one.was.id !== was.id),
-        { was, copy, before, after: { ...before, ...fields } },
-      ]
+    const done = {
+      ...fieldsOf({ ...to, done: true, repeat: null }),
+      kind: KIND,
+      created: now,
+      doneAt: now,
+      gone: false,
     }
+    const turn = (id: string, written: InboxFields): Turn => {
+      const before = records.fieldsOf(id)
+      return { id, before, after: { ...before, ...written } }
+    }
+    const turns: Moved['turns'] = [turn(was.id, fields), turn(copy, done)]
+    const wrote = await this.wrote(records, was.id, fields, { id: copy, fields: done })
+    if (wrote.ok) this.moved = [...this.moved.filter((one) => one.was.id !== was.id), { was, turns }]
     return wrote
   }
   private async moveBack(records: TodoRecords, was: Todo, back: Moved): Promise<Result<Todo>> {
-    const now = records.fieldsOf(was.id)
+    const turnedBack = ({ id, before, after }: Turn, also: InboxFields = {}): InboxFields => {
+      const now = records.fieldsOf(id)
+      const next: InboxFields = {
+        ...(before && before.gone !== true ? turned(now, after, before) : { ...now, gone: true }),
+        ...also,
+      }
+      return Object.fromEntries(unlike(now, next).map((key) => [key, next[key] ?? null]))
+    }
     const subtasks = was.subtasks.map((one) => ({
       ...one,
       done: one.done || back.was.subtasks.some((old) => old.id === one.id && old.done),
     }))
-    const next: InboxFields = { ...turned(now, back.after, back.before), ...fieldsOf({ subtasks }) }
-    const changed = Object.fromEntries(unlike(now, next).map((key) => [key, next[key] ?? null]))
-    const wrote = await this.wrote(records, was.id, changed, { id: back.copy, fields: { gone: true } })
+    const [todo, copy] = back.turns
+    const wrote = await this.wrote(records, was.id, turnedBack(todo, fieldsOf({ subtasks })), {
+      id: copy.id,
+      fields: turnedBack(copy),
+    })
     if (wrote.ok) this.moved = this.moved.filter((one) => one !== back)
     return wrote
   }
