@@ -450,6 +450,22 @@ describe('an edit another window made meanwhile (#1847)', () => {
     expect(where(more)).toEqual({ a: 0, b: 0, c: 0 })
     expect(laid(more)).toBe('abc')
   })
+  test('keeps what it laid over or under what, through undo and redo', () => {
+    const behind = card('c', 600)
+    const edits: [string, (nodes: CanvasNode[]) => CanvasNode[]][] = [
+      ['ba', ([a, b]) => [b!, a!]],
+      ['cab', (nodes) => [behind, ...nodes]],
+      ['acb', ([a, b]) => [a!, behind, b!]],
+    ]
+    for (const [order, change] of edits) {
+      const store = edited(change)
+      expect(laid(store)).toBe(order)
+      store.undo()
+      expect(laid(store)).toBe(order)
+      store.redo()
+      expect(laid(store)).toBe(order)
+    }
+  })
 })
 describe('pasted onto a plane', () => {
   test('ink on its own lands centred on the pointer, as cards do', () => {

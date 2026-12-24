@@ -41,16 +41,14 @@ export class CanvasHistory {
     if (after === ours) return
     const changed = new Set(touched.changed)
     const removed = new Set(touched.removed)
+    const shifted = new Set(touched.shifted)
     const carrying = <T extends Thing>(was: readonly T[], is: readonly T[]) => {
-      const now = new Map(is.filter((one) => changed.has(one.id)).map((one) => [one.id, one]))
       const known = new Set(was.map((one) => one.id))
-      const added = [...now.values()].filter((one) => !known.has(one.id))
+      const now = new Map(is.filter((one) => changed.has(one.id)).map((one) => [one.id, one]))
       return (held: readonly T[]): T[] => {
-        const there = new Set(held.map((one) => one.id))
-        return [
-          ...held.filter((one) => !removed.has(one.id)).map((one) => now.get(one.id) ?? one),
-          ...added.filter((one) => !there.has(one.id)),
-        ]
+        const mine = new Map(held.map((one) => [one.id, now.get(one.id) ?? one]))
+        const stays = [...mine.values()].filter((one) => !removed.has(one.id) && !shifted.has(one.id))
+        return laidBy(is, stays, (one) => mine.get(one.id) ?? (known.has(one.id) ? null : one))
       }
     }
     const nodesOf = carrying(ours.nodes, theirs.nodes)
@@ -69,4 +67,26 @@ export class CanvasHistory {
     this.past = this.past.map(change)
     this.future = this.future.map(change)
   }
+}
+function laidBy<T extends Thing>(order: readonly T[], stays: readonly T[], placed: (one: T) => T | null): T[] {
+  const standing = new Set(stays.map((one) => one.id))
+  const runs = new Map<string | null, T[]>()
+  let left: string | null = null
+  for (const one of order) {
+    if (standing.has(one.id)) {
+      left = one.id
+      continue
+    }
+    const next = placed(one)
+    if (!next) continue
+    const run = runs.get(left)
+    if (run) run.push(next)
+    else runs.set(left, [next])
+  }
+  const out = [...(runs.get(null) ?? [])]
+  for (const one of stays) {
+    out.push(one)
+    if (one.id !== left) for (const over of runs.get(one.id) ?? []) out.push(over)
+  }
+  return left === null ? out : [...out, ...(runs.get(left) ?? [])]
 }
