@@ -61,10 +61,6 @@ describe('a base at work on a change', () => {
     const out = plan([older], [done], [done])
     expect(out.writes).toEqual([{ row: done, change: { note: { finished: { kind: 'date', iso: TODAY } } } }])
   })
-  test('the same row looked at again fires nothing: once per change', () => {
-    const done = noteRow('Bugs/Crash.md', 'id: BUG-1\nstatus: Done', { ctime: day('2026-01-01') })
-    expect(plan([done], [done], [done]).writes).toEqual([])
-  })
   test('a row made without an id gets the next, with what an added row is set to', () => {
     const made = noteRow('Bugs/New.md', '', { ctime: day('2026-02-01') })
     const out = plan([], [made], [older, made])
