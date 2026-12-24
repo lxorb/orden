@@ -126,6 +126,7 @@ export class TableView {
   private readonly table: HTMLTableElement
   private readonly chrome: TableChrome
   private readonly box = element('div', 'orden-table-pick')
+  writes: SelectionRange | undefined
   private range: CellRange | null = null
   private model: TableModel
   private source: string
