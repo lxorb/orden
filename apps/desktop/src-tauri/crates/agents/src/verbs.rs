@@ -1,51 +1,178 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub type TabId = String;
 pub type Ref = String;
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Nothing {}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OnTab {
-    pub tab: TabId,
+macro_rules! words {
+    ($( $(#[$how:meta])* enum $name:ident { $( $(#[$said:meta])* $word:ident, )* } )*) => { $(
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        $(#[$how])*
+        pub enum $name { $( $(#[$said])* $word, )* }
+        impl $name {
+            pub const ALL: &'static [Self] = &[$( Self::$word, )*];
+        }
+    )* };
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Store {
-    #[default]
-    Reader,
-    Agent,
-    Space,
+macro_rules! asked {
+    ($( $(#[$how:meta])* struct $name:ident { $( $(#[$said:meta])* $field:ident: $type:ty, )* } )*) => { $(
+        $(#[$how])*
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        pub struct $name { $( $(#[$said])* pub $field: $type, )* }
+    )* };
 }
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Open {
-    pub url: String,
-    #[serde(default)]
-    pub store: Store,
-    pub space: Option<String>,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
+macro_rules! told {
+    ($( $(#[$how:meta])* struct $name:ident { $( $(#[$said:meta])* $field:ident: $type:ty, )* } )*) => { $(
+        #[serde_with::skip_serializing_none]
+        #[derive(Clone, Debug, PartialEq, Serialize)]
+        $(#[$how])*
+        pub struct $name { $( $(#[$said])* pub $field: $type, )* }
+    )* };
 }
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Navigate {
-    pub tab: TabId,
-    pub url: Option<String>,
-    #[serde(default)]
-    pub back: bool,
-    #[serde(default)]
-    pub forward: bool,
-    #[serde(default)]
-    pub reload: bool,
+words! {
+    #[derive(Default)]
+    enum Store {
+        #[default]
+        Reader,
+        Agent,
+        Space,
+    }
+    enum Moment {
+        Load,
+        NetworkIdle,
+    }
+    #[derive(Default)]
+    enum ReadAs {
+        Text,
+        #[default]
+        Markdown,
+        Article,
+    }
+    enum CaptureAs {
+        Clip,
+        Screenshot,
+        Pdf,
+    }
+    #[derive(Default)]
+    enum Button {
+        #[default]
+        Left,
+        Right,
+        Middle,
+    }
+    #[derive(Default)]
+    enum World {
+        #[default]
+        Isolated,
+        Page,
+    }
+    enum StorageOp {
+        Cookies,
+        SetCookie,
+        Clear,
+        Local,
+    }
+    #[derive(Default)]
+    enum FilesOp {
+        #[default]
+        Read,
+        Write,
+        Append,
+        List,
+        Stat,
+        Mkdir,
+        Move,
+        Copy,
+        Delete,
+        Search,
+        Changes,
+    }
+    enum FileKind {
+        File,
+        Folder,
+        Link,
+    }
+    enum ProcessOp {
+        Run,
+        Start,
+        List,
+        Read,
+        Write,
+        Kill,
+    }
+    enum Ended {
+        TimedOut,
+        Killed,
+    }
+    enum SystemOp {
+        Open,
+        Reveal,
+        Env,
+        Info,
+    }
+    enum Code {
+        UnsupportedOnThisEngine,
+        BadArguments,
+        NotGranted,
+        SiteDenied,
+        NoSuchTab,
+        NoSuchRef,
+        Stopped,
+        PasswordField,
+        Limit,
+        Timeout,
+        Failed,
+        NoDialog,
+        Denied,
+    }
+    enum DialogKind {
+        Alert,
+        Confirm,
+        Prompt,
+        Beforeunload,
+        SignIn,
+        Certificate,
+    }
+    enum DownloadState {
+        Going,
+        Done,
+        Failed,
+        TooLarge,
+    }
+    enum Category {
+        Paying,
+        Sending,
+        Publishing,
+        Deleting,
+        SigningIn,
+        Settings,
+        Terminal,
+        Files,
+        Writing,
+        Trashing,
+        Unread,
+        Showing,
+        Takeover,
+        Pairing,
+        Tools,
+    }
+    enum ApprovalAnswer {
+        Pending,
+        Allowed,
+        Denied,
+        Expired,
+        Done,
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Moment {
-    Load,
-    NetworkIdle,
+pub enum Modifier {
+    Alt,
+    Control,
+    Meta,
+    Shift,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -62,119 +189,6 @@ pub enum Until {
         url: String,
     },
 }
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Wait {
-    pub tab: TabId,
-    #[serde(rename = "for")]
-    pub until: Until,
-    pub timeout_ms: Option<u64>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Snapshot {
-    pub tab: TabId,
-    #[serde(rename = "ref")]
-    pub element: Option<Ref>,
-    pub max_chars: Option<usize>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Find {
-    pub tab: TabId,
-    pub text: Option<String>,
-    pub role: Option<String>,
-    pub name: Option<String>,
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ReadAs {
-    Text,
-    #[default]
-    Markdown,
-    Article,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Read {
-    pub tab: TabId,
-    #[serde(default, rename = "as")]
-    pub shape: ReadAs,
-    pub max_chars: Option<usize>,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CaptureAs {
-    Clip,
-    Screenshot,
-    Pdf,
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Button {
-    #[default]
-    Left,
-    Right,
-    Middle,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Modifier {
-    Alt,
-    Control,
-    Meta,
-    Shift,
-}
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Click {
-    pub tab: TabId,
-    #[serde(rename = "ref")]
-    pub element: Option<Ref>,
-    pub x: Option<f64>,
-    pub y: Option<f64>,
-    #[serde(default)]
-    pub button: Button,
-    pub count: Option<u8>,
-    #[serde(default)]
-    pub modifiers: Vec<Modifier>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Type {
-    pub tab: TabId,
-    #[serde(rename = "ref")]
-    pub element: Ref,
-    pub text: String,
-    #[serde(default)]
-    pub submit: bool,
-    #[serde(default)]
-    pub replace: bool,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Press {
-    pub tab: TabId,
-    pub keys: String,
-}
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Scroll {
-    pub tab: TabId,
-    #[serde(rename = "ref")]
-    pub element: Option<Ref>,
-    #[serde(default)]
-    pub dx: f64,
-    #[serde(default)]
-    pub dy: f64,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Select {
-    pub tab: TabId,
-    #[serde(rename = "ref")]
-    pub element: Ref,
-    pub values: Vec<String>,
-}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum FieldValue {
@@ -182,341 +196,230 @@ pub enum FieldValue {
     Words(String),
     Options(Vec<String>),
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Field {
-    #[serde(rename = "ref")]
-    pub element: Ref,
-    pub value: FieldValue,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FillForm {
-    pub tab: TabId,
-    pub fields: Vec<Field>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Hover {
-    pub tab: TabId,
-    #[serde(rename = "ref")]
-    pub element: Ref,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Drag {
-    pub tab: TabId,
-    pub from: Ref,
-    pub to: Ref,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Upload {
-    pub tab: TabId,
-    #[serde(rename = "ref")]
-    pub element: Ref,
-    pub files: Vec<String>,
-}
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Screenshot {
-    pub tab: TabId,
-    #[serde(rename = "ref")]
-    pub element: Option<Ref>,
-    #[serde(default)]
-    pub full_page: bool,
-    pub scale: Option<f64>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Console {
-    pub tab: TabId,
-    pub since: Option<u64>,
-    pub level: Option<String>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Network {
-    pub tab: TabId,
-    pub since: Option<u64>,
-    #[serde(rename = "match")]
-    pub matching: Option<String>,
-    #[serde(default)]
-    pub bodies: bool,
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum World {
-    #[default]
-    Isolated,
-    Page,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Evaluate {
-    pub tab: TabId,
-    pub expression: String,
-    #[serde(default)]
-    pub world: World,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AnswerDialog {
-    pub tab: TabId,
-    pub accept: bool,
-    pub text: Option<String>,
-    pub username: Option<String>,
-    pub password: Option<String>,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Downloads {
-    pub tab: Option<TabId>,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StorageOp {
-    Cookies,
-    SetCookie,
-    Clear,
-    Local,
-}
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Cookie {
-    pub name: String,
-    pub value: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub domain: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires: Option<f64>,
-    #[serde(default)]
-    pub http_only: bool,
-    #[serde(default)]
-    pub secure: bool,
-}
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Storage {
-    pub tab: TabId,
-    pub op: StorageOp,
-    pub cookie: Option<Cookie>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Takeover {
-    pub tab: TabId,
-    pub reason: String,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Files {
-    pub op: FilesOp,
-    pub path: String,
-    pub to: Option<String>,
-    pub content: Option<String>,
-    #[serde(default)]
-    pub base64: bool,
-    pub glob: Option<String>,
-    pub text: Option<String>,
-    pub since: Option<u64>,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FilesOp {
-    Read,
-    Write,
-    Append,
-    List,
-    Stat,
-    Mkdir,
-    Move,
-    Copy,
-    Delete,
-    Search,
-    Changes,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FilesDone {
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub content: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub base64: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub truncated: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub entries: Vec<FileEntry>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub now: Option<u64>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FileEntry {
-    pub path: String,
-    pub kind: FileKind,
-    pub size: u64,
-    pub modified: u64,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FileKind {
-    File,
-    Folder,
-    Link,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Process {
-    pub op: ProcessOp,
-    pub program: Option<String>,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub env: std::collections::BTreeMap<String, String>,
-    pub cwd: Option<String>,
-    pub stdin: Option<String>,
-    pub timeout_ms: Option<u64>,
-    pub id: Option<String>,
-    pub since: Option<u64>,
-    pub wait_ms: Option<u64>,
-    #[serde(default)]
-    pub close: bool,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ProcessOp {
-    Run,
-    Start,
-    List,
-    Read,
-    Write,
-    Kill,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProcessDone {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub running: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exit: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ended: Option<Ended>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stdout: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stderr: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next: Option<u64>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub truncated: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub processes: Vec<ProcessEntry>,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Ended {
-    TimedOut,
-    Killed,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProcessEntry {
-    pub id: String,
-    pub program: String,
-    pub args: Vec<String>,
-    pub started: u64,
-    pub running: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exit: Option<i32>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Http {
-    pub url: String,
-    pub method: Option<String>,
-    #[serde(default)]
-    pub headers: std::collections::BTreeMap<String, String>,
-    pub body: Option<String>,
-    #[serde(default)]
-    pub base64: bool,
-    pub save_to: Option<String>,
-    pub timeout_ms: Option<u64>,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HttpDone {
-    pub status: u16,
-    pub url: String,
-    pub headers: std::collections::BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub body: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub base64: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub truncated: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub saved: Option<String>,
-    pub size: u64,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct System {
-    pub op: SystemOp,
-    pub url: Option<String>,
-    pub path: Option<String>,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SystemOp {
-    Open,
-    Reveal,
-    Env,
-    Info,
-}
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SystemDone {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub opened: Option<String>,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub env: std::collections::BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub withheld: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub info: Option<SystemInfo>,
-}
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SystemInfo {
-    pub os: String,
-    pub os_version: String,
-    pub arch: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub locale: Option<String>,
-    pub app_version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub webview: Option<String>,
-    pub displays: Vec<Display>,
-}
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Display {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    pub width: u32,
-    pub height: u32,
-    pub scale: f64,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ApprovalAsk {
-    pub id: String,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Pair {
-    pub client: String,
-    pub wait_ms: Option<u64>,
+asked! {
+    struct Nothing {}
+    struct OnTab {
+        tab: TabId,
+    }
+    struct Open {
+        url: String,
+        #[serde(default)]
+        store: Store,
+        space: Option<String>,
+        width: Option<u32>,
+        height: Option<u32>,
+    }
+    struct Navigate {
+        tab: TabId,
+        url: Option<String>,
+        #[serde(default)]
+        back: bool,
+        #[serde(default)]
+        forward: bool,
+        #[serde(default)]
+        reload: bool,
+    }
+    struct Wait {
+        tab: TabId,
+        #[serde(rename = "for")]
+        until: Until,
+        timeout_ms: Option<u64>,
+    }
+    struct Snapshot {
+        tab: TabId,
+        #[serde(rename = "ref")]
+        element: Option<Ref>,
+        max_chars: Option<usize>,
+    }
+    struct Find {
+        tab: TabId,
+        text: Option<String>,
+        role: Option<String>,
+        name: Option<String>,
+    }
+    struct Read {
+        tab: TabId,
+        #[serde(default, rename = "as")]
+        shape: ReadAs,
+        max_chars: Option<usize>,
+    }
+    struct Click {
+        tab: TabId,
+        #[serde(rename = "ref")]
+        element: Option<Ref>,
+        x: Option<f64>,
+        y: Option<f64>,
+        #[serde(default)]
+        button: Button,
+        count: Option<u8>,
+        #[serde(default)]
+        modifiers: Vec<Modifier>,
+    }
+    struct Type {
+        tab: TabId,
+        #[serde(rename = "ref")]
+        element: Ref,
+        text: String,
+        #[serde(default)]
+        submit: bool,
+        #[serde(default)]
+        replace: bool,
+    }
+    struct Press {
+        tab: TabId,
+        keys: String,
+    }
+    struct Scroll {
+        tab: TabId,
+        #[serde(rename = "ref")]
+        element: Option<Ref>,
+        #[serde(default)]
+        dx: f64,
+        #[serde(default)]
+        dy: f64,
+    }
+    struct Select {
+        tab: TabId,
+        #[serde(rename = "ref")]
+        element: Ref,
+        values: Vec<String>,
+    }
+    struct Field {
+        #[serde(rename = "ref")]
+        element: Ref,
+        value: FieldValue,
+    }
+    struct FillForm {
+        tab: TabId,
+        fields: Vec<Field>,
+    }
+    struct Hover {
+        tab: TabId,
+        #[serde(rename = "ref")]
+        element: Ref,
+    }
+    struct Drag {
+        tab: TabId,
+        from: Ref,
+        to: Ref,
+    }
+    struct Upload {
+        tab: TabId,
+        #[serde(rename = "ref")]
+        element: Ref,
+        files: Vec<String>,
+    }
+    struct Screenshot {
+        tab: TabId,
+        #[serde(rename = "ref")]
+        element: Option<Ref>,
+        #[serde(default)]
+        full_page: bool,
+        scale: Option<f64>,
+    }
+    struct Console {
+        tab: TabId,
+        since: Option<u64>,
+        level: Option<String>,
+    }
+    struct Network {
+        tab: TabId,
+        since: Option<u64>,
+        #[serde(rename = "match")]
+        matching: Option<String>,
+        #[serde(default)]
+        bodies: bool,
+    }
+    struct Evaluate {
+        tab: TabId,
+        expression: String,
+        #[serde(default)]
+        world: World,
+    }
+    struct AnswerDialog {
+        tab: TabId,
+        accept: bool,
+        text: Option<String>,
+        username: Option<String>,
+        password: Option<String>,
+    }
+    #[derive(Default)]
+    struct Downloads {
+        tab: Option<TabId>,
+    }
+    #[serde_with::skip_serializing_none]
+    struct Cookie {
+        name: String,
+        value: String,
+        domain: Option<String>,
+        path: Option<String>,
+        expires: Option<f64>,
+        #[serde(default)]
+        http_only: bool,
+        #[serde(default)]
+        secure: bool,
+    }
+    struct Storage {
+        tab: TabId,
+        op: StorageOp,
+        cookie: Option<Cookie>,
+    }
+    struct Takeover {
+        tab: TabId,
+        reason: String,
+    }
+    #[derive(Default)]
+    struct Files {
+        op: FilesOp,
+        path: String,
+        to: Option<String>,
+        content: Option<String>,
+        #[serde(default)]
+        base64: bool,
+        glob: Option<String>,
+        text: Option<String>,
+        since: Option<u64>,
+    }
+    struct Process {
+        op: ProcessOp,
+        program: Option<String>,
+        #[serde(default)]
+        args: Vec<String>,
+        #[serde(default)]
+        env: BTreeMap<String, String>,
+        cwd: Option<String>,
+        stdin: Option<String>,
+        timeout_ms: Option<u64>,
+        id: Option<String>,
+        since: Option<u64>,
+        wait_ms: Option<u64>,
+        #[serde(default)]
+        close: bool,
+    }
+    #[derive(Default)]
+    struct Http {
+        url: String,
+        method: Option<String>,
+        #[serde(default)]
+        headers: BTreeMap<String, String>,
+        body: Option<String>,
+        #[serde(default)]
+        base64: bool,
+        save_to: Option<String>,
+        timeout_ms: Option<u64>,
+    }
+    struct System {
+        op: SystemOp,
+        url: Option<String>,
+        path: Option<String>,
+    }
+    struct ApprovalAsk {
+        id: String,
+    }
+    struct Pair {
+        client: String,
+        wait_ms: Option<u64>,
+    }
 }
 macro_rules! verbs {
     ($( $(#[$doc:meta])* $name:literal => $variant:ident($args:ty) -> $answer:ty, )*) => {
@@ -581,78 +484,266 @@ verbs! {
     "agent_pair" => Pair(Pair) -> Paired,
     "agent_bye" => Bye(Nothing) -> Nothing,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Code {
-    UnsupportedOnThisEngine,
-    BadArguments,
-    NotGranted,
-    SiteDenied,
-    NoSuchTab,
-    NoSuchRef,
-    Stopped,
-    PasswordField,
-    Limit,
-    Timeout,
-    Failed,
-    NoDialog,
-    Denied,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Dialog {
-    pub kind: DialogKind,
-    pub message: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub default_text: Option<String>,
-    pub url: String,
-    pub open_ms: u64,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DialogKind {
-    Alert,
-    Confirm,
-    Prompt,
-    Beforeunload,
-    SignIn,
-    Certificate,
+told! {
+    #[derive(Default)]
+    struct FilesDone {
+        path: String,
+        content: Option<String>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        base64: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        truncated: bool,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        entries: Vec<FileEntry>,
+        now: Option<u64>,
+    }
+    struct FileEntry {
+        path: String,
+        kind: FileKind,
+        size: u64,
+        modified: u64,
+    }
+    #[derive(Default)]
+    struct ProcessDone {
+        id: Option<String>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        running: bool,
+        exit: Option<i32>,
+        ended: Option<Ended>,
+        stdout: Option<String>,
+        stderr: Option<String>,
+        output: Option<String>,
+        next: Option<u64>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        truncated: bool,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        processes: Vec<ProcessEntry>,
+    }
+    struct ProcessEntry {
+        id: String,
+        program: String,
+        args: Vec<String>,
+        started: u64,
+        running: bool,
+        exit: Option<i32>,
+    }
+    #[derive(Default)]
+    struct HttpDone {
+        status: u16,
+        url: String,
+        headers: BTreeMap<String, String>,
+        body: Option<String>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        base64: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        truncated: bool,
+        saved: Option<String>,
+        size: u64,
+    }
+    #[derive(Default)]
+    struct SystemDone {
+        opened: Option<String>,
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        env: BTreeMap<String, String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        withheld: Vec<String>,
+        info: Option<SystemInfo>,
+    }
+    struct SystemInfo {
+        os: String,
+        os_version: String,
+        arch: String,
+        locale: Option<String>,
+        app_version: String,
+        webview: Option<String>,
+        displays: Vec<Display>,
+    }
+    struct Display {
+        name: Option<String>,
+        width: u32,
+        height: u32,
+        scale: f64,
+    }
+    #[derive(Deserialize)]
+    struct Dialog {
+        kind: DialogKind,
+        message: String,
+        default_text: Option<String>,
+        url: String,
+        open_ms: u64,
+    }
+    #[derive(Deserialize)]
+    struct ReaderTab {
+        id: TabId,
+        title: String,
+        url: String,
+        space: Option<String>,
+        front: bool,
+        on_screen: bool,
+    }
+    struct AgentTab {
+        id: TabId,
+        url: String,
+        title: String,
+        loading: bool,
+        store: Store,
+        parked: bool,
+    }
+    struct TabList {
+        reader: Vec<ReaderTab>,
+        agent: Vec<AgentTab>,
+    }
+    struct Opened {
+        tab: TabId,
+        store: Store,
+    }
+    #[derive(Default)]
+    struct Acted {
+        url: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        opened: Vec<TabId>,
+    }
+    struct Waited {
+        ms: u64,
+        url: String,
+    }
+    struct Snapped {
+        url: String,
+        title: String,
+        text: String,
+        truncated: bool,
+    }
+    #[derive(Deserialize)]
+    struct Match {
+        #[serde(rename = "ref")]
+        element: Ref,
+        role: String,
+        name: String,
+    }
+    #[derive(Default, Deserialize)]
+    struct Found {
+        matches: Vec<Match>,
+    }
+    struct PageText {
+        url: String,
+        title: String,
+        text: String,
+        truncated: bool,
+    }
+    struct Picture {
+        png: String,
+        width: u32,
+        height: u32,
+    }
+    #[derive(Default)]
+    struct Captured {
+        url: String,
+        title: String,
+        html: Option<String>,
+        png: Option<String>,
+        pdf: Option<String>,
+    }
+    struct ConsoleLine {
+        seq: u64,
+        level: String,
+        text: String,
+        source: Option<String>,
+    }
+    struct ConsoleLines {
+        lines: Vec<ConsoleLine>,
+        next: u64,
+    }
+    struct Request {
+        seq: u64,
+        method: String,
+        url: String,
+        status: Option<u16>,
+        kind: String,
+        ms: Option<u64>,
+        failed: Option<String>,
+        body: Option<String>,
+    }
+    struct Requests {
+        requests: Vec<Request>,
+        next: u64,
+    }
+    struct Evaluated {
+        value: Value,
+    }
+    struct Download {
+        tab: TabId,
+        url: String,
+        path: String,
+        state: DownloadState,
+    }
+    struct DownloadList {
+        downloads: Vec<Download>,
+    }
+    #[derive(Default)]
+    struct Stored {
+        cookies: Option<Vec<Cookie>>,
+        local: Option<serde_json::Map<String, Value>>,
+    }
+    struct Closed {
+        tab: TabId,
+    }
+    struct Approval {
+        id: String,
+        agent: String,
+        name: String,
+        category: Category,
+        summary: String,
+        site: Option<String>,
+        tab: Option<TabId>,
+        verb: String,
+        thread: Option<String>,
+        asked: u64,
+        answer: ApprovalAnswer,
+    }
+    struct ApprovalState {
+        approval: Approval,
+    }
+    struct Status {
+        grant: crate::grants::Grant,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        stopped: bool,
+        tabs: Vec<AgentTab>,
+        approvals: Vec<Approval>,
+    }
+    struct Paired {
+        agent: String,
+        token: String,
+    }
 }
 impl DialogKind {
     pub fn signs_in(self) -> bool {
         matches!(self, DialogKind::SignIn | DialogKind::Certificate)
     }
 }
+#[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Answer {
-    Ok {
-        result: Value,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        untrusted: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        dialog: Option<Box<Dialog>>,
-    },
-    NeedsApproval {
-        approval: String,
-        summary: String,
-    },
-    Error {
-        code: Code,
-        message: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        dialog: Option<Box<Dialog>>,
-    },
+    Ok { result: Value, untrusted: Option<String>, dialog: Option<Box<Dialog>> },
+    NeedsApproval { approval: String, summary: String },
+    Error { code: Code, message: String, dialog: Option<Box<Dialog>> },
 }
 impl Answer {
     pub fn ok(result: impl Serialize) -> Self {
-        Answer::Ok {
-            result: serde_json::to_value(result).unwrap_or(Value::Null),
-            untrusted: None,
-            dialog: None,
-        }
+        Self::said_by(None, result)
+    }
+    pub fn untrusted(by: String, result: impl Serialize) -> Self {
+        Self::said_by(Some(by), result)
+    }
+    fn said_by(untrusted: Option<String>, result: impl Serialize) -> Self {
+        let result = serde_json::to_value(result).unwrap_or(Value::Null);
+        Answer::Ok { result, untrusted, dialog: None }
     }
     pub fn error(code: Code, message: impl Into<String>) -> Self {
         Answer::Error { code, message: message.into(), dialog: None }
+    }
+    pub fn of(done: Result<Self, Self>) -> Self {
+        done.unwrap_or_else(|refused| refused)
     }
     #[must_use]
     pub fn with_dialog(mut self, held: Option<Dialog>) -> Self {
@@ -691,217 +782,15 @@ impl Answer {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ReaderTab {
-    pub id: TabId,
-    pub title: String,
-    pub url: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub space: Option<String>,
-    pub front: bool,
-    pub on_screen: bool,
+pub fn failed(why: impl Into<String>) -> Answer {
+    Answer::error(Code::Failed, why)
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AgentTab {
-    pub id: TabId,
-    pub url: String,
-    pub title: String,
-    pub loading: bool,
-    pub store: Store,
-    pub parked: bool,
+pub fn bad(why: impl Into<String>) -> Answer {
+    Answer::error(Code::BadArguments, why)
 }
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TabList {
-    pub reader: Vec<ReaderTab>,
-    pub agent: Vec<AgentTab>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Opened {
-    pub tab: TabId,
-    pub store: Store,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Acted {
-    pub url: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub opened: Vec<TabId>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Waited {
-    pub ms: u64,
-    pub url: String,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Snapped {
-    pub url: String,
-    pub title: String,
-    pub text: String,
-    pub truncated: bool,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Match {
-    #[serde(rename = "ref")]
-    pub element: Ref,
-    pub role: String,
-    pub name: String,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Found {
-    pub matches: Vec<Match>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PageText {
-    pub url: String,
-    pub title: String,
-    pub text: String,
-    pub truncated: bool,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Picture {
-    pub png: String,
-    pub width: u32,
-    pub height: u32,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Captured {
-    pub url: String,
-    pub title: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub html: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub png: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pdf: Option<String>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ConsoleLine {
-    pub seq: u64,
-    pub level: String,
-    pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ConsoleLines {
-    pub lines: Vec<ConsoleLine>,
-    pub next: u64,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Request {
-    pub seq: u64,
-    pub method: String,
-    pub url: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<u16>,
-    pub kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ms: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failed: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub body: Option<String>,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Requests {
-    pub requests: Vec<Request>,
-    pub next: u64,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Evaluated {
-    pub value: Value,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DownloadState {
-    Going,
-    Done,
-    Failed,
-    TooLarge,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Download {
-    pub tab: TabId,
-    pub url: String,
-    pub path: String,
-    pub state: DownloadState,
-}
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DownloadList {
-    pub downloads: Vec<Download>,
-}
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Stored {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cookies: Option<Vec<Cookie>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub local: Option<serde_json::Map<String, Value>>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Closed {
-    pub tab: TabId,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Category {
-    Paying,
-    Sending,
-    Publishing,
-    Deleting,
-    SigningIn,
-    Settings,
-    Terminal,
-    Files,
-    Writing,
-    Trashing,
-    Unread,
-    Showing,
-    Takeover,
-    Pairing,
-    Tools,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ApprovalAnswer {
-    Pending,
-    Allowed,
-    Denied,
-    Expired,
-    Done,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Approval {
-    pub id: String,
-    pub agent: String,
-    pub name: String,
-    pub category: Category,
-    pub summary: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub site: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tab: Option<TabId>,
-    #[serde(default)]
-    pub verb: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thread: Option<String>,
-    pub asked: u64,
-    pub answer: ApprovalAnswer,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ApprovalState {
-    pub approval: Approval,
-}
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Status {
-    pub grant: crate::grants::Grant,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub stopped: bool,
-    pub tabs: Vec<AgentTab>,
-    pub approvals: Vec<Approval>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Paired {
-    pub agent: String,
-    pub token: String,
+pub fn word(said: impl Serialize) -> String {
+    let said = serde_json::to_value(said).ok();
+    said.as_ref().and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -919,52 +808,26 @@ pub enum Event {
     Ended { thread: String },
 }
 pub mod window {
-    use serde::{Deserialize, Serialize};
-
     pub const READER_TABS: &str = "agent.reader_tabs";
     pub const LEND: &str = "agent.lend";
-    #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-    pub struct Lend {
-        pub tab: String,
-    }
     pub const STORE_FOR: &str = "agent.store_for";
     pub const MARKDOWN: &str = "agent.markdown";
     pub const MAY_HAND: &str = "agent.may_hand";
     pub const PROGRAM_FREE: &str = "agent.program_free";
-    #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-    pub struct ProgramAsk {
-        pub program: String,
-        pub args: Vec<String>,
-        pub programs: Vec<String>,
-        pub cwd: String,
-    }
-    #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-    pub struct HandAsk {
-        pub path: String,
-    }
-    #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-    pub struct StoreAsk {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub space: Option<String>,
-        pub url: String,
-    }
-    #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-    pub struct StoreSaid {
-        pub space: String,
-        #[serde(default)]
-        pub store: Option<String>,
-    }
-    #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-    pub struct Convert {
-        pub html: String,
-        pub url: String,
-    }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
+    fn click(more: Value) -> Click {
+        let mut args = json!({ "tab": "a1" });
+        args.as_object_mut().expect("arguments").extend(more.as_object().expect("more").clone());
+        match Verb::read("browser_click", args) {
+            Some(Ok(Verb::Click(click))) => click,
+            other => panic!("{other:?}"),
+        }
+    }
     #[test]
     fn a_window_answer_is_read_by_its_status() {
         let read = Answer::from_window;
@@ -996,45 +859,25 @@ mod tests {
         assert_eq!(read("not json").status(), "error");
     }
     #[test]
-    fn every_name_is_its_own_verb() {
+    fn every_name_is_its_own_verb_and_refuses_what_it_does_not_take() {
         let mut seen = std::collections::HashSet::new();
         for name in NAMES {
             assert!(seen.insert(*name), "{name} is in the table twice");
-            assert!(Verb::read(name, json!({})).is_some(), "{name} is not read");
+            let read = Verb::read(name, json!({ "tabb": "a1" }));
+            assert!(matches!(read, Some(Err(_))), "{name} took an argument it has not");
         }
-    }
-    #[test]
-    fn a_name_that_is_not_a_browser_verb_is_the_windows() {
-        assert!(Verb::read("files.read", json!({})).is_none());
-        assert!(Verb::read("eval", json!({})).is_none());
-    }
-    #[test]
-    fn a_verb_that_takes_nothing_may_be_sent_nothing() {
+        for other in ["files.read", "eval"] {
+            assert!(Verb::read(other, json!({})).is_none());
+        }
         assert_eq!(Verb::read("browser_tabs", Value::Null), Some(Ok(Verb::Tabs(Nothing {}))));
     }
     #[test]
-    fn arguments_it_does_not_take_are_refused() {
-        let read = Verb::read("browser_click", json!({ "tab": "a1", "reff": "e2" }));
-        assert!(matches!(read, Some(Err(_))));
-    }
-    #[test]
-    fn a_click_reads_its_ref_and_its_defaults() {
-        let read = Verb::read("browser_click", json!({ "tab": "a1", "ref": "f2e17" }));
-        let Some(Ok(Verb::Click(click))) = read else {
-            panic!("{read:?}");
-        };
-        assert_eq!(click.element.as_deref(), Some("f2e17"));
-        assert_eq!(click.button, Button::Left);
-        assert!(click.modifiers.is_empty());
-    }
-    #[test]
-    fn a_click_can_be_a_point_in_the_tab_instead() {
-        let read = Verb::read("browser_click", json!({ "tab": "a1", "x": 120.5, "y": 48 }));
-        let Some(Ok(Verb::Click(click))) = read else {
-            panic!("{read:?}");
-        };
-        assert_eq!(click.element, None);
-        assert_eq!((click.x, click.y), (Some(120.5), Some(48.0)));
+    fn a_click_is_on_a_ref_or_a_point_with_its_defaults() {
+        let on = click(json!({ "ref": "f2e17" }));
+        assert_eq!((on.element.as_deref(), on.button), (Some("f2e17"), Button::Left));
+        assert!(on.modifiers.is_empty());
+        let at = click(json!({ "x": 120.5, "y": 48 }));
+        assert_eq!((at.element, at.x, at.y), (None, Some(120.5), Some(48.0)));
     }
     #[test]
     fn a_wait_is_a_word_or_one_of_three_shapes() {
@@ -1062,18 +905,13 @@ mod tests {
         assert_eq!(fields[2].value, FieldValue::Options(vec!["a".into(), "b".into()]));
     }
     #[test]
-    fn a_question_answers_at_once_in_the_documents_shape() {
-        let asked = Answer::NeedsApproval {
-            approval: "a17".into(),
-            summary: "Place order on shop.example".into(),
-        };
-        assert_eq!(
-            serde_json::to_value(&asked).expect("json"),
-            json!({ "status": "needs_approval", "approval": "a17", "summary": "Place order on shop.example" })
+    fn what_is_told_leaves_out_what_it_has_not() {
+        let told = |said: Value, shape: Value| assert_eq!(said, shape);
+        let asked = Answer::NeedsApproval { approval: "a17".into(), summary: "Place order".into() };
+        told(
+            json!(asked),
+            json!({ "status": "needs_approval", "approval": "a17", "summary": "Place order" }),
         );
-    }
-    #[test]
-    fn an_error_says_its_code_and_any_dialog() {
         let dialog = Dialog {
             kind: DialogKind::Confirm,
             message: "Delete this?".into(),
@@ -1081,32 +919,21 @@ mod tests {
             url: "https://shop.example/".into(),
             open_ms: 12,
         };
-        let said =
-            Answer::error(Code::Stopped, "the reader pressed the stop").with_dialog(Some(dialog));
-        assert_eq!(
-            serde_json::to_value(&said).expect("json"),
+        told(
+            json!(Answer::error(Code::Stopped, "stopped").with_dialog(Some(dialog))),
             json!({
                 "status": "error",
                 "code": "stopped",
-                "message": "the reader pressed the stop",
+                "message": "stopped",
                 "dialog": { "kind": "confirm", "message": "Delete this?", "url": "https://shop.example/", "open_ms": 12 },
-            })
+            }),
         );
-    }
-    #[test]
-    fn an_event_says_its_kind() {
-        let event = Event::Paused { agent: "claude-code".into() };
-        assert_eq!(
-            serde_json::to_value(&event).expect("json"),
-            json!({ "kind": "paused", "agent": "claude-code" })
-        );
-        assert_eq!(
-            serde_json::to_value(Event::Stopped { closed: false }).expect("json"),
-            json!({ "kind": "stopped", "closed": false })
-        );
-        assert_eq!(
-            serde_json::to_value(Event::Ended { thread: "thread-1".into() }).expect("json"),
-            json!({ "kind": "ended", "thread": "thread-1" })
+        told(json!(Answer::ok(3)), json!({ "status": "ok", "result": 3 }));
+        told(json!(ProcessDone::default()), json!({}));
+        told(json!(FilesDone::default()), json!({ "path": "" }));
+        told(
+            json!(Event::Paused { agent: "claude-code".into() }),
+            json!({ "kind": "paused", "agent": "claude-code" }),
         );
     }
 }

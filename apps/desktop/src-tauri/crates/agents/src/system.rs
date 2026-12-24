@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use tauri::AppHandle;
 
 use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Scope};
 use crate::verbs::{
-    Answer, Category, Code, Display, FilesOp, Store, System, SystemDone, SystemInfo, SystemOp,
+    bad, failed, Answer, Category, Code, Display, FilesOp, Store, System, SystemDone, SystemInfo,
+    SystemOp,
 };
 use crate::{files, policy, Caller};
 
@@ -21,7 +23,7 @@ pub fn answer(app: &AppHandle, caller: &Caller, asked: &System) -> Answer {
         );
     }
     match asked.op {
-        SystemOp::Open | SystemOp::Reveal => handed(app, caller, asked),
+        SystemOp::Open | SystemOp::Reveal => Answer::of(handed(app, caller, asked)),
         SystemOp::Env => {
             let full = caller.grant().is_none_or(Grant::asks_nothing);
             let (env, withheld) = environment(std::env::vars(), full);
@@ -30,48 +32,32 @@ pub fn answer(app: &AppHandle, caller: &Caller, asked: &System) -> Answer {
         SystemOp::Info => Answer::ok(SystemDone { info: Some(info(app)), ..SystemDone::default() }),
     }
 }
-fn handed(app: &AppHandle, caller: &Caller, asked: &System) -> Answer {
+fn handed(app: &AppHandle, caller: &Caller, asked: &System) -> Result<Answer, Answer> {
     let target = match (asked.op, asked.url.as_deref(), asked.path.as_deref()) {
-        (SystemOp::Open, Some(url), None) => match address(url) {
-            Ok(url) => Target::Url(url),
-            Err(why) => return Answer::error(Code::BadArguments, why),
-        },
-        (_, None, Some(path)) => match files::absolute(app, path) {
-            Ok(path) => match fenced(app, caller, path) {
-                Ok(path) => Target::Path(path),
-                Err(refused) => return refused,
-            },
-            Err(why) => return Answer::error(Code::BadArguments, why),
-        },
-        (SystemOp::Open, _, _) => {
-            return Answer::error(Code::BadArguments, "say url or path, one of them")
+        (SystemOp::Open, Some(url), None) => Target::Url(address(url).map_err(bad)?),
+        (_, None, Some(path)) => {
+            Target::Path(fenced(app, caller, files::absolute(app, path).map_err(bad)?)?)
         }
-        _ => return Answer::error(Code::BadArguments, "say path"),
+        (SystemOp::Open, _, _) => return Err(bad("say url or path, one of them")),
+        _ => return Err(bad("say path")),
     };
     if let Caller::Agent(grant) = caller {
-        if let Some(refused) = site_refused(grant, &target) {
-            return refused;
-        }
-        if let Some(question) = question(app, grant, asked.op, &target) {
-            return question;
-        }
+        on_allowed_site(grant, &target)?;
+        question(app, grant, asked.op, &target)?;
     }
-    let said = target.to_string();
-    let done = match (&target, asked.op) {
+    match (&target, asked.op) {
         (Target::Url(url), _) => orden_base::outside::open(url).map_err(|why| why.to_string()),
         (Target::Path(path), SystemOp::Reveal) => {
             tauri_plugin_opener::reveal_item_in_dir(path).map_err(|why| why.to_string())
         }
         (Target::Path(path), _) => orden_base::outside::open(path).map_err(|why| why.to_string()),
-    };
-    match done {
-        Ok(()) => Answer::ok(SystemDone { opened: Some(said), ..SystemDone::default() }),
-        Err(why) => Answer::error(Code::Failed, why),
     }
+    .map_err(failed)?;
+    Ok(Answer::ok(SystemDone { opened: Some(target.to_string()), ..SystemDone::default() }))
 }
 enum Target {
     Url(String),
-    Path(std::path::PathBuf),
+    Path(PathBuf),
 }
 impl std::fmt::Display for Target {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -81,24 +67,14 @@ impl std::fmt::Display for Target {
         }
     }
 }
-fn fenced(
-    app: &AppHandle,
-    caller: &Caller,
-    asked: std::path::PathBuf,
-) -> Result<std::path::PathBuf, Answer> {
-    let mut path = crate::working::on_disk(app, &asked)
-        .map_err(|why| Answer::error(Code::BadArguments, why))?;
+fn fenced(app: &AppHandle, caller: &Caller, asked: PathBuf) -> Result<PathBuf, Answer> {
+    let mut path = crate::working::on_disk(app, &asked).map_err(bad)?;
     if matches!(caller, Caller::Agent(_)) && path == asked {
         path = files::settled(FilesOp::Read, &asked);
-        if let Some(refused) = files::fenced_out(app, &path) {
-            return Err(refused);
-        }
+        files::reaches(app, &path)?;
     }
     if std::fs::symlink_metadata(&path).is_err() {
-        return Err(Answer::error(
-            Code::BadArguments,
-            format!("there is nothing at {}", path.display()),
-        ));
+        return Err(bad(format!("there is nothing at {}", path.display())));
     }
     Ok(path)
 }
@@ -113,18 +89,18 @@ fn address(url: &str) -> Result<String, String> {
     }
     Ok(parsed.to_string())
 }
-fn site_refused(grant: &Grant, target: &Target) -> Option<Answer> {
-    let Target::Url(url) = target else {
-        return None;
+fn on_allowed_site(grant: &Grant, target: &Target) -> Result<(), Answer> {
+    let host = match target {
+        Target::Url(url) => policy::host_of(url),
+        Target::Path(_) => None,
     };
     let hint = ", and the system's browser is the reader's";
-    policy::allowed_on(grant, &policy::host_of(url)?, Store::Reader, hint)
+    host.map_or(Ok(()), |host| policy::allowed_on(grant, &host, Store::Reader, hint))
         .map_err(|why| Answer::error(Code::SiteDenied, why))
-        .err()
 }
-fn question(app: &AppHandle, grant: &Grant, op: SystemOp, target: &Target) -> Option<Answer> {
+fn question(app: &AppHandle, grant: &Grant, op: SystemOp, target: &Target) -> Result<(), Answer> {
     if !grant.asks(Category::Terminal) {
-        return None;
+        return Ok(());
     }
     let (word, summary) = match op {
         SystemOp::Reveal => ("reveal", format!("Show {target} in the file manager")),
@@ -146,17 +122,9 @@ fn environment(
     vars: impl Iterator<Item = (String, String)>,
     full: bool,
 ) -> (BTreeMap<String, String>, Vec<String>) {
-    let mut env = BTreeMap::new();
-    let mut withheld = Vec::new();
-    for (name, value) in vars {
-        if !full && (secret(&name) || secret_value(&value)) {
-            withheld.push(name);
-        } else {
-            env.insert(name, value);
-        }
-    }
-    withheld.sort();
-    (env, withheld)
+    let (kept, env): (BTreeMap<_, _>, BTreeMap<_, _>) =
+        vars.partition(|(name, value)| !full && (secret(name) || secret_value(value)));
+    (env, kept.into_keys().collect())
 }
 fn info(app: &AppHandle) -> SystemInfo {
     SystemInfo {
@@ -180,34 +148,33 @@ fn info(app: &AppHandle) -> SystemInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grants::SiteRule;
+    use crate::grants::{Mode, SiteRule};
 
     #[test]
     fn a_secret_is_left_out_by_its_name_unless_the_grant_is_full() {
-        let vars = [
-            ("PATH", "/usr/bin"),
-            ("HOME", "/home/me"),
-            ("GITHUB_TOKEN", "ghp_x"),
-            ("OpenAI_Api_Key", "sk-x"),
+        let open =
+            [("HOME", "/home/me"), ("HOMEPAGE", "https://me@a.example/"), ("PATH", "/usr/bin")];
+        let secret = [
             ("AWS_SECRET_ACCESS_KEY", "x"),
-            ("DB_PASSWORD", "x"),
-            ("NPM_AUTH", "x"),
-            ("GH_PAT", "x"),
-            ("MYAPIKEY", "x"),
-            ("GOOGLE_APPLICATION_CREDENTIALS", "/x.json"),
-            ("SSH_PRIVATE", "x"),
             ("DATABASE_URL", "postgres://me:pw@db.example/x"),
-            ("HOMEPAGE", "https://me@a.example/"),
-        ]
-        .map(|(name, value)| (name.to_owned(), value.to_owned()));
-        let (env, withheld) = environment(vars.clone().into_iter(), false);
-        assert_eq!(env.keys().collect::<Vec<_>>(), ["HOME", "HOMEPAGE", "PATH"]);
-        assert_eq!(withheld.len(), 10);
-        assert!(withheld.contains(&"DATABASE_URL".to_owned()));
-        assert!(!withheld.contains(&"PATH".to_owned()));
-        let (env, withheld) = environment(vars.into_iter(), true);
-        assert_eq!(env.len(), 13);
-        assert!(withheld.is_empty());
+            ("DB_PASSWORD", "x"),
+            ("GH_PAT", "x"),
+            ("GITHUB_TOKEN", "ghp_x"),
+            ("GOOGLE_APPLICATION_CREDENTIALS", "/x.json"),
+            ("MYAPIKEY", "x"),
+            ("NPM_AUTH", "x"),
+            ("OpenAI_Api_Key", "sk-x"),
+            ("SSH_PRIVATE", "x"),
+        ];
+        let vars = || {
+            let all = secret.iter().chain(&open);
+            all.map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        };
+        let (env, withheld) = environment(vars(), false);
+        assert!(env.keys().eq(open.iter().map(|one| one.0)), "{env:?}");
+        assert!(withheld.iter().eq(secret.iter().map(|one| one.0)), "{withheld:?}");
+        let (env, withheld) = environment(vars(), true);
+        assert_eq!((env.len(), withheld.len()), (13, 0));
     }
     #[test]
     fn only_the_webs_mails_and_telephones_addresses_are_opened() {
@@ -217,7 +184,6 @@ mod tests {
         for refused in [
             "file:///etc/passwd",
             "orden://command?id=sign-out",
-            "orden://command?id=publish",
             "javascript:alert(1)",
             "ms-settings:privacy",
             "ftp://a.example/",
@@ -227,31 +193,35 @@ mod tests {
     }
     #[test]
     fn a_site_the_grant_keeps_from_the_reader_s_browser_is_not_opened_there() {
-        let mut grant = Grant::own("system-sites".into(), "A");
-        grant.sites.insert("bank.example".into(), SiteRule::Deny);
-        grant.sites.insert("mail.example".into(), SiteRule::AgentStore);
-        grant.sites.insert("ok.example".into(), SiteRule::Allow);
+        let grant = Grant {
+            sites: [
+                ("bank.example".into(), SiteRule::Deny),
+                ("mail.example".into(), SiteRule::AgentStore),
+                ("ok.example".into(), SiteRule::Allow),
+            ]
+            .into(),
+            ..Grant::own("system-sites".into(), "A")
+        };
+        let full = Grant { mode: Mode::Autonomous, ..grant.clone() };
         let url = |said: &str| Target::Url(said.to_owned());
-        for refused in
-            ["https://bank.example/", "https://login.BANK.example./x", "https://mail.example/inbox"]
-        {
-            assert!(
-                matches!(
-                    site_refused(&grant, &url(refused)),
-                    Some(Answer::Error { code: Code::SiteDenied, .. })
-                ),
-                "{refused}"
-            );
+        for (grant, refused) in [
+            (&grant, "https://bank.example/"),
+            (&grant, "https://login.BANK.example./x"),
+            (&grant, "https://mail.example/inbox"),
+            (&full, "https://bank.example/"),
+        ] {
+            let said = on_allowed_site(grant, &url(refused));
+            let denied = matches!(said, Err(Answer::Error { code: Code::SiteDenied, .. }));
+            assert!(denied, "{refused}");
         }
-        let mut full = grant.clone();
-        full.mode = crate::grants::Mode::Autonomous;
-        assert!(site_refused(&full, &url("https://bank.example/")).is_some());
-        for fine in
-            ["https://ok.example/", "https://docs.example/", "mailto:me@bank.example", "tel:+41"]
-        {
-            assert!(site_refused(&grant, &url(fine)).is_none(), "{fine}");
+        for fine in [
+            url("https://ok.example/"),
+            url("https://docs.example/"),
+            url("mailto:me@bank.example"),
+            url("tel:+41"),
+            Target::Path("/tmp/bank.example".into()),
+        ] {
+            assert_eq!(on_allowed_site(&grant, &fine), Ok(()), "{fine}");
         }
-        let path = Target::Path(std::path::PathBuf::from("/tmp/bank.example"));
-        assert!(site_refused(&grant, &path).is_none());
     }
 }

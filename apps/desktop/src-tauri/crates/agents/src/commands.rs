@@ -4,7 +4,7 @@ use tauri::{AppHandle, Manager as _};
 use crate::approvals::{Asking, Call};
 use crate::running::By;
 use crate::verbs::{self, Answer, Approval, Category};
-use crate::{approvals, files, http, log, running, state, stop, Caller};
+use crate::{approvals, files, http, log, running, state, stop};
 
 #[tauri::command(async)]
 pub fn agents_stop(
@@ -20,13 +20,11 @@ pub fn agents_stop(
         }
         return false;
     }
-    match agent {
-        Some(agent) => {
-            stop::halt(&app, &agent);
-            false
-        }
-        None => stop::stop(&app),
-    }
+    let Some(agent) = agent else {
+        return stop::stop(&app);
+    };
+    stop::halt(&app, &agent);
+    false
 }
 #[tauri::command(async)]
 pub fn agents_resume(app: AppHandle, agent: Option<String>) {
@@ -42,19 +40,14 @@ pub fn agents_paths(app: AppHandle, paths: Vec<String>) -> Result<Vec<String>, S
 }
 #[tauri::command]
 pub async fn agents_dialog_path(app: AppHandle, call: Call, path: String, write: bool) -> Answer {
-    orden_base::lane::off_the_runtime(move || -> Answer {
-        let grant = match running::grant_of(&app, &call) {
-            Ok(grant) => grant,
-            Err(refused) => return refused,
-        };
+    orden_base::lane::off_the_runtime(move || {
         let op = if write { verbs::FilesOp::Write } else { verbs::FilesOp::Read };
-        match files::reachable(&app, &Caller::Agent(Box::new(grant)), &path, op) {
-            Ok(path) => {
-                orden_base::paths::picked_for_an_agent(&app, &files::pick_reach(&app, &path));
-                Answer::ok(serde_json::json!({ "path": path.display().to_string() }))
-            }
-            Err(answer) => answer,
-        }
+        let caller = By::Call(call).caller(&app);
+        let path = caller.and_then(|caller| files::reachable(&app, &caller, &path, op));
+        Answer::of(path.map(|path| {
+            orden_base::paths::picked_for_an_agent(&app, &files::pick_reach(&app, &path));
+            Answer::ok(serde_json::json!({ "path": path.display().to_string() }))
+        }))
     })
     .await
 }
@@ -66,15 +59,11 @@ pub enum PictureFrom {
 }
 #[tauri::command]
 pub async fn agents_picture(app: AppHandle, by: By, from: PictureFrom) -> Answer {
-    orden_base::lane::off_the_runtime(move || -> Answer {
-        let caller = match by.caller(&app) {
-            Ok(caller) => caller,
-            Err(refused) => return refused,
-        };
-        match from {
+    orden_base::lane::off_the_runtime(move || {
+        Answer::of(by.caller(&app).map(|caller| match from {
             PictureFrom::File(path) => files::picture(&app, &caller, &path),
             PictureFrom::Url(url) => http::picture(&app, &caller, url),
-        }
+        }))
     })
     .await
 }
@@ -144,18 +133,16 @@ pub fn agents_ask(
     key: String,
     site: Option<String>,
 ) -> Answer {
-    let grant = match running::grant_of(&app, &call) {
-        Ok(grant) => grant,
-        Err(refused) => return refused,
-    };
-    let free =
-        !grant.asks(category) || site.as_deref().is_some_and(|site| grant.always(site, category));
-    let key = approvals::key(&verb, &[&key]);
-    let asking = Asking { site, ..Asking::of(&grant, category, summary, key) };
-    if approvals::allowed(&asking) || free {
-        return Answer::ok(verbs::Nothing {});
-    }
-    approvals::ask(&app, asking).unwrap_or_else(|| Answer::ok(verbs::Nothing {}))
+    let asked = running::grant_of(&app, &call).and_then(|grant| {
+        let always = site.as_deref().is_some_and(|site| grant.always(site, category));
+        let key = approvals::key(&verb, &[&key]);
+        let asking = Asking { site, ..Asking::of(&grant, category, summary, key) };
+        if approvals::allowed(&asking) || always || !grant.asks(category) {
+            return Ok(());
+        }
+        approvals::unless_allowed(&app, asking)
+    });
+    Answer::of(asked.map(|()| Answer::ok(verbs::Nothing {})))
 }
 #[tauri::command(async)]
 pub fn agents_log(app: AppHandle, day: String) -> Vec<Value> {

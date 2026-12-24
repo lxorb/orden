@@ -26,70 +26,56 @@ mod tests {
     use super::carried;
     use crate::grants::Grant;
 
-    fn grant(id: &str, client: &str, name: &str) -> Grant {
-        let mut grant = Grant::own(id.into(), client);
-        grant.name = name.into();
-        grant
-    }
-    fn after(mut all: Vec<Grant>, labelled: bool) -> Vec<(String, String, String, bool)> {
-        let mut each: Vec<&mut Grant> = all.iter_mut().collect();
-        carried(&mut each, labelled);
-        all.into_iter().map(|one| (one.id, one.client, one.name, one.built_in)).collect()
-    }
-    fn row(id: &str, client: &str, name: &str, built_in: bool) -> (String, String, String, bool) {
-        (id.into(), client.into(), name.into(), built_in)
+    type Row<'a> = (&'a str, &'a str, &'a str, bool);
+    fn carries(labelled: bool, before: &[Row<'_>], after: &[Row<'_>]) {
+        let made = |&(id, client, name, built_in): &Row<'_>| Grant {
+            name: name.into(),
+            built_in,
+            ..Grant::own(id.into(), client)
+        };
+        let mut all: Vec<Grant> = before.iter().map(made).collect();
+        carried(&mut all.iter_mut().collect::<Vec<_>>(), labelled);
+        let rows = all.iter().map(|one| (&*one.id, &*one.client, &*one.name, one.built_in));
+        assert_eq!(rows.collect::<Vec<_>>(), after);
     }
     #[test]
     fn the_sidebar_s_grants_take_the_new_id_and_label_and_nothing_else_does() {
-        let said = after(
-            vec![
-                grant("nib-anthropic", "nib \u{b7} Claude", "nib \u{b7} Claude"),
-                grant("nib-openai", "nib \u{b7} OpenAI", "My own OpenAI"),
-                grant("claude-code", "Claude Code", "Claude Code"),
-                grant("x", "nibbler \u{b7} X", "nib \u{b7}X"),
-                grant("nib-foo", "nib-foo", "nib-foo"),
-            ],
+        carries(
             false,
-        );
-        assert_eq!(
-            said,
-            [
-                row("orden-anthropic", "Orden Claude", "Orden Claude", true),
-                row("orden-openai", "Orden OpenAI", "My own OpenAI", true),
-                row("claude-code", "Claude Code", "Claude Code", false),
-                row("x", "nibbler \u{b7} X", "nib \u{b7}X", false),
-                row("nib-foo", "nib-foo", "nib-foo", false),
-            ]
-        );
-    }
-    #[test]
-    fn a_grant_already_under_the_new_id_is_not_written_over() {
-        let mut now = grant("orden-anthropic", "Orden Claude", "Mine");
-        now.built_in = true;
-        let said = after(vec![now, grant("nib-anthropic", "Orden Claude", "Older")], true);
-        assert_eq!(
-            said,
-            [
-                row("orden-anthropic", "Orden Claude", "Mine", true),
-                row("nib-anthropic", "Orden Claude", "Older", true),
-            ]
-        );
-    }
-    #[test]
-    fn a_file_whose_labels_were_carried_keeps_a_name_its_reader_chose() {
-        let said = after(vec![grant("claude-code", "Claude Code", "nib \u{b7} mine")], true);
-        assert_eq!(said, [row("claude-code", "Claude Code", "nib \u{b7} mine", false)]);
-    }
-    #[test]
-    fn two_grants_of_one_former_id_do_not_end_as_one() {
-        let said = after(
-            vec![
-                grant("nib-anthropic", "Orden Claude", "One"),
-                grant("nib-anthropic", "Orden Claude", "Two"),
+            &[
+                ("nib-anthropic", "nib \u{b7} Claude", "nib \u{b7} Claude", false),
+                ("nib-openai", "nib \u{b7} OpenAI", "My own OpenAI", false),
+                ("claude-code", "Claude Code", "Claude Code", false),
+                ("x", "nibbler \u{b7} X", "nib \u{b7}X", false),
+                ("nib-foo", "nib-foo", "nib-foo", false),
             ],
-            true,
+            &[
+                ("orden-anthropic", "Orden Claude", "Orden Claude", true),
+                ("orden-openai", "Orden OpenAI", "My own OpenAI", true),
+                ("claude-code", "Claude Code", "Claude Code", false),
+                ("x", "nibbler \u{b7} X", "nib \u{b7}X", false),
+                ("nib-foo", "nib-foo", "nib-foo", false),
+            ],
         );
-        assert_eq!(said[0].0, "orden-anthropic");
-        assert_eq!(said[1].0, "nib-anthropic");
+        let chosen = [("claude-code", "Claude Code", "nib \u{b7} mine", false)];
+        carries(true, &chosen, &chosen);
+    }
+    #[test]
+    fn a_grant_never_takes_an_id_another_one_has() {
+        carries(
+            true,
+            &[
+                ("orden-anthropic", "Orden Claude", "Mine", true),
+                ("nib-anthropic", "Orden Claude", "Older", false),
+                ("nib-openai", "Orden OpenAI", "One", false),
+                ("nib-openai", "Orden OpenAI", "Two", false),
+            ],
+            &[
+                ("orden-anthropic", "Orden Claude", "Mine", true),
+                ("nib-anthropic", "Orden Claude", "Older", true),
+                ("orden-openai", "Orden OpenAI", "One", true),
+                ("nib-openai", "Orden OpenAI", "Two", true),
+            ],
+        );
     }
 }

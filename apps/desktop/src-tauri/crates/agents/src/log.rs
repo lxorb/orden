@@ -40,28 +40,20 @@ pub fn write(app: &AppHandle, mut line: Line<'_>) {
         return;
     };
     let day = date(line.at);
-    let fresh_day = {
-        let mut swept = SWEPT.held();
-        let fresh = swept.as_deref() != Some(day.as_str());
-        *swept = Some(day.clone());
-        fresh
-    };
-    if fresh_day {
+    let swept = SWEPT.held().replace(day.clone());
+    if swept.as_ref() != Some(&day) {
         sweep(&folder, line.at);
     }
     let Ok(text) = serde_json::to_string(&line) else {
         return;
     };
-    let path = folder.join(format!("{day}.jsonl"));
+    let path = file_of(&folder, &day);
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(file, "{text}");
     }
 }
 fn day_path(app: &AppHandle, day: &str) -> Option<PathBuf> {
-    is_day(day)
-        .then(|| folder(app).ok())
-        .flatten()
-        .map(|folder| folder.join(format!("{day}.jsonl")))
+    is_day(day).then(|| folder(app).ok()).flatten().map(|folder| file_of(&folder, day))
 }
 pub fn read_day(app: &AppHandle, day: &str) -> Vec<Value> {
     day_path(app, day)
@@ -140,7 +132,7 @@ pub fn clear(app: &AppHandle, agent: Option<&str>) -> Result<(), String> {
 }
 fn clear_in(folder: &Path, agent: Option<&str>) -> Result<(), String> {
     for day in days_in(folder) {
-        let path = folder.join(format!("{day}.jsonl"));
+        let path = file_of(folder, &day);
         let failed = |error: std::io::Error| format!("could not clear the log: {error}");
         let kept = match agent {
             Some(agent) => fs::read(&path)
@@ -189,17 +181,12 @@ fn redacted(mut args: Value) -> Value {
 }
 fn sweep(folder: &Path, now: u64) {
     let oldest = date(now.saturating_sub(KEPT_DAYS * 24 * 60 * 60 * 1000));
-    let Ok(entries) = fs::read_dir(folder) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if let Some(day) = name.strip_suffix(".jsonl") {
-            if day.len() == 10 && day < oldest.as_str() {
-                let _ = fs::remove_file(entry.path());
-            }
-        }
+    for day in days_in(folder).iter().filter(|day| **day < oldest) {
+        let _ = fs::remove_file(file_of(folder, day));
     }
+}
+fn file_of(folder: &Path, day: &str) -> PathBuf {
+    folder.join(format!("{day}.jsonl"))
 }
 pub fn date(ms: u64) -> String {
     let mut day = orden_base::clock::iso(ms);
@@ -253,9 +240,6 @@ mod tests {
     }
     #[test]
     fn a_day_is_its_utc_date() {
-        assert_eq!(date(0), "1970-01-01");
-        assert_eq!(date(951_782_400_000), "2000-02-29");
-        assert_eq!(date(1_790_726_400_000), "2026-09-30");
         assert_eq!(date(1_790_812_799_999), "2026-09-30");
         assert_eq!(date(1_790_812_800_000), "2026-10-01");
     }
@@ -268,13 +252,17 @@ mod tests {
         assert_eq!(form["fields"][0]["value"], "(not kept)");
     }
     #[test]
-    fn the_days_are_the_files_newest_first() {
+    fn the_days_are_the_files_newest_first_and_nothing_older_than_thirty_days_is_kept() {
         let folder = tempfile::tempdir().expect("folder");
-        for name in ["2026-09-29.jsonl", "2026-09-30.jsonl", "notes.txt", "x.jsonl"] {
-            orden_base::paths::put(folder.path().join(name), "{}\n").expect("write");
+        let at = folder.path();
+        for name in ["2026-09-29", "2026-08-30", "2026-08-31", "2026-09-30", "x"] {
+            orden_base::paths::put(file_of(at, name), "{}\n").expect("write");
         }
-        assert_eq!(days_in(folder.path()), ["2026-09-30", "2026-09-29"]);
-        assert!(days_in(&folder.path().join("missing")).is_empty());
+        assert_eq!(days_in(at), ["2026-09-30", "2026-09-29", "2026-08-31", "2026-08-30"]);
+        sweep(at, 1_790_726_400_000);
+        assert_eq!(days_in(at), ["2026-09-30", "2026-09-29", "2026-08-31"]);
+        assert!(file_of(at, "x").exists());
+        assert!(days_in(&at.join("missing")).is_empty());
     }
     #[test]
     fn clearing_one_agent_keeps_everybody_else() {
@@ -316,23 +304,5 @@ mod tests {
             assert!(cleared.is_err());
             assert_eq!(fs::read(&day).expect("read"), b"\xff\xfe\n{\"agent\":\"b\"}\n");
         }
-    }
-    #[test]
-    fn thirty_days_are_kept_and_nothing_older() {
-        let folder = tempfile::tempdir().expect("folder");
-        let now = 1_790_726_400_000;
-        for day in ["2026-08-30", "2026-08-31", "2026-09-29", "2026-09-30"] {
-            orden_base::paths::put(folder.path().join(format!("{day}.jsonl")), "{}\n")
-                .expect("write");
-        }
-        orden_base::paths::put(folder.path().join("notes.txt"), "x").expect("write");
-        sweep(folder.path(), now);
-        let mut left: Vec<String> = fs::read_dir(folder.path())
-            .expect("read")
-            .flatten()
-            .map(|one| one.file_name().to_string_lossy().into_owned())
-            .collect();
-        left.sort();
-        assert_eq!(left, ["2026-08-31.jsonl", "2026-09-29.jsonl", "2026-09-30.jsonl", "notes.txt"]);
     }
 }

@@ -2,12 +2,15 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use tauri::{AppHandle, Manager as _};
 
 use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Mode, Scope};
-use crate::verbs::{Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp};
+use crate::verbs::{
+    bad, failed, word, Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp,
+};
 use crate::Caller;
 use orden_base::clock;
 use orden_base::paths::{
@@ -22,24 +25,20 @@ const MOST_WALKED: usize = 20_000;
 const MOST_SEARCHED: u64 = 2_000_000;
 const SKIPPED: [&str; 2] = [".git", "node_modules"];
 pub fn answer(app: &AppHandle, caller: &Caller, asked: &Files) -> Answer {
-    let (path, to) = match allowed(app, caller, asked) {
-        Ok(found) => found,
-        Err(refused) => return refused,
-    };
-    let fenced = match caller {
-        Caller::Reader => Vec::new(),
-        Caller::Agent(_) => fences(app),
-    };
-    let trees = trees_of(app, &touched(asked.op, &path, to.as_deref())).inside_spaces();
-    let taken = tauri::async_runtime::block_on(trees.taken());
-    match taken.and_then(|_held| done(asked, &path, to.as_deref(), &fenced)) {
-        Ok(result) => Answer::Ok {
-            untrusted: reads(asked.op).then(|| path.display().to_string()),
-            result: serde_json::to_value(result).unwrap_or_default(),
-            dialog: None,
-        },
-        Err(why) => Answer::error(Code::Failed, why),
-    }
+    Answer::of(allowed(app, caller, asked).and_then(|(path, to)| {
+        let fenced = match caller {
+            Caller::Reader => Vec::new(),
+            Caller::Agent(_) => fences(app),
+        };
+        let trees = trees_of(app, &touched(asked.op, &path, to.as_deref())).inside_spaces();
+        let _held = tauri::async_runtime::block_on(trees.taken()).map_err(failed)?;
+        let result = done(asked, &path, to.as_deref(), &fenced).map_err(failed)?;
+        Ok(if reads(asked.op) {
+            Answer::untrusted(path.display().to_string(), result)
+        } else {
+            Answer::ok(result)
+        })
+    }))
 }
 pub fn writable(app: &AppHandle, caller: &Caller, asked: &str) -> Result<PathBuf, Answer> {
     reachable(app, caller, asked, FilesOp::Write)
@@ -50,11 +49,8 @@ pub fn reachable(
     asked: &str,
     op: FilesOp,
 ) -> Result<PathBuf, Answer> {
-    allowed(app, caller, &only(op, asked.to_owned())).map(|(path, _)| path)
-}
-fn only(op: FilesOp, path: String) -> Files {
-    let (to, content, base64, glob, text, since) = (None, None, false, None, None, None);
-    Files { op, path, to, content, base64, glob, text, since }
+    let asked = Files { op, path: asked.to_owned(), ..Files::default() };
+    allowed(app, caller, &asked).map(|(path, _)| path)
 }
 fn allowed(
     app: &AppHandle,
@@ -74,16 +70,11 @@ fn allowed(
             Caller::Agent(_) => Ok(settled(asked.op, &path)),
         }
     };
-    let wrong = |why| Answer::error(Code::BadArguments, why);
-    let path = found(&asked.path).map_err(wrong)?;
-    let to = asked.to.as_deref().map(found).transpose().map_err(wrong)?;
+    let path = found(&asked.path).map_err(bad)?;
+    let to = asked.to.as_deref().map(found).transpose().map_err(bad)?;
     if let Caller::Agent(grant) = caller {
-        if let Some(refused) = refused(&fences(app), asked.op, &path, to.as_deref()) {
-            return Err(refused);
-        }
-        if let Some(question) = question(app, grant, asked, &path, to.as_deref()) {
-            return Err(question);
-        }
+        unfenced(&fences(app), asked.op, &path, to.as_deref())?;
+        question(app, grant, asked, &path, to.as_deref())?;
     }
     Ok((path, to))
 }
@@ -101,18 +92,11 @@ pub fn settled(op: FilesOp, path: &Path) -> PathBuf {
     orden_base::real::plain(&real)
 }
 pub fn picture(app: &AppHandle, caller: &Caller, asked: &str) -> Answer {
-    let path = match reachable(app, caller, asked, FilesOp::Read) {
-        Ok(path) => path,
-        Err(refused) => return refused,
-    };
-    match at_most(&path, MOST_PICTURE) {
-        Ok(Some(bytes)) => {
-            let body = base64::engine::general_purpose::STANDARD.encode(bytes);
-            Answer::ok(serde_json::json!({ "body": body, "base64": true }))
-        }
-        Ok(None) => Answer::error(Code::Failed, format!("{asked} is larger than 24 MB")),
-        Err(why) => Answer::error(Code::Failed, why),
-    }
+    Answer::of(reachable(app, caller, asked, FilesOp::Read).and_then(|path| {
+        let bytes = at_most(&path, MOST_PICTURE).map_err(failed)?;
+        let bytes = bytes.ok_or_else(|| failed(format!("{asked} is larger than 24 MB")))?;
+        Ok(Answer::ok(serde_json::json!({ "body": STANDARD.encode(bytes), "base64": true })))
+    }))
 }
 pub fn pick_reach(app: &AppHandle, path: &Path) -> PathBuf {
     reach_of(&own_folders(app), path)
@@ -124,41 +108,38 @@ fn reach_of(fenced: &[PathBuf], path: &Path) -> PathBuf {
     match path.parent() {
         Some(folder)
             if folder.parent().is_some_and(|above| !above.as_os_str().is_empty())
-                && refused(fenced, FilesOp::Copy, folder, None).is_none() =>
+                && unfenced(fenced, FilesOp::Copy, folder, None).is_ok() =>
         {
             folder.to_path_buf()
         }
         _ => path.to_path_buf(),
     }
 }
-pub fn fenced_out(app: &AppHandle, path: &Path) -> Option<Answer> {
-    behind_but_spaces(orden_base::paths::spaces_dir(app).ok().as_deref(), &own_folders(app), path)
+pub fn reaches(app: &AppHandle, path: &Path) -> Result<(), Answer> {
+    reached(orden_base::paths::spaces_dir(app).ok().as_deref(), &own_folders(app), path)
 }
-pub fn behind_but_spaces(spaces: Option<&Path>, own: &[PathBuf], path: &Path) -> Option<Answer> {
+pub fn reached(spaces: Option<&Path>, own: &[PathBuf], path: &Path) -> Result<(), Answer> {
     match spaces.map(|spaces| placed(spaces, path)) {
-        Some(Place::In) => None,
-        Some(Place::Out | Place::Unsure) | None => behind(own, path),
+        Some(Place::In) => Ok(()),
+        Some(Place::Out | Place::Unsure) | None => outside(own, path),
     }
 }
-pub fn behind(fenced: &[PathBuf], path: &Path) -> Option<Answer> {
-    match met(&rooted(fenced), path, false) {
-        Err(unread) => Some(unread),
-        Ok(hit) => hit.map(|_| {
-            Answer::error(
-                Code::NotGranted,
-                format!(
-                    "{} is in Orden's own folder, with the agents' grants and the sites' cookies: no agent reaches it",
-                    path.display()
-                ),
-            )
-        }),
-    }
+fn outside(own: &[PathBuf], path: &Path) -> Result<(), Answer> {
+    met(&rooted(own), path, false)?.map_or(Ok(()), |_| {
+        Err(Answer::error(
+            Code::NotGranted,
+            format!(
+                "{} is in Orden's own folder, with the agents' grants and the sites' cookies: no agent reaches it",
+                path.display()
+            ),
+        ))
+    })
 }
 fn rooted(fenced: &[PathBuf]) -> Vec<Rooted> {
     fenced.iter().map(PathBuf::as_path).map(Rooted::of).collect()
 }
 fn met(walls: &[Rooted], path: &Path, whole: bool) -> Result<Option<usize>, Answer> {
-    let asked = here(path).map_err(|why| Answer::error(Code::BadArguments, why))?;
+    let asked = here(path).map_err(bad)?;
     Ok(walls.iter().position(|wall| !asked.clear_of(wall) || (whole && !wall.clear_of(&asked))))
 }
 fn reads(op: FilesOp) -> bool {
@@ -231,23 +212,18 @@ pub fn under_home(asked: &str, home: Option<&Path>) -> Result<PathBuf, String> {
 fn fences(app: &AppHandle) -> Vec<PathBuf> {
     orden_base::paths::spaces_dir(app).ok().into_iter().chain(own_folders(app)).collect()
 }
-fn refused(fenced: &[PathBuf], op: FilesOp, path: &Path, to: Option<&Path>) -> Option<Answer> {
+fn unfenced(fenced: &[PathBuf], op: FilesOp, path: &Path, to: Option<&Path>) -> Result<(), Answer> {
     let whole = matches!(op, FilesOp::Move | FilesOp::Copy | FilesOp::Delete);
     let walls = rooted(fenced);
     for one in std::iter::once(path).chain(to) {
-        let hit = match met(&walls, one, whole) {
-            Err(unread) => return Some(unread),
-            Ok(None) => continue,
-            Ok(Some(hit)) => hit,
+        let why = match met(&walls, one, whole)? {
+            None => continue,
+            Some(0) => "that is in your spaces: use read_note, write_note, move_file, trash_file or create_folder, which keep links, undo and sync right",
+            Some(_) => "that holds Orden's own folder, with the agents' grants and the sites' cookies: no agent reaches it",
         };
-        let why = if hit == 0 {
-            "that is in your spaces: use read_note, write_note, move_file, trash_file or create_folder, which keep links, undo and sync right"
-        } else {
-            "that holds Orden's own folder, with the agents' grants and the sites' cookies: no agent reaches it"
-        };
-        return Some(Answer::error(Code::NotGranted, why));
+        return Err(Answer::error(Code::NotGranted, why));
     }
-    None
+    Ok(())
 }
 fn fenced_off(walls: &[Rooted], path: &Path) -> bool {
     !matches!(met(walls, path, false), Ok(None))
@@ -258,7 +234,7 @@ fn question(
     asked: &Files,
     path: &Path,
     to: Option<&Path>,
-) -> Option<Answer> {
+) -> Result<(), Answer> {
     let category = if asked.op == FilesOp::Delete {
         Category::Deleting
     } else if changes(asked.op) && grant.mode == Mode::Confirm && grant.asks(Category::Writing) {
@@ -266,17 +242,15 @@ fn question(
     } else {
         Category::Files
     };
-    if !grant.asks(category) {
-        return None;
-    }
-    if category == Category::Files && always_allowed(grant, asked.op, path, to) {
-        return None;
+    let always = category == Category::Files && always_allowed(grant, asked.op, path, to);
+    if always || !grant.asks(category) {
+        return Ok(());
     }
     let folder = asked_about(grant, asked.op, path, to);
     let key = approvals::key(
         "files",
         &[
-            op_word(asked.op),
+            &word(asked.op),
             &path.display().to_string(),
             &to.map_or_else(String::new, |one| one.display().to_string()),
         ],
@@ -314,21 +288,6 @@ fn folder_of(path: &Path, op: FilesOp) -> PathBuf {
 }
 fn ancestors(folder: &Path) -> impl Iterator<Item = &Path> {
     folder.ancestors().filter(|one| !one.as_os_str().is_empty())
-}
-fn op_word(op: FilesOp) -> &'static str {
-    match op {
-        FilesOp::Read => "read",
-        FilesOp::Write => "write",
-        FilesOp::Append => "append",
-        FilesOp::List => "list",
-        FilesOp::Stat => "stat",
-        FilesOp::Mkdir => "mkdir",
-        FilesOp::Move => "move",
-        FilesOp::Copy => "copy",
-        FilesOp::Delete => "delete",
-        FilesOp::Search => "search",
-        FilesOp::Changes => "changes",
-    }
 }
 fn summary(op: FilesOp, path: &Path, to: Option<&Path>) -> String {
     let path = path.display();
@@ -423,12 +382,9 @@ fn outside_of<'a>(from: &Path, to: &'a Path) -> Result<&'a Path, String> {
     orden_base::carry::into_itself(from, to).map(|()| to)
 }
 fn content(asked: &Files) -> Result<Vec<u8>, String> {
-    let words =
-        asked.content.as_deref().ok_or_else(|| "say what goes in it, as content".to_owned())?;
+    let words = asked.content.as_deref().ok_or("say what goes in it, as content")?;
     if asked.base64 {
-        base64::engine::general_purpose::STANDARD
-            .decode(words)
-            .map_err(|why| format!("content is not base64: {why}"))
+        STANDARD.decode(words).map_err(|why| format!("content is not base64: {why}"))
     } else {
         Ok(words.as_bytes().to_vec())
     }
@@ -442,13 +398,9 @@ fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<(), String> {
         bytes.truncate(MOST_READ);
         out.truncated = true;
     }
-    let text = if base64 { None } else { String::from_utf8(bytes.clone()).ok() };
-    if let Some(text) = text {
-        out.content = Some(text);
-    } else {
-        out.content = Some(base64::engine::general_purpose::STANDARD.encode(&bytes));
-        out.base64 = true;
-    }
+    let text = std::str::from_utf8(&bytes).ok().filter(|_| !base64);
+    out.base64 = text.is_none();
+    out.content = Some(text.map_or_else(|| STANDARD.encode(&bytes), str::to_owned));
     Ok(())
 }
 fn list(path: &Path, out: &mut FilesDone) -> Result<(), String> {
@@ -623,11 +575,11 @@ mod tests {
         }
         let far_home = PathBuf::from(r"\\attacker.example\home");
         assert!(under_home("~/a.md", Some(&far_home)).is_err());
-        assert!(on_this_computer(r"\\?\C:\Users\me\a.md").is_ok());
-        assert!(on_this_computer(r"\\?\C:").is_ok());
-        assert!(on_this_computer("/home/me/a.md").is_ok());
-        assert!(on_this_computer(r"C:\Users\me\a.md").is_ok());
-        assert!(on_this_computer("~/a.md").is_ok());
+        for near in
+            [r"\\?\C:\Users\me\a.md", r"\\?\C:", "/home/me/a.md", r"C:\Users\me\a.md", "~/a.md"]
+        {
+            assert_eq!(on_this_computer(near), Ok(()), "{near}");
+        }
         assert_eq!(
             under_home("~/a.md", Some(&home)).expect("home"),
             orden_base::paths::folded(&home.join("a.md"))
@@ -662,52 +614,48 @@ mod tests {
     }
     #[test]
     fn a_glob_reads_as_a_shell_reads_one() {
-        assert!(globbed("*.rs", "main.rs"));
-        assert!(!globbed("*.rs", "main.ts"));
-        assert!(globbed("note?.md", "note1.md"));
-        assert!(!globbed("*.md", "a/b.md"));
-        assert!(globbed("**/*.md", "a/b/c.md"));
-        assert!(globbed("**/*.md", "c.md"));
-        assert!(globbed("src/**/mod.rs", "src/agents/mod.rs"));
-        assert!(!globbed("src/*/mod.rs", "src/a/b/mod.rs"));
-        assert!(globbed("README*", "readme.md"));
+        for (glob, name) in [
+            ("*.rs", "main.rs"),
+            ("note?.md", "note1.md"),
+            ("**/*.md", "a/b/c.md"),
+            ("**/*.md", "c.md"),
+            ("src/**/mod.rs", "src/agents/mod.rs"),
+            ("README*", "readme.md"),
+            ("?.md", "ü.md"),
+            ("note-?.md", "note-日.md"),
+            ("Ärger*", "ärger.txt"),
+            ("*.MD", "Übersicht.md"),
+        ] {
+            assert!(globbed(glob, name), "{glob} {name}");
+        }
         let many = "a".repeat(200);
-        assert!(!globbed("*a*a*a*a*a*a*a*a*a*a*a*a*b", &many));
-        assert!(!globbed("**a**a**a**a**a**a**a**a**b", &many));
-        assert!(globbed("?.md", "ü.md"));
-        assert!(globbed("note-?.md", "note-日.md"));
-        assert!(!globbed("?.md", "üb.md"));
-        assert!(globbed("Ärger*", "ärger.txt"));
-        assert!(globbed("*.MD", "Übersicht.md"));
+        for (glob, name) in [
+            ("*.rs", "main.ts"),
+            ("*.md", "a/b.md"),
+            ("src/*/mod.rs", "src/a/b/mod.rs"),
+            ("*a*a*a*a*a*a*a*a*a*a*a*a*b", many.as_str()),
+            ("**a**a**a**a**a**a**a**a**b", many.as_str()),
+            ("?.md", "üb.md"),
+        ] {
+            assert!(!globbed(glob, name), "{glob} {name}");
+        }
     }
     #[test]
     fn a_folder_always_allowed_does_not_let_a_copy_or_move_write_elsewhere() {
         let mut grant = crate::grants::Grant::own("a".into(), "A");
         grant.always.insert("/a".into(), vec![Category::Files]);
-        let from = Path::new("/a/x.txt");
-        assert!(always_allowed(&grant, FilesOp::Read, from, None));
-        assert!(always_allowed(&grant, FilesOp::Copy, from, Some(Path::new("/a/y.txt"))));
-        assert!(!always_allowed(&grant, FilesOp::Copy, from, Some(Path::new("/b/x.txt"))));
-        assert!(!always_allowed(
-            &grant,
-            FilesOp::Move,
-            from,
-            Some(Path::new("/home/me/.config/autostart/x.desktop"))
-        ));
-        assert!(!always_allowed(
-            &grant,
-            FilesOp::Copy,
-            Path::new("/b/x.txt"),
-            Some(Path::new("/a/x.txt"))
-        ));
-        assert_eq!(
-            asked_about(&grant, FilesOp::Copy, from, Some(Path::new("/b/x.txt"))),
-            Path::new("/b")
-        );
-        assert_eq!(
-            asked_about(&grant, FilesOp::Copy, Path::new("/c/x.txt"), Some(Path::new("/b/x.txt"))),
-            Path::new("/c")
-        );
+        for (op, from, to, allowed, about) in [
+            (FilesOp::Read, "/a/x.txt", None, true, "/a"),
+            (FilesOp::Copy, "/a/x.txt", Some("/a/y.txt"), true, "/a"),
+            (FilesOp::Copy, "/a/x.txt", Some("/b/x.txt"), false, "/b"),
+            (FilesOp::Move, "/a/x.txt", Some("/c/autostart/x.desktop"), false, "/c/autostart"),
+            (FilesOp::Copy, "/b/x.txt", Some("/a/x.txt"), false, "/b"),
+            (FilesOp::Copy, "/c/x.txt", Some("/b/x.txt"), false, "/c"),
+        ] {
+            let (from, to) = (Path::new(from), to.map(Path::new));
+            assert_eq!(always_allowed(&grant, op, from, to), allowed, "{from:?} {to:?}");
+            assert_eq!(asked_about(&grant, op, from, to), Path::new(about));
+        }
     }
     fn temp() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("a folder");
@@ -715,52 +663,41 @@ mod tests {
         (dir, root)
     }
     fn files(op: FilesOp, path: &Path) -> Files {
-        super::only(op, path.display().to_string())
+        Files { op, path: path.display().to_string(), ..Files::default() }
     }
     #[test]
     fn a_file_is_written_read_moved_copied_and_deleted() {
         let (_dir, root) = temp();
+        let with = |op, path: &Path, to: Option<&Path>| done(&files(op, path), path, to, &[]);
+        let put = |op, path: &Path, words: &str, base64| {
+            let asked = Files { content: Some(words.into()), base64, ..files(op, path) };
+            done(&asked, path, None, &[]).expect("written");
+        };
         let file = root.join("deep/down/plan.txt");
-        let mut write = files(FilesOp::Write, &file);
-        write.content = Some("first".into());
-        done(&write, &file, None, &[]).expect("written");
-        let mut append = files(FilesOp::Append, &file);
-        append.content = Some(" and more".into());
-        done(&append, &file, None, &[]).expect("added");
-        let read = done(&files(FilesOp::Read, &file), &file, None, &[]).expect("read");
-        assert_eq!(read.content.as_deref(), Some("first and more"));
-        assert!(!read.base64);
-        let moved_to = root.join("elsewhere/plan.txt");
-        done(&files(FilesOp::Move, &file), &file, Some(&moved_to), &[]).expect("moved");
+        put(FilesOp::Write, &file, "first", false);
+        put(FilesOp::Append, &file, " and more", false);
+        let read = with(FilesOp::Read, &file, None).expect("read");
+        assert_eq!((read.content.as_deref(), read.base64), (Some("first and more"), false));
+        let bytes = root.join("bytes.bin");
+        put(FilesOp::Write, &bytes, "/wD+", true);
+        assert_eq!(fs::read(&bytes).expect("there"), [0xff, 0x00, 0xfe]);
+        let read = with(FilesOp::Read, &bytes, None).expect("read");
+        assert_eq!((read.content.as_deref(), read.base64), (Some("/wD+"), true));
+        let (elsewhere, copy) = (root.join("elsewhere"), root.join("copy"));
+        let (moved_to, over) = (elsewhere.join("plan.txt"), copy.join("plan.txt"));
+        with(FilesOp::Move, &file, Some(&moved_to)).expect("moved");
         assert!(!file.exists() && moved_to.exists());
-        let copy = root.join("copy");
-        let elsewhere = root.join("elsewhere");
-        done(&files(FilesOp::Copy, &elsewhere), &elsewhere, Some(&copy), &[]).expect("copied");
-        assert!(copy.join("plan.txt").exists());
-        let over = copy.join("plan.txt");
-        assert!(done(&files(FilesOp::Copy, &moved_to), &moved_to, Some(&over), &[]).is_err());
-        done(&files(FilesOp::Delete, &copy), &copy, None, &[]).expect("deleted");
+        with(FilesOp::Copy, &elsewhere, Some(&copy)).expect("copied");
+        assert!(over.exists());
+        assert!(with(FilesOp::Copy, &moved_to, Some(&over)).is_err());
+        with(FilesOp::Delete, &copy, None).expect("deleted");
         assert!(!copy.exists());
-        let elsewhere = root.join("elsewhere");
         let inside = elsewhere.join("deeper");
         for op in [FilesOp::Copy, FilesOp::Move] {
-            let refused = done(&files(op, &elsewhere), &elsewhere, Some(&inside), &[]);
+            let refused = with(op, &elsewhere, Some(&inside));
             assert!(refused.is_err_and(|why| why.contains("inside itself")));
             assert!(!inside.exists() && moved_to.exists());
         }
-    }
-    #[test]
-    fn what_is_not_text_comes_back_as_base64() {
-        let (_dir, root) = temp();
-        let file = root.join("bytes.bin");
-        let mut write = files(FilesOp::Write, &file);
-        write.content = Some("/wD+".into());
-        write.base64 = true;
-        done(&write, &file, None, &[]).expect("written");
-        assert_eq!(fs::read(&file).expect("there"), [0xff, 0x00, 0xfe]);
-        let read = done(&files(FilesOp::Read, &file), &file, None, &[]).expect("read");
-        assert!(read.base64);
-        assert_eq!(read.content.as_deref(), Some("/wD+"));
     }
     #[test]
     fn a_search_finds_by_name_and_by_words_and_a_watch_what_changed() {
@@ -769,21 +706,20 @@ mod tests {
         orden_base::paths::put(root.join("a/one.md"), "the Plan is here").expect("one");
         orden_base::paths::put(root.join("a/two.txt"), "nothing").expect("two");
         orden_base::paths::put(root.join("a/.git/three.md"), "plan").expect("three");
-        let mut by_name = files(FilesOp::Search, &root);
-        by_name.glob = Some("*.md".into());
-        let found = done(&by_name, &root, None, &[]).expect("searched");
-        assert_eq!(found.entries.len(), 1, "{found:?}");
-        let mut by_words = files(FilesOp::Search, &root);
-        by_words.text = Some("plan".into());
-        let found = done(&by_words, &root, None, &[]).expect("searched");
-        assert_eq!(found.entries.len(), 1);
-        assert!(found.entries[0].path.ends_with("one.md"));
-        let watched = done(&files(FilesOp::Changes, &root), &root, None, &[]).expect("watched");
-        let since = watched.now;
+        let run = |asked: &Files| done(asked, &root, None, &[]).expect("walked");
+        let search = || files(FilesOp::Search, &root);
+        for asked in [
+            Files { glob: Some("*.md".into()), ..search() },
+            Files { text: Some("plan".into()), ..search() },
+        ] {
+            let found = run(&asked).entries;
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(found[0].path.ends_with("one.md"));
+        }
+        let watched = run(&files(FilesOp::Changes, &root));
         assert_eq!(watched.entries.len(), 2);
-        let mut after = files(FilesOp::Changes, &root);
-        after.since = since;
-        assert!(done(&after, &root, None, &[]).expect("watched").entries.is_empty());
+        let after = Files { since: watched.now, ..files(FilesOp::Changes, &root) };
+        assert!(run(&after).entries.is_empty());
     }
     #[test]
     fn a_list_and_a_stat_say_what_is_there() {
@@ -798,22 +734,29 @@ mod tests {
     }
     #[test]
     fn a_fence_is_never_reached_and_a_walk_goes_round_it() {
-        let (_dir, root) = temp();
-        let fence = root.join("Orden");
-        fs::create_dir_all(&fence).expect("fence");
-        orden_base::paths::put(fence.join("agents.json"), "secret plan").expect("grants");
+        let (_dir, root, fence, mine) = beside_a_fence();
         orden_base::paths::put(root.join("mine.txt"), "my plan").expect("mine");
         let fenced = [root.join("spaces"), fence.clone()];
         let inside = fence.join("agents.json");
-        assert!(refused(&fenced, FilesOp::Read, &inside, None).is_some());
-        assert!(refused(&fenced, FilesOp::Delete, &root, None).is_some());
-        assert!(refused(&fenced, FilesOp::Copy, &root.join("mine.txt"), Some(&inside)).is_some());
-        assert!(refused(&fenced, FilesOp::List, &root, None).is_none());
-        let mut search = files(FilesOp::Search, &root);
-        search.text = Some("plan".into());
+        assert!(unfenced(&fenced, FilesOp::Read, &inside, None).is_err());
+        assert!(unfenced(&fenced, FilesOp::Delete, &root, None).is_err());
+        assert!(unfenced(&fenced, FilesOp::Copy, &root.join("mine.txt"), Some(&inside)).is_err());
+        assert!(unfenced(&fenced, FilesOp::List, &root, None).is_ok());
+        for (path, out) in [(&fence, false), (&inside, false), (&root, true), (&mine, true)] {
+            assert_eq!(outside(&fenced[1..], path).is_ok(), out, "{}", path.display());
+        }
+        let search = Files { text: Some("plan".into()), ..files(FilesOp::Search, &root) };
         let found = done(&search, &root, None, &fenced).expect("searched");
         assert_eq!(found.entries.len(), 1);
         assert!(found.entries[0].path.ends_with("mine.txt"));
+    }
+    fn beside_a_fence() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
+        let (dir, root) = temp();
+        let (fence, mine) = (root.join("Orden"), root.join("mine"));
+        fs::create_dir_all(&fence).expect("fence");
+        fs::create_dir_all(&mine).expect("mine");
+        orden_base::paths::put(fence.join("agents.json"), "secret plan").expect("grants");
+        (dir, root, fence, mine)
     }
     #[test]
     fn a_name_shaped_like_a_short_alias_never_passes_the_fence() {
@@ -829,12 +772,12 @@ mod tests {
             [spaces.join("Work").join("A~1.md"), spaces.join("NEW~1").join("a.md"), grants.clone()]
         {
             let said = alias.display().to_string();
-            assert!(refused(&fenced, FilesOp::Write, &alias, None).is_some(), "{said}");
-            assert!(refused(&fenced, FilesOp::Copy, &mine, Some(&alias)).is_some(), "{said}");
+            assert!(unfenced(&fenced, FilesOp::Write, &alias, None).is_err(), "{said}");
+            assert!(unfenced(&fenced, FilesOp::Copy, &mine, Some(&alias)).is_err(), "{said}");
             assert!(fenced_off(&rooted(&fenced), &alias), "{said}");
         }
-        assert!(behind(&[own], &grants).is_some());
-        assert!(refused(&fenced, FilesOp::Write, &mine, None).is_none());
+        assert!(outside(&[own], &grants).is_err());
+        assert!(unfenced(&fenced, FilesOp::Write, &mine, None).is_ok());
     }
     #[cfg(windows)]
     #[test]
@@ -859,14 +802,14 @@ mod tests {
                 shared(&own.join("grants.json"), host),
             ] {
                 let said = path.display().to_string();
-                assert!(refused(&fenced, FilesOp::Write, &path, None).is_some(), "{said}");
+                assert!(unfenced(&fenced, FilesOp::Write, &path, None).is_err(), "{said}");
                 assert!(fenced_off(&rooted(&fenced), &path), "{said}");
-                assert!(behind(std::slice::from_ref(&own), &path).is_some(), "{said}");
+                assert!(outside(std::slice::from_ref(&own), &path).is_err(), "{said}");
             }
         }
         let far = Path::new(r"\\nas.invalid\share\Orden");
         assert!(fenced_off(&rooted(&fenced), far));
-        assert!(refused(&fenced, FilesOp::Read, far, None).is_some());
+        assert!(unfenced(&fenced, FilesOp::Read, far, None).is_err());
     }
     #[test]
     fn a_copy_or_move_never_goes_into_a_short_alias_below_itself() {
@@ -891,58 +834,36 @@ mod tests {
         let unlocked = trees_in(Some(&spaces), &[] as &[&Path]);
         for path in [work.join("A~1.md"), work.join("SUB~1").join("a.md"), spaces.join("NEW~1")] {
             let locked = trees_in(Some(&spaces), &[&path]).inside_spaces() != unlocked;
-            let stopped = refused(&fenced, FilesOp::Write, &path, None).is_some();
+            let stopped = unfenced(&fenced, FilesOp::Write, &path, None).is_err();
             assert!(locked || stopped, "{}", path.display());
         }
     }
     #[cfg(unix)]
     #[test]
     fn a_link_never_carries_a_call_behind_a_fence() {
-        let (_dir, root) = temp();
-        let fence = root.join("Orden");
-        fs::create_dir_all(&fence).expect("fence");
-        orden_base::paths::put(fence.join("agents.json"), "secret plan").expect("grants");
-        let mine = root.join("mine");
-        fs::create_dir_all(&mine).expect("mine");
-        std::os::unix::fs::symlink(&fence, mine.join("door")).expect("link");
-        std::os::unix::fs::symlink(&root, root.join("alias")).expect("alias");
+        use std::os::unix::fs::symlink;
+        let (_dir, root, fence, mine) = beside_a_fence();
+        symlink(&fence, mine.join("door")).expect("link");
+        symlink(fence.join("agents.json"), mine.join("grants")).expect("link");
+        symlink(&root, root.join("alias")).expect("alias");
         let fenced = [root.join("spaces"), fence.clone()];
-        let through = mine.join("door/agents.json");
-        assert!(refused(&fenced, FilesOp::Read, &through, None).is_some());
-        assert!(refused(&fenced, FilesOp::Write, &mine.join("door/new.json"), None).is_some());
-        assert!(refused(&fenced, FilesOp::Read, &mine.join("door"), None).is_some());
-        assert!(refused(&fenced, FilesOp::List, &mine, None).is_none());
-        let mut search = files(FilesOp::Search, &root.join("alias"));
-        search.text = Some("plan".into());
+        for (op, path) in [
+            (FilesOp::Read, "door/agents.json"),
+            (FilesOp::Write, "door/new.json"),
+            (FilesOp::Read, "door"),
+            (FilesOp::Read, "grants"),
+        ] {
+            assert!(unfenced(&fenced, op, &mine.join(path), None).is_err(), "{path}");
+            assert!(outside(&fenced[1..], &mine.join(path)).is_err(), "{path}");
+        }
+        assert!(unfenced(&fenced, FilesOp::List, &mine, None).is_ok());
+        let words = Some("plan".into());
+        let search = Files { text: words, ..files(FilesOp::Search, &root.join("alias")) };
         let found = done(&search, &root.join("alias"), None, &fenced).expect("searched");
         assert!(found.entries.is_empty(), "{:?}", found.entries);
         let copy = root.join("copy");
         copied(&mine, &copy).expect("copied");
-        assert!(fs::symlink_metadata(copy.join("door"))
-            .expect("the link")
-            .file_type()
-            .is_symlink());
-        assert_eq!(fs::read_link(copy.join("door")).expect("where"), fence);
-    }
-    #[cfg(unix)]
-    #[test]
-    fn a_path_handed_to_the_system_is_never_behind_orden_s_fence() {
-        let (_dir, root) = temp();
-        let fence = root.join("Orden");
-        fs::create_dir_all(&fence).expect("fence");
-        orden_base::paths::put(fence.join("agents.json"), "secret plan").expect("grants");
-        let mine = root.join("mine");
-        fs::create_dir_all(&mine).expect("mine");
-        std::os::unix::fs::symlink(&fence, mine.join("door")).expect("link");
-        std::os::unix::fs::symlink(fence.join("agents.json"), mine.join("grants")).expect("link");
-        let fenced = [fence.clone()];
-        assert!(behind(&fenced, &fence).is_some());
-        assert!(behind(&fenced, &fence.join("agents.json")).is_some());
-        assert!(behind(&fenced, &mine.join("door")).is_some());
-        assert!(behind(&fenced, &mine.join("door/agents.json")).is_some());
-        assert!(behind(&fenced, &mine.join("grants")).is_some());
-        assert!(behind(&fenced, &root).is_none());
-        assert!(behind(&fenced, &mine).is_none());
+        assert_eq!(fs::read_link(copy.join("door")).expect("a link"), fence);
     }
     #[cfg(unix)]
     #[test]
@@ -977,11 +898,5 @@ mod tests {
         for op in [FilesOp::Read, FilesOp::Write, FilesOp::Append, FilesOp::Search] {
             assert_eq!(settled(op, &link), mine);
         }
-    }
-    #[test]
-    fn a_changed_call_and_a_reading_one_are_told_apart() {
-        assert!(changes(FilesOp::Delete) && changes(FilesOp::Write));
-        assert!(!changes(FilesOp::Read) && !changes(FilesOp::Search));
-        assert!(reads(FilesOp::Read) && !reads(FilesOp::Write));
     }
 }

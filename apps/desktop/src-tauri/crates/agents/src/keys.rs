@@ -148,21 +148,38 @@ fn character(name: &str) -> Option<Key> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn what_changes_a_fields_words_is_told_from_what_moves_about() {
-        for words in ["a", "Shift+B", "Enter", "Backspace", "Delete", "Control+V", "Meta+x"] {
-            assert!(chord(words).expect(words).changes_words(), "{words}");
-        }
-        for moving in ["Tab", "Shift+Tab", "Escape", "ArrowDown", "Control+A", "Control+C"] {
-            assert!(!chord(moving).expect(moving).changes_words(), "{moving}");
+    fn only(does: fn(&Key) -> bool, these: &[&str], not: &[&str]) {
+        for said in these.iter().chain(not) {
+            assert_eq!(does(&chord(said).expect(said)), these.contains(said), "{said}");
         }
     }
     #[test]
-    fn enter_types_a_return_and_submits() {
+    fn what_a_key_does_to_a_page_is_told_from_its_name_and_what_is_held() {
+        only(
+            Key::changes_words,
+            &["a", "Shift+B", "Enter", "Backspace", "Delete", "Control+V", "Meta+x"],
+            &["Tab", "Shift+Tab", "Escape", "ArrowDown", "Control+A", "Control+C"],
+        );
+        only(
+            Key::judged_by_the_page,
+            &["Control+Space", "Alt+Space", "Meta+Space", "Space", "Enter", "a"],
+            &["Tab", "Escape", "ArrowDown"],
+        );
+        only(
+            Key::presses,
+            &["Space", "Enter", "Shift+Enter", "Control+Enter", "Control+Space"],
+            &["Tab", "a", "Escape", "ArrowDown"],
+        );
+        only(Key::opens_a_picker, &["Space", "Alt+ArrowDown"], &["ArrowDown"]);
+        only(Key::submits, &["Enter", "Shift+Enter"], &["Control+Enter", "a"]);
+        let new_line = ["Shift+Enter", "Alt+Enter", "a"];
+        only(Key::sends, &["Enter", "Control+Enter", "Meta+Enter"], &new_line);
+    }
+    #[test]
+    fn enter_types_a_return() {
         let key = chord("Enter").expect("key");
         assert_eq!(key.windows_code, 13);
         assert_eq!(key.text.as_deref(), Some("\r"));
-        assert!(key.submits());
         let [down, up] = key.events();
         assert_eq!(down["type"], "keyDown");
         assert_eq!(up["type"], "keyUp");
@@ -189,40 +206,5 @@ mod tests {
         assert!(chord("Banana").is_err());
         assert_eq!(chord("F5").expect("key").windows_code, 116);
         assert!(chord("F13").is_err());
-    }
-    #[test]
-    fn the_presses_that_open_a_picker_are_known() {
-        assert!(chord("Space").expect("key").opens_a_picker());
-        assert!(chord("Alt+ArrowDown").expect("key").opens_a_picker());
-        assert!(!chord("ArrowDown").expect("key").opens_a_picker());
-        assert!(!chord("Control+Enter").expect("key").submits());
-    }
-    #[test]
-    fn a_key_that_presses_is_asked_of_the_page_whatever_is_held() {
-        for said in ["Control+Space", "Alt+Space", "Meta+Space", "Space", "Enter", "a"] {
-            assert!(chord(said).expect("key").judged_by_the_page(), "{said}");
-        }
-        for said in ["Tab", "Escape", "ArrowDown"] {
-            assert!(!chord(said).expect("key").judged_by_the_page(), "{said}");
-        }
-    }
-    #[test]
-    fn space_and_enter_press_what_has_the_keyboard() {
-        for said in ["Space", "Enter", "Shift+Enter", "Control+Enter", "Control+Space"] {
-            assert!(chord(said).expect("key").presses(), "{said}");
-        }
-        for said in ["Tab", "a", "Escape", "ArrowDown"] {
-            assert!(!chord(said).expect("key").presses(), "{said}");
-        }
-    }
-    #[test]
-    fn enter_and_control_enter_send_and_shift_enter_is_a_new_line() {
-        assert!(chord("Enter").expect("key").sends());
-        assert!(chord("Control+Enter").expect("key").sends());
-        assert!(chord("Meta+Enter").expect("key").sends());
-        assert!(!chord("Shift+Enter").expect("key").sends());
-        assert!(chord("Shift+Enter").expect("key").submits());
-        assert!(!chord("Alt+Enter").expect("key").sends());
-        assert!(!chord("a").expect("key").sends());
     }
 }

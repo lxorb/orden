@@ -5,12 +5,16 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
+
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::verbs::Answer;
+use crate::verbs::{bad, failed, Answer, Verb};
+use crate::Caller;
 use orden_base::paths::{config_dir, made, write_privately};
 use orden_base::watched::Watched;
 
+pub const SOON: Duration = Duration::from_millis(800);
 const TAKES: Duration = Duration::from_millis(1500);
 const ASKED: &str = "orden://automation";
 const MOST_BYTES: usize = 8 * 1024 * 1024;
@@ -26,7 +30,7 @@ static PORT: OnceLock<u16> = OnceLock::new();
 pub fn own_port() -> Option<u16> {
     PORT.get().copied()
 }
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Kept {
     port: u16,
     secret: String,
@@ -131,19 +135,15 @@ pub fn start(app: &AppHandle) {
         let Ok(kept) = remember(&app, port) else {
             return;
         };
-        for incoming in listener.incoming() {
-            let Ok(mut stream) = incoming else { continue };
+        for mut stream in listener.incoming().flatten() {
             let Some(admitted) = Admitted::into(&OPEN) else {
                 turn_away(&mut stream);
                 continue;
             };
-            let app = app.clone();
-            let secret = kept.secret.clone();
-            let port = kept.port;
-            let eval = kept.eval;
+            let (app, kept) = (app.clone(), kept.clone());
             orden_base::lane::aside(move || {
                 let _admitted = admitted;
-                let _ = answer(&app, stream, &secret, port, eval);
+                let _ = answer(&app, stream, &kept);
             });
         }
     });
@@ -201,118 +201,99 @@ fn remember(app: &AppHandle, port: u16) -> Result<Kept, String> {
     write_privately(&path, written.as_bytes())?;
     Ok(kept)
 }
-fn answer(
-    app: &AppHandle,
-    mut stream: TcpStream,
-    secret: &str,
-    port: u16,
-    eval: bool,
-) -> std::io::Result<()> {
+fn answer(app: &AppHandle, mut stream: TcpStream, kept: &Kept) -> std::io::Result<()> {
     stream.set_read_timeout(Some(SLOWEST))?;
     stream.set_write_timeout(Some(SLOWEST))?;
-    let Some(request) = read_request(&mut stream, SLOWEST)? else {
-        return say(&mut stream, 400, &refused("that is not a request this endpoint reads"));
+    let (status, body) = match read_request(&mut stream, SLOWEST)? {
+        Some(request) => said(admitted(app, &request, kept)),
+        None => (400, refused("that is not a request this endpoint reads")),
     };
-    if request.method != "POST" {
-        return say(&mut stream, 405, &refused("this endpoint reads a POST"));
-    }
-    if request.header("origin").is_some() {
-        return say(&mut stream, 403, &refused("a page in a browser is not a caller here"));
-    }
-    if !is_json(request.header("content-type")) {
-        return say(&mut stream, 415, &refused("send JSON"));
-    }
-    if !is_local(request.header("host"), port) {
-        return say(&mut stream, 400, &refused("that is not this endpoint's address"));
-    }
-    let asked = serde_json::from_str::<serde_json::Value>(&request.body);
-    let thread = asked.as_ref().ok().and_then(|one| one.get("thread")?.as_str());
-    let caller = if same_secret(request.header("authorization"), secret) {
-        crate::Caller::Reader
-    } else {
-        match bearer(request.header("authorization"))
-            .and_then(|token| crate::caller_for(app, token, thread))
-        {
-            Some(agent) => agent,
-            None => {
-                return say(
-                    &mut stream,
-                    401,
-                    &refused("that is not this installation's secret or an agent's token"),
-                )
-            }
-        }
-    };
-    let Ok(asked) = asked else {
-        return say(&mut stream, 400, &refused("that body is not JSON"));
-    };
-    let (status, body) = dispatch(app, &caller, asked, eval);
     say(&mut stream, status, &body)
 }
-pub fn dispatch(
-    app: &AppHandle,
-    caller: &crate::Caller,
-    mut asked: serde_json::Value,
-    eval: bool,
-) -> (u16, String) {
-    let caller = &match caller.sign(&mut asked) {
-        Ok(signed) => signed,
-        Err(why) => return (500, refused(&why)),
-    };
-    if caller.withdrawn() {
-        return (401, refused("that token is withdrawn"));
-    }
-    let _running = crate::running::begun(caller);
-    let verb = asked.get("verb").and_then(|one| one.as_str()).map(str::to_owned);
-    let Some(verb) = verb else {
-        return (400, refused("say which verb"));
-    };
-    if let Err(why) = crate::in_its_chat(caller, &verb) {
-        return (403, refused(&why));
-    }
-    let args = asked.get("args").cloned().unwrap_or_default();
-    let session = crate::session_of(&asked);
-    if let Some(read) = crate::verbs::Verb::read(&verb, args.clone()) {
-        let answered = match read {
-            Ok(one) => crate::answer(app, caller, &session, one, args),
-            Err(why) => crate::verbs::Answer::error(crate::verbs::Code::BadArguments, why),
-        };
-        caller.ended(&answered);
-        let text = serde_json::to_string(&answered).unwrap_or_else(|_| refused("no answer"));
-        return (200, text);
-    }
-    if verb == "eval" && !eval {
-        return (
-            403,
-            refused("eval is off: set \"eval\": true in the endpoint file to turn it on"),
-        );
-    }
-    if let Err(why) = crate::may_ask_the_window(caller, &verb) {
-        return (403, refused(&why));
-    }
-    let agent = matches!(caller, crate::Caller::Agent(_));
-    let started = std::time::Instant::now();
-    let outcome = ask_the_window(app, &mut asked);
-    if agent {
-        let answered = match &outcome {
-            Ok(text) => crate::verbs::Answer::from_window(text),
-            Err(reason) => crate::verbs::Answer::error(crate::verbs::Code::Failed, reason.clone()),
-        };
-        caller.ended(&answered);
-        let tab = args.get("tab").and_then(serde_json::Value::as_str);
-        crate::logged(app, caller, &session, &verb, tab, args.clone(), &answered, started);
-    }
+type Refusal = (u16, String);
+fn no<T>(status: u16, why: impl Into<String>) -> Result<T, Refusal> {
+    Err((status, why.into()))
+}
+fn said(outcome: Result<String, Refusal>) -> (u16, String) {
     match outcome {
-        Ok(answered) => (200, answered),
-        Err(reason) => (503, refused(&reason)),
+        Ok(text) => (200, text),
+        Err((status, why)) => (status, refused(&why)),
     }
 }
-pub fn ask(
+fn admitted(app: &AppHandle, request: &Request, kept: &Kept) -> Result<String, Refusal> {
+    if request.method != "POST" {
+        return no(405, "this endpoint reads a POST");
+    }
+    if request.header("origin").is_some() {
+        return no(403, "a page in a browser is not a caller here");
+    }
+    if !is_json(request.header("content-type")) {
+        return no(415, "send JSON");
+    }
+    if !is_local(request.header("host"), kept.port) {
+        return no(400, "that is not this endpoint's address");
+    }
+    let asked = serde_json::from_str::<Value>(&request.body);
+    let thread = asked.as_ref().ok().and_then(|one| one.get("thread")?.as_str());
+    let token = bearer(request.header("authorization"));
+    let caller = if same_secret(token, &kept.secret) {
+        Some(Caller::Reader)
+    } else {
+        token.and_then(|token| crate::caller_for(app, token, thread))
+    };
+    match (caller, asked) {
+        (None, _) => no(401, "that is not this installation's secret or an agent's token"),
+        (_, Err(_)) => no(400, "that body is not JSON"),
+        (Some(caller), Ok(asked)) => dispatched(app, &caller, asked, kept.eval),
+    }
+}
+pub fn dispatch(app: &AppHandle, caller: &Caller, asked: Value, eval: bool) -> (u16, String) {
+    said(dispatched(app, caller, asked, eval))
+}
+fn dispatched(
     app: &AppHandle,
-    verb: &str,
-    args: serde_json::Value,
-    patience: Duration,
-) -> Result<serde_json::Value, String> {
+    caller: &Caller,
+    mut asked: Value,
+    eval: bool,
+) -> Result<String, Refusal> {
+    let caller = &caller.sign(&mut asked).or_else(|why| no(500, why))?;
+    if caller.withdrawn() {
+        return no(401, "that token is withdrawn");
+    }
+    let _running = crate::running::begun(caller);
+    let Some(verb) = asked.get("verb").and_then(Value::as_str).map(str::to_owned) else {
+        return no(400, "say which verb");
+    };
+    crate::in_its_chat(caller, &verb).or_else(|why| no(403, why))?;
+    let args = asked.get("args").cloned().unwrap_or_default();
+    let session = crate::session_of(&asked);
+    if let Some(read) = Verb::read(&verb, args.clone()) {
+        let answered = match read {
+            Ok(one) => crate::answer(app, caller, &session, one, args),
+            Err(why) => bad(why),
+        };
+        caller.ended(&answered);
+        return Ok(serde_json::to_string(&answered).unwrap_or_else(|_| refused("no answer")));
+    }
+    if verb == "eval" && !eval {
+        return no(403, "eval is off: set \"eval\": true in the endpoint file to turn it on");
+    }
+    crate::may_ask_the_window(caller, &verb).or_else(|why| no(403, why))?;
+    let started = Instant::now();
+    let patience = window_patience(&verb, &args);
+    let outcome = ask_the_window_within(app, &mut asked, patience);
+    if matches!(caller, Caller::Agent(_)) {
+        let answered = match &outcome {
+            Ok(text) => Answer::from_window(text),
+            Err(reason) => failed(reason),
+        };
+        caller.ended(&answered);
+        let tab = args.get("tab").and_then(Value::as_str);
+        crate::logged(app, caller, &session, &verb, tab, args.clone(), &answered, started);
+    }
+    outcome.or_else(|why| no(503, why))
+}
+pub fn ask(app: &AppHandle, verb: &str, args: Value, patience: Duration) -> Result<Value, String> {
     let mut asked = serde_json::json!({ "verb": verb, "args": args, "rest": [] });
     match Answer::from_window(&ask_the_window_within(app, &mut asked, patience)?) {
         Answer::Ok { result, .. } => Ok(result),
@@ -320,6 +301,9 @@ pub fn ask(
             Err(message)
         }
     }
+}
+pub fn agreed(app: &AppHandle, verb: &str, args: Value) -> bool {
+    ask(app, verb, args, SOON).is_ok_and(|said| said.as_bool() == Some(true))
 }
 fn answering_order(app: &AppHandle) -> Vec<String> {
     let mut labels: Vec<String> = orden_base::labels::document_windows(app)
@@ -329,23 +313,14 @@ fn answering_order(app: &AppHandle) -> Vec<String> {
     labels.sort_by_key(|one| (one != "main", one.clone()));
     labels
 }
-fn ask_the_window(app: &AppHandle, asked: &mut serde_json::Value) -> Result<String, String> {
-    let verb = asked.get("verb").and_then(serde_json::Value::as_str);
-    let args = asked.get("args").cloned().unwrap_or_default();
-    let patience = window_patience(verb.unwrap_or_default(), &args);
-    ask_the_window_within(app, asked, patience)
-}
-pub fn window_patience(verb: &str, args: &serde_json::Value) -> Duration {
+pub fn window_patience(verb: &str, args: &Value) -> Duration {
     PATIENCE + declared_wait(verb, args)
 }
-pub fn declared_wait(verb: &str, args: &serde_json::Value) -> Duration {
+pub fn declared_wait(verb: &str, args: &Value) -> Duration {
     let waited = |name: &str, fallback: u64, most: u64| {
         let millis = match args.get(name) {
-            None | Some(serde_json::Value::Null) => fallback,
-            Some(serde_json::Value::Number(one)) => {
-                one.as_u64().map_or(most, |one| one.clamp(1, most))
-            }
-            Some(_) => most,
+            None | Some(Value::Null) => fallback,
+            Some(one) => one.as_u64().map_or(most, |one| one.clamp(1, most)),
         };
         Duration::from_millis(millis)
     };
@@ -363,16 +338,16 @@ fn listening_patience(left: Duration) -> Duration {
 fn working_within(left: Duration) -> Duration {
     left.saturating_sub(DELIVERY.min(left / 4))
 }
-fn stamped(asked: &mut serde_json::Value, deadline: Instant) {
+fn stamped(asked: &mut Value, deadline: Instant) {
     let left = deadline.saturating_duration_since(Instant::now());
     let within = orden_base::clock::millis(working_within(left));
     if let Some(body) = asked.as_object_mut() {
-        body.insert("within_ms".to_owned(), serde_json::Value::from(within));
+        body.insert("within_ms".to_owned(), Value::from(within));
     }
 }
 fn ask_the_window_within(
     app: &AppHandle,
-    asked: &mut serde_json::Value,
+    asked: &mut Value,
     patience: Duration,
 ) -> Result<String, String> {
     if orden_base::labels::document_windows(app).is_empty() {
@@ -382,7 +357,7 @@ fn ask_the_window_within(
         return Err("that body is not an object".to_owned());
     };
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    body.insert("id".to_owned(), serde_json::Value::from(id));
+    body.insert("id".to_owned(), Value::from(id));
     let waiting = app.state::<Waiting>();
     let deadline = Instant::now() + patience;
     let Some(window) =
@@ -410,10 +385,10 @@ fn asked_of_one(
     waiting: &Waiting,
     id: u64,
     first: String,
-    asked: &mut serde_json::Value,
+    asked: &mut Value,
     deadline: Instant,
     windows: impl Fn() -> Vec<String>,
-    emit: impl Fn(&str, &serde_json::Value) -> Result<(), String>,
+    emit: impl Fn(&str, &Value) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut window = first;
     loop {
@@ -483,17 +458,11 @@ fn read_request(stream: &mut impl Read, within: Duration) -> std::io::Result<Opt
         }
         bytes.extend_from_slice(&chunk[..read]);
     };
-    let Ok(head) = std::str::from_utf8(&bytes[..ends]) else {
+    let Some(mut request) = std::str::from_utf8(&bytes[..ends]).ok().and_then(parse_head) else {
         return Ok(None);
     };
-    let Some((method, headers)) = parse_head(head) else {
-        return Ok(None);
-    };
-    let length = headers
-        .iter()
-        .find(|(name, _)| name == "content-length")
-        .and_then(|(_, value)| value.parse::<usize>().ok())
-        .unwrap_or(0);
+    let length =
+        request.header("content-length").and_then(|one| one.parse::<usize>().ok()).unwrap_or(0);
     if length > MOST_BYTES {
         return Ok(None);
     }
@@ -509,15 +478,15 @@ fn read_request(stream: &mut impl Read, within: Duration) -> std::io::Result<Opt
         body.extend_from_slice(&chunk[..read]);
     }
     body.truncate(length);
-    let Ok(body) = String::from_utf8(body) else {
-        return Ok(None);
-    };
-    Ok(Some(Request { method, headers, body }))
+    Ok(String::from_utf8(body).ok().map(|body| {
+        request.body = body;
+        request
+    }))
 }
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|one| one == needle)
 }
-fn parse_head(head: &str) -> Option<(String, Vec<(String, String)>)> {
+fn parse_head(head: &str) -> Option<Request> {
     let mut lines = head.split("\r\n");
     let mut words = lines.next()?.split(' ');
     let method = words.next()?.to_owned();
@@ -530,45 +499,27 @@ fn parse_head(head: &str) -> Option<(String, Vec<(String, String)>)> {
         .filter_map(|line| line.split_once(':'))
         .map(|(name, value)| (name.trim().to_lowercase(), value.trim().to_owned()))
         .collect();
-    Some((method, headers))
+    Some(Request { method, headers, body: String::new() })
 }
 fn is_json(said: Option<&str>) -> bool {
     said.is_some_and(|one| one.trim().to_lowercase().starts_with("application/json"))
 }
 fn is_local(said: Option<&str>, port: u16) -> bool {
-    let Some(host) = said else { return false };
-    ["127.0.0.1", "localhost", "[::1]"].iter().any(|name| host == format!("{name}:{port}"))
+    said.is_some_and(|host| {
+        ["127.0.0.1", "localhost", "[::1]"].iter().any(|name| host == format!("{name}:{port}"))
+    })
 }
 fn bearer(said: Option<&str>) -> Option<&str> {
     let header = said?;
     header.strip_prefix("Bearer ").or_else(|| header.strip_prefix("bearer "))
 }
-fn same_secret(said: Option<&str>, secret: &str) -> bool {
-    bearer(said).is_some_and(|token| crate::grants::same(token, secret))
+fn same_secret(token: Option<&str>, secret: &str) -> bool {
+    token.is_some_and(|token| crate::grants::same(token, secret))
 }
 #[cfg(test)]
 mod tests {
-    use super::{
-        asked_of_one, find, is_json, is_local, listening_patience, parse_head, read_request,
-        reason, refused, same_secret, stamped, window_patience, Admitted, Ask, Kept, Request,
-        Waiting, DELIVERY, MOST_AT_ONCE, MOST_BYTES, PATIENCE, SECRET_BYTES, SLOWEST,
-        TERMINAL_STARTING,
-    };
-    #[test]
-    fn a_call_is_signed_and_a_withdrawn_token_refused_before_a_word_of_it_is_read() {
-        let source = include_str!("endpoint.rs");
-        let dispatch = source.split("pub fn dispatch(").nth(1).expect("dispatch");
-        let (_, body) = dispatch.split_once(") -> (u16, String) {").expect("its body");
-        let first = body.lines().nth(1).map(str::trim);
-        assert_eq!(first, Some("let caller = &match caller.sign(&mut asked) {"));
-        let second = body.lines().nth(5).map(str::trim);
-        assert_eq!(second, Some("if caller.withdrawn() {"));
-        let withdrawn = body.lines().nth(6).map(str::trim);
-        assert_eq!(withdrawn, Some("return (401, refused(\"that token is withdrawn\"));"));
-    }
+    use super::*;
     use orden_base::words::hex;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::{Duration, Instant};
 
     #[test]
     fn says_which_process_is_listening() {
@@ -591,12 +542,12 @@ mod tests {
     }
     #[test]
     fn reads_a_request_line_and_folds_the_header_names() {
-        let (method, headers) =
+        let head =
             parse_head("POST / HTTP/1.1\r\nContent-Type: application/json\r\nHost: 127.0.0.1:9")
                 .expect("a request");
-        assert_eq!(method, "POST");
+        assert_eq!(head.method, "POST");
         assert_eq!(
-            headers,
+            head.headers,
             vec![
                 ("content-type".to_string(), "application/json".to_string()),
                 ("host".to_string(), "127.0.0.1:9".to_string()),
@@ -707,14 +658,11 @@ mod tests {
     #[test]
     fn only_the_secret_itself_gets_in() {
         let secret = hex(&[7_u8; SECRET_BYTES]);
-        assert!(same_secret(Some(&format!("Bearer {secret}")), &secret));
-        assert!(same_secret(Some(&format!("bearer {secret}")), &secret));
-        assert!(!same_secret(Some(&secret), &secret));
-        assert!(!same_secret(Some("Bearer "), &secret));
-        assert!(!same_secret(Some(&format!("Bearer {secret}x")), &secret));
+        let gets_in = |said: &str| same_secret(bearer(Some(said)), &secret);
+        assert!(gets_in(&format!("Bearer {secret}")) && gets_in(&format!("bearer {secret}")));
+        assert!(!gets_in(&secret) && !gets_in("Bearer ") && !gets_in(&format!("Bearer {secret}x")));
         assert!(!same_secret(None, &secret));
-        let wrong = hex(&[8_u8; SECRET_BYTES]);
-        assert!(!same_secret(Some(&format!("Bearer {wrong}")), &secret));
+        assert!(!gets_in(&format!("Bearer {}", hex(&[8_u8; SECRET_BYTES]))));
     }
     #[test]
     fn every_status_it_answers_with_has_a_word() {

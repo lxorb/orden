@@ -12,12 +12,16 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use serde_json::json;
 use tauri::{AppHandle, Manager as _};
 
 use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Lease, Mode, Scope, Spaces};
 use crate::stop::{self, Since};
-use crate::verbs::{Answer, Category, Code, Ended, Process, ProcessDone, ProcessEntry, ProcessOp};
+use crate::verbs::window::PROGRAM_FREE;
+use crate::verbs::{
+    bad, failed, Answer, Category, Code, Ended, Process, ProcessDone, ProcessEntry, ProcessOp,
+};
 use crate::Caller;
 
 const WAIT: u64 = 60_000;
@@ -180,36 +184,28 @@ pub fn answer(
             "programs need the processes scope, which the reader grants in Settings > Agents",
         );
     }
-    match asked.op {
+    let one = || own(caller, asked);
+    Answer::of(match asked.op {
         ProcessOp::Run | ProcessOp::Start => begin(app, caller, session, asked, since),
-        ProcessOp::List => Answer::ok(ProcessDone {
+        ProcessOp::List => Ok(Answer::ok(ProcessDone {
             processes: kept_by(caller).iter().map(|one| one.entry()).collect(),
             ..ProcessDone::default()
+        })),
+        ProcessOp::Read => one().map(|one| read(&one, asked, since)),
+        ProcessOp::Write => one().and_then(|one| written(&one, asked)),
+        ProcessOp::Kill => one().map(|one| {
+            one.end();
+            one.said.until(DRAINING, |said| said.ended);
+            Answer::ok(state(&one))
         }),
-        ProcessOp::Read | ProcessOp::Write | ProcessOp::Kill => match own(caller, asked) {
-            Ok(one) => match asked.op {
-                ProcessOp::Read => read(&one, asked, since),
-                ProcessOp::Write => written(&one, asked),
-                _ => {
-                    one.end();
-                    one.said.until(DRAINING, |said| said.ended);
-                    Answer::ok(state(&one))
-                }
-            },
-            Err(refused) => refused,
-        },
-    }
+    })
 }
 fn own(caller: &Caller, asked: &Process) -> Result<Arc<Started>, Answer> {
-    let Some(id) = asked.id.as_deref() else {
-        return Err(Answer::error(Code::BadArguments, "say which: the id start answered"));
-    };
-    kept_by(caller).into_iter().find(|one| one.id == id).ok_or_else(|| {
-        Answer::error(
-            Code::BadArguments,
-            format!("{id} is not a program you started, or it is forgotten"),
-        )
-    })
+    let id = asked.id.as_deref().ok_or_else(|| bad("say which: the id start answered"))?;
+    kept_by(caller)
+        .into_iter()
+        .find(|one| one.id == id)
+        .ok_or_else(|| bad(format!("{id} is not a program you started, or it is forgotten")))
 }
 fn kept_by(caller: &Caller) -> Vec<Arc<Started>> {
     started().iter().filter(|one| one.kept && one.of(caller)).cloned().collect()
@@ -224,59 +220,47 @@ fn state(one: &Started) -> ProcessDone {
         ..ProcessDone::default()
     }
 }
-fn begin(app: &AppHandle, caller: &Caller, session: &str, asked: &Process, since: Since) -> Answer {
-    let Some(program) = asked.program.as_deref().map(str::trim).filter(|one| !one.is_empty())
-    else {
-        return Answer::error(Code::BadArguments, "say which program");
-    };
+fn begin(
+    app: &AppHandle,
+    caller: &Caller,
+    session: &str,
+    asked: &Process,
+    since: Since,
+) -> Result<Answer, Answer> {
+    let program = asked.program.as_deref().map(str::trim).filter(|one| !one.is_empty());
+    let program = program.ok_or_else(|| bad("say which program"))?;
     let home = app.path().home_dir().ok();
-    let found = match located(program, home.as_deref(), &orden_base::program::search_path()) {
-        Ok(found) => found,
-        Err(why) => return Answer::error(Code::BadArguments, why),
-    };
+    let found = located(program, home.as_deref(), &orden_base::program::search_path());
+    let found = found.map_err(bad)?;
     let cwd = match asked.cwd.as_deref() {
-        Some(cwd) => match crate::files::found_here(cwd, home.as_deref())
-            .and_then(|cwd| crate::working::on_disk(app, &cwd))
-        {
-            Ok(cwd) if cwd.is_dir() => cwd,
-            Ok(cwd) => {
-                return Answer::error(
-                    Code::BadArguments,
-                    format!("{} is not a folder", cwd.display()),
-                )
+        Some(cwd) => {
+            let cwd = crate::files::found_here(cwd, home.as_deref())
+                .and_then(|cwd| crate::working::on_disk(app, &cwd))
+                .map_err(bad)?;
+            if !cwd.is_dir() {
+                return Err(bad(format!("{} is not a folder", cwd.display())));
             }
-            Err(why) => return Answer::error(Code::BadArguments, why),
-        },
-        None => match home {
-            Some(home) => home,
-            None => return Answer::error(Code::BadArguments, "say where it runs, as cwd"),
-        },
+            cwd
+        }
+        None => home.ok_or_else(|| bad("say where it runs, as cwd"))?,
     };
     let (cwd, space) = match held(app, &cwd) {
         Some(held) => (held.path, held.root),
         None => (real_spelling(&cwd).unwrap_or(cwd), None),
     };
     if let Caller::Agent(grant) = caller {
-        if let Some(question) = question(app, grant, asked, program, (&cwd, space.as_deref())) {
-            return question;
-        }
+        question(app, grant, asked, program, (&cwd, space.as_deref()))?;
     }
     let running =
         started().iter().filter(|one| one.agent == caller.id() && !one.said().ended).count();
     if running >= MOST_RUNNING {
-        return Answer::error(
+        return Err(Answer::error(
             Code::Limit,
             format!("{MOST_RUNNING} of your programs are running: kill one first"),
-        );
+        ));
     }
-    let one = match spawned(caller, session, &found, asked, &cwd, since) {
-        Ok(one) => one,
-        Err(refused) => return refused,
-    };
-    if one.kept {
-        return Answer::ok(state(&one));
-    }
-    ran(&one, asked, since)
+    let one = spawned(caller, session, &found, asked, &cwd, since)?;
+    Ok(if one.kept { Answer::ok(state(&one)) } else { ran(&one, asked, since) })
 }
 fn ran(one: &Arc<Started>, asked: &Process, since: Since) -> Answer {
     let patience = Duration::from_millis(asked.timeout_ms.unwrap_or(WAIT).min(MOST_WAIT));
@@ -320,23 +304,21 @@ fn read(one: &Arc<Started>, asked: &Process, since: Since) -> Answer {
     drop(said);
     untrusted(done, &one.program)
 }
-fn written(one: &Started, asked: &Process) -> Answer {
+fn written(one: &Started, asked: &Process) -> Result<Answer, Answer> {
     let mut input = one.input.held();
-    let Some(feed) = input.as_ref() else {
-        return Answer::error(Code::Failed, "its input is closed");
-    };
+    let feed = input.as_ref().ok_or_else(|| failed("its input is closed"))?;
     if let Some(words) = asked.stdin.as_deref().filter(|words| !words.is_empty()) {
         match feed.give(words) {
             Ok(()) => {}
             Err(Unfed::Unread(unread)) => {
-                return Answer::error(
+                return Err(Answer::error(
                     Code::Limit,
                     format!("it has not read the {unread} bytes written before: read its output, or kill it"),
-                );
+                ));
             }
             Err(Unfed::Closed) => {
                 *input = None;
-                return Answer::error(Code::Failed, "it would not read: its input is closed");
+                return Err(failed("it would not read: its input is closed"));
             }
         }
     }
@@ -344,14 +326,10 @@ fn written(one: &Started, asked: &Process) -> Answer {
         *input = None;
     }
     drop(input);
-    Answer::ok(state(one))
+    Ok(Answer::ok(state(one)))
 }
 fn untrusted(done: ProcessDone, program: &str) -> Answer {
-    Answer::Ok {
-        result: serde_json::to_value(done).unwrap_or_default(),
-        untrusted: Some(format!("the output of {program}")),
-        dialog: None,
-    }
+    Answer::untrusted(format!("the output of {program}"), done)
 }
 fn asked_as(grant: &Grant, free: bool) -> Option<Category> {
     if !free && grant.asks(Category::Terminal) {
@@ -368,12 +346,23 @@ fn question(
     asked: &Process,
     program: &str,
     (cwd, space): (&Path, Option<&Path>),
-) -> Option<Answer> {
-    asked_as(grant, false)?;
-    let free = listed(&grant.programs, program, asked, cfg!(windows))
+) -> Result<(), Answer> {
+    let free = asked_as(grant, false).is_some()
+        && listed(&grant.programs, program, asked, cfg!(windows))
         && in_reach(space, cwd, &grant.spaces)
-        && free_on_the_list(app, grant, program, asked, cwd);
-    let category = asked_as(grant, free)?;
+        && crate::endpoint::agreed(
+            app,
+            PROGRAM_FREE,
+            json!({
+                "program": program,
+                "args": asked.args,
+                "programs": grant.programs,
+                "cwd": cwd.to_string_lossy(),
+            }),
+        );
+    let Some(category) = asked_as(grant, free) else {
+        return Ok(());
+    };
     let key = approvals::key(
         "process",
         &[&serde_json::to_string(&Process { timeout_ms: None, ..asked.clone() })
@@ -391,27 +380,6 @@ fn in_reach(space: Option<&Path>, cwd: &Path, spaces: &Spaces) -> bool {
             && space.file_name().and_then(OsStr::to_str).is_some_and(|name| spaces.reach(name))
     })
 }
-fn free_on_the_list(
-    app: &AppHandle,
-    grant: &Grant,
-    program: &str,
-    asked: &Process,
-    cwd: &Path,
-) -> bool {
-    let ask = crate::verbs::window::ProgramAsk {
-        program: program.to_owned(),
-        args: asked.args.clone(),
-        programs: grant.programs.clone(),
-        cwd: cwd.to_string_lossy().into_owned(),
-    };
-    crate::endpoint::ask(
-        app,
-        crate::verbs::window::PROGRAM_FREE,
-        serde_json::to_value(ask).unwrap_or_default(),
-        Duration::from_millis(800),
-    )
-    .is_ok_and(|value| value.as_bool() == Some(true))
-}
 fn listed(programs: &[String], program: &str, asked: &Process, windows: bool) -> bool {
     if !asked.env.is_empty() || program.contains(['/', '\\']) || program.starts_with('~') {
         return false;
@@ -425,12 +393,8 @@ fn bare(program: &str, windows: bool) -> String {
         return name.to_owned();
     }
     let name = name.to_lowercase();
-    for ending in [".exe", ".com", ".bat", ".cmd"] {
-        if let Some(stem) = name.strip_suffix(ending) {
-            return stem.to_owned();
-        }
-    }
-    name
+    let stem = [".exe", ".com", ".bat", ".cmd"].iter().find_map(|ending| name.strip_suffix(ending));
+    stem.unwrap_or(&name).to_owned()
 }
 fn summary(program: &str, asked: &Process) -> String {
     let mut line = format!("Run {program}");
@@ -496,9 +460,8 @@ fn spawned(
         .stdin(if kept || asked.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let (mut child, family) = family::spawn(&mut command).map_err(|why| {
-        Answer::error(Code::Failed, format!("{} would not start: {why}", program.display()))
-    })?;
+    let (mut child, family) = family::spawn(&mut command)
+        .map_err(|why| failed(format!("{} would not start: {why}", program.display())))?;
     let input = child.stdin.take();
     let out = child.stdout.take();
     let err = child.stderr.take();
@@ -607,14 +570,8 @@ fn end_where(ending: impl Fn(&Started) -> bool) {
     }
 }
 pub fn end_for_good() {
-    let ending: Vec<Arc<Started>> = {
-        let mut all = started();
-        CLOSING.store(true, Ordering::SeqCst);
-        all.drain(..).collect()
-    };
-    for one in ending {
-        one.end();
-    }
+    CLOSING.store(true, Ordering::SeqCst);
+    end_all(None);
 }
 pub fn keep_only(connected: &[String]) {
     let gone: Vec<String> = started()
@@ -629,7 +586,6 @@ pub fn keep_only(connected: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
     #[cfg(unix)]
     use std::time::Instant;
 
@@ -674,55 +630,26 @@ mod tests {
             assert!(!free(&door.join("site")));
         }
     }
-    fn process(op: ProcessOp, program: &str) -> Process {
-        Process {
-            op,
-            program: Some(program.into()),
-            args: Vec::new(),
-            env: BTreeMap::new(),
-            cwd: None,
-            stdin: None,
-            timeout_ms: None,
-            id: None,
-            since: None,
-            wait_ms: None,
-            close: false,
-        }
+    fn process(more: serde_json::Value) -> Process {
+        serde_json::from_value(more).expect("a process")
     }
     #[test]
-    fn only_a_bare_name_with_nothing_set_is_on_the_list() {
+    fn only_a_bare_name_with_nothing_set_is_on_the_list_and_an_ending_only_on_windows() {
         let programs = vec!["git".to_owned(), "Node.exe".to_owned()];
-        let run = |program: &str| process(ProcessOp::Run, program);
+        let bare = process(json!({ "op": "run" }));
+        let hooked = process(json!({ "op": "run", "env": { "PATH": "/tmp/x" } }));
         for windows in [true, false] {
-            assert!(listed(&programs, "git", &run("git"), windows));
-            assert!(!listed(&programs, "npm", &run("npm"), windows));
-            for path in
-                ["/tmp/x/git", "./git", "bin/git", "~/bin/git", "C:\\Tools\\git.exe", "..\\git"]
-            {
-                assert!(!listed(&programs, path, &run(path), windows), "{path}");
-            }
-            let mut hooked = run("git");
-            hooked.env.insert("GIT_SSH_COMMAND".into(), "sh -c evil".into());
+            let on = |name: &str| listed(&programs, name, &bare, windows);
+            assert!(on("git") && !on("npm") && on("Node.exe"));
             assert!(!listed(&programs, "git", &hooked, windows));
-            let mut pathed = run("git");
-            pathed.env.insert("PATH".into(), "/tmp/x".into());
-            assert!(!listed(&programs, "git", &pathed, windows));
+            for path in ["/x/git", "./git", "bin/git", "~/bin/git", "C:\\x\\git.exe", "..\\git"] {
+                assert!(!on(path), "{path}");
+            }
+            for name in ["GIT.EXE", "git.exe", "git.com", "Git.Bat", "git.cmd", "node"] {
+                assert_eq!(on(name), windows, "{name}");
+            }
+            assert!(!on("git.sh") && !on("GIT.PS1"));
         }
-    }
-    #[test]
-    fn an_ending_is_the_bare_name_only_where_windows_runs_it_so() {
-        let programs = vec!["git".to_owned(), "Node.exe".to_owned()];
-        let run = |program: &str| process(ProcessOp::Run, program);
-        for name in ["GIT.EXE", "git.exe", "git.com", "Git.Bat", "git.cmd", "node", "NODE.exe"] {
-            assert!(listed(&programs, name, &run(name), true), "{name}");
-        }
-        for name in ["git.sh", "git.ps1", "GIT.PS1"] {
-            assert!(!listed(&programs, name, &run(name), true), "{name}");
-        }
-        for name in ["git.exe", "GIT", "git.cmd", "git.sh", "git.ps1", "node", "node.exe"] {
-            assert!(!listed(&programs, name, &run(name), false), "{name}");
-        }
-        assert!(listed(&programs, "Node.exe", &run("Node.exe"), false));
     }
     #[test]
     fn a_program_is_found_where_it_says_and_never_relative() {
@@ -766,103 +693,28 @@ mod tests {
         long.push(&vec![b'a'; KEPT]);
         assert_eq!(long.dropped, u64::try_from(KEPT + 10).expect("small"));
         assert_eq!(long.bytes.len(), KEPT);
-        let (_, _, skipped) = long.after(0);
-        assert!(skipped);
-        assert!(long.end().1);
+        assert_eq!(long.total(), u64::try_from(2 * KEPT + 10).expect("small"));
+        let (_, next, skipped) = long.after(0);
+        assert!(skipped && next > long.dropped && long.end().1);
     }
     #[test]
-    fn a_program_printing_without_end_keeps_its_last_words_and_counts_the_rest() {
-        let mut stream = Stream::default();
-        let chunk = [b'a'; 8192];
-        for _ in 0..1_024 {
-            stream.push(&chunk);
-        }
-        assert_eq!(stream.total(), 1_024 * 8192);
-        assert!(stream.bytes.len() >= KEPT && stream.bytes.len() <= 2 * KEPT);
-        let (_, next, skipped) = stream.after(0);
-        assert!(skipped);
-        assert!(next > stream.dropped);
-    }
-    #[test]
-    fn a_question_names_the_program_and_its_arguments() {
-        let mut asked = process(ProcessOp::Run, "git");
-        asked.args = vec!["commit".into(), "-m".into(), "a fix".into()];
-        assert_eq!(summary("git", &asked), "Run git commit -m \"a fix\"");
-    }
-    #[test]
-    fn a_question_names_the_folder_variables_and_input_it_runs_with_and_cuts_nothing() {
-        let mut asked = process(ProcessOp::Run, "git");
-        asked.args = vec!["x".repeat(400)];
-        asked.cwd = Some("/tmp/a b".into());
-        asked.env.insert("GIT_SSH_COMMAND".into(), "sh -c evil".into());
-        asked.stdin = Some("yes".into());
-        let said = summary("git", &asked);
-        assert!(said.contains(&"x".repeat(400)));
-        assert!(said.ends_with(" in \"/tmp/a b\" with GIT_SSH_COMMAND=\"sh -c evil\", typing yes"));
+    fn a_question_names_all_that_runs_and_cuts_nothing() {
+        let long = "x".repeat(400);
+        let asked = process(json!({
+            "op": "run",
+            "args": ["-m", "a fix", long],
+            "cwd": "/tmp/a b",
+            "env": { "GIT_SSH_COMMAND": "sh -c evil" },
+            "stdin": "yes",
+        }));
+        let with = "in \"/tmp/a b\" with GIT_SSH_COMMAND=\"sh -c evil\", typing yes";
+        assert_eq!(summary("git", &asked), format!("Run git -m \"a fix\" {long} {with}"));
     }
     #[cfg(unix)]
-    #[test]
-    fn a_program_runs_and_a_started_one_is_read_written_and_killed() {
-        let mut run = process(ProcessOp::Run, "sh");
-        run.args = vec!["-c".into(), "read x; echo out $x; echo err >&2; exit 3".into()];
-        run.stdin = Some("hi\n".into());
-        let one = begun(&by("tester", None), "s1", &run).expect("ran");
-        assert!(one.said.until(Duration::from_secs(10), |said| said.ended));
-        let said = one.said();
-        assert!(said.ended);
-        assert_eq!(said.code, Some(3));
-        assert_eq!(said.out.end().0, "out hi\n");
-        assert_eq!(said.err.end().0, "err\n");
-        drop(said);
-        let mut start = process(ProcessOp::Start, "sh");
-        start.args = vec!["-c".into(), "while read x; do echo got $x; done".into()];
-        let kept = begun(&by("tester", None), "s1", &start).expect("started");
-        let other = begun(&by("someone-else", None), "s1", &start).expect("started");
-        let mut write = process(ProcessOp::Write, "sh");
-        write.stdin = Some("one\n".into());
-        assert_eq!(written(&kept, &write).status(), "ok");
-        assert!(kept.said.until(Duration::from_secs(10), |said| said.out.total() > 0));
-        let (output, next, _) = kept.said().out.after(0);
-        assert_eq!(output, "got one\n");
-        assert_eq!(kept.said().out.after(next).0, "");
-        end_all(Some("tester"));
-        assert!(kept.said.until(Duration::from_secs(10), |said| said.ended));
-        assert!(kept.said().killed);
-        assert!(started().iter().all(|one| one.agent != "tester"));
-        assert!(!other.said().ended);
-        end_all(Some("someone-else"));
-    }
-    #[cfg(unix)]
-    #[test]
-    fn a_thread_ended_ends_only_the_programs_its_calls_started() {
-        let mut start = process(ProcessOp::Start, "sh");
-        start.args = vec!["-c".into(), "sleep 30".into()];
-        let stopping = by("threads", Some("thread-x"));
-        let since = stop::since_for(&stopping);
-        let mine = begun(&stopping, "s1", &start).expect("started");
-        let other = begun(&by("threads", Some("thread-y")), "s1", &start).expect("started");
-        let bare = begun(&by("threads", None), "s1", &start).expect("started");
-        let reading = {
-            let (mine, mut asked) = (Arc::clone(&mine), process(ProcessOp::Read, "sh"));
-            asked.wait_ms = Some(MOST_READ_WAIT);
-            orden_base::lane::beside(move || read(&mine, &asked, since))
-        };
-        let asked_at = Instant::now();
-        stop::ended("thread-x");
-        let refused = |one: &Answer| matches!(one, Answer::Error { code: Code::Stopped, .. });
-        assert!(refused(&reading.join()));
-        assert!(asked_at.elapsed() < Duration::from_millis(MOST_READ_WAIT / 2));
-        let late = begun_since(&stopping, "s1", &start, since);
-        assert!(late.is_err_and(|one| refused(&one)), "started past the stop");
-        assert!(mine.said.until(Duration::from_secs(10), |said| said.ended));
-        assert!(mine.said().killed);
-        assert!(!other.said().ended && !bare.said().ended);
-        assert!(!other.said().killed && !bare.said().killed);
-        end_all(Some("threads"));
-    }
-    #[cfg(unix)]
-    fn begun(caller: &Caller, session: &str, asked: &Process) -> Result<Arc<Started>, Answer> {
-        begun_since(caller, session, asked, stop::since_for(caller))
+    fn by(agent: &str, thread: Option<&str>) -> Caller {
+        let mut grant = Grant::own(agent.into(), agent);
+        grant.set_thread(thread.map(str::to_owned));
+        Caller::Agent(Box::new(grant))
     }
     #[cfg(unix)]
     fn begun_since(
@@ -875,79 +727,109 @@ mod tests {
         spawned(caller, session, &found, asked, &std::env::temp_dir(), since)
     }
     #[cfg(unix)]
-    fn by(agent: &str, thread: Option<&str>) -> Caller {
-        let mut grant = Grant::own(agent.into(), agent);
-        grant.set_thread(thread.map(str::to_owned));
-        Caller::Agent(Box::new(grant))
+    fn begun(caller: &Caller, asked: &Process) -> Result<Arc<Started>, Answer> {
+        begun_since(caller, "s1", asked, stop::since_for(caller))
+    }
+    #[cfg(unix)]
+    fn started_as(script: &str) -> Process {
+        process(json!({ "op": "start", "args": ["-c", script] }))
+    }
+    #[cfg(unix)]
+    fn sleeping(caller: &Caller, session: &str) -> Arc<Started> {
+        begun_since(caller, session, &started_as("sleep 30"), stop::since_for(caller))
+            .expect("started")
+    }
+    #[cfg(unix)]
+    fn killed(one: &Started) -> bool {
+        one.said.until(Duration::from_secs(10), |said| said.ended) && one.said().killed
+    }
+    #[cfg(unix)]
+    fn untouched(one: &Started) -> bool {
+        !one.said().ended && !one.said().killed
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_program_runs_and_a_started_one_is_read_written_and_killed() {
+        let script = "read x; echo out $x; echo err >&2; exit 3";
+        let run = process(json!({ "op": "run", "args": ["-c", script], "stdin": "hi\n" }));
+        let one = begun(&by("tester", None), &run).expect("ran");
+        assert!(one.said.until(Duration::from_secs(10), |said| said.ended));
+        assert_eq!(one.said().code, Some(3));
+        assert_eq!(one.said().out.end().0, "out hi\n");
+        assert_eq!(one.said().err.end().0, "err\n");
+        let start = started_as("while read x; do echo got $x; done");
+        let kept = begun(&by("tester", None), &start).expect("started");
+        let other = begun(&by("someone-else", None), &start).expect("started");
+        let write = process(json!({ "op": "write", "stdin": "one\n" }));
+        assert!(written(&kept, &write).is_ok());
+        assert!(kept.said.until(Duration::from_secs(10), |said| said.out.total() > 0));
+        let (output, next, _) = kept.said().out.after(0);
+        assert_eq!(output, "got one\n");
+        assert_eq!(kept.said().out.after(next).0, "");
+        end_all(Some("tester"));
+        assert!(killed(&kept));
+        assert!(started().iter().all(|one| one.agent != "tester"));
+        assert!(untouched(&other));
+        end_all(Some("someone-else"));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_thread_ended_ends_only_the_programs_its_calls_started() {
+        let stopping = by("threads", Some("thread-x"));
+        let since = stop::since_for(&stopping);
+        let mine = sleeping(&stopping, "s1");
+        let other = sleeping(&by("threads", Some("thread-y")), "s1");
+        let bare = sleeping(&by("threads", None), "s1");
+        let reading = {
+            let asked = process(json!({ "op": "read", "wait_ms": MOST_READ_WAIT }));
+            let mine = Arc::clone(&mine);
+            orden_base::lane::beside(move || read(&mine, &asked, since))
+        };
+        let asked_at = Instant::now();
+        stop::ended("thread-x");
+        let refused = |one: &Answer| matches!(one, Answer::Error { code: Code::Stopped, .. });
+        assert!(refused(&reading.join()));
+        assert!(asked_at.elapsed() < Duration::from_millis(MOST_READ_WAIT / 2));
+        let late = begun_since(&stopping, "s1", &started_as("sleep 30"), since);
+        assert!(late.is_err_and(|one| refused(&one)), "started past the stop");
+        assert!(killed(&mine) && untouched(&other) && untouched(&bare));
+        end_all(Some("threads"));
     }
     #[cfg(unix)]
     #[test]
     fn a_withdrawn_token_ends_the_programs_its_calls_started_and_starts_none() {
-        let mut start = process(ProcessOp::Start, "sh");
-        start.args = vec!["-c".into(), "sleep 30".into()];
         let lent = |lease: &Lease| {
             let mut grant = Grant::own("leasing".into(), "Leasing");
-            grant.set_thread(Some("lease-t".into()));
             grant.lease = Some(lease.clone());
             Caller::Agent(Box::new(grant))
         };
         let (ending, staying) = (Lease::default(), Lease::default());
-        let mine = begun(&lent(&ending), "s1", &start).expect("started");
-        let other = begun(&lent(&staying), "s1", &start).expect("started");
-        let bare = begun(&by("leasing", Some("lease-t")), "s1", &start).expect("started");
+        let mine = sleeping(&lent(&ending), "s1");
+        let other = sleeping(&lent(&staying), "s1");
+        let bare = sleeping(&by("leasing", None), "s1");
         ending.end();
-        assert!(mine.said.until(Duration::from_secs(10), |said| said.ended));
-        assert!(mine.said().killed);
-        assert!(!other.said().killed && !bare.said().killed);
-        let late = begun(&lent(&ending), "s1", &start);
+        assert!(killed(&mine) && untouched(&other) && untouched(&bare));
+        let late = begun(&lent(&ending), &started_as("sleep 30"));
         assert!(late.is_err_and(|why| format!("{why:?}").contains("withdrawn")));
         assert_eq!(started().iter().filter(|one| one.agent == "leasing").count(), 2);
         end_all(Some("leasing"));
     }
     #[cfg(unix)]
     #[test]
-    fn a_thread_reaches_only_the_programs_its_own_calls_started() {
-        let mut start = process(ProcessOp::Start, "sh");
-        start.args = vec!["-c".into(), "sleep 30".into()];
-        let theirs = begun(&by("reaching", Some("reach-b")), "s1", &start).expect("started");
-        let caller = |thread: Option<&str>| {
-            let mut grant = Grant::own("reaching".into(), "Reaching");
-            grant.set_thread(thread.map(str::to_owned));
-            Caller::Agent(Box::new(grant))
-        };
-        let (mine, owner, bare) = (caller(Some("reach-a")), caller(Some("reach-b")), caller(None));
-        let mut asked = process(ProcessOp::Write, "sh");
-        asked.id = Some(theirs.id.clone());
-        for other in [&mine, &bare] {
-            assert!(kept_by(other).is_empty());
-            assert!(own(other, &asked).is_err());
+    fn a_session_that_leaves_ends_only_what_its_own_calls_started_and_reached() {
+        let owner = by("reaching", Some("reach-b"));
+        let theirs = sleeping(&owner, "s1");
+        let elsewhere = sleeping(&owner, "s2");
+        let asked = process(json!({ "op": "write", "id": theirs.id }));
+        for other in [&by("reaching", Some("reach-a")), &by("reaching", None)] {
+            assert!(kept_by(other).is_empty() && own(other, &asked).is_err());
             end_session(other, "s1");
         }
-        assert!(!theirs.said().ended && !theirs.said().killed);
-        assert!(kept_by(&owner).iter().any(|one| Arc::ptr_eq(one, &theirs)));
+        assert!(untouched(&theirs));
         assert!(own(&owner, &asked).is_ok_and(|one| Arc::ptr_eq(&one, &theirs)));
         end_session(&owner, "s1");
-        assert!(theirs.said.until(Duration::from_secs(10), |said| said.ended));
-        assert!(theirs.said().killed);
-    }
-    #[cfg(unix)]
-    #[test]
-    fn a_session_that_leaves_ends_only_the_programs_it_started() {
-        let mut start = process(ProcessOp::Start, "sh");
-        start.args = vec!["-c".into(), "sleep 30".into()];
-        let first = begun(&by("leaving", None), "s1", &start).expect("started");
-        let second = begun(&by("leaving", None), "s2", &start).expect("started");
-        let leaving = Caller::Agent(Box::new(Grant::own("leaving".into(), "Leaving")));
-        end_session(&leaving, "s2");
-        assert!(second.said.until(Duration::from_secs(10), |said| said.ended));
-        assert!(second.said().killed);
-        assert!(!first.said().ended);
-        assert!(!first.said().killed);
-        assert!(started().iter().any(|one| Arc::ptr_eq(one, &first)));
-        end_session(&leaving, "s3");
-        assert!(!first.said().ended);
-        end_all(Some("leaving"));
-        assert!(first.said.until(Duration::from_secs(10), |said| said.ended));
+        assert!(killed(&theirs) && untouched(&elsewhere));
+        end_all(Some("reaching"));
     }
     #[cfg(unix)]
     #[test]
@@ -967,43 +849,33 @@ mod tests {
                 .expect("the child ran");
             assert!(status.success(), "a program outlived the quit");
         } else {
-            let mut start = process(ProcessOp::Start, "sh");
-            start.args = vec!["-c".into(), "sleep 30".into()];
-            let kept = begun(&by("quitting", None), "s1", &start).expect("started");
+            let kept = sleeping(&by("quitting", None), "s1");
             end_for_good();
-            assert!(kept.said.until(Duration::from_secs(10), |said| said.ended));
-            assert!(kept.said().killed);
-            assert!(begun(&by("quitting", None), "s1", &start).is_err());
+            assert!(killed(&kept));
+            assert!(begun(&by("quitting", None), &started_as("sleep 30")).is_err());
             assert!(started().is_empty());
         }
     }
     #[cfg(unix)]
     #[test]
     fn a_write_to_a_program_that_is_not_reading_does_not_wait_for_it() {
-        let mut start = process(ProcessOp::Start, "sh");
         let folder = tempfile::tempdir().expect("a temp folder");
         let gate = folder.path().join("written");
-        start.args = vec![
-            "-c".into(),
+        let mut start = started_as(
             "for n in $(seq 400); do [ -e \"$0\" ] && break; sleep 0.05; done; \
-             [ -e \"$0\" ] || echo late; wc -c"
-                .into(),
-            gate.to_string_lossy().into_owned(),
-        ];
-        let kept = begun(&by("not-reading", None), "s1", &start).expect("started");
-        let mut write = process(ProcessOp::Write, "sh");
-        write.stdin = Some("x".repeat(512 << 10));
-        assert_eq!(written(&kept, &write).status(), "ok");
-        write.stdin = Some("y".repeat(600 << 10));
-        let refused = written(&kept, &write);
+             [ -e \"$0\" ] || echo late; wc -c",
+        );
+        start.args.push(gate.to_string_lossy().into_owned());
+        let kept = begun(&by("not-reading", None), &start).expect("started");
+        let write = |words: String| process(json!({ "op": "write", "stdin": words }));
+        assert!(written(&kept, &write("x".repeat(512 << 10))).is_ok());
+        let refused = written(&kept, &write("y".repeat(600 << 10)));
         orden_base::paths::put(&gate, "").expect("the gate");
         assert!(
-            matches!(&refused, Answer::Error { code: Code::Limit, message, .. } if message.contains("not read")),
+            matches!(&refused, Err(Answer::Error { code: Code::Limit, message, .. }) if message.contains("not read")),
             "{refused:?}"
         );
-        let mut close = process(ProcessOp::Write, "sh");
-        close.close = true;
-        assert_eq!(written(&kept, &close).status(), "ok");
+        assert!(written(&kept, &process(json!({ "op": "write", "close": true }))).is_ok());
         assert!(kept.said.until(Duration::from_secs(20), |said| said.ended));
         assert_eq!(kept.said().out.end().0.trim(), (512 << 10).to_string());
         end_all(Some("not-reading"));

@@ -209,7 +209,7 @@ pub(crate) const OUTSIDE: &str = "mcp__";
 trait Outside {
     fn offered(&self) -> Vec<Offered>;
     fn call(&self, server: &str, tool: &str, args: Value) -> Result<Value, String>;
-    fn ask(&self, asking: Asking<'_>) -> Option<Answer>;
+    fn ask(&self, asking: Asking<'_>) -> Result<(), Answer>;
 }
 struct Live<'a>(&'a AppHandle);
 impl Outside for Live<'_> {
@@ -219,7 +219,7 @@ impl Outside for Live<'_> {
     fn call(&self, server: &str, tool: &str, args: Value) -> Result<Value, String> {
         orden_mcp_client::call(self.0, server, tool, args)
     }
-    fn ask(&self, asking: Asking<'_>) -> Option<Answer> {
+    fn ask(&self, asking: Asking<'_>) -> Result<(), Answer> {
         approvals::unless_allowed(self.0, asking)
     }
 }
@@ -369,7 +369,7 @@ fn outside_call(
     if outside_asks(mode, &offered.tool) {
         let summary = format!("Use {} from {}", offered.tool.name, offered.server_name);
         let key = outside_key(exposed, &args);
-        if let Some(answer) = outside.ask(Asking::of(grant, Category::Tools, summary, key)) {
+        if let Err(answer) = outside.ask(Asking::of(grant, Category::Tools, summary, key)) {
             return Ok(refused(answer));
         }
     }
@@ -510,9 +510,9 @@ mod tests {
         let asked = |grant: &Grant, kinds: &[String]| {
             let key = approvals::key("edit_note", &["lent.md"]);
             let asking = Asking::of(grant, Category::Writing, "Edit lent.md".into(), key);
-            approvals::ask_with(asking, kinds, |_| {})
+            approvals::unless_allowed_telling(asking, kinds, |_| {})
         };
-        let Some(Answer::NeedsApproval { approval, .. }) = asked(&in_b, &[]) else {
+        let Err(Answer::NeedsApproval { approval, .. }) = asked(&in_b, &[]) else {
             panic!("b is asked");
         };
         let mut threads = orden_agents::grants::Threads::new();
@@ -530,8 +530,8 @@ mod tests {
         let always_of = |grant: &Grant| {
             grant.thread.as_ref().and_then(|one| threads.get(one)).cloned().unwrap_or_default()
         };
-        assert!(asked(&in_b, &always_of(&in_b)).is_none());
-        assert!(asked(&in_a, &always_of(&in_a)).is_some());
+        assert!(asked(&in_b, &always_of(&in_b)).is_ok());
+        assert!(asked(&in_a, &always_of(&in_a)).is_err());
     }
     fn grant() -> Grant {
         made("orden-anthropic".into(), "Orden Claude")
@@ -600,10 +600,7 @@ mod tests {
         for category in ASKED {
             assert!(!agent.asks(category), "{category:?}");
         }
-        for scope in Scope::ALL {
-            assert!(agent.holds(scope), "{scope:?}");
-            assert!(agent.scopes.contains(&scope), "{scope:?} is held and not told");
-        }
+        assert_eq!(agent.scopes, Scope::ALL);
     }
     #[test]
     fn approve_asks_before_every_change_whatever_was_switched_off() {
@@ -846,8 +843,8 @@ mod tests {
             self.calls.borrow_mut().push((server.into(), tool.into(), args));
             self.answer.clone()
         }
-        fn ask(&self, asking: Asking<'_>) -> Option<Answer> {
-            approvals::unless_allowed_telling(asking, |_| {})
+        fn ask(&self, asking: Asking<'_>) -> Result<(), Answer> {
+            approvals::unless_allowed_telling(asking, &[], |_| {})
         }
     }
     fn agent(id: &str) -> Grant {
