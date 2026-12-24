@@ -3,14 +3,15 @@ export const INNER = 150
 export const RING = 162
 export const OUTER = 300
 export const REACH = 340
-const GAP = 6
-const CORNER = 12
 export const LIFT = 5
 export const PULL = 110
-const SLOTS = 4
+const GAP = 6
+const CORNER = 12
+const SIDES = 4
 const WIDEST = 46
 const FAN = 196
 const WIDENED = 0.3
+const SLACK = 25
 
 export type Point = readonly [number, number]
 export interface Piece {
@@ -19,161 +20,135 @@ export interface Piece {
   from: number
   to: number
 }
+export type Aim =
+  { readonly open: null; readonly index: null } | { readonly open: number; readonly index: number | null }
+export const RESTING: Aim = { open: null, index: null }
 
-export const middleOf = (slot: number, slots = SLOTS): number => (slot * 360) / Math.max(1, slots)
-export const quarterOf = (slot: number, slots: number): number => Math.round(middleOf(slot, slots) / 90) % SLOTS
-export const spanOf = (count: number): number => Math.min(WIDEST, FAN / Math.max(1, count))
-const clamp = (value: number, low = 0, high = 1): number => Math.min(high, Math.max(low, value))
-const radians = (angle: number): number => ((angle - 90) * Math.PI) / 180
+export const middleOf = (slot: number, slots: number): number => (slot * 360) / slots
+export const quarterOf = (slot: number, slots: number): number => Math.round(middleOf(slot, slots) / 90) % SIDES
+const spanOf = (count: number): number => Math.min(WIDEST, FAN / count)
+export const turnOf = (from: number, to: number): number => ((to - from + 540) % 360) - 180
+const clamp = (value: number, high = 1): number => Math.min(high, Math.max(0, value))
+const radians = (angle: number): number => (angle * Math.PI) / 180
+const degrees = (angle: number): number => (angle * 180) / Math.PI
+const gapAt = (radius: number): number => degrees(GAP / 2 / radius)
 
 export function at(radius: number, angle: number): Point {
-  return [radius * Math.cos(radians(angle)), radius * Math.sin(radians(angle))]
+  return [radius * Math.cos(radians(angle - 90)), radius * Math.sin(radians(angle - 90))]
 }
-export function angleOf(x: number, y: number): number {
-  return ((Math.atan2(y, x) * 180) / Math.PI + 450) % 360
+export function between(from: Point, to: Point, step: number): Point {
+  return [from[0] + (to[0] - from[0]) * step, from[1] + (to[1] - from[1]) * step]
 }
-export function slotOf(x: number, y: number, slots = SLOTS): number {
-  const n = Math.max(1, slots)
-  return Math.round(angleOf(x, y) / (360 / n)) % n
-}
-function gapAt(radius: number): number {
-  return (GAP / 2 / radius) * (180 / Math.PI)
-}
-const fixed = (value: number): string => value.toFixed(2)
+const angleOf = ([x, y]: Point): number => (degrees(Math.atan2(y, x)) + 450) % 360
 
-export function arcPath({ inner, outer, from, to }: Piece, corner = CORNER): string {
-  if (outer - inner < 1) return ''
+export function arcPath({ inner, outer, from, to }: Piece): string {
+  const wide = to - from
+  if (outer - inner < 1 || wide <= 2 * gapAt(inner)) return ''
   const side = GAP / 2
-  if (to - from <= 2 * gapAt(inner)) return ''
-  const half = Math.min(89.9, (to - from) / 2) * (Math.PI / 180)
-  const sine = Math.sin(half)
-  const round = Math.max(
-    0,
-    Math.min(corner, (outer - inner) / 2, (outer * sine - side) / (1 + sine), (inner * sine - side) / (1 - sine)),
+  const sine = Math.sin(radians(Math.min(89.9, wide / 2)))
+  const round = clamp(
+    Math.min((outer - inner) / 2, (outer * sine - side) / (1 + sine), (inner * sine - side) / (1 - sine)),
+    CORNER,
   )
-  const far = (Math.asin(Math.min(1, (side + round) / (outer - round))) * 180) / Math.PI
-  const near = (Math.asin(Math.min(1, (side + round) / (inner + round))) * 180) / Math.PI
-  const along = (radius: number) => Math.sqrt(Math.max(0, radius * radius - (side + round) * (side + round)))
-  const edge = (angle: number, toward: number, length: number): Point => {
-    const [ux, uy] = at(1, angle)
-    const [nx, ny] = at(1, angle + toward)
-    return [ux * length + nx * side, uy * length + ny * side]
+  const turn = (radius: number) => degrees(Math.asin(Math.min(1, (side + round) / radius)))
+  const far = turn(outer - round)
+  const near = turn(inner + round)
+  const point = ([x, y]: Point) => `${x.toFixed(2)} ${y.toFixed(2)}`
+  const edge = (angle: number, toward: number, radius: number) => {
+    const [x, y] = at(Math.sqrt(Math.max(0, radius ** 2 - (side + round) ** 2)), angle)
+    const [aside, down] = at(side, angle + toward)
+    return point([x + aside, y + down])
   }
-  const point = ([x, y]: Point) => `${fixed(x)} ${fixed(y)}`
-  const bend = (end: Point) =>
-    round > 0.01 ? `A${fixed(round)} ${fixed(round)} 0 0 1 ${point(end)}` : `L${point(end)}`
-  const wideOut = to - from - 2 * far > 180 ? 1 : 0
-  const wideIn = to - from - 2 * near > 180 ? 1 : 0
-  return (
-    `M${point(edge(from, 90, along(outer - round)))}` +
-    bend(at(outer, from + far)) +
-    `A${outer} ${outer} 0 ${wideOut} 1 ${point(at(outer, to - far))}` +
-    bend(edge(to, -90, along(outer - round))) +
-    `L${point(edge(to, -90, along(inner + round)))}` +
-    bend(at(inner, to - near)) +
-    `A${inner} ${inner} 0 ${wideIn} 0 ${point(at(inner, from + near))}` +
-    bend(edge(from, 90, along(inner + round))) +
-    'Z'
-  )
+  const bend = (end: string) => (round > 0.01 ? `A${round.toFixed(2)} ${round.toFixed(2)} 0 0 1 ${end}` : `L${end}`)
+  const arc = (radius: number, end: number, off: number, clockwise: 0 | 1) =>
+    `A${radius} ${radius} 0 ${wide - 2 * off > 180 ? 1 : 0} ${clockwise} ${point(at(radius, end))}`
+  return [
+    `M${edge(from, 90, outer - round)}`,
+    bend(point(at(outer, from + far))),
+    arc(outer, to - far, far, 1),
+    bend(edge(to, -90, outer - round)),
+    `L${edge(to, -90, inner + round)}`,
+    bend(point(at(inner, to - near))),
+    arc(inner, from + near, near, 0),
+    bend(edge(from, 90, inner + round)),
+    'Z',
+  ].join('')
 }
-export function quarterPiece(slot: number, slots = SLOTS): Piece {
+export function quarterPiece(slot: number, slots: number): Piece {
   const middle = middleOf(slot, slots)
-  const half = 180 / Math.max(1, slots)
-  return { inner: HUB, outer: INNER, from: middle - half, to: middle + half }
+  return { inner: HUB, outer: INNER, from: middle - 180 / slots, to: middle + 180 / slots }
 }
 export function optionPiece(
   slot: number,
   index: number,
-  count: number,
-  grown: number,
-  lift: number,
-  pull: number,
-  slots = SLOTS,
+  counts: readonly number[],
+  { grown, lift, pull }: { grown: number; lift: number; pull: number },
 ): Piece {
-  const middle = middleOf(slot, slots)
-  const span = spanOf(count)
-  const start = middle - (count * span) / 2 + index * span
-  const fan = clamp(grown) ** 0.8
-  const from = middle + (start - middle) * fan
-  const to = middle + (start + span - middle) * fan
+  const count = counts[slot] ?? 0
+  const span = spanOf(count) * clamp(grown) ** 0.8
+  const centre = middleOf(slot, counts.length) + (index + 0.5 - count / 2) * span
   const pulled = Math.max(0, pull)
-  const half = ((to - from) / 2) * (1 + WIDENED * clamp(pulled / PULL))
-  const centre = (from + to) / 2
+  const half = (span / 2) * (1 + WIDENED * clamp(pulled / PULL))
   const inner = RING + LIFT * lift
   return { inner, outer: inner + (OUTER - RING) * grown + pulled, from: centre - half, to: centre + half }
 }
 export function centreOf({ inner, outer, from, to }: Piece): Point {
   return at((inner + outer) / 2, (from + to) / 2)
 }
-export function optionAt(slot: number, count: number, angle: number, loose: boolean, slots = SLOTS): number | null {
+
+function optionAt(slot: number, angle: number, counts: readonly number[], slack: number): number | null {
+  const count = counts[slot] ?? 0
   const half = (count * spanOf(count)) / 2
-  const off = ((angle - middleOf(slot, slots) + 540) % 360) - 180
-  if (!loose && Math.abs(off) > half + 25) return null
-  return clamp(Math.floor((off + half) / spanOf(count)), 0, count - 1)
+  const off = turnOf(middleOf(slot, counts.length), angle)
+  if (Math.abs(off) > half + slack) return null
+  return clamp(Math.floor((off + half) / spanOf(count)), count - 1)
+}
+const slotAt = (angle: number, slots: number): number => Math.round(angle / (360 / slots)) % slots
+export function aimed(point: Point, open: number | null, counts: readonly number[]): { aim: Aim; pull: number } {
+  const reach = Math.hypot(...point)
+  const pull = Math.max(0, reach - OUTER)
+  if (reach < HUB) return { aim: RESTING, pull }
+  const angle = angleOf(point)
+  const slot = slotAt(angle, counts.length)
+  if (reach < RING) return { aim: { open: slot, index: null }, pull }
+  const kept = open === null ? null : optionAt(open, angle, counts, SLACK)
+  if (open !== null && kept !== null) return { aim: { open, index: kept }, pull }
+  return { aim: { open: slot, index: optionAt(slot, angle, counts, Infinity) }, pull }
+}
+export function hovered(point: Point, open: number | null, counts: readonly number[]): Aim {
+  const reach = Math.hypot(...point)
+  const angle = angleOf(point)
+  if (reach < HUB) return RESTING
+  if (reach < INNER) return { open: slotAt(angle, counts.length), index: null }
+  if (open === null || reach > OUTER + LIFT) return RESTING
+  const index = optionAt(open, angle, counts, 0)
+  return index === null ? RESTING : { open, index: reach < RING ? null : index }
 }
 
-export interface Aimed {
-  open: number | null
-  index: number | null
-  pull: number
-}
-export function aimed(x: number, y: number, open: number | null, counts: readonly (number | null)[]): Aimed {
-  const reach = Math.hypot(x, y)
-  const angle = angleOf(x, y)
-  const slots = counts.length
-  const slot = slotOf(x, y, slots)
-  const there = counts[slot] ?? null
-  if (reach < HUB) return { open: null, index: null, pull: 0 }
-  if (reach < RING) return { open: there === null ? open : slot, index: null, pull: 0 }
-  const held = open === null ? null : (counts[open] ?? null)
-  const kept = open !== null && held !== null ? optionAt(open, held, angle, false, slots) : null
-  if (open !== null && kept !== null) return { open, index: kept, pull: Math.max(0, reach - OUTER) }
-  if (there === null) return { open, index: null, pull: 0 }
-  return { open: slot, index: optionAt(slot, there, angle, true, slots), pull: Math.max(0, reach - OUTER) }
-}
-export function hovered(
-  x: number,
-  y: number,
-  open: number | null,
-  counts: readonly (number | null)[],
-): Omit<Aimed, 'pull'> {
-  const reach = Math.hypot(x, y)
-  const outside = { open: null, index: null }
-  if (reach < HUB) return outside
-  if (reach < INNER) return { open: slotOf(x, y, counts.length), index: null }
-  const count = open === null ? null : (counts[open] ?? null)
-  if (open === null || count === null || reach > OUTER + LIFT) return outside
-  const angle = angleOf(x, y)
-  const off = ((angle - middleOf(open, counts.length) + 540) % 360) - 180
-  if (Math.abs(off) > (count * spanOf(count)) / 2) return outside
-  return { open, index: reach < RING ? null : optionAt(open, count, angle, true, counts.length) }
-}
-
-export function outlineOf(piece: Piece, each: number): Point[] {
-  const { inner, outer, from, to } = piece
+const walk = (edges: readonly ((step: number) => Point)[], each: number): Point[] =>
+  edges.flatMap((edge) => Array.from({ length: each }, (_, step) => edge(step / each)))
+export function outlineOf({ inner, outer, from, to }: Piece, each: number): Point[] {
   const near = gapAt(inner)
   const far = gapAt(outer)
-  const edges: ((step: number) => Point)[] = [
-    (step) => at(outer, from + far + (to - far - (from + far)) * step),
-    (step) => between(at(outer, to - far), at(inner, to - near), step),
-    (step) => at(inner, to - near + (from + near - (to - near)) * step),
-    (step) => between(at(inner, from + near), at(outer, from + far), step),
-  ]
-  return edges.flatMap((edge) => Array.from({ length: each }, (_, step) => edge(step / each)))
+  const arc = (radius: number, start: number, end: number) => (step: number) => at(radius, start + (end - start) * step)
+  const line = (start: Point, end: Point) => (step: number) => between(start, end, step)
+  return walk(
+    [
+      arc(outer, from + far, to - far),
+      line(at(outer, to - far), at(inner, to - near)),
+      arc(inner, to - near, from + near),
+      line(at(inner, from + near), at(outer, from + far)),
+    ],
+    each,
+  )
 }
-const CORNERS: readonly Point[] = [
-  [0, 0],
-  [1, 0],
-  [1, 1],
-  [0, 1],
-]
-export function frameOutline(slot: number, each: number): Point[] {
-  return Array.from({ length: SLOTS }, (_, edge) => {
-    const start = CORNERS[(slot + edge) % SLOTS] ?? [0, 0]
-    const end = CORNERS[(slot + edge + 1) % SLOTS] ?? [0, 0]
-    return Array.from({ length: each }, (_, step) => between(start, end, step / each))
-  }).flat()
-}
-export function between(from: Point, to: Point, step: number): Point {
-  return [from[0] + (to[0] - from[0]) * step, from[1] + (to[1] - from[1]) * step]
+export function frameOutline(quarter: number, each: number): Point[] {
+  const corner = (one: number): Point => [one % SIDES === 1 || one % SIDES === 2 ? 1 : 0, one % SIDES > 1 ? 1 : 0]
+  return walk(
+    Array.from(
+      { length: SIDES },
+      (_, edge) => (step: number) => between(corner(quarter + edge), corner(quarter + edge + 1), step),
+    ),
+    each,
+  )
 }

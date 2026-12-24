@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EXPERIMENTAL_WORD, hiddenKinds, PASS_WORD } from '../../src/lib/gates/src/api'
 import NewHere from '../../src/lib/new-here/src/NewHere.svelte'
 import { workspace } from '../../src/lib/workspace/src/api'
-import { settle } from './settle'
+import { elapse, settle } from './settle'
 
 const nothing = () => Promise.resolve()
 const made: string[] = []
@@ -20,6 +20,7 @@ providePort('terminal.making', {
   online,
 })
 await import('../../src/lib/web-tab/src/api')
+Element.prototype.setPointerCapture = () => undefined
 let shown: ReturnType<typeof mount> | undefined
 beforeEach(() => {
   made.length = 0
@@ -75,12 +76,14 @@ test('a group of one kind makes it at once, and a second press while it is on it
   await settle()
   expect(made).toEqual(['online'])
 })
-test('a letter makes its kind, but never in a field, under a modifier or on a tab behind', async () => {
+test('a letter makes its kind, but never in a field, under a modifier, held down, while words are composed or on a tab behind', async () => {
   const showing = vi.spyOn(workspace, 'showing').mockReturnValue(null)
   here('new-tab')
   press('c')
   showing.mockReturnValue({ id: 'new-tab' } as ReturnType<typeof workspace.showing>)
   press('n', { ctrlKey: true })
+  press('n', { repeat: true })
+  press('n', { keyCode: 229 })
   const field = document.body.appendChild(document.createElement('input'))
   field.focus()
   press('n')
@@ -92,8 +95,8 @@ test('a letter makes its kind, but never in a field, under a modifier or on a ta
 })
 test('while a slow one is on its way another press makes nothing, and the wheel answers again once it is over', async () => {
   vi.useFakeTimers()
-  const later = () => vi.advanceTimersByTimeAsync(5000)
-  let over = () => undefined as void
+  const later = () => elapse(5000)
+  let over: () => void = () => undefined
   vi.spyOn(workspace, 'newCanvas').mockImplementation(() => {
     made.push('canvas')
     return new Promise((done) => (over = done))
