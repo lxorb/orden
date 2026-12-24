@@ -192,13 +192,8 @@ class Joining {
     }
     if (!joined.token && joined.guest) account.heardGuest(joined.guest)
     if (joined.user) await (await settling()).settleLocalNotes()
-    if (joined.waiting) {
-      if (joined.from && this.invitation) this.invitation = { ...this.invitation, from: joined.from }
-      this.wait()
-      return
-    }
-    if (joined.declined) {
-      this.over('declined')
+    if (joined.waiting || joined.declined) {
+      if (this.token) this.notYet(joined, this.token)
       return
     }
     if (joined.item) {
@@ -225,9 +220,14 @@ class Joining {
     if (this.step !== 'waiting') this.waitingSince = Date.now()
     this.step = 'waiting'
   }
-  private wait() {
+  private notYet({ declined, from }: Joined, token: string) {
+    if (declined) {
+      this.over('declined')
+      return
+    }
+    if (from && this.invitation) this.invitation = { ...this.invitation, from }
     this.nowWaiting()
-    if (this.token) keep(WAITING_KEY, this.token)
+    keep(WAITING_KEY, token)
     this.askSoon()
   }
   private askSoon() {

@@ -398,6 +398,19 @@ describe('waiting on the owner', () => {
     expect(joining.step).toBe('declined')
     expect(joining.shown).toBe(true)
   })
+  test('does not begin for a link that was closed while its answer was being taken in (lxorb/orden-issues#3057)', async () => {
+    joining.dismiss()
+    world.path = `/join/${TOKEN}`
+    await joining.start()
+    const arrive = vi.spyOn(account, 'arrive').mockImplementation(() => {
+      joining.dismiss()
+      return Promise.resolve(true)
+    })
+    await joining.walkThrough()
+    expect(arrive).toHaveBeenCalledOnce()
+    expect(joining.step).toBeNull()
+    expect(localStorage.getItem('orden:waiting')).toBeNull()
+  })
   test('can be cancelled, which takes the request back from the owner', async () => {
     await joining.cancel()
     expect(joining.step).toBeNull()
