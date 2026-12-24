@@ -52,7 +52,9 @@ export class Drafts {
     this.known = true
     this.texts.clear()
     for (const { chat, text } of plain) this.texts.set(chat, text)
-    for (const [key, text] of [...asides.map((one) => [keyOf(one.chat), one.text] as const), ...typed])
+    const over = (one: DraftRow) => plain.some(({ chat, at }) => chat === keyOf(one.chat) && at > one.at)
+    const joining = asides.filter((one) => isProse(one.chat) || !over(one))
+    for (const [key, text] of [...joining.map((one) => [keyOf(one.chat), one.text] as const), ...typed])
       this.put(key, isProse(key) ? joined(this.of(key), text) : text)
     for (const { chat } of asides) this.asides.add(chat)
   }
