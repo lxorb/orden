@@ -1821,7 +1821,7 @@ class Workspace {
     const tab = new Tab(note, this.panes.focusedId)
     if (note.path === null) return tab
     this.walked(tab, note.path)
-    this.placeAt(tab, note.path)
+    this.turnTo(tab, note, note.path)
     this.remember(note.path)
     return tab
   }
@@ -2424,10 +2424,9 @@ class Workspace {
     const kept = here?.kind === 'note' ? here : null
     const was = kept?.note
     const tab = kept ?? new Tab(note, this.panes.focusedId)
-    tab.note = note
     tab.reading = false
     this.walked(tab, path)
-    this.placeAt(tab, path)
+    this.turnTo(tab, note, path)
     if (was) this.saving.closed(was)
     else this.arrive(tab, options)
     this.remember(path)
@@ -2437,7 +2436,9 @@ class Workspace {
   private spelled(path: string): string {
     return this.entryAt(path)?.path ?? path
   }
-  private placeAt(tab: Tab, path: string) {
+  private turnTo(tab: Tab, note: NoteDoc, path: string) {
+    tab.note = note
+    tab.spot = undefined
     putAt(tab, this.positions.of(path))
   }
   openRelative(relative: string, how: OpenHow, from: string | null = null) {
@@ -2489,9 +2490,8 @@ class Workspace {
     if (tab.going !== going) return
     tab.going = null
     if (!note) return
-    tab.note = note
+    this.turnTo(tab, note, path)
     tab.at = to
-    this.placeAt(tab, path)
     tab.reading = false
     this.activeTabId = tab.id
     this.remember(path)
@@ -2504,7 +2504,7 @@ class Workspace {
       const awaited = samePath(tab.going?.path ?? null, asked)
       if (read.kind === 'text') {
         const note = this.opened.make({ kind: 'note', path, name: nameOf(path), text: read.text, dirty: false })
-        if (awaited) tab.note = note
+        if (awaited) this.turnTo(tab, note, path)
         return note
       }
       if (!awaited) return null

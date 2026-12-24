@@ -29,16 +29,7 @@
     reloading,
     Unloaded,
   } from '../../ui-kit/src/api'
-  import {
-    alone,
-    followHref,
-    followNote,
-    landingOver,
-    tabOverview,
-    workspace,
-    pull,
-    fileInto,
-  } from '../../workspace/src/api'
+  import { alone, landingOver, tabOverview, workspace, pull } from '../../workspace/src/api'
   import type { Tab } from '../../documents/src/api'
   import {
     type Pane,
@@ -52,16 +43,16 @@
     views,
   } from '../../panes/src/api'
   import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
-  import { isDesktop, isRemote, keyboardOutOfPages, log, tabRoom } from '../../platform/src/api'
-  import { sharedFromVault, sharedWithYou } from '../../sharing/src/api'
+  import { isDesktop, keyboardOutOfPages, log, tabRoom } from '../../platform/src/api'
+  import { sharedWithYou } from '../../sharing/src/api'
   import Editor from './Editor.svelte'
   import Shown from './Shown.svelte'
   import { Handoff, Parked } from './editor-states'
+  import { headOf } from './head-mount'
   import { keptAway } from '../../away/src/api'
   import { chrome } from '../../theme/src/api'
   import { without } from '../../graph/src/api'
-  import { links, notePicture } from '../../link-index/src/api'
-  import { placement } from './placement.svelte'
+  import { links } from '../../link-index/src/api'
   import { rooms, working } from '../../collab/src/api'
   import { commandRowsLoaded, type OpenHow } from '@orden/contracts'
   import {
@@ -186,35 +177,12 @@
     hadBar = finding
     return finding && view ? markMatches(view) : undefined
   })
-  async function ready(): Promise<EditorView | null> {
+  async function amongMatches(act: (on: EditorView) => unknown) {
     const asked = view
-    if (!asked || !(await findReady(asked)) || asked !== view) {
-      if (asked && asked === view) tally = findTally(asked.state)
-      return null
-    }
-    return asked
-  }
-  async function stepFinding(by: number) {
-    const asked = await ready()
     if (!asked) return
-    if (by < 0) findPreviousMatch(asked)
-    else findNextMatch(asked)
-    tally = findTally(asked.state)
-  }
-  async function selectEvery() {
-    const asked = await ready()
-    if (asked && selectEveryMatch(asked)) shutFinding()
-  }
-  async function replaceOne() {
-    const asked = await ready()
-    if (!asked) return
-    replaceHere(asked)
-    tally = findTally(asked.state)
-  }
-  async function replaceEvery() {
-    const asked = await ready()
-    if (!asked) return
-    replaceEverywhere(asked)
+    const found = await findReady(asked)
+    if (asked !== view) return
+    if (found) act(asked)
     tally = findTally(asked.state)
   }
   $effect(() => {
@@ -228,12 +196,6 @@
     views.put(pane.id, current)
     return () => views.forget(pane.id)
   })
-  $effect(() => {
-    const current = view
-    const showing = tab
-    if (!current || !showing) return
-    return placement.follow(current, showing)
-  })
   function showMenu(event: MouseEvent, on: EditorView | undefined, path: string | null) {
     event.preventDefault()
     event.stopPropagation()
@@ -241,25 +203,6 @@
       await commandRowsLoaded()
       showEditorMenu(event, on, path)
     })
-  }
-  function readingHead(host: HTMLElement, one: Tab): () => void {
-    let release: (() => void) | null = null
-    let gone = false
-    void here(import('./note-head')).then(({ mountHead }) => {
-      if (!gone) release = mountHead(host, null, one)
-    })
-    return () => {
-      gone = true
-      release?.()
-    }
-  }
-  function resolveImage(src: string, from: Tab, wikilink = false): string {
-    if (from.note.shared !== null && !isRemote(src))
-      return sharedWithYou.picture(from.note.shared, src, wikilink) ?? src
-    return notePicture(src, from.path, from.drawn, wikilink)
-  }
-  function nameBlock(path: string, line: number, from: Tab): Promise<string | null> {
-    return links.nameBlock(path, line, from.path)
   }
   function landingOf(event: DragEvent & { currentTarget: HTMLElement }) {
     if (!isTreeDrag(event.dataTransfer)) return null
@@ -334,10 +277,10 @@
             replacing = open
           }}
           onreplacement={(typed: string) => void look({ ...spec, replace: typed })}
-          onreplace={canReplace ? () => void replaceOne() : undefined}
-          onreplaceall={canReplace ? () => void replaceEvery() : undefined}
-          onstep={(by: number) => void stepFinding(by)}
-          onselectall={() => void selectEvery()}
+          onreplace={canReplace ? () => void amongMatches(replaceHere) : undefined}
+          onreplaceall={canReplace ? () => void amongMatches(replaceEverywhere) : undefined}
+          onstep={(by: number) => void amongMatches(by < 0 ? findPreviousMatch : findNextMatch)}
+          onselectall={() => void amongMatches((on) => selectEveryMatch(on) && shutFinding())}
           onclose={shutFinding}
           onquery={(typed: string) => void look({ ...spec, query: typed })}
         />
@@ -355,13 +298,11 @@
     {#key tab?.id}
       <svelte:boundary failed={unreachable}>
         {#if tab && behind && locked}
-          {#key tab.id}
-            {#await lockScreen() then LockScreen}
-              <LockScreen path={behind} focused={inUse} />
-            {:catch}
-              <Unloaded />
-            {/await}
-          {/key}
+          {#await lockScreen() then LockScreen}
+            <LockScreen path={behind} focused={inUse} />
+          {:catch}
+            <Unloaded />
+          {/await}
         {:else if tab?.note.waits === 'folder'}
           <Unloaded onretry={() => void workspace.lookAgain()} />
         {:else if tab?.coming}
@@ -392,7 +333,7 @@
                   class="sheet"
                   oncontextmenu={(event: MouseEvent) => showMenu(event, columnViews.get(one.id), one.path)}
                 >
-                  {@render editor(one, columnViews, true, one.id === pane.activeTabId, held)}
+                  {@render editor(one, columnViews, true, one.id === pane.activeTabId)}
                 </div>
               </section>
             {/each}
@@ -418,7 +359,7 @@
         oncontextmenu={(event: MouseEvent) => showMenu(event, keptViews.get(one.id), one.path)}
       >
         <svelte:boundary failed={unreachable}>
-          {@render editor(one, keptViews, here, here, [one])}
+          {@render editor(one, keptViews, here, here)}
         </svelte:boundary>
       </div>
     {/each}
@@ -488,7 +429,7 @@
     {/await}
   {:else if as === 'reading'}
     {#await tabSurfaces.reading() then Reading}
-      <Reading tab={one} focused={here && inUse} head={readingHead} />
+      <Reading tab={one} focused={here && inUse} head={headOf} />
     {:catch}
       <Unloaded />
     {/await}
@@ -509,30 +450,20 @@
   {/if}
 {/snippet}
 
-{#snippet editor(one: Tab, into: SvelteMap<string, EditorView>, shown: boolean, front: boolean, kept: Tab[])}
+{#snippet editor(one: Tab, into: SvelteMap<string, EditorView>, shown: boolean, front: boolean)}
   <Editor
-    bind:view={
-      () => into.get(one.id), (made: EditorView | undefined) => (made ? into.set(one.id, made) : into.delete(one.id))
-    }
     tab={one}
     {shown}
     focused={front && inUse}
-    {kept}
     {parked}
     {handoff}
-    onimage={fileInto}
-    resolveimage={resolveImage}
-    openlink={followHref}
-    notes={(which: Tab) => links.index(which.path, sharedFromVault(which.note) ? 'vault' : which.note.shared !== null)}
-    opennote={followNote}
-    nameblock={nameBlock}
-    onfind={openFinding}
-    onfindslow={tallySlow}
+    onview={(made: EditorView | undefined) => (made ? into.set(one.id, made) : into.delete(one.id))}
     onselection={(current: EditorView) => {
       views.moved(current)
-      placement.remember(current)
       rooms.moved(current)
     }}
+    onfind={openFinding}
+    onfindslow={tallySlow}
   />
 {/snippet}
 
@@ -632,9 +563,13 @@
     background: var(--tab-frame);
     overflow-x: clip;
   }
-  .editor {
+  .editor,
+  .front,
+  .stack,
+  .sheet {
     position: relative;
     flex: 1;
+    min-width: 0;
     min-height: 0;
     display: flex;
   }
@@ -642,17 +577,9 @@
     display: none;
   }
   .front {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    display: flex;
     flex-direction: column;
   }
   .stack {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    display: flex;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
@@ -709,13 +636,6 @@
   .column.is-active .spine {
     background: var(--content-ground, var(--bg));
     color: var(--text-strong);
-  }
-  .sheet {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
   }
   .coming {
     flex: 1;

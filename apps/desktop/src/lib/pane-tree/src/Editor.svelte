@@ -1,258 +1,213 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { searching } from '@orden/contracts'
-  import type { Cover } from '@orden/markdown/cover'
   import {
+    caretLine,
     createEditor,
-    editorState,
+    documentOf,
     type EditorView,
     type FindAsk,
-    HeldState,
+    foldLines,
     keptCoverEffect,
-    type LinkPress,
-    modeEffects,
-    type NoteIndex,
-    type NoteJump,
     noteIndexEffect,
     placeAt,
     type PreviewNote,
-    type StateEffect,
-    type StateOptions,
     setReadOnlyMode,
-    shortcutEffect,
+    setSourceMode,
+    spotOf,
+    type StateOptions,
+    topLine,
     toSpot,
     trustedMarkupEffect,
   } from '@orden/editor'
   import { pickedLink } from '../../link-format/src/api'
-  import { EditorStates, foldsKeyboard, type Handoff, type Parked } from './editor-states'
+  import { links, notePicture } from '../../link-index/src/api'
+  import { foldsKeyboard, type Handoff, type Parked } from './editor-states'
   import { headOf } from './head-mount'
   import { firstScreen } from '../../first-screen/src/api'
-  import { mark, onPicturesMoved, pictureNote, tabRoom } from '../../platform/src/api'
+  import { isRemote, mark, onceAFrame, onPicturesMoved, pictureNote, tabRoom } from '../../platform/src/api'
   import { modes } from '../../modes/src/api'
   import { carriedIntoNotes, type OverlayScrollbar, overlayScrollbar, viewport } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { pastesMarkup, trustsHtmlIn } from '../../sharing/src/api'
+  import { pastesMarkup, sharedFromVault, sharedWithYou, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import type { Tab } from '../../documents/src/api'
-  import { keptCoverOf, setCoverPosition, storing, workspace } from '../../workspace/src/api'
+  import {
+    fileInto,
+    followHref,
+    followNote,
+    keptCoverOf,
+    setCoverPosition,
+    storing,
+    workspace,
+  } from '../../workspace/src/api'
 
-  /* eslint-disable prefer-const -- `view` is bindable, and a $props() pattern cannot be split */
-  let {
+  const {
     tab,
-    kept,
-    onimage,
-    resolveimage,
-    openlink,
-    onselection,
-    notes,
-    opennote,
-    nameblock,
-    onfind,
-    onfindslow,
+    shown,
     focused,
-    shown = true,
     parked,
     handoff,
-    view = $bindable(),
+    onview,
+    onselection,
+    onfind,
+    onfindslow,
   }: {
     tab: Tab
-    kept: Tab[]
-    onimage?: (file: File, tab: Tab) => Promise<string | null>
-    resolveimage?: (src: string, tab: Tab, wikilink?: boolean) => string
-    openlink?: (href: string, press: LinkPress) => void
-    onselection?: (view: EditorView) => void
-    notes?: (tab: Tab) => NoteIndex
-    opennote?: (jump: NoteJump, press: LinkPress | undefined, from: string | null) => void
-    nameblock?: (path: string, line: number, from: Tab) => Promise<string | null>
-    onfind?: (ask: FindAsk) => void
-    onfindslow?: (view: EditorView) => void
+    shown: boolean
     focused: boolean
-    shown?: boolean
-    parked?: Parked<Tab>
-    handoff?: Handoff
-    view?: EditorView | undefined
+    parked: Parked<Tab>
+    handoff: Handoff
+    onview: (view: EditorView | undefined) => void
+    onselection: (view: EditorView) => void
+    onfind: (ask: FindAsk) => void
+    onfindslow: (view: EditorView) => void
   } = $props()
-  /* eslint-enable prefer-const */
-  async function previewCard(host: HTMLElement, note: PreviewNote): Promise<(() => void) | null> {
+  const rise = firstScreen.rise()
+  const index = $derived(links.index(tab.path, sharedFromVault(tab.note) ? 'vault' : tab.note.shared !== null))
+  const editable = $derived(pageLock.editable(tab.note))
+  const trusted = $derived(trustsHtmlIn(tab.note))
+  const cover = $derived(keptCoverOf(tab.path))
+  let host: HTMLDivElement
+  let view = $state.raw<EditorView>()
+  let bar: OverlayScrollbar | undefined
+  let moved: (() => void) | null = null
+  async function previewCard(into: HTMLElement, note: PreviewNote): Promise<(() => void) | null> {
     if (workspace.activeSpace?.root === undefined) return null
     const from = tab.path
     const { mountPreview } = await import('./preview-card')
-    return mountPreview(host, note, from)
+    return mountPreview(into, note, from)
   }
-  let host: HTMLDivElement
-  const rise = firstScreen.rise()
-  const states = new EditorStates()
-  let bar: OverlayScrollbar | undefined
-  let seen: StateEffect<unknown> | null = null
-  const imageNotes = { note: pictureNote, heard: onPicturesMoved }
-  function optionsFor(one: Tab): StateOptions {
-    return {
-      imageNotes,
-      shared: one.note.live,
-      readOnly: !pageLock.editable(one.note),
-      selection: { anchor: one.cursor ?? 0 },
-      ...(onimage ? { onImage: (file: File) => onimage(file, one) } : {}),
-      whileStoring: (store) => storing(one.note, store),
-      ...(resolveimage ? { resolveImage: (src: string, wikilink?: boolean) => resolveimage(src, one, wikilink) } : {}),
-      ...(openlink ? { openLink: openlink } : {}),
-      ...(onselection ? { onSelection: onselection } : {}),
-      ...(notes ? { notes: notes(one) } : {}),
-      ...(opennote ? { openNote: (jump: NoteJump, press?: LinkPress) => opennote(jump, press, one.path) } : {}),
-      openTag: (tag: string) => searching()?.show(`tag:${tag}`),
-      ...(nameblock ? { nameBlock: (path: string, line: number) => nameblock(path, line, one) } : {}),
-      writeLink: pickedLink,
-      carriedNotes: (transfer) => workspace.carriedNotes(transfer),
-      carriedFiles: carriedIntoNotes,
-      ...(onfind ? { onFind: onfind } : {}),
-      ...(onfindslow ? { onFindSlow: onfindslow } : {}),
-      shortcuts: shortcuts.forEditor,
-      trustedMarkup: trustsHtmlIn(one.note),
-      cover: keptCoverOf(one.path),
-      moveCover: (position: number) => {
-        if (one.path) setCoverPosition(one.path, position)
-      },
-      editPreview: previewCard,
-      ...(one.note.kind === 'note' ? { title: headOf(one) } : {}),
-      coveredBelow: () => viewport.covered,
-      ...(one.folds?.length ? { folds: one.folds } : {}),
-    }
+  function resolveImage(src: string, wikilink = false): string {
+    const { shared } = tab.note
+    if (shared !== null && !isRemote(src)) return sharedWithYou.picture(shared, src, wikilink) ?? src
+    return notePicture(src, tab.path, tab.drawn, wikilink)
   }
-  function placeOf(one: Tab): StateEffect<unknown> | null {
-    return one.anchor === undefined || one.spot ? null : placeAt(one.anchor)
+  const options = (): StateOptions => ({
+    imageNotes: { note: pictureNote, heard: onPicturesMoved },
+    shared: tab.note.live,
+    readOnly: !editable,
+    selection: { anchor: tab.cursor ?? 0 },
+    folds: tab.folds ?? [],
+    onImage: (file) => fileInto(file, tab),
+    whileStoring: (store) => storing(tab.note, store),
+    resolveImage,
+    openLink: followHref,
+    onSelection: chose,
+    notes: index,
+    openNote: (jump, press) => followNote(jump, press, tab.path),
+    openTag: (tag) => searching()?.show(`tag:${tag}`),
+    nameBlock: (path, line) => links.nameBlock(path, line, tab.path),
+    writeLink: pickedLink,
+    carriedNotes: (transfer) => workspace.carriedNotes(transfer),
+    carriedFiles: carriedIntoNotes,
+    onFind: onfind,
+    onFindSlow: onfindslow,
+    shortcuts: shortcuts.forEditor,
+    trustedMarkup: trusted,
+    cover,
+    moveCover: (position) => {
+      if (tab.path) setCoverPosition(tab.path, position)
+    },
+    editPreview: previewCard,
+    title: (place, made) => headOf(place, tab, made),
+    coveredBelow: () => viewport.covered,
+  })
+  function chose(on: EditorView) {
+    moved?.()
+    onselection(on)
   }
-  function settingsOf(one: Tab) {
-    const settings = modes.settingsFor(one)
-    const editable = pageLock.editable(one.note)
-    return { ...settings, readOnly: !editable, source: settings.source && editable }
-  }
-  function dressing(one: Tab): string {
-    return JSON.stringify([settingsOf(one), shortcuts.forEditor])
-  }
-  function fitting(
-    one: Tab,
-    index: NoteIndex | undefined,
-    trusted: boolean,
-    cover: Cover | null,
-  ): StateEffect<unknown>[] {
-    const stamp = dressing(one)
-    const dressed = states.fitted(one) === stamp
-    states.fit(one, stamp)
-    return [
-      ...(index ? [noteIndexEffect(index)] : []),
-      trustedMarkupEffect(trusted),
-      keptCoverEffect(cover),
-      ...(dressed ? [] : modeEffects(settingsOf(one))),
-      ...(dressed ? [] : [shortcutEffect(shortcuts.forEditor)]),
-    ]
-  }
-  $effect(() => untrack(built))
-  function built() {
-    const first = tab
-    const created = createEditor({ parent: host, ...optionsFor(first) })
-    tabRoom(created.dom, () => shown)
+  $effect(() => {
+    const { note } = tab
+    return untrack(() => built(note))
+  })
+  function built(note: Tab['note']) {
+    const made = createEditor({ parent: host, ...options() })
+    tabRoom(made.dom, () => shown)
     mark('editor built')
-    if (!parked || !states.resumed(first, parked)) states.started(first, created, placeOf(first))
-    modes.apply(created)
-    shortcuts.apply(created)
-    view = created
-    bar = overlayScrollbar(created.scrollDOM, created.dom)
-    const unfold = viewport.touch ? foldsKeyboard(created) : null
-    const placed = {}
-    const keep = () =>
-      created.requestMeasure({
-        key: placed,
-        read: () => (created.scrollDOM.clientHeight > 0 ? created.scrollSnapshot() : null),
-        write: (one) => {
-          if (one) seen = one
-        },
-      })
-    created.scrollDOM.addEventListener('scroll', keep, { passive: true })
+    parked.resume(tab, made)
+    modes.shows(made, tab, () => workspace.scheduleSession())
+    modes.apply(made)
+    shortcuts.apply(made)
+    bar = overlayScrollbar(made.scrollDOM, made.dom)
+    const unfold = viewport.touch ? foldsKeyboard(made) : null
+    made.scrollDOM.addEventListener('scroll', () => moved?.(), { passive: true })
+    made.contentDOM.setAttribute('aria-label', 'The note')
+    view = made
+    onview(made)
     return () =>
-      letGo(created, () => {
+      leave(made, () => {
         unfold?.()
-        created.scrollDOM.removeEventListener('scroll', keep)
-        if (parked) states.park(created, parked)
-        else states.releaseAll(created)
-        modes.forget(created)
-        shortcuts.forget(created)
+        parked.park(tab, note, made)
+        modes.forget(made)
+        shortcuts.forget(made)
         bar?.stop()
-        bar = undefined
-        created.destroy()
+        made.destroy()
         view = undefined
+        onview(undefined)
       })
   }
-  function letGo(current: EditorView, go: () => void) {
-    const had = current.hasFocus
-    if (had) current.contentDOM.blur()
+  function leave(from: EditorView, go: () => void) {
+    const had = from.hasFocus
+    if (had) from.contentDOM.blur()
     go()
-    if (had) handoff?.left()
+    if (had) handoff.left()
   }
-  let away: { at: ParentNode; place: StateEffect<unknown> | null } | null = null
   $effect(() => {
     const current = view
-    if (!current) return
-    if (shown) {
-      untrack(() => {
-        if (__DRIVEABLE__) Object.assign(window, { orden: current })
-        if (away) {
-          away.at.append(current.dom)
-          if (away.place) current.dispatch({ effects: away.place })
-          away = null
-          current.requestMeasure()
-          bar?.settle()
-          onselection?.(current)
-        }
-        handoff?.came(current)
-      })
-      return
+    if (current && shown) return untrack(() => came(current, host))
+  })
+  function came(current: EditorView, into: HTMLElement) {
+    if (__DRIVEABLE__) Object.assign(window, { orden: current })
+    if (!current.dom.parentNode) {
+      into.append(current.dom)
+      current.requestMeasure()
     }
-    untrack(() => {
-      const at = current.dom.parentNode
-      if (!at) return
-      away = { at, place: seen }
-      letGo(current, () => current.dom.remove())
-    })
+    place(current)
+    bar?.settle()
+    if (focused) onselection(current)
+    handoff.came(current)
+    const soon = onceAFrame(() => remember(current))
+    const placed = requestAnimationFrame(() => (moved = soon))
+    return () => {
+      cancelAnimationFrame(placed)
+      soon.cancel()
+      moved = null
+      leave(current, () => current.dom.remove())
+    }
+  }
+  function place(current: EditorView) {
+    const effects = tab.anchor === undefined ? null : placeAt(tab.anchor)
+    if (tab.spot) toSpot(current, tab.spot)
+    else if (effects) current.dispatch({ effects })
+    else if (tab.scroll) current.scrollDOM.scrollTop = tab.scroll
+  }
+  function remember(current: EditorView) {
+    if (current.scrollDOM.clientHeight === 0 || documentOf(current) !== tab.note.live) return
+    tab.spot = spotOf(current)
+    const { state } = current
+    workspace.noteView(
+      tab.id,
+      state.selection.main.head,
+      current.scrollDOM.scrollTop,
+      topLine(current),
+      caretLine(current),
+      foldLines(state),
+    )
+  }
+  $effect(() => {
+    if (!view) return
+    setReadOnlyMode(view, !editable)
+    setSourceMode(view, tab.source && editable)
   })
   $effect(() => {
     const current = view
-    const note = tab.note
-    if (!current) return
-    setReadOnlyMode(current, !pageLock.editable(note))
-  })
-  $effect(() => {
-    view?.contentDOM.setAttribute('aria-label', 'The note')
+    const effects = [noteIndexEffect(index), trustedMarkupEffect(trusted), keptCoverEffect(cover)]
+    untrack(() => current?.dispatch({ effects }))
   })
   $effect(() => {
     if (focused) view?.contentDOM.setAttribute('id', 'write')
     else view?.contentDOM.removeAttribute('id')
-  })
-  const shownIndex = $derived(notes?.(tab))
-  $effect(() => {
-    const current = view
-    const showing = tab
-    if (!current) return
-    const switching = !states.shows(showing)
-    const index = shownIndex
-    const trusted = trustsHtmlIn(showing.note)
-    const cover = keptCoverOf(showing.path)
-    untrack(() => {
-      const spot = switching ? showing.spot : undefined
-      if (spot) states.unplace(showing)
-      modes.shows(current, showing, () => workspace.scheduleSession())
-      states.show(current, showing, () => build(showing), fitting(showing, index, trusted, cover))
-      if (switching) bar?.settle()
-      if (spot) toSpot(current, spot)
-      else if (switching && showing.anchor === undefined && showing.scroll) {
-        current.scrollDOM.scrollTop = showing.scroll
-      }
-      if (switching) onselection?.(current)
-    })
-  })
-  function build(one: Tab): HeldState {
-    return HeldState.waiting(one.note.live, editorState(optionsFor(one)), placeOf(one))
-  }
-  $effect(() => {
-    states.keepOnly(kept)
   })
 </script>
 

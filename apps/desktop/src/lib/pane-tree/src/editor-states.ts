@@ -1,17 +1,14 @@
 import { untrack } from 'svelte'
-import { HeldState, letGo, type SharedDoc, type StateEffect, type StateView } from '@orden/editor'
+import { HeldState, letGo, type SharedDoc, type StateView } from '@orden/editor'
 
 const FOLD_AFTER = 24
 
+interface Note {
+  readonly live: SharedDoc
+}
 export interface NoteTab {
-  readonly note: { readonly live: SharedDoc }
+  readonly note: Note
 }
-interface Kept {
-  readonly note: NoteTab['note']
-  readonly state: HeldState
-  stamp: string | undefined
-}
-const noteOf = (tab: NoteTab): NoteTab['note'] => untrack(() => tab.note)
 export class Handoff {
   private owed = false
   private to: { focus(): void } | null = null
@@ -28,117 +25,38 @@ export class Handoff {
   }
 }
 export class Parked<T extends NoteTab = NoteTab> {
-  private readonly kept = new Map<T, Kept>()
+  private readonly kept = new Map<T, { readonly note: Note; readonly state: HeldState }>()
   private open = true
   constructor(private readonly wanted: (tab: T) => boolean) {}
-  put(tab: T, one: Kept) {
-    if (this.open && this.wanted(tab)) this.kept.set(tab, one)
-    else one.state.release()
+  park(tab: T, note: Note, view: StateView) {
+    if (this.open && this.wanted(tab)) {
+      const state = HeldState.shownIn(note.live, view)
+      state.take(view)
+      this.kept.set(tab, { note, state })
+    }
+    letGo(view)
   }
-  claim(tab: T): Kept | undefined {
+  resume(tab: T, view: StateView): boolean {
     const one = this.kept.get(tab)
     this.kept.delete(tab)
-    return one
+    if (one?.note !== untrack(() => tab.note)) {
+      one?.state.release()
+      return false
+    }
+    one.state.unplace()
+    one.state.give(view)
+    return true
   }
   shut() {
     this.open = false
     this.keepOnly([])
   }
   keepOnly(tabs: readonly T[]) {
-    const kept = new Set(tabs)
-    for (const [tab, one] of this.kept) {
-      if (kept.has(tab)) continue
-      one.state.release()
+    for (const [tab, { state }] of this.kept) {
+      if (tabs.includes(tab)) continue
+      state.release()
       this.kept.delete(tab)
     }
-  }
-}
-export class EditorStates {
-  private readonly held = new Map<NoteTab, Kept>()
-  private shown: Kept | null = null
-  private settled = false
-  get count(): number {
-    return this.held.size
-  }
-  shows(tab: NoteTab): boolean {
-    const note = tab.note
-    const kept = this.held.get(tab)
-    return kept !== undefined && kept === this.shown && kept.note === note
-  }
-  started(tab: NoteTab, view: StateView, place: StateEffect<unknown> | null) {
-    const note = noteOf(tab)
-    const kept: Kept = { note, state: HeldState.shownIn(note.live, view, place), stamp: undefined }
-    this.held.set(tab, kept)
-    this.shown = kept
-  }
-  fitted(tab: NoteTab): string | undefined {
-    return this.held.get(tab)?.stamp
-  }
-  fit(tab: NoteTab, stamp: string) {
-    const kept = this.held.get(tab)
-    if (kept) kept.stamp = stamp
-  }
-  show(view: StateView, tab: NoteTab, build: () => HeldState, effects: readonly StateEffect<unknown>[] = []): boolean {
-    const note = noteOf(tab)
-    const had = this.held.get(tab)
-    const stale = had?.note === note ? undefined : had
-    const known = stale ? undefined : had
-    const next = known ?? ({ note, state: build(), stamp: undefined } satisfies Kept)
-    if (!known) this.held.set(tab, next)
-    if (this.shown === next) {
-      if (this.settled) {
-        if (effects.length) view.dispatch({ effects: [...effects] })
-      } else next.state.settle(view, effects)
-      this.settled = true
-      return !known
-    }
-    this.shown?.state.take(view)
-    this.shown = next
-    this.settled = true
-    next.state.give(view, effects)
-    stale?.state.release()
-    return !known
-  }
-  unplace(tab: NoteTab) {
-    this.held.get(tab)?.state.unplace()
-  }
-  keepOnly(tabs: readonly NoteTab[]) {
-    const kept = new Set(tabs)
-    for (const [tab, one] of this.held) {
-      if (one === this.shown || kept.has(tab)) continue
-      one.state.release()
-      this.held.delete(tab)
-    }
-  }
-  resumed<T extends NoteTab>(tab: T, from: Parked<T>): boolean {
-    const one = from.claim(tab)
-    if (!one) return false
-    if (one.note !== noteOf(tab)) {
-      one.state.release()
-      return false
-    }
-    this.held.set(tab, one)
-    return true
-  }
-  park<T extends NoteTab>(view: StateView, into: Parked<T>) {
-    const shown = this.shown
-    for (const [tab, one] of this.held) {
-      if (one !== shown) continue
-      one.state.take(view)
-      this.held.delete(tab)
-      this.shown = null
-      into.put(tab as T, one)
-    }
-    this.releaseAll(view)
-  }
-  releaseAll(view: StateView) {
-    for (const one of this.held.values()) {
-      if (one !== this.shown) one.state.release()
-    }
-    letGo(view)
-    this.held.clear()
-    this.shown = null
-    this.settled = false
   }
 }
 interface Folding {
@@ -150,6 +68,8 @@ interface Folding {
 }
 export function foldsKeyboard(view: Folding): () => void {
   let from: number | null = null
+  const over = new AbortController()
+  const on = { passive: true, signal: over.signal }
   const start = (event: TouchEvent) => {
     from = event.touches.length === 1 ? (event.touches[0]?.clientY ?? null) : null
   }
@@ -160,15 +80,9 @@ export function foldsKeyboard(view: Folding): () => void {
     if (view.hasFocus && !view.composing && view.state.selection.main.empty) view.contentDOM.blur()
   }
   const end = () => (from = null)
-  const scroller = view.scrollDOM
-  scroller.addEventListener('touchstart', start, { passive: true })
-  scroller.addEventListener('touchmove', move, { passive: true })
-  scroller.addEventListener('touchend', end)
-  scroller.addEventListener('touchcancel', end)
-  return () => {
-    scroller.removeEventListener('touchstart', start)
-    scroller.removeEventListener('touchmove', move)
-    scroller.removeEventListener('touchend', end)
-    scroller.removeEventListener('touchcancel', end)
-  }
+  view.scrollDOM.addEventListener('touchstart', start, on)
+  view.scrollDOM.addEventListener('touchmove', move, on)
+  view.scrollDOM.addEventListener('touchend', end, on)
+  view.scrollDOM.addEventListener('touchcancel', end, on)
+  return () => over.abort()
 }
