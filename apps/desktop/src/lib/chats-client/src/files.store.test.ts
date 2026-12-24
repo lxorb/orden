@@ -31,9 +31,9 @@ test('a file the server does not know yet is asked again, a post naming it befor
 })
 test("a reader who just signed in is never handed the last one's address", async () => {
   server.answers = [new Blob(['guest']), new Blob(['user'])]
-  account.guest = { id: 'g1' } as typeof account.guest
+  account.token = 'guest-session'
+  account.heardGuest({ id: 'g1', name: 'Wren' })
   const before = await chats.files.url('c6', 'h1')
-  account.guest = null
   account.user = { id: 'u1' } as typeof account.user
   const after = await chats.files.url('c6', 'h1')
   expect(after).not.toBe(before)

@@ -124,7 +124,13 @@ class Holder {
     this.holder = next
     this.hold()
   }
-  guest = $state.raw<Guest | null>(null)
+  private visitor = $state.raw<Guest | null>(null)
+  get guest(): Guest | null {
+    return this.visitor
+  }
+  heardGuest(guest: Guest) {
+    if (this.token && (this.who ?? guestId(guest)) === guestId(guest)) this.visitor = guest
+  }
   private readonly became = new Kept(BECAME, namesIn)
   readonly who = $derived.by((): string | null => {
     if (this.user) return this.user.id
@@ -153,7 +159,7 @@ class Holder {
   private signedInAs(token: string, { user = null, guest = null }: SignedIn) {
     this.token = token
     this.holder = user
-    this.guest = guest
+    this.visitor = guest
     this.hold()
   }
   private presence = $state.raw<() => Presence>(() => 'active')
@@ -492,7 +498,7 @@ class Holder {
     if (!signIn) return
     await this.change(async () => {
       const who = await api.rename(signIn, name)
-      if (who.guest) this.guest = who.guest
+      if (who.guest) this.heardGuest(who.guest)
       return who.user ?? {}
     })
   }
@@ -546,7 +552,7 @@ class Holder {
     this.held = null
     this.wishes = []
     this.lastChange = Promise.resolve()
-    this.guest = null
+    this.visitor = null
     this.settling = false
     this.staying = false
     this.spaces = []

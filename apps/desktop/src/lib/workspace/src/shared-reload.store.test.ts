@@ -17,7 +17,7 @@ async function launch() {
   startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
   const { account } = await import('../../accounts/src/api')
   account.token = 'guest-session'
-  account.guest = { id: 'g1', name: 'Windows wren' }
+  account.heardGuest({ id: 'g1', name: 'Windows wren' })
   const { workspace } = await import('./workspace.svelte')
   workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   return workspace
