@@ -6,7 +6,7 @@
   import { PhoneFrame } from '../../phone-kit/src/api'
   import { loadSignIn } from '../../sign-in/src/api'
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
-  import { Unloaded } from '../../ui-kit/src/api'
+  import { Progress, Unloaded } from '../../ui-kit/src/api'
   import OwnUndo from './OwnUndo.svelte'
   import { signedIn } from './signed-in'
 
@@ -44,6 +44,7 @@
     <OwnUndo />
   </PhoneFrame>
   {@render sheets?.()}
+  <Progress over />
   <SheetMenu />
   <SheetPrompt />
 {/if}

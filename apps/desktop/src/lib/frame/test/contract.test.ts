@@ -8,7 +8,6 @@ describe('the frame', () => {
       'FirstSync',
       'PadColumn',
       'StatusBar',
-      'loadProgress',
       'loadPullMark',
       'loadSizeBadge',
       'loadStorageWarning',

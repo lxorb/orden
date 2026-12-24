@@ -2,7 +2,6 @@ import { retried } from '../../ui-kit/src/api'
 export { default as FirstScreen } from './FirstScreen.svelte'
 export { default as FirstSync } from './FirstSync.svelte'
 export { default as PadColumn } from './PadColumn.svelte'
-export const loadProgress = retried(() => import('./Progress.svelte'))
 export const loadPullMark = retried(() => import('./PullMark.svelte'))
 export const loadSizeBadge = retried(() => import('./SizeBadge.svelte'))
 export { default as StatusBar } from './StatusBar.svelte'

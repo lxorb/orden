@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { Facts } from '../../ui-controls/src/api'
-  import { busy, Sweep } from '../../ui-kit/src/api'
+  import { busy } from './busy.svelte'
+  import Sweep from './Sweep.svelte'
 
+  const { over = false }: { over?: boolean } = $props()
   const DELAY = 200
   let showing = $state(false)
   $effect(() => {
@@ -15,15 +16,15 @@
 </script>
 
 {#if busy.trouble}
-  <div class="track failed" role="status" data-covers {@attach busy.troubles.card}>
+  <div class="track failed" class:over role="status" data-covers {@attach busy.troubles.card}>
     <div class="line"></div>
     <p class="said">{busy.trouble}</p>
   </div>
 {:else if showing}
-  <div class="track" role="status" data-covers aria-label={busy.label ?? undefined}>
+  <div class="track" class:over role="status" data-covers aria-label={busy.label ?? undefined}>
     <Sweep />
     {#if busy.told}
-      <p class="said told"><Facts parts={[busy.label, busy.told]} /></p>
+      <p class="said told"><span>{busy.label}</span><span>{busy.told}</span></p>
     {/if}
   </div>
 {/if}
@@ -35,6 +36,11 @@
     z-index: var(--z-float);
     pointer-events: none;
     animation: fade-in var(--dur-fast) var(--ease-out);
+  }
+  .over {
+    position: fixed;
+    inset: calc(var(--inset-top) + var(--touch-row)) 0 auto;
+    z-index: var(--z-notice);
   }
   .failed .line {
     height: 2px;
@@ -55,6 +61,9 @@
     text-align: center;
   }
   .told {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
     color: var(--text);
     font-variant-numeric: tabular-nums;
   }

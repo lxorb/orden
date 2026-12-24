@@ -29,6 +29,7 @@
     type ScrollEnd,
     systemMenu,
     Door,
+    Progress,
     quietly,
   } from './lib/ui-kit/src/api'
   import { caretInSight, type EditorView, landOnLine, setVimCommands, showLine, topLine } from '@orden/editor'
@@ -40,7 +41,6 @@
     loadSizeBadge,
     loadStorageWarning,
     FirstSync,
-    loadProgress,
     StatusBar,
     PadColumn,
     loadPullMark,
@@ -718,12 +718,8 @@
             bind:clientWidth={workspace.panes.wide}
             bind:clientHeight={workspace.panes.tall}
           >
-            <Door open={busy.active || busy.trouble !== null} load={loadProgress}>
-              {#snippet children({ default: Progress })}
-                <Progress />
-              {/snippet}
-            </Door>
             {#if !noticesOver}
+              <Progress />
               {@render notices()}
             {/if}
             <Region name="panes">
@@ -793,6 +789,7 @@
   {/if}
 
   {#if noticesOver}
+    <Progress over />
     {@render notices()}
   {/if}
 </main>
