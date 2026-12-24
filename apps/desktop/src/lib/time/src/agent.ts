@@ -20,7 +20,7 @@ import {
 } from '../../agent-verbs/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { timeOn } from '../../gates/src/api'
-import { dayOf } from '../../platform/src/api'
+import { dayOf, quietly } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { keyNamed, loadIcons, LUCIDE, readIcon, readTint, writtenIcon } from '../../ui-kit/src/api'
 import { activeIn, placesIn } from './lanes'
@@ -409,8 +409,10 @@ async function files(call: Call): Promise<AgentAnswer> {
   }
   if (!/\.json$/i.test(relative)) throw new Refused('bad_arguments', 'import a .json')
   const reached = await readable(call, path, relative)
-  const bytes = await bytesAt(reached).catch(() => null)
-  if (!bytes) throw new Refused('no_such_file', `there is nothing at ${relative}`)
+  const bytes = await bytesAt(reached).catch((error: unknown) => {
+    quietly(error)
+    throw new Refused('failed', `${relative} could not be read`)
+  })
   const records = recordsIn(new TextDecoder().decode(bytes))
   if (!records) throw new Refused('bad_arguments', `${relative} holds no tracked time`)
   await permitted(call, null, `Bring in ${relative}`)

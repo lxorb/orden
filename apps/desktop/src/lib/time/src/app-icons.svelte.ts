@@ -1,4 +1,4 @@
-import { invoke, isDesktop, Kept, recordOf } from '../../platform/src/api'
+import { invoke, isDesktop, Kept, recordOf, quietly } from '../../platform/src/api'
 
 export const APP_ICONS = 'orden:app-icons'
 const MOST = 200
@@ -25,7 +25,7 @@ class AppIcons {
           Object.fromEntries([...Object.entries(held), [app, picture] as const].slice(-MOST)),
         )
       })
-      .catch(() => undefined)
+      .catch(quietly)
   }
 }
 export const appIcons = new AppIcons()
