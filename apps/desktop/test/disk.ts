@@ -238,7 +238,7 @@ export class Disk {
   }
 }
 export function memoryStorage(store = new Map<string, string>(), room = Infinity): Storage {
-  return {
+  const methods: Storage = {
     get length() {
       return store.size
     },
@@ -251,6 +251,13 @@ export function memoryStorage(store = new Map<string, string>(), room = Infinity
     removeItem: (key) => void store.delete(key),
     clear: () => store.clear(),
   }
+  return new Proxy(Object.create(methods) as Storage, {
+    ownKeys: () => [...store.keys()],
+    getOwnPropertyDescriptor: (_, key) => {
+      const value = store.get(String(key))
+      return value === undefined ? undefined : { value, writable: true, enumerable: true, configurable: true }
+    },
+  })
 }
 export const freshAnswer = (args?: Record<string, unknown>): string | undefined =>
   typeof args?.fresh === 'string' ? String(args.path).slice(args.fresh.lastIndexOf('/') + 1) : undefined
