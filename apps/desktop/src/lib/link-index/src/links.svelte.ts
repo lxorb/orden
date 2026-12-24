@@ -904,8 +904,10 @@ class Links {
     const linked = new Set(this.backlinks(path).map((reference) => `${reference.path}\0${reference.line}`))
     const needles = written.map(sought)
     const { shownWhole } = await import('@orden/scan/search/match')
+    const read: Record<string, Promise<string[] | undefined>> = {}
+    const linesOf = (at: string) => (read[at] ??= this.readNote(at).then((words) => words?.split('\n')))
     const lineOf = async ({ path: at, line, text }: Reference) =>
-      (shownWhole(text) || !isMarkdownPath(at) ? null : (await this.readNote(at))?.split('\n')[line]) ?? text
+      (shownWhole(text) || !isMarkdownPath(at) ? null : (await linesOf(at))?.[line]) ?? text
     for (let most = MOST_MENTIONS; ; most *= 4) {
       const found = await Promise.all(written.map((one) => heldBy(root, one, most)))
       const others = found.flat().flatMap(({ path: at, name, line, text }): [string, Reference][] => {
