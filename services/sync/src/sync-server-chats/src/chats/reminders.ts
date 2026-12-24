@@ -120,12 +120,22 @@ export async function sendChatReminders(
     .all<Shown & { user: string; tries: number }>()
   let sent = 0
   for (const one of due) {
-    const claimed = await env.DB.prepare('update chat_reminders set sent_at = ? where id = ? and sent_at is null')
-      .bind(at, one.id)
+    const again = at + TRY_AGAIN_AFTER * 2 ** one.tries
+    const claimed = await env.DB.prepare(
+      `update chat_reminders set tries = ?2 + 1, retry_at = ?3, sent_at = case when ?2 + 1 >= ${MOST_TRIES} then ?4 end
+        where id = ?1 and at <= ?4 and tries = ?2 and sent_at is null`,
+    )
+      .bind(one.id, one.tries, again, at)
       .run()
     if (!claimed.meta.changes) continue
+    const settled = env.DB.prepare(
+      'update chat_reminders set sent_at = ?1 where id = ?2 and retry_at = ?3 and sent_at is null',
+    ).bind(at, one.id, again)
     const reached = await reachAs(env, { id: one.user, guest: false }, one.chat)
-    if (!reached) continue
+    if (!reached) {
+      await settled.run()
+      continue
+    }
     const { results: targets } = await env.DB.prepare(
       `select t.id, t.user_id, t.kind, t.token, t.zone, t.app from push_targets t
         where t.user_id = ?1 and t.app = 'chat' and ${liveTarget('?2')}`,
@@ -149,15 +159,9 @@ export async function sendChatReminders(
         sendPush(env, target, { kind: 'chat', id: one.id, title: 'Reminder', body: one.line, fields }, at, send),
       ),
     )
-    if (delivered.includes('sent')) {
-      sent++
-    } else if (delivered.includes('busy') && !delivered.includes('failed') && one.tries + 1 < MOST_TRIES) {
-      await env.DB.prepare(
-        'update chat_reminders set sent_at = null, tries = ?, retry_at = ? where id = ? and sent_at = ?',
-      )
-        .bind(one.tries + 1, at + TRY_AGAIN_AFTER * 2 ** one.tries, one.id, at)
-        .run()
-    }
+    if (delivered.includes('sent')) sent++
+    else if (delivered.includes('busy') && !delivered.includes('failed')) continue
+    await settled.run()
   }
   return sent
 }

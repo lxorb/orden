@@ -122,6 +122,19 @@ describe('a chat reminder', () => {
     expect(pushed).toHaveLength(1)
     expect((await listed(writer))[0]?.sentAt).toBe(T0 + 30 * MINUTE)
   })
+  test('is pushed later when the server stops between taking it up and pushing it', async () => {
+    await put(writer, reminderId(), asked(T0 + MINUTE))
+    const prepare = env.DB.prepare.bind(env.DB)
+    env.DB.prepare = (sql) => {
+      if (sql.includes('from push_targets')) throw new Error('stopped')
+      return prepare(sql)
+    }
+    await expect(sendChatReminders(env, T0 + MINUTE)).rejects.toThrow('stopped')
+    env.DB.prepare = prepare
+    expect(await sendChatReminders(env, T0 + 2 * MINUTE)).toBe(0)
+    expect(await sendChatReminders(env, T0 + 6 * MINUTE)).toBe(1)
+    expect(pushed).toHaveLength(1)
+  })
   test('goes nowhere once its setter has lost the chat, and is forgotten a while after it went off', async () => {
     await put(writer, reminderId(), asked(T0 + MINUTE))
     await call(env, `/v1/spaces/${space}/share/members/writer@example.com`, { method: 'DELETE', token: owner })
