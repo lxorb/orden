@@ -4,10 +4,9 @@ import { ISSUES } from '../../sync-server-engine/src/api'
 const API = 'https://api.github.com'
 export const MOST_BODY = 65_536
 const SPARE = 512
-const CLAIM = 5 * 60 * 1000
-const FIRST_WAIT = 60 * 1000
+const FIRST_WAIT = 5 * 60 * 1000
 const LONGEST_WAIT = 6 * 60 * 60 * 1000
-const waitAfter = (tries: number) => Math.min(LONGEST_WAIT, FIRST_WAIT * 2 ** Math.min(tries, 20))
+const waitAfter = (tries: string) => `min(${String(LONGEST_WAIT)}, ${String(FIRST_WAIT)} << min(${tries}, 20))`
 const AT_ONCE = 10
 export function markOf(id: string): string {
   return `<!-- orden-feedback:${id} -->`
@@ -169,29 +168,22 @@ export async function issueState(env: Env, number: number): Promise<IssueState |
   if (issue.state === 'open') return 'open'
   return issue.state_reason === 'not_planned' ? 'not planned' : 'done'
 }
-export async function openIssue(env: Env, id: string, at = now()): Promise<boolean> {
+export async function openIssue(env: Env, id: string, at = now()): Promise<void> {
   const to = github(env)
-  if (!to) return false
-  const claimed = await env.DB.prepare(
-    `update feedback set issue_claim = ?2
-      where id = ?1 and issue_number is null and (issue_claim is null or issue_claim < ?3)`,
-  )
-    .bind(id, at, at - CLAIM)
-    .run()
-  if (!claimed.meta.changes) return false
+  if (!to) return
   const row = await env.DB.prepare(
-    `select id, user_id as account, text, version, platform, log, created_at as createdAt, issue_tries, board_tries
-       from feedback where id = ?`,
+    `update feedback set issue_tries = issue_tries + 1, issue_next_at = ?2 + ${waitAfter('issue_tries')}
+      where id = ?1 and issue_number is null and issue_next_at <= ?2
+      returning id, user_id as account, text, version, platform, log, created_at as createdAt, issue_tries as tries`,
   )
-    .bind(id)
-    .first<Report & { issue_tries: number; board_tries: number }>()
-  if (!row) return false
-  const report: Report = { ...row, images: await imagesOf(env, id) }
+    .bind(id, at)
+    .first<Report & { tries: number }>()
+  if (!row) return
   try {
-    const issue = (row.issue_tries > 0 ? await openedBefore(to, report) : null) ?? (await opened(to, report))
+    const report: Report = { ...row, images: await imagesOf(env, id) }
+    const issue = (row.tries > 1 ? await openedBefore(to, report) : null) ?? (await opened(to, report))
     const written = await env.DB.prepare(
-      `update feedback set issue_number = ?2, issue_url = ?3, issue_node = ?4, issue_claim = null
-        where id = ?1`,
+      'update feedback set issue_number = ?2, issue_url = ?3, issue_node = ?4 where id = ?1',
     )
       .bind(id, issue.number, issue.html_url, issue.node_id)
       .run()
@@ -201,42 +193,32 @@ export async function openIssue(env: Env, id: string, at = now()): Promise<boole
       if ((await withdrawIssues(env, [issue.number])).length) {
         await env.DB.prepare('delete from leftovers where what = ?1').bind(what).run()
       }
-      return false
+      return
     }
-    await putOnBoard(env, id, issue.node_id, row.board_tries, at)
-    return true
+    await putOnBoard(env, id, issue.node_id, at)
   } catch (error) {
-    const tries = row.issue_tries + 1
-    const wait = waitAfter(row.issue_tries)
     console.warn(`feedback ${id}: no issue yet (${String(error)})`)
-    await env.DB.prepare(`update feedback set issue_tries = ?2, issue_next_at = ?3, issue_claim = null where id = ?1`)
-      .bind(id, tries, at + wait)
-      .run()
-    return false
   }
 }
 export async function openWaitingIssues(env: Env, at = now()): Promise<void> {
   if (!github(env)) return
   const waiting = await env.DB.prepare(
-    `select id from feedback
-      where issue_number is null and issue_next_at <= ?1
-        and (issue_claim is null or issue_claim < ?2)
-      order by created_at limit ?3`,
+    'select id from feedback where issue_number is null and issue_next_at <= ?1 order by created_at limit ?2',
   )
-    .bind(at, at - CLAIM, AT_ONCE)
+    .bind(at, AT_ONCE)
     .all<{ id: string }>()
   for (const { id } of waiting.results) await openIssue(env, id, at)
   if (!board(env)) return
   const off = await env.DB.prepare(
-    `select id, issue_number, issue_node, board_tries from feedback
+    `select id, issue_number, issue_node from feedback
       where issue_number is not null and board_at is null and board_next_at <= ?1
       order by created_at limit ?2`,
   )
     .bind(at, AT_ONCE)
-    .all<{ id: string; issue_number: number; issue_node: string | null; board_tries: number }>()
+    .all<{ id: string; issue_number: number; issue_node: string | null }>()
   for (const row of off.results) {
     const node = row.issue_node ?? (await issueOf(env, row.issue_number))?.node_id
-    if (node) await putOnBoard(env, row.id, node, row.board_tries, at)
+    if (node) await putOnBoard(env, row.id, node, at)
   }
 }
 function board(env: Env): { owner: string; number: number } | null {
@@ -290,7 +272,7 @@ async function boardOf(to: Github, owner: string, number: number): Promise<Board
   if (!project?.field || !todo) throw new Error('the board has no Status with Todo')
   return { project: project.id, status: project.field.id, todo: todo.id }
 }
-async function putOnBoard(env: Env, id: string, node: string, tries: number, at: number): Promise<void> {
+async function putOnBoard(env: Env, id: string, node: string, at: number): Promise<void> {
   const to = github(env)
   const where = board(env)
   if (!to || !where) return
@@ -326,10 +308,11 @@ async function putOnBoard(env: Env, id: string, node: string, tries: number, at:
     )
     await env.DB.prepare('update feedback set board_at = ?2 where id = ?1').bind(id, at).run()
   } catch (error) {
-    const wait = waitAfter(tries)
     console.warn(`feedback ${id}: not on the board yet (${String(error)})`)
-    await env.DB.prepare('update feedback set board_tries = ?2, board_next_at = ?3 where id = ?1')
-      .bind(id, tries + 1, at + wait)
+    await env.DB.prepare(
+      `update feedback set board_tries = board_tries + 1, board_next_at = ?2 + ${waitAfter('board_tries')} where id = ?1`,
+    )
+      .bind(id, at)
       .run()
   }
 }
