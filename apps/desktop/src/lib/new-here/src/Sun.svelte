@@ -170,7 +170,8 @@
   }
 
   export async function outlineOf(one: NewKindRow, slot: number, index: number): Promise<Point[] | null> {
-    while (svg && motion.of[one.kind].grow.value <= 0.98) await new Promise(requestAnimationFrame)
+    const isThere = () => svg && slots[slot]?.[index]?.kind === one.kind
+    while (isThere() && motion.of[one.kind].grow.value <= 0.98) await new Promise(requestAnimationFrame)
     const matrix = svg?.getScreenCTM()
     if (!matrix) return null
     const { a, b, c, d, e, f } = matrix
