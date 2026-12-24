@@ -9,13 +9,9 @@ function post(answer: Answer) {
 function warmth() {
   post({ kind: 'warmth', warmth: space.warmth() })
 }
-let hearing = Promise.resolve()
 watchRows((change) => {
-  hearing = hearing.then(async () => {
-    for (const path of change.gone) space.gone(path)
-    for (const path of change.written) await space.rewritten(path).catch(() => undefined)
-    warmth()
-  })
+  for (const path of change.gone) space.gone(path)
+  void Promise.allSettled(change.written.map((path) => space.rewritten(path))).then(warmth)
 })
 self.onmessage = (event: MessageEvent<Ask | Warm>) => {
   const told = event.data
