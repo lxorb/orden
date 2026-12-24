@@ -11,37 +11,27 @@ const step = (id: string): Canvas => ({
 })
 const at = (canvas: Canvas | null) => canvas?.nodes[0]?.id
 describe('the canvas undo stack', () => {
-  test('has nothing to take back to begin with', () => {
+  test('walks back and forth over the steps made, and forgets what was undone once something else is done', () => {
     const history = new CanvasHistory()
-    expect(history.canUndo).toBe(false)
-    expect(history.canRedo).toBe(false)
-    expect(history.undo(step('a'))).toBeNull()
-    expect(history.redo(step('a'))).toBeNull()
-  })
-  test('goes back through the steps in the order they were made', () => {
-    const history = new CanvasHistory()
-    history.record(step('one'))
-    history.record(step('two'))
-    expect(at(history.undo(step('three')))).toBe('two')
-    expect(at(history.undo(step('two')))).toBe('one')
-    expect(history.canUndo).toBe(false)
-  })
-  test('and forward again through what it took back', () => {
-    const history = new CanvasHistory()
-    history.record(step('one'))
-    const back = history.undo(step('two'))
-    expect(at(back)).toBe('one')
-    expect(history.canRedo).toBe(true)
-    expect(at(history.redo(step('one')))).toBe('two')
-    expect(history.canRedo).toBe(false)
-  })
-  test('forgets what was undone as soon as something else is done', () => {
-    const history = new CanvasHistory()
-    history.record(step('one'))
-    history.undo(step('two'))
-    expect(history.canRedo).toBe(true)
-    history.record(step('one'))
-    expect(history.canRedo).toBe(false)
+    let made = [step('0')]
+    let now = 0
+    let seed = 7
+    for (let turn = 0; turn < 400; turn++) {
+      expect([history.canUndo, history.canRedo]).toEqual([now > 0, now < made.length - 1])
+      const canvas = made[now] ?? step('none')
+      seed = (seed * 16807) % 2147483647
+      const way = seed % 11
+      if (way < 4) {
+        history.record(canvas)
+        made = [...made.slice(0, now + 1), step(`${turn + 1}`)]
+        now += 1
+      } else {
+        const to = way < 8 ? now - 1 : now + 1
+        const walked = way < 8 ? history.undo(canvas) : history.redo(canvas)
+        expect(at(walked)).toBe(at(made[to] ?? null))
+        if (walked) now = to
+      }
+    }
   })
   test('keeps a bounded number of steps and drops the oldest', () => {
     const history = new CanvasHistory()
