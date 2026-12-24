@@ -303,14 +303,14 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
      on conflict(space_id, email, item) do update set
        role = excluded.role,
        admin = excluded.admin,
-       invite_hash = excluded.invite_hash,
+       invite_hash = coalesce(excluded.invite_hash, space_members.invite_hash),
        expires_at = excluded.expires_at`,
   )
     .bind(
       ...place,
       role,
       granted.admin ? 1 : 0,
-      await sha256(token),
+      may.ok ? await sha256(token) : null,
       now() + INVITE_TTL,
       now(),
       MOST_MEMBERS,
