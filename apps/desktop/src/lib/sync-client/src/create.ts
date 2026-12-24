@@ -6,17 +6,7 @@ import type { Core } from './core'
 import type { Doc } from './docs'
 import { holdsDocument, type Shape, shapeOf, unixLines } from './kinds'
 import { listedOnly } from './keeping'
-import {
-  folderOf,
-  hiddenPath,
-  joined,
-  leftBehind,
-  nameOf,
-  type Outboxed,
-  type Queued,
-  SEP,
-  type SpaceState,
-} from './places'
+import { folderOf, hiddenPath, joined, nameOf, type Outboxed, type Queued, SEP, type SpaceState } from './places'
 import { foldedOut } from './ingest'
 import { project, staysHere, wrote, wroteNow } from './project'
 import { wordsToKeep } from './world'
@@ -45,6 +35,13 @@ export function deleted(
   heard = seen,
 ): void {
   core.queue(space, { t: 'op', op: { op: core.nextId('o'), t: 'delete', id, seen } }, heard)
+}
+async function leftBehind(space: SpaceState, folder: string) {
+  const { disk } = space
+  for (let at = folder; at && !space.heldAt(at); at = folderOf(at)) {
+    if ((await disk.holds(space.full(at)))?.length !== 0) return
+    await disk.rmdir(space.full(at)).catch(() => undefined)
+  }
 }
 function folderFor(core: Core, space: SpaceState, path: string): string | null {
   const known = space.folderAt(path)

@@ -1,9 +1,7 @@
-import type { Read } from '@orden/contracts'
 import { freePath } from '@orden/markdown/paths'
 import {
   isForeignCopy,
   isOwnFile,
-  hash32,
   patched,
   sameMeta,
   byPosition,
@@ -20,7 +18,7 @@ import {
 import { isReserved, keptShaped, type RootId } from '../../platform/src/api'
 import { holdsDocument } from './kinds'
 
-const hiddenName = (name: string) => name.startsWith('.') && !isOwnFile(name)
+export const hiddenName = (name: string) => name.startsWith('.') && !isOwnFile(name)
 export const hiddenPath = (path: string) => path.split(/[\\/]/).some(hiddenName)
 import {
   type Doing,
@@ -52,7 +50,7 @@ import {
 import type { EntryRow, OutboxRow, Rows, SpaceRow, TableName } from './store'
 import type { Refusal } from './pass'
 import { type Bare, type Looks, RootDisk } from './root-disk'
-import { ChangedSince, UNREAD, type World } from './world'
+import { ChangedSince, type World } from './world'
 export interface Outboxed {
   readonly row: OutboxRow
   readonly record: Outgoing
@@ -153,7 +151,6 @@ interface View {
   state: TreeState
   paths?: Placement
   placed?: Map<string, { folder: string; names: string[] }>
-  loose?: Set<string>
 }
 export type Act = <T>(id: string, doing: Doing, run: (disk: RootDisk) => Promise<T>) => Promise<T>
 export type Owe = <T extends TableName>(table: T, key: string, now?: () => Rows[T] | null | undefined) => void
@@ -178,6 +175,7 @@ export class SpaceState {
   readonly refusals = new Map<string, Refusal>()
   readonly unstacked = new Set<string>()
   reorders = 0
+  moves = 0
   lostCheckedAt = -Infinity
   readonly emptied: Set<string> = new TrackedSet(() =>
     this.owe('meta', emptiedKey(this.id), () => emptiedRow(this.id, this.emptied)),
@@ -361,7 +359,8 @@ export class SpaceState {
     })
   }
   carries(rows: readonly EntryRow[], from: string, to: string): void {
-    if (rows.length !== 1 || rows[0]?.kind === 'folder') this.went.push({ from: this.full(from), to: this.full(to) })
+    const file = rows.some((one) => one.kind !== 'folder' && one.local_path === from)
+    if (!file) this.went.push({ from: this.full(from), to: this.full(to) })
     for (const one of rows) this.put(one, { local_path: `${to}${one.local_path.slice(from.length)}` })
   }
   drop(id: string): void {
@@ -374,7 +373,7 @@ export class SpaceState {
     if (from !== to) {
       this.unhold(id, from)
       this.hold(id, to)
-      this.view?.loose?.add(id)
+      this.moves += 1
     }
     this.owe('entries', id, () => {
       const row = this.rows.get(id)
@@ -406,12 +405,6 @@ export class SpaceState {
     this.view = null
     if (row.op_id !== op_id) this.owe('outbox', row.op_id)
     this.owe('outbox', op_id, () => one.row)
-  }
-  looseIds(): ReadonlySet<string> | undefined {
-    return this.view?.loose
-  }
-  settledBut(wanted: Map<string, string>, unsettled: readonly EntryRow[]) {
-    if (this.view?.paths?.of === wanted) this.view.loose = new Set(unsettled.map((entry) => entry.id))
   }
   confirmed(): TreeState {
     const entries: TreeEntry[] = []
@@ -661,10 +654,10 @@ export class SpaceState {
     if (one.record.t !== 'op') return
     const { op } = one.record
     if (!this.view) return
-    const { state, paths, loose } = this.view
+    const { state, paths } = this.view
     this.showing(state, op)
     const goesOn = paths && madeBy(op) && this.pathed(paths, state, op.id)
-    this.view = goesOn ? { state, paths, ...(loose && { loose: loose.add(op.id) }) } : { state }
+    this.view = goesOn ? { state, paths } : { state }
   }
   heardPos(id: string, pos: string | undefined) {
     if (pos === this.positions.get(id)) return
@@ -719,306 +712,4 @@ function positionAfter(op: Op, had: string | undefined, before: string | null, a
   if ((op.t === 'move' || madeBy(op)) && op.pos !== undefined) return op.pos
   if (op.t === 'move' && before !== after) return undefined
   return had
-}
-export interface Settling {
-  keeps: (id: string) => boolean
-  judged: (entry: EntryRow) => Promise<Read | null>
-  forget: (id: string) => void
-  busy?: (id: string) => boolean
-}
-export const FORMER_ASIDE = /^\.(?:orden|nib)-moving-(?=.)(?:([0-9a-z]+)(?:-(?=.)|$))?(.*)$/
-export const movingMark = (hash: string) => `(moving ${hash})`
-const ownHidden = (path: string) => path.split(/[\\/]/).some((name) => hiddenName(name) && !FORMER_ASIDE.test(name))
-const ASIDE_KEEPS = 40
-function aside(entry: EntryRow, at: string): string {
-  const mark = ` ${movingMark(hash32(entry.id).toString(36))}`
-  const name = nameOf(entry.local_path).replace(/^\.+/, '')
-  const end = entry.kind === 'folder' ? '' : (/\.[^\s.]{1,16}$/.exec(name)?.[0] ?? '')
-  const stem = name.slice(0, name.length - end.length)
-  const short = stem.endsWith(mark) ? stem.slice(0, -mark.length) : Array.from(stem).slice(0, ASIDE_KEEPS).join('')
-  return joined(folderOf(at), `${short}${mark}${end}`)
-}
-export async function leftBehind(space: SpaceState, folder: string) {
-  const { disk } = space
-  for (let at = folder; at && !space.heldAt(at); at = folderOf(at)) {
-    if ((await disk.holds(space.full(at)))?.length !== 0) return
-    await disk.rmdir(space.full(at)).catch(() => undefined)
-  }
-}
-export async function settle(space: SpaceState, how: Settling): Promise<EntryRow[]> {
-  const wanted = space.paths()
-  const moved = new Set<EntryRow>()
-  const { disk } = space
-  const full = (path: string) => space.full(path)
-  let unplaced = 0
-  const withInside = (entry: EntryRow) => [entry, ...(entry.kind === 'folder' ? space.inside(entry.local_path) : [])]
-  const lost = (entry: EntryRow) => {
-    for (const one of withInside(entry)) {
-      space.put(one, { local_path: '' })
-      moved.add(one)
-    }
-    unplaced += 1
-  }
-  const inHand = how.busy ?? (() => false)
-  const busy = (id: string) => inHand(id) || space.settling.has(id)
-  const lostFrom = async (entry: EntryRow, from: string) => {
-    if (await disk.exists(full(from))) return
-    if (entry.local_path === from && !busy(entry.id)) lost(entry)
-  }
-  const inside = (folder: string, path: string) => space.key(path).startsWith(space.key(`${folder}${SEP}`))
-  const places = (entry: EntryRow, work: (act: Act) => Promise<boolean>) =>
-    space
-      .placing(
-        withInside(entry).map((one) => one.id),
-        work,
-      )
-      .catch(() => false)
-  const still = (entry: EntryRow, to: string) => space.paths().get(entry.id) === to
-  const moves = async (entry: EntryRow, to: string, holds = () => still(entry, to)) => {
-    const from = entry.local_path
-    if (!from || from === to || withInside(entry).some((one) => busy(one.id))) return false
-    const move = async (act: Act) => {
-      if (!holds()) return false
-      const kind = entry.kind === 'folder' ? 'folder' : 'file'
-      await act(entry.id, { t: 'move', from, to }, (hands) => hands.move(full(from), full(to), kind))
-      carry(space, entry, to, moved)
-      for (const one of [...space.emptied].filter((path) => inside(from, path))) {
-        space.emptied.delete(one)
-        space.emptied.add(`${to}${one.slice(from.length)}`)
-      }
-      await leftBehind(space, folderOf(from))
-      return true
-    }
-    const done = await places(entry, move)
-    if (!done) await lostFrom(entry, from)
-    return done
-  }
-  const stepsAside = (entry: EntryRow, at = entry.local_path) => moves(entry, aside(entry, at), () => true)
-  const going = new Map<string, Read | null>()
-  const toGo = async (entry: EntryRow): Promise<Read | 'folder' | null> => {
-    if (entry.kind === 'folder') return entry.kind
-    if (how.keeps(entry.id)) return null
-    if (!going.has(entry.id)) going.set(entry.id, madeByAnother(entry) ? UNREAD : await how.judged(entry))
-    return how.keeps(entry.id) ? null : (going.get(entry.id) ?? null)
-  }
-  const holdsKept = async (folder: string) => {
-    for (const one of space.inside(folder)) if (!(await toGo(one))) return true
-    return false
-  }
-  const removes = async (path: string, remove: () => Promise<void>) => {
-    try {
-      await remove()
-      await leftBehind(space, folderOf(path))
-      return true
-    } catch {
-      return !(await disk.exists(full(path)))
-    }
-  }
-  const gives = (one: EntryRow) => {
-    space.put(one, { local_path: '' })
-    moved.add(one)
-    if (one.kind !== 'folder' && !how.keeps(one.id)) how.forget(one.id)
-  }
-  const left = (entry: EntryRow) => {
-    for (const one of entry.local_path ? withInside(entry) : []) gives(one)
-  }
-  const takes = async (entry: EntryRow) => {
-    const path = entry.local_path
-    const was = await toGo(entry)
-    const stays = (one: EntryRow) => inHand(one.id) || space.paths().has(one.id)
-    await places(entry, async (act) => {
-      if (!path || !was || entry.local_path !== path || withInside(entry).some(stays)) return false
-      const gone = act(entry.id, { t: 'remove', from: path }, (hands) =>
-        removes(path, () => (was === 'folder' ? hands.rmdir(full(path)) : hands.remove(full(path), was))),
-      )
-      const went = (await gone) || (was === 'folder' && (await strays(path)))
-      if (went) left(entry)
-      return went
-    })
-  }
-  const makes = async (path: string, still = () => true, made: () => void = () => undefined) => {
-    const there = await disk.folder(full(path))
-    if (!still()) return false
-    if (there) {
-      made()
-      return true
-    }
-    const make = async (hands: RootDisk) => {
-      await hands.mkdir(full(path))
-      made()
-      return true
-    }
-    return space.changes(`:${path}`, { t: 'make', to: path }, make).catch(() => false)
-  }
-  const slashed = (path: string) => space.key(path.replace(/\\/g, '/'))
-  const strays = async (folder: string): Promise<boolean> => {
-    const there = await disk.holds(full(folder))
-    if (there === null) return true
-    const tracked = new Set(space.inside(folder).map((one) => slashed(full(one.local_path))))
-    return there.some((one) => !tracked.has(slashed(one)))
-  }
-  const holdsOnly = async (folder: string, path: string) => {
-    const there = await disk.holds(full(folder))
-    const mine = slashed(full(path))
-    const near = (one: string) => `${mine}/`.startsWith(`${one}/`) || one.startsWith(`${mine}/`)
-    return there?.every((one) => near(slashed(one))) ?? false
-  }
-  const clears = async (folder: EntryRow) => {
-    const tracked = space
-      .inside(folder.local_path)
-      .filter((one) => !ownHidden(one.local_path))
-      .sort((a, b) => depth(b.local_path) - depth(a.local_path))
-    for (const one of [...tracked, folder]) if (await disk.exists(full(one.local_path))) await takes(one)
-  }
-  const loose = space.looseIds()
-  const looked = (): EntryRow[] => {
-    if (!loose) return [...space.entries.values()]
-    const out: EntryRow[] = []
-    for (const id of loose) {
-      const entry = space.entries.get(id)
-      if (entry) out.push(entry)
-    }
-    return out
-  }
-  const leavesFirst = async (folder: string) => {
-    for (const one of space.inside(folder).sort((a, b) => depth(a.local_path) - depth(b.local_path))) {
-      const want = wanted.get(one.id)
-      if (want === undefined || !inside(folder, one.local_path) || inside(folder, want)) continue
-      const into = folderOf(want)
-      const holder = space.heldAt(into)
-      if (into && (!holder || wanted.get(holder.id) !== into)) continue
-      if (!space.heldAt(want) && !(await disk.exists(full(want)))) await moves(one, want)
-    }
-  }
-  for (const entry of looked()) {
-    if (!entry.local_path || wanted.has(entry.id) || busy(entry.id)) continue
-    if (entry.kind !== 'folder' && how.keeps(entry.id)) continue
-    if (space.allHeldAt(entry.local_path).some((one) => wanted.get(one.id) === one.local_path)) {
-      gives(entry)
-      continue
-    }
-    if (entry.kind === 'folder') await leavesFirst(entry.local_path)
-    if (
-      entry.kind === 'folder' &&
-      (space.inside(entry.local_path).some((one) => busy(one.id)) || (await holdsKept(entry.local_path)))
-    )
-      continue
-    const mine = space.leavesOut(entry.local_path) || ownHidden(entry.local_path)
-    if (mine || !(await disk.exists(full(entry.local_path)))) left(entry)
-    else await (entry.kind === 'folder' ? clears(entry) : takes(entry))
-  }
-  const cleared = async (folder: string) => {
-    for (let at = folder; at; at = folderOf(at)) {
-      const holder = space.heldAt(at)
-      if (!holder || holder.kind === 'folder') continue
-      if (busy(holder.id) || !(await stepsAside(holder))) return false
-    }
-    return true
-  }
-  let owners: Map<string, string> | undefined
-  const rooms = (folder: string) => {
-    owners ??= new Map([...wanted].map(([id, path]) => [space.key(path), id]))
-    for (let at = folder; at; at = folderOf(at)) {
-      const room = space.heldAt(at)
-      if (room && space.key(wanted.get(room.id) ?? '') !== space.key(at)) return false
-      if (!room && space.entries.get(owners.get(space.key(at)) ?? '')?.local_path) return false
-    }
-    return true
-  }
-  for (let round = 0; round <= space.entries.size; round += 1) {
-    const due = looked()
-      .filter((entry) => {
-        const want = wanted.get(entry.id)
-        if (busy(entry.id)) return false
-        return entry.local_path && want !== undefined && entry.local_path !== want
-      })
-      .sort((a, b) => depth(a.local_path) - depth(b.local_path))
-    if (!due.length) break
-    const arriving = new Set(
-      due.filter((one) => one.kind === 'folder').map((one) => space.key(wanted.get(one.id) ?? '')),
-    )
-    const waits = (want: string) => {
-      for (let at = folderOf(want); at; at = folderOf(at)) {
-        if (arriving.has(space.key(at))) return true
-      }
-      return false
-    }
-    let progress = 0
-    const unplacedBefore = unplaced
-    for (const entry of due) {
-      const want = wanted.get(entry.id)
-      if (want === undefined || !entry.local_path || entry.local_path === want) continue
-      if (space.key(want).startsWith(space.key(`${entry.local_path}${SEP}`))) {
-        if (!(await stepsAside(entry))) continue
-        progress += 1
-        continue
-      }
-      if (waits(want)) continue
-      const holder = space.heldAt(want)
-      if (holder && holder !== entry && busy(holder.id)) continue
-      if (holder && holder !== entry) {
-        if (!(await stepsAside(holder))) continue
-      } else if (!holder && (await disk.exists(full(want)))) {
-        if (inside(want, entry.local_path) && (await holdsOnly(want, entry.local_path))) {
-          if (await stepsAside(entry, want)) progress += 1
-          continue
-        }
-        const orphan = [...space.emptied].find((one) => space.key(one) === space.key(want))
-        if (entry.kind === 'folder' && (await disk.holds(full(want))) && !busy(entry.id)) {
-          if (orphan !== undefined) space.emptied.delete(orphan)
-          space.emptied.add(entry.local_path)
-          space.put(entry, { local_path: want })
-          moved.add(entry)
-          progress += 1
-          arriving.delete(space.key(want))
-          continue
-        }
-        const held = orphan === undefined ? null : await disk.holds(full(orphan))
-        if (orphan === undefined || held?.length !== 0 || !(await removes(orphan, () => disk.rmdir(full(orphan))))) {
-          if (!busy(entry.id)) await lostFrom(entry, entry.local_path)
-          continue
-        }
-        space.emptied.delete(orphan)
-      }
-      if (!(await cleared(folderOf(want)))) continue
-      if (!rooms(folderOf(want))) continue
-      if (!(await makes(folderOf(want)))) continue
-      if (!(await moves(entry, want))) continue
-      progress += 1
-      if (entry.kind === 'folder') arriving.delete(space.key(want))
-    }
-    if (!progress && unplaced === unplacedBefore) break
-  }
-  const folders = looked()
-    .filter((entry) => entry.kind === 'folder' && !entry.local_path && wanted.has(entry.id))
-    .sort((a, b) => depth(wanted.get(a.id) ?? '') - depth(wanted.get(b.id) ?? ''))
-  for (const entry of folders) {
-    const want = space.placeOf(entry.id)
-    if (want === undefined || !(await cleared(want))) continue
-    const free = () => !inHand(entry.id) && !entry.local_path && !space.heldAt(want) && space.placeOf(entry.id) === want
-    const made = () => {
-      space.put(entry, { local_path: want })
-      moved.add(entry)
-    }
-    await space.placing([entry.id], () => makes(want, free, made))
-  }
-  const unsettled = looked().filter((entry) => {
-    const want = wanted.get(entry.id)
-    if (!entry.local_path) return want !== undefined && entry.kind === 'folder'
-    return want !== entry.local_path
-  })
-  space.settledBut(wanted, unsettled)
-  return [...moved]
-}
-function depth(path: string): number {
-  return path.split(SEP).length
-}
-export function carry(space: SpaceState, entry: EntryRow, to: string, moved: Set<EntryRow>) {
-  const from = entry.local_path
-  const rows = new Set([...(entry.kind === 'folder' ? space.inside(from) : []), entry])
-  space.carries([...rows], from, to)
-  for (const one of rows) moved.add(one)
-}
-function madeByAnother(entry: EntryRow): boolean {
-  return entry.kind === 'url' && entry.deleted && entry.name === entry.id
 }

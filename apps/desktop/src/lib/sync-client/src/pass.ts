@@ -12,16 +12,7 @@ import {
   settleFiles,
   still,
 } from './files'
-import {
-  actedOn,
-  emptiedGone,
-  foldedInto,
-  heldBeside,
-  lastPlaced,
-  madeApart,
-  numberedApart,
-  ownFolders,
-} from './folded'
+import { actedOn, foldedInto, heldBeside, lastPlaced, madeApart, numberedApart, ownFolders } from './folded'
 import {
   coalesce,
   feedPageOf,
@@ -47,12 +38,13 @@ import { foldedOut, foldIn, owedFolded } from './ingest'
 import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
 import { deleted, dropUnmade, makes, queue, type Ready, readied, unstackedNames } from './create'
 import { wordsThere } from './early'
-import { hiddenPath, opIn, type Outboxed, type Queued, settle, type SpaceState } from './places'
+import { hiddenPath, opIn, type Outboxed, type Queued, type SpaceState } from './places'
 import { keptHere, listedOnly } from './keeping'
 import { notWritten, project, projected, setAside, staysHere, trouble } from './project'
 import { madeBy, type OpRecord, withBase } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { loserKeptHere, merges, rejoin } from './rejoin'
+import { settle } from './settle'
 import type { EntryRow } from './store'
 import { FULL, Refused } from './transport'
 import { Turn, unlessOver } from './turn'
@@ -474,8 +466,6 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
   }
   await core.commit()
   if (moved.length) core.events.placed?.({ moved: moved.length })
-  if (space.emptied.size && (await space.disk.here())) await emptiedGone(space)
-  await core.commit()
 }
 function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!Core.isDocument(entry) || entry.seq === null || !space.isLive(entry.id)) return false

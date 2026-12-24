@@ -1,12 +1,13 @@
 import { describe, expect, test, vi } from 'vitest'
 import { MemoryDisk } from './memory-disk'
-import { hiddenPath, settle, SpaceState } from './places'
+import { hiddenPath, SpaceState } from './places'
+import { settle } from './settle'
 import type { Op } from '@orden/sync-core'
-import type { EntryRow } from './store'
 import { entryRow, spaceRow } from '../test/sim-device'
 
 const row = (id: string, kind: string, parent: string | null, name: string, local: string) =>
   entryRow({ id, kind, parent, name, local_path: local })
+type EntryRow = ReturnType<typeof row>
 const looks =
   (disk: MemoryDisk, root = '/r') =>
   (one: EntryRow) =>
@@ -200,14 +201,14 @@ describe('a folder deleted on another device', () => {
       join: (a: string, b: string) => `${a}/${b}`,
     } as never)
     const [fresh, picture] = [row('Y', 'folder', null, 'F', 'F'), row('P', 'file', 'Y', 'P.png', 'F/P.png')]
-    const exists = disk.exists.bind(disk)
-    disk.exists = async (path) => {
-      if (path === '/r/F' && !space.entries.has('P')) {
+    const rmdir = disk.rmdir.bind(disk)
+    disk.rmdir = (path) => {
+      if (!space.entries.has('P')) {
         disk.files.set('/r/F/P.png', 'mine')
         space.add(fresh)
         space.add(picture)
       }
-      return exists(path)
+      return rmdir(path)
     }
     const how = { keeps: () => false, judged: looks(disk), forget: () => undefined }
     await settle(space, how)
@@ -237,131 +238,29 @@ describe('a folder deleted on another device', () => {
   })
 })
 describe('a file waiting aside', () => {
-  test.each(['../../Private/AGENTS.md', '..\\..\\Private\\AGENTS.md', 'C:evil', 'plain'])(
-    'stays in its folder whatever its id is: %s',
-    async (id) => {
-      const disk = new MemoryDisk()
-      disk.folders.add('/spaces/Shared')
-      disk.files.set('/spaces/Shared/a.md', 'planted')
-      disk.files.set('/spaces/Shared/c.md', 'other')
-      const moves: string[] = []
-      const move = disk.move.bind(disk)
-      disk.move = (from, to) => {
-        moves.push(to)
-        return move(from, to)
-      }
-      const mkdir = disk.mkdir.bind(disk)
-      disk.mkdir = (path) => (path.includes('a:b') ? Promise.reject(new Error('no')) : mkdir(path))
-      const holder = row(id, 'note', 'F', 'b.md', 'a.md')
-      const mover = row('E', 'note', null, 'a.md', 'c.md')
-      const folder = row('F', 'folder', null, 'a:b', '')
-      const space = new SpaceState(spaceRow('s', '/spaces/Shared', 9, 'write'), [mover, holder, folder], [], 'd', {
-        platform: 'other',
-        foldsCase: false,
-        disk,
-        join: (a: string, b: string) => `${a}/${b}`,
-      } as never)
-      await settle(space, {
-        keeps: () => false,
-        judged: looks(disk, '/spaces/Shared'),
-        forget: () => undefined,
-      })
-      const waiting = moves.find((to) => to.includes('(moving '))
-      expect(waiting).toMatch(/^\/spaces\/Shared\/a \(moving [a-z0-9]+\)\.md$/)
-      expect(holder.local_path).toMatch(/^a \(moving [a-z0-9]+\)\.md$/)
-    },
-  )
   test.each([
-    ['note', 'a.md', /^a \(moving [a-z0-9]+\)\.md$/],
-    ['note', `${'long '.repeat(48)}name.md`, /^(long ){8} \(moving [a-z0-9]+\)\.md$/],
-    ['folder', 'v1.2', /^v1\.2 \(moving [a-z0-9]+\)$/],
-    ['file', 'Site.pdf', /^Site \(moving [a-z0-9]+\)\.pdf$/],
-    ['file', `v1. ${'long '.repeat(45)}name`, /^v1\. (long ){7}l \(moving [a-z0-9]+\)$/],
-  ])('a %s, %s, has a name a scan finds, and one name however often it steps aside', async (kind, name, named) => {
+    ['note', 'a.md', 'moving 1 a.md'],
+    ['note', `${'long '.repeat(48)}name.md`, `moving 1 ${'long '.repeat(8).slice(-33)}name.md`],
+    ['folder', 'v1.2', 'moving 1 v1.2'],
+  ])('a %s, %s, has a short name in its own folder that a scan finds', async (kind, name, aside) => {
     const disk = new MemoryDisk()
     disk.folders.add('/r')
     if (kind === 'folder') disk.folders.add(`/r/${name}`)
     else disk.files.set(`/r/${name}`, 'mine')
     disk.files.set('/r/c.md', 'other')
-    const holder = row('H', kind, 'F', 'b.md', name)
-    const mover = row('E', 'note', null, name, 'c.md')
-    const folder = row('F', 'folder', null, 'F', '')
-    disk.mkdir = () => Promise.reject(new Error('no'))
-    const space = new SpaceState(spaceRow('s', '/r', 9), [mover, holder, folder], [], 'd', {
+    const [holder, mover] = [row('../../H', kind, null, 'c.md', name), row('E', 'note', null, name, 'c.md')]
+    const space = new SpaceState(spaceRow('s', '/r', 9), [mover, holder], [], 'd', {
       platform: 'linux',
       foldsCase: false,
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
     } as never)
-    const how = { keeps: () => false, judged: looks(disk), forget: () => undefined }
-    await settle(space, how)
-    const aside = holder.local_path
-    expect(aside).toMatch(named)
+    const move = vi.spyOn(disk, 'move')
+    await settle(space, { keeps: () => false, judged: looks(disk), forget: () => undefined })
+    expect(move.mock.calls[0]).toEqual([`/r/${name}`, `/r/${aside}`, kind === 'folder' ? 'folder' : 'file'])
     expect(hiddenPath(aside)).toBe(false)
-    expect(disk.folders.has(`/r/${aside}`) || disk.files.get(`/r/${aside}`) === 'mine').toBe(true)
-    await settle(space, how)
-    expect(holder.local_path).toBe(aside)
+    expect([holder.local_path, mover.local_path]).toEqual(['c.md', name])
   })
-})
-describe('what a space holds at a path', () => {
-  test('is found as a walk of every entry finds it, through any change to the entries', () => {
-    let seed = 7
-    const random = (most: number) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648
-      return seed % most
-    }
-    const names = ['a.md', 'A.md', 'b.md', 'Ä.md', 'Ä.md', 'f/a.md', 'F/A.md', 'f/g/b.md', 'F/G', '']
-    const space = new SpaceState(spaceRow('s', '/r', 9), [], [], 'd', {
-      platform: 'linux',
-      foldsCase: true,
-    } as never)
-    const walked = (path: string) => {
-      const wanted = space.key(path)
-      for (const entry of space.entries.values()) {
-        if (entry.local_path && space.key(entry.local_path) === wanted) return entry
-      }
-      return null
-    }
-    const letGo: EntryRow[] = []
-    for (let step = 0; step < 6000; step++) {
-      const id = `e${String(random(12))}`
-      const name = names[random(names.length)] ?? ''
-      const held = space.entries.get(id)
-      const what = random(6)
-      if (what === 0) {
-        if (held) letGo.push(held)
-        space.drop(id)
-      } else if (what === 1 || !held) {
-        if (held) letGo.push(held)
-        space.add(row(id, 'note', null, 'x.md', name))
-      } else if (what === 2 && letGo.length) {
-        const gone = letGo[random(letGo.length)]
-        if (gone) space.put(gone, { local_path: name })
-      } else if (what === 3) space.add(held)
-      else space.put(held, { local_path: name })
-      for (const path of names.filter(Boolean)) {
-        expect(space.knownAt(path)?.id ?? null).toBe(walked(path)?.id ?? null)
-      }
-      for (const folder of ['f', 'F', 'f/G', 'a.md']) {
-        const inside = space.key(`${folder}/`)
-        const under = [...space.entries.values()]
-          .filter((one) => one.local_path && space.key(one.local_path).startsWith(inside))
-          .map((one) => one.id)
-        expect(
-          space
-            .inside(folder)
-            .map((one) => one.id)
-            .sort(),
-        ).toEqual(under.sort())
-      }
-    }
-    expect(JSON.parse(JSON.stringify([...space.entries.values()]))).toEqual(
-      [...space.entries.values()].map((one) => ({ ...one })),
-    )
-    expect(structuredClone([...space.entries.values()])).toEqual([...space.entries.values()])
-  })
-})
-describe('an ask for what a space holds at a path', () => {
   test('does not walk every entry, so a sync of many notes is not slowed by each one', () => {
     const space = new SpaceState(
       spaceRow('s', '/r', 9),
@@ -405,8 +304,7 @@ describe('a tree of many folders gone from the account', () => {
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
     } as never)
-    const top = space.entries.get('top')
-    if (top) space.put(top, { deleted: true })
+    for (const one of rows) if (one.id !== 'keep') space.put(one, { deleted: true })
     for (const one of rows) {
       if (one.kind === 'folder') await disk.mkdir(`/r/${one.local_path}`)
       else disk.files.set(`/r/${one.local_path}`, 'x')

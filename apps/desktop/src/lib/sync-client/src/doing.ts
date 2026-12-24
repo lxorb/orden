@@ -2,8 +2,9 @@ import { log } from '../../platform/src/api'
 import type { Core } from './core'
 import { UNPROVEN } from './arrived'
 import { holdsDocument, unixLines } from './kinds'
-import { carry, type SpaceState } from './places'
+import type { SpaceState } from './places'
 import { wroteNow } from './project'
+import { carry } from './settle'
 import type { Doing } from './records'
 import type { EntryRow } from './store'
 
@@ -14,6 +15,7 @@ export async function endedDoings(core: Core, space: SpaceState): Promise<void> 
     const entry = space.entries.get(id)
     try {
       if (one.t === 'make') await unmade(space, one.to)
+      else if (one.t === 'move') await carried(space, entry, one)
       else if (entry) await ended(core, space, entry, one)
     } catch (error) {
       if (!told.has(one)) log('error', `sync: a change cut short was not judged - ${String(error)}`)
@@ -28,18 +30,18 @@ async function unmade(space: SpaceState, path: string): Promise<void> {
   if (space.heldAt(path) || !(await space.disk.there(full))) return
   if ((await space.disk.holds(full))?.length === 0) await space.disk.rmdir(full).catch(() => undefined)
 }
+async function carried(space: SpaceState, entry: EntryRow | undefined, { from, to }: Doing & { t: 'move' }) {
+  if (entry ? entry.local_path !== from : !space.inside(from).length) return
+  if (space.heldAt(to) || (await space.disk.there(space.full(from)))) return
+  if (await space.disk.there(space.full(to))) carry(space, from, to, new Set(), entry)
+}
 async function ended(
   core: Core,
   space: SpaceState,
   entry: EntryRow,
-  one: Exclude<Doing, { t: 'make' }>,
+  one: Exclude<Doing, { t: 'make' | 'move' }>,
 ): Promise<void> {
   const there = (path: string) => space.disk.there(space.full(path))
-  if (one.t === 'move') {
-    if (entry.local_path !== one.from || space.heldAt(one.to) || (await there(one.from))) return
-    if (await there(one.to)) carry(space, entry, one.to, new Set())
-    return
-  }
   if (one.t === 'remove') {
     if (await there(one.from)) {
       if (!entry.local_path && !space.heldAt(one.from)) space.put(entry, { local_path: one.from })

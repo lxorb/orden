@@ -3,7 +3,8 @@ import { freePath } from '@orden/markdown/paths'
 import { hash32 } from '@orden/sync-core'
 import { log } from '../../platform/src/api'
 import { type Engine, relative } from './engine'
-import { folderOf, FORMER_ASIDE, joined, movingMark, nameOf, type SpaceState } from './places'
+import { folderOf, joined, nameOf, type SpaceState } from './places'
+import { FORMER_ASIDE } from './settle'
 
 const STARTS: readonly (readonly [RegExp, string])[] = [
   [/^%PDF-/, '.pdf'],
@@ -31,7 +32,7 @@ async function shownAgain(space: SpaceState, from: string, taken: Set<string>): 
   const folder = await space.disk.folder(space.full(from))
   const name =
     (left || space.spelled(entry?.name ?? '')).replace(/^\.+/, '') ||
-    `${movingMark(hash)}${folder ? '' : await endingOf(space, space.full(from))}`
+    `(moving ${hash})${folder ? '' : await endingOf(space, space.full(from))}`
   const to = freePath(
     joined(folderOf(from), name),
     (one) => taken.has(space.key(one)) || space.wantedAt(one).some((id) => id !== entry?.id),

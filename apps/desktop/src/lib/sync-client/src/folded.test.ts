@@ -70,7 +70,7 @@ describe('a folder folded inside one deleted at the same time (lxorb/orden-issue
     for (const folder of [ROOT, `${ROOT}/work`, `${ROOT}/work/Old`, `${ROOT}/work/Old 2`]) disk.folders.add(folder)
     const { space } = await settled(disk, [
       { ...row('w', 'folder', null, 'work', 'work', 1), deleted: true },
-      row('t', 'folder', 'w', 'Old', 'work/Old', 2),
+      { ...row('t', 'folder', 'w', 'Old', 'work/Old', 2), deleted: true },
       row('m', 'folder', 'w', 'Old', 'work/Old 2', null),
     ])
     expect([...disk.folders].sort()).toEqual([ROOT])

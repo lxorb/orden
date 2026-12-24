@@ -1,6 +1,6 @@
 import { uncounted } from '@orden/markdown/paths'
 import { nameKey, type Op } from '@orden/sync-core'
-import { folderOf, leftBehind, type Queued, type SpaceState } from './places'
+import type { Queued, SpaceState } from './places'
 import type { Outgoing } from './records'
 import type { EntryRow } from './store'
 
@@ -110,22 +110,4 @@ export function foldedInto(space: SpaceState, mine: string, into: string): void 
     if (went.id === mine) went.id = into
   }
   if (binned.length) space.goneChanged()
-}
-export async function emptiedGone(space: SpaceState) {
-  const { disk } = space
-  for (const path of [...space.emptied]) {
-    const held = await disk.holds(space.full(path))
-    if (held === null || space.heldAt(path)) {
-      space.emptied.delete(path)
-      continue
-    }
-    if (held.length) continue
-    try {
-      await disk.rmdir(space.full(path))
-    } catch {
-      continue
-    }
-    space.emptied.delete(path)
-    await leftBehind(space, folderOf(path))
-  }
 }
