@@ -69,6 +69,8 @@ test('and the note that comes to the front does not take the keyboard from the r
   const caret = document.body.appendChild(document.createElement('div'))
   caret.tabIndex = 0
   caret.focus()
+  rowOf(BETA)!.focus()
+  caret.focus()
   await deleteRow(BETA)
   await vi.waitFor(() => expect(focused()).toBe(GAMMA))
   expect(keyboardStays()).toBe(true)

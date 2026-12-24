@@ -32,7 +32,8 @@ export function trap(node: HTMLElement, holds = true) {
   const from = document.documentElement.hasAttribute(IN_A_PAGE) ? null : document.activeElement
   const around: HTMLElement[] = []
   for (let at = from?.parentElement; at; at = at.parentElement) around.push(at)
-  if (!node.contains(document.activeElement)) {
+  function take() {
+    if (node.contains(document.activeElement)) return
     const first = lands(node) ?? within(node)[0]
     if (first) first.focus()
     else {
@@ -40,6 +41,7 @@ export function trap(node: HTMLElement, holds = true) {
       node.focus()
     }
   }
+  take()
   function onKey(event: KeyboardEvent) {
     if (event.key !== 'Tab') return
     const stops = within(node)
@@ -72,15 +74,24 @@ export function trap(node: HTMLElement, holds = true) {
     if (at === null || at === document.body || at === document.documentElement) return true
     return node.contains(at)
   }
+  function giveBack() {
+    if (!ours()) return
+    if (from instanceof HTMLElement && standing(from)) {
+      from.focus()
+      return
+    }
+    around.find((one) => standing(one) && one.hasAttribute('tabindex'))?.focus()
+  }
+  const leaving = new MutationObserver(() => {
+    if (node.inert) giveBack()
+    else take()
+  })
+  leaving.observe(node, { attributeFilter: ['inert'] })
   return {
     destroy() {
+      leaving.disconnect()
       node.removeEventListener('keydown', onKey)
-      if (!ours()) return
-      if (from instanceof HTMLElement && standing(from)) {
-        from.focus()
-        return
-      }
-      around.find((one) => standing(one) && one.hasAttribute('tabindex'))?.focus()
+      giveBack()
     },
   }
 }

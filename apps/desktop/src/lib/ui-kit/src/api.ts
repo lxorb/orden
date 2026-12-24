@@ -104,6 +104,7 @@ export {
   aimsAt,
   menu,
   POINTING,
+  pointing,
   Submenu,
   SUBMENU_AIM,
   SUBMENU_DELAY,
