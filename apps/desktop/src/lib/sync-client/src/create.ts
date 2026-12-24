@@ -1,5 +1,5 @@
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
-import { unstacked } from '@orden/markdown/paths'
+import { freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
 import { inForeignCopy, kindOfName, type MetaPatch, type EntryKind, type Op } from '@orden/sync-core'
 import type { Core } from './core'
@@ -170,7 +170,8 @@ export function moved(core: Core, space: SpaceState, from: string, to: string): 
 function keptName(space: SpaceState, entry: EntryRow, from: string, to: string): string {
   const had = space.shown().entries.get(entry.id)?.name
   const name = nameOf(to)
-  return had !== undefined && (nameOf(from) === name || placedAs(space, entry.id, name)) ? had : name
+  const taken = (one: string) => heldByAnother(space, joined(folderOf(to), one), entry)
+  return had !== undefined && (freePath(nameOf(from), taken) === name || placedAs(space, entry.id, name)) ? had : name
 }
 function placedAs(space: SpaceState, id: string, name: string): boolean {
   const placed = space.paths().get(id)
@@ -323,13 +324,14 @@ function unsent(space: SpaceState, id: string): boolean {
   if (one) space.outbox = space.outbox.filter((other) => other !== one)
   return !!one
 }
-function itself(space: SpaceState, id: string): void {
+function itself(space: SpaceState, id: string, name: string): void {
   for (const one of space.outbox) {
-    if (one.record.t !== 'op' || one.record.sent || one.record.op.t !== 'mkdir' || one.record.op.id !== id) continue
-    const op = { ...one.record.op }
-    delete op.mergeable
+    if (one.record.t !== 'op' || one.record.sent || one.record.op.id !== id || !('name' in one.record.op)) continue
+    const op = { ...one.record.op, name }
+    if (op.t === 'mkdir') delete op.mergeable
     space.reword(one, { t: 'op', op })
   }
+  space.changed()
 }
 export async function restored(core: Core, space: SpaceState, key: string, path: string): Promise<boolean> {
   const went = space.gone.get(key)
@@ -337,7 +339,6 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
   const { id, paths: was, hashes } = went
   const top = space.entries.get(id)
   if (!top) return false
-  const live = space.shown().entries.get(id)?.deleted === false
   if (heldByAnother(space, path, top)) return false
   const back: { entry: EntryRow; at: string }[] = []
   const from = was.get(id)
@@ -362,22 +363,15 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     }
     walk(top, path, 0)
   }
-  let stays = false
   const queueBack = ({ id }: EntryRow) =>
     queue(core, space, { op: core.nextId('o'), t: 'restore', id, seen: space.row.cursor })
   const full = (at: string) => core.world.join(space.row.root, at)
   const copies: { entry: EntryRow; at: string }[] = []
-  const takenUp = async ({
-    entry,
-    at,
-  }: {
-    entry: EntryRow
-    at: string
-  }): Promise<'stays' | 'done' | 'nowhere' | 'fold'> => {
+  const takenUp = async ({ entry, at }: { entry: EntryRow; at: string }): Promise<'done' | 'nowhere' | 'fold'> => {
     if (here(entry)) {
       if (space.key(entry.local_path) !== space.key(at) && !space.at(at)) copies.push({ entry, at })
       queueBack(entry)
-      return 'stays'
+      return 'done'
     }
     if (heldByAnother(space, at, entry) || !(await space.disk.exists(full(at)))) return 'nowhere'
     const never = entry.seq === null && !making(space, entry.id)
@@ -402,7 +396,7 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     space.put(entry, { local_path: at })
     if (entry.kind === 'file') core.touched.add(entry.id)
     const folded = unmade && unsent(space, entry.id)
-    if (folded) itself(space, entry.id)
+    if (folded) itself(space, entry.id, nameOf(at))
     const deleting = space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete')
     if (never) {
       space.put(entry, { parent: folderFor(core, space, folderOf(at)), name: nameOf(at) })
@@ -418,7 +412,6 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     const { entry, at } = one
     const took = await space.placing([entry.id], () => takenUp(one))
     if (took === 'nowhere' && entry === top) return false
-    if (took === 'stays' && entry === top) stays = true
     if (took !== 'fold') continue
     const had = await core.unbinned(entry.id)
     if (had) {
@@ -440,18 +433,6 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
         .catch(() => undefined)
     }
     await leftBehind(space, folder ? at : folderOf(at))
-  }
-  const now = space.shown().entries.get(id)
-  const name = nameOf(path)
-  if (
-    !stays &&
-    !live &&
-    now &&
-    !now.deleted &&
-    space.key(space.spelled(now.name)) !== space.key(name) &&
-    !placedAs(space, id, name)
-  ) {
-    queue(core, space, { op: core.nextId('o'), t: 'rename', id, name, seen: space.row.cursor })
   }
   if (space.gone.delete(key)) space.goneChanged()
   untied(
