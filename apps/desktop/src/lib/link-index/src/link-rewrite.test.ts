@@ -228,10 +228,11 @@ describe('a link in plain front matter', () => {
     ])
     expect(out.split('\n')[3]).toBe(text.split('\n')[3]?.replace('[[Plan]]', '[[@Alice]]'))
   })
-  test('a value that was not plain YAML before is left as it was', () => {
-    const text = '---\nrel: [[[Plan]], [[Other]]]\ntext: |\n  see [[Plan]]\n---\n'
-    expect(rewriteLinks(text, 'One.md', renamed('@Alice'), pointsAt('plan'))).toBe(
-      '---\nrel: [[[@Alice]], [[Other]]]\ntext: |\n  see [[@Alice]]\n---\n',
+  test('a link in a list is quoted on its own, and the words of a block are left as they are', () => {
+    const text =
+      '---\nrel: [[[Plan]], [[Other]]] # both\nmore: [\n  [[Plan]], x]\nwho:\n  - is: [[Plan]]\n    at: x\ntext: |\n  see [[Plan]]\n---\n'
+    expect(rewriteLinks(text, 'One.md', renamed('a, b'), pointsAt('plan'))).toBe(
+      '---\nrel: ["[[a, b]]", [[Other]]] # both\nmore: [\n  "[[a, b]]", x]\nwho:\n  - is: "[[a, b]]"\n    at: x\ntext: |\n  see [[a, b]]\n---\n',
     )
   })
 })

@@ -9,7 +9,6 @@ import {
   frontMatterList,
   stripFrontMatter,
 } from '@orden/markdown/front-matter'
-import { flowItem } from '@orden/markdown/yaml'
 
 const SEAM = '\n\n---\n\n'
 const LISTED = new Set(['aliases', 'alias', 'tags', 'tag', 'cssclasses'])
@@ -34,7 +33,7 @@ function withMatterOf(into: string, from: string): string {
     const both = [...new Set([...ours, ...frontMatterList(from, key)])]
     if (both.length === ours.length) continue
     out = edited(out, frontMatterEdit(out, held, null))
-    out = edited(out, frontMatterEdit(out, held, `[${both.map(flowItem).join(', ')}]`))
+    out = edited(out, frontMatterEdit(out, held, both))
   }
   return out
 }

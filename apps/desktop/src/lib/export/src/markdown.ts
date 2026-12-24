@@ -1,12 +1,9 @@
 import { embedKind, embedWords, findLinks, type FoundLink, lines, shownText, encodeTarget } from '@orden/markdown/links'
-import { frontMatterBlock, stripFrontMatter } from '@orden/markdown/front-matter'
+import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
+import { stripFrontMatter } from '@orden/markdown/front-matter'
+import { matterEdits } from '@orden/markdown/matter-edits'
 import { codeSpans, inCode } from '@orden/markdown/tags'
 
-interface Edit {
-  from: number
-  to: number
-  text: string
-}
 export interface MarkdownOptions {
   link?: (link: FoundLink) => string | null
   picture?: (src: string) => string | null
@@ -22,25 +19,6 @@ function asLink(link: FoundLink, target: string): string {
     link.block !== null ? `#^${encodeTarget(link.block)}` : link.heading ? `#${encodeTarget(link.heading)}` : ''
   return `[${shownText(link)}](${encodeTarget(target).replace(/'/g, '%27')}${fragment})`
 }
-const VALUE_OPENS = /^[ \t]*(?:-[ \t]+|[^\s#:-][^:]*:[ \t]+)/
-function inMatter(source: string, link: FoundLink, text: string): string | null {
-  const start = source.lastIndexOf('\n', link.from - 1) + 1
-  const lineEnd = source.indexOf('\n', link.to)
-  const line = source.slice(start, lineEnd === -1 ? undefined : lineEnd).replace(/\r$/, '')
-  const before = line.slice(0, link.from - start)
-  const after = line.slice(link.to - start)
-  const opens = VALUE_OPENS.exec(before)?.[0]
-  if (opens === undefined) return null
-  if (opens === before) return /^[ \t]*(?:#.*)?$/.test(after) ? quotedValue(text) : null
-  const quote = before.slice(opens.length, opens.length + 1)
-  if (quote === "'" && after.includes(quote)) return text.replace(/'/g, "''")
-  if (quote === '"' && after.includes(quote)) return text.replace(/["\\]/g, (mark) => `\\${mark}`)
-  return null
-}
-function quotedValue(value: string): string {
-  if (!/["\\]/.test(value)) return `"${value}"`
-  return `'${value.replace(/'/g, "''")}'`
-}
 const asSource = (path: string, written: string): string =>
   written.startsWith('<') || path.includes(' ') || !balanced(path) ? `<${path}>` : path
 function balanced(path: string): boolean {
@@ -54,11 +32,11 @@ function balanced(path: string): boolean {
 function unescaped(written: string): string {
   return written.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
-function sourceEdit(written: string, from: number, rename: (src: string) => string | null): Edit | null {
+function sourceEdit(written: string, from: number, rename: (src: string) => string | null): TextEdit | null {
   const bare = unescaped(written.startsWith('<') ? written.slice(1, -1) : written)
   const wanted = rename(bare)
   if (wanted === null || wanted === bare) return null
-  return { from, to: from + written.length, text: asSource(wanted, written) }
+  return { from, to: from + written.length, insert: asSource(wanted, written) }
 }
 const bodyStart = (source: string) => source.length - stripFrontMatter(source).length
 function spansByBlock(
@@ -86,8 +64,8 @@ function spansByBlock(
   end()
   return spans
 }
-function pictureEdits(source: string, rename: (src: string) => string | null): Edit[] {
-  const edits: Edit[] = []
+function pictureEdits(source: string, rename: (src: string) => string | null): TextEdit[] {
+  const edits: TextEdit[] = []
   const body = bodyStart(source)
   let paragraph = false
   const all = [...lines(source)]
@@ -112,8 +90,8 @@ function pictureEdits(source: string, rename: (src: string) => string | null): E
       const wanted = rename(name)
       if (wanted === null || wanted === name) continue
       const from = at + match.index + match[0].length - written.length - 1
-      const text = wanted.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
-      edits.push({ from, to: from + written.length, text })
+      const insert = wanted.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+      edits.push({ from, to: from + written.length, insert })
     }
     const definition: RegExpExecArray | null = paragraph ? null : DEFINITION.exec(line)
     if (definition) {
@@ -140,16 +118,15 @@ function pictureEmbed(link: FoundLink, rename: (src: string) => string | null): 
   return `![${words}](${asSource(wanted, '')})`
 }
 export function toMarkdown(source: string, options: MarkdownOptions = {}): string {
-  const edits: Edit[] = []
+  const edits: TextEdit[] = []
   if (options.link || options.picture) {
     const body = bodyStart(source)
-    const matter = frontMatterBlock(source)
     for (const found of findLinks(source)) {
       if (found.kind !== 'wikilink') continue
       const inBody = found.from >= body
       const picture = options.picture && inBody ? pictureEmbed(found, options.picture) : null
       if (picture !== null) {
-        edits.push({ from: found.from, to: found.to, text: picture })
+        edits.push({ from: found.from, to: found.to, insert: picture })
         continue
       }
       if (!options.link) continue
@@ -162,14 +139,9 @@ export function toMarkdown(source: string, options: MarkdownOptions = {}): strin
           : within
             ? asLink(found, '')
             : shownText(found)
-      const text = matter && found.from < matter.close ? inMatter(source, found, written) : written
-      if (text !== null) edits.push({ from: found.from, to: found.to, text })
+      edits.push({ from: found.from, to: found.to, insert: written })
     }
   }
   if (options.picture) edits.push(...pictureEdits(source, options.picture))
-  let out = source
-  for (const edit of edits.sort((one, other) => other.from - one.from)) {
-    out = out.slice(0, edit.from) + edit.text + out.slice(edit.to)
-  }
-  return out
+  return appliedEdits(source, matterEdits(source, edits))
 }

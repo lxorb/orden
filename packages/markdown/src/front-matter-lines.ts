@@ -25,7 +25,7 @@ export function isKeyLine(text: string): boolean {
   const value = text.slice(past).trim()
   return !(words >= SENTENCE_KEY_WORDS && wordsIn(value) >= SENTENCE_VALUE_WORDS && /[.!?…]$/u.test(value))
 }
-function pastQuote(line: string, at: number): number {
+export function pastQuote(line: string, at: number): number {
   const quote = line[at]
   for (let over = at + 1; over < line.length; over++) {
     if (quote === '"' && line[over] === '\\') over++

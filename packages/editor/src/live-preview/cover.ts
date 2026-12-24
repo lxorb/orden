@@ -16,7 +16,7 @@ function writePosition(view: EditorView, position: number) {
     return
   }
   const source = view.state.doc.toString()
-  const edit = frontMatterEdit(source, COVER_POSITION_KEY, String(position))
+  const edit = frontMatterEdit(source, COVER_POSITION_KEY, position)
   if (!edit) return
   const keep = clearOfBlock(view, applied(source, edit))
   view.dispatch({
