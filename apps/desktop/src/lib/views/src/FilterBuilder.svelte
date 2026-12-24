@@ -28,7 +28,8 @@
     const asked = holds
     void kit.changed((base, at) => setFilter(base, at, filterOf(change(rowsOf(base.views[at]?.filters, asked)), asked)))
   }
-  const unfinished = (row: ValueRow) => takesValue(row.op) && !row.value.replace(/^#/, '').trim()
+  const unfinished = ({ op, value }: ValueRow) =>
+    takesValue(op) && !(op === 'tag' ? value.replace(/^#/, '') : value).trim()
   function changeRow(at: number, row: ValueRow | null) {
     const shown = rows.rows
     const was = listed
