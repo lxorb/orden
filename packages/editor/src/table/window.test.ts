@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { forceParsing } from '@codemirror/language'
-import type { EditorView } from '@codemirror/view'
+import { EditorView } from '@codemirror/view'
 import { describe, expect, test } from 'vitest'
-import { createEditor } from '../editor'
+import { createEditor, editorState } from '../editor'
 import { TableWidget, tableViewAt } from './widget'
+import { parsed } from '../../test/parsed'
 import { keptViews } from '../../test/views'
 
 const open = keptViews()
@@ -42,23 +43,22 @@ describe('a long table', () => {
     expect(drawn(editorOn(short))).toEqual(Array.from({ length: 40 }, (_, row) => row))
   })
 })
-describe('a table taken off the page with a cell mid-edit', () => {
-  test('writes what was typed into the note', async () => {
-    const doc = `words\n\n${tableOf(3)}\nend`
-    const view = editorOn(doc)
-    const from = doc.indexOf('|')
-    const source = tableOf(3).trimEnd()
-    const widget = new TableWidget(source, from, from + source.length)
-    const dom = widget.toDOM(view)
-    document.body.append(dom)
-    const cell = [...dom.querySelectorAll<HTMLElement>('td')].find((one) => one.textContent === 'r1')
-    if (!cell) throw new Error('no cell holding r1')
-    cell.focus()
-    cell.textContent = 'r1 typed'
-    cell.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    dom.remove()
-    widget.destroy(dom)
-    await Promise.resolve()
-    expect(view.state.doc.toString()).toContain('| r1 typed |')
-  })
+test('a table taken off the page with a cell mid-edit writes what was typed into the note', async () => {
+  const view = editorOn(`words\n\n${tableOf(3)}\nend`)
+  const dom = view.dom.querySelector<HTMLElement>('.orden-table-wrap')!
+  const cell = [...dom.querySelectorAll('td')].find((one) => one.textContent === 'r1')!
+  cell.focus()
+  cell.textContent = 'r1 typed'
+  cell.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  new TableWidget(tableOf(3).trimEnd()).destroy(dom)
+  await Promise.resolve()
+  expect(view.state.doc.toString()).toContain('| r1 typed |')
+})
+test('a table drawn after words above it were deleted knows where it stands', () => {
+  const words = 'words\n\n'.repeat(40)
+  const state = parsed(editorState({ doc: `${words}${tableOf(3)}\nend` }))
+  const shorter = state.update({ changes: { from: 0, to: words.length - 14 } }).state
+  const view = new EditorView({ state: shorter, parent: document.body })
+  open.push(view)
+  expect(tableViewAt(view, 14)?.tracked).toBe(14)
 })
