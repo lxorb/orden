@@ -1,4 +1,4 @@
-import type { SyncSignIn } from '@orden/contracts'
+import { type SyncSignIn, unawaited } from '@orden/contracts'
 import { account, api } from '../../accounts/src/api'
 import {
   fileBytes,
@@ -17,6 +17,7 @@ import {
 import { isPagesTarget } from '@orden/markdown/links'
 import type { Mirror } from '../../sync-mirror/src/api'
 import { type Carried, type Carrying, carryPapers, forgetLacking, paperFor } from './papers-carried'
+import { workspace } from './ports'
 import { troubleToast } from './trouble.svelte'
 
 const EVERY = 3000
@@ -44,6 +45,7 @@ function how(by: SyncSignIn, whose: string): Carrying {
     },
     async write(path, bytes) {
       await writeBytesOver(invokeArriving, path, bytes, 'none', { arrived: true })
+      unawaited(workspace().loadTree())
     },
     text: readText,
     hash: (bytes) => sha256(bytes),
