@@ -332,6 +332,11 @@ registerSettingsPart({
     return partView((await loadMigrateRows()).default, () => ({}))
   },
 })
+const blockMenu = async () => {
+  const [{ blockRows }] = await Promise.all([import('./commands/src/api'), commandRowsLoaded()])
+  return blockRows
+}
+setBlocks(blockMenu)
 export async function warmDoors(): Promise<void> {
   await startup.turn('doors')
   await knock([
@@ -342,8 +347,7 @@ export async function warmDoors(): Promise<void> {
     () => surfacesWarm().then((one) => one.warmSurfaces()),
     () => loadFind(),
     () => loadLineCommands(),
-    () =>
-      Promise.all([import('./commands/src/api'), commandRowsLoaded()]).then(([{ blockRows }]) => setBlocks(blockRows)),
+    blockMenu,
     ...keyboardDoors.map((one) => () => one.ask(true)),
     () => scratchpadCard(),
     __AI__ ? () => askPanel() : undefined,
