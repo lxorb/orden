@@ -1,3 +1,4 @@
+import type { NotesBrought } from '@orden/contracts'
 import { busy } from '../../ui-kit/src/api'
 import { isDesktop } from '../../platform/src/api'
 import { landBrowser } from './browser-landing'
@@ -16,15 +17,18 @@ import { type Vault, vaults, vaultSources } from './vaults'
 import { landZen } from './zen-landing'
 import { type ZenProfile, zenProfiles } from './zen-profiles'
 
+const NOT_PICKED: NotesBrought = { picked: false, trouble: null }
 const PAGES = { notes: 'pages', files: 'other files' }
 class Migrating {
-  working = $state(false)
+  private asked = $state(0)
+  get working(): boolean {
+    return this.asked > 0
+  }
   vaults = $state.raw<Vault[] | null>(null)
   profiles = $state.raw<ZenProfile[] | null>(null)
   browsers = $state.raw<FoundBrowser[]>([])
   browserProfiles = $state.raw<BrowserProfile[] | null>(null)
   async obsidian() {
-    if (this.working) return
     const found = isDesktop ? await vaults() : []
     if (found.length) this.vaults = found
     else await this.folder()
@@ -39,16 +43,15 @@ class Migrating {
     this.browsers = await foundBrowsers()
   }
   async browser(found: FoundBrowser) {
-    if (this.working) return
     const [only] = found.profiles
     if (found.profiles.length > 1) this.browserProfiles = found.profiles
     else if (only) await this.browserProfile(only, false)
   }
-  async browserProfile(profile: BrowserProfile, several = true) {
+  browserProfile(profile: BrowserProfile, several = true): Promise<NotesBrought> {
     const browser = BROWSER_NAMES[profile.browser]
     this.browserProfiles = null
     const label = several ? `${browser} (${profile.name})` : browser
-    await this.bringing({
+    return this.bringing({
       label,
       title: label,
       where: profile.path,
@@ -58,16 +61,15 @@ class Migrating {
     })
   }
   async zen() {
-    if (this.working) return
     const found = await zenProfiles()
     const [only] = found
     if (found.length > 1) this.profiles = found
     else if (only) await this.zenProfile(only)
     else busy.failed('Zen’s tabs could not be read.')
   }
-  async zenProfile(profile: ZenProfile) {
+  zenProfile(profile: ZenProfile): Promise<NotesBrought> {
     this.profiles = null
-    await this.bringing({
+    return this.bringing({
       label: 'Zen',
       title: 'Zen',
       where: profile.path,
@@ -76,48 +78,45 @@ class Migrating {
       land: (told) => landZen(profile, told),
     })
   }
-  async vault(vault: Vault) {
-    await this.bringing({
+  vault(vault: Vault): Promise<NotesBrought> {
+    return this.bringing({
       name: vault.name,
       label: `my Obsidian vault “${vault.name}”`,
       where: vault.path,
       read: async () => ({ sources: await vaultSources(vault) }),
     })
   }
-  async onlyVault(): Promise<boolean> {
+  async onlyVault(): Promise<NotesBrought> {
     const found = isDesktop ? await vaults() : []
     const [only] = found
     if (found.length !== 1 || !only) return this.folder()
-    await this.vault(only)
-    return true
+    return this.vault(only)
   }
-  async folder(): Promise<boolean> {
+  async folder(): Promise<NotesBrought> {
     const { pickFolder } = await import('../../ui-controls/src/api')
     const picked = await pickFolder()
     const name = pickedFolder(picked)
-    if (!name) return false
-    await this.bringing({
+    if (!name) return NOT_PICKED
+    return this.bringing({
       name,
       label: `the folder “${name}”`,
       read: async () => ({ sources: await sourcesFrom(insideFolder(picked)) }),
     })
-    return true
   }
-  async files(): Promise<boolean> {
+  async files(): Promise<NotesBrought> {
     const { pickFiles } = await import('../../ui-controls/src/api')
     const picked = await pickFiles()
-    if (!picked.length) return false
+    if (!picked.length) return NOT_PICKED
     const [first] = picked
-    await this.bringing({
+    return this.bringing({
       name: (format) => folderNameFor(picked, format),
       label: picked.length === 1 && first ? `“${first.name}”` : `${String(picked.length)} files`,
       title: picked.length === 1 && first ? first.name : `${String(picked.length)} files`,
       read: async () => ({ sources: await sourcesFrom(picked) }),
     })
-    return true
   }
-  async appleNotes() {
-    await this.bringing({
+  appleNotes(): Promise<NotesBrought> {
+    return this.bringing({
       name: 'Apple Notes',
       label: 'my notes in Apple Notes',
       read: async () => {
@@ -130,14 +129,13 @@ class Migrating {
       },
     })
   }
-  private async bringing(bring: Brought) {
-    if (this.working) return
-    this.working = true
+  private async bringing(bring: Brought): Promise<NotesBrought> {
+    this.asked++
     this.vaults = null
     try {
-      await startImport(bring)
+      return { picked: true, trouble: await startImport(bring) }
     } finally {
-      this.working = false
+      this.asked--
     }
   }
 }

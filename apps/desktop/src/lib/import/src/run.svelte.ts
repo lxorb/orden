@@ -115,9 +115,9 @@ export class ImportRun {
       rows: this.rows,
     })
   }
-  start(): Promise<void> {
+  start(): Promise<string | null> {
     this.settled = this.started()
-    return this.settled
+    return this.settled.then(() => (this.tab ? null : this.error))
   }
   private async started(): Promise<void> {
     const ticking = setInterval(() => {
@@ -334,13 +334,13 @@ export async function kept(tab: Tab) {
   await workspace.loadTree()
 }
 export const runs = new SvelteMap<string, ImportRun>()
-let turn: Promise<void> = Promise.resolve()
-function inTurn(work: () => Promise<void>): Promise<void> {
+let turn: Promise<unknown> = Promise.resolve()
+function inTurn<Result>(work: () => Promise<Result>): Promise<Result> {
   const going = turn.then(work)
   turn = going.catch(quietly)
   return going
 }
-export const startImport = (bring: Brought): Promise<void> =>
+export const startImport = (bring: Brought): Promise<string | null> =>
   inTurn(() => {
     const run = new ImportRun(bring)
     runs.set(run.id, run)

@@ -92,7 +92,7 @@ class Setup {
     this.keep()
   }
   tell(text: string | null) {
-    if (text) this.issues = [...this.issues, text]
+    if (text && !this.issues.includes(text)) this.issues = [...this.issues, text]
   }
   finish() {
     gate.finish()

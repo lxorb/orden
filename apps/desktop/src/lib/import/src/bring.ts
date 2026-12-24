@@ -1,12 +1,12 @@
 import type { Importer, NotesBrought, NotesFrom } from '@orden/contracts'
-import { busy, message } from '../../ui-kit/src/api'
+import { message } from '../../ui-kit/src/api'
 import { isDesktop } from '../../platform/src/api'
 import { foundBrowsers } from './browsers'
 import { onMac } from './folder-name'
 import { migrating } from './migrating.svelte'
 import { zenProfiles } from './zen-profiles'
 
-async function picked(how: NotesFrom): Promise<boolean> {
+function broughtFrom(how: NotesFrom): Promise<NotesBrought> {
   switch (how) {
     case 'vault':
       return migrating.onlyVault()
@@ -15,14 +15,12 @@ async function picked(how: NotesFrom): Promise<boolean> {
     case 'files':
       return migrating.files()
     case 'apple':
-      if (!onMac()) return migrating.folder()
-      await migrating.appleNotes()
-      return true
+      return onMac() ? migrating.appleNotes() : migrating.folder()
   }
 }
 export async function notes(how: NotesFrom): Promise<NotesBrought> {
   try {
-    return { picked: await picked(how), trouble: busy.trouble }
+    return await broughtFrom(how)
   } catch (error) {
     return { picked: true, trouble: message(error, 'That import could not be written.') }
   }
@@ -34,23 +32,18 @@ export async function here(): Promise<ReadonlySet<Importer>> {
   if (zen.length) ids.add('zen')
   return ids
 }
-export async function browser(importer: Importer): Promise<string[]> {
-  const troubles: string[] = []
-  const heard = () => {
-    if (busy.trouble) troubles.push(busy.trouble)
+const coming = new Map<Importer, Promise<string[]>>()
+export function browser(importer: Importer): Promise<string[]> {
+  const mine = coming.get(importer) ?? broughtOf(importer).finally(() => coming.delete(importer))
+  coming.set(importer, mine)
+  return mine
+}
+async function broughtOf(importer: Importer): Promise<string[]> {
+  const brought: Promise<NotesBrought>[] = []
+  if (importer === 'zen') for (const profile of await zenProfiles()) brought.push(migrating.zenProfile(profile))
+  else {
+    const profiles = (await foundBrowsers()).find((one) => one.browser === importer)?.profiles ?? []
+    for (const profile of profiles) brought.push(migrating.browserProfile(profile, profiles.length > 1))
   }
-  if (importer === 'zen') {
-    for (const profile of await zenProfiles()) {
-      await migrating.zenProfile(profile)
-      heard()
-    }
-    return troubles
-  }
-  const found = (await foundBrowsers()).find((one) => one.browser === importer)
-  const profiles = found?.profiles ?? []
-  for (const profile of profiles) {
-    await migrating.browserProfile(profile, profiles.length > 1)
-    heard()
-  }
-  return troubles
+  return (await Promise.all(brought)).flatMap(({ trouble }) => trouble ?? [])
 }
