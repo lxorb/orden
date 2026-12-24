@@ -70,3 +70,24 @@ test('a locked note put back is locked before its versions are, and stays so if 
   expect(new Protection().locked(DIARY)).toBe(true)
   expect(JSON.parse(localStorage.getItem('orden:protected-buried-history') ?? '{}')).toHaveProperty('trash-1')
 })
+test('a note deleted again while its versions are still coming back keeps the lock of that second time', async () => {
+  const protection = new Protection()
+  const deleted = async (path: string) => {
+    const going = protection.gone(path, ROOT, 'note-id')
+    await vi.waitFor(() => expect(rehomes).toHaveLength(1))
+    rehomes.shift()?.()
+    await going
+  }
+  protection.set(ROOT, DIARY, 'password')
+  await deleted(DIARY)
+  const back = protection.cameBack(DIARY, ROOT, 'note-id')
+  await vi.waitFor(() => expect(rehomes).toHaveLength(1))
+  const versions = rehomes.shift()
+  protection.moved(DIARY, OLD, ROOT)
+  await deleted(OLD)
+  versions?.()
+  await back
+  expect(protection.ways(ROOT)).toEqual({})
+  void protection.cameBack(OLD, ROOT, 'note-id')
+  await vi.waitFor(() => expect(protection.locked(OLD)).toBe(true))
+})
