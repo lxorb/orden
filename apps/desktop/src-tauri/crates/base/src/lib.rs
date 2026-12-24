@@ -26,6 +26,7 @@ pub mod program;
 pub mod real;
 pub mod sent;
 pub mod shown;
+pub mod sought;
 #[cfg(desktop)]
 pub mod stat;
 pub mod trace;

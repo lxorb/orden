@@ -1,0 +1,66 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 28d0aad4b3ad90d3074fea0955334677b15294ac..d5eebda2950834952f214c6aa33eb4274aaa8f40 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -391,6 +391,7 @@ const completionConfig = state.Facet.define({
+             addToOptions: [],
+             positionInfo: defaultPositionInfo,
+             filterStrict: false,
++            fold: x => x,
+             compareCompletions: (a, b) => (a.sortText || a.label).localeCompare(b.sortText || b.label),
+             interactionDelay: 75,
+             updateSyncTime: 100
+@@ -792,10 +793,10 @@ function sortOptions(active, state) {
+                 }
+             }
+             else {
+-                let pattern = state.sliceDoc(a.from, a.to), match;
++                let pattern = conf.fold(state.sliceDoc(a.from, a.to)), match;
+                 let matcher = conf.filterStrict ? new StrictMatcher(pattern) : new FuzzyMatcher(pattern);
+                 for (let option of a.result.options)
+-                    if (match = matcher.match(option.label)) {
++                    if (match = matcher.match(conf.fold(option.label))) {
+                         let matched = !option.displayLabel ? match.matched : getMatch ? getMatch(option, match.matched) : [];
+                         let score = match.score + (option.boost || 0);
+                         addOption(new Option(option, a.source, matched, score));
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 9f8b50826140a2b3da2c94b772331f9260efba09..7d334f87fb4c883e28f99087c511d77f09cfa8bb 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -437,6 +437,11 @@ interface CompletionConfig {
+     */
+     filterStrict?: boolean;
+     /**
++    Applied to the typed text and to a completion's label before the
++    two are matched. Must keep the length of what it is given.
++    */
++    fold?: (text: string) => string;
++    /**
+     By default, commands relating to an open completion only take
+     effect 75 milliseconds after the completion opened, so that key
+     presses made before the user is aware of the tooltip don't go to
+diff --git a/dist/index.js b/dist/index.js
+index 4810a1e5077e38fc049ab44d10cb79dae5fab736..e61b090c235fd7cb544c3d9a5b69dda8c58f696c 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -389,6 +389,7 @@ const completionConfig = /*@__PURE__*/Facet.define({
+             addToOptions: [],
+             positionInfo: defaultPositionInfo,
+             filterStrict: false,
++            fold: x => x,
+             compareCompletions: (a, b) => (a.sortText || a.label).localeCompare(b.sortText || b.label),
+             interactionDelay: 75,
+             updateSyncTime: 100
+@@ -790,10 +791,10 @@ function sortOptions(active, state) {
+                 }
+             }
+             else {
+-                let pattern = state.sliceDoc(a.from, a.to), match;
++                let pattern = conf.fold(state.sliceDoc(a.from, a.to)), match;
+                 let matcher = conf.filterStrict ? new StrictMatcher(pattern) : new FuzzyMatcher(pattern);
+                 for (let option of a.result.options)
+-                    if (match = matcher.match(option.label)) {
++                    if (match = matcher.match(conf.fold(option.label))) {
+                         let matched = !option.displayLabel ? match.matched : getMatch ? getMatch(option, match.matched) : [];
+                         let score = match.score + (option.boost || 0);
+                         addOption(new Option(option, a.source, matched, score));

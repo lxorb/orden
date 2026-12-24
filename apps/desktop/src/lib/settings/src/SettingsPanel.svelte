@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/words'
   import {
     BackButton,
     drags,
@@ -259,8 +260,8 @@
     shortcuts.choose(preset)
   }
   const keyGroups = $derived.by(() => {
-    const needle = keyFilter.trim().toLowerCase()
-    const has = (text: string | null) => !!text && text.toLowerCase().includes(needle)
+    const needle = sought(keyFilter.trim())
+    const has = (text: string | null) => !!text && sought(text).includes(needle)
     return CATEGORIES.map((category) => ({
       id: category.id,
       label: category.label(),

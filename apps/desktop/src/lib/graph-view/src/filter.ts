@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/words'
 import { backtracksWildly } from '@orden/markdown/pattern-cost'
 import type { GraphNode } from '../../graph/src/api'
 import { composed } from '@orden/scan/search/composed'
@@ -52,7 +53,7 @@ export function graphFilter(query: Query): Keeps | null {
   }
 }
 const known = (parts: readonly (Keeps | null)[]): Keeps[] => parts.filter((one): one is Keeps => one !== null)
-const folded = (text: string, fold: boolean): string => (fold ? composed(text).toLowerCase() : composed(text))
+const folded = (text: string, fold: boolean): string => (fold ? sought(text) : composed(text))
 function compiled(source: string, fold: boolean): RegExp | null {
   try {
     return backtracksWildly(source, 'u') ? null : new RegExp(source, fold ? 'iu' : 'u')

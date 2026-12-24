@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/words'
   import Archive from 'lucide/dist/esm/icons/archive.mjs'
   import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
   import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
@@ -27,13 +28,13 @@
   const { rail = false, quiet = false }: { rail?: boolean; quiet?: boolean } = $props()
   let field = $state<HTMLInputElement>()
   function matches(one: ThreadHead, words: string[]): boolean {
-    const text = `${one.title} ${one.words} ${one.model}`.toLowerCase()
+    const text = sought(`${one.title} ${one.words} ${one.model}`)
     return words.every((word) => text.includes(word))
   }
   const opened = new SvelteSet<string>()
   const stateIn = (one: ThreadHead) => chat.states.get(one.id) ?? stateOf(one)
   const found = $derived.by(() => {
-    const words = chat.listQuery.toLowerCase().split(/\s+/).filter(Boolean)
+    const words = sought(chat.listQuery).split(/\s+/).filter(Boolean)
     return chat.heads.filter((one) => matches(one, words))
   })
   const openCode = $derived(opencodeOn())

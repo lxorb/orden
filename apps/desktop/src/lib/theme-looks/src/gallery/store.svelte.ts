@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/words'
 import { message } from '../../../ui-kit/src/api'
 import { log, Kept, stringList, invoke } from '../../../platform/src/api'
 import { isBuiltIn, theme, stamped } from '../../../theme/src/api'
@@ -16,10 +17,10 @@ export function unretired(look: Look): Look {
   return isRetired(look.theme.replace(/^file:/, '')) ? { ...look, theme: 'default', css: '' } : look
 }
 function matches(one: StoreTheme, needle: string): boolean {
-  return [one.name, one.author, one.description, ...one.tags].some((text) => text.toLowerCase().includes(needle))
+  return [one.name, one.author, one.description, ...one.tags].some((text) => sought(text).includes(needle))
 }
 export function arrange(themes: StoreTheme[], query: string, order: Order): StoreTheme[] {
-  const needle = query.trim().toLowerCase()
+  const needle = sought(query.trim())
   const shown = needle ? themes.filter((one) => matches(one, needle)) : [...themes]
   return shown.sort((a, b) =>
     order === 'name'

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/words'
   import { onMount } from 'svelte'
   import { localNumber } from '../../../platform/src/api'
   import type { ChatEntry, Hit } from '../shapes'
@@ -44,10 +45,10 @@
   let arranged = $state<'all' | 'priority'>('all')
   const here = $derived(host().here(store().list))
   const chats = $derived.by(() => {
-    const asked = chatsView.query.trim().toLowerCase()
+    const asked = sought(chatsView.query.trim())
     return [...here]
       .sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
-      .filter((one) => (one.name ?? '').toLowerCase().includes(asked))
+      .filter((one) => sought(one.name ?? '').includes(asked))
   })
   if (__AI__) startPriorities()
   const naming = $derived(chatsView.naming)

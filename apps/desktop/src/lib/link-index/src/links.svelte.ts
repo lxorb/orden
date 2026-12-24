@@ -27,6 +27,7 @@ import {
   withoutBlockIds,
   withoutCode,
 } from '@orden/markdown/links'
+import { sought } from '@orden/markdown/words'
 import { buildGraph, type NoteGraph } from '../../graph/src/api'
 import {
   shownName,
@@ -902,7 +903,7 @@ class Links {
     if (!written.length) return []
     const linked = new Set(this.backlinks(path).map((reference) => `${reference.path}\0${reference.line}`))
     const found = await Promise.all(written.map((one) => heldBy(root, one, MOST_MENTIONS)))
-    const needles = written.map(foldName)
+    const needles = written.map(sought)
     const seen: string[] = []
     return found
       .flat()
@@ -914,7 +915,7 @@ class Links {
       }))
       .filter((hit) => hit.path !== relative)
       .filter((hit) => !linked.has(`${hit.path}\0${hit.line}`))
-      .filter((hit) => needles.some((needle) => standsAlone(foldName(prose(hit.text)), needle)))
+      .filter((hit) => needles.some((needle) => standsAlone(sought(prose(hit.text)), needle)))
       .filter((hit) => {
         const key = `${hit.path}\0${hit.line}`
         if (seen.includes(key)) return false

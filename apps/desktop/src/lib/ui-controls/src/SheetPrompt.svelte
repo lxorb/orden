@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/words'
   import { prompt } from '../../ui-kit/src/api'
   import BottomSheet from './BottomSheet.svelte'
 
   let field = $state<HTMLInputElement | null>(null)
   const typing = $derived(prompt.mode === 'text' || prompt.mode === 'find')
-  const needle = $derived(prompt.value.trim().toLocaleLowerCase())
+  const needle = $derived(sought(prompt.value.trim()))
   const options = $derived(
     prompt.mode === 'find'
-      ? prompt.options.filter((one) => !needle || one.label.toLocaleLowerCase().includes(needle))
+      ? prompt.options.filter((one) => !needle || sought(one.label).includes(needle))
       : prompt.mode === 'choose'
         ? prompt.options
         : [],
