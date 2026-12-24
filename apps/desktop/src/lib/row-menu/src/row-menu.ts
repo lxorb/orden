@@ -15,7 +15,7 @@ import { moveTargets, type MoveTarget, movesInto, folderNote, nestedIn, entryAt 
 import { hiddenKinds, type KindName } from '../../gates/src/api'
 import { kindLabel, newKinds } from '../../new-here/src/api'
 import { MARKS } from '../../marks/src/api'
-import { DIVIDER, type MenuEntry, viewport } from '../../ui-kit/src/api'
+import { DIVIDER, type MenuEntry, trim, viewport } from '../../ui-kit/src/api'
 import { archiveEntry, iconEntries, searchAgainEntry, webDataEntry } from './api'
 import { folderOf, isMarkdownPath, isPicturePath, relativeTo, joinPath, within } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
@@ -25,59 +25,51 @@ import { workspace, howFor } from '../../workspace/src/api'
 export function rowMenu(entry: Entry): MenuEntry[] {
   const several = selectionMenu(entry)
   if (several) return several
+  const { path } = entry
   const own = folderNote(entry)
-  const holds = entry.is_dir || isMarkdownPath(entry.name)
-  const marked = own ?? entry
+  const writes = canWriteAt(path)
+  const holds = writes && hiddenKinds.offers('note') && (entry.is_dir || isMarkdownPath(entry.name))
   const inside = entry.is_dir && nestedIn(entry).length > 0
-  if (!canWriteAt(entry.path)) return readOnlyMenu(entry)
-  return [
+  return trim([
     ...openEntry(entry),
-    ...compareEntry(entry).flatMap((one) => [one, DIVIDER]),
-    ...(holds && hiddenKinds.offers('note')
+    ...compareEntry(entry),
+    DIVIDER,
+    ...(holds
       ? [
           {
             label: 'New note inside',
             icon: FilePlus,
-            run: () => void workspace.createInside(entry.path),
-            more: () => Promise.resolve(newFileRows(entry.path)),
+            run: () => void workspace.createInside(path),
+            more: () => Promise.resolve(newFileRows(path)),
           },
         ]
       : []),
     DIVIDER,
-    { label: 'Rename', icon: Pencil, run: () => workspace.startRenaming(entry.path) },
-    ...moveEntry(entry),
-    ...iconEntries(marked.path, entry.is_dir && !own),
+    ...(writes ? [{ label: 'Rename', icon: Pencil, run: () => workspace.startRenaming(path) }] : []),
+    ...(writes ? moveEntry(entry) : []),
+    ...iconEntries((own ?? entry).path, entry.is_dir && !own),
     ...wallpaperEntry(entry),
     ...webDataEntry(entry),
-    ...searchAgainEntry(entry.path),
-    ...archiveEntry(entry.path),
-    {
-      label: 'Duplicate',
-      icon: CopyPlus,
-      hint: shortcuts.hint('tree.duplicate'),
-      run: () => void workspace.duplicate(entry.path),
-    },
-    DIVIDER,
-    { label: 'Delete', icon: Trash, danger: true, run: () => void removeRow(entry, inside) },
-  ]
-}
-function readOnlyMenu(entry: Entry): MenuEntry[] {
-  return [
-    ...openEntry(entry),
-    ...compareEntry(entry).flatMap((one) => [one, DIVIDER]),
-    ...wallpaperEntry(entry),
-    ...webDataEntry(entry),
-    ...searchAgainEntry(entry.path),
-  ]
+    ...searchAgainEntry(path),
+    ...archiveEntry(path),
+    ...(writes
+      ? [
+          {
+            label: 'Duplicate',
+            icon: CopyPlus,
+            hint: shortcuts.hint('tree.duplicate'),
+            run: () => void workspace.duplicate(path),
+          },
+          DIVIDER,
+          { label: 'Delete', icon: Trash, danger: true, run: () => void removeRow(entry, inside) },
+        ]
+      : []),
+  ])
 }
 function openEntry(entry: Entry): MenuEntry[] {
   if (!viewport.touch || (entry.is_dir && !folderNote(entry))) return []
   return [
-    {
-      label: 'Open in new tab',
-      icon: AppWindow,
-      run: () => void workspace.openRow(entry.path, howFor('front')),
-    },
+    { label: 'Open in new tab', icon: AppWindow, run: () => void workspace.openRow(entry.path, howFor('front')) },
     DIVIDER,
   ]
 }
@@ -94,12 +86,11 @@ function wallpaperEntry(entry: Entry): MenuEntry[] {
 function selectionMenu(entry: Entry): MenuEntry[] | null {
   if (!workspace.isSelected(entry.path) || workspace.selection.length < 2) return null
   const paths = [...workspace.selection]
-  if (!paths.every((path) => canWriteAt(path))) {
-    return [{ label: 'Open all', icon: Files, run: () => void openAll(paths) }]
-  }
+  const open = { label: 'Open all', icon: Files, run: () => void openAll(paths) }
+  if (!paths.every((path) => canWriteAt(path))) return [open]
   const count = workspace.deletable(paths).length
   return [
-    { label: 'Open all', icon: Files, run: () => void openAll(paths) },
+    open,
     DIVIDER,
     ...(viewport.touch ? [{ label: 'Move', icon: FolderInput, run: () => void moveAllTo(paths) }] : []),
     ...archiveAll(paths),
@@ -163,10 +154,7 @@ async function moveInto(paths: string[], targets: MoveTarget[]) {
   if (into) await workspace.moveMany(paths, into)
 }
 async function removeRow(entry: Entry, inside: boolean) {
-  if (workspace.keepsArchived(entry.path)) {
-    await refuseDeleting([entry.path])
-    return
-  }
+  if (workspace.keepsArchived(entry.path)) return refuseDeleting([entry.path])
   if (inside) await removeAsking([entry.path])
   else if ((await chatsGoing([entry.path])) !== false) await workspace.remove(entry.path, entry.is_dir)
 }

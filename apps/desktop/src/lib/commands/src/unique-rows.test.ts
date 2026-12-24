@@ -8,9 +8,11 @@ describe('the palette’s commands', () => {
     for (const open of [false, true]) {
       workspace.changeSpaces(() => (open ? [{ id: 's', name: 'Space', root: '/space' }] : []))
       workspace.activeSpaceId = open ? 's' : null
-      const labels = appCommands().map((one) => one.label)
-      const twice = labels.filter((one, at) => labels.indexOf(one) !== at)
-      expect(twice, open ? 'with a space' : 'without').toEqual([])
+      for (const key of ['label', 'id'] as const) {
+        const names = appCommands().map((one) => one[key])
+        const twice = names.filter((one, at) => names.indexOf(one) !== at)
+        expect(twice, open ? 'with a space' : 'without').toEqual([])
+      }
     }
   })
 })

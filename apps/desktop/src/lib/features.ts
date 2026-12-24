@@ -338,7 +338,6 @@ export async function warmDoors(): Promise<void> {
     () => findBar(),
     () => searchPanel(),
     () => linksPanel(),
-    () => import('./native-menu/src/api').then((one) => one.appMenuRows()),
     () => readingSurface(),
     () => surfacesWarm().then((one) => one.warmSurfaces()),
     () => loadFind(),

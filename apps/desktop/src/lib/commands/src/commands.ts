@@ -3,7 +3,7 @@ import { copyNoteLink } from './link'
 import { type EditorView, insertAiBlock, keylessCommands, type SlashBlock } from '@orden/editor'
 import { reformatDocument } from '@orden/editor/reformat'
 import { account } from '../../accounts/src/api'
-import { busy, prompt, viewport, type MenuAction, DIVIDER, fullscreen } from '../../ui-kit/src/api'
+import { busy, prompt, viewport, type MenuAction, fullscreen } from '../../ui-kit/src/api'
 import { turnedOff, basesOn, hiddenKinds, type KindName, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { composerCommands } from './composer-commands'
 import { links } from '../../link-index/src/api'
@@ -14,7 +14,7 @@ import { moveTargets } from '../../tree/src/api'
 import { revealPanel, workspace, agentMarks } from '../../workspace/src/api'
 import { newSpace, shareSpace } from '../../spaces/src/api'
 import { canShare, canShareItem, canWriteAt, shareThisFile, lockAllEntry, protectEntries } from '../../sharing/src/api'
-import { archiveEntry } from '../../row-menu/src/api'
+import { archiveEntry, stackRow } from '../../row-menu/src/api'
 import { updates, ISSUES_URL, SOURCE_URL } from '../../updates/src/api'
 import { choosesFrame, modes } from '../../modes/src/api'
 import { type AppContext, BY_ID, fromEditor, shortcuts } from '../../shortcuts/src/api'
@@ -29,18 +29,16 @@ import { randomChoices } from './random-note'
 import { showFeedback } from '../../surfaces/src/api'
 import { commandRows, commandRowsLoaded, runCommand, settingsWindow } from '@orden/contracts'
 import { formerNames } from '../../new-here/src/api'
-import type { DialogAnswer, ExportRun, Reach } from '@orden/contracts'
+import type { DialogAnswer, Reach } from '@orden/contracts'
 
-const opened = async (path: 'custom_css_path' | 'snippets_path') => workspace.open(await invoke<string>(path))
-async function revealed(dir: 'log_dir' | 'theme_dir') {
-  const path = await invoke<string>(dir)
-  const { reveal } = await import('../../files-out/src/api')
-  await reveal(path)
+export interface Command extends MenuAction {
+  id: string
+  run: (answer?: DialogAnswer, reach?: Reach) => unknown
+  also?: readonly string[]
+  byHand?: boolean
+  ownWindow?: boolean
 }
-export function paletteCommands(view?: EditorView): Command[] {
-  const folded = new Set(commandRows('export', view).map((one) => one.id))
-  return appCommands(view).filter((one) => !folded.has(one.id))
-}
+type More = Partial<Command>
 const KEYLESS = new Map(
   [
     ...keylessCommands,
@@ -53,7 +51,7 @@ export const inFront = (view?: EditorView): AppContext => ({
   palette: () => undefined,
   fullscreen: () => void fullscreen.toggle(workspace.panes),
 })
-export function rowOf(id: string, context: AppContext, more: Partial<Command> = {}): Command {
+export function rowOf(id: string, context: AppContext, more: More = {}): Command {
   const entry = entryOf(id)
   if (!entry) throw new Error(`no command ${id}`)
   return {
@@ -67,137 +65,97 @@ export function rowOf(id: string, context: AppContext, more: Partial<Command> = 
     ...more,
   }
 }
-const keyed = (id: string, key: string, extra: Partial<Command> = {}, view?: EditorView): Command =>
-  rowOf(key, inFront(view), { id, ...extra })
+const act = (id: string, label: string, run: Command['run'], more: More = {}): Command => ({ id, label, run, ...more })
+const tells = (id: string, label: string, command: string, more?: More) =>
+  act(id, label, () => void runCommand(command), more)
+const keyed = (id: string, key: string, more: More = {}, view?: EditorView) =>
+  rowOf(key, inFront(view), { id, ...more })
+const apps = (...ids: string[]) => ids.map((id) => keyed(id, `app.${id}`))
 function toggled(id: string, key: string, on: string, view?: EditorView, off?: string): Command {
   const { checked, ...row } = keyed(id, key, {}, view)
   return { ...row, label: checked ? on : (off ?? row.label) }
 }
 export const sourceRow = (view?: EditorView) => toggled('source', 'app.source', 'Leave source mode', view)
-const commanded = (id: string, label: string, command: string, extra: Partial<Command> = {}): Command => ({
-  id,
-  label,
-  run: () => void runCommand(command),
-  ...extra,
-})
+export const plain = {
+  history: () =>
+    act('history', 'Version history', () => (settingsWindow().historyOpen = true), {
+      disabled: !workspace.active?.path || protection.locked(workspace.active.path),
+    }),
+  onTop: () => act('always-on-top', 'Always on top', () => modes.toggle('alwaysOnTop'), { checked: modes.alwaysOnTop }),
+  update: () => act('update', 'Check for updates', () => void updates.check(), { disabled: !isDesktop }),
+  news: () => act('whats-new', "What's new", () => void updates.showNews(), { also: ['changelog', 'release notes'] }),
+  report: () => act('report-issue', 'Report an issue', () => void openExternal(ISSUES_URL)),
+  source: () => act('source-code', 'Source code', () => void openExternal(SOURCE_URL)),
+}
+export function accountCommands(): Command[] {
+  if (account.unreached) return []
+  if (!account.user) return [act('signin', 'Sign in', () => (account.open = true))]
+  const { email } = account.user
+  return [act('signout', email ? `Sign out ${email}` : 'Sign out', () => void account.leave(), { byHand: true })]
+}
+const opened = async (path: 'custom_css_path' | 'snippets_path') => workspace.open(await invoke<string>(path))
+async function revealed(dir: 'log_dir' | 'theme_dir') {
+  const path = await invoke<string>(dir)
+  const { reveal } = await import('../../files-out/src/api')
+  await reveal(path)
+}
 function importCommands(): Command[] {
   const asked = (id: string) => () => {
     settingsWindow().show('import')
     void runCommand(id)
   }
   return [
-    commanded('import', 'Import files', 'import.show'),
-    { id: 'import-obsidian', label: 'Import from Obsidian', run: asked('import.obsidian') },
-    commanded('import-notion', 'Import from Notion', 'import.notion'),
-    ...(isDesktop ? [{ id: 'import-zen', label: 'Import from Zen', run: asked('import.zen') }] : []),
+    tells('import', 'Import files', 'import.show'),
+    act('import-obsidian', 'Import from Obsidian', asked('import.obsidian')),
+    tells('import-notion', 'Import from Notion', 'import.notion'),
+    ...(isDesktop ? [act('import-zen', 'Import from Zen', asked('import.zen'))] : []),
   ]
-}
-export interface Command extends MenuAction {
-  id: string
-  run: (answer?: DialogAnswer, reach?: Reach) => unknown
-  also?: readonly string[]
-  byHand?: boolean
-  ownWindow?: boolean
 }
 function agentRows(): Command[] {
-  if (!__AI__) return []
-  if (!agentMarks.heard) return []
-  return [
-    {
-      id: 'agents',
-      label: 'Agents',
-      run: () => {
-        revealPanel('ask')
-        void runCommand('ai.threads')
-      },
-    },
-    keyed('agents-stop', 'agents.stop', { ownWindow: true }),
-  ]
-}
-function protectCommands(): Command[] {
-  return [...protectEntries(workspace.active?.path), ...lockAllEntry()].map((row) => ({
-    ...row,
-    id: `protect.${row.id}`,
-    ownWindow: true,
-  }))
-}
-function archiveCommand(): Command[] {
-  return archiveEntry(workspace.active?.path).flatMap((entry) =>
-    entry === DIVIDER ? [] : [{ id: 'archive', label: entry.label, run: entry.run }],
-  )
+  if (!__AI__ || !agentMarks.heard) return []
+  const show = () => {
+    revealPanel('ask')
+    void runCommand('ai.threads')
+  }
+  return [act('agents', 'Agents', show), keyed('agents-stop', 'agents.stop', { ownWindow: true })]
 }
 function tabCommands(): Command[] {
-  const id = workspace.activeTabId ?? ''
   const tab = workspace.active
+  const id = tab?.id ?? ''
+  const path = tab?.path ?? null
   return [
-    keyed('close-right', 'app.close-right'),
-    keyed('close-all', 'app.close-all'),
-    keyed('deselect-tab', 'app.deselect-tab'),
-    keyed('deselect-all', 'app.deselect-all'),
-    keyed('duplicate-tab', 'app.duplicate-tab'),
-    {
-      id: 'rename',
-      label: 'Rename',
-      disabled: !tab || !workspace.canRenameFromTab(tab) || (tab.path !== null && !canWriteAt(tab.path)),
-      run: () => void tabOps().then((ops) => ops.renameFromTab(id)),
-    },
+    ...archiveEntry(path).flatMap((entry) => (entry ? [{ ...entry, id: 'archive' }] : [])),
+    ...[...protectEntries(path), ...lockAllEntry()].map((row) => ({
+      ...row,
+      id: `protect.${row.id}`,
+      ownWindow: true,
+    })),
+    ...apps('close-right', 'close-all', 'deselect-tab', 'deselect-all', 'duplicate-tab'),
+    act('rename', 'Rename', () => void tabOps().then((ops) => ops.renameFromTab(id)), {
+      disabled: !tab || !workspace.canRenameFromTab(tab) || (path !== null && !canWriteAt(path)),
+    }),
     ...(tab && workspace.shownSpaces.length > 1
-      ? [
-          {
-            id: 'move-to-space',
-            label: 'Move to space',
-            run: () => void tabToSpace().then((one) => one.askSpace([id])),
-          },
-        ]
+      ? [act('move-to-space', 'Move to space', () => void tabToSpace().then((one) => one.askSpace([id])))]
       : []),
   ]
 }
 function paneCommands(): Command[] {
   if (viewport.touch) return []
+  const saved = workspace.layouts.all
   return [
     keyed('split-right', 'pane.split-right'),
     keyed('split-down', 'pane.split-down'),
     keyed('move-tab-pane', 'pane.move-tab'),
     keyed('focus-pane', 'pane.focus-next'),
-    {
-      id: 'stack-tabs',
-      label: workspace.stacked() ? 'Unstack tabs' : 'Stack tabs',
-      checked: workspace.stacked(),
-      disabled: !workspace.canStack(),
-      run: () => workspace.toggleStacked(),
-    },
-    {
-      id: 'close-pane',
-      label: 'Close this pane',
-      disabled: workspace.panes.count < 2,
-      run: () => void workspace.closePane(),
-    },
-  ]
-}
-function layoutCommands(): Command[] {
-  if (viewport.touch) return []
-  const saved = workspace.layouts.all
-  return [
-    { id: 'save-layout', label: 'Save layout', run: () => void askForLayoutName() },
-    ...saved.map((one) => ({
-      id: `layout:${one.name}`,
-      label: `Layout: ${one.name}`,
-      run: () => void workspace.useLayout(one.name),
-    })),
-    {
-      id: 'delete-layout',
-      label: 'Delete a layout',
-      disabled: !saved.length,
-      run: () => void askWhichLayoutToDelete(),
-    },
+    { ...stackRow(workspace.panes.focusedId), id: 'stack-tabs' },
+    act('close-pane', 'Close this pane', () => void workspace.closePane(), { disabled: workspace.panes.count < 2 }),
+    act('save-layout', 'Save layout', () => void askForLayoutName()),
+    ...saved.map(({ name }) => act(`layout:${name}`, `Layout: ${name}`, () => void workspace.useLayout(name))),
+    act('delete-layout', 'Delete a layout', () => void askWhichLayoutToDelete(), { disabled: !saved.length }),
   ]
 }
 async function askForLayoutName() {
-  const name = await prompt.ask({
-    title: 'Name this layout',
-    placeholder: 'Reading',
-    confirmLabel: 'Save',
-  })
+  const name = await prompt.ask({ title: 'Name this layout', placeholder: 'Reading', confirmLabel: 'Save' })
   if (name) workspace.saveLayout(name)
 }
 async function askWhichLayoutToDelete() {
@@ -224,24 +182,11 @@ const WRITTEN = [
 ]
 const LINKED = ['format.link', 'paragraph.footnote', 'paragraph.toc', 'format.comment', 'paragraph.rule', 'page-break']
 const written = (ids: string[], view?: EditorView) => ids.map((id) => rowOf(id, inFront(view)))
-function pictures(view?: EditorView): Command[] {
-  return [
-    {
-      id: 'picture',
-      label: 'Picture',
-      disabled: !canInsertPicture(view),
-      run: () => void (view && insertPicture(view)),
-    },
-    {
-      id: 'photo',
-      label: 'Photo',
-      byHand: true,
-      disabled: !canTakePhoto(view),
-      run: () => void (view && takePhoto(view)),
-    },
-  ]
-}
-export const mediaCommands = (view?: EditorView): Command[] => [...pictures(view), ...commandRows('record', view)]
+export const mediaCommands = (view?: EditorView): Command[] => [
+  act('picture', 'Picture', () => void (view && insertPicture(view)), { disabled: !canInsertPicture(view) }),
+  act('photo', 'Photo', () => void (view && takePhoto(view)), { byHand: true, disabled: !canTakePhoto(view) }),
+  ...commandRows('record', view),
+]
 export const blockCommands = (view?: EditorView): Command[] => [
   ...written(WRITTEN, view),
   ...mediaCommands(view),
@@ -265,389 +210,187 @@ export function blockRows(): SlashBlock[] {
       ]
     })
 }
-function moveCommand(): Command | null {
+function moveCommand(): Command[] {
   const note = workspace.active
   const path = note?.path
-  if (!path || !canWriteAt(path)) return null
+  if (!path || !canWriteAt(path)) return []
   const targets = moveTargets({
     moving: path,
     tree: workspace.tree,
     spaces: workspace.shownSpaces,
     here: workspace.activeSpace?.root ?? null,
   }).filter((target) => canWriteAt(target.id))
-  if (!targets.length) return null
-  const moved = async (into: string) => {
+  if (!targets.length) return []
+  const moved = async () => {
+    const into = await prompt.find({ title: 'Move to', options: targets })
+    if (!into) return
     const space = workspace.spaces.find((one) => samePath(one.root, into))
-    if (space && space.id !== workspace.activeSpaceId) {
-      return tabToSpace().then((one) => one.toSpace([note.id], space.id))
-    }
-    await workspace.moveMany([path], into)
+    if (space && space.id !== workspace.activeSpaceId) await (await tabToSpace()).toSpace([note.id], space.id)
+    else await workspace.moveMany([path], into)
   }
-  return {
-    id: 'move-note',
-    label: 'Move this note',
-    run: () =>
-      void prompt.find({ title: 'Move to', options: [...targets] }).then((into) => (into ? moved(into) : undefined)),
-  }
-}
-const PLAIN = {
-  history: () => ({
-    label: 'Version history',
-    disabled: !workspace.active?.path || protection.locked(workspace.active.path),
-    run: () => (settingsWindow().historyOpen = true),
-  }),
-  'always-on-top': () => ({
-    label: 'Always on top',
-    checked: modes.alwaysOnTop,
-    run: () => modes.toggle('alwaysOnTop'),
-  }),
-  update: () => ({ label: 'Check for updates', disabled: !isDesktop, run: () => void updates.check() }),
-  'whats-new': () => ({
-    label: "What's new",
-    also: ['changelog', 'release notes'],
-    run: () => void updates.showNews(),
-  }),
-  'report-issue': () => ({ label: 'Report an issue', run: () => void openExternal(ISSUES_URL) }),
-  'source-code': () => ({ label: 'Source code', run: () => void openExternal(SOURCE_URL) }),
-} satisfies Record<string, () => Omit<Command, 'id'>>
-export const plainRow = (id: keyof typeof PLAIN, more: Partial<Command> = {}): Command => ({
-  id,
-  ...PLAIN[id](),
-  ...more,
-})
-export function accountCommands(): Command[] {
-  if (account.unreached) return []
-  if (!account.user) return [{ id: 'signin', label: 'Sign in', run: () => (account.open = true) }]
-  return [
-    {
-      id: 'signout',
-      label: account.user.email ? `Sign out ${account.user.email}` : 'Sign out',
-      byHand: true,
-      run: () => void account.leave(),
-    },
-  ]
+  return [act('move-note', 'Move this note', () => void moved())]
 }
 function spaceCommands(): Command[] {
   const space = workspace.activeSpace
   if (!space) return []
-  const moving = moveCommand()
+  const shown = workspace.shownSpaces
+  const path = workspace.active?.path
+  const exported: Command['run'] = (answer) =>
+    busy.doing(
+      'Exporting',
+      async () => {
+        await workspace.savingSettled()
+        const items = workspace.itemMeta.itemsOf(space.root)
+        await exportUnprotected(space, (at: string) => items[at] ?? null, answer)
+      },
+      'export-space',
+    )
   return [
-    ...(moving ? [moving] : []),
-    ...(workspace.shownSpaces.length > 1
-      ? workspace.shownSpaces.map((one) => ({
-          id: `space:${one.id}`,
-          label: `Space: ${one.name}`,
-          checked: one.id === space.id,
-          run: () => void workspace.showSpace(one.id),
-        }))
-      : []),
-    ...(canShare(space) ? [{ id: 'share', label: 'Share this space', run: () => shareSpace(space) }] : []),
+    ...moveCommand(),
+    ...(shown.length > 1 ? shown : []).map(({ id, name }) =>
+      act(`space:${id}`, `Space: ${name}`, () => void workspace.showSpace(id), { checked: id === space.id }),
+    ),
+    ...(canShare(space) ? [act('share', 'Share this space', () => shareSpace(space))] : []),
     ...(isDesktop && internal.routed?.('read_tree', { root: space.root })
-      ? [
-          {
-            id: 'export-space',
-            label: 'Export this space as Markdown and folders',
-            run: ((answer) =>
-              busy.doing(
-                'Exporting',
-                async () => {
-                  await workspace.savingSettled()
-                  const items = workspace.itemMeta.itemsOf(space.root)
-                  await exportUnprotected(space, (path: string) => items[path] ?? null, answer)
-                },
-                'export-space',
-              )) satisfies ExportRun,
-          },
-        ]
+      ? [act('export-space', 'Export this space as Markdown and folders', exported)]
       : []),
-    ...(canShareItem(workspace.active?.path)
-      ? [
-          {
-            id: 'share-note',
-            label: 'Share this note',
-            run: () => void shareThisFile(workspace.active?.path ?? ''),
-          },
-        ]
-      : []),
+    ...(path && canShareItem(path) ? [act('share-note', 'Share this note', () => void shareThisFile(path))] : []),
   ]
 }
 export function tidies(path: string | null): boolean {
   return path === null || isMarkdownPath(path)
 }
-export function appCommands(view?: EditorView): Command[] {
-  const unsaved = workspace.active && isUnsaved(workspace.active.note) ? workspace.active : null
+function makeCommands(view?: EditorView): Command[] {
   const space = workspace.activeSpace
-  const readOnly = space ? !canWriteAt(space.root) : false
-  return without([
-    ...(unsaved ? [{ id: 'save', label: 'Save', hint: shortcuts.saveHint, run: () => askPlace(unsaved.id) }] : []),
-    keyed('new', 'app.new'),
-    ...(todosOn() ? [keyed('quick-add', 'app.quick-add')] : []),
+  const more = { disabled: space ? !canWriteAt(space.root) : false }
+  const own = { ownWindow: true }
+  const unsaved = workspace.active && isUnsaved(workspace.active.note) ? workspace.active : null
+  return [
+    ...(unsaved ? [act('save', 'Save', () => askPlace(unsaved.id), { hint: shortcuts.saveHint })] : []),
+    ...apps('new', ...(todosOn() ? ['quick-add'] : [])),
     ...commandRows('send', view),
-    {
-      id: 'new-unique',
-      label: 'New unique note',
-      disabled: readOnly,
-      run: () => void workspace.createUniqueNote(),
-    },
-    {
-      id: 'new-canvas',
-      label: 'New canvas',
-      disabled: readOnly,
-      run: () => void workspace.createCanvas(),
-    },
-    {
-      id: 'new-pages',
-      label: 'New notebook',
-      also: formerNames('pages'),
-      disabled: readOnly,
-      run: () => void workspace.createPages(),
-    },
-    ...(basesOn() ? [commanded('new-database', 'New database', 'views.new-database', { disabled: readOnly })] : []),
-    commanded('new-from-template', 'New note from template', 'views.pick-template', {
-      disabled: readOnly,
-    }),
+    act('new-unique', 'New unique note', () => void workspace.createUniqueNote(), more),
+    act('new-canvas', 'New canvas', () => void workspace.createCanvas(), more),
+    act('new-pages', 'New notebook', () => void workspace.createPages(), { ...more, also: formerNames('pages') }),
+    ...(basesOn() ? [tells('new-database', 'New database', 'views.new-database', more)] : []),
+    tells('new-from-template', 'New note from template', 'views.pick-template', more),
     ...(viewport.touch
       ? []
       : [
-          {
-            id: 'new-web-note',
-            label: 'New web page',
+          act('new-web-note', 'New web page', () => void workspace.createWebsite(), {
+            ...more,
             also: formerNames('web'),
-            disabled: readOnly,
-            run: () => void workspace.createWebsite(),
-          },
-          { id: 'new-website', label: 'Open a website', run: () => workspace.openWebsite() },
+          }),
+          act('new-website', 'Open a website', () => workspace.openWebsite()),
         ]),
-    ...(hiddenKinds.offers('terminal')
-      ? [commanded('new-terminal', 'New terminal', 'terminal.new', { ownWindow: true })]
-      : []),
-    ...(hiddenKinds.offers('remote')
-      ? [commanded('new-remote', 'Remote', 'terminal.remote', { ownWindow: true })]
-      : []),
-    ...(!hiddenKinds.offers('online')
-      ? []
-      : [
-          commanded('new-online-terminal', 'New online terminal', 'terminal.online', {
-            ownWindow: true,
-          }),
-          commanded('start-online-machine', 'Start online machine', 'terminal.machine-start', {
-            ownWindow: true,
-          }),
-          commanded('stop-online-machine', 'Stop online machine', 'terminal.machine-stop', {
-            ownWindow: true,
-          }),
-        ]),
-    ...(links.websiteNotes
+    ...(hiddenKinds.offers('terminal') ? [tells('new-terminal', 'New terminal', 'terminal.new', own)] : []),
+    ...(hiddenKinds.offers('remote') ? [tells('new-remote', 'Remote', 'terminal.remote', own)] : []),
+    ...(hiddenKinds.offers('online')
       ? [
-          {
-            id: 'convert-website-notes',
-            label: 'Convert website notes',
-            disabled: readOnly,
-            run: () => void workspace.convertWebsites(),
-          },
+          tells('new-online-terminal', 'New online terminal', 'terminal.online', own),
+          tells('start-online-machine', 'Start online machine', 'terminal.machine-start', own),
+          tells('stop-online-machine', 'Stop online machine', 'terminal.machine-stop', own),
         ]
+      : []),
+    ...(links.websiteNotes
+      ? [act('convert-website-notes', 'Convert website notes', () => void workspace.convertWebsites(), more)]
       : []),
     keyed('random-note', 'app.random-note', { disabled: !randomChoices().length }),
     ...importCommands(),
-    commanded('convert-syntax', 'Convert syntax', 'import.convert-syntax', { disabled: readOnly }),
-    ...(canPrint ? [keyed('print', 'app.print')] : []),
-    keyed('close', 'app.close'),
-    ...archiveCommand(),
-    ...protectCommands(),
-    ...tabCommands(),
-    keyed('back', 'app.back'),
-    keyed('forward', 'app.forward'),
-    keyed('reopen', 'app.reopen'),
-    { id: 'space', label: 'New space', run: () => void newSpace() },
-    ...commandRows('web', view),
-    ...paneCommands(),
-    ...layoutCommands(),
-    keyed('new-window', 'app.new-window'),
-    keyed('close-window', 'app.close-window'),
-    keyed('new-private', 'app.new-private'),
-    keyed('web-history', 'web.history', {
-      label: 'Browsing history',
-      disabled: viewport.touch,
-      run: () => void runCommand('web.history'),
-    }),
-    {
-      id: 'undo-file',
-      label: workspace.undoLabel ?? 'Undo the last file change',
-      disabled: !workspace.undoLabel,
-      run: () => void workspace.undoFileAction(),
-    },
-    {
-      id: 'redo-file',
-      label: 'Redo the last file change',
-      disabled: !workspace.canRedo,
-      run: () => void workspace.redoFileAction(),
-    },
-    keyed('settings', 'app.settings'),
-    {
-      id: 'feedback',
-      label: 'Send feedback',
-      also: ['feedback', 'bug', 'report'],
-      run: showFeedback,
-    },
-    keyed('shortcuts', 'app.keys', { label: 'Shortcuts', also: ['keyboard shortcuts', 'keys'] }),
-    plainRow('history'),
-    ...commandRows('agent-undo', view),
-    ...agentRows(),
-    {
-      id: 'copy-uri',
-      label: 'Copy link to this note',
-      disabled: !workspace.active?.path,
-      run: () => void copyNoteLink(),
-    },
-    ...commandRows('export-picker', view),
-    ...commandRows('export', view),
-    ...spaceCommands(),
-    ...(__AI__ ? [{ id: 'llm', label: 'Connect an LLM to your notes', run: () => settingsWindow().show('llm') }] : []),
-    ...accountCommands(),
-    {
-      id: 'reformat',
-      label: 'Tidy up this note',
-      disabled: !view || view.state.readOnly || !tidies(workspace.active?.path ?? null),
-      run: () => view && reformatDocument(view),
-    },
-    ...blockCommands(view),
-    ...written(LINES, view),
+    tells('convert-syntax', 'Convert syntax', 'import.convert-syntax', more),
+  ]
+}
+function lookCommands(view?: EditorView): Command[] {
+  const mode = (
+    id: string,
+    key: 'punctuation' | 'numbers' | 'lineNumbers' | 'rtl' | 'equationNumbers',
+    on: string,
+    off: string,
+  ) => act(id, modes[key] ? on : off, () => modes.toggle(key, view))
+  const step = (id: string, label: string, key: 'width' | 'lineHeight', by: 1 | -1) =>
+    act(id, label, () => modes.step(key, by, view))
+  const turnFrame = async () => {
+    const restart = await modes.setFrame(modes.frame === 'system' ? 'orden' : 'system')
+    if (restart) (await import('../../settings/src/api')).settings.show('appearance')
+  }
+  return [
     toggled('reading', 'app.reading', 'Leave reading'),
     sourceRow(view),
     ...(viewport.touch ? [] : [toggled('full-window', 'app.fill-tab', 'Leave full window')]),
     toggled('fullscreen', 'app.fullscreen', 'Leave fullscreen'),
-    ...(isDesktop ? [plainRow('always-on-top')] : []),
-    {
-      id: 'punctuation',
-      label: modes.punctuation ? 'Use straight quotes' : 'Use curly quotes',
-      run: () => modes.toggle('punctuation', view),
-    },
-    {
-      id: 'numbers',
-      label: modes.numbers ? 'Stop numbering headings' : 'Number headings',
-      run: () => modes.toggle('numbers', view),
-    },
-    {
-      id: 'line-numbers',
-      label: modes.lineNumbers ? 'Hide code line numbers' : 'Show code line numbers',
-      run: () => modes.toggle('lineNumbers', view),
-    },
-    {
-      id: 'rtl',
-      label: modes.rtl ? 'Write left to right' : 'Write right to left',
-      run: () => modes.toggle('rtl', view),
-    },
-    {
-      id: 'equation-numbers',
-      label: modes.equationNumbers ? 'Stop numbering equations' : 'Number equations',
-      run: () => modes.toggle('equationNumbers', view),
-    },
-    { id: 'wider', label: 'Wider writing area', run: () => modes.step('width', 1, view) },
-    { id: 'narrower', label: 'Narrower writing area', run: () => modes.step('width', -1, view) },
-    { id: 'looser', label: 'Looser line spacing', run: () => modes.step('lineHeight', 1, view) },
-    { id: 'tighter', label: 'Tighter line spacing', run: () => modes.step('lineHeight', -1, view) },
-    keyed('zoom-in', 'app.zoom-in'),
-    keyed('zoom-out', 'app.zoom-out'),
-    keyed('zoom-reset', 'app.zoom-reset'),
-    ...(choosesFrame()
-      ? [
-          {
-            id: 'window-frame',
-            label: 'Window frame',
-            run: () =>
-              void modes.setFrame(modes.frame === 'system' ? 'orden' : 'system').then((restart) => {
-                if (restart) void import('../../settings/src/api').then((one) => one.settings.show('appearance'))
-              }),
-          },
-        ]
-      : []),
-    {
-      id: 'themes',
-      label: 'Switch theme',
-      run: () => void import('../../theme-looks/src/api').then((one) => one.pickTheme()),
-    },
-    ...theme.all.map((item) => ({
-      id: `theme:${item.id}`,
-      label: `Theme: ${item.name}`,
-      checked: item.id === theme.id,
-      run: () => theme.select(item.id),
-    })),
+    ...(isDesktop ? [plain.onTop()] : []),
+    mode('punctuation', 'punctuation', 'Use straight quotes', 'Use curly quotes'),
+    mode('numbers', 'numbers', 'Stop numbering headings', 'Number headings'),
+    mode('line-numbers', 'lineNumbers', 'Hide code line numbers', 'Show code line numbers'),
+    mode('rtl', 'rtl', 'Write left to right', 'Write right to left'),
+    mode('equation-numbers', 'equationNumbers', 'Stop numbering equations', 'Number equations'),
+    step('wider', 'Wider writing area', 'width', 1),
+    step('narrower', 'Narrower writing area', 'width', -1),
+    step('looser', 'Looser line spacing', 'lineHeight', 1),
+    step('tighter', 'Tighter line spacing', 'lineHeight', -1),
+    ...apps('zoom-in', 'zoom-out', 'zoom-reset'),
+    ...(choosesFrame() ? [act('window-frame', 'Window frame', () => void turnFrame())] : []),
+    act('themes', 'Switch theme', () => void import('../../theme-looks/src/api').then((one) => one.pickTheme())),
+    ...theme.all.map(({ id, name }) =>
+      act(`theme:${id}`, `Theme: ${name}`, () => theme.select(id), { checked: id === theme.id }),
+    ),
     ...commandRows('ai-accounts', view),
-    ...SCHEME_CHOICES.map((choice) => ({
-      id: `scheme:${choice}`,
-      label: `Mode: ${SCHEME_NAMES[choice]}`,
-      checked: choice === theme.shown,
-      disabled: !theme.offers(choice),
-      run: () => theme.setScheme(choice),
-    })),
-    ...(theme.accentIsTheme
-      ? []
-      : theme.accents.map((swatch) => ({
-          id: `accent:${swatch.id}`,
-          label: `Accent: ${swatch.name}`,
-          checked: swatch.id === theme.accent,
-          run: () => theme.setAccent(swatch.id),
-        }))),
+    ...SCHEME_CHOICES.map((choice) =>
+      act(`scheme:${choice}`, `Mode: ${SCHEME_NAMES[choice]}`, () => theme.setScheme(choice), {
+        checked: choice === theme.shown,
+        disabled: !theme.offers(choice),
+      }),
+    ),
+    ...(theme.accentIsTheme ? [] : theme.accents).map(({ id, name }) =>
+      act(`accent:${id}`, `Accent: ${name}`, () => theme.setAccent(id), { checked: id === theme.accent }),
+    ),
     ...(isDesktop
-      ? [
-          {
-            id: 'themes-folder',
-            label: 'Open themes folder',
-            run: () => void revealed('theme_dir').then(() => theme.reload()),
-          },
-        ]
+      ? [act('themes-folder', 'Open themes folder', () => void revealed('theme_dir').then(() => theme.reload()))]
       : []),
     ...(isNative
       ? [
-          { id: 'custom-css', label: 'Edit custom CSS', run: () => void opened('custom_css_path') },
-          { id: 'snippets', label: 'Edit snippets', run: () => void opened('snippets_path') },
+          act('custom-css', 'Edit custom CSS', () => void opened('custom_css_path')),
+          act('snippets', 'Edit snippets', () => void opened('snippets_path')),
         ]
       : []),
-    ...(isDesktop ? [{ id: 'logs', label: 'Open the log file', run: () => void revealed('log_dir') }] : []),
-    plainRow('update'),
-    plainRow('whats-new'),
-    plainRow('report-issue'),
-    plainRow('source-code'),
+  ]
+}
+function placeCommands(view?: EditorView): Command[] {
+  const { held } = workspace
+  return [
     toggled('sidebar', 'app.sidebar', 'Hide left sidebar', view, 'Show left sidebar'),
-    keyed('files', 'app.files'),
-    keyed('reveal', 'app.reveal'),
-    keyed('fold-list', 'app.fold-list'),
+    ...apps('files', 'reveal', 'fold-list'),
     keyed('outline-panel', 'app.outline'),
     keyed('search-space', 'app.search', {}, view),
     keyed('links-panel', 'app.links'),
     ...(__AI__ && !viewport.touch ? [keyed('ask-panel', 'app.ask')] : []),
-    ...(__AI__ ? [keyed('quick-question', 'app.quick-question')] : []),
+    ...(__AI__ ? apps('quick-question') : []),
     keyed('reload-app', 'app.reload'),
-    keyed('scratchpad', 'app.scratchpad'),
+    ...apps('scratchpad'),
     toggled('right-sidebar', 'app.right-sidebar', 'Hide right sidebar', view, 'Show right sidebar'),
-    {
-      id: 'hold-panel',
-      label: workspace.held ? 'Follow the open note' : 'Stay on this note',
-      checked: workspace.held,
-      disabled: workspace.holdablePanel === null,
-      run: () => workspace.holdPanel(workspace.held ? null : (workspace.panelTab?.id ?? null)),
-    },
-    keyed('graph', 'app.graph'),
-    ...(!passOn()
-      ? []
-      : [
-          keyed('pass', 'app.pass'),
-          commanded('pass-lock', 'Lock Pass', 'pass.lock'),
-          commanded('pass-new-login', 'New login', 'pass.new-login'),
-          commanded('pass-generate', 'Generate password', 'pass.generate'),
-        ]),
-    ...(todosOn() ? [keyed('todos', 'app.tasks')] : []),
-    ...(timeOn()
-      ? [keyed('time-tab', 'time.tab'), keyed('time-start', 'time.start'), keyed('time-stop', 'time.stop')]
+    act(
+      'hold-panel',
+      held ? 'Follow the open note' : 'Stay on this note',
+      () => workspace.holdPanel(held ? null : (workspace.panelTab?.id ?? null)),
+      { checked: held, disabled: workspace.holdablePanel === null },
+    ),
+    ...apps('graph'),
+    ...(passOn()
+      ? [
+          ...apps('pass'),
+          tells('pass-lock', 'Lock Pass', 'pass.lock'),
+          tells('pass-new-login', 'New login', 'pass.new-login'),
+          tells('pass-generate', 'Generate password', 'pass.generate'),
+        ]
       : []),
-    keyed('region-next', 'app.region-next'),
-    keyed('region-previous', 'app.region-previous'),
+    ...(todosOn() ? [keyed('todos', 'app.tasks')] : []),
+    ...(timeOn() ? ['tab', 'start', 'stop'] : []).map((one) => keyed(`time-${one}`, `time.${one}`)),
+    ...apps('region-next', 'region-previous'),
     keyed('spaces', 'space.switcher'),
-    keyed('tab-overview', 'app.tab-overview'),
+    ...apps('tab-overview'),
     keyed('space-next', 'space.next'),
     keyed('space-previous', 'space.previous'),
-    ...composerCommands(view),
-  ])
+  ]
 }
 const MAKES: Record<string, KindName> = {
   new: 'note',
@@ -662,11 +405,61 @@ const MAKES: Record<string, KindName> = {
   'new-online-terminal': 'online',
   'new-private': 'private',
 }
-function without(rows: Command[]): Command[] {
-  return rows.filter((row) => {
-    const kind = MAKES[row.id]
+export function appCommands(view?: EditorView): Command[] {
+  const rows = [
+    ...makeCommands(view),
+    ...apps(...(canPrint ? ['print'] : []), 'close'),
+    ...tabCommands(),
+    ...apps('back', 'forward', 'reopen'),
+    act('space', 'New space', () => void newSpace()),
+    ...commandRows('web', view),
+    ...paneCommands(),
+    ...apps('new-window', 'close-window', 'new-private'),
+    keyed('web-history', 'web.history', {
+      label: 'Browsing history',
+      disabled: viewport.touch,
+      run: () => void runCommand('web.history'),
+    }),
+    act('undo-file', workspace.undoLabel ?? 'Undo the last file change', () => void workspace.undoFileAction(), {
+      disabled: !workspace.undoLabel,
+    }),
+    act('redo-file', 'Redo the last file change', () => void workspace.redoFileAction(), {
+      disabled: !workspace.canRedo,
+    }),
+    ...apps('settings'),
+    act('feedback', 'Send feedback', showFeedback, { also: ['feedback', 'bug', 'report'] }),
+    keyed('shortcuts', 'app.keys', { label: 'Shortcuts', also: ['keyboard shortcuts', 'keys'] }),
+    plain.history(),
+    ...commandRows('agent-undo', view),
+    ...agentRows(),
+    act('copy-uri', 'Copy link to this note', () => void copyNoteLink(), { disabled: !workspace.active?.path }),
+    ...commandRows('export-picker', view),
+    ...commandRows('export', view),
+    ...spaceCommands(),
+    ...(__AI__ ? [act('llm', 'Connect an LLM to your notes', () => settingsWindow().show('llm'))] : []),
+    ...accountCommands(),
+    act('reformat', 'Tidy up this note', () => view && reformatDocument(view), {
+      disabled: !view || view.state.readOnly || !tidies(workspace.active?.path ?? null),
+    }),
+    ...blockCommands(view),
+    ...written(LINES, view),
+    ...lookCommands(view),
+    ...(isDesktop ? [act('logs', 'Open the log file', () => void revealed('log_dir'))] : []),
+    plain.update(),
+    plain.news(),
+    plain.report(),
+    plain.source(),
+    ...placeCommands(view),
+    ...composerCommands(view),
+  ]
+  return rows.filter(({ id }) => {
+    const kind = MAKES[id]
     return !kind || !turnedOff(kind)
   })
+}
+export function paletteCommands(view?: EditorView): Command[] {
+  const folded = new Set(commandRows('export', view).map((one) => one.id))
+  return appCommands(view).filter((one) => !folded.has(one.id))
 }
 export async function runRow(id: string): Promise<boolean> {
   await commandRowsLoaded()

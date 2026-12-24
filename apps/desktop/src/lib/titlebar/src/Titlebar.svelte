@@ -1,10 +1,18 @@
 <script lang="ts">
   import { chrome } from '../../theme/src/api'
-  import { BackButton, keepFocus, SearchButton, UnsavedDot, viewport, Door, held } from '../../ui-kit/src/api'
+  import {
+    BackButton,
+    fullscreen,
+    keepFocus,
+    SearchButton,
+    UnsavedDot,
+    viewport,
+    Door,
+    held,
+  } from '../../ui-kit/src/api'
   import { modes } from '../../modes/src/api'
   import SidebarToggle from './SidebarToggle.svelte'
-  import { FileMark } from '../../marks/src/api'
-  import { TabMark } from '../../marks/src/api'
+  import { FileMark, TabMark } from '../../marks/src/api'
   import { askPlace } from '../../save-place/src/api'
   import { isDraft } from '../../documents/src/api'
   import { TopStrips } from '../../pane-tree/src/api'
@@ -62,7 +70,6 @@
       .then((one) => one.showNoteMore(from, phone ? { count: tabCount, show: () => (grid = true) } : null))
   }
   const shape = new WindowState()
-  const maximized = $derived(shape.maximized)
   const mac = isDesktop && platform() === 'macos'
   const lights = $derived(mac && !shape.fullscreen)
   $effect(() => {
@@ -73,6 +80,7 @@
   const cornered = $derived(lights && !(workspace.panel && !viewport.drawer))
   const bare = $derived(!(isDesktop && !mac && modes.worn === 'orden'))
   $effect(() => (isDesktop ? shape.follow(currentWindow) : undefined))
+  $effect(() => fullscreen.windowIs(shape.fullscreen))
   const only = $derived(workspace.panes.count === 1 || workspace.panes.fills ? workspace.panes.focused : null)
   const strips = $derived(only ?? topRow(workspace.panes.frame))
   let wide = $state(0)
@@ -96,13 +104,8 @@
     const path = showing?.path
     if (path) void import('../../sharing/src/api').then((one) => one.shareThisFile(path))
   }
-  async function minimize() {
-    if (isDesktop) await (await currentWindow()).minimize()
-  }
-  async function toggleMaximize() {
-    if (!isDesktop) return
-    await shape.toggle(await currentWindow())
-  }
+  const minimize = async () => (await currentWindow()).minimize()
+  const toggleMaximize = async () => shape.toggle(await currentWindow())
 </script>
 
 {#snippet searchGlyph()}
@@ -134,39 +137,33 @@
 {/snippet}
 
 {#snippet rightToggle()}
-  {#if viewport.touch}
-    {#if workspace.right.length}
-      <SidebarToggle side="right" />
-    {/if}
-  {:else}
+  {#if !viewport.touch || workspace.right.length}
     <SidebarToggle side="right" />
   {/if}
 {/snippet}
 
 {#snippet windowButtons()}
-  {#if isDesktop && !mac}
-    {#if modes.worn === 'orden'}
-      <div class="controls" data-overview-keeps>
-        <button onclick={minimize} aria-label="Minimize">
-          <svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg>
-        </button>
-        <button onclick={toggleMaximize} aria-label={maximized ? 'Restore' : 'Maximize'}>
-          {#if maximized}
-            <svg viewBox="0 0 10 10"><path d="M2.5 0.5h7v7M0.5 2.5h7v7h-7z" /></svg>
-          {:else}
-            <svg viewBox="0 0 10 10"><path d="M0.5 0.5h9v9h-9z" /></svg>
-          {/if}
-        </button>
-        <button
-          class="close"
-          onclick={closeWindow}
-          {@attach shortcuts.tip('Close', 'app.close-window')}
-          aria-label="Close"
-        >
-          <svg viewBox="0 0 10 10"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" /></svg>
-        </button>
-      </div>
-    {/if}
+  {#if !bare}
+    <div class="controls" data-overview-keeps>
+      <button onclick={minimize} aria-label="Minimize">
+        <svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg>
+      </button>
+      <button onclick={toggleMaximize} aria-label={shape.maximized ? 'Restore' : 'Maximize'}>
+        {#if shape.maximized}
+          <svg viewBox="0 0 10 10"><path d="M2.5 0.5h7v7M0.5 2.5h7v7h-7z" /></svg>
+        {:else}
+          <svg viewBox="0 0 10 10"><path d="M0.5 0.5h9v9h-9z" /></svg>
+        {/if}
+      </button>
+      <button
+        class="close"
+        onclick={closeWindow}
+        {@attach shortcuts.tip('Close', 'app.close-window')}
+        aria-label="Close"
+      >
+        <svg viewBox="0 0 10 10"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" /></svg>
+      </button>
+    </div>
   {/if}
 {/snippet}
 

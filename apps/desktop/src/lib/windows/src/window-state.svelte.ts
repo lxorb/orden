@@ -4,7 +4,7 @@ export interface Resizable {
   toggleMaximize(): Promise<void>
   onResized(handler: () => void): Promise<() => void>
 }
-export const FULL_SCREEN_TURNED = 'orden-full-screen'
+const FULL_SCREEN_TURNED = 'orden-full-screen'
 export class WindowState {
   maximized = $state(false)
   fullscreen = $state(false)

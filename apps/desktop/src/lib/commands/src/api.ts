@@ -7,10 +7,11 @@ export {
   inFront,
   mediaCommands,
   paletteCommands,
-  plainRow,
+  plain,
   rowOf,
   runRow,
   sourceRow,
 } from './commands'
-export { composerEntries } from './composer-commands'
+export { composerCommands } from './composer-commands'
 export { openRandomNote } from './random-note'
+export { highlightRows } from './highlight-rows'

@@ -44,7 +44,6 @@ export interface NativeSubmenu {
   text: string
   enabled: boolean
   items: NativeEntry[]
-  role?: 'window' | 'help'
 }
 interface NativeSystem {
   kind: 'system'
@@ -58,12 +57,10 @@ interface NativeRule {
 }
 export type NativeEntry = NativeItem | NativeSubmenu | NativeSystem | NativeRule
 export interface MenuBarSources {
+  prefix: string
   groups: MenuGroup[]
-  file: { opening: MenuRow[]; closing: MenuRow[] }
-  settings: MenuAction | null
+  settings: MenuAction
   windowRows: MenuAction[]
-  helpRows: MenuAction[]
-  viewRows: MenuAction[]
   keyFor(command: string): string | null
   isWindowCommand(command: string): boolean
 }
@@ -82,17 +79,9 @@ const STAND_INS: Record<string, StandIn> = {
   'edit.select-all': 'selectAll',
 }
 const SYSTEM_ACCELERATORS = ['Cmd+Q', 'Cmd+H', 'Cmd+Alt+H', 'Cmd+M', 'Cmd+X', 'Cmd+C', 'Cmd+V']
+const PLAIN_KEYS = new Set(['Enter', 'Tab', 'Backspace', 'Delete', 'Escape', 'Home', 'End', 'PageUp', 'PageDown'])
 const NAMED_KEYS: Record<string, string> = {
-  Enter: 'Enter',
-  Tab: 'Tab',
   ' ': 'Space',
-  Backspace: 'Backspace',
-  Delete: 'Delete',
-  Escape: 'Escape',
-  Home: 'Home',
-  End: 'End',
-  PageUp: 'PageUp',
-  PageDown: 'PageDown',
   ArrowUp: 'Up',
   ArrowDown: 'Down',
   ArrowLeft: 'Left',
@@ -101,7 +90,7 @@ const NAMED_KEYS: Record<string, string> = {
 const PUNCTUATION = new Set(['-', '=', '[', ']', '\\', ';', "'", ',', '.', '/', '`'])
 function acceleratorKey(key: string): string | null {
   if (/^[a-z]$/.test(key)) return key.toUpperCase()
-  if (/^\d$/.test(key) || PUNCTUATION.has(key) || isFunctionKey(key)) return key
+  if (/^\d$/.test(key) || PUNCTUATION.has(key) || PLAIN_KEYS.has(key) || isFunctionKey(key)) return key
   return NAMED_KEYS[key] ?? null
 }
 export function toAccelerator(key: string): string | null {
@@ -111,40 +100,27 @@ export function toAccelerator(key: string): string | null {
   if (!named) return null
   if (!mayBeCommand({ key: named, ctrlKey: combination.ctrl, altKey: combination.alt, metaKey: combination.meta }))
     return null
-  const parts: string[] = []
-  if (combination.meta) parts.push('Cmd')
-  if (combination.ctrl) parts.push('Ctrl')
-  if (combination.alt) parts.push('Alt')
-  if (combination.shift) parts.push('Shift')
-  parts.push(named)
-  return parts.join('+')
+  const { meta, ctrl, alt, shift } = combination
+  return [meta && 'Cmd', ctrl && 'Ctrl', alt && 'Alt', shift && 'Shift', named].filter(Boolean).join('+')
 }
 const LET_PASS_WITHIN = 1000
+export interface Keypress {
+  key: string
+  code?: string | undefined
+  ctrlKey: boolean
+  metaKey: boolean
+  altKey: boolean
+  shiftKey: boolean
+}
 export interface SeenKey {
-  event: {
-    key: string
-    code?: string | undefined
-    ctrlKey: boolean
-    metaKey: boolean
-    altKey: boolean
-    shiftKey: boolean
-    defaultPrevented: boolean
-  }
+  event: Keypress & { defaultPrevented: boolean }
   at: number
 }
 export type KeyboardAt = 'note' | 'page' | 'away'
 export function keyRuns(anywhere: boolean, at: KeyboardAt): boolean {
   return anywhere || at === 'note'
 }
-export interface Keypress {
-  key: string
-  code: string
-  ctrlKey: boolean
-  metaKey: boolean
-  altKey: boolean
-  shiftKey: boolean
-}
-export function keystrokeOf(text: string): Keypress | null {
+export function keystrokeOf(text: string): (Keypress & { code: string }) | null {
   const combination = parseCombination(text, 'mac')
   if (!combination) return null
   const { key } = combination
@@ -169,7 +145,6 @@ export function standInWay(key: string | null, seen: SeenKey | null, now: number
   if (key && seenNow(key, seen, now)) return seen.event.defaultPrevented ? 'done' : 'native'
   return key && !away ? 'keystroke' : 'native'
 }
-const FINDING = ['edit.find', 'edit.replace', 'edit.find-next', 'edit.find-previous']
 const SMALL = new Set(
   'a an the and but for nor or so yet as at by from in into of off on onto out per to up via with'.split(' '),
 )
@@ -215,9 +190,23 @@ export function chordFor(keyFor: (command: string) => string | null, command: st
 export function describeMenuBar(sources: MenuBarSources): MenuBar {
   const runs = new Map<string, () => void>()
   const claim = claimer()
-  const system = (id: string, item: SystemItem, text: string): NativeSystem => ({ kind: 'system', id, item, text })
-  const rule = (id: string): NativeRule => ({ kind: 'rule', id })
-  const item = (row: MenuAction, id: string): NativeItem => {
+  const named = (id: string) => sources.prefix + id
+  const system = (id: string, item: SystemItem, text: string): NativeSystem => ({
+    kind: 'system',
+    id: named(id),
+    item,
+    text,
+  })
+  const rule = (id: string): NativeRule => ({ kind: 'rule', id: named(id) })
+  const submenu = (id: string, label: string, items: NativeEntry[], enabled = true): NativeSubmenu => ({
+    kind: 'submenu',
+    id: named(id),
+    text: titled(label),
+    enabled,
+    items,
+  })
+  const item = (row: MenuAction, at: string): NativeItem => {
+    const id = named(at)
     const key = row.command ? chordFor((one) => sources.keyFor(one), row.command) : null
     const accelerator = claim(key ? toAccelerator(key) : null)
     const standIn = row.command ? STAND_INS[row.command] : undefined
@@ -241,87 +230,36 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
     tidy(rows).map((row, index): NativeEntry => {
       if (row === DIVIDER) return rule(`${parent}.${index}`)
       const id = `${parent}.${row.label}`
-      const text = titled(row.label)
-      if (isSubmenu(row)) {
-        return { kind: 'submenu', id, text, enabled: !row.disabled, items: entries(row.rows, id) }
-      }
+      if (isSubmenu(row)) return submenu(id, row.label, entries(row.rows, id), !row.disabled)
       const its = row.command ? SYSTEM_COMMANDS[row.command] : undefined
-      return its ? system(id, its, text) : item(row, id)
+      return its ? system(id, its, titled(row.label)) : item(row, id)
     })
-  const { settings } = sources
-  const app: NativeSubmenu = {
-    kind: 'submenu',
-    id: 'orden',
-    text: 'Orden',
-    enabled: true,
-    items: [
-      system('orden.about', 'About', 'About Orden'),
-      rule('orden.rule-1'),
-      ...(settings ? [item({ ...settings, asks: true }, 'orden.settings')] : []),
-      rule('orden.rule-2'),
-      system('orden.services', 'Services', 'Services'),
-      rule('orden.rule-3'),
-      system('orden.hide', 'Hide', 'Hide Orden'),
-      system('orden.hide-others', 'HideOthers', 'Hide Others'),
-      system('orden.show-all', 'ShowAll', 'Show All'),
-      rule('orden.rule-4'),
-      system('orden.quit', 'Quit', 'Quit Orden'),
-    ],
-  }
-  const fileRows = (rows: MenuRow[]): MenuRow[] => [
-    ...sources.file.opening,
-    DIVIDER,
-    ...rows,
-    DIVIDER,
-    ...sources.file.closing,
-  ]
-  const editRows = (rows: MenuRow[]): MenuRow[] => {
-    const finding = rows.filter(
-      (row): row is MenuAction => row !== DIVIDER && !isSubmenu(row) && FINDING.includes(row.command ?? ''),
-    )
-    const first = finding[0]
-    if (!first) return rows
-    const rest = rows.filter((row) => !finding.includes(row as MenuAction))
-    rest.splice(rows.indexOf(first), 0, { label: 'Find', rows: finding })
-    return rest
-  }
-  const rowsOf = (group: MenuGroup): MenuRow[] => {
-    if (group.id === 'file') return fileRows(group.rows)
-    if (group.id === 'edit') return editRows(group.rows)
-    if (group.id === 'help' && sources.helpRows.length) {
-      return [...sources.helpRows, DIVIDER, ...group.rows]
-    }
-    if (group.id === 'view' && sources.viewRows.length) {
-      return [...group.rows, DIVIDER, ...sources.viewRows]
-    }
-    return group.rows
-  }
-  const own = sources.groups.map((group): NativeSubmenu => ({
-    kind: 'submenu',
-    id: group.id,
-    text: titled(group.label),
-    enabled: true,
-    items: entries(rowsOf(group), group.id),
-    ...(group.id === 'help' ? { role: 'help' as const } : {}),
-  }))
-  const window: NativeSubmenu = {
-    kind: 'submenu',
-    id: 'window',
-    text: 'Window',
-    enabled: true,
-    role: 'window',
-    items: [
-      system('window.minimize', 'Minimize', 'Minimize'),
-      system('window.zoom', 'Maximize', 'Zoom'),
-      rule('window.rule-1'),
-      ...sources.windowRows.map((row) => item(row, `window.${row.label}`)),
-      rule('window.rule-2'),
-      system('window.front', 'BringAllToFront', 'Bring All to Front'),
-    ],
-  }
-  const help = own.findIndex((one) => one.id === 'help')
-  const at = help < 0 ? own.length : help
-  return { entries: [app, ...own.slice(0, at), window, ...own.slice(at)], runs }
+  const app = submenu('orden', 'Orden', [
+    system('orden.about', 'About', 'About Orden'),
+    rule('orden.rule-1'),
+    item({ ...sources.settings, asks: true }, 'orden.settings'),
+    rule('orden.rule-2'),
+    system('orden.services', 'Services', 'Services'),
+    rule('orden.rule-3'),
+    system('orden.hide', 'Hide', 'Hide Orden'),
+    system('orden.hide-others', 'HideOthers', 'Hide Others'),
+    system('orden.show-all', 'ShowAll', 'Show All'),
+    rule('orden.rule-4'),
+    system('orden.quit', 'Quit', 'Quit Orden'),
+  ])
+  const window = submenu('window', 'Window', [
+    system('window.minimize', 'Minimize', 'Minimize'),
+    system('window.zoom', 'Maximize', 'Zoom'),
+    rule('window.rule-1'),
+    ...sources.windowRows.map((row) => item(row, `window.${row.label}`)),
+    rule('window.rule-2'),
+    system('window.front', 'BringAllToFront', 'Bring All to Front'),
+  ])
+  const own = sources.groups.flatMap(({ id, label, rows }) => {
+    const menu = submenu(id, label, entries(rows, id))
+    return id === 'help' ? [window, menu] : [menu]
+  })
+  return { entries: [app, ...own], runs }
 }
 interface Change {
   id: string

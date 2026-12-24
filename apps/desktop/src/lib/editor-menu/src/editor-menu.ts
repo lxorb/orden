@@ -13,7 +13,6 @@ import AudioLines from 'lucide/dist/esm/icons/audio-lines.mjs'
 import Bold from 'lucide/dist/esm/icons/bold.mjs'
 import ChevronsDownUp from 'lucide/dist/esm/icons/chevrons-down-up.mjs'
 import ChevronsUpDown from 'lucide/dist/esm/icons/chevrons-up-down.mjs'
-import ClipboardPaste from 'lucide/dist/esm/icons/clipboard-paste.mjs'
 import Code from 'lucide/dist/esm/icons/code.mjs'
 import Columns2 from 'lucide/dist/esm/icons/columns-2.mjs'
 import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
@@ -34,7 +33,6 @@ import Pilcrow from 'lucide/dist/esm/icons/pilcrow.mjs'
 import Quote from 'lucide/dist/esm/icons/quote.mjs'
 import RemoveFormatting from 'lucide/dist/esm/icons/remove-formatting.mjs'
 import Repeat2 from 'lucide/dist/esm/icons/repeat-2.mjs'
-import Scissors from 'lucide/dist/esm/icons/scissors.mjs'
 import Send from 'lucide/dist/esm/icons/send.mjs'
 import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
 import SquareCode from 'lucide/dist/esm/icons/square-code.mjs'
@@ -62,11 +60,9 @@ import {
   editableCellAt,
   pasteHere,
   pasteIntoCell,
-  runHere,
   type StateCommand,
   type TableIcon,
   setCalloutSign,
-  toggleHighlight,
   type Transaction,
 } from '@orden/editor'
 import {
@@ -90,12 +86,12 @@ import {
   turnBlocksInto,
 } from '@orden/editor/menu'
 import { type CommandPlace, commandRows } from '@orden/contracts'
-import { HIGHLIGHT_COLOURS } from '@orden/markdown/highlights'
-import { copyPicture, copySelection, copyText, cutSelection } from '../../ui-controls/src/api'
+import { copyPicture, copyText } from '../../ui-controls/src/api'
 import { countText } from '../../documents/src/api'
 import { linkTo } from '../../link-format/src/api'
-import { composerEntries, inFront, rowOf, sourceRow } from '../../commands/src/api'
-import { DIVIDER, type MenuAction, type MenuEntry, menu, viewport } from '../../ui-kit/src/api'
+import { composerCommands, highlightRows, inFront, rowOf, sourceRow } from '../../commands/src/api'
+import { clipboardRows } from '../../context-menu/src/api'
+import { DIVIDER, type MenuEntry, type MenuItem, menu, viewport } from '../../ui-kit/src/api'
 import { modes } from '../../modes/src/api'
 import { openOutside, webHref, workspace } from '../../workspace/src/api'
 import { isMarkdownPath, noteName, relativeTo } from '../../platform/src/api'
@@ -121,29 +117,17 @@ function runCommand(view: EditorView | undefined, command: StateCommand) {
   command({ state: view.state, dispatch: (transaction: Transaction) => view.dispatch(transaction) })
   view.focus()
 }
-function blockName(kind: BlockKind): string {
-  switch (kind) {
-    case 'heading':
-      return 'Heading'
-    case 'paragraph':
-      return 'Paragraph'
-    case 'list':
-      return 'List item'
-    case 'quote':
-      return 'Quote'
-    case 'code':
-      return 'Code block'
-    case 'table':
-      return 'Table'
-    case 'math':
-      return 'Equation'
-    case 'front-matter':
-      return 'Front matter'
-    case 'rule':
-      return 'Horizontal rule'
-    case 'block':
-      return 'Block'
-  }
+const BLOCK_NAMES: Record<BlockKind, string> = {
+  heading: 'Heading',
+  paragraph: 'Paragraph',
+  list: 'List item',
+  quote: 'Quote',
+  code: 'Code block',
+  table: 'Table',
+  math: 'Equation',
+  'front-matter': 'Front matter',
+  rule: 'Horizontal rule',
+  block: 'Block',
 }
 export const blockLinkName = (path: string | null | undefined): string | null =>
   path && isMarkdownPath(path) ? noteName(path) : null
@@ -151,20 +135,12 @@ function blockEntries(view: EditorView | undefined, at: number | null, path: str
   if (!view || at === null || view.state.readOnly) return []
   const spans = blocksFor(view, at)
   if (!spans.length) return []
-  const words = countText(spans.map((span) => view.state.doc.sliceString(span.from, span.to)).join('\n')).words
+  const { words } = countText(spans.map((span) => view.state.doc.sliceString(span.from, span.to)).join('\n'))
   const name = blockLinkName(path)
-  const first = spans[0]
+  const said = spans.length > 1 ? `${spans.length} blocks` : BLOCK_NAMES[spans[0]?.kind ?? 'block']
   return [
     DIVIDER,
-    {
-      label:
-        spans.length > 1
-          ? `${spans.length} blocks, ${words} words`
-          : `${blockName(first?.kind ?? 'block')}, ${words} words`,
-      icon: Pilcrow,
-      disabled: true,
-      run: () => undefined,
-    },
+    { label: `${said}, ${words} words`, icon: Pilcrow, disabled: true, run: () => undefined },
     { label: 'Turn into', icon: Repeat2, run: () => void turnInto(view, at) },
     DIVIDER,
     { label: 'Indent', icon: IndentIncrease, run: () => indentBlocks(view, at) },
@@ -202,40 +178,33 @@ function blockEntries(view: EditorView | undefined, at: number | null, path: str
 function calloutEntries(view: EditorView): MenuEntry[] {
   const sign = calloutSign(view.state)
   if (sign === null) return []
+  const turn = (label: string, icon: IconNode, checked: boolean, to: '+' | '-'): MenuEntry => ({
+    label,
+    icon,
+    checked,
+    run: () => runCommand(view, setCalloutSign(to)),
+  })
   return [
     DIVIDER,
-    {
-      label: 'Foldable',
-      icon: ChevronsUpDown,
-      checked: sign !== '',
-      run: () => runCommand(view, setCalloutSign('+')),
-    },
-    {
-      label: 'Starts folded',
-      icon: ChevronsDownUp,
-      checked: sign === '-',
-      run: () => runCommand(view, setCalloutSign('-')),
-    },
+    turn('Foldable', ChevronsUpDown, sign !== '', '+'),
+    turn('Starts folded', ChevronsDownUp, sign === '-', '-'),
   ]
 }
-const SHAPES: readonly { shape: BlockShape; label: () => string }[] = [
-  { shape: 'heading1', label: () => 'Heading 1' },
-  { shape: 'heading2', label: () => 'Heading 2' },
-  { shape: 'heading3', label: () => 'Heading 3' },
-  { shape: 'paragraph', label: () => 'Paragraph' },
-  { shape: 'bullet', label: () => 'Bulleted list' },
-  { shape: 'numbered', label: () => 'Numbered list' },
-  { shape: 'task', label: () => 'Task list' },
-  { shape: 'quote', label: () => 'Quote' },
+const SHAPES: readonly { id: BlockShape; label: string }[] = [
+  { id: 'heading1', label: 'Heading 1' },
+  { id: 'heading2', label: 'Heading 2' },
+  { id: 'heading3', label: 'Heading 3' },
+  { id: 'paragraph', label: 'Paragraph' },
+  { id: 'bullet', label: 'Bulleted list' },
+  { id: 'numbered', label: 'Numbered list' },
+  { id: 'task', label: 'Task list' },
+  { id: 'quote', label: 'Quote' },
 ]
 async function turnInto(view: EditorView, at: number) {
   const { prompt } = await import('../../ui-kit/src/api')
-  const chosen = await prompt.find({
-    title: 'Turn into',
-    options: SHAPES.map((one) => ({ id: one.shape, label: one.label() })),
-  })
-  const shape = SHAPES.find((one) => one.shape === chosen)
-  if (shape) turnBlocksInto(view, at, shape.shape)
+  const chosen = await prompt.find({ title: 'Turn into', options: [...SHAPES] })
+  const shape = SHAPES.find((one) => one.id === chosen)
+  if (shape) turnBlocksInto(view, at, shape.id)
 }
 function firstWords(text: string): string {
   const line = text.split('\n')[0] ?? ''
@@ -274,15 +243,15 @@ function blockBookmark(view: EditorView, at: number, path: string | null | undef
 const rowsFor = (place: CommandPlace, on: object | undefined, icon: IconNode): MenuEntry[] =>
   commandRows(place, on).map(({ label, run }) => ({ label, icon, run }))
 function pasteInto(view: EditorView, cell: HTMLElement | null): void {
-  if (!cell) {
-    pasteHere(view)
-    view.focus()
+  if (cell) {
+    void navigator.clipboard
+      .readText()
+      .then((text) => pasteIntoCell(cell, text))
+      .catch(() => undefined)
     return
   }
-  void navigator.clipboard
-    .readText()
-    .then((text) => pasteIntoCell(cell, text))
-    .catch(() => undefined)
+  pasteHere(view)
+  view.focus()
 }
 function editorMenu(
   view: EditorView | undefined,
@@ -294,15 +263,8 @@ function editorMenu(
     ? picked || !(cell.ownerDocument.getSelection()?.isCollapsed ?? true)
     : !!view && !view.state.selection.main.empty
   const locked = !!view && view.state.readOnly
-  const row = (id: string, icon: IconNode, more: Partial<MenuAction> = {}) => ({
-    ...rowOf(id, inFront(view), more),
-    icon,
-  })
-  const clipboard: MenuEntry[] = [
-    row('fixed.cut', Scissors, { disabled: !selected || locked, run: cutSelection }),
-    row('fixed.copy', Copy, { disabled: !selected, run: copySelection }),
-    row('fixed.paste', ClipboardPaste, { disabled: locked, run: () => view && pasteInto(view, cell) }),
-  ]
+  const row = (id: string, icon: IconNode): MenuItem => ({ ...rowOf(id, inFront(view)), icon })
+  const clipboard = clipboardRows({ selected, locked, paste: () => view && pasteInto(view, cell) })
   if (cell && block.length === 0) return clipboard
   if (viewport.touch) return [...clipboard, ...block]
   if (locked) return clipboard
@@ -314,21 +276,7 @@ function editorMenu(
     row('format.bold', Bold),
     row('format.italic', Italic),
     row('format.strikethrough', Strikethrough),
-    {
-      ...row('format.highlight', Highlighter),
-      more: () =>
-        Promise.resolve(
-          HIGHLIGHT_COLOURS.map((colour) => ({
-            label: colour.name,
-            dot: `var(--canvas-${colour.tone ?? 3})`,
-            checked: colour.tone === modes.highlightTone,
-            run: () => {
-              modes.set('highlightTone', colour.tone)
-              if (view) runHere(view, toggleHighlight(colour))
-            },
-          })),
-        ),
-    },
+    { ...row('format.highlight', Highlighter), more: () => Promise.resolve(highlightRows(view)) },
     row('format.code', Code),
     row('format.link', Link),
     row('format.clear', RemoveFormatting),
@@ -341,7 +289,7 @@ function editorMenu(
     row('paragraph.rule', Minus),
     row('page-break', SeparatorHorizontal),
     DIVIDER,
-    ...composerEntries(view),
+    ...composerCommands(view),
     ...(modes.sourceable(view) ? [DIVIDER, { ...sourceRow(view), icon: FileCode }] : []),
   ]
 }
@@ -382,23 +330,14 @@ const noteEntries = (jump: NoteJump, from: string | null, state: EditorState): M
   { label: 'Open in new tab', icon: AppWindow, run: () => void workspace.followLink(jump, 'behind', from) },
   ...(viewport.touch
     ? []
-    : [
-        {
-          label: 'Open to the side',
-          icon: Columns2,
-          run: () => void workspace.followLink(jump, 'aside', from),
-        },
-      ]),
+    : [{ label: 'Open to the side', icon: Columns2, run: () => void workspace.followLink(jump, 'aside', from) }]),
   { label: 'Copy link', icon: Link, run: () => void copyText(linkOf(jump, state)) },
 ]
 function linkOf(jump: NoteJump, state: EditorState): string {
   const fragment =
     jump.block !== null ? `^${jump.block}` : (jump.heading ?? (jump.page === null ? null : `page=${String(jump.page)}`))
   const name = jump.path ? (linkNameAt(state, jump.path) ?? noteName(jump.path)) : jump.target
-  return linkTo(name, null, {
-    path: jump.path,
-    fragment,
-  })
+  return linkTo(name, null, { path: jump.path, fragment })
 }
 function pictureEntries(view: EditorView | undefined, event: MouseEvent, path: string | null | undefined): MenuEntry[] {
   const picture = view ? pressedPicture(view, event.target) : null
