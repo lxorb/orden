@@ -1,15 +1,11 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onDestroy } from 'svelte'
   import { MARKS } from '../../marks/src/api'
   import type { IconNode } from '../../ui-kit/src/api'
-  import type { Dial } from './dial.svelte'
-  import { lineTitle, type NewKindRow } from './new-kinds'
+  import { KINDS, lineTitle, MOST_SLOTS, type NewKindRow, type Slot } from './new-kinds'
   import { Motion } from './springs.svelte'
-  import type { Picked, Shape, SunHand } from './sun-hand'
-  import type { Slot } from './sun-slots'
-  import { countsOf } from './sun-slots'
-  import { RESTING } from './sun-keys'
   import {
+    type Aim,
     aimed,
     arcPath,
     at as pointAt,
@@ -20,32 +16,30 @@
     LIFT,
     middleOf,
     optionPiece,
-    outlineOf,
-    type Piece,
+    outlineOf as walkRound,
     type Point,
     PULL,
     quarterPiece,
     REACH,
+    RESTING,
   } from './sun-shape'
 
   const {
     id,
     slots,
-    dial,
-    hand,
+    aim,
     touch,
-    locked = false,
+    locked,
+    onaim,
     onpick,
-    onready,
   }: {
     id: string
-    slots: Slot<NewKindRow>[]
-    dial: Dial
-    hand: SunHand
+    slots: Slot[]
+    aim: Aim
     touch: boolean
-    locked?: boolean
-    onpick: (slot: number, index: number, how: Picked) => void
-    onready: (one: NewKindRow) => void
+    locked: boolean
+    onaim: (next: Aim) => void
+    onpick: (slot: number, index: number, others: boolean) => void
   } = $props()
 
   const EACH = 64
@@ -53,310 +47,197 @@
   const MOVED = 8
   const OPEN_STAGGER = 45
   const CLOSE_STAGGER = 18
-  const motion = new Motion()
-  const layout = $derived(slots.map((slot) => slot.kinds.map((one) => one.kind).join(' ')).join('|'))
+  const motion = new Motion(MOST_SLOTS, KINDS)
   let root = $state<HTMLElement>()
   let svg = $state<SVGSVGElement>()
-  let size = $state(0)
+  let room = $state.raw<DOMRectReadOnly>()
   let leaving = 0
-  let swallow = false
-  let drag: { id: number; x: number; y: number; moved: boolean } | null = null
-  const counts = $derived(countsOf(slots))
-  const scale = $derived(size > 0 ? size / (REACH * 2) : 1)
+  let hand: { id: number; x: number; y: number; is: 'down' | 'dragging' | 'spent' } | null = null
+  const counts = $derived(slots.map((kinds) => kinds.length))
+  const scale = $derived(room?.width ? room.width / (REACH * 2) : 1)
   const labelled = $derived(scale >= 0.7)
   const titled = $derived(scale >= 0.42)
   const words = $derived(Math.min(19, 15 / Math.max(scale, 0.01)))
+  onDestroy(() => {
+    clearTimeout(leaving)
+    motion.stop()
+  })
 
-  function pieceOf(slot: number, index: number, one: NewKindRow, count: number): Piece {
-    const { value: grown } = motion.grow(slot, one.kind)
-    return optionPiece(
-      slot,
-      index,
-      count,
-      grown,
-      motion.lift(slot).value,
-      motion.pull(slot, one.kind).value,
-      slots.length,
-    )
-  }
   const iconOf = (one: NewKindRow): IconNode => one.icon ?? MARKS[one.mark]
-  const iconOfSlot = ({ kinds: [first] }: Slot<NewKindRow>): IconNode => (first ? iconOf(first) : [])
-  const lifted = (slot: number): string => {
-    const [x, y] = pointAt(LIFT * motion.lift(slot).value, middleOf(slot, slots.length))
-    return `translate(${x.toFixed(2)} ${y.toFixed(2)})`
+  const isPicked = (slot: number, index: number) => aim.open === slot && aim.index === index
+  const moved = ([x, y]: Point, rest = '') => `translate(${x.toFixed(2)} ${y.toFixed(2)})${rest}`
+  const liftOf = (slot: number) => motion.lifts[slot]?.value ?? 0
+  const pullOf = (one: NewKindRow) => Math.min(1, motion.of[one.kind].pull.value / PULL)
+  const pieceOf = (one: NewKindRow, slot: number, index: number) => {
+    const { grow, pull } = motion.of[one.kind]
+    return optionPiece(slot, index, counts, { grown: grow.value, lift: liftOf(slot), pull: pull.value })
   }
-  const titleOf = (slot: Slot<NewKindRow>): string =>
-    slot.kinds.length === 1 ? (slot.kinds[0]?.label() ?? '') : lineTitle(slot.line)
-  const spotOf = (slot: number): Point => pointAt((HUB + INNER) / 2 + 4, middleOf(slot, slots.length))
 
   $effect.pre(() => {
-    const open = dial.open
-    const kinds = layout.split('|').map((line) => line.split(' '))
-    const moving = motion
-    untrack(() => {
-      moving.fit(kinds)
-      slots.forEach((slot, index) => {
-        const on = index === open
-        moving.lift(index).aim(on ? 1 : 0)
-        slot.kinds.forEach((one, at) => {
-          const delay = on ? at * OPEN_STAGGER : (slot.kinds.length - 1 - at) * CLOSE_STAGGER
-          moving.grow(index, one.kind).aim(on ? 1 : 0, delay)
-          if (!on) moving.pull(index, one.kind).aim(0)
-        })
+    slots.forEach((kinds, slot) => {
+      const on = slot === aim.open
+      motion.lifts[slot]?.aim(on ? 1 : 0)
+      kinds.forEach((one, index) => {
+        const { grow, pull } = motion.of[one.kind]
+        grow.aim(on ? 1 : 0, on ? index * OPEN_STAGGER : (kinds.length - 1 - index) * CLOSE_STAGGER)
+        if (!on) pull.aim(0)
       })
-      moving.wake()
     })
+    motion.wake()
   })
-  $effect(() => {
-    const open = dial.open
-    const index = dial.index
-    if (open === null || index === null) return
-    const one = slots[open]?.kinds[index]
-    if (one) untrack(() => onready(one))
-  })
+  function pullTo(at: Aim, pull: number) {
+    slots.forEach((kinds, slot) =>
+      kinds.forEach((one, index) => motion.of[one.kind].pull.aim(at.open === slot && at.index === index ? pull : 0)),
+    )
+    motion.wake()
+  }
 
+  function pointOf({ clientX, clientY }: MouseEvent): Point {
+    const box = root?.getBoundingClientRect()
+    if (!box?.width || !slots.length) return [0, 0]
+    const unit = (REACH * 2) / box.width
+    return [(clientX - box.left) * unit - REACH, (clientY - box.top) * unit - REACH]
+  }
   function calm() {
     clearTimeout(leaving)
     leaving = 0
   }
-  function closeSoon() {
-    if (leaving) return
-    leaving = window.setTimeout(() => {
-      leaving = 0
-      dial.aim = RESTING
-    }, LEAVING)
-  }
-  function hover(event: PointerEvent) {
-    if (touch || event.pointerType === 'touch' || drag?.moved || locked) return
-    const point = dialPoint(event.clientX, event.clientY)
-    if (!point) return
-    const { open, index } = hovered(point[0], point[1], dial.open, counts)
-    if (open === null) {
-      if (dial.open !== null || dial.index !== null) closeSoon()
-      return
+  function hover(event: PointerEvent, next: Aim) {
+    if (touch || event.pointerType === 'touch' || hand?.is === 'dragging' || locked) return
+    if (next.open !== null) {
+      calm()
+      onaim(next)
+    } else if (aim.open !== null && !leaving) {
+      const was = aim
+      leaving = window.setTimeout(() => {
+        leaving = 0
+        if (aim === was) onaim(RESTING)
+      }, LEAVING)
     }
-    calm()
-    if (dial.open !== open || dial.index !== index) dial.aim = { open, index }
-  }
-  function leave(event: PointerEvent) {
-    if (touch || event.pointerType === 'touch' || drag?.moved || locked) return
-    if (dial.open !== null) closeSoon()
-  }
-
-  function screenMatrix(): DOMMatrix | null {
-    return svg && 'getScreenCTM' in svg ? svg.getScreenCTM() : null
-  }
-  function dialPoint(x: number, y: number): Point | null {
-    const box = root?.getBoundingClientRect()
-    if (!box?.width) return null
-    const unit = (REACH * 2) / box.width
-    return [(x - box.left) * unit - REACH, (y - box.top) * unit - REACH]
-  }
-  function aimAt(x: number, y: number): { slot: number; index: number } | null {
-    const found = aimed(x, y, dial.open, counts)
-    dial.aim = { open: found.open, index: found.index }
-    slots.forEach((slot, at) =>
-      slot.kinds.forEach((one, index) =>
-        motion.pull(at, one.kind).aim(found.open === at && found.index === index ? found.pull : 0),
-      ),
-    )
-    motion.wake()
-    if (found.open === null || found.index === null || found.pull < PULL) return null
-    return { slot: found.open, index: found.index }
-  }
-  function relax() {
-    slots.forEach((slot, at) => slot.kinds.forEach((one) => motion.pull(at, one.kind).aim(0)))
-    motion.wake()
   }
   function press(event: PointerEvent) {
-    swallow = false
-    if (locked || event.button > 0) return
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+    const { pointerId, clientX, clientY } = event
+    hand = locked || event.button > 0 ? null : { id: pointerId, x: clientX, y: clientY, is: 'down' }
   }
   function move(event: PointerEvent) {
-    if (drag?.id !== event.pointerId) {
-      hover(event)
+    const point = pointOf(event)
+    const far = !!hand && Math.hypot(event.clientX - hand.x, event.clientY - hand.y) >= MOVED
+    if (hand?.id !== event.pointerId || hand.is === 'spent' || (hand.is === 'down' && !far)) {
+      hover(event, hovered(point, aim.open, counts))
       return
     }
-    if (!drag.moved) {
-      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < MOVED) {
-        hover(event)
-        return
-      }
-      const start = dialPoint(drag.x, drag.y)
-      if (!start) return
-      drag.moved = true
+    if (hand.is === 'down') {
+      hand.is = 'dragging'
       calm()
-      try {
-        root?.setPointerCapture(event.pointerId)
-      } catch {
-        return
-      }
+      root?.setPointerCapture(event.pointerId)
     }
-    const point = dialPoint(event.clientX, event.clientY)
-    if (!point) return
-    const commit = aimAt(point[0], point[1])
-    if (!commit) return
-    drag = null
-    swallow = true
-    onpick(commit.slot, commit.index, 'pull')
+    const { aim: next, pull } = aimed(point, aim.open, counts)
+    onaim(next)
+    pullTo(next, pull)
+    if (next.open === null || next.index === null || pull < PULL) return
+    hand.is = 'spent'
+    onpick(next.open, next.index, false)
   }
   function lift(event: PointerEvent) {
-    if (drag?.id !== event.pointerId) return
-    const moved = drag.moved
-    drag = null
-    if (!moved) return
-    swallow = true
-    relax()
-    dial.aim = RESTING
+    if (hand?.id !== event.pointerId) return
+    if (hand.is === 'down') hand = null
+    if (hand?.is !== 'dragging') return
+    hand.is = 'spent'
+    pullTo(RESTING, 0)
+    onaim(RESTING)
   }
-  function pressed(event: MouseEvent): { slot: number | null; index: number | null } {
-    const point = dialPoint(event.clientX, event.clientY)
-    const over = point && hovered(point[0], point[1], dial.open, counts)
-    if (over && over.open !== null) return { slot: over.open, index: over.index }
-    const element = event.target instanceof Element ? event.target : null
-    const group = element?.closest<SVGElement>('[data-slot]')
-    const option = element?.closest<SVGElement>('[data-index]')
-    return { slot: group ? Number(group.dataset.slot) : null, index: option ? Number(option.dataset.index) : null }
+  function pressed(event: MouseEvent): Aim {
+    const over = hovered(pointOf(event), aim.open, counts)
+    if (over.open !== null || !(event.target instanceof Element)) return over
+    const group = event.target.closest<SVGElement>('[data-slot]')
+    const option = event.target.closest<SVGElement>('[data-index]')
+    return group ? { open: Number(group.dataset.slot), index: option && Number(option.dataset.index) } : RESTING
   }
   function click(event: MouseEvent) {
-    if (swallow) {
-      swallow = false
-      return
-    }
-    if (locked) return
-    const { slot, index } = pressed(event)
-    const found = slot === null ? undefined : slots[slot]
-    if (slot === null || !found) return
-    if (index !== null && dial.open === slot) {
-      onpick(slot, index, event.shiftKey ? 'others' : 'click')
-      return
-    }
-    if (found.kinds.length === 1) {
-      onpick(slot, 0, event.shiftKey ? 'others' : 'click')
-      return
-    }
-    if (touch || dial.open !== slot) dial.aim = dial.open === slot ? RESTING : { open: slot, index: null }
+    const dragged = hand?.is === 'spent'
+    hand = null
+    const { open, index } = pressed(event)
+    if (dragged || locked || open === null) return
+    if (index !== null && aim.open === open) onpick(open, index, event.shiftKey)
+    else if (counts[open] === 1) onpick(open, 0, event.shiftKey)
+    else if (touch || aim.open !== open) onaim(aim.open === open ? RESTING : { open, index: null })
   }
   function menu(event: MouseEvent) {
-    const { slot, index } = pressed(event)
-    if (slot === null || index === null) return
-    if (!slots[slot]?.kinds[index]?.others) return
+    const { open, index } = pressed(event)
+    if (open === null || index === null || !slots[open]?.[index]?.others) return
     event.preventDefault()
-    onpick(slot, index, 'others')
+    onpick(open, index, true)
   }
 
-  function settled(slot: number, index: number): Promise<void> {
-    const one = slots[slot]?.kinds[index]
-    if (!one) return Promise.resolve()
-    const spring = motion.grow(slot, one.kind)
-    const until = performance.now() + 700
-    return new Promise((done) => {
-      const look = () => {
-        if (spring.value > 0.98 || performance.now() > until) done()
-        else requestAnimationFrame(look)
-      }
-      look()
-    })
+  export async function outlineOf(one: NewKindRow, slot: number, index: number): Promise<Point[] | null> {
+    while (svg && motion.of[one.kind].grow.value <= 0.98) await new Promise(requestAnimationFrame)
+    const matrix = svg?.getScreenCTM()
+    if (!matrix) return null
+    const { a, b, c, d, e, f } = matrix
+    return walkRound(pieceOf(one, slot, index), EACH).map(([x, y]) => [a * x + c * y + e, b * x + d * y + f])
   }
-  function shapeOf(slot: number, index: number): Shape | null {
-    const found = slots[slot]
-    const one = found?.kinds[index]
-    const matrix = screenMatrix()
-    if (!found || !one || !matrix) return null
-    const screen = ([x, y]: Point): Point => [
-      matrix.a * x + matrix.c * y + matrix.e,
-      matrix.b * x + matrix.d * y + matrix.f,
-    ]
-    return { outline: outlineOf(pieceOf(slot, index, one, found.kinds.length), EACH).map(screen), each: EACH }
-  }
-
-  $effect.pre(() => {
-    hand.settled = settled
-    hand.shapeOf = shapeOf
-  })
-
-  onMount(() => {
-    const watching = new ResizeObserver(([entry]) => {
-      if (entry) size = entry.contentRect.width
-    })
-    if (root) watching.observe(root)
-    const keyed = () => calm()
-    window.addEventListener('keydown', keyed, true)
-    return () => {
-      watching.disconnect()
-      window.removeEventListener('keydown', keyed, true)
-      clearTimeout(leaving)
-      motion.stop()
-    }
-  })
 </script>
+
+{#snippet glyph(icon: IconNode, x: number, y: number, wide: number)}
+  <svg class="glyph" {x} {y} width={wide} height={wide} viewBox="0 0 24 24">
+    {#each icon as [tag, attrs] (JSON.stringify(attrs))}
+      <svelte:element this={tag} {...attrs} />
+    {/each}
+  </svg>
+{/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
   class="sun"
   bind:this={root}
-  class:dim={dial.open !== null}
+  bind:contentRect={room}
+  class:dim={aim.open !== null}
   style:--words={`${words}px`}
   onpointerdown={press}
   onpointermove={move}
   onpointerup={lift}
   onpointercancel={lift}
-  onpointerleave={leave}
+  onpointerleave={(event) => hover(event, RESTING)}
   onclick={click}
   oncontextmenu={menu}
 >
   <svg bind:this={svg} viewBox={`${-REACH} ${-REACH} ${REACH * 2} ${REACH * 2}`}>
-    {#each slots as slot, at (at)}
-      {@const count = slot.kinds.length}
-      {@const open = dial.open === at}
-      <g class="group" data-slot={at} data-line={slot.line}>
-        {#each slot.kinds as one, index (one.kind)}
-          {@const piece = pieceOf(at, index, one, count)}
-          {@const grown = motion.grow(at, one.kind).value}
-          {@const pull = Math.min(1, motion.pull(at, one.kind).value / PULL)}
+    {#each slots as kinds, at (at)}
+      {@const open = aim.open === at}
+      {@const [first] = kinds}
+      {@const middle = middleOf(at, slots.length)}
+      {@const [x, y] = pointAt((HUB + INNER) / 2 + 4, middle)}
+      <g class="group" data-slot={at} data-line={first.line}>
+        {#each kinds as one, index (one.kind)}
+          {@const piece = pieceOf(one, at, index)}
+          {@const grown = motion.of[one.kind].grow.value}
+          {@const pull = pullOf(one)}
           {@const shown = Math.min(1, Math.max(0, (grown - 0.45) / 0.55))}
-          {@const middle = centreOf(piece)}
+          {@const drawn = ((0.85 + 0.15 * shown) * (1 + 0.12 * pull)).toFixed(3)}
           <g
             class="option"
-            class:picked={dial.picked(at, index)}
+            class:picked={isPicked(at, index)}
             id={`${id}-${at}-${index}`}
             data-index={index}
             data-kind={one.kind}
             role="button"
             tabindex="-1"
-            aria-label={one.label()}
+            aria-label={one.label}
             aria-keyshortcuts={one.letter.toUpperCase()}
             aria-hidden={!open}
-            style:opacity={Math.min(1, grown * 2.2) *
-              (1 - 0.65 * Math.max(0, Math.min(1, motion.pulled / PULL) - pull))}
+            style:opacity={Math.min(1, grown * 2.2) * (1 - 0.65 * (Math.min(1, motion.pulled / PULL) - pull))}
           >
             <path
               class="shape"
               d={grown > 0.001 ? arcPath(piece) : ''}
-              style:fill={dial.picked(at, index) && pull > 0.01
+              style:fill={isPicked(at, index) && pull > 0.01
                 ? `color-mix(in srgb, var(--accent) ${(16 + 14 * pull).toFixed(1)}%, var(--surface))`
                 : undefined}
             />
-            <g
-              class="content"
-              style:opacity={shown}
-              transform={`translate(${middle[0].toFixed(2)} ${middle[1].toFixed(2)}) scale(${((0.85 + 0.15 * shown) * (1 + 0.12 * pull)).toFixed(3)})`}
-            >
-              <svg
-                class="glyph"
-                x={labelled ? -13 : -15}
-                y={labelled ? -35 : -23}
-                width={labelled ? 26 : 30}
-                height={labelled ? 26 : 30}
-                viewBox="0 0 24 24"
-              >
-                {#each iconOf(one) as [tag, attrs] (JSON.stringify(attrs))}
-                  <svelte:element this={tag} {...attrs} />
-                {/each}
-              </svg>
+            <g class="content" style:opacity={shown} transform={moved(centreOf(piece), ` scale(${drawn})`)}>
+              {@render glyph(iconOf(one), labelled ? -13 : -15, labelled ? -35 : -23, labelled ? 26 : 30)}
               {#if labelled}
-                <text class="label" y={4}>{one.label()}</text>
+                <text class="label" y={4}>{one.label}</text>
               {/if}
               <text class="key" y={labelled ? 26 : 22}>{one.letter.toUpperCase()}</text>
             </g>
@@ -366,28 +247,17 @@
           class="quarter"
           class:open
           id={`${id}-${at}`}
-          data-quarter={slot.line}
+          data-quarter={first.line}
           role="button"
           tabindex="-1"
-          aria-label={titleOf(slot)}
-          aria-expanded={count > 1 ? open : undefined}
-          transform={lifted(at)}
+          aria-label={kinds.length === 1 ? first.label : lineTitle(first.line)}
+          aria-expanded={kinds.length > 1 ? open : undefined}
+          transform={moved(pointAt(LIFT * liftOf(at), middle))}
         >
           <path class="shape" d={arcPath(quarterPiece(at, slots.length))} />
-          <svg
-            class="glyph"
-            x={spotOf(at)[0] - 15}
-            y={spotOf(at)[1] - (titled ? 27 : 15)}
-            width="30"
-            height="30"
-            viewBox="0 0 24 24"
-          >
-            {#each iconOfSlot(slot) as [tag, attrs] (JSON.stringify(attrs))}
-              <svelte:element this={tag} {...attrs} />
-            {/each}
-          </svg>
+          {@render glyph(iconOf(first), x - 15, y - (titled ? 27 : 15), 30)}
           {#if titled}
-            <text class="title" x={spotOf(at)[0]} y={spotOf(at)[1] + 18}>{lineTitle(slot.line)}</text>
+            <text class="title" {x} y={y + 18}>{lineTitle(first.line)}</text>
           {/if}
         </g>
       </g>
@@ -444,13 +314,13 @@
   .content {
     pointer-events: none;
   }
-  .quarter {
-    transition: opacity var(--dur-base) var(--ease-out);
-    cursor: default;
-  }
   .quarter,
   .option {
     outline: none;
+    cursor: default;
+  }
+  .quarter {
+    transition: opacity var(--dur-base) var(--ease-out);
   }
   .dim .quarter:not(.open) {
     opacity: 0.4;
@@ -466,7 +336,6 @@
     fill: var(--text-strong);
   }
   .option {
-    cursor: default;
     filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 0%, transparent));
     transition: filter var(--dur-fast) var(--ease-out);
   }
@@ -477,13 +346,11 @@
     fill: color-mix(in srgb, var(--accent) 16%, var(--surface));
     stroke: color-mix(in srgb, var(--accent) 90%, transparent);
   }
-  .option.picked .glyph,
-  .option.picked .key {
-    color: var(--accent);
-    fill: var(--accent);
-  }
   .option.picked .glyph {
-    fill: none;
+    color: var(--accent);
+  }
+  .option.picked .key {
+    fill: var(--accent);
   }
   .option.picked .label {
     fill: var(--text-strong);

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { escaped, RESTING, walked } from './sun-keys'
+import { walked } from './sun-keys'
+import { RESTING } from './sun-shape'
 
 const counts = [3, 1, 2, 2]
 describe('the arrows on the sun', () => {
@@ -34,14 +35,5 @@ describe('the arrows on the sun', () => {
   test('leave every other key alone', () => {
     expect(walked(RESTING, 'Enter', counts)).toBeNull()
     expect(walked(RESTING, ' ', counts)).toBeNull()
-  })
-})
-describe('Escape on the sun', () => {
-  test('closes an open quarter', () => {
-    expect(escaped({ open: 2, index: 1 })).toEqual(RESTING)
-    expect(escaped({ open: 0, index: null })).toEqual(RESTING)
-  })
-  test('is not taken with no quarter open, so it reaches what lies under the sun', () => {
-    expect(escaped(RESTING)).toBeNull()
   })
 })
